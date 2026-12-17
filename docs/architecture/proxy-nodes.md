@@ -5,15 +5,172 @@ direct play, remux, prepared downloads, subtitles, and the relay of what a
 transcode node produces. Clients reach proxies directly; they never reach a
 transcode node.
 
-A proxy is a full member of the deployment. It reads the API servers'
-Postgres and Redis, holds `SECRET_KEY` and `auth.jwt_secret`, verifies stream
-tokens itself, and loads the node credential registry so it can sign its
-relays to transcode nodes. [Worker HTTP contracts](worker-http-protocol.md)
-describes its routes, [network access](network-access.md) the provider plugins
-that run beside it, and [transcode nodes](transcode-nodes.md) the node keys and
+By default a proxy is a full member of the deployment. It reads the API
+servers' Postgres and Redis, holds `SECRET_KEY` and `auth.jwt_secret`,
+verifies stream tokens itself, and loads the node credential registry so it
+can sign its relays to transcode nodes. A proxy can instead run on a node key
+of its own and nothing else, taking everything from the API servers over
+signed requests; [modes](#modes) says how a proxy is started as one or the
+other. [Worker HTTP contracts](worker-http-protocol.md) describes its routes,
+[network access](network-access.md) the provider plugins that run beside a
+database proxy, and [transcode nodes](transcode-nodes.md) the node keys and
 signed requests this document builds on. Paths are repository-relative.
 
-"The core" below means the API servers.
+"The core" below means the API servers. A "database proxy" serves from the
+database, a "key-only proxy" from its node key alone.
+
+## Modes
+
+`SILO_PROXY_CONTROL` picks where a proxy (`MODE=proxy`) takes its
+configuration and its authority from (`cmd/silo/proxy_mode.go`):
+
+| `SILO_PROXY_CONTROL` | The proxy | Reads |
+|---|---|---|
+| unset, or `database` | serves from the database, Redis and the shared secret, as every proxy did before the modes | `DATABASE_URL`, `REDIS_URL`, `SECRET_KEY`, `SILO_NODE_URL` |
+| `shadow` | the same, and runs the key-based control plane beside it without acting on its answers ([shadow mode](#shadow-mode)) | those, and `SILO_CORE_URL`, `SILO_NODE_KEY` |
+| `core` | holds its node key and nothing else: a key-only proxy | `SILO_CORE_URL`, `SILO_NODE_KEY`, `PORT` |
+
+Any other value stops the proxy at startup, and so does `shadow` without a
+usable core URL and node key: a proxy never starts in another mode than the
+one it was asked for. Nothing but the variable picks the mode.
+`SILO_CORE_URL` and `SILO_NODE_KEY` on a proxy without it are logged as
+unused and change nothing, so an environment file shared with a transcode
+node cannot turn a control plane on (`TestProxyStartupControl`,
+`TestDefaultDatabaseModeDoesNotImplicitlyEnableShadow`). A process in another
+mode never reads the variable.
+
+Health says which it is: `control` is `database`, `shadow` or `core`, and a
+proxy binary from before the modes, which is a database proxy, omits it. The
+signed `/status` repeats it and adds the state of that control plane (`shadow`
+or `core`). Proxy health carries no `node_control_version`, in any mode: that
+field is how the macOS installer (`nodeinstall.waitNodeReady`) and the health
+sweep recognize a transcode node, so a proxy that speaks the node control
+protocol must not carry it (`TestProxyHealthNamesTheControlPlaneAndNoNodeControlVersion`).
+`nodepool.NodeControlVersion` stays 1; what a key-only proxy can do is told
+by transport features ([proxy-only routes](#proxy-only-routes)).
+
+### Running a key-only proxy
+
+A key-only proxy branches before the bootstrap, as a transcode node does
+(`runProxyNode` in `cmd/silo/proxy_node.go`), and reads:
+
+| Variable | |
+|---|---|
+| `MODE=proxy`, `SILO_PROXY_CONTROL=core` | select the mode |
+| `SILO_CORE_URL` | the API servers' URL as the proxy reaches them. `https`, or this host's loopback; see below |
+| `SILO_NODE_KEY` or `SILO_NODE_KEY_FILE` | the key issued to the proxy's row ([proxy keys](#proxy-keys)) |
+| `PORT` | its listen port, `8080` when unset |
+| `SILO_CORE_SPKI_SHA256` | optional: pins the core's TLS key, as on a transcode node |
+| `SILO_NODE_GROUP`, `SILO_NODE_MAX_STREAMS`, `SILO_NODE_MAX_BANDWIDTH_KBPS` | optional: what it declares for its row ([registration](#registration)) |
+
+It also needs what any proxy needs on its host: the media at the paths the
+core's recipes name, FFmpeg, and a writable transcode directory. It needs no
+`DATABASE_URL`, `REDIS_URL` or `SECRET_KEY`, opens no database and no Redis,
+joins no event bus, runs no plugin host and writes no setting
+(`TestCoreProxyStartsWithOnlyURLAndNodeKeyFile` starts one as a process with
+those three variables and nothing else).
+
+Startup, in order:
+
+1. The environment is checked (`loadProxyNodeEnv`). A missing or malformed
+   core URL or key stops the process. So does a plain-HTTP core URL that is
+   not this host's loopback, unless `SILO_CORE_SPKI_SHA256` is set, which
+   makes the connection TLS whatever the scheme says: every `/stream/v3`
+   decision sends the viewer's access token to the core and brings a media
+   path back, and a request signature keeps neither secret. There is no
+   switch that allows it.
+2. Variables a database proxy reads are ignored with one warning that names
+   them and never shows a value: `DATABASE_URL`, `REDIS_URL`, `SECRET_KEY` and
+   their `_FILE` forms, `SILO_NODE_URL`, `SILO_NODE_NAME`, `NODE_URL`,
+   `NODE_NAME` (the key names the row here), `SILO_NODE_REGISTER` (a proxy
+   that needs a key from its row cannot create the row) and
+   `SILO_NODE_PUBLIC_URL`.
+3. It reads its configuration document (`nodeconfig.NewProxyRemote`),
+   retrying while the core does not answer or refuses the key, and opens its
+   port only afterwards. A document without a `proxy` section means the key
+   is not a proxy's, and the process stops before it declares anything
+   (`TestCoreProxyRejectsTranscodeKeyBeforeRegistration`): the key format does
+   not say which kind of node it names.
+4. It declares the fields its environment declares with `PUT
+   self/registration`, never `public_url`
+   ([what a proxy key allows](#what-a-proxy-key-allows)), and sends the
+   declaration again every minute; with nothing declared it sends an empty
+   one, which releases the fields an earlier start declared.
+5. Its log is shipped to the core (`POST self/logs`) at the capture level of
+   the document, as a transcode node's is.
+6. `corebackend.NewNode` assembles the server
+   ([what a proxy serves from](#what-a-proxy-serves-from)) and `Start` runs
+   its loops: the revocation sync, the reports with the stream telemetry
+   sweep, the tracker's expiry, the capability snapshots and the resource
+   sampler. The configuration is polled every 30 seconds.
+
+On `SIGTERM` the listener drains, every loop ends, the delivery records no
+report has carried go out with their sessions, the sessions are dropped, and
+a last report lists none, so the core drops the proxy's records instead of
+letting them expire (`TestNodeStopFlushesDeliveriesThenClearsItsSessions`).
+
+A key-only proxy's health says `control: core`, `node_key_auth: true` and,
+while the core refuses its key (`401` on any signed call, then on the
+configuration read), `key_rejected: true`, which takes it out of routing. A
+replaced key takes a restart with the new one. Its `/status` adds `core`:
+the node id its key names, `key_rejected`, how many stream token keys the
+document carries, whether it advertises `stream_token_ed25519_v1`, the grant
+cache time and sync interval in effect, the grants it holds, and the last
+report's time and outcome.
+
+### Upgrade order
+
+Each step depends on the one before it:
+
+1. **Every API server.** A key-only proxy calls routes only a current API
+   server serves, and the signing keys are created, redacted from settings
+   reads and write-protected only by current ones.
+2. **Every transcode node a key-only proxy relays from.** A node must
+   advertise `relay_permit_v1`, and the core must have stored that report, or
+   `relay-permits` answers `409` and the relay fails with `502`
+   ([issuing a permit](#issuing-a-permit)). Direct play needs no node.
+3. **Issue the proxy's key** (`POST /api/v2/admin/nodes/{id}/key`). A running
+   database proxy keeps working: the core signs to it with the key from then
+   on, which a current proxy verifies ([rolling upgrade](#rolling-upgrade)).
+   Running it as `shadow` first shows whether the core's answers carry it.
+4. **Set the proxy's `public_url` as an administrator** if it had declared
+   one ([moving a proxy's address](#what-a-proxy-key-allows)), then switch
+   `SILO_PROXY_CONTROL` to `core` and restart it without its database
+   variables.
+
+Going back is step 4 undone: restart the proxy with its database variables
+and `SILO_PROXY_CONTROL` unset. Database proxies stay the default, and the
+two kinds run side by side under one core
+(`TestMixedFleetCompatibility`).
+
+### Known limits
+
+- **No provider plugins.** A key-only proxy runs no plugin host, so no
+  [network access](network-access.md) provider runs beside it and clients are
+  never handed a provider origin for it. Its ingress registry is empty: a
+  request that carries an ingress token is refused with `403`
+  (`TestNodeRefusesForgedIngressHeaders`), and the `network-access` admin
+  routes answer `503`.
+- **A revocation can lag.** The revocation sync runs about once a second and
+  a `/stream/v3` grant is reused for up to two seconds. Both are targets on a
+  healthy core, not bounds during an outage: while the core cannot be reached
+  nothing is revoked, open responses keep going, cached grants lapse and new
+  sessions are answered `503` ([revocation sync](#revocation-sync)).
+- **The download cap is per proxy while the core is away.** With the core
+  unreachable each key-only proxy falls back to its own rate, so the total
+  can approach the sum of the proxies' rates
+  ([download budget](#download-budget)).
+- **Replacing the proxy's key ends its tokens.** Media paths in its Ed25519
+  tokens are sealed under the key, so tokens minted before a replacement do
+  not open after it, whatever the signing keys' overlap; clients need a new
+  playback plan (`TestSigningRotationAndProxyKeyReplacement`).
+- **No drain.** A key-only proxy stops on `SIGTERM` as a database proxy
+  does; it does not wait for its sessions.
+- **Not in a node build.** A binary built as a transcode node only
+  (`nodebuild.Node`) refuses to run as a proxy in any mode.
+- **Placement is unchanged.** The planner picks a key-only proxy by the same
+  rules as any proxy. One that cannot verify the token it would be sent (no
+  signing keys read yet) fails that playback instead of being skipped.
 
 ## Proxy keys
 
@@ -114,10 +271,10 @@ per node. A proxy without a key gets `401` everywhere, as before. In
 groups, so a new route is for both kinds only when it is put in that group on
 purpose.
 
-Only a proxy in [shadow mode](#shadow-mode) calls the routes for both kinds,
-and it acts on none of their answers. No proxy calls the proxy-only routes
-yet: their proxy-side callers (`internal/proxy/corebackend`) exist, but no
-proxy mode builds them.
+A proxy in [shadow mode](#shadow-mode) calls the routes for both kinds and
+acts on none of their answers. A [key-only proxy](#running-a-key-only-proxy)
+calls those and the proxy-only routes, and serves from what they answer
+(`internal/proxy/corebackend`). A database proxy calls none.
 
 ### Health
 
@@ -132,8 +289,8 @@ proxy's row holds a key:
   up. The core issues a key on this field alone and signs with nothing else
   afterwards, so the field must never say more than the verifier can do.
 - `key_rejected`: the core refuses the proxy's own signed calls. Only a proxy
-  that depends on those calls reports it (`proxy.Server.SetKeyRejected`), and
-  nothing wires it. A proxy that still serves from the database must not,
+  that depends on those calls reports it (`proxy.Server.SetKeyRejected`):
+  a key-only proxy does. A proxy that still serves from the database must not,
   shadow mode included, or an API server too old to know proxy keys would
   take it out of service during an upgrade.
 
@@ -240,7 +397,8 @@ the core with `UPDATE stream_nodes SET env_managed = array_remove(env_managed,
 While a proxy also holds the database credentials and `SECRET_KEY`, its key
 isolates nothing: such a proxy can read every node's key and the shared
 secret. A key separates a proxy from the rest of the deployment only once the
-proxy holds no other credential, which no proxy does today.
+proxy holds no other credential, which is a
+[key-only proxy](#running-a-key-only-proxy).
 
 ## Stream tokens
 
@@ -415,8 +573,16 @@ token is for (`MintsEd25519For`):
   which never answers with a transcode node's key).
 
 All three give an Ed25519 token; anything else, a nil node included, gives
-the HS256 token with its claims untouched. No proxy advertises the feature
-yet, so every token is still HS256.
+the HS256 token with its claims untouched. Only a key-only proxy advertises
+the feature, and only while its verifier is installed, its document carries
+at least one key and it knows its row (`proxy.Server.SetEd25519TokenVerifier`,
+`TestProxyAdvertisesEd25519TokensOnlyWithTheVerifierAndKeys`). The readiness
+is part of the proxy's capability cache key, and a changed proxy section of
+its document rebuilds the snapshot at once
+(`nodeconfig.Remote.OnProxyChange`), so the health hash moves and the core
+refetches the report when the keys arrive. A database or shadow proxy
+verifies with the shared secret and never advertises it, so its tokens stay
+HS256.
 
 The choice is about the proxy alone. Once it says Ed25519, a failure to sign
 (no keys read, keys read too long ago, the proxy's key gone between the check
@@ -812,9 +978,10 @@ the other's reports through `ScopeDeliveries`, `IngestNodeSessions` and
 `IngestDeliveries` as the core does, and compare what `ListAll` and
 `RecentDeliveries` read.
 
-No proxy is built with a reporting tracker. Shadow mode builds its reports
-from `ReportSnapshot` through `SetSessionReports`, on the proxy's Redis-backed
-tracker; see [shadow mode](#shadow-mode).
+A key-only proxy is built with a reporting tracker and sends these reports
+(`corebackend.NewNode`). Shadow mode builds its reports from `ReportSnapshot`
+through `SetSessionReports`, on the proxy's Redis-backed tracker; see
+[shadow mode](#shadow-mode).
 
 ### Logs
 
@@ -853,7 +1020,8 @@ cannot serve its route, and a route without an authority answers `501`.
 "Grant authorization" and "Revocation sync" below), `artifact-missing` on a
 core with the artifact manager and `download-budget` on any core with its
 configuration (see "Probe receipts, artifact misses and download budget").
-`relay-permits` has no authority yet and answers `501`.
+`relay-permits` is served on a core with the node credential registry and
+the transcode pool ([issuing a permit](#issuing-a-permit)).
 
 `sync` is on the viewer-path budget because a token route's first use of a
 session waits for it ([first use](#first-use)): a busy proxy that restarts
@@ -886,7 +1054,9 @@ longer answer instead of decoding a cut one
 
 Two transport features are named for these routes:
 `stream_token_ed25519_v1`, a proxy that verifies Ed25519 stream tokens,
-which no proxy advertises yet, and `relay_permit_v1`, a transcode node that
+which a key-only proxy advertises
+([which tokens are Ed25519](#which-tokens-are-ed25519)), and
+`relay_permit_v1`, a transcode node that
 accepts a relay permit, which a transcode node whose key names its row
 advertises ([on the transcode node](#on-the-transcode-node)).
 
@@ -894,26 +1064,28 @@ advertises ([on the transcode node](#on-the-transcode-node)).
 
 `proxy.Server` reads everything it serves from through interfaces
 (`internal/proxy/backend.go`), so the serving code is the same whichever
-source answers them. A proxy that reads the database answers each from the
-objects it was always given (`internal/proxy/dbbackend.go`, and
-`mediagrant.go` for the grant authorizer). A proxy that holds only its key
-answers them from the core (`internal/proxy/corebackend`: `Grants`,
-`Revocations`, `Receipts`, `Artifacts`, `Budget`) and verifies tokens with
-`streamtoken.NewProxyVerifier`; no proxy mode builds those yet, and no
-`RelayAuthority` for one exists.
+source answers them. A database proxy answers each from the objects it was
+always given (`internal/proxy/dbbackend.go`, and `mediagrant.go` for the
+grant authorizer), wired in the proxy branch of `cmd/silo/main.go`. A
+key-only proxy answers them from the core over its signed client
+(`internal/proxy/corebackend`). `corebackend.NewNode` is the whole assembly
+of one: `cmd/silo`'s `runProxyNode` calls it, and so does the cluster harness
+(`internal/nodee2e`), so what the tests run is what starts.
 
-| Interface | Asked for | A database proxy's answer |
-|---|---|---|
-| `RuntimeConfig` | the live configuration, the proxy's row id, a forced reload | `nodeconfig.Watcher` (`nodeconfig.Remote` also satisfies it) |
-| `SessionTracker` | counting sessions and recording deliveries | `nodesessions.Tracker`, writing to Redis |
-| `streamtoken.Verifier` (`SetTokenVerifier`) | the stream token in a media URL | HS256 under `auth.jwt_secret` |
-| `ReceiptSigner` (`SetReceiptSigner`) | the receipt of a bandwidth probe | the same shared secret |
-| `GrantAuthorizer` (`SetGrantAuthorizer`) | the decision on a `/stream/v3` request | `storedGrantAuthorizer`: `proxyauth.Decide` over the access token's JWT, the login session in Postgres, the grant in Redis and the deny markers (`SetMediaGrantAuthority`, `SetStreamDeny`). A key-only proxy's is `corebackend.Grants` (see "Grant authorization") |
-| `PlaybackAdmission` (`SetPlaybackAdmission`) | whether a token route's session is denied | the deny markers (`SetStreamDeny`), which fail open |
-| `RelayAuthority` (`SetRelayAuthority`) | which transcode node a relay goes to, and the credential that signs it | the node key registry and the move follower (`SetNodeKeys`, `SetTranscodeMoveFollower`) |
-| `SetArtifactMissCallback` | a download artifact gone from its origin node | `SetRemoteArtifactMissReporter`, the database transition |
-| `SetDownloadBandwidthManager` | pacing download bytes | `SetDownloadBandwidth`, the manager over the shared Redis budget |
-| `OwnNodeKeys` (`SetOwnNodeKeys`) | the proxy's own key, for its admin routes | the node key registry |
+| Interface | Asked for | A database proxy's answer | A key-only proxy's answer |
+|---|---|---|---|
+| `RuntimeConfig` | the live configuration, the proxy's row id, a forced reload | `nodeconfig.Watcher` | `nodeconfig.Remote` from `NewProxyRemote`: the configuration document |
+| `SessionTracker` | counting sessions and recording deliveries | `nodesessions.Tracker`, writing to Redis | `nodesessions.NewReportingTracker`, read by the reporter (`SetSessionReports`) |
+| `streamtoken.Verifier` | the stream token in a media URL | HS256 under `auth.jwt_secret` | `streamtoken.NewProxyVerifier` over the document's keys, the row id and the node key (`SetEd25519TokenVerifier`); no HS256 token is accepted |
+| `ReceiptSigner` (`SetReceiptSigner`) | the receipt of a bandwidth probe | the same shared secret | `corebackend.Receipts`, signed with the node key |
+| `GrantAuthorizer` (`SetGrantAuthorizer`) | the decision on a `/stream/v3` request | `storedGrantAuthorizer`: `proxyauth.Decide` over the access token's JWT, the login session in Postgres, the grant in Redis and the deny markers (`SetMediaGrantAuthority`, `SetStreamDeny`) | `corebackend.Grants` (see "Grant authorization") |
+| `PlaybackAdmission` (`SetPlaybackAdmission`) | whether a token route's session is denied | the deny markers (`SetStreamDeny`), which fail open | `corebackend.Revocations` (see "Revocation sync"), over the same `playback.OpenStreams` the server registers responses in |
+| `RelayAuthority` (`SetRelayAuthority`) | which transcode node a relay goes to, and the credential that signs it | the node key registry and the move follower (`SetNodeKeys`, `SetTranscodeMoveFollower`) | `corebackend.Relay`: a relay permit from the core for each transport or artifact (see "Relay permits"). Neither `SetNodeKeys` nor `SetTranscodeMoveFollower` is called: the proxy holds no node's key and follows no event bus |
+| `SetArtifactMissCallback` | a download artifact gone from its origin node | `SetRemoteArtifactMissReporter`, the database transition | `corebackend.Artifacts.Report` |
+| `SetDownloadBandwidthManager` | pacing download bytes | `SetDownloadBandwidth`, the manager over the shared Redis budget | `corebackend.NewDownloadBandwidth`, leasing from the core |
+| `OwnNodeKeys` (`SetOwnNodeKeys`) | the proxy's own key, for its admin routes | the node key registry; the shared secret is accepted beside it | the key it was started with, and nothing else: a request signed with the shared secret, or its bearer, is refused |
+| `SetIngressTokens` | the ingress token a provider plugin stamps | the plugin host's registry | an empty registry: every ingress token is refused |
+| `SetKeyRejected`, `SetControlStatus` | health's `key_rejected` and `control` | not wired, `database` or `shadow` | the document's last read, `core` |
 
 A setter of `backend.go` takes its seam over from the database object,
 whatever order the setters are called in. The server keeps what only it can
@@ -1554,9 +1726,8 @@ planned through it.
 A proxy without the shared secret cannot mint the node-facing stream token
 a grant relay to a transcode node needs. The core's answer carries
 `relay_proof` instead, which the proxy sends as `RelayTarget.RelayProof` and
-`self/proxy/relay-permits` is to check in place of a stream token; that route
-has no authority yet (`501`), so nothing reads a relay proof back today. A
-proof is `rp1.<base64url JSON>.<base64url HMAC-SHA256>` stating the proxy id, the
+`self/proxy/relay-permits` checks in place of a stream token
+([issuing a permit](#issuing-a-permit)). A proof is `rp1.<base64url JSON>.<base64url HMAC-SHA256>` stating the proxy id, the
 playback session, the transport, the user and login session, and an expiry
 (the access token's; 15 minutes for a token without one). Its key is derived
 from `auth.jwt_secret` with HKDF under `silo/proxy-relay-proof/v1`, so it is
@@ -1725,19 +1896,21 @@ A proxy that serves from the database can also run the key-based control
 plane beside it, without acting on anything it learns, so an operator can see
 whether the core's answers would carry that proxy before it depends on them.
 It is `cmd/silo/proxy_shadow.go`, started from the proxy branch of
-`cmd/silo/main.go`.
+`cmd/silo/main.go` (`startProxyControl`).
 
 ### Turning it on
 
-Shadow mode is implied: a proxy started with its usual database settings
-(`DATABASE_URL`, `REDIS_URL`, `SECRET_KEY`, `SILO_NODE_URL`) that is also given
-`SILO_CORE_URL` and `SILO_NODE_KEY` runs in shadow. These are the variables a
-transcode node starts from, read the same way: `SILO_NODE_KEY_FILE` may name a
-file holding the key, and `SILO_CORE_SPKI_SHA256` pins the core's TLS key.
-Without both, nothing new runs and the proxy's health and status are as they
-were. One without the other, or a malformed value, logs a warning and leaves
-shadow mode off; the proxy starts either way. No variable names the mode: the
-two variables being set is what turns it on.
+Shadow mode is asked for by name: a proxy started with its usual database
+settings (`DATABASE_URL`, `REDIS_URL`, `SECRET_KEY`, `SILO_NODE_URL`),
+`SILO_PROXY_CONTROL=shadow`, `SILO_CORE_URL` and `SILO_NODE_KEY` runs in
+shadow ([modes](#modes)). The last two are the variables a transcode node
+starts from, read the same way: `SILO_NODE_KEY_FILE` may name a file holding
+the key, and `SILO_CORE_SPKI_SHA256` pins the core's TLS key. Asked for
+without both, or with a malformed value, the proxy does not start: it says
+which variable is missing instead of quietly serving as a database proxy.
+The two variables without `SILO_PROXY_CONTROL=shadow` turn nothing on; the
+proxy logs that it does not use them. Once shadow mode has started, nothing
+it does can stop or fail the proxy.
 
 A plain-HTTP `SILO_CORE_URL` off this host without `SILO_CORE_SPKI_SHA256`
 logs a warning at startup, as on a transcode node: shadow reports carry
@@ -1748,12 +1921,12 @@ name or password.
 1. Issue the proxy a key: `POST /api/v2/admin/nodes/{id}/key` on its row
    ([proxy keys](#proxy-keys)). The proxy keeps working with the shared
    secret meanwhile.
-2. Set `SILO_CORE_URL` (the API servers' URL as the proxy reaches them) and
-   `SILO_NODE_KEY` on the proxy and restart it. The log says
+2. Set `SILO_PROXY_CONTROL=shadow`, `SILO_CORE_URL` (the API servers' URL as
+   the proxy reaches them) and `SILO_NODE_KEY` on the proxy and restart it. The log says
    `shadow mode: this proxy serves from the database and also runs the
    key-based control plane`, with the node id the key names.
 3. Watch the counters below and the proxy's `/status` until they are clean.
-   To stop, remove the two variables and restart.
+   To stop, remove `SILO_PROXY_CONTROL` and restart.
 
 ### What it does
 
