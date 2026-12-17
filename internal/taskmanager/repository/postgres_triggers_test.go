@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/Silo-Server/silo-server/internal/taskmanager"
 	"github.com/Silo-Server/silo-server/internal/taskmanager/triggers"
 )
@@ -147,46 +149,51 @@ func checkRemoteIntervalSave(t *testing.T, repo *PgTriggerRepository, task defau
 	}
 }
 
+// startOverdue starts a server for task and reports whether it won a
+// firing claim within its first attempts.
+func startOverdue(t *testing.T, pool *pgxpool.Pool, task defaultIntervalTask, factory taskmanager.TriggerFactory, attempts int) bool {
+	t.Helper()
+	observed := observedClaims{NewPgFiringClaims(pool), make(chan bool, 1)}
+	m := taskmanager.New(NewPgTriggerRepository(pool), NewPgExecutionRepository(pool), factory, slog.New(slog.DiscardHandler))
+	m.SetFiringClaims(observed)
+	m.Register(task)
+	m.Start(t.Context())
+	defer m.Stop()
+	for range attempts {
+		select {
+		case won := <-observed.result:
+			if won {
+				return true
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("no firing decision")
+		}
+	}
+	return false
+}
+
+// overdueTask is an hourly default task first registered three hours ago.
+func overdueTask(t *testing.T, pool *pgxpool.Pool) defaultIntervalTask {
+	t.Helper()
+	key := taskKey(t, pool, "overdue")
+	t.Cleanup(func() {
+		for _, table := range []string{"task_default_first_seen", "task_firing_claims", "task_execution_leases", "task_triggers", "task_schedules"} {
+			_, _ = pool.Exec(context.Background(), "DELETE FROM "+table+" WHERE task_key=$1", key)
+		}
+	})
+	if _, err := pool.Exec(t.Context(), `INSERT INTO task_default_first_seen (task_key,first_seen_at) VALUES ($1,now()-interval '3 hours')`, key); err != nil {
+		t.Fatal(err)
+	}
+	return defaultIntervalTask{key, time.Hour}
+}
+
 func TestOverdueDefaultAdmissionDB(t *testing.T) {
 	pool := taskHistoryTestPool(t)
 	ctx := t.Context()
 	repo := NewPgTriggerRepository(pool)
 	claims := NewPgFiringClaims(pool)
-	start := func(t *testing.T, task defaultIntervalTask, factory taskmanager.TriggerFactory, attempts int) bool {
-		t.Helper()
-		observed := observedClaims{claims, make(chan bool, 1)}
-		m := taskmanager.New(repo, NewPgExecutionRepository(pool), factory, slog.New(slog.DiscardHandler))
-		m.SetFiringClaims(observed)
-		m.Register(task)
-		m.Start(ctx)
-		defer m.Stop()
-		for range attempts {
-			select {
-			case won := <-observed.result:
-				if won {
-					return true
-				}
-			case <-time.After(5 * time.Second):
-				t.Fatal("no firing decision")
-			}
-		}
-		return false
-	}
-	overdue := func(t *testing.T) defaultIntervalTask {
-		t.Helper()
-		key := taskKey(t, pool, "overdue")
-		t.Cleanup(func() {
-			for _, table := range []string{"task_default_first_seen", "task_firing_claims", "task_triggers", "task_schedules"} {
-				_, _ = pool.Exec(context.Background(), "DELETE FROM "+table+" WHERE task_key=$1", key)
-			}
-		})
-		if _, err := pool.Exec(ctx, `INSERT INTO task_default_first_seen (task_key,first_seen_at) VALUES ($1,now()-interval '3 hours')`, key); err != nil {
-			t.Fatal(err)
-		}
-		return defaultIntervalTask{key, time.Hour}
-	}
 	t.Run("another replica still running", func(t *testing.T) {
-		task := overdue(t)
+		task := overdueTask(t, pool)
 		winner := taskmanager.New(repo, NewPgExecutionRepository(pool), triggers.New, slog.New(slog.DiscardHandler))
 		winner.SetFiringClaims(claims)
 		running := make(chan struct{})
@@ -205,12 +212,12 @@ func TestOverdueDefaultAdmissionDB(t *testing.T) {
    RETURNING c.due_at = s.first_seen_at + interval '1 hour'`, task.key).Scan(&onTime); err != nil || !onTime {
 			t.Fatalf("first claim did not name the original deadline: %v", err)
 		}
-		if start(t, task, triggers.New, 1) {
+		if startOverdue(t, pool, task, triggers.New, 1) {
 			t.Fatal("late replica claimed the same first firing")
 		}
 	})
 	t.Run("completed first run outlives its claim", func(t *testing.T) {
-		task := overdue(t)
+		task := overdueTask(t, pool)
 		// The replica read no history before the first run completed.
 		// When its timer wakes, only the retained execution remains.
 		if _, err := pool.Exec(ctx, "UPDATE task_default_first_seen SET first_seen_at=now()-interval '10 days' WHERE task_key=$1", task.key); err != nil {
@@ -220,12 +227,12 @@ func TestOverdueDefaultAdmissionDB(t *testing.T) {
 			insertTaskExecution(t, pool, task.key, time.Now().Add(-9*24*time.Hour))
 			return triggers.New(cfg)
 		}
-		if start(t, task, finishBeforeArming, 1) {
+		if startOverdue(t, pool, task, finishBeforeArming, 1) {
 			t.Fatal("replayed a completed first interval after claim pruning")
 		}
 	})
 	t.Run("schedule cleared during load", func(t *testing.T) {
-		task := overdue(t)
+		task := overdueTask(t, pool)
 		task.interval = time.Second
 		clearBeforeArming := func(cfg taskmanager.TriggerConfig) taskmanager.Trigger {
 			if _, err := repo.ReplaceSchedule(ctx, task.key, 0, nil); err != nil {
@@ -233,16 +240,44 @@ func TestOverdueDefaultAdmissionDB(t *testing.T) {
 			}
 			return triggers.New(cfg)
 		}
-		if start(t, task, clearBeforeArming, 2) {
+		if startOverdue(t, pool, task, clearBeforeArming, 2) {
 			t.Fatal("claimed a default after a saved clear")
 		}
 	})
 	t.Run("another replica saved the same interval", func(t *testing.T) {
-		task := overdue(t)
+		task := overdueTask(t, pool)
 		checkRemoteIntervalSave(t, repo, task)
 	})
+	t.Run("manual first run in progress", func(t *testing.T) {
+		task := overdueTask(t, pool)
+		// A manual run claims no firing; only its lease shows it is running.
+		if _, err := NewPgExecutionRepository(pool).StartRun(ctx, task.key); err != nil {
+			t.Fatal(err)
+		}
+		if startOverdue(t, pool, task, triggers.New, 1) {
+			t.Fatal("started the first run while another server was running it")
+		}
+	})
+	t.Run("claim abandoned before the run started", func(t *testing.T) {
+		task := overdueTask(t, pool)
+		// A server won the first firing nine days ago and stopped before it
+		// leased the run. No claim of another task has pruned it since.
+		var due time.Time
+		if err := pool.QueryRow(ctx, `UPDATE task_default_first_seen SET first_seen_at = now() - interval '9 days' - interval '1 hour'
+   WHERE task_key = $1 RETURNING first_seen_at + interval '1 hour'`, task.key).Scan(&due); err != nil {
+			t.Fatal(err)
+		}
+		slot, _, _ := taskmanager.FiringSlot(task.DefaultTriggers()[0], due)
+		if _, err := pool.Exec(ctx, `INSERT INTO task_firing_claims (task_key, slot, claimed_at, due_at, expires_at)
+   VALUES ($1, $2, $3::timestamptz, $3::timestamptz, $3::timestamptz + interval '8 days')`, task.key, slot, due); err != nil {
+			t.Fatal(err)
+		}
+		if !startOverdue(t, pool, task, triggers.New, 1) {
+			t.Fatal("an expired claim kept blocking the first run")
+		}
+	})
 	t.Run("still unsaved", func(t *testing.T) {
-		if !start(t, overdue(t), triggers.New, 1) {
+		if !startOverdue(t, pool, overdueTask(t, pool), triggers.New, 1) {
 			t.Fatal("skipped an unclaimed first firing")
 		}
 	})

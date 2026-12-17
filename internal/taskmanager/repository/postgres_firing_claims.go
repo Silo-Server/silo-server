@@ -49,12 +49,23 @@ func (r *PgFiringClaims) ClaimFiring(ctx context.Context, key string, slot time.
 		if err := lockTaskFirings(ctx, tx, key); err != nil {
 			return fmt.Errorf("locking task firing claims: %w", err)
 		}
+		// A first firing keeps its original slot across restarts. If the
+		// server that claimed it stopped before leasing the run, only pruning
+		// removes that claim, so prune first: it then blocks the first run
+		// until it expires, not until another task's claim prunes it.
+		if requirements.NeverRun {
+			if err := pruneFiringClaims(ctx, tx); err != nil {
+				return err
+			}
+		}
 		// History retains the latest execution even after its firing claim
-		// expires. A delayed replica must not repeat that first run.
+		// expires, and a lease marks a run in progress, manual runs included.
+		// A delayed replica must not repeat or overlap that first run.
 		var taken bool
 		if err := tx.QueryRow(ctx, `
 			SELECT ($5 AND EXISTS (SELECT 1 FROM task_schedules WHERE task_key = $1))
-			    OR ($6 AND EXISTS (SELECT 1 FROM task_executions WHERE task_key = $1))
+			    OR ($6 AND (EXISTS (SELECT 1 FROM task_executions WHERE task_key = $1)
+			                OR EXISTS (SELECT 1 FROM task_execution_leases WHERE task_key = $1)))
 			    OR EXISTS (
 				SELECT 1 FROM task_firing_claims
 				WHERE task_key = $1
@@ -76,23 +87,34 @@ func (r *PgFiringClaims) ClaimFiring(ctx context.Context, key string, slot time.
 			key, slot, max(window, firingClaimRetention).Microseconds(), due); err != nil {
 			return fmt.Errorf("claiming task firing: %w", err)
 		}
-		// Pruning touches every task's rows, so claims of different tasks
-		// could delete overlapping rows in different orders and deadlock.
-		// One claim at a time prunes; the others leave it for a later claim.
-		var pruning bool
-		if err := tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(hashtextextended('task_firing_claims:prune', 0))`).Scan(&pruning); err != nil {
-			return fmt.Errorf("locking task firing claim pruning: %w", err)
-		}
-		if pruning {
-			// now() is stable within the statement, so the expiry index
-			// bounds the scan; clock_timestamp() would scan every claim.
-			if _, err := tx.Exec(ctx, `
-				DELETE FROM task_firing_claims WHERE expires_at < now()`); err != nil {
-				return fmt.Errorf("pruning task firing claims: %w", err)
+		if !requirements.NeverRun { // a first claim pruned before checking
+			if err := pruneFiringClaims(ctx, tx); err != nil {
+				return err
 			}
 		}
 		won = true
 		return nil
 	})
 	return won, err
+}
+
+// pruneFiringClaims deletes every task's expired claims. Pruning touches every
+// task's rows, so claims of different tasks could delete overlapping rows in
+// different orders and deadlock. One claim at a time prunes; the others leave
+// it for a later claim.
+func pruneFiringClaims(ctx context.Context, tx pgx.Tx) error {
+	var pruning bool
+	if err := tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(hashtextextended('task_firing_claims:prune', 0))`).Scan(&pruning); err != nil {
+		return fmt.Errorf("locking task firing claim pruning: %w", err)
+	}
+	if !pruning {
+		return nil
+	}
+	// now() is stable within the statement, so the expiry index
+	// bounds the scan; clock_timestamp() would scan every claim.
+	if _, err := tx.Exec(ctx, `
+		DELETE FROM task_firing_claims WHERE expires_at < now()`); err != nil {
+		return fmt.Errorf("pruning task firing claims: %w", err)
+	}
+	return nil
 }

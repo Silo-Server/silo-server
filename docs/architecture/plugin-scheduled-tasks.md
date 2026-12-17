@@ -59,9 +59,12 @@ When a first interval is overdue, each server claims the original deadline
 even if its timer fires much later. PostgreSQL serializes the claim with
 schedule edits. If an administrator has already saved a schedule, including
 an empty one, the default cannot claim that firing or a later one from
-the same stale timer. The first claim also checks execution history. Its
-newest row survives claim pruning, so a delayed server cannot repeat a
-completed first run.
+the same stale timer. The first claim also checks execution history and
+run leases. The newest history row survives claim pruning, and a lease covers
+a manual run, which takes no claim, so a delayed server cannot repeat or
+overlap the first run. If the server that won the first claim stops before
+it leases the run, that claim blocks the first run until it expires, after
+at least eight days.
 
 Before claiming an unsaved interval, the worker checks the binding and
 manifest for that installation. It skips the firing if the effective
@@ -76,8 +79,9 @@ in PostgreSQL. If the worker disappears before any server records it, the
 next registration starts the clock.
 
 For an unsaved interval, the registry retries a failed history read or
-registration on the next sync. Until then, a task loading at startup or
-registering for the first time has no automatic runs. A changed default
+registration on the next sync. Until then, a task loading at startup has
+no automatic runs, and a task registering for the first time is not
+registered. A changed default
 keeps its previous schedule. On retry, a task that has never run counts
 from its first recorded registration. If the retry finds a previous run,
 the interval counts from the retry.
