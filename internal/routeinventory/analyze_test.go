@@ -507,6 +507,21 @@ func TestClassifyAuthHouseholdProfileGate(t *testing.T) {
 	}
 }
 
+// A transcode node's relay routes take the node's key like its other routes,
+// and a relay permit besides. Only they carry the trait: a route that gains
+// it in the inventory is a route a key-only proxy's permit can reach.
+func TestClassifyAuthRelayPermitRoutes(t *testing.T) {
+	compress := "httpstream.CompressExcept(skipTranscodeNodeMediaCompression)"
+	class, traits := classifyAuth([]string{compress, "s.requireBearerOrRelayPermit"})
+	if want := []string{"node_bearer", "relay_permit"}; class != "node_bearer" || !reflect.DeepEqual(traits, want) {
+		t.Errorf("relay route: class %q traits %v, want node_bearer %v", class, traits, want)
+	}
+	class, traits = classifyAuth([]string{compress, "s.requireBearer"})
+	if want := []string{"node_bearer"}; class != "node_bearer" || !reflect.DeepEqual(traits, want) {
+		t.Errorf("node-key route: class %q traits %v, want node_bearer %v", class, traits, want)
+	}
+}
+
 // TestClassifyAuthSpreadMiddlewareSlices covers the two router.go sites that
 // register middleware through a spread slice; the analyzer prints the slice
 // identifier rather than its elements, so the rules key on that name.

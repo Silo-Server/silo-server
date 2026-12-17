@@ -806,6 +806,10 @@ const (
 	traitProxyNodeOnly     = "proxy_node_only"
 )
 
+// traitRelayPermit marks a node_bearer route of a transcode node that also
+// admits a relay permit (nodeauth.VerifyRelay).
+const traitRelayPermit = "relay_permit"
+
 // nodeRoutesForBothKinds are the node_signed routes a transcode node and a
 // keyed proxy may both call. Every other node_signed route must carry a
 // RequireNodeType guard. Adding a path here opens it to a proxy's key: do it
@@ -855,6 +859,12 @@ var traitOnlyRules = []authRule{
 	// the route.
 	{marker: "nodecontrol.RequireNodeType(deps.NodeKeyRegistry, nodepool.NodeTypeTranscode)", trait: traitTranscodeNodeOnly},
 	{marker: "nodecontrol.RequireNodeType(deps.NodeKeyRegistry, nodepool.NodeTypeProxy)", trait: traitProxyNodeOnly},
+	// transcodenode's requireBearerOrRelayPermit guards the routes a proxy
+	// relays from. They are node_bearer like the node's other routes (the
+	// requireBearer rule matches inside the name) and also take a relay
+	// permit, the credential of a proxy that holds no node key. The trait
+	// marks every route a permit can reach.
+	{marker: "requireBearerOrRelayPermit", trait: traitRelayPermit},
 	{marker: "RateLimitMW", trait: traitRateLimited},
 	{marker: "AuthEndpointHandler", trait: traitRateLimited},
 	// The per-node budgets on the node control routes (LimitNode and
