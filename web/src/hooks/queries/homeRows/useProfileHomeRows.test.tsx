@@ -570,6 +570,30 @@ describe("useProfileHomeRows", () => {
     expect(featured).toMatchObject({ a: false, b: true });
   });
 
+  it("carries explicit hero edits through a failed queued save", async () => {
+    pages.home!.rows = [
+      entry("a", { featured: true }),
+      entry("b", { position: 1 }),
+      entry("c", { position: 2 }),
+    ];
+    const { result } = await ready();
+    hold("PUT /api/v2/profile/sections");
+
+    act(() => result.current.saveSection({ ...result.current.sections[1]!, featured: true }));
+    await waitFor(() => expect(held.get("PUT /api/v2/profile/sections")).toHaveLength(1));
+    act(() => result.current.saveSection({ ...result.current.sections[0]!, featured: true }));
+    await settle("PUT /api/v2/profile/sections");
+    await waitFor(() => expect(held.get("PUT /api/v2/profile/sections")).toHaveLength(1));
+    act(() => result.current.saveSection({ ...result.current.sections[2]!, title: "Renamed" }));
+    await settle("PUT /api/v2/profile/sections", v2Problem(500, "internal", "boom"));
+    await settle("PUT /api/v2/profile/sections");
+    await waitFor(() => expect(result.current.pending).toBe(false));
+
+    expect(puts).toHaveLength(2);
+    const featured = Object.fromEntries(puts[1]!.overrides.map((o) => [o.section_id, o.featured]));
+    expect(featured).toMatchObject({ a: true, b: false });
+  });
+
   it("keeps the shown hero when a hidden row is marked as hero", async () => {
     pages.home!.rows = [
       entry("a", { featured: true }),

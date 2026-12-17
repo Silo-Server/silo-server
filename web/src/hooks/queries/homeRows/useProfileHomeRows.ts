@@ -248,6 +248,7 @@ export function useProfileHomeRows(): ProfileHomeRows {
         newer.profile.profileId === entry.profile.profileId
       ) {
         for (const id of entry.changedIds) newer.changedIds.add(id);
+        for (const id of entry.changedHeroIds) newer.changedHeroIds.add(id);
       }
     }
     q.running = false;
