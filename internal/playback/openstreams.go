@@ -257,6 +257,29 @@ func (o *OpenStreams) IDs() []string {
 	return ids
 }
 
+// OpenStreamLogin is a login session behind at least one open response.
+type OpenStreamLogin struct {
+	UserID         int
+	LoginSessionID string
+}
+
+// Logins returns the login sessions that authorized an open response, once
+// each, in no particular order. A process that cannot read the login
+// sessions itself (a key-only proxy) lists them to whoever can, and cuts
+// the revoked ones with CutLogin.
+func (o *OpenStreams) Logins() []OpenStreamLogin {
+	if o == nil {
+		return nil
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	logins := make([]OpenStreamLogin, 0, len(o.logins))
+	for login := range o.logins {
+		logins = append(logins, OpenStreamLogin{UserID: login.userID, LoginSessionID: login.sessionID})
+	}
+	return logins
+}
+
 // CutEndedLogins checks the login sessions behind userID's open responses
 // with active and ends the responses of those that are no longer active. It
 // reports how many responses it ended.

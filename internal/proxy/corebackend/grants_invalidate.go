@@ -109,6 +109,25 @@ func (g *Grants) Logins() []nodecontrol.ProxyLogin {
 	return out
 }
 
+// IDs lists the ids a deny marker can name for every live cached grant,
+// once each: the playback session asked for and the grant's own session as
+// sessions, and the grant's transport.
+func (g *Grants) IDs() (sessions, transports []string) {
+	seen := make(map[string]struct{})
+	add := func(list *[]string, id string) {
+		if _, ok := seen[id]; id != "" && !ok {
+			seen[id] = struct{}{}
+			*list = append(*list, id)
+		}
+	}
+	g.each(func(entry *grantEntry) {
+		add(&sessions, entry.key.session)
+		add(&sessions, entry.grant.Card.SessionID)
+		add(&transports, proxyauth.TransportID(&entry.grant.Card))
+	})
+	return sessions, transports
+}
+
 // Len is the number of grants held, expired ones not yet dropped included.
 func (g *Grants) Len() int {
 	g.mu.Lock()

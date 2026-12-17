@@ -268,6 +268,38 @@ func (d *StreamDeny) Lookup(ctx context.Context, sessionID string) (bool, error)
 	}
 }
 
+// LookupMany is Lookup for many ids at once, in batched reads: it returns
+// the ids that carry a marker, in the order given. An error means some
+// markers could not be read, and then no id is reported. A nil store
+// reports none.
+func (d *StreamDeny) LookupMany(ctx context.Context, ids []string) ([]string, error) {
+	if d == nil {
+		return nil, nil
+	}
+	var denied []string
+	for len(ids) > 0 {
+		batch := ids[:min(len(ids), streamDenyRecheckBatch)]
+		ids = ids[len(batch):]
+		keys := make([]string, len(batch))
+		for i, id := range batch {
+			keys[i] = StreamDenyKey(id)
+		}
+		lookupCtx, cancel := context.WithTimeout(ctx, streamDenyLookupTimeout)
+		values, err := d.client.MGet(lookupCtx, keys...).Result()
+		cancel()
+		if err != nil {
+			return nil, err
+		}
+		for i, value := range values {
+			if value != nil && i < len(batch) && batch[i] != "" {
+				d.rememberDenied(batch[i])
+				denied = append(denied, batch[i])
+			}
+		}
+	}
+	return denied, nil
+}
+
 // cached returns the cached answer for sessionID. On a miss it returns the
 // blank answer of a lookup that starts now, dated before the lookup runs.
 func (d *StreamDeny) cached(sessionID string) (denied, ok bool, answer streamDenyEntry) {
