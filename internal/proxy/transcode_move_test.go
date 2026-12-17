@@ -89,9 +89,7 @@ func newMoveTestProxy(t *testing.T, store *fakeMoveStore) *Server {
 	t.Helper()
 	server := newCompletionTestProxy(http.DefaultClient)
 	server.SetTranscodeMoveFollower(store, store)
-	server.moves.wait = 2 * time.Second
-	server.moves.poll = 5 * time.Millisecond
-	server.moves.republish = time.Second
+	server.moves.SetTimings(2*time.Second, 5*time.Millisecond, time.Second)
 	return server
 }
 
