@@ -283,6 +283,11 @@ type UserStore interface {
 	// listed or named by a write (see MergeSectionOverrides) and keeps the rest.
 	// A refused merge returns its sentinel and leaves the stored set unchanged.
 	SaveSectionOverrides(ctx context.Context, profileID, scope, libraryID string, listed []string, overrides []SectionOverride) error
+	// SaveSectionOverridesWithDemotions is SaveSectionOverrides with featured
+	// demotions applied to the latest merged entries under the store lock (see
+	// ApplyFeaturedDemotions), so a demotion never overwrites another save's
+	// changes to a kept entry.
+	SaveSectionOverridesWithDemotions(ctx context.Context, profileID, scope, libraryID string, listed []string, overrides []SectionOverride, demotions []SectionOverrideDemotion) error
 	ResetSectionOverrides(ctx context.Context, profileID, scope, libraryID string) error
 	// RenameCollectionRows retitles the account's profile-built rows for one
 	// collection (kind is CollectionKindLibrary or CollectionKindUser) whose

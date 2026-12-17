@@ -85,6 +85,79 @@ func RunScopedSectionOverrideSave(t *testing.T, newStore func(*testing.T) userst
 	if after := listPage(t, store, profileID, scope, libraryID); !reflect.DeepEqual(after, before) {
 		t.Errorf("page after the refused save = %+v, want it unchanged: %+v", after, before)
 	}
+
+	// Featured demotions apply to the latest kept entries under the store lock:
+	// they clear featured, keep other fields, preserve CreatedAt, and stamp
+	// UpdatedAt. A Create demotion appends an override only when none matches.
+	const demoteProfile = "p-demoted"
+	featured := true
+	d1 := userstore.SectionOverride{ID: "d1", SectionID: "sec-d", Title: "Kept", Hidden: true, Featured: &featured}
+	u1 := userstore.SectionOverride{
+		ID: "u1", Position: &position, Title: "Gems", IsUserAdded: true,
+		UserSectionType: "hidden_gems", UserConfig: `{"library_ids":[3]}`, UserTitle: "Gems", Featured: &featured,
+	}
+	if err := store.SaveSectionOverrides(ctx, demoteProfile, scope, libraryID, nil, []userstore.SectionOverride{d1, u1}); err != nil {
+		t.Fatalf("seed demotion page: %v", err)
+	}
+	backdate(t, demoteProfile, scope, libraryID, []string{"d1", "u1"}, scopedOverrideCreatedAt, scopedOverrideUpdatedAt)
+	demotions := []userstore.SectionOverrideDemotion{
+		{SectionID: "sec-d", Create: true},
+		{ID: "u1"},
+		{SectionID: "sec-new", Create: true},
+	}
+	if err := store.SaveSectionOverridesWithDemotions(ctx, demoteProfile, scope, libraryID, []string{}, nil, demotions); err != nil {
+		t.Fatalf("save with demotions: %v", err)
+	}
+	demoted := listPage(t, store, demoteProfile, scope, libraryID)
+	if len(demoted) != 3 {
+		t.Fatalf("page after demotions has %d entries, want 3: %+v", len(demoted), demoted)
+	}
+	gotD1, ok := findOverride(demoted, "d1")
+	if !ok || gotD1.Title != "Kept" || !gotD1.Hidden || gotD1.Featured == nil || *gotD1.Featured {
+		t.Errorf("kept admin override after demotion = %+v (found %v), want fields kept and featured false", gotD1, ok)
+	}
+	if gotD1.CreatedAt != scopedOverrideCreatedAt || gotD1.UpdatedAt == scopedOverrideUpdatedAt {
+		t.Errorf("kept admin override stamps = %q, %q; want CreatedAt %q and UpdatedAt moved", gotD1.CreatedAt, gotD1.UpdatedAt, scopedOverrideCreatedAt)
+	}
+	gotU1, ok := findOverride(demoted, "u1")
+	if !ok || gotU1.UserTitle != "Gems" || gotU1.UserConfig != `{"library_ids":[3]}` || gotU1.Featured == nil || *gotU1.Featured {
+		t.Errorf("kept profile override after demotion = %+v (found %v), want fields kept and featured false", gotU1, ok)
+	}
+	var gotNew userstore.SectionOverride
+	var foundNew bool
+	for _, o := range demoted {
+		if o.SectionID == "sec-new" {
+			gotNew, foundNew = o, true
+		}
+	}
+	if !foundNew || gotNew.ID == "" || gotNew.Featured == nil || *gotNew.Featured || gotNew.CreatedAt == "" || gotNew.UpdatedAt == "" {
+		t.Errorf("new demotion override = %+v (found %v), want a stamped entry with featured false", gotNew, foundNew)
+	}
+
+	// A whole-page save applies its demotions too.
+	const wholeProfile = "p-demoted-whole"
+	wholeWrite := userstore.SectionOverride{ID: "w1", SectionID: "sec-w", Title: "W", Featured: &featured}
+	if err := store.SaveSectionOverridesWithDemotions(ctx, wholeProfile, scope, libraryID, nil,
+		[]userstore.SectionOverride{wholeWrite}, []userstore.SectionOverrideDemotion{{SectionID: "sec-new2", Create: true}}); err != nil {
+		t.Fatalf("whole-page save with demotion: %v", err)
+	}
+	whole := listPage(t, store, wholeProfile, scope, libraryID)
+	if len(whole) != 2 {
+		t.Fatalf("whole-page page after demotion has %d entries, want 2: %+v", len(whole), whole)
+	}
+	if kept, ok := findOverride(whole, "w1"); !ok || kept.Featured == nil || !*kept.Featured {
+		t.Errorf("whole-page write = %+v (found %v), want featured true", kept, ok)
+	}
+	var wholeNew userstore.SectionOverride
+	foundNew = false
+	for _, o := range whole {
+		if o.SectionID == "sec-new2" {
+			wholeNew, foundNew = o, true
+		}
+	}
+	if !foundNew || wholeNew.Featured == nil || *wholeNew.Featured {
+		t.Errorf("whole-page demotion override = %+v (found %v), want featured false", wholeNew, foundNew)
+	}
 }
 
 func listPage(t *testing.T, store userstore.UserStore, profileID, scope, libraryID string) []userstore.SectionOverride {

@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 
@@ -351,5 +352,75 @@ func TestSaveProfileOverridesSelectsARowItsOverrideMakesAccessible(t *testing.T)
 	}
 	if len(resolved) != 2 || resolved[0].Featured || !resolved[1].Featured {
 		t.Fatalf("resolved settings = %+v, want only b featured", resolved)
+	}
+}
+
+// racingOverrideStore runs mutate after the handler reads the existing
+// overrides and before it calls the store save, standing in for another
+// session saving the same profile page concurrently.
+type racingOverrideStore struct {
+	userstore.UserStore
+	mutate func()
+}
+
+func (s *racingOverrideStore) ListSectionOverrides(ctx context.Context, profileID, scope, libraryID string) ([]userstore.SectionOverride, error) {
+	rows, err := s.UserStore.ListSectionOverrides(ctx, profileID, scope, libraryID)
+	if err == nil && s.mutate != nil {
+		mutate := s.mutate
+		s.mutate = nil
+		mutate()
+	}
+	return rows, err
+}
+
+func TestSaveProfileOverridesDemotesAConcurrentKeptOverrideInPlace(t *testing.T) {
+	store := newAccountProfileStore(t, "family", "p-kid")
+	admin := []*sections.PageSection{
+		{ID: "a", Scope: "home", Position: 0, SectionType: sections.SectionRecentlyAdded, Title: "A", Featured: true, Enabled: true, Config: json.RawMessage(`{}`)},
+		{ID: "b", Scope: "home", Position: 1, SectionType: sections.SectionRecentlyAdded, Title: "B", Enabled: true, Config: json.RawMessage(`{}`)},
+	}
+	existing := userstore.SectionOverride{
+		ID: "o-a", ProfileID: "p-kid", Scope: "home", SectionID: "a",
+		Position: new(0), Title: "Old", Featured: new(true),
+	}
+	if err := store.SaveSectionOverrides(t.Context(), "p-kid", "home", "", nil, []userstore.SectionOverride{existing}); err != nil {
+		t.Fatal(err)
+	}
+	racing := &racingOverrideStore{UserStore: store}
+	racing.mutate = func() {
+		updated := existing
+		updated.Title = "New"
+		if err := store.SaveSectionOverrides(context.Background(), "p-kid", "home", "", nil, []userstore.SectionOverride{updated}); err != nil {
+			t.Errorf("concurrent override edit: %v", err)
+		}
+	}
+	h := &SectionHandler{
+		StoreProvider: accountStores{1: racing},
+		sectionReader: stubSectionReader{"a": admin[0], "b": admin[1]},
+		sectionLister: &stubSectionScopeLister{all: admin},
+	}
+	q := SectionOverridesQuery{UserID: 1, ProfileID: "p-kid", Scope: "home"}
+	writes := []SectionOverrideWrite{
+		{ID: "o-b", SectionID: "b", Position: new(1), Featured: new(true)},
+	}
+	if err := h.SaveAccountProfileOverrides(adminContext(), q, access.Scope{}, []string{"b"}, writes); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	saved, err := store.ListSectionOverrides(t.Context(), "p-kid", "home", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kept userstore.SectionOverride
+	var found bool
+	for _, o := range saved {
+		if o.SectionID == "a" {
+			kept, found = o, true
+		}
+	}
+	if !found {
+		t.Fatalf("kept override a missing from %+v", saved)
+	}
+	if kept.Title != "New" || kept.Featured == nil || *kept.Featured {
+		t.Fatalf("kept override a = %+v, want concurrent title New with featured false", kept)
 	}
 }

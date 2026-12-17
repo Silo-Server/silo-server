@@ -472,10 +472,18 @@ func (s *SQLiteUserStore) ListSectionOverrides(_ context.Context, profileID, sco
 }
 
 func (s *SQLiteUserStore) SaveSectionOverrides(ctx context.Context, profileID, scope, libraryID string, listed []string, overrides []userstore.SectionOverride) error {
+	return s.SaveSectionOverridesWithDemotions(ctx, profileID, scope, libraryID, listed, overrides, nil)
+}
+
+func (s *SQLiteUserStore) SaveSectionOverridesWithDemotions(ctx context.Context, profileID, scope, libraryID string, listed []string, overrides []userstore.SectionOverride, demotions []userstore.SectionOverrideDemotion) error {
 	if listed == nil {
-		return SaveSectionOverrides(s.db, profileID, scope, libraryID, overrides)
+		result, err := userstore.ApplyFeaturedDemotions(overrides, demotions, profileID, scope, libraryID, nowUTC(), generateUUID)
+		if err != nil {
+			return err
+		}
+		return SaveSectionOverrides(s.db, profileID, scope, libraryID, result)
 	}
-	return s.saveScopedSectionOverrides(ctx, profileID, scope, libraryID, listed, overrides)
+	return s.saveScopedSectionOverrides(ctx, profileID, scope, libraryID, listed, overrides, demotions)
 }
 
 func (s *SQLiteUserStore) RenameCollectionRows(ctx context.Context, kind, collectionID, oldTitle, newTitle string, visibleTo func(profileID string) bool) error {

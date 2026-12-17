@@ -7,6 +7,17 @@ import "errors"
 // number, so a whole-page save never exceeds it.
 const MaxSectionOverridesPerPage = 500
 
+// SectionOverrideDemotion asks a section-override save to set Featured=false
+// on one merged entry after applying the save's writes. SectionID names an
+// admin row and ID names a profile-built row. Create adds the override when
+// the merged page has none for that row. Other fields and CreatedAt of an
+// existing entry are kept; UpdatedAt moves to the save time.
+type SectionOverrideDemotion struct {
+	SectionID string
+	ID        string
+	Create    bool
+}
+
 var (
 	// ErrSectionOverrideIDInUse refuses a scoped save whose write reuses the
 	// id of a stored entry the save keeps.
@@ -80,4 +91,65 @@ func MergeSectionOverrides(stored []SectionOverride, listed []string, writes []S
 		return nil, ErrSectionOverrideLimit
 	}
 	return append(kept, writes...), nil
+}
+
+// ApplyFeaturedDemotions applies demotions to the merged overrides of one
+// profile's page. It is called under the store's section-override lock so a
+// demotion of a kept entry never replaces fields another save changed since
+// the caller read the page. New entries get the save time as their stamps and
+// the result is refused with ErrSectionOverrideLimit when it would grow past
+// MaxSectionOverridesPerPage.
+func ApplyFeaturedDemotions(
+	overrides []SectionOverride,
+	demotions []SectionOverrideDemotion,
+	profileID, scope, libraryID, now string,
+	newID func() string,
+) ([]SectionOverride, error) {
+	matches := func(o SectionOverride, d SectionOverrideDemotion) bool {
+		if d.SectionID != "" {
+			return o.SectionID == d.SectionID
+		}
+		return d.ID != "" && o.SectionID == "" && o.ID == d.ID
+	}
+	for _, demotion := range demotions {
+		index := -1
+		for i := range overrides {
+			if matches(overrides[i], demotion) {
+				index = i
+				break
+			}
+		}
+		if index >= 0 {
+			entry := &overrides[index]
+			if entry.Featured != nil && !*entry.Featured {
+				continue
+			}
+			featured := false
+			entry.Featured = &featured
+			entry.UpdatedAt = now
+			continue
+		}
+		if !demotion.Create {
+			continue
+		}
+		if len(overrides) >= MaxSectionOverridesPerPage {
+			return nil, ErrSectionOverrideLimit
+		}
+		id := demotion.ID
+		if id == "" {
+			id = newID()
+		}
+		featured := false
+		overrides = append(overrides, SectionOverride{
+			ID:        id,
+			ProfileID: profileID,
+			Scope:     scope,
+			LibraryID: libraryID,
+			SectionID: demotion.SectionID,
+			Featured:  &featured,
+			CreatedAt: now,
+			UpdatedAt: now,
+		})
+	}
+	return overrides, nil
 }

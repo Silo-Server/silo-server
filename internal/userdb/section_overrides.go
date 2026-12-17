@@ -119,7 +119,7 @@ func SaveSectionOverrides(db *sql.DB, profileID, scope, libraryID string, overri
 // so it runs on a BEGIN IMMEDIATE transaction: a deferred one cannot upgrade
 // to a writer once another writer changed what it read. A refused merge rolls
 // back with nothing written.
-func (s *SQLiteUserStore) saveScopedSectionOverrides(ctx context.Context, profileID, scope, libraryID string, listed []string, writes []userstore.SectionOverride) error {
+func (s *SQLiteUserStore) saveScopedSectionOverrides(ctx context.Context, profileID, scope, libraryID string, listed []string, writes []userstore.SectionOverride, demotions []userstore.SectionOverrideDemotion) error {
 	return s.withImmediateSettingsTransaction(ctx, func(exec preferenceSettingsExecutor) error {
 		stored, err := listSectionOverrides(ctx, exec, profileID, scope, libraryID)
 		if err != nil {
@@ -129,15 +129,19 @@ func (s *SQLiteUserStore) saveScopedSectionOverrides(ctx context.Context, profil
 		if err != nil {
 			return err
 		}
+		// The merge returns the kept entries first, then the writes.
+		keptCount := len(result) - len(writes)
+		now := nowUTC()
+		result, err = userstore.ApplyFeaturedDemotions(result, demotions, profileID, scope, libraryID, now, generateUUID)
+		if err != nil {
+			return err
+		}
 		if _, err := exec.ExecContext(ctx,
 			`DELETE FROM profile_section_overrides WHERE profile_id = ? AND scope = ? AND COALESCE(library_id,'') = ?`,
 			profileID, scope, libraryID,
 		); err != nil {
 			return err
 		}
-		// The merge returns the kept entries first, then the writes.
-		keptCount := len(result) - len(writes)
-		now := nowUTC()
 		for i, o := range result {
 			createdAt, updatedAt := now, now
 			if i < keptCount {

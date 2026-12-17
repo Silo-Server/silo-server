@@ -24,34 +24,34 @@ func (h *SectionHandler) keepSingleProfileFeatured(
 	writes []userstore.SectionOverride,
 	pageAccess pageAccessFunc,
 	loadBase func(sectionID string) (*sections.PageSection, bool, error),
-) ([]userstore.SectionOverride, error) {
+) ([]userstore.SectionOverride, []userstore.SectionOverrideDemotion, error) {
 	active, hasActive, err := h.profilePageActiveSections(ctx, q)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var filter catalog.AccessFilter
 	if pageAccess != nil {
 		filter, err = pageAccess(ctx, q.UserID)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	visibleActive := allowedPageSections(active, filter)
 	hero := currentProfileHero(active, existing, filter)
 	chosen, changedSelection, err := chooseFeaturedWrite(writes, existing, active, hasActive, hero, filter, loadBase)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	turningOff := hasActive && hero != "" && writeClearsHero(writes, hero)
 	if turningOff && !changedSelection {
 		chosen = -1
 	}
 	if chosen < 0 && !turningOff {
-		return writes, nil
+		return writes, nil, nil
 	}
-	writes, covered, remaining, err := clearFinalFeatured(existing, listed, writes, chosen, loadBase)
+	writes, demotions, covered, remaining, err := clearFinalFeatured(existing, listed, writes, chosen, loadBase)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	chosenSectionID := ""
 	if chosen >= 0 {
@@ -60,23 +60,28 @@ func (h *SectionHandler) keepSingleProfileFeatured(
 	if !hasActive {
 		visibleActive = nil
 	}
-	return h.clearUnwrittenAdminFeatured(ctx, q, writes, chosenSectionID, visibleActive, hasActive, covered, remaining)
+	demotions, err = h.clearUnwrittenAdminFeatured(ctx, q, demotions, chosenSectionID, visibleActive, hasActive, covered, remaining)
+	if err != nil {
+		return nil, nil, err
+	}
+	return writes, demotions, nil
 }
 
 // clearFinalFeatured applies the page's one-hero rule to the merged override
-// result: the chosen hero keeps its flag and every other featured entry gets a
-// Featured=false write (or replaces its write). It returns the writes and the
-// page's remaining override capacity.
+// result: the chosen hero keeps its flag, other writes are cleared in place,
+// and kept overrides become featured demotions applied by the store under its
+// lock so their other fields stay current. It returns the writes, demotions,
+// covered admin rows, and the page's remaining override capacity.
 func clearFinalFeatured(
 	existing []userstore.SectionOverride,
 	listed []string,
 	writes []userstore.SectionOverride,
 	chosen int,
 	loadBase func(string) (*sections.PageSection, bool, error),
-) ([]userstore.SectionOverride, map[string]bool, int, error) {
+) ([]userstore.SectionOverride, []userstore.SectionOverrideDemotion, map[string]bool, int, error) {
 	final, merged := mergeOverrides(existing, listed, writes)
 	if !merged {
-		return writes, map[string]bool{}, 0, nil
+		return writes, nil, map[string]bool{}, 0, nil
 	}
 	covered := make(map[string]bool, len(final))
 	for _, entry := range final {
@@ -90,13 +95,14 @@ func clearFinalFeatured(
 	}
 	writeCount := len(writes)
 	keptCount := len(final) - writeCount
+	var demotions []userstore.SectionOverrideDemotion
 	for i := range final {
 		if i == finalChosen {
 			continue
 		}
 		featured, err := featuredInPage(final[i], loadBase)
 		if err != nil {
-			return nil, nil, 0, err
+			return nil, nil, nil, 0, err
 		}
 		if !featured {
 			continue
@@ -105,15 +111,16 @@ func clearFinalFeatured(
 			writes[i-keptCount].Featured = new(false)
 			continue
 		}
-		cleared := final[i]
-		cleared.Featured = new(false)
-		writes = append(writes, cleared)
+		demotions = append(demotions, userstore.SectionOverrideDemotion{
+			SectionID: final[i].SectionID,
+			ID:        final[i].ID,
+		})
 	}
 	remaining := userstore.MaxSectionOverridesPerPage - len(final)
 	if remaining < 0 {
 		remaining = 0
 	}
-	return writes, covered, remaining, nil
+	return writes, demotions, covered, remaining, nil
 }
 
 func mergeOverrides(
@@ -365,21 +372,22 @@ func writeClearsHero(writes []userstore.SectionOverride, hero string) bool {
 	return false
 }
 
-// clearUnwrittenAdminFeatured writes a Featured=false override for an active
-// admin hero row that has no override in the save yet, within the page's
-// override capacity.
+// clearUnwrittenAdminFeatured adds a featured demotion for an active admin
+// hero row that has no override in the save yet, within the page's override
+// capacity. The store applies it to the latest merged override under its lock,
+// creating a bare override only when none exists.
 func (h *SectionHandler) clearUnwrittenAdminFeatured(
 	ctx context.Context,
 	q SectionOverridesQuery,
-	writes []userstore.SectionOverride,
+	demotions []userstore.SectionOverrideDemotion,
 	chosenSectionID string,
 	active []*sections.PageSection,
 	hasActive bool,
 	covered map[string]bool,
 	remaining int,
-) ([]userstore.SectionOverride, error) {
+) ([]userstore.SectionOverrideDemotion, error) {
 	if !hasActive {
-		return writes, nil
+		return demotions, nil
 	}
 	for _, section := range active {
 		if !section.Featured || !sections.CanBeHero(section.SectionType) || section.ID == chosenSectionID {
@@ -392,17 +400,14 @@ func (h *SectionHandler) clearUnwrittenAdminFeatured(
 			return nil, apiError(http.StatusBadRequest, "override_limit",
 				fmt.Sprintf("a page holds at most %d section overrides", userstore.MaxSectionOverridesPerPage))
 		}
-		writes = append(writes, userstore.SectionOverride{
-			ProfileID: q.ProfileID,
-			Scope:     q.Scope,
-			LibraryID: q.LibraryID,
+		demotions = append(demotions, userstore.SectionOverrideDemotion{
 			SectionID: section.ID,
-			Featured:  new(false),
+			Create:    true,
 		})
 		covered[section.ID] = true
 		remaining--
 	}
-	return writes, nil
+	return demotions, nil
 }
 
 func userAddedSectionType(o *userstore.SectionOverride) sections.SectionType {

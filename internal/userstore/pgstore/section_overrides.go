@@ -64,6 +64,10 @@ func (s *PostgresUserStore) ListAllSectionOverrides(ctx context.Context) ([]user
 // merge keeps keep the stamps they were read with. A refused merge returns its
 // sentinel before anything is written.
 func (s *PostgresUserStore) SaveSectionOverrides(ctx context.Context, profileID, scope, libraryID string, listed []string, overrides []userstore.SectionOverride) error {
+	return s.SaveSectionOverridesWithDemotions(ctx, profileID, scope, libraryID, listed, overrides, nil)
+}
+
+func (s *PostgresUserStore) SaveSectionOverridesWithDemotions(ctx context.Context, profileID, scope, libraryID string, listed []string, overrides []userstore.SectionOverride, demotions []userstore.SectionOverrideDemotion) error {
 	// Set profile ID on all overrides.
 	for i := range overrides {
 		overrides[i].ProfileID = profileID
@@ -84,6 +88,10 @@ func (s *PostgresUserStore) SaveSectionOverrides(ctx context.Context, profileID,
 			}
 		}
 		result, err := userstore.MergeSectionOverrides(mine, listed, overrides)
+		if err != nil {
+			return nil, err
+		}
+		result, err = userstore.ApplyFeaturedDemotions(result, demotions, profileID, scope, libraryID, nowUTC(), generateUUID)
 		if err != nil {
 			return nil, err
 		}
