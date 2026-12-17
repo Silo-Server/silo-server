@@ -73,7 +73,8 @@
           "device_platform": "ios",
           "status": "preparing"
         }
-      ]
+      ],
+      "retryable": false
     },
     {
       "id": "art-queued",
@@ -113,7 +114,8 @@
           "profile_id": "p1",
           "status": "preparing"
         }
-      ]
+      ],
+      "retryable": false
     },
     {
       "id": "art-paused",
@@ -150,7 +152,8 @@
           "profile_id": "p2",
           "status": "preparing"
         }
-      ]
+      ],
+      "retryable": false
     },
     {
       "id": "art-failed",
@@ -189,8 +192,16 @@
           "username": "jordan",
           "profile_id": "p2",
           "status": "failed"
+        },
+        {
+          "user_id": "9",
+          "username": "sam",
+          "profile_id": "p3",
+          "status": "failed",
+          "retry_unavailable": "no_access"
         }
-      ]
+      ],
+      "retryable": true
     }
   ]
 }

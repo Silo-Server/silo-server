@@ -1938,6 +1938,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/admin/downloads/preparations/retry": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Retry failed offline-download preparation jobs. Each job is queued again with its attempts reset, and the downloads it failed return to preparing, keeping their revision. Each download is checked as its owner's own request would be (the file is still in the library, the account may download, the profile can see the title, the account is under its concurrent download limit); one that fails a check stays failed. A job none of whose downloads pass is not applicable and stays failed. */
+    post: operations["retryAdminDownloadPreparations"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/downloads/revoke": {
     parameters: {
       query?: never;
@@ -20889,6 +20906,8 @@ export interface components {
       queue_position?: number;
       /** @description Download rows waiting on this job, oldest first */
       requesters: components["schemas"]["AdminDownloadPreparationRequester"][];
+      /** @description A failed job that retrying would return at least one download of to preparing. Always false for other states, and when this server cannot retry jobs (capabilities retry). */
+      retryable: boolean;
       /** Format: int64 */
       season_number?: number;
       series_name?: string;
@@ -20917,7 +20936,7 @@ export interface components {
     AdminDownloadPreparationActionResult: {
       id: string;
       /**
-       * @description applied: the action took effect. unchanged: the job was already in the requested state. not_found: no such job is being prepared; it finished, was canceled, or never existed. not_applicable: the action does not apply to the job's state, such as pausing or resuming a failed job.
+       * @description applied: the action took effect. unchanged: the job was already in the requested state, such as a failed job another request queued again first. not_found: no such job is being prepared; it finished, was canceled, or never existed. not_applicable: the action does not apply to the job's state, such as pausing or resuming a failed job, retrying a job that has not failed, or retrying a failed job none of whose downloads can be prepared again (retry_unavailable).
        * @enum {string}
        */
       outcome: "applied" | "unchanged" | "not_found" | "not_applicable";
@@ -20944,6 +20963,8 @@ export interface components {
       live_progress: boolean;
       /** @description Admin realtime channel carrying download_preparation.changed and download_preparation.progress */
       realtime_channel: string;
+      /** @description Failed jobs can be retried, and listed failed jobs report retryable and each download's retry_unavailable */
+      retry: boolean;
       /** @description Opaque revision of this document */
       revision: string;
       /**
@@ -21014,6 +21035,11 @@ export interface components {
       device_platform?: string;
       profile_id: string;
       profile_name?: string;
+      /**
+       * @description Present on a failed download of a failed job that retrying would leave failed, checked as its owner's own request would be. source_missing: the library file is gone, or the download now names another file. not_allowed: the account may no longer download (or transcode, for a transcode), or downloads are off. no_access: the profile can no longer see the title, or is gone. limit_reached: the account is at its concurrent download limit.
+       * @enum {string}
+       */
+      retry_unavailable?: "source_missing" | "not_allowed" | "no_access" | "limit_reached";
       /** @description The download row's status */
       status: string;
       /**
@@ -64370,6 +64396,143 @@ export interface operations {
     };
   };
   resumeAdminDownloadPreparations: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminDownloadPreparationActionInputBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminDownloadPreparationActionOutputBody"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  retryAdminDownloadPreparations: {
     parameters: {
       query?: never;
       header?: {

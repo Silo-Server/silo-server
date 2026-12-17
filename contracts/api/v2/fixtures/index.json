@@ -16132,6 +16132,26 @@
       "body_file": "resume_admin_download_preparations.json"
     },
     {
+      "name": "retry_admin_download_preparations",
+      "operation_id": "retryAdminDownloadPreparations",
+      "scenario": "Retrying queues a failed job again; a job that has not failed is not applicable, and an unknown one is not found.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/downloads/preparations/retry",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        },
+        "body": "{\"ids\":[\"art-failed\",\"art-queued\",\"art-gone\"]}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminDownloadPreparationActionOutputBody",
+      "body_file": "retry_admin_download_preparations.json"
+    },
+    {
       "name": "retry_metadata_match_queue_ok",
       "operation_id": "retryMetadataMatchQueue",
       "scenario": "Every queued entry retried; the counts afterwards.",

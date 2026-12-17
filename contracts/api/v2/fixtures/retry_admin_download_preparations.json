@@ -1,0 +1,16 @@
+{
+  "results": [
+    {
+      "id": "art-failed",
+      "outcome": "applied"
+    },
+    {
+      "id": "art-queued",
+      "outcome": "not_applicable"
+    },
+    {
+      "id": "art-gone",
+      "outcome": "not_found"
+    }
+  ]
+}

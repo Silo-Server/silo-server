@@ -62,10 +62,47 @@ func (f *fakeAdminDownloadPreparations) List(_ context.Context, limit int) (*dow
 				WorkerKind: downloads.WorkerServer, WorkerName: "api-1",
 				Attempts: 3, MaxAttempts: 3, ErrorMessage: "ffmpeg: No space left on device ",
 				CreatedAt: at, StartedAt: &at, CompletedAt: &later,
-				Requesters: []downloads.PreparationRequester{{UserID: 8, Username: "jordan", ProfileID: "p2", Status: "failed"}},
+				Requesters: []downloads.PreparationRequester{
+					{UserID: 8, Username: "jordan", ProfileID: "p2", Status: "failed"},
+					{UserID: 9, Username: "sam", ProfileID: "p3", Status: "failed"},
+				},
 			},
 		},
 	}, nil
+}
+
+// fakeAdminDownloadPreparationRetry answers as if art-failed were a failed
+// job sam's profile can no longer see, art-queued an unfinished one, and
+// every other id gone.
+type fakeAdminDownloadPreparationRetry struct {
+	fakeAdminDownloadPreparationControls
+}
+
+func (f *fakeAdminDownloadPreparationRetry) RetryPreparations(_ context.Context, ids []string, _ downloads.RetryAccess) ([]downloads.PreparationResult, error) {
+	return f.results(ids, func(id string) downloads.PreparationOutcome {
+		switch id {
+		case "art-failed":
+			return downloads.PreparationApplied
+		case "art-queued", "art-paused":
+			return downloads.PreparationNotApplicable
+		}
+		return downloads.PreparationNotFound
+	}), nil
+}
+
+func (*fakeAdminDownloadPreparationRetry) AnnotateRetry(_ context.Context, items []downloads.Preparation, _ downloads.RetryAccess) error {
+	for i := range items {
+		if items[i].State != downloads.PreparationFailed {
+			continue
+		}
+		items[i].Retryable = true
+		for j := range items[i].Requesters {
+			if items[i].Requesters[j].ProfileID == "p3" {
+				items[i].Requesters[j].RetryBlocked = downloads.RetryNoAccess
+			}
+		}
+	}
+	return nil
 }
 
 // fakeAdminDownloadPreparationControls answers as if art-queued and
@@ -135,6 +172,22 @@ func adminDownloadPreparationControlFixtureCases() []fixtureCase {
 	}
 }
 
+func TestAdminDownloadPreparationOfReportsRetry(t *testing.T) {
+	list, _ := new(fakeAdminDownloadPreparations).List(context.Background(), 10)
+	if err := new(fakeAdminDownloadPreparationRetry).AnnotateRetry(context.Background(), list.Items, nil); err != nil {
+		t.Fatal(err)
+	}
+	failed := adminDownloadPreparationOf(list.Items[3])
+	if !failed.Retryable || failed.Requesters[0].RetryUnavailable != "" || failed.Requesters[1].RetryUnavailable != downloads.RetryNoAccess {
+		t.Fatalf("failed job: retryable %v, requesters %+v", failed.Retryable, failed.Requesters)
+	}
+	running := list.Items[0]
+	running.Retryable = true
+	if adminDownloadPreparationOf(running).Retryable {
+		t.Fatal("a running job reads as retryable")
+	}
+}
+
 func TestAdminDownloadPreparationOfRedactsErrorCredentials(t *testing.T) {
 	list, _ := new(fakeAdminDownloadPreparations).List(context.Background(), 10)
 	p := list.Items[3]
@@ -142,5 +195,14 @@ func TestAdminDownloadPreparationOfRedactsErrorCredentials(t *testing.T) {
 	got := adminDownloadPreparationOf(p).Error
 	if strings.Contains(got, "SECRET") || !strings.Contains(got, "node https://node.example/prepare?token=") {
 		t.Fatalf("error = %q", got)
+	}
+}
+
+// adminDownloadPreparationRetryFixtureCases covers retrying failed
+// preparation jobs. It is listed last, so adding it left the request ids of
+// every earlier fixture as they were.
+func adminDownloadPreparationRetryFixtureCases() []fixtureCase {
+	return []fixtureCase{
+		{name: "retry_admin_download_preparations", operationID: "retryAdminDownloadPreparations", method: http.MethodPost, path: Prefix + "/admin/downloads/preparations/retry", headers: bearer(adminToken), body: `{"ids":["art-failed","art-queued","art-gone"]}`, status: 200, assertHeaders: []string{"Content-Type"}, schema: "#/components/schemas/AdminDownloadPreparationActionOutputBody", scenario: "Retrying queues a failed job again; a job that has not failed is not applicable, and an unknown one is not found."},
 	}
 }

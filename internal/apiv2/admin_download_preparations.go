@@ -2,8 +2,13 @@ package apiv2
 
 import (
 	"context"
+	"errors"
+	"log/slog"
 	"strings"
 
+	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/api/handlers"
+	catalogsvc "github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/downloadprepare"
 	"github.com/Silo-Server/silo-server/internal/downloads"
 	evt "github.com/Silo-Server/silo-server/internal/events"
@@ -23,6 +28,14 @@ type AdminDownloadPreparationControlService interface {
 	PausePreparations(ctx context.Context, ids []string) ([]downloads.PreparationResult, error)
 	ResumePreparations(ctx context.Context, ids []string) ([]downloads.PreparationResult, error)
 	CancelPreparations(ctx context.Context, ids []string) ([]downloads.PreparationResult, error)
+}
+
+// AdminDownloadPreparationRetryService retries failed prepared-download
+// encode jobs, checking each waiting download as its owner's own request
+// would be checked.
+type AdminDownloadPreparationRetryService interface {
+	RetryPreparations(ctx context.Context, ids []string, accessFor downloads.RetryAccess) ([]downloads.PreparationResult, error)
+	AnnotateRetry(ctx context.Context, items []downloads.Preparation, accessFor downloads.RetryAccess) error
 }
 
 // AdminDownloadPreparation is one server-side remux or transcode that turns a
@@ -60,6 +73,7 @@ type AdminDownloadPreparation struct {
 	ProgressUnavailable bool                              `json:"progress_unavailable" doc:"The running attempt's worker cannot report progress, so progress will stay absent"`
 
 	Requesters []AdminDownloadPreparationRequester `json:"requesters" doc:"Download rows waiting on this job, oldest first"`
+	Retryable  bool                                `json:"retryable" doc:"A failed job that retrying would return at least one download of to preparing. Always false for other states, and when this server cannot retry jobs (capabilities retry)."`
 }
 
 type AdminDownloadPreparationSource struct {
@@ -112,6 +126,9 @@ type AdminDownloadPreparationRequester struct {
 	DeviceName     string `json:"device_name,omitempty"`
 	DevicePlatform string `json:"device_platform,omitempty"`
 	Status         string `json:"status" doc:"The download row's status"`
+	// RetryUnavailable says why retrying a failed job would leave this
+	// failed download failed.
+	RetryUnavailable string `json:"retry_unavailable,omitempty" enum:"source_missing,not_allowed,no_access,limit_reached" doc:"Present on a failed download of a failed job that retrying would leave failed, checked as its owner's own request would be. source_missing: the library file is gone, or the download now names another file. not_allowed: the account may no longer download (or transcode, for a transcode), or downloads are off. no_access: the profile can no longer see the title, or is gone. limit_reached: the account is at its concurrent download limit."`
 }
 
 type AdminDownloadPreparationCounts struct {
@@ -147,6 +164,7 @@ type AdminDownloadPreparationCapabilitiesOutputBody struct {
 	FailedWindowSeconds int    `json:"failed_window_seconds" doc:"How long a failed job stays listed"`
 	LiveProgress        bool   `json:"live_progress" doc:"Running jobs report progress"`
 	Controls            bool   `json:"controls" doc:"Jobs can be paused, resumed and canceled"`
+	Retry               bool   `json:"retry" doc:"Failed jobs can be retried, and listed failed jobs report retryable and each download's retry_unavailable"`
 }
 
 func (c AdminDownloadPreparationCapabilitiesOutputBody) capabilityState() string {
@@ -164,6 +182,7 @@ func registerAdminDownloadPreparations(reg *Registry) {
 		out.Body.FailedWindowSeconds = int(downloads.PreparationFailedWindow.Seconds())
 		out.Body.LiveProgress = out.Body.Available
 		out.Body.Controls = out.Body.Available && reg.deps.AdminDownloadPreparationControls != nil
+		out.Body.Retry = out.Body.Available && reg.preparationRetryAvailable()
 		return out, nil
 	})
 	Register(reg, op("", "listAdminDownloadPreparations", "Read the offline-download preparation queue: running, queued and retrying jobs with live progress, and failures from the last 24 hours."), func(ctx context.Context, in *AdminDownloadPreparationsInput) (*AdminDownloadPreparationsOutput, error) {
@@ -173,6 +192,19 @@ func registerAdminDownloadPreparations(reg *Registry) {
 		list, err := reg.deps.AdminDownloadPreparations.List(ctx, in.Limit)
 		if err != nil {
 			return nil, serviceProblem(err)
+		}
+		if reg.preparationRetryAvailable() {
+			if err := reg.deps.AdminDownloadPreparationRetry.AnnotateRetry(ctx, list.Items, reg.preparationRetryAccess); err != nil {
+				// The queue is still right without it; failed jobs read as
+				// not retryable until the next read.
+				slog.WarnContext(ctx, "checking failed preparations for retry failed", "component", "apiv2", "error", err)
+				for i := range list.Items {
+					list.Items[i].Retryable = false
+					for j := range list.Items[i].Requesters {
+						list.Items[i].Requesters[j].RetryBlocked = ""
+					}
+				}
+			}
 		}
 		out := new(AdminDownloadPreparationsOutput)
 		out.Body.Counts = AdminDownloadPreparationCounts{
@@ -203,7 +235,7 @@ type AdminDownloadPreparationActionInput struct {
 // AdminDownloadPreparationActionResult is what an action did to one job.
 type AdminDownloadPreparationActionResult struct {
 	ID      string `json:"id"`
-	Outcome string `json:"outcome" enum:"applied,unchanged,not_found,not_applicable" doc:"applied: the action took effect. unchanged: the job was already in the requested state. not_found: no such job is being prepared; it finished, was canceled, or never existed. not_applicable: the action does not apply to the job's state, such as pausing or resuming a failed job."`
+	Outcome string `json:"outcome" enum:"applied,unchanged,not_found,not_applicable" doc:"applied: the action took effect. unchanged: the job was already in the requested state, such as a failed job another request queued again first. not_found: no such job is being prepared; it finished, was canceled, or never existed. not_applicable: the action does not apply to the job's state, such as pausing or resuming a failed job, retrying a job that has not failed, or retrying a failed job none of whose downloads can be prepared again (retry_unavailable)."`
 }
 
 type AdminDownloadPreparationActionOutput struct {
@@ -213,8 +245,9 @@ type AdminDownloadPreparationActionOutput struct {
 }
 
 func registerAdminDownloadPreparationControls(reg *Registry) {
-	type action func(AdminDownloadPreparationControlService, context.Context, []string) ([]downloads.PreparationResult, error)
-	register := func(suffix, id, summary string, run action) {
+	type action func(context.Context, []string) ([]downloads.PreparationResult, error)
+	// Each action is nil when the service behind it is not wired.
+	register := func(suffix, id, summary string, actionOf func() action) {
 		op := Operation{
 			Operation:      humaOp("POST", Prefix+"/admin/downloads/preparations/"+suffix, id, "admin", summary),
 			Class:          ClassActingAdmin,
@@ -223,8 +256,8 @@ func registerAdminDownloadPreparationControls(reg *Registry) {
 			RetrySafety:    RetrySafetyNaturalIdempotent,
 		}
 		Register(reg, op, func(ctx context.Context, in *AdminDownloadPreparationActionInput) (*AdminDownloadPreparationActionOutput, error) {
-			controls := reg.deps.AdminDownloadPreparationControls
-			if controls == nil {
+			run := actionOf()
+			if run == nil {
 				return nil, unavailable("download preparation controls")
 			}
 			for _, id := range in.Body.IDs {
@@ -232,7 +265,7 @@ func registerAdminDownloadPreparationControls(reg *Registry) {
 					return nil, NewProblem(TypeValidationFailed, "Invalid preparation job id.")
 				}
 			}
-			results, err := run(controls, ctx, in.Body.IDs)
+			results, err := run(ctx, in.Body.IDs)
 			if err != nil {
 				return nil, serviceProblem(err)
 			}
@@ -244,15 +277,60 @@ func registerAdminDownloadPreparationControls(reg *Registry) {
 			return out, nil
 		})
 	}
+	controls := func(method func(AdminDownloadPreparationControlService) action) func() action {
+		return func() action {
+			if reg.deps.AdminDownloadPreparationControls == nil {
+				return nil
+			}
+			return method(reg.deps.AdminDownloadPreparationControls)
+		}
+	}
 	register("pause", "pauseAdminDownloadPreparations",
 		"Pause offline-download preparation jobs. A paused job keeps its place in the queue and no worker claims it until it is resumed. A running encode stops and restarts from the beginning when resumed; the stopped attempt does not count against the job. Waiting downloads stay preparing.",
-		AdminDownloadPreparationControlService.PausePreparations)
+		controls(func(c AdminDownloadPreparationControlService) action { return c.PausePreparations }))
 	register("resume", "resumeAdminDownloadPreparations",
 		"Resume paused offline-download preparation jobs. Each job returns to the queue at its original position, or waits out a pending retry backoff.",
-		AdminDownloadPreparationControlService.ResumePreparations)
+		controls(func(c AdminDownloadPreparationControlService) action { return c.ResumePreparations }))
 	register("cancel", "cancelAdminDownloadPreparations",
 		"Cancel offline-download preparation jobs, including failed ones. A running encode stops, the job is removed, and every download still waiting on it fails with the message 'Canceled by an administrator'. A job that already finished preparing is not affected.",
-		AdminDownloadPreparationControlService.CancelPreparations)
+		controls(func(c AdminDownloadPreparationControlService) action { return c.CancelPreparations }))
+	register("retry", "retryAdminDownloadPreparations",
+		"Retry failed offline-download preparation jobs. Each job is queued again with its attempts reset, and the downloads it failed return to preparing, keeping their revision. Each download is checked as its owner's own request would be (the file is still in the library, the account may download, the profile can see the title, the account is under its concurrent download limit); one that fails a check stays failed. A job none of whose downloads pass is not applicable and stays failed.",
+		func() action {
+			if !reg.preparationRetryAvailable() {
+				return nil
+			}
+			return func(ctx context.Context, ids []string) ([]downloads.PreparationResult, error) {
+				return reg.deps.AdminDownloadPreparationRetry.RetryPreparations(ctx, ids, reg.preparationRetryAccess)
+			}
+		})
+}
+
+// preparationRetryAvailable reports whether failed jobs can be retried: the
+// retry service and the profile access resolver it checks downloads with
+// are both wired.
+func (reg *Registry) preparationRetryAvailable() bool {
+	return reg.deps.AdminDownloadPreparationRetry != nil && reg.deps.ViewerAccess != nil
+}
+
+// preparationRetryAccess resolves the catalog access filter a download's
+// owner browses under, without its PIN, as adminResolve does for the
+// admin-on-profile operations. A profile that is gone, or refuses access
+// some other way, reads as downloads.ErrRetryProfileUnavailable.
+func (reg *Registry) preparationRetryAccess(ctx context.Context, userID int, profileID, deviceID string) (catalogsvc.AccessFilter, error) {
+	if reg.deps.ViewerAccess == nil {
+		return catalogsvc.AccessFilter{}, errors.New("profile access is not configured")
+	}
+	scope, err := reg.deps.ViewerAccess.ResolveCurrent(ctx, access.ResolveInput{
+		UserID: userID, ProfileID: profileID, SkipPINVerification: true,
+	})
+	switch {
+	case errors.Is(err, access.ErrProfileNotFound), errors.Is(err, access.ErrProfileUnverified):
+		return catalogsvc.AccessFilter{}, downloads.ErrRetryProfileUnavailable
+	case err != nil:
+		return catalogsvc.AccessFilter{}, err
+	}
+	return handlers.AccessFilterForScope(scope, userID, profileID, deviceID), nil
 }
 
 func adminDownloadPreparationOf(p downloads.Preparation) AdminDownloadPreparation {
@@ -287,6 +365,7 @@ func adminDownloadPreparationOf(p downloads.Preparation) AdminDownloadPreparatio
 		PausedAt:            instantPtr(p.PausedAt),
 		ProgressUnavailable: p.ProgressUnavailable,
 		Requesters:          make([]AdminDownloadPreparationRequester, 0, len(p.Requesters)),
+		Retryable:           p.State == downloads.PreparationFailed && p.Retryable,
 	}
 	if p.QueuePosition > 0 {
 		out.QueuePosition = &p.QueuePosition
@@ -319,7 +398,7 @@ func adminDownloadPreparationOf(p downloads.Preparation) AdminDownloadPreparatio
 			UserID: IDFromInt(int64(r.UserID)), Username: r.Username,
 			ProfileID: r.ProfileID, ProfileName: r.ProfileName,
 			DeviceID: r.DeviceID, DeviceName: r.DeviceName, DevicePlatform: r.DevicePlatform,
-			Status: r.Status,
+			Status: r.Status, RetryUnavailable: r.RetryBlocked,
 		})
 	}
 	return out

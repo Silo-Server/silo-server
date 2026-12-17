@@ -50,6 +50,7 @@ export function makePreparation(
       updated_at: "2026-01-01T12:12:30.000Z",
     },
     progress_unavailable: false,
+    retryable: false,
     requesters: [
       {
         user_id: "7",

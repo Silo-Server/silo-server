@@ -1820,6 +1820,7 @@ func fixtureCases() []fixtureCase {
 		status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/AvatarCatalog"})
 	cases = append(cases, adminSubtitleJobFixtureCases()...)
 	cases = append(cases, unavailableEpisodesFixtureCases()...)
+	cases = append(cases, adminDownloadPreparationRetryFixtureCases()...)
 	return cases
 }
 
@@ -2354,6 +2355,7 @@ func fixtureDeps() Dependencies {
 	deps.AdminSessionEgress = fixtureSessionEgress()
 	deps.AdminDownloadPreparations = new(fakeAdminDownloadPreparations)
 	deps.AdminDownloadPreparationControls = new(fakeAdminDownloadPreparationControls)
+	deps.AdminDownloadPreparationRetry = new(fakeAdminDownloadPreparationRetry)
 	deps.AdminDownloadStorage = new(fakeAdminDownloadStorage)
 	deps.AdminDownloadDevices = new(fakeAdminDownloadDevices)
 	deps.DownloadPrepareAgain = fakeDownloadPrepareAgain{}

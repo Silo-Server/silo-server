@@ -75,10 +75,14 @@ type Preparation struct {
 	ProgressUnavailable bool
 
 	Requesters []PreparationRequester
+	// Retryable is set by Service.AnnotateRetry on a failed job a retry
+	// would return at least one download of to preparing.
+	Retryable bool
 }
 
 // PreparationRequester is one download row waiting on a job.
 type PreparationRequester struct {
+	DownloadID     string
 	UserID         int
 	Username       string
 	ProfileID      string
@@ -87,6 +91,11 @@ type PreparationRequester struct {
 	DeviceName     string
 	DevicePlatform string
 	Status         string
+	// RetryBlocked is set by Service.AnnotateRetry on a failed download of
+	// a failed job: why a retry would leave it failed (RetrySourceMissing,
+	// RetryNotAllowed, RetryNoAccess, RetryLimitReached), or "" when a retry
+	// would return it.
+	RetryBlocked string
 }
 
 // PreparationCounts totals every listed job, including ones past the item cap.
@@ -284,7 +293,7 @@ func (r *PreparationReader) attachRequesters(ctx context.Context, items []Prepar
 		ids = append(ids, item.ArtifactID)
 	}
 	rows, err := r.pool.Query(ctx, `
-		SELECT d.artifact_id, d.user_id, COALESCE(u.username, ''), COALESCE(d.profile_id, ''), COALESCE(d.device_id, ''),
+		SELECT d.artifact_id, d.id, d.user_id, COALESCE(u.username, ''), COALESCE(d.profile_id, ''), COALESCE(d.device_id, ''),
 		       COALESCE(ud.device_name, ''), COALESCE(ud.device_platform, ''), d.status
 		FROM downloads d
 		LEFT JOIN users u ON u.id = d.user_id
@@ -299,7 +308,7 @@ func (r *PreparationReader) attachRequesters(ctx context.Context, items []Prepar
 	for rows.Next() {
 		var artifactID string
 		var req PreparationRequester
-		if err := rows.Scan(&artifactID, &req.UserID, &req.Username, &req.ProfileID, &req.DeviceID,
+		if err := rows.Scan(&artifactID, &req.DownloadID, &req.UserID, &req.Username, &req.ProfileID, &req.DeviceID,
 			&req.DeviceName, &req.DevicePlatform, &req.Status); err != nil {
 			return fmt.Errorf("scanning preparation requester: %w", err)
 		}

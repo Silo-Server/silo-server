@@ -818,6 +818,7 @@ export const v2Operations = {
   "POST /api/v2/admin/downloads/preparations/cancel": "cancelAdminDownloadPreparations",
   "POST /api/v2/admin/downloads/preparations/pause": "pauseAdminDownloadPreparations",
   "POST /api/v2/admin/downloads/preparations/resume": "resumeAdminDownloadPreparations",
+  "POST /api/v2/admin/downloads/preparations/retry": "retryAdminDownloadPreparations",
   "POST /api/v2/admin/downloads/revoke": "revokeAdminDownloads",
   "POST /api/v2/admin/downloads/storage/files/delete": "deleteAdminDownloadStorageFiles",
   "POST /api/v2/admin/downloads/storage/locations/{location}/cleanup":

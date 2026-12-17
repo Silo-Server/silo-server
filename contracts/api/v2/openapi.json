@@ -10552,6 +10552,10 @@
             },
             "type": "array"
           },
+          "retryable": {
+            "description": "A failed job that retrying would return at least one download of to preparing. Always false for other states, and when this server cannot retry jobs (capabilities retry).",
+            "type": "boolean"
+          },
           "season_number": {
             "format": "int64",
             "type": "integer"
@@ -10599,7 +10603,8 @@
           "max_attempts",
           "created_at",
           "progress_unavailable",
-          "requesters"
+          "requesters",
+          "retryable"
         ],
         "type": "object"
       },
@@ -10645,7 +10650,7 @@
             "type": "string"
           },
           "outcome": {
-            "description": "applied: the action took effect. unchanged: the job was already in the requested state. not_found: no such job is being prepared; it finished, was canceled, or never existed. not_applicable: the action does not apply to the job's state, such as pausing or resuming a failed job.",
+            "description": "applied: the action took effect. unchanged: the job was already in the requested state, such as a failed job another request queued again first. not_found: no such job is being prepared; it finished, was canceled, or never existed. not_applicable: the action does not apply to the job's state, such as pausing or resuming a failed job, retrying a job that has not failed, or retrying a failed job none of whose downloads can be prepared again (retry_unavailable).",
             "enum": [
               "applied",
               "unchanged",
@@ -10705,6 +10710,10 @@
             "description": "Admin realtime channel carrying download_preparation.changed and download_preparation.progress",
             "type": "string"
           },
+          "retry": {
+            "description": "Failed jobs can be retried, and listed failed jobs report retryable and each download's retry_unavailable",
+            "type": "boolean"
+          },
           "revision": {
             "description": "Opaque revision of this document",
             "type": "string"
@@ -10726,6 +10735,7 @@
           "failed_window_seconds",
           "live_progress",
           "controls",
+          "retry",
           "revision",
           "state",
           "allowed"
@@ -10867,6 +10877,16 @@
             "type": "string"
           },
           "profile_name": {
+            "type": "string"
+          },
+          "retry_unavailable": {
+            "description": "Present on a failed download of a failed job that retrying would leave failed, checked as its owner's own request would be. source_missing: the library file is gone, or the download now names another file. not_allowed: the account may no longer download (or transcode, for a transcode), or downloads are off. no_access: the profile can no longer see the title, or is gone. limit_reached: the account is at its concurrent download limit.",
+            "enum": [
+              "source_missing",
+              "not_allowed",
+              "no_access",
+              "limit_reached"
+            ],
             "type": "string"
           },
           "status": {
@@ -98605,6 +98625,190 @@
           }
         ],
         "summary": "Resume paused offline-download preparation jobs. Each job returns to the queue at its original position, or waits out a pending retry backoff.",
+        "tags": [
+          "admin"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-demo-restricted": true,
+        "x-silo-retry-safety": "natural_idempotent",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/admin/downloads/preparations/retry": {
+      "post": {
+        "operationId": "retryAdminDownloadPreparations",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminDownloadPreparationActionInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDownloadPreparationActionOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Retry failed offline-download preparation jobs. Each job is queued again with its attempts reset, and the downloads it failed return to preparing, keeping their revision. Each download is checked as its owner's own request would be (the file is still in the library, the account may download, the profile can see the title, the account is under its concurrent download limit); one that fails a check stays failed. A job none of whose downloads pass is not applicable and stays failed.",
         "tags": [
           "admin"
         ],

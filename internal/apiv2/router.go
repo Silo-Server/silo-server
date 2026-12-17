@@ -146,8 +146,11 @@ type Dependencies struct {
 	PlaybackLifecycleEvents          bool
 	AdminDownloadPreparations        AdminDownloadPreparationService
 	AdminDownloadPreparationControls AdminDownloadPreparationControlService
-	AdminDownloadStorage             AdminDownloadStorageService
-	AdminDownloadDevices             AdminDownloadDeviceService
+	// AdminDownloadPreparationRetry retries failed preparation jobs; it
+	// also needs ViewerAccess, to check each download's profile.
+	AdminDownloadPreparationRetry AdminDownloadPreparationRetryService
+	AdminDownloadStorage          AdminDownloadStorageService
+	AdminDownloadDevices          AdminDownloadDeviceService
 	// DownloadPrepareAgain prepares a finished download's expired file again.
 	DownloadPrepareAgain           DownloadPrepareAgainService
 	AdminNodeSessions              AdminNodeSessionService

@@ -1,10 +1,11 @@
 {
-  "revision": "54fbce846f4ceecdcf8c8bacf8171f613f92474ef90cb168de58ff5a526d1b68",
+  "revision": "f8d62d6e56ef7da2380390f8725d27423af76412443b397936920674f87ac1e8",
   "state": "available",
   "allowed": true,
   "available": true,
   "realtime_channel": "download_preparations",
   "failed_window_seconds": 86400,
   "live_progress": true,
-  "controls": true
+  "controls": true,
+  "retry": true
 }

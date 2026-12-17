@@ -3296,7 +3296,10 @@ error, the latest `progress` reading (`encoded_seconds`, `duration_seconds`,
 cannot report progress, the `log_session_id` its FFmpeg output is logged under,
 and the download rows waiting on it with their account, profile, and device.
 A scoped API key receives items without `error`, because failure text can quote
-file paths.
+file paths. When the server can retry jobs, a failed job carries `retryable`,
+and each of its failed downloads that a retry would leave failed carries
+`retry_unavailable`: `source_missing`, `not_allowed`, `no_access`, or
+`limit_reached` (see retry below).
 
 `POST /api/v2/admin/downloads/preparations/pause`, `/resume`, and `/cancel`
 take `{"ids": [...]}` (1–500 job ids) and return one `{id, outcome}` per
@@ -3313,9 +3316,26 @@ failed jobs; every download still waiting on a canceled job becomes `failed`
 with `error_message` `Canceled by an administrator`. A job that finished
 preparing is never touched. The three operations are idempotent.
 
+`POST /api/v2/admin/downloads/preparations/retry` takes the same body and
+returns the same results. It queues each failed job again with its attempts
+reset, and returns the downloads that failed with it to `preparing`, keeping
+their `revision`; they become `ready` as usual. Each download is checked as
+its owner's own request would be, and stays `failed` when a check fails: the
+library file is gone or the download names another file (`source_missing`),
+the account may no longer download, or transcode for a transcode, or downloads
+are off (`not_allowed`), the profile can no longer see the title or is gone
+(`no_access`), or the account is at its concurrent download limit
+(`limit_reached`). The limit is checked again under the account's quota lock
+as each download returns. A job that has not failed, or none of whose
+downloads pass, is `not_applicable` and stays as it was; one another request
+queued again first is `unchanged`. If every download fills its account's
+limit between the check and its return, the job is stopped as one no download
+needs.
+
 `GET /api/v2/admin/downloads/preparations/capabilities` reports availability,
 the realtime channel (`download_preparations`), the failure window in seconds,
-and `controls` when pause, resume, and cancel are available. The admin-only channel publishes `download_preparation.changed`
+`controls` when pause, resume, and cancel are available, and `retry` when
+failed jobs can be retried. The admin-only channel publishes `download_preparation.changed`
 (`{id}`) when a job is queued, claimed, assigned a worker, finishes, fails, is
 requeued, paused, resumed, canceled, or stopped because no download needs it,
 and when a user adds or removes a download waiting on it, and `download_preparation.progress` (`{id, progress}`) at most every
