@@ -1413,9 +1413,16 @@ func (c *Client) GetSeriesCast(ctx context.Context, id int) ([]MediaCastMember, 
 		var resp aggregateCreditsResponse
 		if err := c.doGetLimited(fetchCtx, fmt.Sprintf("/tv/%d/aggregate_credits", id), &resp, maxAggregateCreditsBody); err != nil {
 			// A download polls every 30 seconds. Let it use plain credits
-			// for a minute after a failure, unless all callers left.
-			if ctx.Err() == nil && c.seriesCastCache != nil && c.responseCacheTTL > 0 {
-				c.seriesCastCache.Set(cacheKey, &[]MediaCastMember{}, min(time.Minute, c.responseCacheTTL))
+			// for a minute after a failure, unless all callers left. The
+			// last caller cancels ctx under flightsMu, so checking it under
+			// the same lock keeps a retired flight from caching its failure
+			// over the next caller's lookup.
+			if c.seriesCastCache != nil && c.responseCacheTTL > 0 {
+				c.flightsMu.Lock()
+				if ctx.Err() == nil {
+					c.seriesCastCache.Set(cacheKey, &[]MediaCastMember{}, min(time.Minute, c.responseCacheTTL))
+				}
+				c.flightsMu.Unlock()
 			}
 			return nil, err
 		}
