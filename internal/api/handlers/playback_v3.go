@@ -2108,6 +2108,11 @@ func (h *PlaybackHandler) planStartPassV3(r *http.Request, keys keyPassV3, req p
 	if refineAudio && settings.ViewerAudioTranscodeDisabled {
 		pass.planning.preferredAudio = &preferredAudio
 	}
+	if refineAudio && resumeTracks != nil {
+		// A resume moved to another part, whose tracks can differ: refine
+		// the server's choice on the part that plays, as a version switch does.
+		audioIndex = h.playableStartAudioV3(r.Context(), req, requestedFile, effectiveFile, remapAudioIndexV3(requestedFile, effectiveFile, preferredAudio), settings)
+	}
 	bufferedBase := effectiveFile
 	effectiveFile, req, audioIndex = h.lowerBufferedVersion(r, req, effectiveFile, effectiveFile, audioIndex, &pass.planning)
 	if refineAudio && !settings.ViewerAudioTranscodeDisabled && effectiveFile != bufferedBase {

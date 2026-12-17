@@ -298,10 +298,12 @@ func TestMultipartLowerVersionKeepsCopyOfUnknownLength(t *testing.T) {
 }
 
 // A resume that moves to a later part carries the original audio choice.
-// For a viewer who cannot convert audio, a copy of that part still refines
-// the server's choice to a track it plays as it is, as any other fallback does.
-func TestMultipartResumeFallbackRefinesAudioWithoutConversion(t *testing.T) {
+// For a viewer who cannot convert audio, the part that plays still refines
+// the server's choice to a track it plays as it is, on its first copy and on
+// any fallback copy, as a switch to another version does.
+func TestMultipartResumeRefinesAudioWithoutConversion(t *testing.T) {
 	ac3 := models.AudioTrack{Language: "en", Codec: "ac3", Channels: 2, Layout: "stereo", Default: true}
+	aac := models.AudioTrack{Language: "en", Codec: "aac", Channels: 2, Layout: "stereo"}
 	part := func(id, index int, tracks ...models.AudioTrack) *models.MediaFile {
 		file := v3HandlerFixtureFile(t)
 		file.ID, file.Duration, file.CodecAudio, file.AudioTracks = id, 120, "ac3", tracks
@@ -309,29 +311,40 @@ func TestMultipartResumeFallbackRefinesAudioWithoutConversion(t *testing.T) {
 		file.PresentationPartIndex, file.PresentationPartTotal = index, 2
 		return file
 	}
-	first := part(90, 1, ac3)
-	second := part(91, 2, ac3)
-	other := part(92, 2, ac3, models.AudioTrack{Language: "en", Codec: "aac", Channels: 2, Layout: "stereo"})
-	other.Bitrate = 4_000
-	limits := playback.SessionLimits{TranscodingDisabled: true, AudioTranscodingDisabled: true}
-	handler := audioLimitsHandlerV3(limits, first, first, second, other)
-	stubCopySeekAnchorV3(handler)
-	store := newPlaybackTestStore(t)
-	handler.StoreProvider = testUserStoreProvider{store: store}
-	if err := store.SetProgress(t.Context(), "profile-1", first.ContentID, 155, 240, userstore.ProgressThresholds{}); err != nil {
-		t.Fatal(err)
-	}
-	request := v3HandlerStartRequest()
-	request.FileID = first.ID
-	request.ClientFeatures = append(request.ClientFeatures, playback.FeatureMultipartItemTimelineV3)
-	request.ClientPlaybackContext.Deliveries[playback.DeliveryClassProgressiveV3] = playback.DeliveryCapabilityV3{Enabled: true, SupportedOnDevice: true, Subtitles: playback.DeliverySubtitleCapabilitiesV3{SidecarText: true}}
-	played, err := handler.StartPlaybackV2(newAuthorizedPlaybackContext(), PlaybackCaller{UserID: 1, ProfileID: "profile-1", InstallationID: serviceInstallation}, request)
-	if err != nil {
-		t.Fatal(err)
-	}
-	plan := played.PlaybackPlan
-	if plan == nil || plan.EffectiveMediaFileID != other.ID || plan.SelectedTracks.Audio == nil || plan.SelectedTracks.Audio.Index == nil || *plan.SelectedTracks.Audio.Index != 1 {
-		t.Fatalf("start = plan %+v terminal %+v; want AAC on file %d", plan, played.Terminal, other.ID)
+	for _, tc := range []struct {
+		name   string
+		second []*models.MediaFile // the copies of part two
+		want   int
+	}{
+		{name: "first copy", second: []*models.MediaFile{part(91, 2, ac3, aac)}, want: 91},
+		{name: "fallback copy", second: []*models.MediaFile{part(91, 2, ac3), part(92, 2, ac3, aac)}, want: 92},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			first := part(90, 1, ac3)
+			if len(tc.second) > 1 {
+				tc.second[1].Bitrate = 4_000
+			}
+			limits := playback.SessionLimits{TranscodingDisabled: true, AudioTranscodingDisabled: true}
+			handler := audioLimitsHandlerV3(limits, first, append([]*models.MediaFile{first}, tc.second...)...)
+			stubCopySeekAnchorV3(handler)
+			store := newPlaybackTestStore(t)
+			handler.StoreProvider = testUserStoreProvider{store: store}
+			if err := store.SetProgress(t.Context(), "profile-1", first.ContentID, 155, 240, userstore.ProgressThresholds{}); err != nil {
+				t.Fatal(err)
+			}
+			request := v3HandlerStartRequest()
+			request.FileID = first.ID
+			request.ClientFeatures = append(request.ClientFeatures, playback.FeatureMultipartItemTimelineV3)
+			request.ClientPlaybackContext.Deliveries[playback.DeliveryClassProgressiveV3] = playback.DeliveryCapabilityV3{Enabled: true, SupportedOnDevice: true, Subtitles: playback.DeliverySubtitleCapabilitiesV3{SidecarText: true}}
+			played, err := handler.StartPlaybackV2(newAuthorizedPlaybackContext(), PlaybackCaller{UserID: 1, ProfileID: "profile-1", InstallationID: serviceInstallation}, request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			plan := played.PlaybackPlan
+			if plan == nil || plan.EffectiveMediaFileID != tc.want || plan.SelectedTracks.Audio == nil || plan.SelectedTracks.Audio.Index == nil || *plan.SelectedTracks.Audio.Index != 1 {
+				t.Fatalf("start = plan %+v terminal %+v; want AAC on file %d", plan, played.Terminal, tc.want)
+			}
+		})
 	}
 }
 
