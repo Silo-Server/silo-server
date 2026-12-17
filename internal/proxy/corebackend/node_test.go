@@ -60,7 +60,23 @@ type nodeCore struct {
 	wireCore
 	mu         sync.Mutex
 	reports    []nodecontrol.Report
+	permits    []nodecontrol.RelayPermitRequest
 	failReport error
+}
+
+// RelayPermit keeps the request and issues nothing, as a core that cannot
+// (501).
+func (c *nodeCore) RelayPermit(_ context.Context, req nodecontrol.RelayPermitRequest) (*nodecontrol.RelayPermitResponse, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.permits = append(c.permits, req)
+	return nil, &nodecontrol.StatusError{Status: http.StatusNotImplemented}
+}
+
+func (c *nodeCore) permitRequests() []nodecontrol.RelayPermitRequest {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]nodecontrol.RelayPermitRequest(nil), c.permits...)
 }
 
 func (c *nodeCore) SyncProxy(context.Context, nodecontrol.ProxySyncRequest) (*nodecontrol.ProxySyncResponse, error) {
@@ -273,37 +289,48 @@ func TestNodeReportsItsControlPlane(t *testing.T) {
 	}
 	core := status.Core
 	if status.Control != proxy.ControlCore || core == nil || core.NodeID != nodeProxyID || core.StreamTokenKeys != 1 || !core.Ed25519Tokens ||
-		core.GrantCacheMS != nodecontrol.DefaultGrantCacheMillis || core.SyncMS != nodecontrol.DefaultSyncMillis || core.Relays != "unavailable" {
+		core.GrantCacheMS != nodecontrol.DefaultGrantCacheMillis || core.SyncMS != nodecontrol.DefaultSyncMillis {
 		t.Fatalf("status = %s", body)
 	}
 }
 
-// Until the permit-backed authority is wired, a key-only proxy refuses a
-// relay to a transcode node with 503: it holds no node's key, and an
-// unsigned relay would be refused by the node anyway.
-func TestNodeRefusesRelaysWithoutAnAuthority(t *testing.T) {
+// A key-only proxy holds no transcode node's key. A relay asks the core for a
+// permit naming the transport and the client's token, and a core that issues
+// none is answered to the client as a failed relay: the proxy never sends
+// the node an unsigned request. NodeOptions.Relays replaces the authority.
+func TestNodeRelaysUnderPermitsFromTheCore(t *testing.T) {
 	n := newKeyOnlyNode(t)
+	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		t.Error("the transcode node received a relay the core issued no permit for")
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(node.Close)
 	claims := streamtoken.Claims{
 		SessionID: "play-relay", UserID: 3, ProfileID: "profile-3", MediaFileID: 42, MediaPath: n.media,
-		PlayMethod: string(playback.PlayRemux), TranscodeNode: "http://gpu-7:8080", TranscodeTransportID: "transport-1",
+		PlayMethod: string(playback.PlayRemux), TranscodeNode: node.URL, TranscodeTransportID: "transport-1",
 		RoutingWorkload: string(noderouting.WorkloadRemux), RoutingExecution: string(noderouting.ExecutionTranscode),
 		RoutingExecutionNodeID: 7,
 		RoutingEgress:          string(noderouting.EgressProxy), RoutingEgressNodeID: nodeProxyID,
 	}
-	if got := n.get(t, "/stream/remux/"+n.token(t, claims), nil); got.Code != http.StatusServiceUnavailable {
-		t.Fatalf("relayed remux = %d %q, want 503", got.Code, got.Body.String())
+	token := n.token(t, claims)
+	if got := n.get(t, "/stream/remux/"+token, nil); got.Code < http.StatusInternalServerError {
+		t.Fatalf("relayed remux without a permit = %d %q, want a 5xx", got.Code, got.Body.String())
+	}
+	asked := n.core.permitRequests()
+	if len(asked) != 1 || asked[0].TransportID != "transport-1" || asked[0].StreamToken != token || asked[0].ArtifactID != "" {
+		t.Fatalf("permit requests = %+v, want one for the transport with the client's token", asked)
 	}
 
-	// A given authority replaces the refusal.
+	// A given authority replaces it.
 	relays := &countingRelays{}
 	withRelays, err := corebackend.NewNode(corebackend.NodeOptions{Core: n.core, Config: n.doc, NodeKey: n.key, Relays: relays})
 	if err != nil {
 		t.Fatal(err)
 	}
 	recorder := httptest.NewRecorder()
-	withRelays.Server.Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/stream/remux/"+n.token(t, claims), nil))
-	if relays.prepared != 1 || recorder.Code != http.StatusGone {
-		t.Fatalf("with an authority: %d prepares, status %d; want the authority's own answer", relays.prepared, recorder.Code)
+	withRelays.Server.Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/stream/remux/"+token, nil))
+	if relays.prepared != 1 || recorder.Code != http.StatusGone || len(n.core.permitRequests()) != 1 {
+		t.Fatalf("with an authority: %d prepares, status %d, %d permit requests; want the authority's own answer", relays.prepared, recorder.Code, len(n.core.permitRequests()))
 	}
 }
 

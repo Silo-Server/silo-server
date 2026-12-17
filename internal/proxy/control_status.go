@@ -48,9 +48,6 @@ type CoreStatus struct {
 	CachedGrants int `json:"cached_grants"`
 	// Report is the last report to the core.
 	Report ShadowCall `json:"report"`
-	// Relays is "permits" when relays to transcode nodes are authorized by
-	// the core's relay permits, "unavailable" while this proxy refuses them.
-	Relays string `json:"relays"`
 }
 
 // ShadowStatus is the state of a proxy's shadow control plane, for an

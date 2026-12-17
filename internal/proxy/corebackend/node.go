@@ -60,8 +60,9 @@ type NodeOptions struct {
 	// Reports replaces Core as the poster of the proxy's reports; nil is
 	// Core. A test passes a poster that records what was sent.
 	Reports nodecontrol.ReportPoster
-	// Relays replaces the proxy's relay authority; nil is the default (see
-	// defaultRelayAuthority). A test passes a stand-in.
+	// Relays replaces the proxy's relay authority; nil is the one that
+	// relays under the core's permits (relayAuthority). A test passes its
+	// own.
 	Relays proxy.RelayAuthority
 	// Telemetry observes the media routes and is swept into each report;
 	// nil observes nothing.
@@ -85,7 +86,8 @@ type NodeOptions struct {
 //   - sessions and delivery records leave in the proxy's reports;
 //   - probe receipts are signed with the node key, artifact misses are
 //     reported and download bytes leased over their routes;
-//   - relays to transcode nodes go through the relay authority.
+//   - relays to transcode nodes are signed under relay permits the core
+//     issues per transport or artifact (Relay); no node's key is held.
 //
 // NewNode only builds it. Start runs its loops, or a test drives
 // Revocations.Reconcile and Reporter.Flush itself.
@@ -97,9 +99,8 @@ type Node struct {
 	Revocations *Revocations
 	Reporter    *nodecontrol.Reporter
 
-	opts   NodeOptions
-	keyID  int
-	relays string
+	opts  NodeOptions
+	keyID int
 
 	mu     sync.Mutex
 	report proxy.ShadowCall
@@ -107,41 +108,19 @@ type Node struct {
 	loops sync.WaitGroup
 }
 
-// The values of proxy.CoreStatus.Relays.
-const (
-	relaysPermits     = "permits"
-	relaysUnavailable = "unavailable"
-)
-
-// ErrRelaysUnavailable refuses a relay to a transcode node on a key-only
-// proxy that has no relay authority.
-var ErrRelaysUnavailable = errors.New("this proxy works from its node key and cannot relay to transcode nodes yet")
-
-// refusedRelays is the relay authority of a key-only proxy that has none: it
-// holds no transcode node's key and no way to be given a credential for one,
-// so it refuses every relay with 503 instead of sending an unsigned request.
-type refusedRelays struct{}
-
-func (refusedRelays) Prepare(context.Context, proxy.RelayTarget) (proxy.PreparedRelay, error) {
-	return proxy.PreparedRelay{}, &proxy.RelayError{Status: http.StatusServiceUnavailable, Err: ErrRelaysUnavailable}
-}
-
-func (refusedRelays) Moved(context.Context, proxy.RelayTarget, string) (proxy.PreparedRelay, bool) {
-	return proxy.PreparedRelay{}, false
-}
-
-// defaultRelayAuthority is the relay authority of a key-only proxy that was
-// given none in NodeOptions.Relays.
-//
-// WP11 HOOK. This is the one place the permit-backed authority plugs in: the
-// proxy-side caller of POST self/proxy/relay-permits (corebackend/relay.go)
-// is returned here, built from opts.Core, opts.NodeKey and opts.Config's row
-// id, and relaysUnavailable below becomes relaysPermits. Until then every
-// relay is refused with 503 (refusedRelays), so remux and transcode sessions
-// that run on a transcode node do not play through a key-only proxy; direct
-// play, local remux, subtitles and downloads of local files do.
-func defaultRelayAuthority(NodeOptions) (authority proxy.RelayAuthority, relays string) {
-	return refusedRelays{}, relaysUnavailable
+// relayAuthority is the authority of a key-only proxy's relays to transcode
+// nodes, unless NodeOptions.Relays replaces it: for each relay it asks the
+// core (POST self/proxy/relay-permits) which node to relay to and for a
+// permit for exactly that transport or artifact on that node, and signs with
+// the permit (Relay). The proxy holds no transcode node's key and follows no
+// event bus, so neither proxy.Server.SetNodeKeys nor SetTranscodeMoveFollower
+// is called: the core moves a transport and answers where it runs. Relay
+// refreshes on the requests themselves and has no loop to run.
+func relayAuthority(opts NodeOptions) proxy.RelayAuthority {
+	return NewRelay(opts.Core, RelayOptions{
+		ProxyID: opts.Config.NodeRowID,
+		OwnKey:  func() string { return opts.NodeKey },
+	})
 }
 
 // NewNode assembles the proxy. It starts nothing.
@@ -196,9 +175,8 @@ func NewNode(opts NodeOptions) (*Node, error) {
 	srv.SetDownloadBandwidthManager(NewDownloadBandwidth(opts.Core))
 
 	relays := opts.Relays
-	n.relays = relaysPermits
 	if relays == nil {
-		relays, n.relays = defaultRelayAuthority(opts)
+		relays = relayAuthority(opts)
 	}
 	srv.SetRelayAuthority(relays)
 
@@ -295,7 +273,6 @@ func (n *Node) controlStatus() proxy.ControlStatus {
 		SyncMS:          cfg.Proxy().SyncMS(),
 		CachedGrants:    n.Grants.Len(),
 		Report:          report,
-		Relays:          n.relays,
 	}}
 }
 

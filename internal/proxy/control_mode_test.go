@@ -98,7 +98,7 @@ func TestProxyHealthNamesTheControlPlaneAndNoNodeControlVersion(t *testing.T) {
 		{name: "database", status: func() ControlStatus { return ControlStatus{Control: ControlDatabase} }, want: "database"},
 		{name: "shadow", status: func() ControlStatus { return ControlStatus{Control: ControlShadow, Shadow: &ShadowStatus{NodeID: 11}} }, want: "shadow"},
 		{name: "core", status: func() ControlStatus {
-			return ControlStatus{Control: ControlCore, Core: &CoreStatus{NodeID: 11, Relays: "unavailable"}}
+			return ControlStatus{Control: ControlCore, Core: &CoreStatus{NodeID: 11}}
 		}, want: "core"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
