@@ -574,8 +574,9 @@ serve them. The `x-silo-worker-protocols` extension lists them under listener
 about its kind. The transcode routes, and the source bytes route below, also
 sit behind `nodecontrol.RequireNodeType`, which reads the caller's type from
 its row: a proxy's key gets a plain-text `403` there, and a transcode node's
-key would get the same on a route for proxies only, of which there are none
-yet. A proxy without a key gets `401` on every route, as before.
+key gets the same on the routes for proxies only, under `self/proxy/`
+([proxy-only routes](proxy-nodes.md#proxy-only-routes)). A proxy without a
+key gets `401` on every route, as before.
 
 A node with core source access also reads source bytes from
 `GET /api/internal/nodes/sources` (and `HEAD`), outside `self/`: the grant in the

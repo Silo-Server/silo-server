@@ -106,7 +106,7 @@ caller's row, never from the request:
 |---|---|
 | `self/config`, `self/registration`, `self/report`, `self/logs` | transcode nodes and proxies |
 | `self/resolve`, `self/sources/open`, `sources`, `self/revoke-recipes`, `self/address`, `self/pairing`, `self/health-changed` | transcode nodes |
-| `self/proxy/…` | proxies; no route is mounted there |
+| `self/proxy/authorize`, `self/proxy/sync`, `self/proxy/relay-permits`, `self/proxy/artifact-missing`, `self/proxy/download-budget` | proxies ([proxy-only routes](#proxy-only-routes)) |
 
 A key of the other kind gets a plain-text `403`, logged at most once a minute
 per node. A proxy without a key gets `401` everywhere, as before. In
@@ -114,8 +114,9 @@ per node. A proxy without a key gets `401` everywhere, as before. In
 groups, so a new route is for both kinds only when it is put in that group on
 purpose.
 
-Only a proxy in [shadow mode](#shadow-mode) calls these routes, and it acts on
-none of their answers.
+Only a proxy in [shadow mode](#shadow-mode) calls the routes for both kinds,
+and it acts on none of their answers. No proxy calls the proxy-only routes
+yet.
 
 ### Health
 
@@ -186,8 +187,10 @@ A holder of a proxy's key can act as the core towards that proxy's admin
 routes (read its capabilities and status, make it reload, re-probe, and
 connect or disconnect its network access providers) and as that proxy towards
 the core's routes for both kinds: declare the fields of its own row, and post
-reports and logs under its own id. It cannot call a transcode node's routes,
-sign for another node, or mint or verify any token.
+reports and logs under its own id. It also reaches the
+[proxy-only routes](#proxy-only-routes), which answer `501` today. It cannot
+call a transcode node's routes, sign for another node, or mint or verify any
+token.
 
 Declaring the row's fields includes `public_url`, the address clients are
 sent to for that proxy's media ([registration](#registration)). So the key
@@ -303,7 +306,8 @@ transcode node: the handlers take the node's id from `RequireNode`, read its
 row, and act on the row's type. Nothing here lets a proxy call a route before
 `RequireNode` accepts its key. The transcode-only routes (`resolve`,
 `sources/open`, source bytes, `revoke-recipes`, `address`, `pairing`,
-`health-changed`) are not for proxies.
+`health-changed`) are not for proxies, and the
+[proxy-only routes](#proxy-only-routes) are not for transcode nodes.
 
 ### Configuration
 
@@ -591,6 +595,116 @@ tracker; see [shadow mode](#shadow-mode).
 
 `POST self/logs` needs nothing proxy-specific: a proxy's batch is filed under
 `<name>#<id>` (`nodecontrol.LogNodeID`) like a transcode node's.
+
+### Proxy-only routes
+
+Five `POST` routes under `/api/internal/nodes/self/proxy/` are what a proxy
+without the database asks the core. They are mounted behind
+`RequireNodeType(…, nodepool.NodeTypeProxy)`, so an unsigned request gets
+`401` and a transcode node's key `403` before a rate limit or a handler runs.
+The wire types are in `internal/nodecontrol/proxy_protocol.go`, the handlers
+in `proxy_authorize.go`, `proxy_sync.go`, `proxy_relay.go` and `proxy_aux.go`,
+and the proxy's calls in `proxy_client.go` (`nodecontrol.ProxyCore`, which
+`*nodecontrol.Client` implements).
+
+| Route | Budget | Request and answer |
+|---|---|---|
+| `authorize` | viewer path | Whether the viewer who sent `access_token` may play `playback_session_id` on the calling proxy. `200` with `allow` and either the grant (a recipe card, the login's `user_id` and `login_session_id`, `expires_at`, `cache_ms`, `digest`, `relay_proof`, `delivery_proof`) or a `refusal` (`status`, `code`, `message`, `retry_after`). |
+| `sync` | background | The proxy lists the `sessions`, `transports`, `logins` and `grants` it serves under, at most 2,000 of each; the answer names the `denied` ids, the `revoked_logins` and the `stale_grants`. `413` over a bound. |
+| `relay-permits` | viewer path | A credential to relay one `transport_id` or one `artifact_id` from a transcode node, for a `stream_token` or a `relay_proof`. The answer names `node_id` and `node_url`, the `permit`, the `wrapped_key`, an optional `forward_token`, `expires_at` and `valid_ms`. |
+| `artifact-missing` | background | The `download_token` of a download whose origin node lost the artifact. `204`. |
+| `download-budget` | viewer path | `requests` of `user_id` and `bytes`, at most 256; the answer has one grant each (`bytes`, `retry_after_ms`) and `valid_ms`. |
+
+The budgets are the per-node ones of the other node routes
+(`LimitNodePlayback`, `LimitNode`): a proxy that exceeds one gets `429`.
+
+Each route has an authority in `nodecontrol.Options.Proxy`
+(`nodecontrol.ProxyOptions`), which takes the calling proxy's id as
+`RequireNode` verified it. `internal/api/proxy_control.go` gathers them from
+one factory per route, in `internal/api/proxy_authority.go`, `proxy_sync.go`,
+`proxy_relay.go` and `proxy_aux.go`. Every factory returns nil today, and a
+route without an authority answers `501`: the core mounts the routes and
+serves none of them.
+
+Two rules about status codes hold for every route:
+
+- **A `401` is only ever about the proxy's own key.** `nodecontrol.Client`
+  takes one as its key being rejected. So a viewer the core refuses on
+  `authorize`, even for a bad access token, is a `200` with `allow: false` and
+  the status the proxy answers the viewer with. An authority that names `401`
+  as its refusal of a request is answered `503` instead.
+- **A refused request carries a reason.** `403` (`invalid_token`,
+  `wrong_proxy`), `404` (`not_found`), `409` (`node_unavailable`) and `410`
+  (`denied`) have a JSON body `{"reason": "…"}`, which the client returns as a
+  `StatusError` with that reason. Any other failure of an authority is `503`
+  with `Retry-After: 1`.
+
+The handlers refuse a malformed request before its authority runs: an
+`authorize` without a session id or token, a `relay-permits` that names both
+targets or neither, or no token and no proof, an `artifact-missing` without a
+token, a budget request with no items or an item of no bytes. An `authorize`
+answer with `allow: false` is sent with the refusal alone, whatever else the
+authority filled in.
+
+A grant holds a whole recipe, which is longer than the 4 KiB of an answer a
+plain `Client` post keeps. The proxy calls read up to 1 MiB and fail on a
+longer answer instead of decoding a cut one
+(`TestProxyControlClientReadsLargeGrant`).
+
+Two transport features are named for these routes and advertised by no node
+yet: `stream_token_ed25519_v1`, a proxy that verifies Ed25519 stream tokens,
+and `relay_permit_v1`, a transcode node that accepts a relay permit.
+
+## What a proxy serves from
+
+`proxy.Server` reads everything it serves from through interfaces
+(`internal/proxy/backend.go`), so the serving code is the same whichever
+source answers them. A proxy that reads the database answers each from the
+objects it was always given (`internal/proxy/dbbackend.go`, and
+`mediagrant.go` for the grant authorizer); nothing else answers them today.
+
+| Interface | Asked for | A database proxy's answer |
+|---|---|---|
+| `RuntimeConfig` | the live configuration, the proxy's row id, a forced reload | `nodeconfig.Watcher` (`nodeconfig.Remote` also satisfies it) |
+| `SessionTracker` | counting sessions and recording deliveries | `nodesessions.Tracker`, writing to Redis |
+| `streamtoken.Verifier` (`SetTokenVerifier`) | the stream token in a media URL | HS256 under `auth.jwt_secret` |
+| `ReceiptSigner` (`SetReceiptSigner`) | the receipt of a bandwidth probe | the same shared secret |
+| `GrantAuthorizer` (`SetGrantAuthorizer`) | the decision on a `/stream/v3` request | `storedGrantAuthorizer`: the access token's JWT, the login session in Postgres, the grant in Redis and the deny markers (`SetMediaGrantAuthority`, `SetStreamDeny`) |
+| `PlaybackAdmission` (`SetPlaybackAdmission`) | whether a token route's session is denied | the deny markers (`SetStreamDeny`), which fail open |
+| `RelayAuthority` (`SetRelayAuthority`) | which transcode node a relay goes to, and the credential that signs it | the node key registry and the move follower (`SetNodeKeys`, `SetTranscodeMoveFollower`) |
+| `SetArtifactMissCallback` | a download artifact gone from its origin node | `SetRemoteArtifactMissReporter`, the database transition |
+| `SetDownloadBandwidthManager` | pacing download bytes | `SetDownloadBandwidth`, the manager over the shared Redis budget |
+| `OwnNodeKeys` (`SetOwnNodeKeys`) | the proxy's own key, for its admin routes | the node key registry |
+
+A setter of `backend.go` takes its seam over from the database object,
+whatever order the setters are called in. The server keeps what only it can
+check: after a `GrantAuthorizer` allows a request, the proxy still holds the
+recipe to its own row (`routing_policy_unsatisfied` for a grant bound to
+another proxy) and to the endpoint family.
+
+What the interfaces add to the serving code:
+
+- `PlaybackAdmission.Check` can fail. A token route then answers `503` with
+  `Retry-After: 1` and no media, not the `410` of a denied session. The deny
+  markers never fail it: a marker that cannot be read is not a denial.
+- A relay is described by a `RelayTarget` (the transport or artifact, the
+  playback session, the client's token or the grant's relay proof, the node
+  the token names) and sent as the `PreparedRelay` the authority returns: the
+  node URL, the keyring that signs every request of that relay including the
+  segment acknowledgement, and optionally the token to hand the node in place
+  of the client's. The request is signed after its headers are set. A
+  `*RelayError` from the authority answers the client with its status (`410`
+  as an ended session); a `401` is never passed on, and any other error is
+  `502`.
+- A keyring that implements `nodeauth.RequestSigner` signs a request itself:
+  `nodeauth.SignWith` hands it the request and never asks it for a key, so a
+  request it refuses is not signed with a node key instead
+  (`TestPermitSignerNeverFallsBackToNodeKey`).
+- A grant's login, relay proof and delivery proof travel with the request
+  (`grantLoginFrom`), so the serve paths the grant routes share with the token
+  routes bind the response to the login and relay under the proof.
+- An artifact miss is reported with the client's download token as presented,
+  and only for a token that names its artifact row.
 
 ## Shadow mode
 
