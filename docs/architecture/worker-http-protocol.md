@@ -569,7 +569,7 @@ serve them. The `x-silo-worker-protocols` extension lists them under listener
 | Route | Callers | Purpose |
 | --- | --- | --- |
 | `GET config` | both | The calling node's configuration document, with a strong `ETag`. A proxy's document carries a `proxy` section beside the shared ones ([proxy nodes](proxy-nodes.md#configuration)). |
-| `PUT registration` | both | The configuration the node declares from its environment, sent at startup; the API writes it to the node's row and locks those fields. |
+| `PUT registration` | both | The configuration the node declares from its environment, sent at startup and again every minute while it declares anything. For a transcode node the API writes it to the node's row and locks those fields; for a proxy it applies only caps that lower the row's, ignores `public_url` and `group`, and locks nothing ([what a proxy key allows](proxy-nodes.md#what-a-proxy-key-allows)). |
 | `POST report` | both | Session records and stream telemetry, every second, fenced on `(boot_id, seq)`. |
 | `POST logs` | both | A batch of up to 100 operational log entries. |
 | `POST health-changed` | transcode | The node's drain state changed; the API publishes `node_drain_changed`. |

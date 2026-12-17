@@ -349,9 +349,12 @@ changes nothing else, which is what a node with no declaration variables sends.
 A body with a field the core does not know is refused whole, so a misspelled
 field cannot read as an empty declaration. The fields a node may declare follow
 its row's type (`nodepool.DeclarableFields`): a proxy declares `public_url`,
-`group`, `max_jobs` and `max_bandwidth_kbps` instead, never its name or URL
-([proxy nodes](proxy-nodes.md#control-plane)), and each side's fields are
-refused with `422` on the other.
+`group`, `max_jobs` and `max_bandwidth_kbps` instead, never its name or URL,
+and each side's fields are refused with `422` on the other. Over this route a
+proxy's `public_url` and `group` are ignored, its caps apply only when they
+lower the row's, and its `env_managed` is left as it was; only a proxy's
+declaration to the database sets those fields and locks
+([what a proxy key allows](proxy-nodes.md#what-a-proxy-key-allows)).
 
 The table is for a node that declares something. A node that declares nothing
 sends its empty body once and starts whatever the answer: a failure is tried

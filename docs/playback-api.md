@@ -647,7 +647,10 @@ Redis key `silo:streamauth:<session_id>` with a TTL equal to the stream token
 lifetime. The API checks it before it serves or reconstructs a session, the
 proxy checks it on every token-verified serve, and every relay to a transcode
 node checks it before forwarding, as the API does before a node rebuilds a
-session, so a still-valid token cannot revive a session on any replica. Lookups are cached in
+session, so a still-valid token cannot revive a session on any replica. A proxy
+that runs on its node key alone reads no markers: it asks the API about the
+sessions it serves about once a second and refuses or ends the denied ones
+([revocation sync](architecture/proxy-nodes.md#revocation-sync)). Lookups are cached in
 process: for 30 seconds while the process receives the notice each deny
 publishes from every server that writes markers, which overrides a cached
 answer at once, and for two seconds while it does not. When Redis is unavailable the check fails open with a
