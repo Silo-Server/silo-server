@@ -4408,7 +4408,7 @@ func (h *PlaybackHandler) identityStreamURLV3(s *playback.Session, file *models.
 	claims := card.ToClaims()
 	claims.DVProfile = file.PrimaryDVProfile()
 	claims.AudioOnly = file.IsAudioOnly()
-	token := h.signStreamClaims(claims)
+	token := h.signStreamClaimsFor(proxyNode, claims)
 	if token == "" {
 		return h.playbackStreamURL(s), false
 	}

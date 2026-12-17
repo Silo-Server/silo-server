@@ -200,6 +200,7 @@ func NewRouter(deps Dependencies) chi.Router {
 	}
 	playbackHandler.NodePlanner = deps.NodePlanner
 	playbackHandler.JWTSecret = deps.JWTSecret
+	playbackHandler.StreamTokens = deps.StreamTokens
 	playbackHandler.NodeKeys = deps.NodeKeys
 	playbackHandler.SettingsRepo = deps.SettingsRepo
 	if deps.SourceGrants != nil {

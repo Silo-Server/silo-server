@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/noderouting"
@@ -74,10 +75,14 @@ func (h *PlaybackHandler) PlaybackProbeRedirect(ctx context.Context, user int, s
 		}
 		return "", nil
 	}
-	token, err := streamtoken.Sign(streamtoken.Claims{
+	// The probe's reservation id is its session id: an Ed25519 token names
+	// one session, and an HS256 token never needed one, so older proxies
+	// ignore it.
+	token, err := auth.SignStreamTokenFor(h.StreamTokens, h.JWTSecret, decision.Plan.ProxyNode, streamtoken.Claims{
+		SessionID:  id,
 		PlayMethod: streamtoken.PlayMethodBandwidthProbe, UserID: user, ProbeDevice: connectionDeviceV3(device),
 		ProxyNodeID: decision.Plan.ProxyNode.ID,
-	}, h.JWTSecret, 2*time.Minute)
+	}, 2*time.Minute)
 	if err != nil {
 		return "", err
 	}

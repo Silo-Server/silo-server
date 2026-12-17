@@ -103,7 +103,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/signinlinks"
 	"github.com/Silo-Server/silo-server/internal/storagetransition"
 	"github.com/Silo-Server/silo-server/internal/streamtelemetry"
-	"github.com/Silo-Server/silo-server/internal/streamtoken"
 	"github.com/Silo-Server/silo-server/internal/subtitles"
 	subtitleai "github.com/Silo-Server/silo-server/internal/subtitles/ai"
 	"github.com/Silo-Server/silo-server/internal/subtitles/opensubtitles"
@@ -212,6 +211,9 @@ type Dependencies struct {
 	NodePlanner              *nodepool.Planner               // group/cap-aware node selection (may be nil)
 	NodeHealthChecker        *nodepool.HealthChecker         // periodic node health/capability sweep (may be nil)
 	NodeKeyRegistry          *nodepool.KeyRegistry           // every stream node's credential, enabled or not (may be nil)
+	// StreamTokens mints and verifies stream tokens in both formats (see
+	// stream_tokens.go). Nil keeps every token HS256 under auth.jwt_secret.
+	StreamTokens *auth.StreamTokens
 	// NodeKeys signs every call to a stream node: a transcode node's own key,
 	// and the shared secret for a URL registered as a proxy. Nil leaves calls
 	// to nodes unsigned-for, so they fail rather than fall back.
@@ -479,6 +481,7 @@ func (d *Dependencies) CurrentConfig() *config.Config {
 func (deps Dependencies) themeRouter(playbackHandler *handlers.PlaybackHandler) *themedelivery.Router {
 	router := &themedelivery.Router{
 		Secret:  func() string { return deps.CurrentConfig().Auth.JWTSecret },
+		Tokens:  deps.StreamTokens,
 		Recipes: noderecipe.NewStore(deps.RedisClient, 0),
 		Policy:  func() config.PlaybackRoutingPolicy { return deps.CurrentConfig().Playback.Routing },
 		LocalConversion: func(ctx context.Context) bool {
@@ -1707,6 +1710,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			if deps.Config != nil {
 				streamHandler.JWTSecret = deps.Config.Auth.JWTSecret
 			}
+			streamHandler.StreamTokens = deps.StreamTokens
 			streamHandler.AdminStore = playbackAdminStore
 			streamHandler.EventsHub = deps.EventsHub
 			streamHandler.SessionSyncer = deps.SessionSyncer
@@ -1720,6 +1724,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			playbackHandler.NodePlanner = deps.NodePlanner
 		}
 		playbackHandler.NodeKeys = deps.NodeKeys
+		playbackHandler.StreamTokens = deps.StreamTokens
 		if deps.SourceGrants != nil {
 			playbackHandler.SourceGrants = deps.SourceGrants
 		}
@@ -1727,9 +1732,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			playbackHandler.JWTSecret = deps.Config.Auth.JWTSecret
 			if authMiddleware != nil && playbackHandler.PlanStoreV3 != nil {
 				secret, attempts := deps.Config.Auth.JWTSecret, playbackHandler.PlanStoreV3
-				authMiddleware.SetStreamReferenceVerifier(func(reference string) (*streamtoken.Claims, error) {
-					return streamtoken.Verify(reference, secret)
-				}, func(ctx context.Context, sessionID string) (apimw.StreamReferenceAttempt, error) {
+				authMiddleware.SetStreamReferenceVerifier(deps.streamReferenceVerifier(secret), func(ctx context.Context, sessionID string) (apimw.StreamReferenceAttempt, error) {
 					identity, err := attempts.GetAttemptIdentity(ctx, sessionID)
 					if errors.Is(err, playback.ErrSessionNotFound) {
 						return apimw.StreamReferenceAttempt{}, nil
@@ -2778,6 +2781,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 				}
 				return cfg.Auth.JWTSecret
 			})
+			downloadHandler.SetStreamTokens(deps.StreamTokens)
 		}
 		if profileHandler != nil {
 			// Profiles may live outside Postgres (sqlite userdb backend), so
@@ -3807,6 +3811,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 				return ""
 			},
 		}
+		deps.wireNodeStreamTokens(&nodeControlOptions)
 		if deps.DB != nil {
 			nodeControlOptions.Logs = opslog.NewConsumer(deps.DB, deps.LogStreamHub)
 		}
@@ -3998,6 +4003,10 @@ func nodeConfigSettings(settings serversettings.SettingsStore) func(context.Cont
 			return nil, err
 		}
 		delete(all, config.StorageTransitionTargetKey)
+		// A document carries the public stream token keys, from the token
+		// service; the stored set, private halves included, never reaches
+		// the code that builds one.
+		delete(all, config.StreamSigningKeysSettingKey)
 		return all, nil
 	}
 }

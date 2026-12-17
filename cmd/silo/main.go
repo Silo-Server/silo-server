@@ -1879,6 +1879,14 @@ func main() {
 		// with a key derived from the same secret as stream tokens.
 		deps.SourceGrants = nodesource.NewGrants(func() string { return configWatcher.Config().Auth.JWTSecret })
 		transcodePool.SetKeyCheck(nodeKeys.HasKey)
+		// One service mints and verifies stream tokens for the native API,
+		// the Jellyfin-compatible API and the node control routes. Its
+		// Ed25519 keys are kept current by the keeper; until a proxy holds a
+		// node key of its own there are none, and every token is HS256.
+		deps.StreamTokens = auth.NewStreamTokens(func() string { return configWatcher.Config().Auth.JWTSecret }, nodeKeys.ProxyKey)
+		startStreamSigningKeys(appCtx, &streamSigningKeeper{
+			tokens: deps.StreamTokens, store: settingsRepo, primary: isPrimaryNode, keyedProxy: nodeKeys.HasKeyedProxy,
+		}, eventBus)
 
 		planner := nodepool.NewPlanner(proxyPool, transcodePool)
 		deps.NodePlanner = planner
@@ -4618,6 +4626,7 @@ func main() {
 			NodePlanner:          deps.NodePlanner,
 			EventBus:             eventBus,
 			JWTSecret:            cfg.Auth.JWTSecret,
+			StreamTokens:         deps.StreamTokens,
 			NodeKeys:             deps.NodeKeys,
 			SourceGrants:         deps.SourceGrants,
 			RecWorker:            recWorker,

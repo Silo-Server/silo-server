@@ -14,6 +14,7 @@ import (
 	"time"
 
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
+	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/downloads"
 	"github.com/Silo-Server/silo-server/internal/httpstream"
@@ -57,6 +58,7 @@ type DownloadHandler struct {
 	svc              DownloadService
 	nodePlanner      nodepool.DownloadPlanner
 	jwtSecret        func() string
+	streamTokens     *auth.StreamTokens
 	proxyHTTPClient  *http.Client
 	linkIssuer       DirectDownloadLinkIssuer
 	preflightMu      sync.Mutex
@@ -88,6 +90,13 @@ func NewDownloadHandler(svc DownloadService) *DownloadHandler {
 func (h *DownloadHandler) SetProxyDelivery(planner nodepool.DownloadPlanner, jwtSecret func() string) {
 	h.nodePlanner = planner
 	h.jwtSecret = jwtSecret
+}
+
+// SetStreamTokens makes proxy download tokens follow the proxy's token format:
+// Ed25519 for a proxy that verifies it, HS256 otherwise. Without it every
+// download token is HS256.
+func (h *DownloadHandler) SetStreamTokens(tokens *auth.StreamTokens) {
+	h.streamTokens = tokens
 }
 
 // DirectDownloadLinkIssuer signs direct-download link tokens;
@@ -330,7 +339,9 @@ func (h *DownloadHandler) redirectToProxy(w http.ResponseWriter, r *http.Request
 		}
 		playMethod = streamtoken.PlayMethodToneMapDownload
 	}
-	token, err := streamtoken.Sign(streamtoken.Claims{
+	// pxnid binds the HS256 token to the proxy; an Ed25519 token is bound by
+	// renid as well, which the signer sets for the same proxy.
+	token, err := auth.SignStreamTokenFor(h.streamTokens, secret, plan.ProxyNode, streamtoken.Claims{
 		SessionID:                    sessionID,
 		MediaPath:                    mediaPath,
 		PlayMethod:                   playMethod,
@@ -344,7 +355,7 @@ func (h *DownloadHandler) redirectToProxy(w http.ResponseWriter, r *http.Request
 		ProfileID:                    profileID,
 		MediaFileID:                  target.MediaFileID,
 		ProxyNodeID:                  plan.ProxyNode.ID,
-	}, secret, proxyDownloadTokenTTL)
+	}, proxyDownloadTokenTTL)
 	if err != nil {
 		releaseReservation()
 		return false, fmt.Errorf("sign proxy download token: %w", err)

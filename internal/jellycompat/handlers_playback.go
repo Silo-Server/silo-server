@@ -23,6 +23,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/bandwidthprobe"
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
@@ -389,6 +390,9 @@ type PlaybackHandler struct {
 	ScopeResolver  ScopeResolver
 	NodePlanner    nodepool.SessionPlanner
 	JWTSecret      string
+	// StreamTokens mints proxy stream tokens in the format the proxy
+	// verifies; nil keeps every token HS256 under JWTSecret.
+	StreamTokens *auth.StreamTokens
 	// NodeKeys signs calls to transcode nodes with each node's own key.
 	NodeKeys nodeauth.Keyring
 	// SourceGrants grants a transcode node the source of each start; nil
@@ -1767,7 +1771,7 @@ func (h *PlaybackHandler) buildProxyRedirectURL(
 	if !createdAt.IsZero() {
 		claims.OriginalStartedAtUnixNano = createdAt.UnixNano()
 	}
-	token, err := streamtoken.Sign(claims, h.JWTSecret, 24*time.Hour)
+	token, err := auth.SignStreamTokenFor(h.StreamTokens, h.JWTSecret, proxyNode, claims, 24*time.Hour)
 	if err != nil {
 		return "", err
 	}

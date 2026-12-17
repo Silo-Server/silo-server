@@ -57,6 +57,9 @@ type StreamHandler struct {
 	// is the reconstruction descriptor for direct/remux after a restart. Empty
 	// disables token-based reconstruct (tests / minimal setups).
 	JWTSecret string
+	// StreamTokens verifies the token in both formats; nil verifies the
+	// shared-secret one under JWTSecret.
+	StreamTokens *auth.StreamTokens
 	// StreamDeny is the shared session-deny marker (same instance as the
 	// PlaybackHandler's). A denied session is answered 410 and never
 	// reconstructed. Nil-safe: without Redis nothing is ever denied.
@@ -155,7 +158,7 @@ func (h *StreamHandler) HandleStream(w http.ResponseWriter, r *http.Request) {
 		fileErr error
 	)
 	if rawToken := r.URL.Query().Get(streamTokenParam); rawToken != "" && h.JWTSecret != "" {
-		_, claims = verifiedStreamCardFromToken(rawToken, sessionID, h.JWTSecret)
+		_, claims = h.verifiedStreamCard(rawToken, sessionID)
 	}
 	if liveSession, getErr := h.sessionMgr.GetSession(sessionID); getErr == nil {
 		var ok bool
@@ -298,7 +301,7 @@ func (h *StreamHandler) loadSidecarSession(ctx context.Context, reference, sessi
 	if err := grantedAppStreamError(ctx, h.PlanStoreV3, sessionID); err != nil {
 		return nil, nil, err
 	}
-	card, claims := verifiedStreamCardFromToken(reference, sessionID, h.JWTSecret)
+	card, claims := h.verifiedStreamCard(reference, sessionID)
 	loadCard := card
 	if _, err := h.sessionMgr.GetSession(sessionID); err == nil {
 		loadCard = nil

@@ -194,6 +194,9 @@ type Dependencies struct {
 	PlaybackScopeResolver  ScopeResolver
 	NodePlanner            nodepool.SessionPlanner
 	JWTSecret              string
+	// StreamTokens mints proxy stream tokens in the format the proxy
+	// verifies; nil keeps every token HS256 under JWTSecret.
+	StreamTokens *auth.StreamTokens
 	// NodeKeys signs calls to transcode nodes; see nodeauth.Keyring.
 	NodeKeys nodeauth.Keyring
 	// SourceGrants grants transcode nodes the sources they start on.
