@@ -472,8 +472,14 @@ follows the wire rule.
    `/api/v2/stream/abc`. Logical URLs stay on the saved base URL.
 5. Direct only: a `direct_only` client accepts a `regular` plan only on a URL its
    active local route covers. Otherwise it stops and tells the user, with a
-   one-tap switch to Automatic. A failure of a `direct_only` client does not
-   lower its learned bandwidth limit.
+   one-tap switch to Automatic. The rule covers the plan's subtitles and fonts as
+   well as its stream: the client fetches a `regular` plan's
+   `subtitle.inventory[].url`, `subtitle.inventory[].font_bundle_url` and
+   `subtitle.artifact.url` over the same local route, and does not move them
+   back to the saved address when the local route goes away. The server makes
+   those URLs relative in every plan, like a `direct_only` device's `stream.url`,
+   so the local route that covers the stream covers them too. A failure of a
+   `direct_only` client does not lower its learned bandwidth limit.
    When a start replay or a replan replay answers the terminal
    `replacement_required`, the client shows no error. After a replan replay it
    stops that session (`stopPlayback`) and starts a new attempt with a fresh ID;

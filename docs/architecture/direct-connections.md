@@ -671,6 +671,14 @@ anywhere else in the native handlers, so a path that picks, reuses or counts a
 route cannot skip the rule. `nodepool.MediaReachableVia` and `Node.MediaURLFor`
 stay as a second guard at the node and URL level.
 
+Subtitle and font URLs never name a proxy in any plan. `SubtitleStreamURLV3`,
+`DownloadedSubtitleStreamURLV3` and `SubtitleFontBundleURLV3` in
+`internal/playback/subtitle_inventory_v3.go` build them relative, and
+`subtitle.artifact.url` is one of them, so the API host serves them. The local
+route that carries a `direct_only` device's regular stream therefore reaches
+them too (client rule 5 in the
+[API document](../direct-connections-api.md#client-contract)).
+
 The rule holds for start, replan, seek and the probe redirect. A seek reads the
 device like any other replan. It holds when the device's enrollment cannot be read:
 the planner treats an unreadable device as `direct_only`. When the operator's
