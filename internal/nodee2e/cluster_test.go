@@ -608,17 +608,14 @@ func mountNodeControl(s *nodecontrol.Server, nodes *coreNodes) http.Handler {
 		})
 		r.Group(func(r chi.Router) {
 			r.Use(nodecontrol.RequireNodeType(nodes, nodepool.NodeTypeProxy))
+			r.With(s.LimitProxyAuthorize).Post("/proxy/authorize", s.HandleProxyAuthorize)
+			r.With(s.LimitProxySync).Post("/proxy/sync", s.HandleProxySync)
 			r.Group(func(r chi.Router) {
 				r.Use(s.LimitNodePlayback)
-				r.Post("/proxy/authorize", s.HandleProxyAuthorize)
 				r.Post("/proxy/relay-permits", s.HandleProxyRelayPermit)
 				r.Post("/proxy/download-budget", s.HandleProxyDownloadBudget)
 			})
-			r.Group(func(r chi.Router) {
-				r.Use(s.LimitNode)
-				r.Post("/proxy/sync", s.HandleProxySync)
-				r.Post("/proxy/artifact-missing", s.HandleProxyArtifactMissing)
-			})
+			r.With(s.LimitNode).Post("/proxy/artifact-missing", s.HandleProxyArtifactMissing)
 		})
 	})
 	r.With(nodecontrol.RequireNode(nodes), nodecontrol.RequireNodeType(nodes, nodepool.NodeTypeTranscode)).Get("/api/internal/nodes/sources", s.HandleSource)

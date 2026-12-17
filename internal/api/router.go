@@ -3884,16 +3884,24 @@ func newChiRouter(deps Dependencies) chi.Router {
 			// was not given (proxy_control.go) answers 501.
 			r.Group(func(r chi.Router) {
 				r.Use(nodecontrol.RequireNodeType(deps.NodeKeyRegistry, nodepool.NodeTypeProxy))
-				// On a viewer's request path: a header-authenticated media
-				// request, a token route's first-use check of a session (sync),
-				// a relay to a transcode node, a download's next bytes. They
-				// share the budget of resolve and sources/open, so a restarted
-				// busy proxy's first-use checks are not throttled with its
-				// reports and logs.
+				// A header-authenticated media request the proxy holds no
+				// decision for costs one authorize call, and such a request
+				// needs no credential, so anyone who can reach a proxy can
+				// spend this budget. It is its own: a flood of junk bearers
+				// refuses other header-authenticated requests on that proxy
+				// and nothing else.
+				r.With(nodeControl.LimitProxyAuthorize).Post("/proxy/authorize", nodeControl.HandleProxyAuthorize)
+				// The revocation sync, and a token route's first-use check
+				// of a session. Its own budget too: nothing a viewer sends,
+				// and neither the proxy's reports and logs, may refuse the
+				// call that ends authority.
+				r.With(nodeControl.LimitProxySync).Post("/proxy/sync", nodeControl.HandleProxySync)
+				// On a viewer's request path behind a credential the proxy
+				// has already checked: a relay to a transcode node, a
+				// download's next bytes. They share the budget of resolve
+				// and sources/open.
 				r.Group(func(r chi.Router) {
 					r.Use(nodeControl.LimitNodePlayback)
-					r.Post("/proxy/authorize", nodeControl.HandleProxyAuthorize)
-					r.Post("/proxy/sync", nodeControl.HandleProxySync)
 					r.Post("/proxy/relay-permits", nodeControl.HandleProxyRelayPermit)
 					r.Post("/proxy/download-budget", nodeControl.HandleProxyDownloadBudget)
 				})

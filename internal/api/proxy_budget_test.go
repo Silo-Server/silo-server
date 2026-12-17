@@ -16,10 +16,11 @@ import (
 	"github.com/Silo-Server/silo-server/internal/secret"
 )
 
-// Every proxy-only control route sits on the budget its caller needs: the
-// viewer's request path (authorize, sync, relay permits, the download
-// budget) on the playback budget, and the artifact-miss report on the
-// background one.
+// Every proxy-only control route sits on the budget its caller needs:
+// authorize, which a viewer without a credential can drive, and the
+// revocation sync each on a budget of its own, so a flood of one never
+// refuses the other; relay permits and the download budget on the playback
+// budget, and the artifact-miss report on the background one.
 func TestProxyControlRoutesSitOnTheirBudgets(t *testing.T) {
 	cfg, err := config.LoadFromDB(map[string]string{})
 	if err != nil {
@@ -41,12 +42,14 @@ func TestProxyControlRoutesSitOnTheirBudgets(t *testing.T) {
 	reference := nodecontrol.NewServer(nodecontrol.Options{})
 	budgets := map[uintptr]string{
 		reflect.ValueOf(reference.LimitNodePlayback).Pointer():     "playback",
+		reflect.ValueOf(reference.LimitProxyAuthorize).Pointer():   "authorize",
+		reflect.ValueOf(reference.LimitProxySync).Pointer():        "sync",
 		reflect.ValueOf(reference.LimitNode).Pointer():             "background",
 		reflect.ValueOf(reference.LimitNodeRegistration).Pointer(): "registration",
 	}
 	want := map[string]string{
-		nodecontrol.PathProxyAuthorize:       "playback",
-		nodecontrol.PathProxySync:            "playback",
+		nodecontrol.PathProxyAuthorize:       "authorize",
+		nodecontrol.PathProxySync:            "sync",
 		nodecontrol.PathProxyRelayPermits:    "playback",
 		nodecontrol.PathProxyDownloadBudget:  "playback",
 		nodecontrol.PathProxyArtifactMissing: "background",

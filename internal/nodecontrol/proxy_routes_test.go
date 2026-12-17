@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/playback"
@@ -256,5 +257,52 @@ func TestProxyRoutesRefuseMalformedRequests(t *testing.T) {
 	}
 	if len(authority.calledAs) != 0 {
 		t.Fatalf("a malformed request reached an authority %d time(s)", len(authority.calledAs))
+	}
+}
+
+// A proxy that spends its authorize budget, which viewers without a
+// credential can make it do, is still answered on every other proxy route:
+// the revocation sync, relay permits and the download budget each spend
+// another budget. The sync budget is its own as well, so a proxy held at it
+// still gets its viewers authorized.
+func TestProxyAuthorizeFloodLeavesTheOtherRoutesTheirBudgets(t *testing.T) {
+	served := &proxyAuthorities{decision: &ProxyAuthorizeResponse{Refusal: &ProxyGrantRefusal{Status: http.StatusUnauthorized, Code: "unauthorized"}}}
+	f := newProxyRouteFixture(t, served.options())
+	now := time.Now()
+	f.server.now = func() time.Time { return now }
+	post := func(path string) int {
+		for _, route := range proxyRoutes {
+			if route.path == path {
+				return f.serve(2, f.proxyKey, http.MethodPost, path, route.body, nil).Code
+			}
+		}
+		t.Fatalf("no body for %s", path)
+		return 0
+	}
+	spend := func(path string, burst int) {
+		t.Helper()
+		for sent := range burst {
+			if status := post(path); status != http.StatusOK {
+				t.Fatalf("%s call %d within its budget: %d", path, sent, status)
+			}
+		}
+		if status := post(path); status != http.StatusTooManyRequests {
+			t.Fatalf("%s past its budget: %d, want 429", path, status)
+		}
+	}
+
+	spend(PathProxyAuthorize, proxyAuthorizeBurst)
+	for _, path := range []string{PathProxySync, PathProxyRelayPermits, PathProxyDownloadBudget} {
+		if status := post(path); status != http.StatusOK {
+			t.Errorf("%s while authorize is past its budget: %d, want 200", path, status)
+		}
+	}
+	// And the other way: a proxy held at its sync budget.
+	now = now.Add(time.Minute)
+	spend(PathProxySync, proxySyncBurst)
+	for _, path := range []string{PathProxyAuthorize, PathProxyRelayPermits, PathProxyDownloadBudget} {
+		if status := post(path); status != http.StatusOK {
+			t.Errorf("%s while sync is past its budget: %d, want 200", path, status)
+		}
 	}
 }
