@@ -38,7 +38,7 @@ func (h *SectionHandler) keepSingleProfileFeatured(
 	}
 	visibleActive := allowedPageSections(active, filter)
 	hero := currentProfileHero(active, existing, filter)
-	chosen, changedSelection, err := chooseFeaturedWrite(writes, existing, visibleActive, hasActive, hero, filter, loadBase)
+	chosen, changedSelection, err := chooseFeaturedWrite(writes, existing, active, hasActive, hero, filter, loadBase)
 	if err != nil {
 		return nil, err
 	}
@@ -156,14 +156,16 @@ func chooseFeaturedWrite(
 	filter catalog.AccessFilter,
 	loadBase func(sectionID string) (*sections.PageSection, bool, error),
 ) (int, bool, error) {
-	activeTypes := make(map[string]sections.SectionType, len(active))
+	activeByID := make(map[string]*sections.PageSection, len(active))
 	for _, section := range active {
-		activeTypes[section.ID] = section.SectionType
+		if section != nil {
+			activeByID[section.ID] = section
+		}
 	}
 	var candidates, changed []int
 	for i := range writes {
 		w := &writes[i]
-		ok, err := writeCanBeHero(w, activeTypes, hasActive, filter, loadBase)
+		ok, err := writeCanBeHero(w, activeByID, hasActive, filter, loadBase)
 		if err != nil {
 			return -1, false, err
 		}
@@ -212,7 +214,7 @@ func chooseFeaturedWrite(
 
 func writeCanBeHero(
 	w *userstore.SectionOverride,
-	activeTypes map[string]sections.SectionType,
+	activeByID map[string]*sections.PageSection,
 	hasActive bool,
 	filter catalog.AccessFilter,
 	loadBase func(string) (*sections.PageSection, bool, error),
@@ -224,25 +226,24 @@ func writeCanBeHero(
 		if !sections.CanBeHero(userAddedSectionType(w)) {
 			return false, nil
 		}
-		cfg := w.UserConfig
-		if cfg == "" {
-			cfg = w.Config
-		}
-		return sectionAllowedByAccess(sections.ResolvedSection{Config: json.RawMessage(cfg)}, filter), nil
+		return sectionAllowedByAccess(sections.ResolvedSection{Config: userAddedConfig(w)}, filter), nil
 	}
-	return writeSectionCanBeHero(w, activeTypes, hasActive, filter, loadBase)
+	return writeSectionCanBeHero(w, activeByID, hasActive, filter, loadBase)
 }
 
 func writeSectionCanBeHero(
 	w *userstore.SectionOverride,
-	activeTypes map[string]sections.SectionType,
+	activeByID map[string]*sections.PageSection,
 	hasActive bool,
 	filter catalog.AccessFilter,
 	loadBase func(string) (*sections.PageSection, bool, error),
 ) (bool, error) {
 	if hasActive {
-		sectionType, ok := activeTypes[w.SectionID]
-		return ok && sections.CanBeHero(sectionType) && writeConfigAllowed(w, filter), nil
+		section, ok := activeByID[w.SectionID]
+		if !ok || !sections.CanBeHero(section.SectionType) {
+			return false, nil
+		}
+		return writeConfigAllowed(w, section.Config, filter), nil
 	}
 	base, hasBase, err := loadBase(w.SectionID)
 	if err != nil {
@@ -251,14 +252,34 @@ func writeSectionCanBeHero(
 	if hasBase && (!base.Enabled || !sections.CanBeHero(base.SectionType)) {
 		return false, nil
 	}
-	return writeConfigAllowed(w, filter), nil
+	var baseConfig json.RawMessage
+	if hasBase {
+		baseConfig = base.Config
+	}
+	return writeConfigAllowed(w, baseConfig, filter), nil
 }
 
-func writeConfigAllowed(w *userstore.SectionOverride, filter catalog.AccessFilter) bool {
-	if w.Config == "" {
-		return true
+// writeConfigAllowed checks the config the row will resolve to after this save:
+// the write's config when it sets one, else the active admin section's config.
+// Reads filter rows after applying overrides, so a profile override can make an
+// admin row visible even when the admin config names a library the viewer cannot
+// see (or hide one that names a library it can).
+func writeConfigAllowed(w *userstore.SectionOverride, baseConfig json.RawMessage, filter catalog.AccessFilter) bool {
+	cfg := baseConfig
+	if w.Config != "" && w.Config != "null" {
+		cfg = json.RawMessage(w.Config)
 	}
-	return sectionAllowedByAccess(sections.ResolvedSection{Config: json.RawMessage(w.Config)}, filter)
+	return sectionAllowedByAccess(sections.ResolvedSection{Config: cfg}, filter)
+}
+
+func userAddedConfig(w *userstore.SectionOverride) json.RawMessage {
+	if w.UserConfig != "" {
+		return json.RawMessage(w.UserConfig)
+	}
+	if w.Config != "" {
+		return json.RawMessage(w.Config)
+	}
+	return nil
 }
 
 func storedFeatured(w *userstore.SectionOverride, existing []userstore.SectionOverride, loadBase func(string) (*sections.PageSection, bool, error)) (bool, error) {

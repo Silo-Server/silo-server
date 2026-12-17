@@ -286,22 +286,69 @@ func TestChooseFeaturedWriteIgnoresAnAccessFilteredRow(t *testing.T) {
 		}
 		return nil, false, nil
 	}
+	hiddenConfig := json.RawMessage(`{"filter_library_ids":[9]}`)
+	visibleConfig := json.RawMessage(`{"filter_library_ids":[1]}`)
 	writes := []userstore.SectionOverride{
 		{ID: "o-hidden", ProfileID: "p", Scope: "home", SectionID: "hidden", Featured: new(true)},
+		{ID: "o-shown", ProfileID: "p", Scope: "home", SectionID: "shown", Config: string(visibleConfig), Featured: new(true)},
+		{ID: "o-demoted", ProfileID: "p", Scope: "home", SectionID: "demoted", Config: string(hiddenConfig), Featured: new(true)},
 	}
-	visibleType := map[string]sections.SectionType{"shown": sections.SectionRecentlyAdded}
-	chosen, changed, err := chooseFeaturedWrite(writes, nil, nil, true, "", catalog.AccessFilter{}, loadBase)
+	active := []*sections.PageSection{
+		{ID: "hidden", Enabled: true, SectionType: sections.SectionRecentlyAdded, Config: hiddenConfig},
+		{ID: "shown", Enabled: true, SectionType: sections.SectionRecentlyAdded, Config: hiddenConfig},
+		{ID: "demoted", Enabled: true, SectionType: sections.SectionRecentlyAdded, Config: visibleConfig},
+	}
+	filter := catalog.AccessFilter{AllowedLibraryIDs: []int{1}}
+	chosen, changed, err := chooseFeaturedWrite(writes, nil, nil, true, "", filter, loadBase)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if chosen != -1 || changed {
-		t.Fatalf("chosen = %d, changed = %v; want inaccessible row rejected", chosen, changed)
+		t.Fatalf("chosen = %d, changed = %v; want rows outside active set rejected", chosen, changed)
 	}
-	chosen, changed, err = chooseFeaturedWrite(writes, nil, []*sections.PageSection{{ID: "hidden", Enabled: true, SectionType: visibleType["shown"]}}, true, "", catalog.AccessFilter{}, loadBase)
+	chosen, changed, err = chooseFeaturedWrite(writes, nil, active, true, "", filter, loadBase)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if chosen != 0 || !changed {
-		t.Fatalf("visible row chosen = %d, changed = %v; want 0, true", chosen, changed)
+	if chosen != 1 || !changed {
+		t.Fatalf("chosen = %d, changed = %v; want shown row chosen by its effective override config", chosen, changed)
+	}
+}
+
+func TestSaveProfileOverridesSelectsARowItsOverrideMakesAccessible(t *testing.T) {
+	store := newAccountProfileStore(t, "family", "p-kid")
+	adminConfig := json.RawMessage(`{"filter_library_ids":[9]}`)
+	visibleConfig := json.RawMessage(`{"filter_library_ids":[1]}`)
+	admin := []*sections.PageSection{
+		{ID: "a", Scope: "home", Position: 0, SectionType: sections.SectionRecentlyAdded, Title: "A", Featured: true, Enabled: true, Config: json.RawMessage(`{}`)},
+		{ID: "b", Scope: "home", Position: 1, SectionType: sections.SectionRecentlyAdded, Title: "B", Enabled: true, Config: adminConfig},
+	}
+	// The profile points b at a library it may see even though the admin row
+	// names one it may not.
+	if err := store.SaveSectionOverrides(t.Context(), "p-kid", "home", "", nil, []userstore.SectionOverride{
+		{ID: "o-b", ProfileID: "p-kid", Scope: "home", SectionID: "b", Position: new(1), Config: string(visibleConfig)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	h := &SectionHandler{
+		StoreProvider: accountStores{1: store},
+		sectionReader: stubSectionReader{"a": admin[0], "b": admin[1]},
+		sectionLister: &stubSectionScopeLister{all: admin},
+	}
+	q := SectionOverridesQuery{UserID: 1, ProfileID: "p-kid", Scope: "home"}
+	ctx := access.SetScope(adminContext(), access.Scope{AllowedLibraryIDs: []int{1}})
+	writes := []SectionOverrideWrite{
+		{ID: "o-b", SectionID: "b", Position: new(1), Config: visibleConfig, Featured: new(true)},
+		{ID: "o-a", SectionID: "a", Position: new(0), Featured: new(false)},
+	}
+	if err := h.SaveProfileOverrides(ctx, q, []string{"a", "b"}, writes); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	resolved, err := h.ResolveProfileSectionSettings(ctx, 1, "p-kid", "home", nil, catalog.AccessFilter{AllowedLibraryIDs: []int{1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(resolved) != 2 || resolved[0].Featured || !resolved[1].Featured {
+		t.Fatalf("resolved settings = %+v, want only b featured", resolved)
 	}
 }
