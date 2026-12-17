@@ -161,12 +161,14 @@ func testWebOnlyHeroRows(t *testing.T, page webOnlyRowsPage) {
 		}
 	}
 
-	// A featured collection taking the hero spot clears web_only too. Home
-	// is shared with other tests, so only the library page runs it.
+	// A page has one hero banner: making another row the hero, by an edit
+	// or by adding a featured row, takes it from the row that had it, and
+	// web_only goes with it. Home is shared with other tests, so only the
+	// library page runs it.
 	if page.scope != "library" {
 		return
 	}
-	if err := page.repo.ClearFeaturedForSurface(t.Context(), page.scope, page.libraryID, ""); err != nil {
+	if _, err := page.h.UpdateAdminSection(t.Context(), plain.ID, AdminSectionUpdate{Featured: new(true)}); err != nil {
 		t.Fatal(err)
 	}
 	stored, err := page.repo.GetByID(t.Context(), hero.ID)
@@ -175,5 +177,12 @@ func testWebOnlyHeroRows(t *testing.T, page webOnlyRowsPage) {
 	}
 	if stored.Featured || stored.WebOnly || !page.layout(t, app)[hero.ID] {
 		t.Fatalf("after another hero took the page: featured %v, web_only %v", stored.Featured, stored.WebOnly)
+	}
+	page.create(t, "Added hero", true)
+	if stored, err = page.repo.GetByID(t.Context(), plain.ID); err != nil {
+		t.Fatal(err)
+	}
+	if stored.Featured {
+		t.Fatal("an added hero row left the previous hero featured")
 	}
 }

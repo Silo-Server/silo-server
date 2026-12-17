@@ -205,6 +205,33 @@ describe("useProfileHomeRows", () => {
     expect(puts[1]!.overrides.some((o) => o.id === "x")).toBe(false);
   });
 
+  it("makes the hero before it a regular row in the save that picks a new hero", async () => {
+    pages.home!.rows[0] = entry("a", { featured: true });
+    const { result } = await ready();
+
+    act(() => result.current.saveSection({ ...result.current.sections[1]!, featured: true }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+
+    const featured = Object.fromEntries(puts[0]!.overrides.map((o) => [o.section_id, o.featured]));
+    expect(featured).toMatchObject({ a: false, b: true });
+  });
+
+  it("stores a saved hero pin the server resolved away as a regular row", async () => {
+    // Both rows were pinned as the hero; the server shows only b as the hero.
+    pages.home!.rows[1] = entry("b", { position: 1, featured: true });
+    pages.home!.saved = [
+      { id: "ov-b", section_id: "b", featured: true },
+      { id: "ov-c", section_id: "c", featured: true },
+    ];
+    const { result } = await ready();
+
+    act(() => result.current.setHidden("a", true));
+    await waitFor(() => expect(puts).toHaveLength(1));
+
+    const featured = Object.fromEntries(puts[0]!.overrides.map((o) => [o.section_id, o.featured]));
+    expect(featured).toMatchObject({ b: true, c: false });
+  });
+
   it("does not pin an admin edit that lands between two saves of one burst", async () => {
     const { result } = await ready();
     hold("PUT /api/v2/profile/sections");

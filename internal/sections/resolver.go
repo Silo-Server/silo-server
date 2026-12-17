@@ -26,6 +26,8 @@ func Resolve(admin []*PageSection, overrides []ProfileSectionOverride) []Resolve
 	}
 
 	var result []ResolvedSection
+	// chosen holds the rows this profile made the hero itself.
+	chosen := make(map[string]bool)
 
 	for _, s := range admin {
 		o, hasOverride := overrideBySection[s.ID]
@@ -61,6 +63,9 @@ func Resolve(admin []*PageSection, overrides []ProfileSectionOverride) []Resolve
 			}
 			if o.Featured != nil {
 				rs.Featured = *o.Featured
+				if rs.Featured {
+					chosen[rs.ID] = true
+				}
 			}
 			if o.ItemLimit != nil {
 				rs.ItemLimit = ClampItemLimit(*o.ItemLimit)
@@ -78,12 +83,17 @@ func Resolve(admin []*PageSection, overrides []ProfileSectionOverride) []Resolve
 		if o.Removed || o.Hidden {
 			continue
 		}
-		result = append(result, resolveUserAdded(o))
+		rs := resolveUserAdded(o)
+		if rs.Featured {
+			chosen[rs.ID] = true
+		}
+		result = append(result, rs)
 	}
 
 	sort.Slice(result, func(i, j int) bool {
 		return result[i].Position < result[j].Position
 	})
+	pickHero(result, chosen)
 
 	return result
 }
@@ -104,6 +114,8 @@ func ResolveForSettings(admin []*PageSection, overrides []ProfileSectionOverride
 	}
 
 	var result []ResolvedSection
+	// chosen holds the rows this profile made the hero itself.
+	chosen := make(map[string]bool)
 
 	for _, s := range admin {
 		o, hasOverride := overrideBySection[s.ID]
@@ -136,6 +148,9 @@ func ResolveForSettings(admin []*PageSection, overrides []ProfileSectionOverride
 			}
 			if o.Featured != nil {
 				rs.Featured = *o.Featured
+				if rs.Featured {
+					chosen[rs.ID] = true
+				}
 			}
 			if o.ItemLimit != nil {
 				rs.ItemLimit = ClampItemLimit(*o.ItemLimit)
@@ -158,21 +173,46 @@ func ResolveForSettings(admin []*PageSection, overrides []ProfileSectionOverride
 		if o.Removed {
 			continue
 		}
-		result = append(result, resolveUserAdded(o))
+		rs := resolveUserAdded(o)
+		if rs.Featured {
+			chosen[rs.ID] = true
+		}
+		result = append(result, rs)
 	}
 
 	sort.Slice(result, func(i, j int) bool {
 		return result[i].Position < result[j].Position
 	})
+	pickHero(result, chosen)
 
 	return result
 }
 
+// pickHero leaves at most one featured row on a resolved page, as a page
+// shows one hero banner: the first row in display order the profile made the
+// hero itself, else the first one it inherited from the admin page. A hidden
+// row or a row of collections is never the hero. Every other row loses its
+// featured flag, and with it web_only, which only the hero carries.
+func pickHero(result []ResolvedSection, chosen map[string]bool) {
+	candidate := func(s ResolvedSection) bool {
+		return s.Featured && !s.Hidden && CanBeHero(s.SectionType)
+	}
+	hero := slices.IndexFunc(result, func(s ResolvedSection) bool { return chosen[s.ID] && candidate(s) })
+	if hero < 0 {
+		hero = slices.IndexFunc(result, candidate)
+	}
+	for i := range result {
+		if i != hero {
+			result[i].Featured = false
+			result[i].WebOnly = false
+		}
+	}
+}
+
 // ForClient returns the sections a client receives, in display order. The
 // web app receives every section. Any other client loses the page's hero
-// banner when the admin limited it to the web: the web shows the first
-// featured section as the banner and any later one as a regular row, and the
-// apps show every section as a regular row, so only that first one is the
+// banner when the admin limited it to the web: the web shows the featured
+// section as the banner and the apps show it as a regular row, so it is the
 // web's alone. The input slice is never modified.
 func ForClient(resolved []ResolvedSection, web bool) []ResolvedSection {
 	hero := slices.IndexFunc(resolved, func(s ResolvedSection) bool { return s.Featured })

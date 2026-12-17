@@ -52,8 +52,11 @@ function serverRowFields(
   } else if (saved?.title) {
     fields.title = saved.title;
   }
-  const featured = !base || s.featured !== base.featured ? s.featured : saved?.featured;
-  if (featured !== undefined) fields.featured = featured;
+  // A saved hero choice is stored again as the row shows it: a page has one
+  // hero banner, and a row that lost it to another keeps the pin as false.
+  if (!base || s.featured !== base.featured || saved?.featured !== undefined) {
+    fields.featured = s.featured;
+  }
   const itemLimit = !base || s.item_limit !== base.item_limit ? s.item_limit : saved?.item_limit;
   if (itemLimit !== undefined) fields.item_limit = itemLimit;
   const config =

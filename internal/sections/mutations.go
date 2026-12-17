@@ -253,19 +253,80 @@ func (r *Repository) attemptMutation(ctx context.Context, m sectionMutation, wri
 	return tx.Commit(ctx)
 }
 func (r *Repository) Create(ctx context.Context, s *PageSection) (out *PageSection, err error) {
-	err = r.mutate(ctx, sectionMutation{incoming: []*PageSection{s}}, func(ctx context.Context) error { var e error; out, e = r.create(ctx, s); return e })
+	m := withHeroSurfaces(sectionMutation{incoming: []*PageSection{s}})
+	err = r.mutate(ctx, m, func(ctx context.Context) error {
+		var e error
+		if out, e = r.create(ctx, s); e != nil {
+			return e
+		}
+		return r.keepOneHero(ctx, []*PageSection{out})
+	})
 	return
 }
 func (r *Repository) Update(ctx context.Context, s *PageSection) error {
 	m := rowMutation(s.ID)
 	m.incoming = []*PageSection{s}
-	return r.mutate(ctx, m, func(ctx context.Context) error { return r.update(ctx, s) })
+	return r.mutate(ctx, withHeroSurfaces(m), func(ctx context.Context) error { return r.updateHero(ctx, s) })
 }
 func (r *Repository) UpdateIfRevision(ctx context.Context, s *PageSection, expected int64) error {
 	m := rowMutation(s.ID)
 	m.incoming = []*PageSection{s}
 	m.expected = &expected
-	return r.mutate(ctx, m, func(ctx context.Context) error { return r.update(ctx, s) })
+	return r.mutate(ctx, withHeroSurfaces(m), func(ctx context.Context) error { return r.updateHero(ctx, s) })
+}
+
+// updateHero updates s and, when s is featured, unfeatures the rest of its
+// surface.
+func (r *Repository) updateHero(ctx context.Context, s *PageSection) error {
+	if err := r.update(ctx, s); err != nil {
+		return err
+	}
+	return r.keepOneHero(ctx, []*PageSection{s})
+}
+
+// withHeroSurfaces widens m to also lock the rows a featured incoming
+// section unfeatures: the featured rows already on its surface. A page has
+// one hero banner, so a featured write takes it from the row that had it.
+func withHeroSurfaces(m sectionMutation) sectionMutation {
+	clauses := []string{}
+	if m.where != "" {
+		clauses = append(clauses, "("+m.where+")")
+	}
+	args := slices.Clone(m.args)
+	seen := map[sectionSurface]bool{}
+	for _, s := range m.incoming {
+		surface := surfaceOf(s.Scope, s.LibraryID)
+		if !s.Featured || seen[surface] {
+			continue
+		}
+		seen[surface] = true
+		args = append(args, surface.scope, surface.libraryArg())
+		clauses = append(clauses, fmt.Sprintf("(scope=$%d AND library_id IS NOT DISTINCT FROM $%d AND featured)", len(args)-1, len(args)))
+	}
+	if len(seen) == 0 {
+		return m
+	}
+	m.where = strings.Join(clauses, " OR ")
+	m.args = args
+	return m
+}
+
+// keepOneHero unfeatures every other row on the surface of each featured
+// section in written. When written holds more than one featured section on a
+// surface, the last one keeps it.
+func (r *Repository) keepOneHero(ctx context.Context, written []*PageSection) error {
+	seen := map[sectionSurface]bool{}
+	for _, s := range slices.Backward(written) {
+		surface := surfaceOf(s.Scope, s.LibraryID)
+		if !s.Featured || seen[surface] {
+			continue
+		}
+		seen[surface] = true
+		if err := r.clearFeaturedForSurface(ctx, s.Scope, s.LibraryID, s.ID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 func (r *Repository) Delete(ctx context.Context, id string) error {
 	return r.mutate(ctx, rowMutation(id), func(ctx context.Context) error { return r.delete(ctx, id) })
@@ -377,7 +438,12 @@ func (r *Repository) EnsureHomeContinueListeningSection(ctx context.Context) (ou
 	return
 }
 func (r *Repository) CreateMany(ctx context.Context, rows []*PageSection) error {
-	return r.mutate(ctx, sectionMutation{incoming: rows}, func(ctx context.Context) error { return r.createMany(ctx, rows) })
+	return r.mutate(ctx, withHeroSurfaces(sectionMutation{incoming: rows}), func(ctx context.Context) error {
+		if err := r.createMany(ctx, rows); err != nil {
+			return err
+		}
+		return r.keepOneHero(ctx, rows)
+	})
 }
 
 // SeedNewLibrarySections adds the rows a new library starts with where none
