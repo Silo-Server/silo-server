@@ -290,3 +290,64 @@ func TestHideWatchedCollectionKeepsItsCardWhenItsCountFailsDB(t *testing.T) {
 		t.Fatalf("shown = %+v, want the collection with its stored count %d", shown, read.ItemCount)
 	}
 }
+
+// TestHideWatchedSmartCollectionPagesKeepTheirDateAddedOrderDB checks that
+// turning on hide_watched leaves the catalog pages of a smart collection
+// listed by its own date added sort in the order they have with the switch
+// off, for a profile that has watched nothing: by the date each title entered
+// the query's library, which the catalog dates the other way round.
+func TestHideWatchedSmartCollectionPagesKeepTheirDateAddedOrderDB(t *testing.T) {
+	f := newHideWatchedFixture(t)
+	ctx := t.Context()
+	var library int
+	if err := f.pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('movies', $1, true) RETURNING id`, f.movies[0]+"-dates").Scan(&library); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { batchEquivExec(t, f.pool, `DELETE FROM media_folders WHERE id = $1`, library) })
+	// Newest first, the library dates give Z, Y, X and the catalog dates X, Z, Y.
+	for _, title := range []struct{ key, catalog, library string }{
+		{"x", "2024-04-01", "2024-01-01"},
+		{"y", "2024-01-01", "2024-02-01"},
+		{"z", "2024-03-01", "2024-03-01"},
+	} {
+		id := f.movies[0] + "-dates-" + title.key
+		batchEquivExec(t, f.pool, `INSERT INTO media_items (content_id, type, title, status, genres, year, created_at) VALUES ($1, 'movie', $1, 'released', '{}', 2000, $2::timestamptz)`, id, title.catalog)
+		batchEquivExec(t, f.pool, `INSERT INTO media_item_libraries (content_id, media_folder_id, first_seen_at) VALUES ($1, $2, $3::timestamptz)`, id, library, title.library)
+	}
+	definition := json.RawMessage(fmt.Sprintf(`{"media_scope":"movie","library_ids":[%d],"sort":{"field":"added_at","order":"desc"}}`, library))
+	ids := map[bool]string{}
+	for _, hideWatched := range []bool{false, true} {
+		c, err := f.repo.Create(ctx, CreateLibraryCollectionInput{
+			LibraryID: library, Slug: fmt.Sprintf("%s-dates-%t", f.movies[0], hideWatched), Title: "dates", CollectionType: "smart",
+			Visibility: "visible", HideWatched: hideWatched, QueryDefinition: definition,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids[hideWatched] = c.ID
+	}
+	// A request with a sort of its own, as a source order request gets, reads
+	// the catalog dates with the switch on or off; these read the query's.
+	for name, req := range map[string]CatalogRequest{
+		"cursor": {Limit: 10, CursorPaging: true},
+		"offset": {Limit: 10},
+	} {
+		t.Run(name, func(t *testing.T) {
+			order := map[bool][]string{}
+			for hideWatched, id := range ids {
+				req := req
+				req.Source, req.CollectionID = CatalogSourceLibraryCollection, id
+				result, err := f.resolver.Resolve(ctx, req, f.other)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, item := range result.Items {
+					order[hideWatched] = append(order[hideWatched], item.ContentID)
+				}
+			}
+			if !slices.Equal(order[true], order[false]) {
+				t.Fatalf("with the switch on %v, off %v", order[true], order[false])
+			}
+		})
+	}
+}

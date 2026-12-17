@@ -197,6 +197,12 @@ func (r *CatalogResolver) resolveSmartCollectionCursorWithDisplay(ctx context.Co
 	if overlay.Sort.Field == "" {
 		overlay.Sort = def.Sort
 	}
+	if req.Source == CatalogSourceLibraryCollection && !catalogRequestHasOverlay(req) {
+		// Only display brings a request without a sort, filter or search here.
+		// Without display it lists def itself, whose own sort reads the date
+		// each title entered def's libraries; keep that order.
+		overlay.LibraryIDs = def.LibraryIDs
+	}
 	if err := r.requireQueryStore(ctx, overlay, access); err != nil {
 		return nil, err
 	}

@@ -855,6 +855,12 @@ func (r *CatalogResolver) resolveLibraryCollectionItems(
 		if err != nil {
 			return nil, err
 		}
+		if membership.Live && !catalogRequestHasOverlay(req) {
+			// Without display a request with no sort, filter or search lists
+			// the query itself: its own sort, with date added read from its
+			// libraries. Order the members the same way.
+			req.Query.Sort, req.Query.LibraryIDs = membership.Query.Sort, membership.Query.LibraryIDs
+		}
 		if membership.Live && strings.TrimSpace(req.Query.MediaScope) == "" {
 			// Order and page the members in the collection's own scope, so an
 			// episode collection's members are read as episodes.

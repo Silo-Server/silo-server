@@ -32,6 +32,7 @@
 ./internal/catalog TestCappedLibraryCollectionHidesAfterPickingMembersDB
 ./internal/catalog TestEpisodeLibraryCollectionHidesWatchedEpisodesDB
 ./internal/catalog TestHideWatchedCollectionKeepsItsCardWhenItsCountFailsDB
+./internal/catalog TestHideWatchedSmartCollectionPagesKeepTheirDateAddedOrderDB
 ./internal/catalog TestLibraryCollectionReplaceItemsWritesOnlyTheDifferenceDB
 ./internal/catalog TestLibraryCollectionReplaceItemsRacesMemberDeleteDB
 ./internal/catalog TestLibraryCollectionNamesDB
