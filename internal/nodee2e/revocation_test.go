@@ -1,7 +1,11 @@
 package nodee2e
 
 import (
+	"io"
 	"net/http"
+	"strconv"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -153,5 +157,95 @@ func TestLoginRevocationSurvivesGrantCacheExpiry(t *testing.T) {
 	}
 	if status, _, _ := do(t, grantRequest(t, http.MethodGet, p.url()+"/stream/v3/login-a-play", c.accessToken(userID, defaultLogin))); status != http.StatusUnauthorized {
 		t.Fatalf("the revoked login's next request = %d, want 401", status)
+	}
+}
+
+// A flood of /stream/v3 requests with junk bearers, which need no
+// credential, spends the proxy's authorize budget on the core and nothing
+// else: while it runs, a login revoked at the core still cuts the response
+// it authorized with the next sync, and a token route's first use of a new
+// session is still checked and served. No junk request is ever served.
+func TestJunkBearerFloodDoesNotHoldUpRevocation(t *testing.T) {
+	c := newCluster(t, clusterOptions{})
+	p := c.startProxy(t)
+	c.putGrant(c.directCard("flood-play", proxyID))
+	viewer := startStream(t, grantRequest(t, http.MethodGet, p.url()+"/stream/v3/flood-play", c.accessToken(userID, defaultLogin)))
+	viewer.readN(t, stallAfter)
+	waitFor(t, "the viewer's response to be registered", func() bool { return len(p.streams.Logins()) == 1 })
+
+	// The flood: every request another junk bearer, so no refusal answers
+	// two of them, until the core refuses the proxy's authorize calls.
+	stop := make(chan struct{})
+	var (
+		flood                 sync.WaitGroup
+		sent, served, starved atomic.Int64
+	)
+	for worker := range 16 {
+		flood.Go(func() {
+			for n := 0; ; n++ {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, p.url()+"/stream/v3/flood-play", nil)
+				if err != nil {
+					return
+				}
+				req.Header.Set("Authorization", "Bearer junk-"+strconv.Itoa(worker)+"-"+strconv.Itoa(n))
+				resp, err := http.DefaultClient.Do(req)
+				if err != nil {
+					continue
+				}
+				_, _ = io.Copy(io.Discard, resp.Body)
+				_ = resp.Body.Close()
+				sent.Add(1)
+				switch resp.StatusCode {
+				case http.StatusOK, http.StatusPartialContent:
+					served.Add(1)
+				case http.StatusServiceUnavailable:
+					starved.Add(1)
+				}
+			}
+		})
+	}
+	stopFlood := sync.OnceFunc(func() {
+		close(stop)
+		flood.Wait()
+	})
+	defer stopFlood()
+	// Spending the budget takes outrunning its refill of 200 calls a
+	// second. A machine too loaded for that still floods; the rest of the
+	// test then holds for a flood that stays inside the budget.
+	outran := time.NewTimer(8 * time.Second)
+	defer outran.Stop()
+	tick := time.NewTicker(5 * time.Millisecond)
+	defer tick.Stop()
+	for starved.Load() == 0 {
+		select {
+		case <-outran.C:
+			t.Logf("%d junk requests did not outrun the authorize budget on this machine", sent.Load())
+			starved.Add(1)
+		case <-tick.C:
+		}
+	}
+
+	// The login is revoked while the flood runs. The sync has its own
+	// budget, so the reconcile is answered and the response is cut.
+	c.logins.revoke(defaultLogin)
+	c.reconcile(t)
+	if cut, read := viewer.ended(t, stallAfter, mediaSize); !cut {
+		t.Fatalf("the revoked login's response ran to its end (%d bytes) during the flood", read)
+	}
+	// A token route's first use waits for a sync of its own, and gets it.
+	token := c.mintToken(c.directClaims("flood-token-play", proxyID), time.Hour)
+	if status, _, body := do(t, newRequest(t, http.MethodGet, p.url()+"/stream/direct/"+token, nil)); status != http.StatusOK {
+		t.Fatalf("a token route's first use during the flood = %d %s, want 200", status, body)
+	}
+	before := sent.Load()
+	waitFor(t, "the flood to still be running", func() bool { return sent.Load() > before })
+	stopFlood()
+	if served.Load() != 0 {
+		t.Fatalf("%d of %d junk requests were served", served.Load(), sent.Load())
 	}
 }
