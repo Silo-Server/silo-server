@@ -43,6 +43,7 @@ func handleCompatNotFound(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Request-ID", reqID)
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
+	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusNotFound)
 	if r.Method == http.MethodHead {
 		return

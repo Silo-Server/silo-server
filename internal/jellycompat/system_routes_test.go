@@ -75,12 +75,21 @@ func TestRouterIdentifiesNativeAPIV2RequestsOnCompatListener(t *testing.T) {
 	} {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
 			rec := httptest.NewRecorder()
-			router.ServeHTTP(rec, httptest.NewRequest(tc.method, tc.path, nil))
+			req := httptest.NewRequest(tc.method, tc.path, nil)
+			req.Header.Set("X-Request-ID", "client-selected")
+			router.ServeHTTP(rec, req)
 			if rec.Code != http.StatusNotFound {
 				t.Fatalf("status = %d, want 404", rec.Code)
 			}
 			if got := rec.Header().Get("Content-Type"); got != "application/problem+json" {
 				t.Errorf("Content-Type = %q, want application/problem+json", got)
+			}
+			if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+				t.Errorf("Cache-Control = %q, want no-store", got)
+			}
+			reqID := rec.Header().Get("X-Request-ID")
+			if reqID == "" || reqID == "client-selected" {
+				t.Errorf("X-Request-ID = %q, want non-empty server-generated ID", reqID)
 			}
 			if tc.method == http.MethodHead {
 				if rec.Body.Len() != 0 {
@@ -101,10 +110,7 @@ func TestRouterIdentifiesNativeAPIV2RequestsOnCompatListener(t *testing.T) {
 			if got.Title == "" || got.Detail == "" {
 				t.Errorf("expected non-empty title and detail, got %+v", got)
 			}
-			if got.Instance == "" {
-				t.Errorf("expected instance URI from request ID middleware, got empty")
-			}
-			if reqID := rec.Header().Get("X-Request-ID"); reqID == "" || got.Instance != "urn:silo:request:"+reqID {
+			if got.Instance != "urn:silo:request:"+reqID {
 				t.Errorf("X-Request-ID=%q does not match instance=%q", reqID, got.Instance)
 			}
 		})
