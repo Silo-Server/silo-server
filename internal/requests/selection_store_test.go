@@ -180,6 +180,79 @@ func TestSelectionFollowersDatabase(t *testing.T) {
 		t.Fatalf("automatic follow not adopted: %v %v", followed, err)
 	}
 
+	t.Run("season card after replacement", testSeasonCardAfterReplacement)
+}
+
+func testSeasonCardAfterReplacement(t *testing.T) {
+	repo, pool := lifecycleTestRepository(t)
+	ctx := t.Context()
+	follower := Viewer{UserID: 2, ProfileID: "other"}
+	if _, err := pool.Exec(ctx, `CREATE TABLE media_items (LIKE public.media_items INCLUDING ALL);
+		INSERT INTO media_items (content_id, type, title, tmdb_id) VALUES ('series', 'series', 'Harbor', '102')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.CreateRequest(ctx, newSelectionRecord("season-one", "", 1, 102, 1)); err != nil {
+		t.Fatal(err)
+	}
+	active, err := repo.ListActiveSelections(ctx, MediaTypeSeries, []int{102})
+	if err != nil || len(active[102]) != 1 || len(active[102][0].Seasons) != 1 {
+		t.Fatalf("season 1 offer: %v %v", active, err)
+	}
+	first := active[102][0]
+	card := FollowTarget{MediaType: MediaTypeSeries, TMDBID: 102, CatalogSeriesID: "series", Season: first.Seasons[0]}
+	if _, err := repo.SetOutcome(ctx, first.ID, guardWithdrawable, OutcomeCancelled, Viewer{}, ""); err != nil {
+		t.Fatal(err)
+	}
+	replacement, err := repo.CreateRequest(ctx, newSelectionRecord("season-two", "", 1, 102, 2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkFollowers := func(id string, want int) {
+		t.Helper()
+		if got, err := repo.ListRequestFollowers(ctx, Request{ID: id}); err != nil || len(got) != want {
+			t.Fatalf("followers of %s: %v %v, want %d", id, got, err, want)
+		}
+	}
+	// The production follow pins the request ID before writing. Even when
+	// that ID names the replacement, the old card must not follow season 2.
+	card.requestID = replacement.ID
+	if err := repo.UnfollowTitle(ctx, card, follower); err != nil {
+		t.Fatalf("no existing follow: %v", err)
+	}
+	if err := repo.FollowTitle(ctx, card, follower); !errors.Is(err, ErrInvalidState) {
+		t.Errorf("stale follow: %v", err)
+	}
+	checkFollowers(replacement.ID, 0)
+	current := card
+	current.Season = 2
+	if err := repo.FollowTitle(ctx, current, follower); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.UnfollowTitle(ctx, card, follower); !errors.Is(err, ErrInvalidState) {
+		t.Errorf("stale unfollow: %v", err)
+	}
+	checkFollowers(replacement.ID, 1)
+	if err := repo.UnfollowTitle(ctx, current, follower); err != nil {
+		t.Fatal(err)
+	}
+	checkFollowers(replacement.ID, 0)
+	if _, err := repo.SetOutcome(ctx, replacement.ID, guardWithdrawable, OutcomeCancelled, Viewer{}, ""); err != nil {
+		t.Fatal(err)
+	}
+	whole := newSelectionRecord("whole", "", 1, 102)
+	whole.Input.MediaType = MediaTypeSeries
+	if _, err := repo.CreateRequest(ctx, whole); err != nil {
+		t.Fatal(err)
+	}
+	card.requestID = whole.ID
+	if err := repo.FollowTitle(ctx, card, follower); err != nil {
+		t.Fatalf("whole-series follow: %v", err)
+	}
+	checkFollowers(whole.ID, 1)
+	if err := repo.UnfollowTitle(ctx, card, follower); err != nil {
+		t.Fatalf("whole-series unfollow: %v", err)
+	}
+	checkFollowers(whole.ID, 0)
 }
 
 func TestRetrySelectionDatabase(t *testing.T) {

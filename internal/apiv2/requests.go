@@ -668,10 +668,11 @@ func (reg *Registry) followTarget(ctx context.Context, in *RequestFollowInput) (
 	if p != nil && p.Status != http.StatusNotFound {
 		return target, p
 	}
-	if title == nil || title.SeriesContentID == "" || title.TMDBID != in.TMDBID || target.MediaType != mediarequests.MediaTypeSeries {
+	if title == nil || title.SeriesContentID == "" || title.Season <= 0 || title.TMDBID != in.TMDBID || target.MediaType != mediarequests.MediaTypeSeries {
 		return target, NewProblem(TypeConflict, "The season or its series match has changed. Refresh the season and try again.")
 	}
 	target.CatalogSeriesID = title.SeriesContentID
+	target.Season = title.Season
 	return target, nil
 }
 

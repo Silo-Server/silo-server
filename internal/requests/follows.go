@@ -39,6 +39,7 @@ type FollowTarget struct {
 	MediaType       MediaType
 	TMDBID          int
 	CatalogSeriesID string
+	Season          int    // A catalog card names one season. Zero leaves a title follow unscoped.
 	requestID       string // Pin a follow to the selection already checked by the service.
 }
 
@@ -105,6 +106,9 @@ func (s *Service) Follow(ctx context.Context, viewer Viewer, target FollowTarget
 	}
 	if req == nil {
 		return RequestState{}, ErrNotRequested
+	}
+	if target.Season != 0 && len(req.Seasons) > 0 && !slices.Contains(req.Seasons, target.Season) {
+		return RequestState{}, ErrInvalidState
 	}
 	if !req.requestedBy(viewer) {
 		// If another selection replaces this one after the read, never
@@ -214,10 +218,12 @@ func (r *Repository) FollowTitle(ctx context.Context, target FollowTarget, viewe
 		return ErrForbidden
 	}
 	return r.writeFollow(ctx, target, func(db requestExecutor) error {
-		var open int
+		var open, matching int
 		if err := db.QueryRow(ctx, `
 		WITH open_request AS (
-			SELECT id, media_type, tmdb_id, requested_by_user_id, requested_by_profile_id FROM media_requests
+			SELECT id, media_type, tmdb_id, requested_by_user_id, requested_by_profile_id,
+				($6::int = 0 OR cardinality(seasons) = 0 OR $6 = ANY(seasons)) AS covered
+			FROM media_requests
 			WHERE (($5 = '' AND media_type = $1 AND provider = 'tmdb' AND tmdb_id = $2)
 				OR id = NULLIF($5, ''))
 			  AND outcome = 'active' AND status <> 'completed'
@@ -226,15 +232,15 @@ func (r *Repository) FollowTitle(ctx context.Context, target FollowTarget, viewe
 		), inserted AS (
 			INSERT INTO media_request_follows (media_type, tmdb_id, user_id, profile_id, request_id)
 			SELECT media_type, tmdb_id, $3, $4, id FROM open_request
-			WHERE (SELECT count(*) FROM open_request) = 1
+			WHERE covered AND (SELECT count(*) FROM open_request) = 1
 			  AND (requested_by_user_id, requested_by_profile_id) <> ($3, $4)
 			ON CONFLICT (user_id, profile_id, request_id) DO NOTHING
 		)
-		SELECT count(*) FROM open_request
-	`, target.MediaType, target.TMDBID, viewer.UserID, viewer.ProfileID, target.requestID).Scan(&open); err != nil {
+		SELECT count(*), count(*) FILTER (WHERE covered) FROM open_request
+	`, target.MediaType, target.TMDBID, viewer.UserID, viewer.ProfileID, target.requestID, target.Season).Scan(&open, &matching); err != nil {
 			return fmt.Errorf("follow title: %w", err)
 		}
-		if open > 1 {
+		if open > 1 || open != matching {
 			return ErrInvalidState
 		}
 		if open == 0 {
@@ -291,7 +297,7 @@ func (r *Repository) UnfollowTitle(ctx context.Context, target FollowTarget, vie
 		return ErrForbidden
 	}
 	return r.writeFollow(ctx, target, func(db requestExecutor) error {
-		var count int
+		var count, removed int
 		if err := db.QueryRow(ctx, `
 		WITH followed AS (
 			SELECT request_id FROM media_request_follows
@@ -301,12 +307,17 @@ func (r *Repository) UnfollowTitle(ctx context.Context, target FollowTarget, vie
 			DELETE FROM media_request_follows
 			WHERE user_id = $3 AND profile_id = $4 AND request_id IN (SELECT request_id FROM followed)
 			  AND (SELECT count(*) FROM followed) = 1
+			  AND ($5::int = 0 OR EXISTS (
+			      SELECT 1 FROM media_requests WHERE id = media_request_follows.request_id
+			        AND (cardinality(seasons) = 0 OR $5 = ANY(seasons))
+			  ))
+			RETURNING request_id
 		)
-		SELECT count(*) FROM followed
-	`, target.MediaType, target.TMDBID, viewer.UserID, viewer.ProfileID).Scan(&count); err != nil {
+		SELECT count(*), (SELECT count(*) FROM removed) FROM followed
+	`, target.MediaType, target.TMDBID, viewer.UserID, viewer.ProfileID, target.Season).Scan(&count, &removed); err != nil {
 			return fmt.Errorf("unfollow title: %w", err)
 		}
-		if count > 1 {
+		if count != removed {
 			return ErrInvalidState
 		}
 		return nil

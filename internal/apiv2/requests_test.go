@@ -24,6 +24,7 @@ type fakeRequests struct {
 	lastViewer mediarequests.Viewer
 	lastFilter mediarequests.ListFilter
 	lastCreate mediarequests.CreateRequestInput
+	lastFollow mediarequests.FollowTarget
 	lastCall   string
 	lastArgs   []any
 }
@@ -205,6 +206,7 @@ func (f *fakeRequests) BrowseGenre(_ context.Context, viewer mediarequests.Viewe
 }
 
 func (f *fakeRequests) Follow(_ context.Context, viewer mediarequests.Viewer, target mediarequests.FollowTarget) (mediarequests.RequestState, error) {
+	f.lastFollow = target
 	if err := f.record(viewer, "follow", target.MediaType, target.TMDBID); err != nil {
 		return mediarequests.RequestState{}, err
 	}
@@ -212,6 +214,7 @@ func (f *fakeRequests) Follow(_ context.Context, viewer mediarequests.Viewer, ta
 }
 
 func (f *fakeRequests) Unfollow(_ context.Context, viewer mediarequests.Viewer, target mediarequests.FollowTarget) error {
+	f.lastFollow = target
 	return f.record(viewer, "unfollow", target.MediaType, target.TMDBID)
 }
 
@@ -592,13 +595,20 @@ func TestCatalogRequestRejectsStaleOffer(t *testing.T) {
 
 func TestCatalogFollowRejectsRematchedSeries(t *testing.T) {
 	deps, _ := catalogDeps(t)
-	deps.Requests = fixtureRequests()
+	service := fixtureRequests()
+	deps.Requests = service
 	h := NewHandler(deps)
 	viewer := with(bearer(memberToken), "X-Profile-Id", "p-owner")
 	for _, method := range []string{http.MethodPut, http.MethodDelete} {
 		rec := do(t, h, method, Prefix+"/requests/follows/series/900000044?catalog_season_id=series:signal-harbor-S02", "", viewer)
 		if rec.Code != http.StatusConflict {
 			t.Errorf("%s stale follow: HTTP %d, want 409", method, rec.Code)
+		}
+		service.lastFollow = mediarequests.FollowTarget{}
+		rec = do(t, h, method, Prefix+"/requests/follows/series/900000041?catalog_season_id=series:signal-harbor-S02", "", viewer)
+		got := service.lastFollow
+		if rec.Code >= 300 || got.Season != 2 || got.CatalogSeriesID != "series:signal-harbor" {
+			t.Errorf("%s current season: HTTP %d, target %+v", method, rec.Code, got)
 		}
 	}
 }
