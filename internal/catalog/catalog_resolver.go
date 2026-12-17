@@ -851,22 +851,7 @@ func (r *CatalogResolver) resolveLibraryCollectionItems(
 		return nil, err
 	}
 	if display := r.libraryCollectionDisplay(ctx, collection, access); display != "" {
-		items, err := r.libraryCollectionViewerItems(ctx, req, access, collection, membership, collectionRepo, display)
-		if err != nil {
-			return nil, err
-		}
-		if membership.Live && !catalogRequestHasOverlay(req) {
-			// Without display a request with no sort, filter or search lists
-			// the query itself: its own sort, with date added read from its
-			// libraries. Order the members the same way.
-			req.Query.Sort, req.Query.LibraryIDs = membership.Query.Sort, membership.Query.LibraryIDs
-		}
-		if membership.Live && strings.TrimSpace(req.Query.MediaScope) == "" {
-			// Order and page the members in the collection's own scope, so an
-			// episode collection's members are read as episodes.
-			req.Query.MediaScope = membership.Query.MediaScope
-		}
-		return r.resolveExactOrderedMediaItems(ctx, items, req, access)
+		return r.resolveLibraryCollectionViewerItems(ctx, req, access, collection, membership, collectionRepo, display)
 	}
 	if membership.Live {
 		return r.resolveLiveLibraryCollectionSource(ctx, req, access, membership)
@@ -881,6 +866,38 @@ func (r *CatalogResolver) resolveLibraryCollectionItems(
 		contentIDs = append(contentIDs, item.MediaItemID)
 	}
 	return r.resolveExactOrderedItems(ctx, contentIDs, req, access)
+}
+
+// resolveLibraryCollectionViewerItems is resolveLibraryCollectionItems for a
+// viewer that display (libraryCollectionDisplay) hides some members from. It
+// lists the members that viewer still sees in the order the collection lists
+// them without display.
+func (r *CatalogResolver) resolveLibraryCollectionViewerItems(ctx context.Context, req CatalogRequest, access AccessFilter, collection *models.LibraryCollection, membership LibraryCollectionMembership, collectionRepo *LibraryCollectionRepository, display string) (*CatalogResult, error) {
+	if membership.Live && req.UseSourceOrder {
+		// The request kept the source order, so without display the members
+		// come in the query's own sort, not the creator default.
+		membership.Sort, membership.FallbackSort = membership.Query.Sort, false
+	}
+	items, err := r.libraryCollectionViewerItems(ctx, req, access, collection, membership, collectionRepo, display)
+	if err != nil {
+		return nil, err
+	}
+	if !membership.Live {
+		return r.resolveExactOrderedMediaItems(ctx, items, req, access)
+	}
+	if !catalogRequestHasOverlay(req) {
+		// Without display a request with no sort, filter or search lists the
+		// query itself: its own sort, with date added read from its
+		// libraries. Order the members the same way.
+		req.Query.Sort, req.Query.LibraryIDs = membership.Query.Sort, membership.Query.LibraryIDs
+		req.UseSourceOrder = false
+	}
+	if strings.TrimSpace(req.Query.MediaScope) == "" {
+		// Order and page the members in the collection's own scope, so an
+		// episode collection's members are read as episodes.
+		req.Query.MediaScope = membership.Query.MediaScope
+	}
+	return r.resolveExactOrderedMediaItems(ctx, items, req, access)
 }
 
 // libraryCollectionViewerItems lists every member of a server collection the

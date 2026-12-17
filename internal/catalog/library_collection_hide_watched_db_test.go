@@ -11,6 +11,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
 // hideWatchedFixture is a library of three movies, one account with two
@@ -346,6 +348,74 @@ func TestHideWatchedSmartCollectionPagesKeepTheirDateAddedOrderDB(t *testing.T) 
 				}
 			}
 			if !slices.Equal(order[true], order[false]) {
+				t.Fatalf("with the switch on %v, off %v", order[true], order[false])
+			}
+		})
+	}
+}
+
+// TestHideWatchedSmartCollectionKeepsTheViewersSourceOrderDB checks that a
+// profile that saved "keep source order" on a smart collection whose creator
+// default differs from its own sort gets the collection's pages, filtered or
+// not, in the same order with hide_watched on as off: the query's own date
+// added sort, read from its libraries, not the creator default.
+func TestHideWatchedSmartCollectionKeepsTheViewersSourceOrderDB(t *testing.T) {
+	f := newHideWatchedFixture(t)
+	ctx := t.Context()
+	var library int
+	if err := f.pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('movies', $1, true) RETURNING id`, f.movies[0]+"-own").Scan(&library); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { batchEquivExec(t, f.pool, `DELETE FROM media_folders WHERE id = $1`, library) })
+	// Newest first, the library dates give Z, Y, X; by title the creator
+	// default gives X, Y, Z.
+	for _, title := range []struct{ key, added string }{{"x", "2024-01-01"}, {"y", "2024-02-01"}, {"z", "2024-03-01"}} {
+		id := f.movies[0] + "-own-" + title.key
+		batchEquivExec(t, f.pool, `INSERT INTO media_items (content_id, type, title, status, genres, year) VALUES ($1, 'movie', $1, 'released', '{}', 2000)`, id)
+		batchEquivExec(t, f.pool, `INSERT INTO media_item_libraries (content_id, media_folder_id, first_seen_at) VALUES ($1, $2, $3::timestamptz)`, id, library, title.added)
+	}
+	provider := pgstore.NewPostgresProvider(f.pool)
+	store, err := provider.ForUser(ctx, f.other.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolver := NewCatalogResolver(NewBrowseRepository(f.pool), NewItemRepository(f.pool)).WithUserStoreProvider(provider)
+	ids := map[bool]string{}
+	for _, hideWatched := range []bool{false, true} {
+		c, err := f.repo.Create(ctx, CreateLibraryCollectionInput{
+			LibraryID: library, Slug: fmt.Sprintf("%s-own-%t", f.movies[0], hideWatched), Title: "own", CollectionType: "smart",
+			Visibility: "visible", HideWatched: hideWatched, SortConfig: json.RawMessage(`{"field":"title","order":"asc"}`),
+			QueryDefinition: json.RawMessage(fmt.Sprintf(`{"media_scope":"movie","library_ids":[%d],"sort":{"field":"added_at","order":"desc"}}`, library)),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := store.SetCollectionSortPreference(ctx, userstore.CollectionSortPreference{
+			ProfileID: f.other.ProfileID, CollectionKind: userstore.CollectionKindLibrary, CollectionID: c.ID,
+		}); err != nil {
+			t.Fatalf("save keep source order: %v", err)
+		}
+		ids[hideWatched] = c.ID
+	}
+	for name, req := range map[string]CatalogRequest{
+		"cursor":           {Limit: 10, CursorPaging: true, UseSourceOrder: true},
+		"offset":           {Limit: 10, UseSourceOrder: true},
+		"offset, filtered": {Limit: 10, UseSourceOrder: true, Query: QueryDefinition{MediaScope: "movie"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			order := map[bool][]string{}
+			for hideWatched, id := range ids {
+				req := req
+				req.Source, req.CollectionID = CatalogSourceLibraryCollection, id
+				result, err := resolver.Resolve(ctx, req, f.other)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, item := range result.Items {
+					order[hideWatched] = append(order[hideWatched], item.ContentID)
+				}
+			}
+			if len(order[false]) != 3 || !slices.Equal(order[true], order[false]) {
 				t.Fatalf("with the switch on %v, off %v", order[true], order[false])
 			}
 		})
