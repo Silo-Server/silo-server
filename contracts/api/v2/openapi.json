@@ -296219,7 +296219,7 @@
             }
           }
         ],
-        "description": "Read node-local prepared MP4 bytes under the preparation/deletion lifecycle lock. No native delivery grant or cross-node artifact availability is implied.",
+        "description": "Read node-local prepared MP4 bytes under the preparation/deletion lifecycle lock. No native delivery grant or cross-node artifact availability is implied. A proxy that holds no node key signs with a relay permit for this artifact (Silo-Relay-HMAC-SHA256) in place of the node's key; a permit that does not cover the request is a 401. Deletion takes the node's key only.",
         "listener": "transcode_node",
         "method": "GET",
         "path": "/downloads/artifacts/{artifact_id}",
@@ -296521,7 +296521,7 @@
             }
           }
         ],
-        "description": "Read node-local prepared MP4 bytes under the preparation/deletion lifecycle lock. No native delivery grant or cross-node artifact availability is implied. HEAD has no response body; conditional handling follows http.ServeContent.",
+        "description": "Read node-local prepared MP4 bytes under the preparation/deletion lifecycle lock. No native delivery grant or cross-node artifact availability is implied. A proxy that holds no node key signs with a relay permit for this artifact (Silo-Relay-HMAC-SHA256) in place of the node's key; a permit that does not cover the request is a 401. Deletion takes the node's key only. HEAD has no response body; conditional handling follows http.ServeContent.",
         "listener": "transcode_node",
         "method": "HEAD",
         "path": "/downloads/artifacts/{artifact_id}",
@@ -297097,7 +297097,7 @@
             }
           },
           {
-            "description": "Opaque incarnation/timeline from the completed response; private to Silo hops.",
+            "description": "Opaque incarnation/timeline from the completed response; private to Silo hops. A relay permit's signature covers it.",
             "in": "header",
             "name": "X-Silo-Transcode-Segment-Generation",
             "required": true,
@@ -297106,7 +297106,7 @@
             }
           }
         ],
-        "description": "Record downstream completion only for the exact session incarnation and timeline. A stale nonempty generation is ignored with 204; no reconstruction, durable receipt or client-visible generation is implied.",
+        "description": "Record downstream completion only for the exact session incarnation and timeline. A stale nonempty generation is ignored with 204; no reconstruction, durable receipt or client-visible generation is implied. A proxy that holds no node key signs with a relay permit for this transport and the segment_ack operation (Silo-Relay-HMAC-SHA256) in place of the node's key; a permit that does not cover the request is a 401.",
         "retry_safety": "natural_idempotent",
         "listener": "transcode_node",
         "method": "POST",
@@ -301131,7 +301131,7 @@
             }
           },
           {
-            "description": "Stream token a relay forwards; the node passes it unread to the core's resolve, which verifies it. Not a native user access token.",
+            "description": "Stream token a relay forwards; the node passes it unread to the core's resolve, which verifies it. Not a native user access token. A relay permit's signature covers it.",
             "in": "header",
             "name": "X-Silo-Stream-Token",
             "required": true,
@@ -301148,7 +301148,7 @@
             }
           }
         ],
-        "description": "Every GET and HEAD resolves the transport at the core (POST /api/internal/nodes/self/resolve, purpose remux), passing the stream token unread; a transport this process stopped is refused with 410 first, and a GET for a transport that already has a request running (409) or on a node that has reported itself drained (503) is refused before the core is asked. The core's refusals map to the node's answers: invalid_token 401, wrong_route 503, denied and stopped 410, source_changed 400, not_found 404, anything else (the core unavailable, or its per-node budget answering 429) 503. The token must bind the exact transport and this node's remux-execution/proxy-egress route; audio-downmix recipes require the exact stereo shape; a theme_aac_v1 recipe converts one detail-page theme to AAC. A GET opens the source the resolution grants (a refused grant 400, a mount that does not show the approved revision 409, the core unreachable or the mount not answering 503) and reads only that path; a concurrent GET returns 409. GET starts request-scoped MP4 remux with cancellation/stop/reload tracking; a committed 200 can truncate on encoder/read failure, and a source the core withdraws ends it. HEAD validates authority but opens no source and starts no encoder. Process-local fences are not durable across node replacement. A node that declares a job cap refuses new work once it runs that many jobs (the jobs health reports as active_jobs, admitted and not yet counted included) with 503, X-Silo-Node-Refusal: at_capacity and Retry-After; a GET for a playback session the node runs a session or progressive remux for, or served a progressive remux for within the last ten minutes (a seek or a reconnect) continues a job the node holds and is never refused at the cap.",
+        "description": "Every GET and HEAD resolves the transport at the core (POST /api/internal/nodes/self/resolve, purpose remux), passing the stream token unread; a transport this process stopped is refused with 410 first, and a GET for a transport that already has a request running (409) or on a node that has reported itself drained (503) is refused before the core is asked. The core's refusals map to the node's answers: invalid_token 401, wrong_route 503, denied and stopped 410, source_changed 400, not_found 404, anything else (the core unavailable, or its per-node budget answering 429) 503. The token must bind the exact transport and this node's remux-execution/proxy-egress route; audio-downmix recipes require the exact stereo shape; a theme_aac_v1 recipe converts one detail-page theme to AAC. A GET opens the source the resolution grants (a refused grant 400, a mount that does not show the approved revision 409, the core unreachable or the mount not answering 503) and reads only that path; a concurrent GET returns 409. GET starts request-scoped MP4 remux with cancellation/stop/reload tracking; a committed 200 can truncate on encoder/read failure, and a source the core withdraws ends it. HEAD validates authority but opens no source and starts no encoder. Process-local fences are not durable across node replacement. A proxy that holds no node key signs with a relay permit for this transport and operation (Silo-Relay-HMAC-SHA256) in place of the node's key; a permit that does not cover the request is a 401. A node that declares a job cap refuses new work once it runs that many jobs (the jobs health reports as active_jobs, admitted and not yet counted included) with 503, X-Silo-Node-Refusal: at_capacity and Retry-After; a GET for a playback session the node runs a session or progressive remux for, or served a progressive remux for within the last ten minutes (a seek or a reconnect) continues a job the node holds and is never refused at the cap.",
         "listener": "transcode_node",
         "method": "GET",
         "path": "/remux/{session_id}",
@@ -301275,7 +301275,7 @@
             }
           },
           {
-            "description": "Stream token a relay forwards; the node passes it unread to the core's resolve, which verifies it. Not a native user access token.",
+            "description": "Stream token a relay forwards; the node passes it unread to the core's resolve, which verifies it. Not a native user access token. A relay permit's signature covers it.",
             "in": "header",
             "name": "X-Silo-Stream-Token",
             "required": true,
@@ -301292,7 +301292,7 @@
             }
           }
         ],
-        "description": "Every GET and HEAD resolves the transport at the core (POST /api/internal/nodes/self/resolve, purpose remux), passing the stream token unread; a transport this process stopped is refused with 410 first, and a GET for a transport that already has a request running (409) or on a node that has reported itself drained (503) is refused before the core is asked. The core's refusals map to the node's answers: invalid_token 401, wrong_route 503, denied and stopped 410, source_changed 400, not_found 404, anything else (the core unavailable, or its per-node budget answering 429) 503. The token must bind the exact transport and this node's remux-execution/proxy-egress route; audio-downmix recipes require the exact stereo shape; a theme_aac_v1 recipe converts one detail-page theme to AAC. A GET opens the source the resolution grants (a refused grant 400, a mount that does not show the approved revision 409, the core unreachable or the mount not answering 503) and reads only that path; a concurrent GET returns 409. GET starts request-scoped MP4 remux with cancellation/stop/reload tracking; a committed 200 can truncate on encoder/read failure, and a source the core withdraws ends it. HEAD validates authority but opens no source and starts no encoder. Process-local fences are not durable across node replacement.",
+        "description": "Every GET and HEAD resolves the transport at the core (POST /api/internal/nodes/self/resolve, purpose remux), passing the stream token unread; a transport this process stopped is refused with 410 first, and a GET for a transport that already has a request running (409) or on a node that has reported itself drained (503) is refused before the core is asked. The core's refusals map to the node's answers: invalid_token 401, wrong_route 503, denied and stopped 410, source_changed 400, not_found 404, anything else (the core unavailable, or its per-node budget answering 429) 503. The token must bind the exact transport and this node's remux-execution/proxy-egress route; audio-downmix recipes require the exact stereo shape; a theme_aac_v1 recipe converts one detail-page theme to AAC. A GET opens the source the resolution grants (a refused grant 400, a mount that does not show the approved revision 409, the core unreachable or the mount not answering 503) and reads only that path; a concurrent GET returns 409. GET starts request-scoped MP4 remux with cancellation/stop/reload tracking; a committed 200 can truncate on encoder/read failure, and a source the core withdraws ends it. HEAD validates authority but opens no source and starts no encoder. Process-local fences are not durable across node replacement. A proxy that holds no node key signs with a relay permit for this transport and operation (Silo-Relay-HMAC-SHA256) in place of the node's key; a permit that does not cover the request is a 401.",
         "listener": "transcode_node",
         "method": "HEAD",
         "path": "/remux/{session_id}",
@@ -301336,7 +301336,7 @@
             }
           },
           {
-            "description": "Stream token a relay forwards; the node passes it unread to the core's resolve, which verifies it. Not a native user access token.",
+            "description": "Stream token a relay forwards; the node passes it unread to the core's resolve, which verifies it. Not a native user access token. A relay permit's signature covers it.",
             "in": "header",
             "name": "X-Silo-Stream-Token",
             "schema": {
@@ -301352,7 +301352,7 @@
             }
           }
         ],
-        "description": "Node bearer protects the worker listener. A live process-local session is served without asking the core; the relays check the deny marker before forwarding. A missing session is rebuilt from the recipe the core resolves (POST /api/internal/nodes/self/resolve, purpose hls, the stream token passed unread) and the source it grants, unless this process stopped the transport, which returns 410 before the core is asked. The core denying the session returns 410, any other refusal 404, a core the node cannot reach 503. Reads refresh liveness; no durable session availability, unscoped reconstruction or native route is promised. Build the playback manifest; an unavailable manifest returns 503. No-store response contains relative segment links.",
+        "description": "Node bearer protects the worker listener. A live process-local session is served without asking the core; the relays check the deny marker before forwarding. A missing session is rebuilt from the recipe the core resolves (POST /api/internal/nodes/self/resolve, purpose hls, the stream token passed unread) and the source it grants, unless this process stopped the transport, which returns 410 before the core is asked. The core denying the session returns 410, any other refusal 404, a core the node cannot reach 503. Reads refresh liveness; no durable session availability, unscoped reconstruction or native route is promised. Build the playback manifest; an unavailable manifest returns 503. No-store response contains relative segment links. A proxy that holds no node key signs with a relay permit for this transport and operation (Silo-Relay-HMAC-SHA256) in place of the node's key; a permit that does not cover the request is a 401.",
         "listener": "transcode_node",
         "method": "GET",
         "path": "/transcode/{session_id}/master.m3u8",
@@ -301448,7 +301448,7 @@
             }
           },
           {
-            "description": "Stream token a relay forwards; the node passes it unread to the core's resolve, which verifies it. Not a native user access token.",
+            "description": "Stream token a relay forwards; the node passes it unread to the core's resolve, which verifies it. Not a native user access token. A relay permit's signature covers it.",
             "in": "header",
             "name": "X-Silo-Stream-Token",
             "schema": {
@@ -301514,7 +301514,7 @@
             }
           }
         ],
-        "description": "Node bearer protects the worker listener. A live process-local session is served without asking the core; the relays check the deny marker before forwarding. A missing session is rebuilt from the recipe the core resolves (POST /api/internal/nodes/self/resolve, purpose hls, the stream token passed unread) and the source it grants, unless this process stopped the transport, which returns 410 before the core is asked. The core denying the session returns 410, any other refusal 404, a core the node cannot reach 503. Reads refresh liveness; no durable session availability, unscoped reconstruction or native route is promised. Open an exact segment lease; missing media can wait or trigger guarded seek/restart recovery. Non-numbered init data can also wait. ServeContent supplies extension/sniffed media, conditions and ranges. Private generation is emitted only on a marked proxy hop. Direct complete GET reports generation-bound completion; proxied reads await separate acknowledgment. Partial/failed responses do not advance completion and may truncate after headers.",
+        "description": "Node bearer protects the worker listener. A live process-local session is served without asking the core; the relays check the deny marker before forwarding. A missing session is rebuilt from the recipe the core resolves (POST /api/internal/nodes/self/resolve, purpose hls, the stream token passed unread) and the source it grants, unless this process stopped the transport, which returns 410 before the core is asked. The core denying the session returns 410, any other refusal 404, a core the node cannot reach 503. Reads refresh liveness; no durable session availability, unscoped reconstruction or native route is promised. Open an exact segment lease; missing media can wait or trigger guarded seek/restart recovery. Non-numbered init data can also wait. ServeContent supplies extension/sniffed media, conditions and ranges. Private generation is emitted only on a marked proxy hop. Direct complete GET reports generation-bound completion; proxied reads await separate acknowledgment. Partial/failed responses do not advance completion and may truncate after headers. A proxy that holds no node key signs with a relay permit for this transport and operation (Silo-Relay-HMAC-SHA256) in place of the node's key; a permit that does not cover the request is a 401.",
         "listener": "transcode_node",
         "method": "GET",
         "path": "/transcode/{session_id}/segment/{name}",
@@ -305700,6 +305700,9 @@
             "type": "string"
           },
           "codec_video": {
+            "type": "string"
+          },
+          "delivery_proof": {
             "type": "string"
           },
           "hw_accel": {
