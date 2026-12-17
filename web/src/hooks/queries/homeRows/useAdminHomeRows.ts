@@ -206,10 +206,9 @@ export function useAdminHomeRows(): AdminHomeRows {
       .filter(([, fields]) => fields.hero)
       .at(-1)?.[0];
     return orderRows(sections, draft).map((section) => {
-      const override = optimistic[section.id];
-      const mapped = toHomeRow(section);
-      if (newHero !== undefined && section.id !== newHero) mapped.hero = false;
-      return override ? { ...mapped, ...override } : mapped;
+      const row = { ...toHomeRow(section), ...optimistic[section.id] };
+      if (newHero !== undefined && section.id !== newHero) row.hero = false;
+      return row;
     });
   }, [sections, draft, optimistic]);
 

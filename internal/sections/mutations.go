@@ -351,9 +351,19 @@ func (r *Repository) DeleteIfRevision(ctx context.Context, id string, expected i
 	m.expected = &expected
 	return r.mutate(ctx, m, func(ctx context.Context) error { return r.delete(ctx, id) })
 }
-func (r *Repository) ClearFeaturedForSurface(ctx context.Context, scope string, library *int, exceptID string) error {
-	m := scopeMutation(scope, library)
-	return r.mutate(ctx, m, func(ctx context.Context) error { return r.clearFeaturedForSurface(ctx, scope, library, exceptID) })
+
+// UpdateHero updates s, which must be featured, and takes the hero banner
+// from every other row on its page in the same transaction, even when s
+// already was featured: a Starter Pack places its hero this way.
+func (r *Repository) UpdateHero(ctx context.Context, s *PageSection) error {
+	m := rowMutation(s.ID)
+	m.incoming = []*PageSection{s}
+	return r.mutate(ctx, m, func(ctx context.Context) error {
+		if err := r.update(ctx, s); err != nil {
+			return err
+		}
+		return r.keepOneHero(ctx, []*PageSection{s})
+	})
 }
 func (r *Repository) DeleteGeneratedTemplateBundleFeaturedSections(ctx context.Context, bundleID string, libraryIDs []int) error {
 	m := sectionMutation{where: `section_type=$1 AND config->>'generated_source'='template_bundle_featured' AND config->>'template_bundle'=$2 AND ((scope='library' AND library_id=ANY($3::bigint[])) OR (scope='home' AND config->>'library_id' ~ '^[0-9]+$' AND (config->>'library_id')::bigint=ANY($3::bigint[])))`, args: []any{SectionCollection, bundleID, libraryIDs}}

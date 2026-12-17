@@ -2735,7 +2735,7 @@ administrator section operations after a conflict or a partial multi-request flo
 `web_only` keeps a featured row (a hero banner) on the web app alone. Create and PATCH accept it
 once the capabilities report `web_only`, and every definition answers it. Only a featured row
 keeps it: a save that leaves the row not featured stores `false`, and so does another row taking
-the page's hero spot (`ClearFeaturedForSurface`). A PATCH that makes a row featured stores `false`
+the page's hero spot. A PATCH that makes a row featured stores `false`
 unless it sends `web_only`, so a value an older server left on a demoted row never returns. The
 viewer section reads (`getHomeLayout`, `listHomeSections`, `getHomeSectionItems`, and the three
 library page equivalents) answer the page's web-only hero only to a caller whose
@@ -2746,11 +2746,14 @@ extension, send no client headers at all. A profile that turns the row's hero ba
 regular row, which every client receives. The profile layout editor reads and the catalog browse
 of a section (`source=section`) are not filtered, so the web's See all keeps working.
 
-A page has one hero banner. Creating, bulk creating, or saving a featured row takes the hero from
-every other row on its page in the same transaction. The viewer section reads and the profile
-section settings resolve at most one featured row per page: the first row in display order that
-the profile made the hero itself, else the first featured administrator row. A hidden row or a
-row of collections is never the hero, and every other row answers `featured: false`.
+A page has one hero banner. A create, bulk create, or PATCH that makes a row featured takes the
+hero from every other row on its page in the same transaction; a save of a row that already was
+featured leaves the other rows alone. Administrator definitions saved before this rule can still
+hold several featured rows until an administrator picks a hero, and the administrator section
+reads answer the stored flags. The viewer section reads and the profile section settings resolve
+at most one featured row per page: the first row in display order that the profile made the hero
+itself, else the first featured administrator row. A hidden row or a row of collections is never
+the hero, and every other row answers `featured: false`.
 
 ### Administrator policy document storage
 
