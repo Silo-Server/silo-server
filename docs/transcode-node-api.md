@@ -104,7 +104,7 @@ and the muxer puts its access unit delimiter in front of them. Each PID starts a
 tables and splits media packets to complete the counter cycle without changing
 the media. Segments stay continuous across seeks, restarts and node moves.
 
-An encoded transcode waits for a request up to two segments past the last one
+While output is fresh, an encoded transcode waits up to two segments past the last one
 FFmpeg wrote. A request further ahead that continues the player's in-order
 fetch waits too: another request just below it is still waiting, or it lands
 within three of the highest segment requested from this run and FFmpeg, at the
@@ -114,6 +114,21 @@ restarts FFmpeg there at once. A restart starts at the lowest segment of the run
 of requests waiting just below the one it is for, so the new run writes theirs
 too, and a request that decided to restart joins a newer run that covers its
 segment instead of replacing it.
+
+The stall check looks at the age of the last segment when a request arrives.
+The usual window is 5.5 seconds for two-second segments. For the next segment,
+a slow encoder gets two measured production intervals plus grace. After the
+first segment or with another request waiting for the same segment, it gets
+the full 12 seconds. Requests farther ahead keep the usual window unless
+they follow waiting requests that reach back to within two segments of the
+current output. A playlist left over from a previous run gets no extra time.
+
+The extension ends 12 seconds after the last write. A request that decides
+to wait has its own 12 seconds, so if FFmpeg hangs, that request can time
+out nearly 24 seconds after the last write. A later request can restart it.
+A request that decided to restart but finds a newer run within this
+allowance joins it and waits up to 30 seconds, as it does for a newer run
+with fresh output.
 
 The throttle fields belong to the internal API-to-node contract. Apple and
 Android clients require no request or response changes.
