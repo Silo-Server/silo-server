@@ -288,6 +288,11 @@ func TestDemuxedCopyServesFilesWithoutCues(t *testing.T) {
 	if _, err := s.WholeTrack(t.Context(), path, noID); err != nil {
 		t.Fatalf("kept track without an ID: %v", err)
 	}
+	// It still serves the track once the scanner records the ID.
+	window, err = s.Window(t.Context(), path, ref, 2500*time.Millisecond, 5*time.Second)
+	if err != nil || len(window.Packets) != 1 {
+		t.Fatalf("window from the copy kept without an ID: %+v, %v", window, err)
+	}
 	// A copy made while the source changed is never kept.
 	demuxCopy.Path = filepath.Join(t.TempDir(), "kept.part-3")
 	if err := playback.StreamExtractSubtitle(t.Context(), playback.StreamExtractOpts{

@@ -236,10 +236,13 @@ func versionOf(path string, info os.FileInfo) sourceVersion {
 }
 
 // matches reports whether t was read from this version of the source, for
-// the track ref names.
+// the track ref names. A track kept before the scanner recorded its ID (the
+// Matroska track number backfill) was demuxed by its stream index from this
+// same version, so it still serves ref once ref carries the ID.
 func (t *Track) matches(v sourceVersion, ref playback.EmbeddedSubtitleRef) bool {
 	return t != nil && t.SourceSize == v.size && t.SourceModTime == v.mtime &&
-		t.ContainerTrackID == ref.ContainerTrackID && codecFamily(t.Codec) == codecFamily(ref.Codec)
+		(t.ContainerTrackID == ref.ContainerTrackID || t.ContainerTrackID == "") &&
+		codecFamily(t.Codec) == codecFamily(ref.Codec)
 }
 
 // WholeTrack returns ref's track kept, or read whole through the source's
