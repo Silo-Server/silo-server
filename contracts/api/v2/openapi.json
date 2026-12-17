@@ -304734,6 +304734,64 @@
           "download": {
             "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyDownloadConfig"
           },
+          "grant_cache_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "stream_token_keys": {
+            "additionalProperties": false,
+            "description": "Public Ed25519 stream token keys, as a JWK set.",
+            "properties": {
+              "keys": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "crv": {
+                      "enum": [
+                        "Ed25519"
+                      ],
+                      "type": "string"
+                    },
+                    "kid": {
+                      "description": "Key id: the kid header of the tokens signed with this key.",
+                      "type": "string"
+                    },
+                    "kty": {
+                      "enum": [
+                        "OKP"
+                      ],
+                      "type": "string"
+                    },
+                    "not_after": {
+                      "description": "Unix second after which tokens naming this key are refused. Absent while the key is not being retired.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "x": {
+                      "description": "The 32-byte public key in unpadded base64url.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kty",
+                    "crv",
+                    "kid",
+                    "x"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "keys"
+            ],
+            "type": "object"
+          },
+          "sync_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
           "trusted_proxies": {
             "type": "string"
           }
