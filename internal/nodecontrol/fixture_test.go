@@ -224,7 +224,7 @@ func mountForTest(server *Server, nodes interface {
 	// No budget: source reads stream.
 	mux.Handle("GET "+PathSources, transcodeOnly(http.HandlerFunc(server.HandleSource)))
 	mux.Handle("POST "+PathProxyAuthorize, proxyOnly(server.LimitNodePlayback(http.HandlerFunc(server.HandleProxyAuthorize))))
-	mux.Handle("POST "+PathProxySync, proxyOnly(server.LimitNode(http.HandlerFunc(server.HandleProxySync))))
+	mux.Handle("POST "+PathProxySync, proxyOnly(server.LimitNodePlayback(http.HandlerFunc(server.HandleProxySync))))
 	mux.Handle("POST "+PathProxyRelayPermits, proxyOnly(server.LimitNodePlayback(http.HandlerFunc(server.HandleProxyRelayPermit))))
 	mux.Handle("POST "+PathProxyArtifactMissing, proxyOnly(server.LimitNode(http.HandlerFunc(server.HandleProxyArtifactMissing))))
 	mux.Handle("POST "+PathProxyDownloadBudget, proxyOnly(server.LimitNodePlayback(http.HandlerFunc(server.HandleProxyDownloadBudget))))

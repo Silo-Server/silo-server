@@ -127,7 +127,8 @@ func (s *Server) LimitNode(next http.Handler) http.Handler {
 }
 
 // LimitNodePlayback answers 429 to a node that spends its viewer-path budget
-// (resolve, sources/open) on this replica. The node treats that 429 as any
+// (a transcode node's resolve and sources/open; a proxy's authorize, sync,
+// relay-permits and download-budget) on this replica. The node treats that 429 as any
 // other answer it can retry: a 503 to the relay, a retried renewal.
 func (s *Server) LimitNodePlayback(next http.Handler) http.Handler {
 	return limitWith(s.playbackLimiter, next)

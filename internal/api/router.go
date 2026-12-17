@@ -3885,17 +3885,20 @@ func newChiRouter(deps Dependencies) chi.Router {
 			r.Group(func(r chi.Router) {
 				r.Use(nodecontrol.RequireNodeType(deps.NodeKeyRegistry, nodepool.NodeTypeProxy))
 				// On a viewer's request path: a header-authenticated media
-				// request, a relay to a transcode node, a download's next
-				// bytes. They share the budget of resolve and sources/open.
+				// request, a token route's first-use check of a session (sync),
+				// a relay to a transcode node, a download's next bytes. They
+				// share the budget of resolve and sources/open, so a restarted
+				// busy proxy's first-use checks are not throttled with its
+				// reports and logs.
 				r.Group(func(r chi.Router) {
 					r.Use(nodeControl.LimitNodePlayback)
 					r.Post("/proxy/authorize", nodeControl.HandleProxyAuthorize)
+					r.Post("/proxy/sync", nodeControl.HandleProxySync)
 					r.Post("/proxy/relay-permits", nodeControl.HandleProxyRelayPermit)
 					r.Post("/proxy/download-budget", nodeControl.HandleProxyDownloadBudget)
 				})
 				r.Group(func(r chi.Router) {
 					r.Use(nodeControl.LimitNode)
-					r.Post("/proxy/sync", nodeControl.HandleProxySync)
 					r.Post("/proxy/artifact-missing", nodeControl.HandleProxyArtifactMissing)
 				})
 			})
