@@ -122,7 +122,7 @@ func (a adminAuth) ownKeyFor(r *http.Request, shared string) string {
 // adminAuth is this proxy's admin verifier, over its live configuration.
 func (s *Server) adminAuth() adminAuth {
 	return adminAuth{
-		sharedSecret: func() string { return s.watcher.Config().Auth.JWTSecret },
+		sharedSecret: s.sharedSecret,
 		nodeRowID:    s.currentNodeRowID,
 		ownKeys:      s.ownNodeKeys,
 	}

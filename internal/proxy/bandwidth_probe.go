@@ -83,10 +83,10 @@ func (s *Server) probeReceipt(r *http.Request, claims *streamtoken.Claims) strin
 	if !known || nodeID <= 0 {
 		return ""
 	}
-	receipt, err := streamtoken.Sign(streamtoken.Claims{
+	receipt, err := s.receiptSigner().SignReceipt(streamtoken.Claims{
 		PlayMethod: streamtoken.PlayMethodConnectionReceipt, UserID: claims.UserID, DeviceID: claims.ProbeDevice,
 		Host: fmt.Sprintf("node:%d", nodeID), ConnectionClass: streamtoken.ConnectionClassRegular,
-	}, s.watcher.Config().Auth.JWTSecret, connectionReceiptLifetime)
+	}, connectionReceiptLifetime)
 	if err != nil {
 		slog.WarnContext(r.Context(), "bandwidth probe receipt not signed", "component", "proxy", "error", err)
 		return ""

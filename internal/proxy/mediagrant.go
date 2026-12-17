@@ -7,13 +7,9 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"sync"
-
-	"github.com/Silo-Server/silo-server/internal/logredact"
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/httpstream"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
@@ -25,44 +21,47 @@ import (
 // sends the API. This node therefore has to answer two questions the token
 // routes answered from the URL alone:
 //
-//   - what to serve: the API wrote the session's recipe to the shared grant
-//     store when it planned the route, keyed by playback session id;
-//   - who is asking: the bearer token is the user's own access token, so it is
-//     validated against the live login session in Postgres on every request,
-//     which keeps revocation immediate here as well as on the API.
+//   - what to serve: the recipe the API planned for the playback session the
+//     URL names;
+//   - who is asking: the bearer token is the user's own access token, checked
+//     against the live login session on every decision, which keeps
+//     revocation immediate here as well as on the API.
 //
 // Both answers are required. A grant alone would let any authenticated user
 // stream any session; a valid login alone says nothing about which session's
-// bytes the caller is entitled to.
+// bytes the caller is entitled to. The GrantAuthorizer gives both (see
+// backend.go): on a proxy that reads the database, from the shared grant
+// store and Postgres (storedGrantAuthorizer).
 
-// proxyGrantLookup reads the recipe central authorized for a session. It fails
-// closed: a miss is a 404, never a guess.
-type proxyGrantLookup interface {
-	Get(ctx context.Context, sessionID string) (*playback.RecipeCard, bool)
-}
-
-// loginSessionValidator reports whether a login session is still active
-// (not revoked, not expired) and its authority. Implemented by
-// *auth.SessionRepository.
-type loginSessionValidator interface {
-	ActiveSession(ctx context.Context, sessionID string, userID int) (auth.SessionAuthority, bool, error)
-}
-
-// grantLogin is the login session that authorized a /stream/v3 request. The
-// serve paths the grant routes share with the token routes read it from the
-// request context to bind their response to it; see watchOpenStream.
+// grantLogin is what authorized a /stream/v3 request: the login session, and
+// the proofs its grant carries. The serve paths the grant routes share with
+// the token routes read it from the request context to bind their response
+// to the login (see watchOpenStream) and to relay under the grant.
 type grantLogin struct {
 	userID    int
 	sessionID string
+	// relayProof and deliveryProof are AuthorizedGrant's.
+	relayProof    string
+	deliveryProof string
 }
 
 type grantLoginKey struct{}
 
-// withGrantLogin returns r carrying the login session of the access token
-// that authorizeGrant accepted.
-func withGrantLogin(r *http.Request, claims *auth.Claims) *http.Request {
-	login := grantLogin{userID: claims.UserID, sessionID: claims.SessionID}
+// withGrantLogin returns r carrying the login session and proofs of the
+// grant that authorizeGrant accepted.
+func withGrantLogin(r *http.Request, grant *AuthorizedGrant) *http.Request {
+	login := grantLogin{
+		userID: grant.UserID, sessionID: grant.LoginSessionID,
+		relayProof: grant.RelayProof, deliveryProof: grant.DeliveryProof,
+	}
 	return r.WithContext(context.WithValue(r.Context(), grantLoginKey{}, login))
+}
+
+// grantLoginFrom returns what authorized the /stream/v3 request ctx belongs
+// to, and false on a token route.
+func grantLoginFrom(ctx context.Context) (grantLogin, bool) {
+	login, ok := ctx.Value(grantLoginKey{}).(grantLogin)
+	return login, ok
 }
 
 // grantErrorResponse mirrors the API's error body so a client sees one error
@@ -78,108 +77,45 @@ func writeGrantError(w http.ResponseWriter, status int, code, message string) {
 	_ = json.NewEncoder(w).Encode(grantErrorResponse{Error: code, Message: message})
 }
 
-// authorizeGrant resolves a /stream/v3 request to the recipe it may serve.
+// authorizeGrant resolves a /stream/v3 request to the grant it may serve.
 //
 // It deliberately accepts only a bearer access token in the Authorization
 // header: no ?token= fallback (a query credential is exactly what this mode
 // removes) and no sa_ API keys (a machine key is not a viewer, and scope
-// enforcement lives on the API). The JWT is verified against the watcher's
-// CURRENT secret, so a rotated secret invalidates in-flight streams here the
-// same way it does on the token routes.
+// enforcement lives on the API). The authorizer decides everything about the
+// token and the session; this proxy then holds the recipe to the egress the
+// playback plan bound, which only it can check against its own row.
 //
-// It also returns the access token's claims, which name the login session a
-// serve path binds its response to.
-func (s *Server) authorizeGrant(w http.ResponseWriter, r *http.Request) (*playback.RecipeCard, *auth.Claims, bool) {
-	if s.grants == nil || s.loginSessions == nil {
+// The grant names the login session a serve path binds its response to.
+func (s *Server) authorizeGrant(w http.ResponseWriter, r *http.Request) (*AuthorizedGrant, bool) {
+	authorizer := s.grantAuthority()
+	if authorizer == nil {
 		writeGrantError(w, http.StatusServiceUnavailable, "service_unavailable", "This node cannot serve header-authenticated media")
-		return nil, nil, false
+		return nil, false
 	}
 	sessionID := chi.URLParam(r, "session_id")
 	if sessionID == "" {
 		writeGrantError(w, http.StatusBadRequest, "bad_request", "Session ID is required")
-		return nil, nil, false
-	}
-
-	cfg := s.watcher.Config()
-	secret := ""
-	if cfg != nil {
-		secret = cfg.Auth.JWTSecret
+		return nil, false
 	}
 	token := grantBearerToken(r)
-	if token == "" || secret == "" {
+	if token == "" {
 		writeGrantError(w, http.StatusUnauthorized, "unauthorized", "Missing or malformed authorization header")
-		return nil, nil, false
+		return nil, false
 	}
-	claims, err := auth.NewJWTService(secret, 0, 0).ValidateToken(token)
-	if err != nil || claims.TokenType != auth.TokenTypeAccess {
-		writeGrantError(w, http.StatusUnauthorized, "unauthorized", "Invalid or expired token")
-		return nil, nil, false
-	}
-	// Overlap login-session check (Postgres), grant read (Redis), and
-	// session-id deny lookup (Redis) instead of paying three serial RTTs on
-	// every media request, while preserving exact error precedence and
-	// immediate revocation.
-	var (
-		authority       auth.SessionAuthority
-		valid           bool
-		authErr         error
-		card            *playback.RecipeCard
-		ok              bool
-		sessionIDDenied bool
-		wg              sync.WaitGroup
-	)
-	wg.Add(2)
-	go func() {
-		defer wg.Done()
-		authority, valid, authErr = s.loginSessions.ActiveSession(r.Context(), claims.SessionID, claims.UserID)
-	}()
-	go func() {
-		defer wg.Done()
-		card, ok = s.grants.Get(r.Context(), sessionID)
-	}()
-	if s.streamDeny != nil {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			sessionIDDenied = s.streamDeny.Denied(r.Context(), sessionID)
-		}()
-	}
-	wg.Wait()
-
-	if authErr != nil {
-		// The session could not be checked, which says nothing about the
-		// credential: a retryable 503, never a 401 that signs the client out.
-		if r.Context().Err() == nil {
-			slog.WarnContext(r.Context(), "login session check failed", "component", "proxy", "error", logredact.SanitizeText(authErr.Error()), "playback_session_id", sessionID)
+	grant, refusal := authorizer.AuthorizeGrant(r.Context(), sessionID, token)
+	if refusal != nil || grant == nil {
+		if refusal == nil {
+			// An authorizer that answers neither has not decided.
+			refusal = &GrantRefusal{Status: http.StatusServiceUnavailable, Code: "service_unavailable", Message: "This node cannot serve header-authenticated media"}
 		}
-		w.Header().Set("Retry-After", strconv.Itoa(auth.SessionCheckRetryAfterSeconds))
-		writeGrantError(w, http.StatusServiceUnavailable, "service_unavailable", "Sign-in could not be checked right now; try again shortly")
-		return nil, nil, false
+		if refusal.RetryAfter > 0 {
+			w.Header().Set("Retry-After", strconv.Itoa(refusal.RetryAfter))
+		}
+		writeGrantError(w, refusal.Status, refusal.Code, refusal.Message)
+		return nil, false
 	}
-	if !valid {
-		writeGrantError(w, http.StatusUnauthorized, "unauthorized", "Session is no longer valid")
-		return nil, nil, false
-	}
-	if !ok || card == nil {
-		writeGrantError(w, http.StatusNotFound, "playback_session_not_found", "Playback session not found")
-		return nil, nil, false
-	}
-	if card.UserID != claims.UserID {
-		writeGrantError(w, http.StatusForbidden, "forbidden", "Session belongs to another user")
-		return nil, nil, false
-	}
-	// A remote-playback handoff plays only its bound profile's sessions.
-	if authority.IsRemotePlayback() && card.ProfileID != authority.BoundProfileID {
-		writeGrantError(w, http.StatusForbidden, "forbidden", "Session belongs to another profile")
-		return nil, nil, false
-	}
-	// The grant outlives the session it describes, so the deny marker is what
-	// stops a stopped, expired, or terminated session from serving here. Keep
-	// the JSON error shape the rest of this route family answers with.
-	if sessionIDDenied || s.grantIdentityDenied(r.Context(), card, sessionID) {
-		writeGrantError(w, http.StatusGone, "playback_session_ended", "Playback session ended")
-		return nil, nil, false
-	}
+	card := &grant.Card
 	nodeID, nodeIDKnown := s.currentNodeRowID()
 	if status := proxyEgressStatusV3(
 		card.RoutingWorkload, card.RoutingExecution, card.RoutingEgress,
@@ -190,24 +126,9 @@ func (s *Server) authorizeGrant(w http.ResponseWriter, r *http.Request) (*playba
 		} else {
 			writeGrantError(w, status, "routing_policy_unsatisfied", "The media request does not match the route bound by the playback plan")
 		}
-		return nil, nil, false
+		return nil, false
 	}
-	return card, claims, true
-}
-
-// grantIdentityDenied reports whether a deny marker names the grant's own
-// playback session or transport, where either differs from the session id
-// the request asked for, which authorizeGrant has already looked up.
-func (s *Server) grantIdentityDenied(ctx context.Context, card *playback.RecipeCard, sessionID string) bool {
-	if s.streamDeny == nil {
-		return false
-	}
-	grantClaims := card.ToClaims()
-	if grantClaims.SessionID != "" && grantClaims.SessionID != sessionID && s.streamDeny.Denied(ctx, grantClaims.SessionID) {
-		return true
-	}
-	transport := transcodeTransportIDFromClaims(&grantClaims)
-	return transport != "" && transport != sessionID && transport != grantClaims.SessionID && s.streamDeny.Denied(ctx, transport)
+	return grant, true
 }
 
 // grantBearerToken extracts the access token from the Authorization header
@@ -231,11 +152,12 @@ func grantBearerToken(r *http.Request) string {
 // the grant, so seek handling, range/ETag behavior and session tracking are the
 // ones the legacy routes already have.
 func (s *Server) handleGrantIdentity(w http.ResponseWriter, r *http.Request) {
-	card, login, ok := s.authorizeGrant(w, r)
+	grant, ok := s.authorizeGrant(w, r)
 	if !ok {
 		return
 	}
-	r = withGrantLogin(r, login)
+	r = withGrantLogin(r, grant)
+	card := &grant.Card
 	claims := card.ToClaims()
 	if !requireGrantPlaybackEndpointV3(w, &claims, proxyPlaybackEndpointIdentityV3) {
 		return
@@ -261,11 +183,12 @@ func (s *Server) handleGrantIdentity(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleGrantTranscodeManifest(w http.ResponseWriter, r *http.Request) {
-	card, login, ok := s.authorizeGrant(w, r)
+	grant, ok := s.authorizeGrant(w, r)
 	if !ok {
 		return
 	}
-	r = withGrantLogin(r, login)
+	r = withGrantLogin(r, grant)
+	card := &grant.Card
 	if refuseSupersededGrantTransport(w, r, card) {
 		return
 	}
@@ -278,11 +201,12 @@ func (s *Server) handleGrantTranscodeManifest(w http.ResponseWriter, r *http.Req
 }
 
 func (s *Server) handleGrantTranscodeSegment(w http.ResponseWriter, r *http.Request) {
-	card, login, ok := s.authorizeGrant(w, r)
+	grant, ok := s.authorizeGrant(w, r)
 	if !ok {
 		return
 	}
-	r = withGrantLogin(r, login)
+	r = withGrantLogin(r, grant)
+	card := &grant.Card
 	if refuseSupersededGrantTransport(w, r, card) {
 		return
 	}
@@ -335,10 +259,11 @@ func (s *Server) relayGrantToTranscodeNode(w http.ResponseWriter, r *http.Reques
 	// equivalent hook. The proxy→node hop itself stays internal_relay.
 	attachStream(r.Context(), claims)
 	noteDelivery(r, claims, segment)
-	cfg := s.watcher.Config()
+	// A proxy without the shared secret mints none: its relay authority
+	// names the token the node is handed (PreparedRelay.ForwardToken).
 	forwardToken := ""
-	if cfg != nil && cfg.Auth.JWTSecret != "" {
-		token, err := streamtoken.Sign(*claims, cfg.Auth.JWTSecret, playback.MaxTokenTTL)
+	if secret := s.sharedSecret(); secret != "" {
+		token, err := streamtoken.Sign(*claims, secret, playback.MaxTokenTTL)
 		if err != nil {
 			slog.WarnContext(r.Context(), "sign node relay stream token failed", "component", "proxy", "error", err, "playback_session_id", claims.SessionID)
 		} else {
