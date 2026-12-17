@@ -17,6 +17,7 @@ import (
 	"path"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -696,24 +697,27 @@ func (s *Service) writeBlobs(ctx context.Context, t target, key string, refs []b
 	done := make(chan error, 1)
 	copyCtx, stopCopy := context.WithCancel(ctx)
 	defer stopCopy()
+	var copyFailed atomic.Bool
 	go func() {
 		result, err := writeBlobTar(copyCtx, pw, s.stores, refs)
 		copied = result
+		copyFailed.Store(err != nil)
 		_ = pw.CloseWithError(err)
 		done <- err
 	}()
 	entry, putErr := t.put(ctx, key, pr)
-	if putErr != nil {
-		// Stop the reads now: the copy may be waiting on the store, not on
-		// a write that would see the closed pipe.
+	// A copy that failed first closed the pipe with its error, which ended
+	// the upload. Otherwise the destination failed: stop the reads now, since
+	// the copy may be waiting on the store, not on a write that would see
+	// the closed pipe.
+	uploadFailed := putErr != nil && !copyFailed.Load()
+	if uploadFailed {
 		stopCopy()
 	}
 	_ = pr.CloseWithError(errBlobUploadEnded)
 	copyErr := <-done
 	switch {
-	case putErr != nil && (copyErr == nil || errors.Is(copyErr, errBlobUploadEnded) || stoppedFor(copyCtx, ctx)):
-		// The destination failed first: the copy only saw the closed pipe,
-		// or was stopped for it.
+	case uploadFailed:
 		return ObjectEntry{}, copied, fmt.Errorf("writing blobs.tar: %w", putErr)
 	case copyErr != nil:
 		return ObjectEntry{}, copied, fmt.Errorf("copying blobs: %w", copyErr)
@@ -723,12 +727,6 @@ func (s *Service) writeBlobs(ctx context.Context, t target, key string, refs []b
 
 // errBlobUploadEnded is what the blob copy reads once the upload has returned.
 var errBlobUploadEnded = errors.New("blob upload ended")
-
-// stoppedFor reports whether copyCtx, derived from ctx, was stopped by its
-// own cancel rather than by ctx ending.
-func stoppedFor(copyCtx, ctx context.Context) bool {
-	return copyCtx.Err() != nil && ctx.Err() == nil
-}
 
 // folderTime is the backup's creation time: the time its id names.
 func folderTime(id string, started time.Time) time.Time {
@@ -768,13 +766,17 @@ func (s *Service) writeRestoreSet(ctx context.Context, t target, tx pgx.Tx, clos
 	pr, pw := io.Pipe()
 	var entry ObjectEntry
 	putDone := make(chan error, 1)
-	// A failed upload stops the blob reads, as in writeBlobs.
+	// An upload that fails before the writer does stops the blob reads, as
+	// in writeBlobs.
 	copyCtx, stopCopy := context.WithCancel(ctx)
 	defer stopCopy()
+	var writeFailed atomic.Bool
+	var uploadFailed bool
 	go func() {
 		var err error
 		entry, err = t.put(ctx, key, pr)
-		if err != nil {
+		if err != nil && !writeFailed.Load() {
+			uploadFailed = true
 			stopCopy()
 		}
 		_ = pr.CloseWithError(errors.New("restore set upload ended"))
@@ -789,9 +791,10 @@ func (s *Service) writeRestoreSet(ctx context.Context, t target, tx pgx.Tx, clos
 	if err == nil {
 		err = tw.Close()
 	}
+	writeFailed.Store(err != nil)
 	_ = pw.CloseWithError(err)
 	putErr := <-putDone
-	if putErr != nil && stoppedFor(copyCtx, ctx) {
+	if uploadFailed {
 		return ObjectEntry{}, nil, fmt.Errorf("writing %s: %w", RestoreSetName, putErr)
 	}
 	if err != nil {

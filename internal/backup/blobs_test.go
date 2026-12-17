@@ -242,6 +242,43 @@ func TestWriteBlobsStopsReadingWhenTheUploadFails(t *testing.T) {
 	}
 }
 
+// failingStore fails every read with err.
+type failingStore struct {
+	*blobstoretest.Memory
+	err error
+}
+
+func (s failingStore) Get(context.Context, string) (io.ReadCloser, blobstore.ObjectInfo, error) {
+	return nil, blobstore.ObjectInfo{}, s.err
+}
+
+// abortingDestination reads the upload and, when the stream fails, returns
+// an error of its own, as a destination may.
+type abortingDestination struct{ Destination }
+
+func (abortingDestination) Put(_ context.Context, _ string, r io.Reader) error {
+	if _, err := io.Copy(io.Discard, r); err != nil {
+		return errors.New("the upload was aborted")
+	}
+	return nil
+}
+
+// TestWriteBlobsReportsTheReadThatEndedTheUpload: a failed store read ends
+// the upload too, and the backup reports the read, not the upload it ended.
+func TestWriteBlobsReportsTheReadThatEndedTheUpload(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	unavailable := errors.New("the artwork store is unavailable")
+	s := New(Options{Stores: blobstore.Stores{Assets: failingStore{Memory: blobstoretest.New(), err: unavailable}}})
+	dest := abortingDestination{NewStoreDestination(blobstoretest.New())}
+	refs := []blobRef{{store: storeAssets, key: "subtitles/a.srt", source: "uploaded subtitle"}}
+
+	_, _, err := s.writeBlobs(ctx, target{Destination: dest}, "folder/blobs.tar", refs)
+	if !errors.Is(err, unavailable) {
+		t.Fatalf("writeBlobs = %v, want the store's error", err)
+	}
+}
+
 // countingStore counts the reads of each key.
 type countingStore struct {
 	*blobstoretest.Memory
