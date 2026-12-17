@@ -957,8 +957,13 @@ at most 30 seconds, and nothing else on that node.
 `internal/nodeauth` implements the scheme (`relay.go`, `relay_permit.go`,
 `relay_wrap.go`, `permit_signer.go`). A transcode node accepts it on the
 routes a proxy relays from and advertises `relay_permit_v1`
-([on the transcode node](#on-the-transcode-node)). The core mints no permit
-yet: `relay-permits` answers `501`, so no proxy holds one.
+([on the transcode node](#on-the-transcode-node)). The core issues a permit
+over `self/proxy/relay-permits` for what the client's own token, or a grant
+the core authorized, allows the calling proxy to relay
+([issuing a permit](#issuing-a-permit)), and `corebackend.Relay` relays under
+it ([on the proxy](#on-the-proxy)). A proxy that reads the database is not
+part of any of this: it relays with the node's key as before
+(`TestDatabaseProxyStillRelaysWithTheNodeKey`).
 
 ### The permit
 
@@ -986,6 +991,11 @@ other request:
 | `segment_ack` | `POST /transcode/{transport}/segment/{name}/downloaded` | a transport |
 | `remux` | `GET`, `HEAD /remux/{transport}` | a transport |
 | `artifact` | `GET`, `HEAD /downloads/artifacts/{artifact}` | an artifact |
+
+The core mints three shapes, the narrowest for what is relayed: `manifest`,
+`segment` and `segment_ack` for an HLS transcode, `remux` alone for a
+progressive remux or a theme conversion, `artifact` alone for a download
+(`TestRelayPermitIsTheNarrowestForItsTarget`).
 
 On the wire a permit is `srp1.` followed by the unpadded base64url of its
 JSON, at most 1,024 bytes. Only the canonical form is a permit: the fields in
@@ -1144,6 +1154,96 @@ are defined once: `transcodeproxy.GenerationHeader` is
 `nodeauth.RelayGenerationHeader`, and the header the node reads the stream
 token from is `nodeauth.RelayStreamTokenHeader`.
 
+### Issuing a permit
+
+`nodecontrol.RelayPermits` (`relay_authority.go`) is the authority of
+`relay-permits`, built by `Dependencies.proxyRelayAuthority`
+(`internal/api/proxy_relay.go`). A server without the credential registry or
+the transcode pool answers `501`. The calling proxy is the node `RequireNode`
+verified. Nothing else the proxy sends is trusted: not an id, and not
+`token_node`, which the core never reads
+(`TestRelayPermitIgnoresUntrustedTargetURL`).
+
+What the proxy may relay comes from one of three authorities:
+
+| Request | Authority | Checked |
+|---|---|---|
+| `artifact_id` | the client's download token in `stream_token` | it verifies (`auth.StreamTokens.Verify`, both formats), is a download token, names this proxy in `pxnid` or `renid`, and names that artifact and a node |
+| `transport_id` with `relay_proof` | the [relay proof](#relay-proofs) of an authorized grant | the proof verifies for this proxy and `playback_session_id` and names that transport; then, read again: no deny marker on the session or the transport, the login is still active, and the grant in the proxy grant store still belongs to that user, still egresses through this proxy, and still runs that transport |
+| `transport_id` with `stream_token` | the client's stream token | it verifies, names this proxy in `renid`, describes that transport on a node, is no download, probe or receipt token, and no deny marker names the transport or its session |
+
+A token that names no proxy is refused like one that names another: a
+key-only proxy is only ever handed tokens bound to it. A proof is not enough
+without the second read: it says the core authorized the proxy when it minted
+it, and a login revoked or a session ended since must not relay
+(`TestGrantRelayRechecksDenyLoginAndGrant`).
+
+Where it runs comes from the core's records:
+
+- A transport runs on the node its token or grant names. An HLS transport
+  whose token carries no complete recipe (a Jellyfin-compatible session) is
+  store-backed: it runs on the node its record in the recipe store names,
+  which a move rewrites, by the rule a database proxy applies to itself
+  (`transcodeRecipeInStore`).
+- `failed_nodes` are nodes the proxy could not reach. When the node is one of
+  them, a store-backed transport is moved: the core runs the same follower a
+  database proxy runs (`noderecipe.MoveFollower`), publishes the move request
+  with the other failed nodes left out, and waits up to 7 seconds
+  (`nodecontrol.RelayMoveWait`) for the record to name another node, inside
+  the 10 seconds a proxy waits for the answer. Anything else on a failed node
+  is refused: a token-carried recipe, a remux and an artifact do not move
+  (`TestStoreBackedTransportFollowsMoveWithFreshPermit`,
+  `TestNoMoveForTokenCarriedRecipeRemuxOrArtifact`).
+- The node must be a transcode node the credential registry holds a key for
+  at that URL, and when the route is bound to a row
+  (`RoutingExecutionNodeID`), that row. Its id in the permit is the id its
+  key names (`nodepool.ParseNodeKey`), which is what the node compares `nid`
+  with.
+- The node must advertise `relay_permit_v1` in the capability report the
+  server holds (the transcode pool's, or the row's for a node the pool does
+  not list). One that does not is refused with a warning that names it, at
+  most once a minute per node. The core never answers with a node key, for
+  any node or proxy (`TestRelayPermitRefusesNodeWithoutRelayPermitFeature`).
+
+The answer is the permit, its signing key wrapped under the calling proxy's
+own key ([keys](#keys)), the node's id and URL, `expires_at` and `valid_ms`
+(the permit's 30 seconds, less the part of a second `exp` is rounded down
+by), and for a grant relay the [forward token](#the-forward-token).
+
+| Refusal | Means |
+|---|---|
+| `403 invalid_token` | the token or proof does not verify, has expired, is of the wrong kind, does not describe the transport or artifact, or its login is revoked |
+| `403 wrong_proxy` | the token, proof or grant is bound to another proxy, or to none |
+| `410 denied` | a deny marker names the session or the transport |
+| `404 not_found` | the grant is gone, or a replan gave the session another transport |
+| `409 node_unavailable` | no keyed transcode node that advertises `relay_permit_v1` runs the transport or holds the artifact; or it is on a node the proxy could not reach and cannot move, or did not move in time |
+
+A store that could not be read (the login sessions, the grant store, the
+recipe store) is not a refusal: the route answers `503`.
+
+### The forward token
+
+A transcode node rebuilds a lost session, and starts a progressive remux,
+from the stream token its relay forwards, which it passes to `resolve`
+unread. On a token route that is the client's own token. On a grant route the
+client sent an access token, and a proxy with the shared secret mints the
+node's token from the grant. A key-only proxy can mint none, so the core
+sends one with the permit: `forward_token`
+(`nodecontrol.MintForwardToken`, `relay_forward.go`), which the proxy sets
+as `X-Silo-Stream-Token` before it signs.
+
+It carries the claims of the grant's recipe, as the token a database proxy
+mints does, and lives two minutes: a proxy gets a new one with every permit.
+It is `sft1.` followed by an HS256 token signed under
+`HKDF-SHA256(auth.jwt_secret, info "silo/relay-forward-token/v1")`, not under
+the secret itself. So `resolve` accepts it and nothing else does: it does not
+verify as a stream token on a proxy or an API route, with or without the
+prefix, and `relay-permits` does not take it as a client's token
+(`TestGrantRelayCredentialCannotAuthorizeClientPlayback`). Every API server
+must know the format before a key-only proxy serves a grant relay: one that
+does not refuses the token in `resolve`, and the node cannot rebuild or
+remux.
+
 ### On the proxy
 
 `nodeauth.NewPermitSigner(proxyKey, proxyID, credential)` opens the wrapped key
@@ -1165,6 +1265,59 @@ key that does not open and a permit minted for another proxy. It is a
   not share or swap credentials. A node's `401` reaches the credential's
   `Refused` hook through `nodeauth.ReloadAfterRefusal`.
 
+`corebackend.Relay` (`internal/proxy/corebackend/relay.go`) is the
+`RelayAuthority` of a proxy that holds only its key. `Prepare` asks the core
+for the target's credential and returns the node the core named, the forward
+token when there is one, and a keyring of that one relay:
+
+- **One credential per target.** The cache is keyed by the transport or
+  artifact, its playback session, the node the token names and whether the
+  relay is under a proof. Concurrent relays of one target share one call to
+  the core; two targets never share a credential, and a credential that does
+  not name the relay's own transport or artifact is not used
+  (`TestConcurrentRelaysNeverShareTargetCredentials`).
+- **Refresh.** A credential is replaced when half the lifetime the core
+  answered (`valid_ms`) has passed, in the background, while requests are
+  still served with the old one. A store-backed transport is asked about
+  every 5 seconds, as often as a database proxy re-reads the record, so a
+  move made for another relay is followed as soon. No relay starts with a
+  credential that has less than a second left; it asks the core itself. A
+  refresh the core refuses drops the credential, and the next request gets
+  the core's answer. A refresh that could not reach the core leaves it in use
+  until it lapses and is tried again a second later
+  (`TestRelayRefreshesBeforeExpiry`).
+- **Late acknowledgements.** A segment is acknowledged once the client has
+  all of it, which can be after the permit the segment was fetched under has
+  lapsed. The relay's keyring then signs under the target's current
+  credential for the same node, asking the core when there is none. It does
+  not sign for a node the transport has left
+  (`TestLateAcknowledgementSignsWithAFreshPermit`).
+- **A node's `401`.** The node's `401` does not say whether it refused the
+  permit or the forwarded token ([on the transcode
+  node](#on-the-transcode-node)). The first one drops the target's
+  credential, so a node whose key was replaced is relayed to again with the
+  next request. After that the credential stays for 10 seconds whatever the
+  node answers, so refusals that repeat are at most one call to the core in
+  10 seconds per target (`TestRelayBoundsRemintingOnNode401`).
+- **Moves.** When a store-backed transport's node does not answer, `Moved`
+  asks again with that node and the ones the request failed on before as
+  `failed_nodes` (the last 8), and relays to the node the core answers with,
+  under the permit for that node. The proxy reads no record and publishes no
+  move request itself (`TestStoreBackedRelayFollowsAMoveThroughTheCore`).
+
+What the client is answered when the core issues no permit:
+
+| The core's answer | The client gets |
+|---|---|
+| `410 denied` | `410`, as for any ended session |
+| `404 not_found` | `404` |
+| `403`, `409`, or a credential this proxy cannot open | `502`, as for a node it cannot sign for |
+| `429` | `503` with the core's `Retry-After` |
+| a `5xx`, a `401` for the proxy's own key, no answer, a core without the route, or a proxy that has not learned its row id | `503` with `Retry-After: 1` |
+
+A request the keyring will not sign (another node, another transport, a
+lapsed permit the core does not replace) is answered `502` and not sent.
+
 ### What a permit allows
 
 - The holder of a permit and its signing key can make the listed requests for
@@ -1174,7 +1327,12 @@ key that does not open and a permit minted for another proxy. It is a
   the permit names the node besides.
 - A permit is not revoked. It lapses: with the clocks in agreement, 35
   seconds after the core minted it at the latest. A proxy the core stops
-  answering relays no longer than that.
+  answering relays no longer than that. A session that ends is refused at
+  the proxy's own admission check before any relay; its permit, if the proxy
+  still holds one, is not renewed.
+- A proxy's key is authority for a permit only together with a client's
+  token that names that proxy, or a relay proof the core gave it. A leaked
+  proxy key alone gets no permit for any transport or artifact.
 - The node cannot tell which proxy sent a request. `pxy` is the core's
   statement, in the node's logs; the binding to the proxy is that only its key
   opens the wrapped signing key.
