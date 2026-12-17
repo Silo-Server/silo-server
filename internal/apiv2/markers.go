@@ -172,7 +172,7 @@ func registerMarkers(reg *Registry) {
 	reset := write(http.MethodPost, "/markers/files/{file_id}/reset", "resetFileMarkers")
 	reset.Summary = "Hand manually edited or deleted marker kinds back to automatic sources."
 	reset.Description = "Removes the manual marker or manual deletion of each selected kind, leaving other sources' markers in place, then asks the online marker providers to fill that file again; local detection revisits it on its schedule. A kind with no manual marker is unchanged. The response is the file's markers right after the reset; refreshed markers arrive later."
-	Register(reg, reset, func(ctx context.Context, in *ResetMarkersInput) (*FileMarkersOutput, error) {
+	Register(reg, withOrigins(reset, grantedRefusedCatalogEdit), func(ctx context.Context, in *ResetMarkersInput) (*FileMarkersOutput, error) {
 		id, p := in.FileID.positive("path.file_id")
 		if p != nil {
 			return nil, p
@@ -188,7 +188,7 @@ func registerMarkers(reg *Registry) {
 		view, err := reg.deps.Markers.ResetMarkers(handlers.MarkerRequestAuditContext(ctx, in.UserAgent), access, id, segments)
 		return markerOutput(view, err)
 	})
-	capabilities := Operation{Operation: humaOp(http.MethodGet, Prefix+"/markers/capabilities", "getMarkerCapabilities", "playback", "Discover marker editing supported by this build, such as resetting manual markers to automatic. Like the marker writes, it needs the marker_edit permission."), Class: ClassPermissionGated, Permission: policy.PermissionMarkerEdit}
+	capabilities := Operation{Operation: humaOp(http.MethodGet, Prefix+"/markers/capabilities", "getMarkerCapabilities", "playback", "Discover marker editing supported by this build, such as resetting manual markers to automatic. Like the marker writes, it needs the marker_edit permission."), Class: ClassPermissionGated, Permission: policy.PermissionMarkerEdit, Origins: grantedRefusedCatalogEdit}
 	Register(reg, capabilities, func(context.Context, *CapabilityInput) (*MarkerCapabilitiesOutput, error) {
 		return &MarkerCapabilitiesOutput{Body: MarkerCapabilities{ManualReset: true}}, nil
 	})

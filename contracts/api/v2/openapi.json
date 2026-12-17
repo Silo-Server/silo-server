@@ -239387,6 +239387,12 @@
         ],
         "x-silo-class": "permission_gated",
         "x-silo-conditional": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "edits the shared catalog under a delegated permission"
+          }
+        },
         "x-silo-permission": "marker_edit"
       }
     },
@@ -239962,6 +239968,12 @@
           "playback"
         ],
         "x-silo-class": "permission_gated",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "edits the shared catalog under a delegated permission"
+          }
+        },
         "x-silo-permission": "marker_edit",
         "x-silo-retry-safety": "non_retryable",
         "x-silo-service-backed": true
