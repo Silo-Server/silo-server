@@ -913,6 +913,134 @@ key that does not open and a permit minted for another proxy. It is a
   proxy's key leaves it unable to open the wrapped keys it is sent until it
   runs with the new one.
 
+## Probe receipts, artifact misses and download budget
+
+Three things a database proxy does with the shared secret, the database or
+Redis have a key-only form. Each is a seam of `proxy.Server` (see
+[what a proxy serves from](#what-a-proxy-serves-from)) with a proxy-side
+implementation in `internal/proxy/corebackend` and, for the last two, a
+core-side authority behind a [proxy-only route](#proxy-only-routes).
+
+### Probe receipts
+
+A bandwidth probe served by a proxy answers with a connection receipt
+(`Silo-Connection-Receipt`), a regular-class receipt of host `node:<id>` that
+the client sends back with its probe result. A database proxy signs it HS256
+under `auth.jwt_secret`, with no `kid`. A proxy that holds only its key signs
+it with `corebackend.Receipts` (`SetReceiptSigner`):
+`streamtoken.SignNodeReceipt`, HS256 under a key derived from the proxy's node
+key (HKDF-SHA256, info `silo/connection-receipt/v1`, so the node key itself
+signs only node requests), with the header `kid: node:<id>`. Its lifetime is
+two minutes and may not exceed five.
+
+The core picks the verifier by the header
+(`PlaybackHandler.verifyConnectionReceiptV3`):
+
+- **No `kid`**: the API host's or a database proxy's receipt, under the
+  shared secret, as before (`TestLegacyAndAPIReceiptsRemainValid`).
+- **A `kid`**: `streamtoken.VerifyNodeReceipt` and nothing else. The `kid`
+  must be `node:<id>` with a canonical positive id; any other, empty, or
+  unknown `kid` is refused, and a `kid`'d receipt is never tried against the
+  shared secret. The key is that proxy's own node key
+  (`PlaybackHandler.NodeReceiptKeys`, `Dependencies.ProxyReceiptKeys`: the key
+  registry's `LoadedProxyKey`, then one bounded `ReloadProxyKey`), never a
+  transcode node's. The receipt must be unexpired, name the same host as its
+  `kid`, the account and device of the result, the regular class, and no
+  connection key or path generation
+  (`TestNodeReceiptMatchesProxyUserAndDevice`,
+  `TestNodeReceiptCannotClaimDirectPathOrAnotherHost`).
+
+A proxy's key therefore signs receipts for that proxy's own host only. Such a
+receipt files a probe result under the regular key of the request that
+reports it, exactly as a database proxy's does; it cannot claim a direct path
+or another host. A server without the key registry refuses every `kid`'d
+receipt, which leaves the result unrecorded for an enrolled device, as for any
+refused receipt.
+
+### Artifact misses
+
+When the transcode node a download token names answers `404` for the
+artifact, or answers with an attestation that does not match the token, the
+proxy reports the miss (`SetArtifactMissCallback`). A key-only proxy uses
+`corebackend.Artifacts.Report`, which sends the client's download token as
+presented to `self/proxy/artifact-missing`. It sends one report per token in
+30 seconds, so the `404` and the attestation failure of the same download,
+and every retry of it, reach the core once
+(`TestMissingAndUnattestedArtifactsRequeueOnce`). A refusal is final for the
+token and is not logged; a report that failed in transit is sent again on the
+next miss.
+
+The core's authority (`nodecontrol.ProxyArtifactMisses`, wired in
+`internal/api/proxy_aux.go` over the artifact manager) verifies the token as
+it minted it (HS256 under the live `auth.jwt_secret`) and takes everything from
+it, never from the proxy:
+
+| Token | Answer |
+|---|---|
+| does not verify, expired, or not a `download` / `download_tonemap_v1` token | `403 invalid_token` |
+| bound to another proxy, to none, or to two (`pxnid` and `renid` differ) | `403 wrong_proxy` |
+| names no artifact row, no origin node, or no valid remote artifact id | `404 not_found` |
+| otherwise | `ArtifactManager.ReportRemoteArtifactMissing(row, origin, artifact)`, `204` |
+
+The binding is `pxnid`, or `renid` in a token that names its egress proxy that
+way (`TestArtifactMissRequiresMatchingDownloadAuthority`). The requeue applies
+only while that exact locator still owns the ready row, so a repeated or stale
+report changes nothing.
+
+### Download budget
+
+A database proxy paces download relays from the shared Redis buckets
+(`SetDownloadBandwidth`). A key-only proxy leases the bytes from the core
+instead: `corebackend.NewDownloadBandwidth(core)` is a
+`downloads.BandwidthManager` whose `downloads.BudgetSource`
+(`SetBudgetSource`) is `corebackend.Budget`, handed to
+`SetDownloadBandwidthManager`, which keeps applying the configuration's
+`proxy.download` caps. Those caps decide whether a transfer is paced at all,
+size the reads and leases, and are the fallback rate.
+
+On the core, `self/proxy/download-budget` is `nodecontrol.ProxyDownloadBudget`
+over a `BandwidthManager` with the shared budget the download service uses
+(the same Redis client and settings). Each item is one
+`BandwidthManager.Reserve`: at most one lease, `downloads.LeaseBytes`, which is
+250 ms of the strictest active rate (that bucket's burst) kept between
+32 KiB and 16 MiB. The reservation debits the server-wide and the account's
+bucket atomically, the same keys every API server's own transfers charge, and
+the grant names the wait (`retry_after_ms`) before its bytes may be sent
+(`TestTwoProxyLeasesShareServerAndUserBudgets`). A reservation that would wait
+more than one second is not taken: the grant is `0` bytes with the wait after
+which the same lease would fit, and the buckets are unchanged
+(`TestLeaseBeyondMaxWaitIsRefusedAndReservesNothing`). Every answer has
+`valid_ms` 2000. A failed reservation fails the call (`503`); reservations
+already made in it are not handed back. Without Redis the core reserves from
+in-process buckets of its own, shared by the proxies it answers but not with
+its own transfers.
+
+On the proxy, `Budget`:
+
+- leases per account and pools the bytes across that account's transfers, so
+  one lease pays about ten reads; it asks for a whole lease, never less than
+  the read;
+- keeps one call in flight and puts every account that needs bytes
+  meanwhile into the next call (at most 256 per call);
+- spends a grant from `retry_after_ms` after the call was sent until
+  `valid_ms` after it was sent; unspent bytes then lapse, and a transfer's own
+  paid-ahead chunk lapses with them, so a read after a pause, a seek or a
+  reload pays again (`TestExpiredCreditCannotBeSpentAfterSeekOrReload`,
+  `TestTransferCreditExpiresWithItsLease`);
+- waits out a refusal and asks again, and never paces those bytes itself
+  (`TestBudgetRefusalDoesNotEnableLocalFallback`);
+- when the call fails (no answer, `503`, `429`, `401`), first spends the bytes
+  it still holds, then reports the rest unavailable, which the manager paces
+  with its in-process limiters at the proxy's own caps. It asks the core again
+  after a second (after the `Retry-After` when longer, up to 30 seconds; after
+  30 seconds when the core does not serve the route)
+  (`TestUnreachableCoreSpendsLeaseThenUsesLocalRate`).
+
+While the core is unreachable each proxy paces only itself, so the total
+across proxies can approach the sum of their caps rather than the one
+server-wide cap, and an account downloading through several proxies can get
+each proxy's per-account cap.
+
 ## Shadow mode
 
 A proxy that serves from the database can also run the key-based control
