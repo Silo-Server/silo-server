@@ -213,23 +213,25 @@ export default function Recommendations() {
       ) : rows.length === 0 ? (
         <DiscoverEmptyState />
       ) : (
-        rows.map((row, i) => (
-          <MediaCarousel
-            key={`${row.type}-${i}`}
-            title={sectionTitle({ ...row, title: row.label })}
-            titleHref={buildSectionHref(row)}
-          >
-            {row.items.map((item) => (
-              <div key={item.content_id} className={posterWidthClasses} role="listitem">
-                <SectionItemCard
-                  item={item}
-                  overlayPrefs={overlayPrefs}
-                  quickActionMode={quickActionMode}
-                />
-              </div>
-            ))}
-          </MediaCarousel>
-        ))
+        <div className="space-y-10">
+          {rows.map((row, i) => (
+            <MediaCarousel
+              key={`${row.type}-${i}`}
+              title={sectionTitle({ ...row, title: row.label })}
+              titleHref={buildSectionHref(row)}
+            >
+              {row.items.map((item) => (
+                <div key={item.content_id} className={posterWidthClasses} role="listitem">
+                  <SectionItemCard
+                    item={item}
+                    overlayPrefs={overlayPrefs}
+                    quickActionMode={quickActionMode}
+                  />
+                </div>
+              ))}
+            </MediaCarousel>
+          ))}
+        </div>
       )}
     </div>
   );
