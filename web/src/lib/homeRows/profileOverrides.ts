@@ -52,20 +52,32 @@ function serverRowFields(
   } else if (saved?.title) {
     fields.title = saved.title;
   }
-  // A saved hero choice is stored again as the row shows it: a page has one
-  // hero banner, and a row that lost it to another keeps the pin as false.
-  // A row hidden now or when the page was read is never shown as the hero, so
-  // it keeps its saved choice, also when this save shows it again.
-  if (!base || s.featured !== base.featured) fields.featured = s.featured;
-  else if (saved?.featured !== undefined) {
-    fields.featured = s.hidden || base.hidden ? saved.featured : s.featured;
-  }
+  const featured = storedHero(s, base, saved?.featured);
+  if (featured !== undefined) fields.featured = featured;
   const itemLimit = !base || s.item_limit !== base.item_limit ? s.item_limit : saved?.item_limit;
   if (itemLimit !== undefined) fields.item_limit = itemLimit;
   const config =
     !base || stableJson(s.config) !== stableJson(base.config) ? s.config : saved?.config;
   if (config !== undefined) fields.config = config;
   return fields;
+}
+
+/**
+ * The hero choice a save stores for a row, or undefined to store none: the
+ * row's value when the profile changed it since `base` was read, else the
+ * saved choice stored again as the row shows it. A page has one hero banner,
+ * so a row that lost it to another stores false. A row hidden now or when the
+ * page was read is never shown as the hero, so it keeps its saved choice,
+ * also when this save shows it again.
+ */
+function storedHero(
+  s: SettingsSectionEntry,
+  base: SettingsSectionEntry | undefined,
+  saved: boolean | undefined,
+): boolean | undefined {
+  if (!base || s.featured !== base.featured) return s.featured;
+  if (saved === undefined) return undefined;
+  return s.hidden || base.hidden ? saved : s.featured;
 }
 
 /** The ids of `a` in order, keeping only the ids `b` also has. */
@@ -126,13 +138,14 @@ export function buildSectionOverrides(
   const overrides: SectionOverride[] = [];
   for (const [listPosition, s] of sections.entries()) {
     if (s.is_custom) {
+      const savedOwn = savedOverrides.find((o) => !o.section_id && o.id === s.id);
       overrides.push({
         section_id: undefined,
         id: s.id,
         position: ordered ? listPosition : s.position,
         hidden: s.hidden,
         title: s.title,
-        featured: s.featured,
+        featured: storedHero(s, baseById.get(s.id), savedOwn?.featured) ?? s.featured,
         item_limit: s.item_limit,
         section_type: s.section_type,
         config: s.config,
