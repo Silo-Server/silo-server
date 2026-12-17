@@ -88,7 +88,7 @@ func (c *Core) AuthorizeProxyGrant(ctx context.Context, proxyID int, req nodecon
 		answer.RelayProof = proof
 	}
 	if c.DeliveryProof != nil {
-		proof, err := c.DeliveryProof(proxyID, req.PlaybackSessionID, proofExpires)
+		proof, err := c.DeliveryProof(proxyID, req.PlaybackSessionID, now.Add(DeliveryProofTTL))
 		if err != nil {
 			return nil, fmt.Errorf("mint delivery proof: %w", err)
 		}
@@ -96,6 +96,17 @@ func (c *Core) AuthorizeProxyGrant(ctx context.Context, proxyID int, req nodecon
 	}
 	return answer, nil
 }
+
+// DeliveryProofTTL is the lifetime of the delivery proof an authorize answer
+// carries: the playback session's (playback.MaxTokenTTL), the lifetime a
+// token-route proof has through its stream token, and never the access
+// token's. A direct play is one request that runs on past the access token's
+// expiry, and the proxy keeps reporting its deliveries with the proof it had
+// when the request started. The cost is the bound on a proxy the session has
+// left: its delivery records still keep that session from the idle sweep for
+// up to this long after its last authorization of it
+// (docs/architecture/proxy-nodes.md, Delivery proofs).
+const DeliveryProofTTL = playback.MaxTokenTTL
 
 func (c *Core) now() time.Time {
 	if c.Now != nil {

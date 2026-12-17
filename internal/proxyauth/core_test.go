@@ -9,6 +9,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/nodecontrol"
+	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/proxyauth"
 	"github.com/Silo-Server/silo-server/internal/proxyauth/proxyauthtest"
 )
@@ -212,6 +213,29 @@ func TestProxyAuthorizeCarriesTheDeliveryProof(t *testing.T) {
 	core.DeliveryProof = func(int, string, time.Time) (string, error) { return "", errors.New("no key") }
 	if _, err := core.AuthorizeProxyGrant(context.Background(), proxyauthtest.ProxyID, nodecontrol.ProxyAuthorizeRequest{PlaybackSessionID: proxyauthtest.SessionAllowed, AccessToken: token}); err == nil {
 		t.Fatal("a failed delivery proof answered a decision")
+	}
+}
+
+// A delivery proof lasts as long as the playback session can (L4), not as
+// long as the access token that authorized it: a direct play is one request
+// that runs past the token's expiry, and its delivery records would be
+// dropped from that point on. It is the lifetime a token-route proof has.
+func TestDeliveryProofOutlivesTheAccessToken(t *testing.T) {
+	core, _ := newCore()
+	now := time.Now()
+	core.Now = func() time.Time { return now }
+	var expires time.Time
+	core.DeliveryProof = func(_ int, _ string, at time.Time) (string, error) {
+		expires = at
+		return "delivery-proof", nil
+	}
+	token := proxyauthtest.AccessToken(t, proxyauthtest.UserID, proxyauthtest.LoginValid)
+	answer := authorize(t, core, proxyauthtest.ProxyID, proxyauthtest.SessionAllowed, token)
+	if tokenExpires := time.Unix(answer.ExpiresAt, 0); !expires.After(tokenExpires) {
+		t.Fatalf("delivery proof expires %v, with the access token (%v)", expires, tokenExpires)
+	}
+	if want := now.Add(playback.MaxTokenTTL); !expires.Equal(want) {
+		t.Fatalf("delivery proof expires %v, want the session lifetime %v", expires, want)
 	}
 }
 

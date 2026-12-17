@@ -733,7 +733,9 @@ verifier takes the proxy id the request was authenticated as. The core puts
 one in the `dprf` claim of every Ed25519 playback token, for the token's
 session id and lifetime, and one in every allowed `authorize` answer
 (`delivery_proof`, [grant authorization](#on-the-core)), for the asked
-session until the access token's expiry. Both come from the same
+session for 24 hours (`proxyauth.DeliveryProofTTL`, the playback session's
+lifetime `playback.MaxTokenTTL`), not until the access token's expiry. Both
+come from the same
 `StreamTokens.DeliveryProof`, so the core's report route checks either the
 same way ([delivery proofs](#delivery-proofs)). An HS256 token carries none.
 
@@ -1857,9 +1859,13 @@ markers. It answers a refused viewer with `200` and `allow: false` (see
 - `digest`, base64url of the first 128 bits of SHA-256 over the card's JSON
   (`proxyauth.GrantDigest`), which a replan changes;
 - `relay_proof` (below), and `delivery_proof`, the token service's
-  [delivery proof](#delivery-proof) for the asked session, valid until the
-  access token's expiry (15 minutes for a token without one). A server
-  without the token service sends none.
+  [delivery proof](#delivery-proof) for the asked session, valid for 24
+  hours from the answer (`proxyauth.DeliveryProofTTL`), the lifetime of the
+  playback session and of a token-route proof. It does not end with the
+  access token: a direct play is one request that runs on past the token's
+  expiry, and its records are reported with the proof the request started
+  with (`TestDeliveryProofOutlivesTheAccessToken`). A server without the
+  token service sends none.
 
 The core also holds the grant to the calling proxy, whose id `RequireNode`
 verified, before it answers (`proxyauth.BoundToProxy`). A grant whose route
@@ -2152,6 +2158,19 @@ A session served under an HS256 token carries no proof, so its records in
 a real report are dropped as `unassigned_session`: only a proxy that writes
 its own records to Redis serves those, and its reports are shadow reports,
 which are discarded before this check.
+
+A proof is not withdrawn when a session leaves the proxy: the core keeps no
+list of which proxy a session is on now, and the proof is checked offline
+against the proxy id and session id only. So a proxy can attach delivery
+records to a session it was once given for as long as that proof lasts: up
+to 24 hours after its last `authorize` answer or token for that session.
+That is the bound. Within it a proxy can add records only to sessions it was
+really given, never to another proxy's. A delivery record only dates the
+session's last contact for the API's idle sweep
+(`nodesessions.RecordDelivery`): the most a dishonest proxy gets from an old
+proof is to keep a session it was given from being swept as idle, for at
+most that long. It authorizes no media: the session's grant, login and deny
+marker are checked on every `authorize` whatever its records say.
 
 ## Shadow mode
 
