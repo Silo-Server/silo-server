@@ -43,6 +43,13 @@ type GrantsOptions struct {
 	// MaxEntries and MaxBytes bound what the cache retains; 0 is the
 	// default.
 	MaxEntries, MaxBytes int
+	// MaxCalls bounds the authorize calls in flight at once; 0 is
+	// DefaultMaxAuthorizeCalls. A request past it is answered 503.
+	MaxCalls int
+	// ClientMissRate and ClientMissBurst are the authorize calls one client
+	// address may start, a second and at once; 0 is the default, and a
+	// negative rate turns the limit off. A request past it is answered 429.
+	ClientMissRate, ClientMissBurst int
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
 }
@@ -53,11 +60,17 @@ type GrantsOptions struct {
 // the access token's expiry.
 //
 // The cache is keyed by SHA-256 of the access token and the playback session
-// id; a raw token is never retained. Only allowed decisions are kept: a
-// refusal answers its own request only, and a core that could not decide
-// (503, a transport error) answers 503 and is asked again next time.
-// Concurrent misses on one key wait for one call. Invalidate and its
+// id; a raw token is never retained. An allowed decision is kept as a grant.
+// A refusal about the token or the session (401, 403, 410) is kept apart,
+// as a refusal, for at most DefaultRefusalCacheMillis, and is dropped when
+// the core allows the key; no other refusal is kept, and a core that could
+// not decide (503, a transport error) answers 503 and is asked again next
+// time. Concurrent misses on one key wait for one call. Invalidate and its
 // relatives drop entries as the core revokes them (WP8).
+//
+// A request that needs a call is held to three bounds, since it needs no
+// credential to cost one: its client address's budget of calls (429), the
+// calls in flight (503), and the core's own budget for this proxy (503).
 type Grants struct {
 	core nodecontrol.ProxyCore
 	opts GrantsOptions
@@ -67,6 +80,10 @@ type Grants struct {
 	// one does not cache its answer, so a late answer cannot bring back
 	// authority the core has just revoked.
 	generation atomic.Uint64
+	// calls holds one slot per authorize call in flight.
+	calls   chan struct{}
+	clients clientBudget
+	refused refusals
 
 	mu      sync.Mutex
 	entries map[grantKey]*grantEntry
@@ -98,7 +115,20 @@ func NewGrants(core nodecontrol.ProxyCore, opts GrantsOptions) *Grants {
 	if opts.MaxBytes <= 0 {
 		opts.MaxBytes = DefaultMaxGrantBytes
 	}
-	return &Grants{core: core, opts: opts, entries: make(map[grantKey]*grantEntry)}
+	if opts.MaxCalls <= 0 {
+		opts.MaxCalls = DefaultMaxAuthorizeCalls
+	}
+	if opts.ClientMissRate == 0 {
+		opts.ClientMissRate = DefaultClientMissRate
+	}
+	if opts.ClientMissBurst <= 0 {
+		opts.ClientMissBurst = DefaultClientMissBurst
+	}
+	return &Grants{
+		core: core, opts: opts, entries: make(map[grantKey]*grantEntry),
+		calls:   make(chan struct{}, opts.MaxCalls),
+		clients: clientBudget{rate: float64(opts.ClientMissRate), burst: float64(opts.ClientMissBurst)},
+	}
 }
 
 func (g *Grants) now() time.Time {
@@ -124,6 +154,10 @@ func (g *Grants) AuthorizeGrant(ctx context.Context, playbackSessionID, accessTo
 	}
 	if grant, ok := g.cached(key); ok {
 		return grant, nil
+	}
+	if kept, ok := g.refused.get(key, g.now()); ok {
+		grantGuards.WithLabelValues("refused").Inc()
+		return nil, kept
 	}
 	type result struct {
 		grant   *proxy.AuthorizedGrant
@@ -156,6 +190,17 @@ func (g *Grants) AuthorizeGrant(ctx context.Context, playbackSessionID, accessTo
 func (g *Grants) authorize(ctx context.Context, key grantKey, playbackSessionID, accessToken string, cache bool) (*proxy.AuthorizedGrant, *proxy.GrantRefusal, bool) {
 	generation := g.generation.Load()
 	started := g.now()
+	if !g.clients.allow(clientOf(ctx), started) {
+		grantGuards.WithLabelValues("client_limit").Inc()
+		return nil, tooMany(), false
+	}
+	select {
+	case g.calls <- struct{}{}:
+		defer func() { <-g.calls }()
+	default:
+		grantGuards.WithLabelValues("busy").Inc()
+		return nil, unavailable(0), false
+	}
 	answer, err := g.core.AuthorizeProxyGrant(ctx, nodecontrol.ProxyAuthorizeRequest{
 		PlaybackSessionID: playbackSessionID, AccessToken: accessToken,
 	})
@@ -164,7 +209,13 @@ func (g *Grants) authorize(ctx context.Context, key grantKey, playbackSessionID,
 	}
 	if !answer.Allow {
 		r := answer.Refusal
-		return nil, &proxy.GrantRefusal{Status: r.Status, Code: r.Code, Message: r.Message, RetryAfter: r.RetryAfter}, false
+		refusal := &proxy.GrantRefusal{Status: r.Status, Code: r.Code, Message: r.Message, RetryAfter: r.RetryAfter}
+		if cache && reusableRefusal(refusal.Status) {
+			if reuse := g.refusalReuse(); reuse > 0 {
+				g.refused.put(key, *refusal, started.Add(reuse), g.now())
+			}
+		}
+		return nil, refusal, false
 	}
 	grant := &proxy.AuthorizedGrant{
 		Card: *answer.Grant, LoginSessionID: answer.LoginSessionID, UserID: answer.UserID,
@@ -178,6 +229,16 @@ func (g *Grants) authorize(ctx context.Context, key grantKey, playbackSessionID,
 		return grant, nil, false
 	}
 	return grant, nil, g.store(key, grant, deadline, generation)
+}
+
+// refusalReuse is how long a refusal is answered again without a call: the
+// proxy's own grant_cache_ms, at most DefaultRefusalCacheMillis.
+func (g *Grants) refusalReuse() time.Duration {
+	ms := DefaultRefusalCacheMillis
+	if g.opts.CacheMillis != nil {
+		ms = min(ms, g.opts.CacheMillis())
+	}
+	return time.Duration(max(ms, 0)) * time.Millisecond
 }
 
 // deadline is when a decision asked for at started stops being reusable:
@@ -255,6 +316,8 @@ func (g *Grants) store(key grantKey, grant *proxy.AuthorizedGrant, deadline time
 	if g.generation.Load() != generation {
 		return false
 	}
+	// The core allows the key now: a refusal kept for it is over.
+	g.refused.drop(key)
 	if old, ok := g.entries[key]; ok {
 		g.removeLocked(old)
 	}

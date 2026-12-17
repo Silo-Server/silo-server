@@ -26,6 +26,10 @@ type fakeCore struct {
 
 func (c *fakeCore) AuthorizeProxyGrant(ctx context.Context, req nodecontrol.ProxyAuthorizeRequest) (*nodecontrol.ProxyAuthorizeResponse, error) {
 	c.calls.Add(1)
+	// The core decides when it is asked; the gate holds its answer back.
+	c.mu.Lock()
+	answer := c.answer
+	c.mu.Unlock()
 	if c.entered != nil {
 		c.entered <- struct{}{}
 	}
@@ -36,9 +40,6 @@ func (c *fakeCore) AuthorizeProxyGrant(ctx context.Context, req nodecontrol.Prox
 			return nil, ctx.Err()
 		}
 	}
-	c.mu.Lock()
-	answer := c.answer
-	c.mu.Unlock()
 	return answer(req)
 }
 
@@ -66,6 +67,13 @@ func allow(cacheMillis int, expiresAt int64) func(nodecontrol.ProxyAuthorizeRequ
 			UserID: 7, LoginSessionID: "login-" + req.AccessToken, CacheMillis: cacheMillis, ExpiresAt: expiresAt,
 			Digest: "digest-" + req.PlaybackSessionID, RelayProof: "relay", DeliveryProof: "delivery",
 		}, nil
+	}
+}
+
+// refuse answers every request with a refusal of status and code.
+func refuse(status int, code string) func(nodecontrol.ProxyAuthorizeRequest) (*nodecontrol.ProxyAuthorizeResponse, error) {
+	return func(nodecontrol.ProxyAuthorizeRequest) (*nodecontrol.ProxyAuthorizeResponse, error) {
+		return &nodecontrol.ProxyAuthorizeResponse{Refusal: &nodecontrol.ProxyGrantRefusal{Status: status, Code: code, Message: code}}, nil
 	}
 }
 
@@ -262,9 +270,12 @@ func TestGrantCacheCoalescesConcurrentMisses(t *testing.T) {
 	close(core.gate)
 }
 
-// A refusal answers its own request only, and a core that could not decide
-// is a retryable 503 that is asked again next time.
-func TestGrantCacheNeverRetainsDenialOrUnavailable(t *testing.T) {
+// No answer is ever kept as an allowed one unless the core allowed it, and
+// only a refusal about the token or the session itself is answered again
+// without the core (see TestRefusedTokenIsAnsweredAgainWithoutTheCore): a
+// missing grant, an unbound route and a core that could not decide are
+// asked again next time, the last as a retryable 503.
+func TestGrantCacheNeverRetainsUnavailableOrAReplannableRefusal(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		answer func(nodecontrol.ProxyAuthorizeRequest) (*nodecontrol.ProxyAuthorizeResponse, error)
@@ -272,9 +283,12 @@ func TestGrantCacheNeverRetainsDenialOrUnavailable(t *testing.T) {
 		code   string
 		retry  int
 	}{
-		{"refusal", func(nodecontrol.ProxyAuthorizeRequest) (*nodecontrol.ProxyAuthorizeResponse, error) {
-			return &nodecontrol.ProxyAuthorizeResponse{Refusal: &nodecontrol.ProxyGrantRefusal{Status: http.StatusGone, Code: "playback_session_ended", Message: "Playback session ended"}, CacheMillis: 2000}, nil
-		}, http.StatusGone, "playback_session_ended", 0},
+		{"no grant", func(nodecontrol.ProxyAuthorizeRequest) (*nodecontrol.ProxyAuthorizeResponse, error) {
+			return &nodecontrol.ProxyAuthorizeResponse{Refusal: &nodecontrol.ProxyGrantRefusal{Status: http.StatusNotFound, Code: "playback_session_not_found", Message: "Playback session not found"}, CacheMillis: 2000}, nil
+		}, http.StatusNotFound, "playback_session_not_found", 0},
+		{"route unbound", func(nodecontrol.ProxyAuthorizeRequest) (*nodecontrol.ProxyAuthorizeResponse, error) {
+			return &nodecontrol.ProxyAuthorizeResponse{Refusal: &nodecontrol.ProxyGrantRefusal{Status: http.StatusConflict, Code: "playback_route_unbound"}}, nil
+		}, http.StatusConflict, "playback_route_unbound", 0},
 		{"viewer store down", func(nodecontrol.ProxyAuthorizeRequest) (*nodecontrol.ProxyAuthorizeResponse, error) {
 			return &nodecontrol.ProxyAuthorizeResponse{Refusal: &nodecontrol.ProxyGrantRefusal{Status: http.StatusServiceUnavailable, Code: "service_unavailable", RetryAfter: 5}}, nil
 		}, http.StatusServiceUnavailable, "service_unavailable", 5},
@@ -297,8 +311,8 @@ func TestGrantCacheNeverRetainsDenialOrUnavailable(t *testing.T) {
 					t.Fatalf("answer = %+v %+v, want %d %s retry %d", grant, refusal, tc.status, tc.code, tc.retry)
 				}
 			}
-			if got := core.calls.Load(); got != 2 || g.Len() != 0 {
-				t.Fatalf("core calls = %d, entries %d; want 2 and none kept", got, g.Len())
+			if got := core.calls.Load(); got != 2 || g.Len() != 0 || g.refused.len() != 0 {
+				t.Fatalf("core calls = %d, grants %d, refusals %d; want 2 and none kept", got, g.Len(), g.refused.len())
 			}
 			// The next allowed answer is served and kept.
 			core.mu.Lock()
