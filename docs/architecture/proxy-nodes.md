@@ -90,11 +90,17 @@ Startup, in order:
    `SILO_NODE_PUBLIC_URL` and `SILO_NODE_GROUP` (an administrator sets both
    for a key-only proxy).
 3. It reads its configuration document (`nodeconfig.NewProxyRemote`),
-   retrying while the core does not answer or refuses the key, and opens its
-   port only afterwards. A document without a `proxy` section means the key
-   is not a proxy's, and the process stops before it declares anything
+   retrying while the core does not answer or refuses the key. A document
+   without a `proxy` section means the key is not a proxy's, and the process
+   stops before it declares anything
    (`TestCoreProxyRejectsTranscodeKeyBeforeRegistration`): the key format does
-   not say which kind of node it names.
+   not say which kind of node it names. It then binds its port, before it
+   declares anything or starts a loop. A second process started with a live
+   proxy's key and port (a restart that misfired) stops there without sending
+   the core anything (`TestDuplicateProxyThatCannotBindNeverReports`). Had it
+   reported first, its new boot id would fence the live proxy's reports out
+   for two minutes, and its last report, which lists none of the live
+   proxy's sessions, would stand.
 4. It declares the caps its environment declares with `PUT
    self/registration`, never `public_url` or `group`
    ([what a proxy key allows](#what-a-proxy-key-allows)), and sends the

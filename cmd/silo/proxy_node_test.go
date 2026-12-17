@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -278,13 +279,64 @@ func TestCoreProxyRejectsTranscodeKeyBeforeRegistration(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	node, err := startProxyNode(ctx, ctx, env)
+	node, err := startProxyNode(ctx, ctx, env, testListen)
 	if !errors.Is(err, errNotAProxyKey) || node != nil {
 		t.Fatalf("started with a transcode node's key: node %v, error %v", node != nil, err)
 	}
 	if n := core.calls("PUT " + nodecontrol.PathRegistration); n != 0 || len(core.nodes.declarations()) != 0 {
 		t.Fatalf("the core received %d registrations from a key that is not a proxy's", n)
 	}
+}
+
+// testListen binds a key-only proxy's port as runProxyNode does, without
+// the congestion settings.
+func testListen(addr string) (net.Listener, error) {
+	var config net.ListenConfig
+	return config.Listen(context.Background(), "tcp", addr)
+}
+
+// A second process started with a live proxy's key and port (a misfired
+// restart) fails to bind before it declares anything or starts a loop, so
+// it sends the core no report: its newer boot would fence the live proxy's
+// reports out for two minutes, and its last report would list none of the
+// live proxy's sessions.
+func TestDuplicateProxyThatCannotBindNeverReports(t *testing.T) {
+	core := newProxyNodeCore(t, nodepool.NodeTypeProxy)
+	taken, err := testListen("127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = taken.Close() }()
+	_, port, _ := net.SplitHostPort(taken.Addr().String())
+	env, err := loadProxyNodeEnv(envOf(map[string]string{"SILO_CORE_URL": core.URL, "SILO_NODE_KEY": core.key, "PORT": port, "SILO_NODE_MAX_STREAMS": "4"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	node, err := startProxyNode(ctx, ctx, env, func(addr string) (net.Listener, error) { return testListen("127.0.0.1" + addr) })
+	if err == nil || node != nil || !strings.Contains(err.Error(), "listen") {
+		t.Fatalf("started on a port another process holds: node %v, error %v", node != nil, err)
+	}
+	time.Sleep(200 * time.Millisecond) //nolint:forbidigo // gives a loop that must not exist time to call the core
+	if reports, declared := core.calls("POST "+nodecontrol.PathReport), core.calls("PUT "+nodecontrol.PathRegistration); reports != 0 || declared != 0 {
+		t.Fatalf("a proxy that never served sent %d reports and %d registrations", reports, declared)
+	}
+
+	// With the port free it starts, and its listener is the bound one.
+	free, err := testListen("127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	node, err = startProxyNode(ctx, ctx, env, func(string) (net.Listener, error) { return free, nil })
+	if err != nil || node.listener != free {
+		t.Fatalf("start with a free port: %v", err)
+	}
+	stopCtx, stop := context.WithTimeout(context.Background(), 10*time.Second)
+	defer stop()
+	cancel()
+	_ = node.shutdown(stopCtx)
+	_ = free.Close()
 }
 
 type proxyNodeHealth struct {

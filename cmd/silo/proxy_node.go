@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"os"
 	"os/signal"
 	"strings"
@@ -132,6 +133,9 @@ type proxyNode struct {
 	*corebackend.Node
 	client *nodecontrol.Client
 	remote *nodeconfig.Remote
+	// listener is the proxy's port, bound before anything is declared or
+	// any loop starts.
+	listener net.Listener
 	// background are the loops beside the assembly's own: the configuration
 	// poll.
 	background sync.WaitGroup
@@ -139,12 +143,23 @@ type proxyNode struct {
 	stopLogging func()
 }
 
-// startProxyNode reads the proxy's configuration from the core, declares
-// what its environment declares, assembles the proxy and starts its loops.
-// loadCtx bounds the wait for the core; appCtx is the proxy's lifetime. It
-// returns errNotAProxyKey, before anything is declared, for a key whose row
-// is not a proxy's, and loadCtx's error when that ended first.
-func startProxyNode(loadCtx, appCtx context.Context, env proxyNodeEnv) (*proxyNode, error) {
+// proxyListen binds a key-only proxy's port.
+type proxyListen func(addr string) (net.Listener, error)
+
+// startProxyNode reads the proxy's configuration from the core, binds its
+// port, declares what its environment declares, assembles the proxy and
+// starts its loops. loadCtx bounds the wait for the core; appCtx is the
+// proxy's lifetime. It returns errNotAProxyKey, before anything is declared,
+// for a key whose row is not a proxy's, and loadCtx's error when that ended
+// first.
+//
+// The port is bound before the declaration and the loops: a second process
+// started with the same key and port (a misfired restart) fails here, having
+// only read the configuration. It never reports, so it cannot fence the live
+// process's reports out with a newer boot (the core keeps the newest boot's
+// sequence for two minutes) or send a last report that lists none of the
+// live process's sessions.
+func startProxyNode(loadCtx, appCtx context.Context, env proxyNodeEnv, listen proxyListen) (*proxyNode, error) {
 	client, err := nodecontrol.NewClient(env.coreURL, env.nodeKey)
 	if err == nil {
 		err = client.PinCoreKey(env.coreSPKI)
@@ -169,6 +184,16 @@ func startProxyNode(loadCtx, appCtx context.Context, env proxyNodeEnv) (*proxyNo
 	if remote.Proxy() == nil {
 		return nil, errNotAProxyKey
 	}
+	listener, err := listen(remote.Config().Server.Listen)
+	if err != nil {
+		return nil, fmt.Errorf("HTTP server listen: %w", err)
+	}
+	started := false
+	defer func() {
+		if !started {
+			_ = listener.Close()
+		}
+	}()
 	if !declareNode(loadCtx, appCtx, client, remote, nodepool.NodeTypeProxy, env.declaration) {
 		return nil, context.Cause(loadCtx)
 	}
@@ -179,7 +204,7 @@ func startProxyNode(loadCtx, appCtx context.Context, env proxyNodeEnv) (*proxyNo
 
 	cfg := remote.Config()
 	nodeName := remote.NodeName()
-	node := &proxyNode{client: client, remote: remote}
+	node := &proxyNode{client: client, remote: remote, listener: listener}
 	node.stopLogging = configureTranscodeNodeLogging(appCtx, cfg, remote, client, nodeName)
 	slog.InfoContext(appCtx, "silo starting", "mode", serverModeProxy, "control", proxy.ControlCore, "listen", cfg.Server.Listen,
 		"log_level", cfg.Server.LogLevel, "node_id", client.NodeID(), "node_name", nodeName)
@@ -200,6 +225,7 @@ func startProxyNode(loadCtx, appCtx context.Context, env proxyNodeEnv) (*proxyNo
 	}
 	node.Start(appCtx)
 	node.background.Go(func() { remote.Run(appCtx) })
+	started = true
 	return node, nil
 }
 
@@ -245,12 +271,23 @@ func runProxyNode() {
 	}
 	defer stopDebugListener()
 
+	tuningCfg, adjustments := tuning.Parse(os.Getenv)
+	opts := tcpcongestion.Options{
+		Congestion: tuningCfg.TCPCongestion == tuning.TCPCongestionBBR,
+		SendBuffer: tuningCfg.TCPSendBuffer,
+	}
 	appCtx, appCancel := context.WithCancel(context.Background())
 	defer appCancel()
-	// The listener starts only once the configuration is read; a signal that
-	// arrives while the proxy waits for the core stops it cleanly.
+	opts.Limits = tcpcongestion.ReadLimits(appCtx)
+	listen := func(addr string) (net.Listener, error) {
+		listener, _, err := tcpcongestion.Listen(appCtx, "tcp", addr, tcpcongestion.ListenerProxy, opts)
+		return listener, err //nolint:wrapcheck // startProxyNode names the listen.
+	}
+	// The port is bound only once the configuration is read, and served
+	// only once the proxy is assembled; a signal that arrives while the
+	// proxy waits for the core stops it cleanly.
 	loadCtx, stopLoadSignals := signal.NotifyContext(appCtx, syscall.SIGTERM, syscall.SIGINT)
-	node, err := startProxyNode(loadCtx, appCtx, env)
+	node, err := startProxyNode(loadCtx, appCtx, env, listen)
 	interrupted := loadCtx.Err() != nil
 	stopLoadSignals()
 	switch {
@@ -264,13 +301,8 @@ func runProxyNode() {
 	}
 	defer node.stopLogging()
 
-	tuningCfg, adjustments := tuning.Parse(os.Getenv)
 	tuning.LogAdjustments(appCtx, adjustments)
 	netadmin.LogState(appCtx)
-	opts := tcpcongestion.Options{
-		Congestion: tuningCfg.TCPCongestion == tuning.TCPCongestionBBR,
-		SendBuffer: tuningCfg.TCPSendBuffer,
-		Limits:     tcpcongestion.ReadLimits(appCtx),
-	}
-	startStandaloneServer(serverModeProxy, node.remote.Config().Server.Listen, node.Server.Handler(), appCancel, node.shutdown, standaloneServerHooks{}, opts)
+	startStandaloneServer(serverModeProxy, node.remote.Config().Server.Listen, node.Server.Handler(), appCancel, node.shutdown,
+		standaloneServerHooks{listener: node.listener}, opts)
 }

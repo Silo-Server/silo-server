@@ -5162,6 +5162,9 @@ func runShutdownCleanupSteps(timeout time.Duration, steps []shutdownCleanupStep)
 // drain, when set, runs first on SIGTERM: the node stops taking new work and
 // finishes what it has while everything keeps running.
 type standaloneServerHooks struct {
+	// listener, when set, is the port the caller bound already; it is
+	// served instead of binding addr.
+	listener    net.Listener
 	afterListen func()
 	beforeDrain func(context.Context)
 	drain       *nodeDrain
@@ -5181,11 +5184,13 @@ func startStandaloneServer(mode, addr string, handler http.Handler, appCancel co
 	errCh := make(chan error, 1)
 	// Bind before serving so the after-listen hook runs against a listener
 	// that exists.
-	var listener net.Listener
+	listener := hooks.listener
 	var listenErr error
-	if mode == serverModeProxy {
+	switch {
+	case listener != nil:
+	case mode == serverModeProxy:
 		listener, _, listenErr = tcpcongestion.Listen(context.Background(), "tcp", addr, tcpcongestion.ListenerProxy, opts)
-	} else {
+	default:
 		var config net.ListenConfig
 		listener, listenErr = config.Listen(context.Background(), "tcp", addr)
 	}
