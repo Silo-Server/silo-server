@@ -132,8 +132,13 @@ func TestSeriesQueueGroupOverrideRelinksLinkedProvisionalRoot(t *testing.T) {
 			if tc.otherItem != "" {
 				roots = append(roots, otherRoot)
 			}
+			if tc.showExists {
+				// A queue job links only its own root. The show's unlinked file
+				// gets the link-repair job a scan queues for the show's root.
+				roots = append(roots, showRoot)
+			}
 			for _, root := range roots {
-				job := models.SeriesRootMatchJob{MediaFolderID: folderID, ObservedRootPath: root, RerunRequested: true}
+				job := models.SeriesRootMatchJob{MediaFolderID: folderID, ObservedRootPath: root, RerunRequested: root != showRoot}
 				worker.SetSeriesRootClaimer(newFakeSeriesQueueRepo(job), true)
 				if _, err := worker.processSeriesRoot(ctx, job, &sync.Map{}); err != nil {
 					t.Fatalf("processSeriesRoot(%s): %v", root, err)

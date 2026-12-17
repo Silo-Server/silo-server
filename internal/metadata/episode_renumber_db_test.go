@@ -363,6 +363,22 @@ func TestRelinkSeriesFilesDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Playback attempts, downloads and subtitles reference files. A refresh
+	// holding its relink locks must not make them wait.
+	referencing, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = referencing.Rollback(ctx) }()
+	if _, err := referencing.Exec(ctx, `SET LOCAL lock_timeout = '200ms'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := referencing.Exec(ctx, `INSERT INTO media_file_trickplay (media_file_id, recipe_version) VALUES ($1, 1)`, kept); err != nil {
+		t.Fatalf("a row referencing a relinked file waited for the refresh: %v", err)
+	}
+	if err := referencing.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
 	relinked, retired, err := svc.relinkSeriesFiles(ctx, tx, series, locked)
 	if err != nil {
 		t.Fatalf("relinkSeriesFiles = %v", err)

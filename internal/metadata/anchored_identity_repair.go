@@ -618,13 +618,15 @@ func lockActiveSourceFiles(
 	tx pgx.Tx,
 	sourceContentID string,
 ) ([]int, error) {
+	// Callers change only non-key columns. NO KEY still excludes other
+	// writers but lets playback attempts and other rows reference the files.
 	rows, err := tx.Query(ctx, `
 		SELECT id
 		FROM media_files
 		WHERE content_id = $1
 		  AND missing_since IS NULL
 		ORDER BY id
-		FOR UPDATE
+		FOR NO KEY UPDATE
 	`, sourceContentID)
 	if err != nil {
 		return nil, fmt.Errorf("locking active source files: %w", err)
