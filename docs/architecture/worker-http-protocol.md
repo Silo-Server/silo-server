@@ -656,8 +656,16 @@ An older API server keeps signing for a keyed proxy with the shared secret,
 which the proxy still accepts. See
 [proxy keys](proxy-nodes.md#rolling-upgrade).
 
-Proxies keep the shared secret. During a rolling upgrade a proxy also accepts
-the previous release's `Authorization: Bearer <secret>` from older API servers,
+A proxy's health also names its control plane: `control` is `database`,
+`shadow` or `core`, and absent from a binary that predates the field. It
+never carries `node_control_version`. A proxy started with
+`SILO_PROXY_CONTROL=core` holds its node key and no shared secret, so it
+accepts only requests signed with that key and no bearer; see
+[modes](proxy-nodes.md#modes).
+
+Database and shadow proxies keep the shared secret. During a rolling upgrade
+such a proxy also accepts the previous release's
+`Authorization: Bearer <secret>` from older API servers,
 compared in constant time, and logs a warning at most once every ten minutes
 when it does. Until the last older sender is upgraded, its requests still carry
 the secret, so a rolling upgrade over links without TLS exposes it for that
