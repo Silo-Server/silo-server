@@ -277,3 +277,30 @@ func TestSaveProfileOverridesSelectsADemotedLegacyHero(t *testing.T) {
 		t.Fatalf("resolved settings = %+v, want only b featured", resolved)
 	}
 }
+
+func TestChooseFeaturedWriteIgnoresAnAccessFilteredRow(t *testing.T) {
+	loadBase := func(id string) (*sections.PageSection, bool, error) {
+		if id == "hidden" {
+			return &sections.PageSection{ID: "hidden", Enabled: true, SectionType: sections.SectionRecentlyAdded}, true, nil
+		}
+		return nil, false, nil
+	}
+	writes := []userstore.SectionOverride{
+		{ID: "o-hidden", ProfileID: "p", Scope: "home", SectionID: "hidden", Featured: new(true)},
+	}
+	visibleType := map[string]sections.SectionType{"shown": sections.SectionRecentlyAdded}
+	chosen, changed, err := chooseFeaturedWrite(writes, nil, nil, true, "", loadBase)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if chosen != -1 || changed {
+		t.Fatalf("chosen = %d, changed = %v; want inaccessible row rejected", chosen, changed)
+	}
+	chosen, changed, err = chooseFeaturedWrite(writes, nil, []*sections.PageSection{{ID: "hidden", Enabled: true, SectionType: visibleType["shown"]}}, true, "", loadBase)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if chosen != 0 || !changed {
+		t.Fatalf("visible row chosen = %d, changed = %v; want 0, true", chosen, changed)
+	}
+}

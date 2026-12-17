@@ -37,7 +37,7 @@ func (h *SectionHandler) keepSingleProfileFeatured(
 	}
 	visibleActive := allowedPageSections(active, filter)
 	hero := currentProfileHero(active, existing, filter)
-	chosen, changedSelection, err := chooseFeaturedWrite(writes, existing, active, hasActive, hero, loadBase)
+	chosen, changedSelection, err := chooseFeaturedWrite(writes, existing, visibleActive, hasActive, hero, loadBase)
 	if err != nil {
 		return nil, err
 	}
@@ -220,6 +220,10 @@ func writeCanBeHero(
 	if w.SectionID == "" {
 		return sections.CanBeHero(userAddedSectionType(w)), nil
 	}
+	if hasActive {
+		sectionType, ok := activeTypes[w.SectionID]
+		return ok && sections.CanBeHero(sectionType), nil
+	}
 	base, hasBase, err := loadBase(w.SectionID)
 	if err != nil {
 		return false, err
@@ -227,11 +231,7 @@ func writeCanBeHero(
 	if hasBase {
 		return base.Enabled && sections.CanBeHero(base.SectionType), nil
 	}
-	if !hasActive {
-		return true, nil
-	}
-	sectionType, ok := activeTypes[w.SectionID]
-	return ok && sections.CanBeHero(sectionType), nil
+	return true, nil
 }
 
 func storedFeatured(w *userstore.SectionOverride, existing []userstore.SectionOverride, loadBase func(string) (*sections.PageSection, bool, error)) (bool, error) {
