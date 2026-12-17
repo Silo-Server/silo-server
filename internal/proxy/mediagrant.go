@@ -7,14 +7,12 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"sync"
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/httpstream"
-	"github.com/Silo-Server/silo-server/internal/logredact"
 	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/proxyauth"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
 
@@ -81,7 +79,9 @@ func writeGrantError(w http.ResponseWriter, status int, code, message string) {
 }
 
 // proxyGrantLookup reads the recipe central authorized for a session. It fails
-// closed: a miss is a 404, never a guess.
+// closed: a miss is a 404, never a guess. A store that also implements
+// proxyauth.GrantLookup (*noderecipe.Store does) keeps its read failures,
+// which are answered as a retryable 503 instead of a miss.
 type proxyGrantLookup interface {
 	Get(ctx context.Context, sessionID string) (*playback.RecipeCard, bool)
 }
@@ -89,9 +89,7 @@ type proxyGrantLookup interface {
 // loginSessionValidator reports whether a login session is still active
 // (not revoked, not expired) and its authority. Implemented by
 // *auth.SessionRepository.
-type loginSessionValidator interface {
-	ActiveSession(ctx context.Context, sessionID string, userID int) (auth.SessionAuthority, bool, error)
-}
+type loginSessionValidator = proxyauth.LoginSessions
 
 // SetMediaGrantAuthority wires the two dependencies the credential-free
 // /stream/v3 routes need: the store central writes a session's recipe to, and
@@ -114,7 +112,13 @@ func (s *Server) grantAuthority() GrantAuthorizer {
 	if s.grants == nil || s.loginSessions == nil {
 		return nil
 	}
-	return storedGrantAuthorizer{secret: s.sharedSecret, grants: s.grants, loginSessions: s.loginSessions, deny: s.streamDeny}
+	authority := proxyauth.Authority{Secret: s.sharedSecret, Grants: storedGrantLookup(s.grants), Logins: s.loginSessions}
+	// A proxy without the markers denies nothing; never a nil pointer in
+	// the interface.
+	if s.streamDeny != nil {
+		authority.Deny = s.streamDeny
+	}
+	return storedGrantAuthorizer{authority: authority}
 }
 
 // storedGrantAuthorizer authorizes a /stream/v3 request on the proxy itself.
@@ -124,108 +128,37 @@ func (s *Server) grantAuthority() GrantAuthorizer {
 // Postgres on every request, which keeps revocation immediate here as well
 // as on the API.
 //
+// The decision is proxyauth.Decide, the one the core makes for a proxy that
+// asks it instead (proxyauth.Core), so the two kinds of proxy answer alike.
 // The JWT is verified against the configuration's CURRENT secret, so a
 // rotated secret invalidates in-flight streams here the same way it does on
 // the token routes.
 type storedGrantAuthorizer struct {
-	secret        func() string
-	grants        proxyGrantLookup
-	loginSessions loginSessionValidator
-	// deny is nil on a proxy without the markers, which then denies nothing.
-	deny *playback.StreamDeny
-}
-
-func refuseGrant(status int, code, message string) *GrantRefusal {
-	return &GrantRefusal{Status: status, Code: code, Message: message}
+	authority proxyauth.Authority
 }
 
 func (a storedGrantAuthorizer) AuthorizeGrant(ctx context.Context, sessionID, token string) (*AuthorizedGrant, *GrantRefusal) {
-	secret := a.secret()
-	if secret == "" {
-		return nil, refuseGrant(http.StatusUnauthorized, "unauthorized", "Missing or malformed authorization header")
+	decision, refusal := proxyauth.Decide(ctx, a.authority, proxyauth.Request{PlaybackSessionID: sessionID, AccessToken: token})
+	if refusal != nil {
+		return nil, &GrantRefusal{Status: refusal.Status, Code: refusal.Code, Message: refusal.Message, RetryAfter: refusal.RetryAfter}
 	}
-	claims, err := auth.NewJWTService(secret, 0, 0).ValidateToken(token)
-	if err != nil || claims.TokenType != auth.TokenTypeAccess {
-		return nil, refuseGrant(http.StatusUnauthorized, "unauthorized", "Invalid or expired token")
-	}
-	// Overlap login-session check (Postgres), grant read (Redis), and
-	// session-id deny lookup (Redis) instead of paying three serial RTTs on
-	// every media request, while preserving exact error precedence and
-	// immediate revocation.
-	var (
-		authority       auth.SessionAuthority
-		valid           bool
-		authErr         error
-		card            *playback.RecipeCard
-		ok              bool
-		sessionIDDenied bool
-		wg              sync.WaitGroup
-	)
-	wg.Add(2)
-	go func() {
-		defer wg.Done()
-		authority, valid, authErr = a.loginSessions.ActiveSession(ctx, claims.SessionID, claims.UserID)
-	}()
-	go func() {
-		defer wg.Done()
-		card, ok = a.grants.Get(ctx, sessionID)
-	}()
-	if a.deny != nil {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			sessionIDDenied = a.deny.Denied(ctx, sessionID)
-		}()
-	}
-	wg.Wait()
-
-	if authErr != nil {
-		// The session could not be checked, which says nothing about the
-		// credential: a retryable 503, never a 401 that signs the client out.
-		if ctx.Err() == nil {
-			slog.WarnContext(ctx, "login session check failed", "component", "proxy", "error", logredact.SanitizeText(authErr.Error()), "playback_session_id", sessionID)
-		}
-		return nil, &GrantRefusal{
-			Status: http.StatusServiceUnavailable, Code: "service_unavailable",
-			Message:    "Sign-in could not be checked right now; try again shortly",
-			RetryAfter: auth.SessionCheckRetryAfterSeconds,
-		}
-	}
-	if !valid {
-		return nil, refuseGrant(http.StatusUnauthorized, "unauthorized", "Session is no longer valid")
-	}
-	if !ok || card == nil {
-		return nil, refuseGrant(http.StatusNotFound, "playback_session_not_found", "Playback session not found")
-	}
-	if card.UserID != claims.UserID {
-		return nil, refuseGrant(http.StatusForbidden, "forbidden", "Session belongs to another user")
-	}
-	// A remote-playback handoff plays only its bound profile's sessions.
-	if authority.IsRemotePlayback() && card.ProfileID != authority.BoundProfileID {
-		return nil, refuseGrant(http.StatusForbidden, "forbidden", "Session belongs to another profile")
-	}
-	// The grant outlives the session it describes, so the deny marker is what
-	// stops a stopped, expired, or terminated session from serving here. Keep
-	// the JSON error shape the rest of this route family answers with.
-	if sessionIDDenied || a.grantIdentityDenied(ctx, card, sessionID) {
-		return nil, refuseGrant(http.StatusGone, "playback_session_ended", "Playback session ended")
-	}
-	return &AuthorizedGrant{Card: *card, LoginSessionID: claims.SessionID, UserID: claims.UserID}, nil
+	return &AuthorizedGrant{Card: *decision.Card, LoginSessionID: decision.LoginSessionID, UserID: decision.UserID}, nil
 }
 
-// grantIdentityDenied reports whether a deny marker names the grant's own
-// playback session or transport, where either differs from the session id
-// the request asked for, which AuthorizeGrant has already looked up.
-func (a storedGrantAuthorizer) grantIdentityDenied(ctx context.Context, card *playback.RecipeCard, sessionID string) bool {
-	if a.deny == nil {
-		return false
+// storedGrantLookup gives Decide the store's read failures when it keeps
+// them, and a store that does not as one that never fails.
+func storedGrantLookup(grants proxyGrantLookup) proxyauth.GrantLookup {
+	if lookup, ok := grants.(proxyauth.GrantLookup); ok {
+		return lookup
 	}
-	grantClaims := card.ToClaims()
-	if grantClaims.SessionID != "" && grantClaims.SessionID != sessionID && a.deny.Denied(ctx, grantClaims.SessionID) {
-		return true
-	}
-	transport := transcodeTransportIDFromClaims(&grantClaims)
-	return transport != "" && transport != sessionID && transport != grantClaims.SessionID && a.deny.Denied(ctx, transport)
+	return failClosedGrantLookup{grants}
+}
+
+type failClosedGrantLookup struct{ grants proxyGrantLookup }
+
+func (l failClosedGrantLookup) Lookup(ctx context.Context, sessionID string) (*playback.RecipeCard, bool, error) {
+	card, ok := l.grants.Get(ctx, sessionID)
+	return card, ok, nil
 }
 
 // authorizeGrant resolves a /stream/v3 request to the grant it may serve.
