@@ -9,7 +9,7 @@
  */
 
 export const SETTINGS_API_VERSION = 1;
-export const SETTINGS_REVISION = 35;
+export const SETTINGS_REVISION = 36;
 
 export interface SettingSuggestedOption {
   value: string;
@@ -791,7 +791,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     description: "Direct only still uses the local network connection when one is available.",
     category: "playback",
     control: "select",
-    platforms: ["ios", "macos", "android", "android_tv"],
+    platforms: ["ios", "tvos", "macos", "android", "android_tv"],
     values: [
       { value: "automatic", label: "Automatic", introducedIn: 31 },
       { value: "direct_only", label: "Direct only", introducedIn: 31 },

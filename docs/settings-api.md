@@ -799,6 +799,11 @@ The series endpoint requires a saved audio track preference. Without one it retu
 even if the client set a language through the generic settings API. Use `getSettingValue`
 with `scope=profile_series` and `series_id` to read that override independently.
 
+Manifest revision 36 adds `tvos` to the `platforms` of `playback.connection_path`, so Apple TV
+offers the same Automatic and Direct only choice as iOS, macOS, Android and Android TV. The key's
+values, scope and default are unchanged. `platforms` only tells a client whether to show a
+control. Enrollment never read it and accepts either connection path from any device.
+
 ### Explicit values
 
 Use the explicit operations to edit or clear one scope, without resolving

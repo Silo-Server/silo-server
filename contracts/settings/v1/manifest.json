@@ -1,6 +1,6 @@
 {
   "api_version": 1,
-  "revision": 35,
+  "revision": 36,
   "option_sets": {
     "playback_audio_languages": {
       "type": "language_tag",
@@ -1747,7 +1747,7 @@
         ]
       },
       "default_value": "automatic",
-      "platforms": ["ios", "macos", "android", "android_tv"],
+      "platforms": ["ios", "tvos", "macos", "android", "android_tv"],
       "category": "playback",
       "label": "Connection path",
       "description": "Direct only still uses the local network connection when one is available.",
