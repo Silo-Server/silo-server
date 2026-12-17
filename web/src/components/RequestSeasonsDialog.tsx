@@ -9,7 +9,7 @@ import type {
 import { RequestVersionPicker } from "@/components/RequestVersion";
 import { RequestOptionFields } from "@/components/RequestOptionFields";
 import { optionsChanged, useRequestPicks } from "@/hooks/useRequestOptionPrompt";
-import { LineTitle, TitleLineParts } from "@/components/TitleLine";
+import { seasonDisplayName } from "@/lib/seasonLabels";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -246,6 +246,7 @@ export function RequestSeasonsDialog({
               <ul className="divide-border divide-y">
                 {seasons.map((season) => {
                   const choosable = choices.includes(season);
+                  const label = seasonDisplayName(season.season_number);
                   const metaID = `${rowID}-${season.season_number}-meta`;
                   const statusID = `${rowID}-${season.season_number}-status`;
                   return (
@@ -262,15 +263,11 @@ export function RequestSeasonsDialog({
                           }
                           disabled={!choosable}
                           onCheckedChange={(on) => toggle(season.season_number, on)}
-                          aria-label={t("web.requests.seasons.season", {
-                            number: season.season_number,
-                          })}
+                          aria-label={label}
                           aria-describedby={`${metaID} ${statusID}`}
                         />
                         <span className="min-w-0 flex-1">
-                          <span className="flex flex-wrap overflow-hidden font-medium">
-                            <TitleLineParts>{seasonName(t, season)}</TitleLineParts>
-                          </span>
+                          <span className="block font-medium">{label}</span>
                           <span id={metaID} className="text-muted-foreground block text-xs">
                             {formatRequestSeasonMeta(season)}
                           </span>
@@ -347,19 +344,6 @@ export function RequestSeasonsDialog({
       </DialogContent>
     </Dialog>
   );
-}
-
-/** "Season 2", or "Season 2: Name" with the name in a `LineTitle`. */
-function seasonName(t: Translate, season: RequestMediaSeason): ReactNode {
-  const numberText = String(season.season_number);
-  const number = t("web.requests.seasons.season", { number: season.season_number });
-  // TMDB's generic name is English ("Season 2"); compare with that, not the translation.
-  return season.name && season.name !== `Season ${numberText}` && season.name !== number
-    ? t("web.requests.seasons.seasonNamed", {
-        number: season.season_number,
-        name: <LineTitle>{season.name}</LineTitle>,
-      })
-    : number;
 }
 
 /** Why no season can be picked, for a series the viewer cannot request now. */

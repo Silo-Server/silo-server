@@ -2105,10 +2105,22 @@
       "value": "ข้ามสรุปเรื่อง"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "ไฟล์วิดีโอนี้ดูเหมือนจะเสียหาย โปรดลองเวอร์ชันอื่น หรือแจ้งปัญหาให้ผู้ดูแลเซิร์ฟเวอร์ทราบ"
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "ย้อนกลับ"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "ข้ามส่วนที่เสียหายของวิดีโอแล้ว"
     }
   ],
   "player.scrubber.endsAt": [

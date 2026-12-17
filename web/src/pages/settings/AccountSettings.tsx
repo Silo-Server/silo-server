@@ -16,6 +16,7 @@ import {
 } from "@/hooks/queries/account";
 import { useT } from "@/i18n";
 import { useOptionalAuth } from "@/hooks/useAuth";
+import { OpenInSiloSection } from "@/components/appKeys/OpenInSiloSection";
 import { SignsBackInNote } from "@/components/appKeys/SignsBackInNote";
 import { ownDevicesPath } from "@/components/appKeys/devicePaths";
 import {
@@ -113,6 +114,8 @@ export default function AccountSettings() {
         title={t("web.settings.account.title")}
         subtitle={t("web.settings.account.subtitle")}
       />
+
+      <OpenInSiloSection showDevicesLink />
 
       <SettingsGroup
         title={t("web.settings.account.password.title")}

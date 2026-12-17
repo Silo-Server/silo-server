@@ -2105,10 +2105,22 @@
       "value": "요약 건너뛰기"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "이 동영상 파일이 손상된 것 같아요. 다른 버전을 사용해 보거나 서버 관리자에게 문제를 알려 주세요."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "돌아가기"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "동영상의 손상된 섹션을 건너뛰었어요."
     }
   ],
   "player.scrubber.endsAt": [

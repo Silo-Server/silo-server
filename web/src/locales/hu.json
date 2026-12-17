@@ -2105,10 +2105,22 @@
       "value": "Összefoglaló átugrása"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Úgy tűnik, hogy ez a videófájl sérült. Próbáljon ki egy másik verziót, vagy jelezze a problémát a szerver rendszergazdájának."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Vissza"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "A videó egy sérült szakasza átugorva."
     }
   ],
   "player.scrubber.endsAt": [

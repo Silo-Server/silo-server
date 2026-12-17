@@ -603,8 +603,14 @@ Watch-state rules:
 
 - An event changes only the Silo profile explicitly mapped to its external user.
   An unmapped user's event is skipped and is not replayed after mapping.
-- Plex: `media.scrobble` marks the item watched; `media.pause` and `media.stop`
-  record the event's `viewOffset`. The server's item metadata supplies identity
+- For Plex, the connection's `server_id` is the server's machine identifier.
+  When the event's `Server.uuid` and `server_id` are both present and differ,
+  Silo logs a valid delivery as ignored and returns HTTP 204 without looking
+  up metadata or changing watch state. Missing required fields still return
+  400. Neither delivery updates the configured server's last receipt or error.
+  Otherwise, `media.scrobble` marks the item watched.
+  `media.pause` and `media.stop` record the event's `viewOffset`.
+  The server's item metadata supplies identity
   and runtime only, because its view state belongs to the connection token's
   owner. Plex events carry no timestamp, so Silo uses the receipt time, and a
   resent `media.pause` or `media.stop` counts as a new event that rewrites its
@@ -1088,6 +1094,12 @@ Metadata Images task stores the provider artwork already served by URL.
 catalog read return only the versions stored in the `library_id` it was given.
 It is server-wide, applies without a restart, and never affects playback; see
 "Library-scoped version lists" in [catalog-api.md](catalog-api.md).
+
+`catalog.show_unavailable_episodes` (default `true`) shows title pages' missing
+and upcoming episodes, those a library has no file for. Off, the
+unavailable-episodes capability reports `disabled` and its lists answer
+nothing. It is server-wide and applies without a restart; see "Upcoming and
+missing episodes" in [catalog-api.md](catalog-api.md).
 
 `catalog.extra_rating_sources` (default empty) lists, comma-separated, the
 external rating sources clients show in addition to IMDb and TMDB, which always

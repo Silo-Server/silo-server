@@ -256,11 +256,11 @@ func TestOtherAppSnapshotsNameNoRefusedPower(t *testing.T) {
 			}
 			s.mu.Lock()
 			live := s.rooms[repo.room.ID]
-			broadcast := personalizeSnapshot(s.buildSnapshotLocked(live, 0, ""), live.room, live.members[buildMemberKey(7, "host")])
+			broadcast := personalizeSnapshot(s.buildSnapshotLocked(live, 0, ""), live, live.members[buildMemberKey(7, "host")])
 			s.mu.Unlock()
 			for name, got := range map[string]Snapshot{"connect": snapshot, "broadcast": broadcast} {
-				if got.SelfCanManageRoom != tc.manage || got.SelfCanControlTransport != tc.steer || (got.InvitePath != "") != tc.manage {
-					t.Fatalf("%s: manage %v, control %v, invite %q", name, got.SelfCanManageRoom, got.SelfCanControlTransport, got.InvitePath)
+				if got.SelfCanManageRoom != tc.manage || got.SelfCanControlTransport != tc.steer || got.SelfCanSeek != tc.steer || (got.InvitePath != "") != tc.manage {
+					t.Fatalf("%s: manage %v, control %v, seek %v, invite %q", name, got.SelfCanManageRoom, got.SelfCanControlTransport, got.SelfCanSeek, got.InvitePath)
 				}
 				if got.SelfRole != MemberRoleHost {
 					t.Fatalf("%s: role %q, want the seat's host", name, got.SelfRole)
@@ -296,7 +296,7 @@ func TestOtherAppMarkFollowsTheConnection(t *testing.T) {
 		t.Helper()
 		s.mu.Lock()
 		live := s.rooms[repo.room.ID]
-		got := personalizeSnapshot(s.buildSnapshotLocked(live, 0, ""), live.room, live.members[buildMemberKey(7, "host")])
+		got := personalizeSnapshot(s.buildSnapshotLocked(live, 0, ""), live, live.members[buildMemberKey(7, "host")])
 		s.mu.Unlock()
 		if got.SelfCanManageRoom != powers || got.SelfCanControlTransport != powers || (got.InvitePath != "") != powers {
 			t.Fatalf("frame %s: manage %v, control %v, invite %q", when, got.SelfCanManageRoom, got.SelfCanControlTransport, got.InvitePath)

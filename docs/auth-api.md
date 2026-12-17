@@ -14,7 +14,8 @@ The public auth operations that decode a JSON body before any credential is chec
 `application/json` (optionally with `charset=utf-8`), including one with no `Content-Type`,
 answers `415 unsupported_media_type` before the operation runs. The app key routes set lower
 caps: `createAppKeyChallenge` refuses a body over 1 KiB, and `introduceAppKey`,
-`signInWithAppKey` and `enrollAppKeys` one over 16 KiB, with the same `413`.
+`signInWithAppKey`, `enrollAppKeys`, `redeemAppCode` and `redeemAppKeyGrant` refuse
+bodies over 32 KiB with the same `413`.
 
 For `setupServer` the media-type rule is what stops a cross-site browser form or `no-cors`
 fetch from claiming the first administrator. A cross-origin JSON fetch requires a preflight,
@@ -450,8 +451,8 @@ only, as a reset link's does. The architecture is in
   "set_password_token" }`, every member optional. `code`, `expires_in`,
   `server_address` and `link_allowed` (always `false`) come together while
   the server offers app codes, allows app key sign-in and is outside demo
-  mode, for accounts without administrator rights. This build returns
-  `set_password_token` and `no_code_reason` only. The reason is
+  mode, for accounts without administrator rights. Otherwise the response
+  contains only `set_password_token` and `no_code_reason`. The reason is
   `administrator` for an administrator at redemption time. For other
   accounts, `app_keys_off` means that the link cannot issue a code.
   Read the sign-in capability separately for devices that already have a key. `set_password_token` comes with every successful redeem, which
@@ -1183,7 +1184,7 @@ household untouched. Ask the person to choose which profiles to include.
 | --- | --- | --- |
 | `sync_id` | string | The profile's ID on every server: a lower-case UUID, unique in the set. |
 | `name` | string | 1 to 64 characters after trimming. Two items with one name are refused with `name_conflict` (see below). |
-| `picture` | string | `preset:<id>` (`avatar-1` to `avatar-8`, or `dicebear:<style>:<seed>`), `sha256:<64 lower-case hex>` naming an upload, or `""`. |
+| `picture` | string | `preset:<id>` from the [profile avatar catalog](images-api.md#profile-avatars), `sha256:<64 lower-case hex>` naming an upload, or `""`. |
 | `pin` | object | Exactly one of `{"set": "1234"}` (four digits), `{"keep": true}`, `{"clear": true}`. |
 | `is_child`, `require_advisory_age`, `requests_blocked` | boolean | |
 | `max_content_rating` | string | Up to 32 characters; `""` for none. |
@@ -1338,7 +1339,7 @@ it, with or without a profile header; it needs no PIN.
   "max_profiles": 5,
   "items": [{
     "sync_id": "0f8fad5b-d9cb-469f-a165-70867728950e", "id": "12", "position": 0,
-    "name": "Sam", "picture": "preset:avatar-3", "has_pin": true, "is_child": false,
+    "name": "Sam", "picture": "preset:farm-pig", "has_pin": true, "is_child": false,
     "awaiting_libraries": false,
     "max_content_rating": "", "max_advisory_age": null, "require_advisory_age": false,
     "requests_blocked": false, "settings": { "playback.audio_language": "en" },
@@ -1653,11 +1654,17 @@ password. The rules (who decides, the origin rule, revocation, multi-node
 behaviour) are in [app-keys.md](architecture/app-keys.md); this section is the
 operation contract.
 
-This build supports accounts that already use app keys. It reports `false`
-for `enroll`, `app_codes`, `grants` and the invitation's `app_join`. Attempts
+New enrollment is off by default. The server reads `SILO_SYNC_ENABLED`
+at startup. When enabled, the web client may offer setup if the capability
+state is `available` and the operation flag is true. Invitations use the
+lookup's `app_join` field. See [enrollment and returning devices](architecture/app-keys.md#enrollment-and-returning-devices)
+for the policy on replicas and its interaction with app key sign-in.
+
+With enrollment off, the server reports `false` for `enroll`, `app_codes`,
+`grants` and the invitation's `app_join`. Attempts
 to enroll, issue or redeem a code, redeem a grant or set a first person key
 return 409 `capability_disabled` for otherwise eligible callers. This includes
-codes issued before the update. The original invitation can still be claimed
+codes issued before enrollment closed. The original invitation can still be claimed
 by password. Existing person keys can introduce a replacement device, and
 holders can rotate a current key or revoke a device. After removal, a
 session opened by one of the account's own enrolled device keys can set a
@@ -1666,7 +1673,7 @@ describe the protocol where the corresponding capability is available.
 
 | Operation | Credential | Notes |
 | --- | --- | --- |
-| `GET /auth/keys/capability` (`getAppKeyCapability`) | none | `state` is `available` while `auth.app_key_sign_in` is on, `disabled` while it is off, and `not_configured` on a server started without a database for app keys. `protocol` is `silo-sync-v1` and `server_id` is the identity every signed payload names. `introduce` and `sign_in` are `true`. Check `enroll`, `app_codes` and `grants` separately before offering setup. `profile_set` is `true` where profiles are kept in PostgreSQL ([The profile set](#the-profile-set)); `sign_in_links` is `true` while sign-in links are served. `signature_suites` is `["ES256"]` and `sealed_reply_suites` is `["P256-HKDF-SHA256-AES256GCM"]`. Conditional like every capability document (`ETag`, `If-None-Match`). |
+| `GET /auth/keys/capability` (`getAppKeyCapability`) | none | `state` is `available` while `auth.app_key_sign_in` is on, `disabled` while it is off, and `not_configured` on a server started without a database for app keys. `protocol` is `silo-sync-v2` and `server_id` is the identity every signed payload names. `introduce` and `sign_in` are `true`. Check `enroll`, `app_codes` and `grants` separately before offering setup. `profile_set` is `true` where profiles are kept in PostgreSQL ([The profile set](#the-profile-set)); `sign_in_links` is `true` while sign-in links are served. `signature_suites` is `["ML-DSA-44-SHA256-KID"]` and `sealed_reply_suites` is `["MLKEM768-HKDF-SHA256-AES256GCM"]`. Conditional like every capability document (`ETag`, `If-None-Match`). |
 | `POST /auth/keys/challenge` (`createAppKeyChallenge`) | none | Body `{}`. Answers `challenge` (base64url of 32 bytes), `expires_in` (120), `server_id` and `server_time` (Unix seconds). A challenge works for one signed request within two minutes, on any API process. |
 | `POST /auth/keys/introduce` (`introduceAppKey`) | an `introduce` envelope signed by the account's person key, with `device_sig` | Enrolls the payload's `device_key` and opens a session. For an administrator's account the key is stored waiting and the sealed answer is `approval_required`. An account holds at most 10 waiting keys inside their 24 hours: one more is 409 `conflict`, after the challenge is spent. A waiting key past its 24 hours doesn't count, and a retention task later revokes it. Audited as `user.device_key_introduced` with the key's `device_key_id` and `device_key_status` (`active` or `pending`). |
 | `POST /auth/keys/sign-in` (`signInWithAppKey`) | a `sign-in` envelope signed by an enrolled device key, without `device_sig` | Opens a session. A waiting key answers `approval_required`; see below. |
@@ -1701,18 +1708,27 @@ served. A login session opened by a device key carries that key's `id` as
 `device_key_id` in `GET /auth/sessions` and the administrator's session list;
 signing such a session out leaves the key, so the device signs in again.
 
-**Signed messages.** An envelope is exactly `{ "kid", "payload", "sig" }`, plus
-`device_sig` on `introduce` and `enroll`. `payload` is base64url (no padding) of
-the UTF-8 JSON payload. `sig` is the 64-byte `r || s` ECDSA P-256 signature, with
-SHA-256, over the ASCII bytes `silo-sync-v1.<purpose>.<payload>`, the payload
-string exactly as sent; `device_sig` is the device key's signature over the same
-bytes. Each route takes only its own purpose. Every payload carries `purpose`,
-`server_id`, `iat` and `exp` (Unix seconds, read as doubles and accepted when
-whole, 0 to 2^53 - 1), plus `challenge`, `origin` and `reply_key`; `introduce`
-and `enroll` add `device_key`, `device_name` (up to 128 characters) and
-`device_platform` (up to 64). Public keys are base64url of the 65-byte
-uncompressed point, and `kid` is base64url of the first 16 bytes of its
-SHA-256. `origin` must already be in its canonical form: lower-case `http` or
+**Signed messages.** Sync v2 requires fresh keys and enrollment. The migration
+revokes v1 keys and ends the login sessions those device keys opened.
+
+An envelope contains `kid`, `payload` and `sig`. Include `device_sig` for
+`introduce`, `enroll` and `redeem`. Encode binary fields as base64url without
+padding. Sign the ASCII bytes `silo-sync-v2.<purpose>.<payload>` with ML-DSA-44
+and an empty context. Use the base64url encoding of the UTF-8 JSON payload
+exactly as sent. For each signature, encode the 1312-byte verification key
+followed by the 2420-byte signature as one value. Both signers cover the same
+bytes. Each route accepts only its own purpose.
+
+Use SHA-256 of the verification key as the 32-byte commitment in `person_key`,
+`device_key` or `app_key`. For `kid`, hash those 32 bytes with SHA-256 and
+encode the first 16 bytes of the result.
+
+Every payload carries `purpose`, `server_id`, `iat` and `exp` (Unix seconds, read
+as doubles and accepted when whole, 0 to 2^53 - 1). A sign-in, introduction
+or enrollment includes `challenge`, `origin` and `reply_key`, a fresh 1184-byte
+ML-KEM-768 encapsulation key. `introduce` and `enroll` add `device_key`,
+`device_name` (up to 128 characters) and `device_platform` (up to 64).
+`origin` must already be in its canonical form: lower-case `http` or
 `https`, a lower-case ASCII host (an IPv6 host in brackets in its RFC 5952
 form), the port only when it is not the scheme's default, nothing after. A
 device stamps `iat` and `exp` from the challenge's `server_time`.
@@ -1761,11 +1777,10 @@ makes a new key and asks for a new grant.
 `{ "epk", "nonce", "ciphertext" }`, the plaintext sealed to the payload's
 `reply_key`:
 
-1. `Z` is the X coordinate of ECDH between the device's `reply_key` private key
-   and `epk` (65 bytes; refuse a point not on P-256).
-2. The key is HKDF-SHA256 with input `Z || epk || reply_key` (the 65-byte
-   points), salt the challenge's 32 raw bytes, info `silo-sync-v1.reply`, 32
-   bytes.
+1. Decapsulate the 1088-byte ML-KEM-768 ciphertext `epk` with the private
+   key matching `reply_key` to recover the shared secret `Z`.
+2. Derive 32 bytes with HKDF-SHA256 over the raw bytes `Z || epk || reply_key`,
+   using the 32 raw challenge bytes as salt and `silo-sync-v2.reply` as info.
 3. The plaintext is AES-256-GCM of `ciphertext` (tag appended) with the 12-byte
    `nonce` and no additional data.
 
@@ -1898,27 +1913,20 @@ too, verify the profile's PIN again for a new `X-Profile-Token`; if it gets
 a PIN can get the first answer too, when a PIN was added or the profile was
 being written at that moment.
 
-**Codes and links.** Both issuing operations answer `link_allowed`. When it is
-true (only an ordinary invitation's code: redeeming it creates an account with
-no administrator power) a page may put the code in the join link. When it is
-false, a client shows the server address and the code as text for the person
-to type or copy, and the scan code (`docs/architecture/app-keys.md`, "The scan
-code"), and never builds a link, a scannable link or anything a device could
-open from them: a link can be received by an app other than Silo, which would
-redeem the code first. A scan code is not such a link: it is text with no
-scheme, written for the Silo app's scanner, that any QR reader can read, and a
-server address over 128 bytes has none. For an ordinary invitation that risk is accepted (the
-intercepting app gets a new, empty account the invited person notices at
-once); for an administrator's invitation or a session code it is not.
+**Codes and links.** Both issuing operations answer `link_allowed`.
+It can be true only for an ordinary invitation. A false or absent value
+prohibits putting the code in a link. A true value gives no assurance
+about the app that would receive a link. Even an ordinary invitation can
+grant library access. The web client keeps all app codes out of URLs.
+It shows the server address, a code to enter or copy and, for addresses
+up to 128 bytes, a scan code for the Silo app. See
+[App codes](architecture/app-keys.md#app-codes) for the scan format.
 
-**App codes.** A server's web page hands the Silo app a one-time code, and
-the app redeems it to enroll its keys (`docs/architecture/app-keys.md`, "App
-codes"). A code is base64url of 32 random bytes, good once for ten minutes, and
-never past its invitation's expiry. `server_address` is what the page puts in
-the link that opens the app, `silo://join#v1.<base64url of server_address>.<code>`
-or the same fragment after `https://siloserver.org/join`: `server.public_url`
-when the request arrived on that address's origin, otherwise the address the
-request arrived on.
+**App codes.** The Silo app redeems the code to enroll its keys. A code
+is base64url of 32 random bytes, good once for ten minutes and never past
+its invitation's expiry. The page displays `server_address`, which is
+`server.public_url` when the request arrived on that address's origin
+and the request origin otherwise.
 
 - `POST /invitations/app-code` is the invite page's "Join with the Silo app". It
   checks the invitation as `acceptInvitationLink` does (404 `not_found` for an

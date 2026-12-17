@@ -144,6 +144,15 @@ func TestRoomSocketV2AdmissionAndCallbacks(t *testing.T) {
 			break
 		}
 	}
+	// A refused guest action must not be mistaken for an acknowledged
+	// write, even with another request in flight on the same socket.
+	if err = conn.WriteJSON(map[string]any{"type": "party_start", "request_id": "resume-1", "resume": true}); err != nil {
+		t.Fatal(err)
+	}
+	var result map[string]any
+	if err := conn.ReadJSON(&result); err != nil || result["type"] != "party_result" || result["request_id"] != "resume-1" || result["action"] != "party_start" || result["ok"] != false {
+		t.Fatalf("missing correlated failure: %v, %v", result, err)
+	}
 	again, replay, err := dialer.DialContext(t.Context(), endpoint, nil)
 	if again != nil {
 		_ = again.Close()

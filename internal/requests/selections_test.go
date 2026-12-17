@@ -189,7 +189,27 @@ type householdSelections struct {
 }
 
 func (h *householdSelections) ListActiveSelections(context.Context, MediaType, []int) (map[int][]*Request, error) {
-	return map[int][]*Request{550: h.rows}, nil
+	return map[int][]*Request{h.rows[0].TMDBID: h.rows}, nil
+}
+
+func TestSeasonRequestStateDoesNotOfferAmbiguousTitleFollow(t *testing.T) {
+	st := newFakeStore()
+	s := seasonService(st, severanceInLibrary())
+	title := severanceSeasonTitle(2)
+	first := &Request{ID: "first", MediaType: MediaTypeSeries, TMDBID: title.TMDBID, RequestedByUserID: 2, Status: StatusPending, Seasons: []int{2}}
+	other := *first
+	other.ID, other.Seasons = "other", []int{3}
+	st.active[MediaTypeSeries][title.TMDBID] = first
+	s.store = &householdSelections{st, []*Request{first, &other}}
+	got, err := s.SeasonRequestState(t.Context(), testViewer(1), title)
+	if err != nil || got.State != SeasonRequestNone {
+		t.Fatalf("season card offered an ambiguous follow: %+v, %v", got, err)
+	}
+	other.Status = StatusCompleted
+	got, err = s.SeasonRequestState(t.Context(), testViewer(1), title)
+	if err != nil || got.State != SeasonRequestRequested || got.TMDBID != title.TMDBID {
+		t.Fatalf("one open selection should remain followable: %+v, %v", got, err)
+	}
 }
 
 func TestWatchlistShowsOwnSelectionFirst(t *testing.T) {

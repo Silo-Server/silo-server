@@ -2105,10 +2105,22 @@
       "value": "Saltar resumo"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Este ficheiro de vídeo parece estar danificado. Experimente outra versão ou comunique o problema ao administrador do seu servidor."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Voltar"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Foi ignorada uma secção danificada do vídeo."
     }
   ],
   "player.scrubber.endsAt": [

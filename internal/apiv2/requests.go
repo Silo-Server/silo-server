@@ -242,8 +242,10 @@ type MediaRequestCollection struct {
 }
 
 // MediaRequestCreate is the createRequest body: the media as the client saw
-// it on a discovery or search card.
+// it on a discovery, search or season card.
 type MediaRequestCreate struct {
+	CatalogSeasonID string `json:"catalog_season_id,omitempty" doc:"Season item ID supplied by getCatalogItemRequestState. Send it unchanged with the offered title and season. A changed mapping returns 409. Omit for discovery requests."`
+
 	Intent       *RequestVersionIntent `json:"intent,omitempty" doc:"Choose one offered version or set on a new title. Omit for automatic routing. An expired offer returns validation_failed."`
 	Options      map[string]string     `json:"options,omitempty" maxProperties:"128" doc:"Opaque field references mapped to selected values from listRequestOptions."`
 	OptionsOffer string                `json:"options_offer,omitempty" maxLength:"64" doc:"The offer returned by listRequestOptions. A stale selection returns validation_failed. Refresh and reselect."`
@@ -475,6 +477,7 @@ func registerRequests(reg *Registry) {
 	unfollow := humaOp(http.MethodDelete, Prefix+"/requests/follows/{media_type}/{tmdb_id}", opUnfollowRequestMedia, requestsTag,
 		"Stop following a title.")
 	unfollow.DefaultStatus = http.StatusNoContent
+	unfollow.Errors = []int{http.StatusConflict}
 	Register(reg, Operation{Operation: unfollow, Class: ClassProfileScoped, DemoRestricted: true, ServiceBacked: true, RetrySafety: RetrySafetyNaturalIdempotent, Origins: grantedRefusedRequestFlow}, reg.unfollowRequestMedia)
 
 	get := humaOp(http.MethodGet, Prefix+"/requests/{id}", opGetRequest, requestsTag,
@@ -514,8 +517,24 @@ func (reg *Registry) createRequest(ctx context.Context, in *MediaRequestCreateIn
 	if (scopedAPIKey(ctx) || viewer.GrantedAppKeyID != "") && (in.Body.Intent != nil || in.Body.Options != nil || in.Body.OptionsOffer != "") {
 		return nil, NewProblem(TypePermissionDenied, "This session cannot choose request settings.")
 	}
+	var season *mediarequests.SeasonRequestTitle
+	if id := in.Body.CatalogSeasonID; id != "" {
+		season, p = reg.catalogSeasonTitle(ctx, id, "")
+		if p != nil && p.Status != http.StatusNotFound {
+			return nil, p
+		}
+		if season == nil || season.Order.Renumbered || !reg.unavailableEpisodesShown(ctx) || in.Body.MediaType != "series" ||
+			season.TMDBID != in.Body.TMDBID || len(in.Body.Seasons) != 1 || in.Body.Seasons[0] != season.Season {
+			return nil, NewProblem(TypeConflict, "The season request has changed. Refresh the season and try again.")
+		}
+		// Routers may use the TVDB ID alone. Take secondary identifiers from
+		// the current match even if the card predates a correction.
+		in.Body.TVDBID, in.Body.IMDbID = season.TVDBID, season.IMDbID
+		in.Body.Title, in.Body.Year = season.Title, season.Year
+	}
 	req, err := svc.CreateRequest(ctx, viewer, mediarequests.CreateRequestInput{
-		Intent: in.Body.Intent.domain(), Options: in.Body.Options,
+		CatalogSeason: season,
+		Intent:        in.Body.Intent.domain(), Options: in.Body.Options,
 		OptionsOffer: in.Body.OptionsOffer,
 		MediaType:    mediarequests.MediaType(in.Body.MediaType),
 		TMDBID:       in.Body.TMDBID,
@@ -635,24 +654,53 @@ type RequestMediaStateOutput struct {
 	Body RequestMediaState
 }
 
-func (reg *Registry) followRequestMedia(ctx context.Context, in *RequestMediaDetailInput) (*RequestMediaStateOutput, error) {
+type RequestFollowInput struct {
+	RequestMediaDetailInput
+	CatalogSeasonID string `query:"catalog_season_id" doc:"When following or unfollowing from a season card, send its catalog season ID. A stale season ID or changed series match returns 409."`
+}
+
+func (reg *Registry) followTarget(ctx context.Context, in *RequestFollowInput) (mediarequests.FollowTarget, *Problem) {
+	target := mediarequests.FollowTarget{MediaType: mediarequests.MediaType(in.MediaType), TMDBID: in.TMDBID}
+	if in.CatalogSeasonID == "" {
+		return target, nil
+	}
+	title, p := reg.catalogSeasonTitle(ctx, in.CatalogSeasonID, "")
+	if p != nil && p.Status != http.StatusNotFound {
+		return target, p
+	}
+	if title == nil || title.SeriesContentID == "" || title.TMDBID != in.TMDBID || target.MediaType != mediarequests.MediaTypeSeries {
+		return target, NewProblem(TypeConflict, "The season or its series match has changed. Refresh the season and try again.")
+	}
+	target.CatalogSeriesID = title.SeriesContentID
+	return target, nil
+}
+
+func (reg *Registry) followRequestMedia(ctx context.Context, in *RequestFollowInput) (*RequestMediaStateOutput, error) {
 	svc, viewer, p := reg.requestViewer(ctx)
 	if p != nil {
 		return nil, p
 	}
-	state, err := svc.Follow(ctx, viewer, mediarequests.MediaType(in.MediaType), in.TMDBID)
+	target, p := reg.followTarget(ctx, in)
+	if p != nil {
+		return nil, p
+	}
+	state, err := svc.Follow(ctx, viewer, target)
 	if err != nil {
 		return nil, requestProblem(err)
 	}
 	return &RequestMediaStateOutput{Body: requestMediaStateOf(state)}, nil
 }
 
-func (reg *Registry) unfollowRequestMedia(ctx context.Context, in *RequestMediaDetailInput) (*struct{}, error) {
+func (reg *Registry) unfollowRequestMedia(ctx context.Context, in *RequestFollowInput) (*struct{}, error) {
 	svc, viewer, p := reg.requestViewer(ctx)
 	if p != nil {
 		return nil, p
 	}
-	if err := svc.Unfollow(ctx, viewer, mediarequests.MediaType(in.MediaType), in.TMDBID); err != nil {
+	target, p := reg.followTarget(ctx, in)
+	if p != nil {
+		return nil, p
+	}
+	if err := svc.Unfollow(ctx, viewer, target); err != nil {
 		return nil, requestProblem(err)
 	}
 	return nil, nil

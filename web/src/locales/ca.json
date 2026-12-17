@@ -2105,10 +2105,22 @@
       "value": "Omet el resum"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Sembla que aquest fitxer de vídeo està malmès. Prova una altra versió o informa del problema a l’administrador del servidor."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Torna enrere"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "S’ha saltat una secció malmesa del vídeo."
     }
   ],
   "player.scrubber.endsAt": [

@@ -98,7 +98,7 @@ type InvitationLookup struct {
 	ShowTour            bool    `json:"show_tour"`
 	AcceptanceAvailable bool    `json:"acceptance_available"`
 	PasswordJoin        bool    `json:"password_join" doc:"Whether the invitation can be claimed with a password here (acceptInvitationLink): false while the server has local password sign-in off."`
-	AppJoin             bool    `json:"app_join" doc:"Whether the invitation can be claimed through the Silo app here (createInvitationAppCode): app key sign-in is on, the server has local password sign-in on, and acceptance_available is true."`
+	AppJoin             bool    `json:"app_join" doc:"Whether the invitation can be claimed through the Silo app here (createInvitationAppCode). Requires new enrollment, app key sign-in, local password sign-in and acceptance_available."`
 }
 type InvitationLookupOutput struct{ Body InvitationLookup }
 

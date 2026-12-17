@@ -2,12 +2,16 @@ package requests
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
 // Following a title: a profile that finds a title someone else has already
@@ -29,10 +33,35 @@ type Follower struct {
 	ProfileID string
 }
 
+// FollowTarget identifies a provider title. A season card also names the
+// local series whose match must still point to this title at the write.
+type FollowTarget struct {
+	MediaType       MediaType
+	TMDBID          int
+	CatalogSeriesID string
+	requestID       string // Pin a follow to the selection already checked by the service.
+}
+
+// A title-only follow can name at most one open selection. Completed
+// selections may still be tracking optional orders.
+func followableSelection(active []*Request) (request *Request, ambiguous bool) {
+	var req *Request
+	for _, selection := range active {
+		if selection.Status == StatusCompleted {
+			continue
+		}
+		if req != nil {
+			return nil, true
+		}
+		req = selection
+	}
+	return req, false
+}
+
 // Follow records that the viewer's profile wants to hear when the title
 // becomes available. The title must have an open request. Following a title
 // the viewer requested is a no-op.
-func (s *Service) Follow(ctx context.Context, viewer Viewer, mediaType MediaType, tmdbID int) (RequestState, error) {
+func (s *Service) Follow(ctx context.Context, viewer Viewer, target FollowTarget) (RequestState, error) {
 	if err := validateViewer(viewer); err != nil {
 		return RequestState{}, err
 	}
@@ -50,10 +79,12 @@ func (s *Service) Follow(ctx context.Context, viewer Viewer, mediaType MediaType
 	} else if blocked {
 		return RequestState{}, ErrUserBlocked
 	}
-	mediaType, err := normalizeMediaType(mediaType)
+	mediaType, err := normalizeMediaType(target.MediaType)
 	if err != nil {
 		return RequestState{}, err
 	}
+	target.MediaType = mediaType
+	tmdbID := target.TMDBID
 	if tmdbID <= 0 {
 		return RequestState{}, fmt.Errorf("%w: tmdb id is required", ErrInvalidInput)
 	}
@@ -68,15 +99,9 @@ func (s *Service) Follow(ctx context.Context, viewer Viewer, mediaType MediaType
 	if err != nil {
 		return RequestState{}, err
 	}
-	var req *Request
-	for _, selection := range active {
-		if selection.Status == StatusCompleted {
-			continue
-		}
-		if req != nil {
-			return RequestState{}, ErrInvalidState
-		}
-		req = selection
+	req, ambiguous := followableSelection(active)
+	if ambiguous {
+		return RequestState{}, ErrInvalidState
 	}
 	if req == nil {
 		return RequestState{}, ErrNotRequested
@@ -84,12 +109,8 @@ func (s *Service) Follow(ctx context.Context, viewer Viewer, mediaType MediaType
 	if !req.requestedBy(viewer) {
 		// If another selection replaces this one after the read, never
 		// transfer the viewer's intent to whichever one is now open.
-		if store, ok := s.store.(selectionFollows); ok {
-			err = store.FollowSelection(ctx, req.ID, viewer)
-		} else {
-			err = s.store.FollowTitle(ctx, mediaType, tmdbID, viewer)
-		}
-		if err != nil {
+		target.requestID = req.ID
+		if err := s.store.FollowTitle(ctx, target, viewer); err != nil {
 			return RequestState{}, err
 		}
 	}
@@ -100,21 +121,23 @@ func (s *Service) Follow(ctx context.Context, viewer Viewer, mediaType MediaType
 
 // Unfollow removes the viewer's follow. It succeeds whether or not the profile
 // followed the title, and whatever state the title's request is in.
-func (s *Service) Unfollow(ctx context.Context, viewer Viewer, mediaType MediaType, tmdbID int) error {
+func (s *Service) Unfollow(ctx context.Context, viewer Viewer, target FollowTarget) error {
 	if err := validateViewer(viewer); err != nil {
 		return err
 	}
 	if strings.TrimSpace(viewer.ProfileID) == "" {
 		return ErrForbidden
 	}
-	mediaType, err := normalizeMediaType(mediaType)
+	mediaType, err := normalizeMediaType(target.MediaType)
 	if err != nil {
 		return err
 	}
+	target.MediaType = mediaType
+	tmdbID := target.TMDBID
 	if tmdbID <= 0 {
 		return fmt.Errorf("%w: tmdb id is required", ErrInvalidInput)
 	}
-	return s.store.UnfollowTitle(ctx, mediaType, tmdbID, viewer)
+	return s.store.UnfollowTitle(ctx, target, viewer)
 }
 
 // followedTitles reports which of the titles with an active request the viewer
@@ -147,6 +170,34 @@ func (s *Service) followedTitles(ctx context.Context, viewer Viewer, mediaType M
 	return out, nil
 }
 
+// Discovery follows have no local mapping to check. For a card, hold the
+// series match until the follow or unfollow commits.
+func (r *Repository) writeFollow(ctx context.Context, target FollowTarget, write func(requestExecutor) error) error {
+	if target.CatalogSeriesID == "" {
+		return write(r.pool)
+	}
+	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		var raw string
+		err := tx.QueryRow(ctx, `SELECT COALESCE(tmdb_id, '') FROM media_items
+			WHERE content_id = $1 AND type = 'series' FOR SHARE`, target.CatalogSeriesID).Scan(&raw)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		id, err := strconv.Atoi(catalog.NormalizeTMDBID(raw))
+		if err != nil || target.MediaType != MediaTypeSeries || id != target.TMDBID {
+			return &InvalidStateError{Detail: "The series match has changed. Refresh the season and try again."}
+		}
+		return write(tx)
+	})
+}
+
+func (r *Repository) FollowSelection(ctx context.Context, id string, viewer Viewer) error {
+	if id == "" {
+		return ErrNotRequested
+	}
+	return r.FollowTitle(ctx, FollowTarget{requestID: id}, viewer)
+}
+
 // FollowTitle inserts the follow only while the title has an open request, in
 // the same statement, so a follow cannot land just after the request
 // completed and never be told. It answers ErrNotRequested when there is none.
@@ -158,23 +209,13 @@ func (s *Service) followedTitles(ctx context.Context, viewer Viewer, mediaType M
 // follow cleanup cannot run, between the read and the insert. A follow that
 // waited on a close re-checks the updated row, finds it closed, and inserts
 // nothing.
-func (r *Repository) FollowTitle(ctx context.Context, mediaType MediaType, tmdbID int, viewer Viewer) error {
-	return r.follow(ctx, mediaType, tmdbID, "", viewer)
-}
-
-func (r *Repository) FollowSelection(ctx context.Context, id string, viewer Viewer) error {
-	if id == "" {
-		return ErrNotRequested
-	}
-	return r.follow(ctx, "", 0, id, viewer)
-}
-
-func (r *Repository) follow(ctx context.Context, mediaType MediaType, tmdbID int, id string, viewer Viewer) error {
+func (r *Repository) FollowTitle(ctx context.Context, target FollowTarget, viewer Viewer) error {
 	if strings.TrimSpace(viewer.ProfileID) == "" {
 		return ErrForbidden
 	}
-	var open int
-	if err := r.pool.QueryRow(ctx, `
+	return r.writeFollow(ctx, target, func(db requestExecutor) error {
+		var open int
+		if err := db.QueryRow(ctx, `
 		WITH open_request AS (
 			SELECT id, media_type, tmdb_id, requested_by_user_id, requested_by_profile_id FROM media_requests
 			WHERE (($5 = '' AND media_type = $1 AND provider = 'tmdb' AND tmdb_id = $2)
@@ -190,16 +231,17 @@ func (r *Repository) follow(ctx context.Context, mediaType MediaType, tmdbID int
 			ON CONFLICT (user_id, profile_id, request_id) DO NOTHING
 		)
 		SELECT count(*) FROM open_request
-	`, mediaType, tmdbID, viewer.UserID, viewer.ProfileID, id).Scan(&open); err != nil {
-		return fmt.Errorf("follow title: %w", err)
-	}
-	if open > 1 {
-		return ErrInvalidState
-	}
-	if open == 0 {
-		return ErrNotRequested
-	}
-	return nil
+	`, target.MediaType, target.TMDBID, viewer.UserID, viewer.ProfileID, target.requestID).Scan(&open); err != nil {
+			return fmt.Errorf("follow title: %w", err)
+		}
+		if open > 1 {
+			return ErrInvalidState
+		}
+		if open == 0 {
+			return ErrNotRequested
+		}
+		return nil
+	})
 }
 
 // forgetTitleFollows removes the follows of a request that was just declined
@@ -244,9 +286,13 @@ func adoptTitleFollows(ctx context.Context, exec requestExecutor, req *Request, 
 }
 
 // A title-only client cannot name one of multiple followed selections.
-func (r *Repository) UnfollowTitle(ctx context.Context, mediaType MediaType, tmdbID int, viewer Viewer) error {
-	var count int
-	if err := r.pool.QueryRow(ctx, `
+func (r *Repository) UnfollowTitle(ctx context.Context, target FollowTarget, viewer Viewer) error {
+	if strings.TrimSpace(viewer.ProfileID) == "" {
+		return ErrForbidden
+	}
+	return r.writeFollow(ctx, target, func(db requestExecutor) error {
+		var count int
+		if err := db.QueryRow(ctx, `
 		WITH followed AS (
 			SELECT request_id FROM media_request_follows
 			WHERE media_type = $1 AND tmdb_id = $2 AND user_id = $3 AND profile_id = $4
@@ -257,13 +303,14 @@ func (r *Repository) UnfollowTitle(ctx context.Context, mediaType MediaType, tmd
 			  AND (SELECT count(*) FROM followed) = 1
 		)
 		SELECT count(*) FROM followed
-	`, mediaType, tmdbID, viewer.UserID, viewer.ProfileID).Scan(&count); err != nil {
-		return fmt.Errorf("unfollow title: %w", err)
-	}
-	if count > 1 {
-		return ErrInvalidState
-	}
-	return nil
+	`, target.MediaType, target.TMDBID, viewer.UserID, viewer.ProfileID).Scan(&count); err != nil {
+			return fmt.Errorf("unfollow title: %w", err)
+		}
+		if count > 1 {
+			return ErrInvalidState
+		}
+		return nil
+	})
 }
 
 func (r *Repository) UnfollowSelection(ctx context.Context, id string, viewer Viewer) error {

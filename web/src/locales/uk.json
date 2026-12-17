@@ -2109,10 +2109,22 @@
       "value": "Пропустити огляд"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Схоже, цей відеофайл пошкоджено. Спробуйте іншу версію або повідомте про проблему адміністратору сервера."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Назад"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Пропущено пошкоджений фрагмент відео."
     }
   ],
   "player.scrubber.endsAt": [

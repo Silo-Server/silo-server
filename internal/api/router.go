@@ -1159,6 +1159,11 @@ func newChiRouter(deps Dependencies) chi.Router {
 
 		catalogResourceHandler = handlers.NewCatalogResourceHandler(itemsHandler)
 		catalogResourceHandler.SetWatchlistPromoter(watchlistTitles)
+		if resolver, ok := deps.MetadataService.(interface {
+			DefaultEpisodeProvider([]catalog.EpisodeProvider) (string, error)
+		}); ok {
+			catalogResourceHandler.DefaultEpisodeProvider = resolver.DefaultEpisodeProvider
+		}
 		catalogResolver = catalog.NewCatalogResolver(browseRepo, itemRepo).
 			WithEpisodeRepository(episodeRepo).
 			WithUserStoreProvider(deps.UserStoreProvider).
@@ -1856,8 +1861,12 @@ func newChiRouter(deps Dependencies) chi.Router {
 
 		if deps.DB != nil && deps.FileRepo != nil && viewerResolver != nil && deps.Config != nil && detailSvc != nil {
 			roomTokenService := watchtogether.NewRoomTokenService(deps.Config.Auth.JWTSecret, 24*time.Hour)
+			partyRepo := watchtogether.NewRepository(deps.DB)
+			if deps.Config.UserDB.Backend == "sqlite" {
+				partyRepo.SetExternalProfiles(deps.UserStoreProvider)
+			}
 			watchTogetherService := watchtogether.NewService(
-				watchtogether.NewRepository(deps.DB),
+				partyRepo,
 				deps.SessionMgr,
 				deps.FileRepo,
 				watchtogether.NewCatalogSelectionResolver(detailSvc),
@@ -1865,6 +1874,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 				watchtogether.NewProfileNameResolver(deps.UserStoreProvider),
 			)
 			watchTogetherService.SetPlaybackAttemptStore(playbackHandler.PlanStoreV3)
+			watchTogetherService.SetHistoryScopeResolver(viewerResolver)
 			if settingValuesHandler != nil {
 				watchTogetherService.SetGuestControlPreferences(settingValuesHandler.WatchPartyGuestControlPreferences())
 			}
@@ -1876,6 +1886,10 @@ func newChiRouter(deps Dependencies) chi.Router {
 				viewerResolver,
 				roomTokenService,
 			)
+			watchTogetherHandler.Playback = playbackHandler
+			playbackHandler.WatchPartyRooms = watchTogetherService
+			watchTogetherService.SetCancelPreparation(playbackHandler.CancelWatchPartyPreparations)
+			playbackHandler.StartPartyPreparationSweep(deps.AppContext)
 			if deps.UserStoreProvider != nil {
 				watchTogetherHandler.MemberState = watchtogether.NewMemberStateReader(
 					deps.UserStoreProvider,
@@ -2264,6 +2278,8 @@ func newChiRouter(deps Dependencies) chi.Router {
 	}
 
 	var subtitleAIHandler *handlers.SubtitleAIHandler
+	var subtitleJobs *subtitleai.PgJobRepository
+	var aiService *subtitleai.Service
 	if subtitleManager != nil && subtitleRepo != nil && deps.FileRepo != nil && deps.DB != nil && deps.Config != nil {
 		aiCfg := effectiveSubtitleAIConfig(deps.Config)
 		aiCfg.TextConfigSource = aiClient.TextConfig
@@ -2273,10 +2289,11 @@ func newChiRouter(deps Dependencies) chi.Router {
 		}
 		aiTranslator := subtitleai.NewLLMTranslator(aiClient, aiCfg.BatchSize, aiCfg.ContextNeighbors)
 		aiTranscriber := subtitleai.NewWhisperTranscriber(aiClient, deps.Config.Playback.FFmpegPath, deps.Config.SubtitleAI.ASRChunkSeconds)
-		aiService := subtitleai.NewService(
+		subtitleJobs = subtitleai.NewPgJobRepository(deps.DB)
+		aiService = subtitleai.NewService(
 			deps.AppContext,
 			aiCfg,
-			subtitleai.NewPgJobRepository(deps.DB),
+			subtitleJobs,
 			aiTranslator,
 			aiTranscriber,
 			subtitleManager,
@@ -3004,7 +3021,13 @@ func newChiRouter(deps Dependencies) chi.Router {
 		v2deps.PersonalAPIKeys = newPersonalAPIKeyHandler(apiKeyRepo, deps.UserStoreProvider, deps.Config)
 	}
 	if deps.DB != nil && authHandler != nil && authService != nil {
-		appKeySignIn := auth.NewAppKeySignIn(deps.DB, authService, auth.ExistingAppKeysOnly)
+		// Enrollment is a process opt-in. Keep the service wired for existing
+		// devices, recovery and revocation even when new setup is closed.
+		enrollment := auth.ExistingAppKeysOnly
+		if deps.Config != nil && deps.Config.SyncEnabled {
+			enrollment = auth.AllowAppKeyEnrollment
+		}
+		appKeySignIn := auth.NewAppKeySignIn(deps.DB, authService, enrollment)
 		if invitationService != nil {
 			appKeySignIn.SetJoinClaimer(invitationService)
 		}
@@ -3664,6 +3687,8 @@ func newChiRouter(deps Dependencies) chi.Router {
 		v2deps.SubtitleSync = subtitleSearchHandler
 	}
 	if subtitleAIHandler != nil {
+		v2deps.AdminSubtitleJobs = subtitleJobs
+		v2deps.AdminSubtitleJobControl = aiService
 		v2deps.SubtitleAIReads = subtitleAIHandler
 		v2deps.SubtitleAI = subtitleAIHandler
 

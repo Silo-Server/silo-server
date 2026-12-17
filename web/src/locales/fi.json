@@ -2105,10 +2105,22 @@
       "value": "Ohita kertaus"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Tämä videotiedosto näyttää olevan vioittunut. Kokeile toista versiota tai ilmoita ongelmasta palvelimen ylläpitäjälle."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Palaa"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Videon vioittunut osio ohitettiin."
     }
   ],
   "player.scrubber.endsAt": [

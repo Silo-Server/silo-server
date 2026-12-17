@@ -2105,10 +2105,22 @@
       "value": "Omitir resumen"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Parece que este archivo de video está dañado. Prueba con otra versión o informa del problema al administrador de tu servidor."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Volver"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Se omitió una sección dañada del video."
     }
   ],
   "player.scrubber.endsAt": [

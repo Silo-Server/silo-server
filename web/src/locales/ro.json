@@ -2105,10 +2105,22 @@
       "value": "Omiteți rezumatul"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Acest fișier video pare să fie deteriorat. Încercați altă versiune sau raportați problema administratorului serverului."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Înapoi"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "S-a sărit peste o secțiune deteriorată a videoclipului."
     }
   ],
   "player.scrubber.endsAt": [

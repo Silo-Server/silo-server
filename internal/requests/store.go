@@ -100,8 +100,8 @@ type Store interface {
 	// ClearRequestFollowers serve a request's fulfilled notification. All are
 	// idempotent. FollowTitle answers ErrNotRequested when the title has no
 	// open request.
-	FollowTitle(ctx context.Context, mediaType MediaType, tmdbID int, viewer Viewer) error
-	UnfollowTitle(ctx context.Context, mediaType MediaType, tmdbID int, viewer Viewer) error
+	FollowTitle(ctx context.Context, target FollowTarget, viewer Viewer) error
+	UnfollowTitle(ctx context.Context, target FollowTarget, viewer Viewer) error
 	FollowedRequests(ctx context.Context, requestIDs []string, viewer Viewer) (map[string]bool, error)
 	ListRequestFollowers(ctx context.Context, req Request) ([]Follower, error)
 	ClearRequestFollowers(ctx context.Context, req Request, followers []Follower) error

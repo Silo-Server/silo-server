@@ -2105,10 +2105,22 @@
       "value": "Spring resumé over"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Denne videofil ser ud til at være beskadiget. Prøv en anden version, eller rapportér problemet til din serveradministrator."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Gå tilbage"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Sprang en beskadiget sektion af videoen over."
     }
   ],
   "player.scrubber.endsAt": [

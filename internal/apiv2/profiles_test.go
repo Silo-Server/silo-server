@@ -194,6 +194,25 @@ func TestUpdateProfileDecisions(t *testing.T) {
 	}
 }
 
+func TestAvatarCatalogBeforeProfileSelection(t *testing.T) {
+	h := newTestHandler(t, pilotDeps(nil, &fakeProfiles{}))
+	const route = "/api/v2/profiles/avatar-catalog"
+	if rec := do(t, h, http.MethodGet, route, "", nil); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous catalog: %d", rec.Code)
+	}
+	for locale, want := range map[string]string{"fr-CA": "Vache", "invalid_tag!": "Cow"} {
+		rec := do(t, h, http.MethodGet, route+"?locale="+locale, "", bearer(memberToken))
+		var got profileavatar.AvatarCatalog
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK {
+			t.Fatalf("catalog for %s: %d %s", locale, rec.Code, rec.Body)
+		}
+		cow := got.Categories[0].Presets[0]
+		if cow.ID != "farm-cow" || cow.Label != want || cow.URL != "/profile-avatars/farm-cow.png" {
+			t.Errorf("catalog for %s: %+v", locale, cow)
+		}
+	}
+}
+
 func TestListProfiles(t *testing.T) {
 	profiles := &fakeProfiles{view: fixtureProfileView(), avatarStore: true}
 	h := newTestHandler(t, pilotDeps(nil, profiles))

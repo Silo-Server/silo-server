@@ -2121,10 +2121,22 @@
       "value": "Пропустить пересказ"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Похоже, этот видеофайл повреждён. Попробуйте другую версию или сообщите о проблеме администратору сервера."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Назад"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Пропущен повреждённый фрагмент видео."
     }
   ],
   "player.scrubber.endsAt": [

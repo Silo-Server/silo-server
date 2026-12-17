@@ -2105,10 +2105,22 @@
       "value": "Skip Recap"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "This video file appears to be damaged. Try another version or report the problem to your server administrator."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Go Back"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Skipped a damaged section of the video."
     }
   ],
   "player.scrubber.endsAt": [

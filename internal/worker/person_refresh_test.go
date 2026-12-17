@@ -6,6 +6,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -292,3 +293,17 @@ type rateLimitError struct{}
 
 func (rateLimitError) Error() string                      { return "rate limited" }
 func (rateLimitError) RateLimitRetryAfter() time.Duration { return time.Minute }
+
+func TestPersonRefreshOnDemandOnly(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		service := &fakePersonRefresher{}
+		w := NewPersonRefreshWorker(service, PersonRefreshWorkerConfig{OnDemandOnly: true})
+		w.Start()
+		defer w.Stop()
+		w.Enqueue(7, nil)
+		synctest.Wait()
+		if !slices.Equal(service.refreshed, []int64{7}) || service.claims != 0 {
+			t.Fatalf("refreshed %v, background claims %d", service.refreshed, service.claims)
+		}
+	})
+}

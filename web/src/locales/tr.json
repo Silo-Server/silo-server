@@ -2109,10 +2109,22 @@
       "value": "Özeti atla"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Bu video dosyası hasarlı görünüyor. Başka bir sürüm deneyin veya sorunu sunucu yöneticinize bildirin."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Geri dön"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Videonun hasarlı bir kısmı atlandı."
     }
   ],
   "player.scrubber.endsAt": [

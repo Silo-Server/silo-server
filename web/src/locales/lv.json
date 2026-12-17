@@ -2121,10 +2121,22 @@
       "value": "Izlaist kopsavilkumu"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Šis video fails, šķiet, ir bojāts. Izmēģiniet citu versiju vai ziņojiet par problēmu servera administratoram."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Atpakaļ"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Video bojātā sadaļa tika izlaista."
     }
   ],
   "player.scrubber.endsAt": [

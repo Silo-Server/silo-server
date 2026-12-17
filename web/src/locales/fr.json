@@ -2105,10 +2105,22 @@
       "value": "Passer le récapitulatif"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Ce fichier vidéo semble endommagé. Essayez une autre version ou signalez le problème à l’administrateur de votre serveur."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Revenir"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Une section endommagée de la vidéo a été ignorée."
     }
   ],
   "player.scrubber.endsAt": [

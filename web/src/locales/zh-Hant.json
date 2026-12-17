@@ -2105,10 +2105,22 @@
       "value": "略過前情提要"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "此影片檔案似乎已損毀。請嘗試其他版本，或向你的伺服器管理員回報此問題。"
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "返回"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "已略過影片中損毀的區塊。"
     }
   ],
   "player.scrubber.endsAt": [

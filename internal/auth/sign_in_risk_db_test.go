@@ -37,7 +37,7 @@ func (e *externalSignInEnv) riskAccount(t *testing.T, label, role string, passwo
 // status is "". identityID makes it provider-bound.
 func (e *externalSignInEnv) riskKey(t *testing.T, userID int, status string, identityID *int64) {
 	t.Helper()
-	public := make([]byte, 65)
+	public := make([]byte, 32)
 	if _, err := rand.Read(public); err != nil {
 		t.Fatal(err)
 	}

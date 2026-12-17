@@ -84,7 +84,13 @@ func newGuestSeatRoutes(t *testing.T) *guestSeatRoutes {
 	t.Cleanup(func() {
 		_, _ = pool.Exec(context.WithoutCancel(ctx), `DELETE FROM users WHERE id = ANY($1)`, []int{hostID, guestID})
 	})
-	publicKey := make([]byte, 65)
+	// Match the authenticated profiles used by the HTTP and socket requests.
+	// Saving a host preference now checks the profile in the database.
+	if _, err := pool.Exec(ctx, `INSERT INTO user_profiles(user_id, id, name)
+		VALUES ($1, 'p-owner', 'Host'), ($2, 'p-owner', 'Guest')`, hostID, guestID); err != nil {
+		t.Fatal(err)
+	}
+	publicKey := make([]byte, 32)
 	if _, err := rand.Read(publicKey); err != nil {
 		t.Fatal(err)
 	}

@@ -2105,10 +2105,22 @@
       "value": "\u200F\u202ESkip Recap\u202C"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis video file appears to be damaged. Try another version or report the problem to your server administrator.\u202C"
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "\u200F\u202EGo Back\u202C"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESkipped a damaged section of the video.\u202C"
     }
   ],
   "player.scrubber.endsAt": [

@@ -1514,7 +1514,8 @@ func followKey(mediaType MediaType, tmdbID int, userID int, profileID, requestID
 	return fmt.Sprintf("%s/%d/%d/%s/%s", mediaType, tmdbID, userID, profileID, requestID)
 }
 
-func (f *fakeStore) FollowTitle(_ context.Context, mediaType MediaType, tmdbID int, viewer Viewer) error {
+func (f *fakeStore) FollowTitle(_ context.Context, target FollowTarget, viewer Viewer) error {
+	mediaType, tmdbID := target.MediaType, target.TMDBID
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if req := f.active[mediaType][tmdbID]; req == nil || req.Outcome != OutcomeActive || req.Status == StatusCompleted {
@@ -1560,7 +1561,8 @@ func (f *fakeStore) seedFollowForLocked(mediaType MediaType, tmdbID int, viewer 
 	f.followFor[key] = requestID
 }
 
-func (f *fakeStore) UnfollowTitle(_ context.Context, mediaType MediaType, tmdbID int, viewer Viewer) error {
+func (f *fakeStore) UnfollowTitle(_ context.Context, target FollowTarget, viewer Viewer) error {
+	mediaType, tmdbID := target.MediaType, target.TMDBID
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	prefix := fmt.Sprintf("%s/%d/%d/%s/", mediaType, tmdbID, viewer.UserID, viewer.ProfileID)

@@ -2113,10 +2113,22 @@
       "value": "Rückblick überspringen"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Diese Videodatei scheint beschädigt zu sein. Versuche eine andere Version oder melde das Problem der Person, die deinen Server verwaltet."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Zurück"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Ein beschädigter Bereich des Videos wurde übersprungen."
     }
   ],
   "player.scrubber.endsAt": [

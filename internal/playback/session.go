@@ -140,6 +140,8 @@ type Session struct {
 	// ReportedListening is the highest running listening total the client
 	// has reported for the play (see UpdateProgressReported).
 	ReportedListening float64
+	// PreparingParty occupies a stream slot but has yet to start playback.
+	PreparingParty bool
 	// StopReported marks a session a client reported stopped without an ID
 	// that could end it (#1454). It only hides the session from the live
 	// admin view: pause state and idle grace are untouched, so a stale stop
@@ -752,7 +754,9 @@ func newSession(
 	// the manager from the Jellyfin and Audiobookshelf compat surfaces, which
 	// build a ClientInfo from their own header vocabularies.
 	clientInfo := ClientInfoFromContext(ctx).Normalized()
+	preparing, _ := ctx.Value(partyPreparationKey{}).(bool)
 	return &Session{
+		PreparingParty:         preparing,
 		ID:                     uuid.New().String(),
 		UserID:                 userID,
 		ProfileID:              profileID,
@@ -765,7 +769,7 @@ func newSession(
 		StreamLocation:         string(streamlocation.FromContext(ctx)),
 		RoutingNetworkProvider: new(netaccess.PathFromContext(ctx).Provider),
 		Position:               0,
-		IsPaused:               false,
+		IsPaused:               preparing,
 		ClientName:             clientInfo.Name,
 		ClientVersion:          clientInfo.Version,
 		ClientBuild:            clientInfo.Build,
@@ -1156,6 +1160,13 @@ func (m *SessionManager) updateProgress(sessionID string, position float64, isPa
 	s.StopReported = false
 	s.streamRevision++
 	m.touchSessionLocked(s)
+	// The first advancing frame, not the transport setup time, starts
+	// the play. Initial preparation calls UpdateProgress with isPaused=true.
+	if s.PreparingParty && !s.IsPaused {
+		s.PreparingParty = false
+		s.StartedAt = s.UpdatedAt
+		s.Watch = WatchTime{}
+	}
 	// A replayed sample is not a new observation of the play head; stamping
 	// it would make admin views step the extrapolated position back.
 	if unseen || s.IsPaused != wasPaused {
@@ -1294,7 +1305,9 @@ func (m *SessionManager) MarkPlanCommitted(sessionID string) error {
 	// pass as play. No report can precede this; the attempt the client
 	// reports against is saved after it.
 	s.Watch = WatchTime{}
-	s.Watch.Observe(s.Position, s.IsPaused, s.PlanCommittedAt)
+	if !s.PreparingParty {
+		s.Watch.Observe(s.Position, s.IsPaused, s.PlanCommittedAt)
+	}
 	return nil
 }
 

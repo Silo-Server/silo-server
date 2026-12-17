@@ -2105,10 +2105,22 @@
       "value": "Hopp over oppsummering"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Denne videofilen ser ut til å være skadet. Prøv en annen versjon, eller rapporter problemet til serveradministratoren din."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Gå tilbake"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Hoppet over en skadet seksjon av videoen."
     }
   ],
   "player.scrubber.endsAt": [

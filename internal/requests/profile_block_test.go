@@ -74,7 +74,7 @@ func TestBlockedProfileIsKeptOutOfRequestsAndDiscovery(t *testing.T) {
 			return err
 		},
 		"follow": func(s *Service, v Viewer) error {
-			_, err := s.Follow(ctx, v, MediaTypeMovie, 550)
+			_, err := s.Follow(ctx, v, FollowTarget{MediaType: MediaTypeMovie, TMDBID: 550})
 			if errors.Is(err, ErrNotRequested) {
 				// Nothing to follow is past the gate.
 				return nil

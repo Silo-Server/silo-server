@@ -685,6 +685,8 @@ var capabilityMembers = map[string]capabilityMember{
 	// that may use them (WithoutSessionPowers).
 	"getWatchTogetherRoom room.self_can_manage_room":          {governs: watchTogetherHostOperations},
 	"joinWatchTogetherRoom room.self_can_manage_room":         {governs: watchTogetherHostOperations},
+	"getWatchTogetherRoom room.self_can_seek":                 {governs: watchTogetherTransportOperations},
+	"joinWatchTogetherRoom room.self_can_seek":                {governs: watchTogetherTransportOperations},
 	"getWatchTogetherRoom room.self_can_control_transport":    {governs: watchTogetherTransportOperations},
 	"joinWatchTogetherRoom room.self_can_control_transport":   {governs: watchTogetherTransportOperations},
 	"startPlayback playback_plan.timeline.can_seek_anywhere":  {exempt: "describes the stream's timeline, not a permission: believing it, the app seeks within its own stream, which it may"},
@@ -705,6 +707,7 @@ var capabilityMembers = map[string]capabilityMember{
 	"getPlaybackControlSocketCapabilities allowed": {governs: []string{"createPlaybackControlSocketTicket"}},
 	"getProgressCapabilities allowed":              {governs: []string{"syncProgress", "listProgress"}},
 	"getRatingsCapability allowed":                 {governs: []string{"setRating"}},
+	"getUnavailableEpisodesCapability allowed":     {governs: []string{"listCatalogItemUnavailableEpisodes", "getCatalogItemRequestState"}},
 	"getSettingsContractCapabilities allowed":      {governs: []string{"getSettingsContract"}},
 	"getShuffleCapability allowed":                 {governs: []string{"createShuffle"}},
 	"getThemeSongsCapability allowed":              {governs: []string{"createThemeSongPlayback"}},
@@ -737,6 +740,7 @@ var capabilityMembers = map[string]capabilityMember{
 	// room's host may do; such a session never hosts a room (creating one
 	// and every host operation are refused), so it reads them false. The
 	// member features stay: such a session joins rooms as a member.
+	"getWatchTogetherCapabilities party_upgrades":        {exempt: "a room member can prepare its own stream during the countdown and receive activity notices, independently of control permissions"},
 	"getWatchTogetherCapabilities staged_selection":      {governs: []string{"stageWatchTogetherRoomItem", "startWatchTogetherRoomPlayback"}},
 	"getWatchTogetherCapabilities selection_mode_switch": {governs: []string{"updateWatchTogetherRoomSelectionMode"}},
 	"getWatchTogetherCapabilities vote_host_override":    {governs: []string{"promoteWatchTogetherSuggestion"}},

@@ -2105,10 +2105,22 @@
       "value": "Pomiń podsumowanie"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Ten plik wideo wygląda na uszkodzony. Wypróbuj inną wersję lub zgłoś problem administratorowi serwera."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Wróć"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Pominięto uszkodzoną sekcję wideo."
     }
   ],
   "player.scrubber.endsAt": [

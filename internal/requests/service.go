@@ -794,6 +794,10 @@ func (s *Service) CreateRequest(ctx context.Context, viewer Viewer, input Create
 	}
 	tvdbLookupFailed := s.enrichExternalIDs(ctx, &normalized)
 
+	// A stale card must not restore a provider ID that an administrator removed.
+	if normalized.CatalogSeason != nil {
+		ctx = withoutPresenceBackfill(ctx)
+	}
 	matches, err := s.lookupPresence(ctx, normalized.MediaType, []PresenceCandidate{createPresenceCandidate(normalized)})
 	if err != nil {
 		return nil, err

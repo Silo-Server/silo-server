@@ -2105,10 +2105,22 @@
       "value": "跳过前情回顾"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "此视频文件似乎已损坏。请尝试其他版本，或向你的服务器管理员报告此问题。"
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "返回"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "已跳过视频中损坏的片段。"
     }
   ],
   "player.scrubber.endsAt": [

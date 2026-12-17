@@ -2105,10 +2105,22 @@
       "value": "Bỏ qua tóm tắt"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Tệp video này có vẻ đã bị hỏng. Hãy thử phiên bản khác hoặc báo sự cố cho quản trị viên máy chủ."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Quay lại"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Đã bỏ qua một phần video bị hỏng."
     }
   ],
   "player.scrubber.endsAt": [

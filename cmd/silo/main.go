@@ -161,6 +161,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/watchlist"
 	"github.com/Silo-Server/silo-server/internal/watchstate"
 	"github.com/Silo-Server/silo-server/internal/watchsync"
+	"github.com/Silo-Server/silo-server/internal/watchtogether"
 	"github.com/Silo-Server/silo-server/internal/worker"
 	"github.com/Silo-Server/silo-server/internal/workmetrics"
 	"github.com/Silo-Server/silo-server/migrations"
@@ -960,6 +961,9 @@ func main() {
 	if err != nil {
 		log.Fatalf("bootstrap: %v", err)
 	}
+	// Disposable UI environments keep the precomputed catalog and run
+	// maintenance explicitly. Never persist this switch in the database.
+	quietSandbox := os.Getenv("SILO_SANDBOX_QUIET") == "1"
 	stopDebugListener, err := startBootstrapDebugListener(!*migrateOnly && !*migrateStatus && *migrateDownTo < 0)
 	if err != nil {
 		log.Fatalf("local profiling configuration: %v", err)
@@ -988,6 +992,7 @@ func main() {
 	// SILO_DB_MAX_CONNECTIONS sizes it.
 	isPrimaryNode := bc.Mode == "integrated" || bc.Mode == "api" || bc.Mode == ""
 	var envSettings config.EnvSettings
+	var syncEnabled bool
 	// The deployment document (SILO_CONFIG or SILO_CONFIG_FILE) is read with
 	// them: its AI providers are stored with the environment's settings, and
 	// its plugins section goes to the provisioning writer once plugins load.
@@ -995,6 +1000,10 @@ func main() {
 	var declaredAIProviders deploymentAIProviders
 	if isPrimaryNode && !*migrateOnly && !*migrateStatus && *migrateDownTo < 0 {
 		envSettings, err = config.ReadEnvSettings(os.Getenv, serversettings.SensitiveSettingKeys)
+		if err != nil {
+			log.Fatalf("%v", err)
+		}
+		syncEnabled, err = config.ReadSyncEnabled(os.Getenv)
 		if err != nil {
 			log.Fatalf("%v", err)
 		}
@@ -1166,7 +1175,12 @@ func main() {
 	if err != nil {
 		log.Fatalf("building config: %v", err)
 	}
-	normalizeLoadedConfig(cfg)
+	// Keep the process's startup choice through every database reload.
+	normalizeServerConfig := func(c *config.Config) {
+		normalizeLoadedConfig(c)
+		c.SyncEnabled = syncEnabled
+	}
+	normalizeServerConfig(cfg)
 
 	// Step 7: Apply bootstrap overrides
 	applyBootstrapOverrides(cfg, bc)
@@ -1512,7 +1526,7 @@ func main() {
 		RedisURL:    bc.RedisURL,
 		Settings:    envSettings.Values(config.EnvScopeProcess),
 	})
-	configWatcher.OnLoad(normalizeLoadedConfig)
+	configWatcher.OnLoad(normalizeServerConfig)
 	if err := configWatcher.Start(appCtx); err != nil {
 		log.Fatalf("config watcher start: %v", err)
 	}
@@ -2347,6 +2361,10 @@ func main() {
 			})
 		}
 		go func() {
+			if quietSandbox {
+				pluginAutoUpdater.RunRequired(appCtx)
+				return
+			}
 			if err := pluginAutoUpdater.Run(appCtx); err != nil {
 				slog.Error("plugin auto-update failed", "error", err)
 			}
@@ -2707,6 +2725,7 @@ func main() {
 		deps.StaleIDRepo = staleIDRepo
 		deps.PersonRepo = personRepo
 		personRefreshConfig := worker.DefaultPersonRefreshWorkerConfig()
+		personRefreshConfig.OnDemandOnly = quietSandbox
 		personRefreshConfig.ClaimLease = catalog.PersonRefreshAttemptLease
 		personRefreshQueue := worker.NewPersonRefreshWorker(personRefreshService, personRefreshConfig)
 		personRefreshQueue.SetRatePerMinute(cfg.Metadata.PersonRefreshPerMinute)
@@ -2827,7 +2846,11 @@ func main() {
 				DataDir:     "/var/lib/silo/userdb",
 			}
 			pool := userdb.NewUserDBPool(poolConfig)
-			userStoreProvider = userdb.NewSQLiteProvider(pool).WithProfileDefaults(settingsRepo)
+			sqlite := userdb.NewSQLiteProvider(pool).WithProfileDefaults(settingsRepo)
+			if deps.DB != nil {
+				sqlite.WithPartyCleanup(appCtx, watchtogether.NewRepository(deps.DB))
+			}
+			userStoreProvider = sqlite
 			slog.Info("user store initialized", "backend", "sqlite", "max_open", poolConfig.MaxOpen)
 		default: // "postgres"
 			// The stores judge a setting edit on the effective value the
@@ -3687,6 +3710,7 @@ func main() {
 		triggerRepo := taskrepository.NewPgTriggerRepository(deps.DB)
 		historyRepo := taskrepository.NewPgExecutionRepository(deps.DB)
 		taskMgr := taskmanager.New(triggerRepo, historyRepo, triggers.New, slog.Default())
+		taskMgr.SetQuietMode(quietSandbox)
 		taskMgr.SetFiringClaims(taskrepository.NewPgFiringClaims(deps.DB))
 		if deps.EventsHub != nil {
 			taskMgr.AddObserver(evt.NewTaskObserver(deps.EventsHub))
@@ -4507,7 +4531,9 @@ func main() {
 		defer adminJobRunner.Stop()
 
 		// Start recommendation worker if enabled (reuse worker created above).
-		if recWorker != nil {
+		if recWorker != nil && quietSandbox {
+			recWorker.StartProfileMaintenance(appCtx)
+		} else if recWorker != nil {
 			recWorker.Start()
 			defer recWorker.Stop()
 
@@ -6033,6 +6059,19 @@ func newDirectCoordination(ctx context.Context, db *pgxpool.Pool, users userstor
 	if err != nil {
 		slog.ErrorContext(ctx, "direct connections: enrollment unavailable", "component", "directconn", "error", err)
 		return nil
+	}
+	if db != nil {
+		// Redis can still hold direct enrollments from before the v2 migration.
+		// Withdraw by session owner before attaching the engine. A newer
+		// enrollment for the same device belongs to its own session.
+		cleanup, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		ended, err := auth.NewAppKeyRepository(db).RetiredKeySessions(cleanup, directconn.EnrollmentLease)
+		if err != nil {
+			slog.WarnContext(ctx, "direct connections: could not read retired key sessions", "error", err)
+		} else {
+			auth.WithdrawSessions(cleanup, coordination, ended)
+		}
 	}
 	return coordination
 }

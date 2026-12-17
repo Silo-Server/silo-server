@@ -241,6 +241,8 @@ type PlaybackHandler struct {
 	// WatchTogetherAvailable is set when the room service and authenticated
 	// socket are wired, so capability discovery reflects their dependencies.
 	WatchTogetherAvailable bool
+	WatchPartyRooms        partyRoomReader
+	partyPreparations      sync.Map // local session IDs, until the first advancing frame or stop
 	// progressSideEffectLocks serializes v2 progress side effects per session
 	// (see persistProgressV2).
 	progressSideEffectLocks sync.Map
@@ -430,6 +432,7 @@ func NewPlaybackHandler(sessionMgr SessionManagerInterface, opts ...FilePathReso
 	h.tm.RestoreReconstructedClient = h.restoreReconstructedClient
 	h.tm.StreamEndsFn = func() *playback.StreamEndRecorder { return h.StreamEnds }
 	h.tm.RestoreReconstructedWatch = h.restoreReconstructedWatch
+	h.tm.TrackPartyPreparation = h.trackPartyPreparation
 	if reg, ok := sessionMgr.(interface {
 		RegisterReconstructed(s *playback.Session) *playback.Session
 		RegisterReconstructedWithLimits(ctx context.Context, s *playback.Session) (*playback.Session, error)
@@ -1548,6 +1551,9 @@ func (h *PlaybackHandler) finalizeSessionStopWithResult(ctx context.Context, ses
 }
 
 func (h *PlaybackHandler) recordStoppedSession(ctx context.Context, session *playback.Session, reason PlaybackEndReason) watchstate.PlaybackStopResult {
+	if session.PreparingParty {
+		return watchstate.PlaybackStopResult{}
+	}
 	stopResult := h.recordStopHistory(ctx, session, reason)
 	if stopResult.WatchStateErr == nil {
 		h.notifyStoppedSession(ctx, session, stopResult, reason)
@@ -1600,7 +1606,7 @@ func (h *PlaybackHandler) cleanupStoppedSessionTransport(ctx context.Context, se
 // wrote watch history, and a replaced play continues under the session that
 // replaced it.
 func (h *PlaybackHandler) recordStopHistory(ctx context.Context, session *playback.Session, reason PlaybackEndReason) watchstate.PlaybackStopResult {
-	if compatCopyWithoutProgress(session) {
+	if session.PreparingParty || compatCopyWithoutProgress(session) {
 		return watchstate.PlaybackStopResult{}
 	}
 	if reason == PlaybackEndAborted || reason == PlaybackEndReplaced {
@@ -1721,7 +1727,7 @@ func (h *PlaybackHandler) finalizeSessionAbort(ctx context.Context, session *pla
 	}
 	h.cancelPlaybackStartSideEffectsV3(ctx, session.ID)
 
-	if claim.owned {
+	if claim.owned && !session.PreparingParty {
 		h.scrobbleAbortedSession(ctx, session)
 		// An abort writes no watch history, but the play happened: the admin
 		// log records it as aborted, unless it is a Jellyfin copy that never
@@ -2149,6 +2155,7 @@ func (h *PlaybackHandler) restoreReconstructedClient(ctx context.Context, card *
 	if h.PlanStoreV3 != nil {
 		record, err := h.PlanStoreV3.GetAttempt(ctx, card.SessionID)
 		if err == nil && record != nil && record.UserID == card.UserID && record.ProfileID == card.ProfileID {
+			card.PreparingParty = record.PartyPreparationRevision != 0
 			card.Subtitle, subtitleFromAttempt = playback.SessionSubtitleFromPlanV3(&record.CurrentPlan), true
 		}
 	}

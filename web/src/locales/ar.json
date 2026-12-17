@@ -2105,10 +2105,22 @@
       "value": "تخطي الملخص"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "يبدو أن ملف الفيديو هذا تالف. جرّب إصدارًا آخر أو أبلغ مسؤول الخادم بالمشكلة."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "رجوع"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "تم تخطي قسم تالف من الفيديو."
     }
   ],
   "player.scrubber.endsAt": [

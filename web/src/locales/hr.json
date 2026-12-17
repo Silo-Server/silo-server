@@ -2105,10 +2105,22 @@
       "value": "Preskoči sažetak"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Čini se da je ova videodatoteka oštećena. Pokušajte s drugom verzijom ili prijavite problem administratoru poslužitelja."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Natrag"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Preskočen je oštećeni odjeljak videozapisa."
     }
   ],
   "player.scrubber.endsAt": [

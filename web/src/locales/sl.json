@@ -2105,10 +2105,22 @@
       "value": "Preskoči povzetek"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Ta videodatoteka je videti poškodovana. Poskusite z drugo različico ali težavo sporočite skrbniku strežnika."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Nazaj"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Poškodovani razdelek videa je bil preskočen."
     }
   ],
   "player.scrubber.endsAt": [

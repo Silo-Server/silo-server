@@ -2105,10 +2105,22 @@
       "value": "Lewati rekap"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "File video ini tampaknya rusak. Coba versi lain atau laporkan masalah ini ke administrator server Anda."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Kembali"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Bagian video yang rusak dilewati."
     }
   ],
   "player.scrubber.endsAt": [

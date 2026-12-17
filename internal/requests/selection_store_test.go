@@ -119,7 +119,7 @@ func TestSelectionFollowersDatabase(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := repo.FollowTitle(ctx, MediaTypeMovie, 100, follower); !errors.Is(err, ErrInvalidState) {
+	if err := repo.FollowTitle(ctx, FollowTarget{MediaType: MediaTypeMovie, TMDBID: 100}, follower); !errors.Is(err, ErrInvalidState) {
 		t.Errorf("ambiguous title follow: %v", err)
 	}
 	for _, id := range []string{legacyStandardSlot, versionUHD} {
@@ -127,7 +127,7 @@ func TestSelectionFollowersDatabase(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := repo.UnfollowTitle(ctx, MediaTypeMovie, 100, follower); !errors.Is(err, ErrInvalidState) {
+	if err := repo.UnfollowTitle(ctx, FollowTarget{MediaType: MediaTypeMovie, TMDBID: 100}, follower); !errors.Is(err, ErrInvalidState) {
 		t.Fatalf("ambiguous unfollow: %v", err)
 	}
 	if err := repo.UnfollowSelection(ctx, versionUHD, follower); err != nil {

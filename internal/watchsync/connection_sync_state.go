@@ -19,6 +19,8 @@ type ConnectionSyncUpdate struct {
 	ClearRateLimitBy *time.Time
 	// SyncCursors are merged into the stored cursors; other keys are kept.
 	SyncCursors map[string]string
+	// Ignore an error from a request made before a reconnect to another account.
+	ExpectedProviderAccountID *string
 }
 
 // flowSucceeded is the update a flow records when it finishes at now: the

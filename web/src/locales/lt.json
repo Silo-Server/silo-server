@@ -2121,10 +2121,22 @@
       "value": "Praleisti santrauką"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Panašu, kad šis vaizdo įrašo failas sugadintas. Pabandykite kitą versiją arba praneškite apie problemą serverio administratoriui."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Grįžti"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Praleista sugadinta vaizdo įrašo skiltis."
     }
   ],
   "player.scrubber.endsAt": [

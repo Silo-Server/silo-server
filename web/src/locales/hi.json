@@ -2109,10 +2109,22 @@
       "value": "रीकैप छोड़ें"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "यह वीडियो फ़ाइल खराब लग रही है। कोई दूसरा वर्शन आज़माएँ या अपने सर्वर एडमिनिस्ट्रेटर को इस समस्या की रिपोर्ट करें।"
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "वापस जाएँ"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "वीडियो का एक खराब सेक्शन छोड़ दिया गया।"
     }
   ],
   "player.scrubber.endsAt": [

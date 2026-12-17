@@ -2105,10 +2105,22 @@
       "value": "Jäta kokkuvõte vahele"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "See videofail näib olevat kahjustatud. Proovige mõnda teist versiooni või teatage probleemist oma serveri administraatorile."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Tagasi"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Video kahjustatud jaotis jäeti vahele."
     }
   ],
   "player.scrubber.endsAt": [

@@ -107,15 +107,25 @@ export function followRequestSelectionV2(id: string, follow: boolean) {
 
 // Legacy title follow: a viewer asks to hear when a title someone else
 // already requested becomes available.
-export function followRequestMediaV2(mediaType: RequestMediaType, tmdbID: number) {
+export function followRequestMediaV2(
+  mediaType: RequestMediaType,
+  tmdbID: number,
+  catalogSeasonId?: string,
+) {
   return v2("PUT /api/v2/requests/follows/{media_type}/{tmdb_id}", {
     path: { media_type: mediaType, tmdb_id: tmdbID },
+    query: catalogSeasonId ? { catalog_season_id: catalogSeasonId } : {},
   });
 }
 
-export function unfollowRequestMediaV2(mediaType: RequestMediaType, tmdbID: number) {
+export function unfollowRequestMediaV2(
+  mediaType: RequestMediaType,
+  tmdbID: number,
+  catalogSeasonId?: string,
+) {
   return v2("DELETE /api/v2/requests/follows/{media_type}/{tmdb_id}", {
     path: { media_type: mediaType, tmdb_id: tmdbID },
+    query: catalogSeasonId ? { catalog_season_id: catalogSeasonId } : {},
   });
 }
 

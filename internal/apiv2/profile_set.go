@@ -93,7 +93,7 @@ func openSchema(r huma.Registry, t reflect.Type, bag, description string) *huma.
 type profileSetItemFields struct {
 	SyncID             string             `json:"sync_id" format:"uuid" pattern:"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" doc:"The profile's ID on every server, a lower-case UUID. Unique in the set" example:"0f8fad5b-d9cb-469f-a165-70867728950e"`
 	Name               string             `json:"name" minLength:"1" doc:"1 to 64 characters once trimmed. Two items the server considers the same name are refused with name_conflict at the later one; the server decides whether two names are the same, and an app goes by its answer rather than comparing names itself" example:"Sam"`
-	Picture            string             `json:"picture" maxLength:"200" doc:"preset:<id> for a built-in picture (avatar-1 to avatar-8, or dicebear:<style>:<seed>), sha256:<64 lower-case hex> of an uploaded picture as it was first uploaded, or empty for none" example:"preset:avatar-3"`
+	Picture            string             `json:"picture" maxLength:"200" doc:"preset:<id> from the profile avatar catalog, sha256:<64 lower-case hex> of an uploaded picture as it was first uploaded, or empty for none" example:"preset:farm-pig"`
 	PIN                ProfileSetPIN      `json:"pin"`
 	IsChild            bool               `json:"is_child" example:"false"`
 	MaxContentRating   string             `json:"max_content_rating" maxLength:"32" doc:"Content-rating ceiling; empty for none" example:""`
@@ -146,7 +146,7 @@ type ProfileSetPair struct {
 type ProfileSetPutBody struct {
 	KeyID     *string             `json:"kid,omitempty" minLength:"1" maxLength:"64" doc:"Signed form: the person key's key ID" example:"PgujdSfBbNNyXngLWCsOgw"`
 	Payload   *string             `json:"payload,omitempty" minLength:"1" maxLength:"262144" doc:"Signed form: base64url of the profile-set payload {purpose, server_id, iat, exp, challenge, account_id, set, pairs?, edits_seen?}" example:"eyJwdXJwb3NlIjoicHJvZmlsZS1zZXQifQ"`
-	Sig       *string             `json:"sig,omitempty" minLength:"1" maxLength:"128" doc:"Signed form: the person key's signature" example:"nnyAt7pV-XsUSmpX0IAk1d0QmUrO4z9CZ5Oeoy9QlVSyCq2EED4Ns_Aakhd5DgOmSqWWrT5xs8an1Ye0a4smgg"`
+	Sig       *string             `json:"sig,omitempty" minLength:"1" maxLength:"4976" doc:"Signed form: the person key's signature"`
 	Set       *ProfileSetDocument `json:"set,omitempty" doc:"Session form: the set"`
 	Pairs     []ProfileSetPair    `json:"pairs,omitempty" maxItems:"64" doc:"Session form: which existing profile each item becomes, for the first use"`
 	EditsSeen *string             `json:"edits_seen,omitempty" maxLength:"64" doc:"Session form: the edits_token getProfileSet answered when the set was built; absent is the empty string" example:""`
@@ -220,7 +220,7 @@ type ProfileSetHeldItem struct {
 	ID                 ID                      `json:"id" example:"12"`
 	Position           int                     `json:"position" doc:"The profile's place in the set, from 0" example:"0"`
 	Name               string                  `json:"name" example:"Sam"`
-	Picture            string                  `json:"picture" doc:"preset:<id>, sha256:<hex> naming an upload, or empty" example:"preset:avatar-3"`
+	Picture            string                  `json:"picture" doc:"preset:<id>, sha256:<hex> naming an upload, or empty" example:"preset:farm-pig"`
 	HasPIN             bool                    `json:"has_pin" example:"true"`
 	IsChild            bool                    `json:"is_child" example:"false"`
 	MaxContentRating   string                  `json:"max_content_rating" example:""`
@@ -236,7 +236,7 @@ type ProfileSetLocal struct {
 	IsPrimary          bool               `json:"is_primary" doc:"The main profile on this account" example:"true"`
 	ID                 ID                 `json:"id" example:"15"`
 	Name               string             `json:"name" example:"Guest"`
-	Picture            string             `json:"picture" doc:"preset:<id>, sha256:<hex> naming an upload, or empty" example:"preset:avatar-3"`
+	Picture            string             `json:"picture" doc:"preset:<id>, sha256:<hex> naming an upload, or empty" example:"preset:farm-pig"`
 	HasPIN             bool               `json:"has_pin" example:"true"`
 	IsChild            bool               `json:"is_child" example:"false"`
 	MaxContentRating   string             `json:"max_content_rating" example:""`

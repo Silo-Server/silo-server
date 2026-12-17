@@ -223,7 +223,7 @@ func TestRevokeAccountExceptSessionWithdrawsEntriesWithNoReadableOwner(t *testin
 			store := newMemoryStore()
 			c := newTestCoordination(t, store, clock)
 			ref := deviceRef(7, "tv")
-			if _, err := store.PutDevice(t.Context(), server.Device{Ref: ref, NodeKey: testNodeKey(1), Policy: []byte(policy), LeaseExpires: clock.Now().Add(enrollmentLease)}, maxDirectDevicesPerAccount, clock.Now()); err != nil {
+			if _, err := store.PutDevice(t.Context(), server.Device{Ref: ref, NodeKey: testNodeKey(1), Policy: []byte(policy), LeaseExpires: clock.Now().Add(EnrollmentLease)}, maxDirectDevicesPerAccount, clock.Now()); err != nil {
 				t.Fatal(err)
 			}
 

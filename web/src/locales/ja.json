@@ -2105,10 +2105,22 @@
       "value": "あらすじをスキップ"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "この動画ファイルは破損しているようです。別のバージョンをお試しいただくか、サーバーの管理者に問題を報告してください。"
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "戻る"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "動画の破損した部分をスキップしました。"
     }
   ],
   "player.scrubber.endsAt": [

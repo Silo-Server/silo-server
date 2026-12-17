@@ -110,7 +110,7 @@ func (a *AppKeySignIn) RedeemGrant(ctx context.Context, req KeyRequest) (*KeySig
 	name := grant.AppName
 	gone := false
 	var audit *auditmutation.Entry
-	out := &KeySignInResult{ReplyKey: *payload.ReplyKey, Challenge: payload.Challenge}
+	out := &KeySignInResult{ReplyKey: payload.ReplyKey, Challenge: payload.Challenge}
 	err = a.inTx(ctx, func(tx pgx.Tx) error {
 		user, err := lockUser(ctx, tx, person.UserID)
 		if err != nil {

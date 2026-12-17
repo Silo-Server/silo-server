@@ -2105,10 +2105,22 @@
       "value": "Preskočiť zhrnutie"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Tento videosúbor je zrejme poškodený. Skúste inú verziu alebo problém nahláste správcovi servera."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Späť"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Preskočila sa poškodená sekcia videa."
     }
   ],
   "player.scrubber.endsAt": [

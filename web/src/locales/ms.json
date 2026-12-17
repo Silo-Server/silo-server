@@ -2105,10 +2105,22 @@
       "value": "Langkau imbas kembali"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Fail video ini nampaknya rosak. Cuba versi lain atau laporkan masalah ini kepada pentadbir pelayan anda."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Kembali"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Bahagian video yang rosak telah dilangkau."
     }
   ],
   "player.scrubber.endsAt": [

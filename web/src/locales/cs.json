@@ -2105,10 +2105,22 @@
       "value": "Přeskočit rekapitulaci"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Tento soubor videa je zřejmě poškozený. Zkuste jinou verzi, nebo problém nahlaste správci serveru."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Zpět"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Poškozená část videa byla přeskočena."
     }
   ],
   "player.scrubber.endsAt": [

@@ -2105,10 +2105,22 @@
       "value": "דילוג על התקציר"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "נראה שקובץ הווידאו הזה פגום. אפשר לנסות גרסה אחרת או לדווח על הבעיה למנהל השרת."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "חזרה"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "בוצע דילוג על אזור פגום בסרטון."
     }
   ],
   "player.scrubber.endsAt": [

@@ -2105,10 +2105,22 @@
       "value": "Pular resumo"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Este arquivo de vídeo parece estar danificado. Tente outra versão ou informe o problema ao administrador do seu servidor."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Voltar"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Uma seção danificada do vídeo foi pulada."
     }
   ],
   "player.scrubber.endsAt": [

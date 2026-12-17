@@ -2113,10 +2113,22 @@
       "value": "Samenvatting overslaan"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Dit videobestand lijkt beschadigd te zijn. Probeer een andere versie of meld het probleem aan je serverbeheerder."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Terug"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Een beschadigde sectie van de video is overgeslagen."
     }
   ],
   "player.scrubber.endsAt": [

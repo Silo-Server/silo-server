@@ -2105,10 +2105,22 @@
       "value": "Salta riassunto"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Questo file video sembra danneggiato. Prova un’altra versione o segnala il problema all’amministratore del server."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Torna indietro"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "È stata saltata una sezione danneggiata del video."
     }
   ],
   "player.scrubber.endsAt": [

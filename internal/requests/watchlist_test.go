@@ -49,7 +49,7 @@ func TestWatchlistRemoveCancelsOnlyUnsentWatchlistRequests(t *testing.T) {
 
 type ambiguousWatchlistFollows struct{ *fakeStore }
 
-func (ambiguousWatchlistFollows) UnfollowTitle(context.Context, MediaType, int, Viewer) error {
+func (ambiguousWatchlistFollows) UnfollowTitle(context.Context, FollowTarget, Viewer) error {
 	return ErrInvalidState
 }
 
