@@ -475,8 +475,8 @@ func TestSourceRefusedRecoveryPlansUnderTheServingHostsKeyDB(t *testing.T) {
 	}
 }
 
-// A worker that refused the mount remains a retryable option for a later
-// request, even if this start loses its proxy or runs out of alternatives.
+// A worker that refused the mount gets one start. This start then plays on
+// another executor or ends in a retryable refusal, even if it loses its proxy.
 func TestDirectStartAfterMountRefusal(t *testing.T) {
 	for _, tc := range []struct {
 		name           string
