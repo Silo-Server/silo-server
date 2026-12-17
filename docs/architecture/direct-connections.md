@@ -656,6 +656,12 @@ The serving host decides the class of a path, never the client.
   Nothing stores the raw address. The key of a regular request classifies the
   address alone, so a LAN request that also holds a direct path keeps the
   `local` key.
+- An Auto start or replan over the direct path that carries no estimate plans
+  under the direct key's reading only while that key holds a current probe,
+  which clients store only from a test the viewer starts. A playback sample
+  there raises the probe and
+  plans nothing alone (`connectionstore.PlanningReading`): it is a lower bound,
+  and a low-bitrate title would otherwise cap every later Direct start.
 
 ## Direct Only Rule
 

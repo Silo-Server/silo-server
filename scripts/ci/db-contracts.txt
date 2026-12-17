@@ -1633,8 +1633,9 @@
 # update, a seek replay never records a limit, a later replan plans under the
 # stored limit, a start or replan reports the limit only when it lowered the
 # plan, the connection budget honours the administrator cap, a plan summary
-# keeps the delivery of the plan it reports after a replan replaced it, and a
-# slow delivery lookup does not cost the summary its write.
+# keeps the delivery of the plan it reports after a replan replaced it, a
+# slow delivery lookup does not cost the summary its write, and a playback
+# sample alone on a direct connection does not cap an Auto start.
 ./internal/playback/connectionstore TestStoreLifecycle
 ./internal/playback/connectionstore TestReadingsDB
 ./internal/catalog TestSourceBitratePercentileDB
@@ -1647,6 +1648,7 @@
 ./internal/api/handlers TestAutoKeepsPlayableAudioAfterConnectionReadingDB
 ./internal/api/handlers TestAdminPeerNamesQueryCountDB
 ./internal/api/handlers TestDirectStartPassesUseMediaHostKeyDB
+./internal/api/handlers TestDirectStartLoneSampleDoesNotCapAutoDB
 ./internal/api/handlers TestDirectStartClearRemovesTheServingConnectionsLimitDB
 ./internal/api/handlers TestSourceRefusedRecoveryPlansUnderTheServingHostsKeyDB
 ./internal/api/handlers TestProbeReceiptRecordsUnderReceiptKeyDB

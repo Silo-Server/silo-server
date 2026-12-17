@@ -3097,7 +3097,12 @@ replan that would otherwise record.
 An Auto start or replan without `bandwidth_estimate_kbps` plans with the
 connection's current reading, the one `GET /api/v2/playback/connection`
 reports, as a `probe` estimate, so a client that starts before it has read its
-reading still plans under it. A seek replay keeps the stored request, a
+reading still plans under it. A request served over the direct path reads the
+device's direct connection instead, and takes its reading only when that
+connection holds a current probe: a `playback_sample` there raises the probe
+but gives no estimate alone, because it is a lower bound and clients store a
+direct probe only from a test the viewer starts. A seek replay keeps the stored
+request, a
 request with `learned_limit: "ignore"` gets no reading (a Cast start sends
 `ignore` and no estimate, and the sender's reading is not the receiver's
 link), and the reading is never recorded. Auto plans with the lower of the
