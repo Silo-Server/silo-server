@@ -285,8 +285,14 @@ func runTranscodeNode() {
 		standaloneServerHooks{drain: newTranscodeNodeDrain(srv, remote.KeyRejected)}, opts)
 }
 
-// declareTranscodeNode sends the node's declaration to the core, retrying
-// while the core cannot take it, and then keeps it in line: every
+// declareTranscodeNode is declareNode for a transcode node.
+func declareTranscodeNode(ctx, appCtx context.Context, client *nodecontrol.Client, remote *nodeconfig.Remote, declaration nodepool.UpdateNodeInput) bool {
+	return declareNode(ctx, appCtx, client, remote, nodepool.NodeTypeTranscode, declaration)
+}
+
+// declareNode sends the declaration of a node of nodeType (a transcode node,
+// or a proxy that works from its node key) to the core, retrying while the
+// core cannot take it, and then keeps it in line: every
 // nodeconfig.DeclarationRefreshInterval it is sent again, so a row or lock
 // changed on the core is put back without a restart. A declaration the core
 // refuses at startup stops the process, naming the variable; one refused
@@ -296,7 +302,7 @@ func runTranscodeNode() {
 // interval, rereading its configuration once it lands; with nothing declared
 // there is nothing to unlock, and it says nothing. It reports false when ctx
 // ended first.
-func declareTranscodeNode(ctx, appCtx context.Context, client *nodecontrol.Client, remote *nodeconfig.Remote, declaration nodepool.UpdateNodeInput) bool {
+func declareNode(ctx, appCtx context.Context, client *nodecontrol.Client, remote *nodeconfig.Remote, nodeType string, declaration nodepool.UpdateNodeInput) bool {
 	if len(declaration.SetFields()) == 0 {
 		// Nothing to apply, so nothing to wait for.
 		nodeconfig.Release(ctx, appCtx, client)
@@ -311,7 +317,7 @@ func declareTranscodeNode(ctx, appCtx context.Context, client *nodecontrol.Clien
 		return true
 	case errors.Is(err, nodeconfig.ErrRegistrationUnsupported):
 		slog.WarnContext(ctx, "the main server does not accept node declarations: it predates them, or a gateway in front of it blocks this route. Starting without them and offering them again every poll",
-			"route", "PUT "+nodecontrol.PathRegistration, "variables", declaredVariables(declaration))
+			"route", "PUT "+nodecontrol.PathRegistration, "variables", declaredVariables(nodeType, declaration))
 		go nodeconfig.MaintainDeclaration(appCtx, client, registration, true, func(result *nodecontrol.RegistrationResult) {
 			slog.InfoContext(appCtx, "the main server applied this node's declaration", "node_id", client.NodeID(), "env_managed", result.EnvManaged)
 			remote.RequestReload()
@@ -319,11 +325,11 @@ func declareTranscodeNode(ctx, appCtx context.Context, client *nodecontrol.Clien
 		return true
 	}
 	if refused, ok := errors.AsType[*nodecontrol.RegistrationError](err); ok {
-		variable := nodedeclare.VariableFor(nodepool.NodeTypeTranscode, refused.Field)
+		variable := nodedeclare.VariableFor(nodeType, refused.Field)
 		if variable == "" {
 			variable = refused.Field
 		}
-		slog.ErrorContext(ctx, "transcode node cannot start: the main server refused its declaration", "variable", variable, "reason", refused.Reason, "detail", refused.Detail)
+		slog.ErrorContext(ctx, nodeType+" node cannot start: the main server refused its declaration", "variable", variable, "reason", refused.Reason, "detail", refused.Detail)
 		os.Exit(1)
 	}
 	return false
@@ -344,19 +350,21 @@ func applyDeclaredLimits(srv *transcodenode.Server, declaration nodepool.UpdateN
 	}
 }
 
-// declaredVariables names the variables a declaration came from.
-func declaredVariables(declaration nodepool.UpdateNodeInput) []string {
+// declaredVariables names the variables a declaration of a node of nodeType
+// came from.
+func declaredVariables(nodeType string, declaration nodepool.UpdateNodeInput) []string {
 	fields := declaration.SetFields()
 	names := make([]string, 0, len(fields))
 	for _, field := range fields {
-		names = append(names, nodedeclare.VariableFor(nodepool.NodeTypeTranscode, field))
+		names = append(names, nodedeclare.VariableFor(nodeType, field))
 	}
 	return names
 }
 
-// configureTranscodeNodeLogging installs the node's slog default: stderr as on
-// every server, and the operational log capture an API server keeps, shipped
-// to the core instead of written to Postgres. The node runs no partition DDL
+// configureTranscodeNodeLogging installs the slog default of a node that
+// works from the core alone, a transcode node or a key-only proxy: stderr as
+// on every server, and the operational log capture an API server keeps,
+// shipped to the core instead of written to Postgres. The node runs no partition DDL
 // and opens no database for logs. The level and quiet filter follow the
 // configuration; the format and capture level apply at startup, as they do
 // on other servers. stop flushes what is queued.

@@ -1,0 +1,272 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"os/signal"
+	"strings"
+	"sync"
+	"syscall"
+
+	"github.com/Silo-Server/silo-server/internal/envutil"
+	"github.com/Silo-Server/silo-server/internal/netadmin"
+	"github.com/Silo-Server/silo-server/internal/nodeconfig"
+	"github.com/Silo-Server/silo-server/internal/nodecontrol"
+	"github.com/Silo-Server/silo-server/internal/nodedeclare"
+	"github.com/Silo-Server/silo-server/internal/nodepool"
+	"github.com/Silo-Server/silo-server/internal/proxy"
+	"github.com/Silo-Server/silo-server/internal/proxy/corebackend"
+	"github.com/Silo-Server/silo-server/internal/tcpcongestion"
+	"github.com/Silo-Server/silo-server/internal/transcodenode"
+	"github.com/Silo-Server/silo-server/internal/tuning"
+)
+
+// A proxy started with SILO_PROXY_CONTROL=core works from its node key
+// alone. Like a transcode node it branches before the bootstrap, reads
+// SILO_CORE_URL, SILO_NODE_KEY (or SILO_NODE_KEY_FILE), PORT and what it
+// declares, and takes everything else from the core over the node control
+// plane: its configuration document, the decision on every /stream/v3
+// request, revocations, download budget and relay credentials. It opens no
+// database and no Redis, holds no SECRET_KEY and no shared secret, joins no
+// event bus, runs no plugin host and writes no setting. See
+// docs/architecture/proxy-nodes.md#modes.
+
+// envNodePublicURL is the address clients are sent to for a proxy's media. A
+// database proxy declares it; a key-only proxy cannot (see
+// proxyNodeIgnoredEnv).
+const envNodePublicURL = "SILO_NODE_PUBLIC_URL"
+
+// proxyNodeIgnoredEnv are the variables a database proxy reads and a
+// key-only proxy does not: the database, Redis and data cipher key; the URL
+// and name a database proxy finds its row by, which the key names here; the
+// switch that lets a database proxy create its own row, which a proxy that
+// needs a key from its row cannot; and the public URL, which the core
+// refuses from a proxy's key, so only an administrator sets it. An
+// environment file shared with a database proxy still sets them, so they are
+// warned about, once and by name only, rather than refused.
+var proxyNodeIgnoredEnv = []string{
+	envDatabaseURL, envRedisURL, envSecretKey,
+	envDatabaseURL + envutil.SecretFileSuffix, envRedisURL + envutil.SecretFileSuffix, envSecretKey + envutil.SecretFileSuffix,
+	"SILO_NODE_URL", "SILO_NODE_NAME", envNodeURL, envNodeName, envNodeRegister, envNodePublicURL,
+}
+
+// proxyNodeEnv is what a key-only proxy reads from its environment.
+type proxyNodeEnv struct {
+	coreURL string
+	// coreSPKI pins the core's TLS key (transcodenode.EnvCoreSPKI).
+	coreSPKI string
+	nodeKey  string
+	listen   string
+	// ignored names the set variables a key-only proxy does not use.
+	ignored []string
+	// declaration is what the proxy declares from its environment
+	// (nodedeclare), without the public URL.
+	declaration nodepool.UpdateNodeInput
+}
+
+// loadProxyNodeEnv reads and checks a key-only proxy's environment. A
+// missing or malformed core URL or node key is an error, as for a transcode
+// node. So is a plain-HTTP core URL that leaves this host: every /stream/v3
+// decision sends the viewer's access token to the core and brings a media
+// path back, and a request signature keeps neither secret. HTTPS, a pinned
+// core key (SILO_CORE_SPKI_SHA256, which makes the connection TLS whatever
+// the scheme says) or a loopback address is required.
+func loadProxyNodeEnv(getenv func(string) string) (proxyNodeEnv, error) {
+	env := proxyNodeEnv{coreURL: strings.TrimSpace(getenv(transcodenode.EnvCoreURL))}
+	if env.coreURL == "" {
+		return proxyNodeEnv{}, fmt.Errorf("%s is required: the URL this proxy reaches the main server at", transcodenode.EnvCoreURL)
+	}
+	parsed, ok := transcodenode.ParseCoreURL(env.coreURL)
+	if !ok {
+		return proxyNodeEnv{}, fmt.Errorf("%s must be an absolute http or https URL", transcodenode.EnvCoreURL)
+	}
+	env.coreSPKI = strings.TrimSpace(getenv(transcodenode.EnvCoreSPKI))
+	if parsed.Scheme == "http" && env.coreSPKI == "" && !loopbackHost(parsed.Hostname()) {
+		return proxyNodeEnv{}, fmt.Errorf("%s must use https, or name this host's loopback: a proxy that works from its node key sends viewers' access tokens "+
+			"to the main server and reads media paths from its answers, so plain HTTP to another host is refused (%s also makes the connection TLS)",
+			transcodenode.EnvCoreURL, transcodenode.EnvCoreSPKI)
+	}
+	key, err := transcodeNodeKey(getenv)
+	if err != nil {
+		return proxyNodeEnv{}, err
+	}
+	env.nodeKey = key
+	port := strings.TrimSpace(getenv("PORT"))
+	if port == "" {
+		port = "8080"
+	}
+	env.listen = ":" + port
+	// The public URL is not declared, so its value is not checked either: a
+	// value the core would refuse must not stop a proxy that never sends it.
+	declared := func(name string) string {
+		if name == envNodePublicURL {
+			return ""
+		}
+		return getenv(name)
+	}
+	if env.declaration, err = nodedeclare.FromEnv(nodepool.NodeTypeProxy, declared); err != nil {
+		return proxyNodeEnv{}, err
+	}
+	for _, name := range proxyNodeIgnoredEnv {
+		if getenv(name) != "" {
+			env.ignored = append(env.ignored, name)
+		}
+	}
+	return env, nil
+}
+
+// errNotAProxyKey refuses a node key whose row is not a proxy's.
+var errNotAProxyKey = errors.New("the node key is not a proxy's: the main server's configuration for it has no proxy section. " +
+	"Issue this proxy a key of its own in the admin node settings")
+
+// proxyNode is a running key-only proxy: its assembly and the loops this
+// process runs around it.
+type proxyNode struct {
+	*corebackend.Node
+	client *nodecontrol.Client
+	remote *nodeconfig.Remote
+	// background are the loops beside the assembly's own: the configuration
+	// poll.
+	background sync.WaitGroup
+	// stopLogging flushes the log shipped to the core.
+	stopLogging func()
+}
+
+// startProxyNode reads the proxy's configuration from the core, declares
+// what its environment declares, assembles the proxy and starts its loops.
+// loadCtx bounds the wait for the core; appCtx is the proxy's lifetime. It
+// returns errNotAProxyKey, before anything is declared, for a key whose row
+// is not a proxy's, and loadCtx's error when that ended first.
+func startProxyNode(loadCtx, appCtx context.Context, env proxyNodeEnv) (*proxyNode, error) {
+	client, err := nodecontrol.NewClient(env.coreURL, env.nodeKey)
+	if err == nil {
+		err = client.PinCoreKey(env.coreSPKI)
+	}
+	if err != nil {
+		return nil, err
+	}
+	remote := nodeconfig.NewProxyRemote(client, env.listen)
+	remote.OnLoad(normalizeLoadedConfig)
+	// A 401 from the core means the key was replaced or the row deleted:
+	// health says so, which takes the proxy out of routing, until a
+	// configuration read succeeds again.
+	client.SetOnUnauthorized(remote.ReportUnauthorized)
+
+	// The document is read before anything is declared: a node key does not
+	// say which kind of node it names, and only a proxy's document has a
+	// proxy section. A transcode node's key must not write a declaration.
+	slog.InfoContext(loadCtx, "reading this proxy's configuration from the main server", "core_url", urlWithoutUserinfo(client.CoreURL()), "node_id", client.NodeID())
+	if err := remote.Load(loadCtx); err != nil {
+		return nil, err
+	}
+	if remote.Proxy() == nil {
+		return nil, errNotAProxyKey
+	}
+	if !declareNode(loadCtx, appCtx, client, remote, nodepool.NodeTypeProxy, env.declaration) {
+		return nil, context.Cause(loadCtx)
+	}
+	// The row as the declaration left it.
+	if err := remote.ForceReload(loadCtx); err != nil && loadCtx.Err() != nil {
+		return nil, context.Cause(loadCtx)
+	}
+
+	cfg := remote.Config()
+	nodeName := remote.NodeName()
+	node := &proxyNode{client: client, remote: remote}
+	node.stopLogging = configureTranscodeNodeLogging(appCtx, cfg, remote, client, nodeName)
+	slog.InfoContext(appCtx, "silo starting", "mode", serverModeProxy, "control", proxy.ControlCore, "listen", cfg.Server.Listen,
+		"log_level", cfg.Server.LogLevel, "node_id", client.NodeID(), "node_name", nodeName)
+
+	resolver, err := clientIPResolverFromConfig(cfg)
+	if err != nil {
+		node.stopLogging()
+		return nil, fmt.Errorf("load trusted CIDRs: %w", err)
+	}
+	registerClientIPConfigReload(remote, resolver)
+	node.Node, err = corebackend.NewNode(corebackend.NodeOptions{
+		Core: client, Config: remote, NodeKey: env.nodeKey,
+		Telemetry: newNodeStreamTelemetry(nodeName), ClientIP: resolver,
+	})
+	if err != nil {
+		node.stopLogging()
+		return nil, err
+	}
+	node.Start(appCtx)
+	node.background.Go(func() { remote.Run(appCtx) })
+	return node, nil
+}
+
+// shutdown ends the proxy once appCtx has ended and the HTTP server has
+// drained: every loop stops, the last deliveries are reported and the core
+// is told the sessions are gone.
+func (n *proxyNode) shutdown(ctx context.Context) error {
+	err := n.Stop(ctx)
+	if err != nil {
+		slog.WarnContext(ctx, "final report to the main server failed; this proxy's sessions expire from the admin views within a minute",
+			"component", "proxy", "error", err)
+	}
+	stopped := make(chan struct{})
+	go func() {
+		n.background.Wait()
+		close(stopped)
+	}()
+	select {
+	case <-stopped:
+	case <-ctx.Done():
+		return errors.Join(err, ctx.Err())
+	}
+	return nil
+}
+
+// runProxyNode runs this process as a key-only proxy. It returns when the
+// proxy has shut down; a broken environment, or a key that is not a
+// proxy's, exits the process. It never falls back to the database.
+func runProxyNode() {
+	env, err := loadProxyNodeEnv(os.Getenv)
+	if err != nil {
+		slog.Error("proxy cannot start", "control", proxy.ControlCore, "error", err)
+		os.Exit(1)
+	}
+	if len(env.ignored) > 0 {
+		slog.Warn("a proxy that works from its node key ignores these variables; the main server supplies its configuration, and an administrator its public URL",
+			"variables", env.ignored)
+	}
+	stopDebugListener, err := startBootstrapDebugListener(true)
+	if err != nil {
+		slog.Error("local profiling configuration", "error", err)
+		os.Exit(1)
+	}
+	defer stopDebugListener()
+
+	appCtx, appCancel := context.WithCancel(context.Background())
+	defer appCancel()
+	// The listener starts only once the configuration is read; a signal that
+	// arrives while the proxy waits for the core stops it cleanly.
+	loadCtx, stopLoadSignals := signal.NotifyContext(appCtx, syscall.SIGTERM, syscall.SIGINT)
+	node, err := startProxyNode(loadCtx, appCtx, env)
+	interrupted := loadCtx.Err() != nil
+	stopLoadSignals()
+	switch {
+	case err != nil && interrupted:
+		slog.Info("proxy stopped before it started serving", "reason", context.Cause(loadCtx))
+		return
+	case err != nil:
+		slog.Error("proxy cannot start", "control", proxy.ControlCore, "error", err)
+		appCancel()
+		os.Exit(1) //nolint:gocritic // exitAfterDefer: nothing was started that a deferred call must stop
+	}
+	defer node.stopLogging()
+
+	tuningCfg, adjustments := tuning.Parse(os.Getenv)
+	tuning.LogAdjustments(appCtx, adjustments)
+	netadmin.LogState(appCtx)
+	opts := tcpcongestion.Options{
+		Congestion: tuningCfg.TCPCongestion == tuning.TCPCongestionBBR,
+		SendBuffer: tuningCfg.TCPSendBuffer,
+		Limits:     tcpcongestion.ReadLimits(appCtx),
+	}
+	startStandaloneServer(serverModeProxy, node.remote.Config().Server.Listen, node.Server.Handler(), appCancel, node.shutdown, standaloneServerHooks{}, opts)
+}

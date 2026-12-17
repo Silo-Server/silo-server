@@ -31,9 +31,10 @@ import (
 )
 
 // A proxy that serves from the database (DATABASE_URL, REDIS_URL, SECRET_KEY)
-// and is also given SILO_CORE_URL and SILO_NODE_KEY, the two variables a
-// transcode node starts from, runs the key-based control plane beside the
-// database in shadow: it declares itself to the core, reads its configuration
+// and is started with SILO_PROXY_CONTROL=shadow, SILO_CORE_URL and
+// SILO_NODE_KEY (the two variables a transcode node starts from) runs the
+// key-based control plane beside the database in shadow (proxy_mode.go picks
+// the mode): it declares itself to the core, reads its configuration
 // document and compares it with what its database watcher gives it, and sends
 // its session reports marked shadow, which the core checks and discards. It
 // acts on none of the answers. Nothing it does can stop the proxy starting,
@@ -152,9 +153,9 @@ type proxyShadowEnv struct {
 
 // loadProxyShadowEnv reads SILO_CORE_URL, SILO_NODE_KEY (or its _FILE) and
 // SILO_CORE_SPKI_SHA256 as a transcode node does. enabled is false with no
-// error when neither of the first two is set: shadow mode is opt-in. One
-// without the other, or a malformed value, is an error, and shadow mode stays
-// off; the proxy starts either way.
+// error when neither of the first two is set. One without the other, or a
+// malformed value, is an error. A proxy started in shadow mode needs both
+// (startProxyShadow); in the other modes nothing reads them here.
 func loadProxyShadowEnv(getenv func(string) string) (env proxyShadowEnv, enabled bool, err error) {
 	env.coreURL = strings.TrimSpace(getenv(transcodenode.EnvCoreURL))
 	keySet := strings.TrimSpace(getenv(transcodenode.EnvNodeKey)) != "" ||
@@ -194,19 +195,22 @@ type proxyShadowSessions interface {
 	ReportSnapshot() *nodesessions.SessionReport
 }
 
-// startProxyShadow starts shadow mode when the environment asks for it and
-// wires its state into srv's health and status. It never blocks and never
-// fails the proxy: a broken environment is logged and leaves shadow mode off.
+// startProxyShadow starts shadow mode for a proxy started with
+// SILO_PROXY_CONTROL=shadow and wires its state into srv's health and status.
+// The environment must name the core and the key: without them, or with a
+// value that cannot be used, it returns an error and the proxy does not
+// start, because the operator asked for a control plane that could not run.
+// Once started nothing the shadow does can fail the proxy. It never blocks.
 // stop ends it, waiting a bounded time; call it before the tracker's cleanup.
 func startProxyShadow(ctx context.Context, getenv func(string) string, watcher proxyShadowConfig, tracker proxyShadowSessions,
 	telemetry *streamtelemetry.Registry, srv *proxy.Server,
-) (stop func()) {
+) (stop func(), err error) {
 	shadow, env, err := proxyShadowFromEnv(getenv, watcher, tracker, telemetry)
 	if err != nil {
-		slog.WarnContext(ctx, "shadow mode is off; this proxy serves from the database as before", "component", "proxyshadow", "error", err)
+		return nil, err
 	}
 	if shadow == nil {
-		return func() {}
+		return nil, fmt.Errorf("%s and %s are required", transcodenode.EnvCoreURL, transcodenode.EnvNodeKey)
 	}
 	coreURL := urlWithoutUserinfo(shadow.client.CoreURL())
 	if env.insecureCoreURL {
@@ -216,7 +220,7 @@ func startProxyShadow(ctx context.Context, getenv func(string) string, watcher p
 	srv.SetControlStatus(shadow.controlStatus)
 	slog.InfoContext(ctx, "shadow mode: this proxy serves from the database and also runs the key-based control plane, acting on none of its answers",
 		"component", "proxyshadow", "core_url", coreURL, "node_id", shadow.client.NodeID())
-	return shadow.start(ctx)
+	return shadow.start(ctx), nil
 }
 
 // urlWithoutUserinfo is raw without any user name or password, for the log.
@@ -229,8 +233,8 @@ func urlWithoutUserinfo(raw string) string {
 	return parsed.String()
 }
 
-// proxyShadowFromEnv builds the shadow the environment asks for, or nil when
-// it asks for none.
+// proxyShadowFromEnv builds the shadow the environment describes, or nil when
+// it names neither the core nor the key.
 func proxyShadowFromEnv(getenv func(string) string, watcher proxyShadowConfig, tracker proxyShadowSessions,
 	telemetry *streamtelemetry.Registry,
 ) (*proxyShadow, proxyShadowEnv, error) {

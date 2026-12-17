@@ -226,7 +226,7 @@ func (c *shadowCluster) setWatcherSettings(settings map[string]string) {
 }
 
 func (c *shadowCluster) getenv(extra map[string]string) func(string) string {
-	env := map[string]string{"SILO_CORE_URL": c.coreURL, "SILO_NODE_KEY": c.key}
+	env := map[string]string{envProxyControl: proxy.ControlShadow, "SILO_CORE_URL": c.coreURL, "SILO_NODE_KEY": c.key}
 	maps.Copy(env, extra)
 	return func(name string) string { return env[name] }
 }
@@ -238,6 +238,17 @@ func (c *shadowCluster) shadow(registration nodecontrol.Registration) *proxyShad
 		c.t.Fatal(err)
 	}
 	return newProxyShadow(client, c.watcher, c.tracker, nil, registration, normalizeLoadedConfig)
+}
+
+// startShadow starts the shadow control plane of a proxy whose environment
+// asks for shadow mode, as the proxy branch of main does.
+func (c *shadowCluster) startShadow(getenv func(string) string, watcher proxyShadowConfig, tracker proxyShadowSessions, srv *proxy.Server) (stop func()) {
+	c.t.Helper()
+	stop, err := startProxyControl(c.t.Context(), getenv, watcher, tracker, nil, srv)
+	if err != nil {
+		c.t.Fatalf("shadow mode did not start: %v", err)
+	}
+	return stop
 }
 
 func (c *shadowCluster) shadowReports() []nodecontrol.Report {
@@ -335,7 +346,7 @@ func TestProxyShadowReportsTheTrackersRecords(t *testing.T) {
 	c.tracker.RecordDelivery("play-1", httpstream.WholeStream)
 	srv := proxy.NewServer(c.watcher, c.tracker)
 
-	stop := startProxyShadow(t.Context(), c.getenv(map[string]string{"SILO_NODE_PUBLIC_URL": "https://edge-3.example"}), c.watcher, c.tracker, nil, srv)
+	stop := c.startShadow(c.getenv(map[string]string{"SILO_NODE_PUBLIC_URL": "https://edge-3.example"}), c.watcher, c.tracker, srv)
 	defer stop()
 	waitFor(t, "a shadow report", 10*time.Second, func() bool { return len(c.shadowReports()) > 0 })
 	report := c.shadowReports()[0]
@@ -427,7 +438,7 @@ func TestProxyShadowNeverAffectsServing(t *testing.T) {
 	c.nodes.key = rotated
 	c.nodes.mu.Unlock()
 	unauthorized := testutil.ToFloat64(proxyShadowCalls.WithLabelValues(shadowCallRegistration, shadowOutcomeUnauthorized))
-	stopRefused := startProxyShadow(t.Context(), c.getenv(nil), c.watcher, c.tracker, nil, srv)
+	stopRefused := c.startShadow(c.getenv(nil), c.watcher, c.tracker, srv)
 	defer stopRefused()
 	// The first check runs at once and ends with the registration.
 	waitFor(t, "the first check", 10*time.Second, func() bool { return c.shadowStatus(srv).Registration.Outcome != "" })
@@ -455,9 +466,7 @@ func TestProxyShadowNeverAffectsServing(t *testing.T) {
 	t.Cleanup(func() { close(hung) })
 	hangingSrv := proxy.NewServer(c.watcher, c.tracker)
 	started := time.Now()
-	stop := startProxyShadow(t.Context(), func(name string) string {
-		return map[string]string{"SILO_CORE_URL": hangingCore.URL, "SILO_NODE_KEY": c.key}[name]
-	}, c.watcher, c.tracker, nil, hangingSrv)
+	stop := c.startShadow(c.getenv(map[string]string{"SILO_CORE_URL": hangingCore.URL}), c.watcher, c.tracker, hangingSrv)
 	if health := c.health(hangingSrv, "/api/v1/health"); health.Status != "ok" || health.Control != proxy.ControlShadow {
 		t.Fatalf("health %+v while the core hangs", health)
 	}
@@ -466,12 +475,6 @@ func TestProxyShadowNeverAffectsServing(t *testing.T) {
 		t.Fatalf("starting and stopping against a hung core took %v", elapsed)
 	}
 
-	// Without the variables nothing runs and health says nothing.
-	plain := proxy.NewServer(c.watcher, c.tracker)
-	startProxyShadow(t.Context(), func(string) string { return "" }, c.watcher, c.tracker, nil, plain)()
-	if health := c.health(plain, "/api/v1/health"); health.Control != "" {
-		t.Fatalf("health %+v: control set without shadow mode", health)
-	}
 }
 
 // Reports go out only while the key names the proxy's row: once the watcher
@@ -483,7 +486,7 @@ func TestProxyShadowReportsOnlyWhileTheKeyIsTheRows(t *testing.T) {
 	t.Cleanup(func() { proxyShadowCheckInterval = interval })
 	c := newShadowCluster(t)
 	srv := proxy.NewServer(c.watcher, c.tracker)
-	stop := startProxyShadow(t.Context(), c.getenv(nil), c.watcher, c.tracker, nil, srv)
+	stop := c.startShadow(c.getenv(nil), c.watcher, c.tracker, srv)
 	defer stop()
 	waitFor(t, "a shadow report", 10*time.Second, func() bool { return len(c.shadowReports()) > 0 })
 
@@ -542,7 +545,7 @@ func TestProxyShadowPanicStopsOnlyTheShadow(t *testing.T) {
 			c := newShadowCluster(t)
 			srv := proxy.NewServer(c.watcher, c.tracker)
 			panics := testutil.ToFloat64(proxyShadowPanics)
-			stop := startProxyShadow(t.Context(), c.getenv(nil), tc.watcher(c.watcher), tc.sessions(c.tracker), nil, srv)
+			stop := c.startShadow(c.getenv(nil), tc.watcher(c.watcher), tc.sessions(c.tracker), srv)
 			waitFor(t, "the shadow to stop", 10*time.Second, func() bool { return c.shadowStatus(srv).Stopped == shadowStoppedPanic })
 			if got := testutil.ToFloat64(proxyShadowPanics); got != panics+1 {
 				t.Fatalf("panics counted %v, want %v", got, panics+1)
@@ -571,7 +574,7 @@ func TestProxyShadowHeldBackReportAcknowledgesNothing(t *testing.T) {
 	t.Cleanup(func() { proxyShadowCheckInterval = interval })
 	c := newShadowCluster(t)
 	srv := proxy.NewServer(c.watcher, c.tracker)
-	stop := startProxyShadow(t.Context(), c.getenv(nil), c.watcher, c.tracker, nil, srv)
+	stop := c.startShadow(c.getenv(nil), c.watcher, c.tracker, srv)
 	defer stop()
 	waitFor(t, "a shadow report", 10*time.Second, func() bool { return len(c.shadowReports()) > 0 })
 

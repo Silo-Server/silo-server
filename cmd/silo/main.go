@@ -347,7 +347,14 @@ func clientIPResolverFromConfig(cfg *config.Config) (*clientip.Resolver, error) 
 	return clientip.NewResolver(cidrs), nil
 }
 
-func registerClientIPConfigReload(watcher *nodeconfig.Watcher, resolver *clientip.Resolver) {
+// configChangeSource runs a callback when the configuration changed:
+// *nodeconfig.Watcher for a process that reads the database, and
+// *nodeconfig.Remote for a proxy that reads the core.
+type configChangeSource interface {
+	OnChange(fn func(old, updated *config.Config))
+}
+
+func registerClientIPConfigReload(watcher configChangeSource, resolver *clientip.Resolver) {
 	watcher.OnChange(func(old, updated *config.Config) {
 		if old != nil && old.ClientIP.TrustedProxies == updated.ClientIP.TrustedProxies {
 			return
@@ -948,6 +955,20 @@ func main() {
 	if nodebuild.Node {
 		log.Fatal(nodeBuildOnly)
 	}
+	// A proxy that works from its node key alone (SILO_PROXY_CONTROL=core)
+	// branches before the bootstrap too, for the same reason. An unknown
+	// mode, or shadow mode without its core URL and key, stops here: a proxy
+	// never falls back to another mode than the one it was asked for.
+	if !*migrateOnly && !*migrateStatus && *migrateDownTo < 0 {
+		proxyControl, controlErr := proxyStartupControl(*envFile, os.Getenv)
+		if controlErr != nil {
+			log.Fatalf("proxy: %v", controlErr)
+		}
+		if proxyControl == proxy.ControlCore {
+			runProxyNode()
+			return
+		}
+	}
 
 	// Step 1: Bootstrap from .env
 	bc, err := config.LoadBootstrap(*envFile)
@@ -1511,10 +1532,11 @@ func main() {
 		// Sample host and GPU resources so /health, /status and /metrics can
 		// report them without doing any work on the request.
 		srv.StartMetricsSampler(appCtx)
-		// With SILO_CORE_URL and SILO_NODE_KEY the proxy also runs the
-		// key-based control plane in shadow (proxy_shadow.go). It stops
-		// before the tracker's cleanup.
-		stopShadow := startProxyShadow(appCtx, os.Getenv, watcher, tracker, streamTelemetryRegistry, srv)
+		// With SILO_PROXY_CONTROL=shadow the proxy also runs the key-based
+		// control plane in shadow (proxy_mode.go, proxy_shadow.go). It
+		// stops before the tracker's cleanup.
+		stopShadow, controlErr := startProxyControl(appCtx, os.Getenv, watcher, tracker, streamTelemetryRegistry, srv)
+		exitUnlessProxyControl(controlErr)
 		defer stopShadow()
 		_ = opsRepo
 		startStandaloneServer(mode, cfg.Server.Listen, srv.Handler(), appCancel, nil, proxyPlugins.hooks(), opts)
