@@ -34,23 +34,26 @@ import (
 // event bus, runs no plugin host and writes no setting. See
 // docs/architecture/proxy-nodes.md#modes.
 
-// envNodePublicURL is the address clients are sent to for a proxy's media. A
-// database proxy declares it; a key-only proxy cannot (see
-// proxyNodeIgnoredEnv).
-const envNodePublicURL = "SILO_NODE_PUBLIC_URL"
+// envNodePublicURL is the address clients are sent to for a proxy's media,
+// and envNodeGroup the group whose placements it joins. A database proxy
+// declares both; a key-only proxy cannot (see proxyNodeIgnoredEnv).
+const (
+	envNodePublicURL = "SILO_NODE_PUBLIC_URL"
+	envNodeGroup     = "SILO_NODE_GROUP"
+)
 
 // proxyNodeIgnoredEnv are the variables a database proxy reads and a
 // key-only proxy does not: the database, Redis and data cipher key; the URL
 // and name a database proxy finds its row by, which the key names here; the
 // switch that lets a database proxy create its own row, which a proxy that
-// needs a key from its row cannot; and the public URL, which the core
-// refuses from a proxy's key, so only an administrator sets it. An
+// needs a key from its row cannot; and the public URL and group, which the
+// core ignores from a proxy's key, so only an administrator sets them. An
 // environment file shared with a database proxy still sets them, so they are
 // warned about, once and by name only, rather than refused.
 var proxyNodeIgnoredEnv = []string{
 	envDatabaseURL, envRedisURL, envSecretKey,
 	envDatabaseURL + envutil.SecretFileSuffix, envRedisURL + envutil.SecretFileSuffix, envSecretKey + envutil.SecretFileSuffix,
-	"SILO_NODE_URL", "SILO_NODE_NAME", envNodeURL, envNodeName, envNodeRegister, envNodePublicURL,
+	"SILO_NODE_URL", "SILO_NODE_NAME", envNodeURL, envNodeName, envNodeRegister, envNodePublicURL, envNodeGroup,
 }
 
 // proxyNodeEnv is what a key-only proxy reads from its environment.
@@ -63,7 +66,7 @@ type proxyNodeEnv struct {
 	// ignored names the set variables a key-only proxy does not use.
 	ignored []string
 	// declaration is what the proxy declares from its environment
-	// (nodedeclare), without the public URL.
+	// (nodedeclare): its caps, without the public URL or group.
 	declaration nodepool.UpdateNodeInput
 }
 
@@ -99,10 +102,11 @@ func loadProxyNodeEnv(getenv func(string) string) (proxyNodeEnv, error) {
 		port = "8080"
 	}
 	env.listen = ":" + port
-	// The public URL is not declared, so its value is not checked either: a
-	// value the core would refuse must not stop a proxy that never sends it.
+	// The public URL and group are not declared, so their values are not
+	// checked either: a value the core would refuse must not stop a proxy
+	// that never sends it.
 	declared := func(name string) string {
-		if name == envNodePublicURL {
+		if name == envNodePublicURL || name == envNodeGroup {
 			return ""
 		}
 		return getenv(name)
@@ -231,7 +235,7 @@ func runProxyNode() {
 		os.Exit(1)
 	}
 	if len(env.ignored) > 0 {
-		slog.Warn("a proxy that works from its node key ignores these variables; the main server supplies its configuration, and an administrator its public URL",
+		slog.Warn("a proxy that works from its node key ignores these variables; the main server supplies its configuration, and an administrator its public URL and group",
 			"variables", env.ignored)
 	}
 	stopDebugListener, err := startBootstrapDebugListener(true)

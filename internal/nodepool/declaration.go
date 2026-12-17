@@ -246,24 +246,60 @@ const (
 	// (DeclareProxy): every field its type declares is applied and locked.
 	declaredToDatabase declarationRoute = iota
 	// declaredWithNodeKey is PUT self/registration, signed with the node's
-	// own key (Declare). A proxy's public_url is where clients are sent for
-	// its media, so on this route it is the administrator's alone: a
-	// declared value is dropped unread, and the lock on public_url stays as
-	// it was. A lock the database declaration of a shadow-mode proxy holds
-	// is not released by a signed declaration that leaves the field out, and
-	// none is created. Transcode nodes have no public_url; their
-	// declarations are applied as on the database route.
+	// own key (Declare). For a proxy's row this route is held to what a
+	// leaked key may do (keyedProxyDeclaration): public_url, where clients
+	// are sent for its media, and group, whose clients' placements it joins,
+	// are the administrator's alone and dropped unread; a capacity may be
+	// lowered and never raised; and env_managed is left as it was, so the
+	// route neither adds a lock an administrator would be refused by nor
+	// releases one a shadow-mode proxy's database declaration holds.
+	// Transcode nodes' declarations are applied as on the database route.
 	declaredWithNodeKey
 )
+
+// keyedProxyDeclaration takes out of a proxy's signed declaration what its
+// key may not set: public_url and group always, and a max_jobs or
+// max_bandwidth_kbps that would raise the row's cap (an unset or 0 cap is
+// unlimited). A key cannot point the proxy's clients at another host, move
+// it into another group's rotation, or make the planner send it more than
+// the row allows; it can still declare a lower cap, which only sends it
+// less. It runs after validation for the caps, so a negative one is still
+// refused, and the stripped fields are reported by the caller comparing what
+// was declared with the row it gets back.
+func keyedProxyDeclaration(row *Node, input *UpdateNodeInput) {
+	input.PublicURL = nil
+	input.Group = nil
+	if capRaises(row.MaxJobs, input.MaxJobs) {
+		input.MaxJobs = nil
+	}
+	if capRaises(row.MaxBandwidthKbps, input.MaxBandwidthKbps) {
+		input.MaxBandwidthKbps = nil
+	}
+}
+
+// capRaises reports whether declared would raise the stored cap. Nil and
+// values of 0 or less are unlimited, as normalizeCap stores them; a cap that
+// is not declared raises nothing.
+func capRaises(stored, declared *int) bool {
+	if declared == nil {
+		return false
+	}
+	stored, declared = normalizeCap(stored), normalizeCap(declared)
+	if stored == nil {
+		return false
+	}
+	return declared == nil || *declared > *stored
+}
 
 // Declare applies the configuration node id declares from its environment
 // over its own key: the declared fields are validated as an administrator
 // update is and written, and env_managed becomes exactly the declared field
 // names, so a field whose variable was removed is the administrator's again.
 // An empty declaration unlocks every field and changes nothing else. A
-// proxy's public_url is the exception (declaredWithNodeKey): never written
-// here, its lock left as it was. Previous is the row before the write, for
-// the caller's post-commit work.
+// proxy's row is the exception (declaredWithNodeKey): its public_url and
+// group are never written here, a cap is only lowered, and its locks are
+// left as they were. Previous is the row before the write, for the caller's
+// post-commit work.
 func (s *AdminConfigurationStore) Declare(ctx context.Context, id int, input UpdateNodeInput) (node, previous *Node, err error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -302,14 +338,18 @@ func declareInTx(ctx context.Context, tx pgx.Tx, id int, input UpdateNodeInput, 
 	previous.AdminRevision = revision
 	// The type comes from the row read under its lock, so the policy is the
 	// one the row has when the write lands.
-	keepOrigin := route == declaredWithNodeKey && previous.Type == NodeTypeProxy
-	if keepOrigin {
+	keyedProxy := route == declaredWithNodeKey && previous.Type == NodeTypeProxy
+	if keyedProxy {
 		// Dropped before validation: a malformed value refuses nothing
 		// else the proxy declares.
 		input.PublicURL = nil
+		input.Group = nil
 	}
 	if err = validateDeclaration(previous, input); err != nil {
 		return nil, nil, err
+	}
+	if keyedProxy {
+		keyedProxyDeclaration(previous, &input)
 	}
 	if input.URL != nil && previous.Type == NodeTypeTranscode && CanonicalNodeURL(*input.URL) != CanonicalNodeURL(previous.URL) {
 		if err = checkDeclaredURLFree(ctx, tx, id, *input.URL); err != nil {
@@ -320,13 +360,12 @@ func declareInTx(ctx context.Context, tx pgx.Tx, id int, input UpdateNodeInput, 
 		return nil, nil, err
 	}
 	fields := input.SetFields()
-	if keepOrigin && slices.Contains(previous.EnvManaged, FieldPublicURL) {
-		// Setting env_managed to the declared fields would release a lock
-		// the proxy's database declaration holds. Kept in its place among
-		// the declared fields; the value written above is unchanged.
-		locked := input
-		locked.PublicURL = new(string)
-		fields = locked.SetFields()
+	if keyedProxy {
+		// A proxy's locks are set and released by its database
+		// declaration only: a lock added here would refuse the
+		// administrator what a leaked key set, and one released here would
+		// undo a shadow-mode proxy's database declaration.
+		fields = slices.Clone(previous.EnvManaged)
 	}
 	if fields == nil {
 		fields = []string{}

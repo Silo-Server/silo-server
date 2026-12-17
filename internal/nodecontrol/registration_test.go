@@ -117,7 +117,9 @@ func TestRegistrationOverTheWire(t *testing.T) {
 
 // validatingNodes applies a declaration the way the core's store checks it,
 // by the declaring row's type, records what it accepted and writes the
-// declared values to the row.
+// declared values to the row. On a proxy's row it applies the signed route's
+// rules as nodepool's declaredWithNodeKey does: a cap is only lowered, and
+// env_managed stays as it was.
 type validatingNodes struct {
 	nodes    *fakeNodes
 	declared map[int]nodepool.UpdateNodeInput
@@ -139,13 +141,27 @@ func (v *validatingNodes) DeclareNode(ctx context.Context, id int, input nodepoo
 		if input.Group != nil {
 			row.Group = input.Group
 		}
-		if input.MaxBandwidthKbps != nil {
+		proxy := row.Type == nodepool.NodeTypeProxy
+		if input.MaxBandwidthKbps != nil && (!proxy || !raisesCap(row.MaxBandwidthKbps, input.MaxBandwidthKbps)) {
 			row.MaxBandwidthKbps = input.MaxBandwidthKbps
 		}
-		row.EnvManaged = input.SetFields()
+		if input.MaxJobs != nil && (!proxy || !raisesCap(row.MaxJobs, input.MaxJobs)) {
+			row.MaxJobs = input.MaxJobs
+		}
+		if !proxy {
+			row.EnvManaged = input.SetFields()
+		}
 	})
 	node, err = v.nodes.GetByID(ctx, id)
 	return node, true, err
+}
+
+// raisesCap mirrors nodepool's capRaises: 0 or unset is unlimited.
+func raisesCap(stored, declared *int) bool {
+	if stored == nil || *stored <= 0 {
+		return false
+	}
+	return *declared <= 0 || *declared > *stored
 }
 
 // A proxy declares its bandwidth cap over the control plane, with the rules
@@ -175,8 +191,8 @@ func TestProxyRegistrationIgnoresPublicURLAndAppliesBandwidth(t *testing.T) {
 	if declared.PublicURL != nil || declared.MaxBandwidthKbps == nil || *declared.MaxBandwidthKbps != bandwidth {
 		t.Fatalf("declared %+v, want the bandwidth cap and no public URL", declared)
 	}
-	if fmt.Sprint(result.EnvManaged) != "[max_bandwidth_kbps]" {
-		t.Fatalf("env_managed %v, want only the bandwidth cap locked", result.EnvManaged)
+	if fmt.Sprint(result.EnvManaged) != "[]" {
+		t.Fatalf("env_managed %v, want no lock from a signed declaration", result.EnvManaged)
 	}
 	row, _ := f.nodes.GetByID(t.Context(), 3)
 	if row.PublicURL == nil || *row.PublicURL != adminURL || row.MaxBandwidthKbps == nil || *row.MaxBandwidthKbps != bandwidth {

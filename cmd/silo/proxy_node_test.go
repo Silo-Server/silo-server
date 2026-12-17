@@ -43,8 +43,8 @@ const proxyNodeSigningKeyID = "st1-0123456789abcdef0123456789abcdef"
 // key and its port are enough. A core URL that would carry viewers' access
 // tokens over plain HTTP to another host is refused, unless the core's key
 // is pinned, which makes the connection TLS. Variables a database proxy
-// reads are named as ignored, never read, and the public URL is neither
-// declared nor checked.
+// reads are named as ignored, never read, and the public URL and group are
+// neither declared nor checked.
 func TestLoadProxyNodeEnv(t *testing.T) {
 	key := nodeKeyFor(t, shadowProxyID)
 	keyFile := filepath.Join(t.TempDir(), "node.key")
@@ -106,13 +106,13 @@ func TestLoadProxyNodeEnv(t *testing.T) {
 		t.Fatalf("an environment shared with a database proxy: %v", err)
 	}
 	slices.Sort(env.ignored)
-	want := []string{"DATABASE_URL", "NODE_NAME", "REDIS_URL", "SECRET_KEY_FILE", "SILO_NODE_PUBLIC_URL", "SILO_NODE_REGISTER", "SILO_NODE_URL"}
+	want := []string{"DATABASE_URL", "NODE_NAME", "REDIS_URL", "SECRET_KEY_FILE", "SILO_NODE_GROUP", "SILO_NODE_PUBLIC_URL", "SILO_NODE_REGISTER", "SILO_NODE_URL"}
 	if !slices.Equal(env.ignored, want) {
 		t.Fatalf("ignored = %v, want %v", env.ignored, want)
 	}
 	registration := nodecontrol.RegistrationFrom(env.declaration)
-	if registration.PublicURL != nil || registration.Group == nil || *registration.Group != "edge" || registration.MaxJobs == nil || *registration.MaxJobs != 40 {
-		t.Fatalf("declaration = %+v, want the group and stream cap and no public URL", registration)
+	if registration.PublicURL != nil || registration.Group != nil || registration.MaxJobs == nil || *registration.MaxJobs != 40 {
+		t.Fatalf("declaration = %+v, want the stream cap and no public URL or group", registration)
 	}
 }
 

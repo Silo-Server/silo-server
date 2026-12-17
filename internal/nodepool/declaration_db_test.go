@@ -127,8 +127,8 @@ func TestProxyDeclarationsDB(t *testing.T) {
 
 // A proxy's declaration over its key (Declare, the signed route) never sets
 // public_url: whatever it declares, malformed included, the row keeps the
-// administrator's address, no lock is recorded for it, the other fields apply,
-// and the administrator can still change it.
+// administrator's address, no lock is recorded for any field, the other
+// fields apply, and the administrator can still change it.
 func TestSignedProxyDeclarationIgnoresPublicURLDB(t *testing.T) {
 	pool := nodeKeyTestPool(t)
 	ctx := t.Context()
@@ -147,7 +147,7 @@ func TestSignedProxyDeclarationIgnoresPublicURLDB(t *testing.T) {
 			t.Fatalf("declaring public_url %q: %v", declared, err)
 		}
 		if node.PublicURL == nil || *node.PublicURL != adminURL || node.MaxBandwidthKbps == nil || *node.MaxBandwidthKbps != bandwidth ||
-			!slices.Equal(node.EnvManaged, []string{FieldMaxBandwidthKbps}) {
+			len(node.EnvManaged) != 0 {
 			t.Fatalf("declaring public_url %q: public_url %v, max_bandwidth_kbps %v, env_managed %v",
 				declared, node.PublicURL, node.MaxBandwidthKbps, node.EnvManaged)
 		}
@@ -190,7 +190,7 @@ func TestSignedDeclarationPreservesDatabaseOriginLockDB(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if *node.PublicURL != envURL || !slices.Equal(node.EnvManaged, []string{FieldPublicURL, FieldMaxBandwidthKbps}) {
+		if *node.PublicURL != envURL || *node.MaxBandwidthKbps != bandwidth || !slices.Equal(node.EnvManaged, []string{FieldPublicURL}) {
 			t.Fatalf("signed declaration: public_url %v, env_managed %v", *node.PublicURL, node.EnvManaged)
 		}
 	}
@@ -213,5 +213,62 @@ func TestSignedDeclarationPreservesDatabaseOriginLockDB(t *testing.T) {
 	}
 	if _, _, err := store.Update(ctx, proxy.ID, UpdateNodeInput{PublicURL: &envURL}, accept); err != nil {
 		t.Fatalf("an administrator after the lock was released: %v", err)
+	}
+}
+
+// A proxy's key cannot move its row into another group or raise its caps,
+// and cannot lock the administrator out of any field: a signed declaration
+// drops group, lowers a cap but never raises one (0 is unlimited), and
+// leaves env_managed as it was, so the administrator's later changes to all
+// of them succeed. Locks already on the row stay.
+func TestSignedProxyDeclarationCannotMoveGroupOrRaiseCapsDB(t *testing.T) {
+	pool := nodeKeyTestPool(t)
+	ctx := t.Context()
+	repo, store := NewRepository(pool), NewAdminConfigurationStore(pool)
+	accept := func(int64) error { return nil }
+	proxy := createNodeKeyTestNode(t, store, repo, NodeTypeProxy, nodeKeyTestURL("signed-group"))
+	group, jobs, bandwidth := "rack-a", 4, 10_000
+	if _, _, err := store.Update(ctx, proxy.ID, UpdateNodeInput{Group: &group, MaxJobs: &jobs, MaxBandwidthKbps: &bandwidth}, accept); err != nil {
+		t.Fatal(err)
+	}
+
+	victim, more, unlimited, less := "rack-b", 8, 0, 5_000
+	for _, input := range []UpdateNodeInput{
+		{Group: &victim, MaxJobs: &more, MaxBandwidthKbps: &unlimited},
+		{Group: new("not a group \x00"), MaxJobs: &more},
+	} {
+		node, _, err := store.Declare(ctx, proxy.ID, input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if node.Group == nil || *node.Group != group || *node.MaxJobs != jobs || *node.MaxBandwidthKbps != bandwidth || len(node.EnvManaged) != 0 {
+			t.Fatalf("raising declaration: group %v, max_jobs %v, max_bandwidth_kbps %v, env_managed %v",
+				node.Group, node.MaxJobs, node.MaxBandwidthKbps, node.EnvManaged)
+		}
+	}
+	node, _, err := store.Declare(ctx, proxy.ID, UpdateNodeInput{MaxBandwidthKbps: &less, MaxJobs: &jobs})
+	if err != nil || *node.MaxBandwidthKbps != less || *node.MaxJobs != jobs || len(node.EnvManaged) != 0 {
+		t.Fatalf("lowering declaration: %+v, %v", node, err)
+	}
+	negative := -1
+	if _, _, err := store.Declare(ctx, proxy.ID, UpdateNodeInput{MaxJobs: &negative}); !errors.Is(err, ErrInvalidNodeInput) {
+		t.Fatalf("a negative cap: %v, want ErrInvalidNodeInput", err)
+	}
+
+	// The administrator is never refused what the key declared.
+	other, admin := "rack-c", 20
+	if node, _, err = store.Update(ctx, proxy.ID, UpdateNodeInput{Group: &other, MaxJobs: &admin, MaxBandwidthKbps: &admin}, accept); err != nil ||
+		*node.Group != other || *node.MaxBandwidthKbps != admin {
+		t.Fatalf("administrator after signed declarations: %+v, %v", node, err)
+	}
+
+	// A lock the row already has (a database declaration's, or one an
+	// older core recorded) is neither released nor joined by another.
+	if _, err := pool.Exec(ctx, `UPDATE stream_nodes SET env_managed = $2 WHERE id = $1`, proxy.ID, []string{FieldGroup, FieldMaxJobs}); err != nil {
+		t.Fatal(err)
+	}
+	if node, _, err = store.Declare(ctx, proxy.ID, UpdateNodeInput{MaxBandwidthKbps: &less}); err != nil ||
+		!slices.Equal(node.EnvManaged, []string{FieldGroup, FieldMaxJobs}) || *node.Group != other {
+		t.Fatalf("signed declaration beside existing locks: %+v, %v", node, err)
 	}
 }

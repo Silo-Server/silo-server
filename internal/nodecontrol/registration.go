@@ -47,7 +47,7 @@ func (s *Server) HandleRegistration(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	input := registration.Input()
-	declaredOrigin, err := s.withoutProxyOrigin(r.Context(), id, &input)
+	declared, err := s.withoutProxyOrigin(r.Context(), id, &input)
 	if err != nil {
 		s.registrationFailed(w, r, id, err)
 		return
@@ -57,7 +57,7 @@ func (s *Server) HandleRegistration(w http.ResponseWriter, r *http.Request) {
 		s.registrationFailed(w, r, id, err)
 		return
 	}
-	s.noteIgnoredOrigin(r.Context(), node, declaredOrigin)
+	s.noteIgnoredFields(r.Context(), node, declared)
 	envManaged := node.EnvManaged
 	if envManaged == nil {
 		envManaged = []string{}

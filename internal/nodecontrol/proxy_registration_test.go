@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -16,27 +15,34 @@ import (
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 )
 
-// ignoredOrigins reads node id's count of ignored public_url declarations
-// from the default registry, 0 before the counter exists.
-func ignoredOrigins(t *testing.T, id int) float64 {
+// ignoredFields reads node id's count of ignored declarations of field from
+// the default registry, 0 before the counter exists.
+func ignoredFields(t *testing.T, id int, field string) float64 {
 	t.Helper()
 	families, err := prometheus.DefaultGatherer.Gather()
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, family := range families {
-		if family.GetName() != "silo_node_registration_public_url_ignored_total" {
+		if family.GetName() != "silo_node_registration_ignored_total" {
 			continue
 		}
 		for _, metric := range family.GetMetric() {
+			labels := map[string]string{}
 			for _, label := range metric.GetLabel() {
-				if label.GetName() == "node" && label.GetValue() == strconv.Itoa(id) {
-					return metric.GetCounter().GetValue()
-				}
+				labels[label.GetName()] = label.GetValue()
+			}
+			if labels["node"] == strconv.Itoa(id) && labels["field"] == field {
+				return metric.GetCounter().GetValue()
 			}
 		}
 	}
 	return 0
+}
+
+func ignoredOrigins(t *testing.T, id int) float64 {
+	t.Helper()
+	return ignoredFields(t, id, nodepool.FieldPublicURL)
 }
 
 // proxyRegistrationFixture is a keyed proxy whose row has the public URL an
@@ -51,10 +57,10 @@ func proxyRegistrationFixture(t *testing.T, id int, adminURL string) (*controlFi
 	return f, key, registrar
 }
 
-// Whatever public_url a proxy's key declares (another host, a malformed or
-// empty value, or none), the row keeps the administrator's, no lock is
-// recorded for it, and the rest of the declaration applies. A transcode
-// node, which has no public URL, is still refused one.
+// Whatever public_url and group a proxy's key declares (another host or
+// group, a malformed or empty value, or none), the row keeps the
+// administrator's, no lock is recorded, and the rest of the declaration
+// applies. A transcode node, which has no public URL, is still refused one.
 func TestProxyRegistrationCannotRedirectOrLockOrigin(t *testing.T) {
 	adminURL := "https://edge.example.com"
 	for _, tc := range []struct {
@@ -68,8 +74,10 @@ func TestProxyRegistrationCannotRedirectOrLockOrigin(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, key, registrar := proxyRegistrationFixture(t, 4, adminURL)
-			group := "rack-b"
-			got := f.serve(4, key, http.MethodPut, PathRegistration, Registration{PublicURL: tc.declared, Group: &group}, nil)
+			adminGroup := "rack-a"
+			f.nodes.update(4, func(row *nodepool.Node) { row.Group = &adminGroup })
+			group, bandwidth := "rack-b", 40_000
+			got := f.serve(4, key, http.MethodPut, PathRegistration, Registration{PublicURL: tc.declared, Group: &group, MaxBandwidthKbps: &bandwidth}, nil)
 			if got.Code != http.StatusOK {
 				t.Fatalf("registration: %d %s, want 200", got.Code, got.Body.String())
 			}
@@ -77,15 +85,16 @@ func TestProxyRegistrationCannotRedirectOrLockOrigin(t *testing.T) {
 			if err := json.Unmarshal(got.Body.Bytes(), &result); err != nil {
 				t.Fatal(err)
 			}
-			if slices.Contains(result.EnvManaged, nodepool.FieldPublicURL) || !slices.Contains(result.EnvManaged, nodepool.FieldGroup) {
-				t.Fatalf("env_managed %v, want group locked and public_url not", result.EnvManaged)
+			if len(result.EnvManaged) != 0 {
+				t.Fatalf("env_managed %v, want nothing locked", result.EnvManaged)
 			}
-			if registrar.declared[4].PublicURL != nil {
-				t.Fatal("the registrar was handed the proxy's public_url")
+			if registrar.declared[4].PublicURL != nil || registrar.declared[4].Group != nil {
+				t.Fatal("the registrar was handed the proxy's public_url or group")
 			}
 			row, _ := f.nodes.GetByID(t.Context(), 4)
-			if row.PublicURL == nil || *row.PublicURL != adminURL || row.Group == nil || *row.Group != group {
-				t.Fatalf("row public_url %v, group %v", row.PublicURL, row.Group)
+			if row.PublicURL == nil || *row.PublicURL != adminURL || row.Group == nil || *row.Group != adminGroup ||
+				row.MaxBandwidthKbps == nil || *row.MaxBandwidthKbps != bandwidth {
+				t.Fatalf("row public_url %v, group %v, max_bandwidth_kbps %v", row.PublicURL, row.Group, row.MaxBandwidthKbps)
 			}
 		})
 	}
@@ -169,5 +178,42 @@ func TestProxyRegistrationWarnsOnlyOnDifference(t *testing.T) {
 	declare("https://elsewhere.example.net")
 	if got := ignoredOrigins(t, id) - before; got != 3 || strings.Count(logs.String(), "\n") != 2 {
 		t.Fatalf("a repeat after the interval: counted %v, logged %q", got, logs.String())
+	}
+}
+
+// A group other than the row's, or a cap above it, is counted by field and
+// warned about naming the fields and never the values; a lower cap applies
+// silently.
+func TestProxyRegistrationCountsIgnoredGroupAndRaisedCaps(t *testing.T) {
+	logs := &syncBuffer{mu: make(chan struct{}, 1)}
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelWarn})))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	const id = 6
+	f, key, _ := proxyRegistrationFixture(t, id, "https://edge.example.com")
+	adminGroup, jobs, bandwidth := "rack-a", 4, 10_000
+	f.nodes.update(id, func(row *nodepool.Node) {
+		row.Group, row.MaxJobs, row.MaxBandwidthKbps = &adminGroup, &jobs, &bandwidth
+	})
+	beforeGroup, beforeJobs, beforeBandwidth := ignoredFields(t, id, nodepool.FieldGroup), ignoredFields(t, id, nodepool.FieldMaxJobs),
+		ignoredFields(t, id, nodepool.FieldMaxBandwidthKbps)
+
+	victim, more, less := "rack-victim", 40, 5_000
+	if got := f.serve(id, key, http.MethodPut, PathRegistration, Registration{Group: &victim, MaxJobs: &more, MaxBandwidthKbps: &less}, nil); got.Code != http.StatusOK {
+		t.Fatalf("registration: %d %s", got.Code, got.Body.String())
+	}
+	if ignoredFields(t, id, nodepool.FieldGroup)-beforeGroup != 1 || ignoredFields(t, id, nodepool.FieldMaxJobs)-beforeJobs != 1 ||
+		ignoredFields(t, id, nodepool.FieldMaxBandwidthKbps)-beforeBandwidth != 0 {
+		t.Fatal("want the group and the raised max_jobs counted, and the lowered bandwidth not")
+	}
+	row, _ := f.nodes.GetByID(t.Context(), id)
+	if *row.Group != adminGroup || *row.MaxJobs != jobs || *row.MaxBandwidthKbps != less {
+		t.Fatalf("row group %v, max_jobs %v, max_bandwidth_kbps %v", *row.Group, *row.MaxJobs, *row.MaxBandwidthKbps)
+	}
+	logged := logs.String()
+	if !strings.Contains(logged, "node_id="+strconv.Itoa(id)) || !strings.Contains(logged, "group") || strings.Contains(logged, victim) ||
+		strings.Count(logged, "\n") != 1 {
+		t.Fatalf("warning %q, want one line naming the node and fields, never the values", logged)
 	}
 }

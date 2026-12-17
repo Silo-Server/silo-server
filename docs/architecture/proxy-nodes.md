@@ -61,7 +61,7 @@ A key-only proxy branches before the bootstrap, as a transcode node does
 | `SILO_NODE_KEY` or `SILO_NODE_KEY_FILE` | the key issued to the proxy's row ([proxy keys](#proxy-keys)) |
 | `PORT` | its listen port, `8080` when unset |
 | `SILO_CORE_SPKI_SHA256` | optional: pins the core's TLS key, as on a transcode node |
-| `SILO_NODE_GROUP`, `SILO_NODE_MAX_STREAMS`, `SILO_NODE_MAX_BANDWIDTH_KBPS` | optional: what it declares for its row ([registration](#registration)) |
+| `SILO_NODE_MAX_STREAMS`, `SILO_NODE_MAX_BANDWIDTH_KBPS` | optional: caps it declares for its row, which can lower the row's and never raise them ([registration](#registration)) |
 
 It also needs what any proxy needs on its host: the media at the paths the
 core's recipes name, FFmpeg, and a writable transcode directory. It needs no
@@ -83,19 +83,20 @@ Startup, in order:
    them and never shows a value: `DATABASE_URL`, `REDIS_URL`, `SECRET_KEY` and
    their `_FILE` forms, `SILO_NODE_URL`, `SILO_NODE_NAME`, `NODE_URL`,
    `NODE_NAME` (the key names the row here), `SILO_NODE_REGISTER` (a proxy
-   that needs a key from its row cannot create the row) and
-   `SILO_NODE_PUBLIC_URL`.
+   that needs a key from its row cannot create the row),
+   `SILO_NODE_PUBLIC_URL` and `SILO_NODE_GROUP` (an administrator sets both
+   for a key-only proxy).
 3. It reads its configuration document (`nodeconfig.NewProxyRemote`),
    retrying while the core does not answer or refuses the key, and opens its
    port only afterwards. A document without a `proxy` section means the key
    is not a proxy's, and the process stops before it declares anything
    (`TestCoreProxyRejectsTranscodeKeyBeforeRegistration`): the key format does
    not say which kind of node it names.
-4. It declares the fields its environment declares with `PUT
-   self/registration`, never `public_url`
+4. It declares the caps its environment declares with `PUT
+   self/registration`, never `public_url` or `group`
    ([what a proxy key allows](#what-a-proxy-key-allows)), and sends the
    declaration again every minute; with nothing declared it sends an empty
-   one, which releases the fields an earlier start declared.
+   one.
 5. Its log is shipped to the core (`POST self/logs`) at the capture level of
    the document, as a transcode node's is.
 6. `corebackend.NewNode` assembles the server
@@ -133,8 +134,9 @@ Each step depends on the one before it:
    database proxy keeps working: the core signs to it with the key from then
    on, which a current proxy verifies ([rolling upgrade](#rolling-upgrade)).
    Running it as `shadow` first shows whether the core's answers carry it.
-4. **Set the proxy's `public_url` as an administrator** if it had declared
-   one ([moving a proxy's address](#what-a-proxy-key-allows)), then switch
+4. **Set the proxy's `public_url` and `group` as an administrator** if it
+   had declared them, and release its locks
+   ([moving a proxy's address or group](#what-a-proxy-key-allows)), then switch
    `SILO_PROXY_CONTROL` to `core` and restart it without its database
    variables.
 
@@ -344,7 +346,8 @@ again removes the key; upgrading the proxy makes the key usable.
 A holder of a proxy's key can act as the core towards that proxy's admin
 routes (read its capabilities and status, make it reload, re-probe, and
 connect or disconnect its network access providers) and as that proxy towards
-the core's routes for both kinds: declare the fields of its own row, and post
+the core's routes for both kinds: declare its own row's caps (lower only),
+and post
 reports and logs under its own id. It also reaches the
 [proxy-only routes](#proxy-only-routes) as that proxy: it can have the core
 decide a viewer's `/stream/v3` request for a session routed through that
@@ -359,39 +362,56 @@ Ed25519 one needs the core's private key, an HS256 one the shared secret),
 or mint a [delivery proof](#delivery-proof) or relay proof (both derived from
 the shared secret).
 
-Declaring the row's fields does not include `public_url`, the address
-clients are sent to for that proxy's media. Only an administrator sets a
-proxy's `public_url` (or, for a database-mode proxy, its own declaration to
-the database). A `public_url` in a registration signed with a proxy's key is
-dropped before the registration is validated: the row's value stays, the
-other declared fields apply, and a malformed or empty value refuses nothing.
-A value other than the row's (compared as `CanonicalNodeURL` folds them) is
-counted in `silo_node_registration_public_url_ignored_total{node}` and logged
-as a warning naming the node id, never the value, at most once a minute per
+Declaring does not include `public_url`, the address clients are sent to
+for that proxy's media, nor `group`, which decides whose placements the proxy
+joins. Only an administrator sets either for a proxy (or, for a database-mode
+proxy, its own declaration to the database). Both are dropped from a
+registration signed with a proxy's key before it is validated: the row's
+values stay, the other declared fields apply, and a malformed or empty value
+refuses nothing. A declared `max_jobs` or `max_bandwidth_kbps` is applied
+only when it does not raise the row's cap (unset or `0` is unlimited): a key
+can make the planner send its proxy less, never more. A value the row did not
+take (a `public_url` other than the row's, compared as `CanonicalNodeURL`
+folds them, another `group`, or a higher cap) is counted in
+`silo_node_registration_ignored_total{node,field}` and logged as a warning
+naming the node id and the fields, never a value, at most once a minute per
 node. So the key alone cannot point that proxy's clients, with the stream
 tokens in their media URLs and the viewer's access token on the `/stream/v3`
-routes, at another host (`TestProxyRegistrationCannotRedirectOrLockOrigin`).
+routes, at another host, move the proxy into another group's rotation, or
+raise what the planner gives it (`TestProxyRegistrationCannotRedirectOrLockOrigin`,
+`TestSignedProxyDeclarationCannotMoveGroupOrRaiseCapsDB`).
 
-Nor does a signed registration touch the lock on `public_url`. It sets
-`env_managed` to the fields it declares, as every declaration does, except
-that a `public_url` lock already on the row stays and none is added
-(`nodepool`'s `declaredWithNodeKey`, applied under the declaration's row
-lock). A shadow-mode proxy, which declares to the database and over its key,
-therefore keeps the lock its database declaration holds
+Nor does a signed registration lock anything against the administrator. It
+leaves a proxy row's `env_managed` exactly as it was (`nodepool`'s
+`declaredWithNodeKey`, applied under the declaration's row lock): no lock is
+added, so `updateAdminNode` never refuses a value a key declared, and none is
+released, so a shadow-mode proxy, which declares to the database and over its
+key, keeps the locks its database declaration holds
 (`TestSignedDeclarationPreservesDatabaseOriginLockDB`); that declaration sets
-and releases it as before.
+and releases them as before. The administrator's value for a cap therefore
+holds unless the proxy declares a lower one, which replaces it at the next
+registration (within a minute); the host's operator can always ask for less
+load, and the administrator decides when it gets more.
 
-**Moving a proxy's address to the administrator.** A lock has no record of
-which route set it. A `public_url` lock left by a database-mode proxy, or by a
-signed registration from a core before this rule, stays until a database
-declaration leaves the field out. To hand the address to the administrator:
-remove `SILO_NODE_PUBLIC_URL` from the proxy's environment and restart it once
-in database or shadow mode, so its database declaration releases the lock;
-then set `public_url` in Admin > Nodes (`updateAdminNode`). A proxy that no
-longer has database credentials cannot release the lock itself; clear it on
-the core with `UPDATE stream_nodes SET env_managed = array_remove(env_managed,
-'public_url') WHERE id = <node id>`, then set the address. Until then
-`updateAdminNode` refuses a change to that field with field code
+**Disabling a proxy does not stop its key.** `RequireNode` accepts a disabled
+node's key, as it always has for transcode nodes (`nodecontrol/auth.go`): a
+disabled node keeps reporting on and serving the streams it already has, and
+takes no new placements. To cut a leaked key off, issue the proxy a new key
+(`POST /api/v2/admin/nodes/{id}/key`, which replaces it) or delete the row.
+
+**Moving a proxy's address or group to the administrator.** A lock has no
+record of which route set it. A `public_url`, `group` or cap lock left by a
+database-mode proxy, or by a signed registration from a core before these
+rules, stays until a database declaration leaves the field out. To hand the
+field to the administrator: remove its variable (`SILO_NODE_PUBLIC_URL`,
+`SILO_NODE_GROUP`, `SILO_NODE_MAX_STREAMS`, `SILO_NODE_MAX_BANDWIDTH_KBPS`)
+from the proxy's environment and restart it once in database or shadow mode,
+so its database declaration releases the lock; then set the field in
+Admin > Nodes (`updateAdminNode`). A proxy that no longer has database
+credentials cannot release a lock itself; clear it on the core with `UPDATE
+stream_nodes SET env_managed = array_remove(env_managed, '<field>') WHERE id =
+<node id>` (or `env_managed = '{}'` for all of them), then set the value. Until
+then `updateAdminNode` refuses a change to that field with field code
 `managed_by_environment`.
 
 While a proxy also holds the database credentials and `SECRET_KEY`, its key
@@ -752,9 +772,9 @@ with `nodepool.AdminConfigurationStore.Declare`, which checks it against the
 row's type with the same `validateDeclaration` a proxy's own declaration to
 the database (`cmd/silo/proxy_declaration.go`, `DeclareProxy`) goes through. A
 proxy's database declaration may set `public_url`, `group`, `max_jobs` and
-`max_bandwidth_kbps`; a registration over its key applies all but
-`public_url`, which it ignores and does not lock
-([what a proxy key allows](#what-a-proxy-key-allows)). A proxy's name and URL
+`max_bandwidth_kbps`, and locks what it sets; a registration over its key
+ignores `public_url` and `group`, applies a cap only when it lowers the row's,
+and locks nothing ([what a proxy key allows](#what-a-proxy-key-allows)). A proxy's name and URL
 are its identity and are refused, as is any transcode field, with `422` naming
 the field. A negative cap is refused the same way, and so is a `public_url`
 from a transcode node, which has none.
