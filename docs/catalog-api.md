@@ -874,8 +874,14 @@ by the stored timestamp column so the existing profile/time indexes can serve th
 Watchlist row leave out a series once the profile has watched every available
 episode of it. The series stays on the watchlist and shows again as soon as an
 unwatched episode becomes available. A movie the profile finishes is removed
-from the watchlist instead. Both follow the profile's
-`remove_watched_from_watchlist` preference, which is on by default.
+from the watchlist instead. Both follow the profile's stored
+`remove_watched_from_watchlist` setting, which is on by default. It has no field
+in `/api/v2`, so a client can't check whether it's on.
+
+A hidden series still takes its place in the listing's pages, so a
+`GET /api/v2/watchlist` page can hold fewer cards than its `limit`, or none,
+while `page.has_more` is true. Follow `page.next_cursor` until `page.has_more`
+is false.
 
 Reads of the stored list still count these series:
 `GET /api/v2/watchlist/{item_id}` and its `/membership` read, an item's
