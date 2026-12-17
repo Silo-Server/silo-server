@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -31,6 +32,13 @@ type BandwidthManager struct {
 	ratesAt    time.Time
 	// source, when set, pays for bytes before the limiters (budget_lease.go).
 	source BudgetSource
+	// leaseMu guards proxyOwed: per proxy, until when the in-process server
+	// bucket owes its last lease (reserveLocal).
+	leaseMu   sync.Mutex
+	proxyOwed map[int]time.Time
+	// limitersPruned is when getUserLimiter last dropped idle per-user
+	// limiters (unix nanoseconds).
+	limitersPruned atomic.Int64
 	// now is the clock a transfer's paid-ahead credit expires by; tests
 	// replace it.
 	now func() time.Time
@@ -139,11 +147,35 @@ func (bm *BandwidthManager) getUserLimiter(userID int) *rate.Limiter {
 		lim, _ := v.(*rate.Limiter)
 		return lim
 	}
+	bm.pruneUserLimiters()
 	burst := max(int(ubps/4), 32*1024)
 	limiter := rate.NewLimiter(rate.Limit(ubps), burst)
 	actual, _ := bm.userLimiters.LoadOrStore(userID, limiter)
 	lim, _ := actual.(*rate.Limiter)
 	return lim
+}
+
+// userLimiterPruneInterval spaces the sweeps of idle per-user limiters.
+const userLimiterPruneInterval = time.Minute
+
+// pruneUserLimiters drops, at most once per userLimiterPruneInterval and only
+// when a new account's limiter is about to be added, every per-user limiter
+// whose bucket is full. A full bucket admits exactly what a new one would, so
+// no account's pace changes; the map keeps only the accounts that sent within
+// about one burst window, however many account ids leases or transfers have
+// named (a proxy's lease names any id it likes).
+func (bm *BandwidthManager) pruneUserLimiters() {
+	now := bm.clock()
+	last := bm.limitersPruned.Load()
+	if now.UnixNano()-last < int64(userLimiterPruneInterval) || !bm.limitersPruned.CompareAndSwap(last, now.UnixNano()) {
+		return
+	}
+	bm.userLimiters.Range(func(key, value any) bool {
+		if limiter, _ := value.(*rate.Limiter); limiter != nil && limiter.TokensAt(now) >= float64(limiter.Burst()) {
+			bm.userLimiters.CompareAndDelete(key, value)
+		}
+		return true
+	})
 }
 
 // ThrottledReader wraps an io.ReadSeeker with bandwidth limiting for the given user.

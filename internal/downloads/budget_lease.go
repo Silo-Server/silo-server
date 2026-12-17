@@ -95,15 +95,19 @@ func (bm *BandwidthManager) LeaseBytes() int {
 	return LeaseBytes(bm.serverBPS, bm.userBPS)
 }
 
-// Reserve takes up to one lease of bytes for userID from the manager's
-// budgets, shared through Redis when SetSharedBudget gave it a client and
-// in-process otherwise. It returns the bytes reserved and the wait before
-// they may be sent. A reservation that would wait longer than
-// BudgetLeaseMaxWait is refused: 0 bytes, nothing reserved, and the wait
-// after which asking again can succeed. A failed budget read is an error and
-// reserves nothing it reports; it is never retried here, so a lease is
-// charged at most once.
-func (bm *BandwidthManager) Reserve(ctx context.Context, userID, bytes int) (int, time.Duration, error) {
+// Reserve takes up to one lease of bytes for userID, for proxy proxyID, from
+// the manager's budgets, shared through Redis when SetSharedBudget gave it a
+// client and in-process otherwise. It returns the bytes reserved and the wait
+// before they may be sent. A reservation is refused (0 bytes, nothing
+// reserved, and the wait after which asking again can succeed) when it would
+// wait longer than BudgetLeaseMaxWait, or when it would have to wait on the
+// server-wide bucket while an earlier lease of the same proxy still does: a
+// proxy holds at most one lease the server-wide bucket owes, so however fast
+// it asks, its leases put that bucket at most one lease further into debt
+// than the bytes it actually has. A proxyID of 0 has no such bound. A failed
+// budget read is an error and reserves nothing it reports; it is never
+// retried here, so a lease is charged at most once.
+func (bm *BandwidthManager) Reserve(ctx context.Context, proxyID, userID, bytes int) (int, time.Duration, error) {
 	if bm == nil || bytes <= 0 {
 		return 0, 0, errors.New("download budget: nothing to reserve")
 	}
@@ -111,7 +115,7 @@ func (bm *BandwidthManager) Reserve(ctx context.Context, userID, bytes int) (int
 	shared := bm.rates != nil && bm.shared != nil
 	bm.mu.RUnlock()
 	if !shared {
-		return bm.reserveLocal(userID, bytes)
+		return bm.reserveLocal(proxyID, userID, bytes)
 	}
 	server, user, err := bm.currentRates(ctx)
 	if err != nil {
@@ -124,8 +128,9 @@ func (bm *BandwidthManager) Reserve(ctx context.Context, userID, bytes int) (int
 	ctx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
 	micros, err := leaseBandwidthScript.Run(ctx, bm.shared,
-		[]string{"silo:downloads:{bandwidth}:global", fmt.Sprintf("silo:downloads:{bandwidth}:user:%d", userID)},
-		server, user, charge, BudgetLeaseMaxWait.Microseconds()).Int64()
+		[]string{"silo:downloads:{bandwidth}:global", fmt.Sprintf("silo:downloads:{bandwidth}:user:%d", userID),
+			fmt.Sprintf("silo:downloads:{bandwidth}:proxy:%d", proxyID)},
+		server, user, charge, BudgetLeaseMaxWait.Microseconds(), proxyID).Int64()
 	if err != nil {
 		return 0, 0, err
 	}
@@ -136,7 +141,7 @@ func (bm *BandwidthManager) Reserve(ctx context.Context, userID, bytes int) (int
 }
 
 // reserveLocal is Reserve on the in-process limiters.
-func (bm *BandwidthManager) reserveLocal(userID, bytes int) (int, time.Duration, error) {
+func (bm *BandwidthManager) reserveLocal(proxyID, userID, bytes int) (int, time.Duration, error) {
 	bm.mu.RLock()
 	server, user, serverLim := bm.serverBPS, bm.userBPS, bm.serverLimiter
 	bm.mu.RUnlock()
@@ -149,9 +154,13 @@ func (bm *BandwidthManager) reserveLocal(userID, bytes int) (int, time.Duration,
 			limiters = append(limiters, limiter)
 		}
 	}
-	now := time.Now()
+	// The proxy's owed lease is checked and recorded under one lock, so two
+	// of its leases cannot both be the one the server bucket owes.
+	bm.leaseMu.Lock()
+	defer bm.leaseMu.Unlock()
+	now := bm.clock()
 	reservations := make([]*rate.Reservation, 0, len(limiters))
-	var delay time.Duration
+	var delay, serverDelay time.Duration
 	for _, limiter := range limiters {
 		reservation := limiter.ReserveN(now, charge)
 		if !reservation.OK() {
@@ -159,26 +168,53 @@ func (bm *BandwidthManager) reserveLocal(userID, bytes int) (int, time.Duration,
 		}
 		reservations = append(reservations, reservation)
 		delay = max(delay, reservation.DelayFrom(now))
+		if limiter == serverLim {
+			serverDelay = reservation.DelayFrom(now)
+		}
 	}
+	owedUntil := bm.proxyOwed[proxyID]
+	refuse := time.Duration(0)
 	if delay > BudgetLeaseMaxWait {
+		refuse = delay - BudgetLeaseMaxWait
+	}
+	if proxyID > 0 && serverDelay > 0 && owedUntil.After(now) {
+		refuse = max(refuse, owedUntil.Sub(now))
+	}
+	if refuse > 0 {
 		for _, reservation := range reservations {
 			reservation.CancelAt(now)
 		}
-		return 0, delay - BudgetLeaseMaxWait, nil
+		return 0, refuse, nil
+	}
+	if proxyID > 0 && serverDelay > 0 {
+		if bm.proxyOwed == nil {
+			bm.proxyOwed = map[int]time.Time{}
+		}
+		for id, until := range bm.proxyOwed {
+			if !until.After(now) {
+				delete(bm.proxyOwed, id)
+			}
+		}
+		bm.proxyOwed[proxyID] = now.Add(serverDelay)
 	}
 	return charge, delay, nil
 }
 
 // leaseBandwidthScript is sharedBandwidthScript for a lease: it debits both
 // buckets atomically and returns the wait in microseconds, unless that wait
-// would exceed ARGV[4] microseconds. Then it debits nothing and returns minus
-// the wait beyond ARGV[4], the time after which the same lease would fit.
+// would exceed ARGV[4] microseconds, or the lease would wait on the server
+// bucket (KEYS[1]) while the proxy's earlier lease still does (KEYS[3], the
+// time until which the bucket owes proxy ARGV[5] a lease; proxy 0 is not
+// tracked). Then it debits nothing and returns minus the wait after which the
+// same lease could fit.
 var leaseBandwidthScript = redis.NewScript(`
 local clock = redis.call('TIME')
 local now = tonumber(clock[1]) + tonumber(clock[2]) / 1000000
 local n = tonumber(ARGV[3])
 local limit = tonumber(ARGV[4]) / 1000000
+local proxy = tonumber(ARGV[5])
 local delay = 0
+local serverWait = 0
 local next = {}
 for i = 1,2 do
  local rate = tonumber(ARGV[i])
@@ -192,11 +228,25 @@ for i = 1,2 do
   tokens = tokens - n
   local wait = math.max(0, -tokens) / rate
   delay = math.max(delay, wait)
+  if i == 1 then serverWait = wait end
   next[i] = tokens
  end
 end
+local refuse = 0
 if delay > limit then
- return -math.max(1, math.ceil((delay - limit) * 1000000))
+ refuse = delay - limit
+end
+if proxy > 0 and serverWait > 0 then
+ local owed = tonumber(redis.call('GET', KEYS[3]) or '0')
+ if owed > now then
+  refuse = math.max(refuse, owed - now)
+ end
+end
+if refuse > 0 then
+ return -math.max(1, math.ceil(refuse * 1000000))
+end
+if proxy > 0 and serverWait > 0 then
+ redis.call('SET', KEYS[3], tostring(now + serverWait), 'PX', math.ceil(serverWait * 1000) + 1000)
 end
 for i = 1,2 do
  local rate = tonumber(ARGV[i])

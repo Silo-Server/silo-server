@@ -1654,6 +1654,35 @@ already made in it are not handed back. Without Redis the core reserves from
 in-process buckets of its own, shared by the proxies it answers but not with
 its own transfers.
 
+A proxy names the accounts it leases for, and the core does not look them
+up, so a lease is bound to the calling proxy instead:
+
+- **The server-wide bucket owes one proxy at most one lease.** A lease that
+  would have to wait on the server-wide bucket while an earlier lease of the
+  same proxy still waits there is refused (`0` bytes, `retry_after_ms` until
+  that lease is due). The proxy's owed lease is kept beside the buckets
+  (`silo:downloads:{bandwidth}:proxy:<id>`, or in-process without Redis) and
+  checked in the same atomic step. However fast one proxy asks, and for
+  however many accounts, it gets what the bucket holds and one lease beyond
+  it, so the API servers' own transfers and other proxies wait at most one
+  of its leases behind it (`TestProxyLeasesLeaveTheServerBucketOwingAtMostOneLease`).
+  An account's own bucket keeps the one-second bound above.
+- **At most 512 distinct accounts per proxy per minute** on each API server
+  (`MaxProxyBudgetAccounts`). An item for another account is refused without
+  a reservation, with `retry_after_ms` until the minute turns
+  (`TestDownloadBudgetBindsLeasesToTheProxyAndBoundsItsAccounts`). This bounds
+  the per-account buckets one proxy can create (Redis keys, which expire after
+  a minute, or in-process limiters) by made-up account ids; a proxy relays
+  downloads for far fewer accounts at once.
+- **Idle in-process limiters are dropped.** Once a minute, when a new
+  account's limiter is added, every per-account limiter whose bucket is full
+  again is removed; a full bucket admits what a new one would, so no account's
+  pace changes (`TestIdleUserLimitersArePruned`).
+
+Leased bytes are counted per proxy in
+`silo_proxy_download_budget_leased_bytes_total{node}`, items refused for the
+account bound in `silo_proxy_download_budget_accounts_refused_total{node}`.
+
 On the proxy, `Budget`:
 
 - leases per account and pools the bytes across that account's transfers, so

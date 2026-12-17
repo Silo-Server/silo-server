@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -110,15 +111,17 @@ func TestArtifactMissRequiresMatchingDownloadAuthority(t *testing.T) {
 
 // fakeReserver grants from a script of answers per account.
 type fakeReserver struct {
-	mu    sync.Mutex
-	calls []DownloadBudgetItem
-	err   error
+	mu      sync.Mutex
+	calls   []DownloadBudgetItem
+	proxies []int
+	err     error
 }
 
-func (f *fakeReserver) Reserve(_ context.Context, userID, bytes int) (int, time.Duration, error) {
+func (f *fakeReserver) Reserve(_ context.Context, proxyID, userID, bytes int) (int, time.Duration, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, DownloadBudgetItem{UserID: userID, Bytes: bytes})
+	f.proxies = append(f.proxies, proxyID)
 	if f.err != nil {
 		return 0, 0, f.err
 	}
@@ -162,5 +165,52 @@ func TestDownloadBudgetLeasesEachAccountOnce(t *testing.T) {
 	}
 	if f.rejected.Load() != 0 {
 		t.Fatal("a failed lease was taken as the proxy's key being rejected")
+	}
+}
+
+// TestDownloadBudgetBindsLeasesToTheProxyAndBoundsItsAccounts: every
+// reservation is made for the calling proxy, and one proxy naming more
+// distinct accounts within a window than MaxProxyBudgetAccounts is refused
+// the rest, without a reservation, until the window turns. Accounts it
+// already named, and other proxies, are not affected.
+func TestDownloadBudgetBindsLeasesToTheProxyAndBoundsItsAccounts(t *testing.T) {
+	reserver := &fakeReserver{}
+	budget := NewProxyDownloadBudget(reserver, 2*time.Second)
+	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+	budget.now = func() time.Time { return now }
+	lease := func(proxyID int, accounts ...int) *DownloadBudgetResponse {
+		t.Helper()
+		req := DownloadBudgetRequest{}
+		for _, account := range accounts {
+			req.Requests = append(req.Requests, DownloadBudgetItem{UserID: account, Bytes: 1})
+		}
+		answer, err := budget.LeaseDownloadBudget(t.Context(), proxyID, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return answer
+	}
+	accounts := make([]int, 0, MaxDownloadBudgetItems)
+	for first := 1000; first < 1000+MaxProxyBudgetAccounts; first += MaxDownloadBudgetItems {
+		accounts = accounts[:0]
+		for id := first; id < first+MaxDownloadBudgetItems; id++ {
+			accounts = append(accounts, id)
+		}
+		lease(4, accounts...)
+	}
+	if len(reserver.calls) != MaxProxyBudgetAccounts || slices.ContainsFunc(reserver.proxies, func(id int) bool { return id != 4 }) {
+		t.Fatalf("%d reservations for proxies %v, want %d for proxy 4", len(reserver.calls), slices.Compact(reserver.proxies), MaxProxyBudgetAccounts)
+	}
+	answer := lease(4, 5000, 1000)
+	if answer.Grants[0].Bytes != 0 || answer.Grants[0].RetryAfterMillis != 60_000 || len(reserver.calls) != MaxProxyBudgetAccounts+1 {
+		t.Fatalf("an account past the bound = %+v after %d reservations; want a refusal for the window and only the known account reserved",
+			answer.Grants, len(reserver.calls))
+	}
+	if answer := lease(5, 5000); len(reserver.calls) != MaxProxyBudgetAccounts+2 || reserver.proxies[len(reserver.proxies)-1] != 5 || answer.Grants[0].RetryAfterMillis == 60_000 {
+		t.Fatalf("another proxy's lease = %+v", answer.Grants)
+	}
+	now = now.Add(proxyBudgetAccountWindow)
+	if lease(4, 5000); len(reserver.calls) != MaxProxyBudgetAccounts+3 {
+		t.Fatal("the account stayed refused after the window turned")
 	}
 }
