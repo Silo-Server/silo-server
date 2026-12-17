@@ -150,6 +150,11 @@ func (s *Service) adoptSelectionWriteLocked(live *liveRoom, room *Room) {
 		return
 	}
 	if room.SelectionRevision > live.room.SelectionRevision {
+		live.clearAdvance()
+		live.ReleasedTransition = ""
+		live.ExplicitHold = false
+		live.ReleaseUntil = time.Time{}
+		live.ResumePositionSeconds = 0
 		live.command = nil
 		for _, member := range live.members {
 			if member != nil {
@@ -332,6 +337,10 @@ func (s *Service) stopPlaybackOnce(ctx context.Context, roomID string, user int,
 	}
 	s.mu.Lock()
 	expected := live.room.Generation
+	var resume float64
+	if live.UpNext == nil && !s.itemFinishedLocked(live) {
+		resume = s.expectedPositionLocked(live)
+	}
 	s.mu.Unlock()
 	room, applied, err := store.StopPlaybackOnce(ctx, roomID, user, profile, expected, s.now())
 	if err != nil {
@@ -343,6 +352,9 @@ func (s *Service) stopPlaybackOnce(ctx context.Context, roomID string, user int,
 		return Snapshot{}, ErrRoomClosed
 	}
 	s.adoptSelectionWriteLocked(live, room)
+	if applied {
+		live.ResumePositionSeconds = resume
+	}
 	snapshot := s.buildSnapshotLocked(live, user, profile)
 	if !applied {
 		s.mu.Unlock()

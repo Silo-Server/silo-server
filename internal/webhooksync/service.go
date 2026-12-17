@@ -288,6 +288,7 @@ func (s *Service) ProcessWebhookBounded(ctx context.Context, secret string, r *h
 		return s.failWebhook(ctx, conn.ID, result, err, "Provider configuration failed")
 	}
 	event, err := provider.ParseWebhook(s.localNetwork.Context(ctx, conn.UserID), conn, r)
+	foreign := event != nil && event.ForeignServer
 	if err == nil && event != nil && !event.storableIDs() {
 		err = errUnstorableID
 	}
@@ -299,7 +300,9 @@ func (s *Service) ProcessWebhookBounded(ctx context.Context, secret string, r *h
 			message = refused
 		}
 		result.ErrorMessage = message
-		_ = s.repo.MarkWebhookError(ctx, conn.ID, message)
+		if !foreign {
+			_ = s.repo.MarkWebhookError(ctx, conn.ID, message)
+		}
 		return result, err
 	}
 	if event != nil {
@@ -310,10 +313,12 @@ func (s *Service) ProcessWebhookBounded(ctx context.Context, secret string, r *h
 		result.ExternalItemID = event.ExternalItemID
 		result.MediaKind = event.MediaKind
 	}
-	if err := s.repo.MarkWebhookReceived(ctx, conn.ID); err != nil {
-		slog.WarnContext(ctx, "webhook sync: failed to mark receipt", "component", "webhooksync", "connection_id", conn.ID, "error", err)
+	if !foreign {
+		if err := s.repo.MarkWebhookReceived(ctx, conn.ID); err != nil {
+			slog.WarnContext(ctx, "webhook sync: failed to mark receipt", "component", "webhooksync", "connection_id", conn.ID, "error", err)
+		}
 	}
-	if event == nil || !event.Apply {
+	if foreign || event == nil || !event.Apply {
 		result.Outcome = OutcomeIgnored
 		result.Summary = webhookResultSummary(event, "Ignored unsupported webhook event")
 		return result, nil

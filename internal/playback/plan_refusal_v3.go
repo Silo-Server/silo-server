@@ -33,13 +33,18 @@ func settingsRefusalV3(reason, message string) PlannerResultV3 {
 // transcoding_disabled belongs here because transcoding is off for the
 // server or the viewer's account, and a version the device plays without a
 // transcode, such as a 1080p H.264 copy of a 4K HEVC film, still plays.
+//
+// audio_transcoding_disabled belongs here for the same reason: the viewer's
+// account may not convert audio, and a version whose audio the device plays
+// as it is still plays.
 func (result PlannerResultV3) AnotherVersionMayPlay() bool {
 	if result.Terminal == nil {
 		return false
 	}
 	switch result.Terminal.Reason {
 	case TerminalNoAlternateVersionV3, TerminalHDRTranscodeUnsupportedV3, TerminalSubtitleConversionUnsupportedV3,
-		TerminalBitratePolicyUnavailableV3, TerminalSourceUnreadableV3, TerminalTranscodingDisabledV3:
+		TerminalBitratePolicyUnavailableV3, TerminalSourceUnreadableV3, TerminalTranscodingDisabledV3,
+		TerminalAudioTranscodingDisabledV3:
 		return true
 	default:
 		return false

@@ -84,6 +84,7 @@ const (
 var restoredFlagSettings = map[string]string{
 	"allow_4k_transcode":                                   whyCapacity,
 	"catalog.scope_versions_to_library":                    "presentation",
+	"catalog.show_unavailable_episodes":                    "presentation",
 	"catalog.search.meilisearch.binary_quantized":          "search index tuning",
 	"download.local_transcode_fallback":                    "how a permitted download is prepared",
 	"enable_transcode_throttle":                            whyCapacity,

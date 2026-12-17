@@ -24,7 +24,9 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback/connectionstore"
 	"github.com/Silo-Server/silo-server/internal/profileavatar"
+	"github.com/Silo-Server/silo-server/internal/profileedits"
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
+	"github.com/Silo-Server/silo-server/internal/settingsresolve"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -104,9 +106,28 @@ type ProfileHandler struct {
 	// ratelimit.ProfilePINPolicy). The router always sets it; nil, as in
 	// tests that do not exercise the limit, allows every attempt.
 	PINAttempts *ratelimit.AttemptLimiter
+	// GrantedAppPINAttempts bounds the PIN guesses of a login session
+	// another app's key opened, per profile and app key (see
+	// ratelimit.GrantedAppPINPolicy). Such a session never spends
+	// PINAttempts. The router always sets it; nil allows every attempt.
+	GrantedAppPINAttempts *ratelimit.AttemptLimiter
 	// RecWorker is told when an update changes a profile's access scope, so
 	// its recommendations are rebuilt under the new one. Optional.
 	RecWorker SignalsChangedNotifier
+	// ProfileSetAvailable turns the profile set on: the stores keep accounts
+	// in PostgreSQL, where a set applies in one transaction.
+	ProfileSetAvailable bool
+	// JellyfinCompatEnabled reports that the Jellyfin-compatible listener
+	// runs, so the profile set can say how its sign-in by bare account name
+	// will behave.
+	JellyfinCompatEnabled bool
+	// ProfileSetWaker tells an account's apps that an administrator cleared
+	// an override or a hidden profile of its set. Nil queues nothing.
+	ProfileSetWaker profileedits.Waker
+	// AdminDefaults are the administrator's setting defaults, which a
+	// profile setting with no value of its own inherits. Nil leaves the
+	// contract's.
+	AdminDefaults settingsresolve.ServerSettings
 }
 
 // NewProfileHandler creates a new ProfileHandler.
@@ -132,20 +153,20 @@ type ProfileCreateRequest struct {
 	RequireAdvisoryAge bool `json:"-"`
 	// RequestsBlocked keeps the profile out of requests and request
 	// discovery. v2-only (json:"-"); v2 carries it as requests_allowed.
-	RequestsBlocked            bool   `json:"-"`
-	QualityPreference          string `json:"quality_preference,omitempty"`
-	Language                   string `json:"language,omitempty"`
-	PreferredMetadataLanguage  string `json:"preferred_metadata_language,omitempty"`
-	SubtitleLanguage           string `json:"subtitle_language,omitempty"`
-	SubtitleMode               string `json:"subtitle_mode,omitempty"`
-	AutoSkipIntro              bool   `json:"auto_skip_intro"`
-	AutoSkipCredits            bool   `json:"auto_skip_credits"`
-	AutoSkipRecap              bool   `json:"auto_skip_recap"`
-	AutoPlayNextPreview        bool   `json:"auto_play_next_preview"`
-	ShowForcedSubtitles        *bool  `json:"show_forced_subtitles,omitempty"`
-	LibraryRestrictionsEnabled bool   `json:"library_restrictions_enabled"`
-	AllowedLibraryIDs          []int  `json:"allowed_library_ids"`
-	MaxPlaybackQuality         string `json:"max_playback_quality"`
+	RequestsBlocked            bool    `json:"-"`
+	QualityPreference          string  `json:"quality_preference,omitempty"`
+	Language                   string  `json:"language,omitempty"`
+	PreferredMetadataLanguage  string  `json:"preferred_metadata_language,omitempty"`
+	SubtitleLanguage           *string `json:"subtitle_language,omitempty"`
+	SubtitleMode               *string `json:"subtitle_mode,omitempty"`
+	AutoSkipIntro              bool    `json:"auto_skip_intro"`
+	AutoSkipCredits            bool    `json:"auto_skip_credits"`
+	AutoSkipRecap              bool    `json:"auto_skip_recap"`
+	AutoPlayNextPreview        bool    `json:"auto_play_next_preview"`
+	ShowForcedSubtitles        *bool   `json:"show_forced_subtitles,omitempty"`
+	LibraryRestrictionsEnabled bool    `json:"library_restrictions_enabled"`
+	AllowedLibraryIDs          []int   `json:"allowed_library_ids"`
+	MaxPlaybackQuality         string  `json:"max_playback_quality"`
 }
 
 type ProfileUpdateRequest struct {
@@ -193,7 +214,10 @@ type ProfileView struct {
 	// RequireAdvisoryAge hides titles with no advisory age. v2-only (json:"-").
 	RequireAdvisoryAge bool `json:"-"`
 	// RequestsBlocked keeps the profile out of requests. v2-only (json:"-").
-	RequestsBlocked            bool   `json:"-"`
+	RequestsBlocked bool `json:"-"`
+	// SyncID is the profile's ID in its account's profile set, "" for none.
+	// v2-only (json:"-").
+	SyncID                     string `json:"-"`
 	QualityPreference          string `json:"quality_preference,omitempty"`
 	Language                   string `json:"language,omitempty"`
 	PreferredMetadataLanguage  string `json:"preferred_metadata_language,omitempty"`
@@ -227,23 +251,35 @@ type ProfileListView struct {
 // list of a single user's store, so another account's profiles can never
 // conflict.
 //
-// This is a check-then-write guard with no store-level uniqueness constraint
-// (the userstore's dual Postgres/SQLite backends carry no unique index on
-// name), so two concurrent requests can both pass and insert duplicates —
-// unlike the profile limit, which is re-counted inside the creating
-// transaction. Good enough for interactive profile management; a functional
-// unique index is the fix if that ever stops being true.
+// This early check answers the common case without opening a transaction.
+// There is no unique index on names (neither user store carries one); a
+// create and a rename check again inside their transaction, after the
+// account's preference-settings lock (profileNameTaken), as the profile set,
+// the owner's clear of a name and an administrator's change of the account's
+// username do, so two overlapping writes can't both take one name.
 func profileNameConflicts(profiles []userstore.Profile, name, excludeID string) bool {
-	trimmed := strings.TrimSpace(name)
 	for _, p := range profiles {
-		if p.ID == excludeID {
-			continue
-		}
-		if strings.EqualFold(strings.TrimSpace(p.Name), trimmed) {
+		if p.ID != excludeID && sameProfileName(p.Name, name) {
 			return true
 		}
 	}
 	return false
+}
+
+// profileNameTaken is profileNameConflicts over the names a transaction read.
+func profileNameTaken(names []userstore.ProfileName, name, excludeID string) bool {
+	for _, p := range names {
+		if p.ID != excludeID && sameProfileName(p.Name, name) {
+			return true
+		}
+	}
+	return false
+}
+
+// profileNameConflictError is the 409 for a name another profile of the
+// account has.
+func profileNameConflictError() *APIError {
+	return apiError(http.StatusConflict, "name_conflict", "A profile with this name already exists")
 }
 
 // profileLimitReached is the 409 for a household already at its limit.
@@ -262,6 +298,11 @@ func (h *ProfileHandler) householdProfileLimit(ctx context.Context, userID int) 
 		return 0, nil
 	}
 	user, err := h.UserRepo.GetByID(ctx, userID)
+	if errors.Is(err, auth.ErrNotFound) {
+		// Deleted under the request: no limit, and the write that follows
+		// finds the account gone in its own transaction.
+		return 0, nil
+	}
 	if err != nil {
 		slog.WarnContext(ctx, "loading the account for its profile limit failed", "component", "api", "user_id", userID, "error", err)
 		return 0, apiError(http.StatusInternalServerError, "internal_error", "Failed to load user")
@@ -520,7 +561,7 @@ func (h *ProfileHandler) CreateProfile(ctx context.Context, cmd ProfileCreateCom
 	}
 
 	if profileNameConflicts(existingProfiles, req.Name, "") {
-		return none, apiError(http.StatusConflict, "name_conflict", "A profile with this name already exists")
+		return none, profileNameConflictError()
 	}
 
 	showForcedSubtitles := true
@@ -557,8 +598,8 @@ func (h *ProfileHandler) CreateProfile(ctx context.Context, cmd ProfileCreateCom
 		QualityPreference:          req.QualityPreference,
 		Language:                   req.Language,
 		PreferredMetadataLanguage:  req.PreferredMetadataLanguage,
-		SubtitleLanguage:           req.SubtitleLanguage,
-		SubtitleMode:               req.SubtitleMode,
+		SubtitleLanguage:           pointerStringValue(req.SubtitleLanguage),
+		SubtitleMode:               pointerStringValue(req.SubtitleMode),
 		AutoSkipIntro:              req.AutoSkipIntro,
 		AutoSkipCredits:            req.AutoSkipCredits,
 		AutoSkipRecap:              req.AutoSkipRecap,
@@ -573,12 +614,15 @@ func (h *ProfileHandler) CreateProfile(ctx context.Context, cmd ProfileCreateCom
 		if errors.Is(err, errProfileLimitReached) {
 			return none, profileLimitReached(profileLimit)
 		}
+		if errors.Is(err, errProfileNameConflict) {
+			return none, profileNameConflictError()
+		}
 		if errors.Is(err, access.ErrProfileUnverified) {
 			return none, profileManagementError(err)
 		}
 		slog.ErrorContext(ctx, "profile create failed to sync canonical settings",
 			"component", "api", "user_id", userID, "profile_id", profileID, "error", err)
-		return none, apiError(http.StatusInternalServerError, "internal_error", "Failed to store profile preferences")
+		return none, apiError(http.StatusInternalServerError, "internal_error", "Failed to store profile preferences").WithCause(err)
 	}
 
 	// Fetch the created profile directly by ID (no race condition).
@@ -667,6 +711,13 @@ func (h *ProfileHandler) UpdateProfile(ctx context.Context, cmd ProfileUpdateCom
 		}
 	}
 
+	if req.PIN != nil && currentProfile.SyncID != "" {
+		actor, _ := profileedits.ActorFor(ctx, userID)
+		if cmd.AccountAdmin || actor.By == profileedits.ByOwner {
+			return none, apiError(http.StatusForbidden, "forbidden", userstore.ErrSharedProfilePIN.Error())
+		}
+	}
+
 	if currentProfile.IsPrimary {
 		var allowed []int
 		if req.AllowedLibraryIDs != nil {
@@ -690,7 +741,7 @@ func (h *ProfileHandler) UpdateProfile(ctx context.Context, cmd ProfileUpdateCom
 			return none, apiError(http.StatusInternalServerError, "internal_error", "Failed to list profiles")
 		}
 		if profileNameConflicts(existingProfiles, *req.Name, profileID) {
-			return none, apiError(http.StatusConflict, "name_conflict", "A profile with this name already exists")
+			return none, profileNameConflictError()
 		}
 	}
 
@@ -756,12 +807,18 @@ func (h *ProfileHandler) UpdateProfile(ctx context.Context, cmd ProfileUpdateCom
 		h.publishProfileSettingsEvents(ctx, userID, profileID, changedKeys)
 	}
 	if syncErr != nil {
+		if errors.Is(syncErr, userstore.ErrSharedProfilePIN) {
+			return none, apiError(http.StatusForbidden, "forbidden", userstore.ErrSharedProfilePIN.Error())
+		}
+		if errors.Is(syncErr, errProfileNameConflict) {
+			return none, profileNameConflictError()
+		}
 		if errors.Is(syncErr, access.ErrProfileUnverified) {
 			return none, profileManagementError(syncErr)
 		}
 		slog.ErrorContext(ctx, "profile update failed to sync canonical settings",
 			"component", "api", "user_id", userID, "profile_id", profileID, "error", syncErr)
-		return none, apiError(http.StatusInternalServerError, "internal_error", "Failed to store profile preferences")
+		return none, apiError(http.StatusInternalServerError, "internal_error", "Failed to store profile preferences").WithCause(syncErr)
 	}
 	// A new or removed PIN starts with a clean attempt count, so a manager
 	// who resets a locked profile's PIN can use the new one straight away.
@@ -882,20 +939,7 @@ func (h *ProfileHandler) DeleteProfile(ctx context.Context, cmd ProfileDeleteCom
 		return apiError(http.StatusConflict, "primary_profile_protected", "The primary profile cannot be deleted. Delete the user account instead.")
 	}
 
-	// The profile's devices, read before the delete takes their registrations.
-	registry, _ := store.(userstore.DeviceRegistry)
-	var devices []string
-	if registry != nil && h.Connections != nil {
-		entries, err := registry.ListDevices(ctx)
-		if err != nil {
-			slog.WarnContext(ctx, "listing profile devices before delete failed", "component", "api", "user_id", userID, "profile_id", profileID, "error", err)
-		}
-		for _, entry := range entries {
-			if entry.ProfileID == profileID {
-				devices = append(devices, entry.DeviceID)
-			}
-		}
-	}
+	registry, devices := h.profileDevices(ctx, store, userID, profileID)
 	var audit *auditmutation.Entry
 	var auditErr error
 	var deleteErr error
@@ -948,68 +992,7 @@ func (h *ProfileHandler) DeleteProfile(ctx context.Context, cmd ProfileDeleteCom
 	if followUp != nil {
 		followUp(ctx)
 	}
-	if h.JellyfinSessionPurger != nil {
-		purgeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-		defer cancel()
-		if purgeErr := h.JellyfinSessionPurger.PurgeProfile(purgeCtx, userID, profileID); purgeErr != nil {
-			slog.WarnContext(ctx, "profile Jellyfin session purge failed after delete", "component", "api", "user_id", userID, "profile_id", profileID, "error", purgeErr)
-		}
-	}
-	if h.WatchlistRequestWithdrawer != nil {
-		withdrawCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-		defer cancel()
-		if withdrawErr := h.WatchlistRequestWithdrawer.WithdrawProfileWatchlistRequests(withdrawCtx, userID, profileID); withdrawErr != nil {
-			slog.WarnContext(ctx, "profile watchlist request withdrawal failed after delete", "component", "api", "user_id", userID, "profile_id", profileID, "error", withdrawErr)
-		}
-	}
-	removeDeletedCollectionArtwork(ctx, h.ArtworkStore, userCollectionImagePrefix, deletedCollections...)
-	if h.DeviceLibraryPurger != nil {
-		purgeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-		defer cancel()
-		if purgeErr := h.DeviceLibraryPurger.PurgeProfileDevices(purgeCtx, userID, profileID); purgeErr != nil {
-			slog.WarnContext(ctx, "profile device-library purge failed after delete", "component", "api", "user_id", userID, "profile_id", profileID, "error", purgeErr)
-		}
-	}
-	forgetPlaybackConnections(ctx, h.Connections, registry, userID, devices)
-	// Like forgetting a device, deleting the profile ends the enrollments it made.
-	if h.DirectRevoker != nil {
-		h.DirectRevoker.RevokeProfile(ctx, userID, profileID)
-	}
-	if h.DroppedSeriesPurger != nil {
-		purgeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-		defer cancel()
-		if purgeErr := h.DroppedSeriesPurger.PurgeProfile(purgeCtx, userID, profileID); purgeErr != nil {
-			slog.WarnContext(ctx, "profile dropped-series purge failed after delete", "component", "api", "user_id", userID, "profile_id", profileID, "error", purgeErr)
-		}
-	}
-	if h.WatchlistTitlesPurger != nil {
-		purgeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-		defer cancel()
-		if purgeErr := h.WatchlistTitlesPurger.PurgeProfile(purgeCtx, userID, profileID); purgeErr != nil {
-			slog.WarnContext(ctx, "profile watchlist-title purge failed after delete", "component", "api", "user_id", userID, "profile_id", profileID, "error", purgeErr)
-		}
-	}
-	if h.IssueReportsPurger != nil {
-		purgeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-		defer cancel()
-		if purgeErr := h.IssueReportsPurger.PurgeProfile(purgeCtx, userID, profileID); purgeErr != nil {
-			slog.WarnContext(ctx, "profile issue report purge failed after delete", "component", "api", "user_id", userID, "profile_id", profileID, "error", purgeErr)
-		}
-	}
-	if h.EbookReaderPurger != nil {
-		purgeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-		defer cancel()
-		if purgeErr := h.EbookReaderPurger.PurgeProfile(purgeCtx, userID, profileID); purgeErr != nil {
-			slog.WarnContext(ctx, "profile ebook reader purge failed after delete", "component", "api", "user_id", userID, "profile_id", profileID, "error", purgeErr)
-		}
-	}
-	if h.RecommendationsPurger != nil {
-		purgeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-		defer cancel()
-		if purgeErr := h.RecommendationsPurger.PurgeProfile(purgeCtx, userID, profileID); purgeErr != nil {
-			slog.WarnContext(ctx, "profile recommendation purge failed after delete", "component", "api", "user_id", userID, "profile_id", profileID, "error", purgeErr)
-		}
-	}
+	h.afterProfileDeleted(ctx, userID, *profile, devices, deletedCollections, registry)
 	return nil
 }
 
@@ -1020,6 +1003,14 @@ type ProfileVerifyPINCommand struct {
 	SessionID string
 	ProfileID string
 	PIN       string
+	// GrantedApp reports that another app's key opened the login session
+	// (auth.Claims.IsGrantedApp). Such a session's attempts count under that
+	// app's own allowance, by GrantedAppKeyID, never the household's; one
+	// whose key id is missing is refused before anything is read or counted.
+	GrantedApp bool
+	// GrantedAppKeyID is the device key that opened such a session
+	// (auth.Claims.GrantedAppKeyID); ignored for every other caller.
+	GrantedAppKeyID string
 }
 
 // ProfileVerification is the outcome of a PIN check: whether the PIN
@@ -1032,12 +1023,46 @@ type ProfileVerification struct {
 	ExpiresAt    time.Time
 }
 
+// reservePINAttempt counts one PIN attempt and returns the key and limiter
+// it was counted under, for the Reset a correct PIN makes, or the lockout.
+//
+// The household's devices share one count per profile (PINAttempts). A
+// login session another app's key opened counts under that app's key and
+// profile instead (GrantedAppPINAttempts), so its wrong guesses lock only
+// the app, and signing in again with the same key does not reset them. Such
+// a session reads the household's count and is refused while the profile is
+// locked there, but never writes it: neither its failures nor its correct
+// PIN move the household's count.
+func (h *ProfileHandler) reservePINAttempt(ctx context.Context, cmd ProfileVerifyPINCommand) (string, *ratelimit.AttemptLimiter, error) {
+	householdKey := ratelimit.ProfilePINKey(cmd.UserID, cmd.ProfileID)
+	if !cmd.GrantedApp {
+		if retryAfter, ok := h.PINAttempts.Reserve(ctx, householdKey); !ok {
+			return "", nil, PINLockedError(retryAfter)
+		}
+		return householdKey, h.PINAttempts, nil
+	}
+	if retryAfter, locked := h.PINAttempts.Locked(ctx, householdKey); locked {
+		return "", nil, PINLockedError(retryAfter)
+	}
+	appKey := ratelimit.GrantedAppPINKey(cmd.UserID, cmd.ProfileID, cmd.GrantedAppKeyID)
+	if retryAfter, ok := h.GrantedAppPINAttempts.Reserve(ctx, appKey); !ok {
+		return "", nil, PINLockedError(retryAfter)
+	}
+	return appKey, h.GrantedAppPINAttempts, nil
+}
+
 // VerifyPIN checks a profile's PIN and, on a match, mints the X-Profile-Token
-// the profile gates accept. v1 POST /profiles/{id}/verify-pin and v2
-// verifyProfilePIN both call it; a failure is an *APIError carrying the v1
-// status, code and message.
+// the profile gates accept. Only v2 verifyProfilePIN calls it (the v1 route
+// is retired); a failure is an *APIError carrying the status, code and
+// message that operation maps to its problem.
 func (h *ProfileHandler) VerifyPIN(ctx context.Context, cmd ProfileVerifyPINCommand) (ProfileVerification, error) {
 	var none ProfileVerification
+	// Another app's session must be counted by its key. Without the key it
+	// cannot be, and counting it as a household device would let it lock the
+	// household out, so it is refused before any count or hash is touched.
+	if cmd.GrantedApp && cmd.GrantedAppKeyID == "" {
+		return none, apiError(http.StatusForbidden, "forbidden", SessionNotAllowedDetail)
+	}
 	store, err := h.storeProvider.ForUser(ctx, cmd.UserID)
 	if err != nil {
 		return none, apiError(http.StatusInternalServerError, "internal_error", "Failed to access user store")
@@ -1070,9 +1095,9 @@ func (h *ProfileHandler) VerifyPIN(ctx context.Context, cmd ProfileVerifyPINComm
 	// guesses cannot overrun the limit, and while the profile is locked even
 	// the right PIN is refused. The check then waits for a hashing turn ahead
 	// of sign-ins, and compares against the hash read with the revision above.
-	attemptKey := ratelimit.ProfilePINKey(cmd.UserID, cmd.ProfileID)
-	if retryAfter, ok := h.PINAttempts.Reserve(ctx, attemptKey); !ok {
-		return none, PINLockedError(retryAfter)
+	attemptKey, limiter, err := h.reservePINAttempt(ctx, cmd)
+	if err != nil {
+		return none, err
 	}
 	permit, err := passwordhash.AdmitAhead(ctx)
 	if apiErr := busyError(err); apiErr != nil {
@@ -1084,7 +1109,7 @@ func (h *ProfileHandler) VerifyPIN(ctx context.Context, cmd ProfileVerifyPINComm
 		return none, apiError(http.StatusNotFound, "not_found", "Profile not found or has no PIN")
 	}
 	if valid {
-		h.PINAttempts.Reset(ctx, attemptKey)
+		limiter.Reset(ctx, attemptKey)
 	}
 	if !valid || user == nil {
 		return ProfileVerification{Valid: valid}, nil
@@ -1193,6 +1218,7 @@ func (h *ProfileHandler) profileResponseWith(
 	}
 	return ProfileView{
 		ID:                         p.ID,
+		SyncID:                     p.SyncID,
 		Name:                       p.Name,
 		Avatar:                     p.Avatar,
 		AvatarURL:                  avatarURL,
@@ -1235,6 +1261,10 @@ type HouseholdSessionsQuery struct {
 	// VerifyProfile confirms a PIN-locked primary profile is verified for
 	// this request; it returns access.ErrProfileUnverified when it is not.
 	VerifyProfile func(profile *userstore.Profile) error
+	// OnlyLoginSessionID, when set, lists only the playback sessions that
+	// login session started (PlaybackSessionsQuery.LoginSessionID). The
+	// caller sets it for a session another app opened with a grant.
+	OnlyLoginSessionID string
 }
 
 // ListHouseholdSessions lists the account's live playback sessions for a
@@ -1257,7 +1287,7 @@ func (h *ProfileHandler) ListHouseholdSessions(ctx context.Context, q HouseholdS
 		return nil, apiError(http.StatusInternalServerError, "internal_error", "Playback sessions are not configured")
 	}
 
-	sessions, err := h.SessionsReader.Load(ctx, PlaybackSessionsQuery{UserID: q.UserID})
+	sessions, err := h.SessionsReader.Load(ctx, PlaybackSessionsQuery{UserID: q.UserID, LoginSessionID: q.OnlyLoginSessionID})
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to list household playback sessions", "component", "api", "user_id", q.UserID, "error", err)
 		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to list playback sessions")

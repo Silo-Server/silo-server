@@ -140,8 +140,17 @@
 ./internal/catalog TestPlayableTargetResolverResumesDeepInsideLongSeries
 ./internal/catalog TestPlayableTargetResolverStaleCompletedProgressPlan
 ./internal/catalog TestPlayableTargetResolverAnchoredCompletedRangePlan
-./internal/catalog TestCatalogOverlaySummariesPreserveLegacyWinners
+./internal/catalog TestCatalogOverlaySummariesBreakTiesLikeSections
+# Card badges use a Limit over the rank index for each card.
+./internal/catalog TestOverlaySummariesReadWinnersFromRankIndexDB
+# Card badges look up a long card list in bounded statements, each card once.
+./internal/catalog TestOverlaySummariesQueryBoundedBatchesDB
 ./internal/catalog TestPlayableTargetsPostgresMatchesGeneral
+
+# Season badges: the parked-row check on episodes a multi-episode file spans
+# probes the episode's file place once per spanned row, so a page of series
+# with many parked rows reads its episodes a fixed number of times.
+./internal/catalog TestSeriesSeasonAvailabilityParkedRowsPlanDB
 
 # One series' watch rollup runs on a generic plan that looks up each episode's
 # completed history instead of hashing a heavy profile's whole history.
@@ -421,3 +430,4 @@
 # The scan-cost write counter sees writes inside CTEs and triggers, and
 # setup writes do not leak into a measured interval.
 ./internal/metadata TestScanCostCounterSeesNestedWritesDB
+./internal/historyimport TestMappingTargetsInOneRead

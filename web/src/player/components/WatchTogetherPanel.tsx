@@ -1,3 +1,4 @@
+import { PartyOptions, type PartyOptionsProps } from "@/components/watchtogether/PartyOptions";
 import { useState } from "react";
 import {
   ConnectionStateLabel,
@@ -10,6 +11,7 @@ import type { GuestControlPolicy, WatchTogetherRoomSnapshot } from "@/lib/watchT
 
 interface WatchTogetherPanelProps {
   room: WatchTogetherRoomSnapshot | null;
+  sendRoomMessage?: PartyOptionsProps["sendRoomMessage"];
   connectionState: WatchTogetherConnectionState;
   visible: boolean;
   onCopyInvite: () => void;
@@ -36,6 +38,7 @@ export function WatchTogetherPanel({
   visible,
   onCopyInvite,
   onToggleGuestControl,
+  sendRoomMessage,
   onEndRoom,
   onStopPlayback,
 }: WatchTogetherPanelProps) {
@@ -56,7 +59,7 @@ export function WatchTogetherPanel({
     <div
       aria-hidden={!visible}
       inert={!visible}
-      className={`absolute end-4 top-4 z-50 w-56 rounded-xl border border-white/10 bg-black/80 p-3 text-white shadow-2xl backdrop-blur-xl transition-opacity duration-300 ${
+      className={`absolute end-4 top-4 z-50 max-h-[calc(100%-2rem)] w-64 max-w-[calc(100%-2rem)] overflow-auto rounded-xl border border-white/10 bg-black/80 p-3 text-white shadow-2xl backdrop-blur-xl transition-opacity duration-300 ${
         visible ? "opacity-100" : "pointer-events-none opacity-0"
       }`}
     >
@@ -82,7 +85,15 @@ export function WatchTogetherPanel({
       </div>
 
       {/* Policy */}
-      {room ? (
+      {room && sendRoomMessage ? (
+        <div className="mt-2 border-t border-white/15 pt-2 text-xs">
+          <PartyOptions
+            room={room}
+            disabled={connectionState !== "connected"}
+            sendRoomMessage={sendRoomMessage}
+          />
+        </div>
+      ) : room ? (
         <div className="mt-1.5 text-[0.6875rem] leading-snug text-white/50">{policyLabel}</div>
       ) : (
         <div className="mt-1.5 text-[0.6875rem] leading-snug text-white/50">
@@ -127,7 +138,7 @@ export function WatchTogetherPanel({
 
       {/* Actions */}
       {isHost ? (
-        <div className="mt-3 flex items-center gap-1 border-t border-white/8 pt-2.5">
+        <div className="mt-3 flex flex-wrap items-center gap-1 border-t border-white/8 pt-2.5">
           <button
             type="button"
             onClick={onCopyInvite}
@@ -136,17 +147,21 @@ export function WatchTogetherPanel({
           >
             {t("web.player.watchTogether.invite")}
           </button>
-          <button
-            type="button"
-            onClick={() =>
-              onToggleGuestControl(policy === "guest_play_pause" ? "host_only" : "guest_play_pause")
-            }
-            className="rounded-md bg-white/12 px-2.5 py-1 text-[0.6875rem] font-medium text-white/90 transition-colors hover:bg-white/20"
-          >
-            {policy === "guest_play_pause"
-              ? t("web.player.watchTogether.setHostOnly")
-              : t("web.player.watchTogether.allowPause")}
-          </button>
+          {!sendRoomMessage ? (
+            <button
+              type="button"
+              onClick={() =>
+                onToggleGuestControl(
+                  policy === "guest_play_pause" ? "host_only" : "guest_play_pause",
+                )
+              }
+              className="rounded-md bg-white/12 px-2.5 py-1 text-[0.6875rem] font-medium text-white/90 transition-colors hover:bg-white/20"
+            >
+              {policy === "guest_play_pause"
+                ? t("web.player.watchTogether.setHostOnly")
+                : t("web.player.watchTogether.allowPause")}
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={onStopPlayback}

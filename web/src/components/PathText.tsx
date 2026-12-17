@@ -10,7 +10,7 @@ const MAX_SEPARATORS = 32;
 // value can't trade places with the `&name=value` after it. A file path keeps them
 // as part of its folder names ("What If...?", "Tom & Jerry").
 const QUERY_SEPARATORS = "?&=#";
-const HTTP_URL = /^https?:\/\//i;
+const HTTP_AUTHORITY = /^https?:\/\/[^/?#]*/i;
 
 /**
  * A file path, or a URL, that reads left to right, folder by folder, in any
@@ -23,9 +23,18 @@ const HTTP_URL = /^https?:\/\//i;
 export function PathText({ path }: { path: string }) {
   // A backslash is part of a folder name in a POSIX path or a URL.
   const separator = path.includes("/") ? "/" : "\\";
-  const query = HTTP_URL.test(path) ? path.search(/[?#]/) : -1;
+  const authority = HTTP_AUTHORITY.exec(path)?.[0];
+  const query = authority ? path.search(/[?#]/) : -1;
+  // A right-to-left host can move its suffix and port ahead of the first
+  // label. Keep the separators between labels in the surrounding LTR text.
+  const splitHost = authority && /\P{ASCII}/u.test(authority);
   const nextSeparator = (from: number) => {
     const end = path.indexOf(separator, from);
+    if (splitHost && from > 0 && from < authority.length) {
+      for (let index = from; index < authority.length; index++) {
+        if ("/.:@".includes(path.charAt(index))) return index;
+      }
+    }
     if (query < 0) return end;
     const stop = end < 0 ? path.length : end;
     for (let index = Math.max(from, query); index < stop; index++) {

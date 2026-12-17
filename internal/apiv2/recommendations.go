@@ -2,14 +2,22 @@ package apiv2
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	catalogsvc "github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/ratingsources"
 	"github.com/Silo-Server/silo-server/internal/recommendations"
 )
@@ -50,6 +58,9 @@ type RecommendationRowCollectionOutput struct {
 // DiscoverInput is the getDiscover request.
 type DiscoverInput struct {
 	ArtworkQuery
+	// The viewer gate already documents these headers.
+	Authorization string `header:"Authorization" hidden:"true"`
+	ProfileToken  string `header:"X-Profile-Token" hidden:"true"`
 }
 
 // RecommendationLimitParam is the page size of a recommendation list.
@@ -218,28 +229,40 @@ const (
 
 func registerRecommendations(reg *Registry) {
 	cursors := NewCursors(reg.deps.CursorSecret)
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/recommendations/because-watched/{item_id}", "listBecauseWatched", "recommendations",
-		"Cards recommended because the acting profile watched the item, minus what it has watched or rated.")), reg.listBecauseWatched)
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/recommendations/discover", "getDiscover", "recommendations",
-		"The Discover page: the acting profile's recommendation rows with their cards, blended with upcoming airings.")), reg.getDiscover)
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/recommendations/for-you/main", "getForYouMain", "recommendations",
-		"The acting profile's main For You row; empty until the engine has a profile for it.")), reg.getForYouMain)
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/recommendations/for-you/rows", "listForYouRows", "recommendations",
-		"The acting profile's For You rows, one per taste cluster.")), reg.listForYouRows)
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/recommendations/popular", "listPopular", "recommendations",
-		"The server's most played items over the window, minus what the acting profile has watched or marked Not interested.")), reg.listPopular)
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/recommendations/recently-added", "listRecentlyAdded", "recommendations",
-		"Items added over the window, minus what the acting profile has watched or marked Not interested.")), reg.listRecentlyAdded)
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/recommendations/section/{kind}", "getRecommendationSection", "recommendations",
-		"One recommendation row in full, for a dedicated see-all page; empty when the profile has no such row.")), reg.getRecommendationSection)
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/recommendations/similar/{item_id}", "listSimilar", "recommendations",
-		"Cards similar to the item by content; personalised only by the acting profile's access and by leaving out the titles it marked Not interested.")), reg.listSimilar)
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/recommendations/similar-users", "listSimilarUsersLiked", "recommendations",
-		"Cards profiles with similar taste liked.")), reg.listSimilarUsersLiked)
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/recommendations/taste-profile", "getTasteProfile", "recommendations",
-		"The acting profile's taste summary; empty members until the engine has computed one.")), reg.getTasteProfile)
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/recommendations/taste-seed/items", opListTasteSeedItems, "recommendations",
-		"A page of cards for the taste-seeding picker, most recognizable first.")), func(ctx context.Context, in *TasteSeedItemsInput) (*CatalogItemCollectionOutput, error) {
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/recommendations/because-watched/{item_id}", "listBecauseWatched", "recommendations",
+		"Cards recommended because the acting profile watched the item, minus what it has watched or rated.")), grantedRecommendRead), reg.listBecauseWatched)
+	discover := withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/recommendations/discover", "getDiscover", "recommendations",
+		"The Discover page: the acting profile's recommendation rows with their cards, blended with upcoming airings.")), grantedRecommendRead)
+	Register(reg, discover, reg.getDiscover)
+	if op := registeredOperation(reg.api.OpenAPI(), discover); op != nil {
+		for _, code := range []string{"429", "500", "503"} {
+			if response := op.Responses[code]; response != nil {
+				if response.Headers == nil {
+					response.Headers = map[string]*huma.Header{}
+				}
+				response.Headers[discoverScopeHeader] = &huma.Header{Schema: &huma.Schema{Type: huma.TypeString},
+					Description: "Present only after resolving the viewer policy. Compare with the last successful Discover response."}
+			}
+		}
+	}
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/recommendations/for-you/main", "getForYouMain", "recommendations",
+		"The acting profile's main For You row; empty until the engine has a profile for it.")), grantedRecommendRead), reg.getForYouMain)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/recommendations/for-you/rows", "listForYouRows", "recommendations",
+		"The acting profile's For You rows, one per taste cluster.")), grantedRecommendRead), reg.listForYouRows)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/recommendations/popular", "listPopular", "recommendations",
+		"The server's most played items over the window, minus what the acting profile has watched or marked Not interested.")), grantedRecommendRead), reg.listPopular)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/recommendations/recently-added", "listRecentlyAdded", "recommendations",
+		"Items added over the window, minus what the acting profile has watched or marked Not interested.")), grantedRecommendRead), reg.listRecentlyAdded)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/recommendations/section/{kind}", "getRecommendationSection", "recommendations",
+		"One recommendation row in full, for a dedicated see-all page; empty when the profile has no such row.")), grantedRecommendRead), reg.getRecommendationSection)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/recommendations/similar/{item_id}", "listSimilar", "recommendations",
+		"Cards similar to the item by content; personalised only by the acting profile's access and by leaving out the titles it marked Not interested.")), grantedRecommendRead), reg.listSimilar)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/recommendations/similar-users", "listSimilarUsersLiked", "recommendations",
+		"Cards profiles with similar taste liked.")), grantedRecommendRead), reg.listSimilarUsersLiked)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/recommendations/taste-profile", "getTasteProfile", "recommendations",
+		"The acting profile's taste summary; empty members until the engine has computed one.")), grantedRecommendRead), reg.getTasteProfile)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/recommendations/taste-seed/items", opListTasteSeedItems, "recommendations",
+		"A page of cards for the taste-seeding picker, most recognizable first.")), grantedRecommendRead), func(ctx context.Context, in *TasteSeedItemsInput) (*CatalogItemCollectionOutput, error) {
 		return reg.listTasteSeedItems(ctx, cursors, in)
 	})
 	Register(reg, Operation{
@@ -251,11 +274,12 @@ func registerRecommendations(reg *Registry) {
 		RetrySafety:    RetrySafetyNonRetryable,
 		DemoRestricted: true,
 		ServiceBacked:  true,
+		Origins:        grantedRefusedTasteSeed,
 	}, reg.createTasteSeed)
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/recommendations/watch-tonight", "getWatchTonight", "recommendations",
-		"The acting profile's Watch Tonight list: in-progress and next-up items merged with taste candidates, best first.")), reg.getWatchTonight)
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/recommendations/watch-tonight/cards", "listWatchTonightCards", "recommendations",
-		"A page of Watch Tonight swipe cards with cast, in continue or discover mode, minus the identifiers already swiped.")), reg.listWatchTonightCards)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/recommendations/watch-tonight", "getWatchTonight", "recommendations",
+		"The acting profile's Watch Tonight list: in-progress and next-up items merged with taste candidates, best first.")), grantedRecommendRead), reg.getWatchTonight)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/recommendations/watch-tonight/cards", "listWatchTonightCards", "recommendations",
+		"A page of Watch Tonight swipe cards with cast, in continue or discover mode, minus the identifiers already swiped.")), grantedRecommendRead), reg.listWatchTonightCards)
 }
 
 func (reg *Registry) recommendationsService() (RecommendationService, *Problem) {
@@ -369,14 +393,80 @@ func (reg *Registry) listForYouRows(ctx context.Context, in *ForYouInput) (*Reco
 	})
 }
 
-func (reg *Registry) getDiscover(ctx context.Context, in *DiscoverInput) (*RecommendationRowCollectionOutput, error) {
-	return reg.recommendationRows(ctx, func(svc RecommendationService, userID int, profileID string) ([]handlers.DiscoverRowView, error) {
+const discoverScopeHeader = "X-Silo-Discover-Scope"
+
+// DiscoverOutput binds a successful page to the viewer policy resolved for that read.
+type DiscoverOutput struct {
+	Scope string `header:"X-Silo-Discover-Scope" doc:"Opaque viewer policy marker. Only a matching nonempty marker on a transient error permits keeping previously displayed rows."`
+	Body  RecommendationRowCollection
+}
+
+// A failed request can confirm the last page only after a complete scope
+// resolution. Use the same access fields as the events socket, but keep the
+// underlying policy private and separate this value from pagination cursors.
+func (reg *Registry) discoverScope(ctx context.Context) string {
+	scope, ok := scopeFrom(ctx)
+	if !ok || scope.PreferencesDegraded || !scope.ProfileVerified || len(reg.deps.CursorSecret) == 0 {
+		return ""
+	}
+	mac := hmac.New(sha256.New, reg.deps.CursorSecret)
+	mac.Write([]byte("discover-scope-v1\x00"))
+	if err := json.NewEncoder(mac).Encode(scope); err != nil {
+		return ""
+	}
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
+// A profile can change while Discover is loading. Only confirm cached rows
+// when a fresh resolution after the failure still matches the initial policy.
+func (reg *Registry) confirmDiscoverScope(ctx context.Context, in *DiscoverInput, initial string) bool {
+	claims := claimsFrom(ctx)
+	profileID := profileFrom(ctx)
+	if initial == "" || claims == nil || profileID == "" {
+		return false
+	}
+	current, err := reg.deps.ViewerAccess.ResolveCurrent(ctx, access.ResolveInput{
+		UserID: claims.UserID, ProfileID: profileID, SessionID: claims.SessionID,
+		ProfileToken: in.ProfileToken, SkipPINVerification: claims.SkipsProfilePIN(),
+	})
+	if err != nil || reg.discoverScope(access.SetScope(ctx, current)) != initial {
+		return false
+	}
+	// The resolver can reuse the last known allowance. Check the setting
+	// directly only when retaining rows depends on that allowance.
+	if current.AllowUnratedContent && access.HasCeiling(current.MaxContentRating) {
+		if reg.deps.CatalogSettings == nil {
+			return false
+		}
+		value, readErr := reg.deps.CatalogSettings.Get(ctx, config.AccessUnratedContentSettingKey)
+		if readErr != nil || !strings.EqualFold(strings.TrimSpace(value), config.AccessUnratedContentAllow) {
+			return false
+		}
+	}
+	return reg.deps.Auth.RevalidateCurrent(ctx, in.Authorization, claims, http.MethodGet, Prefix+"/recommendations/discover") == nil
+}
+
+func (reg *Registry) getDiscover(ctx context.Context, in *DiscoverInput) (*DiscoverOutput, error) {
+	scope := reg.discoverScope(ctx)
+	rows, err := reg.recommendationRows(ctx, func(svc RecommendationService, userID int, profileID string) ([]handlers.DiscoverRowView, error) {
 		view, err := svc.Discover(ctx, userID, profileID, recommendationFilter(ctx, in.ArtworkQuery))
 		if err != nil {
 			return nil, err
 		}
 		return view.Rows, nil
 	})
+	if err != nil {
+		var problem *Problem
+		if errors.As(err, &problem) && (problem.Status == http.StatusTooManyRequests || problem.Status >= 500) &&
+			reg.confirmDiscoverScope(ctx, in, scope) {
+			response := *problem
+			response.headers = problem.GetHeaders().Clone()
+			response.headers.Set(discoverScopeHeader, scope)
+			return nil, &response
+		}
+		return nil, err
+	}
+	return &DiscoverOutput{Scope: scope, Body: rows.Body}, nil
 }
 
 func (reg *Registry) getRecommendationSection(ctx context.Context, in *RecommendationSectionInput) (*RecommendationRowOutput, error) {

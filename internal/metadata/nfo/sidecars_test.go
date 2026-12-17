@@ -16,7 +16,9 @@ func TestItemSidecarPathsReturnsTheAppliedFiles(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "Film (2020)")
 	video := filepath.Join(dir, "Film (2020).mkv")
 	writeFile(t, video, "video")
-	writeFile(t, filepath.Join(dir, "movie.nfo"), `<movie><title>Film</title></movie>`)
+	// An explicit reference cannot make a hidden image a sidecar.
+	writeFile(t, filepath.Join(dir, "movie.nfo"), `<movie><title>Film</title><thumb aspect="clearlogo">.logo.png</thumb></movie>`)
+	writeFile(t, filepath.Join(dir, ".logo.png"), "hidden")
 	// A tvshow.nfo beside a movie is not applied, so it is not reported.
 	writeFile(t, filepath.Join(dir, "tvshow.nfo"), `<tvshow><title>Show</title></tvshow>`)
 	writeFile(t, filepath.Join(dir, "poster.jpg"), "poster")
@@ -296,6 +298,27 @@ func artworkViewUnreadableFolder(t *testing.T, provider *Provider, root string) 
 			t.Errorf("%s = %+v, want known with one candidate", slot, got)
 		}
 	}
+}
+
+func TestItemArtworkViewSkipsHiddenExtrafanart(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "Film.mkv"), "video")
+	fanartDir := filepath.Join(dir, "extrafanart")
+	writeFile(t, filepath.Join(fanartDir, "._fanart1.jpg"), "AppleDouble metadata")
+	want := filepath.Join(fanartDir, "fanart1.jpg")
+	writeFile(t, want, "fanart")
+
+	view := NewProvider().ItemArtworkView(context.Background(), artworkImageRequest(dir, []string{"Film.mkv"}))
+	slot := view[metadata.ArtworkSlotBackdrop]
+	var names []string
+	for _, candidate := range slot.Candidates {
+		path, _ := artworkFile(candidate.Source)
+		names = append(names, filepath.Base(path))
+	}
+	if !slot.Known || !slices.Equal(names, []string{filepath.Base(want)}) {
+		t.Fatalf("backdrop candidates = %q (known: %t), want only fanart1.jpg", names, slot.Known)
+	}
+	t.Logf("backdrop candidates = %q", names)
 }
 
 func artworkViewUnlistableExtrafanart(t *testing.T, provider *Provider, root string) {

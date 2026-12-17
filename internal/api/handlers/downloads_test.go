@@ -372,6 +372,22 @@ func TestHandleDirectDownloadViaProxyRedirectsToProxy(t *testing.T) {
 		t.Fatal("HEAD request retained the proxy's only job slot")
 	}
 	planner.ReleaseSession("after-head")
+
+	// A connected app must still present a live session for each transfer,
+	// even when a healthy proxy is eligible to serve the very same file.
+	req := downloadTestRequest(http.MethodGet, "/direct-download-proxy?file_id=42", nil, 7, "profile", "silo-app-key")
+	login := apimw.GetClaims(req.Context())
+	login.SessionID, login.SessionKind = "app-login", auth.SessionKindGrantedApp
+	rec = httptest.NewRecorder()
+	h.HandleDirectDownloadViaProxy(rec, req)
+	if rec.Code != http.StatusOK || rec.Header().Get("Location") != "" || svc.gotDirectFileID != 42 {
+		t.Fatalf("grant direct delivery: %d, file %d", rec.Code, svc.gotDirectFileID)
+	}
+	svc.managedTarget = svc.directTarget
+	rec = httptest.NewRecorder()
+	if err := h.ServeDownloadFile(rec, req, "download", true); err != nil || rec.Code != http.StatusOK || rec.Header().Get("Location") != "" || svc.gotServe.downloadID != "download" {
+		t.Fatalf("grant managed delivery: %d, download %q, err %v", rec.Code, svc.gotServe.downloadID, err)
+	}
 }
 
 func TestHandleDirectDownloadFallsBackWithoutHealthyProxy(t *testing.T) {

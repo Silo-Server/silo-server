@@ -15,11 +15,13 @@ export function InviteBar({
   isHost,
   onCopyInvite,
   onSetPolicy,
+  showLegacyControls = true,
 }: {
   room: WatchTogetherRoomSnapshot;
   isHost: boolean;
   onCopyInvite: () => void;
   onSetPolicy: (policy: GuestControlPolicy) => void;
+  showLegacyControls?: boolean;
 }) {
   const t = useT();
   const inviteUrl = buildWatchTogetherInviteUrl(room.invite_path);
@@ -66,7 +68,7 @@ export function InviteBar({
         <Copy className="size-3.5" />
         {t("web.watchTogether.inviteBar.code")}
       </Button>
-      {isHost ? (
+      {!showLegacyControls ? null : isHost ? (
         <label className="ms-auto flex items-center gap-2 text-sm">
           <Switch
             checked={guestsCanPause}

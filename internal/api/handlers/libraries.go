@@ -22,6 +22,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
+	"github.com/Silo-Server/silo-server/internal/librarymonitor"
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/notifications"
@@ -500,37 +501,38 @@ func (h *LibraryHandler) toLibraryResponseWithPoster(ctx context.Context, f *mod
 
 // StartLibraryScan resolves the existing scan target and preserves queue/local dispatch.
 func (h *LibraryHandler) StartLibraryScan(ctx context.Context, libraryID *int, path string) (ScanAdmission, error) {
-	target, err := scantrigger.NewResolver(h.folderRepo).Resolve(ctx, scantrigger.Request{
-		LibraryID: libraryID,
-		Path:      path,
-	})
+	return h.startLibraryScan(ctx, scantrigger.Request{LibraryID: libraryID, Path: path})
+}
+
+// StartWatchedLibraryScan handles a file event like the real-time monitor.
+// Even if a removed file is already back, it must respect the library's exclusions.
+func (h *LibraryHandler) StartWatchedLibraryScan(ctx context.Context, libraryID int, path string, vanished bool) (ScanAdmission, error) {
+	req := scantrigger.Request{LibraryID: &libraryID, Path: path, Trigger: librarymonitor.Trigger}
+	if !vanished {
+		return h.startLibraryScan(ctx, req)
+	}
+	target, err := scantrigger.NewResolver(h.folderRepo).ResolveVanishedPath(ctx, path, req.Trigger)
+	if reqErr, ok := errors.AsType[*scantrigger.RequestError](err); ok && reqErr.Reason == scantrigger.ReasonPathStillExists {
+		return h.startLibraryScan(ctx, req)
+	}
+	if err == nil && (target.Folder == nil || target.Folder.ID != libraryID) {
+		return ScanAdmission{}, &APIError{Status: http.StatusBadRequest, Code: scanControlBadRequestCode, Message: "Path is not within the requested library"}
+	}
+	return h.admitLibraryScan(ctx, target, err)
+}
+
+func (h *LibraryHandler) startLibraryScan(ctx context.Context, req scantrigger.Request) (ScanAdmission, error) {
+	target, err := scantrigger.NewResolver(h.folderRepo).Resolve(ctx, req)
+	return h.admitLibraryScan(ctx, target, err)
+}
+
+func (h *LibraryHandler) admitLibraryScan(ctx context.Context, target *scantrigger.Target, err error) (ScanAdmission, error) {
 	if err != nil {
 		if reqErr, ok := errors.AsType[*scantrigger.RequestError](err); ok {
-			return ScanAdmission{}, &APIError{Status: reqErr.Status, Code: reqErr.Code, Message: reqErr.Message}
+			return ScanAdmission{}, (&APIError{Status: reqErr.Status, Code: reqErr.Code, Message: reqErr.Message}).WithCause(reqErr)
 		}
 		slog.ErrorContext(ctx, "resolving scan target", "component", "api", "error", err)
 		return ScanAdmission{}, &APIError{Status: http.StatusInternalServerError, Code: scanControlInternalCode, Message: "Failed to resolve scan target"}
-	}
-	return h.dispatchLibraryScanTarget(ctx, target)
-}
-
-// StartVanishedLibraryScan reconciles a path reported as removed or renamed
-// away from libraryID, falling back to a normal path scan if the path still
-// exists on disk.
-func (h *LibraryHandler) StartVanishedLibraryScan(ctx context.Context, libraryID int, path string) (ScanAdmission, error) {
-	target, err := scantrigger.NewResolver(h.folderRepo).ResolveVanishedPath(ctx, path, scantrigger.TriggerLibraryIDPath)
-	if err != nil {
-		if reqErr, ok := errors.AsType[*scantrigger.RequestError](err); ok {
-			if reqErr.Reason == scantrigger.ReasonPathStillExists {
-				return h.StartLibraryScan(ctx, &libraryID, path)
-			}
-			return ScanAdmission{}, &APIError{Status: reqErr.Status, Code: reqErr.Code, Message: reqErr.Message}
-		}
-		slog.ErrorContext(ctx, "resolving vanished scan target", "component", "api", "error", err)
-		return ScanAdmission{}, &APIError{Status: http.StatusInternalServerError, Code: scanControlInternalCode, Message: "Failed to resolve scan target"}
-	}
-	if target.Folder == nil || target.Folder.ID != libraryID {
-		return ScanAdmission{}, &APIError{Status: http.StatusBadRequest, Code: scanControlBadRequestCode, Message: "Path is not within the requested library"}
 	}
 	return h.dispatchLibraryScanTarget(ctx, target)
 }

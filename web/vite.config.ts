@@ -262,6 +262,18 @@ const EAGER_EXTRA_EXCEPTIONS = [
   "web.player.episode.",
   "web.player.error.",
   "web.player.watch.",
+  // Home and search expose party actions before the room route loads.
+  "web.player.room.leave",
+  "web.watchTogether.actions.genericFailed",
+  "web.watchTogether.candidate.stageForRoom",
+  "web.watchTogether.common.suggestFailed",
+  "web.watchTogether.detail.openRoom",
+  "web.watchTogether.detail.playFailed",
+  "web.watchTogether.detail.suggestedTo",
+  "web.watchTogether.hub.codeLabel",
+  "web.watchTogether.playing.guestNote",
+  "web.watchTogether.playing.hostNote",
+  "web.watchTogether.voting.playForEveryone",
 ] as const;
 
 export type CatalogPart = "app" | "extra" | "admin";

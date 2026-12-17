@@ -11894,6 +11894,94 @@ func primaryProviderID(ids map[string]string) string {
 	return "unknown"
 }
 
+// ImageProviderIDs builds an artwork lookup for a title or the series that
+// owns a season or episode. Identify can replace a show without changing its
+// content ID, so read all IDs from one snapshot, including the title fields.
+// A failed read or changed child returns nil. A title with no eligible IDs
+// returns an empty map.
+func (s *MetadataService) ImageProviderIDs(ctx context.Context, item *models.MediaItem, season *models.Season, episode *models.Episode) map[string]string {
+	if s.dbPool != nil {
+		ids, err := s.readImageProviderIDs(ctx, item.ContentID, item.Type, season, episode)
+		if err == nil {
+			return ids
+		}
+		slog.WarnContext(ctx, "metadata: load artwork provider IDs failed", "content_id", item.ContentID, "error", err)
+	}
+	// A title field can contain a rejected ID. Leave local art available
+	// without sending unverified IDs to providers.
+	return nil
+}
+
+func (s *MetadataService) readImageProviderIDs(ctx context.Context, contentID, itemType string, season *models.Season, episode *models.Episode) (map[string]string, error) {
+	query := `
+		SELECT i.tmdb_id, i.tvdb_id, i.imdb_id,
+			COALESCE(id.provider, ''), COALESCE(id.provider_id, ''), COALESCE(id.rejected, false)
+		FROM media_items i
+		LEFT JOIN LATERAL (
+			SELECT provider, provider_id, false AS rejected
+			FROM media_item_provider_ids WHERE content_id = i.content_id AND item_type = i.type
+			UNION ALL
+			SELECT provider, provider_id, true FROM stale_media_ids WHERE content_id = i.content_id
+		) id ON true
+		WHERE i.content_id = $1 AND i.type = $2`
+	args := []any{contentID, itemType}
+	// The picker resolved the child earlier. Check that its provider inputs
+	// still belong to this show in the same snapshot as the series IDs.
+	if season != nil {
+		query += ` AND EXISTS (
+			SELECT 1 FROM seasons WHERE content_id = $3 AND series_id = i.content_id AND season_number = $4)`
+		args = append(args, season.ContentID, season.SeasonNumber)
+	} else if episode != nil {
+		query += ` AND EXISTS (
+			SELECT 1 FROM episodes WHERE content_id = $3 AND series_id = i.content_id
+			AND season_number = $4 AND episode_number = $5
+			AND provider_season_number IS NOT DISTINCT FROM $6 AND provider_episode_number IS NOT DISTINCT FROM $7
+			AND tmdb_id = $8 AND tvdb_id = $9 AND imdb_id = $10)`
+		args = append(args, episode.ContentID, episode.SeasonNumber, episode.EpisodeNumber,
+			episode.ProviderSeasonNumber, episode.ProviderEpisodeNumber, episode.TmdbID, episode.TvdbID, episode.ImdbID)
+	}
+	rows, err := s.dbPool.Query(ctx, query+` ORDER BY lower(id.provider), id.provider_id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	item := &models.MediaItem{Type: itemType}
+	var durable []*models.MediaItemProviderID
+	stale := make(providerIDValueSet)
+	for rows.Next() {
+		var provider, value string
+		var rejected bool
+		if err := rows.Scan(&item.TmdbID, &item.TvdbID, &item.ImdbID, &provider, &value, &rejected); err != nil {
+			return nil, err
+		}
+		if rejected {
+			stale.add(provider, value)
+		} else if provider != "" {
+			durable = append(durable, &models.MediaItemProviderID{ItemType: itemType, Provider: provider, ProviderID: value})
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	// The left join returns one row even for a title without stored IDs.
+	if rows.CommandTag().RowsAffected() == 0 {
+		return nil, pgx.ErrNoRows
+	}
+	return imageProviderIDs(item, durable, stale), nil
+}
+
+func imageProviderIDs(item *models.MediaItem, rows []*models.MediaItemProviderID, stale providerIDValueSet) map[string]string {
+	ids := catalog.ExternalProviderIDs(item.Type, rows)
+	suppressProviderIDValues(ids, stale)
+	// A refresh can record a rejection without clearing the corresponding column.
+	for key, value := range storedIdentityProviderIDs(item) {
+		if id := strings.TrimSpace(value); id != "" && !stale.has(key, id) {
+			ids[key] = id
+		}
+	}
+	return ids
+}
+
 // FetchItemImages queries all enabled ImageProviders for available images.
 // providerIDs should come from the parent MediaItem (for seasons/episodes,
 // the caller resolves up to the series item). contentType is "movie" or "series".

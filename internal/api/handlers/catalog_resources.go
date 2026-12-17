@@ -15,8 +15,9 @@ import (
 
 // CatalogResourceHandler serves canonical catalog resource read routes.
 type CatalogResourceHandler struct {
-	items             *ItemsHandler
-	watchlistPromoter WatchlistItemPromoter
+	DefaultEpisodeProvider func([]catalog.EpisodeProvider) (string, error)
+	items                  *ItemsHandler
+	watchlistPromoter      WatchlistItemPromoter
 }
 
 // WatchlistItemPromoter moves the profile's watchlist entry for a title the

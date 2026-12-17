@@ -514,7 +514,7 @@ func TestPlaybackEditionAliasProjection(t *testing.T) {
 	filter := AccessFilter{ScopeFilesToLibrary: true, PresentationLibraryID: new(hd.MediaFolderID)}
 	aliases := ResolveEditionAliases(files, filter)
 	service := &DetailService{}
-	versions, variants, _, _, _, _, _ := service.buildPlaybackInfo(t.Context(), FilterMediaFilesByAccess(files, filter), filter, "movie", aliases)
+	versions, variants, _, _, _, _, _ := service.buildPlaybackInfo(t.Context(), FilterMediaFilesByAccess(files, filter), filter, "movie", nil, aliases)
 	if !aliases.AllowsSubstitution(original, hd) || len(versions) != 1 || len(variants) != 1 ||
 		versions[0].EditionKey != "extended" || versions[0].EditionRaw != "Extended Version" ||
 		variants[0].EditionKey != "extended" || variants[0].EditionRaw != "Extended" || variants[0].VariantID != "extended||" ||
