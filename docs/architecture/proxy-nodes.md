@@ -1001,14 +1001,28 @@ and the proxy's calls in `proxy_client.go` (`nodecontrol.ProxyCore`, which
 
 | Route | Budget | Request and answer |
 |---|---|---|
-| `authorize` | viewer path | Whether the viewer who sent `access_token` may play `playback_session_id` on the calling proxy. `200` with `allow` and either the grant (a recipe card, the login's `user_id` and `login_session_id`, `expires_at`, `cache_ms`, `digest`, `relay_proof`, `delivery_proof`) or a `refusal` (`status`, `code`, `message`, `retry_after`). |
-| `sync` | viewer path | The proxy lists the `sessions`, `transports`, `logins` and `grants` it serves under, at most 2,000 of each; the answer names the `denied` ids, the `revoked_logins` and the `stale_grants`. `413` over a bound. |
+| `authorize` | authorize | Whether the viewer who sent `access_token` may play `playback_session_id` on the calling proxy. `200` with `allow` and either the grant (a recipe card, the login's `user_id` and `login_session_id`, `expires_at`, `cache_ms`, `digest`, `relay_proof`, `delivery_proof`) or a `refusal` (`status`, `code`, `message`, `retry_after`). |
+| `sync` | sync | The proxy lists the `sessions`, `transports`, `logins` and `grants` it serves under, at most 2,000 of each; the answer names the `denied` ids, the `revoked_logins` and the `stale_grants`. `413` over a bound. |
 | `relay-permits` | viewer path | A credential to relay one `transport_id` or one `artifact_id` from a transcode node, for a `stream_token` or a `relay_proof`. The answer names `node_id` and `node_url`, the `permit`, the `wrapped_key`, an optional `forward_token`, `expires_at` and `valid_ms`. |
 | `artifact-missing` | background | The `download_token` of a download whose origin node lost the artifact. `204`. |
 | `download-budget` | viewer path | `requests` of `user_id` and `bytes`, at most 256; the answer has one grant each (`bytes`, `retry_after_ms`) and `valid_ms`. |
 
-The budgets are the per-node ones of the other node routes
-(`LimitNodePlayback`, `LimitNode`): a proxy that exceeds one gets `429`.
+Each budget is per proxy and per API server, and a proxy that exceeds one
+gets `429` with `Retry-After: 1` (`internal/nodecontrol/limit.go`):
+
+| Budget | Middleware | Rate | Why its own |
+|---|---|---|---|
+| authorize | `LimitProxyAuthorize` | 200 a second, burst 600 | A `/stream/v3` request whose bearer the proxy holds no decision for costs one call, and such a request needs no credential: anyone who can reach the proxy can spend this budget. Spending it refuses other header-authenticated requests on that proxy and nothing else. |
+| sync | `LimitProxySync` | 100 a second, burst 200 | The sync is how a proxy learns that authority has ended, and a token route's [first use](#first-use) waits for it. Nothing a viewer sends, and neither the proxy's reports and logs, may refuse it. |
+| viewer path | `LimitNodePlayback` | 200 a second, burst 600 | `relay-permits` and `download-budget`, behind a credential the proxy has already checked; shared with a transcode node's `resolve` and `sources/open`. |
+| background | `LimitNode` | 20 a second, burst 60 | The artifact-miss report, with reports and logs. |
+
+`TestProxyAuthorizeFloodLeavesTheOtherRoutesTheirBudgets` spends the
+authorize budget and then the sync budget, and requires every other route
+answered each time; `TestProxyControlRoutesSitOnTheirBudgets` holds the
+router to the table. A proxy keeps itself inside the sync budget: one
+reconcile every `sync_ms` in as many calls as its lists need (50 at its bound
+of 100,000 admitted ids), and first-use checks paced to 40 calls a second.
 
 Each route has an authority in `nodecontrol.Options.Proxy`
 (`nodecontrol.ProxyOptions`), which takes the calling proxy's id as
@@ -1022,10 +1036,6 @@ core with the artifact manager and `download-budget` on any core with its
 configuration (see "Probe receipts, artifact misses and download budget").
 `relay-permits` is served on a core with the node credential registry and
 the transcode pool ([issuing a permit](#issuing-a-permit)).
-
-`sync` is on the viewer-path budget because a token route's first use of a
-session waits for it ([first use](#first-use)): a busy proxy that restarts
-must not have its first-use checks throttled with its reports and logs.
 
 Two rules about status codes hold for every route:
 
@@ -1752,23 +1762,86 @@ markers and the login are checked again where it is used. It is not the
 - bounded to 4,096 entries and 16 MiB, the oldest dropped first;
 - each request served its own copy of the grant.
 
-A refusal answers its own request only. A core that could not decide (a
-`503`, a `429`, an error on the network, a cut or malformed answer) is
+A refusal about the token or the session itself (`401`, `403`, `410`) is
+kept too, apart from the grants and under the same key, and answered again
+without a call for the proxy's `grant_cache_ms`, at most two seconds
+(`DefaultRefusalCacheMillis`), counted from before the call. It is never an
+allowed answer, it is dropped when the core allows the key, and at most 4,096
+are kept. A missing grant (`404`) and an unbound route (`409`) are what a new
+playback plan fixes, so they are never kept: a client that asks for a new
+plan hears the new answer on its next request. A core that could not decide
+(a `503`, a `429`, an error on the network, a cut or malformed answer) is
 answered `503 service_unavailable` with the core's `Retry-After` rounded up to
 whole seconds, or `1`, and is asked again on the next request. Concurrent
 misses for one key share one call; a viewer that goes away while waiting is
 answered `503` and does not cancel the call the others wait on. With the
-proxy's own `grant_cache_ms` at 0 nothing is kept and nothing is shared: every
-request is one call. An answer of `cache_ms` 0 is not kept either.
+proxy's own `grant_cache_ms` at 0 nothing is kept, a refusal included, and
+nothing is shared: every request is one call. An answer of `cache_ms` 0 is
+not kept either.
+
+A request that needs a call needs no credential to cost one, so three bounds
+stand between it and the core's authorize budget, which every
+header-authenticated viewer of the proxy shares
+(`internal/proxy/corebackend/grants_guard.go`):
+
+- **the refusal cache** above: a token the core refused costs one call per
+  two seconds however often it is sent
+  (`TestRefusedTokenIsAnsweredAgainWithoutTheCore`);
+- **a budget per client address**: an address may start 50 calls a second,
+  100 at once (`DefaultClientMissRate`, `DefaultClientMissBurst`); past that
+  a request the proxy has no decision for is answered
+  `429 rate_limit_exceeded` with `Retry-After: 1`, without a call. Requests
+  answered from the cache spend nothing, so one address carries about a
+  hundred viewers at the default cache. The address is the one the
+  trusted-proxy resolver stands behind (`clientip.trusted_proxies`), an IPv6
+  address by its /64. A private, loopback, link-local or shared-space
+  (`100.64.0.0/10`) address, and a forwarder the resolver could not see
+  behind, is not counted: that is a reverse proxy which is not among the
+  trusted proxies, and every viewer behind it shares its address. At most
+  16,384 addresses are counted; past that a new one is not limited
+  (`TestClientAddressBudgetOfAuthorizeCalls`,
+  `TestClientAddressOfARequest`);
+- **a bound on the calls in flight**: 64 (`DefaultMaxAuthorizeCalls`); past
+  it a request that needs a call is answered `503` with `Retry-After: 1` at
+  once (`TestAuthorizeCallsInFlightAreBounded`). It is what a slow core is
+  not asked past.
+
+Past all three the core's own budget answers `429`, which the viewer sees as
+`503`. None of this is what keeps revocation working during a flood: the
+sync has [its own budget](#proxy-only-routes), and
+`TestJunkBearerFloodDoesNotHoldUpRevocation` cuts a revoked login's response
+while junk bearers have the authorize budget spent. The bounds keep the
+other viewers authorized. `silo_proxy_grant_guard_total{guard}` counts what
+each answered (`refused`, `client_limit`, `busy`, and `killed` and `raced`
+below).
 
 The cache is what revocation sync drops entries from (`Invalidate` with a
-`sync` answer, or `InvalidateSessions`, `InvalidateLogin`, `InvalidateGrant`,
-which drops only a matching digest, and `InvalidateAll`); `Snapshot` and
-`Logins` list what it holds. Every invalidation fences the calls in flight: an
-answer that started before one serves its own request and is not kept, so it
-cannot bring back authority the core has just revoked. Until the sync runs,
-a revoked login or ended session can be served from the cache for at most
-`cache_ms`.
+`sync` answer, or `InvalidateSessions`, `InvalidateLogin` and
+`InvalidateGrant`, which drops only a matching digest); `Snapshot` and
+`Logins` list what it holds. Nothing drops the whole cache: with the core
+out of reach no decision is authorized or kept, and every entry lapses on
+its own within `cache_ms`. Every invalidation fences the decisions in flight
+in two ways. An answer that started before one is not kept. And each request
+reads the invalidation generation when it arrives and compares it when its
+answer lands: requests share a call only within one generation, so a request
+that arrives after a revocation never joins a call that started before it,
+and an allowed answer that an invalidation overtook is asked for once more
+(`TestLateJoinerDoesNotShareACallFromBeforeAnInvalidation`,
+`TestAuthorizeOvertakenByAnInvalidationAsksAgain`). An answer overtaken
+twice is a `503` with `Retry-After: 1`. A refusal needs no fence.
+
+The cache also reads the ids the revocation sync has denied
+(`Grants.SetKillList`, which `corebackend.NewNode` gives the proxy's
+`Revocations`). A request for a denied session is refused
+`410 playback_session_ended` without a call, and so is a grant, cached or
+fresh, whose own session or transport is denied. The core's `authorize`
+decides from a deny lookup that is cached and fails open on a Redis error,
+while its `sync` reads the markers uncached; without this a session the sync
+had already denied could be authorized again on the grant routes
+(`TestKilledSessionIsRefusedOnTheGrantRoutes`).
+
+Until the sync runs, a revoked login or ended session can be served from the
+cache for at most `cache_ms`.
 
 ## Revocation sync
 
@@ -1786,7 +1859,12 @@ that takes, one at a time, within a five-second deadline:
 - as `sessions` and `transports`: the ids of open media responses
   (`playback.OpenStreams.IDs`), of cached grants (the session asked for,
   the grant's own session and its transport) and of the ids a token route
-  admitted and used in the last two minutes;
+  admitted and used in the last two minutes. A relay to a transcode node is
+  an open response from before the node is asked, not from the node's first
+  byte: a segment that is still being encoded can keep a relay waiting for
+  seconds, and the revocation of its session or its login reaches it there
+  (the call to the node is canceled and the client answered `410` with no
+  media; `TestRevocationReachesARelayWaitingForTheNodesHeaders`);
 - as `logins`: the login sessions behind open `/stream/v3` responses
   (`OpenStreams.Logins`) and cached grants, so a login stays reconciled for
   as long as a response it authorized is open, after its grant has left the
@@ -1804,10 +1882,14 @@ stores concurrently, each uncached:
 - `denied`: the listed ids that carry a deny marker, read in batched `MGET`s
   (`playback.StreamDeny.LookupMany`). Sessions and transports are read alike.
 - `revoked_logins`: the listed logins not signed in as the account listed
-  (`auth.SessionRepository.LiveSessions`), and any without an account or
-  id. `LiveSessions` answers by session id, so a session id listed under two
-  accounts is asked about once per account, in separate calls: one account's
-  live session never vouches for the other.
+  (`auth.SessionRepository.LiveSessions`, one query for the whole list), and
+  any without an account or id. A login session belongs to one account, and
+  a proxy learns both from the core's own `authorize` answers, so a proxy
+  that works never lists a session id under two accounts. `LiveSessions`
+  answers by session id, so telling such listings apart would take a query
+  per account; instead the id is not asked about and every listing of it is
+  answered revoked, which costs the proxy that sent it its own responses
+  and nobody else anything.
 - `stale_grants`: the listed grants whose session has no grant in the proxy
   grant store, a grant no longer bound to the calling proxy
   (`proxyauth.BoundToProxy`), or a grant with another digest
@@ -1815,8 +1897,14 @@ stores concurrently, each uncached:
 
 A store that cannot be read fails the whole call with `503`; the core never
 answers a partial or guessed reconcile. The route only reads, so any API
-server answers it. Its budget is the viewer-path one of `authorize`
-(`LimitNodePlayback`), because a token route's first use waits for it.
+server answers it, on a budget of its own
+([proxy-only routes](#proxy-only-routes)).
+
+One call reads a bounded amount whatever the proxy lists: the deny markers
+of at most 4,000 ids in batched reads, the login sessions in one query, and
+one grant per distinct session listed, at most 2,000, sixteen at a time. The
+authority refuses a list over 2,000 itself, as the route does with `413`
+(`TestSyncReadsAreBoundedPerCall`).
 
 ### What the proxy does with the answer
 
@@ -1853,10 +1941,15 @@ unused for two minutes) waits for a sync of that id before any media is
 served. Concurrent first uses share calls: at most one first-use call is in
 flight, and the ids that arrive meanwhile go together in the next one, so a
 busy proxy that restarts makes one call at a time instead of one per
-request. A denied id is answered `410`; a check that fails, or that takes
-longer than five seconds, `503` with `Retry-After: 1` and no media. The
-grant routes need no first-use check: every grant is authorized by the core
-when it is not cached.
+request. Consecutive calls start at least 25 ms apart, which holds a proxy
+to 40 first-use calls a second however fast the core answers and costs a
+waiting request at most that long. A denied id is answered `410`; a check
+that fails, or that takes longer than five seconds, `503` with
+`Retry-After: 1` and no media. After a failed call the next one waits
+250 ms, or the core's `Retry-After` up to one second, and the requests
+behind it wait for that call instead of failing with the first
+(`TestFirstUseCallsArePaced`). The grant routes need no first-use check:
+every grant is authorized by the core when it is not cached.
 
 The proxy keeps at most 100,000 admitted and 65,536 denied ids. Past
 either bound an id is not remembered, and its next use is a first use
@@ -1869,6 +1962,32 @@ wrong answer. `silo_proxy_revocation_syncs_total{kind, result}` counts the calls
 (`reconcile`, `first_use`; `ok`, `error`) and
 `silo_proxy_revocations_applied_total{kind}` what they revoked (`denied`,
 `login`, `stale_grant`).
+
+### When the core cannot be reached
+
+A proxy that misses its syncs does not end what it is serving, however long
+the core stays away. Open responses keep going, and an id a token route
+admitted stays admitted for as long as it is used. What needs the core
+stops: a cached grant lapses within `cache_ms` and the next request for it is
+`503`, and a first use is `503`. The first reconcile that succeeds applies
+everything that was revoked meanwhile at once.
+
+Cutting open responses after some time without a sync was considered and
+left out. The case it was meant for, viewers' requests starving the sync, is
+closed where it arose: the sync spends a budget nothing else can
+([proxy-only routes](#proxy-only-routes)). What is left is the core being
+down or cut off, which a viewer does not control, and there a cut would turn
+every restart or network fault of the core longer than the limit into the
+end of every stream on every key-only proxy, to stop a revoked viewer
+finishing what was already playing. A database proxy makes the same choice
+when Redis cannot be read: its deny markers fail open. A stream token is
+valid for at most 24 hours whatever happens.
+
+`silo_proxy_revocation_last_reconcile_timestamp_seconds` is when the proxy
+last reconciled (an idle proxy with nothing to list counts), so
+`time() - …` is how old its knowledge is and what to alert on;
+`Revocations.LastReconciled` is the same, and the failing sync's warning,
+logged once a minute, says how long ago it was.
 
 ### Delivery proofs
 
