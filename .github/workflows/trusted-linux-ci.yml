@@ -887,6 +887,7 @@ jobs:
       - *libvips-cache-key
       - *libvips-restore
       - *libvips-install
+
       - *start-postgres
 
       - name: Checkout
@@ -927,6 +928,7 @@ jobs:
       - *libvips-cache-key
       - *libvips-restore
       - *libvips-install
+
       - *start-postgres
 
       - name: Checkout
