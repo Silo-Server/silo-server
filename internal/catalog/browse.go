@@ -987,10 +987,36 @@ func (r *BrowseRepository) ListGenres(ctx context.Context, filters BrowseFilters
 	return r.listDistinctArrayColumn(ctx, "genres", filters)
 }
 
-// ListLiveGenres checks current library contents for callers that use
-// genre membership to decide whether a resource exists.
-func (r *BrowseRepository) ListLiveGenres(ctx context.Context, filters BrowseFilters) ([]string, error) {
-	return listDistinctArrayColumnWithSource(ctx, r.pool, columnGenres, filters, mediaItemsBaseRelation, "")
+// FindGenres returns the trimmed genres of the titles filters cover that equal
+// name ignoring case, in byte order. It reads current library contents without
+// the filter list's cap, for callers that decide from it whether a genre
+// exists: an edit changes the answer at once, and a genre past the list's
+// first values is still found.
+func (r *BrowseRepository) FindGenres(ctx context.Context, filters BrowseFilters, name string) ([]string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return []string{}, nil
+	}
+	fromClause, whereClause, args, empty := filterWhereClauseForSource(filters, mediaItemsBaseRelation, "")
+	if empty {
+		return []string{}, nil
+	}
+	args = append(args, name)
+	query := fmt.Sprintf(`
+		SELECT DISTINCT BTRIM(val, %[1]s) COLLATE "C" AS value
+		FROM (
+			SELECT UNNEST(mi.genres) AS val
+			FROM %[2]s
+			%[3]s
+		) vals
+		WHERE LOWER(BTRIM(val, %[1]s)) = LOWER($%[4]d)
+		ORDER BY value
+	`, SQLTrimSpaceChars, fromClause, whereClause, len(args))
+	values, err := queryDistinctStrings(ctx, r.pool, query, args)
+	if err != nil {
+		return nil, fmt.Errorf("finding genre: %w", err)
+	}
+	return values, nil
 }
 
 // ListStudios returns the distinct studios matching the supplied browse filters.

@@ -1648,6 +1648,13 @@ func main() {
 				if libraryID, err := strconv.Atoi(event.Payload); err == nil {
 					facetSnapshots.LibraryChanged(libraryID)
 				}
+			case cache.EventMetadataUpdated:
+				// A library refresh names its library. An item refresh names a
+				// title, which may be all digits, and also publishes
+				// catalog_item_changed; library IDs fit in 32 bits.
+				if libraryID, err := strconv.ParseInt(event.Payload, 10, 32); err == nil {
+					facetSnapshots.LibraryChanged(int(libraryID))
+				}
 			}
 		})
 		done := make(chan struct{})

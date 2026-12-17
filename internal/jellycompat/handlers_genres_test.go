@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -74,8 +75,11 @@ func (*editedGenreSource) ListGenres(context.Context, catalog.BrowseFilters) ([]
 	return []string{"Old"}, nil
 }
 
-func (*editedGenreSource) ListLiveGenres(context.Context, catalog.BrowseFilters) ([]string, error) {
-	return []string{"New"}, nil
+func (*editedGenreSource) FindGenres(_ context.Context, _ catalog.BrowseFilters, name string) ([]string, error) {
+	if strings.EqualFold(name, "New") {
+		return []string{"New"}, nil
+	}
+	return []string{}, nil
 }
 
 func TestHandleGenreByNameAfterEdit(t *testing.T) {

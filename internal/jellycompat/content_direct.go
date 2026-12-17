@@ -64,7 +64,7 @@ type browseSource interface {
 	BrowsePage(ctx context.Context, filters catalog.BrowseFilters, includeTotal bool) (*catalog.BrowseResult, error)
 	BrowseRecentlyAddedAcrossLibraries(ctx context.Context, base catalog.BrowseFilters, libraryIDs []int) (*catalog.BrowseResult, error)
 	ListGenres(ctx context.Context, filters catalog.BrowseFilters) ([]string, error)
-	ListLiveGenres(ctx context.Context, filters catalog.BrowseFilters) ([]string, error)
+	FindGenres(ctx context.Context, filters catalog.BrowseFilters, name string) ([]string, error)
 }
 
 const (
@@ -1239,9 +1239,12 @@ func (s *directContentService) ListEpisodesBySeasonID(ctx context.Context, sessi
 }
 
 // itemFiltersGenresOnlyParam asks ListItemFilters for genres and the language
-// facets only, for a caller that shows no studios, ratings or years.
+// facets only, for a caller that shows no studios, ratings or years. Set to
+// liveGenreLookup, it returns only the current genres matching
+// genreLookupNameParam.
 const itemFiltersGenresOnlyParam = "genres_only"
 const liveGenreLookup = "live"
+const genreLookupNameParam = "genre_name"
 
 func (s *directContentService) ListItemFilters(ctx context.Context, session *Session, params url.Values) (*upstreamItemFiltersResponse, error) {
 	filter := s.resolveFilter(ctx, session)
@@ -1254,11 +1257,13 @@ func (s *directContentService) ListItemFilters(ctx context.Context, session *Ses
 		MaturityLimits:     clampMaturityLimits(filter.MaturityLimits, params.Get("max_content_rating")),
 	}
 
-	listGenres := s.browseRepo.ListGenres
+	var genres []string
+	var err error
 	if params.Get(itemFiltersGenresOnlyParam) == liveGenreLookup {
-		listGenres = s.browseRepo.ListLiveGenres
+		genres, err = s.browseRepo.FindGenres(ctx, filters, params.Get(genreLookupNameParam))
+	} else {
+		genres, err = s.browseRepo.ListGenres(ctx, filters)
 	}
-	genres, err := listGenres(ctx, filters)
 	if err != nil {
 		return nil, fmt.Errorf("list genres: %w", err)
 	}

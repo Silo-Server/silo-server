@@ -1936,6 +1936,7 @@ func (h *ItemsHandler) HandleGenreByName(w http.ResponseWriter, r *http.Request)
 	// response carries the canonical casing.
 	params := urlValuesFromItemsQuery(h.parseItemsQuery(r))
 	params.Set(itemFiltersGenresOnlyParam, liveGenreLookup)
+	params.Set(genreLookupNameParam, name)
 	filters, err := h.content.ListItemFilters(r.Context(), session, params)
 	if err != nil {
 		writeCompatUpstreamError(w, err)

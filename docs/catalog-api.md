@@ -267,7 +267,8 @@ lists below, so viewers with different access never share them. Pass
 `skip_technical=true` when a screen does not show the technical lists. The
 Jellyfin-compatible `/Items/Filters`, `/Items/Filters2`, `/Genres` and
 `/Studios` lists and the metadata language suggestions use the same snapshots.
-`/Genres/{name}` checks current genres because it decides whether to return 404.
+`/Genres/{name}` looks the name up among current genres, without the list's cap,
+because it decides whether to return 404.
 
 ## Facet typeahead
 
