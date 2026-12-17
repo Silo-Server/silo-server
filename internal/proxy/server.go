@@ -1531,6 +1531,34 @@ func (s *Server) proxyToTranscodeNode(w http.ResponseWriter, r *http.Request, cl
 	// closing its body under the copy that reads it (see below).
 	relayCtx, cancelRelay := context.WithCancel(r.Context())
 	defer cancelRelay()
+	// The response is registered before the node is asked, not once the
+	// node has answered: a node can take seconds to send its headers (a
+	// segment still being encoded), and a relay waiting for them is a
+	// response in flight like any other. Registered, its ids and its login
+	// are among those a revocation looks for, and the cut ends it here,
+	// before a byte of media, instead of finding nothing to cut. Until the
+	// client's headers are written the cut only cancels the call; after, it
+	// also breaks the write the copy is blocked in.
+	revoked, releaseRevoked := s.watchOpenStream(r, claims)
+	defer releaseRevoked()
+	var body atomic.Pointer[httpstream.RollingDeadlineWriter]
+	stopRevoked := playback.OnAbort(revoked, func() {
+		if sw := body.Load(); sw != nil {
+			_ = sw.Abort()
+		}
+		cancelRelay()
+	})
+	// Deferred for the returns before the copy, and for the panic that ends
+	// a relay that broke off.
+	defer stopRevoked()
+	wasRevoked := func() bool {
+		select {
+		case <-revoked:
+			return true
+		default:
+			return false
+		}
+	}
 	relay := func(prepared PreparedRelay) (*http.Response, string, error) {
 		nodeURL := prepared.NodeURL
 		targetURL := nodeURL + path
@@ -1577,6 +1605,12 @@ func (s *Server) proxyToTranscodeNode(w http.ResponseWriter, r *http.Request, cl
 		if err == nil {
 			break
 		}
+		if wasRevoked() {
+			// The cut canceled the call: the session, or the login that
+			// authorized the request, is over.
+			writeStreamDenied(w)
+			return
+		}
 		if transcodeproxy.NodeUnsignable(err) {
 			// No key for the node, or no node at the URL any more: the node is
 			// unavailable to this proxy. No move is requested: a registry that
@@ -1604,6 +1638,10 @@ func (s *Server) proxyToTranscodeNode(w http.ResponseWriter, r *http.Request, cl
 		return
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if wasRevoked() {
+		writeStreamDenied(w)
+		return
+	}
 	nodeURL := prepared.NodeURL
 	if transcodeproxy.NodeRefusedRelay(resp.StatusCode) {
 		// The client's token or grant was verified here; the node refused
@@ -1617,6 +1655,10 @@ func (s *Server) proxyToTranscodeNode(w http.ResponseWriter, r *http.Request, cl
 		// A node answer the client refuses is encoded again, for a HEAD
 		// asked as GET too, so its headers state the length a GET gets.
 		playlist, recode, err := playback.RecodeRelayedManifest(r, resp)
+		if err != nil && wasRevoked() {
+			writeStreamDenied(w)
+			return
+		}
 		if err != nil {
 			slog.Log(r.Context(), ctxerr.LogLevel(r.Context(), err, slog.LevelError), "read transcode node manifest", "component", "proxy", "error", err, "node", logredact.SanitizeURL(nodeURL), "playback_session_id", claims.SessionID)
 			http.Error(w, "transcode node unavailable", http.StatusBadGateway)
@@ -1630,6 +1672,11 @@ func (s *Server) proxyToTranscodeNode(w http.ResponseWriter, r *http.Request, cl
 	}
 
 	generation := resp.Header.Get(transcodeproxy.GenerationHeader)
+	if wasRevoked() {
+		// Nothing has been written: the client is refused, not cut short.
+		writeStreamDenied(w)
+		return
+	}
 	transcodeproxy.CopyResponseHeaders(w.Header(), resp.Header)
 	sw := httpstream.NewRollingDeadlineWriter(w)
 	sw.WriteHeader(resp.StatusCode)
@@ -1642,15 +1689,14 @@ func (s *Server) proxyToTranscodeNode(w http.ResponseWriter, r *http.Request, cl
 	// A revocation breaks both ends of the copy, which then fails like any
 	// other relay that ended short. The node's side is canceled rather than
 	// closed: the body belongs to the goroutine reading it, and closing it
-	// from the cut's goroutine raced its liveness watch.
-	revoked, releaseRevoked := s.watchOpenStream(r, claims)
-	defer releaseRevoked()
-	stopRevoked := playback.OnAbort(revoked, func() {
+	// from the cut's goroutine raced its liveness watch. From here the cut
+	// breaks the client's write as well; one that ran while the headers
+	// were being written found no writer and only canceled the call, so
+	// the write is broken for it now.
+	body.Store(sw)
+	if wasRevoked() {
 		_ = sw.Abort()
-		cancelRelay()
-	})
-	// Deferred for the panic below, which ends a relay that broke off.
-	defer stopRevoked()
+	}
 	_, copyErr := io.Copy(sw, resp.Body)
 	stopRevoked()
 	if copyErr != nil {
