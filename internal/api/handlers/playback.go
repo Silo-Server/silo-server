@@ -196,6 +196,11 @@ type PlaybackHandler struct {
 	// DirectState answers one device's direct-connection questions. Nil means
 	// no direct state: every request plans as a regular one.
 	DirectState directconn.DirectState
+	// NodeReceiptKeys returns the node key of the proxy a connection receipt's
+	// kid names (node:<id>), and an error for a node that is no keyed proxy.
+	// Nil refuses every receipt a proxy signed with its own key; receipts
+	// without a kid keep the shared secret.
+	NodeReceiptKeys func(nodeID int) (string, error)
 	// SourceBitrates sets the connection speed test's target; nil sends none.
 	SourceBitrates         SourceBitratePercentiler
 	probeTargets           probeTargetCache
