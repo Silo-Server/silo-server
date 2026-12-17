@@ -28104,7 +28104,7 @@ export interface components {
        * @description RFC 3339 instant in UTC with millisecond precision
        */
       updated_at: string;
-      /** @description Keeps the section off every client but the web app while it is its page's first featured section, the one the web shows as the banner: a viewer section read then answers it only to a caller whose X-Silo-Client-Family is web. Once another featured section comes first, every client gets it as a regular row. Always false on a section that is not featured. */
+      /** @description Keeps the section off every client but the web app while it is its page's featured section, the one the web shows as the banner: a viewer section read then answers it only to a caller whose X-Silo-Client-Family is web. Making another section on the page featured clears this, and the section stops being featured. Always false on a section that is not featured. */
       web_only: boolean;
     };
     AdminSectionBulkCreate: {
