@@ -232,6 +232,16 @@ describe("useProfileHomeRows", () => {
     expect(featured).toMatchObject({ b: true, c: false });
   });
 
+  it("keeps a hidden hero's saved choice when the row is shown again", async () => {
+    pages.home!.saved = [{ id: "ov-c", section_id: "c", hidden: true, featured: true }];
+    const { result } = await ready();
+
+    act(() => result.current.setHidden("c", false));
+    await waitFor(() => expect(puts).toHaveLength(1));
+
+    expect(puts[0]!.overrides.find((o) => o.section_id === "c")?.featured).toBe(true);
+  });
+
   it("does not pin an admin edit that lands between two saves of one burst", async () => {
     const { result } = await ready();
     hold("PUT /api/v2/profile/sections");
