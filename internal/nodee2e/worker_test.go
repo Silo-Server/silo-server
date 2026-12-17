@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -27,6 +28,57 @@ type worker struct {
 
 	mu      sync.Mutex
 	process *workerProcess
+	// answered is every request the node answered: its method, path and
+	// status.
+	answered []workerAnswer
+}
+
+// workerAnswer is one request the transcode node answered.
+type workerAnswer struct {
+	method, path string
+	status       int
+}
+
+// statusWriter keeps the status a handler answers with.
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusWriter) WriteHeader(status int) {
+	if w.status == 0 {
+		w.status = status
+	}
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *statusWriter) Write(p []byte) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	return w.ResponseWriter.Write(p) //nolint:wrapcheck // a pass-through writer
+}
+
+func (w *statusWriter) Flush() {
+	if flusher, ok := w.ResponseWriter.(http.Flusher); ok {
+		flusher.Flush()
+	}
+}
+
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// answers lists the statuses the node answered method on paths ending in
+// suffix with.
+func (w *worker) answers(method, suffix string) []int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	var statuses []int
+	for _, answer := range w.answered {
+		if answer.method == method && strings.HasSuffix(answer.path, suffix) {
+			statuses = append(statuses, answer.status)
+		}
+	}
+	return statuses
 }
 
 // workerProcess is one run of the node, wired as runTranscodeNode wires it.
@@ -46,7 +98,11 @@ func newWorkerListener(t *testing.T) *worker {
 			http.Error(rw, "node starting", http.StatusServiceUnavailable)
 			return
 		}
-		(*h).ServeHTTP(rw, r)
+		recorded := &statusWriter{ResponseWriter: rw}
+		(*h).ServeHTTP(recorded, r)
+		w.mu.Lock()
+		w.answered = append(w.answered, workerAnswer{method: r.Method, path: r.URL.Path, status: recorded.status})
+		w.mu.Unlock()
 	}))
 	t.Cleanup(func() {
 		w.http.Close()
@@ -100,6 +156,9 @@ func (c *cluster) restartWorker(t *testing.T) {
 	c.worker.process = &workerProcess{client: client, remote: remote, opener: opener, server: server}
 	c.worker.mu.Unlock()
 	c.worker.handler.Store(&handler)
+	// The core's health sweep stores the node's capability report, which is
+	// where it reads that the node accepts relay permits.
+	c.sweepCapabilities(t, workerID, c.worker.url(), c.workerKey)
 }
 
 // startTranscode has the core start an HLS transcode of the library file

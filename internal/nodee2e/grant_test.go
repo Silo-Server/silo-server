@@ -62,7 +62,7 @@ func TestHeaderHLSUsesOneCachedAuthorization(t *testing.T) {
 	access := c.accessToken(userID, defaultLogin)
 	base := p.url() + "/stream/v3/" + session
 
-	before := c.calls.count(nodecontrol.PathProxyAuthorize)
+	before, permits := c.calls.count(nodecontrol.PathProxyAuthorize), c.calls.count(nodecontrol.PathProxyRelayPermits)
 	status, _, body := do(t, grantRequest(t, http.MethodGet, base+"/master.m3u8", access))
 	if status != http.StatusOK || !strings.HasPrefix(string(body), "#EXTM3U") {
 		t.Fatalf("playlist = %d %s", status, body)
@@ -82,8 +82,10 @@ func TestHeaderHLSUsesOneCachedAuthorization(t *testing.T) {
 	if got := c.calls.count(nodecontrol.PathProxyAuthorize) - before; got != 1 {
 		t.Fatalf("the playlist and %d segments asked the core %d times, want once", len(entries), got)
 	}
-	if p.relays.prepared.Load() < int64(1+len(entries)) {
-		t.Fatalf("relays prepared = %d, want one per request", p.relays.prepared.Load())
+	// One permit covers the transport's playlist, segments and
+	// acknowledgements: the relays share it instead of asking per request.
+	if got := c.calls.count(nodecontrol.PathProxyRelayPermits) - permits; got != 1 {
+		t.Fatalf("the playlist and %d segments asked the core for %d relay permits, want one", len(entries), got)
 	}
 
 	// Past the grant's lifetime the next request asks again, once.

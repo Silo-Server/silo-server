@@ -118,8 +118,8 @@ func TestDownloadBudgetAndArtifactRecovery(t *testing.T) {
 		if got := c.artifacts.list(); got[0] != want {
 			t.Fatalf("requeued %q, want %q", got, want)
 		}
-		if a.relays.prepared.Load() == 0 {
-			t.Fatal("the artifact relay was not prepared under a permit")
+		if c.calls.count(nodecontrol.PathProxyRelayPermits) == 0 {
+			t.Fatal("the artifact relay asked the core for no permit")
 		}
 
 		// The sibling cannot report the artifact of a token bound to another

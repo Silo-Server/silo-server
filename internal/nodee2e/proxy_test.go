@@ -3,7 +3,6 @@ package nodee2e
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,7 +13,6 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/models"
-	"github.com/Silo-Server/silo-server/internal/nodeauth"
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/nodeconfig"
 	"github.com/Silo-Server/silo-server/internal/nodecontrol"
@@ -24,7 +22,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/proxy"
 	"github.com/Silo-Server/silo-server/internal/proxy/corebackend"
-	"github.com/Silo-Server/silo-server/internal/proxyauth"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
 
@@ -33,10 +30,10 @@ import (
 // key-only startup runs (corebackend.NewNode, which cmd/silo's runProxyNode
 // calls): the configuration document from the core, every seam of
 // internal/proxy from corebackend over its signed client, a reporting tracker
-// and an open-stream registry the revocation sync cuts. The fixture gives it
-// the cluster's clock, a poster that records its reports and, until WP11, a
-// stand-in relay authority; it starts none of its loops, and the tests drive
-// Reconcile and Flush.
+// an open-stream registry the revocation sync cuts, and relays to the worker
+// under the permits the core issues. The fixture gives it only the cluster's
+// clock and a poster that records its reports; it starts none of its loops,
+// and the tests drive Reconcile and Flush.
 type keyOnlyProxy struct {
 	id      int
 	key     string
@@ -53,7 +50,6 @@ type keyOnlyProxy struct {
 	revocations *corebackend.Revocations
 	poster      *recordingPoster
 	reporter    *nodecontrol.Reporter
-	relays      *fixtureRelays
 	server      *proxy.Server
 }
 
@@ -126,14 +122,12 @@ func (c *cluster) assembleProxy(t *testing.T, p *keyOnlyProxy) {
 	if err := p.remote.Load(t.Context()); err != nil {
 		t.Fatalf("proxy %d configuration: %v", p.id, err)
 	}
-	p.relays = &fixtureRelays{c: c, proxyID: p.id, proxyKey: p.key}
 	p.poster = &recordingPoster{client: p.client}
 	p.node, err = corebackend.NewNode(corebackend.NodeOptions{
 		Core:    p.client,
 		Config:  proxyDocument{Remote: p.remote, grantCacheMillis: c.opts.grantCacheMillis},
 		NodeKey: p.key,
 		Reports: p.poster,
-		Relays:  p.relays,
 		Now:     c.clock.Now,
 	})
 	if err != nil {
@@ -146,9 +140,9 @@ func (c *cluster) assembleProxy(t *testing.T, p *keyOnlyProxy) {
 	c.sweepCapabilities(t, p.id, p.http.URL, p.key)
 }
 
-// sweepCapabilities fetches a proxy's capability report with a request
-// signed as the core signs it (the proxy's own key, or the shared secret for
-// a proxy without one) and stores it on the proxy's row.
+// sweepCapabilities fetches a node's capability report with a request
+// signed as the core signs it (the node's own key, or the shared secret for
+// a proxy without one) and stores it on the node's row.
 func (c *cluster) sweepCapabilities(t *testing.T, id int, url, key string) {
 	t.Helper()
 	req := newRequest(t, http.MethodGet, url+"/hw-capabilities", nil)
@@ -156,7 +150,7 @@ func (c *cluster) sweepCapabilities(t *testing.T, id int, url, key string) {
 	status, _, body := do(t, req)
 	var report playback.HWAccelInfo
 	if err := json.Unmarshal(body, &report); status != http.StatusOK || err != nil {
-		t.Fatalf("proxy %d capabilities = %d %s", id, status, body)
+		t.Fatalf("node %d capabilities = %d %s", id, status, body)
 	}
 	c.nodes.storeCapabilities(id, body, report.CapabilityHash)
 }
@@ -201,70 +195,6 @@ func carriesDelivery(report nodecontrol.Report, sessionID string) bool {
 		}
 	}
 	return false
-}
-
-// fixtureRelays is the stand-in for the key-only proxy's relay authority
-// until WP11: it does what the core's relay-permits route and the proxy's
-// permit-backed authority will do together, in process. It checks the
-// relay's authority as the core does (the grant's relay proof, or the
-// client's token bound to this proxy), mints a relay permit with the
-// worker's key, wraps its signing key under the proxy's key, and hands the
-// proxy a nodeauth.PermitSigner. The worker verifies every request against
-// the permit (WP10b). WP11 replaces it with the corebackend authority over
-// POST self/proxy/relay-permits.
-type fixtureRelays struct {
-	c        *cluster
-	proxyID  int
-	proxyKey string
-	prepared atomic.Int64
-}
-
-var _ proxy.RelayAuthority = (*fixtureRelays)(nil)
-
-func (f *fixtureRelays) Prepare(_ context.Context, target proxy.RelayTarget) (proxy.PreparedRelay, error) {
-	switch {
-	case target.RelayProof != "":
-		if _, err := proxyauth.NewRelayProofs(func() string { return coreJWTSecret }).Verify(target.RelayProof, f.proxyID, target.PlaybackSessionID); err != nil {
-			return proxy.PreparedRelay{}, &proxy.RelayError{Status: http.StatusForbidden, Err: err}
-		}
-	case target.StreamToken != "":
-		claims, err := f.c.tokens.Verify(target.StreamToken)
-		if err != nil {
-			return proxy.PreparedRelay{}, &proxy.RelayError{Status: http.StatusForbidden, Err: err}
-		}
-		if bound := max(claims.ProxyNodeID, claims.RoutingEgressNodeID); bound != f.proxyID {
-			return proxy.PreparedRelay{}, &proxy.RelayError{Status: http.StatusForbidden, Err: errors.New("token bound to another proxy")}
-		}
-	default:
-		return proxy.PreparedRelay{}, &proxy.RelayError{Status: http.StatusForbidden, Err: errors.New("no relay authority")}
-	}
-	permit := nodeauth.RelayPermit{V: nodeauth.RelayPermitVersion, ProxyID: f.proxyID, NodeID: workerID, Exp: nodeauth.RelayPermitExpiry(time.Now())}
-	if target.ArtifactID != "" {
-		permit.Artifact, permit.Ops = target.ArtifactID, []string{nodeauth.RelayOpArtifact}
-	} else {
-		permit.Transport = target.TransportID
-		permit.Ops = []string{nodeauth.RelayOpManifest, nodeauth.RelayOpSegment, nodeauth.RelayOpSegmentAck, nodeauth.RelayOpRemux}
-	}
-	encoded, signingKey, err := nodeauth.MintRelayPermit(f.c.workerKey, permit)
-	if err != nil {
-		return proxy.PreparedRelay{}, err //nolint:wrapcheck // answered 502
-	}
-	wrapped, err := nodeauth.WrapRelayKey(f.proxyKey, encoded, signingKey)
-	if err != nil {
-		return proxy.PreparedRelay{}, err //nolint:wrapcheck // answered 502
-	}
-	signer, err := nodeauth.NewPermitSigner(f.proxyKey, f.proxyID, nodeauth.RelayCredential{
-		NodeURL: f.c.worker.url(), Permit: encoded, WrappedKey: wrapped, ValidFor: nodeauth.RelayPermitLifetime,
-	})
-	if err != nil {
-		return proxy.PreparedRelay{}, err //nolint:wrapcheck // answered 502
-	}
-	f.prepared.Add(1)
-	return proxy.PreparedRelay{NodeURL: f.c.worker.url(), Keys: signer}, nil
-}
-
-func (*fixtureRelays) Moved(context.Context, proxy.RelayTarget, string) (proxy.PreparedRelay, bool) {
-	return proxy.PreparedRelay{}, false
 }
 
 // directClaims is the core's token for a direct play of the library file

@@ -327,6 +327,53 @@ func (b *budgetReserver) Reserve(ctx context.Context, user, bytes int) (int, tim
 	return granted, wait, err
 }
 
+// relayNodes answers the core's relay-permits authority about transcode
+// nodes from the cluster's rows, as internal/api answers it from the
+// credential registry and the transcode pool: the node registered at a URL,
+// its key, and whether its stored capability report advertises
+// relay_permit_v1.
+type relayNodes struct{ nodes *coreNodes }
+
+func (n relayNodes) TranscodeNodeAt(_ context.Context, nodeURL string) (nodecontrol.RelayNode, bool) {
+	n.nodes.mu.Lock()
+	defer n.nodes.mu.Unlock()
+	for id, row := range n.nodes.rows {
+		if row.Type != nodepool.NodeTypeTranscode || !noderecipe.SameNode(row.URL, nodeURL) || n.nodes.keys[id] == "" {
+			continue
+		}
+		return nodecontrol.RelayNode{
+			ID: id, Key: n.nodes.keys[id],
+			Permits: playback.NodeAdvertisesTransportFeature(row, playback.TransportFeatureRelayPermitV1),
+		}, true
+	}
+	return nodecontrol.RelayNode{}, false
+}
+
+func (n relayNodes) ProxyKey(id int) (string, error) { return n.nodes.ProxyKey(id) }
+
+// relayProofs checks the relay proofs the authorize route mints and the
+// logins they were minted for, as internal/api's relayProofChecker does.
+type relayProofs struct {
+	proofs *proxyauth.RelayProofs
+	logins *logins
+}
+
+func (r relayProofs) VerifyRelayProof(proof string, proxy int, session string) (nodecontrol.RelayGrant, error) {
+	claims, err := r.proofs.Verify(proof, proxy, session)
+	if errors.Is(err, proxyauth.ErrRelayProofScope) {
+		return nodecontrol.RelayGrant{}, nodecontrol.ErrRelayProofScope
+	}
+	if err != nil {
+		return nodecontrol.RelayGrant{}, err //nolint:wrapcheck // answered as an invalid token
+	}
+	return nodecontrol.RelayGrant{TransportID: claims.TransportID, UserID: claims.UserID, LoginSessionID: claims.LoginSessionID}, nil
+}
+
+func (r relayProofs) LoginActive(ctx context.Context, user int, login string) (bool, error) {
+	_, active, err := r.logins.ActiveSession(ctx, login, user)
+	return active, err
+}
+
 type discardLogs struct{}
 
 func (discardLogs) InsertNodeBatch(context.Context, string, []opslog.Entry) error { return nil }
@@ -495,6 +542,15 @@ func (c *cluster) newReplica() *coreReplica {
 		// A delivery record counts only with the core's proof that the
 		// session was routed through the reporting proxy.
 		Deliveries: c.tokens,
+		// Relay permits, built as internal/api builds them: the client's
+		// token or the grant's relay proof says what may be relayed, the
+		// recipe store and the node rows say from where.
+		Relays: nodecontrol.NewRelayPermits(nodecontrol.RelayPermitsOptions{
+			Tokens: c.tokens, Proofs: relayProofs{proofs: grants.RelayProofs, logins: c.logins},
+			Grants: c.grantStore, Recipes: c.recipes, Deny: deny,
+			Nodes:  relayNodes{c.nodes},
+			Secret: func() string { return coreJWTSecret },
+		}),
 	}
 	grants.DeliveryProof = c.tokens.DeliveryProof
 	server := nodecontrol.NewServer(nodecontrol.Options{
