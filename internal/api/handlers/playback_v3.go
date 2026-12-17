@@ -6426,6 +6426,16 @@ func appendReplanDegradationWarningsV3(plan *playback.PlanV3, audioDegraded, sub
 	}
 }
 
+// planMayHaveRunOnDirectPathV3 reports whether the attempt served its current
+// plan over the direct path with the given generation, or cannot tell because
+// its plan attribution is missing or not current.
+func planMayHaveRunOnDirectPathV3(record *playback.AttemptRecordV3, generation uint64) bool {
+	entries, current := playback.ReportedPlanAttribution(record.PlanAttribution, record.CurrentReplanRequestID, record.CurrentPlanID)
+	return !current || slices.ContainsFunc(entries, func(entry playback.PlanAttributionEntryV3) bool {
+		return entry.MediaTransport == playback.MediaTransportDirectV3 && entry.PathGeneration == generation
+	})
+}
+
 // executeReplanWithRetryV3 prepares an atomic replacement for a failed playback
 // route. When the commit of the pinned plan finds the proxy gone (see
 // planUnderKeysV3), it plans the replacement once more under no connection key.
@@ -6750,10 +6760,21 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 	// A recovery whose node stopped answering failed on the node, not on its
 	// recipe: keep the failed plan eligible so the replacement can run the same
 	// recipe on another node instead of stepping down or running out of plans.
-	// So does a replan that leaves the direct path for the regular one: the
-	// path failed, not the recipe (docs/direct-connections-api.md, client rule 9).
-	leavesDirectPath := record.CurrentPlan.MediaTransport == playback.MediaTransportDirectV3 && req.MediaTransport != playback.MediaTransportDirectV3
-	nodeRecovery := !userIntentOperation && (len(unreachableNodes) > 0 || leavesDirectPath)
+	// So does a replan that moves the media between the direct path and the
+	// regular one: the path failed, not the recipe (docs/direct-connections-api.md,
+	// client rule 9). A move onto the direct path counts only when the API host
+	// served the failed plan over the regular path and its direct path to the
+	// device is live, so the replacement runs over that direct path or on a
+	// proxy, never on the path that failed. It counts once for each direct path
+	// a plan runs on: a plan the attempt already served over the path the device
+	// has now left it before and has since failed on the regular path too, so it
+	// is excluded rather than passed between the two at every recovery.
+	currentDirect := record.CurrentPlan.MediaTransport == playback.MediaTransportDirectV3
+	leavesDirectPath := currentDirect && req.MediaTransport != playback.MediaTransportDirectV3
+	direct := directRequestFromContext(r.Context())
+	entersDirectPath := !currentDirect && strings.HasPrefix(record.CurrentPlan.Stream.URL, "/") && direct.apiDirect() &&
+		!planMayHaveRunOnDirectPathV3(record, direct.device.PathGeneration)
+	nodeRecovery := !userIntentOperation && (len(unreachableNodes) > 0 || leavesDirectPath || entersDirectPath)
 	currentKey := playback.PlanAttemptKeyV3(record.CurrentPlan, record.NormalizedRequest.ClientPlaybackContext.Output.OutputContextID, req.LocalMutations)
 	attemptedKeys := []string(nil)
 	if !intentChange && !seekReanchor && !userIntentOperation {
