@@ -1,0 +1,75 @@
+package scanner
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+	"testing"
+
+	"github.com/Silo-Server/silo-server/internal/models"
+)
+
+// Two versions share a trailer. The version that matches first must not fail
+// its job while the other version's pending job still carries the path.
+func TestSharedExtraWaitsForPendingVersionDB(t *testing.T) {
+	pool := newScannerTestPool(t)
+	ctx := t.Context()
+	l := newBatchedScanLibrary(t, pool, "movies", []string{
+		"Film (2026)/Film (2026) - 1080p.mkv",
+		"Film (2026)/Film (2026) - 2160p.mkv",
+		"Film (2026)/Trailers/Teaser.mkv",
+	}, 1)
+	if _, err := pool.Exec(ctx, `INSERT INTO media_folder_paths (media_folder_id, path) VALUES ($1, $2)`, l.folder.ID, l.root); err != nil {
+		t.Fatal(err)
+	}
+	movie := fmt.Sprintf("movie-shared-extra-%d", l.folder.ID)
+	t.Cleanup(func() {
+		cleanup := context.WithoutCancel(ctx)
+		_, _ = pool.Exec(cleanup, `DELETE FROM movie_match_queue WHERE media_folder_id = $1`, l.folder.ID)
+		_, _ = pool.Exec(cleanup, `DELETE FROM media_items WHERE content_id = $1`, movie)
+	})
+	if _, err := pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title, status, genres)
+		VALUES ($1, 'movie', 'Film', 'matched', '{}'::text[])`, movie); err != nil {
+		t.Fatal(err)
+	}
+	matched := filepath.Join(l.root, "Film (2026)/Film (2026) - 1080p.mkv")
+	pending := filepath.Join(l.root, "Film (2026)/Film (2026) - 2160p.mkv")
+	for _, file := range []models.MediaFile{
+		{MediaFolderID: l.folder.ID, FilePath: matched, ContentID: movie, FileSize: 1},
+		{MediaFolderID: l.folder.ID, FilePath: pending, FileSize: 1},
+	} {
+		if _, err := l.scanner.fileRepo.Upsert(ctx, file); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	path := filepath.Join(l.root, "Film (2026)/Trailers/Teaser.mkv")
+	batch := models.MovieExtraBatch{FolderID: l.folder.ID, Paths: []string{path}, LeaseToken: "first"}
+	if err := pool.QueryRow(ctx, `INSERT INTO movie_match_queue (media_file_id, media_folder_id, lease_token, deferred_extra_paths)
+		SELECT id, media_folder_id, $2, $3 FROM media_files WHERE file_path = $1
+		RETURNING media_file_id`, matched, batch.LeaseToken, batch.Paths).Scan(&batch.FileID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO movie_match_queue (media_file_id, media_folder_id)
+		SELECT id, media_folder_id FROM media_files WHERE file_path = $1`, pending); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := l.scanner.AttachMovieExtras(ctx, batch); err == nil {
+		t.Fatal("unresolved trailer that no other job carries did not request a retry")
+	}
+	if _, err := pool.Exec(ctx, `UPDATE movie_match_queue q SET deferred_extra_paths = $2
+		FROM media_files mf WHERE mf.id = q.media_file_id AND mf.file_path = $1`, pending, batch.Paths); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.scanner.AttachMovieExtras(ctx, batch); err != nil {
+		t.Fatalf("attachment failed although the pending version carries the trailer: %v", err)
+	}
+	var attached bool
+	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_files WHERE file_path = $1 AND extra_id IS NOT NULL)`, path).Scan(&attached); err != nil {
+		t.Fatal(err)
+	}
+	if attached {
+		t.Fatal("trailer attached before the other version matched")
+	}
+}
