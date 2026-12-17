@@ -2,6 +2,7 @@ package downloads
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -28,6 +29,11 @@ type BandwidthManager struct {
 	ratesMu    sync.Mutex
 	ratesKnown bool
 	ratesAt    time.Time
+	// source, when set, pays for bytes before the limiters (budget_lease.go).
+	source BudgetSource
+	// now is the clock a transfer's paid-ahead credit expires by; tests
+	// replace it.
+	now func() time.Time
 }
 
 // bandwidthRatesTTL bounds how long an edit takes to reach transfers that are
@@ -199,6 +205,10 @@ type throttledReader struct {
 	// io.Copy read at most 32 KiB at a time; paying a whole chunk ahead keeps a
 	// fast cap from being bounded by one budget round trip per read.
 	credit int
+	// creditAt is when credit was paid. Under a budget source, credit older
+	// than BudgetLeaseValidity is dropped: it came from a lease that has
+	// ended, so a transfer resumed after a pause or a seek pays again.
+	creditAt time.Time
 }
 
 func (t *throttledReader) Read(p []byte) (int, error) {
@@ -213,6 +223,9 @@ func (t *throttledReader) Read(p []byte) (int, error) {
 		return 0, err
 	}
 	n, err := t.r.Read(p)
+	if t.credit > 0 && t.manager.budgetSource() != nil && t.manager.clock().Sub(t.creditAt) > BudgetLeaseValidity {
+		t.credit = 0
+	}
 	if n > t.credit {
 		charge := max(chunk, n)
 		if chargeErr := t.manager.wait(t.ctx, t.userID, charge); chargeErr != nil {
@@ -220,6 +233,7 @@ func (t *throttledReader) Read(p []byte) (int, error) {
 			return 0, chargeErr
 		}
 		t.credit += charge
+		t.creditAt = t.manager.clock()
 	}
 	if n > 0 {
 		t.credit -= n
@@ -228,28 +242,57 @@ func (t *throttledReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-func (bm *BandwidthManager) wait(ctx context.Context, userID, bytes int) error {
-	if bm.rates == nil {
-		bm.mu.RLock()
-		serverLim := bm.serverLimiter
-		bm.mu.RUnlock()
-		userLim := bm.getUserLimiter(userID)
-		for _, limiter := range []*rate.Limiter{serverLim, userLim} {
-			if limiter == nil {
-				continue
-			}
-			// Reload can shrink the burst after this chunk was sized, and
-			// WaitN refuses a request above the burst; pay it in pieces.
-			for remaining := bytes; remaining > 0; {
-				piece := min(remaining, max(limiter.Burst(), 1))
-				if err := limiter.WaitN(ctx, piece); err != nil {
-					return err
-				}
-				remaining -= piece
-			}
-		}
-		return nil
+// clock is the manager's time, time.Now unless a test set one.
+func (bm *BandwidthManager) clock() time.Time {
+	if bm.now != nil {
+		return bm.now()
 	}
+	return time.Now()
+}
+
+// wait pays for bytes of userID's transfer. A budget source pays first; what
+// it reports it cannot pay is paced by the in-process limiters at the
+// manager's own limits.
+func (bm *BandwidthManager) wait(ctx context.Context, userID, bytes int) error {
+	if source := bm.budgetSource(); source != nil {
+		err := source.Wait(ctx, userID, bytes)
+		unavailable, ok := errors.AsType[*BudgetUnavailableError](err)
+		if !ok {
+			return err
+		}
+		return bm.waitLocal(ctx, userID, min(max(unavailable.Remaining, 0), bytes))
+	}
+	if bm.rates == nil {
+		return bm.waitLocal(ctx, userID, bytes)
+	}
+	return bm.waitShared(ctx, userID, bytes)
+}
+
+// waitLocal pays for bytes with the in-process limiters.
+func (bm *BandwidthManager) waitLocal(ctx context.Context, userID, bytes int) error {
+	bm.mu.RLock()
+	serverLim := bm.serverLimiter
+	bm.mu.RUnlock()
+	userLim := bm.getUserLimiter(userID)
+	for _, limiter := range []*rate.Limiter{serverLim, userLim} {
+		if limiter == nil {
+			continue
+		}
+		// Reload can shrink the burst after this chunk was sized, and
+		// WaitN refuses a request above the burst; pay it in pieces.
+		for remaining := bytes; remaining > 0; {
+			piece := min(remaining, max(limiter.Burst(), 1))
+			if err := limiter.WaitN(ctx, piece); err != nil {
+				return err
+			}
+			remaining -= piece
+		}
+	}
+	return nil
+}
+
+// waitShared pays for bytes from the shared Redis buckets.
+func (bm *BandwidthManager) waitShared(ctx context.Context, userID, bytes int) error {
 	var failingSince time.Time
 	for bytes > 0 {
 		charge, delay, err := bm.chargeShared(ctx, userID, bytes)
