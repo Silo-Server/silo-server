@@ -116,7 +116,8 @@ func TestRegistrationOverTheWire(t *testing.T) {
 }
 
 // validatingNodes applies a declaration the way the core's store checks it,
-// by the declaring row's type, and records what it accepted.
+// by the declaring row's type, records what it accepted and writes the
+// declared values to the row.
 type validatingNodes struct {
 	nodes    *fakeNodes
 	declared map[int]nodepool.UpdateNodeInput
@@ -131,15 +132,31 @@ func (v *validatingNodes) DeclareNode(ctx context.Context, id int, input nodepoo
 		return nil, false, err
 	}
 	v.declared[id] = input
-	node.EnvManaged = input.SetFields()
-	return node, true, nil
+	v.nodes.update(id, func(row *nodepool.Node) {
+		if input.PublicURL != nil {
+			row.PublicURL = input.PublicURL
+		}
+		if input.Group != nil {
+			row.Group = input.Group
+		}
+		if input.MaxBandwidthKbps != nil {
+			row.MaxBandwidthKbps = input.MaxBandwidthKbps
+		}
+		row.EnvManaged = input.SetFields()
+	})
+	node, err = v.nodes.GetByID(ctx, id)
+	return node, true, err
 }
 
-// A proxy declares its public URL and bandwidth cap over the control plane,
-// with the rules its own database declaration follows.
-func TestProxyRegistrationDeclaresItsFields(t *testing.T) {
+// A proxy declares its bandwidth cap over the control plane, with the rules
+// its own database declaration follows, but not its public URL: only an
+// administrator sets where clients are sent for a proxy's media, so the
+// declared one is dropped and the rest applies.
+func TestProxyRegistrationIgnoresPublicURLAndAppliesBandwidth(t *testing.T) {
 	f := newControlFixture(t)
 	proxyKey := f.addKeyedProxy(3, "edge-3")
+	adminURL := "https://edge.example.com"
+	f.nodes.update(3, func(row *nodepool.Node) { row.PublicURL = &adminURL })
 	registrar := &validatingNodes{nodes: f.nodes, declared: map[int]nodepool.UpdateNodeInput{}}
 	f.server.opts.Registrar = registrar
 	core := httptest.NewServer(f.handler)
@@ -149,17 +166,21 @@ func TestProxyRegistrationDeclaresItsFields(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	publicURL, bandwidth := "https://edge.example.com", 50_000
-	result, err := proxy.Register(t.Context(), Registration{PublicURL: &publicURL, MaxBandwidthKbps: &bandwidth})
+	elsewhere, bandwidth := "https://elsewhere.example.net", 50_000
+	result, err := proxy.Register(t.Context(), Registration{PublicURL: &elsewhere, MaxBandwidthKbps: &bandwidth})
 	if err != nil {
 		t.Fatal(err)
 	}
 	declared := registrar.declared[3]
-	if declared.PublicURL == nil || *declared.PublicURL != publicURL || declared.MaxBandwidthKbps == nil || *declared.MaxBandwidthKbps != bandwidth {
-		t.Fatalf("declared %+v, want the public URL and bandwidth cap", declared)
+	if declared.PublicURL != nil || declared.MaxBandwidthKbps == nil || *declared.MaxBandwidthKbps != bandwidth {
+		t.Fatalf("declared %+v, want the bandwidth cap and no public URL", declared)
 	}
-	if fmt.Sprint(result.EnvManaged) != "[public_url max_bandwidth_kbps]" {
-		t.Fatalf("env_managed %v", result.EnvManaged)
+	if fmt.Sprint(result.EnvManaged) != "[max_bandwidth_kbps]" {
+		t.Fatalf("env_managed %v, want only the bandwidth cap locked", result.EnvManaged)
+	}
+	row, _ := f.nodes.GetByID(t.Context(), 3)
+	if row.PublicURL == nil || *row.PublicURL != adminURL || row.MaxBandwidthKbps == nil || *row.MaxBandwidthKbps != bandwidth {
+		t.Fatalf("row public_url %v, max_bandwidth_kbps %v", row.PublicURL, row.MaxBandwidthKbps)
 	}
 
 	// A proxy's name and URL are its identity, never declared.

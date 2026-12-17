@@ -2143,6 +2143,13 @@
 ./internal/nodepool TestNodeDeclarationsLockFieldsDB
 ./internal/nodepool TestProxyDeclarationsDB
 
+# A proxy's declaration over its key never sets public_url, malformed values
+# included, and neither creates nor releases its lock: the database
+# declaration of a shadow-mode proxy keeps owning it, and an administrator can
+# change an unlocked one.
+./internal/nodepool TestSignedProxyDeclarationIgnoresPublicURLDB
+./internal/nodepool TestSignedDeclarationPreservesDatabaseOriginLockDB
+
 # Declared transcode nodes: an API server creates the declared rows with their
 # keys and owns them (no rewrite on repeat, rotation, admin key issue and delete
 # refused, release on an empty declaration), never takes a proxy, keyless or

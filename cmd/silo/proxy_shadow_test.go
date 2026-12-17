@@ -367,9 +367,11 @@ func TestProxyShadowReportsTheTrackersRecords(t *testing.T) {
 	if keys := c.coreRedis.Keys(); !slices.Equal(keys, []string{"silo:nodereport:3:shadow"}) {
 		t.Fatalf("core Redis keys %v, want only the shadow fence", keys)
 	}
+	// The proxy registers, but its key cannot set public_url: the core drops
+	// it, and the proxy's database declaration stays the one that sets it.
 	declared := c.nodes.declarations()
-	if len(declared) == 0 || declared[0].PublicURL == nil || *declared[0].PublicURL != "https://edge-3.example" {
-		t.Fatalf("declarations %+v, want the proxy's public URL", declared)
+	if len(declared) == 0 || declared[0].PublicURL != nil {
+		t.Fatalf("declarations %+v, want a registration without the proxy's public URL", declared)
 	}
 }
 

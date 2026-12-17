@@ -124,3 +124,94 @@ func TestProxyDeclarationsDB(t *testing.T) {
 		t.Fatalf("restarted proxy: created %v, id %d (want %d), env_managed %v, err %v", created, again.ID, proxy.ID, again.EnvManaged, err)
 	}
 }
+
+// A proxy's declaration over its key (Declare, the signed route) never sets
+// public_url: whatever it declares, malformed included, the row keeps the
+// administrator's address, no lock is recorded for it, the other fields apply,
+// and the administrator can still change it.
+func TestSignedProxyDeclarationIgnoresPublicURLDB(t *testing.T) {
+	pool := nodeKeyTestPool(t)
+	ctx := t.Context()
+	repo, store := NewRepository(pool), NewAdminConfigurationStore(pool)
+	accept := func(int64) error { return nil }
+	proxy := createNodeKeyTestNode(t, store, repo, NodeTypeProxy, nodeKeyTestURL("signed-proxy"))
+	adminURL := "https://edge.example.com"
+	if _, _, err := store.Update(ctx, proxy.ID, UpdateNodeInput{PublicURL: &adminURL}, accept); err != nil {
+		t.Fatal(err)
+	}
+
+	bandwidth := 50_000
+	for _, declared := range []string{"https://elsewhere.example.net", "not a url", ""} {
+		node, _, err := store.Declare(ctx, proxy.ID, UpdateNodeInput{PublicURL: &declared, MaxBandwidthKbps: &bandwidth})
+		if err != nil {
+			t.Fatalf("declaring public_url %q: %v", declared, err)
+		}
+		if node.PublicURL == nil || *node.PublicURL != adminURL || node.MaxBandwidthKbps == nil || *node.MaxBandwidthKbps != bandwidth ||
+			!slices.Equal(node.EnvManaged, []string{FieldMaxBandwidthKbps}) {
+			t.Fatalf("declaring public_url %q: public_url %v, max_bandwidth_kbps %v, env_managed %v",
+				declared, node.PublicURL, node.MaxBandwidthKbps, node.EnvManaged)
+		}
+	}
+	moved := "https://edge-2.example.com"
+	if node, _, err := store.Update(ctx, proxy.ID, UpdateNodeInput{PublicURL: &moved}, accept); err != nil || *node.PublicURL != moved {
+		t.Fatalf("an administrator moving the proxy: %v", err)
+	}
+	if row, _ := repo.GetByID(ctx, proxy.ID); row.PublicURL == nil || *row.PublicURL != moved {
+		t.Fatalf("row public_url %v after the administrator's update", row.PublicURL)
+	}
+}
+
+// A shadow-mode proxy declares to the database and over its key. The
+// database declaration owns the public_url lock: the signed one neither
+// releases it (by omitting public_url) nor changes the value, while the
+// database declaration keeps setting and releasing it as before.
+func TestSignedDeclarationPreservesDatabaseOriginLockDB(t *testing.T) {
+	pool := nodeKeyTestPool(t)
+	ctx := t.Context()
+	repo, store := NewRepository(pool), NewAdminConfigurationStore(pool)
+	accept := func(int64) error { return nil }
+	identity := ProxyIdentity{URL: nodeKeyTestURL("shadow-proxy")}
+	envURL := "https://edge.example.com"
+	proxy, _, err := store.DeclareProxy(ctx, identity, UpdateNodeInput{PublicURL: &envURL}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = repo.Delete(ctx, proxy.ID) })
+	if !slices.Equal(proxy.EnvManaged, []string{FieldPublicURL}) {
+		t.Fatalf("database declaration: env_managed %v", proxy.EnvManaged)
+	}
+
+	bandwidth, elsewhere := 50_000, "https://elsewhere.example.net"
+	for _, input := range []UpdateNodeInput{
+		{MaxBandwidthKbps: &bandwidth},
+		{PublicURL: &elsewhere, MaxBandwidthKbps: &bandwidth},
+	} {
+		node, _, err := store.Declare(ctx, proxy.ID, input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if *node.PublicURL != envURL || !slices.Equal(node.EnvManaged, []string{FieldPublicURL, FieldMaxBandwidthKbps}) {
+			t.Fatalf("signed declaration: public_url %v, env_managed %v", *node.PublicURL, node.EnvManaged)
+		}
+	}
+	node, _, err := store.Declare(ctx, proxy.ID, UpdateNodeInput{})
+	if err != nil || !slices.Equal(node.EnvManaged, []string{FieldPublicURL}) {
+		t.Fatalf("empty signed declaration: env_managed %v, err %v", node.EnvManaged, err)
+	}
+	moved := "https://edge-2.example.com"
+	if _, _, err := store.Update(ctx, proxy.ID, UpdateNodeInput{PublicURL: &moved}, accept); !errors.Is(err, ErrEnvManagedField) {
+		t.Fatalf("an administrator changing the database-declared public_url: %v, want ErrEnvManagedField", err)
+	}
+
+	// The database declaration is unchanged: it sets public_url, and leaving
+	// it out releases the lock for the administrator.
+	if node, _, err = store.DeclareProxy(ctx, identity, UpdateNodeInput{PublicURL: &moved}, false); err != nil || *node.PublicURL != moved {
+		t.Fatalf("database declaration of a new public_url: %v", err)
+	}
+	if node, _, err = store.DeclareProxy(ctx, identity, UpdateNodeInput{}, false); err != nil || len(node.EnvManaged) != 0 {
+		t.Fatalf("empty database declaration: env_managed %v, err %v", node.EnvManaged, err)
+	}
+	if _, _, err := store.Update(ctx, proxy.ID, UpdateNodeInput{PublicURL: &envURL}, accept); err != nil {
+		t.Fatalf("an administrator after the lock was released: %v", err)
+	}
+}

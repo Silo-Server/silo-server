@@ -237,12 +237,33 @@ func absoluteHTTPURL(value string) bool {
 	return err == nil && (parsed.Scheme == "http" || parsed.Scheme == "https") && parsed.Host != ""
 }
 
-// Declare applies the configuration node id declares from its environment:
-// the declared fields are validated as an administrator update is and
-// written, and env_managed becomes exactly the declared field names, so a
-// field whose variable was removed is the administrator's again. An empty
-// declaration unlocks every field and changes nothing else. Previous is the
-// row before the write, for the caller's post-commit work.
+// declarationRoute is how a declaration reached the core, which decides what
+// of it is applied.
+type declarationRoute int
+
+const (
+	// declaredToDatabase is a database-mode proxy writing its own row
+	// (DeclareProxy): every field its type declares is applied and locked.
+	declaredToDatabase declarationRoute = iota
+	// declaredWithNodeKey is PUT self/registration, signed with the node's
+	// own key (Declare). A proxy's public_url is where clients are sent for
+	// its media, so on this route it is the administrator's alone: a
+	// declared value is dropped unread, and the lock on public_url stays as
+	// it was. A lock the database declaration of a shadow-mode proxy holds
+	// is not released by a signed declaration that leaves the field out, and
+	// none is created. Transcode nodes have no public_url; their
+	// declarations are applied as on the database route.
+	declaredWithNodeKey
+)
+
+// Declare applies the configuration node id declares from its environment
+// over its own key: the declared fields are validated as an administrator
+// update is and written, and env_managed becomes exactly the declared field
+// names, so a field whose variable was removed is the administrator's again.
+// An empty declaration unlocks every field and changes nothing else. A
+// proxy's public_url is the exception (declaredWithNodeKey): never written
+// here, its lock left as it was. Previous is the row before the write, for
+// the caller's post-commit work.
 func (s *AdminConfigurationStore) Declare(ctx context.Context, id int, input UpdateNodeInput) (node, previous *Node, err error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -255,7 +276,7 @@ func (s *AdminConfigurationStore) Declare(ctx context.Context, id int, input Upd
 			return nil, nil, err
 		}
 	}
-	node, previous, err = declareInTx(ctx, tx, id, input)
+	node, previous, err = declareInTx(ctx, tx, id, input, declaredWithNodeKey)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -265,9 +286,10 @@ func (s *AdminConfigurationStore) Declare(ctx context.Context, id int, input Upd
 	return node, previous, nil
 }
 
-// declareInTx is Declare inside the caller's transaction, which holds the
-// transcode URL lock when the declaration names a URL.
-func declareInTx(ctx context.Context, tx pgx.Tx, id int, input UpdateNodeInput) (node, previous *Node, err error) {
+// declareInTx applies a declaration that came by route inside the caller's
+// transaction, which holds the transcode URL lock when the declaration names
+// a URL.
+func declareInTx(ctx context.Context, tx pgx.Tx, id int, input UpdateNodeInput, route declarationRoute) (node, previous *Node, err error) {
 	revision, err := readConfigurationRevision(ctx, tx, id)
 	if err != nil {
 		return nil, nil, err
@@ -278,6 +300,14 @@ func declareInTx(ctx context.Context, tx pgx.Tx, id int, input UpdateNodeInput) 
 		return nil, nil, err
 	}
 	previous.AdminRevision = revision
+	// The type comes from the row read under its lock, so the policy is the
+	// one the row has when the write lands.
+	keepOrigin := route == declaredWithNodeKey && previous.Type == NodeTypeProxy
+	if keepOrigin {
+		// Dropped before validation: a malformed value refuses nothing
+		// else the proxy declares.
+		input.PublicURL = nil
+	}
 	if err = validateDeclaration(previous, input); err != nil {
 		return nil, nil, err
 	}
@@ -290,6 +320,14 @@ func declareInTx(ctx context.Context, tx pgx.Tx, id int, input UpdateNodeInput) 
 		return nil, nil, err
 	}
 	fields := input.SetFields()
+	if keepOrigin && slices.Contains(previous.EnvManaged, FieldPublicURL) {
+		// Setting env_managed to the declared fields would release a lock
+		// the proxy's database declaration holds. Kept in its place among
+		// the declared fields; the value written above is unchanged.
+		locked := input
+		locked.PublicURL = new(string)
+		fields = locked.SetFields()
+	}
 	if fields == nil {
 		fields = []string{}
 	}
@@ -402,7 +440,7 @@ func (s *AdminConfigurationStore) DeclareProxy(ctx context.Context, identity Pro
 		}
 		created = true
 	}
-	node, _, err = declareInTx(ctx, tx, id, input)
+	node, _, err = declareInTx(ctx, tx, id, input, declaredToDatabase)
 	if err != nil {
 		return nil, false, err
 	}
