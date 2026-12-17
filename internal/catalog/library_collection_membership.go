@@ -132,6 +132,12 @@ func previewLiveLibraryCollection(ctx context.Context, pool *pgxpool.Pool, m Lib
 		if err != nil {
 			return nil, 0, err
 		}
+		if m.FallbackSort || m.Sort == m.Query.Sort {
+			// As below: the query's own sort and the fallback read the date
+			// each title entered the query's libraries; a chosen default
+			// reads the catalog dates.
+			outer.LibraryIDs = m.Query.LibraryIDs
+		}
 		items, total, _, err := executor.PreviewPage(ctx, outer, access, limit, 0, includeTotal)
 		return items, total, err
 	}
@@ -166,6 +172,9 @@ func PreviewLibraryCollectionCursorPage(ctx context.Context, executor *QueryExec
 	if err != nil {
 		return QueryCursorPage{}, err
 	}
+	// The page lists in the query's own sort, which reads the date each title
+	// entered the query's libraries, as the page without display does.
+	outer.LibraryIDs = def.LibraryIDs
 	return scoped.PreviewCursorPage(ctx, outer, access, limit, after, false)
 }
 

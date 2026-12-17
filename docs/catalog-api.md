@@ -1639,7 +1639,7 @@ profile and never shared through the row cache. Admin reads (`getAdminCollection
 counts) show every member. A `getLibraryCollectionItems` page of a manual or synced collection
 reads past members the viewer has watched the way it reads past members outside the viewer's
 access, and continues from the last title it lists. A page can list fewer titles than its limit
-and the last page can be empty, so keep paging until `next` is absent.
+or none at all, so keep paging until `next` is absent.
 A read without a profile, or through a user store whose watch state PostgreSQL cannot read, also
 shows every member. `getAdminCollectionCapabilities` reports `hide_watched: true` when the field
 is accepted. `/api/v1` neither takes nor answers it.

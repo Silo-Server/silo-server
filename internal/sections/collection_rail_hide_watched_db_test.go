@@ -120,3 +120,79 @@ func TestHideWatchedCollectionRowsArePerProfileDB(t *testing.T) {
 		})
 	}
 }
+
+// TestHideWatchedSmartRowKeepsItsDateAddedOrderDB checks that turning on
+// hide_watched leaves a smart collection's Home row in the order the row has
+// with the switch off, for a profile that has watched nothing, when that order
+// reads the date each title entered the query's library: the query's own date
+// added sort, and the date added order a hidden rating falls back to
+// (TestHiddenRatingSmartCollectionKeepsLibraryDateAddedDB). The catalog dates
+// the titles the other way round, and the viewer with no library allowlist
+// gets no library dates from its access.
+func TestHideWatchedSmartRowKeepsItsDateAddedOrderDB(t *testing.T) {
+	resetResolvedListCacheForTest()
+	t.Cleanup(resetResolvedListCacheForTest)
+	pool, prefix := mediaScopeTestPool(t)
+	ctx := t.Context()
+	library := seedScopeLibrary(t, pool, prefix, "movies")
+	x, y, z := seedHiddenRatingTitles(t, pool, prefix, library)
+	exec := seedExec(t, pool)
+	exec(`UPDATE media_items
+		SET created_at = CASE WHEN content_id = $1 THEN '2024-04-01'::timestamptz ELSE '2024-01-01'::timestamptz END
+		WHERE content_id IN ($1, $2)`, x, y)
+	var userID int
+	if err := pool.QueryRow(ctx, `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`, prefix+"viewer").Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, userID) })
+	profile := prefix + "profile"
+	exec(`INSERT INTO user_profiles (id, user_id, name) VALUES ($1, $2, 'viewer')`, profile, userID)
+
+	repo := catalog.NewLibraryCollectionRepository(pool)
+	fetcher := NewFetcher(pool)
+	fetcher.CollectionRepo = repo
+	// The own date added sort keeps all three titles, so the library order
+	// (Z, Y, X) differs from the catalog order (X, Z, Y); the rating keeps X
+	// and Y, as TestHiddenRatingSmartCollectionKeepsLibraryDateAddedDB does.
+	limits := map[string]int{"added_at": 3, "rating_rt_critic": 2}
+	row := func(t *testing.T, ownSort string, hideWatched bool, access catalog.AccessFilter) []string {
+		t.Helper()
+		slug := fmt.Sprintf("%s%s-%t-%d", prefix, ownSort, hideWatched, len(access.AllowedLibraryIDs))
+		collection, err := repo.Create(ctx, catalog.CreateLibraryCollectionInput{
+			LibraryIDs: []int{library}, Slug: slug, Title: slug, CollectionType: "smart", HideWatched: hideWatched,
+			QueryDefinition: json.RawMessage(fmt.Sprintf(`{"media_scope":"movie","library_ids":[%d],"sort":{"field":%q,"order":"desc"},"limit":%d}`, library, ownSort, limits[ownSort])),
+		})
+		if err != nil {
+			t.Fatalf("create collection: %v", err)
+		}
+		t.Cleanup(func() {
+			_ = repo.Delete(context.Background(), collection.ID)
+			_, _ = pool.Exec(context.Background(), `DELETE FROM library_collection_revisions WHERE collection_id = $1`, collection.ID)
+		})
+		section := ResolvedSection{
+			ID: slug, SectionType: SectionCollection, Title: "Row", ItemLimit: 10,
+			Config: json.RawMessage(fmt.Sprintf(`{"library_collection_id":%q}`, collection.ID)),
+		}
+		got, err := fetcher.FetchOne(ctx, section, nil, nil, userID, profile, access)
+		if err != nil {
+			t.Fatalf("fetch row: %v", err)
+		}
+		return railContentIDs(got.Items)
+	}
+	for _, ownSort := range []string{"added_at", "rating_rt_critic"} {
+		for name, access := range map[string]catalog.AccessFilter{
+			"no allowlist": {},
+			"allowlist":    {AllowedLibraryIDs: []int{library}},
+		} {
+			t.Run(ownSort+"/"+name, func(t *testing.T) {
+				want := row(t, ownSort, false, access)
+				if ownSort == "rating_rt_critic" {
+					assertContentIDs(t, "row with the switch off", want, y, x)
+				} else {
+					assertContentIDs(t, "row with the switch off", want, z, y, x)
+				}
+				assertContentIDs(t, "row with the switch on", row(t, ownSort, true, access), want...)
+			})
+		}
+	}
+}
