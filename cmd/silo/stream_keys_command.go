@@ -18,9 +18,9 @@ import (
 
 const (
 	streamKeysRotateCommand = "rotate"
-	streamKeysCommandUsage  = "usage: silo stream-keys " + streamKeysRotateCommand + " [-now] [-env .env]\n" +
-		"rotate publishes a new stream signing key; every API server signs with it 10 minutes later, and the key it replaces stays accepted for 25 hours more.\n" +
-		"-now replaces every key at once instead, for a key that leaked: tokens already handed out stop working and clients start playback again."
+	streamKeysCommandUsage  = "usage: silo stream-keys " + streamKeysRotateCommand + " [-now] [-env .env] " +
+		"(rotate publishes a new stream signing key that every API server signs with 10 minutes later, the key it replaces staying accepted for 25 hours more; " +
+		"-now replaces every key at once instead, for a key that leaked: tokens already handed out stop working and clients start playback again)"
 )
 
 // streamKeysCommand is one parsed `silo stream-keys` invocation.
