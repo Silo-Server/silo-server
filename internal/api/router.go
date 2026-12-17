@@ -3818,6 +3818,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			nodeControlOptions.Transcodes = deps.SessionMgr
 		}
 		deps.wireNodeSources(&nodeControlOptions)
+		nodeControlOptions.Proxy = deps.proxyControlOptions()
 		if nodePairings != nil {
 			nodeControlOptions.Pairing = nodePairings
 		}
@@ -3873,9 +3874,27 @@ func newChiRouter(deps Dependencies) chi.Router {
 					r.Post("/revoke-recipes", nodeControl.HandleRevokeRecipes)
 				})
 			})
-			// Proxies only: none yet. Such routes mount under self/proxy/,
-			// behind nodecontrol.RequireNodeType(deps.NodeKeyRegistry,
-			// nodepool.NodeTypeProxy).
+			// Proxies only: what a proxy that holds its key and nothing else
+			// asks the core. The guard runs before the budgets, so a refused
+			// transcode node spends none. A route whose authority this server
+			// was not given (proxy_control.go) answers 501.
+			r.Group(func(r chi.Router) {
+				r.Use(nodecontrol.RequireNodeType(deps.NodeKeyRegistry, nodepool.NodeTypeProxy))
+				// On a viewer's request path: a header-authenticated media
+				// request, a relay to a transcode node, a download's next
+				// bytes. They share the budget of resolve and sources/open.
+				r.Group(func(r chi.Router) {
+					r.Use(nodeControl.LimitNodePlayback)
+					r.Post("/proxy/authorize", nodeControl.HandleProxyAuthorize)
+					r.Post("/proxy/relay-permits", nodeControl.HandleProxyRelayPermit)
+					r.Post("/proxy/download-budget", nodeControl.HandleProxyDownloadBudget)
+				})
+				r.Group(func(r chi.Router) {
+					r.Use(nodeControl.LimitNode)
+					r.Post("/proxy/sync", nodeControl.HandleProxySync)
+					r.Post("/proxy/artifact-missing", nodeControl.HandleProxyArtifactMissing)
+				})
+			})
 		})
 		// Source bytes for core-access nodes. Each request streams for as
 		// long as FFmpeg reads, and a node keeps several open per job, so they

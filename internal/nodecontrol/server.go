@@ -122,6 +122,9 @@ type Options struct {
 	// nothing.
 	StreamEnds StreamEndNoter
 	Transcodes TranscodeSource
+	// Proxy holds the authorities of the routes only proxies call
+	// (self/proxy/); each nil one answers its route 501.
+	Proxy ProxyOptions
 	// Lifetime is the API server's lifetime: when it ends, as graceful
 	// shutdown begins, every source byte response in flight is cut, so a
 	// long read does not hold the shutdown. Nil never cuts them.

@@ -201,18 +201,15 @@ func newControlFixture(t *testing.T) *controlFixture {
 	return f
 }
 
-// testProxyOnlyPath stands for a route only proxies call. The API router has
-// none yet; the fixture mounts a stub there so the proxy guard has a route.
-const testProxyOnlyPath = "/api/internal/nodes/self/proxy/stub"
-
 // mountForTest mounts the handlers the way internal/api's router does: the
 // routes for both kinds of node, the transcode-only routes behind their type
-// guard, and one stub behind the proxy-only guard.
+// guard, and the proxy-only routes behind theirs.
 func mountForTest(server *Server, nodes interface {
 	KeySource
 	IdentitySource
 }) http.Handler {
 	transcodeOnly := RequireNodeType(nodes, nodepool.NodeTypeTranscode)
+	proxyOnly := RequireNodeType(nodes, nodepool.NodeTypeProxy)
 	mux := http.NewServeMux()
 	mux.Handle("GET "+PathConfig, server.LimitNode(http.HandlerFunc(server.HandleConfig)))
 	mux.Handle("PUT "+PathRegistration, server.LimitNodeRegistration(http.HandlerFunc(server.HandleRegistration)))
@@ -226,8 +223,11 @@ func mountForTest(server *Server, nodes interface {
 	mux.Handle("GET "+PathPairing, transcodeOnly(server.LimitNode(http.HandlerFunc(server.HandlePairing))))
 	// No budget: source reads stream.
 	mux.Handle("GET "+PathSources, transcodeOnly(http.HandlerFunc(server.HandleSource)))
-	mux.Handle("POST "+testProxyOnlyPath, RequireNodeType(nodes, nodepool.NodeTypeProxy)(
-		http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })))
+	mux.Handle("POST "+PathProxyAuthorize, proxyOnly(server.LimitNodePlayback(http.HandlerFunc(server.HandleProxyAuthorize))))
+	mux.Handle("POST "+PathProxySync, proxyOnly(server.LimitNode(http.HandlerFunc(server.HandleProxySync))))
+	mux.Handle("POST "+PathProxyRelayPermits, proxyOnly(server.LimitNodePlayback(http.HandlerFunc(server.HandleProxyRelayPermit))))
+	mux.Handle("POST "+PathProxyArtifactMissing, proxyOnly(server.LimitNode(http.HandlerFunc(server.HandleProxyArtifactMissing))))
+	mux.Handle("POST "+PathProxyDownloadBudget, proxyOnly(server.LimitNodePlayback(http.HandlerFunc(server.HandleProxyDownloadBudget))))
 	return RequireNode(nodes)(mux)
 }
 

@@ -65,11 +65,11 @@ func TestRequireNodeRefusesAllButAKeyedTranscodeNode(t *testing.T) {
 	}
 }
 
-// A proxy's key and a transcode node's key each reach only the routes for
-// their own kind, and both reach the routes for both. The kind comes from the
-// node's row: a proxy's key is refused the routes that hand out recipes,
-// sources and pairings even though its signature is good, and nothing it
-// sends there has an effect.
+// A proxy's key reaches the routes for both kinds and none of a transcode
+// node's. The kind comes from the node's row: a proxy's key is refused the
+// routes that hand out recipes, sources and pairings even though its
+// signature is good, and nothing it sends there has an effect.
+// TestProxyControlRoutesRequireProxyKey covers the proxy-only routes.
 func TestNodeTypeGuardsKeepEachKindToItsRoutes(t *testing.T) {
 	f := newControlFixture(t)
 	transcodeKey := f.addNode(1, "gpu-1")
@@ -91,12 +91,6 @@ func TestNodeTypeGuardsKeepEachKindToItsRoutes(t *testing.T) {
 	}
 	if got := f.bus.published(); len(got) != 0 {
 		t.Fatalf("a refused proxy request published %v", got)
-	}
-	if got := f.serve(1, transcodeKey, http.MethodPost, testProxyOnlyPath, nil, nil); got.Code != http.StatusForbidden {
-		t.Fatalf("transcode key on a proxy-only route: %d, want 403", got.Code)
-	}
-	if got := f.serve(2, proxyKey, http.MethodPost, testProxyOnlyPath, nil, nil); got.Code != http.StatusNoContent {
-		t.Fatalf("proxy key on a proxy-only route: %d, want 204", got.Code)
 	}
 
 	// Both kinds: a proxy's logs are filed under its own row, like a

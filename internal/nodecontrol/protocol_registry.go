@@ -15,9 +15,10 @@ import (
 // Protocol describes the node control routes for the x-silo-worker-protocols
 // registry. They are served by the API listener, but only nodes call them,
 // signing with their own key (RequireNode), so they have no /api/v2
-// operation. All but config, registration, report and logs are for transcode
-// nodes only (RequireNodeType), which answers a proxy's key 403. Failures are
-// plain text.
+// operation. Config, registration, report and logs are for both kinds of
+// node. The routes under self/proxy/ are for proxies only and every other
+// one for transcode nodes only (RequireNodeType), which answers the other
+// kind's key 403. Failures are plain text unless a route says otherwise.
 func Protocol(schemas huma.Registry) []workerprotocol.Operation {
 	const (
 		listener  = "api"
@@ -90,7 +91,7 @@ func Protocol(schemas huma.Registry) []workerprotocol.Operation {
 	pairing := op(http.MethodGet, PathPairing, "HandlePairing", "natural_idempotent",
 		"The state of the pairing that created the calling node, which its installer waits on: redeemed, then confirmed or failed with a reason; expired or revoked when it closed unconfirmed. 401: the node's key is no longer accepted, because revoking the pairing deleted the node or the same install redeemed it again for a new key. 404: the node has no pairing, which a server that still holds a deleted node's key answers until it reloads its keys. 429: the node exceeded its request budget on this server. 503 is transient.",
 		nil, addressState("Pairing state."), http.StatusNotFound, http.StatusTooManyRequests, http.StatusServiceUnavailable)
-	return []workerprotocol.Operation{
+	return append([]workerprotocol.Operation{
 		config,
 		registration,
 		address,
@@ -125,5 +126,50 @@ func Protocol(schemas huma.Registry) []workerprotocol.Operation {
 			jsonBody(reflect.TypeFor[nodesource.OpenRequest]()), map[string]*huma.Response{
 				"200": {Description: "Approved source and renewed grant.", Content: map[string]*huma.MediaType{jsonMedia: {Schema: schemas.Schema(reflect.TypeFor[nodesource.OpenResponse](), true, "")}}},
 			}, http.StatusBadRequest, http.StatusForbidden, http.StatusGone, http.StatusPreconditionFailed, http.StatusServiceUnavailable),
+	}, proxyProtocol(schemas, op, jsonBody)...)
+}
+
+// proxyProtocol describes the routes only a proxy calls. Each description
+// lives beside its handler (proxy_authorize.go, proxy_sync.go, proxy_relay.go
+// and proxy_aux.go), so the package that serves a route also words it.
+func proxyProtocol(
+	schemas huma.Registry,
+	op func(method, path, name, retry, description string, body *huma.RequestBody, ok map[string]*huma.Response, failures ...int) workerprotocol.Operation,
+	jsonBody func(reflect.Type) *huma.RequestBody,
+) []workerprotocol.Operation {
+	const jsonMedia = "application/json"
+	answer := func(description string, t reflect.Type) *huma.Response {
+		return &huma.Response{Description: description, Content: map[string]*huma.MediaType{jsonMedia: {Schema: schemas.Schema(t, true, "")}}}
+	}
+	refusal := func(status int) *huma.Response {
+		return answer(http.StatusText(status), reflect.TypeFor[ProxyRefusal]())
+	}
+	// RequireNodeType answers a transcode node's key 403 in plain text on
+	// every route here; the routes that also refuse a request with 403
+	// document the JSON body instead.
+	return []workerprotocol.Operation{
+		op(http.MethodPost, PathProxyAuthorize, "HandleProxyAuthorize", "natural_idempotent", proxyAuthorizeDescription,
+			jsonBody(reflect.TypeFor[ProxyAuthorizeRequest]()), map[string]*huma.Response{
+				"200": answer("The decision, allowed or refused.", reflect.TypeFor[ProxyAuthorizeResponse]()),
+			}, http.StatusBadRequest, http.StatusForbidden, http.StatusTooManyRequests, http.StatusNotImplemented, http.StatusServiceUnavailable),
+		op(http.MethodPost, PathProxySync, "HandleProxySync", "natural_idempotent", proxySyncDescription,
+			jsonBody(reflect.TypeFor[ProxySyncRequest]()), map[string]*huma.Response{
+				"200": answer("What no longer stands.", reflect.TypeFor[ProxySyncResponse]()),
+			}, http.StatusBadRequest, http.StatusForbidden, http.StatusRequestEntityTooLarge, http.StatusTooManyRequests, http.StatusNotImplemented, http.StatusServiceUnavailable),
+		op(http.MethodPost, PathProxyRelayPermits, "HandleProxyRelayPermit", "natural_idempotent", proxyRelayPermitDescription,
+			jsonBody(reflect.TypeFor[RelayPermitRequest]()), map[string]*huma.Response{
+				"200": answer("The permit.", reflect.TypeFor[RelayPermitResponse]()),
+				"403": refusal(http.StatusForbidden), "404": refusal(http.StatusNotFound),
+				"409": refusal(http.StatusConflict), "410": refusal(http.StatusGone),
+			}, http.StatusBadRequest, http.StatusTooManyRequests, http.StatusNotImplemented, http.StatusServiceUnavailable),
+		op(http.MethodPost, PathProxyArtifactMissing, "HandleProxyArtifactMissing", "natural_idempotent", proxyArtifactMissingDescription,
+			jsonBody(reflect.TypeFor[ArtifactMissingRequest]()), map[string]*huma.Response{
+				"204": {Description: "Reported."},
+				"403": refusal(http.StatusForbidden), "404": refusal(http.StatusNotFound),
+			}, http.StatusBadRequest, http.StatusTooManyRequests, http.StatusNotImplemented, http.StatusServiceUnavailable),
+		op(http.MethodPost, PathProxyDownloadBudget, "HandleProxyDownloadBudget", "non_retryable", proxyDownloadBudgetDescription,
+			jsonBody(reflect.TypeFor[DownloadBudgetRequest]()), map[string]*huma.Response{
+				"200": answer("The lease.", reflect.TypeFor[DownloadBudgetResponse]()),
+			}, http.StatusBadRequest, http.StatusForbidden, http.StatusTooManyRequests, http.StatusNotImplemented, http.StatusServiceUnavailable),
 	}
 }

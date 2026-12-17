@@ -185,8 +185,12 @@ func (c *Client) SetOnUnauthorized(fn func()) {
 type StatusError struct {
 	Path   string
 	Status int
-	// Reason is a refused resolve's Resolve* reason, or "".
+	// Reason is a refused resolve's Resolve* reason, a refused proxy
+	// route's ProxyRefusal* reason, or "".
 	Reason string
+	// RetryAfter is the wait the answer's Retry-After header names. Only the
+	// proxy routes' calls set it.
+	RetryAfter time.Duration
 }
 
 func (e *StatusError) Error() string {
