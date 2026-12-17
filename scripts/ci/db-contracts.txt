@@ -705,6 +705,7 @@
 ./internal/taskmanager/repository TestPgTriggerRepositoryReportsWhenAScheduleWasSavedDB
 ./internal/taskmanager/repository TestUnsavedDefaultIntervalSurvivesRestartDB
 ./internal/taskmanager/repository TestOverdueDefaultAdmissionDB
+./internal/taskmanager/repository TestAbandonedFirstClaimDB
 
 # Autoscan event retention deletes old finished events in bounded batches and keeps recent and running ones.
 ./internal/autoscan TestRepositoryPruneEventsKeepsRecentAndRunningEventsDB

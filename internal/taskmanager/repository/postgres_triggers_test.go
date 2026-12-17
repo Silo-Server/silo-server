@@ -258,27 +258,82 @@ func TestOverdueDefaultAdmissionDB(t *testing.T) {
 			t.Fatal("started the first run while another server was running it")
 		}
 	})
-	t.Run("claim abandoned before the run started", func(t *testing.T) {
-		task := overdueTask(t, pool)
-		// A server won the first firing nine days ago and stopped before it
-		// leased the run. No claim of another task has pruned it since.
-		var due time.Time
-		if err := pool.QueryRow(ctx, `UPDATE task_default_first_seen SET first_seen_at = now() - interval '9 days' - interval '1 hour'
-   WHERE task_key = $1 RETURNING first_seen_at + interval '1 hour'`, task.key).Scan(&due); err != nil {
-			t.Fatal(err)
-		}
-		slot, _, _ := taskmanager.FiringSlot(task.DefaultTriggers()[0], due)
-		if _, err := pool.Exec(ctx, `INSERT INTO task_firing_claims (task_key, slot, claimed_at, due_at, expires_at)
-   VALUES ($1, $2, $3::timestamptz, $3::timestamptz, $3::timestamptz + interval '8 days')`, task.key, slot, due); err != nil {
-			t.Fatal(err)
-		}
-		if !startOverdue(t, pool, task, triggers.New, 1) {
-			t.Fatal("an expired claim kept blocking the first run")
-		}
-	})
 	t.Run("still unsaved", func(t *testing.T) {
 		if !startOverdue(t, pool, overdueTask(t, pool), triggers.New, 1) {
 			t.Fatal("skipped an unclaimed first firing")
+		}
+	})
+}
+
+// abandonedFirstClaim is an hourly task whose first run fell due nine days
+// ago. The server that claimed it stopped before leasing the run, and no claim
+// of another task has pruned the expired claim since.
+func abandonedFirstClaim(t *testing.T, pool *pgxpool.Pool) defaultIntervalTask {
+	t.Helper()
+	task := overdueTask(t, pool)
+	var due time.Time
+	if err := pool.QueryRow(t.Context(), `UPDATE task_default_first_seen SET first_seen_at = now() - interval '9 days' - interval '1 hour'
+   WHERE task_key = $1 RETURNING first_seen_at + interval '1 hour'`, task.key).Scan(&due); err != nil {
+		t.Fatal(err)
+	}
+	slot, _, _ := taskmanager.FiringSlot(task.DefaultTriggers()[0], due)
+	if _, err := pool.Exec(t.Context(), `INSERT INTO task_firing_claims (task_key, slot, claimed_at, due_at, expires_at)
+   VALUES ($1, $2, $3::timestamptz, $3::timestamptz, $3::timestamptz + interval '8 days')`, task.key, slot, due); err != nil {
+		t.Fatal(err)
+	}
+	return task
+}
+
+func TestAbandonedFirstClaimDB(t *testing.T) {
+	pool := taskHistoryTestPool(t)
+	t.Run("expired", func(t *testing.T) {
+		if !startOverdue(t, pool, abandonedFirstClaim(t, pool), triggers.New, 1) {
+			t.Fatal("an expired claim kept blocking the first run")
+		}
+	})
+	t.Run("pruned by a claim still in progress", func(t *testing.T) {
+		task := abandonedFirstClaim(t, pool)
+		// Another task's claim holds the prune lock and has deleted the
+		// expired claim without committing yet.
+		pruner, err := pool.Begin(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = pruner.Rollback(context.Background()) }()
+		if _, err := pruner.Exec(t.Context(), `SELECT pg_advisory_xact_lock(hashtextextended('task_firing_claims:prune', 0))`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pruner.Exec(t.Context(), `DELETE FROM task_firing_claims WHERE expires_at < now()`); err != nil {
+			t.Fatal(err)
+		}
+		committed := make(chan error, 1)
+		go func() {
+			// Commit once the first claim waits for the prune lock, or
+			// after five seconds if it never does.
+			deadline := time.After(5 * time.Second)
+			ticker := time.NewTicker(10 * time.Millisecond)
+			defer ticker.Stop()
+		poll:
+			for {
+				var waiting bool
+				err := pool.QueryRow(context.Background(), `SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted)`).Scan(&waiting)
+				if err != nil || waiting {
+					break
+				}
+				select {
+				case <-ticker.C:
+				case <-deadline:
+					break poll
+				}
+			}
+			committed <- pruner.Commit(context.Background())
+		}()
+		won := startOverdue(t, pool, task, triggers.New, 1)
+		if err := <-committed; err != nil {
+			t.Fatal(err)
+		}
+		if !won {
+			t.Fatal("an uncommitted prune left the expired claim blocking the first run")
 		}
 	})
 }

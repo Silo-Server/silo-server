@@ -60,11 +60,13 @@ even if its timer fires much later. PostgreSQL serializes the claim with
 schedule edits. If an administrator has already saved a schedule, including
 an empty one, the default cannot claim that firing or a later one from
 the same stale timer. The first claim also checks execution history and
-run leases. The newest history row survives claim pruning, and a lease covers
-a manual run, which takes no claim, so a delayed server cannot repeat or
-overlap the first run. If the server that won the first claim stops before
-it leases the run, that claim blocks the first run until it expires, after
-at least eight days.
+run leases. The newest history row survives claim pruning, so a delayed
+server cannot repeat a completed first run. A lease shows a manual run in
+progress, which takes no claim. A manual run that starts while a server is
+claiming can still overlap it. If the server that won the first claim stops
+before it leases the run, its claim blocks that deadline until it expires,
+after at least eight days. A server that stays up runs the next firing one
+interval later.
 
 Before claiming an unsaved interval, the worker checks the binding and
 manifest for that installation. It skips the firing if the effective

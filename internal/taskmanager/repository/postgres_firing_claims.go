@@ -51,10 +51,10 @@ func (r *PgFiringClaims) ClaimFiring(ctx context.Context, key string, slot time.
 		}
 		// A first firing keeps its original slot across restarts. If the
 		// server that claimed it stopped before leasing the run, only pruning
-		// removes that claim, so prune first: it then blocks the first run
-		// until it expires, not until another task's claim prunes it.
+		// removes that claim, so prune first, waiting for a prune in progress:
+		// the claim then blocks the first run only until it expires.
 		if requirements.NeverRun {
-			if err := pruneFiringClaims(ctx, tx); err != nil {
+			if err := pruneFiringClaims(ctx, tx, true); err != nil {
 				return err
 			}
 		}
@@ -88,7 +88,7 @@ func (r *PgFiringClaims) ClaimFiring(ctx context.Context, key string, slot time.
 			return fmt.Errorf("claiming task firing: %w", err)
 		}
 		if !requirements.NeverRun { // a first claim pruned before checking
-			if err := pruneFiringClaims(ctx, tx); err != nil {
+			if err := pruneFiringClaims(ctx, tx, false); err != nil {
 				return err
 			}
 		}
@@ -100,11 +100,18 @@ func (r *PgFiringClaims) ClaimFiring(ctx context.Context, key string, slot time.
 
 // pruneFiringClaims deletes every task's expired claims. Pruning touches every
 // task's rows, so claims of different tasks could delete overlapping rows in
-// different orders and deadlock. One claim at a time prunes; the others leave
-// it for a later claim.
-func pruneFiringClaims(ctx context.Context, tx pgx.Tx) error {
+// different orders and deadlock. One claim at a time prunes. With wait, a claim
+// waits for a prune in progress and then sees its deletes; otherwise it leaves
+// pruning to a later claim. Waiting can't deadlock: a claim that holds the
+// prune lock never waits for another task's lock.
+func pruneFiringClaims(ctx context.Context, tx pgx.Tx, wait bool) error {
+	lock := `SELECT pg_try_advisory_xact_lock(hashtextextended('task_firing_claims:prune', 0))`
+	if wait {
+		// The void lock function yields its one row once the lock is free.
+		lock = `SELECT true FROM pg_advisory_xact_lock(hashtextextended('task_firing_claims:prune', 0))`
+	}
 	var pruning bool
-	if err := tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(hashtextextended('task_firing_claims:prune', 0))`).Scan(&pruning); err != nil {
+	if err := tx.QueryRow(ctx, lock).Scan(&pruning); err != nil {
 		return fmt.Errorf("locking task firing claim pruning: %w", err)
 	}
 	if !pruning {
