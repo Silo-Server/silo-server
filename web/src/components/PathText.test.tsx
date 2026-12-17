@@ -33,6 +33,8 @@ describe("PathText", () => {
       "10",
       "نسخة",
     ]);
+    // The host suffix and port must stay after the Arabic label.
+    expect(bdis("https://مثال.test:8443/باب")).toEqual(["https:", "مثال", "test", "8443", "باب"]);
     // "?" and "&" are folder-name characters in a file path.
     expect(bdis("/media/What If...?/توم & جيري/كتب #1.mkv")).toEqual([
       "media",

@@ -444,6 +444,55 @@ func TestIdentify_DifferentShowDropsThePreviousShowsChildren(t *testing.T) {
 	}
 }
 
+// Identify can keep the same content ID. A picker that resolved the parent
+// just before the correction must not pair the previous TVDB ID with the new
+// show's gallery ID.
+func TestArtworkLookupAfterIdentifyKeepsContentID(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	f := newIdentifyLockFixture(pool)
+	nonce := time.Now().UnixNano() % 100_000_000
+	dead, previous, right := strconv.FormatInt(630_000_000+nonce, 10), strconv.FormatInt(730_000_000+nonce, 10), strconv.FormatInt(830_000_000+nonce, 10)
+	id := f.seed(t, dead)
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{id, "series-tvdb-" + right})
+	})
+	f.storeOnDeadAnchor(t, pool, id, dead, map[string]string{"tvdb": previous})
+	parent, err := f.items.GetByID(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.identifyChoosing(t, id, map[string]string{"tvdb": right}, map[string]string{"tvdb": right, "archive": "gallery-" + right}); got != id {
+		t.Fatalf("Identify moved the series to %q", got)
+	}
+	if ids := f.service.ImageProviderIDs(t.Context(), parent, nil, nil); ids["tvdb"] != right || ids["archive"] != "gallery-"+right {
+		t.Fatalf("artwork IDs = %v, want the corrected show's IDs for %s", ids, right)
+	}
+
+	// A title can have IDs only in the columns, with or without a rejection.
+	if err := f.providerIDs.ReplaceByContentID(t.Context(), id, nil); err != nil {
+		t.Fatal(err)
+	}
+	if ids := f.service.ImageProviderIDs(t.Context(), parent, nil, nil); len(ids) != 1 || ids["tvdb"] != right {
+		t.Fatalf("artwork IDs without durable rows = %v, want only TVDB %s", ids, right)
+	}
+	if err := f.service.staleIDRepo.Upsert(t.Context(), id, "tvdb", right); err != nil {
+		t.Fatal(err)
+	}
+	if ids := f.service.ImageProviderIDs(t.Context(), parent, nil, nil); ids == nil || len(ids) != 0 {
+		t.Fatalf("lookup with only a rejected ID = %#v, want an empty map", ids)
+	}
+	// Losing the snapshot must not bring back a rejected column value.
+	parent, err = f.items.GetByID(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if ids := f.service.ImageProviderIDs(ctx, parent, nil, nil); ids != nil {
+		t.Fatalf("failed lookup = %#v, want nil", ids)
+	}
+}
+
 // A series with FieldImages locked keeps its seasons' and episodes' images
 // through a correction, as its own locked slots do.
 func TestIdentify_DifferentShowKeepsChildArtworkUnderTheImagesLock(t *testing.T) {

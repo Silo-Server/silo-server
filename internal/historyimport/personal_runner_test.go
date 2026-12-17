@@ -12,7 +12,7 @@ func personalEffectRepository(t *testing.T) *Repository {
 		`CREATE TABLE user_history_hidden_items(user_id integer,profile_id text,media_item_id text,hidden_before timestamptz)`,
 		`CREATE TABLE user_watch_progress(user_id integer,profile_id text,media_item_id text,position_seconds double precision,duration_seconds double precision,completed boolean,updated_at timestamptz,event_at timestamptz,last_file_id text,last_resolution text,last_hdr text,last_codec_video text,last_edition_key text,PRIMARY KEY(user_id,profile_id,media_item_id))`,
 		`CREATE TABLE user_watch_history(id text PRIMARY KEY,user_id integer,profile_id text,media_item_id text,watched_at timestamptz,duration_seconds double precision,completed boolean,source text,watch_identity jsonb)`,
-		`CREATE TABLE user_watchlist(user_id integer,profile_id text,media_item_id text,added_at timestamptz NOT NULL DEFAULT now(),sort_index integer,PRIMARY KEY(user_id,profile_id,media_item_id))`,
+		`CREATE TABLE user_watchlist(user_id integer,profile_id text,media_item_id text,added_at timestamptz NOT NULL DEFAULT now(),sort_index integer,promotion_source text,PRIMARY KEY(user_id,profile_id,media_item_id))`,
 	} {
 		if _, err := repo.pool.Exec(t.Context(), statement); err != nil {
 			t.Fatal(err)

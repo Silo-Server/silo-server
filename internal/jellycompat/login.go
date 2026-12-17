@@ -481,10 +481,13 @@ func selectNamedProfile(profileName string, profiles []upstreamProfile) (upstrea
 }
 
 // Jellyfin's answer to a refused sign-in: the error code, and the message
-// of a plain credentials failure.
+// of a plain credentials failure. The message is the same for a name with no
+// account, a wrong password and an account with no password, so it does not
+// tell a stranger which names exist or have a password; it names Quick
+// Connect for the last.
 const (
 	loginErrorCode            = "InvalidUsernameOrPassword"
-	invalidCredentialsMessage = "Invalid username or password"
+	invalidCredentialsMessage = "Invalid username or password. Accounts without a password sign in with Quick Connect."
 )
 
 func mapLoginError(err error) (int, string, string) {
@@ -545,4 +548,24 @@ func mapAuthError(err error) error {
 		return &HTTPError{StatusCode: http.StatusUnauthorized, Message: invalidCredentialsMessage}
 	}
 	return err
+}
+
+// SignInProfile is what bare-name sign-in reads of a profile.
+type SignInProfile struct {
+	Name   string
+	HasPIN bool
+}
+
+// BareNameSelectsProfile reports whether signing in with the bare account
+// name, no #profile suffix, selects one of these profiles: the one profile
+// named like the account; failing that, the one profile with no PIN.
+// Otherwise the person must sign in as account#Name. It is selectProfile's
+// own rule, so the two can't drift.
+func BareNameSelectsProfile(accountUsername string, profiles []SignInProfile) bool {
+	candidates := make([]upstreamProfile, len(profiles))
+	for i, p := range profiles {
+		candidates[i] = upstreamProfile{Name: p.Name, HasPIN: p.HasPIN}
+	}
+	_, err := selectProfile(accountUsername, "", false, candidates)
+	return err == nil
 }

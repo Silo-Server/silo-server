@@ -197,6 +197,12 @@
       "value": "Proovi uuesti"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "Osade laadimine ebaõnnestus."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,
@@ -669,6 +675,12 @@
     {
       "type": 0,
       "value": "Liiga palju päringuid. Oodake hetk ja proovige uuesti."
+    }
+  ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "Logige uuesti sisse ja proovige siis kohe uuesti."
     }
   ],
   "error.request_timeout": [
@@ -2213,6 +2225,12 @@
       "value": "Lehm"
     }
   ],
+  "profiles.farm.crop_duster": [
+    {
+      "type": 0,
+      "value": "Põllumajanduslennuk"
+    }
+  ],
   "profiles.farm.dev": [
     {
       "type": 0,
@@ -2225,10 +2243,28 @@
       "value": "Eesel"
     }
   ],
+  "profiles.farm.doubtful_farmer": [
+    {
+      "type": 0,
+      "value": "Kahtlev talunik"
+    }
+  ],
   "profiles.farm.duck": [
     {
       "type": 0,
       "value": "Part"
+    }
+  ],
+  "profiles.farm.excited_puppy": [
+    {
+      "type": 0,
+      "value": "Õhinas kutsikas"
+    }
+  ],
+  "profiles.farm.farm_quad": [
+    {
+      "type": 0,
+      "value": "Talu ATV"
     }
   ],
   "profiles.farm.farmers": [
@@ -2249,10 +2285,34 @@
       "value": "Kits"
     }
   ],
+  "profiles.farm.greenhouse": [
+    {
+      "type": 0,
+      "value": "Kasvuhoone"
+    }
+  ],
+  "profiles.farm.grinning_farmer": [
+    {
+      "type": 0,
+      "value": "Laialt naeratav talunik"
+    }
+  ],
+  "profiles.farm.grumpy_llama": [
+    {
+      "type": 0,
+      "value": "Pahur laama"
+    }
+  ],
   "profiles.farm.hana": [
     {
       "type": 0,
       "value": "Hana kollase päikesesirmiga"
+    }
+  ],
+  "profiles.farm.happy_frog": [
+    {
+      "type": 0,
+      "value": "Rõõmus konn"
     }
   ],
   "profiles.farm.harvest": [
@@ -2273,6 +2333,18 @@
       "value": "Kana"
     }
   ],
+  "profiles.farm.highland_calf": [
+    {
+      "type": 0,
+      "value": "Šoti mägiveise vasikas"
+    }
+  ],
+  "profiles.farm.honking_goose": [
+    {
+      "type": 0,
+      "value": "Kaagutav hani"
+    }
+  ],
   "profiles.farm.horse": [
     {
       "type": 0,
@@ -2289,6 +2361,24 @@
     {
       "type": 0,
       "value": "Kit rohekassinises kootud mütsis"
+    }
+  ],
+  "profiles.farm.laughing_cow": [
+    {
+      "type": 0,
+      "value": "Naerev lehm"
+    }
+  ],
+  "profiles.farm.laughing_farmer": [
+    {
+      "type": 0,
+      "value": "Naerev talunik"
+    }
+  ],
+  "profiles.farm.laughing_horse": [
+    {
+      "type": 0,
+      "value": "Naerev hobune"
     }
   ],
   "profiles.farm.loader": [
@@ -2333,6 +2423,18 @@
       "value": "Mei hõbedaste juustega"
     }
   ],
+  "profiles.farm.milk_tanker": [
+    {
+      "type": 0,
+      "value": "Piimatsisternauto"
+    }
+  ],
+  "profiles.farm.nervous_raccoon": [
+    {
+      "type": 0,
+      "value": "Närviline pesukaru"
+    }
+  ],
   "profiles.farm.otis": [
     {
       "type": 0,
@@ -2351,6 +2453,18 @@
       "value": "Siga"
     }
   ],
+  "profiles.farm.produce_stand": [
+    {
+      "type": 0,
+      "value": "Aiasaaduste müügilett"
+    }
+  ],
+  "profiles.farm.proud_turkey": [
+    {
+      "type": 0,
+      "value": "Uhke kalkun"
+    }
+  ],
   "profiles.farm.pumpkin": [
     {
       "type": 0,
@@ -2361,6 +2475,12 @@
     {
       "type": 0,
       "value": "Küülik"
+    }
+  ],
+  "profiles.farm.red_tractor": [
+    {
+      "type": 0,
+      "value": "Punane traktor"
     }
   ],
   "profiles.farm.rosa": [
@@ -2393,6 +2513,60 @@
       "value": "Viljasilo"
     }
   ],
+  "profiles.farm.skeptical_farmer": [
+    {
+      "type": 0,
+      "value": "Skeptiline talunik"
+    }
+  ],
+  "profiles.farm.skeptical_owl": [
+    {
+      "type": 0,
+      "value": "Skeptiline öökull"
+    }
+  ],
+  "profiles.farm.sleeping_sheep": [
+    {
+      "type": 0,
+      "value": "Magav lammas"
+    }
+  ],
+  "profiles.farm.sleepy_duckling": [
+    {
+      "type": 0,
+      "value": "Unine pardipoeg"
+    }
+  ],
+  "profiles.farm.smiling_farmer": [
+    {
+      "type": 0,
+      "value": "Naeratav talunik"
+    }
+  ],
+  "profiles.farm.smirking_fox": [
+    {
+      "type": 0,
+      "value": "Muigav rebane"
+    }
+  ],
+  "profiles.farm.startled_hen": [
+    {
+      "type": 0,
+      "value": "Ehmunud kana"
+    }
+  ],
+  "profiles.farm.startled_rabbit": [
+    {
+      "type": 0,
+      "value": "Ehmunud küülik"
+    }
+  ],
+  "profiles.farm.surprised_farmer": [
+    {
+      "type": 0,
+      "value": "Üllatunud talunik"
+    }
+  ],
   "profiles.farm.tala": [
     {
       "type": 0,
@@ -2405,10 +2579,40 @@
       "value": "Traktor"
     }
   ],
+  "profiles.farm.water_tower": [
+    {
+      "type": 0,
+      "value": "Veetorn"
+    }
+  ],
+  "profiles.farm.watermill": [
+    {
+      "type": 0,
+      "value": "Vesiveski"
+    }
+  ],
+  "profiles.farm.whistling_farmer": [
+    {
+      "type": 0,
+      "value": "Vilistav talunik"
+    }
+  ],
   "profiles.farm.windmill": [
     {
       "type": 0,
       "value": "Tuuleveski"
+    }
+  ],
+  "profiles.farm.winking_farmer": [
+    {
+      "type": 0,
+      "value": "Silma pilgutav talunik"
+    }
+  ],
+  "profiles.farm.winking_pig": [
+    {
+      "type": 0,
+      "value": "Silma pilgutav siga"
     }
   ],
   "requests.error.create": [
@@ -2712,7 +2916,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Valige, millist kõnekeelt Silo peaks esmajärjekorras eelistama."
+      "value": "Valige, millist kõnekeelt Silo esmajärjekorras esitab. Valiku „Originaalkeel“ korral valitakse keel, milles iga pealkiri on tehtud."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2724,7 +2928,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Eelistus puudub"
+      "value": "Originaalkeel"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [
@@ -2935,6 +3139,18 @@
     {
       "type": 0,
       "value": "Maksimaalne bitikiirus"
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.description": [
+    {
+      "type": 0,
+      "value": "Näitab osa lõpu lähedal kaarti „Järgmised osad“."
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.label": [
+    {
+      "type": 0,
+      "value": "Järgmiste osade näitamine"
     }
   ],
   "settingsManifest.playback.next_up_prompt_seconds.description": [
@@ -3669,6 +3885,18 @@
       "value": "Kaartide kiirtoimingud lubatud"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Näitab sarja või hooaja plakatil, mitu osa sellel on, enne kui hakkate seda vaatama."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Osade arv alustamata sarjadel"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -4091,6 +4319,80 @@
       "value": "Lõpeta juhuesitus"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " liitus Watch Partyga"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " lahkus Watch Partyst"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " peatas esituse"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " jätkas esitust"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " keris kohale "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " jättis sissejuhatuse vahele"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " jättis kokkuvõtte vahele"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -4113,6 +4415,168 @@
     {
       "type": 0,
       "value": "Lõpeta Watch Party"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "Pärast osa"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "Esita järgmine osa automaatselt"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "Tühista"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "Esituse juhtimine"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 0,
+      "value": "Esitus "
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": " s pärast"
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "Kõik"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "Peidetud teie Watch Party valikutest"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "Peida minu jaoks"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "Ainult korraldaja"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "Külalised saavad esitada ja peatada"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "Kerida saab ainult korraldaja"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "Jätka vaatamist"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "Esita kohe"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "Järgmise osa ettevalmistamine…"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 0,
+      "value": "Valmis: "
+    },
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "Alusta algusest"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 0,
+      "value": "Jätka kohast "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "Kõik saavad esitada, peatada, kerida ja sissejuhatusi vahele jätta"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "Alustamine…"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "Järgmisena kõigile"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "Jätka koos"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "Võta tagasi"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "Oota korraldajat"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -9882,7 +10346,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Meediakogu eiramisfailid välistavad selle faili, seega seda ei skannitud."
+      "value": "Skannimised jätavad selle tee vahele, sest fail või mõni kaust on peidetud või meediakogu eiramisreegel välistab selle."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -72140,6 +72604,18 @@
       "value": "Üldine"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
+    {
+      "type": 0,
+      "value": "Pealkirjade lehtedel kuvatakse osad ja hooajad, mis on eetris olnud, kuid meediakogus puuduvad, ning need, mis pole veel eetrisse jõudnud."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.label": [
+    {
+      "type": 0,
+      "value": "Näita puuduvaid ja tulevasi osi"
+    }
+  ],
   "web.admin.settings.libraryMetadata.maturity.description": [
     {
       "type": 0,
@@ -72656,6 +73132,12 @@
     {
       "type": 0,
       "value": "Seadista"
+    }
+  ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "Ainult jagamine"
     }
   ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [
@@ -76596,6 +77078,18 @@
     {
       "type": 0,
       "value": "Salvesta meediakogusse"
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Valige, kuidas subtiitrid välja näevad ja millal need kuvatakse. Olemasolevad profiilid säilitavad oma seaded."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Uute profiilide subtiitrid"
     }
   ],
   "web.admin.settings.playback.pausedPlayback.group": [
@@ -84446,6 +84940,18 @@
       "value": "Plakatite päringud"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "Silo rakenduse sisselogimine: väljakutse"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "Silo rakenduse sisselogimine: sisselogimine ja seadmete lisamine"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -84462,6 +84968,12 @@
     {
       "type": 0,
       "value": "Parooli muutmine"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "Silo rakendus: profiilide muudatused"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -84654,6 +85166,402 @@
     {
       "type": 0,
       "value": "Turvalisus"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 0,
+      "value": "Loo kasutajale "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": " sisselogimislink"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "Inimesed logivad Silo rakendusega sisse ilma paroolita seadmetes, mille nad on lisanud, ja siin tehtud muudatus rakendub kohe, kui selle kinnitate."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "Silo rakendus"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "Silo rakendusega sisselogimine"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "Enne sisselogimislingi loomist määrake serveri avalik URL."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "Sisselogimislink on valmis, kehtib kuni "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "Selle konto jaoks ei saa te sisselogimislinki luua. Vaadake üle selle sisselogimise seaded."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "Parooliga sisselogimine on välja lülitatud, seega ei saa see konto sisselogimislinki kasutada. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Siduge sellega sisselogimise teenusepakkuja konto"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " või lülitage parooliga sisselogimine uuesti sisse ja määrake sellele parool."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "Ei õnnestunud kontrollida, kes vajab veel sisselogimisviisi."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "Kontrollimine, kes vajab veel sisselogimisviisi…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "Loo uus link"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 0,
+      "value": "Loo kasutajale "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": " uus sisselogimislink"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "Kehtivat sisselogimislinki pole"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "Parooli ega sisselogimise teenusepakkuja kontot pole"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "Link töötab ühe korra ja 24 tundi. Kes ei määra enne selle aegumist parooli, vajab teilt uut linki."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "Vahepeal muutus kellegi sisselogimine: link kasutati ära või aegus või keegi uus logib nüüd sisse ainult Silo rakendusega. Loend on taas ajakohane: looge link sinna, kus see puudub."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Lülita välja"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "Selle väljalülitamisel logitakse välja kõik seadmed, mis on Silo rakendusega sisse logitud."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "Nupp „Lülita välja“ muutub kättesaadavaks, kui igal ülaltoodud kontol on sisselogimislink."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Nupp „Lülita välja“ muutub kättesaadavaks, kui igal ülaltoodud kontol on sisselogimislink või sisselogimise teenusepakkuja konto."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "Ei õnnestunud kontrollida, millised kontod logivad sisse ainult Silo rakendusega, seega ei saa seda veel välja lülitada."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "Kontrollimine, millised kontod logivad sisse ainult Silo rakendusega…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "Igal kontol on muu sisselogimisviis."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "Seadmed, mille need inimesed Silo rakendusega seadmest kinnitasid, säilitavad oma seansid: teler, Quick Connecti kaudu seotud Jellyfini rakendus või kaugesituse üleandmine. Nende väljalogimiseks "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "lõpetage selle konto seansid"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " lehel „Kasutajad“."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "Olete siin sisse logitud Silo rakendusega, seega logib väljalülitamine teid ka sellelt lehelt välja. Uuesti sisselogimiseks vajate parooli või sisselogimise teenusepakkujat."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "Serveri omanik on praegu Silo rakendusega sisse logitud. Väljalülitamine logiks omaniku välja, seega saab seni seda välja lülitada ainult omanik."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ainult Silo rakendusega logib sisse "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konto."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ainult Silo rakendusega logib sisse "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kontot."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Looge igaühele sisselogimislink, et nad saaksid parooli määrata."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ainult Silo rakendusega logib sisse "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konto."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ainult Silo rakendusega logib sisse "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kontot."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Parooliga sisselogimine on välja lülitatud, seega saab sisselogimislinki kasutada ainult hädaolukorra administraator. Kõik teised vajavad sisselogimise teenusepakkuja kontot."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "Kas lülitada Silo rakendusega sisselogimine välja?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "Väljalülitamine…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Lülita sisse"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "Silo rakenduse võtmega seadmed logivad ise uuesti sisse. Keegi ei pea midagi tegema."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "Kas lülitada Silo rakendusega sisselogimine sisse?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "Sisselülitamine…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "Seda seadistust ei õnnestunud muuta. Proovige uuesti."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "Seadeid on pärast selle lehe laadimist mujal muudetud. Lehel on nüüd uusimad seaded. Kui teil on sellel lehel salvestamata muudatusi, loobuge neist esmalt ja proovige seejärel uuesti."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "Need kontod logisid sisse ainult Silo rakendusega. Igaüks vajab parooli, mille inimene saab sisselogimislingi abil määrata, või sisselogimise teenusepakkuja kontot."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Need kontod logisid sisse ainult Silo rakendusega. Parooliga sisselogimine on välja lülitatud, seega vajab igaüks sisselogimise teenusepakkuja kontot; ainult hädaolukorra administraator saab parooli määramiseks sisselogimislinki kasutada."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " inimene pole veel tagasi sisse saanud"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " inimest pole veel tagasi sisse saanud"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "Silo rakendusega sisselogimine on välja lülitatud. Seda kasutanud seadmed on välja logitud."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "Silo rakendusega sisselogimine on sisse lülitatud."
     }
   ],
   "web.admin.settings.signIn.configField.clear": [
@@ -85814,6 +86722,52 @@
       "value": "Luba kasutajatel API-võtmeid luua"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "Parooliga sisselogimist ei saa välja lülitada, kuni need kontod on loendis. Siduge iga konto selle lehel jaotises „Kasutajad“ teenuse "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " kontoga või määrake hädaolukorra administraatorile parool."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kontole jääksid alles ainult Silo rakenduse võtmed või ei jääks ühtegi sisselogimisviisi"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kontole jääksid alles ainult Silo rakenduse võtmed või ei jääks ühtegi sisselogimisviisi"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -85832,6 +86786,20 @@
     {
       "type": 0,
       "value": " kaudu."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "Kui parooliga sisselogimine on välja lülitatud, saavad parooliga sisse logida ainult hädaolukorra administraatorid. Teistele kontodele saate endiselt parooli määrata, kuid nad saavad seda kasutada alles siis, kui lülitate parooliga sisselogimise uuesti sisse. Enne jätkamist siduge iga konto teenuse "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " kontoga. Konto rakendusevõtmete tühistamine jätaks selle ilma sisselogimisviisita."
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -85892,6 +86860,26 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "Seo teenusepakkuja konto"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 0,
+      "value": "Seo kasutajale "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": " teenusepakkuja konto"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -85996,6 +86984,32 @@
       "value": "Pärast seda saavad kõik kontod endiselt sisse logida."
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kui see inimene pole hädaolukorra administraator, ei saa ta parooliga sisse logida, kuni parooliga sisselogimine on välja lülitatud."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kuni parooliga sisselogimine on välja lülitatud, saavad parooliga sisse logida ainult hädaolukorra administraatorid."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -86008,10 +87022,22 @@
       "value": "E-posti sobitamine on väljas"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "Sisse logiksid ainult rakendusevõtmed"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "E-post puudub"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "Ei saaks üldse sisse logida"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -88794,6 +89820,154 @@
     {
       "type": 0,
       "value": "Kasutaja ID"
+    }
+  ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "Automaatne"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "Transkribeerimine ja tõlkimine"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 0,
+      "value": "Tühista pealkirja "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " subtiitrite töö"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "Subtiitrite tööd ei õnnestunud tühistada."
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "Lõpetatud"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "Viimased 24 tundi"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "Selles ajavahemikus pole lõpetatud ega ebaõnnestunud töid."
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "Ebaõnnestunud"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "Fail "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "Subtiitrite tööde ajalugu ei õnnestunud laadida."
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "Populaarseimad keeled lõpetatud tööde järgi"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "Subtiitrite töid ei õnnestunud laadida."
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "Viimased 30 päeva"
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "Näita rohkem töid"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "Ajavahemik"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "Hiljutised tööd"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "Taotleja: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "AI subtiitrite tööd"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "Transkribeerimine"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "Tõlkimine"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "Tundmatu taotleja"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "Viimased 7 päeva"
     }
   ],
   "web.admin.subtitles.page.loadFailed": [
@@ -97614,7 +98788,7 @@
     },
     {
       "type": 0,
-      "value": " telefonil paluti sünkroonida."
+      "value": " seadmel paluti sünkroonida."
     }
   ],
   "web.admin.users.detail.profiles.setEdits.noticeNextSync": [
@@ -97642,7 +98816,7 @@
     },
     {
       "type": 0,
-      "value": " telefonil paluti sünkroonida."
+      "value": " seadmel paluti sünkroonida."
     }
   ],
   "web.admin.users.detail.profiles.setEdits.removedBy": [
@@ -100970,6 +102144,20 @@
       "value": "Kinnita sisselogimine"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " serveris "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -101012,6 +102200,12 @@
       "value": "Vajutage nuppu „Ava Silo“, et jätkata selles seadmes Silo rakenduses. Kui rakendus pole installitud, installige see, naaske sellele vahelehele ja vajutage uuesti nuppu „Ava Silo“."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Sisesta kood käsitsi"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -101022,6 +102216,12 @@
     {
       "type": 0,
       "value": "Ava Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Skanni või sisesta hoopis kood"
     }
   ],
   "web.auth.appCode.renew": [
@@ -101046,6 +102246,18 @@
     {
       "type": 0,
       "value": "Skannige see Silo rakenduse skanneriga või sisestage või kopeerige allolev serveri aadress ja kood."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Konto loomiseks skannige Silo rakendusega. Selle koodiga saab igaüks teie asemel liituda. Hoidke see privaatsena."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Sisselogimiseks skannige Silo rakendusega. Selle koodiga saab igaüks sellesse kontosse sisse logida. Hoidke see privaatsena."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -120307,6 +121519,268 @@
       "value": "Jah"
     }
   ],
+  "web.detail.missing.aired": [
+    {
+      "type": 0,
+      "value": "Eetris "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", puudub, eetris "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.fold": [
+    {
+      "type": 0,
+      "value": "Ahenda"
+    }
+  ],
+  "web.detail.missing.notifyHint": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " on juba taotletud. Saate teavituse, kui taotlus on täidetud"
+    }
+  ],
+  "web.detail.missing.notifyMe": [
+    {
+      "type": 0,
+      "value": "Teavita mind"
+    }
+  ],
+  "web.detail.missing.notifying": [
+    {
+      "type": 0,
+      "value": "Teavitus sees"
+    }
+  ],
+  "web.detail.missing.request": [
+    {
+      "type": 0,
+      "value": "Taotle"
+    }
+  ],
+  "web.detail.missing.requestHint": [
+    {
+      "type": 0,
+      "value": "Taotleb puuduvate osade jaoks: "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    }
+  ],
+  "web.detail.missing.requested": [
+    {
+      "type": 0,
+      "value": "Taotletud"
+    }
+  ],
+  "web.detail.missing.requesting": [
+    {
+      "type": 0,
+      "value": "Taotlemine…"
+    }
+  ],
+  "web.detail.missing.showAll": [
+    {
+      "type": 0,
+      "value": "Näita kõiki"
+    }
+  ],
+  "web.detail.missing.stackAired": [
+    {
+      "type": 0,
+      "value": "Eetris "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " puuduv osa"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " puuduvat osa"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.missing.stackDateRange": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " puuduv osa"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " puuduvat osa"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " kuni "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": ". Näita kõiki."
+    }
+  ],
+  "web.detail.missing.stackLabelOneDay": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " puuduv osa"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " puuduvat osa"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ". Näita kõiki."
+    }
+  ],
+  "web.detail.missing.stopNotifyHint": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " on juba taotletud. Lülitage kogu taotluse teavitused välja"
+    }
+  ],
+  "web.detail.missing.tag": [
+    {
+      "type": 0,
+      "value": "Puudub"
+    }
+  ],
   "web.detail.overview.byAuthors": [
     {
       "type": 0,
@@ -120813,6 +122287,238 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.detail.seasons.missingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", puudub. "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Eetris on olnud "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " osa"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Eetris on olnud "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " osa"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.missingMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Eetris olnud "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " osa"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Eetris olnud "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " osa"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRun": [
+    {
+      "type": 0,
+      "value": "Hooajad "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " puuduvad"
+    }
+  ],
+  "web.detail.seasons.missingRunCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hooaeg"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hooaega"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRunFold": [
+    {
+      "type": 0,
+      "value": "Ahenda"
+    }
+  ],
+  "web.detail.seasons.missingRunLabel": [
+    {
+      "type": 0,
+      "value": "Hooajad "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " kuni "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " puuduvad, "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hooaeg"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hooaega"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ". Näita kõiki."
+    }
+  ],
+  "web.detail.seasons.missingRunTitle": [
+    {
+      "type": 0,
+      "value": "Hooajad "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.seasons.missingTag": [
+    {
+      "type": 0,
+      "value": "Puudub"
+    }
+  ],
   "web.detail.seasons.navigationRegion": [
     {
       "type": 0,
@@ -120867,6 +122573,30 @@
     {
       "type": 1,
       "value": "count"
+    }
+  ],
+  "web.detail.seasons.upcomingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", tulekul. Algab "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.upcomingTag": [
+    {
+      "type": 0,
+      "value": "Tulekul"
     }
   ],
   "web.detail.seasons.watchedCount": [
@@ -121295,6 +123025,80 @@
     {
       "type": 0,
       "value": "Tõlkimine…"
+    }
+  ],
+  "web.detail.upcoming.airs": [
+    {
+      "type": 0,
+      "value": "Eetrisse – "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.airsToday": [
+    {
+      "type": 0,
+      "value": "Täna eetris"
+    }
+  ],
+  "web.detail.upcoming.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", eetrisse "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.inDays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " päeva pärast"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " päeva pärast"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.upcoming.tag": [
+    {
+      "type": 0,
+      "value": "Tulekul"
+    }
+  ],
+  "web.detail.upcoming.tomorrow": [
+    {
+      "type": 0,
+      "value": "homme"
     }
   ],
   "web.detail.versions.editionButton": [
@@ -137095,6 +138899,36 @@
       "value": "Selle isiku laadimine ebaõnnestus"
     }
   ],
+  "web.person.missingEmpty": [
+    {
+      "type": 0,
+      "value": "Väljaspool meediakogu pole pealkirju, mida näidata."
+    }
+  ],
+  "web.person.missingLoadFailed": [
+    {
+      "type": 0,
+      "value": "Meediakogust puuduvaid pealkirju ei õnnestunud laadida."
+    }
+  ],
+  "web.person.missingRequestStatusFailed": [
+    {
+      "type": 0,
+      "value": "Ei õnnestunud kontrollida, kas taotlused on sisse lülitatud, seega ei saa neid pealkirju praegu taotleda."
+    }
+  ],
+  "web.person.missingRequestsOff": [
+    {
+      "type": 0,
+      "value": "Taotlused on selles serveris välja lülitatud, seega ei saa neid pealkirju taotleda."
+    }
+  ],
+  "web.person.missingUnlinked": [
+    {
+      "type": 0,
+      "value": "See isik pole TMDB-ga seotud, seega ei saa meediakogust puuduvaid pealkirju loetleda."
+    }
+  ],
   "web.person.notFoundTitle": [
     {
       "type": 0,
@@ -137153,6 +138987,18 @@
     {
       "type": 0,
       "value": "See isik pole saadaval"
+    }
+  ],
+  "web.person.viewInLibrary": [
+    {
+      "type": 0,
+      "value": "Meediakogus"
+    }
+  ],
+  "web.person.viewMissing": [
+    {
+      "type": 0,
+      "value": "Pole meediakogus"
     }
   ],
   "web.player.audioMenu.defaultBadge": [
@@ -139421,6 +141267,12 @@
       "value": "Administraator lõpetas selle esitusseansi."
     }
   ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "Esitus lõpetati, sest see oli liiga kaua seiskunud."
+    }
+  ],
   "web.player.session.endedPausedTimeout": [
     {
       "type": 0,
@@ -140931,6 +142783,12 @@
     {
       "type": 0,
       "value": "Salvestamine…"
+    }
+  ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "Määrake avatar, nimi ja juurdepääsureeglid. Sünkroonitud PIN-koodi saab muuta ainult konto omanik."
     }
   ],
   "web.profiles.editor.titleEdit": [
@@ -144575,6 +146433,30 @@
       "value": "Juurdepääsetavus"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "Määra parool"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "Sellel kontol pole veel parooli. Määrake see, et logida sisse selle serveri saidil ja rakendustes, mis küsivad parooli."
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "Parool on määratud. Nüüd saate sellega sisse logida."
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "Määramine…"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -144615,6 +146497,18 @@
     {
       "type": 0,
       "value": "Konto ühist parooli saab muuta ainult peamine profiil. Vaja on teie praegust parooli."
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "Parooli määramine ebaõnnestus."
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "Sellel kontol on juba parool. Saate seda sellel lehel muuta."
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -145755,6 +147649,20 @@
       "value": "Eemalda seade"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 0,
+      "value": "Rakenduse "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " eemaldamine logib selle välja ja peatab edasised allalaadimised. Juba salvestatud failid võivad seadmesse jääda. Selle rakenduse uuesti kasutamiseks lubage see teenuses Silo Sync."
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 0,
@@ -146014,7 +147922,7 @@
   "web.settings.appKeys.row.kindApp": [
     {
       "type": 0,
-      "value": "Muu rakendus"
+      "value": "Kolmanda osapoole"
     }
   ],
   "web.settings.appKeys.row.kindDevice": [
@@ -146269,6 +148177,12 @@
       "value": "Otseteede lähtestamine ebaõnnestus"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Seda seadistust ei õnnestunud salvestada"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -146359,6 +148273,12 @@
     {
       "type": 0,
       "value": " on sees."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Seda seadistust ei õnnestunud laadida. Värskendage lehte, et uuesti proovida."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [
@@ -151289,6 +153209,12 @@
       "value": "Silo rakenduse koodi hankimiseks sisestage põhiprofiili PIN."
     }
   ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "Logige sellel saidil sisse oma teenusepakkuja kaudu ja proovige seejärel uuesti valikut „Ava Silos“."
+    }
+  ],
   "web.settings.openInSilo.title": [
     {
       "type": 0,
@@ -154370,7 +156296,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Seadmete haldamiseks logige uuesti sisse"
+      "value": "Siin edasi vaatamiseks hallake oma seadmeid Silo rakenduses või logige privaatses brauseriaknas sellesse serverisse sisse."
     }
   ],
   "web.settings.signInAgain.useApp": [

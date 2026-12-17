@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"regexp"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -23,6 +24,7 @@ type WatchTogetherScopeResolver interface {
 }
 
 type WatchTogetherHandler struct {
+	Playback      *PlaybackHandler
 	Service       *watchtogether.Service
 	ScopeResolver WatchTogetherScopeResolver
 	TokenService  *watchtogether.RoomTokenService
@@ -33,6 +35,11 @@ type WatchTogetherHandler struct {
 	MemberStateCatalog interface {
 		GetSearchItemsByIDsWithAccess(context.Context, []string, catalog.AccessFilter) ([]*models.MediaItem, error)
 	}
+	// StreamLoginSession answers the login session that started a playback
+	// session (its attempt row). A connection of a session another app's key
+	// opened attaches only a stream its own login session started; nil
+	// refuses every such attach.
+	StreamLoginSession func(ctx context.Context, playbackSessionID string) (string, error)
 }
 
 type watchTogetherRoomResponse struct {
@@ -50,6 +57,7 @@ type watchTogetherAttachMessage struct {
 }
 
 type watchTogetherTransportRequestMessage struct {
+	Intent          string                        `json:"intent,omitempty"`
 	Type            string                        `json:"type"`
 	Action          watchtogether.TransportAction `json:"action"`
 	PositionSeconds *float64                      `json:"position_seconds,omitempty"`
@@ -280,7 +288,7 @@ func (h *WatchTogetherHandler) buildRoomResponse(
 // closeTransport ends the connection on the way out, before the room's own
 // writer is torn down, so a close frame the caller owes the peer is sent
 // while the transport is still open.
-func (h *WatchTogetherHandler) serveRoomConnection(parent context.Context, conn *websocket.Conn, roomID string, userID int, profileID string, closeTransport func()) {
+func (h *WatchTogetherHandler) serveRoomConnection(parent context.Context, conn *websocket.Conn, roomID string, userID int, profileID string, otherApp bool, loginSessionID string, closeTransport func()) {
 	realtimeConn := newWatchTogetherRoomConn(conn)
 	defer func() {
 		closeTransport()
@@ -289,12 +297,18 @@ func (h *WatchTogetherHandler) serveRoomConnection(parent context.Context, conn 
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 
-	reg, _, err := h.Service.Connect(ctx, roomID, userID, profileID, realtimeConn)
+	connect := h.Service.Connect
+	if otherApp {
+		connect = h.Service.ConnectOtherApp
+	}
+	reg, _, err := connect(ctx, roomID, userID, profileID, realtimeConn)
 	if err != nil {
 		// Terminal failures use room_closed so clients stop reconnecting
 		// instead of retrying a room that will never come back.
 		if errors.Is(err, watchtogether.ErrRoomNotFound) {
 			_ = writeWebSocketJSON(conn, map[string]string{watchTogetherTypeKey: watchTogetherRoomClosed, watchTogetherReasonKey: watchTogetherNotFound})
+		} else if errors.Is(err, watchtogether.ErrMemberAlreadyConnected) {
+			writeWebSocketError(conn, "forbidden", otherAppSeatHeldMessage)
 		} else if errors.Is(err, watchtogether.ErrRoomClosed) {
 			_ = writeWebSocketJSON(conn, map[string]string{watchTogetherTypeKey: watchTogetherRoomClosed, watchTogetherReasonKey: "ended"})
 		} else {
@@ -330,11 +344,37 @@ func (h *WatchTogetherHandler) serveRoomConnection(parent context.Context, conn 
 			continue
 		}
 
-		if err := h.handleRoomClientMessage(ctx, realtimeConn, reg, userID, profileID, data); err != nil {
+		if err := h.handleRoomClientMessage(ctx, realtimeConn, reg, userID, profileID, roomCaller{otherApp: otherApp, loginSessionID: loginSessionID}, data); err != nil {
 			realtimeConn.WriteError("bad_request", err.Error())
 		}
 	}
 }
+
+// otherAppSeatHeldMessage is the error frame's message when a session
+// another app opened would take a member's seat that is still held. The room
+// does not record which login session holds a seat, and a seat stays held for
+// a while after a socket that dropped without closing (or whose API server
+// died), so the holder may be the app's own earlier connection: the message
+// says the seat is held and invites a retry, never which device holds it.
+const otherAppSeatHeldMessage = "This profile's place in the room is still held by another connection; try again shortly"
+
+// errOtherAppTransport refuses a transport request from a session another
+// app opened, as the error frame any refused request gets.
+var errOtherAppTransport = errors.New("watch together transport is not allowed for a sign-in another app opened")
+
+// errOtherAppAttach refuses an attach from a session another app opened of a
+// playback session its own login session did not start.
+var errOtherAppAttach = errors.New("watch together attach is not allowed for a stream this sign-in did not start")
+
+// roomCaller is what the room socket knows of the connection's sign-in.
+type roomCaller struct {
+	// otherApp marks a session another app's key opened.
+	otherApp bool
+	// loginSessionID is the connection's login session.
+	loginSessionID string
+}
+
+var partyRequestID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
 func (h *WatchTogetherHandler) handleRoomClientMessage(
 	ctx context.Context,
@@ -342,14 +382,46 @@ func (h *WatchTogetherHandler) handleRoomClientMessage(
 	reg *watchtogether.Registration,
 	userID int,
 	profileID string,
+	caller roomCaller,
 	data []byte,
 ) error {
+	otherApp := caller.otherApp
 	var base watchTogetherClientMessage
 	if err := json.Unmarshal(data, &base); err != nil {
 		return err
 	}
 
 	switch base.Type {
+	case "party_features", "party_started", "party_options", "advance_action", "party_start", "hide_together", "hide_personal":
+		var msg struct {
+			watchtogether.PartyControl
+			RequestID string `json:"request_id"`
+		}
+		if err := json.Unmarshal(data, &msg); err != nil {
+			return err
+		}
+		notify := msg.RequestID != "" && (msg.Type == "hide_personal" || msg.Type == "hide_together" ||
+			msg.Type == "party_start" || msg.Type == "advance_action")
+		if notify && !partyRequestID.MatchString(msg.RequestID) {
+			return errors.New("invalid Watch Party request ID")
+		}
+		roomID, err := h.Service.HandlePartyControl(ctx, reg, userID, profileID, msg.PartyControl)
+		// Only the requesting connection may learn about a private shelf
+		// change. Acknowledge after the room operation has committed.
+		if notify {
+			if writeErr := rc.WriteJSON(map[string]any{
+				"type": "party_result", "action": msg.Type, "request_id": msg.RequestID, "ok": err == nil,
+			}); writeErr != nil {
+				return writeErr
+			}
+		}
+		if err != nil {
+			return err
+		}
+		if msg.Type == "party_started" && h.Playback != nil {
+			return h.Playback.ActivateWatchParty(ctx, roomID, userID, profileID, msg.SessionID)
+		}
+		return nil
 	case "attach_session":
 		var msg watchTogetherAttachMessage
 		if err := json.Unmarshal(data, &msg); err != nil {
@@ -358,15 +430,23 @@ func (h *WatchTogetherHandler) handleRoomClientMessage(
 		if msg.SessionID == "" {
 			return errors.New("session_id is required")
 		}
+		if otherApp && !h.ownStream(ctx, caller.loginSessionID, msg.SessionID) {
+			return errOtherAppAttach
+		}
 		_, err := h.Service.AttachSessionForConnection(ctx, reg, userID, profileID, msg.SessionID)
 		return err
 	case "transport_request":
+		// A session another app opened watches along; it does not play,
+		// pause or seek for the room, whatever the room's guest policy.
+		if otherApp {
+			return errOtherAppTransport
+		}
 		var msg watchTogetherTransportRequestMessage
 		if err := json.Unmarshal(data, &msg); err != nil {
 			return err
 		}
 		_, err := h.Service.HandleTransportRequestForConnection(ctx, reg, userID, profileID, watchtogether.TransportRequest{
-			Action:          msg.Action,
+			Intent: msg.Intent, Action: msg.Action,
 			PositionSeconds: msg.PositionSeconds,
 			IsPaused:        msg.IsPaused,
 		})
@@ -441,4 +521,14 @@ func (h *WatchTogetherHandler) handleRoomClientMessage(
 	default:
 		return errors.New("unsupported room websocket message")
 	}
+}
+
+// ownStream reports whether the caller's login session started the playback
+// session, by its attempt row; a missing row or a failed read is no.
+func (h *WatchTogetherHandler) ownStream(ctx context.Context, loginSessionID, playbackSessionID string) bool {
+	if h.StreamLoginSession == nil || loginSessionID == "" {
+		return false
+	}
+	started, err := h.StreamLoginSession(ctx, playbackSessionID)
+	return err == nil && started == loginSessionID
 }

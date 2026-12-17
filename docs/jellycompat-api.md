@@ -39,11 +39,36 @@ A Jellyfin user is one household profile on one account. Its `Id` is a
 deterministic UUID derived from the account and profile. It is sent the way
 Jellyfin serializes a Guid: 32 lowercase hex digits without dashes, in the user
 DTO, `SessionInfo.UserId`, `/Sessions`, and `UserDataChanged` socket messages.
-Seerr's avatar proxy rejects any other shape. Routes and queries that take a
+Seerr's avatar proxy rejects any other shape.
+
+A password sign-in (`POST /Users/AuthenticateByName`) names the profile as
+`account#Profile`. The bare account name picks a profile only in two cases:
+exactly one profile is named like the account (compared without case), or,
+failing that, exactly one profile has no PIN. Otherwise it is refused and the
+person types `account#Profile`. So adding a second profile with no PIN can
+make the bare name stop working at the next sign-in; sessions already open
+keep working. `GET /api/v2/profiles/set` and the `putProfileSet` answer say
+which way it goes (`jellyfin_bare_name_sign_in`, see
+[auth-api.md](auth-api.md#the-profile-set)). The first case compares with the
+name the person typed, so it never applies to someone who signs in with their
+email address.
+
+Routes and queries that take a
 user ID also accept the dashed form, which clients that signed in before this
 format still send. Media-source IDs take the same form (see
 [Playback negotiation and media](#playback-negotiation-and-media)). Item,
 library, and server IDs keep the dashed form.
+
+`HasPassword` and `HasConfiguredPassword` are `true` when a password signs the
+account in here: its own Silo password, or a directory (LDAP) sign-in that takes
+its name (`auth.Service.PasswordSignInFor`, read once per response). They are
+`false` for an account with no password, such as one that signs in only with
+Silo app keys or an external provider, and while the account holds a temporary
+password. Jellyfin Web's sign-in screen opens a user without a password without
+asking for one; such an account signs in with [Quick Connect](#quick-connect).
+`HasConfiguredEasyPassword` stays `false`, `Configuration.EnableLocalPassword`
+stays `false`, and the policy's `AuthenticationProviderId` and
+`PasswordResetProviderId` stay `silo-local`.
 
 The user DTO carries `PrimaryImageTag` when the profile has a preset or uploaded avatar
 and the caller signed in (a session for an `sa_` API key is never stored, so
@@ -162,9 +187,10 @@ BCP 47 tags. Returning an unchanged language choice preserves a native region or
 script preference, such as `pt-BR`; selecting a different language replaces it,
 and an empty or null preference clears it.
 
-`AudioLanguagePreference` `OriginalLanguage` stores the settings-contract tag
-`x-silo-original` and reads back as `OriginalLanguage`; playback then prefers
-each item's original-language audio, as native clients do.
+Setting `AudioLanguagePreference` to `OriginalLanguage` selects each title's
+original language. Silo uses the native tag `x-silo-original` for this choice.
+An unset or cleared audio preference also reads back as `OriginalLanguage`.
+Sending that value back unchanged leaves the stored preference alone.
 
 Movie and episode detail responses select `DefaultSubtitleStreamIndex` from the
 viewer's effective subtitle mode and language, including downloaded subtitles.
@@ -186,7 +212,13 @@ empty `SubtitleStreamIndex` when playback starts from a series page. An explicit
 `PlaybackInfo` defaults follow the viewer's settings. `DefaultAudioStreamIndex`
 is the audio track Silo selects for the viewer (audio language preference,
 original language, and the series' remembered track), falling back to the
-file's default track. `DefaultSubtitleStreamIndex` follows Jellyfin 12.1's
+file's default track when no language matches. If transcoding is disabled and
+the selected track cannot play, Silo checks for a compatible track in the same
+language. When only a dub can play, `PlaybackInfo` returns `NoCompatibleStream`
+for a single version. A client can request the dub explicitly with
+`AudioStreamIndex`.
+
+`DefaultSubtitleStreamIndex` follows Jellyfin 12.1's
 `MediaStreamSelector` for the effective subtitle mode and language, judged
 against the starting audio track, with one change: Jellyfin sorts external files
 first, while Silo ranks them by Jellyfin's remaining rules and uses the source
@@ -467,7 +499,7 @@ serves.
 | `GET /Videos/{id}/AdditionalParts` | An empty `QueryResult`. Silo lists each file as a version, not as an additional part. |
 | `GET /Movies/Recommendations` | The profile's cached recommendation rows, filtered for the session and kept to movies, in Jellyfin's category shape. Only rows a Jellyfin heading describes truthfully are sent: up to two Because You Watched rows anchored on a movie as `SimilarToRecentlyPlayed` with the watched title as `BaselineItemName`, then taste-cluster rows as `SimilarToLikedItem` with the cluster's genre label (jellyfin-web shows "Because you watched {0}" and "Because you like {0}"). A library `ParentId` (jellyfin-web sends the movie library it shows suggestions for) keeps the titles and watched titles to that library; a library the session cannot browse, or any other parent, gets `[]`. A row whose watched title is a series or one the session cannot see, the main For You row, an unlabeled cluster, Similar Users and the server-wide rows are left out; a profile without such rows gets `[]`. A title appears in the first category that holds it, each category has its own `CategoryId`, and `categoryLimit` (default 5) and `itemLimit` (default 8) apply. |
 | `GET /Items/{id}/Similar`, `/Movies/{id}/Similar`, `/Shows/{id}/Similar` | With recommendations enabled, the item's nearest titles by embedding and co-watch, in that order, keeping those the session may see; otherwise, or when none is left, the top-rated titles of the same type in the item's first genre. An item the session cannot see answers an empty list. |
-| `GET /Persons`, `/Persons/{name}` | People with a credit on a movie, series, or episode visible to the current profile, under the native person-detail rule: an episode credit counts when the profile can see the parent series. `/Persons` accepts Jellyfin 12's `StartIndex`, `NameStartsWith`, `NameLessThan`, and `NameStartsWithOrGreater` (lowercased name comparisons) and a library, movie, series, or episode `ParentId`; a series parent includes its episodes' guest stars, a library parent includes the guest stars of its series, and other parents match nobody. Pages without `SearchTerm` hold up to 100 people; searches stay capped at 20. A `SearchTerm` matches anywhere in the name, except that a one- or two-character term matches only the start of the name or of a word after a space; a Chinese, Japanese, Korean, Thai, Lao, Khmer or Burmese term of that length still matches anywhere, since those names run together without spaces. Search pages walk the matches in person ID order, not alphabetically, and each page is sorted by name. Identical requests return the same page, so paging through an unchanged catalog reaches every match once. A search is never counted, unlike Jellyfin's full count: when the client asks for a total (`EnableTotalRecordCount`, on by default), `TotalRecordCount` is `StartIndex` plus the page length, plus one when more matches follow so clients request the next page. A page that returns people and holds the last match, full or short, gives the exact total; a page past the last result returns no people and `StartIndex` as the total. A search under a movie, series or episode `ParentId` matches anywhere in the name, keeps name order and counts exactly. Person photo tags are signed and appear only in responses that passed this visibility check. `GET /Items/{personId}/Images/Primary` accepts a matching signed `tag` without authentication, as Jellyfin Web sends image requests without credentials; otherwise the session must see a credit for the person. Either check runs before cached artwork is used. |
+| `GET /Persons`, `/Persons/{name}` | People with a credit on a movie, series, or episode visible to the current profile, under the native person-detail rule: an episode credit counts when the profile can see the parent series. `/Persons` accepts Jellyfin 12's `StartIndex`, `NameStartsWith`, `NameLessThan`, and `NameStartsWithOrGreater` (lowercased name comparisons) and a library, movie, series, or episode `ParentId`; a series parent includes its episodes' guest stars, a library parent includes the guest stars of its series, and other parents match nobody. Pages without `SearchTerm` hold up to 100 people; searches stay capped at 20. A `SearchTerm` treats punctuation literally and matches anywhere in the name, except that a one- or two-character term matches only the start of the name or of a word after a space; a Chinese, Japanese, Korean, Thai, Lao, Khmer or Burmese term of that length still matches anywhere, since those names run together without spaces. Search pages walk the matches in person ID order, not alphabetically, and each page is sorted by name. Identical requests return the same page, so paging through an unchanged catalog reaches every match once. A search is never counted, unlike Jellyfin's full count: when the client asks for a total (`EnableTotalRecordCount`, on by default), `TotalRecordCount` is `StartIndex` plus the page length, plus one when more matches follow so clients request the next page. A page that returns people and holds the last match, full or short, gives the exact total; a page past the last result returns no people and `StartIndex` as the total. A search under a movie, series or episode `ParentId` matches anywhere in the name, keeps name order and counts exactly. Person photo tags are signed and appear only in responses that passed this visibility check. `GET /Items/{personId}/Images/Primary` accepts a matching signed `tag` without authentication, as Jellyfin Web sends image requests without credentials; otherwise the session must see a credit for the person. Either check runs before cached artwork is used. |
 
 `/Library/VirtualFolders` reports `LibraryOptions.EnableRealtimeMonitor` from
 Silo's configuration: `true` only while both the server-wide
@@ -1005,6 +1037,12 @@ An explicit suffix selects the named profile. Only local accounts can use
 `password#PIN` to sign in to a PIN-protected profile.
 Directory sign-in sends the password as typed.
 
+A failed `AuthenticateByName` answers `401` with `Error: "InvalidUsernameOrPassword"`
+and the same message, "Invalid username or password. Accounts without a password
+sign in with Quick Connect.", whether the name has no account, the password is
+wrong, or the account has no password. All three take the same work, so neither
+the answer nor its timing tells a stranger which names exist or have a password. Refusals of the server's sign-in policy keep their own messages, below.
+
 Sign-in refuses an account holding a temporary password with `401` and a message to
 sign in to Silo first: Jellyfin clients cannot run the password change it requires
 (see [temporary passwords](auth-api.md#temporary-passwords)). The account's other
@@ -1119,7 +1157,17 @@ Shared expiry and pings are serialized: a successful ping prevents stale cleanup
 while an already-retired session rejects the ping. A shared-store failure defers
 compat session cleanup instead of treating unknown activity as inactivity.
 Retained compatibility sessions count toward stream and transcode limits until
-removal; shared-store failures conservatively retain that capacity.
+removal; shared-store failures conservatively retain that capacity. The one
+exception is a session that makes no playback progress, whatever its client
+pings or reports. Progress is media reaching the client or, for a direct or
+progressive remux play, reports that show playback moving forward. After 5
+minutes without it, a session stops counting toward the stream limit but stays
+resumable and keeps its transcode slot. After 30 minutes it is offered to the
+shared expiry claim, which retires the play once no server has saved progress for
+31 minutes, and refuses one whose last progress is unknown or being saved. A
+session offered because its contact stopped is judged by `UpdatedAt`. See
+[playback lifecycle](architecture/playback-lifecycle.md#liveness-and-playback-progress).
+
 Pings do not extend the absolute playback-grant lifetime; expiry requires fresh
 playback negotiation. `/socket` uses the Jellyfin keepalive
 exchange: `ForceKeepAlive` with a 60-second timeout and `KeepAlive`

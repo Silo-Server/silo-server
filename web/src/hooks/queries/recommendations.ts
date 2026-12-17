@@ -1,12 +1,19 @@
-import { useQuery } from "@tanstack/react-query";
+import { useLayoutEffect } from "react";
+import { hashKey, useQuery, useQueryClient } from "@tanstack/react-query";
 import { catalogItemFromV2, type CatalogCardItem } from "@/api/v2/catalog";
 import {
-  type DiscoverResponse,
   type RecommendationSectionResponse,
   discoverFromV2,
   recommendationSectionFromV2,
 } from "@/api/v2/recommendations";
-import { v2, type V2PathParams, type V2Result } from "@/api/v2/request";
+import { captureProfileRequestContext } from "@/api/client";
+import {
+  isTransientV2Error,
+  V2ProblemError,
+  v2,
+  type V2PathParams,
+  type V2Result,
+} from "@/api/v2/request";
 import { artworkQuery } from "@/lib/artworkWidths";
 import { recKeys } from "./keys";
 
@@ -48,13 +55,67 @@ export function useTasteProfile() {
   });
 }
 
+const scopeHeader = "X-Silo-Discover-Scope";
+
 export function useDiscover() {
-  return useQuery({
-    queryKey: recKeys.discover(),
-    queryFn: ({ signal }): Promise<DiscoverResponse> =>
-      v2("GET /api/v2/recommendations/discover", { signal }).then(discoverFromV2),
+  const client = useQueryClient();
+  const profile = captureProfileRequestContext();
+  // Scope cached rows to the viewer without putting credentials in the key.
+  const queryKey = [
+    ...recKeys.discover(),
+    profile?.serverOrigin,
+    profile?.authContextVersion,
+    profile?.profileId,
+    profile?.profileTokenGeneration,
+  ] as const;
+  const query = useQuery({
+    queryKey,
+    queryFn: async ({ signal }) => {
+      try {
+        let scope: string | null = null;
+        const result = await v2("GET /api/v2/recommendations/discover", {
+          onResponse: (response) => {
+            scope = response.headers.get(scopeHeader);
+          },
+          signal,
+          profileContext: profile ?? undefined,
+        });
+        return { ...discoverFromV2(result), scope };
+      } catch (error) {
+        // An open socket cannot confirm this request's access. Keep rows only
+        // when the failed read independently resolved the same viewer policy.
+        const current =
+          error instanceof V2ProblemError && isTransientV2Error(error)
+            ? error.headers.get(scopeHeader)
+            : null;
+        const cached = client.getQueryData<{ scope?: string | null }>(queryKey);
+        if (!signal.aborted && cached && (!current || current !== cached.scope)) {
+          // Cancelling a retry restores the last manual write. It must remain
+          // stale so returning to For You starts a read instead of staying empty.
+          client.setQueryData(queryKey, { rows: [] }, { updatedAt: 0 });
+        }
+        throw error;
+      }
+    },
     staleTime: 300_000,
   });
+  // Reconnect can happen before React renders the paused state. Clear rows
+  // at the cache transition so cancellation and resume cannot restore them.
+  const queryHash = hashKey(queryKey);
+  useLayoutEffect(() => {
+    const cache = client.getQueryCache();
+    const clearPaused = () => {
+      const entry = cache.get(queryHash);
+      if (entry?.state.fetchStatus === "paused" && entry.state.dataUpdatedAt > 0) {
+        client.setQueryData(entry.queryKey, { rows: [] }, { updatedAt: 0 });
+      }
+    };
+    clearPaused();
+    return cache.subscribe((event) => {
+      if (event.type === "updated" && event.query.queryHash === queryHash) clearPaused();
+    });
+  }, [client, queryHash]);
+  return query;
 }
 
 /** The section kinds the contract serves; a discover row's `section_kind` is one of these. */

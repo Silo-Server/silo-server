@@ -1,0 +1,16 @@
+#EXTM3U
+#EXT-X-VERSION:3
+#EXT-X-TARGETDURATION:4
+#EXT-X-MEDIA-SEQUENCE:0
+#EXT-X-PLAYLIST-TYPE:VOD
+#EXTINF:2.600000,
+segment/seg_00000.ts?token=abc
+#EXTINF:4.400000,
+segment/seg_00001.ts?token=abc
+#EXTINF:0.400000,
+segment/seg_00002.ts?token=abc
+#EXTINF:1.600000,
+segment/seg_00003.ts?token=abc
+#EXTINF:1.000000,
+segment/seg_00004.ts?token=abc
+#EXT-X-ENDLIST

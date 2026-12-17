@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "id": "9007199254740993",
+      "media_file_id": "42",
+      "title": "Example",
+      "requester": "alex",
+      "kind": "translate",
+      "status": "running",
+      "language": "de",
+      "progress": 0.5,
+      "updated_at": "2026-01-02T03:04:05.678Z"
+    }
+  ],
+  "page": {
+    "has_more": false
+  },
+  "total": 1
+}
