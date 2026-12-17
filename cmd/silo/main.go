@@ -1855,6 +1855,9 @@ func main() {
 
 	// Every API server drains the catalog item change outbox; a row in the
 	// database spaces the drains out across the cluster.
+	// The replica census the stream signing keeper asks before it creates the
+	// keys; the API host installs it once it has built the census below.
+	signingReplicas := &streamSigningReplicas{}
 	if mode == "integrated" || mode == "api" {
 		go realtimeHub.RunItemChangePublisher(appCtx, catalog.NewItemChangeOutbox(pool))
 		// The download change outbox works the same way. The hub sends each
@@ -1915,6 +1918,7 @@ func main() {
 		deps.StreamTokens = auth.NewStreamTokens(func() string { return configWatcher.Config().Auth.JWTSecret }, nodeKeys.ProxyKey)
 		startStreamSigningKeys(appCtx, &streamSigningKeeper{
 			tokens: deps.StreamTokens, store: settingsRepo, primary: isPrimaryNode, keyedProxy: nodeKeys.HasKeyedProxy,
+			replicas: signingReplicas,
 		}, eventBus)
 
 		planner := nodepool.NewPlanner(proxyPool, transcodePool)
@@ -3415,6 +3419,9 @@ func main() {
 	}
 	if apiHost {
 		apiReplicaPresence = cache.NewAPIReplicaPresence(directRedis, nodeID)
+		// This build protects the stream signing keys (stream_signing.go).
+		apiReplicaPresence.Advertise(streamSigningReplicaFeature)
+		signingReplicas.use(apiReplicaPresence)
 		if err := apiReplicaPresence.Register(appCtx); err != nil {
 			slog.WarnContext(appCtx, "api replica presence unavailable", "component", "directconn", "error", err)
 		}

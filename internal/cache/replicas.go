@@ -53,6 +53,62 @@ type APIReplicaPresence struct {
 
 	mu        sync.Mutex // orders marker writes against withdrawal
 	withdrawn bool
+	// features are the names this replica advertises beside its presence
+	// (Advertise), each kept in its own set with the same member and expiry.
+	features []string
+}
+
+// apiReplicaFeatureKey is the set of live API replicas that advertise
+// feature: the same members and scores as apiReplicaKey.
+func apiReplicaFeatureKey(feature string) string {
+	return apiReplicaKey + ":feature:" + feature
+}
+
+// Advertise adds features this replica's marker carries from its next write
+// on, so another replica can tell whether every live API replica has them
+// (AllAdvertise). Call it before Register. A nil presence advertises nothing.
+func (p *APIReplicaPresence) Advertise(features ...string) {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.features = append(p.features, features...)
+}
+
+// AllAdvertise reports whether every live API replica advertises feature,
+// and how many live replicas do not. A replica from a build without the
+// feature never advertises it, so the answer is false while one runs, and
+// for up to APIReplicaTTL after it stopped. A nil presence, a process with
+// no Redis and so no other replica to ask, reports true.
+func (p *APIReplicaPresence) AllAdvertise(ctx context.Context, feature string) (bool, int, error) {
+	if p == nil {
+		return true, 0, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, apiReplicaWriteTimeout)
+	defer cancel()
+	clock, err := p.client.Time(ctx).Result()
+	if err != nil {
+		return false, 0, fmt.Errorf("read api replica features: %w", err)
+	}
+	live := &redis.ZRangeBy{Min: fmt.Sprintf("(%d", clock.UnixMilli()), Max: "+inf"}
+	pipe := p.client.Pipeline()
+	replicas := pipe.ZRangeByScore(ctx, apiReplicaKey, live)
+	advertising := pipe.ZRangeByScore(ctx, apiReplicaFeatureKey(feature), live)
+	if _, err := pipe.Exec(ctx); err != nil {
+		return false, 0, fmt.Errorf("read api replica features: %w", err)
+	}
+	have := make(map[string]struct{}, len(advertising.Val()))
+	for _, id := range advertising.Val() {
+		have[id] = struct{}{}
+	}
+	missing := 0
+	for _, id := range replicas.Val() {
+		if _, ok := have[id]; !ok {
+			missing++
+		}
+	}
+	return missing == 0, missing, nil
 }
 
 // NewAPIReplicaPresence returns a unique presence for this process, even when
@@ -99,6 +155,9 @@ func (p *APIReplicaPresence) withdraw() {
 	cleanup, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	_ = p.client.ZRem(cleanup, apiReplicaKey, p.id).Err()
+	for _, feature := range p.features {
+		_ = p.client.ZRem(cleanup, apiReplicaFeatureKey(feature), p.id).Err()
+	}
 }
 
 // ID returns this process's unique presence identity, or empty for nil presence.
@@ -128,6 +187,13 @@ func (p *APIReplicaPresence) touch(ctx context.Context) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, apiReplicaWriteTimeout)
 	defer cancel()
+	// Features first: a marker never names a replica whose features are
+	// not written yet.
+	for _, feature := range p.features {
+		if err := presenceScript.Run(ctx, p.client, []string{apiReplicaFeatureKey(feature)}, p.id, p.ttl.Milliseconds(), "touch").Err(); err != nil {
+			return fmt.Errorf("register api replica features: %w", err)
+		}
+	}
 	if _, err := p.run(ctx, "touch"); err != nil {
 		return fmt.Errorf("register api replica presence: %w", err)
 	}

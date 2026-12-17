@@ -7,7 +7,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alicebob/miniredis/v2"
+	"github.com/redis/go-redis/v9"
+
 	"github.com/Silo-Server/silo-server/internal/auth"
+	"github.com/Silo-Server/silo-server/internal/cache"
 )
 
 // signingStore is an in-memory server_settings row store with the
@@ -176,5 +180,44 @@ func TestStreamSigningKeeperKeepsItsKeysThroughAStoreFailure(t *testing.T) {
 	}
 	if len(primary.tokens.PublicKeys()) != 1 {
 		t.Fatal("a failed read dropped the keys the server held")
+	}
+}
+
+// An API server from before the stream signing keys neither hides nor
+// write-protects the row, so the primary does not create it while one runs:
+// every live API replica must advertise streamSigningReplicaFeature. Until
+// the census is installed nothing is created either; once the older
+// replica's marker is gone, the keys are.
+func TestStreamSigningKeysWaitForEveryAPIServer(t *testing.T) {
+	server := miniredis.RunT(t)
+	client := redis.NewClient(&redis.Options{Addr: server.Addr()})
+	t.Cleanup(func() { _ = client.Close() })
+	ctx := t.Context()
+	current := cache.NewAPIReplicaPresence(client, "api-current")
+	current.Advertise(streamSigningReplicaFeature)
+	older := cache.NewAPIReplicaPresence(client, "api-older")
+	for _, presence := range []*cache.APIReplicaPresence{current, older} {
+		if err := presence.Refresh(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	f := &signingKeeperFixture{store: &signingStore{}, keyedProxy: true, now: time.Now()}
+	primary := f.keeper(true)
+	primary.replicas = &streamSigningReplicas{}
+	if err := primary.pass(ctx); err != nil || f.store.writes != 0 {
+		t.Fatalf("before the census is installed: writes=%d err=%v, want none", f.store.writes, err)
+	}
+	primary.replicas.use(current)
+	if err := primary.pass(ctx); err != nil || f.store.writes != 0 {
+		t.Fatalf("beside an older API server: writes=%d err=%v, want none", f.store.writes, err)
+	}
+	server.SetTime(time.Now().Add(cache.APIReplicaTTL + time.Second))
+	if err := current.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := primary.pass(ctx); err != nil || f.store.writes != 1 || len(primary.tokens.PublicKeys()) != 1 {
+		t.Fatalf("after the older API server stopped: writes=%d keys=%d err=%v, want the keys created",
+			f.store.writes, len(primary.tokens.PublicKeys()), err)
 	}
 }

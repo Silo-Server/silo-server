@@ -3,10 +3,12 @@ package main
 import (
 	"context"
 	"log/slog"
+	"sync/atomic"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/cache"
+	"github.com/Silo-Server/silo-server/internal/logthrottle"
 )
 
 const (
@@ -30,17 +32,57 @@ const (
 // The keys are created the first time a proxy holds a node key of its own,
 // not at startup: a deployment whose proxies all work from the database
 // never has the row. An API server from before this setting neither hides it
-// from administrators nor refuses to overwrite it, so the row must not
-// appear before a proxy that needs it does, which is after every API server
-// was upgraded.
+// from administrators nor refuses to overwrite it, so the row is created
+// only once every live API replica advertises streamSigningReplicaFeature
+// (replicas): until the last older API server has stopped, a proxy's key
+// does not bring the row into being.
 type streamSigningKeeper struct {
 	tokens     *auth.StreamTokens
 	store      auth.StreamSigningKeysStore
 	primary    bool
 	keyedProxy func() bool
-	announce   func(ctx context.Context)
-	now        func() time.Time
+	// replicas says whether every live API replica protects the row. Nil
+	// is a process with no other replica to ask.
+	replicas *streamSigningReplicas
+	announce func(ctx context.Context)
+	now      func() time.Time
 }
+
+// streamSigningReplicaFeature is what an API replica that hides, redacts and
+// write-protects auth.stream_signing_keys advertises beside its presence
+// (cache.APIReplicaPresence.Advertise).
+const streamSigningReplicaFeature = "stream-signing-keys-v1"
+
+// streamSigningReplicas is the replica census the keeper asks before it
+// creates the keys. The census is set once the API host has built it, after
+// the keeper starts; until then the keys are not created.
+type streamSigningReplicas struct {
+	set      atomic.Bool
+	presence atomic.Pointer[cache.APIReplicaPresence]
+}
+
+// use installs the census. A nil presence is a process without Redis, which
+// no other API replica shares a database with through it.
+func (r *streamSigningReplicas) use(presence *cache.APIReplicaPresence) {
+	r.presence.Store(presence)
+	r.set.Store(true)
+}
+
+// ready reports whether every live API replica advertises the feature, and
+// how many do not.
+func (r *streamSigningReplicas) ready(ctx context.Context) (bool, int, error) {
+	if r == nil {
+		return true, 0, nil
+	}
+	if !r.set.Load() {
+		return false, 0, nil
+	}
+	return r.presence.Load().AllAdvertise(ctx, streamSigningReplicaFeature)
+}
+
+// olderReplicaLog spaces the notice that an older API server holds the
+// keys' creation back.
+var olderReplicaLog = logthrottle.New[int](10 * time.Minute)
 
 // pass does one round: the primary's writes, then the read every server
 // does. A failed write does not skip the read.
@@ -62,6 +104,17 @@ func (k *streamSigningKeeper) maintain(ctx context.Context) error {
 	}
 	if keys == nil {
 		if k.keyedProxy == nil || !k.keyedProxy() {
+			return nil
+		}
+		ready, older, err := k.replicas.ready(ctx)
+		if err != nil {
+			return err
+		}
+		if !ready {
+			if older > 0 && olderReplicaLog.Allow(0) {
+				slog.WarnContext(ctx, "not creating the stream signing keys a proxy's node key needs: an API server from before them is running; upgrade every API server first",
+					"component", "auth", "older_api_servers", older)
+			}
 			return nil
 		}
 		if keys, err = auth.EnsureStreamSigningKeys(ctx, k.store, k.now()); err != nil {
