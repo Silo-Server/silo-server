@@ -301,10 +301,11 @@ describe("item query helpers", () => {
       const options = mocks.useMutation.mock.calls[
         mocks.useMutation.mock.calls.length - 1
       ]?.[0] as {
-        onSuccess: (updated: unknown) => Promise<void>;
+        onSuccess: (updated: unknown, variables: unknown) => Promise<void>;
       };
       let settled = false;
-      const saving = options.onSuccess(updated).then(() => {
+      // React Query passes the saved request as the second argument.
+      const saving = options.onSuccess(updated, {}).then(() => {
         settled = true;
       });
 

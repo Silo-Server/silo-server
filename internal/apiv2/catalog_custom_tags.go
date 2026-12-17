@@ -2,6 +2,7 @@ package apiv2
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 
 	catalogpkg "github.com/Silo-Server/silo-server/internal/catalog"
@@ -28,8 +29,15 @@ type CatalogCustomTagCollectionOutput struct {
 func registerCatalogCustomTags(reg *Registry) {
 	op := viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/custom-tags", "listCatalogCustomTags", "catalog",
 		"The custom tags on the movies and series the caller can see, most used first, for the metadata editor and a profile's excluded_tags."))
-	Register(reg, withOrigins(op, grantedCatalogRead), reg.listCatalogCustomTags)
+	Register(reg, withOrigins(op, grantedRefusedCustomTags), reg.listCatalogCustomTags)
 }
+
+// grantedRefusedCustomTags keeps the list from a session another app's key
+// opened: its only readers are the metadata editor and the household's
+// profile editor, which such a session cannot use (grantedRefusedCatalogEdit,
+// grantedRefusedHousehold), so it would only hand curator labels to the app.
+var grantedRefusedCustomTags = grantedApp(decideRefused(
+	"refused by decision: the tag list serves the metadata and profile editors, which such a session cannot use"))
 
 func (reg *Registry) listCatalogCustomTags(ctx context.Context, _ *struct{}) (*CatalogCustomTagCollectionOutput, error) {
 	if reg.deps.CatalogCustomTags == nil {
@@ -41,7 +49,8 @@ func (reg *Registry) listCatalogCustomTags(ctx context.Context, _ *struct{}) (*C
 	}
 	tags, err := reg.deps.CatalogCustomTags.ListCustomTags(ctx, viewer.Access)
 	if err != nil {
-		return nil, err
+		slog.ErrorContext(ctx, "apiv2: listing custom tags failed", "component", "apiv2", "error", err)
+		return nil, NewProblem(TypeInternalError, "An unexpected error occurred.")
 	}
 	items := make([]CatalogCustomTag, len(tags))
 	for i, tag := range tags {

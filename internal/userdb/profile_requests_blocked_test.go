@@ -43,7 +43,7 @@ func TestMigrateToV38AddsProfileRequestsBlocked(t *testing.T) {
 	}
 }
 
-// An existing v38 store gains profiles.excluded_tags, empty for every
+// An existing v40 store gains profiles.excluded_tags, empty for every
 // profile it already holds.
 func TestMigrateToV41AddsProfileExcludedTags(t *testing.T) {
 	db, err := sql.Open("sqlite3", ":memory:")

@@ -1074,8 +1074,6 @@ function EditMetadataForm({
   );
 }
 
-// The row gives its control an id, so the label names the control and
-// clicking the label focuses it.
 /** The custom tags field, offering the tags already in use; it asks for them only when shown. */
 function CustomTagsInput({
   id,
@@ -1101,6 +1099,8 @@ function CustomTagsInput({
   );
 }
 
+// The row gives its control an id, so the label names the control and
+// clicking the label focuses it.
 function FieldRow({
   label,
   hint,

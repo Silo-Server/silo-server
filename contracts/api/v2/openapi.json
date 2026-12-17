@@ -197358,8 +197358,8 @@
         "x-silo-class": "profile_scoped",
         "x-silo-origin-decisions": {
           "granted_app": {
-            "verdict": "allowed",
-            "reason": "reading the catalog"
+            "verdict": "refused",
+            "reason": "refused by decision: the tag list serves the metadata and profile editors, which such a session cannot use"
           }
         },
         "x-silo-service-backed": true
