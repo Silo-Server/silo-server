@@ -222,9 +222,6 @@ func PickHero(rows []ResolvedSection) {
 	}
 	for i := range rows {
 		rows[i].Featured = i == hero
-		if i != hero {
-			rows[i].WebOnly = false
-		}
 	}
 }
 

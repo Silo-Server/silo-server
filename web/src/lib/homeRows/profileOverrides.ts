@@ -33,6 +33,8 @@ export interface SectionOverrideIds {
   listed?: ReadonlySet<string>;
   /** The latest resolved rows read again after a queued save; see serverRowFields. */
   currentSections?: SettingsSectionEntry[];
+  /** Rows whose featured flag the user explicitly changed in this draft. */
+  explicitHeroIds?: ReadonlySet<string>;
 }
 
 type ServerRowFields = Pick<SectionOverride, "title" | "featured" | "item_limit" | "config">;
@@ -48,6 +50,7 @@ function serverRowFields(
   base: SettingsSectionEntry | undefined,
   saved: SectionOverride | undefined,
   current: SettingsSectionEntry | undefined,
+  explicitHero: boolean,
 ): ServerRowFields {
   const fields: ServerRowFields = {};
   if (!base || s.title !== base.title) {
@@ -55,7 +58,7 @@ function serverRowFields(
   } else if (saved?.title) {
     fields.title = saved.title;
   }
-  const featured = storedHero(s, base, saved?.featured, current);
+  const featured = storedHero(s, base, saved?.featured, current, explicitHero);
   if (featured !== undefined) fields.featured = featured;
   const itemLimit = !base || s.item_limit !== base.item_limit ? s.item_limit : saved?.item_limit;
   if (itemLimit !== undefined) fields.item_limit = itemLimit;
@@ -79,7 +82,9 @@ function storedHero(
   base: SettingsSectionEntry | undefined,
   saved: boolean | undefined,
   current: SettingsSectionEntry | undefined,
+  explicitHero: boolean,
 ): boolean | undefined {
+  if (explicitHero) return s.featured;
   if (!base || s.featured !== base.featured) return s.featured;
   if (saved === undefined) return undefined;
   if (s.hidden || base.hidden) return saved;
@@ -131,6 +136,7 @@ export function buildSectionOverrides(
     baseline,
     listed,
     currentSections,
+    explicitHeroIds,
   }: SectionOverrideIds = {},
 ): SectionOverride[] {
   // The server resolves the last saved override for a section. One saved
@@ -160,8 +166,13 @@ export function buildSectionOverrides(
         hidden: s.hidden,
         title: s.title,
         featured:
-          storedHero(s, baseById.get(s.id), savedOwn?.featured, currentById.get(s.id)) ??
-          s.featured,
+          storedHero(
+            s,
+            baseById.get(s.id),
+            savedOwn?.featured,
+            currentById.get(s.id),
+            explicitHeroIds?.has(s.id) ?? false,
+          ) ?? s.featured,
         item_limit: s.item_limit,
         section_type: s.section_type,
         config: s.config,
@@ -184,7 +195,13 @@ export function buildSectionOverrides(
       });
       continue;
     }
-    const fields = serverRowFields(s, baseById.get(s.id), savedOverride, currentById.get(s.id));
+    const fields = serverRowFields(
+      s,
+      baseById.get(s.id),
+      savedOverride,
+      currentById.get(s.id),
+      explicitHeroIds?.has(s.id) ?? false,
+    );
     if (!ordered && !savedOverride && !s.hidden && Object.keys(fields).length === 0) continue;
     overrides.push({
       section_id: s.id,

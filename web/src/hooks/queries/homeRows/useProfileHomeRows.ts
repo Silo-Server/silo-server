@@ -43,6 +43,8 @@ type QueueEntry = { page: PageRef; profile: ProfileRequestContextSnapshot } & (
       /** The page as read when the draft was started, which the save compares it to. */
       baseline: SettingsSectionEntry[];
       changedIds: Set<string>;
+      /** Rows whose featured flag the user explicitly changed in this draft. */
+      changedHeroIds: Set<string>;
     }
   | { kind: "reset" }
 );
@@ -188,6 +190,7 @@ export function useProfileHomeRows(): ProfileHomeRows {
         currentSections: queryClient.getQueryData<{ sections: SettingsSectionEntry[] }>(
           profileSectionSettingsKey(scope, libraryKey ? Number(libraryKey) : undefined),
         )?.sections,
+        explicitHeroIds: entry.changedHeroIds,
         baseline: entry.baseline,
         newId: newOverrideId.current,
         listed,
@@ -280,7 +283,25 @@ export function useProfileHomeRows(): ProfileHomeRows {
           : [];
       const changedIds = new Set(queued);
       for (const id of idList(ids)) changedIds.add(id);
-      q.next = { kind: "save", page, profile, state: next, baseline, changedIds };
+      const queuedHeroIds =
+        q.next?.kind === "save" && q.next.profile.profileId === profile.profileId
+          ? q.next.changedHeroIds
+          : [];
+      const changedHeroIds = new Set(queuedHeroIds);
+      const previousById = new Map(base.sections.map((s) => [s.id, s]));
+      for (const row of next.sections) {
+        const previous = previousById.get(row.id);
+        if (!previous || previous.featured !== row.featured) changedHeroIds.add(row.id);
+      }
+      q.next = {
+        kind: "save",
+        page,
+        profile,
+        state: next,
+        baseline,
+        changedIds,
+        changedHeroIds,
+      };
       void drain();
     },
     [canEdit, drain, page, savedOverrides, serverSections, setDraft],

@@ -151,3 +151,27 @@ func TestResolvePageKeepsAHeroVisibleAfterAccessFiltering(t *testing.T) {
 		t.Fatalf("featured after access filtering = %v, want only the visible row", got)
 	}
 }
+
+func TestAccessFilterKeepsWebOnlyHeroForNativeClients(t *testing.T) {
+	admin := []*PageSection{
+		{ID: "admin-hero", Position: 0, SectionType: SectionRecentlyAdded, Featured: true, WebOnly: true, Enabled: true},
+		{ID: "profile-hero", Position: 1, SectionType: SectionRecentlyAdded, Enabled: true},
+	}
+	overrides := []ProfileSectionOverride{
+		{ID: "o-profile", SectionID: "profile-hero", Featured: new(true)},
+	}
+	resolved := ResolvePage(admin, overrides)
+	if len(resolved) != 2 || resolved[0].ID != "admin-hero" || resolved[1].ID != "profile-hero" {
+		t.Fatalf("resolved = %+v", resolved)
+	}
+	// The profile hero is filtered out for this viewer; the admin hero takes
+	// the banner again and must keep its web-only restriction.
+	visible := resolved[:1]
+	KeepSingleFeatured(visible)
+	if !visible[0].Featured || !visible[0].WebOnly {
+		t.Fatalf("filtered hero = %+v, want the admin hero featured and web-only", visible[0])
+	}
+	if got := ForClient(visible, false); len(got) != 0 {
+		t.Fatalf("native client layout = %+v, want the web-only hero omitted", got)
+	}
+}

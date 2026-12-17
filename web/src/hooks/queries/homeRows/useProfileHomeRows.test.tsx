@@ -549,6 +549,27 @@ describe("useProfileHomeRows", () => {
     ]);
   });
 
+  it("sends an explicit hero selection that returns to the draft baseline", async () => {
+    pages.home!.rows = [
+      entry("a"),
+      entry("b", { position: 1, featured: true }),
+      entry("c", { position: 2 }),
+    ];
+    const { result } = await ready();
+    hold("PUT /api/v2/profile/sections");
+
+    act(() => result.current.saveSection({ ...result.current.sections[0]!, featured: true }));
+    await waitFor(() => expect(held.get("PUT /api/v2/profile/sections")).toHaveLength(1));
+    act(() => result.current.saveSection({ ...result.current.sections[1]!, featured: true }));
+    await settle("PUT /api/v2/profile/sections");
+    await settle("PUT /api/v2/profile/sections");
+    await waitFor(() => expect(result.current.pending).toBe(false));
+
+    expect(puts).toHaveLength(2);
+    const featured = Object.fromEntries(puts[1]!.overrides.map((o) => [o.section_id, o.featured]));
+    expect(featured).toMatchObject({ a: false, b: true });
+  });
+
   it("keeps the shown hero when a hidden row is marked as hero", async () => {
     pages.home!.rows = [
       entry("a", { featured: true }),
