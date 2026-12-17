@@ -1,6 +1,7 @@
 import { createElement, type ReactNode } from "react";
 import { LineTitle } from "@/components/TitleLine";
 import { codeNumber, t, type Translate } from "@/i18n";
+import { seasonDisplayName } from "@/lib/seasonLabels";
 import { formatTime, preferredDateLocale } from "@/lib/datetime";
 
 interface UpcomingPresentationEvent {
@@ -64,6 +65,10 @@ export function formatUpcomingSubtitle(
     event.season_number != null
   ) {
     const season = event.season_number;
+    // A season premiere without an episode carries the season name in episode_title.
+    if (event.type === "season_premiere" && event.episode_number == null) {
+      return seasonDisplayName(season);
+    }
     const title = event.episode_title ? createElement(LineTitle, null, event.episode_title) : null;
     if (event.episode_number != null) {
       const code = { season: codeNumber(season), episode: codeNumber(event.episode_number) };

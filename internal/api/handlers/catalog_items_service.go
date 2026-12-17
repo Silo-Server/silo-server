@@ -13,6 +13,7 @@ import (
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/imagesize"
+	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -386,6 +387,106 @@ func (h *CatalogResourceHandler) ItemEpisodes(ctx context.Context, v ItemViewer,
 	}
 	h.items.maybeRequestStaleSeasonMetadataRefresh(ctx, season.ContentID, episodes)
 	return h.items.buildEpisodeResponses(ctx, v, episodes), nil
+}
+
+// ItemUnavailableEpisodes answers the listed, dated episodes of a stored
+// season item that no library has a file for: the ones still to air and the
+// aired ones still missing. The client tells them apart by its own date. A
+// synthetic season has no provider listing, so it has none.
+func (h *CatalogResourceHandler) ItemUnavailableEpisodes(ctx context.Context, v ItemViewer, id string) ([]EpisodeView, error) {
+	const failed = "Failed to list unavailable episodes"
+	if h.items.seasonRepo == nil {
+		return nil, apiError(http.StatusNotFound, "not_found", "Item not found")
+	}
+	season, err := h.items.seasonRepo.GetByID(ctx, id)
+	if errors.Is(err, catalog.ErrSeasonNotFound) {
+		return []EpisodeView{}, h.ensureSyntheticSeasonVisible(ctx, v, id, failed)
+	}
+	if err != nil {
+		return nil, apiError(http.StatusInternalServerError, "internal_error", failed)
+	}
+	if err := h.ensureSeriesVisible(ctx, v, season.SeriesID, failed); err != nil {
+		return nil, err
+	}
+	episodes, err := h.items.episodeRepo.ListFilelessBySeasonID(ctx, season.ContentID)
+	if err != nil {
+		return nil, apiError(http.StatusInternalServerError, "internal_error", failed)
+	}
+	return h.items.buildEpisodeResponses(ctx, v, episodes), nil
+}
+
+// SeasonRequestTitle keeps the visible series identity separate from its
+// numbering. Follows refer to the title even when its seasons cannot be requested.
+func (h *CatalogResourceHandler) SeasonRequestTitle(ctx context.Context, v ItemViewer, id string) (mediarequests.SeasonRequestTitle, error) {
+	const failed = "Failed to read the season's request state"
+	if h.items.seasonRepo == nil {
+		return mediarequests.SeasonRequestTitle{}, apiError(http.StatusNotFound, "not_found", "Item not found")
+	}
+	var seriesID string
+	var number int
+	season, err := h.items.seasonRepo.GetByID(ctx, id)
+	switch {
+	case err == nil:
+		if err := h.ensureSeriesVisible(ctx, v, season.SeriesID, failed); err != nil {
+			return mediarequests.SeasonRequestTitle{}, err
+		}
+		seriesID, number = season.SeriesID, season.SeasonNumber
+	case errors.Is(err, catalog.ErrSeasonNotFound):
+		if err := h.ensureSyntheticSeasonVisible(ctx, v, id, failed); err != nil {
+			return mediarequests.SeasonRequestTitle{}, err
+		}
+		seriesID, number, _ = parseSyntheticSeasonID(id)
+	default:
+		return mediarequests.SeasonRequestTitle{}, apiError(http.StatusInternalServerError, "internal_error", failed)
+	}
+	series, err := h.items.itemRepo.GetByID(ctx, seriesID)
+	if err != nil {
+		if isNotFound(err) {
+			return mediarequests.SeasonRequestTitle{}, apiError(http.StatusNotFound, "not_found", "Item not found")
+		}
+		return mediarequests.SeasonRequestTitle{}, apiError(http.StatusInternalServerError, "internal_error", failed)
+	}
+	out := mediarequests.SeasonRequestTitle{SeriesContentID: seriesID, Season: number, Title: series.Title}
+	if season != nil {
+		out.SeasonContentID = season.ContentID
+	}
+	out.Order, err = h.items.itemRepo.SeasonRequestOrder(ctx, seriesID, h.DefaultEpisodeProvider)
+	if err != nil {
+		return mediarequests.SeasonRequestTitle{}, apiError(http.StatusInternalServerError, "internal_error", failed)
+	}
+	out.SetProviderIDs(series.TmdbID, series.TvdbID, series.ImdbID)
+	if series.Year > 0 {
+		year := series.Year
+		out.Year = &year
+	}
+	return out, nil
+}
+
+// ensureSyntheticSeasonVisible checks a season ID with no season row: a
+// synthetic season ID of a series the viewer can see, with an episode in a
+// library.
+func (h *CatalogResourceHandler) ensureSyntheticSeasonVisible(ctx context.Context, v ItemViewer, id, failed string) error {
+	seriesID, number, ok := parseSyntheticSeasonID(id)
+	if !ok {
+		return apiError(http.StatusNotFound, "not_found", "Item not found")
+	}
+	if err := h.ensureSeriesVisible(ctx, v, seriesID, failed); err != nil {
+		return err
+	}
+	return h.ensureSyntheticSeasonExists(ctx, seriesID, number, failed)
+}
+
+// ensureSyntheticSeasonExists answers 404 for a synthetic season ID whose
+// season has no episodes, as item detail does (syntheticSeasonDetail).
+func (h *CatalogResourceHandler) ensureSyntheticSeasonExists(ctx context.Context, seriesID string, number int, failed string) error {
+	episodes, err := h.items.episodeRepo.ListBySeason(ctx, seriesID, number)
+	if err != nil {
+		return apiError(http.StatusInternalServerError, "internal_error", failed)
+	}
+	if len(episodes) == 0 {
+		return apiError(http.StatusNotFound, "not_found", "Item not found")
+	}
+	return nil
 }
 
 // ensureSeriesVisible is the access and presentation-library check every

@@ -54,7 +54,7 @@ func TestPresentationMetadataIsGeneratedForEveryClientLanguage(t *testing.T) {
 				"public enum SettingPresentationMetadata",
 				`"playback_subtitle_languages": SettingOptionSet`,
 				`suggestedOptions: "playback_audio_languages"`,
-				`unsetLabel: "No preference"`,
+				`unsetLabel: "Original language"`,
 			},
 		},
 	}

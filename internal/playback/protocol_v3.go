@@ -25,6 +25,7 @@ const (
 	ProtocolV3                               = 3
 	FeatureBufferingQualityV1                = "buffering_quality_v1"
 	FeatureConnectionSpeedV1                 = "connection_speed_v1"
+	FeatureParallelBandwidthProbeV1          = "parallel_bandwidth_probe_v1"
 	FeatureConnectionRecoveryV1              = "connection_recovery_v1"
 	FeaturePlaybackPlanSummaryV1             = "playback_plan_summary_v1"
 	FeaturePlaybackPlanV3                    = "playback_plan_v3"
@@ -591,6 +592,16 @@ const TerminalNoAlternateVersionV3 = "no_alternate_version"
 // Another version may play without one.
 const TerminalTranscodingDisabledV3 = "transcoding_disabled"
 
+// TerminalAudioTranscodingDisabledV3 reports that every route of the version
+// converts its audio and the viewer's account may not convert audio. It is the
+// reason session admission gives for the same refusal. Another version may
+// play its audio as it is.
+const TerminalAudioTranscodingDisabledV3 = AdmissionReasonAudioTranscodingDisabled
+
+// TerminalAudioTranscodingDisabledMessageV3 is the planner message for
+// TerminalAudioTranscodingDisabledV3, the one admission sends too.
+const TerminalAudioTranscodingDisabledMessageV3 = "The selected audio adaptation is disabled."
+
 // TerminalSubtitleConversionUnsupportedV3 reports that the selected subtitle
 // cannot be delivered: its format cannot meet the fidelity policy, or it needs
 // a burn-in transcode the source cannot take.
@@ -896,7 +907,16 @@ type ClientPlaybackContextV3 struct {
 	Deliveries map[string]DeliveryCapabilityV3 `json:"deliveries"`
 }
 
+// WatchPartyPreparationV3 identifies an upcoming selection. The server
+// supplies its revision and validates membership and the pinned file.
+type WatchPartyPreparationV3 struct {
+	RoomID       string `json:"room_id" minLength:"1" maxLength:"128"`
+	TransitionID string `json:"transition_id" minLength:"1" maxLength:"128"`
+}
+
 type StartRequestV3 struct {
+	WatchPartyPreparation *WatchPartyPreparationV3 `json:"watch_party_preparation,omitempty"`
+
 	ProtocolVersion   int      `json:"protocol_version"`
 	ClientFeatures    []string `json:"client_features"`
 	FileID            int      `json:"file_id"`

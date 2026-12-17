@@ -40,7 +40,18 @@ func newExternalSignInEnv(t *testing.T) *externalSignInEnv {
 		t.Skip("SILO_TEST_DATABASE_URL is not set")
 	}
 	ctx := t.Context()
-	pool, err := pgxpool.New(ctx, dsn)
+	poolConfig, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatalf("parse test database URL: %v", err)
+	}
+	// Staged race tests hold a blocker, several parties and a poll at once;
+	// the default size (the larger of 4 and the CPU count) would park a party
+	// in the pool on a 4-CPU runner, where Postgres never sees it wait.
+	poolConfig.MaxConns = 16
+	// A name of this test's own, so a staged wait counts only this test's
+	// backends, never another test's waiting on a shared advisory lock.
+	poolConfig.ConnConfig.RuntimeParams["application_name"] = fmt.Sprintf("silo-test-%d", time.Now().UnixNano())
+	pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
 	if err != nil {
 		t.Fatalf("connect test database: %v", err)
 	}
@@ -410,6 +421,70 @@ func containsAttr(attrs []any, key string, value any) bool {
 		}
 	}
 	return false
+}
+
+func TestLocalPasswordPolicyClearBreakGlassDB(t *testing.T) {
+	env := newExternalSignInEnv(t)
+	ctx := t.Context()
+	users := NewUserRepository(env.pool)
+	t.Cleanup(saveSettings(t, env.pool, config.ServerPublicURLSettingKey))
+	oidc := env.authInstallation(t, "oidc", "oidc", "oauth2", true)
+	ldap := env.authInstallation(t, "ldap", "ldap", "password", true)
+	network := env.authInstallation(t, "network", "network", "network", true)
+	for _, tc := range []struct {
+		name         string
+		provider     int
+		wantPassword bool
+	}{
+		{"oidc", oidc, false},
+		{"directory", ldap, false},
+		{"network", network, true},
+		{"disabled-provider", env.installationID, true},
+		{"no-url", oidc, true},
+		{"refused", oidc, true},
+		{"temporary", oidc, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env.setSetting(t, config.ServerPublicURLSettingKey, "https://silo.example.test")
+			admin := env.localAccount(t, tc.name, models.RoleAdmin)
+			env.exec(t, "UPDATE users SET break_glass = true WHERE id = $1", admin.ID)
+			linked, err := NewIdentityService(env.pool).AdminLink(ctx, AdminLinkInput{
+				UserID: admin.ID, ActorID: admin.ID, InstallationID: tc.provider, Identity: env.identity(tc.name),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			env.exec(t, `INSERT INTO auth_sessions (id, user_id, device_name, expires_at)
+				VALUES ($1, $2, 'local', NOW() + interval '1 hour')`, uuid.New(), admin.ID)
+			switch tc.name {
+			case "no-url":
+				env.setSetting(t, config.ServerPublicURLSettingKey, "")
+			case "refused":
+				env.exec(t, "UPDATE plugin_auth_identities SET pending_refusal = 'disabled' WHERE user_id = $1", admin.ID)
+			case "temporary":
+				env.exec(t, "UPDATE users SET password_change_required = true WHERE id = $1", admin.ID)
+			}
+			input := models.UpdateUserInput{BreakGlass: new(false)}
+			got, err := users.MutateAdminAccount(ctx, admin.ID, -1, &input, func(current *models.User, tx pgx.Tx) (bool, error) {
+				return false, EnsureBreakGlassAfterAdminChange(ctx, tx, current, &input)
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.User.BreakGlass || got.User.LocalPasswordLoginEnabled != tc.wantPassword {
+				t.Errorf("break-glass = %t, password sign-in = %t, want false, %t", got.User.BreakGlass, got.User.LocalPasswordLoginEnabled, tc.wantPassword)
+			}
+			var attached, local bool
+			if err := env.pool.QueryRow(ctx, `SELECT COALESCE(identity_id = $2 AND provider_since = created_at, false),
+				identity_id IS NULL AND provider_since IS NULL FROM auth_sessions WHERE user_id = $1`,
+				admin.ID, linked.ID).Scan(&attached, &local); err != nil {
+				t.Fatal(err)
+			}
+			if attached == tc.wantPassword || local != tc.wantPassword {
+				t.Errorf("session attached = %t, local = %t, want local = %t", attached, local, tc.wantPassword)
+			}
+		})
+	}
 }
 
 func TestLocalPasswordPolicyDB(t *testing.T) {
@@ -1007,5 +1082,23 @@ func TestPluginAuthBindingCallbackModeDB(t *testing.T) {
 	err := store.UpsertAuthBinding(ctx, binding)
 	if _, ok := errors.AsType[*plugins.ConfigValidationError](err); !ok {
 		t.Fatalf("explicit LDAP callback mode: %v, want validation error", err)
+	}
+}
+
+// addUsableProvider installs a sign-in provider people can use (an enabled
+// installation with an enabled binding that reads as a credentials
+// provider, so it needs no public URL) with no identities: turning local
+// passwords off needs one (ErrSignInProviderRequired), and it changes no
+// account's way in.
+func (e *externalSignInEnv) addUsableProvider(t *testing.T) {
+	t.Helper()
+	var id int
+	if err := e.pool.QueryRow(t.Context(), `INSERT INTO plugin_installations (plugin_id, version, install_path, enabled, update_policy, kind)
+		VALUES ($1, '0', '/nonexistent/'||$1, true, 'manual', 'plugin') RETURNING id`, "usable-provider-"+e.suffix).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM plugin_installations WHERE id = $1`, id) })
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO plugin_auth_bindings (plugin_installation_id, capability_id, enabled) VALUES ($1, 'directory', true)`, id); err != nil {
+		t.Fatal(err)
 	}
 }

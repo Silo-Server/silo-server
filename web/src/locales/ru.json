@@ -197,6 +197,12 @@
       "value": "Повторить попытку"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "Не удалось загрузить серии."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,
@@ -669,6 +675,12 @@
     {
       "type": 0,
       "value": "Слишком много запросов. Подождите немного и повторите попытку."
+    }
+  ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "Войдите снова и сразу повторите попытку."
     }
   ],
   "error.request_timeout": [
@@ -2251,6 +2263,12 @@
       "value": "Корова"
     }
   ],
+  "profiles.farm.crop_duster": [
+    {
+      "type": 0,
+      "value": "Самолёт-опрыскиватель"
+    }
+  ],
   "profiles.farm.dev": [
     {
       "type": 0,
@@ -2263,10 +2281,28 @@
       "value": "Осёл"
     }
   ],
+  "profiles.farm.doubtful_farmer": [
+    {
+      "type": 0,
+      "value": "Сомневающийся фермер"
+    }
+  ],
   "profiles.farm.duck": [
     {
       "type": 0,
       "value": "Утка"
+    }
+  ],
+  "profiles.farm.excited_puppy": [
+    {
+      "type": 0,
+      "value": "Восторженный щенок"
+    }
+  ],
+  "profiles.farm.farm_quad": [
+    {
+      "type": 0,
+      "value": "Фермерский квадроцикл"
     }
   ],
   "profiles.farm.farmers": [
@@ -2287,10 +2323,34 @@
       "value": "Коза"
     }
   ],
+  "profiles.farm.greenhouse": [
+    {
+      "type": 0,
+      "value": "Теплица"
+    }
+  ],
+  "profiles.farm.grinning_farmer": [
+    {
+      "type": 0,
+      "value": "Фермер с широкой улыбкой"
+    }
+  ],
+  "profiles.farm.grumpy_llama": [
+    {
+      "type": 0,
+      "value": "Ворчливая лама"
+    }
+  ],
   "profiles.farm.hana": [
     {
       "type": 0,
       "value": "Хана в жёлтом козырьке"
+    }
+  ],
+  "profiles.farm.happy_frog": [
+    {
+      "type": 0,
+      "value": "Радостная лягушка"
     }
   ],
   "profiles.farm.harvest": [
@@ -2311,6 +2371,18 @@
       "value": "Курица"
     }
   ],
+  "profiles.farm.highland_calf": [
+    {
+      "type": 0,
+      "value": "Телёнок хайлендской породы"
+    }
+  ],
+  "profiles.farm.honking_goose": [
+    {
+      "type": 0,
+      "value": "Гогочущий гусь"
+    }
+  ],
   "profiles.farm.horse": [
     {
       "type": 0,
@@ -2327,6 +2399,24 @@
     {
       "type": 0,
       "value": "Кит в бирюзовой шапке"
+    }
+  ],
+  "profiles.farm.laughing_cow": [
+    {
+      "type": 0,
+      "value": "Смеющаяся корова"
+    }
+  ],
+  "profiles.farm.laughing_farmer": [
+    {
+      "type": 0,
+      "value": "Смеющийся фермер"
+    }
+  ],
+  "profiles.farm.laughing_horse": [
+    {
+      "type": 0,
+      "value": "Смеющаяся лошадь"
     }
   ],
   "profiles.farm.loader": [
@@ -2371,6 +2461,18 @@
       "value": "Мэй с седыми волосами"
     }
   ],
+  "profiles.farm.milk_tanker": [
+    {
+      "type": 0,
+      "value": "Молоковоз"
+    }
+  ],
+  "profiles.farm.nervous_raccoon": [
+    {
+      "type": 0,
+      "value": "Нервный енот"
+    }
+  ],
   "profiles.farm.otis": [
     {
       "type": 0,
@@ -2389,6 +2491,18 @@
       "value": "Свинья"
     }
   ],
+  "profiles.farm.produce_stand": [
+    {
+      "type": 0,
+      "value": "Прилавок с овощами и фруктами"
+    }
+  ],
+  "profiles.farm.proud_turkey": [
+    {
+      "type": 0,
+      "value": "Гордый индюк"
+    }
+  ],
   "profiles.farm.pumpkin": [
     {
       "type": 0,
@@ -2399,6 +2513,12 @@
     {
       "type": 0,
       "value": "Кролик"
+    }
+  ],
+  "profiles.farm.red_tractor": [
+    {
+      "type": 0,
+      "value": "Красный трактор"
     }
   ],
   "profiles.farm.rosa": [
@@ -2431,6 +2551,60 @@
       "value": "Зернохранилище"
     }
   ],
+  "profiles.farm.skeptical_farmer": [
+    {
+      "type": 0,
+      "value": "Недоверчивый фермер"
+    }
+  ],
+  "profiles.farm.skeptical_owl": [
+    {
+      "type": 0,
+      "value": "Недоверчивая сова"
+    }
+  ],
+  "profiles.farm.sleeping_sheep": [
+    {
+      "type": 0,
+      "value": "Спящая овца"
+    }
+  ],
+  "profiles.farm.sleepy_duckling": [
+    {
+      "type": 0,
+      "value": "Сонный утёнок"
+    }
+  ],
+  "profiles.farm.smiling_farmer": [
+    {
+      "type": 0,
+      "value": "Улыбающийся фермер"
+    }
+  ],
+  "profiles.farm.smirking_fox": [
+    {
+      "type": 0,
+      "value": "Лиса с ухмылкой"
+    }
+  ],
+  "profiles.farm.startled_hen": [
+    {
+      "type": 0,
+      "value": "Испуганная курица"
+    }
+  ],
+  "profiles.farm.startled_rabbit": [
+    {
+      "type": 0,
+      "value": "Испуганный кролик"
+    }
+  ],
+  "profiles.farm.surprised_farmer": [
+    {
+      "type": 0,
+      "value": "Удивлённый фермер"
+    }
+  ],
   "profiles.farm.tala": [
     {
       "type": 0,
@@ -2443,10 +2617,40 @@
       "value": "Трактор"
     }
   ],
+  "profiles.farm.water_tower": [
+    {
+      "type": 0,
+      "value": "Водонапорная башня"
+    }
+  ],
+  "profiles.farm.watermill": [
+    {
+      "type": 0,
+      "value": "Водяная мельница"
+    }
+  ],
+  "profiles.farm.whistling_farmer": [
+    {
+      "type": 0,
+      "value": "Насвистывающий фермер"
+    }
+  ],
   "profiles.farm.windmill": [
     {
       "type": 0,
       "value": "Ветряная мельница"
+    }
+  ],
+  "profiles.farm.winking_farmer": [
+    {
+      "type": 0,
+      "value": "Подмигивающий фермер"
+    }
+  ],
+  "profiles.farm.winking_pig": [
+    {
+      "type": 0,
+      "value": "Подмигивающая свинья"
     }
   ],
   "requests.error.create": [
@@ -2826,7 +3030,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Выберите, какой язык озвучки Silo должен выбирать в первую очередь."
+      "value": "Выберите, какой язык озвучки Silo должен выбирать в первую очередь. При выборе «Язык оригинала» используется язык, на котором снят каждый фильм или сериал."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2838,7 +3042,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Без предпочтений"
+      "value": "Язык оригинала"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [
@@ -3049,6 +3253,18 @@
     {
       "type": 0,
       "value": "Максимальный битрейт"
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.description": [
+    {
+      "type": 0,
+      "value": "Показывать карточку «Следующая серия» ближе к концу серии."
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.label": [
+    {
+      "type": 0,
+      "value": "Показывать карточку «Следующая серия»"
     }
   ],
   "settingsManifest.playback.next_up_prompt_seconds.description": [
@@ -3783,6 +3999,18 @@
       "value": "Быстрые действия на карточках включены"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Показывать на постере сериала или сезона количество серий, пока вы не начали смотреть."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Количество серий у неначатых сериалов"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -4205,6 +4433,108 @@
       "value": "Выключить перемешивание"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 0,
+      "value": "Участник "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " присоединился к Watch Party"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 0,
+      "value": "Участник "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " вышел из Watch Party"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 0,
+      "value": "Участник "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " поставил на паузу"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 0,
+      "value": "Участник "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " возобновил воспроизведение"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 0,
+      "value": "Участник "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " перешёл к позиции "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 0,
+      "value": "Участник "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " пропустил заставку"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 0,
+      "value": "Участник "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " пропустил краткое содержание"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -4227,6 +4557,168 @@
     {
       "type": 0,
       "value": "Завершить"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "После серии"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "Автоматически воспроизводить следующую серию"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "Отменить"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "Управление воспроизведением"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 0,
+      "value": "Воспроизведение через "
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": " с"
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "Все"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "Скрыто из ваших подборок Watch Party"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "Скрыть для меня"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "Только организатор"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "Гости могут запускать и ставить на паузу"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "Перематывать может только организатор"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "Продолжить просмотр"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "Включить сейчас"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "Подготовка следующей серии…"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 0,
+      "value": "Готовы: "
+    },
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": " из "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "Начать сначала"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 0,
+      "value": "Продолжить с "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "Все могут запускать, ставить на паузу, перематывать и пропускать заставки"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "Запуск…"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "Далее для всех"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "Продолжить вместе"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "Отменить"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "Ждать организатора"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -10700,7 +11192,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Файл исключён файлами игнорирования медиатеки, поэтому он не был просканирован."
+      "value": "Этот путь пропускается при сканировании: файл или одна из папок на этом пути скрыты либо путь исключён правилом игнорирования медиатеки."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -87271,6 +87763,18 @@
       "value": "Общие"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
+    {
+      "type": 0,
+      "value": "На страницах контента показываются серии и сезоны, которые уже вышли, но отсутствуют в медиатеке, а также те, что ещё не вышли."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.label": [
+    {
+      "type": 0,
+      "value": "Показывать отсутствующие и предстоящие серии"
+    }
+  ],
   "web.admin.settings.libraryMetadata.maturity.description": [
     {
       "type": 0,
@@ -87791,6 +88295,12 @@
     {
       "type": 0,
       "value": "Настроить"
+    }
+  ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "Только отправка"
     }
   ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [
@@ -91959,6 +92469,18 @@
     {
       "type": 0,
       "value": "Сохранять в медиатеку"
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Выберите, как выглядят субтитры и когда они появляются. Существующие профили сохранят свои настройки."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Субтитры для новых профилей"
     }
   ],
   "web.admin.settings.playback.pausedPlayback.group": [
@@ -100047,6 +100569,18 @@
       "value": "Запросы постеров"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "Вход через приложение Silo: проверочный запрос"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "Вход через приложение Silo: вход и добавление устройств"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -100063,6 +100597,12 @@
     {
       "type": 0,
       "value": "Смена пароля"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "Приложение Silo: изменения профилей"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -100255,6 +100795,444 @@
     {
       "type": 0,
       "value": "Безопасность"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 0,
+      "value": "Создать ссылку для входа: "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "Пользователи входят через приложение Silo на добавленных ими устройствах без пароля. Изменение здесь применяется сразу после подтверждения."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "Приложение Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "Вход через приложение Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "Задайте публичный URL сервера, прежде чем создавать ссылку для входа."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "Ссылка для входа действует до "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "Вы не можете создать ссылку для входа для этого аккаунта. Проверьте его настройки входа."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "Вход по паролю выключен, поэтому этот аккаунт не может использовать ссылку для входа. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Привяжите к нему аккаунт провайдера входа"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " или снова включите вход по паролю и задайте для него пароль."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось проверить, кому ещё нужен способ входа."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "Проверка, кому ещё нужен способ входа…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "Создать новую ссылку"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 0,
+      "value": "Создать новую ссылку для входа: "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "Нет действующей ссылки для входа"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "Нет пароля или аккаунта провайдера входа"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "Ссылка срабатывает один раз и действует 24 часа. Тем, кто не задаст пароль до истечения её срока, понадобится новая ссылка от вас."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "Тем временем способ входа у кого-то изменился: ссылка была использована или истекла, либо кто-то новый теперь входит только через приложение Silo. Список снова актуален: создайте ссылки там, где их нет."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Выключить"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "Если выключить этот параметр, на всех устройствах, где выполнен вход через приложение Silo, будет выполнен выход."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "Кнопка «Выключить» станет доступна, когда у каждого аккаунта выше будет ссылка для входа."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Кнопка «Выключить» станет доступна, когда у каждого аккаунта выше будет ссылка для входа или аккаунт провайдера входа."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось проверить, какие аккаунты входят только через приложение Silo, поэтому выключить вход пока нельзя."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "Проверка, какие аккаунты входят только через приложение Silo…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "У каждого аккаунта есть другой способ входа."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "Устройства, которые эти пользователи подтвердили с устройства с приложением Silo, сохраняют собственные сеансы: телевизор, приложение Jellyfin, привязанное через Quick Connect, или передача удалённого воспроизведения. Чтобы выйти на них, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "завершите сеансы этого аккаунта"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " в разделе «Пользователи»."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "Вы вошли здесь через приложение Silo, поэтому после выключения вы также выйдете с этой страницы. Чтобы войти снова, понадобится пароль или провайдер входа."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "У владельца сервера сейчас открыт сеанс через приложение Silo. Выключение завершит этот сеанс, поэтому, пока он открыт, выключить вход может только владелец."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " аккаунт входит только через приложение Silo."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " аккаунта входят только через приложение Silo."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " аккаунтов входят только через приложение Silo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " аккаунта входят только через приложение Silo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Создайте ссылку для входа для каждого из них, чтобы можно было задать пароль."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " аккаунт входит только через приложение Silo."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " аккаунта входят только через приложение Silo."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " аккаунтов входят только через приложение Silo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " аккаунта входят только через приложение Silo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Вход по паролю выключен, поэтому ссылку для входа может использовать только аварийный администратор. Всем остальным нужен аккаунт провайдера входа."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "Выключить вход через приложение Silo?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "Выключение…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Включить"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "Устройства с ключом приложения Silo войдут снова автоматически. Никому ничего делать не нужно."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "Включить вход через приложение Silo?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "Включение…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось изменить эту настройку. Повторите попытку."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "С момента загрузки страницы настройки были изменены в другом месте. Теперь на странице актуальные настройки. Если на этой странице есть несохранённые изменения, сначала отмените их, а затем повторите попытку."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "Эти аккаунты входили только через приложение Silo. Каждому нужен пароль, который можно задать по ссылке для входа, или аккаунт провайдера входа."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Эти аккаунты входили только через приложение Silo. Вход по паролю выключен, поэтому каждому нужен аккаунт провайдера входа; задать пароль по ссылке для входа может только аварийный администратор."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " пользователь пока не вошёл снова"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " пользователя пока не вошли снова"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " пользователей пока не вошли снова"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " пользователя пока не вошли снова"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "Вход через приложение Silo выключен. На устройствах, которые его использовали, выполнен выход."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "Вход через приложение Silo включён."
     }
   ],
   "web.admin.settings.signIn.configField.clear": [
@@ -101577,6 +102555,74 @@
       "value": "Разрешить пользователям создавать API-ключи"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "Вход по паролю нельзя выключить, пока в списке есть эти аккаунты. Привяжите каждый из них к аккаунту "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " на его странице в разделе «Пользователи» или задайте пароль аварийному администратору."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " аккаунт останется только с ключами приложения Silo или без способа входа"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " аккаунта останутся только с ключами приложения Silo или без способа входа"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " аккаунтов останутся только с ключами приложения Silo или без способа входа"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " аккаунта останутся только с ключами приложения Silo или без способа входа"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -101595,6 +102641,20 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "Пока вход по паролю выключен, войти с паролем могут только аварийные администраторы. Другим аккаунтам по-прежнему можно задать пароль, но использовать его они смогут только после того, как вы снова включите вход по паролю. Прежде чем продолжить, привяжите каждый аккаунт к аккаунту "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": ". Если отозвать его ключи приложений, у него не останется способа войти."
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -101677,6 +102737,22 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "Привязать аккаунт провайдера"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 0,
+      "value": "Привязать аккаунт провайдера: "
+    },
+    {
+      "type": 1,
+      "value": "username"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -101825,6 +102901,48 @@
       "value": "После этого все аккаунты по-прежнему смогут входить."
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Пока вход по паролю выключен, войти с паролем не получится, если этот пользователь не аварийный администратор."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Пока вход по паролю выключен, войти с паролем смогут только аварийные администраторы."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Пока вход по паролю выключен, войти с паролем смогут только аварийные администраторы."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Пока вход по паролю выключен, войти с паролем смогут только аварийные администраторы."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -101837,10 +102955,22 @@
       "value": "Сопоставление по почте выключено"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "Войти можно будет только с ключами приложений"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "Нет адреса почты"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "Войти будет невозможно"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -104765,6 +105895,154 @@
     {
       "type": 0,
       "value": "ID пользователя"
+    }
+  ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "Автоматически"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "Транскрипция и перевод"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 0,
+      "value": "Отменить задание субтитров для «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "»"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "Не удалось отменить задание субтитров."
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "Выполнено"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "Последние 24 ч"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "За этот период нет выполненных или завершившихся ошибкой заданий."
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "Ошибка"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "Файл "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "Не удалось загрузить историю заданий субтитров."
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "Популярные языки по выполненным заданиям"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "Не удалось загрузить задания субтитров."
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "Последние 30 дн."
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "Показать больше заданий"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "Период"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "Недавние задания"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "Запросил пользователь "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "Задания ИИ-субтитров"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "Транскрипция"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "Перевод"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "Неизвестный автор запроса"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "Последние 7 дн."
     }
   ],
   "web.admin.subtitles.page.loadFailed": [
@@ -114975,7 +116253,7 @@
     },
     {
       "type": 0,
-      "value": "» может вернуться при следующей синхронизации приложения, если он всё ещё есть в приложении. На телефон пользователя "
+      "value": "» может вернуться при следующей синхронизации приложения, если он всё ещё есть среди профилей в приложении. На устройство пользователя "
     },
     {
       "type": 1,
@@ -115003,7 +116281,7 @@
   "web.admin.users.detail.profiles.setEdits.noticeWoken": [
     {
       "type": 0,
-      "value": "Сброшено. На телефон пользователя "
+      "value": "Сброшено. На устройство пользователя "
     },
     {
       "type": 1,
@@ -118889,6 +120167,20 @@
       "value": "Подтвердить вход"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " на сервере "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -118931,6 +120223,12 @@
       "value": "Нажмите «Открыть Silo», чтобы продолжить в приложении Silo на этом устройстве. Если приложение не установлено, установите его, вернитесь на эту вкладку и снова нажмите «Открыть Silo»."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Ввести код вручную"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -118941,6 +120239,12 @@
     {
       "type": 0,
       "value": "Открыть Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Отсканировать или ввести код"
     }
   ],
   "web.auth.appCode.renew": [
@@ -118965,6 +120269,18 @@
     {
       "type": 0,
       "value": "Отсканируйте этот код сканером в приложении Silo или введите либо скопируйте адрес сервера и код ниже."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Отсканируйте код в приложении Silo, чтобы создать аккаунт. Любой, у кого есть этот код, может присоединиться вместо вас. Не показывайте его другим."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Отсканируйте код в приложении Silo, чтобы войти. Любой, у кого есть этот код, может войти в этот аккаунт. Не показывайте его другим."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -142167,6 +143483,334 @@
       "value": "Да"
     }
   ],
+  "web.detail.missing.aired": [
+    {
+      "type": 0,
+      "value": "Дата выхода: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", отсутствует, дата выхода: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.fold": [
+    {
+      "type": 0,
+      "value": "Свернуть"
+    }
+  ],
+  "web.detail.missing.notifyHint": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ": запрос уже отправлен. Получить уведомление, когда запрос будет выполнен"
+    }
+  ],
+  "web.detail.missing.notifyMe": [
+    {
+      "type": 0,
+      "value": "Уведомить меня"
+    }
+  ],
+  "web.detail.missing.notifying": [
+    {
+      "type": 0,
+      "value": "Уведомление вкл."
+    }
+  ],
+  "web.detail.missing.request": [
+    {
+      "type": 0,
+      "value": "Запросить"
+    }
+  ],
+  "web.detail.missing.requestHint": [
+    {
+      "type": 0,
+      "value": "Запрос сезона ради отсутствующих серий: "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    }
+  ],
+  "web.detail.missing.requested": [
+    {
+      "type": 0,
+      "value": "Запрошено"
+    }
+  ],
+  "web.detail.missing.requesting": [
+    {
+      "type": 0,
+      "value": "Отправка запроса…"
+    }
+  ],
+  "web.detail.missing.showAll": [
+    {
+      "type": 0,
+      "value": "Показать все"
+    }
+  ],
+  "web.detail.missing.stackAired": [
+    {
+      "type": 0,
+      "value": "Даты выхода: "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " отсутствующая серия"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " отсутствующие серии"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " отсутствующих серий"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " отсутствующей серии"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.missing.stackDateRange": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " отсутствующая серия"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " отсутствующие серии"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " отсутствующих серий"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " отсутствующей серии"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", с "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " по "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": ". Показать все."
+    }
+  ],
+  "web.detail.missing.stackLabelOneDay": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " отсутствующая серия"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " отсутствующие серии"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " отсутствующих серий"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " отсутствующей серии"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ". Показать все."
+    }
+  ],
+  "web.detail.missing.stopNotifyHint": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ": запрос уже отправлен. Отключить уведомления для всего запроса"
+    }
+  ],
+  "web.detail.missing.tag": [
+    {
+      "type": 0,
+      "value": "Отсутствует"
+    }
+  ],
   "web.detail.overview.byAuthors": [
     {
       "type": 0,
@@ -142793,6 +144437,342 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.detail.seasons.missingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", отсутствует. "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вышла "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серия"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вышли "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серии"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вышло "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серий"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вышло "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серии"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.missingMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вышла "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серия"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вышли "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серии"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вышло "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серий"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вышло "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серии"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRun": [
+    {
+      "type": 0,
+      "value": "Сезоны "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " отсутствуют"
+    }
+  ],
+  "web.detail.seasons.missingRunCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " сезон"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " сезона"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " сезонов"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " сезона"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRunFold": [
+    {
+      "type": 0,
+      "value": "Свернуть"
+    }
+  ],
+  "web.detail.seasons.missingRunLabel": [
+    {
+      "type": 0,
+      "value": "Сезоны с "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " по "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " отсутствуют, "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " сезон"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " сезона"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " сезонов"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " сезона"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ". Показать все."
+    }
+  ],
+  "web.detail.seasons.missingRunTitle": [
+    {
+      "type": 0,
+      "value": "Сезоны "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.seasons.missingTag": [
+    {
+      "type": 0,
+      "value": "Отсутствует"
+    }
+  ],
   "web.detail.seasons.navigationRegion": [
     {
       "type": 0,
@@ -142847,6 +144827,30 @@
     {
       "type": 1,
       "value": "count"
+    }
+  ],
+  "web.detail.seasons.upcomingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", скоро. Премьера: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.upcomingTag": [
+    {
+      "type": 0,
+      "value": "Скоро"
     }
   ],
   "web.detail.seasons.watchedCount": [
@@ -143415,6 +145419,118 @@
     {
       "type": 0,
       "value": "Перевод…"
+    }
+  ],
+  "web.detail.upcoming.airs": [
+    {
+      "type": 0,
+      "value": "Выйдет "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.airsToday": [
+    {
+      "type": 0,
+      "value": "Выйдет сегодня"
+    }
+  ],
+  "web.detail.upcoming.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", выйдет "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.inDays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "через "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " день"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "через "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " дня"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "через "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " дней"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "через "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " дня"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.upcoming.tag": [
+    {
+      "type": 0,
+      "value": "Скоро"
+    }
+  ],
+  "web.detail.upcoming.tomorrow": [
+    {
+      "type": 0,
+      "value": "завтра"
     }
   ],
   "web.detail.versions.editionButton": [
@@ -161148,6 +163264,36 @@
       "value": "Не удалось загрузить данные о персоне"
     }
   ],
+  "web.person.missingEmpty": [
+    {
+      "type": 0,
+      "value": "Нет произведений вне медиатеки, которые можно показать."
+    }
+  ],
+  "web.person.missingLoadFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось загрузить произведения вне медиатеки."
+    }
+  ],
+  "web.person.missingRequestStatusFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось проверить, включены ли запросы, поэтому сейчас эти произведения нельзя запросить."
+    }
+  ],
+  "web.person.missingRequestsOff": [
+    {
+      "type": 0,
+      "value": "Запросы на этом сервере выключены, поэтому эти произведения нельзя запросить."
+    }
+  ],
+  "web.person.missingUnlinked": [
+    {
+      "type": 0,
+      "value": "Этот человек не связан с TMDB, поэтому нельзя показать произведения вне медиатеки."
+    }
+  ],
   "web.person.notFoundTitle": [
     {
       "type": 0,
@@ -161206,6 +163352,18 @@
     {
       "type": 0,
       "value": "Эта персона недоступна"
+    }
+  ],
+  "web.person.viewInLibrary": [
+    {
+      "type": 0,
+      "value": "В медиатеке"
+    }
+  ],
+  "web.person.viewMissing": [
+    {
+      "type": 0,
+      "value": "Нет в медиатеке"
     }
   ],
   "web.player.audioMenu.defaultBadge": [
@@ -163750,6 +165908,12 @@
       "value": "Администратор завершил этот сеанс воспроизведения."
     }
   ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "Воспроизведение остановлено, потому что оно слишком долго не продвигалось."
+    }
+  ],
   "web.player.session.endedPausedTimeout": [
     {
       "type": 0,
@@ -165548,6 +167712,12 @@
     {
       "type": 0,
       "value": "Сохранение…"
+    }
+  ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "Задайте аватар, имя и правила доступа. Изменить синхронизированный PIN может только владелец аккаунта."
     }
   ],
   "web.profiles.editor.titleEdit": [
@@ -169878,6 +172048,30 @@
       "value": "Специальные возможности"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "Задать пароль"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "У этого аккаунта ещё нет пароля. Задайте его, чтобы входить на сайте этого сервера и в приложениях, которые запрашивают пароль."
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "Пароль задан. Теперь вы можете входить с ним."
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "Сохранение…"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -169918,6 +172112,18 @@
     {
       "type": 0,
       "value": "Изменить общий пароль аккаунта может только основной профиль. Требуется текущий пароль."
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось задать пароль."
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "У этого аккаунта уже есть пароль. Его можно изменить на этой странице."
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -171150,6 +173356,20 @@
       "value": "Удалить устройство"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 0,
+      "value": "Удаление приложения "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " завершает его сеанс и останавливает дальнейшие скачивания. Уже сохранённые файлы могут остаться на устройстве. Чтобы снова использовать это приложение, разрешите его в Silo Sync."
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 0,
@@ -171405,7 +173625,7 @@
   "web.settings.appKeys.row.kindApp": [
     {
       "type": 0,
-      "value": "Другое приложение"
+      "value": "Стороннее приложение"
     }
   ],
   "web.settings.appKeys.row.kindDevice": [
@@ -171660,6 +173880,12 @@
       "value": "Не удалось сбросить короткие кнопки"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось сохранить эту настройку"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -171750,6 +173976,12 @@
     {
       "type": 0,
       "value": "»."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось загрузить эту настройку. Обновите страницу, чтобы повторить попытку."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [
@@ -177128,6 +179360,12 @@
       "value": "Введите PIN основного профиля, чтобы получить код для приложения Silo."
     }
   ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "Войдите через провайдера на этом сайте, затем снова попробуйте «Открыть в Silo»."
+    }
+  ],
   "web.settings.openInSilo.title": [
     {
       "type": 0,
@@ -180511,7 +182749,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Войдите снова, чтобы управлять устройствами"
+      "value": "Чтобы продолжить просмотр здесь, управляйте устройствами в приложении Silo или войдите на этот сервер в приватном окне браузера."
     }
   ],
   "web.settings.signInAgain.useApp": [

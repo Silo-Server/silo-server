@@ -242,12 +242,7 @@ func (r *LocalSidecarRepository) Upsert(ctx context.Context, records []localSide
 	if err := storeRecordsIfUnchanged(ctx, tx, conditional); err != nil {
 		return err
 	}
-	if err := storeRecords(ctx, tx, updates, `DO UPDATE SET
-			item_id = EXCLUDED.item_id,
-			fingerprint = EXCLUDED.fingerprint,
-			folder_digest = EXCLUDED.folder_digest,
-			provider_ids = EXCLUDED.provider_ids,
-			checked_at = EXCLUDED.checked_at`); err != nil {
+	if err := storeRecords(ctx, tx, updates, localSidecarReplace); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -307,6 +302,49 @@ func columnsOf(records []localSidecarRecord) (recordColumns, error) {
 		}
 	}
 	return c, nil
+}
+
+// localSidecarReplace is the conflict clause of a record that replaces the one
+// stored for its target.
+const localSidecarReplace = `DO UPDATE SET
+			item_id = EXCLUDED.item_id,
+			fingerprint = EXCLUDED.fingerprint,
+			folder_digest = EXCLUDED.folder_digest,
+			provider_ids = EXCLUDED.provider_ids,
+			checked_at = EXCLUDED.checked_at`
+
+// writeItemWithMatchRecord runs upsert, the write that moves an item to
+// matched, and stores record in the same transaction when the item was absent
+// or a skeleton (pending or unmatched). It reports whether it stored the
+// record. A scan lists only matched items, so the record is committed before
+// any scan can see the item, and no scan has stored one for a skeleton:
+// replacing is safe. A row that was already matched keeps its records, which a
+// scan may have advanced past what this match read. An existing row is read
+// under the row lock the upsert takes anyway, so no other writer changes its
+// status between the read and the write. An absent row has nothing to lock, so
+// a writer that inserts it between the read and the write is not excluded; every
+// caller of an initial match passes a skeleton's ID, so the row exists.
+func writeItemWithMatchRecord(ctx context.Context, tx pgx.Tx, record localSidecarRecord, upsert func() error) (bool, error) {
+	var status string
+	var skeleton bool
+	switch err := tx.QueryRow(ctx, `SELECT status FROM media_items WHERE content_id = $1 FOR UPDATE`, record.ContentID).Scan(&status); {
+	case errors.Is(err, pgx.ErrNoRows):
+		skeleton = true
+	case err != nil:
+		return false, fmt.Errorf("reading status of %s: %w", record.ContentID, err)
+	default:
+		skeleton = isSkeletonLikeStatus(status)
+	}
+	if err := upsert(); err != nil {
+		return false, err
+	}
+	if !skeleton {
+		return false, nil
+	}
+	if err := storeRecords(ctx, tx, []localSidecarRecord{record}, localSidecarReplace); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // storeRecords inserts records, resolving a conflict with onConflict.

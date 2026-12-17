@@ -1889,7 +1889,7 @@ func (s *DetailService) GetItemVersionsWithOptions(ctx context.Context, contentI
 	if target.item != nil && target.item.Type == detailTypeAudiobook {
 		files = s.applyAudiobookChapterOverride(ctx, contentID, files)
 	}
-	versions, _, _, _, _, _, _ := s.buildPlaybackInfo(ctx, files, filter, audioPreferenceContentID, aliases)
+	versions, _, _, _, _, _, _ := s.buildPlaybackInfo(ctx, files, filter, audioPreferenceContentID, target.item, aliases)
 	itemType := detailTypeExtra
 	switch {
 	case target.item != nil:
@@ -2085,7 +2085,7 @@ func (s *DetailService) buildSeriesDetailContext(ctx context.Context, seriesID s
 		backdropURL:      s.PresignImageURL(ctx, series.BackdropPath, "backdrop", string(filter.ImageSizeFor(imagesize.SlotBackdrop))),
 		posterURL:        s.PresignImageURL(ctx, series.PosterPath, "poster", string(filter.ImageSizeFor(imagesize.SlotPoster))),
 		seasonPosters:    map[string]seasonPoster{},
-		audio:            s.newAudioPrefResolver(ctx, filter, seriesID),
+		audio:            s.newAudioPrefResolver(ctx, filter, seriesID).withOriginalLanguage(series.OriginalLanguage),
 		subtitleDefaults: map[int]subtitleDefaults{},
 		trickplay:        s.trickplay,
 	}, nil
@@ -3895,6 +3895,7 @@ func (s *DetailService) GetWatchDetail(ctx context.Context, contentID string, fi
 			files,
 			filter,
 			item.ContentID,
+			item,
 			aliases,
 		)
 		detail.Year = item.Year
@@ -3960,6 +3961,7 @@ func (s *DetailService) GetWatchDetail(ctx context.Context, contentID string, fi
 		files,
 		filter,
 		episode.SeriesID,
+		series,
 		aliases,
 	)
 	detail.SeasonNumber = episode.SeasonNumber
@@ -4042,6 +4044,7 @@ func (s *DetailService) buildExtraWatchDetail(ctx context.Context, contentID str
 		filter,
 		extra.ParentID,
 		nil,
+		nil,
 	)
 	if parent, parentErr := s.itemRepo.GetByID(ctx, extra.ParentID); parentErr == nil {
 		if localized, locErr := s.LocalizeItemModel(ctx, parent, filter); locErr == nil {
@@ -4082,6 +4085,7 @@ func (s *DetailService) newWatchDetail(
 	files []*models.MediaFile,
 	filter AccessFilter,
 	audioPreferenceContentID string,
+	item *models.MediaItem,
 	aliases EditionAliases,
 ) *WatchDetail {
 	versions, playbackVariants, subtitles, intro, credits, recap, preview := s.buildPlaybackInfo(
@@ -4089,6 +4093,7 @@ func (s *DetailService) newWatchDetail(
 		files,
 		filter,
 		audioPreferenceContentID,
+		item,
 		aliases,
 	)
 	sortVideoVersions(contentType, versions)
@@ -4294,8 +4299,8 @@ func resolveSelectedAudioLanguage(
 
 // audioPrefResolver memoizes the user-store lookups behind
 // effectiveAudioSelection that are invariant across the files of a single
-// detail request — the user store, the profile, the item's audio preference,
-// and the resolved original language — plus per-library playback preferences.
+// detail request — the user store, the item's audio preference, and the
+// resolved original language — plus per-library playback preferences.
 // A multi-track item (e.g. a several-hundred-file audiobook) thus issues each
 // of those queries once per request instead of once per file.
 type audioPrefResolver struct {
@@ -4306,9 +4311,6 @@ type audioPrefResolver struct {
 	deviceID  string
 	contentID string
 
-	profileDone bool
-	profileLang string
-
 	audioDone bool
 	audioPref *mediatrack.AudioTrackPreference
 
@@ -4316,16 +4318,6 @@ type audioPrefResolver struct {
 	originalLang string
 
 	resolvedLang map[int]string
-}
-
-func (r *audioPrefResolver) profileLanguage(ctx context.Context) string {
-	if !r.profileDone {
-		r.profileDone = true
-		r.profileLang = r.svc.resolvedAudioLanguage(ctx, r.store, settingsresolve.Context{
-			ProfileID: r.profileID,
-		})
-	}
-	return r.profileLang
 }
 
 // newAudioPrefResolver resolves the per-user store once and prepares the
@@ -4421,8 +4413,9 @@ func audioLanguageFromResolved(resolved []settingsresolve.Effective) string {
 	if len(resolved) == 0 {
 		return ""
 	}
-	// The contract default is null, which means "no preference" — the caller
-	// treats "" the same way, so an unset language needs no special case.
+	// The contract default is null, which means each item's original language.
+	// The caller treats "" the same way, so an unset language needs no special
+	// case here.
 	var language string
 	if json.Unmarshal(resolved[0].Value, &language) != nil {
 		return ""
@@ -4436,6 +4429,17 @@ func (r *audioPrefResolver) originalLanguage(ctx context.Context) string {
 		r.originalLang = r.svc.resolveOriginalLanguage(ctx, r.contentID)
 	}
 	return r.originalLang
+}
+
+// withOriginalLanguage records the original language from the item row the
+// caller already loaded, so the resolver does not read it again. A test's
+// originalLangFn still decides.
+func (r *audioPrefResolver) withOriginalLanguage(language string) *audioPrefResolver {
+	if r != nil && r.svc.originalLangFn == nil {
+		r.originalDone = true
+		r.originalLang = strings.TrimSpace(language)
+	}
+	return r
 }
 
 func (s *DetailService) effectiveAudioSelection(
@@ -4457,50 +4461,31 @@ func (s *DetailService) effectiveAudioSelectionWith(
 	if file == nil || len(file.AudioTracks) == 0 {
 		return effectiveAudioSelection{}
 	}
-	if r == nil || !r.valid {
-		index := mediatrack.SelectAudioTrack(file.AudioTracks, "", nil)
-		return effectiveAudioSelection{
-			Index:    index,
-			Language: resolveSelectedAudioLanguage(file, index, "", false),
-		}
-	}
-
-	seriesPref := r.audioPreference(ctx)
-	preferredLang := r.audioLanguage(ctx, file.MediaFolderID)
-
-	originalLanguage := ""
-	resolveOriginalLanguage := func() string {
-		if originalLanguage == "" {
-			originalLanguage = r.originalLanguage(ctx)
-		}
-		return originalLanguage
-	}
-
-	usesOriginal := mediatrack.IsOriginalLanguagePreference(preferredLang)
-	if usesOriginal {
-		preferredLang = resolveOriginalLanguage()
-		if preferredLang == "" {
-			// "original" used to fall through to the roaming profile choice
-			// when the item's original language could not be resolved. Keep that
-			// failure behavior while moving the content-scoped read to canonical
-			// storage.
-			preferredLang = r.profileLanguage(ctx)
-			if mediatrack.IsOriginalLanguagePreference(preferredLang) {
-				preferredLang = resolveOriginalLanguage()
-			}
-		}
+	// A viewer without settings has the unset default.
+	var seriesPref *mediatrack.AudioTrackPreference
+	preferredLang := ""
+	if r != nil && r.valid {
+		seriesPref = r.audioPreference(ctx)
+		preferredLang = r.audioLanguage(ctx, file.MediaFolderID)
 	}
 	if seriesPref != nil {
-		// The signature/index remain the concrete selection. Language comes
-		// from canonical resolution so a stale legacy language cannot outrank a
-		// profile_series write made through /settings/values.
+		// Only a stored language can validate a saved index. The item's
+		// original language says nothing about a previous track's identity.
 		seriesPref.AudioLanguage = preferredLang
 	}
+	preferredLang, usesOriginal := mediatrack.ResolveAudioLanguage(preferredLang, func() string {
+		// An extra can inherit a viewer's preference from its parent, but
+		// its audio need not be in the language of the parent production.
+		if r == nil || file.ExtraID != "" {
+			return ""
+		}
+		return r.originalLanguage(ctx)
+	})
 
 	index := mediatrack.SelectAudioTrack(file.AudioTracks, preferredLang, seriesPref)
 	return effectiveAudioSelection{
 		Index:    index,
-		Language: resolveSelectedAudioLanguage(file, index, originalLanguage, usesOriginal),
+		Language: resolveSelectedAudioLanguage(file, index, preferredLang, usesOriginal),
 	}
 }
 
@@ -4654,11 +4639,16 @@ func (s *DetailService) buildPlaybackInfo(
 	files []*models.MediaFile,
 	filter AccessFilter,
 	audioPreferenceContentID string,
+	item *models.MediaItem,
 	aliases EditionAliases,
 ) ([]FileVersion, []PlaybackVariant, []SubtitleInfo, *Marker, *Marker, *Marker, *Marker) {
 	// Resolve the request-invariant audio preferences once; a multi-track item
 	// would otherwise re-query the profile/preference rows for every file.
-	return s.buildPlaybackInfoWith(ctx, files, filter, s.newAudioPrefResolver(ctx, filter, audioPreferenceContentID), s.trickplay, true, aliases)
+	audio := s.newAudioPrefResolver(ctx, filter, audioPreferenceContentID)
+	if item != nil {
+		audio.withOriginalLanguage(item.OriginalLanguage)
+	}
+	return s.buildPlaybackInfoWith(ctx, files, filter, audio, s.trickplay, true, aliases)
 }
 
 // buildPlaybackInfoWith is buildPlaybackInfo with a caller-owned audio
@@ -5652,9 +5642,18 @@ type EpisodeOrderSummary struct {
 	CustomArrangement bool
 }
 
+// ownEpisodeOrder matches a series_episode_orders row (alias o) that sets an
+// episode order of its own: metadata.EpisodeOrderSettings.isDefault negated.
+const ownEpisodeOrder = `(o.provider <> '' OR o.order_id <> '' OR o.file_order <> '' OR o.layout <> 'seasons')`
+
+// renumberingEpisodeOrder matches a series_episode_orders row (alias o) whose
+// seasons need not be TMDB's: another order than the provider's default,
+// another layout than its seasons, or another provider than TMDB. A row that
+// only sets file_order changes file matching, not the seasons.
+const renumberingEpisodeOrder = `(o.order_id <> '' OR o.layout <> 'seasons' OR (o.provider <> '' AND o.provider <> 'tmdb'))`
+
 // episodeOrderSummary reads the series' own episode order; nil while it
-// follows its library or on a read failure, which only hides the label. The
-// WHERE clause is metadata.EpisodeOrderSettings.isDefault negated.
+// follows its library or on a read failure, which only hides the label.
 func (s *DetailService) episodeOrderSummary(ctx context.Context, seriesID string) *EpisodeOrderSummary {
 	if s.itemRepo == nil || s.itemRepo.pool == nil {
 		return nil
@@ -5666,8 +5665,7 @@ func (s *DetailService) episodeOrderSummary(ctx context.Context, seriesID string
 		           SELECT 1 FROM episodes e
 		           WHERE e.series_id = o.series_id AND e.provider_season_number IS NOT NULL)
 		FROM series_episode_orders o
-		WHERE o.series_id = $1
-		  AND (o.provider <> '' OR o.order_id <> '' OR o.file_order <> '' OR o.layout <> 'seasons')`, seriesID).
+		WHERE o.series_id = $1 AND `+ownEpisodeOrder, seriesID).
 		Scan(&o.Provider, &o.OrderID, &o.OrderName, &o.Layout, &o.FileOrder, &o.CustomArrangement)
 	if err != nil {
 		return nil

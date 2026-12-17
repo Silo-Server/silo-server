@@ -12,6 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/watchstate"
@@ -973,7 +974,7 @@ func (r *serviceFakeRepo) GetMediaTitles(ctx context.Context, mediaItemIDs []str
 	return result, nil
 }
 
-func (r *serviceFakeRepo) ListScrobbleConnections(_ context.Context, _ int, _ string) ([]Connection, error) {
+func (r *serviceFakeRepo) ListScrobbleConnections(_ context.Context, _ ScrobbleEvent, _ bool) ([]Connection, error) {
 	conns := make([]Connection, 0, len(r.scrobbleConnections))
 	for _, conn := range r.scrobbleConnections {
 		if conn.RateLimitedUntil != nil && conn.RateLimitedUntil.After(time.Now()) {
@@ -2078,6 +2079,45 @@ func TestServiceCompletedScrobbleDurablyRetriesSatisfiedPersistenceWithoutResend
 	if updates = repo.scrobbleUpdatesSnapshot(); len(updates) != 1 {
 		t.Fatalf("sweeper redispatched remote stop: %#v", updates)
 	}
+}
+
+func TestServiceScrobbleRefreshRunsInBackground(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		repo := newServiceFakeRepo()
+		conn := Connection{
+			ID: "conn-1", Provider: "trakt", UserID: 7, ProfileID: "profile-1", ScrobbleEnabled: true,
+			RefreshToken: testOldRefreshToken, TokenExpiresAt: new(time.Now().Add(-time.Minute)),
+		}
+		repo.scrobbleConnections = []Connection{conn}
+		release := make(chan struct{})
+		repo.beforeTokenRefresh = func() { <-release }
+		provider := &scrobblerStub{refreshErr: errors.New("provider offline")}
+		service := NewService(repo, registryWith(t, provider))
+		event := ScrobbleEvent{PlaybackSessionID: "session-1", UserID: conn.UserID, ProfileID: conn.ProfileID}
+
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		returned := make(chan error, 1)
+		go func() { returned <- service.ScrobbleStart(ctx, event) }()
+		synctest.Wait()
+		select {
+		case err := <-returned:
+			if err != nil {
+				t.Errorf("queuing start: %v", err)
+			}
+			cancel()
+		default:
+			t.Error("playback waited for token refresh")
+		}
+		close(release)
+		synctest.Wait()
+
+		updates := repo.scrobbleUpdatesSnapshot()
+		if len(updates) != 1 || updates[0].connectionID != conn.ID || updates[0].playbackSessionID != event.PlaybackSessionID ||
+			!strings.Contains(updates[0].lastError, provider.refreshErr.Error()) {
+			t.Fatalf("expected a refresh failure on the original session and connection, got %+v", updates)
+		}
+	})
 }
 
 func TestServiceOrderedScrobblerDispatchesInQueueOrder(t *testing.T) {
@@ -3479,4 +3519,53 @@ func TestServiceLocalWatchEventSkipsPlaysUnmarkedSinceQueued(t *testing.T) {
 	if len(exported) != 0 {
 		t.Fatalf("exported %+v, want nothing for a play unmarked since the event was queued", exported)
 	}
+}
+
+// The lookup may outlive a dispatch's budget, even if a resolver ignores
+// cancellation. Leave time for the provider and send the original identity.
+func TestScrobbleTitleWaitKeepsProviderBudget(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		for _, budget := range []time.Duration{time.Minute, 2 * time.Second} {
+			ctx, cancel := context.WithTimeout(t.Context(), budget)
+			start := time.Now()
+			event := ScrobbleEvent{MediaItemID: testMovieMediaID}
+			finished := make(chan struct{})
+			got := titledWithin(ctx, func() ScrobbleEvent {
+				defer close(finished)
+				<-time.After(10 * time.Second)
+				return ScrobbleEvent{MediaItemID: testMovieMediaID, Title: "Delayed"}
+			}, event)
+			elapsed := time.Since(start)
+			cancel()
+			<-finished
+			if elapsed > min(5*time.Second, budget/2) || got.Title != "" || got.MediaItemID != event.MediaItemID {
+				t.Fatalf("fallback after %v with %v budget: %+v", elapsed, budget, got)
+			}
+		}
+	})
+}
+
+// Two queued events share the same read. Canceling the original request or
+// timing out one event must not discard titles for the rest of the batch.
+func TestPartyTitlesSharedAcrossDispatchDeadlines(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		repo := newServiceFakeRepo()
+		release := make(chan struct{})
+		repo.mediaTitlesRelease = release
+		repo.mediaTitles = map[string]MediaTitles{"two": {Title: "Second"}}
+		parent, cancel := context.WithCancel(t.Context())
+		cancel()
+		titles := NewService(repo, NewRegistry()).startMediaTitles(parent, []string{"one", "two"})
+		synctest.Wait()
+		started := len(repo.mediaTitleLookups)
+		early, end := context.WithTimeout(t.Context(), time.Second)
+		event := ScrobbleEvent{MediaItemID: "one"}
+		got := titledWithin(early, func() ScrobbleEvent { return scrobbleWithTitles(event, titles()) }, event)
+		end()
+		close(release)
+		late := scrobbleWithTitles(ScrobbleEvent{MediaItemID: "two"}, titles())
+		if started != 1 || len(repo.mediaTitleLookups) != 1 || got.MediaItemID != "one" || got.Title != "" || late.Title != "Second" {
+			t.Fatalf("lookups %v, first %q, second %q", repo.mediaTitleLookups, got.Title, late.Title)
+		}
+	})
 }

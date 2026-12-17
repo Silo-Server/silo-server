@@ -22,6 +22,9 @@ import (
 // context, channels, log sink). Those are re-wired on reconstruct from the
 // live config and request.
 type RecipeCard struct {
+	// Read from the current attempt during recovery. This state can change
+	// after the card is issued, so never freeze it into a token or recipe.
+	PreparingParty       bool      `json:"-"`
 	SessionID            string    `json:"session_id"`
 	UserID               int       `json:"user_id"`
 	ProfileID            string    `json:"profile_id"`
@@ -142,6 +145,7 @@ type RecipeCard struct {
 	KeyframePlaylist           bool                   `json:"keyframe_playlist,omitempty"`
 	KeyframePlanned            bool                   `json:"keyframe_planned,omitempty"`
 	KeyframePlanResume         bool                   `json:"keyframe_plan_resume,omitempty"`
+	KeyframePlanTimeline       *float64               `json:"keyframe_plan_timeline,omitempty"`
 	SeekSeconds                float64                `json:"seek_seconds"`
 	StreamOriginSeconds        float64                `json:"stream_origin_seconds,omitempty"`
 	CopySeekAnchorResolved     bool                   `json:"copy_seek_anchor_resolved,omitempty"`
@@ -319,6 +323,7 @@ func NewRecipeCard(userID int, profileID string, mediaFileID int, transcodeNodeU
 		KeyframePlaylist:           opts.KeyframePlaylist,
 		KeyframePlanned:            opts.KeyframePlanned,
 		KeyframePlanResume:         opts.KeyframePlanResume,
+		KeyframePlanTimeline:       opts.KeyframePlanTimeline,
 		SeekSeconds:                opts.SeekSeconds,
 		StreamOriginSeconds:        opts.StreamOriginSeconds,
 		CopySeekAnchorResolved:     opts.CopySeekAnchorResolved,
@@ -438,6 +443,7 @@ func (c RecipeCard) TranscodeOpts(outputDir, ffmpegPath string, logSink FFmpegLo
 		KeyframePlaylist:           c.KeyframePlaylist,
 		KeyframePlanned:            c.KeyframePlanned,
 		KeyframePlanResume:         c.KeyframePlanResume,
+		KeyframePlanTimeline:       c.KeyframePlanTimeline,
 		SeekSeconds:                c.SeekSeconds,
 		StreamOriginSeconds:        c.StreamOriginSeconds,
 		CopySeekAnchorResolved:     c.CopySeekAnchorResolved,
@@ -577,6 +583,8 @@ func (c RecipeCard) ToClaims() streamtoken.Claims {
 		VideoRange:                 c.VideoRange,
 		CopyVideoMPEGTS:            c.CopyVideoMPEGTS,
 		KeyframePlaylist:           c.KeyframePlaylist,
+		KeyframePlanned:            c.KeyframePlanned,
+		KeyframePlanTimeline:       c.KeyframePlanTimeline,
 		KeyframePlanResume:         c.KeyframePlanResume,
 		SeekSeconds:                c.SeekSeconds,
 		StreamOriginSeconds:        c.StreamOriginSeconds,
@@ -720,6 +728,8 @@ func RecipeCardFromClaims(c *streamtoken.Claims) RecipeCard {
 		VideoRange:                    c.VideoRange,
 		CopyVideoMPEGTS:               c.CopyVideoMPEGTS,
 		KeyframePlaylist:              c.KeyframePlaylist,
+		KeyframePlanned:               c.KeyframePlanned,
+		KeyframePlanTimeline:          c.KeyframePlanTimeline,
 		KeyframePlanResume:            c.KeyframePlanResume,
 		SeekSeconds:                   c.SeekSeconds,
 		StreamOriginSeconds:           c.StreamOriginSeconds,

@@ -43,6 +43,8 @@ type QueryBuilder struct {
 	dateViewedStream bool
 	// perRowCompletion is set by WithPerRowCompletion.
 	perRowCompletion bool
+	// inlineRulePredicates is set by WithInlineRulePredicates.
+	inlineRulePredicates bool
 }
 
 type QuerySortPlan struct {
@@ -75,6 +77,15 @@ func (qb *QueryBuilder) WithLibraryScope(libraryIDs []int) *QueryBuilder {
 // NOT NULL columns can be marked notNull for cursor seeks.
 func (qb *QueryBuilder) WithMediaItemsRelation() *QueryBuilder {
 	qb.titleNotNull = true
+	return qb
+}
+
+// WithInlineRulePredicates renders the subtitle-language and Dolby Vision
+// rules without the indexed SQL functions, for a query that runs
+// on a schema older than that migration (a restore reading an old backup).
+// Without the indexes, each rule scans every file.
+func (qb *QueryBuilder) WithInlineRulePredicates() *QueryBuilder {
+	qb.inlineRulePredicates = true
 	return qb
 }
 
@@ -711,15 +722,6 @@ func (qb *QueryBuilder) buildDolbyVisionClause(rule QueryRule) (string, error) {
 	}
 	scopeClause := qb.mediaFileLibraryScopeClause("mf")
 
-	inner := `EXISTS (
-		SELECT 1
-		FROM jsonb_array_elements(COALESCE(mf.video_tracks, '[]'::jsonb)) AS vt
-		WHERE NULLIF(BTRIM(vt->>'dolby_vision'), '') IS NOT NULL
-	)`
-	if !value {
-		inner = `NOT ` + inner
-	}
-
 	return fmt.Sprintf(`EXISTS (
 		SELECT 1
 		FROM media_files mf
@@ -727,7 +729,67 @@ func (qb *QueryBuilder) buildDolbyVisionClause(rule QueryRule) (string, error) {
 		  AND mf.missing_since IS NULL
 		  AND %s
 		  AND %s
-	)`, qb.mediaFileJoinCondition("mf"), scopeClause, inner), nil
+	)`, qb.mediaFileJoinCondition("mf"), scopeClause, dolbyVisionPredicate("mf", value, qb.inlineRulePredicates)), nil
+}
+
+// Keep the predicates in sync with their expression and partial indexes.
+// ruleQueryArgs looks for these names to select per-run planning.
+const (
+	sidecarSubtitleLanguagesFunc = "public.jsonb_sidecar_subtitle_language_codes"
+	dolbyVisionTracksFunc        = "public.jsonb_tracks_have_dolby_vision"
+)
+
+// subtitleLanguagePredicate binds the language and checks both embedded and
+// sidecar subtitles on the same file. The first arm is the
+// expression of idx_media_files_subtitle_lang_gin and the second that of
+// idx_media_files_subtitle_lang_all_gin. The embedded arm comes first so a
+// check on a common language stops before it builds the combined array.
+//
+// The index function skips codes over 512 bytes to keep GIN keys small.
+// Compare longer values directly, just as we do when reading an old backup.
+func (qb *QueryBuilder) subtitleLanguagePredicate(alias, value string) string {
+	code := strings.ToLower(value)
+	argIdx := qb.argIdx
+	qb.args = append(qb.args, code)
+	qb.argIdx++
+	if qb.inlineRulePredicates || len(code) > 512 {
+		return fmt.Sprintf(`(
+				%[1]s.subtitle_language_codes @> ARRAY[$%[2]d]::text[]
+				OR EXISTS (
+					SELECT 1
+					FROM jsonb_array_elements(CASE WHEN jsonb_typeof(%[1]s.external_subtitles) = 'array' THEN %[1]s.external_subtitles ELSE '[]'::jsonb END) AS track
+					WHERE LOWER(COALESCE(track->>'language', '')) = $%[2]d
+				)
+			)`, alias, argIdx)
+	}
+	return fmt.Sprintf(`(
+			%[1]s.subtitle_language_codes @> ARRAY[$%[2]d]::text[]
+			OR (%[1]s.subtitle_language_codes || %[3]s(%[1]s.external_subtitles)) @> ARRAY[$%[2]d]::text[]
+		)`, alias, argIdx, sidecarSubtitleLanguagesFunc)
+}
+
+// dolbyVisionPredicate renders "a file of alias is (or is not) Dolby Vision".
+// IS TRUE is the predicate of idx_media_files_active_dolby_vision; the planner
+// reads statistics for a boolean test, which it does not for a bare call.
+// inline renders the same rows from the column itself, for a schema without
+// the function (WithInlineRulePredicates).
+func dolbyVisionPredicate(alias string, value, inline bool) string {
+	if inline {
+		exists := fmt.Sprintf(`EXISTS (
+			SELECT 1
+			FROM jsonb_array_elements(CASE WHEN jsonb_typeof(%[1]s.video_tracks) = 'array' THEN %[1]s.video_tracks ELSE '[]'::jsonb END) AS vt
+			WHERE NULLIF(BTRIM(vt->>'dolby_vision'), '') IS NOT NULL
+		)`, alias)
+		if !value {
+			return "NOT " + exists
+		}
+		return exists
+	}
+	test := "IS TRUE"
+	if !value {
+		test = "IS FALSE"
+	}
+	return fmt.Sprintf("%s(%s.video_tracks) %s", dolbyVisionTracksFunc, alias, test)
 }
 
 func (qb *QueryBuilder) buildAudioLanguageClause(rule QueryRule) (string, error) {
@@ -762,26 +824,14 @@ func (qb *QueryBuilder) buildSubtitleLanguageClause(rule QueryRule) (string, err
 		return "", fmt.Errorf("subtitle_language requires a string value")
 	}
 	scopeClause := qb.mediaFileLibraryScopeClause("mf")
-	// subtitle_language_codes (migration 104) covers embedded subtitle_tracks
-	// only. external_subtitles is still JSONB unnest as a fallback so the
-	// behavior of the OR-check is preserved (audit 2026-05-01 §2.5b).
-	qb.args = append(qb.args, strings.ToLower(value))
 	clause := fmt.Sprintf(`EXISTS (
 		SELECT 1
 		FROM media_files mf
 		WHERE %s
 		  AND mf.missing_since IS NULL
 		  AND %s
-		  AND (
-			mf.subtitle_language_codes @> ARRAY[$%d]::text[]
-			OR EXISTS (
-				SELECT 1
-				FROM jsonb_array_elements(COALESCE(mf.external_subtitles, '[]'::jsonb)) AS track
-				WHERE LOWER(COALESCE(track->>'language', '')) = $%d
-			)
-		  )
-	)`, qb.mediaFileJoinCondition("mf"), scopeClause, qb.argIdx, qb.argIdx)
-	qb.argIdx++
+		  AND %s
+	)`, qb.mediaFileJoinCondition("mf"), scopeClause, qb.subtitleLanguagePredicate("mf", value))
 	if rule.Op == "is_not" {
 		return "NOT (" + clause + ")", nil
 	}
@@ -861,15 +911,7 @@ func (qb *QueryBuilder) buildTechnicalMediaFilePredicate(rule QueryRule, alias s
 		if !ok {
 			return "", fmt.Errorf("dolby_vision requires a boolean value")
 		}
-		predicate := fmt.Sprintf(`EXISTS (
-			SELECT 1
-			FROM jsonb_array_elements(COALESCE(%s.video_tracks, '[]'::jsonb)) AS vt
-			WHERE NULLIF(BTRIM(vt->>'dolby_vision'), '') IS NOT NULL
-		)`, alias)
-		if !value {
-			return "NOT (" + predicate + ")", nil
-		}
-		return predicate, nil
+		return dolbyVisionPredicate(alias, value, qb.inlineRulePredicates), nil
 	case "bitrate":
 		return qb.buildMediaFileInlineComparisonPredicate(alias+".bitrate", rule)
 	case "audio_language":
@@ -889,20 +931,7 @@ func (qb *QueryBuilder) buildTechnicalMediaFilePredicate(rule QueryRule, alias s
 		if !ok {
 			return "", fmt.Errorf("subtitle_language requires a string value")
 		}
-		// subtitle_language_codes (migration 104) covers embedded
-		// subtitle_tracks only. external_subtitles remains a JSONB unnest
-		// fallback to preserve OR-check behavior (audit 2026-05-01 §2.5b).
-		qb.args = append(qb.args, strings.ToLower(value))
-		predicate := fmt.Sprintf(`(
-			%s.subtitle_language_codes @> ARRAY[$%d]::text[]
-			OR EXISTS (
-				SELECT 1
-				FROM jsonb_array_elements(COALESCE(%s.external_subtitles, '[]'::jsonb)) AS track
-				WHERE LOWER(COALESCE(track->>'language', '')) = $%d
-			)
-		)`, alias, qb.argIdx, alias, qb.argIdx)
-		qb.argIdx++
-		return predicate, nil
+		return qb.subtitleLanguagePredicate(alias, value), nil
 	default:
 		return "", fmt.Errorf("field %q does not support same-file filtering", rule.Field)
 	}
@@ -1373,6 +1402,17 @@ func (qb *QueryBuilder) userStateCompletionClause() string {
 // "mi.content_id" at the top level, or "episodes.content_id" inside a rollup).
 // It references the shared user/profile placeholders at base and base+1 and does
 // not append args or advance argIdx.
+//
+// The progress probe says completed IS TRUE (the column is NOT NULL, so the
+// rows match) because completed = TRUE matches the partial index
+// idx_uwp_profile_completed_cursor. pgx caches statements, and from the sixth
+// execution PostgreSQL may run a generic plan. The slow generic plans seen for
+// the series watched count and for a name-prefix movie browse probed that index
+// for each row, reading the profile's whole finished progress every time,
+// instead of one primary-key lookup. A plan that hashes the profile's finished
+// progress once loses an index-only scan with IS TRUE, which costs far less.
+// The history probe keeps = TRUE: its partial index is keyed by profile and
+// then item, so it serves this lookup.
 func (qb *QueryBuilder) videoLeafCompletionSQL(contentExpr string, base int) string {
 	return fmt.Sprintf(`(
 		EXISTS (
@@ -1381,7 +1421,7 @@ func (qb *QueryBuilder) videoLeafCompletionSQL(contentExpr string, base int) str
 			WHERE uwp.user_id = $%[1]d
 			  AND uwp.profile_id = $%[2]d
 			  AND uwp.media_item_id = %[3]s
-			  AND uwp.completed = TRUE
+			  AND uwp.completed IS TRUE
 			  AND NOT EXISTS (
 				SELECT 1
 				FROM user_history_hidden_items hhi

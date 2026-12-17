@@ -6,7 +6,7 @@ import (
 	"fmt"
 )
 
-const schemaVersion = 39
+const schemaVersion = 41
 
 func runMigrations(db *sql.DB) error {
 	version, err := userVersion(db)
@@ -411,11 +411,26 @@ WHERE key = 'ui.card_presentation'
 			return err
 		}
 	}
-	if version < 39 {
-		if err := addProfileExcludedTags(tx); err != nil {
+	if version < 39 && !columnExists(tx, "watchlist", "entry_version") {
+		if _, err := tx.ExecContext(context.Background(), "ALTER TABLE watchlist ADD COLUMN entry_version TEXT"); err != nil {
 			return fmt.Errorf("migration v39 failed: %w", err)
 		}
+	}
+	if version < 39 {
 		if _, err := tx.ExecContext(context.Background(), "PRAGMA user_version = 39"); err != nil {
+			return err
+		}
+	}
+	if version < 40 {
+		if _, err := tx.ExecContext(context.Background(), partyCleanupSchema+"PRAGMA user_version = 40;"); err != nil {
+			return fmt.Errorf("migration v40 failed: %w", err)
+		}
+	}
+	if version < 41 {
+		if err := addProfileExcludedTags(tx); err != nil {
+			return fmt.Errorf("migration v41 failed: %w", err)
+		}
+		if _, err := tx.ExecContext(context.Background(), "PRAGMA user_version = 41"); err != nil {
 			return err
 		}
 	}

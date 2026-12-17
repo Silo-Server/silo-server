@@ -252,7 +252,7 @@ func TestEnrollmentAuditsUnauditedEntry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	unaudited := server.Device{Ref: deviceRef(7, "tv"), NodeKey: testNodeKey(1), Policy: policy, LeaseExpires: clock.Now().Add(enrollmentLease)}
+	unaudited := server.Device{Ref: deviceRef(7, "tv"), NodeKey: testNodeKey(1), Policy: policy, LeaseExpires: clock.Now().Add(EnrollmentLease)}
 	if _, err := store.PutDevice(t.Context(), unaudited, maxDirectDevicesPerAccount, clock.Now()); err != nil {
 		t.Fatal(err)
 	}

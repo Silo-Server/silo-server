@@ -16,10 +16,11 @@ import { resolvePlayableSubtitles } from "../utils/playableSubtitles";
 import { patchVersionMarkers, resolveActiveVersionMarkers } from "../utils/watchPageMarkers";
 import { VideoPlayer } from "./VideoPlayer";
 import { PlayerLoadingCover } from "./PlayerLoadingCover";
+import { usePartyUpgrades } from "@/components/watchtogether/usePartyUpgrades";
+import { RoomPlayer, type BoundPageProps } from "./RoomPlayer";
 import { fetchWatchDetail } from "@/hooks/queries/items";
 import { useDeferredWatchTrickplay } from "../hooks/useDeferredTrickplayReady";
 import { itemKeys } from "@/hooks/queries/keys";
-import { useWatchPlaybackController } from "@/playback/watchPlaybackContext";
 import { useWatchTogetherRoomConnection } from "../hooks/useWatchTogetherRoomConnection";
 import { useTrackChoicePersistence } from "../hooks/useTrackChoicePersistence";
 import { toast } from "sonner";
@@ -72,7 +73,25 @@ export function WatchPage(props: WatchPageProps) {
       {...props}
     />
   ) : (
-    <WatchPagePlayer {...props} />
+    <ConnectedPlayer {...props} />
+  );
+}
+
+function ConnectedPlayer(props: WatchPageProps) {
+  const partyUpgrades = usePartyUpgrades(!!props.watchTogetherRoomId);
+  const watchTogetherConnection = useWatchTogetherRoomConnection({
+    roomId: props.watchTogetherRoomId,
+    roomToken: props.watchTogetherRoomToken,
+    partyUpgrades,
+  });
+  return props.watchTogetherRoomId ? (
+    <RoomPlayer
+      {...props}
+      watchTogetherConnection={watchTogetherConnection}
+      Player={WatchPagePlayer}
+    />
+  ) : (
+    <WatchPagePlayer {...props} watchTogetherConnection={watchTogetherConnection} />
   );
 }
 
@@ -120,7 +139,7 @@ function WatchPartyPlaybackGate(props: WatchPageProps) {
     };
   }, [config, attempt]);
 
-  if (status === "supported") return <WatchPagePlayer {...props} />;
+  if (status === "supported" && props.watchTogetherRoomToken) return <ConnectedPlayer {...props} />;
   return (
     <div className="hud fixed inset-0 z-50 flex items-center justify-center bg-black px-6">
       <div className="hud-card flex w-full max-w-md flex-col items-center gap-4 px-8 py-8 text-center">
@@ -209,21 +228,27 @@ function WatchPagePlayer({
   onReturnFromPostRoll,
   watchTogetherRoomId,
   watchTogetherRoomToken,
-}: WatchPageProps) {
+  watchTogetherConnection,
+}: BoundPageProps) {
   const t = useT();
   const config = usePlayerConfig();
   const queryClient = useQueryClient();
-  const playbackController = useWatchPlaybackController();
   const chapterRefreshAttemptsRef = useRef<Set<number>>(new Set());
-  const handledSelectionRevisionRef = useRef<number | null>(null);
   const [playbackVersions, setPlaybackVersions] = useState(versions);
   const [realtimeConnectionState, setRealtimeConnectionState] = useState<
     "disconnected" | "connecting" | "connected"
   >("disconnected");
-  const watchTogetherConnection = useWatchTogetherRoomConnection({
-    roomId: watchTogetherRoomId,
-    roomToken: watchTogetherRoomToken,
-  });
+  const transitionId = watchTogetherConnection.room?.up_next?.transition_id;
+  // The server may schedule Play while the start response is still in flight.
+  // Remember the intent for this selection so a late mount still must activate.
+  const [partyPrepared] = useState(!!transitionId);
+  const preparation = useMemo(
+    () =>
+      watchTogetherRoomId && transitionId
+        ? { room_id: watchTogetherRoomId, transition_id: transitionId }
+        : undefined,
+    [watchTogetherRoomId, transitionId],
+  );
 
   useEffect(() => {
     setPlaybackVersions(versions);
@@ -247,6 +272,7 @@ function WatchPagePlayer({
     bufferingMode,
     versionPicked,
     networkTier,
+    preparation,
   );
 
   const fallbackHandledRef = useRef<string | null>(null);
@@ -441,53 +467,6 @@ function WatchPagePlayer({
   useEffect(() => {
     chapterRefreshAttemptsRef.current.clear();
   }, [contentId, playbackRequestKey]);
-
-  useEffect(() => {
-    if (watchTogetherConnection.replacementReason) return;
-    const room = watchTogetherConnection.room;
-    if (!watchTogetherRoomId || !watchTogetherRoomToken || !room) {
-      handledSelectionRevisionRef.current = null;
-      return;
-    }
-
-    const sameSelection =
-      room.selected_content_id === contentId &&
-      room.selected_file_id === fileId &&
-      room.selected_library_id === libraryId;
-    if (sameSelection) {
-      handledSelectionRevisionRef.current = room.selection_revision;
-      return;
-    }
-    if (room.phase !== "playing" || !room.selected_content_id) {
-      return;
-    }
-    if (handledSelectionRevisionRef.current === room.selection_revision) {
-      return;
-    }
-
-    handledSelectionRevisionRef.current = room.selection_revision;
-    // The room changed its selection; this viewer did not press Play.
-    playbackController.startPlayback(
-      {
-        contentId: room.selected_content_id,
-        fileId: room.selected_file_id,
-        libraryId: room.selected_library_id,
-        roomId: watchTogetherRoomId,
-        roomToken: watchTogetherRoomToken,
-        restart: true,
-      },
-      "automatic",
-    );
-  }, [
-    contentId,
-    fileId,
-    libraryId,
-    playbackController,
-    watchTogetherConnection.room,
-    watchTogetherConnection.replacementReason,
-    watchTogetherRoomId,
-    watchTogetherRoomToken,
-  ]);
 
   useEffect(() => {
     if (!session.sessionId || !session.mediaFileId || session.loading || session.replacing) {
@@ -785,14 +764,15 @@ function WatchPagePlayer({
       onRealtimeEvent={handleRealtimeEvent}
       onRealtimeConnectionStateChange={setRealtimeConnectionState}
       onExit={onExit}
-      onMinimize={onMinimize}
-      onEnded={handleEnded}
+      onMinimize={watchTogetherRoomId ? undefined : onMinimize}
+      onEnded={watchTogetherRoomId ? undefined : handleEnded}
       onRefreshSubtitles={session.refreshSubtitles}
       audioTracks={audioTracks}
       activeAudioIndex={session.audioTrackIndex}
       onAudioSelect={handleSwitchAudio}
       onSubtitleChanged={saveSubtitleChoice}
       onReturnFromPostRoll={onReturnFromPostRoll}
+      partyPrepared={partyPrepared}
       watchTogetherRoomId={watchTogetherRoomId}
       watchTogetherConnection={watchTogetherConnection}
     />

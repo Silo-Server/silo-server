@@ -25,12 +25,12 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import {
+  useAvatarCategories,
   useCreateProfile,
   useDeleteProfileAvatar,
   useUpdateProfile,
   useUploadProfileAvatar,
 } from "@/hooks/queries/profiles";
-import { avatarCategories } from "@/lib/profile-avatars";
 import { PLAYBACK_QUALITY_OPTIONS, type PlaybackQualityPreset } from "@/lib/playback-quality";
 import {
   ADVISORY_AGE_OPTIONS,
@@ -51,6 +51,7 @@ import {
   profileHasMaturityLimit,
   useCanManageTitleAllowances,
 } from "@/hooks/queries/titleAllowances";
+import { useOptionalAuth } from "@/hooks/useAuth";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import { useT } from "@/i18n";
 import {
@@ -90,6 +91,8 @@ export function ProfileEditorDialog({
 }: ProfileEditorDialogProps) {
   const t = useT();
   const mode = profile ? "edit" : "create";
+  const impersonating = useOptionalAuth()?.isImpersonating;
+  const canEditPin = !profile?.sync_id || (!save && !impersonating);
   const sortedLibraries = useMemo(
     () => [...libraries].sort((left, right) => left.sort_order - right.sort_order),
     [libraries],
@@ -104,12 +107,17 @@ export function ProfileEditorDialog({
               ? t("web.profiles.editor.titleEdit")
               : t("web.profiles.editor.titleNew")}
           </DialogTitle>
-          <DialogDescription>{t("web.profiles.editor.description")}</DialogDescription>
+          <DialogDescription>
+            {canEditPin
+              ? t("web.profiles.editor.description")
+              : t("web.profiles.editor.sharedPinDescription")}
+          </DialogDescription>
         </DialogHeader>
         {open ? (
           <ProfileEditorForm
             key={profile?.id ?? "new-profile"}
             mode={mode}
+            canEditPin={canEditPin}
             profile={profile}
             isPrimary={profile ? profile.is_primary : createsPrimary}
             libraries={sortedLibraries}
@@ -134,6 +142,7 @@ export function ProfileEditorDialog({
 
 function ProfileEditorForm({
   mode,
+  canEditPin,
   profile,
   isPrimary,
   libraries,
@@ -149,6 +158,7 @@ function ProfileEditorForm({
   onSaveSuccess,
 }: {
   mode: "create" | "edit";
+  canEditPin: boolean;
   profile: Profile | null;
   isPrimary: boolean;
   libraries: UserLibrary[];
@@ -192,10 +202,15 @@ function ProfileEditorForm({
   });
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [avatarChanged, setAvatarChanged] = useState(false);
+  const avatarCategories = useAvatarCategories(farmAvatarsSupported);
   const selectedCategory = avatarCategories.find((category) =>
     category.presets.some((preset) => preset.id === draft.avatarPreset),
   );
-  const [category, setCategory] = useState(() => selectedCategory ?? avatarCategories[0]!);
+  const [categoryID, setCategoryID] = useState<string>();
+  const category =
+    avatarCategories.find((option) => option.id === categoryID) ??
+    selectedCategory ??
+    avatarCategories[0]!;
   const [errors, setErrors] = useState<ValidationErrors>({});
   const [contentRatingTouched, setContentRatingTouched] = useState(false);
   const [libraryAccessTouched, setLibraryAccessTouched] = useState(false);
@@ -232,7 +247,8 @@ function ProfileEditorForm({
   );
   const keepUpload = !avatarChanged && profile?.avatar_source === "upload";
   const existingUploadedAvatarURL = keepUpload ? (profile.avatar_url ?? "") : "";
-  const previewImage = filePreviewURL || selectedPreset?.previewUrl || existingUploadedAvatarURL;
+  const previewImage =
+    filePreviewURL || selectedPreset?.url || (!avatarChanged && profile?.avatar_url) || "";
 
   useEffect(() => {
     return () => {
@@ -313,7 +329,7 @@ function ProfileEditorForm({
       return;
     }
 
-    const pin = draft.pin.trim();
+    const pin = canEditPin ? draft.pin.trim() : "";
     // With save, the update removes the upload itself (avatar: null); the
     // household's own editor deletes it through the avatar operation.
     const deleteExistingUpload =
@@ -334,6 +350,7 @@ function ProfileEditorForm({
     try {
       if (mode === "edit" && profile) {
         const body = buildProfileUpdateFromDraft(draft, requestOptions);
+        if (!canEditPin) delete body.pin;
         // A chosen file replaces the avatar through the upload that follows;
         // clearing it here first would lose the old one if that upload fails.
         if (deleteExistingUpload || avatarFile || !avatarChanged) {
@@ -412,7 +429,9 @@ function ProfileEditorForm({
                     ? selectedPreset.label
                     : existingUploadedAvatarURL
                       ? t("web.profiles.editor.customUpload")
-                      : t("web.profiles.editor.initialsFallback")}
+                      : previewImage
+                        ? t("web.profiles.editor.avatarAlt")
+                        : t("web.profiles.editor.initialsFallback")}
               </div>
             </div>
           </div>
@@ -432,54 +451,56 @@ function ProfileEditorForm({
               {errors.name ? <p className="text-destructive text-sm">{errors.name}</p> : null}
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor={pinId}>
-                {draft.clearPin
-                  ? t("web.profiles.editor.pinRemoved")
-                  : profile?.has_pin
-                    ? t("web.profiles.editor.newPin")
-                    : t("web.profiles.editor.pinOptional")}
-              </Label>
-              <Input
-                id={pinId}
-                type="password"
-                inputMode="numeric"
-                maxLength={4}
-                placeholder={
-                  draft.clearPin
-                    ? t("web.profiles.editor.pinRemovedOnSave")
-                    : t("web.profiles.editor.pinPlaceholder")
-                }
-                value={draft.clearPin ? "" : draft.pin}
-                disabled={draft.clearPin}
-                onChange={(event) => {
-                  updateDraft("pin", event.target.value.replace(/\D/g, "").slice(0, 4));
-                  setErrors((current) => ({ ...current, pin: undefined }));
-                }}
-              />
-              {mode === "edit" && profile?.has_pin ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="text-muted-foreground hover:text-foreground h-auto min-h-7 max-w-full px-2 py-1 text-start text-xs whitespace-normal"
-                  onClick={() => {
-                    const next = !draft.clearPin;
-                    setDraft((current) => ({
-                      ...current,
-                      clearPin: next,
-                      pin: next ? "" : current.pin,
-                    }));
+            {canEditPin ? (
+              <div className="space-y-2">
+                <Label htmlFor={pinId}>
+                  {draft.clearPin
+                    ? t("web.profiles.editor.pinRemoved")
+                    : profile?.has_pin
+                      ? t("web.profiles.editor.newPin")
+                      : t("web.profiles.editor.pinOptional")}
+                </Label>
+                <Input
+                  id={pinId}
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={4}
+                  placeholder={
+                    draft.clearPin
+                      ? t("web.profiles.editor.pinRemovedOnSave")
+                      : t("web.profiles.editor.pinPlaceholder")
+                  }
+                  value={draft.clearPin ? "" : draft.pin}
+                  disabled={draft.clearPin}
+                  onChange={(event) => {
+                    updateDraft("pin", event.target.value.replace(/\D/g, "").slice(0, 4));
                     setErrors((current) => ({ ...current, pin: undefined }));
                   }}
-                >
-                  {draft.clearPin
-                    ? t("web.profiles.editor.keepPin")
-                    : t("web.profiles.editor.removePin")}
-                </Button>
-              ) : null}
-              {errors.pin ? <p className="text-destructive text-sm">{errors.pin}</p> : null}
-            </div>
+                />
+                {mode === "edit" && profile?.has_pin ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="text-muted-foreground hover:text-foreground h-auto min-h-7 max-w-full px-2 py-1 text-start text-xs whitespace-normal"
+                    onClick={() => {
+                      const next = !draft.clearPin;
+                      setDraft((current) => ({
+                        ...current,
+                        clearPin: next,
+                        pin: next ? "" : current.pin,
+                      }));
+                      setErrors((current) => ({ ...current, pin: undefined }));
+                    }}
+                  >
+                    {draft.clearPin
+                      ? t("web.profiles.editor.keepPin")
+                      : t("web.profiles.editor.removePin")}
+                  </Button>
+                ) : null}
+                {errors.pin ? <p className="text-destructive text-sm">{errors.pin}</p> : null}
+              </div>
+            ) : null}
           </div>
         </div>
 
@@ -505,7 +526,7 @@ function ProfileEditorForm({
                   variant={option === category ? "default" : "outline"}
                   size="sm"
                   aria-pressed={option === category}
-                  onClick={() => setCategory(option)}
+                  onClick={() => setCategoryID(option.id)}
                 >
                   {option.label}
                 </Button>
@@ -532,11 +553,7 @@ function ProfileEditorForm({
                     aria-pressed={selected}
                     title={preset.label}
                   >
-                    <img
-                      src={preset.previewUrl}
-                      alt={preset.label}
-                      className="size-full rounded-full"
-                    />
+                    <img src={preset.url} alt={preset.label} className="size-full rounded-full" />
                     {selected && (
                       <span className="bg-primary text-primary-foreground absolute end-0 bottom-0 grid size-5 place-items-center rounded-full">
                         <Check className="size-3.5" aria-hidden="true" />

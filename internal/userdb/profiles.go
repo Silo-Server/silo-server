@@ -302,6 +302,10 @@ func updateProfile(exec preferenceSettingsExecutor, id string, u UpdateProfileIn
 // progress and history, preferences, settings and personal collections
 // (plus their items), matching the Postgres store.
 func DeleteProfile(ctx context.Context, db *sql.DB, id string) ([]string, error) {
+	return deleteProfile(ctx, db, id, false)
+}
+
+func deleteProfile(ctx context.Context, db *sql.DB, id string, queueParty bool) ([]string, error) {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("beginning transaction for profile delete: %w", err)
@@ -392,6 +396,14 @@ func DeleteProfile(ctx context.Context, db *sql.DB, id string) ([]string, error)
 		return nil, fmt.Errorf("profile %s not found", id)
 	}
 
+	if queueParty {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM watch_party_cleanup WHERE profile_id=?`, id); err != nil {
+			return nil, err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO watch_party_cleanup(profile_id,cutoff_ns) VALUES(?,0)`, id); err != nil {
+			return nil, err
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}

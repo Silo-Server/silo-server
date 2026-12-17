@@ -45,7 +45,7 @@ func TestMigrateToV38AddsProfileRequestsBlocked(t *testing.T) {
 
 // An existing v38 store gains profiles.excluded_tags, empty for every
 // profile it already holds.
-func TestMigrateToV39AddsProfileExcludedTags(t *testing.T) {
+func TestMigrateToV41AddsProfileExcludedTags(t *testing.T) {
 	db, err := sql.Open("sqlite3", ":memory:")
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
@@ -62,7 +62,7 @@ func TestMigrateToV39AddsProfileExcludedTags(t *testing.T) {
 	if _, err := db.Exec(`ALTER TABLE profiles DROP COLUMN excluded_tags`); err != nil {
 		t.Fatalf("drop column: %v", err)
 	}
-	if _, err := db.Exec("PRAGMA user_version = 38"); err != nil {
+	if _, err := db.Exec("PRAGMA user_version = 40"); err != nil {
 		t.Fatalf("set user_version: %v", err)
 	}
 

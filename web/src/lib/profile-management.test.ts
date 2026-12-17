@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Profile } from "@/api/types";
-import { avatarPresetRef } from "@/lib/profile-avatars";
+import { avatarCategories, avatarPresetRef, legacyAvatarCategories } from "@/lib/profile-avatars";
 import {
   ADVISORY_AGE_OPTIONS,
   applyKidsPreset,
@@ -76,6 +76,17 @@ describe("profile-management", () => {
       libraryRestrictionsEnabled: true,
       allowedLibraryIDs: [9],
     });
+  });
+
+  it("keeps a server-only avatar through editing and rejects a mismatched preview", () => {
+    const id = "farm-belted-calf";
+    const preset = { id, label: "Calf", url: `/profile-avatars/${id}.png` };
+    const categories = [{ id: "pasture", label: "Pasture", presets: [preset] }];
+    expect(avatarCategories({ categories })).toEqual(categories);
+    const profile = makeProfile({ avatar: avatarPresetRef(id) });
+    expect(buildProfileUpdateFromDraft(createProfileDraft(profile)).avatar).toBe(profile.avatar);
+    preset.url = "/profile-avatars/farm-cow.png";
+    expect(avatarCategories({ categories })).toEqual(legacyAvatarCategories);
   });
 
   it("clears access restrictions when the kids preset is turned off", () => {

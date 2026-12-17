@@ -2,6 +2,7 @@ import { Component, type ErrorInfo, type ReactNode } from "react";
 import { useLocation } from "react-router";
 
 import { useT } from "@/i18n";
+import { reportAssetFailure } from "@/lib/assetLoadFailure";
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -61,6 +62,7 @@ class ErrorBoundaryInner extends Component<ErrorBoundaryProps, ErrorBoundaryStat
   }
 
   override componentDidCatch(error: Error, info: ErrorInfo) {
+    if (isChunkLoadError(error)) reportAssetFailure("boundary");
     console.error("[ErrorBoundary]", error, info.componentStack);
   }
 

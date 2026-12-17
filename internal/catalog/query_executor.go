@@ -55,7 +55,12 @@ type QueryExecutor struct {
 	// snapshot.
 	SeekAnchors *seekAnchorCache
 	// LetterIndexes, when set, caches LetterIndex answers per query.
-	LetterIndexes         *letterIndexCache
+	LetterIndexes *letterIndexCache
+	// InlineRulePredicates renders the subtitle-language and Dolby Vision rules
+	// without the SQL functions of the index migration, for a schema older than
+	// it. Only a restore reading an old backup sets it; it runs those rules
+	// unindexed.
+	InlineRulePredicates  bool
 	allowDateViewedStream bool
 }
 
@@ -110,7 +115,7 @@ func (e *QueryExecutor) MatchTitleIDsWith(ctx context.Context, q rowQuerier, def
 	// before Go filters them out. An explicit def.Limit keeps exact top-N order.
 	filterTitleTypes := effectiveScope == "" && !explicitLimit
 	sql, args := plan.titleIDsSQL(filterTitleTypes)
-	rows, err := q.Query(ctx, sql, args...)
+	rows, err := e.query(ctx, q, sql, args)
 	if err != nil {
 		return nil, fmt.Errorf("querying matched title ids: %w", err)
 	}
@@ -143,7 +148,7 @@ func (e *QueryExecutor) Count(ctx context.Context, def QueryDefinition, access A
 		return 0, err
 	}
 	var total int
-	if err := e.Pool.QueryRow(ctx, countSQL, countArgs...).Scan(&total); err != nil {
+	if err := e.queryRow(ctx, e.Pool, countSQL, countArgs).Scan(&total); err != nil {
 		return 0, fmt.Errorf("counting query matches: %w", err)
 	}
 	return total, nil
@@ -211,7 +216,7 @@ func (e *QueryExecutor) PreviewPage(
 
 func (e *QueryExecutor) executePreviewPagePlan(ctx context.Context, build previewPagePlan, includeTotal bool) ([]*models.MediaItem, int, bool, error) {
 	pagedSQL, pagedArgs := build.pagedSQL(false)
-	rows, err := e.Pool.Query(ctx, pagedSQL, pagedArgs...)
+	rows, err := e.query(ctx, e.Pool, pagedSQL, pagedArgs)
 	if err != nil {
 		return nil, 0, false, fmt.Errorf("querying preview items: %w", err)
 	}
@@ -248,7 +253,7 @@ func (e *QueryExecutor) executePreviewPagePlan(ctx context.Context, build previe
 			total = build.offset + len(items)
 		} else {
 			countSQL, countArgs := build.countSQL()
-			if err := e.Pool.QueryRow(ctx, countSQL, countArgs...).Scan(&total); err != nil {
+			if err := e.queryRow(ctx, e.Pool, countSQL, countArgs).Scan(&total); err != nil {
 				return nil, 0, false, fmt.Errorf("counting preview items: %w", err)
 			}
 		}
@@ -472,6 +477,9 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 	}
 	if e.limitsCandidates(access) {
 		builder.WithPerRowCompletion()
+	}
+	if e.InlineRulePredicates {
+		builder.WithInlineRulePredicates()
 	}
 	if e.allowDateViewedStream && e.streamsDateViewed(def, effectiveScope, access) {
 		builder.WithDateViewedStream()
