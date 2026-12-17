@@ -13,8 +13,8 @@ func TestSessionInfoPreservesStartedAtAcrossTouches(t *testing.T) {
 	tracker := nodesessions.NewTracker(nil, "http://proxy", "proxy", "proxy")
 	claims := &streamtoken.Claims{SessionID: "s", UserID: 42, ProfileID: "p", MediaFileID: 77, OriginalStartedAtUnixNano: started.UnixNano()}
 
-	first := sessionInfo(tracker, claims, "transcode")
-	second := sessionInfo(tracker, claims, "transcode")
+	first := sessionInfo(t.Context(), tracker, claims, "transcode")
+	second := sessionInfo(t.Context(), tracker, claims, "transcode")
 	if first.StartedAtUnixNano != started.UnixNano() || second.StartedAtUnixNano != first.StartedAtUnixNano {
 		t.Fatalf("touch reset StartedAtUnixNano: first=%d second=%d want=%d", first.StartedAtUnixNano, second.StartedAtUnixNano, started.UnixNano())
 	}

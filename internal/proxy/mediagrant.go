@@ -252,7 +252,7 @@ func (s *Server) handleGrantIdentity(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if remuxRunsOnTranscodeNodeV3(&claims) {
-			info := sessionInfo(s.tracker, &claims, "remux")
+			info := sessionInfo(r.Context(), s.tracker, &claims, "remux")
 			release := s.tracker.Hold(r.Context(), info)
 			defer release(context.WithoutCancel(r.Context()))
 			s.relayGrantToTranscodeNode(w, r, &claims, "/remux/"+transcodeTransportIDFromClaims(&claims), httpstream.WholeStream)

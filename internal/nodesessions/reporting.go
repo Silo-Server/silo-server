@@ -218,16 +218,18 @@ func (tr *Tracker) ReportSnapshot() *SessionReport {
 			}
 		}
 	}
+	proofs := tr.listedProofsLocked(rows)
 	tr.mu.Unlock()
 
 	// A record is never changed once it is encoded, so it is decoded here,
 	// off the lock the request path takes.
 	listed := make([]listedSession, 0, len(rows))
-	for _, row := range rows {
+	for i, row := range rows {
 		session := listedSession{reportRow: row}
 		if err := json.Unmarshal(row.record, &session.info); err != nil || validSessionID(session.info.SessionID) != nil {
 			continue
 		}
+		session.info.DeliveryProof = proofs[i]
 		listed = append(listed, session)
 	}
 	slices.SortFunc(listed, mostActiveFirst)
@@ -333,4 +335,35 @@ func (tr *Tracker) Snapshot() []SessionInfo {
 // records without its session. A report should be built from ReportSnapshot.
 func (tr *Tracker) DeliverySnapshot() []DeliveryRecord {
 	return tr.ReportSnapshot().Deliveries
+}
+
+// noteProofLocked keeps proof as the latest delivery proof of sessionID, on a
+// tracker that reports (see SessionInfo.DeliveryProof). A request without
+// one keeps the one before. The caller holds the lock.
+func (tr *Tracker) noteProofLocked(sessionID, proof string) {
+	if proof == "" || !tr.reports {
+		return
+	}
+	tr.proofs[sessionID] = proof
+}
+
+// listedProofsLocked returns the delivery proof of each row, parallel to
+// rows, and forgets the proofs of sessions the report no longer lists. The
+// caller holds the lock.
+func (tr *Tracker) listedProofsLocked(rows []reportRow) []string {
+	proofs := make([]string, len(rows))
+	if len(tr.proofs) == 0 {
+		return proofs
+	}
+	listed := make(map[string]struct{}, len(rows))
+	for i, row := range rows {
+		proofs[i] = tr.proofs[row.id]
+		listed[row.id] = struct{}{}
+	}
+	for id := range tr.proofs {
+		if _, ok := listed[id]; !ok {
+			delete(tr.proofs, id)
+		}
+	}
+	return proofs
 }

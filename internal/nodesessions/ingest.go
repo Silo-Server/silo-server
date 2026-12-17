@@ -96,6 +96,8 @@ func IngestNodeSessions(ctx context.Context, rdb *redis.Client, nodeID int, node
 		}
 		seen[info.SessionID] = struct{}{}
 		info.NodeURL, info.NodeName = nodeURL, nodeName
+		// The proof is for the report only; the stored record never holds it.
+		info.DeliveryProof = ""
 		clampStartedAt(&info, latest)
 		data, _ := json.Marshal(info) // SessionInfo holds only strings and ints
 		keys = append(keys, prefix+info.SessionID)

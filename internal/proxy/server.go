@@ -977,7 +977,7 @@ func (s *Server) serveDirectPlayClaims(w http.ResponseWriter, r *http.Request, c
 	// grant routes attribute their bytes to the viewer.
 	attachStream(r.Context(), claims)
 	noteDelivery(r, claims, httpstream.WholeStream)
-	info := sessionInfo(s.tracker, claims, "direct_play")
+	info := sessionInfo(r.Context(), s.tracker, claims, "direct_play")
 	// Lets the web player, on another origin, read which protocol this
 	// connection speaks, so it does not send parallel ranges over HTTP/2 or
 	// HTTP/3, which put them on one connection.
@@ -1023,7 +1023,7 @@ func (s *Server) handleDownloadFile(w http.ResponseWriter, r *http.Request) {
 	// would briefly consume job capacity and could make a health report retire
 	// the API's reservation before the client starts its GET.
 	if s.tracker != nil && r.Method != http.MethodHead {
-		info := sessionInfo(s.tracker, claims, "download")
+		info := sessionInfo(r.Context(), s.tracker, claims, "download")
 		release := s.tracker.Hold(r.Context(), info)
 		defer release(context.WithoutCancel(r.Context()))
 	}
@@ -1229,7 +1229,7 @@ func (s *Server) relayProgressiveRemux(w http.ResponseWriter, r *http.Request, c
 	}
 	attachStream(r.Context(), claims)
 	noteDelivery(r, claims, httpstream.WholeStream)
-	info := sessionInfo(s.tracker, claims, "remux")
+	info := sessionInfo(r.Context(), s.tracker, claims, "remux")
 	release := s.tracker.Hold(r.Context(), info)
 	defer release(context.WithoutCancel(r.Context()))
 	s.proxyToTranscodeNode(w, r, claims, "/remux/"+transcodeTransportIDFromClaims(claims), forwardToken)
@@ -1258,7 +1258,7 @@ func (s *Server) serveRemuxClaims(w http.ResponseWriter, r *http.Request, claims
 	// A HEAD probe returns before the remux starts, so it is not an active
 	// stream and must not count against this proxy's capacity.
 	if r.Method != http.MethodHead {
-		release := s.tracker.Hold(r.Context(), sessionInfo(s.tracker, claims, "remux"))
+		release := s.tracker.Hold(r.Context(), sessionInfo(r.Context(), s.tracker, claims, "remux"))
 		defer release(context.WithoutCancel(r.Context()))
 	}
 
@@ -1328,12 +1328,14 @@ func transcodeTransportIDFromClaims(claims *streamtoken.Claims) string {
 // short manifest/segment requests, so the session is tracked by recent
 // activity instead of request lifetime.
 func (s *Server) touchTranscodeSession(r *http.Request, claims *streamtoken.Claims) {
-	s.tracker.Touch(r.Context(), sessionInfo(s.tracker, claims, "transcode"))
+	s.tracker.Touch(r.Context(), sessionInfo(r.Context(), s.tracker, claims, "transcode"))
 }
 
 // sessionInfo builds the node-session tracker record for a verified token,
-// copying the numeric ownership keys the node-session tracker needs.
-func sessionInfo(tr SessionTracker, claims *streamtoken.Claims, kind string) nodesessions.SessionInfo {
+// copying the numeric ownership keys the node-session tracker needs, and the
+// delivery proof of the request in ctx (deliveryProof), which a reporting
+// tracker sends the core with the session.
+func sessionInfo(ctx context.Context, tr SessionTracker, claims *streamtoken.Claims, kind string) nodesessions.SessionInfo {
 	startedAt, source := claims.StartedAt()
 	if source == streamtoken.StartedAtSourceNone {
 		startedAt = time.Now().UTC()
@@ -1349,7 +1351,19 @@ func sessionInfo(tr SessionTracker, claims *streamtoken.Claims, kind string) nod
 		AuthUserID:        claims.UserID,
 		ProfileID:         claims.ProfileID,
 		MediaFileID:       claims.MediaFileID,
+		DeliveryProof:     deliveryProof(ctx),
 	}
+}
+
+// deliveryProof is the core's proof that the playback session of the request
+// in ctx was assigned to this proxy: its grant's on a grant route, "" on a
+// token route or from a proxy that reads the database, whose sessions the
+// core does not ask to prove.
+func deliveryProof(ctx context.Context) string {
+	if login, ok := grantLoginFrom(ctx); ok {
+		return login.deliveryProof
+	}
+	return ""
 }
 
 func (s *Server) handleSubtitle(w http.ResponseWriter, r *http.Request) {
