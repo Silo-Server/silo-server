@@ -485,6 +485,12 @@ A URL with no registered worker of the requested kind yields
 not loaded yet, and a sender without a keyring or with an empty key gets
 `nodeauth.ErrNoSecret`. In every case the request is not sent.
 
+A keyring can also sign a request itself (`nodeauth.RequestSigner`) instead of
+supplying a key. That is how a relay signs under a
+[relay permit](proxy-nodes.md#relay-permits), the `Silo-Relay-HMAC-SHA256`
+scheme for a proxy that holds no transcode node's key. No worker accepts that
+scheme yet.
+
 A signed request never carries the input key. The shared secret also signs
 login, profile, and stream tokens, so a copy captured from a worker link would
 mint them. Each side instead derives a MAC key from the input key with

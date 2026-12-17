@@ -235,6 +235,13 @@ The core signs for a proxy with the proxy's own key when its row holds one,
 and with the shared secret when it holds none
 ([proxy keys](proxy-nodes.md#proxy-keys)).
 
+A fourth scheme, `Silo-Relay-HMAC-SHA256`, is for a proxy that holds no node's
+key: it signs a relay with a key the core derives from the node's key for one
+short-lived permit (`nodeauth.SignRelay`, `nodeauth.VerifyRelay`, HKDF label
+`silo/relay-permit/v1`, canonical version `silo-relay-request-v1`). It is
+described in [relay permits](proxy-nodes.md#relay-permits). No node accepts it
+yet.
+
 The header is
 `Authorization: Silo-Node-HMAC-SHA256 n=<node id>,t=<unix seconds>,b=<hex body SHA-256>,sig=<hex HMAC>`;
 `n` appears only on node-to-core requests, in canonical decimal. The MAC covers,

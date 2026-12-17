@@ -724,6 +724,195 @@ What the interfaces add to the serving code:
 - An artifact miss is reported with the client's download token as presented,
   and only for a token that names its artifact row.
 
+## Relay permits
+
+A proxy that reads the database signs its relays with the transcode node's own
+key, which it loads from the credential registry
+([signing](transcode-nodes.md#signing)). A proxy without the database holds no
+node's key. A relay permit is the credential the core gives it instead: it
+lets one proxy relay one transport or one download artifact from one node, for
+at most 30 seconds, and nothing else on that node.
+
+`internal/nodeauth` implements all of it (`relay.go`, `relay_permit.go`,
+`relay_wrap.go`, `permit_signer.go`). Nothing uses it yet: the core mints no
+permit (`relay-permits` answers `501`), and no transcode node accepts the
+scheme or advertises `relay_permit_v1`.
+
+### The permit
+
+`nodeauth.RelayPermit` has seven fields:
+
+| Field | JSON | Meaning |
+|---|---|---|
+| `V` | `v` | permit version, `1` |
+| `ProxyID` | `pxy` | the proxy the core minted it for |
+| `NodeID` | `nid` | the transcode node it is for |
+| `Transport` | `tr` | the transport id it covers, the `{session_id}` of the node's routes |
+| `Artifact` | `art` | the download artifact id it covers |
+| `Ops` | `ops` | the operations it allows |
+| `Exp` | `exp` | expiry, Unix seconds, by the node's clock |
+
+Exactly one of `Transport` and `Artifact` is set, an id of 1 to 128 characters
+of `[A-Za-z0-9_-]`, as the node's own routes require. The operations are the
+node's five relay routes (`nodeauth.RelayRouteOf`), and a permit can cover no
+other request:
+
+| Operation | Route on the transcode node | For |
+|---|---|---|
+| `manifest` | `GET /transcode/{transport}/master.m3u8` | a transport |
+| `segment` | `GET /transcode/{transport}/segment/{name}` | a transport |
+| `segment_ack` | `POST /transcode/{transport}/segment/{name}/downloaded` | a transport |
+| `remux` | `GET`, `HEAD /remux/{transport}` | a transport |
+| `artifact` | `GET`, `HEAD /downloads/artifacts/{artifact}` | an artifact |
+
+On the wire a permit is `srp1.` followed by the unpadded base64url of its
+JSON, at most 1,024 bytes. Only the canonical form is a permit: the fields in
+the order above, operations in the order of the table without repeats, no
+unknown field, nothing after the document (`nodeauth.ParseRelayPermit`
+re-encodes what it read and compares). A node refuses a permit with a field it
+does not know instead of ignoring it, since the field could be a restriction.
+A later format is a new `v` and a new transport feature.
+
+### Keys
+
+`nodeauth.MintRelayPermit(nodeKey, permit)` returns the encoded permit and its
+signing key:
+
+```text
+signing key = HMAC-SHA256(HKDF-SHA256(node key, info "silo/relay-permit/v1"), permit)
+```
+
+over the permit exactly as encoded. The permit carries no tag. A permit with
+any byte changed has another signing key, and only a holder of the node key can
+compute it, so the key a proxy holds authorizes the permit it came with and no
+other (`TestRelayPermitRejectsChangedOperationResourceAndExpiry`). The node
+derives the same key from the permit a request shows, and keeps no record of
+permits.
+
+The answer of a signed request is not encrypted by its signature, so the core
+does not send the signing key as it is. `nodeauth.WrapRelayKey(proxyKey,
+permit, signingKey)` seals it with AES-256-GCM for the one proxy:
+
+```text
+wrapping key = HMAC-SHA256(HKDF-SHA256(proxy key, info "silo/relay-key-wrap/v1"), permit)
+wrapped_key  = base64url(nonce || AES-256-GCM(signing key, AAD "silo-relay-key-wrap-v1" 0x00 permit))
+```
+
+The nonce is 96 random bits. Each permit has its own wrapping key, so no key
+seals more than the few wraps of one permit. `nodeauth.UnwrapRelayKey` opens a
+wrapped key only with that proxy's key and beside that permit
+(`TestRelayKeyWrapOpensOnlyForItsProxyAndPermit`). These are the `permit` and
+`wrapped_key` of a `relay-permits` answer; `expires_at` is the permit's `exp`.
+
+Both labels are used for nothing else, so neither derived key signs or opens
+anything of the [node request schemes](transcode-nodes.md#signing) or of a
+stream token's [sealed path](#format).
+
+### The signed request
+
+```text
+Authorization: Silo-Relay-HMAC-SHA256 p=<permit>,t=<unix seconds>,b=<hex body SHA-256>,sig=<hex HMAC-SHA256>
+```
+
+`nodeauth.SignRelay(req, nodeURL, permit, signingKey)` computes `sig` with the
+signing key over these values, each written with its length first (eight
+bytes, big-endian), so no two requests sign alike whatever a path or header
+holds:
+
+1. the literal `silo-relay-request-v1`;
+2. the permit as sent;
+3. `t`;
+4. the method;
+5. the escaped path relative to the node's URL, as for a node-key signature;
+6. the raw query;
+7. `b` as sent;
+8. the `X-Silo-Stream-Token` header value, which a node rebuilds a lost
+   session from;
+9. the `X-Silo-Transcode-Segment-Generation` header value, which a segment
+   acknowledgement answers.
+
+The two headers are signed empty when absent, so a relay sets them before it
+signs. `SignRelay` refuses to sign a request the permit does not cover.
+
+### What the node checks
+
+`nodeauth.VerifyRelay(r, nodeKey, nodeID)` returns the permit or refuses, in
+this order:
+
+1. **Shape.** One `Authorization` header of at most 2,048 bytes with each of
+   `p`, `t`, `b` and `sig` exactly once and nothing else; neither covered
+   header set twice.
+2. **Signature**, with the signing key derived from `p`, compared in constant
+   time, before the permit is decoded or any body is read. A request that
+   passes was signed by a holder of the key for exactly that permit.
+3. **Permit.** Canonical, version 1, and `nid` is this node.
+4. **Lifetime.** Refused more than 5 seconds past `exp`
+   (`nodeauth.RelayExpiryLeeway`), and when `exp` is more than 60 seconds
+   ahead: the 30-second lifetime (`nodeauth.RelayPermitLifetime`, which
+   `MintRelayPermit` enforces) plus the 30-second window.
+5. **Timestamp.** `t` within 30 seconds of the node's clock.
+6. **Scope.** The method and path are one of the five routes, the operation
+   is in `ops`, and the id in the path equals the permit's. An id that is
+   percent-encoded in the path matches nothing.
+7. **Body**, at most 1 MiB, against `b`.
+
+Every refusal matches `nodeauth.ErrUnauthorized`; `ErrRelayPermit`,
+`ErrRelayExpired` and `ErrRelayScope` say which of steps 3, 4 and 6 refused.
+Refusals are logged like the node scheme's, at most once every ten minutes
+per kind.
+
+The scheme and the canonical version differ from the node schemes', and the
+keys come from different HKDF labels, so a relay signature never verifies as a
+node-key signature or the reverse, even with the scheme name swapped
+(`TestRelayAndExistingNodeSignaturesAreDirectionSeparated`).
+`nodeauth.IsRelayRequest` tells a receiver which of the two a request
+presents.
+
+### On the proxy
+
+`nodeauth.NewPermitSigner(proxyKey, proxyID, credential)` opens the wrapped key
+and returns the keyring of one relay, a `nodeauth.PermitSigner`. It refuses a
+key that does not open and a permit minted for another proxy. It is a
+`nodeauth.RequestSigner`, so the relay code signs with it through the same
+`nodeauth.SignTranscode` call it uses for a node key
+([what a proxy serves from](#what-a-proxy-serves-from)):
+
+- It signs only for a transcode target at its own node URL, and only a request
+  addressed there. Anything else is `nodeauth.ErrUnknownNode`.
+- It stops signing when the lifetime the core answered (`valid_ms`) has passed
+  on the proxy's own clock, and it does not sign a request outside the permit.
+  Both are a `*nodeauth.RelaySignError`, which matches
+  `nodeauth.ErrNoNodeKey`: the relay answers as for any node it cannot sign
+  for.
+- `KeyFor` always fails. A permit signer has no key to hand out.
+- It never changes. A fresh permit is a new signer, so concurrent relays do
+  not share or swap credentials. A node's `401` reaches the credential's
+  `Refused` hook through `nodeauth.ReloadAfterRefusal`.
+
+### What a permit allows
+
+- The holder of a permit and its signing key can make the listed requests for
+  one transport or artifact on one node until the permit lapses. It cannot
+  start, stop, prepare, delete, list or administer anything, reach another
+  transport, or use the permit on another node: that node has another key, and
+  the permit names the node besides.
+- A permit is not revoked. It lapses: with the clocks in agreement, 35
+  seconds after the core minted it at the latest. A proxy the core stops
+  answering relays no longer than that.
+- The node cannot tell which proxy sent a request. `pxy` is the core's
+  statement, in the node's logs; the binding to the proxy is that only its key
+  opens the wrapped signing key.
+- A captured request verifies again, unchanged, until its timestamp or its
+  permit expires. Its method, path, query, body, stream token and generation
+  cannot be changed; other headers, `Range` included, can, as with a node-key
+  signature. Signing does not encrypt.
+- A node whose clock runs ahead of the core's loses that much of each
+  permit's 35 seconds; one that runs behind by more than 30 seconds refuses
+  every permit as expiring too far ahead.
+- Replacing a node's key voids every outstanding permit for it. Replacing a
+  proxy's key leaves it unable to open the wrapped keys it is sent until it
+  runs with the new one.
+
 ## Shadow mode
 
 A proxy that serves from the database can also run the key-based control
