@@ -68,6 +68,9 @@ type Server struct {
 	// probe receipts; nil uses sharedSecretTokens. See backend.go.
 	tokens   streamtoken.Verifier
 	receipts ReceiptSigner
+	// ed25519Keys is the key set of the Ed25519 verifier in tokens, nil when
+	// tokens is not one; see SetEd25519TokenVerifier.
+	ed25519Keys func() streamtoken.KeySet
 	// relays, when set, is the authority of every relay to a transcode node,
 	// in place of nodeKeys and moves.
 	relays RelayAuthority
@@ -524,6 +527,14 @@ func (s *Server) buildCapabilitySnapshotLocked(ctx context.Context) (playback.HW
 	if id, known := s.currentNodeRowID(); known && id > 0 {
 		info.TransportFeatures = append(info.TransportFeatures, playback.TransportFeatureBandwidthProbeV1, playback.TransportFeatureConnectionReceiptV1)
 	}
+	// The core mints an Ed25519 token only for a proxy that says it verifies
+	// one, and an HS256 token for every other. So a proxy says so exactly
+	// while its Ed25519 verifier is installed and could accept a token: one
+	// that still verifies with the shared secret must not, and one that has
+	// no shared secret must, or its tokens come in a format it refuses.
+	if s.VerifiesEd25519Tokens() {
+		info.TransportFeatures = append(info.TransportFeatures, playback.TransportFeatureStreamTokenEd25519V1)
+	}
 	// Advertised before the hash is taken, because it is part of what the hash
 	// covers: a build that needs longer reaches the sweep rather than sitting
 	// behind an unchanged identity.
@@ -560,6 +571,22 @@ func (s *Server) StartCapabilitySnapshots(ctx context.Context) {
 	}()
 }
 
+// RefreshCapabilitySnapshot rebuilds the capability snapshot now, when what
+// it would say no longer matches the one health advertises: after the keys
+// a proxy verifies Ed25519 tokens with arrived or went away, the core must
+// refetch the report before the next scheduled snapshot, because it mints
+// tokens in the format the stored report names. It does nothing while the
+// stored snapshot is current.
+func (s *Server) RefreshCapabilitySnapshot(ctx context.Context) {
+	if s == nil || ctx == nil {
+		return
+	}
+	if snap := s.cachedCapability.Load(); snap != nil && snap.key == s.currentCapabilityKey() {
+		return
+	}
+	s.refreshCapabilitySnapshot(ctx)
+}
+
 func (s *Server) refreshCapabilitySnapshot(ctx context.Context) {
 	previous := s.storedCapabilityHash()
 	info, err := s.buildCapabilitySnapshot(ctx)
@@ -580,6 +607,10 @@ type proxyCapabilityKey struct {
 	ffmpegPath   string
 	nodeRowID    int
 	nodeRowKnown bool
+	// ed25519Tokens is whether the report advertises
+	// stream_token_ed25519_v1, which a rotation of nothing but the keys can
+	// change.
+	ed25519Tokens bool
 }
 
 type cachedProxyCapabilitySnapshot struct {
@@ -595,6 +626,7 @@ func (s *Server) currentCapabilityKey() proxyCapabilityKey {
 		}
 	}
 	key.nodeRowID, key.nodeRowKnown = s.currentNodeRowID()
+	key.ed25519Tokens = s.VerifiesEd25519Tokens()
 	return key
 }
 
@@ -667,8 +699,17 @@ type healthResponse struct {
 	// KeyRejected says the core refused this proxy's key on the proxy's own
 	// signed calls; see transcodenode.HealthResponse.
 	KeyRejected bool `json:"key_rejected,omitempty"`
-	// Control is "shadow" while the proxy runs the key-based control plane
-	// beside its database; absent otherwise. See SetControlStatus.
+	// Control is the proxy's control plane, a value of SILO_PROXY_CONTROL:
+	// "database", "shadow" while it also runs the key-based control plane
+	// beside its database, or "core" when it works from its node key alone.
+	// Absent from a proxy that predates the modes, which is a database
+	// proxy. See SetControlStatus.
+	//
+	// There is deliberately no node_control_version here, although a "core"
+	// proxy speaks the node control protocol: that field is how the macOS
+	// installer and the health sweep tell a transcode node from anything
+	// else that answers on a port (nodeinstall.waitNodeReady,
+	// nodepool health), so a proxy that carried it would pass for one.
 	Control string `json:"control,omitempty"`
 }
 
@@ -1654,8 +1695,11 @@ type statusResponse struct {
 	GPU            []nodemetrics.GPUStats           `json:"gpu,omitempty"`
 	Attribution    *nodemetrics.ResourceAttribution `json:"attribution,omitempty"`
 	SampledAt      time.Time                        `json:"sampled_at,omitzero"`
-	// Shadow is the shadow control plane's state; see SetControlStatus.
-	Shadow *ShadowStatus `json:"shadow,omitempty"`
+	// Control is health's control, and Shadow or Core the state of that
+	// control plane; see SetControlStatus.
+	Control string        `json:"control,omitempty"`
+	Shadow  *ShadowStatus `json:"shadow,omitempty"`
+	Core    *CoreStatus   `json:"core,omitempty"`
 }
 
 func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
@@ -1666,6 +1710,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		activeSessions = s.tracker.ActiveCount()
 	}
 	snapshot := s.metrics.Snapshot()
+	control := s.currentControlStatus()
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(statusResponse{
 		ActiveSessions: activeSessions,
@@ -1673,6 +1718,8 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		GPU:            snapshot.GPU,
 		Attribution:    snapshot.Attribution,
 		SampledAt:      snapshot.SampledAt,
-		Shadow:         s.currentControlStatus().Shadow,
+		Control:        control.Control,
+		Shadow:         control.Shadow,
+		Core:           control.Core,
 	})
 }

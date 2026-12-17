@@ -207,6 +207,36 @@ func (e *RelayError) Unwrap() error { return e.Err }
 // configuration.
 func (s *Server) SetTokenVerifier(verifier streamtoken.Verifier) {
 	s.tokens = verifier
+	s.ed25519Keys = nil
+}
+
+// SetEd25519TokenVerifier installs the verifier of a proxy that works from
+// its node key (streamtoken.NewProxyVerifier) in place of every other, and
+// keys, the key set that verifier reads. While keys returns at least one key
+// and the proxy knows its row, its capability report advertises
+// stream_token_ed25519_v1, which is what makes the core mint its tokens in
+// that format. Nothing else advertises the feature, so a proxy cannot say it
+// verifies Ed25519 tokens without the verifier that does. A nil verifier or
+// keys installs nothing.
+func (s *Server) SetEd25519TokenVerifier(verifier *streamtoken.ProxyVerifier, keys func() streamtoken.KeySet) {
+	if verifier == nil || keys == nil {
+		return
+	}
+	s.tokens = verifier
+	s.ed25519Keys = keys
+}
+
+// VerifiesEd25519Tokens reports whether this proxy could accept an Ed25519
+// stream token now: the verifier is installed, the core has published at
+// least one key, and the proxy knows the row a token must name.
+func (s *Server) VerifiesEd25519Tokens() bool {
+	if s == nil || s.ed25519Keys == nil {
+		return false
+	}
+	if id, known := s.currentNodeRowID(); !known || id <= 0 {
+		return false
+	}
+	return len(s.ed25519Keys()) > 0
 }
 
 // SetReceiptSigner replaces the signer of bandwidth probe receipts. Without

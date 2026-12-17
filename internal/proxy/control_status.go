@@ -2,18 +2,55 @@ package proxy
 
 import "time"
 
-// ControlShadow is the control plane a proxy reports in health while it
-// serves from the database and runs the key-based control plane beside it,
-// without acting on its answers. See docs/architecture/proxy-nodes.md.
-const ControlShadow = "shadow"
+// The control planes a proxy reports in health, the values of
+// SILO_PROXY_CONTROL. See docs/architecture/proxy-nodes.md#modes.
+const (
+	// ControlDatabase is a proxy that serves from the database and Redis and
+	// holds the shared secret. A proxy binary from before the modes reports
+	// nothing, which means the same.
+	ControlDatabase = "database"
+	// ControlShadow is a database proxy that also runs the key-based control
+	// plane beside the database, without acting on its answers.
+	ControlShadow = "shadow"
+	// ControlCore is a proxy that holds only its node key and serves from
+	// what the core answers.
+	ControlCore = "core"
+)
 
 // ControlStatus is what a proxy says about its control plane: Control in
-// health, which takes no credential, and Shadow in the signed /status.
+// health, which takes no credential, and Shadow or Core in the signed
+// /status.
 type ControlStatus struct {
-	// Control is ControlShadow, or "" for a proxy that only reads the
-	// database, whose health then says nothing.
+	// Control is one of the Control constants, or "" when nothing was wired,
+	// and health then says nothing.
 	Control string
 	Shadow  *ShadowStatus
+	Core    *CoreStatus
+}
+
+// CoreStatus is the state of a proxy that works from its node key alone, for
+// an operator checking it. It carries no key, token or address.
+type CoreStatus struct {
+	// NodeID is the node id the proxy's key names.
+	NodeID int `json:"node_id"`
+	// KeyRejected is health's key_rejected: the core refuses the key.
+	KeyRejected bool `json:"key_rejected"`
+	// StreamTokenKeys counts the public keys of the last configuration
+	// document, and Ed25519Tokens says whether the proxy advertises
+	// stream_token_ed25519_v1: it has keys and knows its row.
+	StreamTokenKeys int  `json:"stream_token_keys"`
+	Ed25519Tokens   bool `json:"ed25519_tokens"`
+	// GrantCacheMS and SyncMS are the grant cache time and the revocation
+	// sync interval in effect.
+	GrantCacheMS int `json:"grant_cache_ms"`
+	SyncMS       int `json:"sync_ms"`
+	// CachedGrants counts the /stream/v3 grants held now.
+	CachedGrants int `json:"cached_grants"`
+	// Report is the last report to the core.
+	Report ShadowCall `json:"report"`
+	// Relays is "permits" when relays to transcode nodes are authorized by
+	// the core's relay permits, "unavailable" while this proxy refuses them.
+	Relays string `json:"relays"`
 }
 
 // ShadowStatus is the state of a proxy's shadow control plane, for an
