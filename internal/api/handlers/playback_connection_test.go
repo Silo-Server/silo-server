@@ -705,7 +705,11 @@ func requireDirectReadingsV3(t *testing.T, pool *pgxpool.Pool, user int, connect
 	// (c) One API host with a pinned LAN route and a live direct path: the
 	// route keys as local and the path as direct, with different speeds stored
 	// for each. A regular start plans with local, a direct start with direct.
+	// The direct sample counts only beside a probe, which it raises.
 	if err := connections.ReportSample(ctx, user, "tv-1", "local", 30000, 7*24*time.Hour, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := connections.ReportProbe(ctx, user, "tv-1", directKey, connectionstore.ProbeResult{Kbps: 45000, Bytes: 3000000, DurationMS: 500, Transport: "wifi"}, 0); err != nil {
 		t.Fatal(err)
 	}
 	lan := clientip.SetContext(apimw.SetClaims(WithNativeAPIV2(ctx), &auth.Claims{UserID: user, Role: "user", TokenType: auth.TokenTypeAccess}), "192.168.1.10")

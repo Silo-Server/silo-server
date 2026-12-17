@@ -348,10 +348,10 @@ func TestDirectStartEnrolledDeviceGetsDirectPlan(t *testing.T) {
 	}
 }
 
-// directLimitsV3 stores a different learned limit for the device under its
-// direct key and under its regular key, and returns the handler of a start
-// that plans Auto under whichever the start policy selects.
-func directLimitsV3(t *testing.T, proxies int) (f *directStartV3, regularLimit, directLimit int) {
+// directAutoStartV3 is an Auto start of device tv-1, enrolled with a live
+// direct path, by a new user whose connection rows are stored in the test
+// database.
+func directAutoStartV3(t *testing.T, proxies int) *directStartV3 {
 	t.Helper()
 	pool := connectionTestPool(t)
 	ctx := t.Context()
@@ -362,11 +362,22 @@ func directLimitsV3(t *testing.T, proxies int) (f *directStartV3, regularLimit, 
 	t.Cleanup(func() { _, _ = pool.Exec(context.WithoutCancel(ctx), `DELETE FROM users WHERE id = $1`, user) })
 
 	state := &directStateV3{enrolled: true, device: directconn.DeviceDirect{Policy: "automatic", APIReady: true, ConnectionKey: "direct:path-1", PathGeneration: 3}}
-	f = newDirectStartV3(t, state, proxies)
+	f := newDirectStartV3(t, state, proxies)
 	f.handler.Connections = &connectionstore.Store{Pool: pool}
 	f.caller.UserID = user
 	f.request.QualityPreference = playback.QualityAutoV3
 	f.request.ClientFeatures = append(f.request.ClientFeatures, playback.FeatureBufferingQualityV1)
+	return f
+}
+
+// directLimitsV3 stores a different learned limit for the device under its
+// direct key and under its regular key, and returns the handler of a start
+// that plans Auto under whichever the start policy selects.
+func directLimitsV3(t *testing.T, proxies int) (f *directStartV3, regularLimit, directLimit int) {
+	t.Helper()
+	ctx := t.Context()
+	f = directAutoStartV3(t, proxies)
+	state, user := f.state, f.caller.UserID
 
 	regularLimit, directLimit = 40_000, 50_000
 	remote := clientip.SetContext(context.Background(), "203.0.113.7")
@@ -459,4 +470,23 @@ func TestDirectStartPassesUseMediaHostKeyDB(t *testing.T) {
 			t.Fatalf("route selections = %d, want the one pass of a regular start", got)
 		}
 	})
+}
+
+// TestDirectStartLoneSampleDoesNotCapAutoDB: a playback sample is a lower
+// bound on the link, and a direct connection holds a probe only after a manual
+// Test speed. A play of a lower-bitrate title leaves a sample alone on the
+// direct row; an Auto start over the direct path must still play the source,
+// although the source is above 80% of that sample.
+func TestDirectStartLoneSampleDoesNotCapAutoDB(t *testing.T) {
+	f := directAutoStartV3(t, 0)
+	// Its 32 Mbps budget fits the 31.6 Mbps version and not the 63 Mbps
+	// source, so a start the sample caps plays the version.
+	const sample = 40_000
+	if err := f.handler.Connections.ReportSample(t.Context(), f.caller.UserID, "tv-1", f.state.device.ConnectionKey, sample, 7*24*time.Hour, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	plan := f.startAuto(t)
+	if plan.MediaTransport != playback.MediaTransportDirectV3 || plan.Delivery != playback.DeliveryOriginalHTTPV3 || plan.EffectiveMediaFileID != 42 {
+		t.Fatalf("%s delivery of file %d over %q, want the source file 42 as it is over the direct path", plan.Delivery, plan.EffectiveMediaFileID, plan.MediaTransport)
+	}
 }
