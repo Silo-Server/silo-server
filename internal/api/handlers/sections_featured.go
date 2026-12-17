@@ -35,12 +35,12 @@ func (h *SectionHandler) keepSingleProfileFeatured(
 	if chosen < 0 && !turningOff {
 		return writes, nil
 	}
-	writes, remaining := clearFinalFeatured(existing, listed, writes, chosen, loadBase)
+	writes, covered, remaining := clearFinalFeatured(existing, listed, writes, chosen, loadBase)
 	chosenSectionID := ""
 	if chosen >= 0 {
 		chosenSectionID = writes[chosen].SectionID
 	}
-	return h.clearUnwrittenAdminFeatured(ctx, q, writes, chosenSectionID, active, hasActive, remaining)
+	return h.clearUnwrittenAdminFeatured(ctx, q, writes, chosenSectionID, active, hasActive, covered, remaining)
 }
 
 // clearFinalFeatured applies the page's one-hero rule to the merged override
@@ -53,10 +53,16 @@ func clearFinalFeatured(
 	writes []userstore.SectionOverride,
 	chosen int,
 	loadBase func(string) (*sections.PageSection, bool, error),
-) ([]userstore.SectionOverride, int) {
+) ([]userstore.SectionOverride, map[string]bool, int) {
 	final, mergeErr := userstore.MergeSectionOverrides(existing, listed, writes)
 	if mergeErr != nil {
-		return writes, 0
+		return writes, map[string]bool{}, 0
+	}
+	covered := make(map[string]bool, len(final))
+	for _, entry := range final {
+		if entry.SectionID != "" {
+			covered[entry.SectionID] = true
+		}
 	}
 	finalChosen := -1
 	if chosen >= 0 {
@@ -80,7 +86,7 @@ func clearFinalFeatured(
 	if remaining < 0 {
 		remaining = 0
 	}
-	return writes, remaining
+	return writes, covered, remaining
 }
 
 func (h *SectionHandler) profilePageActiveSections(ctx context.Context, q SectionOverridesQuery) ([]*sections.PageSection, bool, error) {
@@ -274,6 +280,7 @@ func (h *SectionHandler) clearUnwrittenAdminFeatured(
 	chosenSectionID string,
 	active []*sections.PageSection,
 	hasActive bool,
+	covered map[string]bool,
 	remaining int,
 ) ([]userstore.SectionOverride, error) {
 	if !hasActive {
@@ -286,14 +293,7 @@ func (h *SectionHandler) clearUnwrittenAdminFeatured(
 		if !section.Featured || !sections.CanBeHero(section.SectionType) || section.ID == chosenSectionID {
 			continue
 		}
-		covered := false
-		for i := range writes {
-			if writes[i].SectionID == section.ID {
-				covered = true
-				break
-			}
-		}
-		if covered {
+		if covered[section.ID] {
 			continue
 		}
 		writes = append(writes, userstore.SectionOverride{
@@ -303,6 +303,7 @@ func (h *SectionHandler) clearUnwrittenAdminFeatured(
 			SectionID: section.ID,
 			Featured:  new(false),
 		})
+		covered[section.ID] = true
 		remaining--
 	}
 	return writes, nil

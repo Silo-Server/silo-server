@@ -198,3 +198,48 @@ func TestSaveProfileOverridesIgnoresAStaleHeroRow(t *testing.T) {
 		t.Fatalf("resolved settings = %+v, want the active hero a featured", resolved)
 	}
 }
+
+func TestSaveProfileOverridesKeepsAnUnlistedAdminHeroOverrideFields(t *testing.T) {
+	store := newAccountProfileStore(t, "family", "p-kid")
+	admin := []*sections.PageSection{
+		{ID: "a", Scope: "home", Position: 0, SectionType: sections.SectionRecentlyAdded, Title: "A", Featured: true, Enabled: true, Config: json.RawMessage(`{}`)},
+		{ID: "b", Scope: "home", Position: 1, SectionType: sections.SectionRecentlyAdded, Title: "B", Enabled: true, Config: json.RawMessage(`{}`)},
+	}
+	if err := store.SaveSectionOverrides(t.Context(), "p-kid", "home", "", nil, []userstore.SectionOverride{
+		{ID: "o-a", ProfileID: "p-kid", Scope: "home", SectionID: "a", Position: new(0), Title: "My A", Featured: new(false)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	h := &SectionHandler{
+		StoreProvider: accountStores{1: store},
+		sectionReader: stubSectionReader{"a": admin[0], "b": admin[1]},
+		sectionLister: &stubSectionScopeLister{all: admin},
+	}
+	q := SectionOverridesQuery{UserID: 1, ProfileID: "p-kid", Scope: "home"}
+	writes := []SectionOverrideWrite{{ID: "o-b", SectionID: "b", Position: new(1), Featured: new(true)}}
+	if err := h.SaveAccountProfileOverrides(adminContext(), q, access.Scope{}, []string{}, writes); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	saved, err := store.ListSectionOverrides(t.Context(), "p-kid", "home", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundA := false
+	for _, o := range saved {
+		if o.SectionID != "a" {
+			continue
+		}
+		foundA = true
+		if o.ID != "o-a" || o.Title != "My A" || o.Position == nil || *o.Position != 0 || o.Featured == nil || *o.Featured {
+			t.Fatalf("kept admin override a = %+v, want original fields with featured false", o)
+		}
+	}
+	if !foundA {
+		t.Fatalf("kept admin override a missing from %+v", saved)
+	}
+	for _, o := range saved {
+		if o.SectionID == "b" && (o.Featured == nil || !*o.Featured) {
+			t.Fatalf("hero b = %+v, want featured true", o)
+		}
+	}
+}
