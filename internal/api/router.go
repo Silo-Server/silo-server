@@ -56,6 +56,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/jellycompat"
 	"github.com/Silo-Server/silo-server/internal/keptsub"
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
+	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/literaryworks"
 	"github.com/Silo-Server/silo-server/internal/logstream"
 	"github.com/Silo-Server/silo-server/internal/mail"
@@ -1214,6 +1215,10 @@ func newChiRouter(deps Dependencies) chi.Router {
 		// reads the handler variable assigned later in this function — by the
 		// time requests are served it is settled.
 		if deps.UserStoreProvider != nil {
+			onboardingFolderRepo := deps.FolderRepo
+			if onboardingFolderRepo == nil {
+				onboardingFolderRepo = catalog.NewFolderRepository(deps.DB)
+			}
 			onboardingGates := onboarding.Gates{
 				Requests: func(ctx context.Context) bool {
 					settings, err := requestsRepo.GetSettings(ctx)
@@ -1221,6 +1226,21 @@ func newChiRouter(deps Dependencies) chi.Router {
 				},
 				WatchTogether: func(context.Context) bool {
 					return watchTogetherHandler != nil
+				},
+				Audiobooks: func(ctx context.Context) bool {
+					if onboardingFolderRepo == nil {
+						return false
+					}
+					folders, err := onboardingFolderRepo.GetEnabled(ctx)
+					if err != nil {
+						return false
+					}
+					for _, folder := range folders {
+						if librarykind.IsAudiobook(folder.Type) {
+							return true
+						}
+					}
+					return false
 				},
 				Recommendations: func(ctx context.Context) bool {
 					if settingsRepo == nil {

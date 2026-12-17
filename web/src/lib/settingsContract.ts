@@ -9,7 +9,7 @@
  */
 
 export const SETTINGS_API_VERSION = 1;
-export const SETTINGS_REVISION = 36;
+export const SETTINGS_REVISION = 37;
 
 export interface SettingSuggestedOption {
   value: string;
@@ -427,8 +427,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     resolutionOrder: ["profile", "default"],
     defaultValue: false,
     label: "Blur unwatched episode images",
-    description:
-      "Blur an episode's thumbnail until you start watching it, so the image does not give away the story.",
+    description: "Blur an episode's thumbnail until you start watching it.",
     category: "catalog",
     control: "switch",
     platforms: ["web", "ios", "tvos", "macos", "android", "android_tv"],
@@ -460,7 +459,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     resolutionOrder: ["profile", "default"],
     defaultValue: null,
     label: "Metadata language",
-    description: "Fallback language Silo prefers for titles, descriptions, and artwork.",
+    description: "Preferred language for titles, descriptions, and artwork when available.",
     category: "catalog",
     control: "select",
     suggestedOptions: "catalog_metadata_languages",
@@ -492,8 +491,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     resolutionOrder: ["profile", "default"],
     defaultValue: false,
     label: "Show advisory age",
-    description:
-      "Show a recommended minimum viewer age from an advisory service, such as Common Sense Media, on item detail.",
+    description: "Show suggested viewer ages on title pages. Doesn't restrict playback.",
     category: "catalog",
     control: "switch",
   },
@@ -611,9 +609,9 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     scopes: ["client_local"],
     scopeIntroducedIn: [1],
     resolutionOrder: ["client_local", "default"],
-    defaultValue: false,
+    defaultValue: true,
     label: "Show audiobooks",
-    description: "Show the Audiobooks section in navigation.",
+    description: "Show audiobook libraries in navigation.",
     category: "nav",
     control: "switch",
     platforms: ["ios", "tvos", "macos", "android", "android_tv"],
