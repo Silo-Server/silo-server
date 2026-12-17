@@ -15,6 +15,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
+	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/nodeconfig"
 	"github.com/Silo-Server/silo-server/internal/nodecontrol"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
@@ -28,17 +29,24 @@ import (
 )
 
 // keyOnlyProxy is a proxy that holds its node key and nothing else: no
-// Redis, no Postgres, no shared secret. It is assembled as the key-only
-// startup assembles one (WP12): the configuration document from the core,
-// every seam of internal/proxy from corebackend over its signed client, a
-// reporting tracker and an open-stream registry the revocation sync cuts.
+// Redis, no Postgres, no shared secret. It is built by the assembly the
+// key-only startup runs (corebackend.NewNode, which cmd/silo's runProxyNode
+// calls): the configuration document from the core, every seam of
+// internal/proxy from corebackend over its signed client, a reporting tracker
+// and an open-stream registry the revocation sync cuts. The fixture gives it
+// the cluster's clock, a poster that records its reports and, until WP11, a
+// stand-in relay authority; it starts none of its loops, and the tests drive
+// Reconcile and Flush.
 type keyOnlyProxy struct {
-	id   int
-	key  string
-	http *httptest.Server
+	id      int
+	key     string
+	replica int
+	http    *httptest.Server
+	handler atomic.Pointer[http.Handler]
 
 	client      *nodecontrol.Client
 	remote      *nodeconfig.Remote
+	node        *corebackend.Node
 	tracker     *nodesessions.Tracker
 	streams     *playback.OpenStreams
 	grants      *corebackend.Grants
@@ -61,66 +69,96 @@ func (c *cluster) startProxy(t *testing.T) *keyOnlyProxy {
 // a row and a key the core issued it.
 func (c *cluster) startProxyAs(t *testing.T, id, replica int) *keyOnlyProxy {
 	t.Helper()
-	p := &keyOnlyProxy{id: id}
-	var handler atomic.Pointer[http.Handler]
+	p := &keyOnlyProxy{id: id, replica: replica}
 	p.http = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if h := handler.Load(); h != nil {
+		if h := p.handler.Load(); h != nil {
 			(*h).ServeHTTP(w, r)
 			return
 		}
 		http.Error(w, "proxy starting", http.StatusServiceUnavailable)
 	}))
 	t.Cleanup(p.http.Close)
-	name := "proxy-" + strconv.Itoa(id)
-	p.key = c.nodes.add(t, nodepool.Node{ID: id, Name: name, Type: nodepool.NodeTypeProxy, URL: p.http.URL, Enabled: true})
-
-	var err error
-	if p.client, err = nodecontrol.NewClient(c.replicas[replica].http.URL, p.key); err != nil {
-		t.Fatal(err)
-	}
-	p.remote = nodeconfig.NewRemote(p.client, ":0")
-	p.client.SetOnUnauthorized(p.remote.ReportUnauthorized)
-	if err := p.remote.Load(t.Context()); err != nil {
-		t.Fatalf("proxy %d configuration: %v", id, err)
-	}
-	p.tracker = nodesessions.NewReportingTracker(p.http.URL, name, nodepool.NodeTypeProxy)
-	p.streams = playback.NewOpenStreams()
-	p.server = proxy.NewServer(p.remote, p.tracker)
-	p.server.SetOpenStreams(p.streams)
-	grantCache := func() int { return proxyauth.DefaultGrantCacheMillis }
-	if c.opts.grantCacheMillis != nil {
-		ms := *c.opts.grantCacheMillis
-		grantCache = func() int { return ms }
-	}
-	p.grants = corebackend.NewGrants(p.client, corebackend.GrantsOptions{CacheMillis: grantCache, Now: c.clock.Now})
-	p.server.SetGrantAuthorizer(p.grants)
-	p.revocations = corebackend.NewRevocations(p.client, corebackend.RevocationsOptions{
-		Grants: p.grants, Streams: p.streams, Now: c.clock.Now,
-	})
-	p.server.SetPlaybackAdmission(p.revocations)
-	p.server.SetTokenVerifier(c.proxyTokenVerifier(p))
-	p.server.SetReceiptSigner(corebackend.NewReceipts(p.remote.NodeRowID, func() string { return p.key }))
-	p.server.SetArtifactMissCallback(corebackend.NewArtifacts(p.client).Report)
-	p.server.SetDownloadBandwidthManager(corebackend.NewDownloadBandwidth(p.client))
-	p.relays = &fixtureRelays{c: c, proxyID: id, proxyKey: p.key}
-	p.server.SetRelayAuthority(p.relays)
-	p.poster = &recordingPoster{client: p.client}
-	p.reporter = nodecontrol.NewReporter(p.poster, nil, nil)
-	p.reporter.SetSessionReports(p.tracker.ReportSnapshot)
-	h := p.server.Handler()
-	handler.Store(&h)
+	p.key = c.nodes.add(t, nodepool.Node{ID: id, Name: "proxy-" + strconv.Itoa(id), Type: nodepool.NodeTypeProxy, URL: p.http.URL, Enabled: true})
+	c.assembleProxy(t, p)
 	c.proxies[id] = p
 	return p
 }
 
-// proxyTokenVerifier is the proxy's stream token verifier in the cluster's
-// format. For HS256 it is handed the core's secret: the stand-in until WP6
-// (see tokensHS256).
-func (c *cluster) proxyTokenVerifier(p *keyOnlyProxy) streamtoken.Verifier {
-	if c.opts.tokens == tokensEd25519 {
-		return streamtoken.NewProxyVerifier(func() streamtoken.KeySet { return c.keySet }, p.remote.NodeRowID, func() string { return p.key })
+// restartProxy restarts p as a new process with key: a new client, a new
+// configuration read and a new assembly behind the same address.
+func (c *cluster) restartProxy(t *testing.T, p *keyOnlyProxy, key string) {
+	t.Helper()
+	p.key = key
+	c.assembleProxy(t, p)
+}
+
+// proxyDocument is a proxy's configuration document with the fixture's
+// grant_cache_ms in place of the document's, which the core does not set
+// yet.
+type proxyDocument struct {
+	*nodeconfig.Remote
+	grantCacheMillis *int
+}
+
+func (d proxyDocument) Proxy() *nodecontrol.ProxyConfig {
+	section := d.Remote.Proxy()
+	if section == nil || d.grantCacheMillis == nil {
+		return section
 	}
-	return streamtoken.NewHMAC(func() string { return coreJWTSecret })
+	copied := *section
+	copied.GrantCacheMillis = d.grantCacheMillis
+	return &copied
+}
+
+// assembleProxy builds p as cmd/silo's key-only startup does: the signed
+// client, the proxy's configuration document, the 401 hook, and
+// corebackend.NewNode over them. It then stores the proxy's capability
+// report on its row, as the core's health sweep does, so the core mints its
+// tokens in the format it advertises.
+func (c *cluster) assembleProxy(t *testing.T, p *keyOnlyProxy) {
+	t.Helper()
+	var err error
+	if p.client, err = nodecontrol.NewClient(c.replicas[p.replica].http.URL, p.key); err != nil {
+		t.Fatal(err)
+	}
+	p.remote = nodeconfig.NewProxyRemote(p.client, ":0")
+	p.client.SetOnUnauthorized(p.remote.ReportUnauthorized)
+	if err := p.remote.Load(t.Context()); err != nil {
+		t.Fatalf("proxy %d configuration: %v", p.id, err)
+	}
+	p.relays = &fixtureRelays{c: c, proxyID: p.id, proxyKey: p.key}
+	p.poster = &recordingPoster{client: p.client}
+	p.node, err = corebackend.NewNode(corebackend.NodeOptions{
+		Core:    p.client,
+		Config:  proxyDocument{Remote: p.remote, grantCacheMillis: c.opts.grantCacheMillis},
+		NodeKey: p.key,
+		Reports: p.poster,
+		Relays:  p.relays,
+		Now:     c.clock.Now,
+	})
+	if err != nil {
+		t.Fatalf("assemble proxy %d: %v", p.id, err)
+	}
+	p.tracker, p.streams, p.grants = p.node.Tracker, p.node.Streams, p.node.Grants
+	p.revocations, p.reporter, p.server = p.node.Revocations, p.node.Reporter, p.node.Server
+	h := p.server.Handler()
+	p.handler.Store(&h)
+	c.sweepCapabilities(t, p.id, p.http.URL, p.key)
+}
+
+// sweepCapabilities fetches a proxy's capability report with a request
+// signed as the core signs it (the proxy's own key, or the shared secret for
+// a proxy without one) and stores it on the proxy's row.
+func (c *cluster) sweepCapabilities(t *testing.T, id int, url, key string) {
+	t.Helper()
+	req := newRequest(t, http.MethodGet, url+"/hw-capabilities", nil)
+	nodeauthtest.Sign(t, req, key)
+	status, _, body := do(t, req)
+	var report playback.HWAccelInfo
+	if err := json.Unmarshal(body, &report); status != http.StatusOK || err != nil {
+		t.Fatalf("proxy %d capabilities = %d %s", id, status, body)
+	}
+	c.nodes.storeCapabilities(id, body, report.CapabilityHash)
 }
 
 // recordingPoster sends a proxy's reports with its signed client and keeps
@@ -190,7 +228,7 @@ func (f *fixtureRelays) Prepare(_ context.Context, target proxy.RelayTarget) (pr
 			return proxy.PreparedRelay{}, &proxy.RelayError{Status: http.StatusForbidden, Err: err}
 		}
 	case target.StreamToken != "":
-		claims, err := f.c.coreTokenVerifier().Verify(target.StreamToken)
+		claims, err := f.c.tokens.Verify(target.StreamToken)
 		if err != nil {
 			return proxy.PreparedRelay{}, &proxy.RelayError{Status: http.StatusForbidden, Err: err}
 		}
@@ -269,65 +307,61 @@ func mediaFile(path string) *models.MediaFile {
 // report, which acknowledges it so the next report does not carry it again.
 // The proxy holds no shared secret in its configuration.
 func TestKeyOnlyDirectPlayAndResume(t *testing.T) {
-	want, err := os.ReadFile(newCluster(t, clusterOptions{}).media)
+	c := newCluster(t, clusterOptions{})
+	want, err := os.ReadFile(c.media)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, format := range []tokenFormat{tokensHS256, tokensEd25519} {
-		t.Run(format.String(), func(t *testing.T) {
-			c := newCluster(t, clusterOptions{tokens: format})
-			p := c.startProxy(t)
-			if secret := p.remote.Config().Auth.JWTSecret; secret != "" {
-				t.Fatalf("the key-only proxy's configuration carries the shared secret %q", secret)
-			}
-			const session = "play-direct"
-			url := p.url() + "/stream/direct/" + c.mintToken(c.directClaims(session, proxyID), time.Hour)
+	p := c.startProxy(t)
+	if secret := p.remote.Config().Auth.JWTSecret; secret != "" {
+		t.Fatalf("the key-only proxy's configuration carries the shared secret %q", secret)
+	}
+	const session = "play-direct"
+	url := p.url() + "/stream/direct/" + c.mintToken(c.directClaims(session, proxyID), time.Hour)
 
-			status, header, body := do(t, newRequest(t, http.MethodGet, url, nil))
-			etag := header.Get("ETag")
-			if status != http.StatusOK || len(body) != len(want) || string(body) != string(want) {
-				t.Fatalf("direct play = %d, %d bytes (want %d)", status, len(body), len(want))
-			}
-			if etag == "" || etag[0] != '"' {
-				t.Fatalf("ETag = %q, want a strong entity tag", etag)
-			}
-			if status, header, _ := do(t, newRequest(t, http.MethodHead, url, nil)); status != http.StatusOK || header.Get("ETag") != etag {
-				t.Fatalf("HEAD = %d with ETag %q, want 200 with %q", status, header.Get("ETag"), etag)
-			}
+	status, header, body := do(t, newRequest(t, http.MethodGet, url, nil))
+	etag := header.Get("ETag")
+	if status != http.StatusOK || len(body) != len(want) || string(body) != string(want) {
+		t.Fatalf("direct play = %d, %d bytes (want %d)", status, len(body), len(want))
+	}
+	if etag == "" || etag[0] != '"' {
+		t.Fatalf("ETag = %q, want a strong entity tag", etag)
+	}
+	if status, header, _ := do(t, newRequest(t, http.MethodHead, url, nil)); status != http.StatusOK || header.Get("ETag") != etag {
+		t.Fatalf("HEAD = %d with ETag %q, want 200 with %q", status, header.Get("ETag"), etag)
+	}
 
-			const from = 1 << 20
-			resume := newRequest(t, http.MethodGet, url, nil)
-			resume.Header.Set("Range", "bytes="+strconv.Itoa(from)+"-")
-			resume.Header.Set("If-Range", etag)
-			status, header, body = do(t, resume)
-			if status != http.StatusPartialContent || string(body) != string(want[from:]) {
-				t.Fatalf("resume = %d, %d bytes (want 206, %d)", status, len(body), len(want)-from)
-			}
-			if got, wantRange := header.Get("Content-Range"), "bytes "+strconv.Itoa(from)+"-"+strconv.Itoa(len(want)-1)+"/"+strconv.Itoa(len(want)); got != wantRange {
-				t.Fatalf("Content-Range = %q, want %q", got, wantRange)
-			}
-			stale := newRequest(t, http.MethodGet, url, nil)
-			stale.Header.Set("Range", "bytes="+strconv.Itoa(from)+"-")
-			stale.Header.Set("If-Range", `"another-version"`)
-			if status, _, body := do(t, stale); status != http.StatusOK || len(body) != len(want) {
-				t.Fatalf("resume against another version = %d, %d bytes; want the whole file", status, len(body))
-			}
+	const from = 1 << 20
+	resume := newRequest(t, http.MethodGet, url, nil)
+	resume.Header.Set("Range", "bytes="+strconv.Itoa(from)+"-")
+	resume.Header.Set("If-Range", etag)
+	status, header, body = do(t, resume)
+	if status != http.StatusPartialContent || string(body) != string(want[from:]) {
+		t.Fatalf("resume = %d, %d bytes (want 206, %d)", status, len(body), len(want)-from)
+	}
+	if got, wantRange := header.Get("Content-Range"), "bytes "+strconv.Itoa(from)+"-"+strconv.Itoa(len(want)-1)+"/"+strconv.Itoa(len(want)); got != wantRange {
+		t.Fatalf("Content-Range = %q, want %q", got, wantRange)
+	}
+	stale := newRequest(t, http.MethodGet, url, nil)
+	stale.Header.Set("Range", "bytes="+strconv.Itoa(from)+"-")
+	stale.Header.Set("If-Range", `"another-version"`)
+	if status, _, body := do(t, stale); status != http.StatusOK || len(body) != len(want) {
+		t.Fatalf("resume against another version = %d, %d bytes; want the whole file", status, len(body))
+	}
 
-			if at := c.recentDelivery(session); !at.IsZero() {
-				t.Fatalf("the core recorded a delivery at %v before any report", at)
-			}
-			c.reconcile(t)
-			if report, _ := p.poster.last(t); !carriesDelivery(report, session) {
-				t.Fatalf("the report carried no delivery of %s: %+v", session, report.Deliveries)
-			}
-			if at := c.recentDelivery(session); at.IsZero() {
-				t.Fatal("the core has no delivery record after the proxy's report")
-			}
-			c.reconcile(t)
-			if report, _ := p.poster.last(t); carriesDelivery(report, session) {
-				t.Fatal("the next report carried the acknowledged delivery again")
-			}
-		})
+	if at := c.recentDelivery(session); !at.IsZero() {
+		t.Fatalf("the core recorded a delivery at %v before any report", at)
+	}
+	c.reconcile(t)
+	if report, _ := p.poster.last(t); !carriesDelivery(report, session) {
+		t.Fatalf("the report carried no delivery of %s: %+v", session, report.Deliveries)
+	}
+	if at := c.recentDelivery(session); at.IsZero() {
+		t.Fatal("the core has no delivery record after the proxy's report")
+	}
+	c.reconcile(t)
+	if report, _ := p.poster.last(t); carriesDelivery(report, session) {
+		t.Fatal("the next report carried the acknowledged delivery again")
 	}
 }
 
@@ -337,7 +371,7 @@ func TestKeyOnlyDirectPlayAndResume(t *testing.T) {
 // session's activity by reporting it, with or without the first proxy's
 // delivery proof.
 func TestReportRetryFenceAndForeignDelivery(t *testing.T) {
-	c := newCluster(t, clusterOptions{deliveryProofs: true})
+	c := newCluster(t, clusterOptions{})
 	a := c.startProxy(t)
 	b := c.startProxyAs(t, otherProxyID, 0)
 	const session = "play-fenced"
@@ -381,7 +415,7 @@ func TestReportRetryFenceAndForeignDelivery(t *testing.T) {
 	if time.Since(aged) < 15*time.Second {
 		t.Fatalf("delivery recorded %v ago, want about 20s", time.Since(aged))
 	}
-	stolenProof, err := c.proofs.mint(proxyID, session, time.Now().Add(time.Hour))
+	stolenProof, err := c.tokens.DeliveryProof(proxyID, session, time.Now().Add(time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}

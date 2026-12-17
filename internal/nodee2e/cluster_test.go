@@ -1,20 +1,18 @@
 // Package nodee2e runs a key-only cluster in process: core API replicas
 // serving the real node control routes with real signed node auth over
-// miniredis and in-memory catalogs, key-only proxies assembled the way the
-// key-only startup assembles them (internal/proxy with the corebackend seams,
-// a reporting session tracker and an open-stream registry, and nothing that
-// reaches Redis, Postgres or the shared secret), and a transcode worker that
-// reads its configuration and sources from the core. Every boundary between
+// miniredis and in-memory catalogs, key-only proxies built by the assembly the
+// key-only startup runs (corebackend.NewNode: internal/proxy with every
+// corebackend seam, a reporting session tracker and an open-stream registry,
+// and nothing that reaches Redis, Postgres or the shared secret), and a
+// transcode worker that reads its configuration and sources from the core.
+// The core mints stream tokens with its own token service (auth.StreamTokens)
+// over a stored signing key set, so a proxy gets the format it advertises. Every boundary between
 // them is a real HTTP call signed with the caller's own node key.
 package nodee2e
 
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -64,48 +62,17 @@ const (
 	otherUserID   = 4
 	profileID     = "profile-3"
 	coreJWTSecret = "core-jwt-secret-never-on-a-proxy"
-	ed25519KeyID  = "stream-2026-12"
 	defaultLogin  = "login-a"
 	secondLogin   = "login-b"
 )
 
-// tokenFormat is how the core mints the stream and download tokens a
-// key-only proxy verifies.
-type tokenFormat int
-
-const (
-	// tokensHS256 is the shared-secret token. A key-only proxy cannot verify
-	// it without the secret, so in this format the proxy's token verifier is
-	// handed the secret: the stand-in until WP6 has the core mint Ed25519
-	// tokens for key-only proxies. Nothing else on the proxy sees it.
-	tokensHS256 tokenFormat = iota
-	// tokensEd25519 is the token a key-only proxy verifies with the core's
-	// public key set and opens with its own node key (streamtoken
-	// ProxyVerifier). The fixture mints it as the core's signer would; WP6
-	// wires the same signer into the core's playback paths.
-	tokensEd25519
-)
-
-func (f tokenFormat) String() string {
-	if f == tokensEd25519 {
-		return "ed25519"
-	}
-	return "hs256"
-}
-
 // clusterOptions vary what newCluster builds. The zero value is two core
-// replicas, HS256 tokens, the default grant cache and no delivery proofs.
+// replicas and the default grant cache.
 type clusterOptions struct {
-	tokens tokenFormat
 	// grantCacheMillis is the proxies' own grant_cache_ms and
 	// coreCacheMillis the core's; nil is the 2000 ms default, 0 strict.
 	grantCacheMillis *int
 	coreCacheMillis  *int
-	// deliveryProofs has the core mint a delivery proof with every allowed
-	// authorize answer and check it on the delivery records of proxies'
-	// reports (nodecontrol.ProxyOptions.Deliveries). The minter is a
-	// stand-in until WP6 wires the core's own.
-	deliveryProofs bool
 	// downloadUserMbps is download.user_bandwidth_mbps; 0 is unlimited.
 	downloadUserMbps int64
 }
@@ -187,6 +154,96 @@ func (n *coreNodes) NodeKey(id int) (string, error) {
 }
 
 func (n *coreNodes) ReloadNodeKey(id int) (string, error) { return n.NodeKey(id) }
+
+// ProxyKey is a proxy row's node key, as nodepool.KeyRegistry.ProxyKey
+// answers the token service: an error for a row that is not a proxy with a
+// key.
+func (n *coreNodes) ProxyKey(id int) (string, error) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	row, ok := n.rows[id]
+	if !ok || row.Type != nodepool.NodeTypeProxy || n.keys[id] == "" {
+		return "", nodepool.ErrNoNodeKey
+	}
+	return n.keys[id], nil
+}
+
+// addKeyless adds a row that holds no node key: a proxy the core signs for
+// with the shared secret.
+func (n *coreNodes) addKeyless(row nodepool.Node) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.rows[row.ID] = &row
+}
+
+// replaceKey issues row id a new node key, as the admin key route does. The
+// previous key stops authenticating at once.
+func (n *coreNodes) replaceKey(t *testing.T, id int) string {
+	t.Helper()
+	key, err := nodepool.GenerateNodeKey(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.keys[id] = key
+	return key
+}
+
+// row is a copy of row id, or nil.
+func (n *coreNodes) row(id int) *nodepool.Node {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	row, ok := n.rows[id]
+	if !ok {
+		return nil
+	}
+	copied := *row
+	return &copied
+}
+
+// storeCapabilities keeps a node's capability report on its row, as the
+// health sweep does after it fetched one.
+func (n *coreNodes) storeCapabilities(id int, report []byte, hash string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	row := n.rows[id]
+	row.Capabilities, row.CapabilitiesHash, row.AdvertisedCapabilitiesHash = report, &hash, &hash
+}
+
+// settingsStore is the core's server_settings row of the stream signing
+// keys, which every API replica reads.
+type settingsStore struct {
+	mu     sync.Mutex
+	values map[string]string
+}
+
+func (s *settingsStore) Get(_ context.Context, key string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.values[key], nil
+}
+
+func (s *settingsStore) SetIfAbsent(_ context.Context, key, value string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.values[key]; ok {
+		return false, nil
+	}
+	s.values[key] = value
+	return true, nil
+}
+
+func (s *settingsStore) UpdateValueAtomic(_ context.Context, key string, update func(string) (string, error)) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next, err := update(s.values[key])
+	if err != nil {
+		return err
+	}
+	s.values[key] = next
+	return nil
+}
 
 // catalog is the core's media_files: file ids at their paths.
 type catalog struct {
@@ -270,42 +327,6 @@ func (b *budgetReserver) Reserve(ctx context.Context, user, bytes int) (int, tim
 	return granted, wait, err
 }
 
-// deliveryProofs is the stand-in for the core's delivery proof minter and
-// verifier until WP6 wires the real ones: an HMAC over the proxy, the
-// playback session and the expiry, under a key only the core holds.
-type deliveryProofs struct {
-	key []byte
-	now func() time.Time
-}
-
-func (d deliveryProofs) mint(proxy int, session string, expires time.Time) (string, error) {
-	payload := strconv.Itoa(proxy) + "|" + session + "|" + strconv.FormatInt(expires.Unix(), 10)
-	mac := hmac.New(sha256.New, d.key)
-	mac.Write([]byte(payload))
-	return base64.RawURLEncoding.EncodeToString([]byte(payload)) + "." + base64.RawURLEncoding.EncodeToString(mac.Sum(nil)), nil
-}
-
-func (d deliveryProofs) VerifyDeliveryProof(proof string, proxy int, session string) error {
-	encoded, sig, ok := strings.Cut(proof, ".")
-	payload, err := base64.RawURLEncoding.DecodeString(encoded)
-	if !ok || err != nil {
-		return errors.New("malformed delivery proof")
-	}
-	mac := hmac.New(sha256.New, d.key)
-	mac.Write(payload)
-	if want := base64.RawURLEncoding.EncodeToString(mac.Sum(nil)); !hmac.Equal([]byte(sig), []byte(want)) {
-		return errors.New("delivery proof signature")
-	}
-	parts := strings.Split(string(payload), "|")
-	if len(parts) != 3 || parts[0] != strconv.Itoa(proxy) || parts[1] != session {
-		return errors.New("delivery proof names another proxy or session")
-	}
-	if exp, err := strconv.ParseInt(parts[2], 10, 64); err != nil || d.now().Unix() > exp {
-		return errors.New("delivery proof expired")
-	}
-	return nil
-}
-
 type discardLogs struct{}
 
 func (discardLogs) InsertNodeBatch(context.Context, string, []opslog.Entry) error { return nil }
@@ -381,15 +402,16 @@ type cluster struct {
 	sourceGrants *nodesource.Grants
 	artifacts    *artifactMisses
 	budget       *budgetReserver
-	proofs       deliveryProofs
 	settingsMu   sync.Mutex
 	settings     map[string]string
 	replicas     []*coreReplica
 	calls        *coreCalls
 
-	// The core's Ed25519 signing key and the public key set proxies read.
-	signingKey ed25519.PrivateKey
-	keySet     streamtoken.KeySet
+	// tokens is the core's stream token service: it mints the format each
+	// proxy advertises, verifies both, and mints and checks delivery proofs.
+	// keyStore holds its Ed25519 signing key set.
+	tokens   *auth.StreamTokens
+	keyStore *settingsStore
 
 	dir    string
 	media  string
@@ -419,7 +441,7 @@ func newCluster(t *testing.T, opts clusterOptions) *cluster {
 		artifacts:    &artifactMisses{},
 		calls:        &coreCalls{counts: map[string]int{}, fail: map[string]int{}},
 		proxies:      map[int]*keyOnlyProxy{},
-		proofs:       deliveryProofs{key: []byte("core-delivery-proof-key"), now: time.Now},
+		keyStore:     &settingsStore{values: map[string]string{}},
 	}
 	c.media = writeMedia(t, dir)
 	c.catalog = &catalog{files: map[int]string{mediaFileID: c.media}}
@@ -434,12 +456,13 @@ func newCluster(t *testing.T, opts clusterOptions) *cluster {
 		"download.server_bandwidth_mbps": "0",
 		"auth.jwt_secret":                coreJWTSecret,
 	}
-	public, private, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
+	// The signing keys exist before any proxy starts, as on a deployment
+	// whose primary created them when the first proxy row took a key.
+	c.tokens = auth.NewStreamTokens(func() string { return coreJWTSecret }, c.nodes.ProxyKey)
+	if _, err := auth.EnsureStreamSigningKeys(t.Context(), c.keyStore, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	c.signingKey = private
-	c.keySet = streamtoken.KeySet{{ID: ed25519KeyID, Key: public}}
+	c.readSigningKeys(t)
 	// The worker's address is known before its row is written, so its
 	// listener starts first and serves whichever process runs now.
 	c.worker = newWorkerListener(t)
@@ -467,13 +490,13 @@ func (c *cluster) newReplica() *coreReplica {
 	proxyOpts := nodecontrol.ProxyOptions{
 		Grants:    grants,
 		Sync:      &proxyauth.Sync{Grants: c.grantStore, Logins: c.logins, Deny: deny},
-		Artifacts: nodecontrol.NewProxyArtifactMisses(c.coreTokenVerifier(), c.artifacts),
+		Artifacts: nodecontrol.NewProxyArtifactMisses(c.tokens, c.artifacts),
 		Budget:    nodecontrol.NewProxyDownloadBudget(c.budget, downloads.BudgetLeaseValidity),
+		// A delivery record counts only with the core's proof that the
+		// session was routed through the reporting proxy.
+		Deliveries: c.tokens,
 	}
-	if c.opts.deliveryProofs {
-		grants.DeliveryProof = c.proofs.mint
-		proxyOpts.Deliveries = c.proofs
-	}
+	grants.DeliveryProof = c.tokens.DeliveryProof
 	server := nodecontrol.NewServer(nodecontrol.Options{
 		Nodes: c.nodes, Identities: c.nodes, Redis: c.redis, Logs: discardLogs{}, Events: discardBus{},
 		Settings: func(context.Context) (map[string]string, error) {
@@ -482,7 +505,8 @@ func (c *cluster) newReplica() *coreReplica {
 			return maps.Clone(c.settings), nil
 		},
 		StreamSecret: func() string { return coreJWTSecret },
-		Recipes:      c.recipes, Deny: deny, Revocations: c.recipes,
+		StreamTokens: c.tokens, StreamTokenKeys: c.tokens.PublicKeys,
+		Recipes: c.recipes, Deny: deny, Revocations: c.recipes,
 		Grants: c.sourceGrants, Files: c.catalog, Themes: c.catalog,
 		Proxy: proxyOpts,
 	})
@@ -538,35 +562,41 @@ func mountNodeControl(s *nodecontrol.Server, nodes *coreNodes) http.Handler {
 	return r
 }
 
-// coreTokenVerifier verifies the stream and download tokens this core mints,
-// in either format.
-func (c *cluster) coreTokenVerifier() streamtoken.Verifier {
-	return streamtoken.NewCoreVerifier(streamtoken.NewHMAC(func() string { return coreJWTSecret }),
-		func() streamtoken.KeySet { return c.keySet }, c.nodes.NodeKey)
+// readSigningKeys has the core's token service read the stored signing keys,
+// as every API replica does on its refresh.
+func (c *cluster) readSigningKeys(t *testing.T) {
+	t.Helper()
+	if err := c.tokens.Refresh(t.Context(), c.keyStore); err != nil {
+		t.Fatalf("read the stream signing keys: %v", err)
+	}
 }
 
-// mintToken mints claims as the core's playback API does for a proxy, in
-// the cluster's token format.
+// mintToken mints claims as the core's playback API does: for the proxy the
+// claims name, in the format that proxy's stored capability report
+// advertises (Ed25519 for a key-only proxy, with its delivery proof), and
+// the shared-secret HS256 token for a proxy that advertises none and for
+// media no proxy is named for.
 func (c *cluster) mintToken(claims streamtoken.Claims, ttl time.Duration) string {
 	c.t.Helper()
-	var (
-		token string
-		err   error
-	)
-	switch c.opts.tokens {
-	case tokensEd25519:
-		var signer *streamtoken.Ed25519Signer
-		signer, err = streamtoken.NewEd25519Signer(ed25519KeyID, c.signingKey, c.nodes.NodeKey)
-		if err == nil {
-			token, err = signer.Sign(claims, ttl)
-		}
-	default:
-		token, err = streamtoken.Sign(claims, coreJWTSecret, ttl)
-	}
+	token, err := c.tokens.SignForProxy(c.nodes.row(max(claims.ProxyNodeID, claims.RoutingEgressNodeID)), claims, ttl)
 	if err != nil {
-		c.t.Fatalf("mint %s token: %v", c.opts.tokens, err)
+		c.t.Fatalf("mint token: %v", err)
 	}
 	return token
+}
+
+// tokenAlgorithm is the alg header of a stream token.
+func tokenAlgorithm(t *testing.T, token string) string {
+	t.Helper()
+	header, _, _ := strings.Cut(token, ".")
+	raw, err := base64.RawURLEncoding.DecodeString(header)
+	var decoded struct {
+		Algorithm string `json:"alg"`
+	}
+	if err != nil || json.Unmarshal(raw, &decoded) != nil {
+		t.Fatalf("token header %q does not decode", header)
+	}
+	return decoded.Algorithm
 }
 
 // accessToken is a viewer's access token for login session loginID.
