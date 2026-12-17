@@ -149,10 +149,9 @@ func TestSaveProfileOverridesTurningOffHeroClearsAnotherStoredHero(t *testing.T)
 	}
 	q := SectionOverridesQuery{UserID: 1, ProfileID: "p-kid", Scope: "home"}
 	writes := []SectionOverrideWrite{
-		{ID: "o-b", SectionID: "b", Position: new(1), Featured: new(true)},
 		{ID: "o-a", SectionID: "a", Position: new(0), Featured: new(false)},
 	}
-	if err := h.SaveAccountProfileOverrides(adminContext(), q, access.Scope{}, []string{"a", "b"}, writes); err != nil {
+	if err := h.SaveAccountProfileOverrides(adminContext(), q, access.Scope{}, []string{}, writes); err != nil {
 		t.Fatalf("save: %v", err)
 	}
 	saved, err := store.ListSectionOverrides(t.Context(), "p-kid", "home", "")
@@ -241,5 +240,40 @@ func TestSaveProfileOverridesKeepsAnUnlistedAdminHeroOverrideFields(t *testing.T
 		if o.SectionID == "b" && (o.Featured == nil || !*o.Featured) {
 			t.Fatalf("hero b = %+v, want featured true", o)
 		}
+	}
+}
+
+func TestSaveProfileOverridesSelectsADemotedLegacyHero(t *testing.T) {
+	store := newAccountProfileStore(t, "family", "p-kid")
+	admin := []*sections.PageSection{
+		{ID: "a", Scope: "home", Position: 0, SectionType: sections.SectionRecentlyAdded, Title: "A", Featured: true, Enabled: true, Config: json.RawMessage(`{}`)},
+		{ID: "b", Scope: "home", Position: 1, SectionType: sections.SectionRecentlyAdded, Title: "B", Enabled: true, Config: json.RawMessage(`{}`)},
+	}
+	// Legacy profile overrides have b featured even though settings show a as hero.
+	if err := store.SaveSectionOverrides(t.Context(), "p-kid", "home", "", nil, []userstore.SectionOverride{
+		{ID: "o-b", ProfileID: "p-kid", Scope: "home", SectionID: "b", Position: new(1), Featured: new(true)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	h := &SectionHandler{
+		StoreProvider: accountStores{1: store},
+		sectionReader: stubSectionReader{"a": admin[0], "b": admin[1]},
+		sectionLister: &stubSectionScopeLister{all: admin},
+	}
+	q := SectionOverridesQuery{UserID: 1, ProfileID: "p-kid", Scope: "home"}
+	// Settings showed a as the only hero; choosing b sends b true and a false.
+	writes := []SectionOverrideWrite{
+		{ID: "o-b", SectionID: "b", Position: new(1), Featured: new(true)},
+		{ID: "o-a", SectionID: "a", Position: new(0), Featured: new(false)},
+	}
+	if err := h.SaveAccountProfileOverrides(adminContext(), q, access.Scope{}, []string{"a", "b"}, writes); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	resolved, err := h.ResolveAccountProfileSectionSettings(adminContext(), q, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(resolved) != 2 || resolved[0].Featured || !resolved[1].Featured {
+		t.Fatalf("resolved settings = %+v, want only b featured", resolved)
 	}
 }

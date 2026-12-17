@@ -36,15 +36,13 @@ func (h *SectionHandler) keepSingleProfileFeatured(
 		}
 	}
 	visibleActive := allowedPageSections(active, filter)
-	chosen, changedSelection, err := chooseFeaturedWrite(writes, existing, active, hasActive, loadBase)
+	hero := currentProfileHero(active, existing, filter)
+	chosen, changedSelection, err := chooseFeaturedWrite(writes, existing, active, hasActive, hero, loadBase)
 	if err != nil {
 		return nil, err
 	}
-	turningOff, err := turnsOffCurrentHero(active, existing, writes, filter)
-	if err != nil {
-		return nil, err
-	}
-	if hasActive && turningOff && !changedSelection {
+	turningOff := hasActive && hero != "" && writeClearsHero(writes, hero)
+	if turningOff && !changedSelection {
 		chosen = -1
 	}
 	if chosen < 0 && !turningOff {
@@ -153,6 +151,7 @@ func chooseFeaturedWrite(
 	writes, existing []userstore.SectionOverride,
 	active []*sections.PageSection,
 	hasActive bool,
+	currentHero string,
 	loadBase func(sectionID string) (*sections.PageSection, bool, error),
 ) (int, bool, error) {
 	activeTypes := make(map[string]sections.SectionType, len(active))
@@ -170,6 +169,12 @@ func chooseFeaturedWrite(
 			continue
 		}
 		candidates = append(candidates, i)
+		if hasActive {
+			if overrideTarget(w) != currentHero {
+				changed = append(changed, i)
+			}
+			continue
+		}
 		stored, err := storedFeatured(w, existing, loadBase)
 		if err != nil {
 			return -1, false, err
@@ -276,42 +281,40 @@ func findExistingOverride(w *userstore.SectionOverride, existing []userstore.Sec
 	return nil
 }
 
-// turnsOffCurrentHero reports whether the save sets featured=false on the row
-// currently showing the banner. Other featured rows left over from before the
-// single-hero rule must be cleared too, or turning the banner off would reveal
-// one of them.
-func turnsOffCurrentHero(
-	active []*sections.PageSection,
-	existing []userstore.SectionOverride,
-	writes []userstore.SectionOverride,
-	filter catalog.AccessFilter,
-) (bool, error) {
+func overrideTarget(w *userstore.SectionOverride) string {
+	if w.SectionID != "" {
+		return w.SectionID
+	}
+	return w.ID
+}
+
+func currentProfileHero(active []*sections.PageSection, existing []userstore.SectionOverride, filter catalog.AccessFilter) string {
 	resolved := sections.ResolveForSettings(active, toSectionOverrides(existing))
 	resolved = filterResolvedSectionsByAccess(resolved, filter)
 	sections.KeepSingleFeatured(resolved)
-	hero := ""
 	for i := range resolved {
 		if resolved[i].Featured {
-			hero = resolved[i].ID
-			break
+			return resolved[i].ID
 		}
 	}
-	if hero == "" {
-		return false, nil
-	}
+	return ""
+}
+
+// writeClearsHero reports whether the save sets featured=false on the row
+// currently showing the banner. Other featured rows left over from before the
+// single-hero rule must be cleared too, or turning the banner off would reveal
+// one of them.
+func writeClearsHero(writes []userstore.SectionOverride, hero string) bool {
 	for i := range writes {
 		w := &writes[i]
 		if w.Hidden || w.Removed || w.Featured == nil || *w.Featured {
 			continue
 		}
-		if w.SectionID != "" && w.SectionID == hero {
-			return true, nil
-		}
-		if w.SectionID == "" && w.ID == hero {
-			return true, nil
+		if overrideTarget(w) == hero {
+			return true
 		}
 	}
-	return false, nil
+	return false
 }
 
 // clearUnwrittenAdminFeatured writes a Featured=false override for an active

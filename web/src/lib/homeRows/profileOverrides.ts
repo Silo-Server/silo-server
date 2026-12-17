@@ -52,7 +52,12 @@ function serverRowFields(
   } else if (saved?.title) {
     fields.title = saved.title;
   }
-  const featured = !base || s.featured !== base.featured ? s.featured : saved?.featured;
+  let featured: boolean | undefined = s.featured;
+  if (base && s.featured === base.featured) {
+    // A saved featured value that the read normalized away (a legacy second hero)
+    // must not be echoed back and resurrected; keep only a pin matching the read.
+    featured = saved?.featured === base.featured ? saved.featured : undefined;
+  }
   if (featured !== undefined) fields.featured = featured;
   const itemLimit = !base || s.item_limit !== base.item_limit ? s.item_limit : saved?.item_limit;
   if (itemLimit !== undefined) fields.item_limit = itemLimit;
