@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"crypto/mlkem"
 	"errors"
 	"fmt"
 	"math"
@@ -103,7 +104,7 @@ type KeySignInResult struct {
 	// PersonKeyReplaced, set by an app code's redeem.
 	PersonKeyStatus string
 	// ReplyKey and Challenge seal the answer.
-	ReplyKey  appkeys.PublicKey
+	ReplyKey  *mlkem.EncapsulationKey768
 	Challenge []byte
 }
 
@@ -146,7 +147,7 @@ func NewAppKeySignIn(pool *pgxpool.Pool, service *Service, enrollment AppKeyEnro
 	}
 }
 
-// AppKeyEnrollmentEnabled reports whether this build accepts new accounts
+// AppKeyEnrollmentEnabled reports whether this process accepts new accounts
 // into Sync. The administrator's sign-in setting still applies separately.
 func (a *AppKeySignIn) AppKeyEnrollmentEnabled() bool { return a.enrollment == AllowAppKeyEnrollment }
 
@@ -302,7 +303,7 @@ func (a *AppKeySignIn) Introduce(ctx context.Context, req KeyRequest) (*KeySignI
 	}
 	gone := false
 	var audit *auditmutation.Entry
-	out := &KeySignInResult{ReplyKey: *payload.ReplyKey, Challenge: payload.Challenge}
+	out := &KeySignInResult{ReplyKey: payload.ReplyKey, Challenge: payload.Challenge}
 	err = a.inTx(ctx, func(tx pgx.Tx) error {
 		user, err := lockEnabledUser(ctx, tx, person.UserID)
 		if err != nil {
@@ -415,7 +416,7 @@ func (a *AppKeySignIn) SignIn(ctx context.Context, req KeyRequest) (*KeySignInRe
 	}
 	gone := false
 	var ended []string
-	out := &KeySignInResult{ReplyKey: *payload.ReplyKey, Challenge: payload.Challenge, DeviceID: device.ID}
+	out := &KeySignInResult{ReplyKey: payload.ReplyKey, Challenge: payload.Challenge, DeviceID: device.ID}
 	err = a.inTx(ctx, func(tx pgx.Tx) error {
 		user, err := lockEnabledUser(ctx, tx, device.UserID)
 		if err != nil {
@@ -539,7 +540,7 @@ func (a *AppKeySignIn) Enroll(ctx context.Context, req KeyEnrollRequest) (*KeySi
 		return nil, sessionIdentityGone(err)
 	}
 	var audit *auditmutation.Entry
-	out := &KeySignInResult{ReplyKey: *payload.ReplyKey, Challenge: payload.Challenge}
+	out := &KeySignInResult{ReplyKey: payload.ReplyKey, Challenge: payload.Challenge}
 	err = a.inTx(ctx, func(tx pgx.Tx) error {
 		user, err := lockEnabledUser(ctx, tx, req.Claims.UserID)
 		if err != nil {

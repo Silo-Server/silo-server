@@ -10,6 +10,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/backup"
 	"github.com/Silo-Server/silo-server/internal/taskmanager"
 	taskdefs "github.com/Silo-Server/silo-server/internal/taskmanager/tasks"
 )
@@ -826,5 +827,57 @@ func TestStartDoesNotCountFromTheSavedScheduleWhenHistoryIsUnreadable(t *testing
 	}
 	if earliest := before.Add(7 * 24 * time.Hour); tasks[0].NextRunAt.Before(earliest) {
 		t.Fatalf("next run = %v, want a week after startup (%v or later)", tasks[0].NextRunAt, earliest)
+	}
+}
+
+func TestQuietModeKeepsSavedScheduleAndManualRun(t *testing.T) {
+	const key = "refresh_metadata"
+	config := []taskmanager.TriggerConfig{{Type: taskmanager.TriggerTypeInterval, IntervalMs: 60000}}
+	repo := &fakeTriggerRepository{triggers: map[string][]taskmanager.TriggerConfig{key: config}}
+	manager := taskmanager.New(repo, fakeExecutionRepository{}, func(cfg taskmanager.TriggerConfig) taskmanager.Trigger {
+		t.Error("maintenance trigger armed in quiet mode")
+		return newFakeTrigger(cfg)
+	}, slog.New(slog.DiscardHandler))
+	manager.SetQuietMode(true)
+	manager.Register(stubTask{key: key})
+	manager.Start(t.Context())
+	defer manager.Stop()
+	if err := manager.UpdateTriggers(key, config); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.RunTask(t.Context(), key); err != nil {
+		t.Fatal(err)
+	}
+	if len(repo.triggers[key]) != 1 {
+		t.Fatal("saved schedule was lost")
+	}
+	info := manager.GetTaskInfo(key)
+	if !slices.Equal(info.Triggers, config) || info.NextRunAt != nil {
+		t.Fatalf("quiet task schedule = %v, next run = %v; want saved triggers with no next run", info.Triggers, info.NextRunAt)
+	}
+}
+
+func TestQuietModeKeepsProtectionAndRetentionScheduled(t *testing.T) {
+	manager := taskmanager.New(&fakeTriggerRepository{}, fakeExecutionRepository{}, newFakeTrigger, slog.New(slog.DiscardHandler))
+	manager.SetQuietMode(true)
+	tasks := []taskmanager.Task{
+		taskdefs.NewRecheckExternalIdentitiesTask(nil, nil),
+		taskdefs.NewAppKeyChallengeCleanupTask(nil, nil),
+		taskdefs.NewDatabaseMaintenanceTask(nil),
+		taskdefs.NewClientDiagnosticsCleanupTask(nil, nil, nil),
+		taskdefs.NewOperationalLogCleanupTask(nil, nil, nil),
+		taskdefs.NewSettingMutationsRetentionTask(nil),
+		taskdefs.NewSummarizeAPIUsageTask(nil),
+		backup.NewTask(&backup.Service{}),
+	}
+	for _, task := range tasks {
+		manager.Register(task)
+	}
+	manager.Start(t.Context())
+	defer manager.Stop()
+	for _, task := range tasks {
+		if manager.GetTaskInfo(task.Key()).NextRunAt == nil {
+			t.Errorf("quiet mode disabled %s", task.Key())
+		}
 	}
 }

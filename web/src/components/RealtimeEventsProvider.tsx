@@ -51,6 +51,7 @@ import {
   createCatalogInvalidationScheduler,
   invalidateAccessDependentState,
   invalidateCatalogState,
+  rereadSeasonStates,
   userStateChangeAffectsSectionMembership,
 } from "@/components/realtimeCatalogInvalidation";
 import { jobCancelledError, jobFailedError } from "@/lib/adminJobErrors";
@@ -121,10 +122,11 @@ const CATALOG_ITEM_CHANGED_EVENTS = new Set([
 ]);
 
 // Everything that shows a title's request state: the request list, title
-// pages, Discover, and request search results. The feature status and brand
-// lists don't depend on it.
+// pages, season pages, Discover, and request search results. The feature
+// status and brand lists don't depend on it.
 const REQUEST_STATE_QUERIES: QueryFilters[] = [
   { queryKey: requestKeys.mineAll() },
+  { queryKey: requestKeys.seasonStateAll() },
   { queryKey: requestKeys.detailAll() },
   { queryKey: requestKeys.discovery() },
   { queryKey: requestKeys.discoverBrowseAll() },
@@ -415,6 +417,8 @@ function handleJobSideEffects(
   }
 
   if (eventName === "job.completed" && job.job_type === "catalog_import") {
+    // An overwrite can replace external IDs without naming the changed series.
+    void rereadSeasonStates(queryClient);
     invalidateCatalogState(queryClient, { allowDashboardRefetch });
   }
 

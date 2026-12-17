@@ -2,8 +2,7 @@ package apiv2
 
 import (
 	"context"
-	"crypto/ecdh"
-	"crypto/rand"
+	"crypto/mlkem"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -168,7 +167,7 @@ func (f *fakeAppKeys) SessionMayIssueCredential(context.Context, *auth.Claims) e
 // A syntactically valid envelope; the fake service never verifies it.
 const testEnvelope = `{"kid":"zT321tSgcB7emUH9k0B0oA","payload":"eyJ9","sig":"c2ln"}`
 
-const testPersonKey = "BIXPevG2yxPrIkwoRlSuZ0c0DldsVX_3OET3S0YeP0uDN7Lj-SQMccAMdvNimX-OvE62RqjlO_Fll-F9MU_kw5Q"
+const testPersonKey = "FIwawKrmkR0OjLTSmkUnD12un0Ty7HcSwnMuQ-CUsj0"
 
 func appKeyDeps(keys *fakeAppKeys) Dependencies {
 	deps := pilotDeps(nil, nil)
@@ -204,6 +203,10 @@ func TestAppKeyCapabilityFollowsSetting(t *testing.T) {
 			var body AppKeyCapability
 			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 				t.Fatal(err)
+			}
+			if !slices.Equal(body.SignatureSuites, []string{"ML-DSA-44-SHA256-KID"}) ||
+				!slices.Equal(body.SealedReplySuites, []string{"MLKEM768-HKDF-SHA256-AES256GCM"}) {
+				t.Fatalf("incompatible Sync v2 suites: %v, %v", body.SignatureSuites, body.SealedReplySuites)
 			}
 			if body.ProfileSetV2 != tc.profiles || body.ProfileSetV2 != body.ProfileSet || body.State != tc.state || !body.SignIn || !body.Introduce || !body.Enroll || !body.Grants || body.Protocol != appkeys.Protocol || body.ServerID != fixtureServerID {
 				t.Fatalf("body = %s", rec.Body.String())
@@ -277,14 +280,11 @@ func TestAppKeyRoutesFollowTheSwitch(t *testing.T) {
 // account has no person key) and absent (approval_required, and every answer
 // to another app's key, which also gets no email and no creation time).
 func TestAppKeySealedReply(t *testing.T) {
-	reply, err := ecdh.P256().GenerateKey(rand.Reader)
+	reply, err := mlkem.GenerateKey768()
 	if err != nil {
 		t.Fatal(err)
 	}
-	replyKey, err := appkeys.PublicKeyFromBytes(reply.PublicKey().Bytes())
-	if err != nil {
-		t.Fatal(err)
-	}
+	replyKey := reply.EncapsulationKey()
 	challenge := make([]byte, appkeys.ChallengeSize)
 	user := &models.User{ID: 4}
 	tokens := &handlers.TokenPairView{AccessToken: "access", RefreshToken: "refresh", ExpiresIn: 28800,
@@ -338,7 +338,7 @@ func TestAppKeySealedReply(t *testing.T) {
 			if err != nil || string(plaintext) != tc.want {
 				t.Fatalf("opened %s, %v", plaintext, err)
 			}
-			other, _ := ecdh.P256().GenerateKey(rand.Reader)
+			other, _ := mlkem.GenerateKey768()
 			if _, err := appkeys.Open(other.Bytes(), challenge, sealed); err == nil {
 				t.Fatal("another private key opened the reply")
 			}
@@ -350,14 +350,11 @@ func TestAppKeySealedReply(t *testing.T) {
 // result and tokens, and returns the decrypted plaintext's tokens.user.
 func openSealedAnswer(t *testing.T, path string, result auth.KeySignInResult, tokens *handlers.TokenPairView) Account {
 	t.Helper()
-	reply, err := ecdh.P256().GenerateKey(rand.Reader)
+	reply, err := mlkem.GenerateKey768()
 	if err != nil {
 		t.Fatal(err)
 	}
-	result.ReplyKey, err = appkeys.PublicKeyFromBytes(reply.PublicKey().Bytes())
-	if err != nil {
-		t.Fatal(err)
-	}
+	result.ReplyKey = reply.EncapsulationKey()
 	result.Challenge = make([]byte, appkeys.ChallengeSize)
 	keys := &fakeAppKeys{enabled: true, answer: &handlers.AppKeyAnswer{Result: &result, Tokens: tokens}}
 	rec := do(t, NewHandler(appKeyDeps(keys)), http.MethodPost, Prefix+path, testEnvelope, nil)

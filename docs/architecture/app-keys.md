@@ -14,20 +14,31 @@ operations in `internal/apiv2/app_keys.go`, `app_key_sign_in.go` and
 The server never sees a private key: it stores only public keys, and the
 private halves stay on the devices.
 
-## Returning to an existing account
+## Enrollment and returning devices
 
-The API server starts with `ExistingAppKeysOnly`. People who already use
-Sync can sign in, recover with an existing person key, approve a replacement
-device and revoke a lost one. After an administrator removes the person key,
-a session opened by a remaining personal device key can set a new one.
-A recovery link lets the recipient choose a password. New setup, codes and
-grant redemption are unavailable. Protocol
-examples for enrollment apply to builds that enable it.
+Integrated and API servers read `SILO_SYNC_ENABLED` at startup. When it is
+unset, empty or false, the router selects `ExistingAppKeysOnly`. Setting it
+to `true` selects `AllowAppKeyEnrollment` for eligible accounts on that
+server. A malformed value stops startup. This choice stays local to the
+process and survives settings reloads. It has no database row or admin
+control.
 
-This policy belongs to the API build. Replace all API processes together to
-avoid giving a client conflicting answers during an update. Older processes
-can still enroll accounts and accept unexpired codes. The administrator's
-sign-in switch remains separate. Turning it off ends existing key sessions.
+Use the same value on every API replica. Recreate the containers or restart
+the processes together when changing it. During a mixed rollout, one
+replica may still accept enrollment or an unexpired code after another
+has stopped offering it.
+
+The web client checks the API capabilities for each action. The API also
+enforces the enrollment policy on every request, including those from a
+client with stale capabilities. Closing enrollment stops new setup, app
+codes and grant redemption. People who already use Sync can still sign in,
+recover with an existing person key, approve a replacement device and
+revoke a lost one. After an administrator removes the person key, a session
+opened by a remaining personal device key can set a new one.
+
+The administrator's `auth.app_key_sign_in` switch and demo mode still
+take precedence. Turning off app key sign-in ends existing key sessions.
+Closing enrollment alone keeps them working.
 
 ## Two kinds of key
 
@@ -39,14 +50,43 @@ sign-in switch remains separate. Turning it off ends existing key sessions.
   person allowed. `status` is `active`, or `pending` and `denied` for a key
   waiting for, or refused, an approval.
 
-Both kinds are ECDSA P-256 keys. A public key travels as base64url without
-padding of the 65-byte uncompressed point (`0x04`, then X and Y). The server
-refuses any value that is not a point on the curve. A key's ID is base64url
-without padding of the first 16 bytes of SHA-256 of those 65 bytes.
+Both kinds use ML-DSA-44. A key's public identity is a commitment, the
+SHA-256 digest of its 1312-byte verification key. Its ID is the first 16
+bytes of SHA-256 of that commitment. Both travel as base64url without padding.
+
+## Sync v2 key retirement
+
+Migration `20261216130210` preserves every v1 key row and revokes all
+65-byte keys and the sessions their device keys opened. A v1 public key
+cannot identify an ML-DSA verification key, so each device needs fresh
+enrollment. The down migration fails while v2 rows exist. It never
+reactivates a key or a session.
+
+Startup applies the migration even when `SILO_SYNC_ENABLED` is false.
+The [last sign-in method check](#keys-are-never-the-only-way-in) only runs
+on settings writes. Accounts with only v1 keys lose access. Before migration,
+`GET /api/v2/admin/sign-in/accounts-at-risk?change=app_keys_off` identifies
+these accounts. Afterwards the query excludes revoked keys and can return
+an empty list. A [sign-in link](#sign-in-links) can still offer password
+setup when enrollment is closed and local sign-in is allowed.
+
+See the user manual for [upgrade and account recovery](https://siloserver.org/docs/updates)
+and [restoring a backup](https://siloserver.org/docs/backup-restore).
 
 ## Storage
 
-`auth_person_keys` and `auth_device_keys` hold the public key, its key ID, the
+Direct connection enrollments in Redis can survive a restart. Before the
+engine starts, the server withdraws entries still owned by v1 sessions
+revoked within the enrollment lease. A renewal by another session stays
+active. If cleanup fails the ticket expires within ten minutes.
+
+A restore onto the same deployment copies live credentials before the
+startup migrations run.
+When it carries v2 keys into a v1 backup, it retires the old keys and
+updates both key constraints in the restore transaction. Startup can
+then run the migration normally.
+
+`auth_person_keys` and `auth_device_keys` hold the commitment, its key ID, the
 account, how the key was enrolled (`enrolled_via`) and when it was created
 and revoked. A device key also has a name and platform for display, the
 person key that vouched for it (`person_key_id`), and when it last signed in.
@@ -194,20 +234,22 @@ revocation has ended the key's sessions.
 
 ## Protocol
 
-The protocol is named `silo-sync-v1`. Its test vectors are committed under
-`internal/appkeys/testdata/vectors/v1` and refreshed with
+The protocol is named `silo-sync-v2`. Its test vectors are committed under
+`internal/appkeys/testdata/vectors/v2` and refreshed with
 `scripts/sync-app-key-vectors`; `internal/appkeys` reads every case, so a
 refreshed file that adds a case type the code doesn't handle fails the test.
 
-A signed request is an envelope of a base64url payload and an ECDSA P-256
-signature over `silo-sync-v1.<purpose>.<payload>`. The verifier takes the
+A signed request carries a base64url payload and an ML-DSA-44 signature
+over `silo-sync-v2.<purpose>.<payload>` with an empty context. The signer
+encodes its verification key and the 2420-byte signature together, key first.
+The server checks the full commitment and verifies the signature. It takes the
 purpose from the route, never from the payload, so a message signed for one
 route never verifies at another; the payload must then name the same purpose.
 It checks the signature first and parses the payload after: nothing is
 re-serialised. The envelope and the key body have each member once; a body
 that repeats one is refused. Inside the signed payload a repeated member keeps
 its last value, as JSON readers do: a signer never repeats one, and the
-signature covers the payload as sent. Enrolling purposes (`introduce`, `enroll`) also carry
+signature covers the payload as sent. Enrolling purposes (`introduce`, `enroll`, `redeem`) also carry
 `device_sig`, the new device key's signature over the same bytes, which proves
 the caller holds the key being enrolled; every other purpose refuses it. The
 payload names this server's `server_id` and its own `iat` and `exp`: at most
@@ -825,45 +867,27 @@ refuses the grant by its `exp`.
 
 ## App codes
 
-An app code is how a server's web page hands the Silo app what it needs to
-enroll its keys: base64url of 32 random bytes, good once for ten minutes. Only
-its SHA-256 is stored (`auth_app_codes`). The page opens the app with one link
-built by one function, `appkeys.JoinLink` on the server and `buildJoinLink`
-on the web:
+The server issues a code the Silo app redeems to enroll its keys. The code
+is 32 random bytes encoded as base64url, valid once for ten minutes. The
+server stores its SHA-256 digest in `auth_app_codes`.
 
-```
-silo://join#v1.<base64url of the server address>.<app code>
-https://siloserver.org/join#v1.<base64url of the server address>.<app code>
-```
+The web client shows the server address and a scan code. A person using
+one device can choose **Enter the code manually** and copy the code into
+Silo. The web client keeps every app code out of URLs. Even an ordinary
+invitation can grant access to libraries, and a custom URL scheme cannot
+guarantee which app receives the code.
 
-Both carry the code in the fragment, so the link page's host never receives
-it. The server address comes from the answer that issued the code
-(`server_address`): `server.public_url`, in its canonical server address form,
-when the request arrived on that address's canonical origin, so a path prefix a
-reverse proxy adds survives; otherwise the request's own canonical origin. The
-older `silo://invite?server=&token=` link, which hands released Android builds
-the raw invitation token, is unchanged.
+The API retains `link_allowed` for compatibility. A false or missing value
+prohibits a link. A true value describes the privileges of the account the
+invitation creates. It cannot verify the receiving app. The web client uses
+the same scan and manual options in either case.
 
-**A code travels in a link only when redeeming it creates a new account with
-no administrator power.** Every other code, a session code or a join code for
-an administrator's invitation, moves only by the person's own hands. A link
-can be received by an app other than Silo (any app may claim a custom scheme),
-and whatever receives it can redeem the code first with its own keys. For an
-ordinary invitation that gets it a new, empty account: the invitation is spent,
-so the invited person notices at once and the owner removes the account. That
-risk is accepted. A session code reaches an existing account, an
-administrator's included, and an administrator's join code would hand the
-intercepting app a working administrator session (keys from a join code start
-active, and the redeem opens a session at once). The code a sign-in link hands
-out is a session code too: it reaches an existing account, so its answer says
-`link_allowed: false` and its page shows it to type, copy or scan.
-
-The server decides, and says so in the answer that issues the code:
-`link_allowed`. A page builds the join link only when it is true; otherwise it
-shows the server address and the code as text to type, a Copy code button,
-and the scan code, never a link, a scannable link (a URL in a QR code) or
-anything a device could open. The server can't tell a typed code from one
-lifted out of a link, so the protection is that no page makes such a link.
+The response supplies `server_address`. When the request arrives on the
+canonical origin of `server.public_url`, the server uses that configured
+address so a reverse proxy's path prefix survives. Otherwise the server
+uses the request's own canonical origin. The older Android invitation
+shortcut on the password page uses an invitation token and is separate
+from the app code flow.
 
 **The scan code** is not a link. It is the text
 `SILOSCANA <app code> <server address>`, each byte written as two letters from
@@ -1743,9 +1767,11 @@ accepted. A `Host` header on a direct connection is chosen by the client, so
 this catches a mistaken client, not a hostile relay.
 
 That is why the answer is sealed. Its plaintext, which holds the session
-tokens, is encrypted to `reply_key`, a one-time key inside the signed payload:
-ECDH P-256 with a fresh server key, HKDF-SHA256 over `Z || E || P` salted with
-the challenge, AES-256-GCM. A fake server that relays a device's request to the
+tokens, is encrypted to `reply_key`, a fresh ML-KEM-768 encapsulation key
+`P` inside the signed payload. The server encapsulates a shared secret `Z`
+and sends the KEM ciphertext `E` in `epk`. It derives the AES-256-GCM key
+using HKDF-SHA256 over `Z || E || P` with the challenge as salt and
+`silo-sync-v2.reply` as info. A fake server that relays a device's request to the
 real one can read nothing it gets back, and can't swap the reply key without
 breaking the signature. Refusals are not sealed.
 
@@ -2460,10 +2486,10 @@ spent it by the time the account's limit refuses the set.
 
 ## Multi-node rules
 
-Nothing about app keys lives in a node's memory. Challenges, used grants, app codes, keys,
+Each API process chooses its enrollment policy at startup. Challenges, used grants, app codes, keys,
 waiting keys' last tries and sessions are Postgres rows, so a challenge issued by one
 API process is spent once on any of them, and a revocation on one ends the
-sessions every node checks. The switch and the local-password setting are read
+sessions every node checks. The app key sign-in and local password settings are read
 from `server_settings` on each request. The rate-limit budgets follow the
 rate limiter's backend (cluster-wide with Redis).
 The profile set wake's one-a-minute limit holds across API processes

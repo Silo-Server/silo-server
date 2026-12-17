@@ -8,6 +8,7 @@ import {
   type IssueVersion,
 } from "@/api/v2/issues";
 import { t, type MessageKey } from "@/i18n";
+import { seasonDisplayName } from "@/lib/seasonLabels";
 import { formatEpisodeCode } from "@/lib/episodeCardLabels";
 import { formatTime } from "@/player/utils/formatTime";
 
@@ -69,7 +70,7 @@ export function issueEpisodeCode(target: Pick<IssueTarget, "season_number" | "ep
  */
 export function issueTargetDetail(target: IssueTarget): string | null {
   if (target.kind === "season" && target.season_number != null) {
-    return t("web.issues.target.season", { season: target.season_number });
+    return seasonDisplayName(target.season_number);
   }
   if (target.kind === "episode") {
     const code = issueEpisodeCode(target);
@@ -130,9 +131,9 @@ export function issueNoticeSubject(flags: {
   const code = issueEpisodeCode(flags);
   if (code) return t("web.issues.notice.subjectEpisode", { title: flags.title, code });
   if (flags.season_number != null) {
-    return t("web.issues.notice.subjectSeason", {
+    return t("web.issues.target.titleWithDetail", {
       title: flags.title,
-      season: flags.season_number,
+      detail: seasonDisplayName(flags.season_number),
     });
   }
   return flags.title;
@@ -160,6 +161,9 @@ export function issueReportHref(reportId: string): string {
  */
 export function issueTargetOfItem(item: ItemDetail, kind: IssueTargetKind): IssueTarget {
   const target: IssueTarget = { kind, content_id: item.content_id, title: item.title };
+  if (kind === "season" && !item.series_title && item.season_number != null) {
+    return { ...target, title: seasonDisplayName(item.season_number) };
+  }
   if ((kind !== "season" && kind !== "episode") || !item.series_title) return target;
   return {
     ...target,

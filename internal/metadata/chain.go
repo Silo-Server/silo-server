@@ -93,6 +93,11 @@ func (r *ChainRepository) SetChain(ctx context.Context, folderID int, entries []
 
 // SetChainTx also serves library creation, where the folder is still uncommitted.
 func SetChainTx(ctx context.Context, tx pgx.Tx, folderID int, entries []ChainEntry) error {
+	// Serialize replacements with the shared library lock taken by season
+	// requests, even when the library has no existing chain rows to lock.
+	if _, err := tx.Exec(ctx, `SELECT id FROM media_folders WHERE id = $1 FOR NO KEY UPDATE`, folderID); err != nil {
+		return fmt.Errorf("locking library for chain replacement: %w", err)
+	}
 	builtin, err := builtinInstallationIDs(ctx, tx)
 	if err != nil {
 		return err

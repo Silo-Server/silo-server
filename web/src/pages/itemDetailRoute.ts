@@ -17,8 +17,8 @@ export function importItemDetail() {
 export const ITEM_CONTENT_IMPORTS = {
   movie: () => import("@/pages/ItemDetail/MovieContent"),
   series: () => import("@/pages/ItemDetail/SeriesContent"),
-  season: () => import("@/pages/ItemDetail/SeasonContent"),
-  episode: () => import("@/pages/ItemDetail/EpisodeContent"),
+  season: () => import("@/pages/ItemDetail/SeriesContent"),
+  episode: () => import("@/pages/ItemDetail/SeriesContent"),
   audiobook: () => import("@/pages/ItemDetail/AudiobookContent"),
   ebook: () => import("@/pages/ItemDetail/EbookContent"),
   manga: () => import("@/pages/ItemDetail/MangaContent"),

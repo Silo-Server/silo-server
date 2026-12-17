@@ -27,6 +27,36 @@ interface EpisodeCardCaptionProps {
 }
 
 /**
+ * "S01E02 · Title", with the title cut in its own box and in its own
+ * direction, so an English title after an Arabic code keeps its start. The
+ * code keeps its width; the title takes what's left and moves to a second line
+ * when not even its first letter and "…" fit. pre keeps the space before the
+ * title.
+ */
+export function EpisodeTitleText({
+  prefix,
+  title,
+  "aria-hidden": ariaHidden,
+}: {
+  prefix: string;
+  title?: string;
+  "aria-hidden"?: "true";
+}) {
+  return (
+    <span aria-hidden={ariaHidden} className="flex flex-wrap overflow-hidden">
+      <span className="max-w-full shrink-0 overflow-hidden text-ellipsis whitespace-pre">
+        {prefix}
+      </span>
+      {title && (
+        <span dir="auto" className="bidi-text max-w-max grow basis-[2.5em] truncate">
+          {title}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/**
  * The caption under an episode card's still, the same on the Apple and Android
  * phone apps: "S01E02 · Title", then air date and runtime, then up to three
  * lines of description.
@@ -57,21 +87,7 @@ export default function EpisodeCardCaption({
             isCurrent ? "text-primary" : "text-foreground",
           )}
         >
-          {/* The title is cut in its own box, in its own direction, so an
-              English title after an Arabic code keeps its start. The code
-              keeps its width; the title takes what's left and moves to a
-              second line when not even its first letter and "…" fit. pre
-              keeps the space before the title. */}
-          <span aria-hidden="true" className="flex flex-wrap overflow-hidden">
-            <span className="max-w-full shrink-0 overflow-hidden text-ellipsis whitespace-pre">
-              {prefix}
-            </span>
-            {title && (
-              <span dir="auto" className="bidi-text max-w-max grow basis-[2.5em] truncate">
-                {title}
-              </span>
-            )}
-          </span>
+          <EpisodeTitleText prefix={prefix} title={title} aria-hidden="true" />
           <span className="sr-only">{episodeCardSpokenTitle(episode, episodeLabels)}</span>
         </p>
         {badges && <span className="flex shrink-0 items-center gap-2">{badges}</span>}

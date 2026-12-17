@@ -280,7 +280,7 @@ func seedGrantDevice(t *testing.T) managedFixture {
 	key := uuid.NewString()
 	if _, err := f.pool.Exec(t.Context(), `INSERT INTO auth_device_keys
 		(id,user_id,public_key,key_id,kind,name,enrolled_via)
-		VALUES ($1,$2,convert_to(left(repeat($1::uuid::text,2),65),'UTF8'),$1::uuid::text,'app','test','grant')`, key, f.userID); err != nil {
+		VALUES ($1,$2,convert_to(left($1::uuid::text,32),'UTF8'),$1::uuid::text,'app','test','grant')`, key, f.userID); err != nil {
 		t.Fatal(err)
 	}
 	f.deviceA = "silo-app-" + key
