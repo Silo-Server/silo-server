@@ -1380,6 +1380,17 @@ without the second read: it says the core authorized the proxy when it minted
 it, and a login revoked or a session ended since must not relay
 (`TestGrantRelayRechecksDenyLoginAndGrant`).
 
+Deny markers are read uncached on every path (`RelayPermitsOptions.DenyLookup`,
+`playback.StreamDeny.LookupMany`, as the revocation sync reads them): a marker
+set a moment ago on another API server refuses the permit, and a marker store
+that cannot be read answers `503`, never a permit
+(`TestRelayPermitReadsDenyMarkersUncachedAndFailsClosed`). The stream-token
+path checks no login: a stream token names none, and it is the credential, as
+it is on a database proxy, which serves a token URL until it expires or its
+session is denied. A login revoked behind a header-authenticated session is
+checked on the grant path, which is the only path such a session's relays
+take.
+
 Where it runs comes from the core's records:
 
 - A transport runs on the node its token or grant names. An HLS transport
@@ -1387,14 +1398,24 @@ Where it runs comes from the core's records:
   store-backed: it runs on the node its record in the recipe store names,
   which a move rewrites, by the rule a database proxy applies to itself
   (`transcodeRecipeInStore`).
-- `failed_nodes` are nodes the proxy could not reach. When the node is one of
-  them, a store-backed transport is moved: the core runs the same follower a
-  database proxy runs (`noderecipe.MoveFollower`), publishes the move request
-  with the other failed nodes left out, and waits up to 7 seconds
-  (`nodecontrol.RelayMoveWait`) for the record to name another node, inside
-  the 10 seconds a proxy waits for the answer. Anything else on a failed node
-  is refused: a token-carried recipe, a remux and an artifact do not move
-  (`TestStoreBackedTransportFollowsMoveWithFreshPermit`,
+- `failed_nodes` are nodes the proxy says it could not reach, which is its
+  word alone, and a move restarts the transcode on another node. So only the
+  transport's current node counts, and only when the core also finds it down
+  (`RelayNodes.Unreachable`): the transcode pool's last health check marked
+  it unhealthy, or the core's own health check of it now (2 seconds at most,
+  one at a time per node, its answer reused for 5 seconds) gets no healthy
+  answer. Then a store-backed transport is moved: the core runs the same
+  follower a database proxy runs (`noderecipe.MoveFollower`), publishes the
+  move request with the other failed nodes the core also finds down left
+  out, and waits up to 7 seconds (`nodecontrol.RelayMoveWait`) for the record
+  to name another node, inside the 10 seconds a proxy waits for the answer.
+  A node the core still reaches is not moved off (`409`): a key cannot make
+  the core restart a healthy transcode elsewhere or steer a move away from
+  healthy nodes, and a partition between one proxy and one node is not
+  repaired by a move; the relay fails and the client plans again. Anything
+  else on a failed node is refused: a token-carried recipe, a remux and an
+  artifact do not move (`TestStoreBackedTransportFollowsMoveWithFreshPermit`,
+  `TestRelayPermitMovesOnlyOffANodeTheCoreFindsDown`,
   `TestNoMoveForTokenCarriedRecipeRemuxOrArtifact`).
 - The node must be a transcode node the credential registry holds a key for
   at that URL, and when the route is bound to a row
@@ -1418,10 +1439,10 @@ by), and for a grant relay the [forward token](#the-forward-token).
 | `403 wrong_proxy` | the token, proof or grant is bound to another proxy, or to none |
 | `410 denied` | a deny marker names the session or the transport |
 | `404 not_found` | the grant is gone, or a replan gave the session another transport |
-| `409 node_unavailable` | no keyed transcode node that advertises `relay_permit_v1` runs the transport or holds the artifact; or it is on a node the proxy could not reach and cannot move, or did not move in time |
+| `409 node_unavailable` | no keyed transcode node that advertises `relay_permit_v1` runs the transport or holds the artifact; or it is on a node the proxy could not reach and cannot move, that the core still reaches, or that it did not move off in time |
 
 A store that could not be read (the login sessions, the grant store, the
-recipe store) is not a refusal: the route answers `503`.
+recipe store, the deny markers) is not a refusal: the route answers `503`.
 
 ### The forward token
 

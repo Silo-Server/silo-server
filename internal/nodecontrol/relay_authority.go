@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/downloadprepare"
@@ -41,6 +42,18 @@ type RelayNodes interface {
 	// ProxyKey returns proxy proxyID's own node key, the key a permit's
 	// signing key is wrapped under.
 	ProxyKey(proxyID int) (string, error)
+	// Unreachable reports whether the core itself finds the node at nodeURL
+	// down: its last health check marked it unhealthy, or a check made now
+	// gets no healthy answer. A proxy's report that it could not reach a node
+	// moves a transport only when this agrees.
+	Unreachable(ctx context.Context, nodeURL string) bool
+}
+
+// DenyLookup reads playback deny markers uncached and keeps a read failure
+// as an error, never as "not denied" (*playback.StreamDeny). It answers which
+// of ids are denied.
+type DenyLookup interface {
+	LookupMany(ctx context.Context, ids []string) ([]string, error)
 }
 
 // RelayGrant is what a relay proof states about the grant it was minted for.
@@ -86,9 +99,14 @@ type RelayPermitsOptions struct {
 	// Recipes is the transport recipe store, whose record names the node a
 	// store-backed transport runs on now. Nil relays where the token says.
 	Recipes RecipeSource
-	// Deny is the playback deny marker store; nil denies nothing.
-	Deny  DenySource
-	Nodes RelayNodes
+	// Deny is the playback deny marker store; nil denies nothing. It is
+	// used only without DenyLookup.
+	Deny DenySource
+	// DenyLookup reads the deny markers uncached and fails closed: a permit
+	// is never issued on a marker store that could not be read. The core
+	// sets it; Deny is the fallback of a server without it.
+	DenyLookup DenyLookup
+	Nodes      RelayNodes
 	// Moves follows a store-backed transport off a failed node; nil refuses
 	// a transport whose node the proxy could not reach.
 	Moves RelayMoves
@@ -139,6 +157,31 @@ type relayTarget struct {
 	forward *streamtoken.Claims
 }
 
+// checkDenied refuses a transport or playback session that carries a deny
+// marker with errRelayDenied. With DenyLookup it reads the markers uncached
+// and an unreadable store is an error (503), never a permit; without it the
+// DenySource answers.
+func (a *RelayPermits) checkDenied(ctx context.Context, transportID, playbackSessionID string) error {
+	if a.opts.DenyLookup == nil {
+		if transportDenied(ctx, a.opts.Deny, transportID, playbackSessionID) {
+			return errRelayDenied
+		}
+		return nil
+	}
+	ids := []string{transportID}
+	if playbackSessionID != "" && playbackSessionID != transportID {
+		ids = append(ids, playbackSessionID)
+	}
+	denied, err := a.opts.DenyLookup.LookupMany(ctx, ids)
+	if err != nil {
+		return fmt.Errorf("relay-permits: read deny markers: %w", err)
+	}
+	if len(denied) > 0 {
+		return errRelayDenied
+	}
+	return nil
+}
+
 func relayRefusal(status int, reason string) *ProxyRouteError {
 	return &ProxyRouteError{Status: status, Reason: reason}
 }
@@ -174,8 +217,9 @@ var (
 //     transport;
 //   - 409 node_unavailable: no keyed transcode node that advertises
 //     relay_permit_v1 runs the transport or holds the artifact, the node is
-//     one the proxy could not reach and the transport cannot move, or it did
-//     not move in time.
+//     one the proxy could not reach and the transport cannot move, the core
+//     itself still reaches that node (RelayNodes.Unreachable), or the
+//     transport did not move in time.
 //
 // A store that cannot be read is an error, which the route answers 503.
 func (a *RelayPermits) RelayPermit(ctx context.Context, proxyID int, req RelayPermitRequest) (*RelayPermitResponse, error) {
@@ -256,8 +300,8 @@ func (a *RelayPermits) tokenTarget(ctx context.Context, proxyID int, req RelayPe
 		(req.PlaybackSessionID != "" && req.PlaybackSessionID != claims.SessionID) {
 		return relayTarget{}, errRelayInvalidToken
 	}
-	if transportDenied(ctx, a.opts.Deny, transport, claims.SessionID) {
-		return relayTarget{}, errRelayDenied
+	if err := a.checkDenied(ctx, transport, claims.SessionID); err != nil {
+		return relayTarget{}, err
 	}
 	target := relayTarget{
 		transport: transport, nodeURL: claims.TranscodeNode, tokenNode: claims.TranscodeNode,
@@ -284,8 +328,8 @@ func (a *RelayPermits) grantTarget(ctx context.Context, proxyID int, req RelayPe
 	case err != nil, grant.TransportID != req.TransportID:
 		return relayTarget{}, errRelayInvalidToken
 	}
-	if transportDenied(ctx, a.opts.Deny, req.TransportID, req.PlaybackSessionID) {
-		return relayTarget{}, errRelayDenied
+	if err := a.checkDenied(ctx, req.TransportID, req.PlaybackSessionID); err != nil {
+		return relayTarget{}, err
 	}
 	active, err := a.opts.Proofs.LoginActive(ctx, grant.UserID, grant.LoginSessionID)
 	if err != nil {
@@ -315,8 +359,8 @@ func (a *RelayPermits) grantTarget(ctx context.Context, proxyID int, req RelayPe
 		// A replan gave the session another transport since the proof.
 		return relayTarget{}, errRelayNotFound
 	}
-	if transportDenied(ctx, a.opts.Deny, transport, card.SessionID) {
-		return relayTarget{}, errRelayDenied
+	if err := a.checkDenied(ctx, transport, card.SessionID); err != nil {
+		return relayTarget{}, err
 	}
 	if card.TranscodeNodeURL == "" {
 		return relayTarget{}, errRelayNodeUnavailable
@@ -355,6 +399,15 @@ func (t *relayTarget) classify(card playback.RecipeCard, tokenMethod string) boo
 // executor finds the node target runs on and checks the core can issue a
 // permit for it. A store-backed transport runs where its record says; when
 // that is a node the proxy could not reach, it is moved first.
+//
+// failed_nodes is the proxy's word only, and a move restarts the transcode
+// elsewhere, so it moves nothing by itself: only the transport's current
+// node counts, and only when the core also finds it down
+// (RelayNodes.Unreachable). Of the other nodes listed, only those the core
+// also finds down are kept off the move's destination, so a proxy cannot
+// steer a move away from healthy nodes either. A node only the proxy cannot
+// reach (a partition between the two) is not moved off; the relay fails and
+// the client plans again.
 func (a *RelayPermits) executor(ctx context.Context, req RelayPermitRequest, target *relayTarget) (RelayNode, error) {
 	if err := a.followRecord(ctx, target); err != nil {
 		return RelayNode{}, err
@@ -364,9 +417,16 @@ func (a *RelayPermits) executor(ctx context.Context, req RelayPermitRequest, tar
 			return RelayNode{}, errRelayNodeUnavailable
 		}
 		dead := target.nodeURL
-		others := slices.DeleteFunc(slices.Clone(req.FailedNodes), func(node string) bool {
+		if !a.opts.Nodes.Unreachable(ctx, dead) {
+			if a.warnings.Allow(-1) {
+				slog.InfoContext(ctx, "relay permit: not moving a transport off a node the core still reaches; a proxy reported it could not",
+					"component", "nodecontrol", "node", logredact.SanitizeURL(dead))
+			}
+			return RelayNode{}, errRelayNodeUnavailable
+		}
+		others := a.confirmedDown(ctx, slices.DeleteFunc(slices.Clone(req.FailedNodes), func(node string) bool {
 			return nodepool.NormalizeNodeURL(node) == nodepool.NormalizeNodeURL(dead)
-		})
+		}))
 		next, ok := a.opts.Moves.Follow(ctx, target.transport, target.tokenNode, dead, others)
 		if !ok || nodeFailed(req.FailedNodes, next) {
 			return RelayNode{}, errRelayNodeUnavailable
@@ -409,11 +469,29 @@ func (a *RelayPermits) followRecord(ctx context.Context, target *relayTarget) er
 	if stored == nil || stored.TranscodeNodeURL == "" {
 		return nil
 	}
-	if transportDenied(ctx, a.opts.Deny, target.transport, stored.SessionID) {
-		return errRelayDenied
+	if err := a.checkDenied(ctx, target.transport, stored.SessionID); err != nil {
+		return err
 	}
 	target.nodeURL, target.executionNodeID = stored.TranscodeNodeURL, stored.RoutingExecutionNodeID
 	return nil
+}
+
+// confirmedDown is the nodes of failed the core also finds down, checked at
+// once.
+func (a *RelayPermits) confirmedDown(ctx context.Context, failed []string) []string {
+	down := make([]bool, len(failed))
+	var wg sync.WaitGroup
+	for i, node := range failed {
+		wg.Go(func() { down[i] = a.opts.Nodes.Unreachable(ctx, node) })
+	}
+	wg.Wait()
+	confirmed := failed[:0]
+	for i, node := range failed {
+		if down[i] {
+			confirmed = append(confirmed, node)
+		}
+	}
+	return confirmed
 }
 
 func nodeFailed(failed []string, nodeURL string) bool {

@@ -126,6 +126,11 @@ func (n *e2eNodes) TranscodeNodeAt(_ context.Context, nodeURL string) (nodecontr
 	return nodecontrol.RelayNode{}, false
 }
 
+// Unreachable asks the node's health route, as the core does.
+func (n *e2eNodes) Unreachable(ctx context.Context, nodeURL string) bool {
+	return !nodepool.CheckNodeReport(ctx, &nodepool.Node{URL: nodeURL}).Healthy
+}
+
 func (n *e2eNodes) setCapabilities(id int, report json.RawMessage) {
 	n.mu.Lock()
 	defer n.mu.Unlock()

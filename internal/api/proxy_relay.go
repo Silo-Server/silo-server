@@ -3,6 +3,10 @@ package api
 import (
 	"context"
 	"errors"
+	"sync"
+	"time"
+
+	"golang.org/x/sync/singleflight"
 
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
@@ -37,6 +41,7 @@ func (d Dependencies) proxyRelayAuthority() nodecontrol.ProxyRelayAuthority {
 		keys:     d.NodeKeyRegistry.Keyring(nil),
 		proxyKey: d.NodeKeyRegistry.ProxyKey,
 		pooled:   d.TranscodePool.Nodes,
+		health:   newRelayNodeHealth(nodeAnswersHealth),
 	}
 	if d.NodeRepo != nil {
 		nodes.stored = d.NodeRepo.GetByID
@@ -52,6 +57,7 @@ func (d Dependencies) proxyRelayAuthority() nodecontrol.ProxyRelayAuthority {
 	}
 	if deny := d.streamDeny(); deny != nil {
 		opts.Deny = deny
+		opts.DenyLookup = deny
 	}
 	if d.RedisClient != nil {
 		recipes := noderecipe.NewStore(d.RedisClient, 0)
@@ -91,6 +97,93 @@ type relayNodeDirectory struct {
 	// stored reads a node's row when the pool does not list it (a disabled
 	// node still runs the transports it had). Nil reads none.
 	stored func(ctx context.Context, id int) (*nodepool.Node, error)
+	// health checks a node the pool still calls healthy; nil checks none.
+	health *relayNodeHealth
+}
+
+// Unreachable implements nodecontrol.RelayNodes: the pool's last health
+// check marked the node unhealthy, or this server's own check of it now
+// (relayNodeHealth) gets no healthy answer.
+func (n relayNodeDirectory) Unreachable(ctx context.Context, nodeURL string) bool {
+	if n.pooled != nil {
+		for _, node := range n.pooled() {
+			if node != nil && noderecipe.SameNode(node.URL, nodeURL) && !node.Healthy {
+				return true
+			}
+		}
+	}
+	return n.health != nil && !n.health.answers(ctx, nodeURL)
+}
+
+// Bounds of the core's own check of a node a proxy reports it could not
+// reach: one check at a time per node, short enough to leave a move its
+// wait inside the proxy's ten-second call, and its answer reused for a few
+// seconds, so a proxy repeating the report cannot make the core probe a
+// node in a loop.
+const (
+	relayHealthTimeout = 2 * time.Second
+	relayHealthReuse   = 5 * time.Second
+)
+
+// relayNodeHealth is the core's own health check of a node a proxy reports
+// it could not reach, coalesced and cached per node.
+type relayNodeHealth struct {
+	check  func(ctx context.Context, nodeURL string) bool
+	now    func() time.Time
+	flight singleflight.Group
+
+	mu      sync.Mutex
+	checked map[string]relayHealthAnswer
+}
+
+type relayHealthAnswer struct {
+	answers bool
+	at      time.Time
+}
+
+func newRelayNodeHealth(check func(ctx context.Context, nodeURL string) bool) *relayNodeHealth {
+	return &relayNodeHealth{check: check, now: time.Now, checked: map[string]relayHealthAnswer{}}
+}
+
+// nodeAnswersHealth reports whether the node at nodeURL answers its health
+// route as healthy, as the health sweep asks it.
+func nodeAnswersHealth(ctx context.Context, nodeURL string) bool {
+	return nodepool.CheckNodeReport(ctx, &nodepool.Node{URL: nodeURL}).Healthy
+}
+
+// answers reports whether the node at nodeURL answered a health check made
+// within relayHealthReuse, checking it now when none was.
+func (h *relayNodeHealth) answers(ctx context.Context, nodeURL string) bool {
+	key := nodepool.NormalizeNodeURL(nodeURL)
+	now := h.now()
+	h.mu.Lock()
+	for node, answer := range h.checked {
+		if now.Sub(answer.at) >= relayHealthReuse {
+			delete(h.checked, node)
+		}
+	}
+	answer, ok := h.checked[key]
+	h.mu.Unlock()
+	if ok {
+		return answer.answers
+	}
+	result := h.flight.DoChan(key, func() (any, error) {
+		checkCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), relayHealthTimeout)
+		defer cancel()
+		answers := h.check(checkCtx, nodeURL)
+		h.mu.Lock()
+		h.checked[key] = relayHealthAnswer{answers: answers, at: h.now()}
+		h.mu.Unlock()
+		return answers, nil
+	})
+	select {
+	case done := <-result:
+		answers, _ := done.Val.(bool)
+		return answers
+	case <-ctx.Done():
+		// Undecided: the node is not taken for down on the proxy's word.
+		return true
+	}
 }
 
 var _ nodecontrol.RelayNodes = relayNodeDirectory{}

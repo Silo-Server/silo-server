@@ -317,12 +317,12 @@ type budgetReserver struct {
 	reserved atomic.Int64
 }
 
-func (b *budgetReserver) Reserve(ctx context.Context, user, bytes int) (int, time.Duration, error) {
+func (b *budgetReserver) Reserve(ctx context.Context, proxy, user, bytes int) (int, time.Duration, error) {
 	if b.down.Load() {
 		return 0, 0, errors.New("download budget store unavailable")
 	}
 	b.calls.Add(1)
-	granted, wait, err := b.manager.Reserve(ctx, user, bytes)
+	granted, wait, err := b.manager.Reserve(ctx, proxy, user, bytes)
 	b.reserved.Add(int64(granted))
 	return granted, wait, err
 }
@@ -350,6 +350,12 @@ func (n relayNodes) TranscodeNodeAt(_ context.Context, nodeURL string) (nodecont
 }
 
 func (n relayNodes) ProxyKey(id int) (string, error) { return n.nodes.ProxyKey(id) }
+
+// Unreachable asks the node's health route, as internal/api does when its
+// pool still calls the node healthy.
+func (n relayNodes) Unreachable(ctx context.Context, nodeURL string) bool {
+	return !nodepool.CheckNodeReport(ctx, &nodepool.Node{URL: nodeURL}).Healthy
+}
 
 // relayProofs checks the relay proofs the authorize route mints and the
 // logins they were minted for, as internal/api's relayProofChecker does.

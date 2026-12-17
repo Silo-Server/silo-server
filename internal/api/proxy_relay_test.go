@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -132,5 +133,45 @@ func TestRelayProofCheckerReadsTheAuthorizeRoutesProofs(t *testing.T) {
 	}
 	if _, err := checker.LoginActive(t.Context(), proxyauthtest.UserID, proxyauthtest.LoginStoreDown); err == nil {
 		t.Fatal("an unreadable login store read as an answer")
+	}
+}
+
+// A node is down for relay-permits when the pool's last health check marked
+// it so, or when this server's own check of it fails now. The check is made
+// once per node for a few seconds, however often a proxy reports the node.
+func TestRelayNodeDirectoryConfirmsANodeIsDown(t *testing.T) {
+	var checks atomic.Int32
+	answering := map[string]bool{"http://gpu-up:8080": true}
+	health := newRelayNodeHealth(func(_ context.Context, nodeURL string) bool {
+		checks.Add(1)
+		return answering[nodeURL]
+	})
+	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+	health.now = func() time.Time { return now }
+	directory := relayNodeDirectory{
+		pooled: func() []*nodepool.Node {
+			return []*nodepool.Node{{ID: 1, URL: "http://gpu-sick:8080", Healthy: false}, {ID: 2, URL: "http://gpu-up:8080", Healthy: true}}
+		},
+		health: health,
+	}
+	ctx := t.Context()
+	if !directory.Unreachable(ctx, "http://gpu-sick:8080/") || checks.Load() != 0 {
+		t.Fatalf("a node the pool marks unhealthy: not down, or checked again (%d checks)", checks.Load())
+	}
+	for range 3 {
+		if directory.Unreachable(ctx, "http://gpu-up:8080") {
+			t.Fatal("a node that answers its health check is down")
+		}
+		if !directory.Unreachable(ctx, "http://gpu-gone:8080") {
+			t.Fatal("a node that does not answer is not down")
+		}
+	}
+	if n := checks.Load(); n != 2 {
+		t.Fatalf("%d health checks for six reports about two nodes, want one each", n)
+	}
+	now = now.Add(relayHealthReuse)
+	directory.Unreachable(ctx, "http://gpu-up:8080")
+	if n := checks.Load(); n != 3 {
+		t.Fatalf("%d health checks after the answer aged out, want a new one", n)
 	}
 }
