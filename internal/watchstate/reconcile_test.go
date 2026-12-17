@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -122,6 +123,10 @@ func (r *fakeHistoryRows) Values() ([]any, error) {
 
 func (r *fakeHistoryRows) RawValues() [][]byte {
 	return nil
+}
+
+func (r *fakeHistoryRows) TypeMap() *pgtype.Map {
+	return pgtype.NewMap()
 }
 
 func (r *fakeHistoryRows) Conn() *pgx.Conn {

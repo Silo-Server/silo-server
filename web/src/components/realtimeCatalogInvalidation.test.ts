@@ -60,6 +60,75 @@ describe("createCatalogInvalidationScheduler", () => {
     expect(queryClient.getQueryState(sectionKey)?.isInvalidated).toBe(true);
   });
 
+  // A corrected match can give the series another TMDB ID, which the request
+  // a season page offers names; that request is read again.
+  it("invalidates the changed series' season request states", async () => {
+    const queryClient = new QueryClient();
+    const changed = requestKeys.seasonState("series-1", "season-1");
+    const other = requestKeys.seasonState("series-2", "season-9");
+    queryClient.setQueryData(changed, { state: "requestable" });
+    queryClient.setQueryData(other, { state: "requestable" });
+    const scheduler = createCatalogInvalidationScheduler(queryClient, WINDOW_MS);
+
+    scheduler.schedule({ itemId: "series-1", allowDashboardRefetch: false });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(queryClient.getQueryState(changed)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(other)?.isInvalidated).toBe(false);
+  });
+
+  it("invalidates the season request states of every series and season a coalesced window names", async () => {
+    const queryClient = new QueryClient();
+    // series-3's season is named by its own id, as a season's number edit does.
+    const keys = ["series-1", "series-2", "series-3"].map((id) =>
+      requestKeys.seasonState(id, `${id}-s1`),
+    );
+    const scheduler = createCatalogInvalidationScheduler(queryClient, WINDOW_MS);
+    scheduler.schedule({ allowDashboardRefetch: false });
+    await vi.advanceTimersByTimeAsync(0);
+    for (const key of keys) queryClient.setQueryData(key, { state: "requestable" });
+
+    // A library-wide event and two series events land in one window.
+    scheduler.schedule({ libraryId: 3, allowDashboardRefetch: false });
+    scheduler.schedule({ itemId: "series-1", allowDashboardRefetch: false });
+    scheduler.schedule({ itemId: "series-2", allowDashboardRefetch: false });
+    scheduler.schedule({ itemId: "series-3-s1", allowDashboardRefetch: false });
+    await vi.advanceTimersByTimeAsync(WINDOW_MS);
+
+    for (const key of keys) expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+  });
+
+  // A season's first read that started before the series was matched again
+  // must not settle its state: invalidating a query with no answer yet would
+  // only join that read.
+  it("restarts a season request state's first read that a catalog update overtakes", async () => {
+    const queryClient = new QueryClient();
+    const key = requestKeys.seasonState("series-1", "series-1-s1");
+    const answers = ["before the match changed", "after the match changed"];
+    let release: ((value: string) => void) | undefined;
+    const reads: string[] = [];
+    const observer = new QueryObserver(queryClient, {
+      queryKey: key,
+      queryFn: () =>
+        new Promise<string>((resolve) => {
+          const answer = answers[reads.length]!;
+          reads.push(answer);
+          release = () => resolve(answer);
+        }),
+      retry: false,
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    const scheduler = createCatalogInvalidationScheduler(queryClient, WINDOW_MS);
+
+    scheduler.schedule({ itemId: "series-1", allowDashboardRefetch: false });
+    await vi.advanceTimersByTimeAsync(0);
+    release?.("");
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(queryClient.getQueryData(key)).toBe("after the match changed");
+    unsubscribe();
+  });
+
   it("coalesces a burst into a single trailing sweep", async () => {
     const queryClient = new QueryClient();
     const invalidateQueries = vi.spyOn(queryClient, "invalidateQueries");
@@ -78,8 +147,9 @@ describe("createCatalogInvalidationScheduler", () => {
 
     await vi.advanceTimersByTimeAsync(1);
 
-    // Exactly one more sweep for all 50 events, not 50 sweeps.
-    expect(invalidateQueries.mock.calls.length).toBe(afterLeadingEdge * 2);
+    // Exactly one more sweep for all 50 events, not 50 sweeps; it also
+    // re-reads the season request states of the items it named, in one call.
+    expect(invalidateQueries.mock.calls.length).toBe(afterLeadingEdge * 2 + 1);
   });
 
   it("widens to an unscoped sweep when a window spans several libraries", async () => {

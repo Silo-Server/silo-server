@@ -1860,7 +1860,7 @@
     {
       "name": "admin_history_mapping_canonical",
       "operation_id": "getAdminHistoryImportMapping",
-      "scenario": "Canonical mapping configuration excludes enriched labels and import bookkeeping.",
+      "scenario": "The mapping identifies the destination account and profile and carries its editor tag.",
       "request": {
         "method": "GET",
         "path": "/api/v2/admin/history-imports/mappings/2",
@@ -1873,7 +1873,7 @@
       "response_headers": {
         "Cache-Control": "no-store",
         "Content-Type": "application/json",
-        "ETag": "\"ca8bd025e4a68f72eeabc8d6.52w4obzprrwu\""
+        "ETag": "\"81ea0199748f9cb843f014c7.qz8c6juo21aq\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminHistoryImportMapping",
@@ -3509,6 +3509,135 @@
       "body_file": "admin_policy_versions_continuation.json"
     },
     {
+      "name": "admin_profile_hidden_clear_ok",
+      "operation_id": "clearAdminUserHiddenProfile",
+      "scenario": "The owner clears a removed profile's hidden mark; it can return with the person's next set if that set still has it, and a push to their phone was queued.",
+      "request": {
+        "method": "DELETE",
+        "path": "/api/v2/admin/users/7/profile-set/hidden/6c9a2f2e-4f3b-4c55-9d43-1f0e2b7a8c11",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminProfileSetCleared",
+      "body_file": "admin_profile_hidden_clear_ok.json"
+    },
+    {
+      "name": "admin_profile_override_clear_name_taken",
+      "operation_id": "clearAdminUserProfileOverride",
+      "scenario": "Putting the set's name back would give two profiles one name, so the clear is refused as the owner's own rename would be, and the override stays.",
+      "request": {
+        "method": "PATCH",
+        "path": "/api/v2/admin/users/7/profiles/p-kid/overrides/name",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "If-Match": "\"pso1-fixture\"",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"state\":\"cleared\"}"
+      },
+      "expected_status": 409,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "admin_profile_override_clear_name_taken.json"
+    },
+    {
+      "name": "admin_profile_override_clear_not_found",
+      "operation_id": "clearAdminUserProfileOverride",
+      "scenario": "A field with no override, such as one the person has since changed themselves.",
+      "request": {
+        "method": "PATCH",
+        "path": "/api/v2/admin/users/7/profiles/p-kid/overrides/picture",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "If-Match": "\"pso1-fixture\"",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"state\":\"cleared\"}"
+      },
+      "expected_status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "admin_profile_override_clear_not_found.json"
+    },
+    {
+      "name": "admin_profile_override_clear_ok",
+      "operation_id": "clearAdminUserProfileOverride",
+      "scenario": "The owner clears an override: the set's value is back now, and no push could be queued.",
+      "request": {
+        "method": "PATCH",
+        "path": "/api/v2/admin/users/7/profiles/p-kid/overrides/max_content_rating",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "If-Match": "\"pso1-fixture\"",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"state\":\"cleared\"}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminProfileSetCleared",
+      "body_file": "admin_profile_override_clear_ok.json"
+    },
+    {
+      "name": "admin_profile_set_edits_ok",
+      "operation_id": "listAdminUserProfileSetEdits",
+      "scenario": "An account's edits on this server: an owner's override, a profile the owner removed, the person's edit not yet merged, and the settled record of the person's edit over the owner's.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/users/7/profile-set/edits",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminProfileSetEdits",
+      "body_file": "admin_profile_set_edits_ok.json"
+    },
+    {
+      "name": "admin_profile_settled_edit_dismiss",
+      "operation_id": "dismissAdminUserSettledProfileEdit",
+      "scenario": "The owner dismisses the record that the person's own change replaced the owner's value.",
+      "request": {
+        "method": "DELETE",
+        "path": "/api/v2/admin/users/7/profiles/p-kid/settled-edits/max_content_rating",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 204,
+      "response_headers": {},
+      "response_media_type": null,
+      "schema": null,
+      "body_file": null
+    },
+    {
       "name": "admin_provider_configuration",
       "operation_id": "getAdminSubtitleProviderConfiguration",
       "scenario": "Redacted canonical configuration supplies the captured edit validator.",
@@ -4001,6 +4130,82 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminStoredSubtitleCollection",
       "body_file": "admin_stored_subtitle_list.json"
+    },
+    {
+      "name": "admin_subtitle_job_cancel",
+      "operation_id": "cancelAdminSubtitleJob",
+      "scenario": "The acting administrator requests cancellation by exact job ID.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/subtitle-jobs/9007199254740993/cancel",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 204,
+      "response_headers": {
+        "Cache-Control": "no-store"
+      },
+      "response_media_type": null,
+      "schema": null,
+      "body_file": null
+    },
+    {
+      "name": "admin_subtitle_job_capabilities",
+      "operation_id": "getAdminSubtitleJobCapabilities",
+      "scenario": "An acting administrator can discover subtitle job monitoring.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/subtitle-jobs/capabilities",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminSubtitleJobCapabilities",
+      "body_file": "admin_subtitle_job_capabilities.json"
+    },
+    {
+      "name": "admin_subtitle_job_history",
+      "operation_id": "getAdminSubtitleJobHistory",
+      "scenario": "A finished job remains visible without its account or file.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/subtitle-jobs/history?period=week",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminSubtitleJobHistory",
+      "body_file": "admin_subtitle_job_history.json"
+    },
+    {
+      "name": "admin_subtitle_jobs",
+      "operation_id": "listAdminSubtitleJobs",
+      "scenario": "Active subtitle jobs preserve opaque IDs and requester names.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/subtitle-jobs",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminSubtitleJobPage",
+      "body_file": "admin_subtitle_jobs.json"
     },
     {
       "name": "admin_subtitle_metadata",
@@ -4497,6 +4702,27 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/DeviceLoginDecision",
       "body_file": "approve_device_login_ok.json"
+    },
+    {
+      "name": "approve_pending_app_key_secondary_profile",
+      "operation_id": "approvePendingAppKey",
+      "scenario": "A secondary profile of the household can't approve a waiting device: only the main profile, verified with its PIN when it has one, creates lasting access.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/keys/pending/5b1d7f0e-6a57-4d0c-8a59-0f3f3a0f4a10/approve",
+        "headers": {
+          "Authorization": "Bearer tok-household",
+          "X-Profile-Id": "p-kid"
+        },
+        "body": "{}"
+      },
+      "expected_status": 403,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "approve_pending_app_key_secondary_profile.json"
     },
     {
       "name": "authentication_required",
@@ -5233,6 +5459,67 @@
       "body_file": "create_admin_user_identity_ok.json"
     },
     {
+      "name": "create_admin_user_sign_in_link_ok",
+      "operation_id": "createAdminUserSignInLink",
+      "scenario": "An administrator makes a sign-in link for a person who lost every device, to copy and send themselves.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/users/2/sign-in-links",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        },
+        "body": "{\"send_email\":false}"
+      },
+      "expected_status": 201,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminSignInLink",
+      "body_file": "create_admin_user_sign_in_link_ok.json"
+    },
+    {
+      "name": "create_app_code_ok",
+      "operation_id": "createAppCode",
+      "scenario": "Open in Silo from a signed-in browser acting as the household's main profile.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/app-codes",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-owner"
+        },
+        "body": "{}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AppCode",
+      "body_file": "create_app_code_ok.json"
+    },
+    {
+      "name": "create_app_key_challenge_ok",
+      "operation_id": "createAppKeyChallenge",
+      "scenario": "An app asks for a challenge to sign, and the server clock to stamp the payload's iat and exp from.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/keys/challenge",
+        "body": "{}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AppKeyChallenge",
+      "body_file": "create_app_key_challenge_ok.json"
+    },
+    {
       "name": "create_collection_ok",
       "operation_id": "createCollection",
       "scenario": "A non-retryable manual collection creation.",
@@ -5275,6 +5562,24 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/PersonalCollection",
       "body_file": "create_collection_with_description_ok.json"
+    },
+    {
+      "name": "create_invitation_app_code_ok",
+      "operation_id": "createInvitationAppCode",
+      "scenario": "The invite page starts a join through the Silo app for an invitation with no address: the name is reserved and the app code comes back with the server address the link carries.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/invitations/app-code",
+        "body": "{\"token\":\"invitation-token\",\"username\":\"sam\"}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AppCode",
+      "body_file": "create_invitation_app_code_ok.json"
     },
     {
       "name": "create_library_ok",
@@ -5933,6 +6238,24 @@
       "body_file": "delete_watchlist_entry_locked_profile.json"
     },
     {
+      "name": "deny_admin_user_pending_key_ok",
+      "operation_id": "denyAdminUserPendingKey",
+      "scenario": "An administrator denies a device waiting for approval on an account.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/users/2/keys/pending/5b1d7f0e-6a57-4d0c-8a59-0f3f3a0f4a10/deny",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        },
+        "body": "{}"
+      },
+      "expected_status": 204,
+      "response_headers": {},
+      "response_media_type": null,
+      "schema": null,
+      "body_file": null
+    },
+    {
       "name": "deny_device_login_code_required",
       "operation_id": "denyDeviceLogin",
       "scenario": "A decision naming neither code is a validation failure.",
@@ -5973,6 +6296,26 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/DeviceLoginDecision",
       "body_file": "deny_device_login_ok.json"
+    },
+    {
+      "name": "deny_pending_app_key_ok",
+      "operation_id": "denyPendingAppKey",
+      "scenario": "An administrator refuses a waiting device; its next sign-in answers key_denied.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/keys/pending/5b1d7f0e-6a57-4d0c-8a59-0f3f3a0f4a10/deny",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        },
+        "body": "{}"
+      },
+      "expected_status": 204,
+      "response_headers": {
+        "Cache-Control": "no-store"
+      },
+      "response_media_type": null,
+      "schema": null,
+      "body_file": null
     },
     {
       "name": "deprecated_ok",
@@ -6904,7 +7247,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"28557ec14946924c708f540561fff32f88b5aaa61e795d84dcd7a454112804fc\""
+        "ETag": "W/\"0cb57a927dcd96beb564644fbd8af7ac7683afaca90c8f90e1c6ae320ed3f8cd\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminInsightsCapabilities",
@@ -6972,6 +7315,27 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminInsightsPeople",
       "body_file": "get_admin_insights_people_ok.json"
+    },
+    {
+      "name": "get_admin_insights_problems_ok",
+      "operation_id": "getAdminInsightsProblems",
+      "scenario": "Administrator insights problems returns failed starts, sessions that ended before a picture, heavy buffering and refused starts with coverage, groups, the newest problem sessions and the newest refusals.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/insights/problems?range=30d&tz=UTC&group_by=client",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminInsightsProblems",
+      "body_file": "get_admin_insights_problems_ok.json"
     },
     {
       "name": "get_admin_insights_title_ok",
@@ -7119,6 +7483,44 @@
       "body_file": "get_admin_section_ok.json"
     },
     {
+      "name": "get_app_key_capability_ok",
+      "operation_id": "getAppKeyCapability",
+      "scenario": "App key sign-in support before login, with the server setting on.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/auth/keys/capability"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "private, no-cache",
+        "Content-Type": "application/json",
+        "ETag": "W/\"311f87627b21e5c8be48cc6f70f55fe0b36e75fc06cada2a98ad3435d3452134\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AppKeyCapability",
+      "body_file": "get_app_key_capability_ok.json"
+    },
+    {
+      "name": "get_app_key_session_access_ok",
+      "operation_id": "getAppKeySessionAccess",
+      "scenario": "A browser session opened by password: it may list and manage the account's app keys, and signing in again would change nothing.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/auth/keys/session",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "private, no-cache",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AppKeySessionAccess",
+      "body_file": "get_app_key_session_access_ok.json"
+    },
+    {
       "name": "get_audio_preference_not_found",
       "operation_id": "getAudioPreference",
       "scenario": "A series the acting profile has no remembered audio track for.",
@@ -7180,6 +7582,26 @@
       "response_media_type": "application/problem+json",
       "schema": "#/components/schemas/Problem",
       "body_file": "get_audio_preference_profile_verification_required.json"
+    },
+    {
+      "name": "get_avatar_catalog_ok",
+      "operation_id": "getAvatarCatalog",
+      "scenario": "The avatar picker discovers ordered presets before any profile is selected.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/profiles/avatar-catalog",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AvatarCatalog",
+      "body_file": "get_avatar_catalog_ok.json"
     },
     {
       "name": "get_calendar_ok",
@@ -7364,6 +7786,107 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/CatalogItemDetail",
       "body_file": "get_catalog_item_ok.json"
+    },
+    {
+      "name": "get_catalog_item_request_state_authentication_required",
+      "operation_id": "getCatalogItemRequestState",
+      "scenario": "The request state without a credential.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:signal-harbor-S01/request-state"
+      },
+      "expected_status": 401,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "get_catalog_item_request_state_authentication_required.json"
+    },
+    {
+      "name": "get_catalog_item_request_state_invalid_library_id",
+      "operation_id": "getCatalogItemRequestState",
+      "scenario": "A library_id that is not a positive integer identifier.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:signal-harbor-S01/request-state?library_id=abc",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 422,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "get_catalog_item_request_state_invalid_library_id.json"
+    },
+    {
+      "name": "get_catalog_item_request_state_not_found",
+      "operation_id": "getCatalogItemRequestState",
+      "scenario": "A season the viewer cannot see, or that does not exist.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:hidden-S01/request-state",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "get_catalog_item_request_state_not_found.json"
+    },
+    {
+      "name": "get_catalog_item_request_state_requestable",
+      "operation_id": "getCatalogItemRequestState",
+      "scenario": "A season the viewer can request: the answer carries the createRequest body for exactly that season.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:signal-harbor-S01/request-state",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/CatalogItemRequestState",
+      "body_file": "get_catalog_item_request_state_requestable.json"
+    },
+    {
+      "name": "get_catalog_item_request_state_requested",
+      "operation_id": "getCatalogItemRequestState",
+      "scenario": "A season someone else's active request already covers: the viewer did not make it and does not follow it yet, so the card can offer following it by tmdb_id.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:signal-harbor-S02/request-state",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/CatalogItemRequestState",
+      "body_file": "get_catalog_item_request_state_requested.json"
     },
     {
       "name": "get_catalog_search_capabilities_authentication_required",
@@ -8980,6 +9503,48 @@
       "body_file": "get_profile_section_settings_ok.json"
     },
     {
+      "name": "get_profile_set_never_taken",
+      "operation_id": "getProfileSet",
+      "scenario": "An account that never took a set: version 0, no items, and every profile in local_only, which is how an app tells a server to bring profiles from.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/profiles/set",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "ETag": "\"ps1-lXFOJqjWJvA2g6LC6NVoc0\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/ProfileSetHeld",
+      "body_file": "get_profile_set_never_taken.json"
+    },
+    {
+      "name": "get_profile_set_ok",
+      "operation_id": "getProfileSet",
+      "scenario": "The set as this server holds it, with a profile outside the set.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/profiles/set",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json",
+        "ETag": "\"ps1-YHPYZLm3yvi8Dy5L8kgdOK\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/ProfileSetHeld",
+      "body_file": "get_profile_set_ok.json"
+    },
+    {
       "name": "get_progress_capabilities_ok",
       "operation_id": "getProgressCapabilities",
       "scenario": "The progress capability document: clearResumePosition is served.",
@@ -9592,6 +10157,44 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/TrailersCapability",
       "body_file": "get_trailers_capability_ok.json"
+    },
+    {
+      "name": "get_unavailable_episodes_capability_authentication_required",
+      "operation_id": "getUnavailableEpisodesCapability",
+      "scenario": "The capability document without a credential.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/capabilities/unavailable-episodes"
+      },
+      "expected_status": 401,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "get_unavailable_episodes_capability_authentication_required.json"
+    },
+    {
+      "name": "get_unavailable_episodes_capability_ok",
+      "operation_id": "getUnavailableEpisodesCapability",
+      "scenario": "The capability document a client reads before listing a season's episodes that have no file.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/capabilities/unavailable-episodes",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "private, no-cache",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/UnavailableEpisodesCapability",
+      "body_file": "get_unavailable_episodes_capability_ok.json"
     },
     {
       "name": "get_watch_state_not_playable",
@@ -10288,6 +10891,45 @@
       "body_file": "list_admin_trickplay_libraries_ok.json"
     },
     {
+      "name": "list_admin_user_app_keys_ok",
+      "operation_id": "listAdminUserAppKeys",
+      "scenario": "An administrator lists an account's keys: a person key from a provider session, a device waiting for approval, an active device, and a device whose provider account is gone.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/users/2/keys",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminAppKeyList",
+      "body_file": "list_admin_user_app_keys_ok.json"
+    },
+    {
+      "name": "list_admin_user_device_preapprovals_ok",
+      "operation_id": "listAdminUserDevicePreapprovals",
+      "scenario": "An administrator lists an account's waiting sign-ins approved in advance.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/users/1/device-preapprovals",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/CollectionDevicePreapproval",
+      "body_file": "list_admin_user_device_preapprovals_ok.json"
+    },
+    {
       "name": "list_admin_user_identities_ok",
       "operation_id": "listAdminUserIdentities",
       "scenario": "An administrator reads an account's linked identities, with the provider subject.",
@@ -10386,6 +11028,25 @@
       "response_media_type": "application/problem+json",
       "schema": "#/components/schemas/Problem",
       "body_file": "list_admin_users_permission_denied.json"
+    },
+    {
+      "name": "list_app_keys_ok",
+      "operation_id": "listAppKeys",
+      "scenario": "A person lists their own keys: the person key, a device signed in by introduce, an administrator's device waiting for approval, and another app the person allowed with a grant.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/auth/keys",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AppKeyList",
+      "body_file": "list_app_keys_ok.json"
     },
     {
       "name": "list_audiobook_groups_invalid_group_by",
@@ -10731,6 +11392,65 @@
       "body_file": "list_catalog_item_manga_files_ok.json"
     },
     {
+      "name": "list_catalog_item_unavailable_episodes_authentication_required",
+      "operation_id": "listCatalogItemUnavailableEpisodes",
+      "scenario": "The list without a credential.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:signal-harbor-S01/unavailable-episodes"
+      },
+      "expected_status": 401,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "list_catalog_item_unavailable_episodes_authentication_required.json"
+    },
+    {
+      "name": "list_catalog_item_unavailable_episodes_not_found",
+      "operation_id": "listCatalogItemUnavailableEpisodes",
+      "scenario": "A season the viewer cannot see, or that does not exist, answers 404 like the season's episode list.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:hidden-S01/unavailable-episodes",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "list_catalog_item_unavailable_episodes_not_found.json"
+    },
+    {
+      "name": "list_catalog_item_unavailable_episodes_ok",
+      "operation_id": "listCatalogItemUnavailableEpisodes",
+      "scenario": "A season's dated episodes with no file: one aired and missing, one still to air. They carry no files.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/items/series:signal-harbor-S01/unavailable-episodes",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/EpisodeCollection",
+      "body_file": "list_catalog_item_unavailable_episodes_ok.json"
+    },
+    {
       "name": "list_catalog_item_versions_ok",
       "operation_id": "listCatalogItemVersions",
       "scenario": "The playable file versions of a movie.",
@@ -10892,6 +11612,26 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/PersonalCollectionCollection",
       "body_file": "list_collections_ok.json"
+    },
+    {
+      "name": "list_device_preapprovals_ok",
+      "operation_id": "listDevicePreapprovals",
+      "scenario": "The account's waiting sign-ins approved in advance, without device codes or fingerprints.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/auth/device/preapprovals",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/CollectionDevicePreapproval",
+      "body_file": "list_device_preapprovals_ok.json"
     },
     {
       "name": "list_devices_ok",
@@ -11608,6 +12348,25 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/NotInterestedCollection",
       "body_file": "list_not_interested_ok.json"
+    },
+    {
+      "name": "list_pending_app_keys_ok",
+      "operation_id": "listPendingAppKeys",
+      "scenario": "An administrator lists the devices waiting for approval: one introduced with the person key, oldest first.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/auth/keys/pending",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/PendingAppKeyList",
+      "body_file": "list_pending_app_keys_ok.json"
     },
     {
       "name": "list_people_limit_out_of_range",
@@ -14301,6 +15060,91 @@
       "body_file": "poll_device_login_opened.json"
     },
     {
+      "name": "poll_device_login_preapproval_rate_limited",
+      "operation_id": "pollDeviceLogin",
+      "scenario": "A wrong secret for a sign-in approved in advance, after too many wrong secrets for its device code, waits out the lock. The right secret is never refused by it.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/device/poll",
+        "body": "{\"device_code\":\"dev-locked\",\"binding_secret\":\"BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB\"}"
+      },
+      "expected_status": 429,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json",
+        "Retry-After": "900"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "poll_device_login_preapproval_rate_limited.json"
+    },
+    {
+      "name": "preapprove_device_login_api_key_forbidden",
+      "operation_id": "preapproveDeviceLogin",
+      "scenario": "An API key cannot approve a device in advance: only the account's own signed-in session can.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/device/preapprove",
+        "headers": {
+          "Authorization": "Bearer sa_member",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"device_name\":\"Living room TV\",\"binding\":\"Zmh6rfhivXdsj8GLjp-OIAiXFIVu4jOzkCpZHQ1fKSU\"}"
+      },
+      "expected_status": 403,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "preapprove_device_login_api_key_forbidden.json"
+    },
+    {
+      "name": "preapprove_device_login_limit",
+      "operation_id": "preapproveDeviceLogin",
+      "scenario": "An account already holding 20 waiting sign-ins approved in advance is refused another as a conflict.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/device/preapprove",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        },
+        "body": "{\"device_name\":\"Twenty-first TV\",\"binding\":\"Zmh6rfhivXdsj8GLjp-OIAiXFIVu4jOzkCpZHQ1fKSU\"}"
+      },
+      "expected_status": 409,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "preapprove_device_login_limit.json"
+    },
+    {
+      "name": "preapprove_device_login_ok",
+      "operation_id": "preapproveDeviceLogin",
+      "scenario": "A signed-in phone approves a sign-in in advance for a TV's fingerprint and gets the device code to hand the TV.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/device/preapprove",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        },
+        "body": "{\"device_name\":\"Living room TV\",\"device_platform\":\"tvos\",\"binding\":\"Zmh6rfhivXdsj8GLjp-OIAiXFIVu4jOzkCpZHQ1fKSU\"}"
+      },
+      "expected_status": 201,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/DevicePreapprovalCreated",
+      "body_file": "preapprove_device_login_ok.json"
+    },
+    {
       "name": "precondition_failed",
       "operation_id": null,
       "scenario": "A guarded mutation whose If-Match names a stale version: nothing changes and ETag carries the current validator to retry with.",
@@ -14513,6 +15357,50 @@
       "body_file": "progress_bootstrap_invalid_cursor.json"
     },
     {
+      "name": "put_profile_set_ok",
+      "operation_id": "putProfileSet",
+      "scenario": "The main profile sends the household's set over its login session; the server answers each profile's ID here and what still waits for the person.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/profiles/set",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        },
+        "body": "{\"set\":{\"version\":1,\"base_version\":0,\"intent\":\"join\",\"selected\":[{\"sync_id\":\"0f8fad5b-d9cb-469f-a165-70867728950e\",\"name\":\"Sam\",\"picture\":\"\",\"pin\":{\"keep\":true},\"is_child\":false,\"max_content_rating\":\"\",\"max_advisory_age\":null,\"require_advisory_age\":false,\"requests_blocked\":false,\"settings\":{},\"a_newer_member\":1}]}}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/ProfileSetApplied",
+      "body_file": "put_profile_set_ok.json"
+    },
+    {
+      "name": "put_profile_set_stale",
+      "operation_id": "putProfileSet",
+      "scenario": "A set older than the one the server holds is refused; the app reads the held set and sends a newer one.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/profiles/set",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        },
+        "body": "{\"set\":{\"version\":2,\"base_version\":0,\"intent\":\"join\",\"selected\":[{\"sync_id\":\"0f8fad5b-d9cb-469f-a165-70867728950e\",\"name\":\"Sam\",\"picture\":\"\",\"pin\":{\"keep\":true},\"is_child\":false,\"max_content_rating\":\"\",\"max_advisory_age\":null,\"require_advisory_age\":false,\"requests_blocked\":false,\"settings\":{},\"a_newer_member\":1}]}}"
+      },
+      "expected_status": 409,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "put_profile_set_stale.json"
+    },
+    {
       "name": "query_catalog_items_limit_out_of_range",
       "operation_id": "queryCatalogItems",
       "scenario": "A page size over the maximum is refused rather than clamped.",
@@ -14620,6 +15508,95 @@
       "response_media_type": "application/problem+json",
       "schema": "#/components/schemas/Problem",
       "body_file": "rate_limited.json"
+    },
+    {
+      "name": "redeem_app_key_grant_invalid",
+      "operation_id": "redeemAppKeyGrant",
+      "scenario": "Another app presents a grant that was already used: the problem identifier it branches on.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/grants/redeem",
+        "body": "{\"kid\":\"zT321tSgcB7emUH9k0B0oA\",\"payload\":\"eyJ9\",\"sig\":\"c2ln\"}"
+      },
+      "expected_status": 403,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "redeem_app_key_grant_invalid.json"
+    },
+    {
+      "name": "redeem_sign_in_link_administrator",
+      "operation_id": "redeemSignInLink",
+      "scenario": "A link for an administrator's account: the password route only, no app code; the page says to set a password, sign in on the site and open the app from there.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/sign-in-links/redeem",
+        "body": "{\"token\":\"admin-token\"}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/SignInLinkRedeemed",
+      "body_file": "redeem_sign_in_link_administrator.json"
+    },
+    {
+      "name": "redeem_sign_in_link_keys_off",
+      "operation_id": "redeemSignInLink",
+      "scenario": "The same while the server has app key sign-in off: only the set-password token.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/sign-in-links/redeem",
+        "body": "{\"token\":\"keys-off-token\"}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/SignInLinkRedeemed",
+      "body_file": "redeem_sign_in_link_keys_off.json"
+    },
+    {
+      "name": "redeem_sign_in_link_not_found",
+      "operation_id": "redeemSignInLink",
+      "scenario": "A link that is unknown, used or expired: the page asks the person to get a new one from the server's owner.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/sign-in-links/redeem",
+        "body": "{\"token\":\"used-token\"}"
+      },
+      "expected_status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "redeem_sign_in_link_not_found.json"
+    },
+    {
+      "name": "redeem_sign_in_link_ok",
+      "operation_id": "redeemSignInLink",
+      "scenario": "The link page, after Continue: an app code to type into the Silo app, never put in a link, and a set-password token.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/sign-in-links/redeem",
+        "body": "{\"token\":\"link-token\"}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/SignInLinkRedeemed",
+      "body_file": "redeem_sign_in_link_ok.json"
     },
     {
       "name": "refresh_catalog_item_trailers_ok",
@@ -15175,6 +16152,77 @@
       "body_file": "retry_metadata_match_queue_ok.json"
     },
     {
+      "name": "revoke_admin_user_device_key_ok",
+      "operation_id": "revokeAdminUserDeviceKey",
+      "scenario": "An administrator removes one of an account's devices; its sessions end.",
+      "request": {
+        "method": "DELETE",
+        "path": "/api/v2/admin/users/2/keys/devices/0c5f1a52-7e0c-4f0e-9f43-2f1f6f0c7d11",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 204,
+      "response_headers": {},
+      "response_media_type": null,
+      "schema": null,
+      "body_file": null
+    },
+    {
+      "name": "revoke_admin_user_person_key_ok",
+      "operation_id": "revokeAdminUserPersonKey",
+      "scenario": "An administrator revokes an account's person key; enrolled devices keep working.",
+      "request": {
+        "method": "DELETE",
+        "path": "/api/v2/admin/users/2/keys/person",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 204,
+      "response_headers": {},
+      "response_media_type": null,
+      "schema": null,
+      "body_file": null
+    },
+    {
+      "name": "revoke_device_preapproval_not_found",
+      "operation_id": "revokeDevicePreapproval",
+      "scenario": "Revoking a sign-in that is not waiting (redeemed, expired, or another account's) is not found.",
+      "request": {
+        "method": "DELETE",
+        "path": "/api/v2/auth/device/preapprovals/00000000-0000-4000-8000-000000000000",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        }
+      },
+      "expected_status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "revoke_device_preapproval_not_found.json"
+    },
+    {
+      "name": "revoke_device_preapproval_ok",
+      "operation_id": "revokeDevicePreapproval",
+      "scenario": "The account revokes a waiting sign-in approved in advance; the device's next poll answers denied.",
+      "request": {
+        "method": "DELETE",
+        "path": "/api/v2/auth/device/preapprovals/6f1c2a1e-8d3b-4f0e-9a7c-2b5d8e1f3a4c",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        }
+      },
+      "expected_status": 204,
+      "response_headers": {},
+      "response_media_type": null,
+      "schema": null,
+      "body_file": null
+    },
+    {
       "name": "search_catalog_facet_authentication_required",
       "operation_id": "searchCatalogFacet",
       "scenario": "Facet typeahead without a credential.",
@@ -15454,6 +16502,23 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/TokenPair",
       "body_file": "setup_server_ok.json"
+    },
+    {
+      "name": "sign_in_with_app_key_signature_invalid",
+      "operation_id": "signInWithAppKey",
+      "scenario": "A key sign-in whose signature does not verify: the problem identifier apps branch on.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/keys/sign-in",
+        "body": "{\"kid\":\"zT321tSgcB7emUH9k0B0oA\",\"payload\":\"eyJ9\",\"sig\":\"c2ln\"}"
+      },
+      "expected_status": 401,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "sign_in_with_app_key_signature_invalid.json"
     },
     {
       "name": "sign_in_with_network_identity_off_overlay",

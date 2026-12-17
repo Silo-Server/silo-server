@@ -29,12 +29,43 @@ SDK's `docs/auth-provider.md`.
   sessions locks the account row, then the account's identities
   (`lockIdentitiesBeforeSessions`, or the identity `FOR UPDATE` where a path
   works on one identity), and only then those rows: the uninstall waits at the
-  identities, or the transaction waits for it. Revocation also withdraws device
-  sign-in approvals before it revokes sessions. Today the uninstall's cascade
+  identities, or the transaction waits for it. A transaction that ends several
+  sessions locks them in id order first (`lockSessionsInOrder`), and
+  revocation withdraws device sign-in approvals after it revokes sessions:
+  session rows before request rows, the order a session's deletion writes
+  them in (its foreign key nulls the requests that name it). Revoking app keys follows the
+  same rule for the sessions, since a session a key opened carries the identity
+  the key was bound to: the identities are locked before those sessions. Where
+  the key rows fall varies. Revoking every key of the account
+  (`revokeAccountKeysTx`) takes the identities, then the key rows (person keys
+  before device keys), then the sessions. Unlinking an identity
+  (`deleteIdentity`) locks only that identity (`identityForUser`, `FOR UPDATE`),
+  then the key rows bound to it (person key before device keys), then the
+  sessions those keys opened, which carry that identity alone; revoking one key takes its
+  key row first (`lockDeviceKey`), then the identities, then the sessions
+  (`endDeviceKeySessions`). Each order is safe: every writer of key rows
+  holds the account row lock, so two of them never interleave, and an
+  uninstall never touches key rows, since a key's `identity_id` has no
+  foreign key to the identity. Today the uninstall's cascade
   clears requests before sessions; that follows from the names Postgres gave
   the two foreign keys' triggers, and nothing relies on it. These paths take
   one account at a time: an uninstall deletes an installation's identities in
-  an order of its own, and an account holds at most one of them.
+  an order of its own, and an account holds at most one of them. Turning the
+  app key switch off ends key sessions across every account
+  (`EndAppKeySessionsTx`), under the settings lock, then the sessions in id
+  order. The sweep takes no installation row under the settings lock. An
+  uninstall takes the settings lock before it deletes identities or clears
+  sessions, so the two serialize on the settings lock and one runs wholly
+  before the other. The switch-off write still takes every installation row
+  (share, in id order) before the settings lock (`auth.LockSwitchWrite`), as a
+  provider-bound key's sign-in takes its installation and identity before the
+  settings lock (`lockChain`). The sweep does not need those rows; they are
+  kept so every path takes installation rows before the settings lock, the
+  order a plugin write takes them (its installation row, then the settings
+  lock), and nothing holds the settings lock while it waits for an
+  installation row. The paths that take both are listed in
+  [app-keys.md](app-keys.md) ("Plugin installation rows before the settings
+  lock").
 - The uninstall also holds the server-settings lock (the sign-in provider
   guard) while it deletes. Its order is: the bindings lock, the installation
   row, the settings lock, then the installation's identities taken
@@ -57,8 +88,12 @@ SDK's `docs/auth-provider.md`.
   carry no identity (impersonation sessions), deletes an account created in
   the same request, or never waits (the expired-session and expired-request
   cleanups skip rows another transaction holds and delete them on a later
-  run). Deleting a profile is the exception: it clears several requests
-  approved for the profile without taking the identities. `signInRowWriters`
+  run). Deleting a profile clears the requests approved for the profile
+  through a foreign key, so it follows the rule too. A profile delete and a
+  profile set lock the account row before the profile's collections and
+  profile rows (approving a device sign-in for a profile locks the account
+  row and then, through the request's foreign key, the profile row), and
+  both lock the identities before the profile row goes. `signInRowWriters`
   in `internal/auth/signin_rows_writers_test.go` lists every writer with its
   rule, and the test fails on one it does not list.
 
@@ -348,6 +383,13 @@ release to the hourly sweep.
   own account through account administration while that account's local
   password sign-in is off (403 `permission_denied`): the write would turn local sign-in back on, and local
   sign-ins skip the provider's role sync and re-check.
+- When an admin update clears `break_glass`, including by demotion, it also
+  turns off local password sign-in if the account has a usable OIDC or LDAP
+  link. The installation and binding must be enabled, OIDC needs a public
+  URL, and the identity must have no recorded or pending provider refusal.
+  Silo checks the stored state in the account transaction. It keeps password
+  sign-in when the update sets a password or the account must replace a
+  temporary password. Sending `false` again has no effect on password sign-in.
 - At least one usable break-glass account (enabled admin with local password
   sign-in) must exist while the switch is off. Turning the switch off, and
   clearing, demoting, disabling, removing password sign-in from or deleting the
@@ -371,8 +413,9 @@ release to the hourly sweep.
   provider; the stop runs after the locks are released, and reconciliation
   on every node stops a process whose row no longer runs it if that stop
   fails. Plugin writes take the server-settings lock after their own bindings
-  and installation locks, and the settings save takes only the settings lock,
-  so the two directions serialize without deadlock.
+  and installation locks. The settings save never takes the bindings lock, and
+  a save that could turn app keys off takes every installation row (share)
+  before the settings lock, so the two directions serialize without deadlock.
   Deployment provisioning applies the operator's declared configuration and is
   never refused for this: it runs the same check, and a declaration that
   leaves no provider is applied with a warning in the log
@@ -382,8 +425,14 @@ release to the hourly sweep.
   a provider is usable. The warning
   (`SignInProviderWarning`) names the ways back: the declaration, a break-glass
   admin turning password sign-in back on, and `silo auth local-login enable`.
-- `listAdminLocalPasswordOffAccounts` answers who the switch would lock out.
-  It shares with sign-in the email-match rule (`emailMatchCandidateSQL`, also
+- `listAdminLocalPasswordOffAccounts` answers who the switch would lock out,
+  and the refusal below answers from the same query
+  (`localPasswordOffAffectedSQL`): every enabled account it affects is either
+  warned (it loses password sign-in; grouped `email_match` or `admin_link`)
+  or blocking (it would be left with Silo app keys as its only way in, or with
+  none; group `blocking`). On a server whose accounts hold no app keys nobody
+  blocks, and the warned accounts are the same as before app keys. It shares
+  with sign-in the email-match rule (`emailMatchCandidateSQL`, also
   used by account resolution), and with the guard the rule for which
   providers can sign people in (`signInProviders`): a link counts as a way in
   only to one of those, so not to a network provider (it signs the account in
@@ -403,6 +452,20 @@ release to the hourly sweep.
   sliding and ends `auth.refresh_token_expiry` after the provider last
   vouched for it. Personal API keys keep working, and a session can still
   approve a new device.
+- Turning the switch off is also refused, with `last_sign_in_method`, while
+  any account is in the list's `blocking` group (app-keys.md, "Keys are never
+  the only way in"); the detail names those accounts. Afterwards a key that is
+  not provider-bound works only for a break-glass account, and a password
+  signs in only a break-glass administrator, so the refusal names linking a
+  provider account for each, and a password only where a break-glass
+  administrator is named. The break-glass check runs first, then the check
+  for a provider people can use, then this one. While the switch is off, an
+  administrator change that would leave a break-glass admin with keys as its
+  only way in (setting the flag on an account with keys and no usable password
+  or provider identity, or turning such an account's password sign-in off) is
+  refused the same way. A person's own unlink of their last usable provider
+  account is refused with `last_sign_in_method` whatever keys they hold; an
+  administrator's unlink stays allowed.
 - Recovery from a shell with the server's `DATABASE_URL`:
   `silo auth local-login enable` turns the switch back on;
   `silo auth local-login enable -user <name or email>` turns one account's
@@ -958,7 +1021,9 @@ refreshing. The host therefore asks the provider again.
   password sign-ins routed to LDAP), a device sign-in approved
   from such a session (`device_login_requests.approved_identity_id`), and the
   open sessions of an account when an identity is linked to it, unless the
-  account is break-glass. Local and impersonation sessions carry none.
+  account is break-glass. When clearing break-glass turns off local password
+  sign-in, the same rule attaches open local sessions to the linked identity.
+  Impersonation sessions stay separate.
   Unlinking the identity clears it (`ON DELETE SET NULL`).
 - **Absolute age.** `auth_sessions.provider_since` is when the provider last
   vouched for the chain a session belongs to: the provider sign-in that opened

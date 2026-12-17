@@ -2584,7 +2584,7 @@ window. The implementation and its edge cases are documented in
   whether Insights and its long-term per-node egress archive are configured (`available`,
   `node_egress_daily`), the Titles reads (`titles`), the `profile_id` filter
   (`profile_filter`), the Library read (`library`), the breakdown fields listed below
-  (`breakdowns`), and the AI usage read (`ai_usage`).
+  (`breakdowns`), the AI usage read (`ai_usage`), and the Problems read (`problems`).
 - `GET /api/v2/admin/insights/activity` (`getAdminInsightsActivity`) accepts optional
   `library_id`, `user_id` and `profile_id` filters and returns window totals (`plays`,
   `sessions`, completion and play-method counts over plays), auto-bucketed local-timezone
@@ -2676,6 +2676,46 @@ window. The implementation and its edge cases are documented in
   with a play, and `recently_added_unplayed` lists up to 20 of the newest still waiting. The
   first play is looked up to now, so a window that ended in the past still reports a title
   first played after it as played, with its full wait, though it is not "played in the window".
+- `GET /api/v2/admin/insights/problems` (`getAdminInsightsProblems`) classifies the window's
+  closed sessions at read time, so a threshold change also applies to past sessions. A session
+  counts once its history row has an end reason, and the window is the session's `started_at`.
+  It accepts the shared window filters and `client_name`, `device_platform`, `device_model`
+  (take a group row's `key`), `play_method` and `adaptation_reason` (match the plan that
+  carries the evidence: the stalled plan for heavy buffering, the failed plan for a failed
+  start, any plan otherwise; refused starts are left out when either is set), and `group_by`
+  (`client`, the default, `platform`, `device`, `play_method` or `adaptation_reason`; the last
+  two count a session under each group one of its plans belongs to and show no refused starts).
+  Each row in `playback_plan_outcomes` combines the server's route snapshots at start and
+  replan with the app's reports for that session and plan. The server keeps one row per
+  refused start in `playback_start_refusals` for 90 days. Each session starts, fails to start, ends before a picture, or has no data,
+  first match wins:
+  - Started: a plan reported a first frame, a verified summary recorded positive play
+    time, or history measured play. Only first frame reports count toward `pictured_sessions`.
+  - Failed start: no evidence of play, and either a plan failed or the player reported
+    and the server aborted the session. A player can omit its failure classification.
+  - Ended before picture: the player reported without evidence of play or failure.
+    These sessions stay outside `totals.problems`.
+  - No data: everything else. Sessions without player reports count toward coverage
+    but never toward failed starts, even if history records an abort.
+
+  A started session is heavy buffering when one of its plans, over its totals in the session,
+  has at least 30 s played, at least one stall and at least 10 s stalled in total, and stalled
+  for at least 10% of played plus stalled time. A Silo Web summary from a player that does not send the `stall_basis`
+  diagnostic is counted as `unverified_web_sessions` and leaves its numbers out. Refused starts
+  are `fault` (counted in `totals.problems`), `not_supported` (a route the client or file
+  cannot take, counted beside it, with `not_supported_reasons` naming each reason and its
+  clients) or `policy` (a limit or setting the admin chose, shown in `refusals` only); a reason
+  the server does not list is a fault. A 4K transcode blocked by policy counts as
+  `policy` even when its code is `no_alternate_version`. Refusals cover saved native
+  start decisions. They exclude preflight errors, dependency outages returned as 503,
+  and Jellyfin playback negotiation. The read excludes refusals older than 90 days
+  even before cleanup runs. `totals.problems` is `failed_starts` +
+  `heavy_buffering` + `refused_starts.fault`. `coverage.reports_since` is when the oldest stored
+  plan row was created. `groups` holds at most 200 rows,
+  and `problems` and `refusals` the newest 100. Each refusal group counts starts with the same
+  viewer, profile, title, reason, kind, client, platform and device model.
+  A preset range with no client, platform, device,
+  method or reason filter is cached like the other reads.
 
 The dashboard's Top Titles and Most active profiles widgets read `getAdminInsightsTitles` and
 `top_profiles`, so they count plays the same way as the Titles and People tabs. The older
@@ -2691,8 +2731,9 @@ demo restriction; reads do not.
 configuration, durable administrative runs, the 200-mapping bulk limit, and
 `played_lookback` with its `max_lookback_hours` bound.
 
-Read a source or mapping by ID before editing it. The response contains its canonical
-configuration and a strong `ETag`. Send that exact tag in `If-Match` on source,
+Read a source or mapping by ID to get its configuration and strong `ETag`. Mapping
+list items also include the same tag in `etag`, so clients can edit the displayed
+version directly. Send that exact tag in `If-Match` on source,
 mapping, or token updates and deletes. Missing preconditions return 428; stale
 versions return 412 with the current tag. Reload explicitly before retrying an edit.
 Token replacement advances the source version without exposing the saved token.
@@ -2700,7 +2741,27 @@ Legacy credential-bearing source URLs are redacted and marked `needs_reconfigura
 review and save a safe address before using the source again.
 Changing a credential-bearing source address or system ID also requires a replacement
 token or an explicit empty-string clear. Source and mapping deletes, including token
-clear, return 204. Mapping labels and import timestamps are not canonical editor fields.
+clear, return 204. Import timestamps do not affect the editor tag.
+
+Mapping lists, details and write responses include the destination account and
+profile names (`silo_username` and `silo_profile_name`) when available. Renaming
+either changes the tag without changing the IDs or redirecting a queued import.
+Updates and deletes check both names and the mapping revision under the same
+transaction locks as the write. If another transaction holds the account or
+profile for a conflicting change, edits, deletes and single starts return 409.
+Bulk starts report a failed outcome for that mapping. Review the destination
+again before retrying.
+
+The web editor requires both `guarded_runs` and `guarded_profile_edits`.
+Servers that advertise only `guarded_runs` can display the destination and
+check it at import time. Web hides the profile editor on those servers.
+
+The editor changes only the profile within the mapped account. It sends
+the selected profile ID and the name the admin saw in `expected_profile_name`.
+The server checks that name under the same lock as the write. If the selected
+profile disappeared or changed names, the edit returns 412 and the mapping
+stays unchanged. Reload the mapping and profiles before selecting again.
+Clients that omit this field retain the existing ID check.
 
 Lists return `items` and `page`; follow the opaque `next_cursor`. Limits default to 50
 and cannot exceed 200. Mapping and run lists optionally filter by `source_id`; without
@@ -2713,6 +2774,21 @@ and run timestamps are UTC instants.
 The web history-import page displays mapping loads and failures explicitly. A
 failed list request is not an empty mapping set: the page offers a retry and
 withholds mapping controls until the list succeeds.
+
+When `guarded_runs` is available, the web app sends the displayed mapping tags
+in `mapping_etags` on both run endpoints. Send one strong tag for a single run
+or up to 200 tags for a bulk run. The server checks each destination under lock
+before queuing it. A changed destination returns 409 for a single run. Bulk
+reports `failed` for changed or newly added mappings and continues with the
+others. Refresh the list and review the destinations before retrying.
+Clients that omit `mapping_etags` continue to start the latest mapping versions.
+On older servers without `guarded_runs`, the web app shows the account and
+keeps the original run controls. It does not show or edit a destination profile
+on the mapping row.
+
+Editing a mapping does not redirect an active run. The old run still
+occupies the mapping's single run slot until it finishes or cancellation
+completes. Review the corrected destination and start the new run then.
 
 Starting a mapping run returns 202 only after durable dispatch intent is stored. Poll
 its `Location`, respecting `Retry-After`, until `terminal` is true. Polling supports
@@ -3863,8 +3939,11 @@ change logging have an empty list. Each change has `source_path` (as reported),
 `outcome`: `queued` (created a scan run), `joined` (coalesced into a run for the
 same scope that was already queued or running), `suppressed` (debounced),
 `unresolved` (did not map to a scannable library location), `ignored` (empty path,
-a file change that resolved to a whole library, or a file the library's ignore files
-exclude) or `error` (resolve or enqueue failure). `reason` is a machine code for
+a file change that resolved to a whole library, or a path the resolver rejected
+with `path_ignored`) or `error` (resolve or enqueue failure). The resolver can
+reject a hidden file, a vanished hidden parent folder, or a path excluded by an
+ignore rule. A change that resolves to a folder scan can still queue that scan
+even if the scanner skips the file. `reason` is a machine code for
 unresolved, ignored and error outcomes: resolver reasons such as `no_library_match`,
 `library_root_offline`, `unsupported_extension` or `path_ignored`, plus
 `resolves_to_library`, `resolve_failed` and `enqueue_failed`; clients treat unknown codes and unknown outcomes as opaque and
@@ -4228,10 +4307,24 @@ identifies the acting administrator. Actor filters use
 | `user.password_reset_link_created` | `createAdminUserPasswordReset` | `delivery`, `expires_at` |
 | `user.password_reset_completed` | `completePasswordResetLink`, `completePasswordReset` (deprecated) | `password` (field name only) |
 | `user.password_changed` | `changePassword` | `password` (field name only) |
+| `user.password_added` | `addAccountPassword` | `password` (field name only) |
 | `user.login_session_revoked` | `deleteSession`, `deleteAdminUserLoginSession` | `login_session_id` (before) |
+| `user.device_key_approved`, `user.device_key_denied` | `approvePendingAppKey`, `denyPendingAppKey`, `denyAdminUserPendingKey` | `device_key_id` (after) |
+| `user.device_key_revoked` | `revokeAdminUserDeviceKey` | `device_key_id` (before); recorded only when the key was not already revoked |
+| `user.person_key_revoked` | `revokeAdminUserPersonKey` | `person_key_kid` (before); `denied_device_keys` count (after) when it denied waiting devices |
+| `user.app_keys_enrolled` | `enrollAppKeys` | `device_key_id` (after); `person_key_kid` (after) when the call enrolled the person key; `session_opened_via` (after), the enrolling session's `opened_via` (`password`, `provider` or `app_key`) |
+| `user.person_key_replaced` | `replacePersonKey` | `person_key_kid` (before: the replaced key; after: the new key). A row with no before side is the account's first person key, by the convention that an absent side is a creation; `session_opened_via` (after) as for enrolling; `denied_device_keys` count (after) when it denied waiting devices |
+| `user.device_key_introduced` | `introduceAppKey` | `device_key_id` and `device_key_status` (`active` or `pending`) (after) |
+| `user.app_code_issued` | `createAppCode` | `app_code_kind` (`session`) and `expires_at` (after); never the code or its hash |
+| `user.app_code_redeemed` | `redeemAppCode`; target is the account the keys joined, created by the redeem for a join code | `app_code_kind` (`join` or `session`), `device_key_id`, and `person_key_kid` when the redeem enrolled it (after); never the code |
+| `user.app_grant_redeemed` | `redeemAppKeyGrant` | `device_key_id` (after) |
+| `user.device_sign_in_preapproved` | `preapproveDeviceLogin` | `device_login_request_id`, `device_name` and `expires_at` (after); never the device code or binding |
 | `user.login_sessions_revoked` | `deleteAdminUserLoginSessions` | `revoked_login_sessions` count; recorded when the call ended any login session or Audiobookshelf, Jellyfin-compatible or device sign-in |
 | `api_key.created`, `api_key.updated`, `api_key.deleted` | `createAdminAPIKey`, `updateAdminAPIKeyTier`, `deleteAdminAPIKey`, `createPersonalAPIKey`, `revokePersonalAPIKey` | `user_id` (owner), `label`, `rate_tier`, `scopes` (an empty list is an unscoped key with its owner's full access) |
-| `profile.created`, `profile.updated`, `profile.deleted` | `createProfile`, `updateProfile`, `deleteProfile` | `name`, `is_child`, `is_primary`, `max_content_rating`, `max_advisory_age`, `require_advisory_age`, `library_restrictions_enabled`, `allowed_library_ids`, `max_playback_quality`, `pin` |
+| `profile.created`, `profile.updated`, `profile.deleted` | `createProfile`, `updateProfile`, `deleteProfile`, `putProfileSet` (one row per profile the set creates, changes or removes) | `name`, `is_child`, `is_primary`, `max_content_rating`, `max_advisory_age`, `require_advisory_age`, `requests_blocked`, `library_restrictions_enabled`, `allowed_library_ids`, `max_playback_quality`, `pin` |
+| `profile.override_cleared` | `clearAdminUserProfileOverride` | `override`: the cleared field (before). A clear that writes back `name`, `is_child`, `max_content_rating`, `max_advisory_age`, `require_advisory_age`, `requests_blocked` or the PIN (its removal) also records `profile.updated` with that change; a clear of the picture or of a setting records no `profile.updated` row, since neither is among the profile's audited fields and a row with no change is not written |
+| `profile.hidden_cleared` | `clearAdminUserHiddenProfile` | `sync_id` (before). The removed profile has no ID on this server, so `target_id` is its `sync_id` |
+| `profile.edit_dismissed` | `dismissAdminUserSettledProfileEdit` | `settled_edit`: the field whose settled record was dismissed (before) |
 | `profile.updated` | `allowTitle`, `disallowTitle`, `allowCollection`, `disallowCollection`, `allowServerCollection`, `disallowServerCollection`, `allowCollectionTitles`; target is the profile the allowance is for | `allowed_title`, `allowed_collection`, or `allowed_server_collection` (the item or collection ID, after when allowed, before when removed); `allowed_titles_added` count for a copy |
 | `direct_connection.enrolled` | `enrollDirectConnectionDevice`; target is the device ID; recorded for the first enrollment of a node key for a device (a key replacement included), not for a renewal of the same key | `device_id`, `node_key` (after); never the signaling ticket |
 
@@ -4251,6 +4344,13 @@ token in its body, so its path has none; the path of the deprecated
 `completePasswordReset` is stored with its link token replaced by
 `[redacted]`. Neither row has a `user_id`, because the request is
 unauthenticated.
+
+Nor do they contain an app code or its hash, a device sign-in's device code
+or binding, or any key material beyond a person key's public ID. The rows of
+`introduceAppKey`, `redeemAppCode` and `redeemAppKeyGrant` have no `user_id`
+either, since a signed envelope, not a login session, authenticates them;
+their `target_id` names the account the key joined, and their `client_ip` is
+the address the new key row records as `enrolled_ip_address`.
 
 Rollbacks and refused requests record no domain action, and neither does a
 write that changes no allowlisted value: a repeated identical policy write,

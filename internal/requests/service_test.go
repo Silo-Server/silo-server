@@ -1490,7 +1490,8 @@ func followKey(mediaType MediaType, tmdbID int, userID int, profileID, requestID
 	return fmt.Sprintf("%s/%d/%d/%s/%s", mediaType, tmdbID, userID, profileID, requestID)
 }
 
-func (f *fakeStore) FollowTitle(_ context.Context, mediaType MediaType, tmdbID int, viewer Viewer) error {
+func (f *fakeStore) FollowTitle(_ context.Context, target FollowTarget, viewer Viewer) error {
+	mediaType, tmdbID := target.MediaType, target.TMDBID
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if req := f.active[mediaType][tmdbID]; req == nil || req.Outcome != OutcomeActive || req.Status == StatusCompleted {
@@ -1536,7 +1537,8 @@ func (f *fakeStore) seedFollowForLocked(mediaType MediaType, tmdbID int, viewer 
 	f.followFor[key] = requestID
 }
 
-func (f *fakeStore) UnfollowTitle(_ context.Context, mediaType MediaType, tmdbID int, viewer Viewer) error {
+func (f *fakeStore) UnfollowTitle(_ context.Context, target FollowTarget, viewer Viewer) error {
+	mediaType, tmdbID := target.MediaType, target.TMDBID
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	prefix := fmt.Sprintf("%s/%d/%d/%s/", mediaType, tmdbID, viewer.UserID, viewer.ProfileID)
@@ -2404,5 +2406,25 @@ func TestSubmitApprovedDedupesDuplicateQualityTargets(t *testing.T) {
 	targets, _ := store.ListTargets(context.Background(), "r1")
 	if len(targets) != 1 {
 		t.Fatalf("targets = %d, want 1 (duplicate quality deduped)", len(targets))
+	}
+}
+
+func TestGrantedAppCancelsOnlyItsOwnRequests(t *testing.T) {
+	for _, tc := range []struct {
+		account      int
+		profile, key string
+		want         error
+	}{
+		{7, "one", "first", nil}, {7, "one", "second", ErrForbidden}, {7, "one", "", ErrForbidden},
+		{7, "two", "first", ErrForbidden}, {8, "one", "first", ErrForbidden},
+	} {
+		store := newFakeStore()
+		store.requests["req"] = &Request{ID: "req", MediaType: MediaTypeMovie, TMDBID: 550, Status: StatusPending, Outcome: OutcomeActive,
+			RequestedByUserID: tc.account, RequestedByProfileID: tc.profile, GrantedAppKeyID: tc.key}
+		viewer := Viewer{UserID: 7, ProfileID: "one", GrantedAppKeyID: "first"}
+		_, err := newTestService(store).Cancel(t.Context(), viewer, "req", "")
+		if !errors.Is(err, tc.want) {
+			t.Errorf("owner %d/%s/%q: got %v, want %v", tc.account, tc.profile, tc.key, err, tc.want)
+		}
 	}
 }

@@ -1022,6 +1022,23 @@ func TestHandleStartAndPrepareRejectInvalidRequests(t *testing.T) {
 	}
 }
 
+func TestHandleStartCannotRebuildPlannedResume(t *testing.T) {
+	server := newLoopingFFmpegServer(t)
+	// The fixture has no keyframe index. A new start may use FFmpeg's
+	// playlist, but this player already holds the planned one.
+	path, _ := writeNodeSource(t, "no keyframe index")
+	rec := postStartRequest(t, server, TranscodeStartRequest{
+		SessionID: "planned-resume", InputPath: path,
+		SourceVideoCodec: "h264", TargetCodecVideo: "copy", TargetCodecAudio: "copy",
+		CopyFMP4RecipeVersion: playback.CopyFMP4RecipeVersion, KeyframePlaylist: true,
+		KeyframePlanResume: true, StreamOriginSeconds: 10, CopySeekAnchorResolved: true,
+		SegmentDuration: 2, TotalDuration: 60, RequireReady: true,
+	})
+	if rec.Code != http.StatusGone {
+		t.Fatalf("cannot reproduce planned resume: got %d %s, want 410", rec.Code, rec.Body)
+	}
+}
+
 func TestHandleStartAttestsRecipeVersions(t *testing.T) {
 	for _, test := range []struct {
 		name    string
@@ -1838,6 +1855,28 @@ func transcodeCard(sessionID string) playback.RecipeCard {
 		TargetCodecVideo: "h264",
 		SegmentDuration:  6,
 	})
+}
+
+func TestPlannedCopyReconstructionStatus(t *testing.T) {
+	server := newTestServer(t)
+	const sid = "planned-copy"
+	card := transcodeCard(sid)
+	card.TargetCodecVideo, card.SourceVideoCodec = "copy", "h264"
+	card.CopyFMP4RecipeVersion = playback.CopyFMP4RecipeVersion
+	card.TotalDuration, card.KeyframePlaylist, card.KeyframePlanned = 60, true, true
+	card.InputPath, _ = writeNodeSource(t, "no keyframe index")
+	for _, status := range []int{http.StatusGone, http.StatusServiceUnavailable} {
+		if status == http.StatusServiceUnavailable {
+			card.InputPath = filepath.Join(t.TempDir(), "temporarily-offline.mkv")
+		}
+		coreOf(server).resolve(sid, resolutionOf(card))
+		req := withNodeRouteParams(requestWithToken(sid, ""), map[string]string{"session_id": sid})
+		rec := httptest.NewRecorder()
+		server.handleManifest(rec, req)
+		if rec.Code != status {
+			t.Errorf("manifest after node restart: got %d %s, want %d", rec.Code, rec.Body, status)
+		}
+	}
 }
 
 func TestReconstructionEndpointsClassifyExecutorDiscoveryFailure(t *testing.T) {

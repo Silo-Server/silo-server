@@ -39,6 +39,8 @@ export function SettingsSearchInput({
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const hasQuery = value.trim().length > 0;
+  // Any text, even spaces only, gets the clear button: the browser's own is hidden.
+  const hasText = value.length > 0;
   // Idle shows nothing: a "12 settings pages" style count under an untouched
   // box is noise. The line only speaks while a query is filtering.
   const status = hasQuery
@@ -87,19 +89,24 @@ export function SettingsSearchInput({
           placeholder={placeholder}
           onChange={(event) => onChange(event.target.value)}
           className={cn(
-            "h-11 rounded-xl ps-9",
+            // The browser's own clear button would sit beside ours.
+            "h-11 rounded-xl ps-9 [&::-webkit-search-cancel-button]:appearance-none",
             // Only the clear button needs the end padding; an empty field
             // gives it to the placeholder, which runs longer in translation.
-            hasQuery ? "pe-10" : "pe-3",
-            showShortcutHint && !hasQuery && "sm:pe-16",
+            hasText ? "pe-10" : "pe-3",
+            showShortcutHint && !hasText && "sm:pe-16",
           )}
           autoComplete="off"
         />
-        {hasQuery ? (
+        {hasText ? (
           <button
             type="button"
             aria-label={t("web.settings.search.clear")}
-            onClick={() => onChange("")}
+            onClick={() => {
+              onChange("");
+              // This button unmounts once the field is empty; keep focus in the field.
+              inputRef.current?.focus();
+            }}
             className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 absolute inset-y-0 end-0 inline-flex w-11 items-center justify-center rounded-xl transition-colors focus-visible:ring-[3px] focus-visible:outline-none"
           >
             <X className="h-4 w-4" aria-hidden="true" />

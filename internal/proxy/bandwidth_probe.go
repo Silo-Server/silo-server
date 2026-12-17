@@ -38,7 +38,12 @@ func (s *Server) handleBandwidthProbe(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid size", http.StatusBadRequest)
 		return
 	}
-	admitted, window, wait := s.probeLimiter.Acquire(claims.UserID, size, time.Now())
+	group, valid := bandwidthprobe.Group(r.Header, size)
+	if !valid {
+		http.Error(w, "invalid probe group or size", http.StatusBadRequest)
+		return
+	}
+	admitted, window, wait := s.probeLimiter.Acquire(claims.UserID, size, group, time.Now())
 	if !admitted {
 		w.Header().Set("Retry-After", strconv.Itoa(max(1, int(wait.Round(time.Second)/time.Second))))
 		http.Error(w, "probe rate limited", http.StatusTooManyRequests)
@@ -50,12 +55,13 @@ func (s *Server) handleBandwidthProbe(w http.ResponseWriter, r *http.Request) {
 		if probeEndHook != nil {
 			probeEndHook()
 		}
-		s.probeLimiter.Release(claims.UserID, size-writer.BytesWritten(), window, time.Now())
+		s.probeLimiter.Release(claims.UserID, size-writer.BytesWritten(), group, window, time.Now())
 	}()
 	streamtelemetry.Attach(r.Context(), streamtelemetry.Attachment{Subject: streamtelemetry.UserSubject(claims.UserID), StartedAtSource: streamtelemetry.StartedAtSourceFirstSeen, TokenIssuedAtSource: streamtelemetry.TokenIssuedAtSourceNone})
 	if receipt := s.probeReceipt(r, claims); receipt != "" {
 		w.Header().Set(streamtoken.ConnectionReceiptHeader, receipt)
 	}
+	bandwidthprobe.SetGroupHeader(w.Header(), group)
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Length", strconv.Itoa(size))
 	w.Header().Set("Cache-Control", "no-store")
