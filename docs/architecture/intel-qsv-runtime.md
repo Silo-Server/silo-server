@@ -3,9 +3,12 @@
 The runtime image installs `silo-ffmpeg` under `/opt/silo-ffmpeg` alongside
 Debian's Intel graphics packages. `libvpl2` comes from Trixie. `libmfx-gen1.2`,
 `intel-media-va-driver-non-free`, and the `libva` and `libigdgmm12` versions the
-driver needs are newer Debian builds pinned from `snapshot.debian.org`, because
-Trixie's driver cannot encode H.264, HEVC, or AV1 on Panther Lake. On `amd64`,
-both Intel QSV runtimes are present: the legacy Media SDK runtime
+driver needs are newer Debian builds pinned by version and SHA-256, because
+Trixie's driver cannot encode H.264, HEVC, or AV1 on Panther Lake. Their exact
+`libva2` version means an image built on this one cannot install Trixie's
+`libva-x11-2` or `libva-wayland2`, which `vainfo` and Debian's `ffmpeg` need.
+
+On `amd64`, both Intel QSV runtimes are present: the legacy Media SDK runtime
 (`/opt/silo-ffmpeg/lib/libmfxhw64.so*`, registered via
 `/etc/ld.so.conf.d/silo-ffmpeg.conf`) and Debian's modern VPL GPU runtime
 (`/usr/lib/x86_64-linux-gnu/libmfx-gen.so*`). FFmpeg links only the `libvpl`
