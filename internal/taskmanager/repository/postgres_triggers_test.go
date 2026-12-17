@@ -300,24 +300,27 @@ func TestAbandonedFirstClaimDB(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer func() { _ = pruner.Rollback(context.Background()) }()
-		if _, err := pruner.Exec(t.Context(), `SELECT pg_advisory_xact_lock(hashtextextended('task_firing_claims:prune', 0))`); err != nil {
+		var prunerPID int
+		if err := pruner.QueryRow(t.Context(), `SELECT pg_backend_pid() FROM pg_advisory_xact_lock(hashtextextended('task_firing_claims:prune', 0))`).Scan(&prunerPID); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := pruner.Exec(t.Context(), `DELETE FROM task_firing_claims WHERE expires_at < now()`); err != nil {
 			t.Fatal(err)
 		}
-		committed := make(chan error, 1)
+		var waited bool
+		var probeErr, commitErr error
+		done := make(chan struct{})
 		go func() {
-			// Commit once the first claim waits for the prune lock, or
-			// after five seconds if it never does.
+			defer close(done)
+			// Commit once a session waits for this transaction, or after
+			// five seconds if none does.
 			deadline := time.After(5 * time.Second)
 			ticker := time.NewTicker(10 * time.Millisecond)
 			defer ticker.Stop()
 		poll:
 			for {
-				var waiting bool
-				err := pool.QueryRow(context.Background(), `SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted)`).Scan(&waiting)
-				if err != nil || waiting {
+				probeErr = pool.QueryRow(context.Background(), `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))`, prunerPID).Scan(&waited)
+				if probeErr != nil || waited {
 					break
 				}
 				select {
@@ -326,14 +329,20 @@ func TestAbandonedFirstClaimDB(t *testing.T) {
 					break poll
 				}
 			}
-			committed <- pruner.Commit(context.Background())
+			commitErr = pruner.Commit(context.Background())
 		}()
+		// Runs before the rollback, so one goroutine uses pruner at a time.
+		defer func() { <-done }()
 		won := startOverdue(t, pool, task, triggers.New, 1)
-		if err := <-committed; err != nil {
+		<-done
+		if err := errors.Join(probeErr, commitErr); err != nil {
 			t.Fatal(err)
 		}
 		if !won {
 			t.Fatal("an uncommitted prune left the expired claim blocking the first run")
+		}
+		if !waited {
+			t.Fatal("the first claim won without waiting for the prune in progress")
 		}
 	})
 }
