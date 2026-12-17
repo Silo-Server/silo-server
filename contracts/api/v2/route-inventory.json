@@ -3851,7 +3851,7 @@
       "handler_expr": "nodeControl.HandleProxySync",
       "handler_kind": "method",
       "handler_resolved": true,
-      "middleware_chain": 10,
+      "middleware_chain": 11,
       "auth_class": "node_signed",
       "auth_traits": [
         "node_signed",

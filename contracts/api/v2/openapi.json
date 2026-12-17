@@ -306649,6 +306649,51 @@
         ],
         "type": "object"
       },
+      "proxy_CoreStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "cached_grants": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ed25519_tokens": {
+            "type": "boolean"
+          },
+          "grant_cache_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "key_rejected": {
+            "type": "boolean"
+          },
+          "node_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "report": {
+            "$ref": "#/x-silo-worker-protocols/schemas/proxy_ShadowCall"
+          },
+          "stream_token_keys": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sync_ms": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "node_id",
+          "key_rejected",
+          "stream_token_keys",
+          "ed25519_tokens",
+          "grant_cache_ms",
+          "sync_ms",
+          "cached_grants",
+          "report"
+        ],
+        "type": "object"
+      },
       "proxy_ReprobeCapabilitiesResponse": {
         "additionalProperties": false,
         "properties": {
@@ -306753,6 +306798,12 @@
           },
           "attribution": {
             "$ref": "#/x-silo-worker-protocols/schemas/nodemetrics_ResourceAttribution"
+          },
+          "control": {
+            "type": "string"
+          },
+          "core": {
+            "$ref": "#/x-silo-worker-protocols/schemas/proxy_CoreStatus"
           },
           "gpu": {
             "items": {
