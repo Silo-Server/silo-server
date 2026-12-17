@@ -537,18 +537,13 @@ func EpisodePlayableUnderCeilingSQL(episodeExpr string, filter AccessFilter, bin
 }
 
 // moviePlayableUnderCeilingSQL renders, for the media_items row alias, the
-// condition that it is not a movie or has a present file in an enabled library
-// that passes FileAllowedByAccess under the viewer's own library access
+// condition that it is not a movie or has a present file that passes
+// FileAllowedByAccess under the viewer's own library access
 // (playableFileAccess), or "" when the filter sets no playback-quality ceiling.
 // It is the movie counterpart of EpisodePlayableUnderCeilingSQL: a movie whose
 // every file exceeds the ceiling has no version the viewer may play, so
-// listings leave it out rather than offer a title that cannot start. Playback
-// takes no file from a disabled library (PlayableTargets), so neither does
-// this. bind records a value and returns its placeholder position.
-//
-// Under the OR PostgreSQL usually runs the EXISTS as one hashed subplan over
-// media_files. A movie's files have no episode_id, so requiring that changes
-// no result and keeps the subplan to movie files instead of every episode file.
+// listings leave it out rather than offer a title that cannot start. bind
+// records a value and returns its placeholder position.
 func moviePlayableUnderCeilingSQL(alias string, filter AccessFilter, bind func(any) int) string {
 	if MediaFileQualityCeilingSQL("mf", filter.MaxPlaybackQuality) == "" {
 		return ""
@@ -556,9 +551,7 @@ func moviePlayableUnderCeilingSQL(alias string, filter AccessFilter, bind func(a
 	fileAccess := strings.Join(mediaFileAccessConditions("mf", filter.playableFileAccess(), bind), " AND ")
 	return `(` + alias + `.type <> 'movie' OR EXISTS (
 		SELECT 1 FROM media_files mf
-		JOIN media_folders playable_folder ON playable_folder.id = mf.media_folder_id AND playable_folder.enabled = TRUE
 		WHERE mf.content_id = ` + alias + `.content_id
-		  AND mf.episode_id IS NULL
 		  AND mf.missing_since IS NULL
 		  AND ` + fileAccess + `
 	))`

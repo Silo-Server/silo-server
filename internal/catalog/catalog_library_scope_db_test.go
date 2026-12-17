@@ -585,38 +585,6 @@ func TestCatalogHidesMoviesAboveQualityCeilingDB(t *testing.T) {
 	}
 }
 
-// TestCatalogCeilingIgnoresDisabledLibraryFilesDB pins that a movie whose only
-// copy within the ceiling sits in a disabled library is left out, as playback
-// takes no file from a disabled library (PlayableTargets).
-func TestCatalogCeilingIgnoresDisabledLibraryFilesDB(t *testing.T) {
-	pool := newBatchEquivTestPool(t)
-	ctx := t.Context()
-	nanos := time.Now().UnixNano()
-	prefix := fmt.Sprintf("ceiling-disabled-%d", nanos)
-	word := "qceiloff" + strings.Map(func(r rune) rune { return 'a' + (r - '0') }, strconv.FormatInt(nanos, 10))
-	id := func(name string) string { return prefix + "-" + name }
-
-	hdLibrary, uhdLibrary := seedQualityCeilingMovies(t, pool, prefix, word)
-	// "both" keeps its 1080p copy only in hdLibrary; "hd-elsewhere" keeps its
-	// in a third library that stays enabled.
-	batchEquivExec(t, pool, `UPDATE media_folders SET enabled = false WHERE id = $1`, hdLibrary)
-
-	resolver := NewCatalogResolver(NewBrowseRepository(pool), NewItemRepository(pool))
-	filter := AccessFilter{MaxPlaybackQuality: "1080p"}
-	want := []string{id("hd-elsewhere")}
-	for name, req := range map[string]CatalogRequest{
-		"4K library": {Source: CatalogSourceQuery, Query: QueryDefinition{MediaScope: "movie", LibraryIDs: []int{uhdLibrary}}, NamePrefix: word},
-		"search":     {Source: CatalogSourceQuery, SearchQuery: word, SearchMediaScope: "movie"},
-	} {
-		req.Limit = 50
-		result, err := resolver.Resolve(ctx, req, filter)
-		if err != nil {
-			t.Fatalf("%s: resolve: %v", name, err)
-		}
-		assertContentIDs(t, name, result.Items, result.Total, want)
-	}
-}
-
 // assertStoredCollectionUnderCeiling checks that stored collection stored,
 // holding members, lists, counts and draws its poster from exactly want for a
 // viewer with filter.

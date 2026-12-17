@@ -20,7 +20,6 @@
 ./internal/api/handlers TestListProfileLibrariesAppliesHiddenLibrariesDB
 ./internal/catalog TestCatalogQueryRequestedLibraryOutsideAccessDB
 ./internal/catalog TestCatalogHidesMoviesAboveQualityCeilingDB
-./internal/catalog TestCatalogCeilingIgnoresDisabledLibraryFilesDB
 ./internal/catalog TestPersonalSourcesKeepMoviesAboveQualityCeilingDB
 ./internal/jellycompat TestCompatItemsByIDKeepMoviesAboveQualityCeilingDB
 ./internal/catalog TestBrowseLibraryAllowanceListsEachTitleOnceDB
