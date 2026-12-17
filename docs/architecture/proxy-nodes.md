@@ -192,23 +192,40 @@ reports and logs under its own id. It also reaches the
 call a transcode node's routes, sign for another node, or mint or verify any
 token.
 
-Declaring the row's fields includes `public_url`, the address clients are
-sent to for that proxy's media ([registration](#registration)). So the key
-alone, with no access to the proxy's host, the database or an administrator
-account, lets its holder point that proxy's clients at another host. Those
-clients then send that host what they would have sent the proxy: the stream
-tokens in their media URLs and, on the `/stream/v3` routes, the viewer's own
-access token in the `Authorization` header. Without a key only an
-administrator, or a holder of the database credentials, can change a proxy's
-`public_url`. A proxy's key is therefore worth protecting like a credential
-that can redirect viewers, not like one that only reads status.
+Declaring the row's fields does not include `public_url`, the address
+clients are sent to for that proxy's media. Only an administrator sets a
+proxy's `public_url` (or, for a database-mode proxy, its own declaration to
+the database). A `public_url` in a registration signed with a proxy's key is
+dropped before the registration is validated: the row's value stays, the
+other declared fields apply, and a malformed or empty value refuses nothing.
+A value other than the row's (compared as `CanonicalNodeURL` folds them) is
+counted in `silo_node_registration_public_url_ignored_total{node}` and logged
+as a warning naming the node id, never the value, at most once a minute per
+node. So the key alone cannot point that proxy's clients, with the stream
+tokens in their media URLs and the viewer's access token on the `/stream/v3`
+routes, at another host (`TestProxyRegistrationCannotRedirectOrLockOrigin`).
 
-A value changed this way is a declaration, so it is locked against an
-administrator's edit like any declared field, and it stays until the proxy
-declares its row again: at its next start, or within a minute in
-[shadow mode](#shadow-mode). That puts back a `public_url` the proxy itself
-declares; one it does not declare is only unlocked, for an administrator to
-correct. After a key leaks, rotate the key first, then restart the proxy.
+Nor does a signed registration touch the lock on `public_url`. It sets
+`env_managed` to the fields it declares, as every declaration does, except
+that a `public_url` lock already on the row stays and none is added
+(`nodepool`'s `declaredWithNodeKey`, applied under the declaration's row
+lock). A shadow-mode proxy, which declares to the database and over its key,
+therefore keeps the lock its database declaration holds
+(`TestSignedDeclarationPreservesDatabaseOriginLockDB`); that declaration sets
+and releases it as before.
+
+**Moving a proxy's address to the administrator.** A lock has no record of
+which route set it. A `public_url` lock left by a database-mode proxy, or by a
+signed registration from a core before this rule, stays until a database
+declaration leaves the field out. To hand the address to the administrator:
+remove `SILO_NODE_PUBLIC_URL` from the proxy's environment and restart it once
+in database or shadow mode, so its database declaration releases the lock;
+then set `public_url` in Admin > Nodes (`updateAdminNode`). A proxy that no
+longer has database credentials cannot release the lock itself; clear it on
+the core with `UPDATE stream_nodes SET env_managed = array_remove(env_managed,
+'public_url') WHERE id = <node id>`, then set the address. Until then
+`updateAdminNode` refuses a change to that field with field code
+`managed_by_environment`.
 
 While a proxy also holds the database credentials and `SECRET_KEY`, its key
 isolates nothing: such a proxy can read every node's key and the shared
@@ -363,12 +380,13 @@ two proxy fields a transcode node does not have. The core applies a registration
 with `nodepool.AdminConfigurationStore.Declare`, which checks it against the
 row's type with the same `validateDeclaration` a proxy's own declaration to
 the database (`cmd/silo/proxy_declaration.go`, `DeclareProxy`) goes through. A
-proxy may declare `public_url`, `group`, `max_jobs` and `max_bandwidth_kbps`;
-its name and URL are its identity and are refused, as is any transcode field,
-with `422` naming the field. A relative `public_url` or a negative cap is
-refused the same way. Nothing else limits the `public_url` a proxy declares;
-what that means for a leaked key is under
-[what a proxy key allows](#what-a-proxy-key-allows).
+proxy's database declaration may set `public_url`, `group`, `max_jobs` and
+`max_bandwidth_kbps`; a registration over its key applies all but
+`public_url`, which it ignores and does not lock
+([what a proxy key allows](#what-a-proxy-key-allows)). A proxy's name and URL
+are its identity and are refused, as is any transcode field, with `422` naming
+the field. A negative cap is refused the same way, and so is a `public_url`
+from a transcode node, which has none.
 `nodecontrol.RegistrationFrom` carries every field `nodedeclare.FromEnv` reads
 for either type (`TestRegistrationCarriesEveryDeclarableField`).
 
