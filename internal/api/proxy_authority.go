@@ -1,6 +1,8 @@
 package api
 
 import (
+	"time"
+
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/nodecontrol"
 	"github.com/Silo-Server/silo-server/internal/noderecipe"
@@ -29,14 +31,29 @@ func (d Dependencies) proxyGrantAuthority() nodecontrol.ProxyGrantAuthority {
 		authority.Deny = deny
 	}
 	return &proxyauth.Core{
-		Authority:   authority,
-		CacheMillis: d.proxyGrantCacheMillis,
-		RelayProofs: proxyauth.NewRelayProofs(secret),
+		Authority:     authority,
+		CacheMillis:   d.proxyGrantCacheMillis,
+		RelayProofs:   proxyauth.NewRelayProofs(secret),
+		DeliveryProof: d.proxyDeliveryProofMinter(),
 	}
 }
 
 // proxyGrantCacheMillis is grant_cache_ms, how long a proxy may reuse an
-// allowed decision: two seconds, the proxy configuration's default.
+// allowed decision. No setting configures it: it is the proxy
+// configuration's own default (nodecontrol.DefaultGrantCacheMillis, two
+// seconds), so the core never answers a longer reuse than a proxy assumes.
 func (d Dependencies) proxyGrantCacheMillis() int {
-	return proxyauth.DefaultGrantCacheMillis
+	return nodecontrol.DefaultGrantCacheMillis
+}
+
+// proxyDeliveryProofMinter mints the delivery proof an authorize answer
+// carries (proxyauth.Core.DeliveryProof): the token service's, the same proof
+// an Ed25519 playback token carries in its dprf claim, so a proxy's report
+// proves a /stream/v3 session and a token-route session alike
+// (proxyDeliveryProofs). Nil without the token service, which sends none.
+func (d Dependencies) proxyDeliveryProofMinter() func(proxyID int, playbackSessionID string, expires time.Time) (string, error) {
+	if d.StreamTokens == nil {
+		return nil
+	}
+	return d.StreamTokens.DeliveryProof
 }

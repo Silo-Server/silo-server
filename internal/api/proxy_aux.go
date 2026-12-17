@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 
+	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/downloads"
 	"github.com/Silo-Server/silo-server/internal/nodecontrol"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
@@ -22,8 +23,15 @@ func (d Dependencies) proxyArtifactAuthority() nodecontrol.ProxyArtifactAuthorit
 }
 
 // downloadTokenVerifier verifies the download tokens this server mints for a
-// proxy: HS256 under the live auth.jwt_secret.
+// proxy, in either format: the token service's Verify, so a key-only proxy's
+// Ed25519 token is accepted beside a database-mode proxy's HS256 one. It does
+// not know the presenter; ProxyArtifactMisses compares the token's proxy
+// with the authenticated one. Without the token service, HS256 under the live
+// auth.jwt_secret.
 func (d Dependencies) downloadTokenVerifier() streamtoken.Verifier {
+	if d.StreamTokens != nil {
+		return d.StreamTokens
+	}
 	return streamtoken.NewHMAC(func() string {
 		if cfg := d.CurrentConfig(); cfg != nil {
 			return cfg.Auth.JWTSecret
@@ -49,6 +57,18 @@ func (d Dependencies) proxyBudgetAuthority() nodecontrol.ProxyBudgetAuthority {
 		manager.SetSharedBudget(d.DownloadBandwidthRedis, downloads.BandwidthRates(d.DB))
 	}
 	return nodecontrol.NewProxyDownloadBudget(manager, downloads.BudgetLeaseValidity)
+}
+
+// wirePlaybackNodeAuth gives the playback handler the node credentials it
+// works with: the keys it signs calls to transcode nodes with, the stream
+// token service, and the proxy keys it checks a connection receipt a
+// key-only proxy signed with (ProxyReceiptKeys). Without the key registry a
+// proxy-signed receipt is refused; receipts under the shared secret are not
+// affected.
+func (d Dependencies) wirePlaybackNodeAuth(h *handlers.PlaybackHandler) {
+	h.NodeKeys = d.NodeKeys
+	h.StreamTokens = d.StreamTokens
+	h.NodeReceiptKeys = d.ProxyReceiptKeys()
 }
 
 // errNoProxyReceiptKey refuses a receipt whose kid names a node that is not a

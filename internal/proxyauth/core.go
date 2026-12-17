@@ -18,7 +18,9 @@ import (
 
 // DefaultGrantCacheMillis is how long a proxy may reuse an allowed decision
 // when nothing configures it: two seconds. 0 means strict (ask per request).
-const DefaultGrantCacheMillis = 2000
+// It is the proxy's own default (nodecontrol.ProxyConfig.GrantCacheMS), so
+// the core's answer and the proxy's cap never disagree by accident.
+const DefaultGrantCacheMillis = nodecontrol.DefaultGrantCacheMillis
 
 // Core is the core's authority of POST self/proxy/authorize
 // (nodecontrol.ProxyGrantAuthority). It decides with Decide over the same

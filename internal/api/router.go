@@ -1723,8 +1723,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if deps.NodePlanner != nil {
 			playbackHandler.NodePlanner = deps.NodePlanner
 		}
-		playbackHandler.NodeKeys = deps.NodeKeys
-		playbackHandler.StreamTokens = deps.StreamTokens
+		deps.wirePlaybackNodeAuth(playbackHandler)
 		if deps.SourceGrants != nil {
 			playbackHandler.SourceGrants = deps.SourceGrants
 		}

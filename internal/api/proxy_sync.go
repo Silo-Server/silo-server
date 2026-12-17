@@ -29,9 +29,17 @@ func (d Dependencies) proxySyncAuthority() nodecontrol.ProxySyncAuthority {
 }
 
 // proxyDeliveryProofs checks the delivery proofs in a proxy's report before
-// its delivery records are written (nodecontrol.ProxyOptions.Deliveries).
-// Nil until this server mints delivery proofs: a report's records are then
-// scoped to the sessions it lists, as before.
+// its delivery records are written (nodecontrol.ProxyOptions.Deliveries):
+// the token service's VerifyDeliveryProof, for the proofs it mints into an
+// authorize answer (proxyDeliveryProofMinter) and into an Ed25519 playback
+// token's dprf claim. Only the reports of a proxy that works from its key
+// reach it: a shadow report is discarded first, and a database-mode proxy
+// writes its own records to Redis. Nil without the token service, which
+// mints no proof: a report's records are then scoped to the sessions it
+// lists, as before.
 func (d Dependencies) proxyDeliveryProofs() nodecontrol.DeliveryProofVerifier {
-	return nil
+	if d.StreamTokens == nil {
+		return nil
+	}
+	return d.StreamTokens
 }

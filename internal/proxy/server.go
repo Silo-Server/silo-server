@@ -1351,17 +1351,22 @@ func sessionInfo(ctx context.Context, tr SessionTracker, claims *streamtoken.Cla
 		AuthUserID:        claims.UserID,
 		ProfileID:         claims.ProfileID,
 		MediaFileID:       claims.MediaFileID,
-		DeliveryProof:     deliveryProof(ctx),
+		DeliveryProof:     deliveryProof(ctx, claims),
 	}
 }
 
 // deliveryProof is the core's proof that the playback session of the request
-// in ctx was assigned to this proxy: its grant's on a grant route, "" on a
-// token route or from a proxy that reads the database, whose sessions the
-// core does not ask to prove.
-func deliveryProof(ctx context.Context) string {
+// in ctx, which serves claims, was assigned to this proxy: its grant's on a
+// grant route, and on a token route the token's own (its dprf claim, which
+// only an Ed25519 playback token carries). "" for an HS256 token, whose
+// sessions a database-mode proxy writes itself and the core does not ask to
+// prove.
+func deliveryProof(ctx context.Context, claims *streamtoken.Claims) string {
 	if login, ok := grantLoginFrom(ctx); ok {
 		return login.deliveryProof
+	}
+	if claims != nil {
+		return claims.DeliveryProof
 	}
 	return ""
 }
