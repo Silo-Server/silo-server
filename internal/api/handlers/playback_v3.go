@@ -2164,7 +2164,12 @@ func (h *PlaybackHandler) planStartV3(r *http.Request, p planningV3, req playbac
 			planning: p, accessFilter: accessFilter, alternates: alternates,
 			mapTracks: func(candidate *models.MediaFile, candidateReq *playback.StartRequestV3) (int, bool, error) {
 				if p.desired != nil {
+					// As in lowerBufferedVersion, a server-chosen track is
+					// refined again on the copy being tried.
 					dropped, err := h.applyDesiredTracksV3(ctx, p.desired, candidate, candidateReq)
+					if err == nil && p.preferredAudio != nil {
+						return h.alternateStartAudioV3(ctx, p, *candidateReq, candidate), dropped, nil
+					}
 					return requestAudioIndexV3(candidate, *candidateReq), dropped, err
 				}
 				subtitleDropped, err := h.remapSubtitleSelectionV3(ctx, effectiveFile, candidate, candidateReq)
