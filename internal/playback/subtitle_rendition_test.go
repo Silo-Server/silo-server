@@ -110,7 +110,7 @@ func TestSubtitleSegmentFollowsVideoPrefetch(t *testing.T) {
 		t.Fatal("segment 16 is not imminent while its video request would wait behind 15")
 	}
 	t.Cleanup(session.awaitSegment(9))
-	if session.videoPrefetchWaits(10) {
+	if waits, _ := session.videoPrefetchWaits(10); waits {
 		t.Fatal("segment 10, behind FFmpeg's head 11, counts as a prefetch")
 	}
 
@@ -120,6 +120,15 @@ func TestSubtitleSegmentFollowsVideoPrefetch(t *testing.T) {
 	t.Cleanup(session.awaitSegment(12))
 	if !session.segmentNeedsRestart(session.opts, session.subtitleSpans[0], 14) {
 		t.Fatal("subtitle segment 14 would omit cues at the restart boundary")
+	}
+	// The video request waits for that slow encoder rather than restart it,
+	// so its subtitle segment waits too instead of answering empty.
+	t.Cleanup(session.awaitSegment(15))
+	if d := session.SegmentRecoveryDecision(16, time.Now()); !d.Wait {
+		t.Fatalf("video segment 16 restarts a slow encoder: %+v", d)
+	}
+	if _, _, _, imminent := session.subtitleSegmentSource(16); !imminent {
+		t.Fatal("segment 16 is not imminent while its video request waits for a slow encoder")
 	}
 }
 

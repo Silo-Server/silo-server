@@ -126,6 +126,9 @@ current output. A playlist left over from a previous run gets no extra time.
 The extension ends 12 seconds after the last write. A request that decides
 to wait has its own 12 seconds, so if FFmpeg hangs, that request can time
 out nearly 24 seconds after the last write. A later request can restart it.
+A request that decided to restart but finds a newer run within this
+allowance joins it and waits up to 30 seconds, as it does for a newer run
+with fresh output.
 
 The throttle fields belong to the internal API-to-node contract. Apple and
 Android clients require no request or response changes.

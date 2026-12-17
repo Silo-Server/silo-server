@@ -96,17 +96,14 @@ func (s *TranscodeSession) waitingRunEndLocked(segNum, dir int) int {
 // faster way to it.
 //
 // A segment at or behind the running FFmpeg's head is never one: FFmpeg has
-// passed it and won't write it again.
+// passed it and won't write it again. While FFmpeg's output is stale, only a
+// fetch a slow encoder can still serve waits (waitForSlowEncoder).
 func (s *TranscodeSession) prefetchWaits(segNum int, progress SegmentProgress, now time.Time) bool {
-	if producedOutputStale(progress, now) {
-		return s.waitForSlowEncoder(segNum, progress, now)
-	}
-	return s.freshPrefetchWaits(segNum, progress)
-}
-
-func (s *TranscodeSession) freshPrefetchWaits(segNum int, progress SegmentProgress) bool {
 	if !progress.Running || segNum <= progress.ProducedHead || segNum < progress.StartSegmentNumber || s.IsCopyVideo() {
 		return false
+	}
+	if producedOutputStale(progress, now) {
+		return s.waitForSlowEncoder(segNum, progress, now)
 	}
 	waitingBelow, nearFrontier := s.fetchNear(segNum)
 	if waitingBelow {
@@ -173,24 +170,29 @@ func (s *TranscodeSession) encodedRunCoversSince(segNum int, seenGeneration time
 		decision.Wait && !decision.Progress.Restarting
 }
 
-// videoPrefetchWaits reports whether subtitle rendering can rely on the
-// current video timeline for a segment beyond the usual window.
-func (s *TranscodeSession) videoPrefetchWaits(segNum int) bool {
+// videoPrefetchWaits reports whether a video request for segNum, past the
+// window the running FFmpeg is about to write, would wait for it as part of
+// the player's prefetch rather than restart it (prefetchWaits), and whether
+// FFmpeg's output is stale: a wait that gives a slow encoder extra time can
+// still end in a restart on the grid. Subtitle rendition segments follow
+// their video segment.
+func (s *TranscodeSession) videoPrefetchWaits(segNum int) (waits, stale bool) {
 	if s.IsCopyVideo() {
-		return false
+		return false, false
 	}
 	// A subtitle request polls while it waits. Most far ahead of FFmpeg have
 	// no video request near them, and those skip reading FFmpeg's playlist.
 	if waitingBelow, nearFrontier := s.fetchNear(segNum); !waitingBelow && !nearFrontier {
-		return false
+		return false, false
 	}
 	now := time.Now()
 	progress := s.SegmentProgress(now)
-	// A video request may give a slow encoder extra time, then retry on a
-	// new timeline. Subtitles fetched now must still cover that restart.
-	return !producedOutputStale(progress, now) && s.freshPrefetchWaits(segNum, progress)
+	return s.prefetchWaits(segNum, progress, now), producedOutputStale(progress, now)
 }
 
+// producedOutputStale reports whether the running FFmpeg has written
+// segments but none within the usual window. A slow encoder can still be
+// writing the next one (waitForSlowEncoder).
 func producedOutputStale(progress SegmentProgress, now time.Time) bool {
 	return progress.ProducedHead >= progress.StartSegmentNumber &&
 		now.Sub(progress.LastProducedAt) > staleProducedWindow(progress.SegmentDuration)
