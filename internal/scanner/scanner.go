@@ -1938,7 +1938,7 @@ func (s *Scanner) scanFolderByRoots(
 // probeScanRoots checks reachability and emptiness in one bounded batch.
 // Only a reachable, empty directory with cataloged files suggests a lost mount.
 func (s *Scanner) probeScanRoots(ctx context.Context, folderID int, configuredRoots []string) ([]string, []string, error) {
-	configuredProbes := rootcheck.ProbeManyWithTimeout(ctx, configuredRoots, rootcheck.DefaultProbeTimeout)
+	configuredProbes := rootcheck.ProbeRoots(ctx, configuredRoots)
 	unreachableRoots := make([]string, 0)
 	emptyRoots := make([]string, 0)
 	for i, root := range configuredRoots {
@@ -1973,7 +1973,7 @@ func (s *Scanner) probeScanRoots(ctx context.Context, folderID int, configuredRo
 // into the protected "unreachable" path instead of stalling the scanner.
 func probeUnreachableRoots(ctx context.Context, folderID int, roots []string) []string {
 	var unreachable []string
-	probes := rootcheck.ProbeManyWithTimeout(ctx, roots, rootcheck.DefaultProbeTimeout)
+	probes := rootcheck.ProbeRoots(ctx, roots)
 	for i, root := range roots {
 		if probe := probes[i]; !probe.Reachable {
 			logUnreachableRoot(ctx, folderID, root, probe)
@@ -2027,7 +2027,7 @@ func (s *Scanner) suspectEmptyRoots(ctx context.Context, folderID int, configure
 		unreachableSet[root] = true
 	}
 	emptyRoots := make([]string, 0, len(configuredRoots))
-	probes := rootcheck.ProbeManyWithTimeout(ctx, configuredRoots, rootcheck.DefaultProbeTimeout)
+	probes := rootcheck.ProbeRoots(ctx, configuredRoots)
 	for i, root := range configuredRoots {
 		if unreachableSet[root] {
 			continue

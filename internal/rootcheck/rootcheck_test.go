@@ -70,7 +70,7 @@ func TestProbeCoordinatorCoalescesBlockedPath(t *testing.T) {
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
 	coordinator := newProbeCoordinator()
-	probe := func(string) Result {
+	probe := func(string, func()) Result {
 		calls.Add(1)
 		<-release
 		return Result{Reachable: true}
@@ -79,7 +79,7 @@ func TestProbeCoordinatorCoalescesBlockedPath(t *testing.T) {
 	results := make(chan Result, 2)
 	for range 2 {
 		go func() {
-			results <- coordinator.probe(context.Background(), "/hung", 20*time.Millisecond, probe)
+			results <- coordinator.probe(context.Background(), "/hung", 20*time.Millisecond, time.Second, probe)
 		}()
 	}
 	for range 2 {
@@ -89,6 +89,41 @@ func TestProbeCoordinatorCoalescesBlockedPath(t *testing.T) {
 	}
 	if got := calls.Load(); got != 1 {
 		t.Fatalf("underlying probe calls = %d, want 1", got)
+	}
+}
+
+// A share that answers stat but lists slowly is responding, so a root check
+// waits for the listing instead of reporting the root unreachable (#6341).
+// One that never answers stat still times out at the stat bound.
+func TestProbeCoordinatorWaitsForSlowListingAfterStat(t *testing.T) {
+	t.Parallel()
+
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	coordinator := newProbeCoordinator()
+
+	slowListing := func(_ string, statAnswered func()) Result {
+		statAnswered()
+		time.Sleep(60 * time.Millisecond) //nolint:forbidigo // The listing must outlast the stat bound to reach the list bound.
+		return Result{Reachable: true}
+	}
+	if got := coordinator.probe(context.Background(), "/slow-list", 20*time.Millisecond, 5*time.Second, slowListing); !got.Reachable {
+		t.Fatalf("slow listing after stat = %+v, want reachable", got)
+	}
+	if got := coordinator.probe(context.Background(), "/slow-list", 20*time.Millisecond, 20*time.Millisecond, slowListing); got.Reachable || got.ErrorCode != ErrCodeTimeout {
+		t.Fatalf("slow listing without a list bound = %+v, want timeout", got)
+	}
+
+	hungStat := func(string, func()) Result {
+		<-release
+		return Result{Reachable: true}
+	}
+	start := time.Now()
+	if got := coordinator.probe(context.Background(), "/hung-stat", 20*time.Millisecond, 5*time.Second, hungStat); got.Reachable || got.ErrorCode != ErrCodeTimeout {
+		t.Fatalf("hung stat = %+v, want timeout", got)
+	}
+	if elapsed := time.Since(start); elapsed > 2*time.Second {
+		t.Fatalf("hung stat waited %v, want the stat bound, not the list bound", elapsed)
 	}
 }
 

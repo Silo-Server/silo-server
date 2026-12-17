@@ -33,6 +33,17 @@ const (
 // into "unreachable" rather than stall the caller.
 const DefaultProbeTimeout = 5 * time.Second
 
+// DefaultListTimeout bounds how long a library-root probe waits for the
+// directory listing once stat has answered for a directory. A filesystem
+// that answered stat is responding, but some shares list a large directory
+// slowly: Docker Desktop's file sharing on macOS has taken around ten seconds
+// to list a movie library's root, and longer while a scan of every library
+// reads the same share. Calling such a root unreachable takes a working
+// library offline, so root checks give the listing this longer bound. A
+// mount that does not answer stat at all still times out after
+// DefaultProbeTimeout.
+const DefaultListTimeout = 30 * time.Second
+
 // DefaultProbeConcurrency bounds the number of distinct roots started by one
 // batch. Repeated probes for the same path are also coalesced process-wide.
 const DefaultProbeConcurrency = 8
@@ -52,6 +63,12 @@ type Result struct {
 // Probe checks that path exists, is a directory, and can be listed. path is
 // fspath-encoded.
 func Probe(path string) Result {
+	return probePath(path, func() {})
+}
+
+// probePath is Probe with a hook that runs once stat has found a directory,
+// before the directory is opened and listed.
+func probePath(path string, statAnswered func()) Result {
 	res := Result{Reachable: true}
 	info, err := fspath.Stat(path)
 	switch {
@@ -62,6 +79,7 @@ func Probe(path string) Result {
 		res.Reachable = false
 		res.ErrorCode, res.ErrorMessage = ErrCodeNotDirectory, "Path is not a directory"
 	default:
+		statAnswered()
 		dir, err := fspath.Open(path)
 		if err == nil {
 			_, err = dir.Readdirnames(1)
@@ -78,8 +96,11 @@ func Probe(path string) Result {
 }
 
 type probeCall struct {
-	done   chan struct{}
-	result Result
+	done chan struct{}
+	// statAnswered is closed once stat has found a directory and the probe
+	// is opening and listing it.
+	statAnswered chan struct{}
+	result       Result
 }
 
 type probeCoordinator struct {
@@ -98,14 +119,15 @@ var sharedProbes = newProbeCoordinator()
 // for the same path share one underlying syscall so a wedged mount cannot
 // accumulate one blocked goroutine per scan or mount check.
 func ProbeWithTimeout(ctx context.Context, path string, timeout time.Duration) Result {
-	return sharedProbes.probe(ctx, path, timeout, func(path string) Result { return Probe(path) })
+	return sharedProbes.probe(ctx, path, timeout, timeout, probePath)
 }
 
 func (c *probeCoordinator) probe(
 	ctx context.Context,
 	path string,
 	timeout time.Duration,
-	probe func(string) Result,
+	listTimeout time.Duration,
+	probe func(path string, statAnswered func()) Result,
 ) Result {
 	if timeout <= 0 {
 		timeout = DefaultProbeTimeout
@@ -113,10 +135,10 @@ func (c *probeCoordinator) probe(
 	c.mu.Lock()
 	call := c.inFlight[path]
 	if call == nil {
-		call = &probeCall{done: make(chan struct{})}
+		call = &probeCall{done: make(chan struct{}), statAnswered: make(chan struct{})}
 		c.inFlight[path] = call
 		go func() {
-			call.result = probe(path)
+			call.result = probe(path, sync.OnceFunc(func() { close(call.statAnswered) }))
 			close(call.done)
 			c.mu.Lock()
 			delete(c.inFlight, path)
@@ -125,12 +147,23 @@ func (c *probeCoordinator) probe(
 	}
 	c.mu.Unlock()
 
-	return awaitProbe(ctx, timeout, call.done, func() Result { return call.result })
+	return awaitProbe(ctx, timeout, listTimeout, call)
 }
 
 // ProbeManyWithTimeout probes paths concurrently while preserving input order.
 func ProbeManyWithTimeout(ctx context.Context, paths []string, timeout time.Duration) []Result {
 	return probeMany(ctx, paths, timeout, DefaultProbeConcurrency, ProbeWithTimeout)
+}
+
+// ProbeRoots probes library roots concurrently while preserving input order.
+// A root whose stat has not answered within DefaultProbeTimeout times out
+// then; one whose stat found a directory gets DefaultListTimeout in all for
+// the listing, so a share that lists slowly is not reported unreachable.
+func ProbeRoots(ctx context.Context, paths []string) []Result {
+	return probeMany(ctx, paths, DefaultProbeTimeout, DefaultProbeConcurrency,
+		func(ctx context.Context, path string, timeout time.Duration) Result {
+			return sharedProbes.probe(ctx, path, timeout, DefaultListTimeout, probePath)
+		})
 }
 
 func probeMany(
@@ -166,7 +199,10 @@ func probeMany(
 	return results
 }
 
-func awaitProbe(ctx context.Context, timeout time.Duration, done <-chan struct{}, result func() Result) Result {
+// awaitProbe waits up to timeout for call to finish. When stat has answered
+// for a directory by then and listTimeout is longer, it keeps waiting for the
+// listing until listTimeout has passed in all.
+func awaitProbe(ctx context.Context, timeout, listTimeout time.Duration, call *probeCall) Result {
 	var ctxDone <-chan struct{}
 	if ctx != nil {
 		ctxDone = ctx.Done()
@@ -174,12 +210,29 @@ func awaitProbe(ctx context.Context, timeout time.Duration, done <-chan struct{}
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
 	select {
-	case <-done:
-		return result()
+	case <-call.done:
+		return call.result
+	case <-ctxDone:
+		return timeoutResult()
+	case <-timer.C:
+	}
+
+	select {
+	case <-call.statAnswered:
+	default:
+		return timeoutResult()
+	}
+	if listTimeout <= timeout {
+		return listTimeoutResult()
+	}
+	timer.Reset(listTimeout - timeout)
+	select {
+	case <-call.done:
+		return call.result
 	case <-ctxDone:
 	case <-timer.C:
 	}
-	return timeoutResult()
+	return listTimeoutResult()
 }
 
 func timeoutResult() Result {
@@ -187,6 +240,14 @@ func timeoutResult() Result {
 		Reachable:    false,
 		ErrorCode:    ErrCodeTimeout,
 		ErrorMessage: "Probe timed out; filesystem is not responding",
+	}
+}
+
+func listTimeoutResult() Result {
+	return Result{
+		Reachable:    false,
+		ErrorCode:    ErrCodeTimeout,
+		ErrorMessage: "Probe timed out listing the directory; filesystem is responding too slowly",
 	}
 }
 

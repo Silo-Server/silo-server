@@ -910,7 +910,7 @@ func (h *LibraryHandler) checkLibraryMount(ctx context.Context, folder *models.M
 
 	unreachable := 0
 	emptyPaths := make([]string, 0, len(folder.Paths))
-	probes := rootcheck.ProbeManyWithTimeout(ctx, folder.Paths, rootcheck.DefaultProbeTimeout)
+	probes := rootcheck.ProbeRoots(ctx, folder.Paths)
 	for i, path := range folder.Paths {
 		probe := probes[i]
 		root := libraryMountCheckRootResponse{

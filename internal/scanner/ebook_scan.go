@@ -354,7 +354,7 @@ func (s *Scanner) emptyCleanupDecision(
 		return false, false, nil
 	}
 	wholeScanEmpty := len(seenPaths) == 0
-	probes := rootcheck.ProbeManyWithTimeout(ctx, roots, rootcheck.DefaultProbeTimeout)
+	probes := rootcheck.ProbeRoots(ctx, roots)
 	needsConfirmation := false
 	for i, root := range roots {
 		if !wholeScanEmpty {
