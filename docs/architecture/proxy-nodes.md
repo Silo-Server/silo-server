@@ -640,9 +640,10 @@ Each route has an authority in `nodecontrol.Options.Proxy`
 (`nodecontrol.ProxyOptions`), which takes the calling proxy's id as
 `RequireNode` verified it. `internal/api/proxy_control.go` gathers them from
 one factory per route, in `internal/api/proxy_authority.go`, `proxy_sync.go`,
-`proxy_relay.go` and `proxy_aux.go`. Every factory returns nil today, and a
-route without an authority answers `501`: the core mounts the routes and
-serves none of them.
+`proxy_relay.go` and `proxy_aux.go`. A factory returns nil when this server
+cannot serve its route, and a route without an authority answers `501`.
+`authorize` is served (see "Grant authorization" below) on a core with
+Postgres and Redis.
 
 Two rules about status codes hold for every route:
 
@@ -687,7 +688,7 @@ objects it was always given (`internal/proxy/dbbackend.go`, and
 | `SessionTracker` | counting sessions and recording deliveries | `nodesessions.Tracker`, writing to Redis |
 | `streamtoken.Verifier` (`SetTokenVerifier`) | the stream token in a media URL | HS256 under `auth.jwt_secret` |
 | `ReceiptSigner` (`SetReceiptSigner`) | the receipt of a bandwidth probe | the same shared secret |
-| `GrantAuthorizer` (`SetGrantAuthorizer`) | the decision on a `/stream/v3` request | `storedGrantAuthorizer`: the access token's JWT, the login session in Postgres, the grant in Redis and the deny markers (`SetMediaGrantAuthority`, `SetStreamDeny`) |
+| `GrantAuthorizer` (`SetGrantAuthorizer`) | the decision on a `/stream/v3` request | `storedGrantAuthorizer`: `proxyauth.Decide` over the access token's JWT, the login session in Postgres, the grant in Redis and the deny markers (`SetMediaGrantAuthority`, `SetStreamDeny`). A key-only proxy's is `corebackend.Grants` (see "Grant authorization") |
 | `PlaybackAdmission` (`SetPlaybackAdmission`) | whether a token route's session is denied | the deny markers (`SetStreamDeny`), which fail open |
 | `RelayAuthority` (`SetRelayAuthority`) | which transcode node a relay goes to, and the credential that signs it | the node key registry and the move follower (`SetNodeKeys`, `SetTranscodeMoveFollower`) |
 | `SetArtifactMissCallback` | a download artifact gone from its origin node | `SetRemoteArtifactMissReporter`, the database transition |
@@ -1040,6 +1041,123 @@ While the core is unreachable each proxy paces only itself, so the total
 across proxies can approach the sum of their caps rather than the one
 server-wide cap, and an account downloading through several proxies can get
 each proxy's per-account cap.
+
+## Grant authorization
+
+A `/stream/v3` request carries no playback credential in its URL: the viewer
+sends the same `Authorization: Bearer` access token it sends the API, and the
+proxy decides from the playback session's grant (the recipe the API wrote to
+the proxy grant store when it planned the route) whether that viewer may
+play it. A proxy that reads the database decides itself; a proxy that holds
+only its key asks the core. Both run the same decision,
+`proxyauth.Decide` (`internal/proxyauth/decide.go`), so the two kinds of
+proxy answer every request alike (`TestKeyOnlyProxyDecidesLikeADatabaseProxy`
+runs the whole table through both).
+
+### The decision
+
+The token must be an access token signed with the current `auth.jwt_secret`
+(a granted app's key included); a refresh token, an API key (`sa_`) or a
+token in the query is refused. The login session check (Postgres), the grant
+read (Redis) and the deny lookup of the asked session run concurrently. The
+first refusal that applies wins:
+
+| Order | Condition | Answer |
+|---|---|---|
+| 1 | no secret, or not a valid access token | `401 unauthorized` |
+| 2 | the login session could not be checked | `503 service_unavailable`, `Retry-After: 5` |
+| 3 | the login session is revoked or expired | `401 unauthorized` |
+| 4 | the grant store could not be read | `503 service_unavailable`, `Retry-After: 1` |
+| 5 | no grant for the session | `404 playback_session_not_found` |
+| 6 | the grant is another user's, or a remote-playback handoff asks for another profile's session | `403 forbidden` |
+| 7 | a deny marker names the session, the grant's own session or its transport | `410 playback_session_ended` |
+
+A `503` is never a `401`, so a client is not signed out by an outage. The
+deny markers are the ones every serve path reads (`playback.StreamDeny`,
+cached and failing open on a Redis error). Before this table existed a grant
+store that could not be read was answered as a missing grant (`404`); both
+kinds of proxy now answer it `503`.
+
+After an allowed decision the proxy still checks the recipe against its own
+row (`409 playback_route_unbound`, `503 routing_policy_unsatisfied`) and the
+endpoint family, as before.
+
+### On the core
+
+`POST self/proxy/authorize` is served by `proxyauth.Core`, built in
+`internal/api/proxy_authority.go` over the proxy grant store
+(`noderecipe.NewProxyGrantStore`), the login sessions and this server's deny
+markers. It answers a refused viewer with `200` and `allow: false` (see
+"Proxy-only routes"), and an allowed one with:
+
+- the grant (the whole recipe card, its source path included: the answer is
+  confidential and never logged), the login's `user_id` and
+  `login_session_id`, and `expires_at`, the access token's expiry;
+- `cache_ms`, how long the proxy may reuse the decision: `grant_cache_ms`,
+  2,000 by default, 0 for strict, cut to what the access token has left by the
+  core's clock, so a proxy whose clock is behind never reuses a decision past
+  the token's expiry;
+- `digest`, base64url of the first 128 bits of SHA-256 over the card's JSON
+  (`proxyauth.GrantDigest`), which a replan changes;
+- `relay_proof` (below), and `delivery_proof` when the core has a minter for
+  it.
+
+The core also holds the grant to the calling proxy, whose id `RequireNode`
+verified, before it answers (`proxyauth.BoundToProxy`). A grant whose route
+egresses through another proxy, or not through a proxy, is refused
+`503 routing_policy_unsatisfied`; one bound incompletely, or naming no route
+at all, `409 playback_route_unbound`. The last is stricter than a database
+proxy, which serves a grant without routing fields from before they existed:
+the core never hands one proxy the recipe of a session it cannot show was
+planned through it.
+
+### Relay proofs
+
+A proxy without the shared secret cannot mint the node-facing stream token
+a grant relay to a transcode node needs. The core's answer carries
+`relay_proof` instead, which the proxy sends as `RelayTarget.RelayProof` and
+`self/proxy/relay-permits` checks. A proof is
+`rp1.<base64url JSON>.<base64url HMAC-SHA256>` stating the proxy id, the
+playback session, the transport, the user and login session, and an expiry
+(the access token's; 15 minutes for a token without one). Its key is derived
+from `auth.jwt_secret` with HKDF under `silo/proxy-relay-proof/v1`, so it is
+not a token, only the core can mint or check it, and rotating the secret ends
+every proof. `proxyauth.RelayProofs.Verify` checks the MAC, the expiry, and
+that the proof names the calling proxy and the asked session. A valid proof
+says only that the core authorized the relay when it minted it: the deny
+markers and the login are checked again where it is used.
+
+### On a key-only proxy
+
+`corebackend.Grants` (`internal/proxy/corebackend/grants.go`) is the
+`GrantAuthorizer` of a proxy that holds only its key. Each decision is one
+`authorize` call, and an allowed one is kept:
+
+- keyed by SHA-256 of the access token and the playback session id; no raw
+  token is kept, and another login or another session is another entry;
+- until the earliest of `cache_ms` from the answer, the proxy's own
+  `grant_cache_ms` when it is given one, and `expires_at`, all counted from
+  before the call so the time the call took never extends the reuse;
+- bounded to 4,096 entries and 16 MiB, the oldest dropped first;
+- each request served its own copy of the grant.
+
+A refusal answers its own request only. A core that could not decide (a
+`503`, a `429`, an error on the network, a cut or malformed answer) is
+answered `503 service_unavailable` with the core's `Retry-After` rounded up to
+whole seconds, or `1`, and is asked again on the next request. Concurrent
+misses for one key share one call; a viewer that goes away while waiting is
+answered `503` and does not cancel the call the others wait on. With the
+proxy's own `grant_cache_ms` at 0 nothing is kept and nothing is shared: every
+request is one call. An answer of `cache_ms` 0 is not kept either.
+
+The cache is what revocation sync drops entries from (`Invalidate` with a
+`sync` answer, or `InvalidateSessions`, `InvalidateLogin`, `InvalidateGrant`,
+which drops only a matching digest, and `InvalidateAll`); `Snapshot` and
+`Logins` list what it holds. Every invalidation fences the calls in flight: an
+answer that started before one serves its own request and is not kept, so it
+cannot bring back authority the core has just revoked. Until the sync runs,
+a revoked login or ended session can be served from the cache for at most
+`cache_ms`.
 
 ## Shadow mode
 
