@@ -38,7 +38,7 @@ func NewRouter(deps Dependencies) chi.Router {
 	r := chi.NewRouter()
 	r.Use(httpstream.NoSniff)
 	r.Use(stripSlashesExceptWeb)
-	r.Use(middleware.RequestID)
+	r.Use(apimw.RequestID)
 	// This Recoverer answers a panic in the recording middleware below, as the
 	// native listener's does. A handler's panic is answered by the innermost one.
 	r.Use(middleware.Recoverer)
@@ -471,6 +471,7 @@ func NewRouter(deps Dependencies) chi.Router {
 	r.Method(http.MethodHead, "/System/Info/Public", http.HandlerFunc(systemHandler.HandlePublicInfo))
 	r.Method(http.MethodHead, "/System/Ping", http.HandlerFunc(systemHandler.HandlePing))
 	r.Head("/", systemHandler.HandlePing)
+	r.NotFound(handleCompatNotFound)
 
 	return r
 }
