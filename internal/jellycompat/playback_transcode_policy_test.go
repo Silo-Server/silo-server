@@ -255,22 +255,53 @@ func TestUpstreamSwitchHonorsServerVideoTranscodingSwitch(t *testing.T) {
 	}
 }
 
+type switchOnWorkerRelease struct {
+	*nodepool.Planner
+	t       *testing.T
+	handler *PlaybackHandler
+	session *Session
+}
+
+// Switch after the worker refusal but before its cleanup.
+func (p *switchOnWorkerRelease) ReleaseSession(id string) {
+	p.Planner.ReleaseSession(id)
+	copySource := PlaybackMediaSource{FileID: 43, HLSRemux: true}
+	if _, err := p.handler.ensureUpstreamPlayback(p.t.Context(), p.session, "play-1", copySource, "transcode"); err != nil {
+		p.t.Fatal(err)
+	}
+}
+
 // The native session can already exist when an admin disables encoding.
 // Its first master request still needs permission to start a video encoder.
 func TestMasterManifestRefusesFirstEncodeOnAttachedUpstream(t *testing.T) {
-	for _, execution := range []string{"local", "worker"} {
-		t.Run(execution, func(t *testing.T) {
-			handler, _, store := newRemoteTranscodeHandler(t, "", &stubRecipeNodeStore{})
+	for _, tc := range []struct {
+		name                       string
+		worker, replaced, localWon bool
+	}{
+		{name: "local"},
+		{name: "worker", worker: true},
+		{name: "worker overtaken by video copy", worker: true, replaced: true},
+		{name: "worker overtaken by local encoder", worker: true, localWon: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			handler, manager, store := newRemoteTranscodeHandler(t, "", &stubRecipeNodeStore{})
+			session := &Session{Token: "compat-token", StreamAppUserID: 7, ProfileID: "profile-1"}
 			source := testRemoteTranscodeSource()
 			store.Put(PlaybackSession{
 				ID: "play-1", CompatToken: "compat-token", RouteItemID: "item",
 				UpstreamSessionID: "upstream-1", UpstreamPlayMethod: "transcode",
 				UpstreamMediaFileID: source.FileID, MediaSources: []PlaybackMediaSource{source},
 			})
+			winner := &playback.TranscodeSession{}
 			handler.PlaybackConfig = func() config.PlaybackConfig {
+				// Let a local start win after the worker binds its route.
+				if upstream := manager.sessions["upstream-1"]; tc.localWon && upstream != nil && upstream.TranscodeNodeURL != "" {
+					upstream.TranscodeNodeURL = ""
+					handler.tm.RegisterTranscodeSession(upstream.ID, winner)
+				}
 				return config.PlaybackConfig{TranscodeEnabled: false}
 			}
-			if execution == "worker" {
+			if tc.worker {
 				node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					if r.URL.Path == "/transcode/start" {
 						t.Error("sent a start request to the worker with encoding disabled")
@@ -280,22 +311,43 @@ func TestMasterManifestRefusesFirstEncodeOnAttachedUpstream(t *testing.T) {
 				defer node.Close()
 				pool := nodepooltest.NewTranscodePool()
 				pool.SetNodes([]*nodepool.Node{{URL: node.URL, Enabled: true, Healthy: true}})
-				handler.NodePlanner = nodepool.NewPlanner(nodepool.NewProxyPool(), pool)
+				planner := nodepool.NewPlanner(nodepool.NewProxyPool(), pool)
+				handler.NodePlanner = planner
 				requireCompatWorkerRouting(handler)
+				if tc.replaced {
+					handler.NodePlanner = &switchOnWorkerRelease{planner, t, handler, session}
+				}
 			} else {
 				handler.TranscodeDir = t.TempDir()
 				handler.FFmpegPath = writeCompatTestFFmpeg(t)
 				t.Cleanup(func() { handler.tm.CloseTranscodeSession("upstream-1", "") })
 			}
 			request := httptest.NewRequest(http.MethodGet, "/Videos/item/master.m3u8?PlaySessionId=play-1&MediaSourceId="+source.ID, nil)
-			request = request.WithContext(context.WithValue(request.Context(), compatSessionKey, &Session{Token: "compat-token", StreamAppUserID: 7, ProfileID: "profile-1"}))
+			request = request.WithContext(context.WithValue(request.Context(), compatSessionKey, session))
 			recorder := httptest.NewRecorder()
 			handler.HandleMasterManifest(recorder, request)
+			if tc.localWon {
+				// A worker-only request cannot use the local winner or stop it.
+				if recorder.Code != http.StatusServiceUnavailable || !strings.Contains(recorder.Body.String(), compatRoutingPolicyUnsatisfiedCode) {
+					t.Errorf("master status=%d, body=%.120s, want 503 RoutingPolicyUnsatisfied", recorder.Code, recorder.Body.String())
+				}
+				if _, ok := store.Get("play-1"); !ok || handler.tm.GetTranscodeSession("upstream-1") != winner {
+					t.Fatal("worker request ended the local stream")
+				}
+				return
+			}
 			if handler.tm.GetTranscodeSession("upstream-1") != nil {
 				t.Error("started a local encoder with encoding disabled")
 			}
 			if recorder.Code != http.StatusForbidden || !strings.Contains(recorder.Body.String(), `"Error":"TranscodingDisabled"`) {
 				t.Errorf("master status=%d, body=%.120s, want 403 TranscodingDisabled", recorder.Code, recorder.Body.String())
+			}
+			if tc.replaced {
+				if current, ok := store.Get("play-1"); !ok || current.UpstreamMediaFileID != 43 || manager.sessions[current.UpstreamSessionID] == nil {
+					t.Fatalf("refusal ended a newer video copy, stopped=%v", manager.stopCalls)
+				}
+			} else if manager.sessions["upstream-1"] != nil {
+				t.Error("refused encoder kept its native session")
 			}
 		})
 	}

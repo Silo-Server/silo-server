@@ -944,7 +944,6 @@ func (h *PlaybackHandler) HandleMasterManifest(w http.ResponseWriter, r *http.Re
 			// the policy-error path uses those nodes, so return their capacity now.
 			h.releaseCompatSessionReservation(playSession.UpstreamSessionID)
 			if !compatLocalHLSRouteAllowed(decision.Shape.Workload, routingPolicy) {
-				h.teardownPlaySession(context.WithoutCancel(r.Context()), playSession, nil, nil)
 				writeError(w, http.StatusServiceUnavailable, compatRoutingPolicyUnsatisfiedCode, "A local transcode won a concurrent start but local execution or API egress is forbidden")
 				return
 			}
@@ -991,7 +990,9 @@ func (h *PlaybackHandler) HandleMasterManifest(w http.ResponseWriter, r *http.Re
 			h.releaseCompatSessionReservation(playSession.UpstreamSessionID)
 			if errors.Is(startErr, errServerVideoTranscodingDisabled) {
 				// The same policy applies to every worker and the local fallback.
-				break
+				h.teardownRefusedEncode(context.WithoutCancel(r.Context()), playSession)
+				writeCompatTranscodeError(w, startErr)
+				return
 			}
 			excludedNodes[strings.TrimRight(tcNode.URL, "/")] = struct{}{}
 			if errors.Is(startErr, errRemoteSoftwareToneMapStartFailed) {
@@ -2031,6 +2032,28 @@ func (h *PlaybackHandler) HandleDeleteActiveEncodings(w http.ResponseWriter, r *
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// A refused start owns only its unstarted upstream. Fence local publication
+// and claim that binding atomically before staging a stop by play ID.
+func (h *PlaybackHandler) teardownRefusedEncode(ctx context.Context, play *PlaybackSession) {
+	upstreamID := play.UpstreamSessionID
+	unlock := h.tm.LockSessionLifecycle(upstreamID)
+	if h.tm.GetTranscodeSession(upstreamID) != nil {
+		unlock()
+		return
+	}
+	err := h.playbackStore.Update(play.ID, func(current *PlaybackSession) error {
+		if current.Terminal || current.UpstreamSessionID != upstreamID || current.TranscodeStarted || current.Recipe != nil {
+			return errUpstreamReplaced
+		}
+		current.Terminal = true
+		return nil
+	})
+	unlock()
+	if err == nil {
+		h.teardownPlaySession(ctx, play, nil, nil)
+	}
+}
+
 // teardownPlaySession stages the authoritative stop before resource cleanup,
 // then delivers it through a leased durable record. The record is removed only
 // after watch-sync accepts the event, so a provider-queue failure remains
@@ -2964,7 +2987,7 @@ func (h *PlaybackHandler) ensureUpstream(
 	// The loser stops its session instead of leaving an orphan that counts
 	// toward the user's stream limits until stale cleanup.
 	if updateErr := h.playbackStore.Update(playSessionID, func(current *PlaybackSession) error {
-		if current.UpstreamSessionID != observedUpstreamID {
+		if current.Terminal || current.UpstreamSessionID != observedUpstreamID {
 			return errUpstreamReplaced
 		}
 		current.UpstreamSessionID = session.ID
@@ -3236,6 +3259,10 @@ func (h *PlaybackHandler) ensureTranscodeManifestWithToneMapMode(
 	}
 
 	transcodeSession, err := h.ensureTranscodeSessionWithToneMapMode(ctx, playSessionID, playSession.UpstreamSessionID, source, requiredToneMapMode)
+	if errors.Is(err, errServerVideoTranscodingDisabled) {
+		h.teardownRefusedEncode(ctx, playSession)
+		return nil, err
+	}
 	if err != nil {
 		requestErr := ctx.Err()
 		// A rebuild that found the native session gone has closed its own
@@ -3366,8 +3393,7 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 
 	initialSeekSeconds := 0.0
 	startSegmentNumber := 0
-	playSession, ok := h.playbackStore.Get(playSessionID)
-	if ok {
+	if playSession, ok := h.playbackStore.Get(playSessionID); ok {
 		initialSeekSeconds, startSegmentNumber = compatInitialTranscodePosition(
 			source,
 			h.compatSegmentDuration(),
@@ -3479,9 +3505,9 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 		// the replacement in the same output directory.
 		h.tm.CloseTranscodeSessionIf(upstreamSessionID, existing, "")
 	}
-	if h.refuseFirstVideoEncode(playSession, upstreamSessionID, source) {
+	if err := h.checkVideoEncodeStart(playSessionID, upstreamSessionID, source, false); err != nil {
 		unlock()
-		return nil, errServerVideoTranscodingDisabled
+		return nil, err
 	}
 	manifestDeadline := time.Now().Add(compatManifestStartupTimeout)
 	// A disabled pipeline returns opts unchanged. An enabled one never carries

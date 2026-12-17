@@ -1604,12 +1604,27 @@ func (h *PlaybackHandler) videoTranscodingEnabled() bool {
 // Attaching a native session can precede the first encoder launch. Check the
 // live switch again at launch, but allow a committed encode to resume on
 // the same upstream after a seek, audio change or worker failover.
-func (h *PlaybackHandler) refuseFirstVideoEncode(play *PlaybackSession, upstreamID string, source PlaybackMediaSource) bool {
+func (h *PlaybackHandler) checkVideoEncodeStart(playSessionID, upstreamID string, source PlaybackMediaSource, remote bool) error {
 	if compatHLSCopiesVideo(source) || h.videoTranscodingEnabled() {
-		return false
+		return nil
 	}
-	return play == nil || play.UpstreamSessionID != upstreamID || !play.TranscodeStarted ||
-		play.Recipe == nil || play.Recipe.MediaFileID != source.FileID || !compatRecipeTargetVideoMatchesSource(play.Recipe, source)
+	// Local starts already hold the lifecycle lock. A worker preparing its
+	// request can lose to a local start before it reaches this check.
+	if remote && h.tm != nil {
+		unlock := h.tm.LockSessionLifecycle(upstreamID)
+		defer unlock()
+		if h.tm.GetTranscodeSession(upstreamID) != nil {
+			return errRemoteStartAdoptedLocal
+		}
+	}
+	if h.playbackStore != nil {
+		play, ok := h.playbackStore.Get(playSessionID)
+		if ok && play.UpstreamSessionID == upstreamID && play.TranscodeStarted && play.Recipe != nil &&
+			play.Recipe.MediaFileID == source.FileID && compatRecipeTargetVideoMatchesSource(play.Recipe, source) {
+			return nil
+		}
+	}
+	return errServerVideoTranscodingDisabled
 }
 
 // compatProgressiveRemuxRouteAvailable reports whether a Jellyfin client may
@@ -1876,12 +1891,10 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 			return errRemoteStartAdoptedLocal
 		}
 	}
-	var current *PlaybackSession
 	if h.playbackStore != nil {
 		expectedSourceAudioChannels := compatHLSRecipeSourceAudioChannels(source)
 		expectedAudioTrackIndex := compatAudioTrackIndexOrDefault(source)
-		current, _ = h.playbackStore.Get(playSessionID)
-		if current != nil && current.TranscodeStarted && current.Recipe != nil && current.Recipe.TranscodeNodeURL != "" &&
+		if current, ok := h.playbackStore.Get(playSessionID); ok && current.TranscodeStarted && current.Recipe != nil && current.Recipe.TranscodeNodeURL != "" &&
 			current.Recipe.MediaFileID == source.FileID &&
 			compatRecipeTargetVideoMatchesSource(current.Recipe, source) &&
 			current.Recipe.SourceAudioChannels == expectedSourceAudioChannels &&
@@ -2167,8 +2180,8 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 		}
 		return result, resp.StatusCode, false, nil
 	}
-	if h.refuseFirstVideoEncode(current, upstreamSessionID, source) {
-		return errServerVideoTranscodingDisabled
+	if err := h.checkVideoEncodeStart(playSessionID, upstreamSessionID, source, true); err != nil {
+		return err
 	}
 	nodeResponse, status, cleanupRequired, err := dispatch(reqBody)
 	initialValidationErr := error(nil)
