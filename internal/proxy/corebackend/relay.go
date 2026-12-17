@@ -2,6 +2,7 @@ package corebackend
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"net/http"
@@ -42,6 +43,13 @@ const (
 	// relayPruneEvery how often the cache is walked.
 	relayIdle       = 2 * time.Minute
 	relayPruneEvery = time.Minute
+	// relayRefusalTTL is how long the core's refusal of a relay (403, 404,
+	// 409, 410) is answered again without asking it: a player retrying a
+	// segment it was refused must not turn every retry into a call to the
+	// core, which spends this proxy's request budget there. The refusal is
+	// kept per target and per credential the client showed, so another
+	// token or proof is asked about at once.
+	relayRefusalTTL = 3 * time.Second
 )
 
 // PermitRequester is the part of nodecontrol.ProxyCore relays need.
@@ -79,14 +87,32 @@ type Relay struct {
 
 	mu         sync.Mutex
 	entries    map[relayKey]*relayEntry
+	refusals   map[refusalKey]refusal
 	lastPruned time.Time
+}
+
+// refusalKey is one target as one client credential asks for it: the
+// target's key and a digest of the stream token or relay proof shown.
+type refusalKey struct {
+	relayKey
+	authority [sha256.Size]byte
+}
+
+func refusalKeyOf(key relayKey, target proxy.RelayTarget) refusalKey {
+	return refusalKey{relayKey: key, authority: sha256.Sum256([]byte(target.StreamToken + "\x00" + target.RelayProof))}
+}
+
+// refusal is a refusal of the core kept until.
+type refusal struct {
+	err   error
+	until time.Time
 }
 
 var _ proxy.RelayAuthority = (*Relay)(nil)
 
 // NewRelay returns the authority over core.
 func NewRelay(core PermitRequester, opts RelayOptions) *Relay {
-	return &Relay{core: core, opts: opts, entries: make(map[relayKey]*relayEntry)}
+	return &Relay{core: core, opts: opts, entries: make(map[relayKey]*relayEntry), refusals: make(map[refusalKey]refusal)}
 }
 
 // relayKey identifies one relay target: what is relayed, and under which
@@ -158,12 +184,20 @@ func (r *Relay) now() time.Time {
 // Retry-After while the core cannot be asked. A relay the core refuses for
 // this proxy or this node (403, 409) is a plain error, answered 502 like any
 // node this proxy cannot sign for.
+//
+// A refusal (403, 404, 409, 410) is answered again for relayRefusalTTL
+// without asking the core, for the same target and client credential.
 func (r *Relay) Prepare(ctx context.Context, target proxy.RelayTarget) (proxy.PreparedRelay, error) {
 	key := keyOf(target)
 	cred, refresh := r.cached(key)
 	if cred == nil {
+		refused := refusalKeyOf(key, target)
+		if err := r.recentRefusal(refused); err != nil {
+			return proxy.PreparedRelay{}, relayError(err)
+		}
 		fresh, err := r.fetch(ctx, key, target, nil, nil)
 		if err != nil {
+			r.noteRefusal(refused, err)
 			return proxy.PreparedRelay{}, relayError(err)
 		}
 		cred = fresh
@@ -171,6 +205,45 @@ func (r *Relay) Prepare(ctx context.Context, target proxy.RelayTarget) (proxy.Pr
 		r.refreshSoon(ctx, key, target)
 	}
 	return r.prepared(key, target, cred), nil
+}
+
+// coreRefusal reports whether err is the core refusing the relay itself,
+// which asking again soon would only repeat.
+func coreRefusal(err error) bool {
+	switch nodecontrol.Status(err) {
+	case http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusGone:
+		statusErr, _ := errors.AsType[*nodecontrol.StatusError](err)
+		// A 404 without a reason is a core from before the route, not a
+		// refusal.
+		return statusErr != nil && (statusErr.Status != http.StatusNotFound || statusErr.Reason != "")
+	}
+	return false
+}
+
+// noteRefusal keeps a refusal of the core for relayRefusalTTL.
+func (r *Relay) noteRefusal(key refusalKey, err error) {
+	if !coreRefusal(err) {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.refusals[key] = refusal{err: err, until: r.now().Add(relayRefusalTTL)}
+}
+
+// recentRefusal returns the core's refusal of key while it is kept.
+func (r *Relay) recentRefusal(key refusalKey) error {
+	now := r.now()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	kept, ok := r.refusals[key]
+	if !ok {
+		return nil
+	}
+	if !now.Before(kept.until) {
+		delete(r.refusals, key)
+		return nil
+	}
+	return kept.err
 }
 
 // Moved implements proxy.RelayAuthority: the node a store-backed transport
@@ -413,6 +486,11 @@ func (r *Relay) pruneLocked(now time.Time) {
 	for key, entry := range r.entries {
 		if !entry.refreshing && now.Sub(entry.usedAt) >= relayIdle {
 			delete(r.entries, key)
+		}
+	}
+	for key, kept := range r.refusals {
+		if !now.Before(kept.until) {
+			delete(r.refusals, key)
 		}
 	}
 }

@@ -1506,6 +1506,13 @@ token when there is one, and a keyring of that one relay:
   `failed_nodes` (the last 8), and relays to the node the core answers with,
   under the permit for that node. The proxy reads no record and publishes no
   move request itself (`TestStoreBackedRelayFollowsAMoveThroughTheCore`).
+- **Refusals are kept briefly.** A refusal of the core (`403`, `404` with a
+  reason, `409`, `410`) is answered again for 3 seconds without asking it,
+  for the same target and the same stream token or relay proof (kept as a
+  digest), so a player retrying a refused segment does not spend the proxy's
+  request budget on the core with every retry. Another token is asked about
+  at once, and a failure to reach the core is never kept
+  (`TestRelayKeepsACoreRefusalBriefly`).
 
 What the client is answered when the core issues no permit:
 
