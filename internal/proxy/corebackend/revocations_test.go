@@ -518,6 +518,49 @@ func TestFullKilledSetNeverAdmitsADeniedID(t *testing.T) {
 	}
 }
 
+// First-use calls are spaced however fast the core answers, so a proxy's
+// first-use checks stay inside the sync budget on the core, and after a
+// call the core refused the next one waits instead of asking at once: the
+// request behind it is answered by that call, not failed.
+func TestFirstUseCallsArePaced(t *testing.T) {
+	core := newSyncCore()
+	rev := NewRevocations(core, RevocationsOptions{})
+	const uses = 5
+	started := time.Now()
+	for i := range uses {
+		if denied, err := rev.Check(t.Context(), "play-"+strconv.Itoa(i), ""); err != nil || denied {
+			t.Fatalf("first use %d = %v %v, want admitted", i, denied, err)
+		}
+	}
+	if elapsed, least := time.Since(started), (uses-1)*firstUseGap; elapsed < least {
+		t.Fatalf("%d first-use calls took %v, want at least %v between their starts", uses, elapsed, least)
+	}
+
+	core.set(func(c *syncCore) {
+		c.syncErr = &nodecontrol.StatusError{Path: nodecontrol.PathProxySync, Status: http.StatusTooManyRequests}
+	})
+	if _, err := rev.Check(t.Context(), "refused", ""); err == nil {
+		t.Fatal("a first use the core refused was answered")
+	}
+	core.set(func(c *syncCore) { c.syncErr = nil })
+	failed := time.Now()
+	before := core.syncCalls.Load()
+	if denied, err := rev.Check(t.Context(), "next", ""); err != nil || denied {
+		t.Fatalf("the first use behind a refused call = %v %v, want admitted by the next call", denied, err)
+	}
+	if elapsed := time.Since(failed); elapsed < firstUseRetryGap-10*time.Millisecond {
+		t.Fatalf("the call after a refused one started after %v, want about %v", elapsed, firstUseRetryGap)
+	}
+	if calls := core.syncCalls.Load() - before; calls != 1 {
+		t.Fatalf("%d calls for the request behind a refused call, want 1", calls)
+	}
+	// The core's own Retry-After is kept, to a bound.
+	long := &nodecontrol.StatusError{Status: http.StatusTooManyRequests, RetryAfter: time.Minute}
+	if got := firstUseRetry(long); got != maxFirstUseRetryGap {
+		t.Fatalf("retry gap after Retry-After 1m = %v, want %v", got, maxFirstUseRetryGap)
+	}
+}
+
 func errString(err error) string {
 	if err == nil {
 		return "<nil>"

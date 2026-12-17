@@ -28,6 +28,19 @@ const (
 	// firstUseDeadline one first-use check.
 	syncDeadline     = 5 * time.Second
 	firstUseDeadline = 5 * time.Second
+	// firstUseGap spaces the starts of consecutive first-use calls. The
+	// requests that arrive meanwhile share the next call, so the gap costs
+	// a waiting request at most that long, and it holds a proxy's first-use
+	// checks to 40 calls a second, inside the sync budget on the core,
+	// however fast the core answers and however many requests wait.
+	firstUseGap = 25 * time.Millisecond
+	// firstUseRetryGap is the wait before the next first-use call after
+	// one that failed, or the core's Retry-After when longer, at most
+	// maxFirstUseRetryGap. A core that refused the proxy or could not be
+	// reached is not asked again at once by the requests behind the failed
+	// call: they wait for the next one instead.
+	firstUseRetryGap    = 250 * time.Millisecond
+	maxFirstUseRetryGap = time.Second
 	// admittedFor is how long an id a token route admitted keeps being
 	// reconciled after its last use. A use after that checks it again
 	// before serving, as a first use does.
@@ -110,10 +123,12 @@ type Revocations struct {
 	killed   map[string]time.Time
 	admitted map[string]admission
 	// next is the first-use batch requests join while sending is set and a
-	// call is in flight; it is sent when that call ends.
-	next     *firstUseBatch
-	sending  bool
-	lastWarn time.Time
+	// call is in flight; it is sent when that call ends, no earlier than
+	// firstUseAfter.
+	next          *firstUseBatch
+	sending       bool
+	firstUseAfter time.Time
+	lastWarn      time.Time
 }
 
 // identity is a playback session or transport id, and which of the two it is.
@@ -275,18 +290,26 @@ func (r *Revocations) joinLocked(ids []identity) *firstUseBatch {
 }
 
 // sendFirstUses sends the pending first-use batches one call at a time
-// until none is left. Requests that arrive during a call join the next one.
+// until none is left. Requests that arrive during a call, or during the gap
+// before the next one, join the next one. The gap is measured on the wall
+// clock, whatever clock the sets are dated with.
 func (r *Revocations) sendFirstUses() {
 	for {
 		r.mu.Lock()
-		batch := r.next
-		r.next = nil
-		if batch == nil {
+		if r.next == nil {
 			r.sending = false
 			r.mu.Unlock()
 			return
 		}
+		if wait := time.Until(r.firstUseAfter); wait > 0 {
+			r.mu.Unlock()
+			<-time.After(wait)
+			continue
+		}
+		batch := r.next
+		r.next = nil
 		r.mu.Unlock()
+		started := time.Now()
 
 		var sessions, transports []string
 		for id, transport := range batch.ids {
@@ -300,8 +323,24 @@ func (r *Revocations) sendFirstUses() {
 		ctx, cancel := context.WithTimeout(context.Background(), firstUseDeadline)
 		batch.denied, batch.err = r.syncAll(ctx, "first_use", sessions, transports, nil, nil, true)
 		cancel()
+		after := started.Add(firstUseGap)
+		if batch.err != nil {
+			after = time.Now().Add(firstUseRetry(batch.err))
+		}
+		r.mu.Lock()
+		r.firstUseAfter = after
+		r.mu.Unlock()
 		close(batch.done)
 	}
+}
+
+// firstUseRetry is how long the next first-use call waits after one that
+// failed with err.
+func firstUseRetry(err error) time.Duration {
+	if status, ok := errors.AsType[*nodecontrol.StatusError](err); ok && status.RetryAfter > firstUseRetryGap {
+		return min(status.RetryAfter, maxFirstUseRetryGap)
+	}
+	return firstUseRetryGap
 }
 
 // Reconcile lists everything the proxy serves under to the core once and
