@@ -68,12 +68,12 @@ const maxQueuedFrameBytes = 64 << 20
 // time and its decoded frame's, which keyframes seconds apart never reach.
 const keyframeMatchSeconds = 0.01
 
-// maxVideoGapSeconds is the longest stretch without a video packet that a
-// verified window (sheetAssembler.verifyKeyframes) accepts around a sample.
+// maxVideoGapSeconds is the longest stretch between consecutive video
+// packets a verified window (sheetAssembler.verifyKeyframes) accepts.
 // Video carries several packets a second, so a longer stretch is data the
-// file lacks, such as a zeroed region the demuxer skipped. A sample inside
-// it shows the last keyframe before it, and no keyframe packet in the
-// timing file reveals that.
+// file lacks, such as a zeroed region the demuxer skipped. A keyframe inside
+// it leaves no trace in the timing file, so a sample after such a stretch
+// starts may show an earlier keyframe than its own.
 const maxVideoGapSeconds = 2.0
 
 // maxDroppedKeyframeShare replaces maxFilledShare for a window whose
@@ -161,7 +161,7 @@ type sheetAssembler struct {
 	// The times of the frames decoded and of the keyframe packets read find
 	// those samples, which then count as filled. A keyframe packet without a
 	// time leaves them unknown (untimedKey). A verified window also counts
-	// the samples inside a stretch without video packets (videoTimes, see
+	// the samples after a stretch without video packets (videoTimes, see
 	// maxVideoGapSeconds).
 	verifyKeyframes  bool
 	droppedKeyframes bool
@@ -410,15 +410,16 @@ func packetIsKey(rest string) bool {
 }
 
 // staleSamples counts the samples that hold a frame but not their own
-// keyframe, the last keyframe packet at or before the sample, and in a
-// verified window those inside a stretch without video packets. A sample
-// without any frame is counted when its sheet is finalized.
+// keyframe: the last keyframe packet at or before the sample did not
+// decode, or, in a verified window, a stretch without video packets starts
+// between that keyframe and the sample. A sample without any frame is
+// counted when its sheet is finalized.
 func (a *sheetAssembler) staleSamples() int {
 	keys := slices.Clone(a.keyTimes)
 	slices.Sort(keys)
 	frames := slices.Clone(a.frameTimes)
 	slices.Sort(frames)
-	slices.Sort(a.videoTimes)
+	gaps := a.videoGaps()
 	stale, next := 0, 0
 	for cell, at := range a.times {
 		for next < len(keys) && keys[next] <= at+sampleMatchSeconds {
@@ -429,32 +430,29 @@ func (a *sheetAssembler) staleSamples() int {
 		}
 		key := keys[next-1]
 		i, _ := slices.BinarySearch(frames, key-keyframeMatchSeconds)
-		if i == len(frames) || frames[i] > key+keyframeMatchSeconds || a.inVideoGap(at) {
+		decoded := i < len(frames) && frames[i] <= key+keyframeMatchSeconds
+		g, _ := slices.BinarySearch(gaps, key-keyframeMatchSeconds)
+		gapSinceKey := g < len(gaps) && gaps[g] < at
+		if !decoded || gapSinceKey {
 			stale++
 		}
 	}
 	return stale
 }
 
-// inVideoGap reports whether a verified window's video packets around at,
-// the last at or before it and the next or else the video's end, lie more
-// than maxVideoGapSeconds apart. videoTimes must be sorted.
-func (a *sheetAssembler) inVideoGap(at float64) bool {
-	if !a.verifyKeyframes {
-		return false
+// videoGaps returns, in order, the time of each video packet that the next
+// one follows by more than maxVideoGapSeconds: where data the file lacks
+// begins. Only a verified window records its packets (videoTimes).
+func (a *sheetAssembler) videoGaps() []float64 {
+	packets := slices.Clone(a.videoTimes)
+	slices.Sort(packets)
+	var gaps []float64
+	for i := 1; i < len(packets); i++ {
+		if packets[i]-packets[i-1] > maxVideoGapSeconds {
+			gaps = append(gaps, packets[i-1])
+		}
 	}
-	i, _ := slices.BinarySearch(a.videoTimes, at+sampleMatchSeconds)
-	for i < len(a.videoTimes) && a.videoTimes[i] <= at+sampleMatchSeconds {
-		i++
-	}
-	if i == 0 {
-		return true
-	}
-	next := a.packetEnd
-	if i < len(a.videoTimes) {
-		next = a.videoTimes[i]
-	}
-	return next-a.videoTimes[i-1] > maxVideoGapSeconds
+	return gaps
 }
 
 // packetTimestamp parses a framecrc DTS or PTS field. framecrc prints

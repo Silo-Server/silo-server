@@ -339,14 +339,27 @@ func TestRunSheetsRecoversSilentH264KeyframeLoss(t *testing.T) {
 	}
 
 	// Nor is a hole in the file: the demuxer skips a zeroed stretch, its
-	// keyframe packets with it, and the samples there show the keyframe
-	// before it.
+	// keyframe packets with it, and the samples in it and just after it
+	// show the keyframe before it.
 	window.frames = []fakeSheetFrame{timed(10, "0"), timed(40, "10"), timed(100, "30")}
 	window.keyPackets = []float64{0, 10, 30}
-	window.packetGaps = [][2]float64{{12, 28}}
+	window.packetGaps = [][2]float64{{12, 24.8}}
 	_, err = runner.Run(t.Context(), req)
 	if failure, ok := errors.AsType[*Error](err); !ok || failure.Reason != ReasonEmpty {
 		t.Fatalf("error %v, want recovery across a hole rejected", err)
+	}
+
+	// A sample whose own keyframe precedes the hole is not stale, even when
+	// the hole starts right at it.
+	window.frames = []fakeSheetFrame{timed(10, "0"), timed(40, "10"), timed(70, "20"), timed(100, "30")}
+	window.keyPackets = []float64{0, 10, 20, 30}
+	window.packetGaps = [][2]float64{{15, 18}, {25, 28}}
+	result, err = runner.Run(t.Context(), req)
+	if err != nil {
+		t.Fatalf("holes after their samples' keyframes: %v", err)
+	}
+	if got := sheetLumas(t, result, 2, 2); len(got) != 1 || !near(got[0], []int{10, 40, 70, 100}) {
+		t.Fatalf("cells beside holes %v", got)
 	}
 	window.packetGaps = nil
 
