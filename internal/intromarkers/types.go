@@ -292,8 +292,8 @@ type Candidate struct {
 	MarkersSource *string
 }
 
-// expectedFile preserves the file identity for writes and the observed
-// intro for replacements and withdrawals that race with another analysis.
+// expectedFile preserves the file identity, intro and chapter evidence an
+// analysis read before a concurrent scan or probe can change them.
 func (c Candidate) expectedFile() *models.MediaFile {
 	return &models.MediaFile{
 		ID:             c.FileID,
@@ -306,6 +306,7 @@ func (c Candidate) expectedFile() *models.MediaFile {
 		FileSize:       c.FileSize,
 		FileModifiedAt: c.FileModifiedAt,
 		Duration:       int(c.DurationSeconds),
+		Chapters:       c.Chapters,
 
 		IntroStart:             c.IntroStart,
 		IntroEnd:               c.IntroEnd,
@@ -349,6 +350,9 @@ type MarkerPatch struct {
 	Confidence   float64
 	Algorithm    string
 	DetectedAt   time.Time
+
+	ReplaceScannerIntro bool
+	IntroCopySource     *models.MediaFile
 }
 
 // MarkerWithdrawal takes back a file's marker of one kind that local analysis
@@ -474,6 +478,10 @@ type RunSummary struct {
 	// AnchorMarkersWritten counts the ChromaprintMarkersWritten that were
 	// placed from an anchor episode.
 	AnchorMarkersWritten int `json:"anchor_markers_written"`
+	// DisplacedChapterIntrosWithdrawn counts chapter intros cleared because the
+	// season's own comparison found that block at a different placement in the
+	// same file: the chapter list was authored for another cut of the episode.
+	DisplacedChapterIntrosWithdrawn int `json:"displaced_chapter_intros_withdrawn"`
 	// Credits counters. Credits season groups and tail fingerprints are
 	// counted apart from the intro groups and fingerprints above.
 	CreditsSeasonGroupsConsidered int `json:"credits_season_groups_considered"`

@@ -1361,7 +1361,12 @@ func (h *ItemsHandler) HandleStudios(w http.ResponseWriter, r *http.Request) {
 		if q.nameStartsWithOrGreater != "" && name < strings.ToLower(q.nameStartsWithOrGreater) {
 			continue
 		}
-		items = append(items, baseItemDTO{ID: h.codec.EncodeStringID(EncodedIDStudio, studio), Name: studio, Type: "Studio"})
+		items = append(items, baseItemDTO{
+			ID:       h.codec.EncodeStringID(EncodedIDStudio, studio),
+			Type:     "Studio",
+			Name:     studio,
+			ServerID: h.mapper.serverID,
+		})
 	}
 	total := len(items)
 	// Jellyfin returns every studio when Limit is absent; parseItemsQuery's
@@ -1886,9 +1891,10 @@ func (h *ItemsHandler) HandleGenres(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		items = append(items, baseItemDTO{
-			ID:   h.codec.EncodeStringID(EncodedIDGenre, genre),
-			Type: "Genre",
-			Name: genre,
+			ID:       h.codec.EncodeStringID(EncodedIDGenre, genre),
+			Type:     "Genre",
+			Name:     genre,
+			ServerID: h.mapper.serverID,
 		})
 	}
 	total := len(items)

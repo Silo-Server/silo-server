@@ -80,6 +80,11 @@ func newIntroAnchor(input fingerprintInput, bounds Segment) (introAnchor, bool) 
 func chapterIntroAnchors(inputs []fingerprintInput, openingNamed bool, compared map[int]Segment) []introAnchor {
 	var anchors []introAnchor
 	for _, input := range inputs {
+		// A partial comparison may miss the theme that disproved this
+		// chapter. Keep it out until a new probe restores a chapter.
+		if input.Candidate.holdsDisplacedCorrection() {
+			continue
+		}
 		segment, ok := DetectChapterIntro(input.Candidate.Chapters, openingNamed)
 		if !ok {
 			continue
@@ -99,8 +104,8 @@ func chapterIntroAnchors(inputs []fingerprintInput, openingNamed bool, compared 
 // off the same way by more than anchorDisplacedSeconds and by about the same
 // amount. Audio the season shares has the chapter's length there but starts
 // and ends elsewhere, as when the chapters were authored for another cut of
-// the episode. This alone rules out using the chapter as an anchor.
-// Correcting the file itself also requires evidence of a recap offset.
+// the episode. The displacement rules out using the chapter as an anchor.
+// Replacing the file's marker requires additional evidence.
 func displacedChapter(chapter, shared Segment) bool {
 	start, end := shared.Start-chapter.Start, shared.End-chapter.End
 	return math.Abs(start) > anchorDisplacedSeconds && math.Abs(end) > anchorDisplacedSeconds &&

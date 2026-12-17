@@ -51,6 +51,7 @@ func newPlexWatchlistImportTestPool(t *testing.T) *pgxpool.Pool {
 			media_item_id text NOT NULL,
 			added_at timestamptz NOT NULL DEFAULT now(),
 			sort_index integer,
+			promotion_source text,
 			PRIMARY KEY (user_id, profile_id, media_item_id)
 		) ON COMMIT PRESERVE ROWS`,
 		`CREATE TEMP TABLE history_import_runs (

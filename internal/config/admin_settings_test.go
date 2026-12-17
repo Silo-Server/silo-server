@@ -34,6 +34,10 @@ func TestNormalizeAdminSettingRejectsInvalidValues(t *testing.T) {
 		key   string
 		value string
 	}{
+		{key: "playback.new_profile_subtitles", value: `{"playback.subtitle_mode":"sometimes"}`},
+		{key: "playback.new_profile_subtitles", value: `{"playback.subtitle_appearance":{"textOpacity":0}}`},
+		{key: "playback.new_profile_subtitles", value: `{"playback.audio_language":"en"}`},
+		{key: "playback.new_profile_subtitles", value: `{"playback.show_forced_subtitles":true,"playback.show_forced_subtitles":false}`},
 		{key: "direct_connections.enabled", value: "maybe"},
 		{key: "direct_connections.port_mapping", value: "maybe"},
 		{key: "direct_connections.stun_servers", value: "example.com:0"},

@@ -142,3 +142,71 @@ describe("installPreloadErrorReload", () => {
     expect(reload).not.toHaveBeenCalled();
   });
 });
+
+it("reports failed local bundles without the page URL, query, or unrelated resource names", () => {
+  const entry = document.createElement("script");
+  entry.type = "module";
+  entry.src = "/assets/index-12345678.js";
+  document.head.append(entry);
+  const link = document.createElement("link");
+  link.rel = "modulepreload";
+  document.head.append(link);
+  stubServer(true);
+  const uninstall = installPreloadErrorReload(harness(() => 1_000_000).deps);
+  try {
+    window.history.replaceState({}, "", "/item/PRIVATE?code=PRIVATE");
+    for (const href of [
+      "https://example.invalid/assets/PRIVATE-abcdefgh.js",
+      "/assets/PRIVATE.png",
+      "/assets/SeriesContent-Abcd1234.js?code=PRIVATE",
+    ]) {
+      link.href = href;
+      link.dispatchEvent(new Event("error"));
+    }
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledWith(
+      "/",
+      expect.objectContaining({
+        method: "HEAD",
+        keepalive: true,
+        referrerPolicy: "no-referrer",
+        credentials: "omit",
+        headers: {
+          "X-Silo-Asset-Failure": "resource item index-12345678.js SeriesContent-Abcd1234.js 0",
+        },
+      }),
+    );
+    link.href = "/assets/LibraryPage-Abcd1234.js";
+    for (let i = 0; i < 20; i++) link.dispatchEvent(new Event("error"));
+    expect(fetch).toHaveBeenCalledWith(
+      "/",
+      expect.objectContaining({
+        headers: {
+          "X-Silo-Asset-Failure": "resource item index-12345678.js LibraryPage-Abcd1234.js 0",
+        },
+      }),
+    );
+    expect(vi.mocked(fetch).mock.calls.length).toBeLessThan(20);
+    const event = new Event("vite:preloadError");
+    Object.assign(event, {
+      payload: new TypeError(
+        "Failed to fetch dynamically imported module: /assets/ItemDetail-Abcd1234.js?code=PRIVATE",
+      ),
+    });
+    window.dispatchEvent(event);
+    expect(fetch).toHaveBeenCalledWith(
+      "/",
+      expect.objectContaining({
+        headers: {
+          "X-Silo-Asset-Failure": "preload item index-12345678.js ItemDetail-Abcd1234.js 0",
+        },
+      }),
+    );
+  } finally {
+    uninstall();
+    link.remove();
+    entry.remove();
+    window.history.replaceState({}, "", "/");
+    vi.unstubAllGlobals();
+  }
+});

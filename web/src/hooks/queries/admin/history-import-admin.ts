@@ -1,4 +1,5 @@
 import { importStartOptions } from "@/hooks/queries/history-import-start";
+import { V2ProblemError } from "@/api/v2/request";
 import { latestImportRun } from "@/api/v2/historyImportTypes";
 import {
   type QueryClient,
@@ -12,6 +13,7 @@ import {
 import {
   adminImportScope,
   importAuthority,
+  isAdminImportConflict,
   listAdminImportMappings,
   createAdminImportMapping,
   updateAdminImportMapping,
@@ -81,9 +83,13 @@ export function useUpdateAdminMapping() {
     }) => updateAdminImportMapping(id, body, etag),
     onSuccess: () => {
       toast.success(t("web.admin.historyImport.toast.mappingUpdated"));
-      queryClient.invalidateQueries({ queryKey: ["admin", "historyImportMappings"] });
+      return queryClient.invalidateQueries({ queryKey: ["admin", "historyImportMappings"] });
     },
     onError: (err) => {
+      if (isAdminImportConflict(err)) {
+        // Refresh the destination even if the admin cancels.
+        return queryClient.invalidateQueries({ queryKey: ["admin", "historyImportMappings"] });
+      }
       toast.error(
         err instanceof Error ? err.message : t("web.admin.historyImport.toast.mappingUpdateFailed"),
       );
@@ -111,7 +117,7 @@ export function useDeleteAdminMapping() {
 // --- Runs ---
 
 /** A mapping or source to import, with an optional lookback window in hours. */
-export type AdminRunStart = { id: number; lookbackHours?: number };
+export type AdminRunStart = { id: number; lookbackHours?: number; mappingEtags?: string[] };
 
 function recordRunResponse(client: QueryClient, scope: string, run: AdminImportRun) {
   client.setQueryData<AdminImportRun>(
@@ -126,7 +132,8 @@ export function useCreateAdminRunForMapping() {
   return useMutation({
     ...importStartOptions(scope),
     retry: false,
-    mutationFn: ({ id, lookbackHours }: AdminRunStart) => createAdminImportRun(id, lookbackHours),
+    mutationFn: ({ id, lookbackHours, mappingEtags }: AdminRunStart) =>
+      createAdminImportRun(id, lookbackHours, mappingEtags),
     onSuccess: (response, _, start) => {
       const run = start.reconcile(response);
       recordRunResponse(queryClient, scope, run);
@@ -138,6 +145,9 @@ export function useCreateAdminRunForMapping() {
       toast.error(
         err instanceof Error ? err.message : t("web.admin.historyImport.toast.importStartFailed"),
       );
+      if (err instanceof V2ProblemError && err.status === 409) {
+        return queryClient.invalidateQueries({ queryKey: ["admin", "historyImportMappings"] });
+      }
     },
   });
 }
@@ -148,7 +158,8 @@ export function useAdminBulkRun() {
   return useMutation({
     ...importStartOptions(scope),
     retry: false,
-    mutationFn: ({ id, lookbackHours }: AdminRunStart) => bulkAdminImportRuns(id, lookbackHours),
+    mutationFn: ({ id, lookbackHours, mappingEtags }: AdminRunStart) =>
+      bulkAdminImportRuns(id, lookbackHours, mappingEtags),
     onSuccess: (data, _, start) => {
       for (const outcome of data.outcomes)
         if (outcome.run) recordRunResponse(queryClient, scope, start.reconcile(outcome.run));

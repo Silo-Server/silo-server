@@ -52,7 +52,7 @@ import {
   fileOrderLabel,
   type FileOrder,
   type Provider,
-} from "@/lib/episodeOrder";
+} from "@/lib/seriesOrdering";
 import { PINNED_FOOTER_CLASS } from "@/pages/admin-settings/touchClasses";
 import { cn } from "@/lib/utils";
 

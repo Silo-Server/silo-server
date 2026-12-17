@@ -31,7 +31,7 @@ func TestHandleGenresListsAllWithoutLimit(t *testing.T) {
 	for i := range genres {
 		genres[i] = fmt.Sprintf("Genre %02d", i)
 	}
-	h := &ItemsHandler{content: &genresContentService{genres: genres}, codec: NewResourceIDCodec()}
+	h := &ItemsHandler{content: &genresContentService{genres: genres}, codec: NewResourceIDCodec(), mapper: &mapper{serverID: "genre-server"}}
 	for _, tc := range []struct {
 		query     string
 		wantItems int
@@ -39,6 +39,7 @@ func TestHandleGenresListsAllWithoutLimit(t *testing.T) {
 		wantFirst string
 	}{
 		{"", 30, 30, "Genre 00"},
+		{"?searchTerm=genre+1", 10, 10, "Genre 10"},
 		{"?StartIndex=2&Limit=5", 5, 30, "Genre 02"},
 		{"?Limit=0", 0, 30, ""},
 	} {
@@ -56,6 +57,11 @@ func TestHandleGenresListsAllWithoutLimit(t *testing.T) {
 		}
 		if len(result.Items) != tc.wantItems || result.TotalRecordCount != tc.wantTotal || first != tc.wantFirst {
 			t.Errorf("%q: items=%d total=%d first=%q, want %d, %d and %q", tc.query, len(result.Items), result.TotalRecordCount, first, tc.wantItems, tc.wantTotal, tc.wantFirst)
+		}
+		for _, item := range result.Items {
+			if item.ServerID != h.mapper.serverID {
+				t.Fatalf("%q: %s ServerId = %q, want %q", tc.query, item.Name, item.ServerID, h.mapper.serverID)
+			}
 		}
 	}
 }
