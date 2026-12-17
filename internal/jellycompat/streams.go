@@ -2032,26 +2032,59 @@ func (h *PlaybackHandler) HandleDeleteActiveEncodings(w http.ResponseWriter, r *
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// A refused start owns only its unstarted upstream. Fence local publication
-// and claim that binding atomically before staging a stop by play ID.
+// A refusal can release only the session it claimed, even if another request
+// switches sources before cleanup runs.
 func (h *PlaybackHandler) teardownRefusedEncode(ctx context.Context, play *PlaybackSession) {
-	upstreamID := play.UpstreamSessionID
-	unlock := h.tm.LockSessionLifecycle(upstreamID)
-	if h.tm.GetTranscodeSession(upstreamID) != nil {
-		unlock()
+	upstream, sendStop := h.claimRefusedEncode(ctx, play)
+	if upstream == nil {
 		return
 	}
+	h.cleanupPlaySession(ctx, play, upstream, upstream.TranscodeNodeURL)
+	if sendStop {
+		h.deliverCompatTerminalDetached(ctx, play.ID, play.CompatToken, true, play.ExpiresAt, true)
+	}
+}
+
+// Stage the stop in the same write that hides the play. Recovery cannot
+// deliver a stop if the process exits between two separate writes.
+func (h *PlaybackHandler) claimRefusedEncode(ctx context.Context, play *PlaybackSession) (*playback.Session, bool) {
+	upstreamID := play.UpstreamSessionID
+	unlockReports := h.compatScrobbleLocks.lock(upstreamID)
+	defer unlockReports()
+	unlock := h.tm.LockSessionLifecycle(upstreamID)
+	defer unlock()
+	// A switch retires its old session before attaching the replacement.
+	// In that interval the play still names the session we no longer own.
+	upstream, _ := h.compatStopSnapshot(play, nil)
+	if upstream == nil || h.tm.GetTranscodeSession(upstreamID) != nil {
+		return nil, false
+	}
+	event, sendStop := h.compatScrobbleEvent(ctx, compatScrobbleStop, play, upstream, nil, nil)
+	token := play.CompatToken
 	err := h.playbackStore.Update(play.ID, func(current *PlaybackSession) error {
-		if current.Terminal || current.UpstreamSessionID != upstreamID || current.TranscodeStarted || current.Recipe != nil {
+		if current.Terminal || current.CompatToken != token || current.UpstreamSessionID != upstreamID || current.TranscodeStarted || current.Recipe != nil {
 			return errUpstreamReplaced
 		}
 		current.Terminal = true
+		if sendStop {
+			current.TerminalScrobbleEvent = &event
+			current.TerminalAuthoritative = true
+			current.TerminalEventVersion++
+		}
 		return nil
 	})
-	unlock()
-	if err == nil {
-		h.teardownPlaySession(ctx, play, nil, nil)
+	if errors.Is(err, errUpstreamReplaced) || errors.Is(err, ErrSessionNotFound) {
+		return nil, false
 	}
+	if err != nil {
+		// Update keeps the local claim on a database failure. Release the
+		// stream slot only if that claim still covers this unstarted session.
+		cached, ok := h.playbackStore.GetFinalizable(play.ID, token)
+		if !ok || !cached.Terminal || cached.UpstreamSessionID != upstreamID || cached.TranscodeStarted || cached.Recipe != nil {
+			return nil, false
+		}
+	}
+	return upstream, sendStop
 }
 
 // teardownPlaySession stages the authoritative stop before resource cleanup,
@@ -3150,6 +3183,9 @@ func (h *PlaybackHandler) reconstructUpstream(
 // elsewhere.
 func (h *PlaybackHandler) retireUpstream(ctx context.Context, compatSession *Session, playSession *PlaybackSession) (replaced *playback.Session) {
 	oldUpstreamSessionID := playSession.UpstreamSessionID
+	// Keep a refused start from claiming the old session between the
+	// switch's stop report and removal of the native stream.
+	unlockReports := h.compatScrobbleLocks.lock(oldUpstreamSessionID)
 	transcodeNodeURL := ""
 	if current, err := h.sessionMgr.GetSession(oldUpstreamSessionID); err == nil {
 		transcodeNodeURL = current.TranscodeNodeURL
@@ -3166,6 +3202,7 @@ func (h *PlaybackHandler) retireUpstream(ctx context.Context, compatSession *Ses
 		}
 	}
 	_ = h.sessionMgr.StopSession(oldUpstreamSessionID)
+	unlockReports()
 	h.tm.CloseTranscodeSession(oldUpstreamSessionID, transcodeNodeURL)
 	// The switch discards the old upstream session: drop its node recipe so
 	// the abandoned id cannot reconstruct ffmpeg after a node restart. Best

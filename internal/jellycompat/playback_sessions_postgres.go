@@ -811,6 +811,41 @@ func (d *DurableCompatPlaybackStore) stageTerminalDB(
 	return &session, nil
 }
 
+// A failed Update can leave the stop and its terminal marker in this cache
+// alone. Before leasing the stop, replay the guarded updates on the locked
+// row. A replacement on another replica must not inherit the refusal.
+func (d *DurableCompatPlaybackStore) flushPendingStop(id, compatToken string) error {
+	pending := d.pendingUpdatesSnapshot(id)
+	if len(pending) == 0 {
+		return nil
+	}
+	cached, ok := d.mem.GetFinalizable(id, compatToken)
+	if !ok || !cached.Terminal || cached.TerminalScrobbleEvent == nil {
+		return nil
+	}
+	if d.isUnpersisted(id) {
+		if _, err := d.insertIfAbsent(cached); err != nil {
+			return err
+		}
+		d.clearUnpersisted(id)
+	}
+	_, err := d.updateDB(id, pending, func(row *PlaybackSession) error {
+		if row.CompatToken != compatToken || row.UpstreamSessionID != cached.UpstreamSessionID || !row.Terminal || row.TerminalScrobbleEvent == nil {
+			return ErrSessionNotFound
+		}
+		return nil
+	})
+	var rejected *compatUpdateRejectedError
+	if errors.As(err, &rejected) {
+		d.mem.Put(*rejected.current)
+		err = rejected.err
+	} else if err != nil {
+		return err
+	}
+	d.consumePendingUpdates(id, pending[len(pending)-1].sequence)
+	return err
+}
+
 // ClaimTerminal leases one pending terminal event across processes without
 // deleting its retry state. Expired leases can be reclaimed after a crash.
 func (d *DurableCompatPlaybackStore) ClaimTerminal(id, compatToken string, claimUntil time.Time) (*PlaybackSession, error) {
@@ -822,6 +857,9 @@ func (d *DurableCompatPlaybackStore) ClaimTerminal(id, compatToken string, claim
 	d.cacheMutationMu.RLock()
 	defer d.finishCacheMutation(id, compatToken)
 
+	if err := d.flushPendingStop(id, compatToken); err != nil {
+		return nil, err
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	leaseDuration := claimUntil.Sub(d.now())

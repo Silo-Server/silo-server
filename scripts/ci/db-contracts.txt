@@ -2534,3 +2534,6 @@
 ./internal/userstore/pgstore TestPartyHistoryAndProfileRemovalDB
 ./internal/watchtogether TestPartyHistoryRemovalOrdersPendingCheckpointPG
 ./internal/watchtogether TestPendingSQLiteRemovalCannotResurfacePG
+
+# A refused Jellyfin encoder still owes a stop after the database recovers.
+./internal/jellycompat TestRefusedEncodeRecoversStopDB

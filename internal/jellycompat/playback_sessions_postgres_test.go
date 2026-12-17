@@ -1049,6 +1049,44 @@ func TestDurableCompatPlaybackStoreRetireLeavesMovedPlay(t *testing.T) {
 	})
 }
 
+// Interrupt just the write that claims the refused stream. Delivery uses
+// the live pool again and must find the stop with the terminal marker.
+type failedRefusalWrite struct {
+	*DurableCompatPlaybackStore
+	offline *pgxpool.Pool
+}
+
+func (s *failedRefusalWrite) Update(id string, fn func(*PlaybackSession) error) error {
+	pool := s.pool
+	s.pool = s.offline
+	defer func() { s.pool = pool }()
+	return s.DurableCompatPlaybackStore.Update(id, fn)
+}
+
+func TestRefusedEncodeRecoversStopDB(t *testing.T) {
+	store := NewDurableCompatPlaybackStore(newCompatTestPool(t), time.Hour, nil)
+	play := PlaybackSession{
+		ID: t.Name(), CompatToken: t.Name(), ItemID: "movie-1",
+		UpstreamSessionID: "upstream-1", UpstreamPlayMethod: "transcode", UpstreamMediaFileID: 42,
+	}
+	store.Put(play)
+	t.Cleanup(func() { store.Delete(play.ID) })
+	handler, _, _ := newRemoteTranscodeHandler(t, "", &stubRecipeNodeStore{})
+	handler.playbackStore = &failedRefusalWrite{store, newUnreachableCompatPool(t)}
+	scrobbler := &channelCompatWatchScrobbler{stopEvents: make(chan watchsync.ScrobbleEvent, 1)}
+	handler.WatchScrobbler = scrobbler
+	handler.teardownRefusedEncode(t.Context(), &play)
+	select {
+	case event := <-scrobbler.stopEvents:
+		if event.PlaybackSessionID != play.UpstreamSessionID {
+			t.Fatalf("stop for %q, want %q", event.PlaybackSessionID, play.UpstreamSessionID)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("lost stop after the database recovered")
+	}
+	awaitTerminalCompleted(t, store, play.ID, play.CompatToken, "delivered stop remained pending")
+}
+
 // TestDurableCompatPlaybackStoreRetryAfterFailedStatement: a retirement whose
 // statement fails while the play's attach is still owed hides the copy,
 // keeps its owed writes, and reports the error. The retry replays them and

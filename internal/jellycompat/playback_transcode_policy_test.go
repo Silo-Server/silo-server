@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -348,6 +349,51 @@ func TestMasterManifestRefusesFirstEncodeOnAttachedUpstream(t *testing.T) {
 				}
 			} else if manager.sessions["upstream-1"] != nil {
 				t.Error("refused encoder kept its native session")
+			}
+		})
+	}
+}
+
+// A failed durable write must not keep the only stream slot occupied. The
+// same refusal arriving after a switch retired the old session must leave
+// the play available for the new source.
+func TestRefusedEncodeReleasesOnlyItsOwnSlot(t *testing.T) {
+	for _, switching := range []bool{false, true} {
+		name := "database unavailable"
+		if switching {
+			name = "video copy attaching"
+		}
+		t.Run(name, func(t *testing.T) {
+			manager := playback.NewSessionManager(1, 1)
+			old, err := manager.StartSession(7, "profile-1", 42, playback.PlayTranscode, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var store CompatPlaybackStore = NewPlaybackSessionStore(time.Hour, nil)
+			if !switching {
+				store = NewDurableCompatPlaybackStore(newUnreachableCompatPool(t), time.Hour, nil)
+			}
+			play := PlaybackSession{
+				ID: "play-1", CompatToken: "tok", UpstreamSessionID: old.ID,
+				UpstreamPlayMethod: "transcode", UpstreamMediaFileID: 42,
+			}
+			store.Put(play)
+			sessions := &slotFreeingSessionManager{SessionManager: manager}
+			handler := &PlaybackHandler{playbackStore: store, sessionMgr: sessions, tm: keyedTranscodeManager()}
+			refuse := func() { handler.teardownRefusedEncode(t.Context(), &play) }
+			if switching {
+				sessions.beforeStart = refuse
+				session := &Session{Token: "tok", StreamAppUserID: 7, ProfileID: "profile-1"}
+				source := PlaybackMediaSource{FileID: 43, HLSRemux: true}
+				current, err := handler.ensureUpstreamPlayback(t.Context(), session, play.ID, source, "transcode")
+				if err != nil || current.UpstreamMediaFileID != source.FileID {
+					t.Fatalf("video copy could not attach after refusal: %v", err)
+				}
+				return
+			}
+			refuse()
+			if _, err := manager.StartSession(7, "profile-1", 43, playback.PlayDirect, false); err != nil {
+				t.Fatalf("refused encode kept the stream slot: %v", err)
 			}
 		})
 	}
