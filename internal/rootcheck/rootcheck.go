@@ -187,6 +187,12 @@ func probeMany(
 		go func() {
 			defer workers.Done()
 			for i := range jobs {
+				// Once the caller has given up, report the rest as timed
+				// out without starting more filesystem calls.
+				if ctx != nil && ctx.Err() != nil {
+					results[i] = timeoutResult()
+					continue
+				}
 				results[i] = probe(ctx, paths[i], timeout)
 			}
 		}()
