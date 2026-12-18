@@ -534,6 +534,8 @@ func insightsProblemsSQL(win resolvedInsightsWindow, q AdminInsightsProblemsQuer
 	}
 	problemMatch := "(failed_start OR heavy_buffering OR ended_before_picture)"
 	switch q.ProblemKind {
+	case "problems":
+		problemMatch = "(failed_start OR heavy_buffering)"
 	case InsightsProblemKindFailedStart, InsightsProblemKindHeavyBuffering, InsightsProblemKindEndedBeforePicture:
 		problemMatch = q.ProblemKind
 	}

@@ -23186,7 +23186,7 @@ export interface components {
       problems: components["schemas"]["AdminInsightsProblemSession"][];
       /**
        * Format: int64
-       * @description Number of matching sessions after problem_kind and before pagination, including sessions that ended before picture
+       * @description Number of matching sessions after problem_kind and before pagination
        */
       problems_total: number;
       /** @description More sessions follow the returned page */
@@ -69966,8 +69966,8 @@ export interface operations {
         library_id?: string;
         /** @description Restrict to the plan that carries the evidence being counted: the stalled plan for heavy buffering, the failed plan for a failed start, any plan otherwise. Leaves refused starts out */
         play_method?: "direct" | "remux" | "transcode";
-        /** @description Filter only the problems list and problems_total */
-        problem_kind?: "failed_start" | "heavy_buffering" | "ended_before_picture";
+        /** @description Filter only the problems list and problems_total. Use problems for failed starts and heavy buffering together. */
+        problem_kind?: "failed_start" | "heavy_buffering" | "ended_before_picture" | "problems";
         /** @description Page size for problems */
         problems_limit?: number;
         /** @description Number of rows to skip in problems */

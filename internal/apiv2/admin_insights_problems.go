@@ -39,7 +39,7 @@ type AdminInsightsProblemsPageInput struct {
 	ProblemsOffset int    `query:"problems_offset" minimum:"0" doc:"Number of rows to skip in problems"`
 	RefusalsLimit  int    `query:"refusals_limit" minimum:"1" maximum:"100" default:"100" doc:"Page size for refusals"`
 	RefusalsOffset int    `query:"refusals_offset" minimum:"0" doc:"Number of rows to skip in refusals"`
-	ProblemKind    string `query:"problem_kind" enum:"failed_start,heavy_buffering,ended_before_picture" doc:"Filter only the problems list and problems_total"`
+	ProblemKind    string `query:"problem_kind" enum:"failed_start,heavy_buffering,ended_before_picture,problems" doc:"Filter only the problems list and problems_total. Use problems for failed starts and heavy buffering together."`
 	RefusalKind    string `query:"refusal_kind" enum:"fault,not_supported,policy" doc:"Filter only the refusals list and refusals_total"`
 }
 
@@ -143,7 +143,7 @@ type AdminInsightsProblemsPage struct {
 	AsOf          Instant                    `json:"as_of" doc:"UTC cutoff for the report. Pass this value unchanged when paging."`
 	Timeline      []AdminInsightsProblemsDay `json:"timeline" doc:"Sessions and individual refused attempts per local day across the full window, oldest first. Empty dates are omitted. List filters and pagination do not affect these counts."`
 	GroupsTotal   int64                      `json:"groups_total" doc:"Number of matching groups before pagination"`
-	ProblemsTotal int64                      `json:"problems_total" doc:"Number of matching sessions after problem_kind and before pagination, including sessions that ended before picture"`
+	ProblemsTotal int64                      `json:"problems_total" doc:"Number of matching sessions after problem_kind and before pagination"`
 	RefusalsTotal int64                      `json:"refusals_total" doc:"Number of refusal groups after refusal_kind and before pagination"`
 }
 

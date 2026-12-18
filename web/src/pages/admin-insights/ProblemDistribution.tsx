@@ -29,7 +29,17 @@ export function ProblemDistribution({
   const t = useT();
   const keys = refused ? REFUSAL_KINDS : PROBLEM_KINDS;
   const kinds = Object.keys(keys);
-  const selectedIndex = selected ? kinds.indexOf(selected) : -1;
+  const highlightedSeries = selected
+    ? kinds.flatMap((kind, index) =>
+        (
+          selected === "problems"
+            ? kind === "failed_start" || kind === "heavy_buffering"
+            : kind === selected
+        )
+          ? [index]
+          : [],
+      )
+    : undefined;
   const series = Object.values(keys);
   const labels = series.map(({ label }) => t(label));
   const fields = series.map(({ field }) => field);
@@ -65,7 +75,7 @@ export function ProblemDistribution({
             ariaLabel={title}
             height="clamp(126px, 13cqw, 172px)"
             histogram
-            highlightedSeries={selectedIndex >= 0 ? selectedIndex : undefined}
+            highlightedSeries={highlightedSeries}
             seriesLabels={labels}
             buckets={buckets}
             hideLegend
@@ -119,6 +129,11 @@ export function ProblemDistribution({
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">{t("web.admin.diagnostics.filters.allTypes")}</SelectItem>
+            {!refused && (
+              <SelectItem value="problems">
+                {t("web.admin.insights.problems.card.problems")}
+              </SelectItem>
+            )}
             {kinds.map((kind, i) => (
               <SelectItem key={kind} value={kind}>
                 {labels[i]}

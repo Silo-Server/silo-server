@@ -1,5 +1,6 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { motionScrollBehavior } from "@/hooks/usePrefersReducedMotion";
 import { Info, X } from "lucide-react";
 
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -80,7 +81,7 @@ interface ProblemsView {
   deviceModel: string | undefined;
   playMethod: PlayMethod | undefined;
   adaptationReason: string | undefined;
-  problemKind: keyof typeof PROBLEM_KINDS | undefined;
+  problemKind: keyof typeof PROBLEM_KINDS | "problems" | undefined;
   refusalKind: keyof typeof REFUSAL_KINDS | undefined;
 }
 
@@ -132,7 +133,7 @@ function parseProblemsView(params: URLSearchParams): ProblemsView {
     (kind) => kind === params.get("refusal_kind"),
   );
   return {
-    problemKind,
+    problemKind: params.get("problem_kind") === "problems" ? "problems" : problemKind,
     refusalKind,
     groupBy: GROUP_BY_VALUES.find((value) => value === params.get("group_by")) ?? "client",
     clientName: text("client_name"),
@@ -196,6 +197,15 @@ export function ProblemsTab({
     refusal_kind: refusalKind,
   });
   const data = query.data;
+  const [destination, setDestination] = useState<string | null>(null);
+  useEffect(() => {
+    if (!destination || query.isPlaceholderData || query.isFetching) return;
+    const heading = document.getElementById(destination);
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView?.({ behavior: motionScrollBehavior(), block: "start" });
+    setDestination(null);
+  }, [destination, query.isPlaceholderData, query.isFetching]);
+
   const problems = data?.problems ?? NO_PROBLEMS;
 
   const detailQuery = useAdminPlaybackHistoryEntry(openSessionId);
@@ -281,6 +291,16 @@ export function ProblemsTab({
 
   const { coverage, totals } = data;
   const showTimeline = capability.data === "paged" && "timeline" in data;
+  function showProblems(kind: NonNullable<ProblemsView["problemKind"]>) {
+    problemsPage.onPageChange(0);
+    setParam("problem_kind", kind);
+    setDestination("recent-problems");
+  }
+  function showRefusals(kind: keyof typeof REFUSAL_KINDS) {
+    refusalsPage.onPageChange(0);
+    setParam("refusal_kind", kind);
+    setDestination("refused-starts");
+  }
   const pagination = (
     table: "groups" | "problems" | "refusals",
     page: ReturnType<typeof useProblemPage>,
@@ -301,6 +321,25 @@ export function ProblemsTab({
   };
   const refused = totals.refused_starts;
   const sessionProblems = totals.failed_starts + totals.heavy_buffering;
+  function summaryAction(kind: NonNullable<ProblemsView["problemKind"]>, count: number) {
+    if (!showTimeline) return undefined;
+    if (count) return () => showProblems(kind);
+    // The two start totals include refusals even if there were no playback sessions.
+    if ((kind === "failed_start" || kind === "problems") && refused.fault)
+      return () => showRefusals("fault");
+  }
+  function refusalLink(kind: keyof typeof REFUSAL_KINDS, label: string) {
+    if (!showTimeline || !refused[kind]) return label;
+    return (
+      <button
+        type="button"
+        className="hover:text-foreground focus-visible:ring-ring relative cursor-pointer rounded-sm text-start underline decoration-dotted underline-offset-2 focus-visible:ring-2 focus-visible:outline-none"
+        onClick={() => showRefusals(kind)}
+      >
+        {label}
+      </button>
+    );
+  }
   const unreported = coverage.unreported_sessions;
   const emptyText =
     coverage.sessions === 0
@@ -380,6 +419,7 @@ export function ProblemsTab({
           <InsightKpiCard
             label={t("web.admin.insights.problems.card.problems")}
             value={formatCount(totals.problems)}
+            onClick={summaryAction("problems", sessionProblems)}
             accent={totals.problems > 0 ? "warning" : "default"}
             subtext={
               <>
@@ -391,10 +431,13 @@ export function ProblemsTab({
                   })}
                 </div>
                 <div>
-                  {t("web.admin.insights.problems.card.refusedStarts", {
-                    amount: exactAmount(refused.fault),
-                    count: formatCount(refused.fault),
-                  })}
+                  {refusalLink(
+                    "fault",
+                    t("web.admin.insights.problems.card.refusedStarts", {
+                      amount: exactAmount(refused.fault),
+                      count: formatCount(refused.fault),
+                    }),
+                  )}
                 </div>
               </>
             }
@@ -402,6 +445,7 @@ export function ProblemsTab({
           <InsightKpiCard
             label={t("web.admin.insights.problems.card.failedStarts")}
             value={formatCount(totals.failed_starts + refused.fault)}
+            onClick={summaryAction("failed_start", totals.failed_starts)}
             subtext={
               <>
                 <div>
@@ -410,9 +454,12 @@ export function ProblemsTab({
                   })}
                 </div>
                 <div>
-                  {t("web.admin.insights.problems.card.refusedByServer", {
-                    count: formatCount(refused.fault),
-                  })}
+                  {refusalLink(
+                    "fault",
+                    t("web.admin.insights.problems.card.refusedByServer", {
+                      count: formatCount(refused.fault),
+                    }),
+                  )}
                 </div>
               </>
             }
@@ -420,6 +467,7 @@ export function ProblemsTab({
           <InsightKpiCard
             label={t("web.admin.insights.problems.kind.heavyBuffering")}
             value={formatCount(totals.heavy_buffering)}
+            onClick={summaryAction("heavy_buffering", totals.heavy_buffering)}
             subtext={
               coverage.unverified_web_sessions > 0 ? (
                 <span className="inline-flex flex-wrap items-center gap-1">
@@ -432,7 +480,7 @@ export function ProblemsTab({
                       <button
                         type="button"
                         aria-label={t("web.admin.insights.problems.unverifiedTooltip")}
-                        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring cursor-pointer rounded-sm focus-visible:ring-2 focus-visible:outline-none"
+                        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring relative cursor-pointer rounded-sm focus-visible:ring-2 focus-visible:outline-none"
                       >
                         <Info className="h-3.5 w-3.5" />
                       </button>
@@ -448,6 +496,7 @@ export function ProblemsTab({
           <InsightKpiCard
             label={t("web.admin.insights.problems.kind.endedBeforePicture")}
             value={formatCount(totals.ended_before_picture)}
+            onClick={summaryAction("ended_before_picture", totals.ended_before_picture)}
             subtext={t("web.admin.insights.problems.card.notCounted")}
           />
           {/* A grid item's own box stretches to the row, so the card inside must fill it. */}
@@ -455,6 +504,11 @@ export function ProblemsTab({
             <InsightKpiCard
               label={t("web.admin.insights.problems.kind.notSupported")}
               value={formatCount(refused.not_supported)}
+              onClick={
+                showTimeline && refused.not_supported
+                  ? () => showRefusals("not_supported")
+                  : undefined
+              }
               subtext={<NotSupportedReasons reasons={data.not_supported_reasons} />}
             />
           </div>
@@ -475,9 +529,12 @@ export function ProblemsTab({
           ) : null}
           {refused.policy > 0 ? (
             <p>
-              {t("web.admin.insights.problems.policyRefusals", {
-                policy: formatCount(refused.policy),
-              })}
+              {refusalLink(
+                "policy",
+                t("web.admin.insights.problems.policyRefusals", {
+                  policy: formatCount(refused.policy),
+                }),
+              )}
             </p>
           ) : null}
           {refusalsReachBack ? <p>{t("web.admin.insights.problems.refusalRetention")}</p> : null}
@@ -679,7 +736,7 @@ function NotSupportedReasons({
     <div className="space-y-1.5">
       <div>{t("web.admin.insights.problems.card.notCounted")}</div>
       {reasons.length > 0 ? (
-        <ul className="max-h-40 space-y-1.5 overflow-y-auto pe-1">
+        <ul className="relative max-h-40 space-y-1.5 overflow-y-auto pe-1">
           {reasons.map((reason) => (
             <li key={reason.reason}>
               <div className="flex items-baseline justify-between gap-2">

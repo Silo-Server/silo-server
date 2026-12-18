@@ -28,9 +28,11 @@ afterEach(() => {
 function openProblems({
   holdFirst = false,
   holdRefresh,
+  holdRefusals,
 }: {
   holdFirst?: boolean;
   holdRefresh?: Promise<void>;
+  holdRefusals?: Promise<void>;
 }) {
   installPolicyStorageMocks();
   setAccessToken("fixture");
@@ -43,6 +45,7 @@ function openProblems({
       return jsonResponse({ available: true, allowed: true, state: "available" });
     if (pathname.endsWith("/problems/page")) {
       reads.push(searchParams);
+      if(searchParams.has("refusal_kind")) await holdRefusals;
       if (holdFirst && reads.length === 1) return new Promise<Response>(() => {});
       if (reads.length > 1 && searchParams.has("refresh") && !searchParams.has("as_of"))
         await holdRefresh;
@@ -143,4 +146,29 @@ it("remembers a table's size but not its page and clears sizes on Reset", async 
   await user.click(screen.getByRole("button", { name: "Reset" }));
   await waitFor(() => expect(reads.at(-1)?.get("problems_limit")).toBe("10"));
   expect((await revisit(reads)).get("problems_limit")).toBe("10");
+});
+
+it("reopens the first page when a summary repeats the current filter", async () => {
+  openProblems({});
+  await screen.findByText("First session");
+  fireEvent.click(screen.getByLabelText("Next page"));
+  await screen.findByText("Older session");
+  fireEvent.click(screen.getByRole("button", { name: "Heavy buffering" }));
+  await screen.findByText("First session");
+  await waitFor(() => expect(document.activeElement?.textContent).toBe("Recent problems"));
+});
+
+it("keeps the session filter when following the server portion of a summary", async () => {
+  let release!: () => void;
+  const holdRefusals = new Promise<void>((resolve) => { release = resolve; });
+  const reads = openProblems({holdRefusals});
+  fireEvent.click(await screen.findByRole("button", { name: "Problems" }));
+  await waitFor(() => expect(document.activeElement?.textContent).toBe("Recent problems"));
+  expect(reads.at(-1)?.get("problem_kind")).toBe("problems");
+  fireEvent.click(screen.getByRole("button", { name: /refused by server/i }));
+  await waitFor(() => expect(reads.at(-1)?.get("refusal_kind")).toBe("fault"));
+  expect(document.activeElement?.textContent).not.toBe("Refused starts");
+  release();
+  await waitFor(() => expect(document.activeElement?.textContent).toBe("Refused starts"));
+  expect(reads.at(-1)?.get("problem_kind")).toBe("problems");
 });

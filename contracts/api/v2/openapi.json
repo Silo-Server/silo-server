@@ -15917,7 +15917,7 @@
             "type": "array"
           },
           "problems_total": {
-            "description": "Number of matching sessions after problem_kind and before pagination, including sessions that ended before picture",
+            "description": "Number of matching sessions after problem_kind and before pagination",
             "format": "int64",
             "type": "integer"
           },
@@ -107577,16 +107577,17 @@
             }
           },
           {
-            "description": "Filter only the problems list and problems_total",
+            "description": "Filter only the problems list and problems_total. Use problems for failed starts and heavy buffering together.",
             "explode": false,
             "in": "query",
             "name": "problem_kind",
             "schema": {
-              "description": "Filter only the problems list and problems_total",
+              "description": "Filter only the problems list and problems_total. Use problems for failed starts and heavy buffering together.",
               "enum": [
                 "failed_start",
                 "heavy_buffering",
-                "ended_before_picture"
+                "ended_before_picture",
+                "problems"
               ],
               "type": "string"
             }

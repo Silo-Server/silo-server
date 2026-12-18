@@ -391,7 +391,7 @@ func TestAdminInsightsValidationAndMonitorScope(t *testing.T) {
 		"/admin/insights/library?range=30d&refresh=true",
 		"/admin/insights/problems?range=30d&refresh=true",
 		"/admin/insights/problems/capabilities",
-		"/admin/insights/problems/page?as_of=2026-01-02T03:04:05.678Z&refresh=true&groups_limit=25&groups_offset=25&problems_limit=10&problems_offset=30&problem_kind=heavy_buffering&refusals_limit=50&refusals_offset=100&refusal_kind=policy",
+		"/admin/insights/problems/page?as_of=2026-01-02T03:04:05.678Z&refresh=true&groups_limit=25&groups_offset=25&problems_limit=10&problems_offset=30&problem_kind=problems&refusals_limit=50&refusals_offset=100&refusal_kind=policy",
 		"/admin/insights/ai?range=30d&refresh=true",
 		"/admin/playback-history/sess-1",
 	} {

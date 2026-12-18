@@ -270,16 +270,29 @@ func TestAdminInsightsProblemsClassifierDB(t *testing.T) {
 	}
 	out := f.read(t, AdminInsightsProblemsQuery{})
 	checkProblemsGroups(t, out, cases, total)
-	var heavy []string
+	var heavy, problems []string
 	for _, row := range out.Problems {
 		if row.Kind == InsightsProblemKindHeavyBuffering {
 			heavy = append(heavy, row.SessionID)
 		}
+		if row.Kind == InsightsProblemKindHeavyBuffering || row.Kind == InsightsProblemKindFailedStart {
+			problems = append(problems, row.SessionID)
+		}
 	}
-	page := f.read(t, AdminInsightsProblemsQuery{ProblemKind: InsightsProblemKindHeavyBuffering, ProblemsOffset: 1, ProblemsLimit: 1})
-	if page.ProblemsTotal != total.heavy || len(page.Problems) != 1 || len(heavy) < 2 ||
-		page.Problems[0].SessionID != heavy[1] || !page.ProblemsTruncated || page.Totals != out.Totals {
-		t.Errorf("heavy page = %+v, total %d, want one of %d and unchanged summary", page.Problems, page.ProblemsTotal, total.heavy)
+	for _, tc := range []struct {
+		kind  string
+		ids   []string
+		total int64
+	}{
+		{InsightsProblemKindHeavyBuffering, heavy, total.heavy},
+		{"problems", problems, total.heavy + total.failed},
+	} {
+		page := f.read(t, AdminInsightsProblemsQuery{ProblemKind: tc.kind, ProblemsOffset: 1, ProblemsLimit: 1})
+		if page.ProblemsTotal != tc.total || len(page.Problems) != 1 || len(tc.ids) < 2 ||
+			page.Problems[0].SessionID != tc.ids[1] || !page.ProblemsTruncated || page.Totals != out.Totals ||
+			!reflect.DeepEqual(page.Timeline, out.Timeline) {
+			t.Errorf("%s page = %+v, total %d, want second of %d and unchanged summary and timeline", tc.kind, page.Problems, page.ProblemsTotal, tc.total)
+		}
 	}
 	if out.ProblemsTruncated {
 		t.Errorf("problems_truncated is set with %d listed, want it unset under the cap", len(out.Problems))

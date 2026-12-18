@@ -153,7 +153,13 @@ export function RecentProblems({
   return (
     <Card className="surface-panel rounded-2xl border-0">
       <CardHeader>
-        <CardTitle className="text-sm font-bold">
+        <CardTitle
+          id="recent-problems"
+          role="heading"
+          aria-level={2}
+          tabIndex={-1}
+          className="scroll-mt-28 text-sm font-bold lg:scroll-mt-12"
+        >
           {t("web.admin.insights.problems.recentProblems")}
         </CardTitle>
       </CardHeader>
@@ -266,7 +272,13 @@ export function RefusedStarts({
   return (
     <Card className="surface-panel rounded-2xl border-0">
       <CardHeader>
-        <CardTitle className="text-sm font-bold">
+        <CardTitle
+          id="refused-starts"
+          role="heading"
+          aria-level={2}
+          tabIndex={-1}
+          className="scroll-mt-28 text-sm font-bold lg:scroll-mt-12"
+        >
           {t("web.admin.insights.problems.refusedStarts")}
         </CardTitle>
       </CardHeader>

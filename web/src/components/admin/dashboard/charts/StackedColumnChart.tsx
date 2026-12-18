@@ -22,7 +22,7 @@ export interface StackedColumnChartProps {
   height?: number | string;
   /** Fill each time band and include a count axis instead of narrow dashboard marks. */
   histogram?: boolean;
-  highlightedSeries?: number;
+  highlightedSeries?: readonly number[];
   /**
    * Take the height of the parent instead of `height`, so the columns follow
    * the widget's row height. The marks are laid out in CSS rather than in a
@@ -192,7 +192,7 @@ export function StackedColumnChart({
                       className={cn(
                         segment.index === column.topIndex && "rounded-t-[4px]",
                         highlightedSeries !== undefined &&
-                          highlightedSeries !== segment.index &&
+                          !highlightedSeries.includes(segment.index) &&
                           "opacity-45",
                       )}
                       style={{

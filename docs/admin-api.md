@@ -2737,8 +2737,12 @@ window. The implementation and its edge cases are documented in
   | List | Offset | Limit | Default | Row filter |
   | --- | --- | --- | --- | --- |
   | `groups` | `groups_offset` | `groups_limit` | 200 | — |
-  | `problems` | `problems_offset` | `problems_limit` | 100 | `problem_kind` accepts `failed_start`, `heavy_buffering` or `ended_before_picture` |
+  | `problems` | `problems_offset` | `problems_limit` | 100 | `problem_kind` accepts `failed_start`, `heavy_buffering`, `ended_before_picture` or `problems` |
   | `refusals` | `refusals_offset` | `refusals_limit` | 100 | `refusal_kind` accepts `fault`, `not_supported` or `policy` |
+
+  `problem_kind=problems` includes failed starts and heavy buffering together. It excludes
+  sessions that ended before a picture. Server faults contribute to `totals.problems` and
+  appear separately in `refusals`.
 
   Each kind filter affects only its own list and row count. The other lists, timeline,
   coverage and summary totals retain the full scope. Each refusal group counts starts with
