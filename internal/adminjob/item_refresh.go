@@ -736,10 +736,6 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 	if refreshErr == nil {
 		e.publish(cache.EventScanComplete, strconv.Itoa(req.ScanFolderID))
 	}
-	e.publish(cache.EventMetadataUpdated, refreshContentID)
-	if movedContentID != "" && movedContentID != refreshContentID {
-		e.publish(cache.EventMetadataUpdated, movedContentID)
-	}
 	// scan_complete only rotates Recently Added. Every other cached home rail
 	// that lists the item would keep its pre-refresh values, for example the
 	// manual edits a Reset to Provider just replaced. Evict this node's rails
@@ -752,6 +748,9 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 	if movedContentID != "" && movedContentID != refreshContentID && movedContentID != req.RequestedContentID {
 		changed = append(changed, movedContentID)
 	}
+	for _, contentID := range changed {
+		e.publish(cache.EventMetadataUpdated, contentID)
+	}
 	if e.evictRails != nil {
 		e.evictRails(changed...)
 	}
@@ -759,8 +758,10 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 		e.publish(cache.EventCatalogItemChanged, contentID)
 	}
 	if e.realtimeHub != nil {
+		publishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), directScanFinishTimeout)
+		defer cancel()
 		if scanResult != nil && (scanResult.New > 0 || scanResult.Updated > 0 || scanResult.Missing > 0 || matched > 0) {
-			_ = e.realtimeHub.PublishCatalogLibraryChanged(ctx, notifications.LibraryChangeEvent{
+			_ = e.realtimeHub.PublishCatalogLibraryChanged(publishCtx, notifications.LibraryChangeEvent{
 				LibraryID:    req.ScanFolderID,
 				Reason:       "item_refresh",
 				New:          scanResult.New,
@@ -769,15 +770,10 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 				MatchedFiles: matched,
 			})
 		}
-		_ = e.realtimeHub.PublishCatalogItemChanged(ctx, notifications.MetadataUpdateEvent{
-			LibraryID: req.ScanFolderID,
-			ContentID: refreshContentID,
-			Change:    metadataUpdatedChange,
-		})
-		if movedContentID != "" && movedContentID != refreshContentID {
-			_ = e.realtimeHub.PublishCatalogItemChanged(ctx, notifications.MetadataUpdateEvent{
+		for _, contentID := range changed {
+			_ = e.realtimeHub.PublishCatalogItemChanged(publishCtx, notifications.MetadataUpdateEvent{
 				LibraryID: req.ScanFolderID,
-				ContentID: movedContentID,
+				ContentID: contentID,
 				Change:    metadataUpdatedChange,
 			})
 		}
