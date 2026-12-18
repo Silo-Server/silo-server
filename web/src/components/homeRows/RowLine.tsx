@@ -30,7 +30,9 @@ const TITLE_LINE_ARG: Partial<Record<MessageKey, string>> = {
 function WrappingTitleParts({ children }: { children: ReactNode }) {
   return Children.map(children, (part) =>
     typeof part === "string" ? (
-      <span className="max-w-full shrink-0 break-words whitespace-pre-wrap">{part}</span>
+      <span className="line-clamp-2 max-w-full shrink-0 overflow-hidden text-ellipsis whitespace-pre-wrap">
+        {part}
+      </span>
     ) : (
       part
     ),
