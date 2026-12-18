@@ -7,6 +7,7 @@ import {
   jsonResponse,
   renderWithPolicyProviders,
 } from "@/pages/admin-policy/policyTestUtils";
+import legacy from "../../../../contracts/api/v2/fixtures/get_admin_insights_problems_ok.json";
 import page from "../../../../contracts/api/v2/fixtures/get_admin_insights_problems_page_ok.json";
 import AdminInsights from "./AdminInsights";
 
@@ -26,10 +27,12 @@ afterEach(() => {
 });
 
 function openProblems({
+  fallback = false,
   holdFirst = false,
   holdRefresh,
   holdRefusals,
 }: {
+  fallback?: boolean;
   holdFirst?: boolean;
   holdRefresh?: Promise<void>;
   holdRefusals?: Promise<void>;
@@ -45,7 +48,8 @@ function openProblems({
       return jsonResponse({ available: true, allowed: true, state: "available" });
     if (pathname.endsWith("/problems/page")) {
       reads.push(searchParams);
-      if(searchParams.has("refusal_kind")) await holdRefusals;
+      if (fallback && reads.length > 1) return new Response(null, { status: 404 });
+      if (searchParams.has("refusal_kind")) await holdRefusals;
       if (holdFirst && reads.length === 1) return new Promise<Response>(() => {});
       if (reads.length > 1 && searchParams.has("refresh") && !searchParams.has("as_of"))
         await holdRefresh;
@@ -56,6 +60,7 @@ function openProblems({
           : "First session";
       return jsonResponse({ ...page, problems: [{ ...page.problems[1], title }] });
     }
+    if (pathname.endsWith("/insights/problems")) return jsonResponse(legacy);
     return jsonResponse([]);
   });
   renderWithPolicyProviders(<AdminInsights />, [
@@ -160,8 +165,10 @@ it("reopens the first page when a summary repeats the current filter", async () 
 
 it("keeps the session filter when following the server portion of a summary", async () => {
   let release!: () => void;
-  const holdRefusals = new Promise<void>((resolve) => { release = resolve; });
-  const reads = openProblems({holdRefusals});
+  const holdRefusals = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const reads = openProblems({ holdRefusals });
   fireEvent.click(await screen.findByRole("button", { name: "Problems" }));
   await waitFor(() => expect(document.activeElement?.textContent).toBe("Recent problems"));
   expect(reads.at(-1)?.get("problem_kind")).toBe("problems");
@@ -171,4 +178,12 @@ it("keeps the session filter when following the server portion of a summary", as
   release();
   await waitFor(() => expect(document.activeElement?.textContent).toBe("Refused starts"));
   expect(reads.at(-1)?.get("problem_kind")).toBe("problems");
+});
+
+it("does not jump to unfiltered rows if an older server answers a summary click", async () => {
+  openProblems({ fallback: true });
+  fireEvent.click(await screen.findByRole("button", { name: "Problems" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Heavy buffering" })).toBeNull());
+  expect(document.activeElement?.textContent).not.toBe("Recent problems");
+  expect(screen.getByText(/server doesn’t support this feature/i)).toBeTruthy();
 });

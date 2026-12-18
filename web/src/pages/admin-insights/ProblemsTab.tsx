@@ -197,6 +197,7 @@ export function ProblemsTab({
     refusal_kind: refusalKind,
   });
   const data = query.data;
+  const showTimeline = capability.data === "paged" && !!data && "timeline" in data;
   // The router can commit the new filter after the click's local state updates.
   // Wait for that filter and its rows before measuring the destination.
   const pendingJump = useRef<ProblemsView["problemKind"] | ProblemsView["refusalKind"]>(undefined);
@@ -205,6 +206,7 @@ export function ProblemsTab({
     if (!kind || query.isPlaceholderData || query.isFetching) return;
     if (kind !== problemKind && kind !== refusalKind) return;
     pendingJump.current = undefined;
+    if (!showTimeline || query.error) return;
     const heading = document.getElementById(
       kind === problemKind ? "recent-problems" : "refused-starts",
     );
@@ -296,7 +298,6 @@ export function ProblemsTab({
   }
 
   const { coverage, totals } = data;
-  const showTimeline = capability.data === "paged" && "timeline" in data;
   function showProblems(kind: NonNullable<ProblemsView["problemKind"]>) {
     pendingJump.current = kind;
     if (kind === problemKind) problemsPage.onPageChange(0);
@@ -358,6 +359,11 @@ export function ProblemsTab({
   return (
     <TooltipProvider delayDuration={150}>
       <div {...insightRefreshProps(query.isPlaceholderData, "space-y-5")}>
+        {!showTimeline && (problemKind || refusalKind) && (
+          <p role="status" className="text-muted-foreground text-sm">
+            {t("web.catalog.filters.heading")} — {t("error.capability_unsupported")}
+          </p>
+        )}
         <div className="flex flex-wrap items-center gap-2">
           <Select
             value={view.playMethod ?? ALL_VALUE}
