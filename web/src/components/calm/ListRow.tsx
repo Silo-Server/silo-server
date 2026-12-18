@@ -164,7 +164,9 @@ export function ListRow({
               dir={titleDir}
               className={cn(
                 "text-foreground/80 max-w-full shrink-0 font-semibold",
-                titleNode !== undefined ? "flex overflow-hidden" : "truncate",
+                titleNode !== undefined
+                  ? "flex min-w-0 overflow-hidden [&>span:not([dir])]:min-w-0 [&>span:not([dir])]:shrink"
+                  : "truncate",
               )}
             >
               {titleNode ?? title}
@@ -178,7 +180,9 @@ export function ListRow({
             <div className="flex min-w-0 items-center gap-2 text-[0.9375rem] font-semibold tracking-[-0.01em]">
               <span
                 dir={titleDir}
-                className={titleNode !== undefined ? "flex min-w-0 overflow-hidden" : "truncate"}
+                className={
+                  titleNode !== undefined ? "flex min-w-0 flex-wrap overflow-hidden" : "truncate"
+                }
               >
                 {titleNode ?? title}
               </span>

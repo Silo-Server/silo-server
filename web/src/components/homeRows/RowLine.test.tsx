@@ -93,11 +93,31 @@ describe("RowLine parameterized title bidi isolation", () => {
     const isolated = container.querySelector('b [dir="auto"]');
     expect(isolated).not.toBeNull();
     expect(isolated?.textContent).toBe("Classic Cinema 4K");
+    expect(isolated?.className).toContain("min-w-[3.5em]");
 
     const handle = screen.getByRole("button", {
       name: "Move Recently Added in Classic Cinema 4K",
     });
     expect(handle).toBeTruthy();
+  });
+
+  it("preserves server English wording when it differs from the English catalog", () => {
+    const serverTitle = "Recently added to Classic Cinema 4K";
+    const { container } = renderRowLine(
+      makeRow({
+        title: serverTitle,
+        titleKey: {
+          title: serverTitle,
+          key: "home.section.recentlyAddedIn",
+          args: { library: "Classic Cinema 4K" },
+        },
+      }),
+    );
+
+    const isolated = container.querySelector('[dir="auto"]');
+    expect(isolated?.textContent).toBe("Classic Cinema 4K");
+    expect(container.textContent).toContain(serverTitle);
+    expect(screen.getByRole("button", { name: `Move ${serverTitle}` })).toBeTruthy();
   });
 
   it("falls back to whole-title dir=auto when the row was renamed by the user", () => {

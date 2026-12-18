@@ -440,3 +440,30 @@ export function serverText(
 ): string {
   return serverTextWith(current, key, args, serverEnglish);
 }
+
+/**
+ * Rich-node counterpart of `serverTextWith`: formats `key` from the active
+ * language's catalog with `richArgs` overriding matching string `args`, using
+ * the same catalog-presence and placeholder-completeness checks as
+ * `serverTextWith`. Returns `undefined` in English or when the translation or
+ * any required argument is missing so callers can fall back to `serverEnglish`.
+ */
+export function serverRichTextWith(
+  intl: IntlShape,
+  key: string | undefined,
+  args: Record<string, string> | undefined,
+  richArgs: Record<string, ReactNode>,
+): ReactNode | undefined {
+  if (!key) return undefined;
+  const ast = translation(intl, key);
+  if (!ast) return undefined;
+  const { printed, selectors } = argumentUse(ast);
+  for (const name of [...printed, ...selectors]) {
+    if (typeof args?.[name] !== "string") return undefined;
+  }
+  const values: RichValues = { ...args, ...richArgs };
+  return intl.formatMessage(
+    { id: key },
+    prepareValues(intl, ast, values, true) as Record<string, PrimitiveType>,
+  );
+}

@@ -7,6 +7,7 @@ import {
   adminMessagesReady,
   appIntl,
   formatWith,
+  serverRichTextWith,
   serverTextWith,
   subscribeAppIntl,
   type RichValues,
@@ -43,6 +44,23 @@ export function useServerText(): (
   return useCallback(
     (key: string | undefined, args: Record<string, string> | undefined, serverEnglish: string) =>
       serverTextWith(intl, key, args, serverEnglish),
+    [intl],
+  );
+}
+
+/** `serverRichTextWith` for a component; re-renders when the language changes. */
+export function useServerRichText(): (
+  key: string | undefined,
+  args: Record<string, string> | undefined,
+  richArgs: Record<string, ReactNode>,
+) => ReactNode | undefined {
+  const intl = useAppIntl();
+  return useCallback(
+    (
+      key: string | undefined,
+      args: Record<string, string> | undefined,
+      richArgs: Record<string, ReactNode>,
+    ) => serverRichTextWith(intl, key, args, richArgs),
     [intl],
   );
 }
