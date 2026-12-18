@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
@@ -98,32 +99,44 @@ func TestProbeCoordinatorCoalescesBlockedPath(t *testing.T) {
 func TestProbeCoordinatorWaitsForSlowListingAfterStat(t *testing.T) {
 	t.Parallel()
 
-	release := make(chan struct{})
-	t.Cleanup(func() { close(release) })
-	coordinator := newProbeCoordinator()
-
+	const statBound, listBound, listing = 5 * time.Second, 30 * time.Second, 10 * time.Second
 	slowListing := func(_ string, statAnswered func()) Result {
 		statAnswered()
-		time.Sleep(60 * time.Millisecond) //nolint:forbidigo // The listing must outlast the stat bound to reach the list bound.
+		<-time.After(listing)
 		return Result{Reachable: true}
-	}
-	if got := coordinator.probe(context.Background(), "/slow-list", 20*time.Millisecond, 5*time.Second, slowListing); !got.Reachable {
-		t.Fatalf("slow listing after stat = %+v, want reachable", got)
-	}
-	if got := coordinator.probe(context.Background(), "/slow-list", 20*time.Millisecond, 20*time.Millisecond, slowListing); got.Reachable || got.ErrorCode != ErrCodeTimeout {
-		t.Fatalf("slow listing without a list bound = %+v, want timeout", got)
 	}
 
-	hungStat := func(string, func()) Result {
-		<-release
-		return Result{Reachable: true}
+	cases := []struct {
+		name        string
+		listBound   time.Duration
+		probe       func(string, func()) Result
+		wantOK      bool
+		wantElapsed time.Duration
+	}{
+		{"slow listing after stat", listBound, slowListing, true, listing},
+		{"slow listing with one bound", statBound, slowListing, false, statBound},
+		{"stat never answers", listBound, func(string, func()) Result {
+			<-time.After(time.Hour)
+			return Result{Reachable: true}
+		}, false, statBound},
 	}
-	start := time.Now()
-	if got := coordinator.probe(context.Background(), "/hung-stat", 20*time.Millisecond, 5*time.Second, hungStat); got.Reachable || got.ErrorCode != ErrCodeTimeout {
-		t.Fatalf("hung stat = %+v, want timeout", got)
-	}
-	if elapsed := time.Since(start); elapsed > 2*time.Second {
-		t.Fatalf("hung stat waited %v, want the stat bound, not the list bound", elapsed)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				start := time.Now()
+				got := newProbeCoordinator().probe(context.Background(), "/root", statBound, tc.listBound, tc.probe)
+				if got.Reachable != tc.wantOK || (!tc.wantOK && got.ErrorCode != ErrCodeTimeout) {
+					t.Fatalf("probe = %+v, want reachable=%v", got, tc.wantOK)
+				}
+				if elapsed := time.Since(start); elapsed != tc.wantElapsed {
+					t.Fatalf("probe answered after %v, want %v", elapsed, tc.wantElapsed)
+				}
+				// Let the abandoned probe finish so the bubble can end.
+				<-time.After(2 * time.Hour)
+				synctest.Wait()
+			})
+		})
 	}
 }
 
