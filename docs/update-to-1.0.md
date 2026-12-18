@@ -311,7 +311,9 @@ proxy start playback again once.
    (`ENABLE_NODE_ACCESS` on the bundled image).
 
 Network access provider plugins no longer run on proxy nodes; clients that reach the server through
-a provider are served by the main server. See [proxy nodes](architecture/proxy-nodes.md) for the
+a provider are served by the main server. A proxy that joined a provider's network before (a
+Tailscale device, for example) stays listed there with nothing in Silo to remove it: remove those
+devices in the provider's own console. See [proxy nodes](architecture/proxy-nodes.md) for the
 design.
 
 ## Integration checklist

@@ -52486,7 +52486,7 @@
         "additionalProperties": false,
         "properties": {
           "hosts": {
-            "description": "Host ids to act on (api, node:\u003cid\u003e); omitted means every host",
+            "description": "Host ids to act on (api); omitted means every host",
             "items": {
               "type": "string"
             },
@@ -52509,8 +52509,7 @@
           },
           "role": {
             "enum": [
-              "api",
-              "proxy"
+              "api"
             ],
             "type": "string"
           }

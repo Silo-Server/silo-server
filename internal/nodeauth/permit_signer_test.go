@@ -63,7 +63,7 @@ func TestPermitSignerSignsOnlyForItsNodeAndPermit(t *testing.T) {
 		wantWhy error
 	}{
 		{"proxy target", request(http.MethodGet, manifest),
-			func(req *http.Request) error { return SignProxy(req, relayNodeURL, signer) }, ErrUnknownNode, nil},
+			func(req *http.Request) error { return SignWith(req, TargetProxy, relayNodeURL, signer) }, ErrUnknownNode, nil},
 		{"another node URL", request(http.MethodGet, "http://other.test/worker/transcode/tr-abc_1/master.m3u8"),
 			func(req *http.Request) error { return SignTranscode(req, "http://other.test/worker", signer) }, ErrUnknownNode, nil},
 		{"request addressed elsewhere", request(http.MethodGet, "http://other.test/worker/transcode/tr-abc_1/master.m3u8"),

@@ -150,12 +150,6 @@ func SignTranscode(req *http.Request, nodeURL string, keys Keyring) error {
 	return SignWith(req, TargetTranscode, nodeURL, keys)
 }
 
-// SignProxy authenticates req for the proxy registered at nodeURL with that
-// proxy's own key. See SignWith.
-func SignProxy(req *http.Request, nodeURL string, keys Keyring) error {
-	return SignWith(req, TargetProxy, nodeURL, keys)
-}
-
 // SignWith authenticates req for the worker of kind target registered at
 // nodeURL with the key keys returns for it (see sign). A nil keyring or an
 // empty key is ErrNoSecret, so a sender that was never given its keys fails

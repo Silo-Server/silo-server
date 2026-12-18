@@ -38159,7 +38159,7 @@ export interface components {
       state: "available" | "disabled" | "not_configured" | "unsupported";
     };
     NetworkAccessCommand: {
-      /** @description Host ids to act on (api, node:<id>); omitted means every host */
+      /** @description Host ids to act on (api); omitted means every host */
       hosts?: string[];
     };
     NetworkAccessHostRef: {
@@ -38168,7 +38168,7 @@ export interface components {
       /** @description Server name of the API host */
       name: string;
       /** @enum {string} */
-      role: "api" | "proxy";
+      role: "api";
     };
     NetworkAccessHostStatus: {
       /** @description Overlay IP addresses */

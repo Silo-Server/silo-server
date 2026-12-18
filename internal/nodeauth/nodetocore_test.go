@@ -269,7 +269,7 @@ func TestSignWithUsesTheKeyringKey(t *testing.T) {
 		}
 	}
 	req = httptest.NewRequest(http.MethodGet, "/status", nil)
-	if err := SignProxy(req, "http://node.test", sharedSecret(testSecret)); err != nil || VerifySigned(req, testSecret) != nil {
+	if err := SignWith(req, TargetProxy, "http://node.test", sharedSecret(testSecret)); err != nil || VerifySigned(req, testSecret) != nil {
 		t.Fatalf("a shared-secret keyring does not sign like sign: %v", err)
 	}
 }
