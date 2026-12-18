@@ -24,7 +24,7 @@ var proxyRoutes = []struct {
 	{PathProxySync, ProxySyncRequest{Sessions: []string{"play-1"}}},
 	{PathProxyRelayPermits, RelayPermitRequest{TransportID: "transport-1", StreamToken: "stream-token"}},
 	{PathProxyArtifactMissing, ArtifactMissingRequest{DownloadToken: "download-token"}},
-	{PathProxyDownloadBudget, DownloadBudgetRequest{Requests: []DownloadBudgetItem{{UserID: 7, Bytes: 1 << 20}}}},
+	{PathProxyDownloadBudget, DownloadBudgetRequest{UserID: 7, Bytes: 1 << 20}},
 }
 
 // proxyAuthorities is every proxy route's authority, recording the proxy
@@ -61,7 +61,7 @@ func (a *proxyAuthorities) ReportArtifactMissing(_ context.Context, proxyID int,
 
 func (a *proxyAuthorities) LeaseDownloadBudget(_ context.Context, proxyID int, req DownloadBudgetRequest) (*DownloadBudgetResponse, error) {
 	a.calledAs = append(a.calledAs, proxyID)
-	return &DownloadBudgetResponse{Grants: []DownloadBudgetGrant{{UserID: req.Requests[0].UserID, Bytes: req.Requests[0].Bytes}}, ValidMillis: 250}, a.err
+	return &DownloadBudgetResponse{Bytes: req.Bytes}, a.err
 }
 
 // proxyRouteFixture is a core with a transcode node (1) and a keyed proxy
@@ -248,8 +248,7 @@ func TestProxyRoutesRefuseMalformedRequests(t *testing.T) {
 		{"relay permit for two targets", PathProxyRelayPermits, RelayPermitRequest{TransportID: "transport-1", ArtifactID: "artifact-1", StreamToken: "token"}, http.StatusBadRequest},
 		{"artifact miss without a token", PathProxyArtifactMissing, ArtifactMissingRequest{}, http.StatusBadRequest},
 		{"sync over its bound", PathProxySync, ProxySyncRequest{Sessions: make([]string, MaxProxySyncEntries+1)}, http.StatusRequestEntityTooLarge},
-		{"budget for nothing", PathProxyDownloadBudget, DownloadBudgetRequest{}, http.StatusBadRequest},
-		{"budget of no bytes", PathProxyDownloadBudget, DownloadBudgetRequest{Requests: []DownloadBudgetItem{{UserID: 7}}}, http.StatusBadRequest},
+		{"budget of no bytes", PathProxyDownloadBudget, DownloadBudgetRequest{UserID: 7}, http.StatusBadRequest},
 	} {
 		if got := f.serve(2, f.proxyKey, http.MethodPost, tc.path, tc.body, nil); got.Code != tc.want {
 			t.Errorf("%s: %d %s, want %d", tc.name, got.Code, got.Body.String(), tc.want)

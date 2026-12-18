@@ -40,19 +40,15 @@ func (d Dependencies) downloadTokenVerifier() streamtoken.Verifier {
 // a proxy's lease of download bytes. Its manager reserves from the same Redis
 // buckets as every server's own transfers (SetSharedBudget with the client
 // and settings the download service uses), so proxies and API servers share
-// the server-wide and per-account budgets. Without Redis it reserves from
-// in-process buckets of its own, which the proxies this server answers share
-// with one another but not with this server's own transfers. Without the
-// configuration the route answers 501.
+// the server-wide and per-account budgets. Without Redis there is no budget
+// to share: the route answers 501 and each proxy paces by its own caps.
 func (d Dependencies) proxyBudgetAuthority() nodecontrol.ProxyBudgetAuthority {
-	if d.Config == nil {
+	if d.Config == nil || d.DB == nil || d.DownloadBandwidthRedis == nil {
 		return nil
 	}
 	manager := downloads.NewBandwidthManager(d.Config.Download.ServerBandwidthBPS, d.Config.Download.UserBandwidthBPS)
-	if d.DB != nil {
-		manager.SetSharedBudget(d.DownloadBandwidthRedis, downloads.BandwidthRates(d.DB))
-	}
-	return nodecontrol.NewProxyDownloadBudget(manager, downloads.BudgetLeaseValidity)
+	manager.SetSharedBudget(d.DownloadBandwidthRedis, downloads.BandwidthRates(d.DB))
+	return nodecontrol.NewProxyDownloadBudget(manager)
 }
 
 // wirePlaybackNodeAuth gives the playback handler the node credentials it

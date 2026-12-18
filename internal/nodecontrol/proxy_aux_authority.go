@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -85,139 +84,42 @@ func downloadTokenProxy(claims *streamtoken.Claims) int {
 }
 
 // DownloadBudgetReserver takes download bytes from the budgets every server
-// shares (*downloads.BandwidthManager): up to one lease for an account,
-// asked for by a proxy, the wait before the bytes may be sent, and 0 bytes
-// with the wait before asking again when the reservation would wait too long
-// or the server-wide budget already owes that proxy a lease.
+// shares (*downloads.BandwidthManager): up to one lease for an account, and
+// the wait before the bytes may be sent.
 type DownloadBudgetReserver interface {
-	Reserve(ctx context.Context, proxyID, userID, bytes int) (int, time.Duration, error)
+	Reserve(ctx context.Context, userID, bytes int) (int, time.Duration, error)
 }
 
-// Bounds on the accounts one proxy leases for. A proxy names the accounts
-// itself and the core does not look them up; each distinct account costs a
-// per-account bucket (a Redis key, or an in-process limiter), so one proxy
-// may name at most MaxProxyBudgetAccounts distinct accounts per
-// proxyBudgetAccountWindow on each API server. Leases for more are refused
-// until the window turns. A proxy relays downloads for far fewer accounts at
-// once than this.
-const (
-	MaxProxyBudgetAccounts   = 512
-	proxyBudgetAccountWindow = time.Minute
-)
-
-var (
-	proxyBudgetLeasedBytes = promauto.NewCounterVec(prometheus.CounterOpts{
-		Name: "silo_proxy_download_budget_leased_bytes_total",
-		Help: "Download bytes this API server leased to a key-only proxy from the shared download budgets, by proxy node id.",
-	}, []string{nodeLabel})
-	proxyBudgetAccountsRefused = promauto.NewCounterVec(prometheus.CounterOpts{
-		Name: "silo_proxy_download_budget_accounts_refused_total",
-		Help: "Download budget lease items refused because the proxy named more distinct accounts within a minute than one proxy may, by proxy node id.",
-	}, []string{nodeLabel})
-)
-
-// proxyAccountWindow is the distinct accounts one proxy leased for since
-// start.
-type proxyAccountWindow struct {
-	start    time.Time
-	accounts map[int]struct{}
-}
-
-// proxyBudgetDeadline bounds one lease call on the core, well inside the
-// proxy's own wait for it.
-const proxyBudgetDeadline = 1500 * time.Millisecond
+var proxyBudgetLeasedBytes = promauto.NewCounterVec(prometheus.CounterOpts{
+	Name: "silo_proxy_download_budget_leased_bytes_total",
+	Help: "Download bytes this API server leased to a key-only proxy from the shared download budgets, by proxy node id.",
+}, []string{nodeLabel})
 
 // ProxyDownloadBudget is the core's authority of POST
-// self/proxy/download-budget: each item is one reservation from the shared
-// buckets, charged once, the same buckets the core's own transfers pay from.
+// self/proxy/download-budget: one reservation from the shared buckets,
+// charged once, the same buckets the core's own transfers pay from.
 type ProxyDownloadBudget struct {
 	reserver DownloadBudgetReserver
-	valid    time.Duration
-	now      func() time.Time
-
-	mu      sync.Mutex
-	windows map[int]*proxyAccountWindow
 }
 
 var _ ProxyBudgetAuthority = (*ProxyDownloadBudget)(nil)
 
-// NewProxyDownloadBudget returns the authority. valid is how long a grant
-// stays spendable after the answer (downloads.BudgetLeaseValidity).
-func NewProxyDownloadBudget(reserver DownloadBudgetReserver, valid time.Duration) *ProxyDownloadBudget {
-	return &ProxyDownloadBudget{reserver: reserver, valid: valid, now: time.Now, windows: map[int]*proxyAccountWindow{}}
+// NewProxyDownloadBudget returns the authority.
+func NewProxyDownloadBudget(reserver DownloadBudgetReserver) *ProxyDownloadBudget {
+	return &ProxyDownloadBudget{reserver: reserver}
 }
 
-// admitAccount reports whether proxyID may lease for userID now, counting the
-// account into the proxy's window, and otherwise the wait until the window
-// turns. Windows of proxies that have not asked for a window's length are
-// dropped when another proxy starts one.
-func (b *ProxyDownloadBudget) admitAccount(proxyID, userID int, now time.Time) (bool, time.Duration) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	window := b.windows[proxyID]
-	if window == nil {
-		for id, other := range b.windows {
-			if now.Sub(other.start) >= 2*proxyBudgetAccountWindow {
-				delete(b.windows, id)
-			}
-		}
-		window = &proxyAccountWindow{start: now, accounts: map[int]struct{}{}}
-		b.windows[proxyID] = window
-	}
-	if now.Sub(window.start) >= proxyBudgetAccountWindow {
-		window.start = now
-		clear(window.accounts)
-	}
-	if _, seen := window.accounts[userID]; seen {
-		return true, 0
-	}
-	if len(window.accounts) >= MaxProxyBudgetAccounts {
-		return false, window.start.Add(proxyBudgetAccountWindow).Sub(now)
-	}
-	window.accounts[userID] = struct{}{}
-	return true, 0
-}
-
-// LeaseDownloadBudget implements ProxyBudgetAuthority. Every reservation is
-// made for the calling proxy (proxyID): the reserver lets the server-wide
-// bucket owe it at most one lease, and an account beyond the proxy's
-// MaxProxyBudgetAccounts for the window is refused without a reservation.
-// A failed reservation fails the call (503): the proxy then spends what it
-// holds and paces by its own caps. Reservations already made in that call
-// are not handed back, so a failure can only over-charge the budget, never
-// under-charge it.
+// LeaseDownloadBudget implements ProxyBudgetAuthority. A failed reservation
+// fails the call (503), and the proxy paces that lease by its own caps.
 func (b *ProxyDownloadBudget) LeaseDownloadBudget(ctx context.Context, proxyID int, req DownloadBudgetRequest) (*DownloadBudgetResponse, error) {
-	if b == nil || b.reserver == nil || b.valid <= 0 || proxyID <= 0 {
+	if b == nil || b.reserver == nil || proxyID <= 0 {
 		return nil, errors.New("download-budget: authority not configured")
 	}
-	ctx, cancel := context.WithTimeout(ctx, proxyBudgetDeadline)
-	defer cancel()
-	node := strconv.Itoa(proxyID)
-	leased := 0
-	defer func() {
-		if leased > 0 {
-			proxyBudgetLeasedBytes.WithLabelValues(node).Add(float64(leased))
-		}
-	}()
-	answer := &DownloadBudgetResponse{Grants: make([]DownloadBudgetGrant, 0, len(req.Requests)), ValidMillis: int(b.valid / time.Millisecond)}
-	for _, item := range req.Requests {
-		if ok, wait := b.admitAccount(proxyID, item.UserID, b.now()); !ok {
-			proxyBudgetAccountsRefused.WithLabelValues(node).Inc()
-			answer.Grants = append(answer.Grants, DownloadBudgetGrant{UserID: item.UserID, RetryAfterMillis: millisCeil(wait)})
-			continue
-		}
-		bytes, wait, err := b.reserver.Reserve(ctx, proxyID, item.UserID, item.Bytes)
-		if err != nil {
-			return nil, err //nolint:wrapcheck // Answered as 503.
-		}
-		granted := min(max(bytes, 0), item.Bytes)
-		leased += granted
-		answer.Grants = append(answer.Grants, DownloadBudgetGrant{UserID: item.UserID, Bytes: granted, RetryAfterMillis: millisCeil(wait)})
+	bytes, wait, err := b.reserver.Reserve(ctx, req.UserID, req.Bytes)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // Answered as 503.
 	}
-	return answer, nil
-}
-
-// millisCeil is d in whole milliseconds, rounded up.
-func millisCeil(d time.Duration) int {
-	return int((d + time.Millisecond - 1) / time.Millisecond)
+	granted := min(max(bytes, 0), req.Bytes)
+	proxyBudgetLeasedBytes.WithLabelValues(strconv.Itoa(proxyID)).Add(float64(granted))
+	return &DownloadBudgetResponse{Bytes: granted, RetryAfterMillis: int((wait + time.Millisecond - 1) / time.Millisecond)}, nil
 }

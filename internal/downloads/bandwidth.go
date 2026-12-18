@@ -7,7 +7,6 @@ import (
 	"io"
 	"log/slog"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -32,16 +31,6 @@ type BandwidthManager struct {
 	ratesAt    time.Time
 	// source, when set, pays for bytes before the limiters (budget_lease.go).
 	source BudgetSource
-	// leaseMu guards proxyOwed: per proxy, until when the in-process server
-	// bucket owes its last lease (reserveLocal).
-	leaseMu   sync.Mutex
-	proxyOwed map[int]time.Time
-	// limitersPruned is when getUserLimiter last dropped idle per-user
-	// limiters (unix nanoseconds).
-	limitersPruned atomic.Int64
-	// now is the clock a transfer's paid-ahead credit expires by; tests
-	// replace it.
-	now func() time.Time
 }
 
 // bandwidthRatesTTL bounds how long an edit takes to reach transfers that are
@@ -147,35 +136,11 @@ func (bm *BandwidthManager) getUserLimiter(userID int) *rate.Limiter {
 		lim, _ := v.(*rate.Limiter)
 		return lim
 	}
-	bm.pruneUserLimiters()
 	burst := max(int(ubps/4), 32*1024)
 	limiter := rate.NewLimiter(rate.Limit(ubps), burst)
 	actual, _ := bm.userLimiters.LoadOrStore(userID, limiter)
 	lim, _ := actual.(*rate.Limiter)
 	return lim
-}
-
-// userLimiterPruneInterval spaces the sweeps of idle per-user limiters.
-const userLimiterPruneInterval = time.Minute
-
-// pruneUserLimiters drops, at most once per userLimiterPruneInterval and only
-// when a new account's limiter is about to be added, every per-user limiter
-// whose bucket is full. A full bucket admits exactly what a new one would, so
-// no account's pace changes; the map keeps only the accounts that sent within
-// about one burst window, however many account ids leases or transfers have
-// named (a proxy's lease names any id it likes).
-func (bm *BandwidthManager) pruneUserLimiters() {
-	now := bm.clock()
-	last := bm.limitersPruned.Load()
-	if now.UnixNano()-last < int64(userLimiterPruneInterval) || !bm.limitersPruned.CompareAndSwap(last, now.UnixNano()) {
-		return
-	}
-	bm.userLimiters.Range(func(key, value any) bool {
-		if limiter, _ := value.(*rate.Limiter); limiter != nil && limiter.TokensAt(now) >= float64(limiter.Burst()) {
-			bm.userLimiters.CompareAndDelete(key, value)
-		}
-		return true
-	})
 }
 
 // ThrottledReader wraps an io.ReadSeeker with bandwidth limiting for the given user.
@@ -237,16 +202,17 @@ type throttledReader struct {
 	// io.Copy read at most 32 KiB at a time; paying a whole chunk ahead keeps a
 	// fast cap from being bounded by one budget round trip per read.
 	credit int
-	// creditAt is when credit was paid. Under a budget source, credit older
-	// than BudgetLeaseValidity is dropped: it came from a lease that has
-	// ended, so a transfer resumed after a pause or a seek pays again.
-	creditAt time.Time
 }
 
 func (t *throttledReader) Read(p []byte) (int, error) {
 	// Bound exposure to one charged chunk, regardless of io.Copy's buffer size.
 	t.manager.mu.RLock()
 	chunk := bandwidthChunk(t.manager.serverBPS, t.manager.userBPS)
+	pay := chunk
+	if t.manager.source != nil {
+		// A budget source is a round trip to the core: pay a lease ahead.
+		pay = LeaseBytes(t.manager.serverBPS, t.manager.userBPS)
+	}
 	t.manager.mu.RUnlock()
 	if len(p) > chunk {
 		p = p[:chunk]
@@ -255,17 +221,13 @@ func (t *throttledReader) Read(p []byte) (int, error) {
 		return 0, err
 	}
 	n, err := t.r.Read(p)
-	if t.credit > 0 && t.manager.budgetSource() != nil && t.manager.clock().Sub(t.creditAt) > BudgetLeaseValidity {
-		t.credit = 0
-	}
 	if n > t.credit {
-		charge := max(chunk, n)
+		charge := max(pay, n)
 		if chargeErr := t.manager.wait(t.ctx, t.userID, charge); chargeErr != nil {
 			// io.Copy writes n even with an error: never expose uncharged bytes.
 			return 0, chargeErr
 		}
 		t.credit += charge
-		t.creditAt = t.manager.clock()
 	}
 	if n > 0 {
 		t.credit -= n
@@ -274,19 +236,14 @@ func (t *throttledReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// clock is the manager's time, time.Now unless a test set one.
-func (bm *BandwidthManager) clock() time.Time {
-	if bm.now != nil {
-		return bm.now()
-	}
-	return time.Now()
-}
-
 // wait pays for bytes of userID's transfer. A budget source pays first; what
 // it reports it cannot pay is paced by the in-process limiters at the
 // manager's own limits.
 func (bm *BandwidthManager) wait(ctx context.Context, userID, bytes int) error {
-	if source := bm.budgetSource(); source != nil {
+	bm.mu.RLock()
+	source := bm.source
+	bm.mu.RUnlock()
+	if source != nil {
 		err := source.Wait(ctx, userID, bytes)
 		unavailable, ok := errors.AsType[*BudgetUnavailableError](err)
 		if !ok {
@@ -327,7 +284,7 @@ func (bm *BandwidthManager) waitLocal(ctx context.Context, userID, bytes int) er
 func (bm *BandwidthManager) waitShared(ctx context.Context, userID, bytes int) error {
 	var failingSince time.Time
 	for bytes > 0 {
-		charge, delay, err := bm.chargeShared(ctx, userID, bytes)
+		charge, delay, err := bm.chargeShared(ctx, userID, bytes, bandwidthChunk)
 		if err != nil {
 			if delay, err = budgetRetry(ctx, &failingSince, err); err != nil {
 				return err
@@ -349,9 +306,10 @@ func (bm *BandwidthManager) waitShared(ctx context.Context, userID, bytes int) e
 	return nil
 }
 
-// chargeShared reserves up to one chunk of bytes in the shared buckets and
-// returns how many it reserved and how long to wait before sending them.
-func (bm *BandwidthManager) chargeShared(ctx context.Context, userID, bytes int) (int, time.Duration, error) {
+// chargeShared reserves up to size(rates) of bytes in the shared buckets
+// (one chunk for a transfer, one lease for a proxy) and returns how many it
+// reserved and how long to wait before sending them.
+func (bm *BandwidthManager) chargeShared(ctx context.Context, userID, bytes int, size func(serverBPS, userBPS int64) int) (int, time.Duration, error) {
 	// currentRates bounds its own settings read and needs the transfer's
 	// context to tell a canceled transfer from a slow read.
 	server, user, err := bm.currentRates(ctx)
@@ -362,7 +320,7 @@ func (bm *BandwidthManager) chargeShared(ctx context.Context, userID, bytes int)
 	defer cancel()
 	// A rate lowered mid-read can leave the bytes above the new burst; charge
 	// them in pieces so one reservation stays about a chunk long.
-	charge := min(bytes, bandwidthChunk(server, user))
+	charge := min(bytes, size(server, user))
 	if server <= 0 && user <= 0 {
 		return charge, 0, nil
 	}

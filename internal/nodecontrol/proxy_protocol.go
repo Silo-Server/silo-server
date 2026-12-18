@@ -22,8 +22,6 @@ const (
 	// MaxRelayFailedNodes bounds the nodes one relay permit request says it
 	// could not reach.
 	MaxRelayFailedNodes = 8
-	// MaxDownloadBudgetItems bounds the reservations of one budget request.
-	MaxDownloadBudgetItems = 256
 )
 
 // ProxyAuthorizeRequest asks whether the viewer who presented AccessToken in
@@ -160,32 +158,19 @@ type ArtifactMissingRequest struct {
 	DownloadToken string `json:"download_token"`
 }
 
-// DownloadBudgetItem asks to send Bytes of downloads to UserID.
-type DownloadBudgetItem struct {
+// DownloadBudgetRequest reserves Bytes of downloads for UserID from the
+// budgets all servers share.
+type DownloadBudgetRequest struct {
 	UserID int `json:"user_id"`
 	Bytes  int `json:"bytes"`
 }
 
-// DownloadBudgetGrant is what one DownloadBudgetItem was given: Bytes, at
-// most what it asked for, to send after RetryAfterMillis. Bytes 0 is a
-// refusal to ask again after RetryAfterMillis.
-type DownloadBudgetGrant struct {
-	UserID           int `json:"user_id"`
+// DownloadBudgetResponse is what a DownloadBudgetRequest was given: Bytes, at
+// most what it asked for and at most one lease, to send after
+// RetryAfterMillis. The bytes are reserved when the core answers.
+type DownloadBudgetResponse struct {
 	Bytes            int `json:"bytes"`
 	RetryAfterMillis int `json:"retry_after_ms,omitempty"`
-}
-
-// DownloadBudgetRequest reserves download bytes from the budgets all servers
-// share, for at most MaxDownloadBudgetItems accounts.
-type DownloadBudgetRequest struct {
-	Requests []DownloadBudgetItem `json:"requests"`
-}
-
-// DownloadBudgetResponse answers each item of a DownloadBudgetRequest, in
-// order. A grant not spent within ValidMillis of the answer is lost.
-type DownloadBudgetResponse struct {
-	Grants      []DownloadBudgetGrant `json:"grants"`
-	ValidMillis int                   `json:"valid_ms"`
 }
 
 // Reasons a proxy route refuses a request, in the body of a 403, 404, 409 or

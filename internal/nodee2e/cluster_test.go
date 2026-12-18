@@ -301,12 +301,12 @@ type budgetReserver struct {
 	reserved atomic.Int64
 }
 
-func (b *budgetReserver) Reserve(ctx context.Context, proxy, user, bytes int) (int, time.Duration, error) {
+func (b *budgetReserver) Reserve(ctx context.Context, user, bytes int) (int, time.Duration, error) {
 	if b.down.Load() {
 		return 0, 0, errors.New("download budget store unavailable")
 	}
 	b.calls.Add(1)
-	granted, wait, err := b.manager.Reserve(ctx, proxy, user, bytes)
+	granted, wait, err := b.manager.Reserve(ctx, user, bytes)
 	b.reserved.Add(int64(granted))
 	return granted, wait, err
 }
@@ -479,7 +479,10 @@ func newCluster(t *testing.T, opts clusterOptions) *cluster {
 	c.media = writeMedia(t, dir)
 	c.catalog = &catalog{files: map[int]string{mediaFileID: c.media}}
 	c.ffmpeg = writeFakeFFmpeg(t, dir)
-	c.budget = &budgetReserver{manager: downloads.NewBandwidthManager(0, opts.downloadUserMbps*125_000)}
+	// The shared buckets every API server charges: the cluster's Redis.
+	userBPS := opts.downloadUserMbps * 125_000
+	c.budget = &budgetReserver{manager: downloads.NewBandwidthManager(0, userBPS)}
+	c.budget.manager.SetSharedBudget(rdb, func(context.Context) (int64, int64, error) { return 0, userBPS, nil })
 	c.settings = map[string]string{
 		"playback.ffmpeg_path":           c.ffmpeg,
 		"playback.hw_accel":              playback.HWAccelNone,
@@ -520,7 +523,7 @@ func (c *cluster) newReplica() *coreReplica {
 		Grants:    grants,
 		Sync:      &proxyauth.Sync{Grants: c.grantStore, Logins: c.logins, Deny: deny},
 		Artifacts: nodecontrol.NewProxyArtifactMisses(c.tokens, c.artifacts),
-		Budget:    nodecontrol.NewProxyDownloadBudget(c.budget, downloads.BudgetLeaseValidity),
+		Budget:    nodecontrol.NewProxyDownloadBudget(c.budget),
 		// Relay permits, built as internal/api builds them: the client's
 		// token or the grant's relay proof says what may be relayed, the
 		// recipe store and the node rows say from where.

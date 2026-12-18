@@ -36,71 +36,34 @@ func TestTwoProxyLeasesShareServerAndUserBudgets(t *testing.T) {
 		t.Fatalf("lease = %d bytes, want 250 ms of the user rate", lease)
 	}
 	ctx := t.Context()
-	got, wait, err := coreA.Reserve(ctx, 1, 1, 10_000_000)
+	got, wait, err := coreA.Reserve(ctx, 1, 10_000_000)
 	if err != nil || got != 100_000 || wait != 0 {
 		t.Fatalf("first lease = %d bytes, wait %s, %v; want one lease, no wait", got, wait, err)
 	}
-	got, wait, err = coreB.Reserve(ctx, 2, 1, 100_000)
+	got, wait, err = coreB.Reserve(ctx, 1, 100_000)
 	if err != nil || got != 100_000 || wait < 200*time.Millisecond || wait > 300*time.Millisecond {
 		t.Fatalf("second lease of the account on another server = %d bytes, wait %s, %v; want ~250 ms", got, wait, err)
 	}
 	// The server bucket has paid 200,000 of its 400,000 burst: another account
 	// still leases without waiting.
-	got, wait, err = coreB.Reserve(ctx, 2, 2, 100_000)
+	got, wait, err = coreB.Reserve(ctx, 2, 100_000)
 	if err != nil || got != 100_000 || wait != 0 {
 		t.Fatalf("other account's lease = %d bytes, wait %s, %v; want no wait", got, wait, err)
 	}
 	// The core's own transfer of account 1 charges the same bucket and waits
 	// behind both leases.
-	_, wait, err = coreA.chargeShared(ctx, 1, 40_000)
+	_, wait, err = coreA.chargeShared(ctx, 1, 40_000, bandwidthChunk)
 	if err != nil || wait < 250*time.Millisecond {
 		t.Fatalf("core transfer after two leases waits %s, %v; want at least the 250 ms the second lease owes", wait, err)
 	}
 }
 
-// TestLeaseBeyondMaxWaitIsRefusedAndReservesNothing: a lease that would wait
-// longer than BudgetLeaseMaxWait is refused, names a retry wait, and leaves
-// the buckets as they were.
-func TestLeaseBeyondMaxWaitIsRefusedAndReservesNothing(t *testing.T) {
-	mr := miniredis.RunT(t)
-	bm := sharedLeaseManager(t, mr, 0, 400_000)
-	ctx := t.Context()
-	for range 5 { // 5 leases: the fifth waits 1 s, the limit
-		if got, _, err := bm.Reserve(ctx, 1, 3, 100_000); err != nil || got != 100_000 {
-			t.Fatalf("lease = %d, %v", got, err)
-		}
-	}
-	before := mr.HGet("silo:downloads:{bandwidth}:user:3", "tokens")
-	got, retry, err := bm.Reserve(ctx, 1, 3, 100_000)
-	if err != nil || got != 0 || retry <= 0 || retry > 300*time.Millisecond {
-		t.Fatalf("lease past the wait limit = %d bytes, retry %s, %v; want a refusal with a short retry", got, retry, err)
-	}
-	if after := mr.HGet("silo:downloads:{bandwidth}:user:3", "tokens"); after != before {
-		t.Fatalf("refused lease moved the bucket from %s to %s", before, after)
-	}
-}
-
-// TestInProcessLeaseSharesTheProcessLimiters: without Redis a lease comes out
-// of the same in-process buckets as the server's transfers, and a lease past
-// the wait limit is handed back.
-func TestInProcessLeaseSharesTheProcessLimiters(t *testing.T) {
-	bm := NewBandwidthManager(0, 400_000)
-	for i := range 4 {
-		got, wait, err := bm.Reserve(t.Context(), 1, 4, 100_000)
-		if err != nil || got != 100_000 || wait > BudgetLeaseMaxWait {
-			t.Fatalf("lease %d = %d bytes, wait %s, %v", i, got, wait, err)
-		}
-	}
-	// A transfer of the same process takes the next second's bytes.
-	if err := bm.getUserLimiter(4).ReserveN(time.Now(), 100_000); !err.OK() {
-		t.Fatal("transfer reservation refused")
-	}
-	got, retry, err := bm.Reserve(t.Context(), 1, 4, 100_000)
-	if err != nil || got != 0 || retry <= 0 {
-		t.Fatalf("lease past the wait limit = %d bytes, retry %s, %v", got, retry, err)
-	}
-	if tokens := bm.getUserLimiter(4).Tokens(); tokens < -500_000 {
-		t.Fatalf("refused lease stayed reserved: %f tokens", tokens)
+// TestLeaseNeedsTheSharedBuckets: without Redis there is nothing to share,
+// and a lease is an error (the route answers 503, the proxy paces by its own
+// caps).
+func TestLeaseNeedsTheSharedBuckets(t *testing.T) {
+	if got, _, err := NewBandwidthManager(0, 400_000).Reserve(t.Context(), 4, 100_000); err == nil || got != 0 {
+		t.Fatalf("a lease without shared buckets = %d bytes, %v; want an error", got, err)
 	}
 }
 
@@ -166,92 +129,17 @@ func TestBudgetSourcePaysBeforeLocalLimiters(t *testing.T) {
 	}
 }
 
-// TestTransferCreditExpiresWithItsLease: bytes a transfer paid ahead under a
-// budget source are dropped once a lease would have ended, so a transfer that
-// resumes after a pause or a seek pays again instead of spending them.
-func TestTransferCreditExpiresWithItsLease(t *testing.T) {
+// TestTransferPaysALeaseAhead: under a budget source a transfer pays one
+// lease per round trip, not one chunk.
+func TestTransferPaysALeaseAhead(t *testing.T) {
 	source := &recordingSource{pay: true}
-	bm := NewBandwidthManager(0, 4_000_000)
+	bm := NewBandwidthManager(0, 4_000_000) // lease: 1,000,000 bytes; chunk: 100,000
 	bm.SetBudgetSource(source)
-	now := time.Now()
-	bm.now = func() time.Time { return now }
-	reader := bm.ThrottledReader(t.Context(), bytes.NewReader(bytes.Repeat([]byte("x"), 1_000_000)), 7)
-	buffer := make([]byte, 1024)
-	if _, err := reader.Read(buffer); err != nil {
-		t.Fatal(err)
+	data := bytes.Repeat([]byte("x"), 1_000_000)
+	if n, err := io.Copy(io.Discard, bm.ThrottledStreamReader(t.Context(), bytes.NewReader(data), 7)); err != nil || n != int64(len(data)) {
+		t.Fatalf("copied %d, %v", n, err)
 	}
-	if _, err := reader.Read(buffer); err != nil || source.callCount() != 1 {
-		t.Fatalf("second read within the chunk paid again: %d calls, %v", source.callCount(), err)
-	}
-	if _, err := reader.Seek(500_000, io.SeekStart); err != nil {
-		t.Fatal(err)
-	}
-	now = now.Add(BudgetLeaseValidity + time.Millisecond)
-	if _, err := reader.Read(buffer); err != nil || source.callCount() != 2 {
-		t.Fatalf("read after the lease ended spent old credit: %d calls, %v", source.callCount(), err)
-	}
-}
-
-// TestProxyLeasesLeaveTheServerBucketOwingAtMostOneLease: a proxy that asks
-// as fast as it can is granted what the server-wide bucket holds and one
-// lease beyond it, then refused until that lease is due, so its leases never
-// put the bucket more than one lease into debt. Another proxy still gets its
-// own lease. Shared (Redis) and in-process budgets follow the same rule.
-func TestProxyLeasesLeaveTheServerBucketOwingAtMostOneLease(t *testing.T) {
-	const serverBPS = 400_000 // burst and lease: 100,000 bytes
-	for name, bm := range map[string]*BandwidthManager{
-		"shared":     sharedLeaseManager(t, miniredis.RunT(t), serverBPS, 0),
-		"in-process": NewBandwidthManager(serverBPS, 0),
-	} {
-		t.Run(name, func(t *testing.T) {
-			ctx := t.Context()
-			granted := 0
-			for account := range 20 {
-				got, _, err := bm.Reserve(ctx, 7, account+1, 100_000)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if got > 0 {
-					granted++
-				}
-			}
-			if granted != 2 {
-				t.Fatalf("one proxy got %d leases in a burst, want the bucket's one and one owed", granted)
-			}
-			got, retry, err := bm.Reserve(ctx, 7, 99, 100_000)
-			if err != nil || got != 0 || retry <= 0 || retry > 300*time.Millisecond {
-				t.Fatalf("the proxy's next lease = %d bytes, retry %s, %v; want a refusal until its owed lease is due", got, retry, err)
-			}
-			if got, wait, err := bm.Reserve(ctx, 8, 1, 100_000); err != nil || got != 100_000 || wait > 600*time.Millisecond {
-				t.Fatalf("another proxy's lease = %d bytes, wait %s, %v; want one lease", got, wait, err)
-			}
-		})
-	}
-}
-
-// TestIdleUserLimitersArePruned: every account id a lease or transfer names
-// gets an in-process limiter; once their buckets are full again they are
-// dropped at the next sweep, so ids a proxy makes up do not pile up.
-func TestIdleUserLimitersArePruned(t *testing.T) {
-	bm := NewBandwidthManager(0, 400_000)
-	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
-	bm.now = func() time.Time { return now }
-	for account := range 1000 {
-		if got, _, err := bm.Reserve(t.Context(), 0, account+1, 100_000); err != nil || got == 0 {
-			t.Fatalf("lease for account %d = %d, %v", account+1, got, err)
-		}
-	}
-	count := func() int {
-		n := 0
-		bm.userLimiters.Range(func(any, any) bool { n++; return true })
-		return n
-	}
-	if n := count(); n != 1000 {
-		t.Fatalf("%d limiters after 1000 accounts, want 1000", n)
-	}
-	now = now.Add(2 * userLimiterPruneInterval)
-	bm.getUserLimiter(5000)
-	if n := count(); n != 1 {
-		t.Fatalf("%d limiters after the idle ones refilled, want only the new account's", n)
+	if calls := source.callCount(); calls != 1 || source.calls[0] != LeaseBytes(0, 4_000_000) {
+		t.Fatalf("source asked %d times for %v; want once for one lease", calls, source.calls)
 	}
 }
