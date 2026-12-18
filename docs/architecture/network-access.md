@@ -91,11 +91,9 @@ plugin's loopback source is indistinguishable from any other local proxy.
   connected on this host (`StatusCache.ConnectedOrigins`) as known start
   origins, next to `server.public_url`.
 
-Downstream, `Path.Provider` selects the proxy origin a client is handed: a
-tailnet client cannot reach a LAN proxy origin, so a provider path returns
-that provider's connected origin on the proxy or falls back to API relay.
-No proxy reports a provider origin today, so a provider path is always
-relayed by the API server.
+Downstream, `Path.Provider` keeps a client off proxy origins: a tailnet
+client cannot reach a LAN proxy origin, and no proxy runs a provider, so a
+provider path is always relayed by the API server.
 
 A direct connection is a third kind of access path and never passes through a
 provider plugin. The direct wrapper records `Path.Direct`, leaves `Provider`
@@ -129,9 +127,9 @@ process is not running or did not answer.
 tsnet needs a persistent node key per overlay identity. State lives in `plugin_instance_state`, keyed by installation and
 *host scope*, encrypted with GCM and row AAD bound to `<installation>:<scope>:<key>`
 (see [secret-encryption.md](secret-encryption.md)). The scope is derived by
-the host, never supplied by the plugin: `api` on the API server, `node:<id>`
-(`stream_nodes.id`) on a proxy. The same scope string is the `host.id` the
-admin API reports, so the two never disagree. Limits: key ≤ 256 bytes, value
+the host, never supplied by the plugin: `api` on the API server, the only
+host that runs plugins. The same scope string is the `host.id` the admin API
+reports, so the two never disagree. Limits: key ≤ 256 bytes, value
 ≤ 256 KiB, ≤ 256 keys per scope. Uninstall cascades; config test-runs
 (negative installation ids) get no state. The API never returns instance
 state. Empty values also use an encrypted, row-bound envelope; a plaintext
@@ -166,12 +164,10 @@ clients on a provider path are never handed a proxy origin: the API server
 relays their media. Transcode nodes run none either: clients never talk to
 them.
 
-What is left of the proxy side is inert until providers can run on a proxy
-again: the proxy listener keeps its signed `network-access` routes, which
-answer `503`, and refuses every ingress token (its registry is empty); the
-API's admin status still fans out to each enabled proxy and reports that
-host `unavailable`; the node row keeps its `network_access` column, which
-stays empty; and the instance-state scope `node:<id>` is unused.
+Nothing of a provider is left on the proxy side: the proxy listener has no
+`network-access` routes and refuses every ingress token (its registry is
+empty), and the API's admin status and commands address the `api` host
+alone.
 
 A provider slug names one provider per deployment. If two enabled
 installations declare the same slug, the one with the lowest installation
