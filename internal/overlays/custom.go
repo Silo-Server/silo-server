@@ -2,7 +2,6 @@ package overlays
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -16,11 +15,6 @@ import (
 // Server-wide bounds for custom card overlays.
 const (
 	MaxCustomOverlays          = 32
-	MaxRuleOverlays            = 8
-	MaxRuleMatches             = 50_000
-	MaxRankedRuleMatches       = 10_000
-	MaxRuleGroups              = 5
-	MaxRuleTotalRules          = 25
 	MaxExplicitItemsPerOverlay = 20_000
 	MaxItemsPerReplaceRequest  = 20_000
 	MaxItemsPerPatchRequest    = 1_000
@@ -44,15 +38,11 @@ const (
 
 	SourceItems      = "items"
 	SourceCollection = "collection"
-	SourceRule       = "rule"
 
 	LabelModeStatic = "static"
 	LabelModeRank   = "rank"
 
 	LastErrorCollectionDeleted = "collection_deleted"
-	LastErrorMatchCapExceeded  = "match_cap_exceeded"
-	LastErrorInvalidRule       = "invalid_rule"
-	LastErrorRefreshFailed     = "refresh_failed"
 
 	mediaTypeMovie  = "movie"
 	mediaTypeSeries = "series"
@@ -62,12 +52,11 @@ var (
 	ErrCustomOverlayNotFound         = errors.New("overlays: custom overlay not found")
 	ErrCustomOverlayExists           = errors.New("overlays: custom overlay slug already exists")
 	ErrCustomOverlayLimitReached     = errors.New("overlays: custom overlay limit reached")
-	ErrRuleOverlayLimitReached       = errors.New("overlays: rule custom overlay limit reached")
 	ErrCustomOverlayRevisionMismatch = errors.New("overlays: custom overlay revision mismatch")
 	ErrCustomOverlayValidation       = errors.New("overlays: custom overlay validation failed")
 	ErrCustomOverlaySourceConflict   = errors.New("overlays: operation not supported for this overlay source")
 	ErrCollectionNotFound            = errors.New("overlays: backing collection not found")
-	ErrCollectionSmartUnsupported    = errors.New("overlays: smart collections cannot back collection overlays; use source=rule")
+	ErrCollectionSmartUnsupported    = errors.New("overlays: smart collections cannot back collection overlays")
 	ErrExplicitItemLimitExceeded     = errors.New("overlays: explicit item limit exceeded")
 )
 
@@ -90,7 +79,7 @@ var (
 	reservedSlugs = map[string]bool{"capabilities": true}
 
 	ValidPositions  = []string{"top-left", "bottom-left", "bottom-right", "left-edge", "right-edge"}
-	ValidSources    = []string{SourceItems, SourceCollection, SourceRule}
+	ValidSources    = []string{SourceItems, SourceCollection}
 	ValidLabelModes = []string{LabelModeStatic, LabelModeRank}
 )
 
@@ -110,7 +99,6 @@ type CustomOverlayInput struct {
 	Label           string
 	Source          string
 	CollectionID    *string
-	QueryDefinition json.RawMessage
 	LabelMode       string
 	DefaultEnabled  bool
 	DefaultPosition string
@@ -122,18 +110,16 @@ type CustomOverlayInput struct {
 }
 
 // CustomOverlay is one server-defined custom card overlay plus server-managed
-// identity, timestamps, and refresh/membership status.
+// identity, timestamps, and membership status.
 type CustomOverlay struct {
 	CustomOverlayInput
-	ID             int64
-	Revision       int64
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-	ItemCount      int
-	RefreshedAt    *time.Time
-	LastError      string
-	LastErrorCode  string
-	RefreshPending bool
+	ID            int64
+	Revision      int64
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	ItemCount     int
+	LastError     string
+	LastErrorCode string
 }
 
 // CustomOverlayItem is one persisted item assignment on a custom overlay.
@@ -188,19 +174,6 @@ type AccessScope struct {
 	HasAllowedLibraries bool
 	AllowedLibraryIDs   []int
 	DisabledLibraryIDs  []int
-	// HiddenLibraryIDs are allowed libraries a restricted profile hid from its
-	// own browsing (access.Scope.HiddenLibraryIDs). The resolver removes them
-	// from AllowedLibraryIDs, but the profile can still open them.
-	HiddenLibraryIDs []int
-	MaturityActive   bool
-}
-
-// RuleMeta summarizes static properties of a validated rule QueryDefinition.
-type RuleMeta struct {
-	LibraryIDs      []int
-	Limit           *int
-	HasRelativeTime bool
-	HasFileFilter   bool
 }
 
 // ExternalRefBatch holds normalized external IDs to resolve via the catalog.
@@ -224,11 +197,9 @@ type ExternalRefMatches struct {
 	AmbiguousTMDBSeries map[string]bool
 }
 
-// RuleCompiler validates and compiles catalog QueryDefinitions for rule overlays
-// and resolves external item references through the catalog repository.
-type RuleCompiler interface {
-	NormalizeRule(raw json.RawMessage) (json.RawMessage, RuleMeta, error)
-	MatchSQL(raw json.RawMessage, ordered bool, maxRows int, disabledLibs []int) (string, []any, error)
+// ExternalRefResolver resolves the external IDs in item syncs through the
+// catalog repository.
+type ExternalRefResolver interface {
 	ResolveExternalRefs(ctx context.Context, req ExternalRefBatch) (ExternalRefMatches, error)
 }
 
@@ -278,65 +249,64 @@ func validateCleanText(value, location string, minLen, maxLen int) (string, erro
 }
 
 // NormalizeCustomOverlayInput validates and normalizes a CustomOverlayInput.
-func NormalizeCustomOverlayInput(in CustomOverlayInput, compiler RuleCompiler) (CustomOverlayInput, RuleMeta, error) {
+func NormalizeCustomOverlayInput(in CustomOverlayInput) (CustomOverlayInput, error) {
 	out := in
 	out.Slug = strings.TrimSpace(strings.ToLower(in.Slug))
 	if reservedSlugs[out.Slug] {
-		return out, RuleMeta{}, validationErr("body.slug", fmt.Sprintf("slug %q is reserved", out.Slug))
+		return out, validationErr("body.slug", fmt.Sprintf("slug %q is reserved", out.Slug))
 	}
 	if !IsValidSlug(out.Slug) {
-		return out, RuleMeta{}, validationErr("body.slug", "must be 1 to 48 lowercase letters, digits, or hyphens starting with a letter or digit")
+		return out, validationErr("body.slug", "must be 1 to 48 lowercase letters, digits, or hyphens starting with a letter or digit")
 	}
 	if out.SortOrder < MinSortOrder || out.SortOrder > MaxSortOrder {
-		return out, RuleMeta{}, validationErr("body.sort_order", fmt.Sprintf("must be between %d and %d", MinSortOrder, MaxSortOrder))
+		return out, validationErr("body.sort_order", fmt.Sprintf("must be between %d and %d", MinSortOrder, MaxSortOrder))
 	}
 	var err error
 	if out.Name, err = validateCleanText(in.Name, "body.name", 1, MaxNameLength); err != nil {
-		return out, RuleMeta{}, err
+		return out, err
 	}
 	if out.Description, err = validateCleanText(in.Description, "body.description", 0, MaxDescriptionLength); err != nil {
-		return out, RuleMeta{}, err
+		return out, err
 	}
 	if out.Label, err = validateCleanText(in.Label, "body.label", 0, MaxLabelLength); err != nil {
-		return out, RuleMeta{}, err
+		return out, err
 	}
 	if out.ManagedBy, err = validateCleanText(in.ManagedBy, "body.managed_by", 0, MaxManagedByLength); err != nil {
-		return out, RuleMeta{}, err
+		return out, err
 	}
 	out.Source = strings.TrimSpace(strings.ToLower(in.Source))
 	if !slices.Contains(ValidSources, out.Source) {
-		return out, RuleMeta{}, validationErr("body.source", "must be one of items, collection, rule")
+		return out, validationErr("body.source", "must be one of items, collection")
 	}
 	out.LabelMode = strings.TrimSpace(strings.ToLower(in.LabelMode))
 	if out.LabelMode == "" {
 		out.LabelMode = LabelModeStatic
 	}
 	if !slices.Contains(ValidLabelModes, out.LabelMode) {
-		return out, RuleMeta{}, validationErr("body.label_mode", "must be one of static, rank")
+		return out, validationErr("body.label_mode", "must be one of static, rank")
 	}
 	if out.DefaultPosition == "" {
 		out.DefaultPosition = "top-left"
 	}
 	if !slices.Contains(ValidPositions, out.DefaultPosition) {
-		return out, RuleMeta{}, validationErr("body.default_position", "must be top-left, bottom-left, bottom-right, left-edge, or right-edge")
+		return out, validationErr("body.default_position", "must be top-left, bottom-left, bottom-right, left-edge, or right-edge")
 	}
 	if out.DefaultAccent, err = normalizeOptionalToken(out.DefaultAccent, "body.default_accent", accentPattern.MatchString, "must be a 6-digit hex color like #f5c518"); err != nil {
-		return out, RuleMeta{}, err
+		return out, err
 	}
 	if out.Image, err = normalizeOptionalToken(out.Image, "body.image", IsImageRef, "must be a valid uploaded overlay image ref"); err != nil {
-		return out, RuleMeta{}, err
+		return out, err
 	}
 	if out.ValueImages, err = normalizeValueImages(in.ValueImages); err != nil {
-		return out, RuleMeta{}, err
+		return out, err
 	}
 	if err := normalizeLabelFields(&out); err != nil {
-		return out, RuleMeta{}, err
+		return out, err
 	}
-	meta, err := normalizeSourceFields(&out, compiler)
-	if err != nil {
-		return out, RuleMeta{}, err
+	if err := normalizeSourceFields(&out); err != nil {
+		return out, err
 	}
-	return out, meta, nil
+	return out, nil
 }
 
 func normalizeOptionalToken(ptr *string, loc string, valid func(string) bool, detail string) (*string, error) {
@@ -385,56 +355,21 @@ func normalizeLabelFields(out *CustomOverlayInput) error {
 	return nil
 }
 
-func normalizeSourceFields(out *CustomOverlayInput, compiler RuleCompiler) (RuleMeta, error) {
+func normalizeSourceFields(out *CustomOverlayInput) error {
 	hasCol := out.CollectionID != nil && strings.TrimSpace(*out.CollectionID) != ""
-	rawRule := trimmedJSON(out.QueryDefinition)
-
-	if out.Source != SourceCollection && hasCol {
-		return RuleMeta{}, validationErr("body.collection_id", "must be omitted unless source is collection")
-	}
-	if out.Source != SourceRule && len(rawRule) > 0 {
-		return RuleMeta{}, validationErr("body.query_definition", "must be omitted unless source is rule")
-	}
-
-	switch out.Source {
-	case SourceCollection:
-		if !hasCol {
-			return RuleMeta{}, validationErr("body.collection_id", "collection_id is required when source is collection")
+	if out.Source != SourceCollection {
+		if hasCol {
+			return validationErr("body.collection_id", "must be omitted unless source is collection")
 		}
-		cid := strings.TrimSpace(*out.CollectionID)
-		out.CollectionID = &cid
-		out.QueryDefinition = nil
-		return RuleMeta{}, nil
-	case SourceRule:
 		out.CollectionID = nil
-		if compiler == nil {
-			return RuleMeta{}, validationErr("body.query_definition", "rule overlays are not configured on this server")
-		}
-		if len(rawRule) == 0 {
-			return RuleMeta{}, validationErr("body.query_definition", "query_definition is required when source is rule")
-		}
-		normalized, meta, err := compiler.NormalizeRule(rawRule)
-		if err != nil {
-			return RuleMeta{}, validationErr("body.query_definition", err.Error())
-		}
-		if out.LabelMode == LabelModeRank && (meta.Limit == nil || *meta.Limit <= 0 || *meta.Limit > MaxRankedRuleMatches) {
-			return RuleMeta{}, validationErr("body.query_definition", fmt.Sprintf("rank mode requires a limit between 1 and %d", MaxRankedRuleMatches))
-		}
-		out.QueryDefinition = normalized
-		return meta, nil
-	default:
-		out.CollectionID = nil
-		out.QueryDefinition = nil
-		return RuleMeta{}, nil
-	}
-}
-
-func trimmedJSON(raw json.RawMessage) json.RawMessage {
-	s := strings.TrimSpace(string(raw))
-	if s == "" || s == "null" {
 		return nil
 	}
-	return json.RawMessage(s)
+	if !hasCol {
+		return validationErr("body.collection_id", "collection_id is required when source is collection")
+	}
+	cid := strings.TrimSpace(*out.CollectionID)
+	out.CollectionID = &cid
+	return nil
 }
 
 // ValidateItemValue normalizes an optional per-item value label.

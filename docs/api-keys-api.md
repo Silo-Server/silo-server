@@ -309,11 +309,10 @@ that; combine it with `admin:monitor:read` to find the sessions to act on.
 `admin:overlays` admits the custom card overlay management routes, for a tool
 such as Kometa that keeps server-defined badges in sync: listing, creating,
 replacing, patching and deleting overlays under `/api/v2/admin/overlays`,
-their `/capabilities`, reading and syncing an overlay's `/items`, and
-requesting a rule `/refresh`. It also admits listing, uploading and deleting
-overlay images under `/api/v2/admin/overlay-images`. It requires a key owned
-by an administrator account and grants no other admin, v1 or credential
-route. Serving an uploaded image (`GET /api/v2/overlay-images/{ref}`) is a
+their `/capabilities`, and reading and syncing an overlay's `/items`. It also
+admits listing, uploading and deleting overlay images under
+`/api/v2/admin/overlay-images`. It requires a key owned by an administrator
+account and grants no other admin, v1 or credential route. Serving an uploaded image (`GET /api/v2/overlay-images/{ref}`) is a
 public route and needs no key, because cards load images by URL.
 
 ## Catalog paths scope

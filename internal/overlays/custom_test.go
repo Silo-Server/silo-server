@@ -3,7 +3,6 @@ package overlays
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"image"
 	"image/color"
@@ -12,165 +11,74 @@ import (
 	"testing"
 )
 
-type stubRuleCompiler struct {
-	meta RuleMeta
-	err  error
-}
-
-func (s stubRuleCompiler) NormalizeRule(raw json.RawMessage) (json.RawMessage, RuleMeta, error) {
-	if s.err != nil {
-		return nil, RuleMeta{}, s.err
-	}
-	return raw, s.meta, nil
-}
-
-func (s stubRuleCompiler) MatchSQL(json.RawMessage, bool, int, []int) (string, []any, error) {
-	return "", nil, errors.New("unused")
-}
-
-func (s stubRuleCompiler) ResolveExternalRefs(context.Context, ExternalRefBatch) (ExternalRefMatches, error) {
-	return ExternalRefMatches{}, nil
-}
-
 func TestNormalizeCustomOverlayInput(t *testing.T) {
 	validRef := strings.Repeat("a", 64) + ".webp"
 	colID := "col-1"
-	lim10, limOver := 10, MaxRankedRuleMatches+1
 
-	got, _, err := NormalizeCustomOverlayInput(CustomOverlayInput{
+	got, err := NormalizeCustomOverlayInput(CustomOverlayInput{
 		Slug:   "kometa-genre",
 		Name:   "Genre",
 		Source: SourceItems,
 		ValueImages: map[string]string{
 			" Sci-Fi ": validRef,
 		},
-	}, nil)
+	})
 	if err != nil || got.LabelMode != LabelModeStatic || got.ValueImages["Sci-Fi"] != validRef || got.DefaultPosition != "top-left" {
 		t.Fatalf("valid items overlay = %+v err=%v", got, err)
-	}
-
-	if _, _, err := NormalizeCustomOverlayInput(CustomOverlayInput{
-		Slug: "top-10", Name: "Top 10", Source: SourceRule, LabelMode: LabelModeRank,
-		QueryDefinition: json.RawMessage(`{"limit":10}`),
-	}, stubRuleCompiler{meta: RuleMeta{Limit: &lim10}}); err != nil {
-		t.Fatalf("ranked top-10 failed: %v", err)
 	}
 
 	invalid := []struct {
 		name string
 		in   CustomOverlayInput
-		comp RuleCompiler
 	}{
-		{"reserved slug", CustomOverlayInput{Slug: "capabilities", Name: "X", Label: "X", Source: SourceItems}, nil},
-		{"bad slug chars", CustomOverlayInput{Slug: "has_underscore", Name: "X", Label: "X", Source: SourceItems}, nil},
-		{"overlong slug", CustomOverlayInput{Slug: strings.Repeat("a", MaxSlugLength+1), Name: "X", Label: "X", Source: SourceItems}, nil},
-		{"bidi override in name", CustomOverlayInput{Slug: "ok", Name: "Bad\u202eName", Label: "X", Source: SourceItems}, nil},
-		{"control char in label", CustomOverlayInput{Slug: "ok", Name: "Ok", Label: "L1\nL2", Source: SourceItems}, nil},
-		{"bad accent", CustomOverlayInput{Slug: "ok", Name: "Ok", Label: "X", Source: SourceItems, DefaultAccent: new("red")}, nil},
-		{"path traversal image", CustomOverlayInput{Slug: "ok", Name: "Ok", Label: "X", Source: SourceItems, Image: new("../evil.webp")}, nil},
-		{"invalid position", CustomOverlayInput{Slug: "ok", Name: "Ok", Label: "X", Source: SourceItems, DefaultPosition: "top-right"}, nil},
-		{"sort out of bounds", CustomOverlayInput{Slug: "ok", Name: "Ok", Label: "X", Source: SourceItems, SortOrder: MaxSortOrder + 1}, nil},
-		{"unknown source", CustomOverlayInput{Slug: "a", Name: "A", Label: "X", Source: "all"}, nil},
-		{"unknown label mode", CustomOverlayInput{Slug: "a", Name: "A", Label: "X", Source: SourceItems, LabelMode: "field"}, nil},
-		{"collection requires id", CustomOverlayInput{Slug: "a", Name: "A", Label: "Pick", Source: SourceCollection}, nil},
-		{"collection forbids query", CustomOverlayInput{Slug: "a", Name: "A", Label: "Pick", Source: SourceCollection, CollectionID: &colID, QueryDefinition: json.RawMessage(`{}`)}, nil},
-		{"items forbids collection", CustomOverlayInput{Slug: "a", Name: "A", Label: "Pick", Source: SourceItems, CollectionID: &colID}, nil},
-		{"rule requires compiler", CustomOverlayInput{Slug: "a", Name: "A", Label: "X", Source: SourceRule, QueryDefinition: json.RawMessage(`{}`)}, nil},
-		{"ranked rule requires limit", CustomOverlayInput{Slug: "a", Name: "A", Source: SourceRule, LabelMode: LabelModeRank, QueryDefinition: json.RawMessage(`{}`)}, stubRuleCompiler{meta: RuleMeta{}}},
-		{"ranked rule enforces cap", CustomOverlayInput{Slug: "a", Name: "A", Source: SourceRule, LabelMode: LabelModeRank, QueryDefinition: json.RawMessage(`{}`)}, stubRuleCompiler{meta: RuleMeta{Limit: &limOver}}},
-		{"duplicate normalized value_images key", CustomOverlayInput{Slug: "a", Name: "A", Label: "X", Source: SourceItems, ValueImages: map[string]string{"HDR": validRef, " HDR ": validRef}}, nil},
-		{"static non-items rejects unrenderable value_images key", CustomOverlayInput{Slug: "a", Name: "A", Source: SourceCollection, CollectionID: &colID, ValueImages: map[string]string{"HDR": validRef}}, nil},
+		{"reserved slug", CustomOverlayInput{Slug: "capabilities", Name: "X", Label: "X", Source: SourceItems}},
+		{"bad slug chars", CustomOverlayInput{Slug: "has_underscore", Name: "X", Label: "X", Source: SourceItems}},
+		{"overlong slug", CustomOverlayInput{Slug: strings.Repeat("a", MaxSlugLength+1), Name: "X", Label: "X", Source: SourceItems}},
+		{"bidi override in name", CustomOverlayInput{Slug: "ok", Name: "Bad\u202eName", Label: "X", Source: SourceItems}},
+		{"control char in label", CustomOverlayInput{Slug: "ok", Name: "Ok", Label: "L1\nL2", Source: SourceItems}},
+		{"bad accent", CustomOverlayInput{Slug: "ok", Name: "Ok", Label: "X", Source: SourceItems, DefaultAccent: new("red")}},
+		{"path traversal image", CustomOverlayInput{Slug: "ok", Name: "Ok", Label: "X", Source: SourceItems, Image: new("../evil.webp")}},
+		{"invalid position", CustomOverlayInput{Slug: "ok", Name: "Ok", Label: "X", Source: SourceItems, DefaultPosition: "top-right"}},
+		{"sort out of bounds", CustomOverlayInput{Slug: "ok", Name: "Ok", Label: "X", Source: SourceItems, SortOrder: MaxSortOrder + 1}},
+		{"unknown source", CustomOverlayInput{Slug: "a", Name: "A", Label: "X", Source: "rule"}},
+		{"unknown label mode", CustomOverlayInput{Slug: "a", Name: "A", Label: "X", Source: SourceItems, LabelMode: "field"}},
+		{"collection requires id", CustomOverlayInput{Slug: "a", Name: "A", Label: "Pick", Source: SourceCollection}},
+		{"items forbids collection", CustomOverlayInput{Slug: "a", Name: "A", Label: "Pick", Source: SourceItems, CollectionID: &colID}},
+		{"duplicate normalized value_images key", CustomOverlayInput{Slug: "a", Name: "A", Label: "X", Source: SourceItems, ValueImages: map[string]string{"HDR": validRef, " HDR ": validRef}}},
+		{"static collection rejects unrenderable value_images key", CustomOverlayInput{Slug: "a", Name: "A", Source: SourceCollection, CollectionID: &colID, ValueImages: map[string]string{"HDR": validRef}}},
 	}
 	for _, tc := range invalid {
-		if _, _, err := NormalizeCustomOverlayInput(tc.in, tc.comp); !errors.Is(err, ErrCustomOverlayValidation) {
+		if _, err := NormalizeCustomOverlayInput(tc.in); !errors.Is(err, ErrCustomOverlayValidation) {
 			t.Errorf("%s: got err=%v, want ErrCustomOverlayValidation", tc.name, err)
 		}
 	}
 }
 
-func TestRuleAndCollectionAccessGuards(t *testing.T) {
-	lim := 10
-	unrestricted := AccessScope{}
-	kidProfile := AccessScope{NarrowsCatalog: true, MaturityActive: true}
+func TestCollectionAccessGuards(t *testing.T) {
 	lib1Only := AccessScope{NarrowsCatalog: true, HasAllowedLibraries: true, AllowedLibraryIDs: []int{1}}
 	lib2Hidden := AccessScope{NarrowsCatalog: true, DisabledLibraryIDs: []int{2}}
 
-	// Ranked or limited Top-N overlays are hidden from maturity-restricted profiles
-	// and from viewers who cannot see every library in the rule's scope.
-	if !ruleAllowedForAccess(LabelModeRank, RuleMeta{Limit: &lim}, unrestricted) {
-		t.Fatal("unrestricted viewer must see top-N rule")
-	}
-	if ruleAllowedForAccess(LabelModeRank, RuleMeta{Limit: &lim}, kidProfile) {
-		t.Fatal("maturity-restricted viewer must not see global top-N rank")
-	}
-	if ruleAllowedForAccess(LabelModeRank, RuleMeta{Limit: &lim}, lib1Only) {
-		t.Fatal("library-restricted viewer must not see all-libraries top-N rank")
-	}
-	if !ruleAllowedForAccess(LabelModeRank, RuleMeta{Limit: &lim, LibraryIDs: []int{1}}, lib1Only) {
-		t.Fatal("viewer with access to the rule's sole library should see its top-N rank")
-	}
-	// An unrestricted profile that hid a library from its own browsing can
-	// still open it, so its Top-N and file badges stay.
-	if !ruleAllowedForAccess(LabelModeRank, RuleMeta{Limit: &lim, LibraryIDs: []int{1, 2}}, lib2Hidden) ||
-		!ruleAllowedForAccess(LabelModeRank, RuleMeta{Limit: &lim}, lib2Hidden) ||
-		!ruleAllowedForAccess(LabelModeStatic, RuleMeta{HasFileFilter: true}, lib2Hidden) {
-		t.Fatal("a library the profile hid itself must not suppress rule badges")
-	}
-	lib1HidingLib2 := AccessScope{NarrowsCatalog: true, HasAllowedLibraries: true, AllowedLibraryIDs: []int{1}, HiddenLibraryIDs: []int{2}}
-	if !ruleAllowedForAccess(LabelModeRank, RuleMeta{Limit: &lim, LibraryIDs: []int{1, 2}}, lib1HidingLib2) {
-		t.Fatal("a restricted profile's own hidden library must not suppress rule badges")
-	}
-	if collectionAllowedForAccess([]int{2}, lib1HidingLib2) {
-		t.Fatal("a collection only in a hidden library stays out of browsing, so its badges stay off")
-	}
-
-	// File-based static filter hides when viewer lacks access to all rule libraries.
-	if ruleAllowedForAccess(LabelModeStatic, RuleMeta{HasFileFilter: true}, lib1Only) {
-		t.Fatal("cross-library file rule must not leak file facts to library-restricted viewer")
-	}
-	if !ruleAllowedForAccess(LabelModeStatic, RuleMeta{HasFileFilter: true, LibraryIDs: []int{1}}, lib1Only) {
-		t.Fatal("single-library file rule in allowed library should remain visible")
-	}
-	if !ruleAllowedForAccess(LabelModeStatic, RuleMeta{}, kidProfile) {
-		t.Fatal("non-limited metadata static rule should remain visible on accessible cards")
-	}
-	// A plain rule scoped to a library the viewer may not open would reveal
-	// that a title it can see also sits there.
-	if ruleAllowedForAccess(LabelModeStatic, RuleMeta{LibraryIDs: []int{2}}, lib1Only) {
-		t.Fatal("static rule scoped to a withheld library must not badge a restricted viewer's cards")
-	}
-	if !ruleAllowedForAccess(LabelModeStatic, RuleMeta{LibraryIDs: []int{1}}, lib1Only) {
-		t.Fatal("static rule scoped to an allowed library should remain visible")
-	}
-
-	// Collection placement checks.
+	// A collection badge follows browse visibility: at least one placement
+	// library must be one the viewer may open and has not hidden.
 	if !collectionAllowedForAccess([]int{1, 2}, lib1Only) || collectionAllowedForAccess([]int{2}, lib1Only) ||
 		collectionAllowedForAccess([]int{2}, lib2Hidden) || collectionAllowedForAccess(nil, lib2Hidden) {
 		t.Fatal("collection placement access check mismatch")
 	}
-
 }
 
 func TestBadgePlanAndWritePreconditions(t *testing.T) {
-	unrestricted := AccessScope{}
-	kidProfile := AccessScope{NarrowsCatalog: true, MaturityActive: true}
-
-	// planBadgeLookup: unpublished/reset rules are skipped; invalid rule metadata
-	// fails closed for narrowed viewers; narrowed viewers pin items (0) and rules
-	// (publishedGen) while unrestricted viewers pass expected_gen=-1.
+	lib1Only := AccessScope{NarrowsCatalog: true, HasAllowedLibraries: true, AllowedLibraryIDs: []int{1}}
 	defs := []cachedDef{
-		{id: 1, slug: "unpub", source: SourceRule, publishedGen: 3, hasPublishedRule: false, ruleMetaValid: true},
-		{id: 2, slug: "invalid", source: SourceRule, publishedGen: 4, hasPublishedRule: true, ruleMetaValid: false},
-		{id: 3, slug: "safe", source: SourceRule, publishedGen: 7, hasPublishedRule: true, publishedLabelMode: LabelModeStatic, ruleMetaValid: true},
-		{id: 4, slug: "explicit", source: SourceItems},
+		{id: 1, slug: "explicit", source: SourceItems},
+		{id: 2, slug: "picks", source: SourceCollection, collectionID: "col-a", collectionIsStored: true, collectionLibIDs: []int{1}},
+		{id: 3, slug: "elsewhere", source: SourceCollection, collectionID: "col-b", collectionIsStored: true, collectionLibIDs: []int{2}},
+		{id: 4, slug: "smart", source: SourceCollection, collectionID: "col-c", collectionIsStored: false, collectionLibIDs: []int{1}},
 	}
-	kidPlan := planBadgeLookup(defs, kidProfile)
-	if len(kidPlan.storedIDs) != 2 || kidPlan.storedIDs[0] != 3 || kidPlan.storedGens[0] != 7 || kidPlan.storedIDs[1] != 4 || kidPlan.storedGens[1] != 0 {
-		t.Fatalf("kid plan = ids:%v gens:%v, want [3 4] [7 0]", kidPlan.storedIDs, kidPlan.storedGens)
-	}
-	fullPlan := planBadgeLookup(defs, unrestricted)
-	if len(fullPlan.storedIDs) != 3 || fullPlan.storedGens[0] != -1 || fullPlan.storedGens[1] != -1 || fullPlan.storedGens[2] != -1 {
-		t.Fatalf("unrestricted plan = ids:%v gens:%v, want 3 ids with [-1 -1 -1]", fullPlan.storedIDs, fullPlan.storedGens)
+	// Explicit items reach every viewer; a collection only when it is stored
+	// and placed in a library the viewer may open.
+	plan := planBadgeLookup(defs, lib1Only)
+	if len(plan.itemOverlayIDs) != 1 || plan.itemOverlayIDs[0] != 1 || len(plan.collectionIDs) != 1 || plan.collectionIDs[0] != "col-a" {
+		t.Fatalf("plan = items:%v collections:%v, want [1] [col-a]", plan.itemOverlayIDs, plan.collectionIDs)
 	}
 
 	// Guarded writes losing a concurrent deletion return ErrCustomOverlayRevisionMismatch (412),

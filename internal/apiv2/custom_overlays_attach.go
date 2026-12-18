@@ -4,7 +4,6 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	catalogpkg "github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/overlays"
@@ -52,13 +51,7 @@ func (reg *Registry) attachCustomOverlays(ctx context.Context, filter catalogpkg
 	if len(ids) == 0 {
 		return
 	}
-	scope := catalogpkg.OverlayAccessScope(filter)
-	if viewer, ok := access.GetScope(ctx); ok && filter.AllowedLibraryIDs != nil {
-		// A restricted profile can still open the allowed libraries it hid, so
-		// rule badges computed across them reveal nothing (ruleLibrariesVisible).
-		scope.HiddenLibraryIDs = viewer.HiddenLibraryIDs
-	}
-	byItem, err := reg.deps.CustomOverlays.ListBadgesForItems(ctx, ids, scope)
+	byItem, err := reg.deps.CustomOverlays.ListBadgesForItems(ctx, ids, catalogpkg.OverlayAccessScope(filter))
 	if err != nil {
 		slog.WarnContext(ctx, "loading card custom overlays failed", "component", "api", "error", err)
 		return

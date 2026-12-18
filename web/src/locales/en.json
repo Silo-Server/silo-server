@@ -69317,7 +69317,7 @@
     },
     {
       "type": 0,
-      "value": " API key, including filter/sort rules, collections, metadata fields, and external tools such as Kometa."
+      "value": " API key, backed by explicit title lists or collections and often kept in sync by external tools such as Kometa."
     }
   ],
   "web.admin.settings.appearance.customOverlays.empty": [
@@ -69332,12 +69332,6 @@
       "value": "Failed to delete custom overlay."
     }
   ],
-  "web.admin.settings.appearance.customOverlays.error.refreshFailed": [
-    {
-      "type": 0,
-      "value": "Failed to refresh custom overlay."
-    }
-  ],
   "web.admin.settings.appearance.customOverlays.error.updateFailed": [
     {
       "type": 0,
@@ -69348,28 +69342,6 @@
     {
       "type": 0,
       "value": "Loading custom overlays…"
-    }
-  ],
-  "web.admin.settings.appearance.customOverlays.refreshLabel": [
-    {
-      "type": 0,
-      "value": "Refresh "
-    },
-    {
-      "type": 1,
-      "value": "name"
-    }
-  ],
-  "web.admin.settings.appearance.customOverlays.refreshTitle": [
-    {
-      "type": 0,
-      "value": "Refresh rule matches"
-    }
-  ],
-  "web.admin.settings.appearance.customOverlays.refreshing": [
-    {
-      "type": 0,
-      "value": "Refreshing…"
     }
   ],
   "web.admin.settings.appearance.customOverlays.source.apiItems": [
@@ -69394,42 +69366,10 @@
       "value": "Collection"
     }
   ],
-  "web.admin.settings.appearance.customOverlays.source.rule": [
-    {
-      "type": 0,
-      "value": "Filter / Sort rule"
-    }
-  ],
   "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
     {
       "type": 0,
       "value": "Backing collection was deleted."
-    }
-  ],
-  "web.admin.settings.appearance.customOverlays.statusError.invalidRule": [
-    {
-      "type": 0,
-      "value": "Rule definition is invalid."
-    }
-  ],
-  "web.admin.settings.appearance.customOverlays.statusError.matchCapExceeded": [
-    {
-      "type": 0,
-      "value": "Matched more than "
-    },
-    {
-      "type": 1,
-      "value": "max"
-    },
-    {
-      "type": 0,
-      "value": " titles. Narrow the rules or add a limit."
-    }
-  ],
-  "web.admin.settings.appearance.customOverlays.statusError.refreshFailed": [
-    {
-      "type": 0,
-      "value": "Refresh failed. Try refreshing again."
     }
   ],
   "web.admin.settings.appearance.customOverlays.titleCount": [

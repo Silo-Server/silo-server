@@ -53,7 +53,7 @@ export type OverlayId =
   | "rt_certified_fresh";
 
 export type CustomOverlayId = `custom:${string}`;
-export type CustomOverlaySource = "items" | "collection" | "rule";
+export type CustomOverlaySource = "items" | "collection";
 export type CustomOverlayLabelMode = "static" | "rank";
 
 export interface CustomOverlayCardEntry {

@@ -4373,7 +4373,7 @@ func main() {
 		overlayImageStore = deps.Blobs.Assets
 	}
 	deps.OverlayImages = overlays.NewImageLibrary(deps.DB, overlayImageStore)
-	deps.CustomOverlays = overlays.NewCustomStore(deps.DB, catalog.NewOverlayRuleCompiler(deps.DB))
+	deps.CustomOverlays = overlays.NewCustomStore(deps.DB, catalog.NewOverlayRefResolver(deps.DB))
 	var transitionPrivate blobstore.Store
 	if deps.S3Private != nil {
 		transitionPrivate = deps.Blobs.Operational

@@ -1,10 +1,9 @@
 -- +goose Up
 -- +goose StatementBegin
 -- Server-defined custom card overlays. Each overlay resolves membership from
--- one of three sources:
+-- one of two sources:
 --   - items:      explicit item assignments pushed via the admin API (Kometa, scripts)
 --   - collection: stored members of an existing non-smart library_collection (read live)
---   - rule:       a non-personalized catalog QueryDefinition materialized asynchronously
 CREATE TABLE public.custom_overlays (
     id               bigserial   PRIMARY KEY,
     slug             text        NOT NULL UNIQUE
@@ -16,10 +15,8 @@ CREATE TABLE public.custom_overlays (
     label            text        NOT NULL DEFAULT ''
                                  CHECK (char_length(label) <= 32),
     source           text        NOT NULL
-                                 CHECK (source IN ('items', 'collection', 'rule')),
+                                 CHECK (source IN ('items', 'collection')),
     collection_id    text        NULL REFERENCES public.library_collections(id) ON DELETE SET NULL,
-    query_definition jsonb       NULL
-                                 CHECK (query_definition IS NULL OR jsonb_typeof(query_definition) = 'object'),
     label_mode       text        NOT NULL DEFAULT 'static'
                                  CHECK (label_mode IN ('static', 'rank')),
     default_enabled  boolean     NOT NULL DEFAULT true,
@@ -61,10 +58,10 @@ CREATE TRIGGER trg_custom_overlays_collection_clear_revision
     FOR EACH ROW
     EXECUTE FUNCTION public.bump_custom_overlay_revision_on_collection_clear();
 
--- Materialized per-item custom overlay assignments for source='items' and
--- source='rule'. Primary key leads with content_id for hot-path card page reads
--- and media_items ON DELETE CASCADE; the secondary index serves refresh diffs,
--- paginated admin listings, and custom_overlays ON DELETE CASCADE.
+-- Explicit per-item custom overlay assignments for source='items'. Primary key
+-- leads with content_id for hot-path card page reads and media_items ON DELETE
+-- CASCADE; the secondary index serves sync diffs, paginated admin listings, and
+-- custom_overlays ON DELETE CASCADE.
 CREATE TABLE public.custom_overlay_items (
     content_id text COLLATE "C" NOT NULL REFERENCES public.media_items(content_id) ON UPDATE CASCADE ON DELETE CASCADE,
     overlay_id bigint           NOT NULL REFERENCES public.custom_overlays(id) ON DELETE CASCADE,
@@ -75,32 +72,10 @@ CREATE TABLE public.custom_overlay_items (
 
 CREATE INDEX idx_custom_overlay_items_overlay_content
     ON public.custom_overlay_items (overlay_id, content_id);
-
--- Refresh state and cached item counts for custom overlays, kept apart from
--- custom_overlays so background refreshes and item syncs never advance editor ETags.
-CREATE TABLE public.custom_overlay_refresh_state (
-    overlay_id                 bigint      PRIMARY KEY REFERENCES public.custom_overlays(id) ON DELETE CASCADE,
-    requested_generation       bigint      NOT NULL DEFAULT 1,
-    published_generation       bigint      NOT NULL DEFAULT 0,
-    published_query_definition jsonb       NULL,
-    published_label_mode       text        NOT NULL DEFAULT '',
-    refresh_requested_at       timestamptz NOT NULL DEFAULT now(),
-    refreshed_at               timestamptz NULL,
-    item_count                 integer     NOT NULL DEFAULT 0,
-    last_error                 text        NOT NULL DEFAULT '',
-    last_error_code            text        NOT NULL DEFAULT '',
-    failure_count              integer     NOT NULL DEFAULT 0,
-    next_retry_at              timestamptz NULL
-);
-
-CREATE INDEX idx_custom_overlay_refresh_state_due
-    ON public.custom_overlay_refresh_state (refresh_requested_at)
-    WHERE requested_generation > published_generation;
 -- +goose StatementEnd
 
 -- +goose Down
 -- +goose StatementBegin
-DROP TABLE IF EXISTS public.custom_overlay_refresh_state;
 DROP TABLE IF EXISTS public.custom_overlay_items;
 DROP TRIGGER IF EXISTS trg_custom_overlays_collection_clear_revision ON public.custom_overlays;
 DROP TABLE IF EXISTS public.custom_overlays;

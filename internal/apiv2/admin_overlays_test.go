@@ -60,9 +60,6 @@ func (f *fakeCustomOverlays) DeleteBySlug(_ context.Context, _ string, precond o
 	f.lastPrecond = precond
 	return nil
 }
-func (f *fakeCustomOverlays) RequestRefresh(context.Context, string) (overlays.CustomOverlay, error) {
-	return f.get, nil
-}
 func (f *fakeCustomOverlays) ReplaceItems(_ context.Context, _ string, assignments []overlays.ItemAssignment) (overlays.ItemsSyncResult, error) {
 	f.lastUpserts = assignments
 	return f.syncRes, nil
@@ -110,13 +107,12 @@ func newAdminOverlaysTestHarness(t *testing.T) (http.Handler, *fakeCustomOverlay
 		},
 		list: []overlays.CustomOverlay{
 			{
-				ID: 7, Revision: 3, LastError: "internal sql detail", LastErrorCode: overlays.LastErrorRefreshFailed,
+				ID: 7, Revision: 3,
 				CreatedAt: now, UpdatedAt: now,
 				CustomOverlayInput: overlays.CustomOverlayInput{
 					Slug: "imdb-top-250", Name: "IMDb Top 250", Label: "Top 250",
-					Source: overlays.SourceRule, LabelMode: overlays.LabelModeStatic,
-					QueryDefinition: json.RawMessage(`{"limit":10}`),
-					DefaultEnabled:  true, DefaultPosition: "top-left",
+					Source: overlays.SourceItems, LabelMode: overlays.LabelModeStatic,
+					DefaultEnabled: true, DefaultPosition: "top-left",
 					Image:       &deletedRef,
 					ValueImages: map[string]string{"live": testCustomOverlayImageRef, "deleted": deletedRef},
 					ManagedBy:   "kometa",
@@ -173,12 +169,13 @@ func TestAdminOverlaysAuthAndETagPatch(t *testing.T) {
 		t.Fatalf("PATCH merge mismatch: %+v", fake.lastPatched)
 	}
 
-	// Switching source drops the stored source-specific field the new source
-	// cannot use, so a one-field PATCH converts a rule overlay to items.
-	fake.get.Source = overlays.SourceRule
-	fake.get.QueryDefinition = json.RawMessage(`{"match":"all","groups":[]}`)
+	// Switching source drops the stored collection_id the new source cannot
+	// use, so a one-field PATCH converts a collection overlay to items.
+	colID := "col-1"
+	fake.get.Source = overlays.SourceCollection
+	fake.get.CollectionID = &colID
 	rec = do(t, h, http.MethodPatch, Prefix+"/admin/overlays/imdb-top-250", `{"source":"items"}`, with(bearer(adminToken), "If-Match", etag))
-	if rec.Code != http.StatusOK || fake.lastPatched.Source != overlays.SourceItems || fake.lastPatched.QueryDefinition != nil {
+	if rec.Code != http.StatusOK || fake.lastPatched.Source != overlays.SourceItems || fake.lastPatched.CollectionID != nil {
 		t.Fatalf("PATCH source switch = %d merged=%+v body=%s", rec.Code, fake.lastPatched, rec.Body.String())
 	}
 
@@ -194,7 +191,7 @@ func TestAdminOverlaysAuthAndETagPatch(t *testing.T) {
 	}
 }
 
-func TestAdminOverlaysPutItemsRefreshAndConfig(t *testing.T) {
+func TestAdminOverlaysPutItemsAndConfig(t *testing.T) {
 	h, fake := newAdminOverlaysTestHarness(t)
 
 	// PUT If-None-Match: * fails with 412 on existing slug; plain PUT returns 200 + ETag.
@@ -205,14 +202,10 @@ func TestAdminOverlaysPutItemsRefreshAndConfig(t *testing.T) {
 		t.Fatalf("PUT = %d hdr=%v body=%s", rec.Code, rec.Header(), rec.Body.String())
 	}
 
-	// PUT /items forwards external IDs; POST /refresh returns 202 + ETag.
+	// PUT /items forwards external IDs.
 	rec = do(t, h, http.MethodPut, Prefix+"/admin/overlays/imdb-top-250/items", `{"items":[{"imdb_id":"tt0111161","rank":1},{"tmdb_id":"238","type":"movie","value":"Classic"}]}`, bearer(adminToken))
 	if rec.Code != http.StatusOK || len(fake.lastUpserts) != 2 || fake.lastUpserts[0].Ref.ImdbID != "tt0111161" || fake.lastUpserts[1].Ref.TmdbID != "238" {
 		t.Fatalf("PUT /items = %d upserts=%+v body=%s", rec.Code, fake.lastUpserts, rec.Body.String())
-	}
-	rec = do(t, h, http.MethodPost, Prefix+"/admin/overlays/imdb-top-250/refresh", "", bearer(adminToken))
-	if rec.Code != http.StatusAccepted || rec.Header().Get("ETag") == "" {
-		t.Fatalf("POST /refresh = %d hdr=%v body=%s", rec.Code, rec.Header(), rec.Body.String())
 	}
 
 	// Viewer overlay-config filters deleted image refs, drops broken collection overlays,
@@ -230,7 +223,7 @@ func TestAdminOverlaysPutItemsRefreshAndConfig(t *testing.T) {
 		cfg.CustomOverlays[0].ValueImages["deleted"] != "" {
 		t.Fatalf("unexpected custom_overlays in overlay-config: %+v", cfg.CustomOverlays)
 	}
-	if body := rec.Body.String(); strings.Contains(body, "query_definition") || strings.Contains(body, "last_error") || strings.Contains(body, "managed_by") {
+	if body := rec.Body.String(); strings.Contains(body, "collection_id") || strings.Contains(body, "last_error") || strings.Contains(body, "managed_by") {
 		t.Fatalf("overlay-config leaked internal admin fields: %s", body)
 	}
 }

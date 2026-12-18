@@ -465,7 +465,6 @@ export const adminKeys = {
   backups: () => ["admin", "backups"] as const,
   serverSettings: () => ["admin", "serverSettings"] as const,
   customOverlays: () => ["admin", "customOverlays"] as const,
-  customOverlayCapabilities: () => ["admin", "customOverlays", "capabilities"] as const,
   serverStatus: () => ["admin", "serverStatus"] as const,
   dashboardLayout: () => ["admin", "dashboard", "layout"] as const,
   // Dashboard insight endpoints are keyed by their window so a 1h tile and a

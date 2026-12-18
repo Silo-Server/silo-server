@@ -183,7 +183,6 @@ var apiKeyScopeRoutes = map[string][]scopeRoute{
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/overlays/[a-z0-9][a-z0-9-]{0,47}/items$`)},
 		{http.MethodPut, regexp.MustCompile(`^/api/v2/admin/overlays/[a-z0-9][a-z0-9-]{0,47}/items$`)},
 		{http.MethodPatch, regexp.MustCompile(`^/api/v2/admin/overlays/[a-z0-9][a-z0-9-]{0,47}/items$`)},
-		{http.MethodPost, regexp.MustCompile(`^/api/v2/admin/overlays/[a-z0-9][a-z0-9-]{0,47}/refresh$`)},
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/overlay-images$`)},
 		{http.MethodPost, regexp.MustCompile(`^/api/v2/admin/overlay-images$`)},
 		{http.MethodDelete, regexp.MustCompile(`^/api/v2/admin/overlay-images/[0-9a-f]{64}\.webp$`)},

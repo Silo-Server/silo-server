@@ -4284,7 +4284,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** List server-defined custom card overlays and their refresh state. */
+    /** List server-defined custom card overlays and their membership status. */
     get: operations["listAdminOverlays"];
     put?: never;
     /** Create a server-defined custom card overlay. */
@@ -4322,7 +4322,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** List items currently carrying an items or rule custom overlay, in content_id order. */
+    /** List items currently carrying an items custom overlay, in content_id order. */
     get: operations["listAdminOverlayItems"];
     /** Declaratively replace every item assignment on an explicit (source=items) custom overlay. */
     put: operations["replaceAdminOverlayItems"];
@@ -4332,23 +4332,6 @@ export interface paths {
     head?: never;
     /** Incrementally upsert and remove item assignments on an explicit (source=items) custom overlay. */
     patch: operations["patchAdminOverlayItems"];
-    trace?: never;
-  };
-  "/api/v2/admin/overlays/{slug}/refresh": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** Queue an asynchronous recomputation for a rule-backed custom overlay. */
-    post: operations["refreshAdminOverlay"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
     trace?: never;
   };
   "/api/v2/admin/overlays/capabilities": {
@@ -19963,28 +19946,17 @@ export interface components {
        * @description Stable code identifying server-generated last_error states
        * @enum {string}
        */
-      last_error_code?:
-        | "collection_deleted"
-        | "match_cap_exceeded"
-        | "invalid_rule"
-        | "refresh_failed";
+      last_error_code?: "collection_deleted";
       /** @example kometa */
       managed_by?: string;
       /** @example IMDb Top 250 */
       name: string;
-      query_definition?: unknown;
-      refresh_pending: boolean;
-      /**
-       * Format: date-time
-       * @description RFC 3339 instant in UTC with millisecond precision
-       */
-      refreshed_at?: string;
       /** @example imdb-top-250 */
       slug: string;
       /** Format: int64 */
       sort_order: number;
       /** @enum {string} */
-      source: "items" | "collection" | "rule";
+      source: "items" | "collection";
       /**
        * Format: date-time
        * @description RFC 3339 instant in UTC with millisecond precision
@@ -20010,13 +19982,12 @@ export interface components {
       managed_by?: string;
       /** @example IMDb Top 250 */
       name: string;
-      query_definition?: unknown;
       /** @example imdb-top-250 */
       slug: string;
       /** Format: int64 */
       sort_order?: number;
       /** @enum {string} */
-      source: "items" | "collection" | "rule";
+      source: "items" | "collection";
       value_images?: {
         [key: string]: string;
       };
@@ -20034,11 +20005,10 @@ export interface components {
       label_mode?: "static" | "rank";
       managed_by?: string;
       name?: string;
-      query_definition?: unknown;
       /** Format: int64 */
       sort_order?: number;
       /** @enum {string} */
-      source?: "items" | "collection" | "rule";
+      source?: "items" | "collection";
       value_images?: {
         [key: string]: string;
       };
@@ -20059,11 +20029,10 @@ export interface components {
       managed_by?: string;
       /** @example IMDb Top 250 */
       name: string;
-      query_definition?: unknown;
       /** Format: int64 */
       sort_order?: number;
       /** @enum {string} */
-      source: "items" | "collection" | "rule";
+      source: "items" | "collection";
       value_images?: {
         [key: string]: string;
       };
@@ -25426,12 +25395,6 @@ export interface components {
       max_items_per_patch_request: number;
       /** Format: int64 */
       max_items_per_replace_request: number;
-      /** Format: int64 */
-      max_ranked_rule_matches: number;
-      /** Format: int64 */
-      max_rule_matches: number;
-      /** Format: int64 */
-      max_rule_overlays: number;
       positions: string[];
       /** @description Opaque revision of this document */
       revision: string;
@@ -33612,7 +33575,7 @@ export interface components {
        * @description How items receive this overlay
        * @enum {string}
        */
-      source: "items" | "collection" | "rule";
+      source: "items" | "collection";
       /** @description Uploaded overlay image refs replacing the badge per value key */
       value_images?: {
         [key: string]: string;
@@ -86770,124 +86733,6 @@ export interface operations {
       };
       /** @description Unsupported Media Type */
       415: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unprocessable Entity */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Too Many Requests */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Internal Server Error */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Service Unavailable */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-    };
-  };
-  refreshAdminOverlay: {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
-        "X-Profile-Id"?: string;
-        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
-        "X-Profile-Token"?: string;
-      };
-      path: {
-        slug: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Accepted */
-      202: {
-        headers: {
-          ETag?: string;
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdminCustomOverlay"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not Acceptable */
-      406: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Conflict */
-      409: {
         headers: {
           [name: string]: unknown;
         };

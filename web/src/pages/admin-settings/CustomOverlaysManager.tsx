@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertCircle, RefreshCw, Trash2 } from "lucide-react";
+import { AlertCircle, Trash2 } from "lucide-react";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
@@ -13,13 +13,11 @@ import {
 import { Switch } from "@/components/ui/switch";
 import {
   useAdminCustomOverlays,
-  useAdminOverlayCapabilities,
   useDeleteCustomOverlay,
-  useRefreshCustomOverlay,
   useUpdateCustomOverlay,
   type AdminCustomOverlay,
 } from "@/hooks/queries/admin/customOverlays";
-import { appIntl, useT, type Translate } from "@/i18n";
+import { useT, type Translate } from "@/i18n";
 import { POSITION_OPTIONS, type OverlayPosition } from "@/lib/overlays";
 
 function sourceSummary(t: Translate, overlay: AdminCustomOverlay): string {
@@ -30,44 +28,21 @@ function sourceSummary(t: Translate, overlay: AdminCustomOverlay): string {
         })
       : t("web.admin.settings.appearance.customOverlays.source.apiItems");
   }
-  if (overlay.source === "collection") {
-    return t("web.admin.settings.appearance.customOverlays.source.collection");
-  }
-  return t("web.admin.settings.appearance.customOverlays.source.rule");
+  return t("web.admin.settings.appearance.customOverlays.source.collection");
 }
 
-function overlayStatusError(
-  t: Translate,
-  overlay: AdminCustomOverlay,
-  maxRuleMatches: number,
-  maxRankedRuleMatches: number,
-): string | null {
-  switch (overlay.last_error_code) {
-    case "collection_deleted":
-      return t("web.admin.settings.appearance.customOverlays.statusError.collectionDeleted");
-    case "match_cap_exceeded": {
-      const cap = overlay.label_mode === "rank" ? maxRankedRuleMatches : maxRuleMatches;
-      return t("web.admin.settings.appearance.customOverlays.statusError.matchCapExceeded", {
-        max: appIntl().formatNumber(cap),
-      });
-    }
-    case "invalid_rule":
-      return t("web.admin.settings.appearance.customOverlays.statusError.invalidRule");
-    case "refresh_failed":
-      return t("web.admin.settings.appearance.customOverlays.statusError.refreshFailed");
-    default:
-      return overlay.last_error || null;
-  }
+function overlayStatusError(t: Translate, overlay: AdminCustomOverlay): string | null {
+  return overlay.last_error_code === "collection_deleted"
+    ? t("web.admin.settings.appearance.customOverlays.statusError.collectionDeleted")
+    : null;
 }
 
 export function CustomOverlaysManager() {
   const t = useT();
   const { data: overlays = [], isLoading, isError, refetch } = useAdminCustomOverlays();
-  const { data: capabilities } = useAdminOverlayCapabilities();
 
   const updateOverlay = useUpdateCustomOverlay();
   const deleteOverlay = useDeleteCustomOverlay();
-  const refreshOverlay = useRefreshCustomOverlay();
   const [confirmDelete, setConfirmDelete] = useState<AdminCustomOverlay | null>(null);
   // An edit or delete sent while another edit is in flight would carry an
   // ETag that edit supersedes and fail with 412, so the list waits for it.
@@ -104,12 +79,7 @@ export function CustomOverlaysManager() {
       ) : (
         <div className="divide-border/50 divide-y rounded-xl border">
           {overlays.map((ov) => {
-            const statusError = overlayStatusError(
-              t,
-              ov,
-              capabilities?.max_rule_matches ?? 50_000,
-              capabilities?.max_ranked_rule_matches ?? 10_000,
-            );
+            const statusError = overlayStatusError(t, ov);
             return (
               <div
                 key={ov.slug}
@@ -128,11 +98,6 @@ export function CustomOverlaysManager() {
                         count: ov.item_count,
                       })}
                     </span>
-                    {ov.refresh_pending ? (
-                      <span className="text-muted-foreground shrink-0 text-xs whitespace-nowrap">
-                        {t("web.admin.settings.appearance.customOverlays.refreshing")}
-                      </span>
-                    ) : null}
                   </div>
                   {ov.description ? (
                     <p dir="auto" className="text-muted-foreground text-xs break-words">
@@ -190,22 +155,6 @@ export function CustomOverlaysManager() {
                       })
                     }
                   />
-
-                  {ov.source === "rule" ? (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      title={t("web.admin.settings.appearance.customOverlays.refreshTitle")}
-                      aria-label={t("web.admin.settings.appearance.customOverlays.refreshLabel", {
-                        name: ov.name,
-                      })}
-                      disabled={refreshOverlay.isPending}
-                      onClick={() => refreshOverlay.mutate(ov.slug)}
-                    >
-                      <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                    </Button>
-                  ) : null}
 
                   <Button
                     type="button"

@@ -3030,7 +3030,6 @@ func newChiRouter(deps Dependencies) chi.Router {
 	}
 	if deps.CustomOverlays != nil {
 		v2deps.CustomOverlays = deps.CustomOverlays
-		startCustomOverlayRefresher(deps)
 	}
 
 	if inviteCodeRepo != nil {
@@ -4470,34 +4469,4 @@ func (s boxSetSyncStarter) SyncBoxSetsSoon() {
 	if _, err := s.tasks.StartTask(tasks.SyncMovieBoxSetsTaskKey); err != nil {
 		slog.Debug("box set sync not started", "component", "api", "error", err)
 	}
-}
-
-func startCustomOverlayRefresher(deps Dependencies) {
-	if deps.DB == nil || deps.CustomOverlays == nil {
-		return
-	}
-	overlayRefresher := overlays.NewRuleRefresher(deps.CustomOverlays)
-	appCtx := deps.AppContext
-	if appCtx == nil {
-		appCtx = context.Background()
-	}
-	if observed, ok := deps.EventBus.(interface {
-		ObservePublishes(cache.PublishObserver)
-	}); ok {
-		// A library metadata refresh publishes only metadata_updated with the
-		// library ID, and rules match on metadata, so both events invalidate.
-		// An item refresh's metadata_updated carries a content ID instead, and
-		// its scan_complete already names the library. A content ID parses as
-		// a number only when it is a Sonyflake ID, far above any library ID, so
-		// it marks no library-scoped rule and repeats only the all-library one.
-		observed.ObservePublishes(func(channel string, event cache.Event) {
-			if channel != cache.ChannelCatalog || (event.Type != cache.EventScanComplete && event.Type != cache.EventMetadataUpdated) {
-				return
-			}
-			if libraryID, err := strconv.Atoi(event.Payload); err == nil {
-				overlayRefresher.LibraryChanged(libraryID)
-			}
-		})
-	}
-	go overlayRefresher.Run(appCtx)
 }

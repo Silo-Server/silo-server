@@ -2545,6 +2545,6 @@
 ./internal/watchtogether TestPendingSQLiteRemovalCannotResurfacePG
 
 # Custom card overlays: CRUD/ETag isolation, diff-only explicit item sync,
-# external ID resolution, rule refresh, live collection badges, and viewer access scoping.
+# external ID resolution, live collection badges, and viewer access scoping.
 ./internal/overlays TestCustomOverlayCRUDAndItemsSyncDB
-./internal/overlays TestCustomOverlayRuleRefreshAndAccessDB
+./internal/overlays TestCustomOverlayCollectionSourceDB

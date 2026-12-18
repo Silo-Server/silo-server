@@ -2,8 +2,6 @@ package catalog
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -13,110 +11,22 @@ import (
 	"github.com/Silo-Server/silo-server/internal/overlays"
 )
 
-// OverlayRuleCompiler adapts catalog.QueryDefinition, QueryExecutor, and
-// ItemRepository.GetByExternalIDs to overlays.RuleCompiler without creating a
-// package cycle between catalog and overlays.
-type OverlayRuleCompiler struct {
+// OverlayRefResolver resolves the external IDs in custom overlay item syncs
+// against the catalog for overlays.ExternalRefResolver, without a package
+// cycle between catalog and overlays.
+type OverlayRefResolver struct {
 	Pool *pgxpool.Pool
 }
 
-// NewOverlayRuleCompiler constructs a compiler backed by pool.
-func NewOverlayRuleCompiler(pool *pgxpool.Pool) *OverlayRuleCompiler {
-	return &OverlayRuleCompiler{Pool: pool}
-}
-
-var fileRuleFields = map[string]bool{
-	querySortResolution:       true,
-	ruleFieldHDR:              true,
-	ruleFieldDolbyVision:      true,
-	querySortBitrate:          true,
-	ruleFieldAudioLanguage:    true,
-	ruleFieldSubtitleLanguage: true,
-}
-
-func parseOverlayRule(raw json.RawMessage) (QueryDefinition, overlays.RuleMeta, error) {
-	var def QueryDefinition
-	if err := json.Unmarshal(raw, &def); err != nil {
-		return QueryDefinition{}, overlays.RuleMeta{}, fmt.Errorf("query_definition must be a JSON object: %w", err)
-	}
-	def = def.Normalize()
-	if def.MediaScope == "" {
-		def.MediaScope = MediaScopeVideo
-	}
-	if err := def.ValidateWithOptions(false, false); err != nil {
-		return QueryDefinition{}, overlays.RuleMeta{}, err
-	}
-	switch def.MediaScope {
-	case AdminCatalogTypeMovie, AdminCatalogTypeSeries, MediaScopeVideo:
-	default:
-		return QueryDefinition{}, overlays.RuleMeta{}, fmt.Errorf("media_scope %q is not supported for rule overlays; use movie, series, or video", def.MediaScope)
-	}
-	if len(def.Groups) > overlays.MaxRuleGroups {
-		return QueryDefinition{}, overlays.RuleMeta{}, fmt.Errorf("at most %d rule groups are allowed", overlays.MaxRuleGroups)
-	}
-
-	meta := overlays.RuleMeta{LibraryIDs: append([]int(nil), def.LibraryIDs...)}
-	if def.Limit != nil {
-		lim := *def.Limit
-		if lim > overlays.MaxRuleMatches {
-			return QueryDefinition{}, overlays.RuleMeta{}, fmt.Errorf("limit must be at most %d", overlays.MaxRuleMatches)
-		}
-		meta.Limit = &lim
-	}
-	if !def.HasCompleteRule() && (meta.Limit == nil || *meta.Limit <= 0) {
-		return QueryDefinition{}, overlays.RuleMeta{}, errors.New("a rule overlay requires at least one filter rule or a positive limit; use source=all to badge every title")
-	}
-
-	totalRules := 0
-	for _, g := range def.Groups {
-		totalRules += len(g.Rules)
-		for _, r := range g.Rules {
-			if r.Op == ruleOpInLast || r.Op == ruleOpNotInLast {
-				meta.HasRelativeTime = true
-			}
-			if fileRuleFields[r.Field] {
-				meta.HasFileFilter = true
-			}
-		}
-	}
-	if totalRules > overlays.MaxRuleTotalRules {
-		return QueryDefinition{}, overlays.RuleMeta{}, fmt.Errorf("at most %d rules are allowed", overlays.MaxRuleTotalRules)
-	}
-	if def.Sort.Field == querySortResolution || def.Sort.Field == querySortBitrate {
-		meta.HasFileFilter = true
-	}
-	return def, meta, nil
-}
-
-// NormalizeRule validates a non-personalized rule definition for a custom
-// overlay, returning its canonical JSON and static metadata.
-func (c *OverlayRuleCompiler) NormalizeRule(raw json.RawMessage) (json.RawMessage, overlays.RuleMeta, error) {
-	def, meta, err := parseOverlayRule(raw)
-	if err != nil {
-		return nil, overlays.RuleMeta{}, err
-	}
-	encoded, err := json.Marshal(def)
-	if err != nil {
-		return nil, overlays.RuleMeta{}, fmt.Errorf("encoding query_definition: %w", err)
-	}
-	return encoded, meta, nil
-}
-
-// MatchSQL purely compiles a validated rule definition into an ID-only SQL query
-// returning (content_id, rank) rows capped at maxRows, excluding disabledLibs.
-func (c *OverlayRuleCompiler) MatchSQL(raw json.RawMessage, ordered bool, maxRows int, disabledLibs []int) (string, []any, error) {
-	def, _, err := parseOverlayRule(raw)
-	if err != nil {
-		return "", nil, err
-	}
-	exec := &QueryExecutor{Pool: c.Pool, Scope: def.MediaScope}
-	return exec.BuildMatchIDsSQL(def, AccessFilter{DisabledLibraryIDs: disabledLibs}, ordered, maxRows)
+// NewOverlayRefResolver constructs a resolver backed by pool.
+func NewOverlayRefResolver(pool *pgxpool.Pool) *OverlayRefResolver {
+	return &OverlayRefResolver{Pool: pool}
 }
 
 // ResolveExternalRefs resolves IMDb, TVDB, and typed TMDB identifiers across
 // media_items (including legacy "id-slug" tmdb_id rows) and media_item_provider_ids,
 // reporting any external ID matching multiple distinct catalog items as ambiguous.
-func (c *OverlayRuleCompiler) ResolveExternalRefs(ctx context.Context, req overlays.ExternalRefBatch) (overlays.ExternalRefMatches, error) {
+func (c *OverlayRefResolver) ResolveExternalRefs(ctx context.Context, req overlays.ExternalRefBatch) (overlays.ExternalRefMatches, error) {
 	out := overlays.ExternalRefMatches{
 		ByIMDb:              map[string]string{},
 		ByTVDB:              map[string]string{},
@@ -159,7 +69,7 @@ func recordUniqueExternalMatch(dst map[string]string, amb map[string]bool, key, 
 	dst[key] = contentID
 }
 
-func (c *OverlayRuleCompiler) resolveExtColumn(ctx context.Context, col, provider, mediaType string, ids []string, dst map[string]string, amb map[string]bool) error {
+func (c *OverlayRefResolver) resolveExtColumn(ctx context.Context, col, provider, mediaType string, ids []string, dst map[string]string, amb map[string]bool) error {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -202,7 +112,7 @@ func (c *OverlayRuleCompiler) resolveExtColumn(ctx context.Context, col, provide
 	return rows.Err()
 }
 
-func (c *OverlayRuleCompiler) resolveTMDBColumn(ctx context.Context, mediaType string, ids []string, dst map[string]string, amb map[string]bool) error {
+func (c *OverlayRefResolver) resolveTMDBColumn(ctx context.Context, mediaType string, ids []string, dst map[string]string, amb map[string]bool) error {
 	if err := c.resolveExtColumn(ctx, "tmdb_id", "tmdb", mediaType, ids, dst, amb); err != nil || len(ids) == 0 {
 		return err
 	}
@@ -254,7 +164,7 @@ func (c *OverlayRuleCompiler) resolveTMDBColumn(ctx context.Context, mediaType s
 	return nil
 }
 
-func (c *OverlayRuleCompiler) scanSluggedTMDBMatches(ctx context.Context, query string, args []any, dst map[string]string, amb map[string]bool) error {
+func (c *OverlayRefResolver) scanSluggedTMDBMatches(ctx context.Context, query string, args []any, dst map[string]string, amb map[string]bool) error {
 	rows, err := c.Pool.Query(ctx, query, args...)
 	if err != nil {
 		return fmt.Errorf("resolving legacy slugged tmdb_id references: %w", err)
@@ -270,9 +180,6 @@ func (c *OverlayRuleCompiler) scanSluggedTMDBMatches(ctx context.Context, query 
 	return rows.Err()
 }
 
-// NormalizeOverlayTMDBID exposes catalog.NormalizeTMDBID for callers outside catalog.
-func NormalizeOverlayTMDBID(raw string) string { return NormalizeTMDBID(strings.TrimSpace(raw)) }
-
 // OverlayAccessScope projects a catalog AccessFilter into overlays.AccessScope.
 func OverlayAccessScope(f AccessFilter) overlays.AccessScope {
 	return overlays.AccessScope{
@@ -280,6 +187,5 @@ func OverlayAccessScope(f AccessFilter) overlays.AccessScope {
 		HasAllowedLibraries: f.AllowedLibraryIDs != nil,
 		AllowedLibraryIDs:   f.AllowedLibraryIDs,
 		DisabledLibraryIDs:  f.DisabledLibraryIDs,
-		MaturityActive:      f.Active() || len(f.ExcludedMediaTypes) > 0 || f.AllowedContentIDs != nil,
 	}
 }

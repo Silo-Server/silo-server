@@ -137,33 +137,26 @@ strip or overwrite custom overlay preferences when they save built-in badge sett
 ## Custom overlays
 
 Administrators and external integrations (such as Kometa) can define up to 32 server-wide custom card
-overlays via `/api/v2/admin/overlays` (with at most 8 rule-backed overlays). The Admin Appearance page lists
-defined overlays so administrators can toggle defaults, adjust positions, trigger rule refreshes, or remove
-overlays; authoring rules and syncing item lists happens through the v2 API. Each custom overlay separates
-**membership** (`source`) from **presentation** (`label_mode`):
+overlays via `/api/v2/admin/overlays`. The Admin Appearance page lists defined overlays so administrators can
+toggle defaults, adjust positions, or remove overlays; defining overlays and syncing item lists happens through
+the v2 API. Each custom overlay separates **membership** (`source`) from **presentation** (`label_mode`):
 
 - `source`:
   - `items`: explicit title list synced via `PUT`/`PATCH /api/v2/admin/overlays/{slug}/items` (up to 20,000 items),
     accepting `content_id`, `imdb_id`, `tvdb_id`, or `{tmdb_id, type}` (reporting missing and ambiguous matches).
     Writes are diff-only so unchanged syncs produce zero tuple churn.
   - `collection`: live read against a visible stored manual or list-synced library collection (`library_collection_items`)
-    with no duplicate membership rows. Smart collections are rejected in favor of `rule`.
-  - `rule`: non-personalized catalog `QueryDefinition` (filters + sort + optional Top-N limit, up to 50,000 rows
-    or 10,000 when ranked) materialized asynchronously into `custom_overlay_items` by `overlays.RuleRefresher`
-    using PostgreSQL transaction-scoped advisory slot locks (max 2 cluster-wide concurrent refreshes, generation
-    fencing, temp-table diff-only publication, and isolated `custom_overlay_refresh_state` so background refreshes
-    never bump editor ETags).
+    with no duplicate membership rows. Smart collections are rejected: they are evaluated per viewer, so their
+    stored members are not a list every viewer shares.
+  - There is no server-evaluated rule source. An integration that badges titles by a filter or a Top-N list
+    computes the membership itself and syncs it as `items`, with per-title `rank` or `value`.
 - `label_mode`: `static` (the overlay's `label`, or a per-title `value` an `items` sync supplies) or `rank`.
   Badges that show a title's own metadata, such as its studio, rating or resolution, are built-in badges rather
   than custom overlays, so every client draws them from the same registry.
-- **Viewer access isolation**: card reads resolve custom badges in one batched composite-index query per response.
-  Rule overlays store `published_query_definition` and `published_label_mode` atomically alongside the published
-  rows; narrowed viewers authorize against the published definition and pin `published_generation` in SQL so an
-  unpublished or cap-failed rule edit never exposes stale Top-N or file-filtered rows. A rule that ranks, sets a
-  limit, filters on files, or names `library_ids` reaches a viewer with a library allow-list only when every
-  library it covers is one that viewer may open (including allowed libraries the profile hid itself), so no badge
-  reveals that a visible title also sits in a withheld library. `collection` overlays
-  follow catalog visibility and placement library access rules. `GET /api/v2/settings/overlay-config` omits
-  broken collection overlays and deleted image references so clients fall back to text badges without requesting
-  missing image URLs.
-- **Zero idle overhead**: servers with no `items`/`collection`/`rule` overlays skip the badge query completely.
+- **Viewer access isolation**: card reads resolve custom badges in one batched composite-index query per response,
+  only for titles the card list already returned to the viewer. `items` badges carry what the integration assigned.
+  `collection` overlays follow catalog visibility and placement library access rules, checked live in the query.
+  `GET /api/v2/settings/overlay-config` omits broken collection overlays and deleted image references so clients
+  fall back to text badges without requesting missing image URLs.
+- **Zero idle overhead**: servers with no `items`/`collection` overlays skip the badge query completely, and no
+  background job runs for custom overlays.

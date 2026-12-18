@@ -897,7 +897,6 @@ export const v2Operations = {
     "testAdminNotificationServerChannel",
   "POST /api/v2/admin/overlay-images": "uploadAdminOverlayImage",
   "POST /api/v2/admin/overlays": "createAdminOverlay",
-  "POST /api/v2/admin/overlays/{slug}/refresh": "refreshAdminOverlay",
   "POST /api/v2/admin/people/{id}/refresh": "refreshAdminPerson",
   "POST /api/v2/admin/plugins/installations": "createAdminPluginInstallation",
   "POST /api/v2/admin/plugins/installations/{id}/auth-binding/test": "testAdminPluginAuthBinding",

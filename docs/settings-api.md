@@ -116,8 +116,8 @@ is set), `quick_actions_enabled` and `quick_actions_default`, and three more mem
 - `image_uploads_available` says whether the server has the asset storage
   `uploadAdminOverlayImage` needs. Without it the library stays empty.
 - `custom_overlays` lists the viewer-safe definitions of server-defined custom card overlays in
-  display order (omitting admin-only fields such as `query_definition`, `collection_id`,
-  `managed_by`, counts, and refresh diagnostics). Profiles store sparse per-overlay overrides
+  display order (omitting admin-only fields such as `collection_id`, `managed_by`, counts,
+  and status diagnostics). Profiles store sparse per-overlay overrides
   under `ui.custom_card_overlays`.
 
 Administrators manage the image library and custom overlays under `/api/v2/admin/overlay-images`

@@ -15,16 +15,15 @@ import (
 )
 
 const (
-	// customOverlayWriteLockKey serializes creates and source='rule' switches
-	// so server-wide MaxCustomOverlays (32) and MaxRuleOverlays (8) hold under
-	// concurrent writes across replicas.
+	// customOverlayWriteLockKey serializes creates so the server-wide
+	// MaxCustomOverlays (32) holds under concurrent writes across replicas.
 	customOverlayWriteLockKey int64 = 0x53494c4f434f564c // "SILOCOVL"
 
 	defCacheTTL = 5 * time.Second
 
 	overlaySelectHead = `
 		SELECT o.id, o.slug, o.name, o.description, o.label, o.source,
-		       o.collection_id, o.query_definition, o.label_mode,
+		       o.collection_id, o.label_mode,
 		       o.default_enabled, o.default_position, o.default_accent, o.image,
 		       o.value_images, o.managed_by, o.sort_order, o.revision,
 		       o.created_at, o.updated_at,`
@@ -32,26 +31,14 @@ const (
 		       CASE
 		         WHEN o.source = 'collection' AND o.collection_id IS NOT NULL
 		           THEN (SELECT count(*)::int FROM library_collection_items ci WHERE ci.collection_id = o.collection_id)
-		         WHEN o.source IN ('items', 'rule')
+		         WHEN o.source = 'items'
 		           THEN (SELECT count(*)::int FROM custom_overlay_items coi WHERE coi.overlay_id = o.id)
 		         ELSE 0
 		       END,`
 	overlaySelectTail = `
-		       rs.refreshed_at,
-		       CASE
-		         WHEN o.source = 'collection' AND o.collection_id IS NULL THEN 'Backing collection was deleted'
-		         ELSE COALESCE(rs.last_error, '')
-		       END,
-		       CASE
-		         WHEN o.source = 'collection' AND o.collection_id IS NULL THEN 'collection_deleted'
-		         ELSE COALESCE(rs.last_error_code, '')
-		       END,
-		       CASE
-		         WHEN o.source = 'rule' THEN COALESCE(rs.requested_generation > rs.published_generation, true)
-		         ELSE false
-		       END
-		FROM custom_overlays o
-		LEFT JOIN custom_overlay_refresh_state rs ON rs.overlay_id = o.id`
+		       CASE WHEN o.source = 'collection' AND o.collection_id IS NULL THEN 'Backing collection was deleted' ELSE '' END,
+		       CASE WHEN o.source = 'collection' AND o.collection_id IS NULL THEN 'collection_deleted' ELSE '' END
+		FROM custom_overlays o`
 
 	overlaySelectCols = overlaySelectHead + overlayItemCountExpr + overlaySelectTail
 	// overlayDefinitionSelectCols skips the per-overlay membership counts,
@@ -65,13 +52,8 @@ type cachedDef struct {
 	source             string
 	collectionID       string
 	labelMode          string
-	publishedGen       int64
-	publishedLabelMode string
-	hasPublishedRule   bool
 	collectionIsStored bool
 	collectionLibIDs   []int
-	ruleMeta           RuleMeta
-	ruleMetaValid      bool
 }
 
 type defSnapshot struct {
@@ -83,32 +65,18 @@ type defSnapshot struct {
 // CustomStore persists custom card overlay definitions, explicit item syncs,
 // and batched card-badge lookups.
 type CustomStore struct {
-	pool     *pgxpool.Pool
-	compiler RuleCompiler
-	wakeCh   chan struct{}
+	pool *pgxpool.Pool
+	refs ExternalRefResolver
 
 	cacheMu  sync.RWMutex
 	cacheGen uint64
 	snap     defSnapshot
 }
 
-// NewCustomStore constructs a CustomStore backed by pool and compiler.
-func NewCustomStore(pool *pgxpool.Pool, compiler RuleCompiler) *CustomStore {
-	return &CustomStore{
-		pool:     pool,
-		compiler: compiler,
-		wakeCh:   make(chan struct{}, 1),
-	}
-}
-
-func (s *CustomStore) wakeRefresher() {
-	if s == nil {
-		return
-	}
-	select {
-	case s.wakeCh <- struct{}{}:
-	default:
-	}
+// NewCustomStore constructs a CustomStore backed by pool, resolving external
+// item IDs through refs.
+func NewCustomStore(pool *pgxpool.Pool, refs ExternalRefResolver) *CustomStore {
+	return &CustomStore{pool: pool, refs: refs}
 }
 
 func (s *CustomStore) invalidateCache() {
@@ -247,7 +215,7 @@ func (s *CustomStore) save(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	// Serialize creates and source='rule' switches across replicas.
+	// Serialize creates across replicas so the overlay cap holds.
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, customOverlayWriteLockKey); err != nil {
 		return CustomOverlay{}, false, fmt.Errorf("locking custom overlays table: %w", err)
 	}
@@ -270,7 +238,7 @@ func (s *CustomStore) save(
 	}
 	rawIn.Slug = slug
 
-	clean, _, err := NormalizeCustomOverlayInput(rawIn, s.compiler)
+	clean, err := NormalizeCustomOverlayInput(rawIn)
 	if err != nil {
 		return CustomOverlay{}, false, err
 	}
@@ -279,17 +247,13 @@ func (s *CustomStore) save(
 	}
 	valImagesJSON, _ := json.Marshal(clean.ValueImages)
 
-	var (
-		id        int64
-		created   bool
-		ruleDirty bool
-	)
-	if !found {
-		id, ruleDirty, err = persistNewOverlayTx(ctx, tx, clean, valImagesJSON)
-		created = true
+	var id int64
+	created := !found
+	if created {
+		id, err = persistNewOverlayTx(ctx, tx, clean, valImagesJSON)
 	} else {
 		id = cur.ID
-		ruleDirty, err = persistOverlayUpdateTx(ctx, tx, cur, clean, valImagesJSON)
+		err = persistOverlayUpdateTx(ctx, tx, cur, clean, valImagesJSON)
 	}
 	if err != nil {
 		return CustomOverlay{}, false, err
@@ -305,73 +269,27 @@ func (s *CustomStore) save(
 		return CustomOverlay{}, false, fmt.Errorf("committing custom overlay write: %w", err)
 	}
 	s.invalidateCache()
-	if ruleDirty {
-		s.wakeRefresher()
-	}
 	return ov, created, nil
 }
 
-func persistNewOverlayTx(ctx context.Context, tx pgx.Tx, clean CustomOverlayInput, valImagesJSON []byte) (id int64, ruleDirty bool, err error) {
-	if err := checkOverlayLimitsTx(ctx, tx, true, clean.Source == SourceRule); err != nil {
-		return 0, false, err
+func persistNewOverlayTx(ctx context.Context, tx pgx.Tx, clean CustomOverlayInput, valImagesJSON []byte) (int64, error) {
+	if err := checkOverlayLimitsTx(ctx, tx); err != nil {
+		return 0, err
 	}
-	id, err = insertOverlayTx(ctx, tx, clean, valImagesJSON)
-	if err != nil {
-		return 0, false, err
-	}
-	if clean.Source == SourceRule {
-		if err := markRulesDirty(ctx, tx, []int64{id}); err != nil {
-			return 0, false, err
-		}
-		ruleDirty = true
-	}
-	return id, ruleDirty, nil
+	return insertOverlayTx(ctx, tx, clean, valImagesJSON)
 }
 
-func persistOverlayUpdateTx(ctx context.Context, tx pgx.Tx, cur CustomOverlay, clean CustomOverlayInput, valImagesJSON []byte) (bool, error) {
-	if cur.Source != SourceRule && clean.Source == SourceRule {
-		if err := checkOverlayLimitsTx(ctx, tx, false, true); err != nil {
-			return false, err
-		}
-	}
-	sourceChanged, dirty, err := updateOverlayTx(ctx, tx, cur.ID, clean, valImagesJSON)
+func persistOverlayUpdateTx(ctx context.Context, tx pgx.Tx, cur CustomOverlay, clean CustomOverlayInput, valImagesJSON []byte) error {
+	sourceChanged, err := updateOverlayTx(ctx, tx, cur.ID, clean, valImagesJSON)
 	if err != nil {
-		return false, err
+		return err
 	}
 	if sourceChanged {
 		if _, err := tx.Exec(ctx, `DELETE FROM custom_overlay_items WHERE overlay_id = $1`, cur.ID); err != nil {
-			return false, fmt.Errorf("clearing old overlay items: %w", err)
-		}
-		// Keep refresh generations monotonically increasing across source switches
-		// so an in-flight refresh of a prior rule cannot publish over a replacement rule.
-		if _, err := tx.Exec(ctx, `
-			INSERT INTO custom_overlay_refresh_state (
-				overlay_id, requested_generation, published_generation,
-				published_query_definition, published_label_mode, refreshed_at,
-				item_count, last_error, last_error_code, failure_count, next_retry_at
-			)
-			VALUES ($1, 1, 1, NULL, '', NULL, 0, '', '', 0, NULL)
-			ON CONFLICT (overlay_id) DO UPDATE
-			SET requested_generation = GREATEST(custom_overlay_refresh_state.requested_generation, custom_overlay_refresh_state.published_generation) + 1,
-			    published_generation = GREATEST(custom_overlay_refresh_state.requested_generation, custom_overlay_refresh_state.published_generation) + 1,
-			    published_query_definition = NULL,
-			    published_label_mode = '',
-			    refreshed_at = NULL,
-			    item_count = 0,
-			    last_error = '',
-			    last_error_code = '',
-			    failure_count = 0,
-			    next_retry_at = NULL
-		`, cur.ID); err != nil {
-			return false, fmt.Errorf("resetting overlay refresh state on source change: %w", err)
+			return fmt.Errorf("clearing old overlay items: %w", err)
 		}
 	}
-	if dirty {
-		if err := markRulesDirty(ctx, tx, []int64{cur.ID}); err != nil {
-			return false, err
-		}
-	}
-	return dirty, nil
+	return nil
 }
 
 func checkPrecondition(p WritePrecondition, found bool, cur CustomOverlay) error {
@@ -400,17 +318,17 @@ func insertOverlayTx(ctx context.Context, tx pgx.Tx, clean CustomOverlayInput, v
 	err := tx.QueryRow(ctx, `
 		INSERT INTO custom_overlays (
 			slug, name, description, label, source, collection_id,
-			query_definition, label_mode, default_enabled, default_position,
+			label_mode, default_enabled, default_position,
 			default_accent, image, value_images, managed_by, sort_order
 		) VALUES (
 			$1, $2, $3, $4, $5, $6,
-			$7, $8, $9, $10,
-			$11, $12, $13, $14, $15
+			$7, $8, $9,
+			$10, $11, $12, $13, $14
 		)
 		RETURNING id
 	`,
 		clean.Slug, clean.Name, clean.Description, clean.Label, clean.Source, clean.CollectionID,
-		nullableJSON(clean.QueryDefinition), clean.LabelMode, clean.DefaultEnabled, clean.DefaultPosition,
+		clean.LabelMode, clean.DefaultEnabled, clean.DefaultPosition,
 		clean.DefaultAccent, clean.Image, valImagesJSON, clean.ManagedBy, clean.SortOrder,
 	).Scan(&id)
 	if err != nil {
@@ -423,48 +341,43 @@ func insertOverlayTx(ctx context.Context, tx pgx.Tx, clean CustomOverlayInput, v
 }
 
 // updateOverlayTx writes only when at least one writable column is semantically
-// distinct (using PostgreSQL jsonb equality for query_definition and value_images).
-func updateOverlayTx(ctx context.Context, tx pgx.Tx, id int64, clean CustomOverlayInput, valImagesJSON []byte) (sourceChanged, ruleDirty bool, err error) {
+// distinct (using PostgreSQL jsonb equality for value_images), and reports
+// whether the source changed.
+func updateOverlayTx(ctx context.Context, tx pgx.Tx, id int64, clean CustomOverlayInput, valImagesJSON []byte) (sourceChanged bool, err error) {
 	err = tx.QueryRow(ctx, `
 		WITH prev AS (
-			SELECT source, label_mode, query_definition FROM custom_overlays WHERE id = $1
+			SELECT source FROM custom_overlays WHERE id = $1
 		)
 		UPDATE custom_overlays o
 		SET name = $2, description = $3, label = $4, source = $5,
-		    collection_id = $6, query_definition = $7::jsonb, label_mode = $8,
-		    default_enabled = $9, default_position = $10, default_accent = $11, image = $12,
-		    value_images = $13::jsonb, managed_by = $14, sort_order = $15,
+		    collection_id = $6, label_mode = $7,
+		    default_enabled = $8, default_position = $9, default_accent = $10, image = $11,
+		    value_images = $12::jsonb, managed_by = $13, sort_order = $14,
 		    revision = o.revision + 1, updated_at = now()
 		FROM prev
 		WHERE o.id = $1
 		  AND (o.name, o.description, o.label, o.source,
-		       o.collection_id, o.query_definition, o.label_mode,
+		       o.collection_id, o.label_mode,
 		       o.default_enabled, o.default_position, o.default_accent, o.image,
 		       o.value_images, o.managed_by, o.sort_order)
-		  IS DISTINCT FROM ($2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12, $13::jsonb, $14, $15)
-		RETURNING
-		    prev.source <> o.source,
-		    o.source = 'rule' AND (
-		        prev.source <> 'rule'
-		        OR prev.label_mode <> o.label_mode
-		        OR prev.query_definition IS DISTINCT FROM o.query_definition
-		    )
+		  IS DISTINCT FROM ($2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13, $14)
+		RETURNING prev.source <> o.source
 	`,
 		id, clean.Name, clean.Description, clean.Label, clean.Source,
-		clean.CollectionID, nullableJSON(clean.QueryDefinition), clean.LabelMode,
+		clean.CollectionID, clean.LabelMode,
 		clean.DefaultEnabled, clean.DefaultPosition, clean.DefaultAccent, clean.Image,
 		valImagesJSON, clean.ManagedBy, clean.SortOrder,
-	).Scan(&sourceChanged, &ruleDirty)
+	).Scan(&sourceChanged)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return false, false, nil // Semantic no-op: keep revision and refresh state untouched.
+		return false, nil // Semantic no-op: keep the revision untouched.
 	}
 	if err != nil {
-		return false, false, fmt.Errorf("updating custom overlay: %w", err)
+		return false, fmt.Errorf("updating custom overlay: %w", err)
 	}
-	return sourceChanged, ruleDirty, nil
+	return sourceChanged, nil
 }
 
-// DeleteBySlug deletes a custom overlay and its cascaded item/refresh rows.
+// DeleteBySlug deletes a custom overlay and its cascaded item rows.
 func (s *CustomStore) DeleteBySlug(ctx context.Context, slug string, precond WritePrecondition) error {
 	slug = strings.TrimSpace(strings.ToLower(slug))
 	if !IsValidSlug(slug) {
@@ -496,46 +409,7 @@ func (s *CustomStore) DeleteBySlug(ctx context.Context, slug string, precond Wri
 	return nil
 }
 
-// RequestRefresh marks a source='rule' overlay dirty for immediate background
-// materialization without advancing its editor revision.
-func (s *CustomStore) RequestRefresh(ctx context.Context, slug string) (CustomOverlay, error) {
-	slug = strings.TrimSpace(strings.ToLower(slug))
-	if !IsValidSlug(slug) {
-		return CustomOverlay{}, ErrCustomOverlayNotFound
-	}
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return CustomOverlay{}, fmt.Errorf("beginning overlay refresh request: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-
-	var id int64
-	var source string
-	err = tx.QueryRow(ctx, `SELECT id, source FROM custom_overlays WHERE slug = $1 FOR UPDATE`, slug).Scan(&id, &source)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return CustomOverlay{}, ErrCustomOverlayNotFound
-	}
-	if err != nil {
-		return CustomOverlay{}, fmt.Errorf("locking custom overlay: %w", err)
-	}
-	if source != SourceRule {
-		return CustomOverlay{}, ErrCustomOverlaySourceConflict
-	}
-	if err := markRulesDirty(ctx, tx, []int64{id}); err != nil {
-		return CustomOverlay{}, err
-	}
-	ov, err := getOverlayTx(ctx, tx, `o.id = $1`, id)
-	if err != nil {
-		return CustomOverlay{}, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return CustomOverlay{}, fmt.Errorf("committing overlay refresh request: %w", err)
-	}
-	s.wakeRefresher()
-	return ov, nil
-}
-
-// ListItemsPage returns cursor-paginated item assignments for an items or rule overlay.
+// ListItemsPage returns cursor-paginated item assignments for an items overlay.
 func (s *CustomStore) ListItemsPage(ctx context.Context, slug, afterContentID string, limit int) ([]CustomOverlayItem, bool, error) {
 	slug = strings.TrimSpace(strings.ToLower(slug))
 	if !IsValidSlug(slug) {
@@ -553,7 +427,7 @@ func (s *CustomStore) ListItemsPage(ctx context.Context, slug, afterContentID st
 	if err != nil {
 		return nil, false, fmt.Errorf("reading overlay for items list: %w", err)
 	}
-	if source != SourceItems && source != SourceRule {
+	if source != SourceItems {
 		return nil, false, ErrCustomOverlaySourceConflict
 	}
 
@@ -589,10 +463,10 @@ func (s *CustomStore) ListItemsPage(ctx context.Context, slug, afterContentID st
 
 func loadOverlayForUpdateTx(ctx context.Context, tx pgx.Tx, slug string) (CustomOverlay, bool, error) {
 	var ov CustomOverlay
-	var valImagesRaw, queryRaw []byte
+	var valImagesRaw []byte
 	err := tx.QueryRow(ctx, `
 		SELECT id, slug, name, description, label, source,
-		       collection_id, query_definition, label_mode,
+		       collection_id, label_mode,
 		       default_enabled, default_position, default_accent, image,
 		       value_images, managed_by, sort_order, revision,
 		       created_at, updated_at
@@ -601,7 +475,7 @@ func loadOverlayForUpdateTx(ctx context.Context, tx pgx.Tx, slug string) (Custom
 		FOR UPDATE
 	`, slug).Scan(
 		&ov.ID, &ov.Slug, &ov.Name, &ov.Description, &ov.Label, &ov.Source,
-		&ov.CollectionID, &queryRaw, &ov.LabelMode,
+		&ov.CollectionID, &ov.LabelMode,
 		&ov.DefaultEnabled, &ov.DefaultPosition, &ov.DefaultAccent, &ov.Image,
 		&valImagesRaw, &ov.ManagedBy, &ov.SortOrder, &ov.Revision,
 		&ov.CreatedAt, &ov.UpdatedAt,
@@ -612,9 +486,6 @@ func loadOverlayForUpdateTx(ctx context.Context, tx pgx.Tx, slug string) (Custom
 	if err != nil {
 		return CustomOverlay{}, false, fmt.Errorf("locking custom overlay: %w", err)
 	}
-	if len(queryRaw) > 0 {
-		ov.QueryDefinition = json.RawMessage(queryRaw)
-	}
 	ov.ValueImages = map[string]string{}
 	if len(valImagesRaw) > 0 {
 		_ = json.Unmarshal(valImagesRaw, &ov.ValueImages)
@@ -622,16 +493,13 @@ func loadOverlayForUpdateTx(ctx context.Context, tx pgx.Tx, slug string) (Custom
 	return ov, true, nil
 }
 
-func checkOverlayLimitsTx(ctx context.Context, tx pgx.Tx, addingTotal, addingRule bool) error {
-	var total, rules int
-	if err := tx.QueryRow(ctx, `SELECT count(*)::int, count(*) FILTER (WHERE source = 'rule')::int FROM custom_overlays`).Scan(&total, &rules); err != nil {
+func checkOverlayLimitsTx(ctx context.Context, tx pgx.Tx) error {
+	var total int
+	if err := tx.QueryRow(ctx, `SELECT count(*)::int FROM custom_overlays`).Scan(&total); err != nil {
 		return fmt.Errorf("counting custom overlays: %w", err)
 	}
-	if addingTotal && total >= MaxCustomOverlays {
+	if total >= MaxCustomOverlays {
 		return ErrCustomOverlayLimitReached
-	}
-	if addingRule && rules >= MaxRuleOverlays {
-		return ErrRuleOverlayLimitReached
 	}
 	return nil
 }
@@ -654,73 +522,28 @@ func validateCollectionSourceTx(ctx context.Context, tx pgx.Tx, in CustomOverlay
 	return nil
 }
 
-func markRulesDirty(ctx context.Context, q pgQuerier, ids []int64) error {
-	_, err := markRulesDirtyWhere(ctx, q, ids, false)
-	return err
-}
-
-// markIdleRulesDirty marks ids dirty only where no refresh is already pending,
-// deciding under the row lock. Periodic marking on several nodes then cannot
-// supersede an evaluation in flight or clear a failing rule's retry backoff.
-// It returns how many rules it marked.
-func markIdleRulesDirty(ctx context.Context, q pgQuerier, ids []int64) (int, error) {
-	return markRulesDirtyWhere(ctx, q, ids, true)
-}
-
-func markRulesDirtyWhere(ctx context.Context, q pgQuerier, ids []int64, idleOnly bool) (int, error) {
-	if len(ids) == 0 {
-		return 0, nil
-	}
-	query := `
-		INSERT INTO custom_overlay_refresh_state (overlay_id, requested_generation, published_generation, refresh_requested_at)
-		SELECT id, 1, 0, now() FROM unnest($1::bigint[]) AS id
-		ON CONFLICT (overlay_id) DO UPDATE
-		SET requested_generation = custom_overlay_refresh_state.requested_generation + 1,
-		    refresh_requested_at = now(),
-		    next_retry_at = NULL`
-	if idleOnly {
-		query += `
-		WHERE custom_overlay_refresh_state.requested_generation <= custom_overlay_refresh_state.published_generation`
-	}
-	tag, err := q.Exec(ctx, query, ids)
-	if err != nil {
-		return 0, fmt.Errorf("marking rule overlays dirty: %w", err)
-	}
-	return int(tag.RowsAffected()), nil
-}
-
 type rowScanner interface {
 	Scan(dest ...any) error
 }
 
 func scanCustomOverlay(row rowScanner) (CustomOverlay, error) {
 	var ov CustomOverlay
-	var valImagesRaw, queryRaw []byte
+	var valImagesRaw []byte
 	if err := row.Scan(
 		&ov.ID, &ov.Slug, &ov.Name, &ov.Description, &ov.Label, &ov.Source,
-		&ov.CollectionID, &queryRaw, &ov.LabelMode,
+		&ov.CollectionID, &ov.LabelMode,
 		&ov.DefaultEnabled, &ov.DefaultPosition, &ov.DefaultAccent, &ov.Image,
 		&valImagesRaw, &ov.ManagedBy, &ov.SortOrder, &ov.Revision,
 		&ov.CreatedAt, &ov.UpdatedAt,
-		&ov.ItemCount, &ov.RefreshedAt, &ov.LastError, &ov.LastErrorCode, &ov.RefreshPending,
+		&ov.ItemCount, &ov.LastError, &ov.LastErrorCode,
 	); err != nil {
 		return CustomOverlay{}, err
-	}
-	if len(queryRaw) > 0 {
-		ov.QueryDefinition = json.RawMessage(queryRaw)
 	}
 	ov.ValueImages = map[string]string{}
 	if len(valImagesRaw) > 0 {
 		_ = json.Unmarshal(valImagesRaw, &ov.ValueImages)
 	}
 	return ov, nil
-}
-
-func nullableJSON(raw json.RawMessage) any {
-	if len(trimmedJSON(raw)) == 0 {
-		return nil
-	}
-	return []byte(raw)
 }
 
 func isUniqueViolation(err error) bool {

@@ -85,17 +85,6 @@ export function useAdminCustomOverlays(enabled = true) {
   return useQuery({
     queryKey: adminKeys.customOverlays(),
     queryFn: async () => (await v2("GET /api/v2/admin/overlays")).items,
-    refetchInterval: (query) =>
-      query.state.data?.some((ov) => ov.refresh_pending) ? 3_000 : false,
-    enabled,
-  });
-}
-
-export function useAdminOverlayCapabilities(enabled = true) {
-  return useQuery({
-    queryKey: adminKeys.customOverlayCapabilities(),
-    queryFn: () => v2("GET /api/v2/admin/overlays/capabilities"),
-    staleTime: 60_000,
     enabled,
   });
 }
@@ -153,21 +142,5 @@ export function useDeleteCustomOverlay() {
         { slug, etag: options?.etag },
         { onSuccess: options?.onSuccess, onError: options?.onError },
       ),
-  };
-}
-
-export function useRefreshCustomOverlay() {
-  const m = useOverlayMutation<{ slug: string }, AdminCustomOverlay>({
-    fallbackError: "web.admin.settings.appearance.customOverlays.error.refreshFailed",
-    run: (intent) =>
-      v2("POST /api/v2/admin/overlays/{slug}/refresh", {
-        path: { slug: intent.slug },
-        profileContext: intent.authority ?? undefined,
-        retryAuthentication: false,
-      }),
-  });
-  return {
-    ...m,
-    mutate: (slug: string) => m.mutate({ slug }),
   };
 }

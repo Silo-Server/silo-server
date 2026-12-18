@@ -75565,7 +75565,7 @@
     },
     {
       "type": 0,
-      "value": " ÅÞÎ ķéý, îñçļûđîñĝ ƒîļţéŕ/šöŕţ ŕûļéš, çöļļéçţîöñš, ɱéţåđåţå ƒîéļđš, åñđ éẋţéŕñåļ ţööļš šûçĥ åš Ķöɱéţå.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": " ÅÞÎ ķéý, ƀåçķéđ ƀý éẋþļîçîţ ţîţļé ļîšţš öŕ çöļļéçţîöñš åñđ öƒţéñ ķéþţ îñ šýñç ƀý éẋţéŕñåļ ţööļš šûçĥ åš Ķöɱéţå.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.appearance.customOverlays.empty": [
@@ -75580,12 +75580,6 @@
       "value": "⟦Ƒåîļéđ ţö đéļéţé çûšţöɱ öṽéŕļåý.~~~~~~~~~~~~~⟧"
     }
   ],
-  "web.admin.settings.appearance.customOverlays.error.refreshFailed": [
-    {
-      "type": 0,
-      "value": "⟦Ƒåîļéđ ţö ŕéƒŕéšĥ çûšţöɱ öṽéŕļåý.~~~~~~~~~~~~~~⟧"
-    }
-  ],
   "web.admin.settings.appearance.customOverlays.error.updateFailed": [
     {
       "type": 0,
@@ -75596,32 +75590,6 @@
     {
       "type": 0,
       "value": "⟦Ļöåđîñĝ çûšţöɱ öṽéŕļåýš…~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.settings.appearance.customOverlays.refreshLabel": [
-    {
-      "type": 0,
-      "value": "⟦Ŕéƒŕéšĥ "
-    },
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": "~~~~⟧"
-    }
-  ],
-  "web.admin.settings.appearance.customOverlays.refreshTitle": [
-    {
-      "type": 0,
-      "value": "⟦Ŕéƒŕéšĥ ŕûļé ɱåţçĥéš~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.settings.appearance.customOverlays.refreshing": [
-    {
-      "type": 0,
-      "value": "⟦Ŕéƒŕéšĥîñĝ…~~~~~⟧"
     }
   ],
   "web.admin.settings.appearance.customOverlays.source.apiItems": [
@@ -75650,42 +75618,10 @@
       "value": "⟦Çöļļéçţîöñ~~~~⟧"
     }
   ],
-  "web.admin.settings.appearance.customOverlays.source.rule": [
-    {
-      "type": 0,
-      "value": "⟦Ƒîļţéŕ / Šöŕţ ŕûļé~~~~~~~~⟧"
-    }
-  ],
   "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
     {
       "type": 0,
       "value": "⟦Ɓåçķîñĝ çöļļéçţîöñ ŵåš đéļéţéđ.~~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.settings.appearance.customOverlays.statusError.invalidRule": [
-    {
-      "type": 0,
-      "value": "⟦Ŕûļé đéƒîñîţîöñ îš îñṽåļîđ.~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.settings.appearance.customOverlays.statusError.matchCapExceeded": [
-    {
-      "type": 0,
-      "value": "⟦Ṁåţçĥéđ ɱöŕé ţĥåñ "
-    },
-    {
-      "type": 1,
-      "value": "max"
-    },
-    {
-      "type": 0,
-      "value": " ţîţļéš. Ñåŕŕöŵ ţĥé ŕûļéš öŕ åđđ å ļîɱîţ.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
-    }
-  ],
-  "web.admin.settings.appearance.customOverlays.statusError.refreshFailed": [
-    {
-      "type": 0,
-      "value": "⟦Ŕéƒŕéšĥ ƒåîļéđ. Ţŕý ŕéƒŕéšĥîñĝ åĝåîñ.~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.appearance.customOverlays.titleCount": [

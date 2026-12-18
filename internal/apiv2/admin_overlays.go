@@ -29,7 +29,6 @@ type CustomOverlayService interface {
 	UpsertBySlug(ctx context.Context, slug string, in overlays.CustomOverlayInput, precond overlays.WritePrecondition) (overlays.CustomOverlay, bool, error)
 	UpdateBySlug(ctx context.Context, slug string, precond overlays.WritePrecondition, build func(overlays.CustomOverlay) (overlays.CustomOverlayInput, error)) (overlays.CustomOverlay, error)
 	DeleteBySlug(ctx context.Context, slug string, precond overlays.WritePrecondition) error
-	RequestRefresh(ctx context.Context, slug string) (overlays.CustomOverlay, error)
 	ListItemsPage(ctx context.Context, slug, afterContentID string, limit int) ([]overlays.CustomOverlayItem, bool, error)
 	ReplaceItems(ctx context.Context, slug string, assignments []overlays.ItemAssignment) (overlays.ItemsSyncResult, error)
 	PatchItems(ctx context.Context, slug string, upserts []overlays.ItemAssignment, removals []overlays.ItemRef) (overlays.ItemsSyncResult, error)
@@ -37,7 +36,7 @@ type CustomOverlayService interface {
 }
 
 // CustomOverlayDefinition is the safe, viewer-facing definition returned inside
-// getOverlayConfig. It omits query_definition, collection_id, managed_by, counts,
+// getOverlayConfig. It omits collection_id, managed_by, counts,
 // and diagnostics.
 type CustomOverlayDefinition struct {
 	ID              string            `json:"id" doc:"Stable overlay identifier (custom:<slug>)" example:"custom:imdb-top-250"`
@@ -45,7 +44,7 @@ type CustomOverlayDefinition struct {
 	Name            string            `json:"name" doc:"Display name shown in card overlay settings" example:"IMDb Top 250"`
 	Description     string            `json:"description,omitempty" doc:"Short description shown in settings"`
 	Label           string            `json:"label,omitempty" doc:"Default badge label when no item value or rank applies" example:"Top 250"`
-	Source          string            `json:"source" enum:"items,collection,rule" doc:"How items receive this overlay"`
+	Source          string            `json:"source" enum:"items,collection" doc:"How items receive this overlay"`
 	LabelMode       string            `json:"label_mode" enum:"static,rank" doc:"How the displayed badge text is chosen"`
 	DefaultEnabled  bool              `json:"default_enabled" doc:"Whether profiles show this overlay unless they override it"`
 	DefaultPosition string            `json:"default_position" enum:"top-left,bottom-left,bottom-right,left-edge,right-edge" doc:"Default card position"`
@@ -56,16 +55,15 @@ type CustomOverlayDefinition struct {
 }
 
 // AdminCustomOverlay is the complete administrator view of a custom overlay,
-// including source configuration and asynchronous refresh status.
+// including source configuration and membership status.
 type AdminCustomOverlay struct {
 	ID              string            `json:"id" example:"custom:imdb-top-250"`
 	Slug            string            `json:"slug" example:"imdb-top-250"`
 	Name            string            `json:"name" example:"IMDb Top 250"`
 	Description     string            `json:"description,omitempty"`
 	Label           string            `json:"label,omitempty" example:"Top 250"`
-	Source          string            `json:"source" enum:"items,collection,rule"`
+	Source          string            `json:"source" enum:"items,collection"`
 	CollectionID    *string           `json:"collection_id,omitempty" nullable:"true"`
-	QueryDefinition json.RawMessage   `json:"query_definition,omitempty"`
 	LabelMode       string            `json:"label_mode" enum:"static,rank"`
 	DefaultEnabled  bool              `json:"default_enabled"`
 	DefaultPosition string            `json:"default_position" enum:"top-left,bottom-left,bottom-right,left-edge,right-edge"`
@@ -76,10 +74,8 @@ type AdminCustomOverlay struct {
 	SortOrder       int               `json:"sort_order"`
 	ETag            string            `json:"etag,omitempty" doc:"Current strong entity tag for guarded PATCH/DELETE updates"`
 	ItemCount       int               `json:"item_count"`
-	RefreshedAt     *Instant          `json:"refreshed_at,omitempty" nullable:"false"`
 	LastError       string            `json:"last_error,omitempty"`
-	LastErrorCode   string            `json:"last_error_code,omitempty" enum:"collection_deleted,match_cap_exceeded,invalid_rule,refresh_failed" doc:"Stable code identifying server-generated last_error states"`
-	RefreshPending  bool              `json:"refresh_pending"`
+	LastErrorCode   string            `json:"last_error_code,omitempty" enum:"collection_deleted" doc:"Stable code identifying server-generated last_error states"`
 	CreatedAt       Instant           `json:"created_at"`
 	UpdatedAt       Instant           `json:"updated_at"`
 }
@@ -88,9 +84,8 @@ type AdminCustomOverlayPut struct {
 	Name            string            `json:"name" minLength:"1" maxLength:"64" example:"IMDb Top 250"`
 	Description     string            `json:"description,omitempty" maxLength:"200"`
 	Label           string            `json:"label,omitempty" maxLength:"32" example:"Top 250"`
-	Source          string            `json:"source" enum:"items,collection,rule"`
+	Source          string            `json:"source" enum:"items,collection"`
 	CollectionID    *string           `json:"collection_id,omitempty" nullable:"true"`
-	QueryDefinition json.RawMessage   `json:"query_definition,omitempty"`
 	LabelMode       string            `json:"label_mode,omitempty" enum:"static,rank"`
 	DefaultEnabled  *bool             `json:"default_enabled,omitempty" doc:"Defaults to true when omitted"`
 	DefaultPosition string            `json:"default_position,omitempty" enum:"top-left,bottom-left,bottom-right,left-edge,right-edge"`
@@ -110,9 +105,8 @@ type AdminCustomOverlayPatch struct {
 	Name            *string           `json:"name,omitempty" minLength:"1" maxLength:"64" nullable:"false"`
 	Description     *string           `json:"description,omitempty" maxLength:"200" nullable:"false"`
 	Label           *string           `json:"label,omitempty" maxLength:"32" nullable:"false"`
-	Source          *string           `json:"source,omitempty" enum:"items,collection,rule" nullable:"false"`
+	Source          *string           `json:"source,omitempty" enum:"items,collection" nullable:"false"`
 	CollectionID    *string           `json:"collection_id,omitempty" nullable:"true"`
-	QueryDefinition json.RawMessage   `json:"query_definition,omitempty"`
 	LabelMode       *string           `json:"label_mode,omitempty" enum:"static,rank" nullable:"false"`
 	DefaultEnabled  *bool             `json:"default_enabled,omitempty" nullable:"false"`
 	DefaultPosition *string           `json:"default_position,omitempty" enum:"top-left,bottom-left,bottom-right,left-edge,right-edge" nullable:"false"`
@@ -128,9 +122,6 @@ type AdminOverlayCapabilitiesBody struct {
 	Available                  bool     `json:"available"`
 	ImageUploadsAvailable      bool     `json:"image_uploads_available"`
 	MaxCustomOverlays          int      `json:"max_custom_overlays"`
-	MaxRuleOverlays            int      `json:"max_rule_overlays"`
-	MaxRuleMatches             int      `json:"max_rule_matches"`
-	MaxRankedRuleMatches       int      `json:"max_ranked_rule_matches"`
 	MaxExplicitItemsPerOverlay int      `json:"max_explicit_items_per_overlay"`
 	MaxItemsPerReplaceRequest  int      `json:"max_items_per_replace_request"`
 	MaxItemsPerPatchRequest    int      `json:"max_items_per_patch_request" doc:"Most upsert and remove entries one patchAdminOverlayItems request may carry, counted together"`
@@ -286,7 +277,7 @@ func registerAdminOverlays(reg *Registry) {
 		"Read server limits and supported source, label, and field options for custom card overlays.", false, ""),
 		reg.getAdminOverlayCapabilities)
 	Register(reg, op(http.MethodGet, adminOverlaysPath, "listAdminOverlays",
-		"List server-defined custom card overlays and their refresh state.", false, ""),
+		"List server-defined custom card overlays and their membership status.", false, ""),
 		reg.listAdminOverlays)
 
 	create := op(http.MethodPost, adminOverlaysPath, "createAdminOverlay",
@@ -310,7 +301,7 @@ func registerAdminOverlays(reg *Registry) {
 	Register(reg, del, reg.deleteAdminOverlay)
 
 	Register(reg, op(http.MethodGet, adminOverlaysPath+"/{slug}/items", opListAdminOverlayItems,
-		"List items currently carrying an items or rule custom overlay, in content_id order.", false, "", http.StatusConflict),
+		"List items currently carrying an items custom overlay, in content_id order.", false, "", http.StatusConflict),
 		reg.listAdminOverlayItems)
 
 	replaceItems := op(http.MethodPut, adminOverlaysPath+"/{slug}/items", "replaceAdminOverlayItems",
@@ -323,10 +314,6 @@ func registerAdminOverlays(reg *Registry) {
 	patchItems.MaxBodyBytes = adminOverlayItemsPatchBody
 	Register(reg, patchItems, reg.patchAdminOverlayItems)
 
-	refresh := op(http.MethodPost, adminOverlaysPath+"/{slug}/refresh", "refreshAdminOverlay",
-		"Queue an asynchronous recomputation for a rule-backed custom overlay.", false, RetrySafetyNaturalIdempotent, http.StatusConflict)
-	refresh.DefaultStatus = http.StatusAccepted
-	Register(reg, refresh, reg.refreshAdminOverlay)
 }
 
 func (reg *Registry) customOverlaysSvc() (CustomOverlayService, *Problem) {
@@ -361,9 +348,6 @@ func (reg *Registry) getAdminOverlayCapabilities(_ context.Context, _ *Capabilit
 			Available:                  reg.deps.CustomOverlays != nil,
 			ImageUploadsAvailable:      reg.deps.OverlayImages != nil && reg.deps.OverlayImages.HasStorage(),
 			MaxCustomOverlays:          overlays.MaxCustomOverlays,
-			MaxRuleOverlays:            overlays.MaxRuleOverlays,
-			MaxRuleMatches:             overlays.MaxRuleMatches,
-			MaxRankedRuleMatches:       overlays.MaxRankedRuleMatches,
 			MaxExplicitItemsPerOverlay: overlays.MaxExplicitItemsPerOverlay,
 			MaxItemsPerReplaceRequest:  overlays.MaxItemsPerReplaceRequest,
 			MaxItemsPerPatchRequest:    overlays.MaxItemsPerPatchRequest,
@@ -498,10 +482,9 @@ func resolveGuardedPrecondition(ctx context.Context, svc CustomOverlayService, s
 }
 
 var adminOverlayPatchNullableFields = map[string]bool{
-	"collection_id":    true,
-	"query_definition": true,
-	"default_accent":   true,
-	"image":            true,
+	"collection_id":  true,
+	"default_accent": true,
+	"image":          true,
 }
 
 func (reg *Registry) updateAdminOverlay(ctx context.Context, in *AdminOverlayPatchInput) (*AdminOverlayOutput, error) {
@@ -603,18 +586,6 @@ func (reg *Registry) patchAdminOverlayItems(ctx context.Context, in *AdminOverla
 	return &AdminOverlayItemsSyncOutput{Body: syncResultOf(res)}, nil
 }
 
-func (reg *Registry) refreshAdminOverlay(ctx context.Context, in *AdminOverlaySlugOnlyInput) (*AdminOverlayOutput, error) {
-	svc, p := reg.customOverlaysSvc()
-	if p != nil {
-		return nil, p
-	}
-	ov, err := svc.RequestRefresh(ctx, in.Slug)
-	if err != nil {
-		return nil, adminOverlayProblem(err)
-	}
-	return adminOverlayResponse(ov, http.StatusAccepted), nil
-}
-
 func adminCustomOverlayOf(ov overlays.CustomOverlay) AdminCustomOverlay {
 	valImages := ov.ValueImages
 	if valImages == nil {
@@ -628,7 +599,6 @@ func adminCustomOverlayOf(ov overlays.CustomOverlay) AdminCustomOverlay {
 		Label:           ov.Label,
 		Source:          ov.Source,
 		CollectionID:    ov.CollectionID,
-		QueryDefinition: ov.QueryDefinition,
 		LabelMode:       ov.LabelMode,
 		DefaultEnabled:  ov.DefaultEnabled,
 		DefaultPosition: ov.DefaultPosition,
@@ -641,12 +611,8 @@ func adminCustomOverlayOf(ov overlays.CustomOverlay) AdminCustomOverlay {
 		ItemCount:       ov.ItemCount,
 		LastError:       ov.LastError,
 		LastErrorCode:   ov.LastErrorCode,
-		RefreshPending:  ov.RefreshPending,
 		CreatedAt:       NewInstant(ov.CreatedAt),
 		UpdatedAt:       NewInstant(ov.UpdatedAt),
-	}
-	if ov.RefreshedAt != nil {
-		out.RefreshedAt = new(NewInstant(*ov.RefreshedAt))
 	}
 	return out
 }
@@ -698,7 +664,6 @@ func overlayInputFromPut(slug string, b AdminCustomOverlayPut) overlays.CustomOv
 		Label:           b.Label,
 		Source:          b.Source,
 		CollectionID:    b.CollectionID,
-		QueryDefinition: b.QueryDefinition,
 		LabelMode:       b.LabelMode,
 		DefaultEnabled:  enabled,
 		DefaultPosition: b.DefaultPosition,
@@ -729,13 +694,6 @@ func applyAdminOverlayPatch(in overlays.CustomOverlayInput, b AdminCustomOverlay
 			in.CollectionID = nil
 		} else {
 			in.CollectionID = b.CollectionID
-		}
-	}
-	if _, ok := raw["query_definition"]; ok {
-		if isNull("query_definition") {
-			in.QueryDefinition = nil
-		} else {
-			in.QueryDefinition = b.QueryDefinition
 		}
 	}
 	if b.LabelMode != nil {
@@ -774,17 +732,13 @@ func applyAdminOverlayPatch(in overlays.CustomOverlayInput, b AdminCustomOverlay
 	if b.SortOrder != nil {
 		in.SortOrder = *b.SortOrder
 	}
-	// A source switch drops the stored collection_id or query_definition the
-	// new source cannot use, unless the body sets it, so {"source":"items"}
-	// alone converts a rule or collection overlay instead of failing on a
-	// field the client never sent.
+	// A source switch drops the stored collection_id the new source cannot
+	// use, unless the body sets it, so {"source":"items"} alone converts a
+	// collection overlay instead of failing on a field the client never sent.
 	if b.Source != nil {
 		source := strings.ToLower(strings.TrimSpace(in.Source))
 		if _, ok := raw["collection_id"]; !ok && source != overlays.SourceCollection {
 			in.CollectionID = nil
-		}
-		if _, ok := raw["query_definition"]; !ok && source != overlays.SourceRule {
-			in.QueryDefinition = nil
 		}
 	}
 	return in
@@ -827,12 +781,10 @@ func adminOverlayProblem(err error) *Problem {
 		return NewProblem(TypeConflict, "A custom overlay with that slug already exists.")
 	case errors.Is(err, overlays.ErrCustomOverlayLimitReached):
 		return NewProblem(TypeConflict, "This server already has the maximum of "+strconv.Itoa(overlays.MaxCustomOverlays)+" custom overlays.")
-	case errors.Is(err, overlays.ErrRuleOverlayLimitReached):
-		return NewProblem(TypeConflict, "This server already has the maximum of "+strconv.Itoa(overlays.MaxRuleOverlays)+" rule-backed custom overlays.")
 	case errors.Is(err, overlays.ErrCustomOverlaySourceConflict):
 		return NewProblem(TypeConflict, "That operation is not supported for this custom overlay's source.")
 	case errors.Is(err, overlays.ErrCollectionSmartUnsupported):
-		return NewProblem(TypeConflict, "Smart collections cannot back a collection overlay; use source=rule instead.")
+		return NewProblem(TypeConflict, "Smart collections cannot back a collection overlay.")
 	case errors.Is(err, overlays.ErrExplicitItemLimitExceeded):
 		return NewProblem(TypeConflict, "An explicit custom overlay can hold at most "+strconv.Itoa(overlays.MaxExplicitItemsPerOverlay)+" titles.")
 	default:

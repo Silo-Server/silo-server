@@ -196,7 +196,7 @@ func (s *CustomStore) writeExplicitItemsTx(ctx context.Context, slug string, des
 // syncItemsTx reconciles custom_overlay_items for overlayID against desiredFrom
 // (a FROM-clause table or unnest expression exposing content_id, value, rank)
 // using diff-only writes and deterministic FOR KEY SHARE locks on newly inserted
-// media_items rows. Shared by ReplaceItems, PatchItems, and RuleRefresher.
+// media_items rows. Shared by ReplaceItems and PatchItems.
 func syncItemsTx(ctx context.Context, tx pgx.Tx, overlayID int64, desiredFrom string, args []any, deleteMissing, hasDesired bool) (count, removed int, err error) {
 	if deleteMissing {
 		delArgs := args
@@ -328,8 +328,8 @@ func (s *CustomStore) resolveAssignments(ctx context.Context, assignments []Item
 		return nil, 0, nil, err
 	}
 	var ext ExternalRefMatches
-	if s.compiler != nil && (len(imdbIDs) > 0 || len(tvdbIDs) > 0 || len(tmdbMovies) > 0 || len(tmdbSeries) > 0) {
-		ext, err = s.compiler.ResolveExternalRefs(ctx, ExternalRefBatch{
+	if s.refs != nil && (len(imdbIDs) > 0 || len(tvdbIDs) > 0 || len(tmdbMovies) > 0 || len(tmdbSeries) > 0) {
+		ext, err = s.refs.ResolveExternalRefs(ctx, ExternalRefBatch{
 			IMDbIDs:       dedupeStrings(imdbIDs),
 			TVDBIDs:       dedupeStrings(tvdbIDs),
 			TMDBMovieIDs:  dedupeStrings(tmdbMovies),
