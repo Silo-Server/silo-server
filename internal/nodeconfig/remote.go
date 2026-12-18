@@ -81,7 +81,6 @@ type Remote struct {
 	declared nodecontrol.Registration
 	onChange []func(old, updated *config.Config)
 	onDrain  []func(requested bool)
-	onProxy  []func()
 
 	reloadCh chan struct{}
 
@@ -133,16 +132,6 @@ func (r *Remote) OnChange(fn func(old, updated *config.Config)) {
 func (r *Remote) OnNodeDrainChange(fn func(requested bool)) {
 	r.mu.Lock()
 	r.onDrain = append(r.onDrain, fn)
-	r.mu.Unlock()
-}
-
-// OnProxyChange registers fn to run after a read finds a different proxy
-// section: the stream token key set, the grant cache time or the sync
-// interval, none of which is part of the Config, so OnChange says nothing
-// about them, or a value OnChange also reports. fn must not block.
-func (r *Remote) OnProxyChange(fn func()) {
-	r.mu.Lock()
-	r.onProxy = append(r.onProxy, fn)
 	r.mu.Unlock()
 }
 
@@ -300,7 +289,6 @@ func (r *Remote) apply(doc *nodecontrol.NodeConfig) error {
 	r.doc = doc
 	onChange := slices.Clone(r.onChange)
 	onDrain := slices.Clone(r.onDrain)
-	onProxy := slices.Clone(r.onProxy)
 	r.mu.Unlock()
 
 	if changed && old != nil {
@@ -311,11 +299,6 @@ func (r *Remote) apply(doc *nodecontrol.NodeConfig) error {
 	if oldDoc != nil && oldDoc.DrainRequested != doc.DrainRequested {
 		for _, fn := range onDrain {
 			fn(doc.DrainRequested)
-		}
-	}
-	if oldDoc != nil && len(onProxy) > 0 && !reflect.DeepEqual(oldDoc.Proxy, doc.Proxy) {
-		for _, fn := range onProxy {
-			fn()
 		}
 	}
 	return nil
@@ -398,8 +381,7 @@ func (r *Remote) CaptureLevel() string {
 }
 
 // Proxy is the proxy section of the document as of the last read; nil before
-// the first read and for a transcode node. Its accessors are nil-safe, so a
-// proxy reads its grant cache time and sync interval through them directly.
+// the first read and for a transcode node. Its accessors are nil-safe.
 func (r *Remote) Proxy() *nodecontrol.ProxyConfig {
 	if doc := r.document(); doc != nil {
 		return doc.Proxy

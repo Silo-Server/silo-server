@@ -13,10 +13,9 @@ import (
 
 // A relay proof is the core's statement that it authorized proxy ProxyID to
 // serve playback session PlaybackSessionID (transport TransportID) for one
-// login, until ExpiresAt. A proxy without the shared secret mints no stream
-// token for a grant relay to a transcode node; it presents this proof to
-// self/proxy/relay-permits instead (WP11), and the core, which alone holds
-// the key, checks it there.
+// login, until ExpiresAt. A proxy mints no stream token for a grant relay
+// to a transcode node; it presents this proof to self/proxy/relay-permits
+// instead, and the core, which alone holds the key, checks it there.
 //
 // Format: "rp1." + base64url(JSON claims) + "." + base64url(HMAC-SHA256).
 // The key is derived from the core's access-token secret under a label used

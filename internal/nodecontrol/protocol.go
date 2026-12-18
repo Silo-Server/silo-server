@@ -101,10 +101,9 @@ type NodeConfigBody struct {
 	Download     DownloadConfig           `json:"download"`
 	Subtitles    SubtitlesConfig          `json:"subtitles"`
 	Logging      LoggingConfig            `json:"logging"`
-	// Proxy is set in a proxy's document only. A proxy's other sections are
-	// what its database watcher gives it today: the server settings with its
-	// row's overrides. Omitted for a transcode node, so its revision is the
-	// one it had before proxies had documents.
+	// Proxy is set in a proxy's document only; its other sections are the
+	// server settings with its row's overrides, as a transcode node's are.
+	// Omitted for a transcode node.
 	Proxy *ProxyConfig `json:"proxy,omitempty"`
 }
 

@@ -123,8 +123,8 @@ func (c *cluster) assembleProxy(t *testing.T, p *keyOnlyProxy) {
 }
 
 // sweepCapabilities fetches a node's capability report with a request
-// signed as the core signs it (the node's own key, or the shared secret for
-// a proxy without one) and stores it on the node's row.
+// signed as the core signs it (the node's own key) and stores it on the
+// node's row.
 func (c *cluster) sweepCapabilities(t *testing.T, id int, url, key string) {
 	t.Helper()
 	req := newRequest(t, http.MethodGet, url+"/hw-capabilities", nil)

@@ -531,7 +531,7 @@ func (f receiptSignerFunc) SignReceipt(claims streamtoken.Claims, ttl time.Durat
 	return f(claims, ttl)
 }
 
-// A proxy without the shared secret signs its probe receipts with the signer
+// A proxy signs its probe receipts with the signer
 // it was given, and sends none when that signer refuses.
 func TestProbeReceiptComesFromTheReceiptSigner(t *testing.T) {
 	probe := streamtoken.Claims{PlayMethod: streamtoken.PlayMethodBandwidthProbe, UserID: 7, ProbeDevice: "tv-1"}

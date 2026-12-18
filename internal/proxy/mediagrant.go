@@ -22,15 +22,16 @@ import (
 //
 //   - what to serve: the recipe the API planned for the playback session the
 //     URL names;
-//   - who is asking: the bearer token is the user's own access token, checked
-//     against the live login session on every decision, which keeps
-//     revocation immediate here as well as on the API.
+//   - who is asking: the bearer token is the user's own access token, which
+//     the core checks against the live login session. The proxy reuses an
+//     allowed answer for corebackend.GrantCacheFor (2 s), so a revocation
+//     reaches it within that, and the revocation sync cuts the responses
+//     already open.
 //
 // Both answers are required. A grant alone would let any authenticated user
 // stream any session; a valid login alone says nothing about which session's
 // bytes the caller is entitled to. The GrantAuthorizer gives both (see
-// backend.go): the core decides, and the proxy caches its answer briefly
-// (internal/proxy/corebackend).
+// backend.go): the core decides (internal/proxy/corebackend).
 
 // grantLogin is what authorized a /stream/v3 request: the login session, and
 // the relay proof its grant carries. The serve paths the grant routes share

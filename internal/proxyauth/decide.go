@@ -2,13 +2,9 @@
 // request: whether the viewer whose access token a proxy received may play
 // the playback session the request names, and from which recipe.
 //
-// The decision is made in one place for both kinds of proxy. A proxy that
-// reads the database decides itself, from the shared grant store, the login
-// sessions in Postgres and the deny markers (internal/proxy, mediagrant.go).
-// A proxy that holds only its node key asks the core over the signed
-// self/proxy/authorize route, and the core decides with Core (core.go) over
-// the same stores. Both call Decide, so the two answer every request the
-// same way.
+// A proxy holds only its node key, so it asks the core over the signed
+// self/proxy/authorize route, and the core decides with Core (core.go) from
+// the grant store, the login sessions and the deny markers, through Decide.
 package proxyauth
 
 import (

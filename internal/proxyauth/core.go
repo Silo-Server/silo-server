@@ -23,7 +23,7 @@ import (
 type Core struct {
 	Authority Authority
 	// RelayProofs mints the proof a proxy presents for a grant relay to a
-	// transcode node (WP11). Nil sends none.
+	// transcode node. Nil sends none.
 	RelayProofs *RelayProofs
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
@@ -117,7 +117,7 @@ func BoundToProxy(card *playback.RecipeCard, proxyID int) *Refusal {
 
 // GrantDigest identifies one version of a grant: base64url of the first 128
 // bits of SHA-256 over the card's JSON. A replan that rewrites the grant
-// changes it, so a proxy's revocation sync (WP8) can tell a cached grant the
+// changes it, so a proxy's revocation sync can tell a cached grant the
 // core has since replaced from the current one. Both sides compute it from
 // a decoded card, never from the stored bytes.
 func GrantDigest(card *playback.RecipeCard) (string, error) {

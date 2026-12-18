@@ -33,8 +33,9 @@ const (
 	// events.
 	ChannelPlayback = "silo:playback"
 
-	// ChannelTranscodeMove carries only transcode move requests from proxy
-	// nodes to the API server that owns the session. It is separate from
+	// ChannelTranscodeMove carries only transcode move requests, published by
+	// the API server that relays for a proxy, to the API server that owns the
+	// session. It is separate from
 	// ChannelPlayback so plugin event dispatch and admin stats invalidation,
 	// which react to every ChannelPlayback message, never see them.
 	ChannelTranscodeMove = "silo:transcode-move"
@@ -123,15 +124,15 @@ const EventUserSessionsRevoked = "user_sessions_revoked"
 // EventLoginSessionsEnded is published on ChannelAdmin with a user ID, one or
 // more of whose login sessions ended while the account stays signed in
 // elsewhere: a sign-out, an administrator ending one session. Every API
-// server and proxy checks the login sessions behind that account's open media
+// server checks the login sessions behind that account's open media
 // responses again and ends the responses of those that are gone. It is not
 // EventUserSessionsRevoked, which also empties the account's cached
 // Jellyfin-compatible sessions and the cached Insights tabs.
 const EventLoginSessionsEnded = "login_sessions_ended"
 
-// EventTranscodeMoveRequested is published on ChannelTranscodeMove by a proxy
-// node that cannot reach the transcode node serving a transport whose recipe
-// lives in the shared node recipe store. The API server that owns the session moves
+// EventTranscodeMoveRequested is published on ChannelTranscodeMove by the API
+// server relaying for a proxy that cannot reach the transcode node serving a
+// transport whose recipe lives in the shared node recipe store. The API server that owns the session moves
 // the transcode to another node; the payload is a noderecipe.MoveRequest.
 const EventTranscodeMoveRequested = "transcode_move_requested"
 

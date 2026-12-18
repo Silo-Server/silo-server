@@ -1403,9 +1403,7 @@ func main() {
 	// Hot-reload config watcher for integrated/api mode. Reloads on
 	// EventSettingsChanged (Redis) with a 60s poll fallback, so settings
 	// changes apply without restart even on Redis-less deployments. The
-	// watcher's config supersedes the startup snapshot from here on. No
-	// NodeURL: an API host is not a stream node and has no row whose
-	// acceleration overrides could apply to it.
+	// watcher's config supersedes the startup snapshot from here on.
 	configWatcher := nodeconfig.NewWatcher(pool, dataCipher, eventBus, nodeconfig.BootstrapOverrides{
 		Listen:      bc.Listen,
 		Mode:        bc.Mode,

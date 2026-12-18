@@ -5,7 +5,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/proxyauth"
 )
 
-// The invalidation side of Grants, for the proxy's revocation sync (WP8):
+// The invalidation side of Grants, for the proxy's revocation sync:
 // what the cache holds (Snapshot, Logins), and dropping what the core no
 // longer stands behind. Nothing drops the whole cache: when the core cannot
 // be reached nothing is authorized or kept either, and every entry lapses on

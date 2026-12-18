@@ -367,9 +367,9 @@ func (r *Relay) request(ctx context.Context, key relayKey, target proxy.RelayTar
 		usableUntil: obtained.Add(valid - relayExpiryMargin),
 	}
 	// Replaced at half its lifetime, so a relay always starts with at least
-	// half of it left. A store-backed transport is asked about as often as a
-	// proxy that reads the record itself re-reads it, so a move made for
-	// another relay is followed as soon.
+	// half of it left. A store-backed transport is asked about every
+	// noderecipe.MovedRecheck, so a move made for another relay is followed
+	// that soon.
 	refresh := valid / 2
 	if target.StoreBacked && refresh > noderecipe.MovedRecheck {
 		refresh = noderecipe.MovedRecheck

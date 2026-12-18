@@ -370,8 +370,7 @@ func (t *relayTarget) classify(card playback.RecipeCard, tokenMethod string) boo
 	switch {
 	case card.IsTranscodeRecipe() || card.PlayMethod == playback.PlayAudiobookHLSV1:
 		t.ops = relayOpsHLS
-		// The rule a proxy that reads the store applies
-		// (transcodeRecipeInStore in internal/proxy).
+		// A transcode whose recipe lives in the shared node recipe store.
 		t.storeBacked = card.SegmentDuration <= 0 || card.TargetCodecVideo == ""
 	case transcodeNodeRemuxPlayMethod(tokenMethod):
 		t.ops = relayOpsRemux

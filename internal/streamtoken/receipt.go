@@ -14,12 +14,11 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-// A proxy that holds its own node key and not the shared secret signs its
-// probe receipts with that key: HS256 under a key derived from it, with the
-// header kid "node:<id>". The core takes the kid's node id, finds that proxy's
-// key, and accepts the receipt only for the host the kid names. A receipt
-// without a kid is the shared-secret receipt of the API host or of a database
-// proxy, verified with Verify as before.
+// A proxy signs its probe receipts with its own node key: HS256 under a key
+// derived from it, with the header kid "node:<id>". The core takes the kid's
+// node id, finds that proxy's key, and accepts the receipt only for the host
+// the kid names. A receipt without a kid is the API host's shared-secret
+// receipt, verified with Verify.
 const (
 	// NodeReceiptKeyIDPrefix starts the kid of a receipt a proxy signs with
 	// its own node key.

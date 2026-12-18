@@ -672,8 +672,8 @@ func TestRelayPermitRouteServesTheCallingProxy(t *testing.T) {
 }
 
 // A transcode node passes the forward token of a grant relay to resolve
-// unread, and resolve reads the recipe from it as from the token a proxy
-// with the shared secret mints: a progressive remux starts, and a lost HLS
+// unread, and resolve reads the recipe from it as from a stream token for
+// the same relay: a progressive remux starts, and a lost HLS
 // session rebuilds, on the node the grant names and on no other.
 func TestResolveReadsAForwardTokenFromANode(t *testing.T) {
 	rdb := redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
