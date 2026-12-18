@@ -1,6 +1,7 @@
 package apiv2
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"mime"
@@ -13,7 +14,6 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
-	"github.com/Silo-Server/silo-server/internal/nodeconfig"
 	"github.com/Silo-Server/silo-server/internal/proxy"
 	"github.com/Silo-Server/silo-server/internal/routeinventory"
 	"github.com/Silo-Server/silo-server/internal/transcodenode"
@@ -86,11 +86,9 @@ func TestWorkerStatusSchemasMatchRealListeners(t *testing.T) {
 			t.Fatal(operation.Listener, operation.Path, err)
 		}
 	}
-	watcher := nodeconfig.NewWatcher(nil, nil, nil, nodeconfig.BootstrapOverrides{})
 	cfg := &config.Config{}
-	cfg.Auth.JWTSecret = "synthetic-worker-secret"
 	cfg.Playback.TranscodeDir = t.TempDir()
-	watcher.SetConfigForTest(cfg)
+	watcher := workerRuntime{cfg: cfg}
 	// Each worker verifies with its own node key.
 	const nodeKey = "snk1_1_synthetic-worker-node-key"
 	const proxyKey = "snk1_2_synthetic-worker-proxy-key"
@@ -140,13 +138,21 @@ func TestWorkerStatusSchemasMatchRealListeners(t *testing.T) {
 	}
 }
 
+// workerRuntime is a worker's configuration: a fixed Config, no row and no
+// drain request.
+type workerRuntime struct{ cfg *config.Config }
+
+func (r workerRuntime) Config() *config.Config          { return r.cfg }
+func (workerRuntime) NodeRowID() (int, bool)            { return 0, false }
+func (workerRuntime) NodeDrainRequested() bool          { return false }
+func (workerRuntime) OnNodeDrainChange(func(bool))      {}
+func (workerRuntime) ForceReload(context.Context) error { return nil }
+
 func TestWorkerArtifactConditionalProtocol(t *testing.T) {
-	watcher := nodeconfig.NewWatcher(nil, nil, nil, nodeconfig.BootstrapOverrides{})
 	cfg := &config.Config{}
-	cfg.Auth.JWTSecret = "synthetic-worker-secret"
 	cfg.Playback.TranscodeDir = t.TempDir()
 	cfg.Download.ArtifactDir = t.TempDir()
-	watcher.SetConfigForTest(cfg)
+	watcher := workerRuntime{cfg: cfg}
 	if err := os.WriteFile(filepath.Join(cfg.Download.ArtifactDir, "fixture.mp4"), []byte("0123456789"), 0600); err != nil {
 		t.Fatal(err)
 	}

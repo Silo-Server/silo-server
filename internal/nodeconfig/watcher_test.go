@@ -29,7 +29,7 @@ func TestApplySettingsAppliesRedisDBToTheSavedURLOnly(t *testing.T) {
 	}
 
 	saved := newTestWatcher(t, BootstrapOverrides{})
-	if err := saved.applySettings(context.Background(), settings); err != nil {
+	if err := saved.applySettings(settings); err != nil {
 		t.Fatalf("apply: %v", err)
 	}
 	if db, ok := saved.Config().Redis.Database(); !ok || db != 5 {
@@ -38,7 +38,7 @@ func TestApplySettingsAppliesRedisDBToTheSavedURLOnly(t *testing.T) {
 
 	// REDIS_URL names the whole connection, database number included.
 	fromEnv := newTestWatcher(t, BootstrapOverrides{RedisURL: "redis://env-host:6379/1"})
-	if err := fromEnv.applySettings(context.Background(), settings); err != nil {
+	if err := fromEnv.applySettings(settings); err != nil {
 		t.Fatalf("apply: %v", err)
 	}
 	if db, ok := fromEnv.Config().Redis.Database(); !ok || db != 1 {
@@ -52,7 +52,7 @@ func TestApplySettingsOverlaysProcessSettingsOnEveryLoad(t *testing.T) {
 	stored := map[string]string{"auth.jwt_secret": testJWTSecret, "scanner.workers": "2"}
 	w := newTestWatcher(t, BootstrapOverrides{Settings: map[string]string{"scanner.workers": "9"}})
 	for range 2 {
-		if err := w.applySettings(t.Context(), stored); err != nil {
+		if err := w.applySettings(stored); err != nil {
 			t.Fatalf("apply: %v", err)
 		}
 		if got := w.Config().Scanner.Workers; got != 9 {

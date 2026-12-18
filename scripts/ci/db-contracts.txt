@@ -2178,9 +2178,6 @@
 ./internal/opslog TestInsertNodeBatchStampsTheNodeAndClearsABadAddressDB
 ./internal/opslog TestInsertNodeBatchClampsTimestampsDB
 
-# A watcher bound to a proxy's identity takes only a proxy's row for its own.
-./internal/nodeconfig TestProxyWatcherTakesOnlyAProxyRowDB
-
 # A proxy's own receipt key is looked up in the real credential registry and
 # never answers with a transcode node's key.
 ./internal/api TestPlaybackHandlerChecksProxyReceiptsWithTheKeyRegistryDB
