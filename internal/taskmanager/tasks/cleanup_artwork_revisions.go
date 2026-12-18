@@ -81,9 +81,5 @@ func artworkRevisionCleanupFailureReason(err error) string {
 	case errors.Is(err, context.DeadlineExceeded):
 		return "deadline exceeded"
 	}
-	var pathErr *fs.PathError
-	if errors.As(err, &pathErr) && pathErr.Err != nil {
-		return pathErr.Err.Error()
-	}
 	return "storage or database error"
 }
