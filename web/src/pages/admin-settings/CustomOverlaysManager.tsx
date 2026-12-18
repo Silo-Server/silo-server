@@ -105,6 +105,11 @@ export function CustomOverlaysManager() {
   const deleteOverlay = useDeleteCustomOverlay();
   const refreshOverlay = useRefreshCustomOverlay();
   const [confirmDelete, setConfirmDelete] = useState<AdminCustomOverlay | null>(null);
+  // An edit or delete sent while another edit is in flight would carry an
+  // ETag that edit supersedes and fail with 412, so the list waits for it.
+  // The shared mutation tracks only its latest call, which is why this
+  // covers every row rather than the one being edited.
+  const editPending = updateOverlay.isPending;
 
   return (
     <div className="space-y-4">
@@ -135,9 +140,6 @@ export function CustomOverlaysManager() {
       ) : (
         <div className="divide-border/50 divide-y rounded-xl border">
           {overlays.map((ov) => {
-            // A second edit sent before the first returns would carry the
-            // superseded ETag and fail with 412, so the row waits for it.
-            const updating = updateOverlay.isPending && updateOverlay.variables?.slug === ov.slug;
             const statusError = overlayStatusError(
               t,
               ov,
@@ -186,7 +188,7 @@ export function CustomOverlaysManager() {
                 <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
                   <Select
                     value={ov.default_position}
-                    disabled={updating}
+                    disabled={editPending}
                     onValueChange={(pos) =>
                       updateOverlay.mutate({
                         slug: ov.slug,
@@ -214,7 +216,7 @@ export function CustomOverlaysManager() {
 
                   <Switch
                     checked={ov.default_enabled}
-                    disabled={updating}
+                    disabled={editPending}
                     aria-label={t("web.admin.settings.appearance.overlays.show", {
                       label: ov.name,
                     })}
@@ -250,6 +252,7 @@ export function CustomOverlaysManager() {
                     aria-label={t("web.admin.settings.appearance.customOverlays.deleteLabel", {
                       name: ov.name,
                     })}
+                    disabled={editPending}
                     onClick={() => setConfirmDelete(ov)}
                   >
                     <Trash2 className="h-4 w-4" aria-hidden="true" />

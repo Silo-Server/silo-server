@@ -462,8 +462,11 @@ func (r *RuleRefresher) recordFailure(ctx context.Context, due dueRuleOverlay, r
 	}
 }
 
+// markDirtyForLibraries marks affected rules dirty even when a refresh is
+// pending, because one already running may have read the catalog before the
+// change.
 func (r *RuleRefresher) markDirtyForLibraries(ctx context.Context, libraryIDs []int) (int, error) {
-	return r.markMatchingRulesDirty(ctx, `SELECT id, query_definition FROM custom_overlays WHERE source = 'rule'`, func(meta RuleMeta) bool {
+	return r.markMatchingRulesDirty(ctx, `SELECT id, query_definition FROM custom_overlays WHERE source = 'rule'`, false, func(meta RuleMeta) bool {
 		if len(meta.LibraryIDs) == 0 {
 			return true
 		}
@@ -485,7 +488,7 @@ func (r *RuleRefresher) markDirtyRelativeTimeRules(ctx context.Context) (int, er
 		LEFT JOIN custom_overlay_refresh_state rs ON rs.overlay_id = o.id
 		WHERE o.source = 'rule'
 		  AND (rs.refreshed_at IS NULL OR rs.refreshed_at < now() - interval '55 minutes')
-	`, func(meta RuleMeta) bool { return meta.HasRelativeTime })
+	`, true, func(meta RuleMeta) bool { return meta.HasRelativeTime })
 }
 
 // markDirtyStaleRules marks every rule overlay that no one has asked to
@@ -501,10 +504,12 @@ func (r *RuleRefresher) markDirtyStaleRules(ctx context.Context) (int, error) {
 		LEFT JOIN custom_overlay_refresh_state rs ON rs.overlay_id = o.id
 		WHERE o.source = 'rule'
 		  AND (rs.overlay_id IS NULL OR rs.refresh_requested_at < now() - interval '24 hours')
-	`, func(RuleMeta) bool { return true })
+	`, true, func(RuleMeta) bool { return true })
 }
 
-func (r *RuleRefresher) markMatchingRulesDirty(ctx context.Context, query string, match func(RuleMeta) bool) (int, error) {
+// markMatchingRulesDirty marks the rules query lists whose metadata match
+// accepts. With idleOnly it skips any rule whose refresh is already pending.
+func (r *RuleRefresher) markMatchingRulesDirty(ctx context.Context, query string, idleOnly bool, match func(RuleMeta) bool) (int, error) {
 	rows, err := r.pool.Query(ctx, query)
 	if err != nil {
 		return 0, fmt.Errorf("listing rule overlays: %w", err)
@@ -523,6 +528,9 @@ func (r *RuleRefresher) markMatchingRulesDirty(ctx context.Context, query string
 	}
 	if err := rows.Err(); err != nil {
 		return 0, err
+	}
+	if idleOnly {
+		return markIdleRulesDirty(ctx, r.pool, ids)
 	}
 	if err := markRulesDirty(ctx, r.pool, ids); err != nil {
 		return 0, err

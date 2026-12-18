@@ -40,8 +40,8 @@ function useOverlayMutation<TInput, TResult>(options: {
   fallbackError: MessageKey;
   invalidateOverlayConfig?: boolean;
   refetchOnError?: boolean;
-  /** Writes a returned overlay into the list cache so its new etag guards the next edit. */
-  storeResult?: boolean;
+  /** Runs on success, before the list refetch. */
+  onResult?: (result: TResult) => void;
 }) {
   const queryClient = useQueryClient();
   const mutation = useMutation({
@@ -52,12 +52,7 @@ function useOverlayMutation<TInput, TResult>(options: {
     },
     onSuccess: (result, intent) => {
       if (!authorityActive(intent)) return;
-      if (options.storeResult && result) {
-        const updated = result as AdminCustomOverlay;
-        queryClient.setQueryData<AdminCustomOverlay[]>(adminKeys.customOverlays(), (prev) =>
-          prev?.map((ov) => (ov.slug === updated.slug ? updated : ov)),
-        );
-      }
+      options.onResult?.(result);
       void queryClient.invalidateQueries({ queryKey: adminKeys.customOverlays() });
       if (options.invalidateOverlayConfig) {
         void queryClient.invalidateQueries({ queryKey: settingsKeys.overlayConfig() });
@@ -106,13 +101,19 @@ export function useAdminOverlayCapabilities(enabled = true) {
 }
 
 export function useUpdateCustomOverlay() {
+  const queryClient = useQueryClient();
   return useOverlayMutation<
     { slug: string; etag?: string; patch: AdminCustomOverlayPatch },
     AdminCustomOverlay
   >({
     invalidateOverlayConfig: true,
     refetchOnError: true,
-    storeResult: true,
+    // The response carries the new etag, so the next edit is guarded by it
+    // even before the list refetch returns.
+    onResult: (updated) =>
+      queryClient.setQueryData<AdminCustomOverlay[]>(adminKeys.customOverlays(), (prev) =>
+        prev?.map((ov) => (ov.slug === updated.slug ? updated : ov)),
+      ),
     fallbackError: "web.admin.settings.appearance.customOverlays.error.updateFailed",
     run: async (intent) => {
       const etag = await resolveOverlayEtag(intent.slug, intent.etag, intent.authority);

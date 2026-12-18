@@ -24,11 +24,13 @@ const (
 	MaxExplicitItemsPerOverlay = 20_000
 	MaxItemsPerReplaceRequest  = 20_000
 	MaxItemsPerPatchRequest    = 1_000
-	MaxValueImages             = 64
-	MaxUnmatchedSample         = 50
-	MaxRank                    = 1_000_000
-	MinSortOrder               = -1_000_000
-	MaxSortOrder               = 1_000_000
+	// MaxValueImages matches what a profile override and the web editor hold
+	// (32, as for built-in badges): editing one inherited image copies the map.
+	MaxValueImages     = 32
+	MaxUnmatchedSample = 50
+	MaxRank            = 1_000_000
+	MinSortOrder       = -1_000_000
+	MaxSortOrder       = 1_000_000
 
 	MaxSlugLength        = 48
 	MaxNameLength        = 64
@@ -200,7 +202,11 @@ type AccessScope struct {
 	HasAllowedLibraries bool
 	AllowedLibraryIDs   []int
 	DisabledLibraryIDs  []int
-	MaturityActive      bool
+	// HiddenLibraryIDs are allowed libraries a restricted profile hid from its
+	// own browsing (access.Scope.HiddenLibraryIDs). The resolver removes them
+	// from AllowedLibraryIDs, but the profile can still open them.
+	HiddenLibraryIDs []int
+	MaturityActive   bool
 }
 
 // RuleMeta summarizes static properties of a validated rule QueryDefinition.

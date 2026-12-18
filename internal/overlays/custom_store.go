@@ -655,21 +655,38 @@ func validateCollectionSourceTx(ctx context.Context, tx pgx.Tx, in CustomOverlay
 }
 
 func markRulesDirty(ctx context.Context, q pgQuerier, ids []int64) error {
+	_, err := markRulesDirtyWhere(ctx, q, ids, false)
+	return err
+}
+
+// markIdleRulesDirty marks ids dirty only where no refresh is already pending,
+// deciding under the row lock. Periodic marking on several nodes then cannot
+// supersede an evaluation in flight or clear a failing rule's retry backoff.
+// It returns how many rules it marked.
+func markIdleRulesDirty(ctx context.Context, q pgQuerier, ids []int64) (int, error) {
+	return markRulesDirtyWhere(ctx, q, ids, true)
+}
+
+func markRulesDirtyWhere(ctx context.Context, q pgQuerier, ids []int64, idleOnly bool) (int, error) {
 	if len(ids) == 0 {
-		return nil
+		return 0, nil
 	}
-	_, err := q.Exec(ctx, `
+	query := `
 		INSERT INTO custom_overlay_refresh_state (overlay_id, requested_generation, published_generation, refresh_requested_at)
 		SELECT id, 1, 0, now() FROM unnest($1::bigint[]) AS id
 		ON CONFLICT (overlay_id) DO UPDATE
 		SET requested_generation = custom_overlay_refresh_state.requested_generation + 1,
 		    refresh_requested_at = now(),
-		    next_retry_at = NULL
-	`, ids)
-	if err != nil {
-		return fmt.Errorf("marking rule overlays dirty: %w", err)
+		    next_retry_at = NULL`
+	if idleOnly {
+		query += `
+		WHERE custom_overlay_refresh_state.requested_generation <= custom_overlay_refresh_state.published_generation`
 	}
-	return nil
+	tag, err := q.Exec(ctx, query, ids)
+	if err != nil {
+		return 0, fmt.Errorf("marking rule overlays dirty: %w", err)
+	}
+	return int(tag.RowsAffected()), nil
 }
 
 type rowScanner interface {

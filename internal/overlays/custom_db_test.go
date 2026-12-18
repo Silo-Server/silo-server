@@ -313,8 +313,25 @@ func TestCustomOverlayRuleRefreshAndAccessDB(t *testing.T) {
 	if stale, err := store.GetBySlug(ctx, ruleSlug); err != nil || !stale.RefreshPending {
 		t.Fatalf("stale rule overlay not marked for refresh: %+v err=%v", stale, err)
 	}
-	if fresh, err := refresher.MarkDirtyStaleRulesForTest(ctx); err != nil || fresh != 0 {
-		t.Fatalf("recently requested rule marked again: %d err=%v", fresh, err)
+	// A rule whose refresh is already pending keeps its generation, so
+	// periodic marking on another node cannot supersede an evaluation in
+	// flight or clear its retry backoff.
+	pendingGen := func() int64 {
+		var gen int64
+		if err := pool.QueryRow(ctx, `SELECT requested_generation FROM custom_overlay_refresh_state WHERE overlay_id = $1`, ruleOv.ID).Scan(&gen); err != nil {
+			t.Fatal(err)
+		}
+		return gen
+	}
+	before := pendingGen()
+	if _, err := pool.Exec(ctx, `UPDATE custom_overlay_refresh_state SET refresh_requested_at = now() - interval '25 hours' WHERE overlay_id = $1`, ruleOv.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := refresher.MarkDirtyStaleRulesForTest(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if after := pendingGen(); after != before {
+		t.Fatalf("pending rule re-marked: requested_generation %d -> %d", before, after)
 	}
 	refresher.DrainOnce(ctx)
 	// Cosmetic PATCH must not re-dirty an unchanged query_definition.

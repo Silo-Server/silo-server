@@ -4486,9 +4486,10 @@ func startCustomOverlayRefresher(deps Dependencies) {
 	}); ok {
 		// A library metadata refresh publishes only metadata_updated with the
 		// library ID, and rules match on metadata, so both events invalidate.
-		// An item refresh's metadata_updated carries a content ID instead; it
-		// also publishes scan_complete for its library, so a content ID that
-		// happens to parse as a number only repeats that invalidation.
+		// An item refresh's metadata_updated carries a content ID instead, and
+		// its scan_complete already names the library. A content ID parses as
+		// a number only when it is a Sonyflake ID, far above any library ID, so
+		// it marks no library-scoped rule and repeats only the all-library one.
 		observed.ObservePublishes(func(channel string, event cache.Event) {
 			if channel != cache.ChannelCatalog || (event.Type != cache.EventScanComplete && event.Type != cache.EventMetadataUpdated) {
 				return

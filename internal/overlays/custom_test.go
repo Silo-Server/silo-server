@@ -119,6 +119,13 @@ func TestRuleAndCollectionAccessGuards(t *testing.T) {
 		!ruleAllowedForAccess(LabelModeStatic, RuleMeta{HasFileFilter: true}, lib2Hidden) {
 		t.Fatal("a library the profile hid itself must not suppress rule badges")
 	}
+	lib1HidingLib2 := AccessScope{NarrowsCatalog: true, HasAllowedLibraries: true, AllowedLibraryIDs: []int{1}, HiddenLibraryIDs: []int{2}}
+	if !ruleAllowedForAccess(LabelModeRank, RuleMeta{Limit: &lim, LibraryIDs: []int{1, 2}}, lib1HidingLib2) {
+		t.Fatal("a restricted profile's own hidden library must not suppress rule badges")
+	}
+	if collectionAllowedForAccess([]int{2}, lib1HidingLib2) {
+		t.Fatal("a collection only in a hidden library stays out of browsing, so its badges stay off")
+	}
 
 	// File-based static filter hides when viewer lacks access to all rule libraries.
 	if ruleAllowedForAccess(LabelModeStatic, RuleMeta{HasFileFilter: true}, lib1Only) {

@@ -304,8 +304,9 @@ func ruleAllowedForAccess(publishedLabelMode string, meta RuleMeta, access Acces
 
 // ruleLibrariesVisible reports whether the viewer may open every library a
 // rule ranks or filters files across. Only an administrator's allow-list
-// limits that: DisabledLibraryIDs are libraries an unrestricted profile hid
-// from its own browsing and can still open, so they reveal nothing. Server-
+// limits that. A library a profile hid from its own browsing reveals nothing:
+// an unrestricted profile's arrive as DisabledLibraryIDs and are ignored, and
+// a restricted one's count as allowed through HiddenLibraryIDs. Server-
 // disabled libraries never reach a rule's results (refreshNext excludes them).
 func ruleLibrariesVisible(ruleLibs []int, access AccessScope) bool {
 	if !access.HasAllowedLibraries {
@@ -315,7 +316,7 @@ func ruleLibrariesVisible(ruleLibs []int, access AccessScope) bool {
 		return false
 	}
 	for _, id := range ruleLibs {
-		if !slices.Contains(access.AllowedLibraryIDs, id) {
+		if !slices.Contains(access.AllowedLibraryIDs, id) && !slices.Contains(access.HiddenLibraryIDs, id) {
 			return false
 		}
 	}
