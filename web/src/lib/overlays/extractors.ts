@@ -1,4 +1,10 @@
-import type { BrowseItem, EpisodeListItem, OverlaySummary, SectionItem } from "@/api/types";
+import type {
+  BrowseItem,
+  CustomOverlayCardEntry,
+  EpisodeListItem,
+  OverlaySummary,
+  SectionItem,
+} from "@/api/types";
 import type { WatchlistTitle } from "@/api/v2/watchlistTitles";
 import type { WatchlistTitleStatus } from "@/lib/watchlistTitles";
 import type { OverlayData } from "./types";
@@ -8,7 +14,9 @@ import type { OverlayData } from "./types";
 // extractor centralizes the mapping so adding a new overlay-relevant field
 // only touches one place.
 interface OverlaySourceItem {
+  type?: string;
   overlay_summary?: OverlaySummary | null;
+  custom_overlays?: CustomOverlayCardEntry[];
   rating_imdb?: number | null;
   rating_tmdb?: number | null;
   rating_rt_critic?: number | null;
@@ -17,7 +25,9 @@ interface OverlaySourceItem {
   advisory_age?: number | null;
   year?: number | null;
   runtime?: number;
+  release_date?: string | null;
   original_language?: string;
+  genres?: string[];
   studios?: string[];
   networks?: string[];
   show_status?: string;
@@ -55,12 +65,16 @@ function extract(item: OverlaySourceItem): OverlayData {
     advisory_age: item.advisory_age ?? null,
     year: item.year || null,
     runtime: item.runtime ?? null,
+    release_date: item.release_date || undefined,
+    media_type: item.type || undefined,
     original_language: item.original_language,
+    genre: firstNonEmpty(item.genres),
     studio: firstNonEmpty(item.studios),
     network: firstNonEmpty(item.networks),
     show_status: item.show_status || undefined,
     availability_have: item.availability?.have ?? null,
     availability_total: item.availability?.total ?? null,
+    custom_overlays: item.custom_overlays,
     // imdb_top_250 / rt_certified_fresh are not yet on either API shape —
     // they stay null until backend data sources land.
     imdb_top_250: null,

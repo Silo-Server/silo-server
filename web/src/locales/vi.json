@@ -77326,6 +77326,44 @@
       "value": "Bỏ qua tiến độ dưới mức này."
     }
   ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Đơn vị"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "phút kể từ khi bắt đầu phát"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "phút kể từ khi bắt đầu phát"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% thời lượng"
+    }
+  ],
   "web.admin.settings.providers.clear": [
     {
       "type": 0,
@@ -83355,7 +83393,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Hiển thị trong Tiếp tục xem sau khi xem (%)"
+      "value": "Hiển thị trong Tiếp tục xem sau"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [

@@ -84218,6 +84218,52 @@
       "value": "Une progression inférieure est ignorée."
     }
   ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Unité"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minute de visionnage"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "de minutes de visionnage"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minutes de visionnage"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% de la durée"
+    }
+  ],
   "web.admin.settings.providers.clear": [
     {
       "type": 0,
@@ -90250,7 +90296,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Afficher dans Reprendre la lecture après (%)"
+      "value": "Afficher dans Reprendre la lecture après"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [

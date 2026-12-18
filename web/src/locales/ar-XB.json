@@ -3933,6 +3933,18 @@
       "value": "\u200F\u202EEpisode counts on unstarted shows\u202C"
     }
   ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPer-profile overrides for server-defined custom poster badges.\u202C"
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECustom poster badges\u202C"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -73106,6 +73118,230 @@
     {
       "type": 0,
       "value": "\u200F\u202EColors\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDelete\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis removes the custom overlay and its badge assignments from all cards. Uploaded images stay in the image library.\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDelete “\u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E”?\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDelete \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EManage custom poster badges defined through the v2 API with an \u202C"
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202Eadmin:overlays\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E API key, including filter/sort rules, collections, metadata fields, and external tools such as Kometa.\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo custom overlays yet. Define them over the v2 API or connect a third-party overlay tool with an admin:overlays API key.\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFailed to delete custom overlay.\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.refreshFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFailed to refresh custom overlay.\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFailed to update custom overlay.\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELoading custom overlays…\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.refreshLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERefresh \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.refreshTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERefresh rule matches\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.refreshing": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERefreshing…\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.all": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAll titles\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAPI · Explicit items\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAPI · \u202C"
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECollection\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.field": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EField · \u202C"
+    },
+    {
+      "type": 1,
+      "value": "field"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.rule": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFilter / Sort rule\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBacking collection was deleted.\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.invalidRule": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERule definition is invalid.\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.matchCapExceeded": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMatched more than \u202C"
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": "\u202E titles. Narrow the rules or add a limit.\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.refreshFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERefresh failed. Try refreshing again.\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E title\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E titles\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.appearance.loading": [

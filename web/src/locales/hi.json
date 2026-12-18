@@ -76717,13 +76717,51 @@
   "web.admin.settings.playback.watch.minResume": [
     {
       "type": 0,
-      "value": "“देखना जारी रखें” में इतनी प्रगति के बाद दिखाएँ"
+      "value": "“देखना जारी रखें” में दिखाने के लिए कम से कम"
     }
   ],
   "web.admin.settings.playback.watch.minResumeDescription": [
     {
       "type": 0,
       "value": "इससे कम प्रगति को अनदेखा किया जाता है।"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "यूनिट"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "मिनट प्लेबैक"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "मिनट प्लेबैक"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% रनटाइम"
     }
   ],
   "web.admin.settings.providers.clear": [
@@ -82751,7 +82789,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "इतना देखने के बाद देखना जारी रखें में दिखाएँ (%)"
+      "value": "“देखना जारी रखें” में दिखाने के लिए कम से कम"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [

@@ -84329,13 +84329,59 @@
   "web.admin.settings.playback.watch.minResume": [
     {
       "type": 0,
-      "value": "Mostra in Continua a guardare dopo il"
+      "value": "Mostra in Continua a guardare dopo"
     }
   ],
   "web.admin.settings.playback.watch.minResumeDescription": [
     {
       "type": 0,
       "value": "I progressi inferiori a questo valore vengono ignorati."
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Unità"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minuto di riproduzione"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "di minuti di riproduzione"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minuti di riproduzione"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% della durata"
     }
   ],
   "web.admin.settings.providers.clear": [
@@ -90386,7 +90432,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Mostra in Continua a guardare dopo (%)"
+      "value": "Mostra in Continua a guardare dopo"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [

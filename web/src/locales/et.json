@@ -77661,13 +77661,51 @@
   "web.admin.settings.playback.watch.minResume": [
     {
       "type": 0,
-      "value": "Näita reas „Jätka vaatamist“ alates"
+      "value": "Näita reas „Jätka vaatamist“, kui esitatud on"
     }
   ],
   "web.admin.settings.playback.watch.minResumeDescription": [
     {
       "type": 0,
       "value": "Sellest väiksemat edenemist ei arvestata."
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Ühik"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minut"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minutit"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% kestusest"
     }
   ],
   "web.admin.settings.providers.clear": [
@@ -83707,7 +83745,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Näita reas „Jätka vaatamist“ pärast (%)"
+      "value": "Näita reas „Jätka vaatamist“, kui esitatud on"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [

@@ -70867,6 +70867,36 @@
       "value": "ความคืบหน้าที่ต่ำกว่านี้จะไม่นับ"
     }
   ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "หน่วย"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "นาทีของการเล่น"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% ของความยาว"
+    }
+  ],
   "web.admin.settings.providers.clear": [
     {
       "type": 0,
@@ -76805,7 +76835,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "แสดงในแถว “ดูต่อ” หลังจากดูไปแล้ว (%)"
+      "value": "แสดงในแถวดูต่อหลังจาก"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [

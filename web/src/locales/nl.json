@@ -76762,6 +76762,44 @@
       "value": "Voortgang onder deze waarde wordt genegeerd."
     }
   ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Eenheid"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minuut afspelen"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minuten afspelen"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% van de speelduur"
+    }
+  ],
   "web.admin.settings.providers.clear": [
     {
       "type": 0,
@@ -82743,7 +82781,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Tonen in Verder kijken na (%)"
+      "value": "Tonen in Verder kijken na"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [

@@ -104777,6 +104777,76 @@
       "value": "يُتجاهل التقدّم الأقل من هذه النسبة."
     }
   ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "الوحدة"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "دقيقة من التشغيل"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "دقيقة من التشغيل"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "دقيقتين من التشغيل"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "دقائق من التشغيل"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "دقيقة من التشغيل"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "دقيقة من التشغيل"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% من مدة العرض"
+    }
+  ],
   "web.admin.settings.providers.clear": [
     {
       "type": 0,
@@ -110961,7 +111031,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "العرض في متابعة المشاهدة بعد (%)"
+      "value": "العرض في «متابعة المشاهدة» بعد"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [

@@ -84473,13 +84473,59 @@
   "web.admin.settings.playback.watch.minResume": [
     {
       "type": 0,
-      "value": "Mostrar en Seguir viendo a partir del"
+      "value": "Mostrar en Seguir viendo a partir de"
     }
   ],
   "web.admin.settings.playback.watch.minResumeDescription": [
     {
       "type": 0,
       "value": "Se ignora el progreso inferior a este valor."
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Unidad"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minuto de reproducción"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "de minutos de reproducción"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minutos de reproducción"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% de la duración"
     }
   ],
   "web.admin.settings.providers.clear": [
@@ -90530,7 +90576,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Mostrar en Seguir viendo después del (%)"
+      "value": "Mostrar en Seguir viendo a partir de"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [

@@ -92221,13 +92221,67 @@
   "web.admin.settings.playback.watch.minResume": [
     {
       "type": 0,
-      "value": "Zobrazit v Pokračovat ve sledování od"
+      "value": "Zobrazit v řadě Pokračovat ve sledování po"
     }
   ],
   "web.admin.settings.playback.watch.minResumeDescription": [
     {
       "type": 0,
       "value": "Nižší průběh se ignoruje."
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Jednotka"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minutě přehrávání"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minutách přehrávání"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minuty přehrávání"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minutách přehrávání"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% délky"
     }
   ],
   "web.admin.settings.providers.clear": [
@@ -98337,7 +98391,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Zobrazit v řadě Pokračovat ve sledování po (%)"
+      "value": "Zobrazit v řadě Pokračovat ve sledování po"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [

@@ -85694,13 +85694,59 @@
   "web.admin.settings.playback.watch.minResume": [
     {
       "type": 0,
-      "value": "Rādīt sadaļā „Turpināt skatīties” pēc"
+      "value": "Rādīt rindā „Turpināt skatīties” pēc"
     }
   ],
   "web.admin.settings.playback.watch.minResumeDescription": [
     {
       "type": 0,
       "value": "Progress zem šīs vērtības tiek ignorēts."
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Mērvienība"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "atskaņošanas minūtēm"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "atskaņošanas minūtes"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "atskaņošanas minūtēm"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% no kopējā ilguma"
     }
   ],
   "web.admin.settings.providers.clear": [
@@ -91783,7 +91829,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Rādīt rindā „Turpināt skatīties” pēc (%)"
+      "value": "Rādīt rindā „Turpināt skatīties” pēc"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [

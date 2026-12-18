@@ -69755,6 +69755,36 @@
       "value": "Kemajuan di bawah nilai ini diabaikan."
     }
   ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Unit"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minit dimainkan"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% daripada masa tayangan"
+    }
+  ],
   "web.admin.settings.providers.clear": [
     {
       "type": 0,
@@ -75681,7 +75711,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Tunjukkan dalam Teruskan menonton selepas (%)"
+      "value": "Tunjukkan dalam Teruskan menonton selepas"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [

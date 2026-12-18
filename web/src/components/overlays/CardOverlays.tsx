@@ -7,6 +7,7 @@ import {
   applyOverlayStyle,
   badgeFontWeight,
   getPreset,
+  orderedCustomOverlaysForPosition,
   orderedOverlaysForPosition,
   overlayImageUrl,
   readableTextOn,
@@ -15,12 +16,12 @@ import { cn } from "@/lib/utils";
 import type {
   CardOverlayPrefs,
   OverlayData,
-  OverlayDef,
   OverlayIconId,
   OverlayItemConfig,
   OverlayPosition,
   OverlayPreset,
   OverlayShadow,
+  RenderableOverlay,
 } from "@/lib/overlays";
 
 import {
@@ -146,7 +147,7 @@ interface CardOverlaysProps {
 }
 
 interface ResolvedBadge {
-  def: OverlayDef;
+  def: RenderableOverlay["def"];
   label: string;
   accentColor: string | undefined;
   iconId: OverlayIconId | null;
@@ -161,10 +162,11 @@ interface ResolvedBadge {
 }
 
 function resolveBadge(
-  def: OverlayDef,
+  def: RenderableOverlay["def"],
   data: OverlayData,
   preset: OverlayPreset,
   config: OverlayItemConfig | undefined,
+  imageOnly = false,
 ): ResolvedBadge | null {
   const label = def.getValue(data);
   if (!label) return null;
@@ -174,6 +176,9 @@ function resolveBadge(
     def.iconCapable && candidateIcon !== null && (config?.showIcon ?? preset.preferIcon);
   const valueKey = def.getValueKey?.(data) ?? null;
   const score = def.getScore?.(data) ?? null;
+  const valueImage =
+    (valueKey !== null && config?.valueImages?.[valueKey]) ||
+    (imageOnly ? (config?.image ?? null) : null);
   return {
     def,
     label,
@@ -181,8 +186,8 @@ function resolveBadge(
     // that needs attention) comes before the badge's default.
     accentColor: config?.accentColor ?? def.getAccent?.(data) ?? def.defaultAccent,
     iconId: showIcon ? candidateIcon : null,
-    image: config?.image ?? null,
-    valueImage: (valueKey !== null && config?.valueImages?.[valueKey]) || null,
+    image: imageOnly ? null : (config?.image ?? null),
+    valueImage,
     valueKey,
     sourceMark: def.sourceMark && score !== null ? def.sourceMark : null,
     score,
@@ -543,11 +548,17 @@ export default function CardOverlays({
     () => applyOverlayStyle(getPreset(prefs.preset), prefs.style),
     [prefs.preset, prefs.style],
   );
-  const resolve = (pos: OverlayPosition, limit: number): ResolvedBadge[] =>
-    orderedOverlaysForPosition(prefs, pos)
+  const resolve = (pos: OverlayPosition, limit: number): ResolvedBadge[] => {
+    const builtIn = orderedOverlaysForPosition(prefs, pos)
       .map((def) => resolveBadge(def, data, preset, prefs.items[def.id]))
-      .filter((badge): badge is ResolvedBadge => badge !== null)
-      .slice(0, limit);
+      .filter((badge): badge is ResolvedBadge => badge !== null);
+    const custom = orderedCustomOverlaysForPosition(prefs.custom, pos)
+      .map(({ def, config, isImageOnly }) =>
+        resolveBadge(def, data, preset, config, isImageOnly?.(data) ?? false),
+      )
+      .filter((badge): badge is ResolvedBadge => badge !== null);
+    return [...builtIn, ...custom].slice(0, limit);
+  };
 
   const topLeft = resolve("top-left", MAX_BADGES_PER_CORNER);
   const bottomLeft = resolve("bottom-left", MAX_BADGES_PER_CORNER);

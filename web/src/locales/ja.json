@@ -69906,13 +69906,43 @@
   "web.admin.settings.playback.watch.minResume": [
     {
       "type": 0,
-      "value": "「視聴を続ける」に表示する進行度"
+      "value": "「視聴を続ける」に表示する再生位置"
     }
   ],
   "web.admin.settings.playback.watch.minResumeDescription": [
     {
       "type": 0,
       "value": "これ未満の進行度は無視されます。"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "単位"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "分（再生開始から）"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "%（再生時間に対する割合）"
     }
   ],
   "web.admin.settings.providers.clear": [
@@ -75877,7 +75907,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "視聴を続けるに表示する位置（%）"
+      "value": "「視聴を続ける」に表示する再生位置"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [

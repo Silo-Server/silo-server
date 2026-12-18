@@ -70330,13 +70330,43 @@
   "web.admin.settings.playback.watch.minResume": [
     {
       "type": 0,
-      "value": "显示在继续观看中的最低进度"
+      "value": "播放超过以下进度后显示在继续观看中"
     }
   ],
   "web.admin.settings.playback.watch.minResumeDescription": [
     {
       "type": 0,
       "value": "低于此值的进度将被忽略。"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "单位"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "分钟"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "%的时长"
     }
   ],
   "web.admin.settings.providers.clear": [
@@ -76341,7 +76371,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "显示在继续观看中的进度（%）"
+      "value": "播放超过以下进度后显示在继续观看中"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [

@@ -93133,6 +93133,60 @@
       "value": "Меньший прогресс не учитывается."
     }
   ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Единица измерения"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "минуты воспроизведения"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "минут воспроизведения"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "минут воспроизведения"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "минуты воспроизведения"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% длительности"
+    }
+  ],
   "web.admin.settings.providers.clear": [
     {
       "type": 0,
@@ -99288,7 +99342,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Показывать в «Продолжить просмотр» после (%)"
+      "value": "Показывать в «Продолжить просмотр» после"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [

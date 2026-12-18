@@ -137,6 +137,62 @@ func (e *QueryExecutor) MatchTitleIDsWith(ctx context.Context, q rowQuerier, def
 	return ids, nil
 }
 
+// BuildMatchIDsSQL renders an ID-only SQL query for def so server-side
+// materializers (such as rule-backed custom overlays) can compute and diff
+// matching content IDs inside PostgreSQL without loading MediaItem rows into
+// Go. When ordered is false and def.Limit is nil, sorting and sort-only joins
+// are omitted. Returns (content_id text, rank int) rows when ordered is true,
+// or (content_id text, NULL::int AS rank) otherwise, capped at maxRows.
+func (e *QueryExecutor) BuildMatchIDsSQL(
+	def QueryDefinition,
+	access AccessFilter,
+	ordered bool,
+	maxRows int,
+) (string, []any, error) {
+	if maxRows <= 0 {
+		return "", nil, errors.New("maxRows must be positive")
+	}
+	plan, err := e.buildPreviewPagePlan(def, access, maxRows, 0)
+	if err != nil {
+		return "", nil, err
+	}
+	limit := maxRows
+	if def.Limit != nil && *def.Limit > 0 && *def.Limit < limit {
+		limit = *def.Limit
+	}
+	withClause := ""
+	if len(plan.ctes) > 0 {
+		withClause = "WITH " + strings.Join(plan.ctes, ",\n") + "\n"
+	}
+	if !ordered && def.Limit == nil {
+		args := append([]any{}, plan.cteArgs...)
+		args = append(args, plan.args...)
+		args = append(args, limit)
+		sql := fmt.Sprintf(
+			"%sSELECT mi.content_id, NULL::integer AS rank %s %s LIMIT $%d",
+			withClause, plan.fromClauseCount, plan.whereClause, len(args),
+		)
+		return sql, args, nil
+	}
+	args := append([]any{}, plan.cteArgs...)
+	args = append(args, plan.args...)
+	args = append(args, plan.sortArgs...)
+	args = append(args, limit)
+	rankExpr := "NULL::integer"
+	if ordered {
+		windowOrder := plan.orderBy
+		if strings.TrimSpace(windowOrder) == "" {
+			windowOrder = "ORDER BY mi.content_id ASC"
+		}
+		rankExpr = fmt.Sprintf("row_number() OVER (%s)::integer", windowOrder)
+	}
+	sql := fmt.Sprintf(
+		"%sSELECT mi.content_id, %s AS rank %s %s %s LIMIT $%d",
+		withClause, rankExpr, plan.fromClausePaged, plan.whereClause, plan.orderBy, len(args),
+	)
+	return sql, args, nil
+}
+
 // Count answers how many items def matches for the viewer, capped at def.Limit,
 // without reading a page. This count is exact even when a cursor page estimates it.
 func (e *QueryExecutor) Count(ctx context.Context, def QueryDefinition, access AccessFilter) (int, error) {

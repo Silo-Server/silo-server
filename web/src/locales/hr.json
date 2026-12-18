@@ -84604,6 +84604,52 @@
       "value": "Napredak ispod ove vrijednosti zanemaruje se."
     }
   ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Jedinica"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minute reprodukcije"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minute reprodukcije"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minuta reprodukcije"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% trajanja"
+    }
+  ],
   "web.admin.settings.providers.clear": [
     {
       "type": 0,
@@ -90664,7 +90710,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Prikaži u retku Nastavi gledati nakon (%)"
+      "value": "Prikaži u „Nastavi gledati“ nakon"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [

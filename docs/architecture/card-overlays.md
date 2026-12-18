@@ -128,3 +128,41 @@ document that contains it, so a client offers that badge only when the server ad
 Settings revision 29 added the `availability` badge. A server below revision 29 rejects a document
 that contains it, so a client offers that badge only when the server advertises revision 29 or
 later.
+
+Settings revision 38 added `ui.custom_card_overlays` (`contracts/settings/v1/schemas/custom-card-overlays.json`,
+marked `server_local: true`), a separate sparse profile override map for server-defined custom overlays
+(`custom:<slug>`). Keeping custom overrides out of `ui.card_overlays` guarantees that older clients cannot
+strip or overwrite custom overlay preferences when they save built-in badge settings.
+
+## Custom overlays
+
+Administrators and external integrations (such as Kometa) can define up to 32 server-wide custom card
+overlays via `/api/v2/admin/overlays` (with at most 8 rule-backed overlays). The Admin Appearance page lists
+defined overlays so administrators can toggle defaults, adjust positions, trigger rule refreshes, or remove
+overlays; authoring rules and syncing item lists happens through the v2 API. Each custom overlay separates
+**membership** (`source`) from **presentation** (`label_mode`):
+
+- `source`:
+  - `items`: explicit title list synced via `PUT`/`PATCH /api/v2/admin/overlays/{slug}/items` (up to 20,000 items),
+    accepting `content_id`, `imdb_id`, `tvdb_id`, or `{tmdb_id, type}` (reporting missing and ambiguous matches).
+    Writes are diff-only so unchanged syncs produce zero tuple churn.
+  - `collection`: live read against a visible stored manual or list-synced library collection (`library_collection_items`)
+    with no duplicate membership rows. Smart collections are rejected in favor of `rule`.
+  - `rule`: non-personalized catalog `QueryDefinition` (filters + sort + optional Top-N limit, up to 50,000 rows
+    or 10,000 when ranked) materialized asynchronously into `custom_overlay_items` by `overlays.RuleRefresher`
+    using PostgreSQL transaction-scoped advisory slot locks (max 2 cluster-wide concurrent refreshes, generation
+    fencing, temp-table diff-only publication, and isolated `custom_overlay_refresh_state` so background refreshes
+    never bump editor ETags).
+  - `all`: client-evaluated over every movie/series card (optionally scoped by `media_scope`) with zero DB rows —
+    paired with `label_mode: "field"` to turn any of the 24 allowlisted `CatalogItem`/`OverlaySummary` fields
+    (`genre`, `studio`, `network`, `release_date`, `type`, `video_codec`, `edition`, etc.) into a
+    custom badge or `value_images` logo mapping.
+- `label_mode`: `static`, `rank`, or `field`.
+- **Viewer access isolation**: card reads resolve custom badges in one batched composite-index query per response.
+  Rule overlays store `published_query_definition` and `published_label_mode` atomically alongside the published
+  rows; narrowed viewers authorize against the published definition and pin `published_generation` in SQL so an
+  unpublished or cap-failed rule edit never exposes stale Top-N or file-filtered rows. `collection` overlays
+  follow catalog visibility and placement library access rules. `GET /api/v2/settings/overlay-config` omits
+  broken collection overlays and deleted image references so clients fall back to text badges without requesting
+  missing image URLs.
+- **Zero idle overhead**: servers with no `items`/`collection`/`rule` overlays skip the badge query completely.

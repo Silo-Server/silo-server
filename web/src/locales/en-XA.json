@@ -3961,6 +3961,18 @@
       "value": "⟦Éþîšöđé çöûñţš öñ ûñšţåŕţéđ šĥöŵš~~~~~~~~~~~~~~⟧"
     }
   ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "⟦Þéŕ-þŕöƒîļé öṽéŕŕîđéš ƒöŕ šéŕṽéŕ-đéƒîñéđ çûšţöɱ þöšţéŕ ƀåđĝéš.~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "⟦Çûšţöɱ þöšţéŕ ƀåđĝéš~~~~~~~~⟧"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -75494,6 +75506,246 @@
     {
       "type": 0,
       "value": "⟦Çöļöŕš~~~⟧"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "⟦Đéļéţé~~~⟧"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš ŕéɱöṽéš ţĥé çûšţöɱ öṽéŕļåý åñđ îţš ƀåđĝé åššîĝñɱéñţš ƒŕöɱ åļļ çåŕđš. Ûþļöåđéđ îɱåĝéš šţåý îñ ţĥé îɱåĝé ļîƀŕåŕý.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "⟦Đéļéţé “"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”?~~~~⟧"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "⟦Đéļéţé "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "~~~⟧"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "⟦Ṁåñåĝé çûšţöɱ þöšţéŕ ƀåđĝéš đéƒîñéđ ţĥŕöûĝĥ ţĥé ṽ2 ÅÞÎ ŵîţĥ åñ "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "åđɱîñ:öṽéŕļåýš"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " ÅÞÎ ķéý, îñçļûđîñĝ ƒîļţéŕ/šöŕţ ŕûļéš, çöļļéçţîöñš, ɱéţåđåţå ƒîéļđš, åñđ éẋţéŕñåļ ţööļš šûçĥ åš Ķöɱéţå.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "⟦Ñö çûšţöɱ öṽéŕļåýš ýéţ. Đéƒîñé ţĥéɱ öṽéŕ ţĥé ṽ2 ÅÞÎ öŕ çöññéçţ å ţĥîŕđ-þåŕţý öṽéŕļåý ţööļ ŵîţĥ åñ åđɱîñ:öṽéŕļåýš ÅÞÎ ķéý.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "⟦Ƒåîļéđ ţö đéļéţé çûšţöɱ öṽéŕļåý.~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.refreshFailed": [
+    {
+      "type": 0,
+      "value": "⟦Ƒåîļéđ ţö ŕéƒŕéšĥ çûšţöɱ öṽéŕļåý.~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "⟦Ƒåîļéđ ţö ûþđåţé çûšţöɱ öṽéŕļåý.~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "⟦Ļöåđîñĝ çûšţöɱ öṽéŕļåýš…~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.refreshLabel": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéƒŕéšĥ "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "~~~~⟧"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.refreshTitle": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéƒŕéšĥ ŕûļé ɱåţçĥéš~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.refreshing": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéƒŕéšĥîñĝ…~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.all": [
+    {
+      "type": 0,
+      "value": "⟦Åļļ ţîţļéš~~~~⟧"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "⟦ÅÞÎ · Éẋþļîçîţ îţéɱš~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "⟦ÅÞÎ · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": "~~~⟧"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "⟦Çöļļéçţîöñ~~~~⟧"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.field": [
+    {
+      "type": 0,
+      "value": "⟦Ƒîéļđ · "
+    },
+    {
+      "type": 1,
+      "value": "field"
+    },
+    {
+      "type": 0,
+      "value": "~~~~⟧"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.rule": [
+    {
+      "type": 0,
+      "value": "⟦Ƒîļţéŕ / Šöŕţ ŕûļé~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "⟦Ɓåçķîñĝ çöļļéçţîöñ ŵåš đéļéţéđ.~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.invalidRule": [
+    {
+      "type": 0,
+      "value": "⟦Ŕûļé đéƒîñîţîöñ îš îñṽåļîđ.~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.matchCapExceeded": [
+    {
+      "type": 0,
+      "value": "⟦Ṁåţçĥéđ ɱöŕé ţĥåñ "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": " ţîţļéš. Ñåŕŕöŵ ţĥé ŕûļéš öŕ åđđ å ļîɱîţ.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.refreshFailed": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéƒŕéšĥ ƒåîļéđ. Ţŕý ŕéƒŕéšĥîñĝ åĝåîñ.~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ţîţļé~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ţîţļéš~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.appearance.loading": [

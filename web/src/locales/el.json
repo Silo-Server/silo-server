@@ -77349,13 +77349,51 @@
   "web.admin.settings.playback.watch.minResume": [
     {
       "type": 0,
-      "value": "Εμφάνιση στη «Συνέχεια παρακολούθησης» μετά το"
+      "value": "Εμφάνιση στη «Συνέχεια παρακολούθησης» μετά από"
     }
   ],
   "web.admin.settings.playback.watch.minResumeDescription": [
     {
       "type": 0,
       "value": "Η πρόοδος κάτω από αυτό το ποσοστό αγνοείται."
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Μονάδα"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "λεπτό αναπαραγωγής"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "λεπτά αναπαραγωγής"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% της διάρκειας"
     }
   ],
   "web.admin.settings.providers.clear": [
@@ -83383,7 +83421,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Εμφάνιση στη «Συνέχεια παρακολούθησης» μετά από (%)"
+      "value": "Εμφάνιση στη «Συνέχεια παρακολούθησης» μετά από"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [

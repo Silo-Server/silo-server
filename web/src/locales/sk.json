@@ -92293,13 +92293,67 @@
   "web.admin.settings.playback.watch.minResume": [
     {
       "type": 0,
-      "value": "Zobraziť v riadku Pokračovať v sledovaní od"
+      "value": "Zobraziť v riadku Pokračovať v sledovaní po"
     }
   ],
   "web.admin.settings.playback.watch.minResumeDescription": [
     {
       "type": 0,
       "value": "Priebeh pod touto hodnotou sa ignoruje."
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Jednotka"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minúte prehrávania"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minútach prehrávania"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minúty prehrávania"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minútach prehrávania"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% dĺžky"
     }
   ],
   "web.admin.settings.providers.clear": [
@@ -98425,7 +98479,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Zobraziť v sekcii Pokračovať v sledovaní po (%)"
+      "value": "Zobraziť v riadku Pokračovať v sledovaní po"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [

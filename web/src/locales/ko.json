@@ -70362,13 +70362,43 @@
   "web.admin.settings.playback.watch.minResume": [
     {
       "type": 0,
-      "value": "이어서 보기 표시 기준"
+      "value": "이어서 보기에 표시하는 시점"
     }
   ],
   "web.admin.settings.playback.watch.minResumeDescription": [
     {
       "type": 0,
       "value": "이보다 낮은 진행률은 무시해요."
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "단위"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "분 재생 후"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% 재생 후(전체 길이 기준)"
     }
   ],
   "web.admin.settings.providers.clear": [
@@ -76365,7 +76395,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "이어서 보기에 표시하는 시청 비율 (%)"
+      "value": "이어서 보기에 표시하는 시점"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [

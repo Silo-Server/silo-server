@@ -92918,13 +92918,67 @@
   "web.admin.settings.playback.watch.minResume": [
     {
       "type": 0,
-      "value": "Rodyti eilutėje „Tęsti žiūrėjimą“ nuo"
+      "value": "Rodyti eilutėje „Tęsti žiūrėjimą“ po"
     }
   ],
   "web.admin.settings.playback.watch.minResumeDescription": [
     {
       "type": 0,
       "value": "Mažesnė pažanga nepaisoma."
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Vienetas"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "atkūrimo minutės"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "atkūrimo minučių"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "atkūrimo minutės"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "atkūrimo minučių"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% trukmės"
     }
   ],
   "web.admin.settings.providers.clear": [
@@ -99086,7 +99140,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Rodyti eilutėje „Tęsti žiūrėjimą“ po (%)"
+      "value": "Rodyti eilutėje „Tęsti žiūrėjimą“ po"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [

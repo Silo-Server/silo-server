@@ -39,8 +39,11 @@ import {
   OVERLAY_REGISTRY,
   POSITION_OPTIONS,
   readableTextOn,
-  type CardOverlayPrefs,
-  type OverlayId,
+  resolveCustomOverlayConfig,
+  type CustomCardOverlayPrefs,
+  type CustomOverlayDefinition,
+  type CustomOverlayItemOverride,
+  type OverlayDef,
   type OverlayImage,
   type OverlayItemConfig,
   type OverlayPosition,
@@ -73,8 +76,11 @@ const POSITION_CLASSES: Record<OverlayPosition, string> = {
 /* eslint-enable silo/no-physical-direction -- end of the artwork positions */
 
 interface BadgeAdjustProps {
-  overlayId: OverlayId;
-  prefs: CardOverlayPrefs;
+  label: string;
+  config: OverlayItemConfig;
+  accentOverride: string | undefined;
+  showIcon?: boolean;
+  imageDef: Pick<OverlayDef, "label" | "getValueKey" | "valueKeySuggestions">;
   shortcutsOn: boolean;
   images: readonly OverlayImage[];
   supportsStyles: boolean;
@@ -83,20 +89,18 @@ interface BadgeAdjustProps {
 
 /** Where one badge sits, its color, its icon, and its images, behind one button. */
 function BadgeAdjust({
-  overlayId,
-  prefs,
+  label,
+  config,
+  accentOverride,
+  showIcon,
+  imageDef,
   shortcutsOn,
   images,
   supportsStyles,
   onChange,
 }: BadgeAdjustProps) {
   const t = useT();
-  const def = getOverlayDef(overlayId);
   const iconSwitchId = useId();
-  if (!def) return null;
-  const config = prefs.items[overlayId];
-  const showIcon = !!def.iconCapable && (config.showIcon ?? getPreset(prefs.preset).preferIcon);
-  const color = config.accentColor;
 
   return (
     <Popover>
@@ -106,14 +110,14 @@ function BadgeAdjust({
           variant="ghost"
           size="sm"
           className="text-muted-foreground hover:text-foreground"
-          aria-label={t("web.settings.cardOverlay.adjustLabel", { badge: def.label })}
+          aria-label={t("web.settings.cardOverlay.adjustLabel", { badge: label })}
         >
           <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
           <span className="hidden sm:inline">{t("web.settings.cardOverlay.adjust")}</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="max-h-[80vh] w-80 space-y-4 overflow-y-auto p-4">
-        <p className="text-sm font-semibold">{def.label}</p>
+        <p className="text-sm font-semibold">{label}</p>
 
         <div className="flex items-start gap-4">
           <div
@@ -172,11 +176,11 @@ function BadgeAdjust({
             <button
               type="button"
               role="radio"
-              aria-checked={!color}
+              aria-checked={!accentOverride}
               onClick={() => onChange({ accentColor: undefined })}
               className={cn(
                 "border-border text-muted-foreground hover:text-foreground focus-visible:ring-ring h-7 rounded-full border px-2.5 text-xs font-medium focus-visible:ring-2 focus-visible:outline-none",
-                !color && "border-primary text-foreground",
+                !accentOverride && "border-primary text-foreground",
               )}
             >
               {t("web.settings.cardOverlay.colorDefault")}
@@ -186,14 +190,14 @@ function BadgeAdjust({
                 key={swatch.value}
                 type="button"
                 role="radio"
-                aria-checked={color === swatch.value}
+                aria-checked={accentOverride === swatch.value}
                 aria-label={swatch.label}
                 title={swatch.label}
                 onClick={() => onChange({ accentColor: swatch.value })}
                 className="border-border/40 focus-visible:ring-ring relative h-7 w-7 rounded-full border focus-visible:ring-2 focus-visible:outline-none"
                 style={{ background: swatch.value }}
               >
-                {color === swatch.value ? (
+                {accentOverride === swatch.value ? (
                   <Check
                     aria-hidden="true"
                     className="absolute inset-0 m-auto h-3.5 w-3.5"
@@ -205,7 +209,7 @@ function BadgeAdjust({
           </div>
         </div>
 
-        {def.iconCapable ? (
+        {showIcon !== undefined ? (
           <div className="flex items-center justify-between gap-3">
             <Label htmlFor={iconSwitchId} className="text-sm font-medium">
               {t("web.settings.cardOverlay.showIcon")}
@@ -221,71 +225,72 @@ function BadgeAdjust({
         {/* Shown while the badge still names an image, even one since
             deleted, so the reference can be cleared. */}
         {supportsStyles && (images.length > 0 || config.image || config.valueImages) ? (
-          <BadgeImagesControl def={def} config={config} images={images} onChange={onChange} />
+          <BadgeImagesControl def={imageDef} config={config} images={images} onChange={onChange} />
         ) : null}
       </PopoverContent>
     </Popover>
   );
 }
 
-interface BadgeRowProps {
-  overlayId: OverlayId;
-  prefs: CardOverlayPrefs;
-  shortcutsOn: boolean;
-  images: readonly OverlayImage[];
-  supportsStyles: boolean;
-  onUpdate: (next: CardOverlayPrefs) => void;
+interface BadgeRowProps extends BadgeAdjustProps {
+  description?: string;
+  hint?: string;
 }
 
-function BadgeRow({
-  overlayId,
-  prefs,
-  shortcutsOn,
-  images,
-  supportsStyles,
-  onUpdate,
-}: BadgeRowProps) {
-  const t = useT();
+function BadgeRow({ description, hint, ...adjust }: BadgeRowProps) {
   const switchId = useId();
-  const def = getOverlayDef(overlayId);
-  if (!def) return null;
-  const config = prefs.items[overlayId];
-  const suppressedBy = config.enabled ? overlaySuppressedBy(overlayId, prefs) : null;
-  const suppressor = suppressedBy ? getOverlayDef(suppressedBy) : undefined;
-  const hint = suppressedBy
-    ? t("web.settings.cardOverlay.suppressedHint", {
-        badge: suppressor ? (suppressor.shortLabel ?? suppressor.label) : "",
-      })
-    : def.availabilityNote;
-  const update = (next: Partial<OverlayItemConfig>) =>
-    onUpdate({ ...prefs, items: { ...prefs.items, [overlayId]: { ...config, ...next } } });
 
   return (
     <div className="border-border/50 flex items-center gap-3 border-t py-3 first:border-t-0">
       <div className="min-w-0 flex-1 space-y-0.5">
         <Label htmlFor={switchId} className="text-sm font-medium">
-          {def.label}
+          {adjust.label}
         </Label>
-        <p className="text-muted-foreground text-[0.8125rem] leading-relaxed">{def.description}</p>
+        {description ? (
+          <p className="text-muted-foreground text-[0.8125rem] leading-relaxed">{description}</p>
+        ) : null}
         {hint ? <p className="text-muted-foreground text-[0.8125rem] italic">{hint}</p> : null}
       </div>
-      {config.enabled ? (
-        <BadgeAdjust
-          overlayId={overlayId}
-          prefs={prefs}
-          shortcutsOn={shortcutsOn}
-          images={images}
-          supportsStyles={supportsStyles}
-          onChange={update}
-        />
-      ) : null}
+      {adjust.config.enabled ? <BadgeAdjust {...adjust} /> : null}
       <Switch
         id={switchId}
-        checked={config.enabled}
-        onCheckedChange={(checked) => update({ enabled: checked })}
+        checked={adjust.config.enabled}
+        onCheckedChange={(checked) => adjust.onChange({ enabled: checked })}
       />
     </div>
   );
+}
+
+function patchCustomOverlayOverride(
+  def: CustomOverlayDefinition,
+  override: CustomOverlayItemOverride | undefined,
+  patch: Partial<OverlayItemConfig>,
+): CustomOverlayItemOverride {
+  const next: CustomOverlayItemOverride = { ...override };
+  if ("enabled" in patch) next.enabled = patch.enabled;
+  if ("position" in patch) next.position = patch.position;
+  if ("accentColor" in patch) {
+    if (patch.accentColor === undefined) delete next.accentColor;
+    else next.accentColor = patch.accentColor;
+  }
+  if ("image" in patch) {
+    if (patch.image === undefined) {
+      // When the server defines a default image, null hides it for this profile.
+      if (def.image) next.image = null;
+      else delete next.image;
+    } else {
+      next.image = patch.image;
+    }
+  }
+  if ("valueImages" in patch) {
+    if (patch.valueImages === undefined) {
+      if (def.value_images && Object.keys(def.value_images).length > 0) next.valueImages = {};
+      else delete next.valueImages;
+    } else {
+      next.valueImages = patch.valueImages;
+    }
+  }
+  return next;
 }
 
 const UNSTARTED_COUNTS_KEY = SETTING_KEYS.UI_CARD_UNSTARTED_EPISODE_COUNTS;
@@ -352,6 +357,10 @@ export function CardOverlaySettings({ onShortcutsPicked }: { onShortcutsPicked?:
   const shownRatingSources = useShownRatingSources();
   const {
     editablePrefs,
+    customOverlays,
+    customPrefs,
+    setCustomPrefs,
+    supportsCustomOverlays,
     images,
     supportsStyles,
     setPrefs,
@@ -405,6 +414,11 @@ export function CardOverlaySettings({ onShortcutsPicked }: { onShortcutsPicked?:
   // The whole document, even while badges are off: the watch-status choice
   // lives in it too, and saving it must keep the badge choices intact.
   const displayPrefs = editablePrefs;
+  const presetPreferIcon = getPreset(displayPrefs.preset).preferIcon;
+  const countLabel = (on: number, total: number) =>
+    on === 0
+      ? t("web.settings.cardOverlay.noneOn")
+      : t("web.settings.cardOverlay.someOn", { on, total });
 
   return (
     <>
@@ -486,30 +500,95 @@ export function CardOverlaySettings({ onShortcutsPicked }: { onShortcutsPicked?:
                     <AccordionTrigger className="items-center hover:no-underline">
                       <span className="flex-1">{title}</span>
                       <span className="text-muted-foreground text-xs font-normal tabular-nums">
-                        {onCount === 0
-                          ? t("web.settings.cardOverlay.noneOn")
-                          : t("web.settings.cardOverlay.someOn", {
-                              on: onCount,
-                              total: overlays.length,
-                            })}
+                        {countLabel(onCount, overlays.length)}
                       </span>
                     </AccordionTrigger>
                     <AccordionContent className="pb-2">
-                      {overlays.map((def) => (
-                        <BadgeRow
-                          key={def.id}
-                          overlayId={def.id}
-                          prefs={displayPrefs}
-                          shortcutsOn={quickActionsEnabled}
-                          images={images}
-                          supportsStyles={supportsStyles}
-                          onUpdate={setPrefs}
-                        />
-                      ))}
+                      {overlays.map((def) => {
+                        const config = displayPrefs.items[def.id];
+                        const suppressedBy = config.enabled
+                          ? overlaySuppressedBy(def.id, displayPrefs)
+                          : null;
+                        const suppressor = suppressedBy ? getOverlayDef(suppressedBy) : undefined;
+                        const hint = suppressedBy
+                          ? t("web.settings.cardOverlay.suppressedHint", {
+                              badge: suppressor ? (suppressor.shortLabel ?? suppressor.label) : "",
+                            })
+                          : def.availabilityNote;
+                        return (
+                          <BadgeRow
+                            key={def.id}
+                            label={def.label}
+                            description={def.description}
+                            hint={hint}
+                            config={config}
+                            accentOverride={config.accentColor}
+                            showIcon={
+                              def.iconCapable ? (config.showIcon ?? presetPreferIcon) : undefined
+                            }
+                            imageDef={def}
+                            shortcutsOn={quickActionsEnabled}
+                            images={images}
+                            supportsStyles={supportsStyles}
+                            onChange={(patch) =>
+                              setPrefs({
+                                ...displayPrefs,
+                                items: {
+                                  ...displayPrefs.items,
+                                  [def.id]: { ...config, ...patch },
+                                },
+                              })
+                            }
+                          />
+                        );
+                      })}
                     </AccordionContent>
                   </AccordionItem>
                 );
               })}
+              {supportsCustomOverlays && customOverlays.length > 0 ? (
+                <AccordionItem value="custom" className="border-border/50">
+                  <AccordionTrigger className="items-center hover:no-underline">
+                    <span className="flex-1">{t("web.settings.value.custom")}</span>
+                    <span className="text-muted-foreground text-xs font-normal tabular-nums">
+                      {countLabel(
+                        customOverlays.filter(
+                          (d) => resolveCustomOverlayConfig(d, customPrefs.items[d.id]).enabled,
+                        ).length,
+                        customOverlays.length,
+                      )}
+                    </span>
+                  </AccordionTrigger>
+                  <AccordionContent className="pb-2">
+                    {customOverlays.map((def) => {
+                      const override = customPrefs.items[def.id];
+                      const config = resolveCustomOverlayConfig(def, override);
+                      return (
+                        <BadgeRow
+                          key={def.id}
+                          label={def.name}
+                          description={def.description}
+                          config={config}
+                          accentOverride={override?.accentColor ?? undefined}
+                          imageDef={{ label: def.name, getValueKey: () => null }}
+                          shortcutsOn={quickActionsEnabled}
+                          images={images}
+                          supportsStyles={supportsStyles}
+                          onChange={(patch) => {
+                            const nextOverride = patchCustomOverlayOverride(def, override, patch);
+                            const nextItems: CustomCardOverlayPrefs["items"] = {
+                              ...customPrefs.items,
+                            };
+                            if (Object.keys(nextOverride).length === 0) delete nextItems[def.id];
+                            else nextItems[def.id] = nextOverride;
+                            setCustomPrefs({ ...customPrefs, items: nextItems });
+                          }}
+                        />
+                      );
+                    })}
+                  </AccordionContent>
+                </AccordionItem>
+              ) : null}
             </Accordion>
           </>
         ) : null}

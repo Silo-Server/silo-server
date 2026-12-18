@@ -485,6 +485,7 @@ func (reg *Registry) getHomeLayout(ctx context.Context, in *HomeLayoutInput) (*H
 		for _, s := range view.IncludedSections {
 			out.IncludedSections = append(out.IncludedSections, sectionOf(s, sel))
 		}
+		reg.attachCustomOverlaysToSections(ctx, out.IncludedSections)
 	}
 	return &HomeLayoutOutput{Body: out}, nil
 }
@@ -506,6 +507,7 @@ func (reg *Registry) listHomeSections(ctx context.Context, in *HomeSectionsInput
 	for _, s := range view.Sections {
 		out.Sections = append(out.Sections, sectionOf(s, sel))
 	}
+	reg.attachCustomOverlaysToSections(ctx, out.Sections)
 	return &SectionCollectionOutput{Body: out}, nil
 }
 
@@ -521,7 +523,9 @@ func (reg *Registry) getHomeSectionItems(ctx context.Context, in *HomeSectionIte
 	if err != nil {
 		return nil, serviceProblem(err)
 	}
-	return &SectionOutput{Body: sectionOf(view, reg.ratingSelection(ctx))}, nil
+	sec := sectionOf(view, reg.ratingSelection(ctx))
+	reg.attachCustomOverlaysFromContext(ctx, catalogItemPtrs(sec.Items)...)
+	return &SectionOutput{Body: sec}, nil
 }
 
 // recipeDefaultConfigOf decodes a recipe's raw config document; anything that is

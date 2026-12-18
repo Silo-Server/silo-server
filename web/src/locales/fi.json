@@ -77105,13 +77105,51 @@
   "web.admin.settings.playback.watch.minResume": [
     {
       "type": 0,
-      "value": "Näytä Jatka katsomista -rivillä alkaen"
+      "value": "Näytä Jatka katsomista -rivillä, kun katsottu"
     }
   ],
   "web.admin.settings.playback.watch.minResumeDescription": [
     {
       "type": 0,
       "value": "Tätä pienempi edistyminen ohitetaan."
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Yksikkö"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minuutti toistoa"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minuuttia toistoa"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% kestosta"
     }
   ],
   "web.admin.settings.providers.clear": [
@@ -83131,7 +83169,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Näytä Jatka katsomista -rivillä, kun katsottu (%)"
+      "value": "Näytä Jatka katsomista -rivillä, kun katsottu"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [

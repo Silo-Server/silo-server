@@ -52,6 +52,59 @@ export type OverlayId =
   | "imdb_top_250"
   | "rt_certified_fresh";
 
+export type CustomOverlayId = `custom:${string}`;
+export type CustomOverlaySource = "items" | "collection" | "rule" | "all";
+export type CustomOverlayLabelMode = "static" | "rank" | "field";
+
+export interface CustomOverlayCardEntry {
+  id: string;
+  value?: string;
+  rank?: number;
+}
+
+export interface CustomOverlayDefinition {
+  id: string;
+  slug: string;
+  name: string;
+  description?: string;
+  label?: string;
+  source: CustomOverlaySource;
+  media_scope?: "movie" | "series";
+  label_mode: CustomOverlayLabelMode;
+  value_field?: string;
+  default_enabled: boolean;
+  default_position: OverlayPosition;
+  default_accent?: string;
+  image?: string;
+  value_images?: Record<string, string>;
+  sort_order: number;
+}
+
+// Sparse per-profile override stored under ui.custom_card_overlays.
+// Omitted fields inherit live from the server's CustomOverlayDefinition;
+// null clears an inherited accentColor or hides an inherited image, and {}
+// clears inherited valueImages.
+export interface CustomOverlayItemOverride {
+  enabled?: boolean;
+  position?: OverlayPosition;
+  accentColor?: string | null;
+  image?: string | null;
+  valueImages?: Record<string, string>;
+}
+
+export interface CustomCardOverlayPrefs {
+  version: 1;
+  order?: CustomOverlayId[];
+  items: Record<string, CustomOverlayItemOverride>;
+}
+
+// Runtime-only attachment carried onto renderPrefs so every CardOverlays host
+// renders server custom overlays without mutating ui.card_overlays storage.
+export interface CustomOverlayRuntimeState {
+  definitions: readonly CustomOverlayDefinition[];
+  overrides: CustomCardOverlayPrefs;
+}
+
 // Flat data bag passed to overlay renderers. Each field is optional —
 // extractors fill what's available and getValue() returns null when missing.
 export interface OverlayData {
@@ -79,6 +132,9 @@ export interface OverlayData {
   original_language?: string;
   studio?: string;
   network?: string;
+  genre?: string;
+  release_date?: string;
+  media_type?: string;
   // ribbons
   show_status?: string;
   // Series: complete released seasons / released seasons.
@@ -87,6 +143,8 @@ export interface OverlayData {
   availability_total?: number | null;
   imdb_top_250?: number | null;
   rt_certified_fresh?: boolean | null;
+  // server-defined custom overlays attached to this card
+  custom_overlays?: readonly CustomOverlayCardEntry[];
   // request status: only titles outside the library carry these, so library
   // cards never show the badge.
   request_status?: string; // badge label: "Downloading 43%", "Out Dec 18"
@@ -134,6 +192,8 @@ export interface CardOverlayPrefs {
   style?: OverlayStyle;
   order: OverlayId[]; // empty = use registry order
   items: Record<OverlayId, OverlayItemConfig>;
+  /** Runtime-only custom overlay state; never serialized into ui.card_overlays. */
+  custom?: CustomOverlayRuntimeState;
 }
 
 // An image an administrator uploaded for badges, as getOverlayConfig lists it.

@@ -77026,6 +77026,44 @@
       "value": "Fremskridt under dette ignoreres."
     }
   ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Enhed"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minut inde i afspilningen"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minutter inde i afspilningen"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% af spilletiden"
+    }
+  ],
   "web.admin.settings.providers.clear": [
     {
       "type": 0,
@@ -83003,7 +83041,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Vis i Fortsæt med at se efter (%)"
+      "value": "Vis i Fortsæt med at se efter"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [

@@ -76849,13 +76849,51 @@
   "web.admin.settings.playback.watch.minResume": [
     {
       "type": 0,
-      "value": "Megjelenítés a Megtekintés folytatása sorban ennél:"
+      "value": "Megjelenítés a Megtekintés folytatása sorban ennyi után:"
     }
   ],
   "web.admin.settings.playback.watch.minResumeDescription": [
     {
       "type": 0,
       "value": "Az ennél kisebb haladást a rendszer figyelmen kívül hagyja."
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Mértékegység"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "perc lejátszás"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "perc lejátszás"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% a játékidőből"
     }
   ],
   "web.admin.settings.providers.clear": [
@@ -82875,7 +82913,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Megjelenítés a Megtekintés folytatása sorban ennyi után (%)"
+      "value": "Megjelenítés a Megtekintés folytatása sorban ennyi után:"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [

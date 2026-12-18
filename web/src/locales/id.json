@@ -69767,6 +69767,36 @@
       "value": "Progres di bawah nilai ini diabaikan."
     }
   ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Satuan"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "menit pemutaran"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% dari durasi"
+    }
+  ],
   "web.admin.settings.providers.clear": [
     {
       "type": 0,
@@ -75705,7 +75735,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Tampilkan di Lanjutkan menonton setelah (%)"
+      "value": "Tampilkan di Lanjutkan menonton setelah"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [

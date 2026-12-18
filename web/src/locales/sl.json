@@ -92055,6 +92055,60 @@
       "value": "Napredek pod to vrednostjo se ne upošteva."
     }
   ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Enota"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minuti predvajanja"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minutah predvajanja"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minutah predvajanja"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minutah predvajanja"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% trajanja"
+    }
+  ],
   "web.admin.settings.providers.clear": [
     {
       "type": 0,
@@ -98178,7 +98232,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Prikaži v vrstici Nadaljuj z ogledom po (%)"
+      "value": "Prikaži v vrstici Nadaljuj z ogledom po"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [

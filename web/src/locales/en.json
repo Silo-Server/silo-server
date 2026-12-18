@@ -3909,6 +3909,18 @@
       "value": "Episode counts on unstarted shows"
     }
   ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "Per-profile overrides for server-defined custom poster badges."
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "Custom poster badges"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -69250,6 +69262,222 @@
     {
       "type": 0,
       "value": "Colors"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "Delete"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "This removes the custom overlay and its badge assignments from all cards. Uploaded images stay in the image library."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "Delete “"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”?"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "Delete "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "Manage custom poster badges defined through the v2 API with an "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " API key, including filter/sort rules, collections, metadata fields, and external tools such as Kometa."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "No custom overlays yet. Define them over the v2 API or connect a third-party overlay tool with an admin:overlays API key."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Failed to delete custom overlay."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.refreshFailed": [
+    {
+      "type": 0,
+      "value": "Failed to refresh custom overlay."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "Failed to update custom overlay."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "Loading custom overlays…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.refreshLabel": [
+    {
+      "type": 0,
+      "value": "Refresh "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.refreshTitle": [
+    {
+      "type": 0,
+      "value": "Refresh rule matches"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.refreshing": [
+    {
+      "type": 0,
+      "value": "Refreshing…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.all": [
+    {
+      "type": 0,
+      "value": "All titles"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · Explicit items"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "Collection"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.field": [
+    {
+      "type": 0,
+      "value": "Field · "
+    },
+    {
+      "type": 1,
+      "value": "field"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.rule": [
+    {
+      "type": 0,
+      "value": "Filter / Sort rule"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "Backing collection was deleted."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.invalidRule": [
+    {
+      "type": 0,
+      "value": "Rule definition is invalid."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.matchCapExceeded": [
+    {
+      "type": 0,
+      "value": "Matched more than "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": " titles. Narrow the rules or add a limit."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.refreshFailed": [
+    {
+      "type": 0,
+      "value": "Refresh failed. Try refreshing again."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " title"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " titles"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.appearance.loading": [

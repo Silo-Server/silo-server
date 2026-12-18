@@ -83762,6 +83762,52 @@
       "value": "התקדמות מתחת לערך הזה לא נלקחת בחשבון."
     }
   ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "יחידה"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "דקה מתחילת ההפעלה"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "דקות מתחילת ההפעלה"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "דקות מתחילת ההפעלה"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% ממשך הפריט"
+    }
+  ],
   "web.admin.settings.providers.clear": [
     {
       "type": 0,
@@ -89854,7 +89900,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "הצגה בשורה ”המשך צפייה” אחרי (%)"
+      "value": "הצגה בשורה ”המשך צפייה” אחרי"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [

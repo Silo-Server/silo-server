@@ -236,6 +236,7 @@ The scope catalog includes two additional native read permissions:
 |---|---|
 | `libraries:read` | `/api/v2/user/libraries` and its `/capabilities` |
 | `admin:sessions:summary:read` | `/api/v2/admin/sessions/summary` and `/api/v2/admin/sessions/capabilities` |
+| `admin:overlays` | `/api/v2/admin/overlays*` and `/api/v2/admin/overlay-images*` (full management of custom card overlays and uploaded overlay images for administrator-owned keys; denied every other admin, v1, and credential route) |
 
 Library discovery retains the owner's account/profile visibility. Session
 summaries require an administrator owner and can cover all accounts or a supplied

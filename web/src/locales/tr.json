@@ -76474,6 +76474,44 @@
       "value": "Bunun altındaki ilerleme yok sayılır."
     }
   ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Birim"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "dakika (oynatılan süre)"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "dakika (oynatılan süre)"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% (toplam sürenin)"
+    }
+  ],
   "web.admin.settings.providers.clear": [
     {
       "type": 0,
@@ -82455,7 +82493,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "İzlemeye devam et satırında gösterme eşiği (%)"
+      "value": "“İzlemeye devam et” satırında gösterme eşiği"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [
