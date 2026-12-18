@@ -32,6 +32,7 @@ type AdminInsightsProblemsInput struct {
 
 type AdminInsightsProblemsPageInput struct {
 	AdminInsightsProblemsInput
+	AsOf           string `query:"as_of" format:"date-time" doc:"Reuse the previous page’s cutoff to exclude later session endings and refusal attempts. Defaults to the report time."`
 	GroupsLimit    int    `query:"groups_limit" minimum:"1" maximum:"200" default:"200" doc:"Page size for groups"`
 	GroupsOffset   int    `query:"groups_offset" minimum:"0" doc:"Number of rows to skip in groups"`
 	ProblemsLimit  int    `query:"problems_limit" minimum:"1" maximum:"100" default:"100" doc:"Page size for problems"`
@@ -139,7 +140,7 @@ type AdminInsightsProblemsDay struct {
 
 type AdminInsightsProblemsPage struct {
 	AdminInsightsProblems
-
+	AsOf          Instant                    `json:"as_of" doc:"UTC cutoff for the report. Pass this value unchanged when paging."`
 	Timeline      []AdminInsightsProblemsDay `json:"timeline" doc:"Sessions and individual refused attempts per local day across the full window, oldest first. Empty dates are omitted. List filters and pagination do not affect these counts."`
 	GroupsTotal   int64                      `json:"groups_total" doc:"Number of matching groups before pagination"`
 	ProblemsTotal int64                      `json:"problems_total" doc:"Number of matching sessions after problem_kind and before pagination, including sessions that ended before picture"`
@@ -194,19 +195,20 @@ func registerAdminInsightsProblems(reg *Registry) {
 		return out, nil
 	})
 	Register(reg, insightsOp("problems", "getAdminInsightsProblems", "Read closed playback sessions that failed to start, ended before a picture or buffered heavily, and the starts the server refused, grouped by client, platform, device, play method or adaptation reason."), func(ctx context.Context, in *AdminInsightsProblemsInput) (*AdminInsightsProblemsOutput, error) {
-		res, err := readInsightsProblems(ctx, reg, &AdminInsightsProblemsPageInput{AdminInsightsProblemsInput: *in})
+		res, err := readInsightsProblems(ctx, reg, &AdminInsightsProblemsPageInput{AdminInsightsProblemsInput: *in}, true)
 		if err != nil {
 			return nil, err
 		}
 		return &AdminInsightsProblemsOutput{Body: adminInsightsProblemsOf(res)}, nil
 	})
 	Register(reg, insightsOp("problems/page", "getAdminInsightsProblemsPage", "Read individual pages of playback problems, groups and refused starts alongside daily counts for the full window."), func(ctx context.Context, in *AdminInsightsProblemsPageInput) (*AdminInsightsProblemsPageOutput, error) {
-		res, err := readInsightsProblems(ctx, reg, in)
+		res, err := readInsightsProblems(ctx, reg, in, false)
 		if err != nil {
 			return nil, err
 		}
 		body := AdminInsightsProblemsPage{
 			AdminInsightsProblems: adminInsightsProblemsOf(res),
+			AsOf:                  NewInstant(res.AsOf),
 			Timeline:              make([]AdminInsightsProblemsDay, len(res.Timeline)),
 			GroupsTotal:           res.GroupsTotal, ProblemsTotal: res.ProblemsTotal, RefusalsTotal: res.RefusalsTotal,
 		}
@@ -217,7 +219,7 @@ func registerAdminInsightsProblems(reg *Registry) {
 	})
 }
 
-func readInsightsProblems(ctx context.Context, reg *Registry, in *AdminInsightsProblemsPageInput) (*handlers.AdminInsightsProblems, error) {
+func readInsightsProblems(ctx context.Context, reg *Registry, in *AdminInsightsProblemsPageInput, legacy bool) (*handlers.AdminInsightsProblems, error) {
 	if reg.deps.AdminInsights == nil {
 		return nil, unavailable("insights")
 	}
@@ -225,8 +227,21 @@ func readInsightsProblems(ctx context.Context, reg *Registry, in *AdminInsightsP
 	if p != nil {
 		return nil, p
 	}
+	if strings.TrimSpace(q.TZ) == "Local" {
+		return nil, validationProblem("query.tz", codeInvalid, "Expected an IANA time zone.")
+	}
+	var asOf time.Time
+	if in.AsOf != "" {
+		at, err := time.Parse(time.RFC3339Nano, in.AsOf)
+		if err != nil || at.UTC().Year() < 2 {
+			return nil, validationProblem("query.as_of", codeInvalid, "Expected an RFC 3339 instant.")
+		}
+		asOf = at.UTC().Truncate(time.Millisecond)
+	}
 	res, err := reg.deps.AdminInsights.ReadAdminInsightsProblems(ctx, handlers.AdminInsightsProblemsQuery{
 		AdminInsightsWindowQuery: q,
+		AsOf:                     asOf,
+		Legacy:                   legacy,
 		ClientName:               strings.TrimSpace(in.ClientName), DevicePlatform: strings.TrimSpace(in.DevicePlatform),
 		DeviceModel: strings.TrimSpace(in.DeviceModel), PlayMethod: in.PlayMethod,
 		AdaptationReason: strings.TrimSpace(in.AdaptationReason), GroupBy: in.GroupBy,

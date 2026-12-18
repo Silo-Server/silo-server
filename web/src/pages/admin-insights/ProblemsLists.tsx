@@ -190,7 +190,9 @@ export function RecentProblems({
                     </TableCell>
                     <TableCell>
                       <Badge variant="outline" className={cn(PROBLEM_KIND_CLASSES[problem.kind])}>
-                        {t(PROBLEM_KINDS[problem.kind].label)}
+                        {Object.hasOwn(PROBLEM_KINDS, problem.kind)
+                          ? t(PROBLEM_KINDS[problem.kind].label)
+                          : problem.kind}
                       </Badge>
                     </TableCell>
                     <TableCell>
@@ -313,7 +315,9 @@ export function RefusedStarts({
                     </TableCell>
                     <TableCell className="text-xs">
                       <Badge variant="outline" className={REFUSAL_KIND_CLASSES[refusal.kind]}>
-                        {t(REFUSAL_KINDS[refusal.kind].label)}
+                        {Object.hasOwn(REFUSAL_KINDS, refusal.kind)
+                          ? t(REFUSAL_KINDS[refusal.kind].label)
+                          : refusal.kind}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-end tabular-nums">

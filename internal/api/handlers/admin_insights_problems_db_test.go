@@ -33,6 +33,11 @@ func newProblemsFixture(t *testing.T) *problemsFixture {
 			t.Fatalf("clone table %s: %v", table, err)
 		}
 	}
+	// Store fixture attempts in a completed millisecond. A report cuts off
+	// at the beginning of its current millisecond for round-trip paging.
+	if _, err := pool.Exec(t.Context(), `ALTER TABLE playback_start_refusals ALTER COLUMN refused_at SET DEFAULT (now() - interval '1 second')`); err != nil {
+		t.Fatal(err)
+	}
 	f := &problemsFixture{pool: pool, store: planstore.NewPostgres(pool)}
 	if err := pool.QueryRow(t.Context(), `INSERT INTO users (username, role) VALUES ('viewer', 'user') RETURNING id`).Scan(&f.user); err != nil {
 		t.Fatal(err)
@@ -297,6 +302,7 @@ func TestAdminInsightsProblemsClassifierDB(t *testing.T) {
 		}
 	})
 	t.Run("daily attempts across local midnight", problemsTimeline)
+	t.Run("new arrivals between pages", problemsPagingCutoff)
 	t.Run("refused starts", problemsRefusals)
 	t.Run("problem list cut", problemsListCut)
 	t.Run("group cap", problemsGroupCap)
@@ -493,6 +499,13 @@ func problemsRefusals(t *testing.T) {
 	if len(all.Refusals) != 0 || all.Totals.Problems != 0 || all.From.Before(all.Coverage.RefusalsSince) {
 		t.Errorf("all-time read includes an expired refusal before cleanup: from %v, rows %v", all.From, all.Refusals)
 	}
+	past, err := queryAdminInsightsProblems(t.Context(), f.pool, AdminInsightsProblemsQuery{AdminInsightsWindowQuery: AdminInsightsWindowQuery{Range: "all"}, AsOf: all.To.AddDate(0, 0, -10)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if past.RefusalsTotal != 0 || past.Coverage.RefusalsSince.Before(all.Coverage.RefusalsSince) {
+		t.Errorf("old cutoff reopened expired records: %v since %v", past.Refusals, past.Coverage.RefusalsSince)
+	}
 	f.refuse(t, "policy-client", "stream_limit_reached")
 	f.refuse(t, "unsupported-client", "client_hls_unsupported")
 	f.refuse(t, "unsupported-client", "client_hls_unsupported")
@@ -588,5 +601,49 @@ func problemsTimeline(t *testing.T) {
 	}
 	if !reflect.DeepEqual(out.Timeline, want) || len(out.Refusals) != 0 || len(out.Problems) != 0 {
 		t.Errorf("timeline = %+v, want %+v despite empty filtered lists", out.Timeline, want)
+	}
+}
+
+func problemsPagingCutoff(t *testing.T) {
+	f := newProblemsFixture(t)
+	seed := func(client string, start, end time.Time) {
+		t.Helper()
+		id := f.seed(t, problemsSession{client: client, endReason: PlaybackEndStopped, events: func(a, s string) []playback.RouteEventRecordV3 {
+			return []playback.RouteEventRecordV3{f.event(a, s, "plan", playback.RouteEventPlanFailedV3, "player", nil)}
+		}})
+		if _, err := f.pool.Exec(t.Context(), "UPDATE admin_playback_history SET started_at = $1, ended_at = $2 WHERE session_id = $3", start, end, id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.pool.Exec(t.Context(), `INSERT INTO playback_start_refusals (user_id, profile_id, media_file_id, reason, client_name, refused_at)
+            VALUES ($1,'p-viewer',1,'source_unreadable',$2,$3)`, f.user, client, end); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := time.Now().UTC()
+	seed("old", now.Add(-4*time.Hour), now.Add(-3*time.Hour))
+	seed("new", now.Add(-2*time.Hour), now.Add(-time.Hour))
+	q := AdminInsightsProblemsQuery{ProblemsLimit: 1, RefusalsLimit: 1}
+	first := f.read(t, q)
+	if first.AsOf.IsZero() || !first.AsOf.Equal(first.To) || first.AsOf.Nanosecond()%1_000_000 != 0 {
+		t.Fatalf("first page cutoff %v, window end %v", first.AsOf, first.To)
+	}
+	// A session which began before the cutoff only closed after the first page.
+	seed("later", first.AsOf.Add(-time.Minute), time.Now().UTC())
+	q.AsOf = first.AsOf
+	q.ProblemsOffset, q.RefusalsOffset = 1, 1
+	for _, rng := range []string{"7d", "custom", "all"} {
+		q.Range = rng
+		if rng == "custom" {
+			q.FromDate = now.AddDate(0, 0, -1).Format(time.DateOnly)
+			q.ToDate = now.Format(time.DateOnly)
+		}
+		page, err := queryAdminInsightsProblems(t.Context(), f.pool, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if page.ProblemsTotal != 2 || page.RefusalsTotal != 2 || len(page.Problems) != 1 || page.Problems[0].ClientName != "old" ||
+			len(page.Refusals) != 1 || page.Refusals[0].ClientName != "old" || !page.AsOf.Equal(first.AsOf) {
+			t.Errorf("%s second page shifted, got %v and %v", rng, page.Problems, page.Refusals)
+		}
 	}
 }

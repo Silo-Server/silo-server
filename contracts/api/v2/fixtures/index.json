@@ -7365,7 +7365,7 @@
       "scenario": "The daily timeline covers the full range while the response contains only the requested rows.",
       "request": {
         "method": "GET",
-        "path": "/api/v2/admin/insights/problems/page?range=30d&tz=UTC&group_by=client&problems_limit=2&refusals_limit=1",
+        "path": "/api/v2/admin/insights/problems/page?range=30d&tz=UTC&group_by=client&groups_limit=1&problems_limit=2&refusals_limit=1",
         "headers": {
           "Authorization": "Bearer tok-admin",
           "X-Profile-Id": "p-primary"

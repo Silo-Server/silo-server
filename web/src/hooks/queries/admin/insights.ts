@@ -385,6 +385,12 @@ export function useAdminInsightsLibrary(
   );
 }
 
+function isMissingProblemsRoute(error: unknown) {
+  return (
+    (error instanceof V2ProblemError || error instanceof V2TransportError) && error.status === 404
+  );
+}
+
 type ProblemsPaging = Omit<
   V2Query<"GET /api/v2/admin/insights/problems/page">,
   keyof AdminInsightsProblemsQuery
@@ -399,34 +405,43 @@ export function useAdminInsightsProblems(scope: AdminInsightsProblemsQuery, page
           profileContext,
           signal,
         });
-        return response.available === true;
+        if (response.allowed !== true) return "denied";
+        return response.available === true && response.state === "available"
+          ? "paged"
+          : "unavailable";
       } catch (error) {
-        if (
-          (error instanceof V2ProblemError || error instanceof V2TransportError) &&
-          error.status === 404
-        )
-          return false;
+        if (isMissingProblemsRoute(error)) return "legacy";
         throw error;
       }
     },
     { staleTime: 5 * 60_000 },
   );
-  const paged = capability.data === true;
+  const paged = capability.data === "paged";
   const query = useAdminInsightQuery<AdminInsightsProblems | AdminInsightsProblemsPage>(
     [...adminKeys.insightsRoot(), "problems", scope, paged ? page : null],
-    (profileContext, signal) =>
-      paged
-        ? v2("GET /api/v2/admin/insights/problems/page", {
+    async (profileContext, signal) => {
+      if (paged) {
+        try {
+          return await v2("GET /api/v2/admin/insights/problems/page", {
             query: withRefreshFlag({ ...scope, ...page }),
             profileContext,
             signal,
-          })
-        : v2("GET /api/v2/admin/insights/problems", {
-            query: withRefreshFlag(scope),
-            profileContext,
-            signal,
-          }),
-    { enabled: capability.isSuccess, keepPrevious: true },
+          });
+        } catch (error) {
+          // A rolling upgrade can route the page request to an older node.
+          if (!isMissingProblemsRoute(error)) throw error;
+        }
+      }
+      return v2("GET /api/v2/admin/insights/problems", {
+        query: withRefreshFlag(scope),
+        profileContext,
+        signal,
+      });
+    },
+    {
+      enabled: capability.isSuccess && (paged || capability.data === "legacy"),
+      keepPrevious: true,
+    },
   );
   return { capability, query };
 }

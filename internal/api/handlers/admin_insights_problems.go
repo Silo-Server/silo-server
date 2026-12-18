@@ -83,6 +83,8 @@ var (
 // filters match the plan that carries the evidence.
 type AdminInsightsProblemsQuery struct {
 	AdminInsightsWindowQuery
+	Legacy                        bool      // The original endpoint has no paging cutoff.
+	AsOf                          time.Time // Optional upper bound carried from the first page.
 	ClientName                    string
 	DevicePlatform                string
 	DeviceModel                   string
@@ -209,6 +211,7 @@ type AdminInsightsProblemsDay struct {
 
 // AdminInsightsProblems supplies the original Problems read and its paginated counterpart.
 type AdminInsightsProblems struct {
+	AsOf                time.Time
 	From                time.Time
 	To                  time.Time
 	TZ                  string
@@ -230,7 +233,7 @@ type AdminInsightsProblems struct {
 
 // Only unfiltered first pages share the preset-range cache.
 func insightsProblemsFiltered(q AdminInsightsProblemsQuery) bool {
-	return q.GroupsOffset != 0 || q.ProblemsOffset != 0 || q.RefusalsOffset != 0 ||
+	return !q.AsOf.IsZero() || q.GroupsOffset != 0 || q.ProblemsOffset != 0 || q.RefusalsOffset != 0 ||
 		q.ProblemKind != "" || q.RefusalKind != "" ||
 		strings.TrimSpace(q.ClientName) != "" || strings.TrimSpace(q.DevicePlatform) != "" ||
 		strings.TrimSpace(q.DeviceModel) != "" || strings.TrimSpace(q.PlayMethod) != "" || strings.TrimSpace(q.AdaptationReason) != ""
@@ -283,16 +286,26 @@ func queryAdminInsightsProblems(ctx context.Context, pool *pgxpool.Pool, q Admin
 	// One read for what the window and the coverage need: the oldest session, plan
 	// row and refusal, and the database clock.
 	var oldestHist, oldestPlan, oldestRefusal *time.Time
-	var dbNow time.Time
+	// A page token uses the same precision as the public API. LEAST ignores
+	// NULL (no requested cutoff) and prevents a future cutoff.
+	var cutoff *time.Time
+	if !q.AsOf.IsZero() {
+		cutoff = &q.AsOf
+	}
+	var asOf, refusalsSince time.Time
 	if err := tx.QueryRow(ctx, `SELECT
-			(SELECT MIN(started_at) FROM admin_playback_history),
+			(SELECT MIN(started_at) FROM admin_playback_history WHERE $3 OR ended_at < anchor),
 			(SELECT MIN(created_at) FROM playback_plan_outcomes),
-			(SELECT MIN(refused_at) FROM playback_start_refusals WHERE refused_at >= now() - make_interval(days => $1)),
-			now()`, insightsRefusalRetentionDays).Scan(&oldestHist, &oldestPlan, &oldestRefusal, &dbNow); err != nil {
+			(SELECT MIN(refused_at) FROM playback_start_refusals
+				WHERE refused_at >= retained_since AND ($3 OR refused_at < anchor)),
+			anchor, retained_since
+		FROM (SELECT CASE WHEN $3 THEN now() ELSE date_trunc('milliseconds', least(now(), $2::timestamptz)) END AS anchor,
+			now() - make_interval(hours => $1) AS retained_since) bounds`,
+		insightsRefusalRetentionDays*24, cutoff, q.Legacy).Scan(&oldestHist, &oldestPlan, &oldestRefusal, &asOf, &refusalsSince); err != nil {
 		return nil, fmt.Errorf("querying insights problems bounds: %w", err)
 	}
-	dbNow = dbNow.UTC()
-	win, err := resolveInsightsWindow(dbNow, q.Range, q.FromDate, q.ToDate, q.TZ)
+	q.AsOf = asOf.UTC()
+	win, err := resolveInsightsWindow(q.AsOf, q.Range, q.FromDate, q.ToDate, q.TZ)
 	if err != nil {
 		return nil, err
 	}
@@ -305,8 +318,8 @@ func queryAdminInsightsProblems(ctx context.Context, pool *pgxpool.Pool, q Admin
 	resolveAllTimeBounds(&win, earliest)
 
 	out := &AdminInsightsProblems{
-		From: win.From, To: win.To, TZ: win.TZ, GroupBy: groupBy,
-		Coverage:            AdminInsightsProblemsCoverage{RefusalsSince: dbNow.AddDate(0, 0, -insightsRefusalRetentionDays)},
+		AsOf: q.AsOf, From: win.From, To: win.To, TZ: win.TZ, GroupBy: groupBy,
+		Coverage:            AdminInsightsProblemsCoverage{RefusalsSince: refusalsSince.UTC()},
 		NotSupportedReasons: make([]AdminInsightsNotSupportedReason, 0),
 		Groups:              make([]AdminInsightsProblemsGroup, 0),
 		Problems:            make([]AdminInsightsProblemSession, 0),
@@ -494,6 +507,9 @@ func insightsProblemsSQL(win resolvedInsightsWindow, q AdminInsightsProblemsQuer
 		args = append(args, v)
 		return len(args)
 	}
+	if !q.Legacy {
+		conds = append(conds, fmt.Sprintf("h.ended_at < $%d", arg(q.AsOf)))
+	}
 	if q.ClientName != "" {
 		conds = append(conds, fmt.Sprintf(`COALESCE(NULLIF(BTRIM(h.client_name), ''), 'Unknown') = $%d`, arg(q.ClientName)))
 	}
@@ -623,7 +639,7 @@ refusal_summary AS (
 `
 
 func insightsRefusalCTEs(win resolvedInsightsWindow, q AdminInsightsProblemsQuery, groupBy string, arg func(any) int) string {
-	conds := []string{fmt.Sprintf(`r.refused_at >= now() - make_interval(days => $%d)`, arg(insightsRefusalRetentionDays))}
+	conds := []string{fmt.Sprintf(`r.refused_at >= now() - make_interval(hours => $%d)`, arg(insightsRefusalRetentionDays*24))}
 	// A refused start never ran a plan.
 	if q.PlayMethod != "" || q.AdaptationReason != "" {
 		conds = append(conds, "FALSE")
@@ -631,7 +647,11 @@ func insightsRefusalCTEs(win resolvedInsightsWindow, q AdminInsightsProblemsQuer
 	if !win.AllTime {
 		conds = append(conds, fmt.Sprintf(`r.refused_at >= $%d`, arg(win.From)))
 	}
-	conds = append(conds, fmt.Sprintf(`r.refused_at < $%d`, arg(win.To)))
+	until := win.To
+	if !q.Legacy && q.AsOf.Before(until) {
+		until = q.AsOf
+	}
+	conds = append(conds, fmt.Sprintf(`r.refused_at < $%d`, arg(until)))
 	if q.UserID > 0 {
 		conds = append(conds, fmt.Sprintf(`r.user_id = $%d`, arg(q.UserID)))
 	}

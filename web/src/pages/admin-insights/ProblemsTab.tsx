@@ -168,6 +168,8 @@ export function ProblemsTab({ filters }: { filters: InsightsFilterState }) {
   const problemsPage = useProblemPage([scope, problemKind]);
   const refusalsPage = useProblemPage([scope, refusalKind]);
   const { capability, query } = useAdminInsightsProblems(scope, {
+    // All three lists share the response window until they are back on page one.
+    as_of: groupsPage.asOf ?? problemsPage.asOf ?? refusalsPage.asOf,
     groups_offset: groupsPage.offset,
     groups_limit: groupsPage.pageSize,
     problems_offset: problemsPage.offset,
@@ -233,6 +235,23 @@ export function ProblemsTab({ filters }: { filters: InsightsFilterState }) {
     );
   }
 
+  if (capability.data === "denied" || capability.data === "unavailable") {
+    return (
+      <InsightSectionError
+        error={
+          new Error(
+            t(
+              capability.data === "denied"
+                ? "error.permission_denied"
+                : "error.dependency_unavailable",
+            ),
+          )
+        }
+        onRetry={() => void capability.refetch()}
+      />
+    );
+  }
+
   if (capability.error || query.error || !data) {
     return (
       <InsightSectionError
@@ -245,15 +264,19 @@ export function ProblemsTab({ filters }: { filters: InsightsFilterState }) {
   }
 
   const { coverage, totals } = data;
-  const showTimeline = capability.data && "timeline" in data;
+  const showTimeline = capability.data === "paged" && "timeline" in data;
   const pagination = (
     table: "groups" | "problems" | "refusals",
     page: ReturnType<typeof useProblemPage>,
   ) => {
-    const total = capability.data && "groups_total" in data ? data[`${table}_total`] : undefined;
-    if (total !== undefined) {
+    if (capability.data === "paged" && "groups_total" in data) {
       return (
-        <ProblemPagination pagination={page} total={total} updating={query.isPlaceholderData} />
+        <ProblemPagination
+          pagination={page}
+          total={data[`${table}_total`]}
+          asOf={data.as_of}
+          updating={query.isPlaceholderData}
+        />
       );
     }
     return data[`${table}_truncated`] ? (

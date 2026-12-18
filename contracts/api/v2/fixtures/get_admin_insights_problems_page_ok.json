@@ -44,7 +44,7 @@
       "refused_starts": 1
     }
   ],
-  "groups_truncated": false,
+  "groups_truncated": true,
   "problems": [
     {
       "kind": "heavy_buffering",
@@ -121,6 +121,7 @@
     }
   ],
   "refusals_truncated": true,
+  "as_of": "2026-01-02T03:04:05.678Z",
   "timeline": [
     {
       "date": "2026-01-01",
@@ -141,7 +142,7 @@
       "policy": 0
     }
   ],
-  "groups_total": 1,
+  "groups_total": 5,
   "problems_total": 53,
   "refusals_total": 3
 }

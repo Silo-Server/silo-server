@@ -2722,6 +2722,12 @@ window. The implementation and its edge cases are documented in
   Each day counts sessions by start date and refused attempts by refusal date. The timeline
   counts each attempt separately, even when the table combines several into one row.
 
+  Pass the returned `as_of` instant unchanged when paging. Omit it for a new report. It
+  anchors preset ranges and excludes sessions ending or attempts refused at or after that
+  instant. Future values are capped at database time. Late reports and cleanup can still
+  change earlier results. Both Problems reads require an IANA zone for `tz` and reject
+  the server-local alias `Local` with `422`.
+
   The three lists page independently. Each accepts a zero-based offset and a positive limit.
   The default limit is also the maximum. Each `*_total` counts matching rows before pagination
   and `*_truncated` indicates whether more rows follow the page.

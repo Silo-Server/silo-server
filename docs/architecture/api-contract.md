@@ -655,6 +655,26 @@ Small naturally bounded collections return only `items`. Generic offset/page-num
 is not part of stable v2; a specialized administrative/reporting exception requires its own
 section review. Exact totals remain opt-in when a real consumer justifies their cost.
 
+#### Reporting exception under review: Insights Problems
+
+`getAdminInsightsProblemsPage` is an opt-in administrator report. The web Problems tab
+shows three independent tables alongside the same totals and daily counts. Each table needs
+an exact row count for its page indicator and last-page jump. Following every intervening
+cursor to find that page would repeatedly classify the same playback history. The report
+already classifies the window to compute its totals. It counts matching rows before paging,
+including each group of repeated refusals once in the refusal table. The chart counts every
+attempt. The original `getAdminInsightsProblems` contract stays available separately.
+
+This exception covers the three independent zero-based offsets in this report. A page
+contains at most 200 group rows, 100 sessions and 100 refusal groups. Deep offsets can
+still cost more to read.
+The server returns an `as_of` UTC instant at millisecond precision. Reusing it keeps later
+session endings and refusal attempts out of subsequent pages even when the session started
+earlier. The server caps future values at its database clock. Each request still checks
+authorization and applies retention against the current database time. Late reports,
+corrections and retention can change earlier rows, counts and ordering. The cutoff cannot
+restore removed data or guarantee a database snapshot across requests.
+
 ### HTTP representation and lifecycle conventions
 
 Successful structured responses use `application/json`; errors use `application/problem+json`.

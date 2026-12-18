@@ -137,4 +137,33 @@ describe("Problems capability negotiation", () => {
     );
     await waitFor(() => expect(result.current.query.data?.problems[0]?.session_id).toBe("legacy"));
   });
+  it.each([
+    { allowed: false, available: true, state: "available" },
+    { allowed: true, available: true, state: "disabled" },
+    { allowed: true, available: false, state: "available" },
+  ])("does not read either endpoint without an active grant (%j)", async (document) => {
+    mocks.request.mockReset().mockResolvedValue(document);
+    const { result } = renderHook(() => useAdminInsightsProblems(window7d, {}), { wrapper });
+    await waitFor(() => expect(result.current.capability.isSuccess).toBe(true));
+    expect(result.current.query.fetchStatus).toBe("idle");
+    expect(mocks.request).toHaveBeenCalledTimes(1);
+  });
+  it("drops paging parameters and controls when an older node serves the page request", async () => {
+    mocks.request.mockImplementation(
+      async (route: string, { query }: { query?: Record<string, unknown> }) => {
+        if (route.endsWith("/capabilities"))
+          return { allowed: true, available: true, state: "available" };
+        if (route.endsWith("/page")) throw new V2TransportError(route, 404, "unknown route");
+        if (query?.problems_offset || query?.problem_kind) throw Error("unsupported query");
+        return { problems: [{ session_id: "legacy" }] };
+      },
+    );
+    const { result } = renderHook(
+      () =>
+        useAdminInsightsProblems(window7d, { problem_kind: "failed_start", problems_offset: 25 }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.query.data?.problems[0]?.session_id).toBe("legacy"));
+    expect(result.current.query.data).not.toHaveProperty("timeline");
+  });
 });

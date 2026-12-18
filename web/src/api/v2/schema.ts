@@ -23158,6 +23158,11 @@ export interface components {
       unverified_web_sessions: number;
     };
     AdminInsightsProblemsPage: {
+      /**
+       * Format: date-time
+       * @description UTC cutoff for the report. Pass this value unchanged when paging.
+       */
+      as_of: string;
       coverage: components["schemas"]["AdminInsightsProblemsCoverage"];
       /**
        * Format: date-time
@@ -69941,6 +69946,8 @@ export interface operations {
       query?: {
         /** @description Restrict to plans adapted for this reason, matched like play_method. Leaves refused starts out */
         adaptation_reason?: string;
+        /** @description Reuse the previous page’s cutoff to exclude later session endings and refusal attempts. Defaults to the report time. */
+        as_of?: string;
         /** @description Restrict to one client name, as a group row names it; Unknown matches sessions and refusals that report none */
         client_name?: string;
         /** @description Restrict to sessions with a plan reported by this device model, as a group row names it */

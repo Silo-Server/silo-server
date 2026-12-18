@@ -1,3 +1,5 @@
+import { RecentProblems, RefusedStarts } from "./ProblemsLists";
+import type { AdminInsightsProblems } from "@/hooks/queries/admin/insights";
 import { act, renderHook, render } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { useProblemPage } from "./useProblemPage";
@@ -28,4 +30,38 @@ it("returns to the last available page if rolling data shrinks after refresh", (
   act(() => result.current.onPageChange(3));
   render(<ProblemPagination pagination={result.current} total={21} />);
   expect(result.current.offset).toBe(20);
+});
+
+it("renders new server problem and refusal kinds by their raw codes", () => {
+  const rows = JSON.parse(
+    '{"problems":[{"kind":"stalled_audio","session_id":"a","title":"A","client_name":"Player"}],"refusals":[{"kind":"device_limit","title":"B","reason":"policy_denied","count":1,"client_name":"Player"}]}',
+  ) as AdminInsightsProblems;
+  const { getByText } = render(
+    <>
+      <RecentProblems
+        problems={rows.problems}
+        controls={null}
+        pagination={null}
+        emptyText=""
+        onOpen={() => {}}
+      />
+      <RefusedStarts refusals={rows.refusals} controls={null} pagination={null} />
+    </>,
+  );
+  expect(getByText("stalled_audio")).toBeTruthy();
+  expect(getByText("device_limit")).toBeTruthy();
+});
+
+it("retains the report cutoff only on later pages of the same scope", () => {
+  const { result, rerender } = renderHook((range: string) => useProblemPage([range]), {
+    initialProps: "7d",
+  });
+  const cutoff = "2026-03-30T20:16:14.564Z";
+  act(() => result.current.onPageChange(1, cutoff));
+  expect(result.current.asOf).toBe(cutoff);
+  act(() => result.current.onPageChange(0, cutoff));
+  expect(result.current.asOf).toBeUndefined();
+  act(() => result.current.onPageChange(2, cutoff));
+  rerender("30d");
+  expect(result.current.asOf).toBeUndefined();
 });
