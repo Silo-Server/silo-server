@@ -23,16 +23,32 @@ function StackedRatingBadge({
   scalingMode,
   availableWidth,
   layerWidth,
+  onMediaError,
 }: {
   badge: ResolvedBadge;
   preset: OverlayPreset;
   scalingMode: ScalingMode;
   availableWidth: number;
   layerWidth: number;
+  onMediaError?: (ref: string) => void;
 }) {
   const [failedImages, setFailedImages] = useState<ReadonlySet<string>>(() => new Set());
   const iconImage = badge.image && !failedImages.has(badge.image) ? badge.image : null;
-  const key = `${badge.def.id}:${badge.sourceMark ?? ""}:${badge.score ?? ""}:${iconImage ?? ""}:${preset.id}:${preset.fontSize}:${scalingMode}`;
+  const key = [
+    badge.def.id,
+    badge.sourceMark ?? "",
+    badge.score ?? "",
+    iconImage ?? "",
+    preset.id,
+    preset.fontSize,
+    preset.paddingInline,
+    preset.fontWeight,
+    preset.uppercase ? "u" : "n",
+    preset.borderWidth ?? "",
+    preset.borderLeftWidth ?? "",
+    preset.sourceChips ? "c" : "t",
+    scalingMode,
+  ].join("|");
   const [scaleState, setScaleState] = useState<{
     key: string;
     scale: number;
@@ -65,17 +81,25 @@ function StackedRatingBadge({
     setMeasureVersion((v) => v + 1);
   }, [key]);
 
-  const failed = useCallback((ref: string) => {
-    setFailedImages((current) => new Set(current).add(ref));
-    naturalLineRef.current = null;
-    setMeasureVersion((v) => v + 1);
-  }, []);
+  const failed = useCallback(
+    (ref: string) => {
+      setFailedImages((current) => new Set(current).add(ref));
+      naturalLineRef.current = null;
+      setMeasureVersion((v) => v + 1);
+      onMediaError?.(ref);
+    },
+    [onMediaError],
+  );
 
   const measure = useCallback(() => {
     const rootFontPx =
       typeof document !== "undefined"
         ? Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
         : 16;
+    const liveLayerWidth =
+      badgeRef.current?.closest<HTMLElement>("[data-card-overlays]")?.getBoundingClientRect()
+        .width ?? 0;
+    const currentLayerWidth = liveLayerWidth > 0 ? liveLayerWidth : layerWidth;
 
     if (naturalLineRef.current?.key !== key) {
       const el = badgeRef.current;
@@ -94,21 +118,22 @@ function StackedRatingBadge({
         scoreRef.current?.scrollWidth ?? 0,
         scoreRef.current?.getBoundingClientRect().width ?? 0,
       );
+      if (sourceWidth <= 0 && scoreWidth <= 0) return;
       naturalLineRef.current = {
         key,
         chromeX,
         sourceWidth,
         scoreWidth,
-        layerWidth: layerWidth > 0 ? layerWidth : POSTER_REFERENCE_WIDTH,
+        layerWidth: currentLayerWidth > 0 ? currentLayerWidth : POSTER_REFERENCE_WIDTH,
         rootFontPx,
       };
     }
 
     const base = naturalLineRef.current;
     const cardScaleRatio =
-      scalingMode === "fixed" || base.layerWidth <= 0 || layerWidth <= 0
+      scalingMode === "fixed" || base.layerWidth <= 0 || currentLayerWidth <= 0
         ? 1
-        : layerWidth / base.layerWidth;
+        : currentLayerWidth / base.layerWidth;
     const baseTextFactor = Math.min(Math.max(base.rootFontPx / 16, 1), 1.35);
     const currentTextFactor = Math.min(Math.max(rootFontPx / 16, 1), 1.35);
     const textScaleRatio = cardScaleRatio * (currentTextFactor / baseTextFactor);
@@ -141,7 +166,7 @@ function StackedRatingBadge({
 
   useLayoutEffect(() => {
     const fonts = typeof document !== "undefined" ? document.fonts : undefined;
-    if (!fonts?.ready) return;
+    if (!fonts?.ready || fonts.status === "loaded") return;
     let cancelled = false;
     void fonts.ready.then(() => {
       if (!cancelled) resetNaturalLine();
@@ -272,7 +297,10 @@ export function TopFittedBadge({
 
   const labelText = labelOverride ?? effectiveBadge.label;
   const hasWordmark =
-    showIcon && effectiveBadge.iconId !== null && effectiveBadge.iconId in WORDMARK_TEXT;
+    showIcon &&
+    !effectiveBadge.image &&
+    effectiveBadge.iconId !== null &&
+    effectiveBadge.iconId in WORDMARK_TEXT;
   const canSplitFormat =
     allowFormatSplit && !labelOverride && effectiveBadge.formatLines.length > 1;
   const hasSourceChip =
@@ -296,6 +324,8 @@ export function TopFittedBadge({
     preset.iconGap,
     preset.fontWeight,
     preset.uppercase ? "u" : "n",
+    preset.borderWidth ?? "",
+    preset.borderLeftWidth ?? "",
     scalingMode,
   ].join("|");
 
@@ -304,6 +334,21 @@ export function TopFittedBadge({
 
   const computeAndApply = useCallback(() => {
     if (availableWidth === null || (!labelOverride && effectiveBadge.valueImage)) return;
+
+    if (availableWidth <= 0) {
+      setFitState((prev) =>
+        prev && prev.key === badgeKey && prev.decision.kind === "hidden"
+          ? prev
+          : {
+              key: badgeKey,
+              decision: { kind: "hidden" },
+              condensedTextNaturalPx: null,
+              condensedMediaNaturalPx: null,
+              condensedRoomPx: null,
+            },
+      );
+      return;
+    }
 
     const rootFontPx =
       typeof document !== "undefined"
@@ -314,22 +359,34 @@ export function TopFittedBadge({
     const isUnscaledSingle =
       decision === null ||
       (decision.kind === "single" && decision.scaleX === 1 && !decision.truncate);
-    const needsMeasure = baselineRef.current?.key !== badgeKey && isUnscaledSingle;
-    if (needsMeasure) {
+    const liveLayerWidth =
+      badgeRef.current?.closest<HTMLElement>("[data-card-overlays]")?.getBoundingClientRect()
+        .width ?? 0;
+    const currentLayerWidth = liveLayerWidth > 0 ? liveLayerWidth : layerWidth;
+
+    if (baselineRef.current?.key !== badgeKey) {
+      if (!isUnscaledSingle) {
+        setFitState(null);
+        return;
+      }
       const el = badgeRef.current;
       if (!el) return;
+      const elRectWidth = el.getBoundingClientRect().width;
+      const mediaWidth = mediaRef.current?.getBoundingClientRect().width ?? 0;
+      const textRectWidth = textRef.current?.getBoundingClientRect().width ?? 0;
+      const textWidth = Math.max(textRef.current?.scrollWidth ?? 0, textRectWidth);
+      // Skip hidden/unlaid-out (0x0) containers so zero widths never poison future fits.
+      if (elRectWidth <= 0 && mediaWidth <= 0 && textWidth <= 0) return;
       const computed = getComputedStyle(el);
       const borderX =
         (Number.parseFloat(computed.borderLeftWidth) || 0) +
         (Number.parseFloat(computed.borderRightWidth) || 0);
-      const effectiveLayerWidth = layerWidth > 0 ? layerWidth : POSTER_REFERENCE_WIDTH;
+      const effectiveLayerWidth =
+        currentLayerWidth > 0 ? currentLayerWidth : POSTER_REFERENCE_WIDTH;
       const scale = scalingMode === "fixed" ? 1 : effectiveLayerWidth / POSTER_REFERENCE_WIDTH;
       const normalPadX = preset.paddingInline * 2 * scale;
       const compactPadX =
         Math.min(TOP_BADGE_COMPACT_PADDING_INLINE, preset.paddingInline) * 2 * scale;
-      const mediaWidth = mediaRef.current?.getBoundingClientRect().width ?? 0;
-      const textRectWidth = textRef.current?.getBoundingClientRect().width ?? 0;
-      const textWidth = Math.max(textRef.current?.scrollWidth ?? 0, textRectWidth);
       const hasBoth = mediaWidth > 0 && textWidth > 0;
       const normalGapX = hasBoth ? preset.iconGap * scale : 0;
       const compactGapX = hasBoth
@@ -352,9 +409,9 @@ export function TopFittedBadge({
     const base = baselineRef.current;
     if (!base || base.key !== badgeKey) return;
     const cardScaleRatio =
-      scalingMode === "fixed" || base.layerWidth <= 0 || layerWidth <= 0
+      scalingMode === "fixed" || base.layerWidth <= 0 || currentLayerWidth <= 0
         ? 1
-        : layerWidth / base.layerWidth;
+        : currentLayerWidth / base.layerWidth;
     const baseTextFactor = Math.min(Math.max(base.rootFontPx / 16, 1), 1.35);
     const currentTextFactor = Math.min(Math.max(rootFontPx / 16, 1), 1.35);
     const textScaleRatio = cardScaleRatio * (currentTextFactor / baseTextFactor);
@@ -447,7 +504,7 @@ export function TopFittedBadge({
   // Re-measure once web fonts finish loading if glyphs changed width.
   useLayoutEffect(() => {
     const fonts = typeof document !== "undefined" ? document.fonts : undefined;
-    if (!fonts?.ready) return;
+    if (!fonts?.ready || fonts.status === "loaded") return;
     let cancelled = false;
     void fonts.ready.then(() => {
       if (!cancelled) {
@@ -523,6 +580,7 @@ export function TopFittedBadge({
         scalingMode={scalingMode}
         availableWidth={availableWidth}
         layerWidth={layerWidth}
+        onMediaError={handleMediaError}
       />
     );
   }

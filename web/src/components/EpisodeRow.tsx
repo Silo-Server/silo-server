@@ -87,19 +87,6 @@ export default function EpisodeRow({ episode, rating, watched, progress }: Episo
       <div className="min-w-0 flex-1">
         <div className="mb-0.5 flex items-center gap-2">
           <span className="text-foreground truncate text-sm font-semibold">{title}</span>
-          {watchedState && (
-            <svg
-              className="text-success size-3.5 shrink-0"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="3"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <polyline points="20 6 9 17 4 12" />
-            </svg>
-          )}
         </div>
         <div className="text-muted-foreground flex flex-wrap items-center text-xs">
           <EpisodeRangeBadge episode={episode} className="me-2" />

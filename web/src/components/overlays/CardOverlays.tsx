@@ -119,8 +119,12 @@ function TopCornerRow({
     let cancelled = false;
     const update = () => {
       if (cancelled) return;
+      const layerRectWidth =
+        slot.closest<HTMLElement>("[data-card-overlays]")?.getBoundingClientRect().width ?? 0;
+      const slotRectWidth = slot.getBoundingClientRect().width;
+      if (layerRectWidth <= 0 && slotRectWidth <= 0) return;
       const padLeft = Number.parseFloat(getComputedStyle(slot).paddingLeft) || 0;
-      const width = Math.max(0, slot.getBoundingClientRect().width - padLeft);
+      const width = Math.max(0, slotRectWidth - padLeft);
       setSlotWidth((prev) => (prev !== null && Math.abs(prev - width) < 0.5 ? prev : width));
     };
     queueMicrotask(update);
@@ -474,6 +478,12 @@ function CardOverlaysLayer({
   const band = preset?.layout === "band";
   const edgeInset = overlayLength(EDGE_INSET, scalingMode, POSTER_VARS.edgeInset);
   const edgeGap = overlayLength(EDGE_GAP, scalingMode, POSTER_VARS.edgeGap);
+  // The progress bar's top edge sits at a fixed 0.5rem + 3px
+  // (WatchProgressBar) while edgeInset shrinks with the card, so small cards
+  // need the fixed 14px floor (0.5rem + 6px) to keep bottom badges clear of it.
+  const bottomInset = hasProgressBar
+    ? `max(calc(${edgeInset} * 2), calc(0.5rem + 6px))`
+    : edgeInset;
   const wsCss = watchStatusCss(variant, statusScalingMode);
   // A filled badge on a rail sits flush against the edge as a tab; a
   // transparent one (minimal, band) keeps the corner inset.
@@ -590,12 +600,7 @@ function CardOverlaysLayer({
               ...bandScrim("bottom"),
               paddingTop: `calc(${edgeInset} * 3)`,
               paddingInline: edgeInset,
-              // The progress bar's top edge sits at a fixed 0.5rem + 3px
-              // (WatchProgressBar) while edgeInset shrinks with the card, so
-              // small cards need the fixed floor to keep the marks clear of it.
-              paddingBottom: hasProgressBar
-                ? `max(calc(${edgeInset} * 2), calc(0.5rem + 6px))`
-                : edgeInset,
+              paddingBottom: bottomInset,
             }}
           >
             <BandMarks
@@ -609,14 +614,11 @@ function CardOverlaysLayer({
              the top row; card actions cover them by design (see above). The
              single exception is a watch-progress bar, which lives in this same
              edge strip and would be cut in half by a flush badge, so hosts
-             that draw one lift the row by one edge step. */
+             that draw one lift the row clear of it with the same floor as band. */
           <div
             data-overlay-edge="bottom"
-            className={cn(
-              "pointer-events-none absolute inset-x-2 bottom-2 z-10",
-              hasProgressBar && "mb-2",
-            )}
-            style={{ right: edgeInset, bottom: edgeInset, left: edgeInset }}
+            className="pointer-events-none absolute inset-x-2 bottom-2 z-10"
+            style={{ right: edgeInset, bottom: bottomInset, left: edgeInset }}
           >
             <BottomRows
               left={bottomLeft}
