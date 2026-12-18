@@ -329,9 +329,11 @@ which a player reads as a network error. Its retry meets the marker.
 - A proxy ends its responses for a denied id when its
   [revocation sync](proxy-nodes.md#revocation-sync) reports it, within about
   a second.
-- Another API server is not told. It refuses the session's next request once
-  its cached answer lapses (two seconds at most); a response it already has
-  open runs on until the client's next request.
+- Every other API server rereads the markers of the ids it has open
+  responses for every two seconds, in one `MGET` per 512 ids, and ends the
+  denied ones, so its responses outlive a deny by about two seconds. A process
+  with no open response reads nothing. Its next request for the session is
+  refused once its cached answer lapses (two seconds at most).
 - A request that passed its entry check just before the deny landed registers
   after the cut. The registry remembers a cut for 30 seconds and ends such a
   response as it registers.
@@ -389,8 +391,9 @@ without Redis keeps the token TTL as its only bound.
 **Why this shape.** It keeps token-carried reconstruction's single-box and
 verify-anywhere properties and adds revocation with no client coordination (G12)
 and essentially no steady-state cost — the marker is written only on a
-session-ending event, never on a timer, and nothing is published or polled in
-the steady state. It is, in effect, **TR-24 plus a single
+session-ending event, never on a timer, and the only periodic read is each API
+server's two-second recheck of the markers behind its open responses, which
+reads nothing while none is open. It is, in effect, **TR-24 plus a single
 session-scoped kill switch**.
 
 ---
@@ -887,8 +890,8 @@ already set, and close the transcode in jellycompat's own manager. After that:
   row.
 - A progress report finds no play, answers `204`, and rebuilds nothing.
 - An in-flight progressive remux is aborted through `WatchTransportStop` on
-  the replica that stopped the session. One that another replica serves runs
-  until its client's next request, which the deny marker refuses.
+  the replica that stopped the session. One that another replica serves is
+  ended by that replica's two-second recheck of the deny marker.
 
 Which plays this ends is decided by the row's `UpstreamPlayMethod`
 (`adminEndRetiresPlay`):

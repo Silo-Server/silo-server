@@ -650,16 +650,16 @@ still-valid token cannot revive a session on any replica. A proxy reads no
 markers: it asks the API about the sessions it serves about once a second
 and refuses or ends the denied ones
 ([revocation sync](architecture/proxy-nodes.md#revocation-sync)). The API's lookups are cached in
-process: for 30 seconds while the process receives the notice each deny
-publishes from every server that writes markers, which overrides a cached
-answer at once, and for two seconds while it does not. When Redis is unavailable the check fails open with a
+process for two seconds. When Redis is unavailable the check fails open with a
 warning: serving never waits on Redis. A deployment without Redis keeps the
 token TTL as its bound.
 
 A direct-play or progressive response that is already being written when the
-marker is written is ended too, on the API server or proxy that writes it:
-the response breaks off short of its declared length, or without its final
-chunk. The client sees a network error, and its retry gets the answer below.
+marker is written is ended too: at once on the API server that writes the
+marker, within about two seconds on any other API server (each rereads the
+markers of its open responses every two seconds), and on a proxy at its next
+revocation sync. The response breaks off short of its declared length, or
+without its final chunk. The client sees a network error, and its retry gets the answer below.
 The same happens to a response authorized by a login session's own access
 token when the account's login sessions are revoked
 ([restart-resilient playback](architecture/restart-resilient-playback.md)).

@@ -156,7 +156,7 @@ rest, left out of every admin settings read), machine-managed (the admin
 settings routes refuse to write it), skipped by every configuration reader,
 and replaced, never restored, by a backup restore.
 
-The primary API server creates the row at startup when it is missing, and
+Every API server creates the row at startup when it is missing, and
 applies the rotation steps that are due (`streamSigningKeeper` in
 `cmd/silo/stream_signing.go`). Every API server reads it at startup, every 30
 seconds and when a change is announced, and signs only with keys it read within the
@@ -167,7 +167,7 @@ protects the row, so all API servers are upgraded together
 **Rotation** has two steps, so no token is signed with a key a verifier has
 not seen: `silo stream-keys rotate` (`cmd/silo/stream_keys_command.go`, on a
 host with `DATABASE_URL` and `SECRET_KEY`) adds a new key that does not sign
-yet; 10 minutes later the primary makes it the signing key, and the key it
+yet; 10 minutes later an API server makes it the signing key, and the key it
 replaces stays accepted for 25 hours more, longer than any token lives.
 Nothing rotates on a schedule. When a signing key is known to have leaked,
 `silo stream-keys rotate -now` replaces every key at once: each API server
@@ -548,9 +548,10 @@ Before this build a proxy read the API servers' Postgres and Redis and held
 the two. **Upgrade every API server, every transcode node and every proxy
 together.**
 
-1. **Upgrade every API server.** The primary creates the stream signing
-   keys. An API server from before them must not run beside the new ones: it
-   would show the private keys in its settings reads.
+1. **Upgrade every API server.** Each one creates the stream signing keys
+   at startup when they are missing. An API server from before them must not
+   run beside the new ones: it would show the private keys in its settings
+   reads.
 2. **Upgrade every transcode node.** A node from before relay permits
    answers a proxy's relays `401`.
 3. **Issue each proxy a key** in Admin > Nodes. The row keeps its id, URL,
