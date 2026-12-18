@@ -74,10 +74,10 @@ var errProxyNeedsKey = fmt.Errorf("MODE=%s needs %s and %s (or %s%s): a proxy wo
 // proxyNodeEnv is what a proxy reads from its environment.
 type proxyNodeEnv struct {
 	coreURL string
-	// coreSPKI pins the core's TLS key (transcodenode.EnvCoreSPKI).
-	coreSPKI string
-	nodeKey  string
-	listen   string
+	// insecureCoreURL reports a plain-HTTP core URL off this host.
+	insecureCoreURL bool
+	nodeKey         string
+	listen          string
 	// ignored names the set variables a key-only proxy does not use.
 	ignored []string
 	// declaration is what the proxy declares from its environment
@@ -87,11 +87,8 @@ type proxyNodeEnv struct {
 
 // loadProxyNodeEnv reads and checks a proxy's environment. A missing core
 // URL or node key is errProxyNeedsKey, and a malformed one an error, as for
-// a transcode node. So is a plain-HTTP core URL that leaves this host: every /stream/v3
-// decision sends the viewer's access token to the core and brings a media
-// path back, and a request signature keeps neither secret. HTTPS, a pinned
-// core key (SILO_CORE_SPKI_SHA256, which makes the connection TLS whatever
-// the scheme says) or a loopback address is required.
+// a transcode node. A plain-HTTP core URL that leaves this host is allowed
+// and warned about once at startup (runProxyNode).
 func loadProxyNodeEnv(getenv func(string) string) (proxyNodeEnv, error) {
 	env := proxyNodeEnv{coreURL: strings.TrimSpace(getenv(transcodenode.EnvCoreURL))}
 	if key, _, err := envutil.LookupSecret(getenv, transcodenode.EnvNodeKey); env.coreURL == "" || (err == nil && strings.TrimSpace(key) == "") {
@@ -101,12 +98,7 @@ func loadProxyNodeEnv(getenv func(string) string) (proxyNodeEnv, error) {
 	if !ok {
 		return proxyNodeEnv{}, fmt.Errorf("%s must be an absolute http or https URL", transcodenode.EnvCoreURL)
 	}
-	env.coreSPKI = strings.TrimSpace(getenv(transcodenode.EnvCoreSPKI))
-	if plainHTTPOffHost(parsed, env.coreSPKI) {
-		return proxyNodeEnv{}, fmt.Errorf("%s must use https, or name this host's loopback: a proxy sends viewers' access tokens "+
-			"to the main server and reads media paths from its answers, so plain HTTP to another host is refused (%s also makes the connection TLS)",
-			transcodenode.EnvCoreURL, transcodenode.EnvCoreSPKI)
-	}
+	env.insecureCoreURL = parsed.Scheme == "http" && !loopbackHost(parsed.Hostname())
 	key, err := transcodeNodeKey(getenv)
 	if err != nil {
 		return proxyNodeEnv{}, err
@@ -175,9 +167,6 @@ type proxyListen func(addr string) (net.Listener, error)
 // live process's sessions.
 func startProxyNode(loadCtx, appCtx context.Context, env proxyNodeEnv, listen proxyListen) (*proxyNode, error) {
 	client, err := nodecontrol.NewClient(env.coreURL, env.nodeKey)
-	if err == nil {
-		err = client.PinCoreKey(env.coreSPKI)
-	}
 	if err != nil {
 		return nil, err
 	}
@@ -277,6 +266,10 @@ func runProxyNode() {
 	if len(env.ignored) > 0 {
 		slog.Warn("a proxy ignores these variables; the main server supplies its configuration, and an administrator its public URL and group",
 			"variables", env.ignored)
+	}
+	if env.insecureCoreURL {
+		slog.Warn("this proxy reaches the main server over plain HTTP: it sends viewers' access tokens there and reads media paths from the answers, "+
+			"so the network between them must be trusted, or the URL must use HTTPS", "core_url", urlWithoutUserinfo(env.coreURL))
 	}
 	stopDebugListener, err := startBootstrapDebugListener(true)
 	if err != nil {

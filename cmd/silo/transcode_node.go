@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
-	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -104,7 +103,7 @@ func loadTranscodeNodeEnv(getenv func(string) string) (transcodeNodeEnv, error) 
 		return transcodeNodeEnv{}, fmt.Errorf("%s must be an absolute http or https URL", transcodenode.EnvCoreURL)
 	}
 	env.coreSPKI = strings.TrimSpace(getenv(transcodenode.EnvCoreSPKI))
-	env.insecureCoreURL = plainHTTPOffHost(parsed, env.coreSPKI)
+	env.insecureCoreURL = parsed.Scheme == "http" && env.coreSPKI == "" && !loopbackHost(parsed.Hostname())
 	key, err := transcodeNodeKey(getenv)
 	if err != nil {
 		return transcodeNodeEnv{}, err
@@ -124,13 +123,6 @@ func loadTranscodeNodeEnv(getenv func(string) string) (transcodeNodeEnv, error) 
 		}
 	}
 	return env, nil
-}
-
-// plainHTTPOffHost reports a core URL whose traffic leaves this host
-// unencrypted: plain HTTP to anything but the loopback, without a pinned
-// core key, which makes the connection TLS whatever the scheme says.
-func plainHTTPOffHost(coreURL *url.URL, coreSPKI string) bool {
-	return coreURL.Scheme == "http" && coreSPKI == "" && !loopbackHost(coreURL.Hostname())
 }
 
 // loopbackHost reports whether host names this machine's loopback.

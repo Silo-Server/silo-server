@@ -116,8 +116,8 @@ func (discardBus) Close() error                                                {
 // What a proxy reads from its environment: the core URL, its node key and
 // its port are enough, and without the URL or the key it says what a proxy
 // needs and where the docs are. A core URL that would carry viewers' access
-// tokens over plain HTTP to another host is refused, unless the core's key
-// is pinned, which makes the connection TLS. Variables a proxy read while it
+// tokens over plain HTTP to another host is allowed and marked for the
+// startup warning. Variables a proxy read while it
 // served from the database are named as ignored, never read, and the public
 // URL and group are neither declared nor checked.
 func TestLoadProxyNodeEnv(t *testing.T) {
@@ -126,7 +126,6 @@ func TestLoadProxyNodeEnv(t *testing.T) {
 	if err := os.WriteFile(keyFile, []byte(key+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	const pin = "sha256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 
 	env, err := loadProxyNodeEnv(envOf(map[string]string{"SILO_CORE_URL": "https://silo.example", "SILO_NODE_KEY": key, "PORT": "8090"}))
 	if err != nil {
@@ -143,19 +142,15 @@ func TestLoadProxyNodeEnv(t *testing.T) {
 		"https": "https://silo.example", "loopback name": "http://localhost:8080",
 		"loopback v4": "http://127.0.0.1:8080", "loopback v6": "http://[::1]:8080",
 	} {
-		if _, err := loadProxyNodeEnv(envOf(map[string]string{"SILO_CORE_URL": coreURL, "SILO_NODE_KEY": key})); err != nil {
-			t.Errorf("%s core URL refused: %v", name, err)
+		if env, err := loadProxyNodeEnv(envOf(map[string]string{"SILO_CORE_URL": coreURL, "SILO_NODE_KEY": key})); err != nil || env.insecureCoreURL {
+			t.Errorf("%s core URL: insecure %v, %v; want it taken without a warning", name, env.insecureCoreURL, err)
 		}
 	}
 	for name, coreURL := range map[string]string{
 		"a LAN address": "http://10.0.0.5:8080", "a compose service name": "http://silo:8080", "a public name": "http://silo.example",
 	} {
-		_, err := loadProxyNodeEnv(envOf(map[string]string{"SILO_CORE_URL": coreURL, "SILO_NODE_KEY": key}))
-		if err == nil || !strings.Contains(err.Error(), "SILO_CORE_URL") || !strings.Contains(err.Error(), "https") {
-			t.Errorf("plain HTTP to %s: error %v, want a refusal naming SILO_CORE_URL and https", name, err)
-		}
-		if _, err := loadProxyNodeEnv(envOf(map[string]string{"SILO_CORE_URL": coreURL, "SILO_NODE_KEY": key, "SILO_CORE_SPKI_SHA256": pin})); err != nil {
-			t.Errorf("%s with the core's key pinned refused: %v", name, err)
+		if env, err := loadProxyNodeEnv(envOf(map[string]string{"SILO_CORE_URL": coreURL, "SILO_NODE_KEY": key})); err != nil || !env.insecureCoreURL {
+			t.Errorf("plain HTTP to %s: insecure %v, %v; want it taken and marked for the warning", name, env.insecureCoreURL, err)
 		}
 	}
 	for name, values := range map[string]map[string]string{
@@ -540,8 +535,8 @@ const proxyNodeSharedSecret = "the-shared-secret-a-proxy-never-sees"
 // own key only, serves a token the core signed for it, and on SIGTERM ends
 // every loop and sends its last report. Variables from before proxy keys
 // are ignored with one warning that names them and never shows a value.
-// Plain HTTP to a core on another host, and an environment that names a
-// database and no key, stop the process before it does anything.
+// An environment that names a database and no key stops the process before
+// it does anything.
 func TestCoreProxyStartsWithOnlyURLAndNodeKeyFile(t *testing.T) {
 	if os.Getenv("SILO_TEST_PROXY_NODE") == "1" {
 		runAsProxyNodeProcess()
@@ -554,7 +549,7 @@ func TestCoreProxyStartsWithOnlyURLAndNodeKeyFile(t *testing.T) {
 	if err := os.WriteFile(keyFile, []byte(core.key+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	proxyNodeRefusesToStart(t, core, keyFile)
+	proxyNodeRefusesToStart(t, core)
 
 	port := freePort(t)
 	p := startProxyNodeProcess(t, port, "MODE=proxy", "SILO_CORE_URL="+core.URL, "SILO_NODE_KEY_FILE="+keyFile, "PORT="+port)
@@ -609,16 +604,12 @@ func TestCoreProxyStartsWithOnlyURLAndNodeKeyFile(t *testing.T) {
 // proxyNodeRefusesToStart starts the proxy with environments it must not
 // run with, and requires exit status 1, the variable named, and no call to
 // the core.
-func proxyNodeRefusesToStart(t *testing.T, core *proxyNodeCore, keyFile string) {
+func proxyNodeRefusesToStart(t *testing.T, core *proxyNodeCore) {
 	t.Helper()
 	for name, tc := range map[string]struct {
 		env  []string
 		want []string
 	}{
-		"plain HTTP to another host": {
-			env:  []string{"MODE=proxy", "SILO_CORE_URL=http://core.internal.example:8080", "SILO_NODE_KEY_FILE=" + keyFile},
-			want: []string{"SILO_CORE_URL", "https"},
-		},
 		"no node key": {env: []string{"MODE=proxy", "SILO_CORE_URL=" + core.URL}, want: []string{"SILO_NODE_KEY", proxyNodeDocs}},
 		"a database and no key": {
 			env: []string{
