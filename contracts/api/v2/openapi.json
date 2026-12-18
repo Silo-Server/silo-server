@@ -300498,7 +300498,7 @@
             }
           }
         ],
-        "description": "Header-only bearer access JWT, current login-session validity and a stored grant owned by the same account are required on every request. No API key, cookie or query-token fallback. Missing grant404; wrong account403; ended session410; unavailable dependencies503. A proxy without database access asks the core (signed self/proxy/authorize) and may reuse an allowed decision for up to grant_cache_ms (2 s by default, 0 is per request), never past the token expiry; a refusal of the token or the session (401, 403, 410) is answered again for at most 2 s, and no other refusal is reused. On such a proxy a client address that starts more than its budget of undecided requests is answered429, and a proxy at its bound of authorize calls503, both with Retry-After. Committed proxy egress and recipe family remain enforced. Local authorization errors are application/json objects with error and message; downstream/local media failures retain their existing media. This does not add a profile/PIN check or native v2 alias. Progressive remux streams MP4/audio MP4 locally or relays to the selected transcode transport. Local seek parse failure defaults to zero; local Range/conditional headers are not a resumable-file contract. A URL carrying remux_range=refuse (progressive_range_refusal_v1) answers a GET whose Range starts past byte 0, or is a suffix range, with 409 before any work starts or is relayed; without it that range streams from the origin. Local proxy HEAD answers with the stream headers without starting remux work; remote-node HEAD validates authority without starting an encoder. Failures after200 can truncate output. Identity dispatch selects remux only for the literal remux play method; after the endpoint family gate other accepted non-transcode methods fall through to direct-file serving. Boosted-remux grant compatibility is not established by this description. Direct files retain strongETag/ranges. The final origin response status and headers are forwarded except the private generation header; this relay is not restricted to a finite status/media list. Request construction failure500, missing origin400 and transport failure502 remain local. Read interruption can truncate committed bytes. No durable transfer, generic retry promise or websocket tunnel is advertised.",
+        "description": "Header-only bearer access JWT, current login-session validity and a stored grant owned by the same account are required on every request. No API key, cookie or query-token fallback. Missing grant404; wrong account403; ended session410; unavailable dependencies503. The proxy asks the core (signed self/proxy/authorize) and reuses an allowed decision for 2 s, never past the token expiry; a refusal is not reused. A proxy at its bound of authorize calls answers503 with Retry-After. Committed proxy egress and recipe family remain enforced. Local authorization errors are application/json objects with error and message; downstream/local media failures retain their existing media. This does not add a profile/PIN check or native v2 alias. Progressive remux streams MP4/audio MP4 locally or relays to the selected transcode transport. Local seek parse failure defaults to zero; local Range/conditional headers are not a resumable-file contract. A URL carrying remux_range=refuse (progressive_range_refusal_v1) answers a GET whose Range starts past byte 0, or is a suffix range, with 409 before any work starts or is relayed; without it that range streams from the origin. Local proxy HEAD answers with the stream headers without starting remux work; remote-node HEAD validates authority without starting an encoder. Failures after200 can truncate output. Identity dispatch selects remux only for the literal remux play method; after the endpoint family gate other accepted non-transcode methods fall through to direct-file serving. Boosted-remux grant compatibility is not established by this description. Direct files retain strongETag/ranges. The final origin response status and headers are forwarded except the private generation header; this relay is not restricted to a finite status/media list. Request construction failure500, missing origin400 and transport failure502 remain local. Read interruption can truncate committed bytes. No durable transfer, generic retry promise or websocket tunnel is advertised.",
         "listener": "proxy",
         "method": "GET",
         "path": "/stream/v3/{session_id}",
@@ -300674,7 +300674,7 @@
             }
           }
         ],
-        "description": "Header-only bearer access JWT, current login-session validity and a stored grant owned by the same account are required on every request. No API key, cookie or query-token fallback. Missing grant404; wrong account403; ended session410; unavailable dependencies503. A proxy without database access asks the core (signed self/proxy/authorize) and may reuse an allowed decision for up to grant_cache_ms (2 s by default, 0 is per request), never past the token expiry; a refusal of the token or the session (401, 403, 410) is answered again for at most 2 s, and no other refusal is reused. On such a proxy a client address that starts more than its budget of undecided requests is answered429, and a proxy at its bound of authorize calls503, both with Retry-After. Committed proxy egress and recipe family remain enforced. Local authorization errors are application/json objects with error and message; downstream/local media failures retain their existing media. This does not add a profile/PIN check or native v2 alias. Progressive remux streams MP4/audio MP4 locally or relays to the selected transcode transport. Local seek parse failure defaults to zero; local Range/conditional headers are not a resumable-file contract. A URL carrying remux_range=refuse (progressive_range_refusal_v1) answers a GET whose Range starts past byte 0, or is a suffix range, with 409 before any work starts or is relayed; without it that range streams from the origin. Local proxy HEAD answers with the stream headers without starting remux work; remote-node HEAD validates authority without starting an encoder. Failures after200 can truncate output. Identity dispatch selects remux only for the literal remux play method; after the endpoint family gate other accepted non-transcode methods fall through to direct-file serving. Boosted-remux grant compatibility is not established by this description. Direct files retain strongETag/ranges. The final origin response status and headers are forwarded except the private generation header; this relay is not restricted to a finite status/media list. Request construction failure500, missing origin400 and transport failure502 remain local. Read interruption can truncate committed bytes. No durable transfer, generic retry promise or websocket tunnel is advertised. The HTTP server suppresses all HEAD response bytes.",
+        "description": "Header-only bearer access JWT, current login-session validity and a stored grant owned by the same account are required on every request. No API key, cookie or query-token fallback. Missing grant404; wrong account403; ended session410; unavailable dependencies503. The proxy asks the core (signed self/proxy/authorize) and reuses an allowed decision for 2 s, never past the token expiry; a refusal is not reused. A proxy at its bound of authorize calls answers503 with Retry-After. Committed proxy egress and recipe family remain enforced. Local authorization errors are application/json objects with error and message; downstream/local media failures retain their existing media. This does not add a profile/PIN check or native v2 alias. Progressive remux streams MP4/audio MP4 locally or relays to the selected transcode transport. Local seek parse failure defaults to zero; local Range/conditional headers are not a resumable-file contract. A URL carrying remux_range=refuse (progressive_range_refusal_v1) answers a GET whose Range starts past byte 0, or is a suffix range, with 409 before any work starts or is relayed; without it that range streams from the origin. Local proxy HEAD answers with the stream headers without starting remux work; remote-node HEAD validates authority without starting an encoder. Failures after200 can truncate output. Identity dispatch selects remux only for the literal remux play method; after the endpoint family gate other accepted non-transcode methods fall through to direct-file serving. Boosted-remux grant compatibility is not established by this description. Direct files retain strongETag/ranges. The final origin response status and headers are forwarded except the private generation header; this relay is not restricted to a finite status/media list. Request construction failure500, missing origin400 and transport failure502 remain local. Read interruption can truncate committed bytes. No durable transfer, generic retry promise or websocket tunnel is advertised. The HTTP server suppresses all HEAD response bytes.",
         "listener": "proxy",
         "method": "HEAD",
         "path": "/stream/v3/{session_id}",
@@ -300733,7 +300733,7 @@
             }
           }
         ],
-        "description": "Header-only bearer access JWT, current login-session validity and a stored grant owned by the same account are required on every request. No API key, cookie or query-token fallback. Missing grant404; wrong account403; ended session410; unavailable dependencies503. A proxy without database access asks the core (signed self/proxy/authorize) and may reuse an allowed decision for up to grant_cache_ms (2 s by default, 0 is per request), never past the token expiry; a refusal of the token or the session (401, 403, 410) is answered again for at most 2 s, and no other refusal is reused. On such a proxy a client address that starts more than its budget of undecided requests is answered429, and a proxy at its bound of authorize calls503, both with Retry-After. Committed proxy egress and recipe family remain enforced. Local authorization errors are application/json objects with error and message; downstream/local media failures retain their existing media. This does not add a profile/PIN check or native v2 alias. HLS manifest uses the bound transport ID (legacy fallback session ID), forwarding raw query to the node. No manifest Range/conditional request headers are forwarded. Session tracking is refreshed by access. The final origin response status and headers are forwarded except the private generation header; this relay is not restricted to a finite status/media list. Request construction failure500, missing origin400 and transport failure502 remain local. Read interruption can truncate committed bytes. No durable transfer, generic retry promise or websocket tunnel is advertised.",
+        "description": "Header-only bearer access JWT, current login-session validity and a stored grant owned by the same account are required on every request. No API key, cookie or query-token fallback. Missing grant404; wrong account403; ended session410; unavailable dependencies503. The proxy asks the core (signed self/proxy/authorize) and reuses an allowed decision for 2 s, never past the token expiry; a refusal is not reused. A proxy at its bound of authorize calls answers503 with Retry-After. Committed proxy egress and recipe family remain enforced. Local authorization errors are application/json objects with error and message; downstream/local media failures retain their existing media. This does not add a profile/PIN check or native v2 alias. HLS manifest uses the bound transport ID (legacy fallback session ID), forwarding raw query to the node. No manifest Range/conditional request headers are forwarded. Session tracking is refreshed by access. The final origin response status and headers are forwarded except the private generation header; this relay is not restricted to a finite status/media list. Request construction failure500, missing origin400 and transport failure502 remain local. Read interruption can truncate committed bytes. No durable transfer, generic retry promise or websocket tunnel is advertised.",
         "listener": "proxy",
         "method": "GET",
         "path": "/stream/v3/{session_id}/master.m3u8",
@@ -300882,7 +300882,7 @@
             }
           }
         ],
-        "description": "Header-only bearer access JWT, current login-session validity and a stored grant owned by the same account are required on every request. No API key, cookie or query-token fallback. Missing grant404; wrong account403; ended session410; unavailable dependencies503. A proxy without database access asks the core (signed self/proxy/authorize) and may reuse an allowed decision for up to grant_cache_ms (2 s by default, 0 is per request), never past the token expiry; a refusal of the token or the session (401, 403, 410) is answered again for at most 2 s, and no other refusal is reused. On such a proxy a client address that starts more than its budget of undecided requests is answered429, and a proxy at its bound of authorize calls503, both with Retry-After. Committed proxy egress and recipe family remain enforced. Local authorization errors are application/json objects with error and message; downstream/local media failures retain their existing media. This does not add a profile/PIN check or native v2 alias. HLS manifest uses the bound transport ID (legacy fallback session ID), forwarding raw query to the node. No manifest Range/conditional request headers are forwarded. Session tracking is refreshed by access. The final origin response status and headers are forwarded except the private generation header; this relay is not restricted to a finite status/media list. Request construction failure500, missing origin400 and transport failure502 remain local. Read interruption can truncate committed bytes. No durable transfer, generic retry promise or websocket tunnel is advertised. The HTTP server suppresses all HEAD response bytes.",
+        "description": "Header-only bearer access JWT, current login-session validity and a stored grant owned by the same account are required on every request. No API key, cookie or query-token fallback. Missing grant404; wrong account403; ended session410; unavailable dependencies503. The proxy asks the core (signed self/proxy/authorize) and reuses an allowed decision for 2 s, never past the token expiry; a refusal is not reused. A proxy at its bound of authorize calls answers503 with Retry-After. Committed proxy egress and recipe family remain enforced. Local authorization errors are application/json objects with error and message; downstream/local media failures retain their existing media. This does not add a profile/PIN check or native v2 alias. HLS manifest uses the bound transport ID (legacy fallback session ID), forwarding raw query to the node. No manifest Range/conditional request headers are forwarded. Session tracking is refreshed by access. The final origin response status and headers are forwarded except the private generation header; this relay is not restricted to a finite status/media list. Request construction failure500, missing origin400 and transport failure502 remain local. Read interruption can truncate committed bytes. No durable transfer, generic retry promise or websocket tunnel is advertised. The HTTP server suppresses all HEAD response bytes.",
         "listener": "proxy",
         "method": "HEAD",
         "path": "/stream/v3/{session_id}/master.m3u8",
@@ -300991,7 +300991,7 @@
             }
           }
         ],
-        "description": "Header-only bearer access JWT, current login-session validity and a stored grant owned by the same account are required on every request. No API key, cookie or query-token fallback. Missing grant404; wrong account403; ended session410; unavailable dependencies503. A proxy without database access asks the core (signed self/proxy/authorize) and may reuse an allowed decision for up to grant_cache_ms (2 s by default, 0 is per request), never past the token expiry; a refusal of the token or the session (401, 403, 410) is answered again for at most 2 s, and no other refusal is reused. On such a proxy a client address that starts more than its budget of undecided requests is answered429, and a proxy at its bound of authorize calls503, both with Retry-After. Committed proxy egress and recipe family remain enforced. Local authorization errors are application/json objects with error and message; downstream/local media failures retain their existing media. This does not add a profile/PIN check or native v2 alias. Segment relay forwards representation conditions and marks the private proxy hop. Only a complete downstream media-segment response attempts exact-generation acknowledgement; failure is logged and is not a durable completion receipt. Partial/failed reads do not acknowledge. The final origin response status and headers are forwarded except the private generation header; this relay is not restricted to a finite status/media list. Request construction failure500, missing origin400 and transport failure502 remain local. Read interruption can truncate committed bytes. No durable transfer, generic retry promise or websocket tunnel is advertised.",
+        "description": "Header-only bearer access JWT, current login-session validity and a stored grant owned by the same account are required on every request. No API key, cookie or query-token fallback. Missing grant404; wrong account403; ended session410; unavailable dependencies503. The proxy asks the core (signed self/proxy/authorize) and reuses an allowed decision for 2 s, never past the token expiry; a refusal is not reused. A proxy at its bound of authorize calls answers503 with Retry-After. Committed proxy egress and recipe family remain enforced. Local authorization errors are application/json objects with error and message; downstream/local media failures retain their existing media. This does not add a profile/PIN check or native v2 alias. Segment relay forwards representation conditions and marks the private proxy hop. Only a complete downstream media-segment response attempts exact-generation acknowledgement; failure is logged and is not a durable completion receipt. Partial/failed reads do not acknowledge. The final origin response status and headers are forwarded except the private generation header; this relay is not restricted to a finite status/media list. Request construction failure500, missing origin400 and transport failure502 remain local. Read interruption can truncate committed bytes. No durable transfer, generic retry promise or websocket tunnel is advertised.",
         "listener": "proxy",
         "method": "GET",
         "path": "/stream/v3/{session_id}/segment/{name}",
@@ -301993,7 +301993,7 @@
           },
           "required": true
         },
-        "description": "The configuration the calling node declares from its environment, sent at startup before its first configuration read and again every minute while the node runs, so a row or lock changed on the core is put back. The fields a node may declare follow its row's type: a transcode node declares name, url and its transcode fields; a proxy declares max_jobs and max_bandwidth_kbps, never its name or url. A proxy's public_url and group are set only by an administrator: ones a proxy sends are ignored before validation, so a malformed one refuses nothing. A proxy's cap is applied only when it does not raise the row's (0 or unset is unlimited): a key may lower its proxy's caps, never raise them. A value other than the row's is counted (silo_node_registration_ignored_total, by node and field) and logged with the node id and field names at most once a minute. The core validates the declared fields as an administrator update is validated, writes them to the node's row, and for a transcode node sets env_managed to exactly the declared field names, so a field the node no longer declares is unlocked; an empty body unlocks every field. A proxy's env_managed is left as it was: only its database declaration sets or releases a proxy's locks, so this route never refuses an administrator anything. changed in the answer reports whether the registration changed the row or its locks; an unchanged one commits no configuration revision and makes no API server reload its node pools. Administrator updates that would change a locked field are refused. A changed URL must be free among transcode nodes (409 url_taken). A refused value is 422 invalid naming its field. 404: the node row is gone. 429: the node exceeded its request budget on this server. 503 is transient.",
+        "description": "The configuration the calling node declares from its environment, sent at startup before its first configuration read and again every minute while the node runs, so a row or lock changed on the core is put back. The fields a node may declare follow its row's type: a transcode node declares name, url and its transcode fields; a proxy declares max_jobs and max_bandwidth_kbps, never its name or url. A proxy's public_url and group are set only by an administrator: ones a proxy sends are ignored before validation, so a malformed one refuses nothing. A proxy's cap is applied only when it does not raise the row's (0 or unset is unlimited): a key may lower its proxy's caps, never raise them. A value other than the row's is counted (silo_node_registration_ignored_total, by node and field) and logged with the node id and field names at most once a minute. The core validates the declared fields as an administrator update is validated, writes them to the node's row, and for a transcode node sets env_managed to exactly the declared field names, so a field the node no longer declares is unlocked; an empty body unlocks every field. A proxy's env_managed is cleared: a proxy holds no lock, so this route never refuses an administrator anything, and a lock left from before proxies worked from their keys is released. changed in the answer reports whether the registration changed the row or its locks; an unchanged one commits no configuration revision and makes no API server reload its node pools. Administrator updates that would change a locked field are refused. A changed URL must be free among transcode nodes (409 url_taken). A refused value is 422 invalid naming its field. 404: the node row is gone. 429: the node exceeded its request budget on this server. 503 is transient.",
         "retry_safety": "natural_idempotent",
         "listener": "api",
         "method": "PUT",
@@ -302937,7 +302937,7 @@
           },
           "required": true
         },
-        "description": "Whether the viewer who presented access_token in an Authorization header may play playback_session_id on the calling proxy, and from which recipe. The answer is 200 for a viewer who is allowed and for one who is refused: allow false carries the status, error code and message the proxy answers that viewer with, and never an HTTP 401, which is only ever about the proxy's own key. cache_ms is how long the proxy may reuse an allowed decision; 0 is not at all. 400: no session id or token. 429: the proxy exceeded its viewer-path budget on this server. 501: this server mounts the route without serving it. 503 is transient: the core cannot decide right now, and the proxy answers its viewer 503.",
+        "description": "Whether the viewer who presented access_token in an Authorization header may play playback_session_id on the calling proxy, and from which recipe. The answer is 200 for a viewer who is allowed and for one who is refused: allow false carries the status, error code and message the proxy answers that viewer with, and never an HTTP 401, which is only ever about the proxy's own key. The proxy reuses an allowed decision for two seconds, never past expires_at. 400: no session id or token. 429: the proxy exceeded its viewer-path budget on this server. 501: this server mounts the route without serving it. 503 is transient: the core cannot decide right now, and the proxy answers its viewer 503.",
         "retry_safety": "natural_idempotent",
         "listener": "api",
         "method": "POST",
@@ -303344,7 +303344,7 @@
           },
           "required": true
         },
-        "description": "Reserve download bytes for the calling proxy from the server-wide and per-account budgets every server shares. requests asks for bytes per account, at most 256 accounts; grants answers each in order with the bytes given (0 is a refusal) and retry_after_ms, the wait before they may be sent or asked for again. Leases are made for the calling proxy: the server-wide budget owes one proxy at most one lease, so a lease that would wait on it while the proxy's previous lease still does is refused, and one proxy may name at most 512 distinct accounts a minute on each server; an item for another account is refused until the minute turns. A grant not spent within valid_ms of the answer is lost. Each answer spends budget, so a repeated request reserves again. 400: a malformed request. 429: the proxy exceeded its viewer-path budget on this server. 501: this server mounts the route without serving it. 503 is transient: the proxy spends what it still holds and then paces downloads by its own caps.",
+        "description": "Reserve download bytes for the calling proxy from the server-wide and per-account budgets every server shares, as one of this server's own transfers does. The request names the account and the bytes; the answer gives the bytes reserved (at most 250 ms of the strictest cap) and retry_after_ms, the wait before they may be sent. Each answer spends budget, so a repeated request reserves again. 400: a malformed request. 429: the proxy exceeded its viewer-path budget on this server. 501: this server has no shared budget (no Redis). 503 is transient. On any failure the proxy paces that lease by its own caps.",
         "retry_safety": "non_retryable",
         "listener": "api",
         "method": "POST",
@@ -304421,7 +304421,25 @@
         ],
         "type": "object"
       },
-      "nodecontrol_DownloadBudgetGrant": {
+      "nodecontrol_DownloadBudgetRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "user_id": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user_id",
+          "bytes"
+        ],
+        "type": "object"
+      },
+      "nodecontrol_DownloadBudgetResponse": {
         "additionalProperties": false,
         "properties": {
           "bytes": {
@@ -304431,68 +304449,10 @@
           "retry_after_ms": {
             "format": "int64",
             "type": "integer"
-          },
-          "user_id": {
-            "format": "int64",
-            "type": "integer"
           }
         },
         "required": [
-          "user_id",
           "bytes"
-        ],
-        "type": "object"
-      },
-      "nodecontrol_DownloadBudgetItem": {
-        "additionalProperties": false,
-        "properties": {
-          "bytes": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "user_id": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "user_id",
-          "bytes"
-        ],
-        "type": "object"
-      },
-      "nodecontrol_DownloadBudgetRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "requests": {
-            "items": {
-              "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_DownloadBudgetItem"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "requests"
-        ],
-        "type": "object"
-      },
-      "nodecontrol_DownloadBudgetResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "grants": {
-            "items": {
-              "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_DownloadBudgetGrant"
-            },
-            "type": "array"
-          },
-          "valid_ms": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "grants",
-          "valid_ms"
         ],
         "type": "object"
       },
@@ -304681,10 +304641,6 @@
           "allow": {
             "type": "boolean"
           },
-          "cache_ms": {
-            "format": "int64",
-            "type": "integer"
-          },
           "digest": {
             "type": "string"
           },
@@ -304710,8 +304666,7 @@
           }
         },
         "required": [
-          "allow",
-          "cache_ms"
+          "allow"
         ],
         "type": "object"
       },
@@ -304720,10 +304675,6 @@
         "properties": {
           "download": {
             "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyDownloadConfig"
-          },
-          "grant_cache_ms": {
-            "format": "int64",
-            "type": "integer"
           },
           "stream_token_keys": {
             "additionalProperties": false,
@@ -304774,10 +304725,6 @@
               "keys"
             ],
             "type": "object"
-          },
-          "sync_ms": {
-            "format": "int64",
-            "type": "integer"
           },
           "trusted_proxies": {
             "type": "string"
@@ -306637,10 +306584,6 @@
             "format": "int64",
             "type": "integer"
           },
-          "grant_cache_ms": {
-            "format": "int64",
-            "type": "integer"
-          },
           "key_rejected": {
             "type": "boolean"
           },
@@ -306654,18 +306597,12 @@
           "stream_token_keys": {
             "format": "int64",
             "type": "integer"
-          },
-          "sync_ms": {
-            "format": "int64",
-            "type": "integer"
           }
         },
         "required": [
           "node_id",
           "key_rejected",
           "stream_token_keys",
-          "grant_cache_ms",
-          "sync_ms",
           "cached_grants",
           "report"
         ],
