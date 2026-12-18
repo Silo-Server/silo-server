@@ -1101,7 +1101,7 @@ function NodeForm({
   defaultGroup: string;
   onClose: () => void;
   /** Called with the stored node after a create succeeds, once the form has closed. */
-  onCreated?: (created: { id: string; name: string }) => void;
+  onCreated?: (created: Pick<StreamNode, "id" | "name" | "type">) => void;
   /** Reports whether a save is in flight. */
   onSavingChange?: (saving: boolean) => void;
 }) {
@@ -1253,7 +1253,7 @@ function NodeForm({
       createMutation.mutate(body, {
         onSuccess: (saved) => {
           onClose();
-          if (saved) onCreated?.({ id: saved.id, name: saved.name });
+          if (saved) onCreated?.({ id: saved.id, name: saved.name, type: saved.type });
         },
       });
     }
