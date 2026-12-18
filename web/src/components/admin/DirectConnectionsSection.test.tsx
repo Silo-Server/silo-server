@@ -452,7 +452,7 @@ describe("summary and addresses", () => {
       ],
     });
 
-    expect(screen.getByText("Public IP: 203.0.113.7 and 2001:db8::1")).toBeInTheDocument();
+    expect(screen.getByText("Public IP: 203.0.113.7, 2001:db8::1")).toBeInTheDocument();
   });
 });
 
