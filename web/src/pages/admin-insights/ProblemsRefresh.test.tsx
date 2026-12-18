@@ -53,14 +53,25 @@ function openProblems({
       if (fallback && reads.length > 1) return new Response(null, { status: 404 });
       if (searchParams.has("refusal_kind")) await holdRefusals;
       if (holdFirst && reads.length === 1) return new Promise<Response>(() => {});
-      if (reads.length > 1 && searchParams.has("refresh") && !searchParams.has("as_of"))
-        await holdRefresh;
-      const title = searchParams.has("as_of")
+      const paged = searchParams.has("problems_cursor") || searchParams.has("refusals_cursor");
+      if (reads.length > 1 && searchParams.has("refresh") && !paged) await holdRefresh;
+      const title = paged
         ? "Older session"
         : reads.length > 1 && searchParams.has("refresh")
           ? "Fresh session"
           : "First session";
-      const result = { ...page, problems: [{ ...page.problems[1], title }] };
+      const result = {
+        ...page,
+        problems: [{ ...page.problems[1], title }],
+        groups_page: { has_more: false },
+        problems_page: searchParams.has("problems_cursor")
+          ? { has_more: false }
+          : { has_more: true, next_cursor: "older-sessions" },
+        refusals_page:
+          expireRefusals && !paged
+            ? { has_more: true, next_cursor: "older-refusals" }
+            : { has_more: false },
+      };
       if (expireRefusals && searchParams.get("problem_kind") === "problems")
         return jsonResponse({
           ...result,
@@ -90,6 +101,9 @@ it("refreshes the cached first page without a cutoff when a later page is open",
   await screen.findByText("First session");
   fireEvent.click(screen.getByLabelText("Next page"));
   await screen.findByText("Older session");
+  expect(reads.at(-1)?.get("problems_cursor")).toBe("older-sessions");
+  expect(reads.at(-1)?.get("include_total")).toBe("true");
+  expect(screen.getByLabelText("Next page")).toBeDisabled();
   const before = reads.length;
   fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
   await waitFor(() => expect(reads).toHaveLength(before + 1));
@@ -102,11 +116,11 @@ it("refreshes the cached first page without a cutoff when a later page is open",
       .slice(before)
       .map((q) => [
         q.get("refresh"),
-        q.get("problems_offset"),
+        q.get("problems_cursor"),
         q.get("as_of"),
         q.get("problem_kind"),
       ]),
-  ).toEqual([["true", "0", null, "heavy_buffering"]]);
+  ).toEqual([["true", null, null, "heavy_buffering"]]);
 });
 
 it("starts a fresh read when Refresh interrupts the initial load", async () => {
@@ -184,7 +198,7 @@ it("remembers a table's size but not its page and clears sizes on Reset", async 
   const restored = await revisit(reads);
   expect(restored.get("problems_limit")).toBe("25");
   expect(restored.get("groups_limit")).toBe("10");
-  expect(restored.get("problems_offset")).toBe("0");
+  expect(restored.get("problems_cursor")).toBeNull();
   await user.click(screen.getByRole("button", { name: "Reset" }));
   await waitFor(() => expect(reads.at(-1)?.get("problems_limit")).toBe("10"));
   expect((await revisit(reads)).get("problems_limit")).toBe("10");
@@ -230,9 +244,9 @@ it("releases the report cutoff when all refusals expire on a later page", async 
   await screen.findByText("First session");
   fireEvent.click(screen.getAllByLabelText("Next page").at(-1)!);
   await screen.findByText("Older session");
-  expect(reads.at(-1)?.get("refusals_offset")).toBe("10");
+  expect(reads.at(-1)?.get("refusals_cursor")).toBe("older-refusals");
   fireEvent.click(screen.getByRole("button", { name: "Problems" }));
   await waitFor(() => expect(screen.queryByRole("heading", { name: "Refused starts" })).toBeNull());
-  await waitFor(() => expect(reads.at(-1)?.get("refusals_offset")).toBe("0"));
+  await waitFor(() => expect(reads.at(-1)?.get("refusals_cursor")).toBeNull());
   expect(reads.at(-1)?.has("as_of")).toBe(false);
 });

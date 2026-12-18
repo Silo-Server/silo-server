@@ -2724,25 +2724,41 @@ window. The implementation and its edge cases are documented in
   Each day counts sessions by start date and refused attempts by refusal date. The timeline
   counts each attempt separately, even when the table combines several into one row.
 
-  Pass the returned `as_of` instant unchanged when paging. Omit it for a new report. It
-  anchors preset ranges and excludes sessions ending or attempts refused at or after that
-  instant. Future values are capped at database time. Late reports and cleanup can still
-  change earlier results. Both Problems reads require an IANA zone for `tz` and reject
-  the server-local alias `Local` with `422`.
+  Each list has its own cursor. Omit a list's cursor to read its first page. When
+  `has_more` is true, pass that list's `next_cursor` as its cursor parameter to advance.
+  Keep the other lists' current request cursors unchanged. All three limits default to 50.
+
+  | List | Cursor parameter | Response page | Limit | Maximum |
+  | --- | --- | --- | --- | --- |
+  | Groups | `groups_cursor` | `groups_page` | `groups_limit` | 200 |
+  | Recent problems | `problems_cursor` | `problems_page` | `problems_limit` | 100 |
+  | Refused starts | `refusals_cursor` | `refusals_page` | `refusals_limit` | 100 |
+
+  Groups sort by session count descending, then group key ascending. Recent sessions
+  sort by start time and session ID, both descending. Refusal groups sort by most recent
+  attempt time and then highest attempt ID, both descending. These tiebreakers keep
+  rows with equal counts or timestamps distinct when continuing a list.
+
+  The web admin requests `include_total=true` to show the matching row range in each
+  footer. Otherwise the response omits `groups_total`, `problems_total` and
+  `refusals_total`. Summary counts and the timeline are always for the report window.
+
+  The response's `as_of` is the report cutoff. Each cursor carries that cutoff so later
+  pages exclude newer session endings and refusal attempts. Cursors in one request must
+  share a cutoff. Omit all three to start a new report. Late reports, corrections and
+  retention can still change rows and counts. Both Problems reads require an IANA zone
+  for `tz` and reject the server-local alias `Local` with `422`.
+
+  Cursors are bound to the caller, list, report filters, grouping, sort, list size and
+  that list's kind filter. Changing a list's size or kind resets only that list.
+  A malformed, tampered or mismatched cursor returns `400 invalid_cursor`.
 
   For a preset range without list or drill-down filters, the first page shares one cache
-  entry across page sizes for the same scope and grouping. The original read
-  has its own entry. Later pages and requests with `as_of` bypass the cache.
+  entry across page sizes for the same scope and grouping. The original read has its own
+  entry. Requests with a cursor bypass the cache.
 
-  The three lists page independently. Each accepts a zero-based offset and a positive limit.
-  The default limit is also the maximum. Each `*_total` counts matching rows before pagination
-  and `*_truncated` indicates whether more rows follow the page.
-
-  | List | Offset | Limit | Default | Row filter |
-  | --- | --- | --- | --- | --- |
-  | `groups` | `groups_offset` | `groups_limit` | 200 | — |
-  | `problems` | `problems_offset` | `problems_limit` | 100 | `problem_kind` accepts `failed_start`, `heavy_buffering`, `ended_before_picture` or `problems` |
-  | `refusals` | `refusals_offset` | `refusals_limit` | 100 | `refusal_kind` accepts `fault`, `not_supported` or `policy` |
+  `problem_kind` accepts `failed_start`, `heavy_buffering`, `ended_before_picture` or
+  `problems`. `refusal_kind` accepts `fault`, `not_supported` or `policy`.
 
   `problem_kind=problems` includes failed starts and heavy buffering together. It excludes
   sessions that ended before a picture. Server faults contribute to `totals.problems` and

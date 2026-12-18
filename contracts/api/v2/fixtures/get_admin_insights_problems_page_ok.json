@@ -44,7 +44,7 @@
       "refused_starts": 5
     }
   ],
-  "groups_truncated": true,
+  "groups_truncated": false,
   "problems": [
     {
       "kind": "heavy_buffering",
@@ -101,7 +101,7 @@
       "failure_classification": "decode_error"
     }
   ],
-  "problems_truncated": true,
+  "problems_truncated": false,
   "refusals": [
     {
       "reason": "client_hls_unsupported",
@@ -120,7 +120,7 @@
       "device_model": "Ultra"
     }
   ],
-  "refusals_truncated": true,
+  "refusals_truncated": false,
   "as_of": "2026-01-02T03:04:05.678Z",
   "timeline": [
     {
@@ -142,7 +142,16 @@
       "policy": 0
     }
   ],
-  "groups_total": 5,
-  "problems_total": 53,
-  "refusals_total": 3
+  "groups_page": {
+    "has_more": false
+  },
+  "groups_total": 1,
+  "problems_page": {
+    "has_more": false
+  },
+  "problems_total": 2,
+  "refusals_page": {
+    "has_more": false
+  },
+  "refusals_total": 1
 }

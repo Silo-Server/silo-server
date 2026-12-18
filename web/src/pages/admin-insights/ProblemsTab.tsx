@@ -185,13 +185,12 @@ export function ProblemsTab({
     setSize("refusals", size),
   );
   const { capability, query } = useAdminInsightsProblems(scope, {
-    // All three lists share the response window until they are back on page one.
-    as_of: groupsPage.asOf ?? problemsPage.asOf ?? refusalsPage.asOf,
-    groups_offset: groupsPage.offset,
+    include_total: true,
+    groups_cursor: groupsPage.cursor,
     groups_limit: groupsPage.pageSize,
-    problems_offset: problemsPage.offset,
+    problems_cursor: problemsPage.cursor,
     problems_limit: problemsPage.pageSize,
-    refusals_offset: refusalsPage.offset,
+    refusals_cursor: refusalsPage.cursor,
     refusals_limit: refusalsPage.pageSize,
     problem_kind: problemKind,
     refusal_kind: refusalKind,
@@ -312,12 +311,13 @@ export function ProblemsTab({
     table: "groups" | "problems" | "refusals",
     page: ReturnType<typeof useProblemPage>,
   ) => {
-    if (capability.data === "paged" && "groups_total" in data) {
+    if (capability.data === "paged" && "groups_page" in data) {
       return (
         <ProblemPagination
           pagination={page}
-          total={data[`${table}_total`]}
-          asOf={data.as_of}
+          total={data[`${table}_total`] ?? 0}
+          rowCount={data[table].length}
+          pageInfo={data[`${table}_page`]}
           updating={query.isFetching || query.isPlaceholderData}
         />
       );

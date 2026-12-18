@@ -7,30 +7,33 @@ export function ProblemPagination({
   pagination,
   total,
   updating,
-  asOf,
+  pageInfo,
+  rowCount,
 }: {
   pagination: ReturnType<typeof useProblemPage>;
   total: number;
   updating?: boolean;
-  asOf?: string;
+  pageInfo: { has_more: boolean; next_cursor?: string };
+  rowCount: number;
 }) {
-  const { page, pageSize, onPageChange } = pagination;
+  const { page, onPageChange } = pagination;
   useEffect(() => {
-    const last = Math.max(0, Math.ceil(total / pageSize) - 1);
-    if (!updating && page > last) onPageChange(last, asOf);
-  }, [page, pageSize, onPageChange, total, updating, asOf]);
-  if (total <= 0) return null;
+    // A retention sweep can remove every row after a saved cursor.
+    if (!updating && page > 0 && rowCount === 0) onPageChange(0);
+  }, [page, rowCount, onPageChange, updating]);
+  if (total <= 0 || rowCount === 0) return null;
   return (
     <fieldset disabled={updating} className="min-w-0 disabled:opacity-60">
       <TablePagination
         {...pagination}
         onPageChange={(next) => {
-          if (!updating) onPageChange(next, asOf);
+          if (!updating) onPageChange(next, pageInfo.next_cursor);
         }}
         onPageSizeChange={(size) => {
           if (!updating) pagination.onPageSizeChange(size);
         }}
         total={total}
+        cursorPage={{ hasMore: pageInfo.has_more && !!pageInfo.next_cursor, rowCount }}
         pageSizeOptions={PROBLEM_PAGE_SIZES}
         className="mt-4 flex-wrap"
       />

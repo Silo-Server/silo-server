@@ -2,7 +2,9 @@ package apiv2
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
@@ -32,13 +34,13 @@ type AdminInsightsProblemsInput struct {
 
 type AdminInsightsProblemsPageInput struct {
 	AdminInsightsProblemsInput
-	AsOf           string `query:"as_of" format:"date-time" doc:"Reuse the previous page’s cutoff to exclude later session endings and refusal attempts. Defaults to the report time."`
-	GroupsLimit    int    `query:"groups_limit" minimum:"1" maximum:"200" default:"200" doc:"Page size for groups"`
-	GroupsOffset   int    `query:"groups_offset" minimum:"0" doc:"Number of rows to skip in groups"`
-	ProblemsLimit  int    `query:"problems_limit" minimum:"1" maximum:"100" default:"100" doc:"Page size for problems"`
-	ProblemsOffset int    `query:"problems_offset" minimum:"0" doc:"Number of rows to skip in problems"`
-	RefusalsLimit  int    `query:"refusals_limit" minimum:"1" maximum:"100" default:"100" doc:"Page size for refusals"`
-	RefusalsOffset int    `query:"refusals_offset" minimum:"0" doc:"Number of rows to skip in refusals"`
+	IncludeTotal   bool   `query:"include_total" doc:"Return exact matching row counts for all three lists"`
+	GroupsLimit    int    `query:"groups_limit" minimum:"1" maximum:"200" default:"50" doc:"Page size for groups"`
+	GroupsCursor   string `query:"groups_cursor" maxLength:"8192" doc:"Opaque continuation from groups_page.next_cursor. Combine only cursors from the same report cutoff."`
+	ProblemsLimit  int    `query:"problems_limit" minimum:"1" maximum:"100" default:"50" doc:"Page size for problems"`
+	ProblemsCursor string `query:"problems_cursor" maxLength:"8192" doc:"Opaque continuation from problems_page.next_cursor. Combine only cursors from the same report cutoff."`
+	RefusalsLimit  int    `query:"refusals_limit" minimum:"1" maximum:"100" default:"50" doc:"Page size for refusals"`
+	RefusalsCursor string `query:"refusals_cursor" maxLength:"8192" doc:"Opaque continuation from refusals_page.next_cursor. Combine only cursors from the same report cutoff."`
 	ProblemKind    string `query:"problem_kind" enum:"failed_start,heavy_buffering,ended_before_picture,problems" doc:"Filter only the problems list and problems_total. Use problems for failed starts and heavy buffering together."`
 	RefusalKind    string `query:"refusal_kind" enum:"fault,not_supported,policy" doc:"Filter only the refusals list and refusals_total"`
 }
@@ -140,11 +142,14 @@ type AdminInsightsProblemsDay struct {
 
 type AdminInsightsProblemsPage struct {
 	AdminInsightsProblems
-	AsOf          Instant                    `json:"as_of" doc:"UTC cutoff for the report. Pass this value unchanged when paging."`
+	AsOf          Instant                    `json:"as_of" doc:"UTC cutoff for the report. Each continuation cursor carries this instant."`
 	Timeline      []AdminInsightsProblemsDay `json:"timeline" doc:"Sessions and individual refused attempts per local day across the full window, oldest first. Empty dates are omitted. List filters and pagination do not affect these counts."`
-	GroupsTotal   int64                      `json:"groups_total" doc:"Number of matching groups before pagination"`
-	ProblemsTotal int64                      `json:"problems_total" doc:"Number of matching sessions after problem_kind and before pagination"`
-	RefusalsTotal int64                      `json:"refusals_total" doc:"Number of refusal groups after refusal_kind and before pagination"`
+	GroupsPage    PageInfo                   `json:"groups_page"`
+	GroupsTotal   *int64                     `json:"groups_total,omitempty" doc:"Number of matching groups before pagination"`
+	ProblemsPage  PageInfo                   `json:"problems_page"`
+	ProblemsTotal *int64                     `json:"problems_total,omitempty" doc:"Number of matching sessions after problem_kind and before pagination"`
+	RefusalsPage  PageInfo                   `json:"refusals_page"`
+	RefusalsTotal *int64                     `json:"refusals_total,omitempty" doc:"Number of refusal groups after refusal_kind and before pagination"`
 }
 
 type AdminInsightsProblems struct {
@@ -195,14 +200,16 @@ func registerAdminInsightsProblems(reg *Registry) {
 		return out, nil
 	})
 	Register(reg, insightsOp("problems", "getAdminInsightsProblems", "Read closed playback sessions that failed to start, ended before a picture or buffered heavily, and the starts the server refused, grouped by client, platform, device, play method or adaptation reason."), func(ctx context.Context, in *AdminInsightsProblemsInput) (*AdminInsightsProblemsOutput, error) {
-		res, err := readInsightsProblems(ctx, reg, &AdminInsightsProblemsPageInput{AdminInsightsProblemsInput: *in}, true)
+		res, err := readInsightsProblems(ctx, reg, &AdminInsightsProblemsPageInput{AdminInsightsProblemsInput: *in}, nil)
 		if err != nil {
 			return nil, err
 		}
 		return &AdminInsightsProblemsOutput{Body: adminInsightsProblemsOf(res)}, nil
 	})
+	cursors := NewCursors(reg.deps.CursorSecret)
 	Register(reg, insightsOp("problems/page", "getAdminInsightsProblemsPage", "Read individual pages of playback problems, groups and refused starts alongside daily counts for the full window."), func(ctx context.Context, in *AdminInsightsProblemsPageInput) (*AdminInsightsProblemsPageOutput, error) {
-		res, err := readInsightsProblems(ctx, reg, in, false)
+		pages := problemsPaging(ctx, cursors, in)
+		res, err := readInsightsProblems(ctx, reg, in, &pages)
 		if err != nil {
 			return nil, err
 		}
@@ -210,7 +217,30 @@ func registerAdminInsightsProblems(reg *Registry) {
 			AdminInsightsProblems: adminInsightsProblemsOf(res),
 			AsOf:                  NewInstant(res.AsOf),
 			Timeline:              make([]AdminInsightsProblemsDay, len(res.Timeline)),
-			GroupsTotal:           res.GroupsTotal, ProblemsTotal: res.ProblemsTotal, RefusalsTotal: res.RefusalsTotal,
+		}
+		if in.IncludeTotal {
+			body.GroupsTotal, body.ProblemsTotal, body.RefusalsTotal = &res.GroupsTotal, &res.ProblemsTotal, &res.RefusalsTotal
+		}
+		if res.GroupsTruncated {
+			last := res.Groups[len(res.Groups)-1]
+			body.GroupsPage, err = pages.next(pages.groups, res.AsOf, handlers.InsightsGroupPosition{Sessions: last.Sessions, Key: last.Key})
+			if err != nil {
+				return nil, err
+			}
+		}
+		if res.ProblemsTruncated {
+			last := res.Problems[len(res.Problems)-1]
+			body.ProblemsPage, err = pages.next(pages.problems, res.AsOf, handlers.InsightsProblemPosition{StartedAt: last.StartedAt, SessionID: last.SessionID})
+			if err != nil {
+				return nil, err
+			}
+		}
+		if res.RefusalsTruncated {
+			last := res.Refusals[len(res.Refusals)-1]
+			body.RefusalsPage, err = pages.next(pages.refusals, res.AsOf, handlers.InsightsRefusalPosition{LastAt: last.LastAt, ID: last.ID})
+			if err != nil {
+				return nil, err
+			}
 		}
 		for i, day := range res.Timeline {
 			body.Timeline[i] = AdminInsightsProblemsDay(day)
@@ -219,7 +249,90 @@ func registerAdminInsightsProblems(reg *Registry) {
 	})
 }
 
-func readInsightsProblems(ctx context.Context, reg *Registry, in *AdminInsightsProblemsPageInput, legacy bool) (*handlers.AdminInsightsProblems, error) {
+// Bind only the filters and limit that affect each list. Paging one list
+// must not invalidate cursors when another list changes size or kind.
+type problemsCursors struct {
+	signer                     *Cursors
+	groups, problems, refusals CursorScope
+}
+
+func problemsPaging(ctx context.Context, c *Cursors, in *AdminInsightsProblemsPageInput) problemsCursors {
+	shared := in.AdminInsightsProblemsInput
+	shared.Refresh = false
+	security := strconv.Itoa(claimsFrom(ctx).UserID) + "/" + profileFrom(ctx) + "/" + viewerScopeDigest(ctx)
+	scope := func(sort, tie, kind string, limit int) CursorScope {
+		filter, _ := json.Marshal(struct {
+			AdminInsightsProblemsInput
+			Kind  string
+			Limit int
+		}{shared, kind, limit})
+		return CursorScope{OperationID: "getAdminInsightsProblemsPage", Security: security, Filter: string(filter), Sort: sort, Tiebreaker: tie}
+	}
+	return problemsCursors{
+		signer:   c,
+		groups:   scope("sessions_desc", "group_key", "", in.GroupsLimit),
+		problems: scope("started_at_desc", "session_id_desc", in.ProblemKind, in.ProblemsLimit),
+		refusals: scope("last_at_desc", "max_id_desc", in.RefusalKind, in.RefusalsLimit),
+	}
+}
+
+// Group keys can identify devices. Seal the position before signing it.
+type problemsContinuation struct {
+	AsOf     time.Time
+	Position string
+}
+
+func (p problemsCursors) next(scope CursorScope, at time.Time, pos any) (PageInfo, error) {
+	if err := p.signer.Unconfigured(); err != nil {
+		return PageInfo{}, err
+	}
+	raw, err := json.Marshal(pos)
+	if err != nil {
+		return PageInfo{}, err
+	}
+	sealed, err := p.signer.seal(string(raw))
+	if err != nil {
+		return PageInfo{}, err
+	}
+	cursor, err := p.signer.Encode(scope, problemsContinuation{at, sealed})
+	if err != nil {
+		return PageInfo{}, err
+	}
+	return PageInfo{HasMore: true, NextCursor: cursor}, nil
+}
+
+// Any active cursor anchors all three lists. Combining different cutoffs
+// would silently drop a page boundary from one of the lists.
+func (p problemsCursors) resume(in *AdminInsightsProblemsPageInput, q *handlers.AdminInsightsProblemsQuery) *Problem {
+	for _, list := range []struct {
+		token string
+		scope CursorScope
+		after any
+	}{
+		{in.GroupsCursor, p.groups, &q.GroupsAfter},
+		{in.ProblemsCursor, p.problems, &q.ProblemsAfter},
+		{in.RefusalsCursor, p.refusals, &q.RefusalsAfter},
+	} {
+		if list.token == "" {
+			continue
+		}
+		var pos problemsContinuation
+		if err := p.signer.Decode(list.scope, list.token, &pos); err != nil {
+			return err
+		}
+		if !q.AsOf.IsZero() && !q.AsOf.Equal(pos.AsOf) {
+			return NewProblem(TypeInvalidCursor, "All cursors must use the same report cutoff.")
+		}
+		raw, ok := p.signer.open(pos.Position)
+		if !ok || json.Unmarshal([]byte(raw), list.after) != nil {
+			return NewProblem(TypeInvalidCursor, "Invalid Problems position.")
+		}
+		q.AsOf = pos.AsOf
+	}
+	return nil
+}
+
+func readInsightsProblems(ctx context.Context, reg *Registry, in *AdminInsightsProblemsPageInput, pages *problemsCursors) (*handlers.AdminInsightsProblems, error) {
 	if reg.deps.AdminInsights == nil {
 		return nil, unavailable("insights")
 	}
@@ -230,25 +343,22 @@ func readInsightsProblems(ctx context.Context, reg *Registry, in *AdminInsightsP
 	if strings.TrimSpace(q.TZ) == "Local" {
 		return nil, validationProblem("query.tz", codeInvalid, "Expected an IANA time zone.")
 	}
-	var asOf time.Time
-	if in.AsOf != "" {
-		at, err := time.Parse(time.RFC3339Nano, in.AsOf)
-		if err != nil || at.UTC().Year() < 2 {
-			return nil, validationProblem("query.as_of", codeInvalid, "Expected an RFC 3339 instant.")
-		}
-		asOf = at.UTC().Truncate(time.Millisecond)
-	}
-	res, err := reg.deps.AdminInsights.ReadAdminInsightsProblems(ctx, handlers.AdminInsightsProblemsQuery{
+	query := handlers.AdminInsightsProblemsQuery{
 		AdminInsightsWindowQuery: q,
-		AsOf:                     asOf,
-		Legacy:                   legacy,
+		Legacy:                   pages == nil,
 		ClientName:               strings.TrimSpace(in.ClientName), DevicePlatform: strings.TrimSpace(in.DevicePlatform),
 		DeviceModel: strings.TrimSpace(in.DeviceModel), PlayMethod: in.PlayMethod,
 		AdaptationReason: strings.TrimSpace(in.AdaptationReason), GroupBy: in.GroupBy,
-		GroupsLimit: in.GroupsLimit, GroupsOffset: in.GroupsOffset,
-		ProblemsLimit: in.ProblemsLimit, ProblemsOffset: in.ProblemsOffset, ProblemKind: in.ProblemKind,
-		RefusalsLimit: in.RefusalsLimit, RefusalsOffset: in.RefusalsOffset, RefusalKind: in.RefusalKind,
-	}, cacheRefresh(ctx, in.Refresh))
+		GroupsLimit:   in.GroupsLimit,
+		ProblemsLimit: in.ProblemsLimit, ProblemKind: in.ProblemKind,
+		RefusalsLimit: in.RefusalsLimit, RefusalKind: in.RefusalKind,
+	}
+	if pages != nil {
+		if p := pages.resume(in, &query); p != nil {
+			return nil, p
+		}
+	}
+	res, err := reg.deps.AdminInsights.ReadAdminInsightsProblems(ctx, query, cacheRefresh(ctx, in.Refresh))
 	if errors.Is(err, handlers.ErrInvalidInsightsQuery) {
 		// Only the time zone and custom window can fail after schema and scope validation.
 		if _, zoneErr := time.LoadLocation(strings.TrimSpace(q.TZ)); zoneErr != nil {

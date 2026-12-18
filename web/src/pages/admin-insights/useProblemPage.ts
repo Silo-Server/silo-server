@@ -1,25 +1,27 @@
 import { useState } from "react";
-// Change the offset before issuing a query with narrower filters. Keep each
-// table's page size when switching ranges and drilling into a group.
+
+// The first page has no cursor. Keep one opaque cursor per subsequent page
+// in this table's current scope so Previous can revisit the prior boundary.
 export function useProblemPage(
   filters: readonly unknown[],
   pageSize: number,
   onPageSizeChange: (size: number) => void,
 ) {
   const scope = JSON.stringify([filters, pageSize]);
-  const [state, setState] = useState<{
-    scope: string;
-    page: number;
-    asOf?: string;
-  }>({ scope, page: 0 });
-  const page = state.scope === scope ? state.page : 0;
-  if (state.scope !== scope) setState({ scope, page });
+  const [state, setState] = useState<{ scope: string; cursors: string[] }>({ scope, cursors: [] });
+  const cursors = state.scope === scope ? state.cursors : [];
+  if (state.scope !== scope) setState({ scope, cursors });
   return {
-    page,
+    page: cursors.length,
     pageSize,
-    offset: page * pageSize,
-    asOf: page > 0 ? state.asOf : undefined,
-    onPageChange: (next: number, asOf?: string) => setState({ scope, page: next, asOf }),
+    cursor: cursors.at(-1),
+    onPageChange(next: number, nextCursor?: string) {
+      if (next >= 0 && next < cursors.length) {
+        setState({ scope, cursors: cursors.slice(0, next) });
+      } else if (next === cursors.length + 1 && nextCursor) {
+        setState({ scope, cursors: [...cursors, nextCursor] });
+      }
+    },
     onPageSizeChange,
   };
 }

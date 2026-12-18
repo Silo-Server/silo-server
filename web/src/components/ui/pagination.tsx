@@ -22,6 +22,8 @@ export interface TablePaginationProps {
   /** Total number of matching rows across all pages. */
   total: number;
   onPageChange: (page: number) => void;
+  /** Cursor lists can move through visited pages or follow the next cursor only. */
+  cursorPage?: { hasMore: boolean; rowCount: number };
   /** When provided, renders a rows-per-page selector. */
   onPageSizeChange?: (size: number) => void;
   pageSizeOptions?: number[];
@@ -41,6 +43,7 @@ export function TablePagination({
   pageSize,
   total,
   onPageChange,
+  cursorPage,
   onPageSizeChange,
   pageSizeOptions = DEFAULT_PAGE_SIZE_OPTIONS,
   summaryKey = "web.ui.pagination.summary",
@@ -51,10 +54,12 @@ export function TablePagination({
   if (total <= 0) return null;
 
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
-  const safePage = Math.min(Math.max(page, 0), pageCount - 1);
-  const from = safePage * pageSize + 1;
-  const to = Math.min((safePage + 1) * pageSize, total);
-  const window = pageWindow(safePage, pageCount);
+  const sequential = cursorPage !== undefined;
+  const safePage = sequential ? page : Math.min(Math.max(page, 0), pageCount - 1);
+  // The final cursor may contain fewer rows after retention changes the total.
+  const to = cursorPage && !cursorPage.hasMore ? total : Math.min((safePage + 1) * pageSize, total);
+  const from = cursorPage ? Math.max(1, to - cursorPage.rowCount + 1) : safePage * pageSize + 1;
+  const window = sequential ? [] : pageWindow(safePage, pageCount);
   const num = (chunks: ReactNode) => (
     <span className="text-foreground font-medium tabular-nums">{chunks}</span>
   );
@@ -62,7 +67,7 @@ export function TablePagination({
   const summaryText = t(summaryKey, { ...range, count: total });
 
   const goTo = (next: number) => {
-    const clamped = Math.min(Math.max(next, 0), pageCount - 1);
+    const clamped = sequential ? next : Math.min(Math.max(next, 0), pageCount - 1);
     if (clamped !== safePage) onPageChange(clamped);
   };
 
@@ -97,7 +102,7 @@ export function TablePagination({
         ) : null}
       </div>
 
-      {pageCount > 1 ? (
+      {(sequential ? safePage > 0 || cursorPage.hasMore : pageCount > 1) ? (
         <nav aria-label={t("web.ui.pagination.label")} className="flex items-center gap-1">
           <Button
             variant="outline"
@@ -118,8 +123,7 @@ export function TablePagination({
             <ChevronLeft />
           </Button>
 
-          {/* Numbered window on roomy viewports, compact counter on phones. */}
-          <div className="hidden items-center gap-1 sm:flex">
+          <div className={cn("hidden items-center gap-1", !sequential && "sm:flex")}>
             {window.map((entry, index) =>
               entry === "ellipsis" ? (
                 <span
@@ -145,31 +149,41 @@ export function TablePagination({
               ),
             )}
           </div>
-          <span className="text-muted-foreground px-2 text-xs tabular-nums sm:hidden">
-            {t("web.ui.pagination.compact", {
-              page: safePage + 1,
-              pages: pageCount,
-            })}
+          <span
+            className={cn(
+              "text-muted-foreground px-2 text-xs tabular-nums",
+              !sequential && "sm:hidden",
+            )}
+            aria-current={sequential ? "page" : undefined}
+          >
+            {sequential
+              ? t("web.ui.pagination.page", { page: safePage + 1 })
+              : t("web.ui.pagination.compact", {
+                  page: safePage + 1,
+                  pages: pageCount,
+                })}
           </span>
 
           <Button
             variant="outline"
             size="icon-sm"
             onClick={() => goTo(safePage + 1)}
-            disabled={safePage >= pageCount - 1}
+            disabled={sequential ? !cursorPage.hasMore : safePage >= pageCount - 1}
             aria-label={t("web.ui.pagination.next")}
           >
             <ChevronRight />
           </Button>
-          <Button
-            variant="outline"
-            size="icon-sm"
-            onClick={() => goTo(pageCount - 1)}
-            disabled={safePage >= pageCount - 1}
-            aria-label={t("web.ui.pagination.last")}
-          >
-            <ChevronsRight />
-          </Button>
+          {!sequential && (
+            <Button
+              variant="outline"
+              size="icon-sm"
+              onClick={() => goTo(pageCount - 1)}
+              disabled={safePage >= pageCount - 1}
+              aria-label={t("web.ui.pagination.last")}
+            >
+              <ChevronsRight />
+            </Button>
+          )}
         </nav>
       ) : null}
     </div>

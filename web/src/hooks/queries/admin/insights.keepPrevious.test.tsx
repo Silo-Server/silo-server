@@ -157,13 +157,16 @@ describe("Problems capability negotiation", () => {
         if (route.endsWith("/capabilities"))
           return { allowed: true, available: true, state: "available" };
         if (route.endsWith("/page")) throw new V2TransportError(route, 404, "unknown route");
-        if (query?.problems_offset || query?.problem_kind) throw Error("unsupported query");
+        if (query?.problems_cursor || query?.problem_kind) throw Error("unsupported query");
         return { problems: [{ session_id: "legacy" }] };
       },
     );
     const { result } = renderHook(
       () =>
-        useAdminInsightsProblems(window7d, { problem_kind: "failed_start", problems_offset: 25 }),
+        useAdminInsightsProblems(window7d, {
+          problem_kind: "failed_start",
+          problems_cursor: "next",
+        }),
       { wrapper },
     );
     await waitFor(() => expect(result.current.query.data?.problems[0]?.session_id).toBe("legacy"));

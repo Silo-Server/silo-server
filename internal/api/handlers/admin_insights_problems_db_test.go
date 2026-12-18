@@ -287,7 +287,9 @@ func TestAdminInsightsProblemsClassifierDB(t *testing.T) {
 		{InsightsProblemKindHeavyBuffering, heavy, total.heavy},
 		{"problems", problems, total.heavy + total.failed},
 	} {
-		page := f.read(t, AdminInsightsProblemsQuery{ProblemKind: tc.kind, ProblemsOffset: 1, ProblemsLimit: 1})
+		first := f.read(t, AdminInsightsProblemsQuery{ProblemKind: tc.kind, ProblemsLimit: 1})
+		top := first.Problems[0]
+		page := f.read(t, AdminInsightsProblemsQuery{ProblemKind: tc.kind, ProblemsAfter: &InsightsProblemPosition{StartedAt: top.StartedAt, SessionID: top.SessionID}, ProblemsLimit: 1})
 		if page.ProblemsTotal != tc.total || len(page.Problems) != 1 || len(tc.ids) < 2 ||
 			page.Problems[0].SessionID != tc.ids[1] || !page.ProblemsTruncated || page.Totals != out.Totals ||
 			!reflect.DeepEqual(page.Timeline, out.Timeline) {
@@ -357,7 +359,7 @@ func problemsGroupCap(t *testing.T) {
 	if first, err := provider.Problems(t.Context(), q); err != nil || len(first.Groups) != 2 {
 		t.Fatalf("first page did not resize: %v, error %v", first, err)
 	}
-	q.GroupsOffset = insightsProblemsMaxGroups
+	q.GroupsAfter = &InsightsGroupPosition{Sessions: 1, Key: last}
 	page, err := provider.Problems(t.Context(), q)
 	if err != nil {
 		t.Fatal(err)
@@ -562,7 +564,9 @@ func problemsRefusals(t *testing.T) {
 	}; !reflect.DeepEqual(kinds, want) {
 		t.Errorf("refusal kinds = %v, want %v", kinds, want)
 	}
-	page := f.read(t, AdminInsightsProblemsQuery{RefusalKind: InsightsRefusalKindNotSupported, RefusalsLimit: 1, RefusalsOffset: 1})
+	first := f.read(t, AdminInsightsProblemsQuery{RefusalKind: InsightsRefusalKindNotSupported, RefusalsLimit: 1})
+	top := first.Refusals[0]
+	page := f.read(t, AdminInsightsProblemsQuery{RefusalKind: InsightsRefusalKindNotSupported, RefusalsLimit: 1, RefusalsAfter: &InsightsRefusalPosition{LastAt: top.LastAt, ID: top.ID}})
 	if page.RefusalsTotal != 2 || len(page.Refusals) != 1 || page.Refusals[0].Count != 2 || page.RefusalsTruncated || page.Totals != out.Totals {
 		t.Errorf("unsupported page = %+v, total %d, want the repeated refusal and unchanged summary", page.Refusals, page.RefusalsTotal)
 	}
@@ -637,17 +641,27 @@ func problemsPagingCutoff(t *testing.T) {
 		}
 	}
 	now := time.Now().UTC()
-	seed("old", now.Add(-4*time.Hour), now.Add(-3*time.Hour))
-	seed("new", now.Add(-2*time.Hour), now.Add(-time.Hour))
+	// Tied timestamps exercise both secondary keys. The legacy report
+	// orders these refusals by client name, the paged one by attempt ID.
+	seed("alpha", now.Add(-2*time.Hour), now.Add(-time.Hour))
+	seed("zulu", now.Add(-2*time.Hour), now.Add(-time.Hour))
+	legacy := f.read(t, AdminInsightsProblemsQuery{Legacy: true})
+	if len(legacy.Refusals) != 2 || legacy.Refusals[0].ClientName != "alpha" {
+		t.Fatalf("legacy refusal order = %+v", legacy.Refusals)
+	}
 	q := AdminInsightsProblemsQuery{ProblemsLimit: 1, RefusalsLimit: 1}
 	first := f.read(t, q)
+	if !first.ProblemsTruncated || !first.RefusalsTruncated || len(first.Problems) != 1 || len(first.Refusals) != 1 || first.Refusals[0].ClientName != "zulu" {
+		t.Fatalf("first page = %+v and %+v", first.Problems, first.Refusals)
+	}
 	if first.AsOf.IsZero() || !first.AsOf.Equal(first.To) || first.AsOf.Nanosecond()%1_000_000 != 0 {
 		t.Fatalf("first page cutoff %v, window end %v", first.AsOf, first.To)
 	}
 	// A session which began before the cutoff only closed after the first page.
 	seed("later", first.AsOf.Add(-time.Minute), time.Now().UTC())
 	q.AsOf = first.AsOf
-	q.ProblemsOffset, q.RefusalsOffset = 1, 1
+	q.ProblemsAfter = &InsightsProblemPosition{StartedAt: first.Problems[0].StartedAt, SessionID: first.Problems[0].SessionID}
+	q.RefusalsAfter = &InsightsRefusalPosition{LastAt: first.Refusals[0].LastAt, ID: first.Refusals[0].ID}
 	for _, rng := range []string{"7d", "custom", "all"} {
 		q.Range = rng
 		if rng == "custom" {
@@ -658,8 +672,8 @@ func problemsPagingCutoff(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if page.ProblemsTotal != 2 || page.RefusalsTotal != 2 || len(page.Problems) != 1 || page.Problems[0].ClientName != "old" ||
-			len(page.Refusals) != 1 || page.Refusals[0].ClientName != "old" || !page.AsOf.Equal(first.AsOf) {
+		if page.ProblemsTruncated || page.RefusalsTruncated || page.ProblemsTotal != 2 || page.RefusalsTotal != 2 || len(page.Problems) != 1 || page.Problems[0].SessionID == first.Problems[0].SessionID ||
+			len(page.Refusals) != 1 || page.Refusals[0].ClientName != "alpha" || !page.AsOf.Equal(first.AsOf) {
 			t.Errorf("%s second page shifted, got %v and %v", rng, page.Problems, page.Refusals)
 		}
 	}

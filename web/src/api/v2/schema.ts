@@ -23160,7 +23160,7 @@ export interface components {
     AdminInsightsProblemsPage: {
       /**
        * Format: date-time
-       * @description UTC cutoff for the report. Pass this value unchanged when paging.
+       * @description UTC cutoff for the report. Each continuation cursor carries this instant.
        */
       as_of: string;
       coverage: components["schemas"]["AdminInsightsProblemsCoverage"];
@@ -23173,31 +23173,34 @@ export interface components {
       group_by: "client" | "platform" | "device" | "play_method" | "adaptation_reason";
       /** @description Groups ordered by session count, highest first */
       groups: components["schemas"]["AdminInsightsProblemsGroup"][];
+      groups_page: components["schemas"]["PageInfo"];
       /**
        * Format: int64
        * @description Number of matching groups before pagination
        */
-      groups_total: number;
+      groups_total?: number;
       /** @description More groups follow the returned page */
       groups_truncated: boolean;
       /** @description Each not-supported refusal reason in the window, most frequent first */
       not_supported_reasons: components["schemas"]["AdminInsightsNotSupportedReason"][];
       /** @description Sessions that failed to start, ended before a picture or buffered heavily, newest first */
       problems: components["schemas"]["AdminInsightsProblemSession"][];
+      problems_page: components["schemas"]["PageInfo"];
       /**
        * Format: int64
        * @description Number of matching sessions after problem_kind and before pagination
        */
-      problems_total: number;
+      problems_total?: number;
       /** @description More sessions follow the returned page */
       problems_truncated: boolean;
       /** @description Refusal groups, newest first */
       refusals: components["schemas"]["AdminInsightsProblemRefusal"][];
+      refusals_page: components["schemas"]["PageInfo"];
       /**
        * Format: int64
        * @description Number of refusal groups after refusal_kind and before pagination
        */
-      refusals_total: number;
+      refusals_total?: number;
       /** @description More refusal groups follow the returned page */
       refusals_truncated: boolean;
       /** @description Sessions and individual refused attempts per local day across the full window, oldest first. Empty dates are omitted. List filters and pagination do not affect these counts. */
@@ -69946,8 +69949,6 @@ export interface operations {
       query?: {
         /** @description Restrict to plans adapted for this reason, matched like play_method. Leaves refused starts out */
         adaptation_reason?: string;
-        /** @description Reuse the previous page’s cutoff to exclude later session endings and refusal attempts. Defaults to the report time. */
-        as_of?: string;
         /** @description Restrict to one client name, as a group row names it; Unknown matches sessions and refusals that report none */
         client_name?: string;
         /** @description Restrict to sessions with a plan reported by this device model, as a group row names it */
@@ -69958,20 +69959,22 @@ export interface operations {
         from_date?: string;
         /** @description Group rows by client name, device platform, device model, play method or adaptation reason. With play_method or adaptation_reason a session counts under each group one of its plans belongs to, so rows can add up to more than the totals. These two groupings exclude refused starts from the group rows only. Those groups hold the keys unknown (the route was not recorded) and, for adaptation_reason, none (the plan was not adapted) */
         group_by?: "client" | "platform" | "device" | "play_method" | "adaptation_reason";
+        /** @description Opaque continuation from groups_page.next_cursor. Combine only cursors from the same report cutoff. */
+        groups_cursor?: string;
         /** @description Page size for groups */
         groups_limit?: number;
-        /** @description Number of rows to skip in groups */
-        groups_offset?: number;
+        /** @description Return exact matching row counts for all three lists */
+        include_total?: boolean;
         /** @description Restrict to media belonging to this library */
         library_id?: string;
         /** @description Restrict to the plan that carries the evidence being counted: the stalled plan for heavy buffering, the failed plan for a failed start, any plan otherwise. Leaves refused starts out */
         play_method?: "direct" | "remux" | "transcode";
         /** @description Filter only the problems list and problems_total. Use problems for failed starts and heavy buffering together. */
         problem_kind?: "failed_start" | "heavy_buffering" | "ended_before_picture" | "problems";
+        /** @description Opaque continuation from problems_page.next_cursor. Combine only cursors from the same report cutoff. */
+        problems_cursor?: string;
         /** @description Page size for problems */
         problems_limit?: number;
-        /** @description Number of rows to skip in problems */
-        problems_offset?: number;
         /** @description Restrict to this household profile of user_id; requires user_id */
         profile_id?: string;
         /** @description Preset time window or custom */
@@ -69980,10 +69983,10 @@ export interface operations {
         refresh?: boolean;
         /** @description Filter only the refusals list and refusals_total */
         refusal_kind?: "fault" | "not_supported" | "policy";
+        /** @description Opaque continuation from refusals_page.next_cursor. Combine only cursors from the same report cutoff. */
+        refusals_cursor?: string;
         /** @description Page size for refusals */
         refusals_limit?: number;
-        /** @description Number of rows to skip in refusals */
-        refusals_offset?: number;
         /** @description Inclusive local end date (YYYY-MM-DD in tz), required when range=custom */
         to_date?: string;
         /** @description IANA timezone identifier */

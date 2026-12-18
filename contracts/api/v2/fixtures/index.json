@@ -7362,10 +7362,10 @@
     {
       "name": "get_admin_insights_problems_page_ok",
       "operation_id": "getAdminInsightsProblemsPage",
-      "scenario": "The daily timeline covers the full range while the response contains only the requested rows.",
+      "scenario": "The report includes exact list totals and all three lists have reached their final page.",
       "request": {
         "method": "GET",
-        "path": "/api/v2/admin/insights/problems/page?range=30d&tz=UTC&group_by=client&groups_limit=1&problems_limit=2&refusals_limit=1",
+        "path": "/api/v2/admin/insights/problems/page?range=30d&tz=UTC&group_by=client&include_total=true",
         "headers": {
           "Authorization": "Bearer tok-admin",
           "X-Profile-Id": "p-primary"

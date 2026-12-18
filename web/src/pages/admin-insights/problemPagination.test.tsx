@@ -1,9 +1,9 @@
+import { ProblemPagination } from "./problemPagination";
 import { RecentProblems, RefusedStarts } from "./ProblemsLists";
 import type { AdminInsightsProblems } from "@/hooks/queries/admin/insights";
 import { act, renderHook, render } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { useProblemPage } from "./useProblemPage";
-import { ProblemPagination } from "./problemPagination";
 
 it("resets only the narrowed table before querying", () => {
   const { result, rerender } = renderHook(
@@ -14,23 +14,16 @@ it("resets only the narrowed table before querying", () => {
     { initialProps: "" },
   );
   act(() => {
-    result.current.problems.onPageChange(3);
-    result.current.refusals.onPageChange(2);
+    result.current.problems.onPageChange(1, "sessions");
+    result.current.refusals.onPageChange(1, "refusals");
   });
-  expect(result.current.problems.offset).toBe(75);
+  expect(result.current.problems.cursor).toBe("sessions");
   rerender("failed_start");
-  expect(result.current.problems.offset).toBe(0);
-  expect(result.current.refusals.offset).toBe(20);
+  expect(result.current.problems.cursor).toBeUndefined();
+  expect(result.current.refusals.cursor).toBe("refusals");
   rerender("");
-  expect(result.current.problems.offset).toBe(0);
+  expect(result.current.problems.cursor).toBeUndefined();
 });
-it("returns to the last available page if rolling data shrinks after refresh", () => {
-  const { result } = renderHook(() => useProblemPage(["7d"], 10, () => {}));
-  act(() => result.current.onPageChange(3));
-  render(<ProblemPagination pagination={result.current} total={21} />);
-  expect(result.current.offset).toBe(20);
-});
-
 it("renders new server problem and refusal kinds by their raw codes", () => {
   const rows = JSON.parse(
     '{"problems":[{"kind":"stalled_audio","session_id":"a","title":"A","client_name":"Player"}],"refusals":[{"kind":"device_limit","title":"B","reason":"policy_denied","count":1,"client_name":"Player"}]}',
@@ -51,19 +44,30 @@ it("renders new server problem and refusal kinds by their raw codes", () => {
   expect(getByText("device_limit")).toBeTruthy();
 });
 
-it("retains the report cutoff only on later pages of the same scope", () => {
-  const { result, rerender } = renderHook(
-    (range: string) => useProblemPage([range], 10, () => {}),
-    {
-      initialProps: "7d",
-    },
+it("walks back through the visited cursors and clears history on the first page", () => {
+  const { result } = renderHook(() => useProblemPage(["7d"], 10, () => {}));
+  act(() => result.current.onPageChange(1, "second"));
+  act(() => result.current.onPageChange(2, "third"));
+  act(() => result.current.onPageChange(1));
+  expect(result.current.cursor).toBe("second");
+  act(() => result.current.onPageChange(2, "updated third"));
+  expect(result.current.cursor).toBe("updated third");
+  act(() => result.current.onPageChange(0));
+  expect(result.current.cursor).toBeUndefined();
+  expect(result.current.page).toBe(0);
+});
+
+it("keeps the last cursor navigable when earlier rows expire", () => {
+  const { result } = renderHook(() => useProblemPage(["30d"], 10, () => {}));
+  act(() => result.current.onPageChange(1, "second"));
+  const { container, getByLabelText } = render(
+    <ProblemPagination
+      pagination={result.current}
+      total={9}
+      rowCount={3}
+      pageInfo={{ has_more: false }}
+    />,
   );
-  const cutoff = "2026-03-30T20:16:14.564Z";
-  act(() => result.current.onPageChange(1, cutoff));
-  expect(result.current.asOf).toBe(cutoff);
-  act(() => result.current.onPageChange(0, cutoff));
-  expect(result.current.asOf).toBeUndefined();
-  act(() => result.current.onPageChange(2, cutoff));
-  rerender("30d");
-  expect(result.current.asOf).toBeUndefined();
+  expect(container).toHaveTextContent("7–9 of 9");
+  expect(getByLabelText("Previous page")).toBeEnabled();
 });

@@ -15860,7 +15860,7 @@
         "additionalProperties": false,
         "properties": {
           "as_of": {
-            "description": "UTC cutoff for the report. Pass this value unchanged when paging.",
+            "description": "UTC cutoff for the report. Each continuation cursor carries this instant.",
             "format": "date-time",
             "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
             "patternDescription": "a non-zero RFC 3339 instant",
@@ -15893,6 +15893,9 @@
             },
             "type": "array"
           },
+          "groups_page": {
+            "$ref": "#/components/schemas/PageInfo"
+          },
           "groups_total": {
             "description": "Number of matching groups before pagination",
             "format": "int64",
@@ -15916,6 +15919,9 @@
             },
             "type": "array"
           },
+          "problems_page": {
+            "$ref": "#/components/schemas/PageInfo"
+          },
           "problems_total": {
             "description": "Number of matching sessions after problem_kind and before pagination",
             "format": "int64",
@@ -15931,6 +15937,9 @@
               "$ref": "#/components/schemas/AdminInsightsProblemRefusal"
             },
             "type": "array"
+          },
+          "refusals_page": {
+            "$ref": "#/components/schemas/PageInfo"
           },
           "refusals_total": {
             "description": "Number of refusal groups after refusal_kind and before pagination",
@@ -15965,9 +15974,9 @@
         "required": [
           "as_of",
           "timeline",
-          "groups_total",
-          "problems_total",
-          "refusals_total",
+          "groups_page",
+          "problems_page",
+          "refusals_page",
           "from",
           "to",
           "tz",
@@ -107488,14 +107497,13 @@
             }
           },
           {
-            "description": "Reuse the previous page’s cutoff to exclude later session endings and refusal attempts. Defaults to the report time.",
+            "description": "Return exact matching row counts for all three lists",
             "explode": false,
             "in": "query",
-            "name": "as_of",
+            "name": "include_total",
             "schema": {
-              "description": "Reuse the previous page’s cutoff to exclude later session endings and refusal attempts. Defaults to the report time.",
-              "format": "date-time",
-              "type": "string"
+              "description": "Return exact matching row counts for all three lists",
+              "type": "boolean"
             }
           },
           {
@@ -107504,7 +107512,7 @@
             "in": "query",
             "name": "groups_limit",
             "schema": {
-              "default": 200,
+              "default": 50,
               "description": "Page size for groups",
               "format": "int64",
               "maximum": 200,
@@ -107513,15 +107521,14 @@
             }
           },
           {
-            "description": "Number of rows to skip in groups",
+            "description": "Opaque continuation from groups_page.next_cursor. Combine only cursors from the same report cutoff.",
             "explode": false,
             "in": "query",
-            "name": "groups_offset",
+            "name": "groups_cursor",
             "schema": {
-              "description": "Number of rows to skip in groups",
-              "format": "int64",
-              "minimum": 0,
-              "type": "integer"
+              "description": "Opaque continuation from groups_page.next_cursor. Combine only cursors from the same report cutoff.",
+              "maxLength": 8192,
+              "type": "string"
             }
           },
           {
@@ -107530,7 +107537,7 @@
             "in": "query",
             "name": "problems_limit",
             "schema": {
-              "default": 100,
+              "default": 50,
               "description": "Page size for problems",
               "format": "int64",
               "maximum": 100,
@@ -107539,15 +107546,14 @@
             }
           },
           {
-            "description": "Number of rows to skip in problems",
+            "description": "Opaque continuation from problems_page.next_cursor. Combine only cursors from the same report cutoff.",
             "explode": false,
             "in": "query",
-            "name": "problems_offset",
+            "name": "problems_cursor",
             "schema": {
-              "description": "Number of rows to skip in problems",
-              "format": "int64",
-              "minimum": 0,
-              "type": "integer"
+              "description": "Opaque continuation from problems_page.next_cursor. Combine only cursors from the same report cutoff.",
+              "maxLength": 8192,
+              "type": "string"
             }
           },
           {
@@ -107556,7 +107562,7 @@
             "in": "query",
             "name": "refusals_limit",
             "schema": {
-              "default": 100,
+              "default": 50,
               "description": "Page size for refusals",
               "format": "int64",
               "maximum": 100,
@@ -107565,15 +107571,14 @@
             }
           },
           {
-            "description": "Number of rows to skip in refusals",
+            "description": "Opaque continuation from refusals_page.next_cursor. Combine only cursors from the same report cutoff.",
             "explode": false,
             "in": "query",
-            "name": "refusals_offset",
+            "name": "refusals_cursor",
             "schema": {
-              "description": "Number of rows to skip in refusals",
-              "format": "int64",
-              "minimum": 0,
-              "type": "integer"
+              "description": "Opaque continuation from refusals_page.next_cursor. Combine only cursors from the same report cutoff.",
+              "maxLength": 8192,
+              "type": "string"
             }
           },
           {
