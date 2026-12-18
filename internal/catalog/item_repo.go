@@ -546,7 +546,7 @@ func scanItemsWithTotal(rows pgx.Rows) ([]*models.MediaItem, int, error) {
 // content_id already exists. The created_at timestamp is preserved on update.
 func (r *ItemRepository) Upsert(ctx context.Context, item *models.MediaItem) error {
 	if r.searchIndexEvents.enqueueKnownDisabled(ctx) {
-		return r.upsert(ctx, r.pool, item)
+		return r.upsert(ctx, r.pool, item, false)
 	}
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -554,7 +554,7 @@ func (r *ItemRepository) Upsert(ctx context.Context, item *models.MediaItem) err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	if err := r.upsert(ctx, tx, item); err != nil {
+	if err := r.upsert(ctx, tx, item, false); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -565,7 +565,15 @@ func (r *ItemRepository) Upsert(ctx context.Context, item *models.MediaItem) err
 
 // UpsertTx inserts or updates a media item using the caller's transaction.
 func (r *ItemRepository) UpsertTx(ctx context.Context, tx pgx.Tx, item *models.MediaItem) error {
-	return r.upsert(ctx, tx, item)
+	return r.upsert(ctx, tx, item, false)
+}
+
+// UpsertPreservingArtworkTx inserts or updates a media item using the caller's
+// transaction while leaving every stored artwork column untouched on conflict.
+// Metadata writes that skip the artwork pass use this so a concurrent artwork
+// update between read and upsert is not overwritten with stale values.
+func (r *ItemRepository) UpsertPreservingArtworkTx(ctx context.Context, tx pgx.Tx, item *models.MediaItem) error {
+	return r.upsert(ctx, tx, item, true)
 }
 
 // InsertIfAbsent inserts a new media item and leaves an existing row with the
@@ -574,7 +582,7 @@ func (r *ItemRepository) UpsertTx(ctx context.Context, tx pgx.Tx, item *models.M
 // without overwriting metadata another writer already stored.
 func (r *ItemRepository) InsertIfAbsent(ctx context.Context, item *models.MediaItem) (bool, error) {
 	if r.searchIndexEvents.enqueueKnownDisabled(ctx) {
-		return r.writeItem(ctx, r.pool, item, false)
+		return r.writeItem(ctx, r.pool, item, false, false)
 	}
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -582,7 +590,7 @@ func (r *ItemRepository) InsertIfAbsent(ctx context.Context, item *models.MediaI
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	inserted, err := r.writeItem(ctx, tx, item, false)
+	inserted, err := r.writeItem(ctx, tx, item, false, false)
 	if err != nil {
 		return false, err
 	}
@@ -667,8 +675,8 @@ type itemStatusQuerier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-func (r *ItemRepository) upsert(ctx context.Context, execer itemExecer, item *models.MediaItem) error {
-	_, err := r.writeItem(ctx, execer, item, true)
+func (r *ItemRepository) upsert(ctx context.Context, execer itemExecer, item *models.MediaItem, preserveArtwork bool) error {
+	_, err := r.writeItem(ctx, execer, item, true, preserveArtwork)
 	return err
 }
 
@@ -697,10 +705,11 @@ var itemArtworkAssignments = func() string {
 }()
 
 // writeItem inserts item and, when update is set, overwrites every mutable
-// field of an existing row. It reports whether a row was written. An update
+// field of an existing row (leaving stored artwork columns untouched when
+// preserveArtwork is set). It reports whether a row was written. An update
 // that leaves the item matched also clears match_ignored_at, since an
 // admin's ignore only means something while the item is unmatched.
-func (r *ItemRepository) writeItem(ctx context.Context, execer itemExecer, item *models.MediaItem, update bool) (bool, error) {
+func (r *ItemRepository) writeItem(ctx context.Context, execer itemExecer, item *models.MediaItem, update, preserveArtwork bool) (bool, error) {
 	if item.ContentID == "" {
 		return false, fmt.Errorf("refusing to write media item with empty content_id")
 	}
@@ -747,6 +756,10 @@ func (r *ItemRepository) writeItem(ctx context.Context, execer itemExecer, item 
 	conflict := `
 		ON CONFLICT (content_id) DO NOTHING`
 	if update {
+		artworkClause := "\n\t\t\t" + itemArtworkAssignments + ","
+		if preserveArtwork {
+			artworkClause = ""
+		}
 		conflict = `
 		ON CONFLICT (content_id) DO UPDATE SET
 			type = EXCLUDED.type,
@@ -769,8 +782,7 @@ func (r *ItemRepository) writeItem(ctx context.Context, execer itemExecer, item 
 			rating_rt_audience = EXCLUDED.rating_rt_audience,
 			imdb_id = EXCLUDED.imdb_id,
 			tmdb_id = EXCLUDED.tmdb_id,
-			tvdb_id = EXCLUDED.tvdb_id,
-			` + itemArtworkAssignments + `,
+			tvdb_id = EXCLUDED.tvdb_id,` + artworkClause + `
 			metadata_s3_path = EXCLUDED.metadata_s3_path,
 			metadata_etag = EXCLUDED.metadata_etag,
 			season_count = EXCLUDED.season_count,
