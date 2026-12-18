@@ -12,9 +12,11 @@ import { episodeOrderSummary } from "@/lib/seriesOrdering";
 export default function EpisodeOrderSummary({
   contentId,
   onChange,
+  disabled,
 }: {
   contentId: string;
   onChange: () => void;
+  disabled?: boolean;
 }) {
   const t = useT();
   const { data } = useEpisodeOrder(contentId, false);
@@ -34,7 +36,8 @@ export default function EpisodeOrderSummary({
         <button
           type="button"
           onClick={onChange}
-          className="text-primary -my-1 rounded px-1 py-1 font-medium hover:underline"
+          disabled={disabled}
+          className="text-primary -my-1 rounded px-1 py-1 font-medium enabled:hover:underline disabled:opacity-50"
         >
           {t("web.item.episodeOrder.change")}
         </button>

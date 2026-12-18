@@ -426,6 +426,10 @@ export default function ActionBar({
   const [overflowRequested, setOverflowOpen] = useState(false);
   // The admin and curation actions open in a second menu beside this one.
   const [manageRequested, setManageOpen] = useState(false);
+  if (suspended && (overflowRequested || manageRequested)) {
+    setOverflowOpen(false);
+    setManageOpen(false);
+  }
   const overflowOpen = !suspended && overflowRequested;
   const manageOpen = overflowOpen && manageRequested;
   const [managePosition, setManagePosition] = useState<{ left: number; top: number } | null>(null);

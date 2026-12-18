@@ -474,7 +474,11 @@ export default function SeriesContent({
       }
     >
       {canCurateMetadata && !seasonsLoading && (
-        <EpisodeOrderSummary contentId={item.content_id} onChange={() => setOrderOpen(true)} />
+        <EpisodeOrderSummary
+          disabled={switchingEpisode}
+          contentId={item.content_id}
+          onChange={() => setOrderOpen(true)}
+        />
       )}
       {/* Local extras play in Silo, so they lead; YouTube videos follow. */}
       {item.extras && item.extras.length > 0 && <ExtrasSection extras={item.extras} />}

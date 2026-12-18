@@ -48,7 +48,14 @@ export default function DetailPopover({
   const contentRef = useRef<HTMLDivElement>(null);
   const scrollFrameRef = useRef<number | null>(null);
   const suspended = useContext(DialogPortalsSuspended);
+  if (suspended && uncontrolledOpen) setUncontrolledOpen(false);
   const open = !suspended && (controlledOpen ?? uncontrolledOpen);
+
+  // A canceled switch can show this same episode again. Dismiss the
+  // controlled popover too, without updating its owner during render.
+  useLayoutEffect(() => {
+    if (suspended && controlledOpen) onOpenChange?.(false);
+  }, [suspended, controlledOpen, onOpenChange]);
 
   const setOpen = useCallback(
     (nextOpen: boolean) => {

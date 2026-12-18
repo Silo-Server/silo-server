@@ -51,7 +51,9 @@ async function openSeries(count = 2) {
       series_id: series.content_id,
       season_number: 1,
       episode_number: n,
-      versions: permissions.length ? [makeFileVersion({ file_path: "Journey.mkv" })] : [],
+      versions: permissions.length
+        ? [makeFileVersion({ file_path: "Journey.mkv", audio_tracks: [{ language: "eng" }] })]
+        : [],
     }),
   );
   client.setQueryData(catalogKeys.itemDetail(series.content_id), series);
@@ -183,22 +185,27 @@ it("does not restore season focus after an episode supersedes the pending scroll
   expect(document.activeElement === next).toBe(true);
 });
 
-it("lets curators change the series order while the next episode loads", async () => {
+it("waits for the next episode before letting curators start an order edit", async () => {
   permissions.push("metadata_curation");
-  const { client, first } = await openSeries();
+  const { client, first, episodes } = await openSeries();
   client.setQueryData(["episode-order", "series-1", "choice"], {
     library_provider: "tvdb",
     choice: { provider: "tvdb", layout: "seasons", order_id: "", file_order: "" },
   });
   fireEvent.click(screen.getByText("Journey 2"));
   await waitFor(() => expect(first.closest("[inert]")).not.toBeNull());
-  fireEvent.click(await screen.findByRole("button", { name: "Change" }));
+  const change = await screen.findByRole("button", { name: "Change" });
+  expect(change.hasAttribute("disabled")).toBe(true);
+  client.setQueryData(catalogKeys.itemDetail("e2"), episodes[1]);
+  await screen.findByRole("heading", { name: /Journey 2/ });
+  fireEvent.click(change);
   await screen.findByRole("dialog", { name: /Episode Order/i });
 });
 
 it.each([
   { trigger: /^More actions$/, role: "menu" },
   { trigger: /^Subs/, role: "dialog" },
+  { trigger: /^Audio/, role: "dialog" },
 ])("suspends the previous episode's $trigger portal while switching", async ({ trigger, role }) => {
   permissions.push("metadata_curation");
   const { first } = await openSeries();
@@ -211,6 +218,12 @@ it.each([
   await waitFor(() => expect(first.closest("[inert]")).not.toBeNull());
   expect(screen.queryAllByRole(role)).toHaveLength(0);
   expect(button.getAttribute("aria-expanded")).toBe("false");
+  const previous = screen.getByText("Journey 1").closest("a")!;
+  previous.focus();
+  fireEvent.click(previous);
+  await waitFor(() => expect(first.closest("[inert]")).toBeNull());
+  expect(screen.queryAllByRole(role)).toHaveLength(0);
+  expect(document.activeElement === previous).toBe(true);
 });
 
 it("discards the season focus request if an episode wins before the pill commits", async () => {
