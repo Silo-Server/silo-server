@@ -93,12 +93,31 @@ describe("RowLine parameterized title bidi isolation", () => {
     const isolated = container.querySelector('b [dir="auto"]');
     expect(isolated).not.toBeNull();
     expect(isolated?.textContent).toBe("Classic Cinema 4K");
-    expect(isolated?.className).toContain("min-w-[3.5em]");
+    expect(isolated?.className).toContain("basis-[6em]");
 
     const handle = screen.getByRole("button", {
       name: "Move Recently Added in Classic Cinema 4K",
     });
     expect(handle).toBeTruthy();
+  });
+
+  it("matches the suffix rather than an earlier substring in server English fallback", () => {
+    const serverTitle = "Recently Added in Added";
+    const { container } = renderRowLine(
+      makeRow({
+        title: serverTitle,
+        titleKey: {
+          title: serverTitle,
+          key: "home.section.recentlyAddedIn",
+          args: { library: "Added" },
+        },
+      }),
+    );
+
+    const isolated = container.querySelector('[dir="auto"]');
+    expect(isolated?.textContent).toBe("Added");
+    expect(isolated?.previousSibling?.textContent).toBe("Recently Added in ");
+    expect(isolated?.nextSibling).toBeNull();
   });
 
   it("preserves server English wording when it differs from the English catalog", () => {

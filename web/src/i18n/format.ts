@@ -461,6 +461,9 @@ export function serverRichTextWith(
   for (const name of [...printed, ...selectors]) {
     if (typeof args?.[name] !== "string") return undefined;
   }
+  for (const name of Object.keys(richArgs)) {
+    if (selectors.has(name)) return undefined;
+  }
   const values: RichValues = { ...args, ...richArgs };
   return intl.formatMessage(
     { id: key },

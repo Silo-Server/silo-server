@@ -1,9 +1,9 @@
-import type { ReactNode } from "react";
+import { Children, type ReactNode } from "react";
 import { Star, type LucideIcon } from "lucide-react";
 import { ListRow, MetaDot, type ListRowProps } from "@/components/calm/ListRow";
 import { PosterPeek } from "@/components/calm/PosterPeek";
 import type { PeekRequest } from "@/components/calm/usePeekLimiter";
-import { LineTitle, TitleLineParts } from "@/components/TitleLine";
+import { LineTitle } from "@/components/TitleLine";
 import { rowKindGroup } from "@/lib/homeRows/catalog";
 import { holdsCollections } from "@/lib/sectionTypes";
 import {
@@ -27,23 +27,26 @@ const TITLE_LINE_ARG: Partial<Record<MessageKey, string>> = {
   "home.section.recentlyReleasedEpisodesIn": "library",
 };
 
-function splitEmbeddedTitle(
-  serverEnglish: string,
-  embeddedName: string,
-  lineTitleClassName?: string,
-): ReactNode | undefined {
-  if (!embeddedName) return undefined;
-  const idx = serverEnglish.indexOf(embeddedName);
-  if (idx === -1) return undefined;
+function WrappingTitleParts({ children }: { children: ReactNode }) {
+  return Children.map(children, (part) =>
+    typeof part === "string" ? (
+      <span className="max-w-full shrink-0 break-words whitespace-pre-wrap">{part}</span>
+    ) : (
+      part
+    ),
+  );
+}
+
+function splitEmbeddedTitle(serverEnglish: string, embeddedName: string): ReactNode | undefined {
+  if (!embeddedName || !serverEnglish.endsWith(embeddedName)) return undefined;
+  const idx = serverEnglish.length - embeddedName.length;
   const parts: ReactNode[] = [];
   if (idx > 0) parts.push(serverEnglish.slice(0, idx));
   parts.push(
-    <LineTitle key="embedded" className={lineTitleClassName}>
+    <LineTitle key="embedded" className="basis-[6em]">
       {embeddedName}
     </LineTitle>,
   );
-  const tail = serverEnglish.slice(idx + embeddedName.length);
-  if (tail) parts.push(tail);
   return parts;
 }
 
@@ -110,15 +113,14 @@ export function RowLine({
   const keyed = homeRowTitleKey(row);
   const titleArg = keyed ? TITLE_LINE_ARG[keyed.key as MessageKey] : undefined;
   const embeddedName = titleArg ? keyed?.args?.[titleArg] : undefined;
-  const lineTitleClassName = row.shown ? undefined : "min-w-[3.5em]";
   let titleNode: ReactNode | undefined;
   if (keyed && titleArg && typeof embeddedName === "string") {
     const rich =
       serverRichText(keyed.key, keyed.args, {
-        [titleArg]: <LineTitle className={lineTitleClassName}>{embeddedName}</LineTitle>,
-      }) ?? splitEmbeddedTitle(row.title, embeddedName, lineTitleClassName);
+        [titleArg]: <LineTitle className="basis-[6em]">{embeddedName}</LineTitle>,
+      }) ?? splitEmbeddedTitle(row.title, embeddedName);
     if (rich !== undefined) {
-      titleNode = <TitleLineParts>{rich}</TitleLineParts>;
+      titleNode = <WrappingTitleParts>{rich}</WrappingTitleParts>;
     }
   }
   return (

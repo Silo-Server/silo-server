@@ -159,20 +159,26 @@ export function ListRow({
         {collapsed ? (
           // The name and the words after it are cut in their own boxes, so a
           // name in the other script keeps its start; the words are cut first.
-          <p className={cn(quiet, "flex overflow-hidden text-[0.84375rem] whitespace-pre")}>
+          <p
+            className={cn(
+              quiet,
+              "flex overflow-hidden text-[0.84375rem]",
+              titleNode !== undefined ? "flex-wrap items-baseline" : "whitespace-pre",
+            )}
+          >
             <b
               dir={titleDir}
               className={cn(
                 "text-foreground/80 max-w-full shrink-0 font-semibold",
-                titleNode !== undefined
-                  ? "flex min-w-0 overflow-hidden [&>span:not([dir])]:min-w-0 [&>span:not([dir])]:shrink"
-                  : "truncate",
+                titleNode !== undefined ? "flex min-w-0 flex-wrap overflow-hidden" : "truncate",
               )}
             >
               {titleNode ?? title}
             </b>
             {collapsedText ? (
-              <span className="min-w-0 overflow-hidden text-ellipsis">{collapsedText}</span>
+              <span className="min-w-0 overflow-hidden text-ellipsis whitespace-pre">
+                {collapsedText}
+              </span>
             ) : null}
           </p>
         ) : (
