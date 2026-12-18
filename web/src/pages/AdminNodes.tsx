@@ -2000,10 +2000,10 @@ export default function AdminNodes() {
               canSetSourceAccess={nodeCapabilities?.source_access === true}
               canSetPathMappings={nodeCapabilities?.path_mappings === true}
               onClose={() => handleDialogChange(false)}
-              // A new transcode node takes no work until it has a key, so offer
-              // one straight away.
+              // A new transcode or proxy node takes no work until it has a key,
+              // so offer one straight away.
               onCreated={
-                resolvedNodeType === "transcode" && canIssueKeys
+                (resolvedNodeType === "transcode" || resolvedNodeType === "proxy") && canIssueKeys
                   ? (created) => setKeyTarget({ node: created, rotate: false })
                   : undefined
               }
