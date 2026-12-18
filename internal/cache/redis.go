@@ -88,9 +88,9 @@ const (
 	EventItemUpdated = "item:updated"
 	// EventPluginsChanged is published on ChannelAdmin by the API server after
 	// every plugin lifecycle change (install, enable, disable, config save,
-	// auto-update, uninstall) so proxy nodes running resident plugins from the
-	// same installations reconcile at once instead of on their next poll, and
-	// every API replica's plugin event dispatcher rebuilds its subscriber index.
+	// auto-update, uninstall) so every API replica reconciles its resident
+	// plugins at once instead of on its next poll, and its plugin event
+	// dispatcher rebuilds its subscriber index.
 	EventPluginsChanged = "plugins_changed"
 	// EventPluginTasksChanged is published on ChannelAdmin by the API server
 	// after a plugin task binding write, so every API replica re-syncs its

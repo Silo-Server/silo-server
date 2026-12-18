@@ -481,19 +481,13 @@ func TestResidentSupervisorDoesNotStartADuplicateProviderSlug(t *testing.T) {
 	}
 }
 
-func TestResidentLazyRPCDoesNotLaunchBeforeTheGateOpens(t *testing.T) {
+func TestResidentLazyRPCDoesNotLaunchBeforeResidentsStart(t *testing.T) {
 	f := newResidentFixture(t, ResidentOptions{})
-	for _, armed := range []bool{false, true} {
-		if armed {
-			f.service.SetResidentGate(func(context.Context) error { return errors.New("node disabled") })
-			f.service.StartResidents(t.Context())
-		}
-		if _, err := f.service.MetadataProviderClient(t.Context(), 5, "metadata"); !errors.Is(err, pluginhost.ErrPluginUnhealthy) {
-			t.Errorf("lazy RPC with armed=%v error = %v, want ErrPluginUnhealthy", armed, err)
-		}
-		if _, err := f.host.Client(5); !errors.Is(err, pluginhost.ErrClientNotFound) {
-			t.Fatalf("lazy RPC started a provider before the gate opened (armed=%v)", armed)
-		}
+	if _, err := f.service.MetadataProviderClient(t.Context(), 5, "metadata"); !errors.Is(err, pluginhost.ErrPluginUnhealthy) {
+		t.Errorf("lazy RPC error = %v, want ErrPluginUnhealthy", err)
+	}
+	if _, err := f.host.Client(5); !errors.Is(err, pluginhost.ErrClientNotFound) {
+		t.Fatal("lazy RPC started a provider before residents started")
 	}
 }
 
@@ -549,7 +543,7 @@ func TestResidentSupervisorKeepsRunningProviderWhenManifestUnavailable(t *testin
 	if current, err := f.host.Client(5); err != nil || current != first {
 		t.Fatalf("healthy process replaced after manifest read failure: %v", err)
 	}
-	if _, err := f.service.HostNetworkAccessDisconnect(ctx, "stub"); err != nil {
+	if _, err := f.service.DisconnectNetworkAccess(ctx, "stub", nil); err != nil {
 		t.Fatalf("provider cannot be disconnected without its disk manifest: %v", err)
 	}
 	disabled := false

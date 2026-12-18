@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/clientip"
-	"github.com/Silo-Server/silo-server/internal/netaccess"
 	"github.com/Silo-Server/silo-server/internal/nodecontrol"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/nodesessions"
@@ -145,10 +144,6 @@ func NewNode(opts NodeOptions) (*Node, error) {
 	srv.SetOpenStreams(n.Streams)
 	srv.SetClientIPResolver(opts.ClientIP)
 	srv.SetStreamTelemetry(opts.Telemetry)
-	// No provider plugin runs beside a proxy, so no ingress token is ever
-	// valid: the empty registry strips the ingress headers and
-	// refuses a request that forges one.
-	srv.SetIngressTokens(netaccess.NewRegistry())
 
 	// The core's requests to the admin routes are signed with this proxy's
 	// key and nothing else.

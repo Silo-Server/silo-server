@@ -49,9 +49,9 @@ func (c NetworkAccessCapabilities) capabilityState() string {
 
 // NetworkAccessHostRef identifies one process running the provider.
 type NetworkAccessHostRef struct {
-	ID   string `json:"id" doc:"api for the API server; node:<id> for a proxy node"`
+	ID   string `json:"id" doc:"api: the API server, the only host that runs network access providers"`
 	Role string `json:"role" enum:"api,proxy"`
-	Name string `json:"name" doc:"Server name for the API host; node name for a proxy"`
+	Name string `json:"name" doc:"Server name of the API host"`
 }
 
 // NetworkAccessHostStatus is the provider's state on one host.

@@ -3419,11 +3419,6 @@ func newChiRouter(deps Dependencies) chi.Router {
 		v2deps.AdminNodeCommands = nodeHandler
 		v2deps.AdminNodeDrain = nodeHandler
 		v2deps.AdminNodeReload = nodeHandler
-		// Network access admin operations fan out to every enabled proxy node
-		// over its bearer routes, the same way force-reload does.
-		if deps.PluginService != nil {
-			deps.PluginService.SetNetworkAccessNodes(nodeHandler)
-		}
 		if deps.DB != nil {
 			nodeHandler.SetConfigurationStore(nodepool.NewAdminConfigurationStore(deps.DB))
 			v2deps.AdminNodeConfiguration = nodeHandler

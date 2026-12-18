@@ -5,9 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
@@ -18,8 +16,7 @@ import (
 )
 
 // ErrNetworkAccessProviderNotFound reports a provider slug no enabled
-// installation declares. It is netaccess.ErrProviderNotFound so the proxy
-// routes and the API agree on it without the proxy importing this package.
+// installation declares. It is netaccess.ErrProviderNotFound.
 var ErrNetworkAccessProviderNotFound = netaccess.ErrProviderNotFound
 
 // ErrNetworkAccessHostUnknown reports a host id a connect or disconnect named
@@ -39,8 +36,8 @@ type NetworkAccessProvider struct {
 }
 
 // NetworkAccessHost identifies one process running an instance of a
-// provider installation: the api server or, later, a proxy node. ID is the
-// instance-state scope ("api", "node:<id>") so the two never disagree.
+// provider installation: the api server. ID is the instance-state scope
+// ("api") so the two never disagree.
 type NetworkAccessHost struct {
 	ID   string
 	Role string
@@ -71,43 +68,8 @@ type NetworkAccessStatusSink interface {
 }
 
 // NetworkAccessHostTimeout bounds one host's answer to a status read or a
-// command, local or remote, like the node force-reload.
+// command, like the node force-reload.
 const NetworkAccessHostTimeout = 10 * time.Second
-
-// NetworkAccessNode is one enabled proxy node the admin operations fan out
-// to. URL is the backend address the API dials with the node bearer.
-type NetworkAccessNode struct {
-	ID   int
-	Name string
-	URL  string
-}
-
-// Host returns the node's host identity: the instance-state scope
-// "node:<id>" as the id, role proxy, the node's name.
-func (n NetworkAccessNode) Host() NetworkAccessHost {
-	return NetworkAccessHost{ID: NodeHostScope(int64(n.ID)), Role: pluginhost.HostRoleProxy, Name: n.Name}
-}
-
-// NetworkAccessNodes reaches the provider instances running on proxy nodes.
-// The API's node handler implements it over each node's bearer routes; a
-// proxy node's own service has none and answers for itself alone.
-type NetworkAccessNodes interface {
-	// ListNetworkAccessNodes returns every enabled proxy node.
-	ListNetworkAccessNodes(ctx context.Context) ([]NetworkAccessNode, error)
-	NodeNetworkAccessStatus(ctx context.Context, node NetworkAccessNode, provider string) (netaccess.Status, error)
-	NodeNetworkAccessConnect(ctx context.Context, node NetworkAccessNode, provider string) (netaccess.Status, error)
-	NodeNetworkAccessDisconnect(ctx context.Context, node NetworkAccessNode, provider string) (netaccess.Status, error)
-}
-
-// SetNetworkAccessNodes wires the proxy-node fan-out into the admin status,
-// connect and disconnect operations. Without it only the local host is
-// reported.
-func (s *Service) SetNetworkAccessNodes(nodes NetworkAccessNodes) {
-	if s == nil {
-		return
-	}
-	s.networkAccessNodes = nodes
-}
 
 // SetNetworkAccessHostInfo supplies the identity this process reports as a
 // host; main wires the same HostInfoFunc the plugin host answers GetHostInfo
@@ -217,50 +179,16 @@ func (s *Service) networkAccessProvider(ctx context.Context, slug string) (Netwo
 	return NetworkAccessProvider{}, ErrNetworkAccessProviderNotFound
 }
 
-// localNetworkAccessHost identifies this process as a host: the api host by
-// default, or whatever HostInfo says (a proxy names itself node:<id>).
+// localNetworkAccessHost identifies this process as a host: the api host,
+// named by HostInfo when it is wired. Only API servers run plugins.
 func (s *Service) localNetworkAccessHost(ctx context.Context) NetworkAccessHost {
 	host := NetworkAccessHost{ID: HostScopeAPI, Role: pluginhost.HostRoleAPI}
 	if s.networkAccessHostInfo != nil {
 		if info, err := s.networkAccessHostInfo(ctx); err == nil {
-			if info.Role != "" {
-				host.Role = info.Role
-			}
 			host.Name = info.Name
-			if info.Role == pluginhost.HostRoleProxy && info.NodeID > 0 {
-				host.ID = NodeHostScope(info.NodeID)
-			}
 		}
 	}
 	return host
-}
-
-// networkAccessTarget is one host an admin operation reaches: the local
-// process, or a proxy node over its bearer routes.
-type networkAccessTarget struct {
-	host NetworkAccessHost
-	node *NetworkAccessNode
-}
-
-// networkAccessTargets lists the hosts this deployment runs provider
-// instances on: this process first, then every enabled proxy node in id
-// order. A node listing failure is reported, not hidden: an admin who reads
-// "connected" on the api host alone must not conclude the proxies are too.
-func (s *Service) networkAccessTargets(ctx context.Context) ([]networkAccessTarget, error) {
-	targets := []networkAccessTarget{{host: s.localNetworkAccessHost(ctx)}}
-	if s.networkAccessNodes == nil {
-		return targets, nil
-	}
-	nodes, err := s.networkAccessNodes.ListNetworkAccessNodes(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("list network access proxy nodes: %w", err)
-	}
-	sort.Slice(nodes, func(i, j int) bool { return nodes[i].ID < nodes[j].ID })
-	for _, node := range nodes {
-		node := node
-		targets = append(targets, networkAccessTarget{host: node.Host(), node: &node})
-	}
-	return targets, nil
 }
 
 // networkAccessCommand is one provider RPC applied to a host.
@@ -309,10 +237,9 @@ func (s *Service) DisconnectNetworkAccess(ctx context.Context, provider string, 
 }
 
 // networkAccessReport resolves the provider, checks the requested host ids,
-// applies the operation to the targeted hosts (every host when targets is
-// nil) and reads status from the rest. Hosts are contacted in parallel, each
-// bounded by NetworkAccessHostTimeout, so one hung proxy delays the answer by
-// ten seconds and hides nothing about the others.
+// applies the operation to this host when it is targeted (targets nil
+// targets every host) and otherwise reads its status. Only API servers run
+// provider plugins, so this process is the one host reported.
 func (s *Service) networkAccessReport(ctx context.Context, slug string, targets []string, op networkAccessOperation) (NetworkAccessReport, error) {
 	if s == nil {
 		return NetworkAccessReport{}, ErrNetworkAccessProviderNotFound
@@ -321,139 +248,21 @@ func (s *Service) networkAccessReport(ctx context.Context, slug string, targets 
 	if err != nil {
 		return NetworkAccessReport{}, err
 	}
-	hosts, err := s.networkAccessTargets(ctx)
-	if err != nil {
-		return NetworkAccessReport{}, err
-	}
-	targeted := make(map[string]bool, len(targets))
-	for _, id := range targets {
-		id = strings.TrimSpace(id)
-		known := false
-		for _, target := range hosts {
-			if target.host.ID == id {
-				known = true
-				break
+	host := s.localNetworkAccessHost(ctx)
+	apply := op
+	if targets != nil {
+		apply = networkAccessRead
+		for _, id := range targets {
+			if id = strings.TrimSpace(id); id != host.ID {
+				return NetworkAccessReport{}, fmt.Errorf("%w: %q", ErrNetworkAccessHostUnknown, id)
 			}
-		}
-		if !known {
-			return NetworkAccessReport{}, fmt.Errorf("%w: %q", ErrNetworkAccessHostUnknown, id)
-		}
-		targeted[id] = true
-	}
-	report := NetworkAccessReport{Provider: provider, Hosts: make([]NetworkAccessHostStatus, len(hosts))}
-	var wg sync.WaitGroup
-	for i, target := range hosts {
-		apply := networkAccessRead
-		if targets == nil || targeted[target.host.ID] {
 			apply = op
 		}
-		wg.Add(1)
-		go func(i int, target networkAccessTarget, apply networkAccessOperation) {
-			defer wg.Done()
-			hostCtx, cancel := context.WithTimeout(ctx, NetworkAccessHostTimeout)
-			defer cancel()
-			var status netaccess.Status
-			if target.node == nil {
-				status = s.applyNetworkAccess(hostCtx, provider, apply.command())
-			} else {
-				status = s.applyNodeNetworkAccess(hostCtx, *target.node, provider, apply)
-			}
-			report.Hosts[i] = NetworkAccessHostStatus{Host: target.host, Status: status}
-		}(i, target, apply)
-	}
-	wg.Wait()
-	return report, nil
-}
-
-// applyNodeNetworkAccess runs one operation against the provider on a proxy
-// node. The node answers for its own instance; a node that cannot be
-// reached, refuses the bearer, or runs a build without the routes reports
-// unavailable with the reason.
-func (s *Service) applyNodeNetworkAccess(ctx context.Context, node NetworkAccessNode, provider NetworkAccessProvider, op networkAccessOperation) netaccess.Status {
-	unavailable := netaccess.Status{InstallationID: provider.InstallationID, Provider: provider.Provider, State: netaccess.StateUnavailable}
-	if s.networkAccessNodes == nil {
-		unavailable.Error = "proxy node fan-out is not configured"
-		return unavailable
-	}
-	var (
-		status netaccess.Status
-		err    error
-	)
-	switch op {
-	case networkAccessConnect:
-		status, err = s.networkAccessNodes.NodeNetworkAccessConnect(ctx, node, provider.Provider)
-	case networkAccessDisconnect:
-		status, err = s.networkAccessNodes.NodeNetworkAccessDisconnect(ctx, node, provider.Provider)
-	default:
-		status, err = s.networkAccessNodes.NodeNetworkAccessStatus(ctx, node, provider.Provider)
-	}
-	if err != nil {
-		if errors.Is(err, ErrNetworkAccessProviderNotFound) {
-			unavailable.Error = "provider is not installed on this node yet"
-		} else {
-			unavailable.Error = err.Error()
-		}
-		return unavailable
-	}
-	if status.InstallationID == 0 {
-		status.InstallationID = provider.InstallationID
-	}
-	if status.Provider == "" {
-		status.Provider = provider.Provider
-	}
-	if status.State == "" {
-		status.State = netaccess.StateUnavailable
-	}
-	return status
-}
-
-// HostNetworkAccessStatus lists the live status of every provider instance
-// on this host alone; a proxy node answers the API's fan-out with it.
-func (s *Service) HostNetworkAccessStatus(ctx context.Context) (netaccess.HostStatusReport, error) {
-	report := netaccess.HostStatusReport{Providers: []netaccess.Status{}}
-	if s == nil {
-		return report, nil
-	}
-	providers, err := s.ListNetworkAccessProviders(ctx)
-	if err != nil {
-		return report, err
-	}
-	for _, provider := range providers {
-		hostCtx, cancel := context.WithTimeout(ctx, NetworkAccessHostTimeout)
-		report.Providers = append(report.Providers, s.applyNetworkAccess(hostCtx, provider, networkAccessRead.command()))
-		cancel()
-	}
-	return report, nil
-}
-
-// HostNetworkAccessProviderStatus reads one provider on this host without
-// waiting for unrelated providers. The API uses this for its per-provider
-// status fan-out to proxy nodes.
-func (s *Service) HostNetworkAccessProviderStatus(ctx context.Context, slug string) (netaccess.Status, error) {
-	return s.hostNetworkAccess(ctx, slug, networkAccessRead)
-}
-
-// HostNetworkAccessConnect brings the provider up on this host alone.
-func (s *Service) HostNetworkAccessConnect(ctx context.Context, slug string) (netaccess.Status, error) {
-	return s.hostNetworkAccess(ctx, slug, networkAccessConnect)
-}
-
-// HostNetworkAccessDisconnect tears the provider down on this host alone.
-func (s *Service) HostNetworkAccessDisconnect(ctx context.Context, slug string) (netaccess.Status, error) {
-	return s.hostNetworkAccess(ctx, slug, networkAccessDisconnect)
-}
-
-func (s *Service) hostNetworkAccess(ctx context.Context, slug string, op networkAccessOperation) (netaccess.Status, error) {
-	if s == nil {
-		return netaccess.Status{}, ErrNetworkAccessProviderNotFound
-	}
-	provider, err := s.networkAccessProvider(ctx, slug)
-	if err != nil {
-		return netaccess.Status{}, err
 	}
 	hostCtx, cancel := context.WithTimeout(ctx, NetworkAccessHostTimeout)
 	defer cancel()
-	return s.applyNetworkAccess(hostCtx, provider, op.command()), nil
+	status := s.applyNetworkAccess(hostCtx, provider, apply.command())
+	return NetworkAccessReport{Provider: provider, Hosts: []NetworkAccessHostStatus{{Host: host, Status: status}}}, nil
 }
 
 // applyNetworkAccess runs one RPC against the provider instance in this
@@ -482,9 +291,6 @@ func (s *Service) applyNetworkAccess(ctx context.Context, provider NetworkAccess
 	}
 	if s.host == nil {
 		return fail("plugin host is not running")
-	}
-	if reason := s.resident.GateError(); reason != "" {
-		return fail(reason)
 	}
 	pc, err := s.residentClient(ctx, provider.InstallationID)
 	if err != nil {

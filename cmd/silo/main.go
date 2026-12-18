@@ -2307,8 +2307,8 @@ func main() {
 		defer dispatcher.Stop()
 		// Rerun the lifecycle hooks registered so far. PreloadEnabled ran them
 		// before PublishLifecycleChanges was registered, so this call is the
-		// first plugins_changed this API server publishes: proxy nodes
-		// reconcile when it comes up instead of on their next poll. The event
+		// first plugins_changed this API server publishes: the other API
+		// replicas reconcile when it comes up instead of on their next poll. The event
 		// dispatcher does not need the call; it builds its subscriber index
 		// from the store on the first event.
 		pluginService.OnLifecycleChange(appCtx)

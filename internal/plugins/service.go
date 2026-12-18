@@ -111,7 +111,6 @@ type Service struct {
 	// admin reads; see network_access.go.
 	networkAccessHostInfo pluginhost.HostInfoFunc
 	networkAccessStatus   NetworkAccessStatusSink
-	networkAccessNodes    NetworkAccessNodes
 
 	// installationCache memoizes plugin_installations rows keyed by ID so the
 	// hot plugin-RPC path (ensureClient -> loadInstallation) and the metadata
