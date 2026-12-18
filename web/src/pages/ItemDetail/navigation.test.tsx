@@ -26,7 +26,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function openSeries(count = 2) {
+async function openSeries(count = 2, previousEpisode?: string) {
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -62,17 +62,26 @@ async function openSeries(count = 2) {
   });
   client.setQueryData(catalogKeys.seasonEpisodes(series.content_id, 1), { episodes });
   client.setQueryData(catalogKeys.itemDetail("e1"), episodes[0]);
+  const router = createMemoryRouter([{ path: "/item/:id", element: <ItemDetail /> }], {
+    initialEntries: [
+      ...(previousEpisode
+        ? [
+            {
+              pathname: "/item/" + previousEpisode,
+              state: { episodeSeriesId: series.content_id, episodeSeasonNumber: 1 },
+            },
+          ]
+        : []),
+      "/item/e1",
+    ],
+  });
   render(
     <QueryClientProvider client={client}>
-      <RouterProvider
-        router={createMemoryRouter([{ path: "/item/:id", element: <ItemDetail /> }], {
-          initialEntries: ["/item/e1"],
-        })}
-      />
+      <RouterProvider router={router} />
     </QueryClientProvider>,
   );
   const first = await screen.findByRole("heading", { name: /Journey 1/ }, { timeout: 4000 });
-  return { first, episodes, client };
+  return { first, episodes, client, router };
 }
 
 it("keeps the artwork and episode row mounted while switching selections", async () => {
@@ -187,7 +196,7 @@ it("does not restore season focus after an episode supersedes the pending scroll
 
 it("waits for the next episode before letting curators start an order edit", async () => {
   permissions.push("metadata_curation");
-  const { client, first, episodes } = await openSeries();
+  const { client, first, episodes, router } = await openSeries(3, "e3");
   client.setQueryData(["episode-order", "series-1", "choice"], {
     library_provider: "tvdb",
     choice: { provider: "tvdb", layout: "seasons", order_id: "", file_order: "" },
@@ -200,6 +209,13 @@ it("waits for the next episode before letting curators start an order edit", asy
   await screen.findByRole("heading", { name: /Journey 2/ });
   fireEvent.click(change);
   await screen.findByRole("dialog", { name: /Episode Order/i });
+
+  await act(() => router.navigate(-1));
+  await waitFor(() => expect(change.hasAttribute("disabled")).toBe(true));
+  expect(screen.queryByRole("dialog", { name: /Episode Order/i })).toBeNull();
+  client.setQueryData(catalogKeys.itemDetail("e3"), episodes[2]);
+  await screen.findByRole("dialog", { name: /Episode Order/i });
+  expect(change.hasAttribute("disabled")).toBe(false);
 });
 
 it.each([

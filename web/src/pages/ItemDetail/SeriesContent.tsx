@@ -451,12 +451,14 @@ export default function SeriesContent({
           )}
           {canCurateMetadata && orderMounted && (
             <Suspense fallback={null}>
-              <EpisodeOrderDialog
-                contentId={item.content_id}
-                title={title}
-                open={orderOpen}
-                onOpenChange={setOrderOpen}
-              />
+              <DialogPortalsSuspended.Provider value={switchingEpisode}>
+                <EpisodeOrderDialog
+                  contentId={item.content_id}
+                  title={title}
+                  open={orderOpen}
+                  onOpenChange={setOrderOpen}
+                />
+              </DialogPortalsSuspended.Provider>
             </Suspense>
           )}
           {canCurateMetadata && splitMounted && (
