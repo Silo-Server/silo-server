@@ -25,7 +25,10 @@ func (h *WatchTogetherHandler) RoomMemberState(ctx context.Context, room string,
 	}
 	// Reuse the catalog's mixed item/episode access query. Checking only
 	// media_items would drop episodes; checking only their parent would miss
-	// episode library restrictions.
+	// episode library restrictions. The playback-quality ceiling only hides
+	// movies from discovery; the picker offers what the caller may open, so
+	// the gate does too.
+	filter = filter.ForPersonalRecords()
 	visible, err := h.MemberStateCatalog.GetSearchItemsByIDsWithAccess(ctx, contentIDs, filter)
 	if err != nil {
 		return nil, nil, err

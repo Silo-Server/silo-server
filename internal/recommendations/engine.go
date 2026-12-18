@@ -217,6 +217,7 @@ func (e *Engine) profileAccessFilter(ctx context.Context, userID int, profileID 
 		filter.AllowedLibraryIDs = scope.AllowedLibraryIDs
 		filter.DisabledLibraryIDs = scope.DisabledLibraryIDs
 		filter.MaturityLimits = scope.MaturityLimits
+		filter.MaxPlaybackQuality = scope.MaxPlaybackQuality
 		return filter, nil
 	}
 	if e.storeProvider == nil {

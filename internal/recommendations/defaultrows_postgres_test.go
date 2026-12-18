@@ -215,6 +215,16 @@ func TestRecentlyAddedRowPostgres(t *testing.T) {
 	if a, b := slices.Index(live, tieA), slices.Index(live, tieB); a < 0 || b != a+1 {
 		t.Fatalf("recently added = %v, want %s directly before %s", live, tieA, tieB)
 	}
+	// Under a playback-quality ceiling the row leaves out, before its limit,
+	// movies with no version within it: only mid has a 1080p file.
+	if _, err := pool.Exec(t.Context(), `INSERT INTO media_files (content_id, media_folder_id, file_path, resolution) VALUES ($1, $2, $3, '1080p')`, mid, lib, "/"+mid+".mkv"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_files WHERE content_id = $1`, mid) })
+	capped := listDefault(t, repo, catalog.AccessFilter{AllowedLibraryIDs: []int{lib}, MaxPlaybackQuality: "1080p"}, RecTypeRecentlyAdded, nil, 2)
+	if want := []string{series, mid}; !slices.Equal(capped, want) {
+		t.Fatalf("capped recently added = %v, want %v", capped, want)
+	}
 
 	cachedRow := func(days int) []string {
 		t.Helper()

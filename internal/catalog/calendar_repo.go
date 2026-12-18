@@ -48,6 +48,9 @@ type CalendarFilter struct {
 	DisabledLibraryIDs []int
 	// MaturityLimits mirrors AccessFilter.MaturityLimits.
 	access.MaturityLimits
+	// MaxPlaybackQuality mirrors AccessFilter.MaxPlaybackQuality: a movie
+	// with no file within it, in the allowed libraries, is not listed.
+	MaxPlaybackQuality string
 
 	// RestrictByIDs limits results to items whose movie content_id (movies) or
 	// series_id (episodes / season premieres) is in RestrictToIDs. When
@@ -181,6 +184,11 @@ func (r *CalendarRepository) buildMovieBranch(startArg, endArg, restrictArg int,
 	r.appendLibraryExistsClauses("mi.content_id", f, &conditions, args, argIdx)
 	r.appendContentRatingClause("mi", f, &conditions, args, argIdx)
 	r.appendRestrictClause("mi.content_id", restrictArg, f, &conditions)
+	ApplyMovieCeilingFilter("mi", AccessFilter{
+		AllowedLibraryIDs:  f.AllowedLibraryIDs,
+		DisabledLibraryIDs: f.DisabledLibraryIDs,
+		MaxPlaybackQuality: f.MaxPlaybackQuality,
+	}, &conditions, args, argIdx)
 
 	return fmt.Sprintf(`SELECT mi.content_id, 'movie'::text AS type,
        mi.title, NULL::text AS episode_title, NULL::text AS series_id,

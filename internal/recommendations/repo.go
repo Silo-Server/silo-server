@@ -453,6 +453,7 @@ func (r *Repo) ThemeNeighbors(ctx context.Context, seedIDs []string, limit int, 
 	argIdx := len(args) + 1
 	catalog.ApplyLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &argIdx)
 	catalog.ApplyMaturityLimits("mi", filter, &conditions, &args, &argIdx)
+	catalog.ApplyMovieCeilingFilter("mi", filter, &conditions, &args, &argIdx)
 	query := fmt.Sprintf(`
 			SELECT e.media_item_id,
 			       e.embedding::halfvec(3072) <=> $1::halfvec(3072) AS distance
@@ -573,6 +574,7 @@ func (r *Repo) findSimilar(ctx context.Context, embedding []float32, excludeIDs 
 	argIdx := len(args) + 1
 	catalog.ApplyLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &argIdx)
 	catalog.ApplyMaturityLimits("mi", filter, &conditions, &args, &argIdx)
+	catalog.ApplyMovieCeilingFilter("mi", filter, &conditions, &args, &argIdx)
 	details := ""
 	if withDetails {
 		details = `,
@@ -751,6 +753,7 @@ func (r *Repo) findTasteProfileCandidates(
 	catalog.ApplyLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &argIdx)
 
 	catalog.ApplyMaturityLimits("mi", filter, &conditions, &args, &argIdx)
+	catalog.ApplyMovieCeilingFilter("mi", filter, &conditions, &args, &argIdx)
 
 	columns, names := `COALESCE(mi.genres, '{}'::text[]) AS genres`, `genres`
 	if withDetails {
@@ -2347,6 +2350,7 @@ func appendAccessConditions(filter catalog.AccessFilter, conditions *[]string, a
 	}
 	catalog.ApplyLibraryAccessFilter("mi.content_id", filter, conditions, args, argIdx)
 	catalog.ApplyMaturityLimits("mi", filter, conditions, args, argIdx)
+	catalog.ApplyMovieCeilingFilter("mi", filter, conditions, args, argIdx)
 }
 
 // countTitlesByType counts the titles of each recommendableMediaTypes entry
@@ -2428,6 +2432,7 @@ func (r *Repo) tasteSeedCandidates(ctx context.Context, filter catalog.AccessFil
 	argIdx := 2
 	catalog.ApplyLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &argIdx)
 	catalog.ApplyMaturityLimits("mi", filter, &conditions, &args, &argIdx)
+	catalog.ApplyMovieCeilingFilter("mi", filter, &conditions, &args, &argIdx)
 	args = append(args, limit, offset)
 
 	rows, err := r.pool.Query(ctx, tasteSeedCandidateQuery(conditions, argIdx), args...)
@@ -2669,6 +2674,7 @@ func (r *Repo) PresentMediaTypes(ctx context.Context, mediaTypes []string, filte
 	argIdx := 2
 	catalog.ApplyLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &argIdx)
 	catalog.ApplyMaturityLimits("mi", filter, &conditions, &args, &argIdx)
+	catalog.ApplyMovieCeilingFilter("mi", filter, &conditions, &args, &argIdx)
 
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(presentMediaTypesQuery, strings.Join(conditions, " AND ")), args...)
 	if err != nil {

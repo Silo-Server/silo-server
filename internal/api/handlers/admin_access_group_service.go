@@ -63,12 +63,12 @@ func (h *AccessGroupHandler) UpdateAdminAccessGroup(ctx context.Context, id int6
 	if err := normalizeAdminGroupInput(&in); err != nil {
 		return nil, err
 	}
-	librariesChange := h.groupLibrariesChange(in)
+	scopeChange := h.groupScopeChange(in)
 	group, err := s.UpdateConditional(ctx, id, in, guard)
 	if err != nil {
 		return nil, err
 	}
-	if librariesChange {
+	if scopeChange {
 		notifyAccountsScopeChanged(ctx, h.RecWorker, h.groupMembers(ctx, id)...)
 	}
 	return group, nil
@@ -124,13 +124,13 @@ func (h *AccessGroupHandler) groupMembers(ctx context.Context, id int64) []int {
 	return members
 }
 
-// groupLibrariesChange reports whether in may change group id's libraries:
-// whenever it sets them. Comparing with the stored group would read it
-// outside the update's writer lock, where an overlapping update can change it
-// back and forth unnoticed; a save that keeps the same libraries only costs
-// its members a rebuild.
-func (h *AccessGroupHandler) groupLibrariesChange(in access.UpdateGroupInput) bool {
-	return in.LibraryIDs != nil && h.RecWorker != nil
+// groupScopeChange reports whether in may change the access scope of group
+// id's members: whenever it sets the group's libraries or quality ceiling.
+// Comparing with the stored group would read it outside the update's writer
+// lock, where an overlapping update can change it back and forth unnoticed; a
+// save that keeps the same values only costs its members a rebuild.
+func (h *AccessGroupHandler) groupScopeChange(in access.UpdateGroupInput) bool {
+	return (in.LibraryIDs != nil || in.MaxPlaybackQuality != nil) && h.RecWorker != nil
 }
 func normalizeAdminGroupInput(in *access.UpdateGroupInput) error {
 	if in.Name != nil {

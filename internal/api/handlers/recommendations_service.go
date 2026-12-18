@@ -464,9 +464,11 @@ func (h *RecommendationsHandler) keepAccessible(ctx context.Context, items []rec
 // anchorVisible reports whether the viewer can see the item a list is
 // anchored on. A list anchored on a hidden item answers as one anchored on an
 // unknown item does, so it cannot confirm that the item exists or show what
-// it resembles.
+// it resembles. The playback-quality ceiling does not hide an anchor: a movie
+// it rules out still opens by ID, and the list it anchors stays under the
+// ceiling.
 func (h *RecommendationsHandler) anchorVisible(ctx context.Context, itemID string, filter catalog.AccessFilter) (bool, error) {
-	accessible, err := h.accessibleItemIDs(ctx, []string{itemID}, filter)
+	accessible, err := h.accessibleItemIDs(ctx, []string{itemID}, filter.ForPersonalRecords())
 	if err != nil {
 		return false, err
 	}

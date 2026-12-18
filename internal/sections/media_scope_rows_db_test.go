@@ -111,6 +111,17 @@ func TestMediaScopeRowsMatchSeeAllPostgres(t *testing.T) {
 		}
 	}
 
+	// Favorites are the profile's own record: the movie, which has no version
+	// within a playback-quality ceiling, stays in the row as on its page.
+	favorites := ResolvedSection{ID: "scoped", SectionType: SectionFavorites, Title: "Row", ItemLimit: 100, Config: defaultMediaScopeConfig("video")}
+	capped, err := fetcher.FetchOne(ctx, favorites, &library, nil, userID, profileID, catalog.AccessFilter{MaxPlaybackQuality: "1080p"})
+	if err != nil {
+		t.Fatalf("FetchOne favorites under a ceiling: %v", err)
+	}
+	if got := sortedContentIDs(capped.Items); !slices.Equal(got, want["video"]) {
+		t.Errorf("favorites row under a ceiling = %v, want %v", got, want["video"])
+	}
+
 	// A Recently Added row over the TV library and the mixed one merges two
 	// reads; the video scope holds on the mixed side too.
 	mixed := ResolvedSection{ID: "mixed", SectionType: SectionRecentlyAdded, Title: "Row", ItemLimit: 100,

@@ -40,10 +40,12 @@ func (f *Fetcher) fetchBecauseWatchedWithTitle(ctx context.Context, section Reso
 func (f *Fetcher) nameBecauseWatchedAnchor(ctx context.Context, result *SectionWithItems, sourceID string, libraryID *int, libraryIDs []int, filter catalog.AccessFilter) {
 	var sources []*models.MediaItem
 	if sourceID != "" {
-		// Apply the same library and access restrictions to the heading as the cards.
-		// The heading is optional, so a failed lookup keeps the cards.
+		// Apply the same library and access restrictions to the heading as the
+		// cards, except the playback-quality ceiling: the viewer watched the
+		// anchor, so it is named even when no version of it plays now. The
+		// heading is optional, so a failed lookup keeps the cards.
 		var lookupErr error
-		sources, lookupErr = f.fetchItemsByContentIDs(ctx, []string{sourceID}, libraryID, libraryIDs, filter)
+		sources, lookupErr = f.fetchItemsByContentIDs(ctx, []string{sourceID}, libraryID, libraryIDs, filter.ForPersonalRecords())
 		if lookupErr != nil {
 			slog.WarnContext(ctx, "because-you-watched: source title lookup failed", "component", "sections", "section_id", result.ID, "error", lookupErr)
 		}

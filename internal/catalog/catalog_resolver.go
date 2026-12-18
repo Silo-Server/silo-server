@@ -285,9 +285,15 @@ func (r *CatalogResolver) WithPersonalCollectionAccess(owners PersonalCollection
 
 // userCollectionAccess is the filter a user_collection read of collection
 // uses: the viewer's, limited to the owner's access when another profile
-// owns it.
+// owns it. A hand-picked or imported collection, the viewer's own or one
+// shared with it, is a profile's record, so it keeps a movie the
+// playback-quality ceiling rules out; a smart one does not.
 func (r *CatalogResolver) userCollectionAccess(ctx context.Context, viewer AccessFilter, collection *userstore.Collection) (AccessFilter, error) {
-	return PersonalCollectionFilter(ctx, r.collectionOwners, viewer, viewer.UserID, viewer.ProfileID, collection.CreatorProfileID)
+	access, err := PersonalCollectionFilter(ctx, r.collectionOwners, viewer, viewer.UserID, viewer.ProfileID, collection.CreatorProfileID)
+	if err != nil || IsLiveQueryType(collection.CollectionType) {
+		return access, err
+	}
+	return access.ForPersonalRecords(), nil
 }
 
 func (r *CatalogResolver) WithEpisodeRepository(repo *EpisodeRepository) *CatalogResolver {
@@ -1005,6 +1011,7 @@ func (r *CatalogResolver) resolveUserCollectionItems(
 }
 
 func (r *CatalogResolver) resolvePersonalSource(ctx context.Context, req CatalogRequest, access AccessFilter) (*CatalogResult, error) {
+	access = access.ForPersonalRecords()
 	if req.Source == CatalogSourceWatchlist && r.watchlistPromoter != nil && !req.SkipWatchlistPromotion {
 		r.watchlistPromoter.PromoteWatchlist(ctx, access)
 	}
@@ -1335,6 +1342,7 @@ func (r *CatalogResolver) ListFiltersWithOptions(ctx context.Context, req Catalo
 		if access.UserID <= 0 || strings.TrimSpace(access.ProfileID) == "" {
 			return nil, fmt.Errorf("%w: source %q requires active user scope", ErrInvalidCatalogRequest, "personal")
 		}
+		access = access.ForPersonalRecords()
 		filters, earlyEmpty, err = catalogBrowseFilters(req, access)
 		if err != nil {
 			return nil, err
@@ -1373,6 +1381,8 @@ func (r *CatalogResolver) ListFiltersWithOptions(ctx context.Context, req Catalo
 			return nil, err
 		}
 		filters.ContentIDs = contentIDs
+		// The members already passed the collection's own access.
+		filters.KeepRuledOutMovies = req.Source == CatalogSourceUserCollection
 	default:
 		return nil, fmt.Errorf("%w: source %q is not supported", ErrInvalidCatalogRequest, req.Source)
 	}
@@ -1517,6 +1527,7 @@ func (r *CatalogResolver) facetSearchScope(ctx context.Context, req CatalogReque
 		if access.UserID <= 0 || strings.TrimSpace(access.ProfileID) == "" {
 			return facetScope{}, fmt.Errorf("%w: source %q requires active user scope", ErrInvalidCatalogRequest, "personal")
 		}
+		access = access.ForPersonalRecords()
 		filters, earlyEmpty, err = catalogBrowseFilters(req, access)
 		if err != nil {
 			return facetScope{}, err
@@ -1555,6 +1566,8 @@ func (r *CatalogResolver) facetSearchScope(ctx context.Context, req CatalogReque
 			return facetScope{}, err
 		}
 		filters.ContentIDs = contentIDs
+		// The members already passed the collection's own access.
+		filters.KeepRuledOutMovies = req.Source == CatalogSourceUserCollection
 	default:
 		return facetScope{}, fmt.Errorf("%w: source %q is not supported", ErrInvalidCatalogRequest, req.Source)
 	}
@@ -2683,12 +2696,15 @@ func catalogSearchAccess(req CatalogRequest, access AccessFilter) (AccessFilter,
 	// rules (plays, date viewed, watched) resolve against that profile's
 	// history, as the request was validated for in Resolve.
 	searchAccess := AccessFilter{
-		AllowedLibraryIDs:  allowedLibraryIDs,
+		AllowedLibraryIDs:  access.AllowedLibraryIDs,
 		DisabledLibraryIDs: slices.Clone(access.DisabledLibraryIDs),
 		MaturityLimits:     access.MaturityLimits,
+		// A movie with no version within the ceiling is left out of results.
+		MaxPlaybackQuality: access.MaxPlaybackQuality,
 		UserID:             access.UserID,
 		ProfileID:          access.ProfileID,
-	}
+		playableFiles:      access.playableFiles,
+	}.WithLibraryScope(allowedLibraryIDs)
 
 	scope := req.Query.MediaScope
 	if req.SearchMediaScope != "" {
@@ -2713,6 +2729,11 @@ func catalogBrowseFilters(req CatalogRequest, access AccessFilter) (BrowseFilter
 		// carrying the string without the flag silently ignores
 		// access.unrated_content on every browse, facet and filter read.
 		MaturityLimits: access.MaturityLimits,
+		// Filter values and pages built from these filters leave out a movie
+		// with no version within the ceiling, as the listing does. Its files
+		// count from every library the viewer can use, not only the listed ones.
+		MaxPlaybackQuality: access.MaxPlaybackQuality,
+		playableFiles:      access.viewerLibraries(),
 	}
 	applyCatalogBrowseOverlayRules(&filters, req.Query)
 

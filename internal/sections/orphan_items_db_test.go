@@ -181,6 +181,91 @@ func TestPersonalSmartCollectionRowKeepsTheCollectionLimitPostgres(t *testing.T)
 	}
 }
 
+// A hand-picked personal collection is the profile's own record, so its Home
+// row keeps a movie whose every version is above the viewer's playback-quality
+// ceiling, as the collection's page does (#6087). A smart one leaves it out.
+func TestPersonalCollectionRowKeepsMoviesAboveTheCeilingPostgres(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	resetResolvedListCacheForTest()
+	t.Cleanup(resetResolvedListCacheForTest)
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect test database: %v", err)
+	}
+	t.Cleanup(pool.Close)
+
+	prefix := "coll-ceiling-" + uuid.NewString()[:8] + "-"
+	var library, userID int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('movies', $1, true) RETURNING id`, prefix+"lib").Scan(&library); err != nil {
+		t.Fatalf("seed library: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO users (username, email, password_hash, role) VALUES ($1, $2, '', 'user') RETURNING id`, prefix+"user", prefix+"user@example.test").Scan(&userID); err != nil {
+		t.Fatalf("seed user: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, userID)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM user_collection_revisions WHERE user_id = $1`, userID)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM user_collection_order_revisions WHERE user_id = $1`, userID)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_files WHERE content_id LIKE $1`, prefix+"%")
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id LIKE $1`, prefix+"%")
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, library)
+	})
+	uhd := prefix + "uhd"
+	if _, err := pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title, status) VALUES ($1, 'movie', $1, 'matched')`, uhd); err != nil {
+		t.Fatalf("seed movie: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, uhd, library); err != nil {
+		t.Fatalf("seed membership: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO media_files (content_id, media_folder_id, file_path, resolution) VALUES ($1, $2, '/' || $1 || '.mkv', '2160p')`, uhd, library); err != nil {
+		t.Fatalf("seed file: %v", err)
+	}
+
+	stores := pgstore.NewPostgresProvider(pool)
+	store, err := stores.ForUser(ctx, userID)
+	if err != nil {
+		t.Fatalf("user store: %v", err)
+	}
+	fetcher := NewFetcher(pool)
+	fetcher.StoreProvider = stores
+	manual, err := store.CreateCollection(ctx, userstore.CreateCollectionInput{CreatorProfileID: "creator", Name: "manual", CollectionType: "manual"})
+	if err != nil {
+		t.Fatalf("create manual collection: %v", err)
+	}
+	if err := store.AddCollectionItem(ctx, manual.ID, uhd, 0); err != nil {
+		t.Fatalf("add collection item: %v", err)
+	}
+	smart, err := store.CreateCollection(ctx, userstore.CreateCollectionInput{
+		CreatorProfileID: "creator", Name: "smart", CollectionType: "smart",
+		QueryDefinition: `{"match":"all","groups":[{"match":"all","rules":[{"field":"type","op":"is","value":"movie"}]}]}`,
+	})
+	if err != nil {
+		t.Fatalf("create smart collection: %v", err)
+	}
+	for _, tc := range []struct {
+		name, collection string
+		want             []string
+	}{{"manual", manual.ID, []string{uhd}}, {"smart", smart.ID, []string{}}} {
+		row := ResolvedSection{
+			ID:          "row-" + tc.collection,
+			SectionType: SectionCollection,
+			ItemLimit:   20,
+			Config:      mustJSON(t, SectionCollectionConfig{UserCollectionID: tc.collection}),
+		}
+		got, err := fetcher.FetchOne(ctx, row, &library, nil, userID, "creator", catalog.AccessFilter{MaxPlaybackQuality: "1080p"})
+		if err != nil {
+			t.Fatalf("%s: FetchOne: %v", tc.name, err)
+		}
+		if ids := contentIDs(got.Items); !slices.Equal(ids, tc.want) {
+			t.Errorf("%s collection row = %v, want %v", tc.name, ids, tc.want)
+		}
+	}
+}
+
 // A rule row may use a viewer's own state ("Watched is No"). It reads that
 // state for the profile asking, and leaves another profile's history out.
 func TestRuleRowsReadTheViewersWatchStatePostgres(t *testing.T) {

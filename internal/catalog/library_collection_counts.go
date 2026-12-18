@@ -7,6 +7,7 @@ import (
 	"maps"
 	"strings"
 
+	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/ratingsources"
 )
@@ -19,14 +20,15 @@ import (
 
 // NarrowsCatalog reports whether access can hide a title that an unfiltered
 // read lists: a library allowlist or disabled libraries, a content allowlist,
-// maturity limits, or excluded media types. Without any of them, a server
+// maturity limits, excluded media types, or a playback-quality ceiling, which
+// hides movies with no file within it. Without any of them, a server
 // collection's stored count is already what the viewer opens. Viewer request
 // filters never set a content allowlist; it is listed so that a filter
 // carrying one is never treated as unrestricted.
 func (f AccessFilter) NarrowsCatalog() bool {
 	limits := f.MaturityLimits
 	return f.AllowedLibraryIDs != nil || len(f.DisabledLibraryIDs) > 0 || f.AllowedContentIDs != nil ||
-		limits.Active() || len(f.ExcludedMediaTypes) > 0
+		limits.Active() || len(f.ExcludedMediaTypes) > 0 || access.NormalizePlaybackQuality(f.MaxPlaybackQuality) != ""
 }
 
 // ViewerCollectionCount is what one server collection shows a viewer.

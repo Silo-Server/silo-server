@@ -163,6 +163,32 @@ func TestLibraryCollectionRailsMatchTheCollectionPageDB(t *testing.T) {
 		assertContentIDs(t, "rail after edit", edited, echo, delta)
 	})
 
+	t.Run("library row under a playback-quality ceiling", func(t *testing.T) {
+		// On the shown library's page, a movie whose only playable version
+		// sits in another library the viewer can open stays in the row; a
+		// movie with no playable version anywhere leaves it.
+		split := movie("Split", 2030, shown)
+		exec(`INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)`, split, other)
+		ultra := movie("Ultra", 2031, shown)
+		t.Cleanup(func() {
+			_, _ = pool.Exec(context.Background(), `DELETE FROM media_files WHERE content_id = ANY($1)`, []string{split, ultra})
+		})
+		for _, f := range []struct {
+			id, resolution string
+			library        int
+		}{{split, "2160p", shown}, {split, "1080p", other}, {ultra, "2160p", shown}} {
+			exec(`INSERT INTO media_files(content_id,media_folder_id,file_path,resolution) VALUES($1,$2,$3,$4)`, f.id, f.library, "/"+f.id+"-"+f.resolution+".mkv", f.resolution)
+		}
+		ceiling := create(catalog.CreateLibraryCollectionInput{
+			LibraryIDs:      []int{shown, other},
+			Title:           "Ceiling",
+			CollectionType:  "smart",
+			QueryDefinition: json.RawMessage(`{"media_scope":"movie","sort":{"field":"year","order":"desc"},"limit":2}`),
+		})
+		got, _ := rail(ceiling.ID, &shown, catalog.AccessFilter{MaxPlaybackQuality: "1080p"})
+		assertContentIDs(t, "library row", got, split)
+	})
+
 	t.Run("smart collection outside the viewer's libraries", func(t *testing.T) {
 		// The query names only a library the viewer cannot open. Narrowed to
 		// the viewer's libraries it has no members; it must not fall back to

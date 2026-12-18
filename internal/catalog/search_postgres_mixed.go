@@ -28,10 +28,7 @@ func buildSearchItemsByIDsWithAccessSQL(
 	argIdx := 2
 	mediaConditions := []string{"hydrated_mi.content_id = ANY($1)"}
 	appendListedLibraryAccessConditions("hydrated_mi.content_id", filter, &mediaConditions, &args, &argIdx)
-	applyAccessFilter("hydrated_mi", AccessFilter{
-		MaturityLimits:     filter.MaturityLimits,
-		ExcludedMediaTypes: filter.ExcludedMediaTypes,
-	}, &mediaConditions, &args, &argIdx)
+	applyAccessFilter("hydrated_mi", filter, &mediaConditions, &args, &argIdx)
 
 	episodeConditions := []string{"mi.content_id = ANY($1)"}
 	appendEpisodeLibrarySearchAccess(
@@ -213,10 +210,7 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 			// hoisted semi-join can hash an entire allowed library for a rare hit.
 			mediaConditions = append(mediaConditions, "COALESCE((SELECT "+strings.Join(libraryConditions, " AND ")+" OFFSET 0), FALSE)")
 		}
-		applyAccessFilter("mi", AccessFilter{
-			MaturityLimits:     filter.MaturityLimits,
-			ExcludedMediaTypes: filter.ExcludedMediaTypes,
-		}, &mediaConditions, &args, &argIdx)
+		applyAccessFilter("mi", filter, &mediaConditions, &args, &argIdx)
 		mediaConditions = append(mediaConditions, MangaChapterExclusionWhere("mi"))
 	}
 

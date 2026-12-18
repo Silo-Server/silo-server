@@ -1931,8 +1931,12 @@ func (h *ItemsHandler) HandleGenreByName(w http.ResponseWriter, r *http.Request)
 	}
 
 	// Confirm the genre exists within the caller's visible scope so the
-	// response carries the canonical casing.
-	filters, err := h.content.ListItemFilters(r.Context(), session, urlValuesFromItemsQuery(h.parseItemsQuery(r)))
+	// response carries the canonical casing. A lookup by name answers for the
+	// genres of titles the caller can open by ID, as HandleGetPerson does: the
+	// playback-quality ceiling hides movies from discovery only.
+	params := urlValuesFromItemsQuery(h.parseItemsQuery(r))
+	params.Set("named_items", "true")
+	filters, err := h.content.ListItemFilters(r.Context(), session, params)
 	if err != nil {
 		writeCompatUpstreamError(w, err)
 		return
@@ -2418,7 +2422,9 @@ func (h *ItemsHandler) idsUnderParent(ctx context.Context, session *Session, que
 		if err != nil || collection == nil {
 			return query, false, err
 		}
-		members, err := h.collectionMemberIDs(ctx, session, collection)
+		// A read by ID keeps a movie the quality ceiling rules out, so a
+		// smart collection's membership check does too.
+		members, err := h.collectionMemberIDs(ctx, session, collection, true)
 		if err != nil {
 			return query, false, err
 		}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"runtime/debug"
+	"strings"
 	"sync"
 	"time"
 
@@ -166,11 +167,11 @@ func equalTitleCounts() []int64 {
 	return counts
 }
 
-// titleCountKey identifies the titles filter admits: the fields
-// appendAccessConditions reads. AllowedContentIDs can be long, so the key is
-// a digest.
+// titleCountKey identifies the titles filter admits, through the shared
+// access-scope key, which covers every field appendAccessConditions reads.
+// AllowedContentIDs can be long, so the key is a digest.
 func titleCountKey(filter catalog.AccessFilter) [sha256.Size]byte {
-	return sha256.Sum256(fmt.Appendf(nil, "%v|%v|%t|%v|%+v",
-		filter.AllowedLibraryIDs, filter.AllowedContentIDs, filter.AllowedContentIDs != nil,
-		filter.DisabledLibraryIDs, filter.MaturityLimits))
+	var b strings.Builder
+	filter.WriteAccessScopeCacheKey(&b)
+	return sha256.Sum256([]byte(b.String()))
 }
