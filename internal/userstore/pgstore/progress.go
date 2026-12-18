@@ -300,9 +300,18 @@ func (s *PostgresUserStore) SetProgressIfNewer(ctx context.Context, profileID, m
 	}
 	// event_at is the LWW comparison key (the clamped client event time); the
 	// synced_seq cursor is stamped server-side by the user_watch_progress trigger.
+	// The NOT EXISTS skips the insert when the stored row is as new or newer, as
+	// for most records of a repeated history import. Without it, the conflict
+	// path locks the row even though its WHERE then updates nothing, which gives
+	// the no-op a transaction id and a commit that waits on the WAL flush.
 	tag, err := s.pool.Exec(ctx, `
 		INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at, event_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
+		SELECT $1::integer, $2::text, $3::text, $4::double precision, $5::double precision, $6::boolean, $7::timestamptz, $7::timestamptz
+		WHERE NOT EXISTS (
+			SELECT 1 FROM user_watch_progress
+			WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3
+			  AND event_at >= $7
+		)
 		ON CONFLICT(user_id, profile_id, media_item_id) DO UPDATE SET
 				position_seconds = EXCLUDED.position_seconds,
 				duration_seconds = EXCLUDED.duration_seconds,
