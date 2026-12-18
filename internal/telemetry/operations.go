@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -50,24 +51,63 @@ func Outcome(err error) string {
 }
 
 // StartDependency requires an operation selected from a fixed vocabulary by the
-// owning client. It never inspects request values or serializes errors.
+// owning client. It never inspects request values or serializes errors. Under
+// a dependency span budget (WithDependencySpanBudget), calls past the budget
+// still count in metrics but record no span.
 func StartDependency(ctx context.Context, dependency, role, operation string) (context.Context, func(error)) {
 	role = Role(role)
 	start := time.Now()
-	ctx, span := otel.Tracer("silo/dependencies").Start(ctx, dependency+"."+operation,
-		trace.WithSpanKind(trace.SpanKindClient))
-	if span.IsRecording() {
-		span.SetAttributes(attribute.String("dependency", dependency), attribute.String("role", role), attribute.String("operation", operation))
+	var span trace.Span
+	if budget, ok := ctx.Value(dependencySpanBudgetKey{}).(*dependencySpanBudget); ok && !budget.take() {
+		// Hide the parent's span so callers cannot annotate it in place of
+		// the dependency span; the trace stays the same for any child.
+		ctx = trace.ContextWithSpanContext(ctx, trace.SpanContextFromContext(ctx))
+	} else {
+		ctx, span = otel.Tracer("silo/dependencies").Start(ctx, dependency+"."+operation,
+			trace.WithSpanKind(trace.SpanKindClient))
+		if span.IsRecording() {
+			span.SetAttributes(attribute.String("dependency", dependency), attribute.String("role", role), attribute.String("operation", operation))
+		}
 	}
 	return ctx, func(err error) {
 		outcome := Outcome(err)
 		dependencyOperations.WithLabelValues(dependency, role, operation, outcome).Inc()
 		dependencyDuration.WithLabelValues(dependency, role, operation).Observe(time.Since(start).Seconds())
+		if span == nil {
+			return
+		}
 		if err != nil {
 			span.SetStatus(codes.Error, outcome)
 		}
 		span.End()
 	}
+}
+
+type dependencySpanBudgetKey struct{}
+
+type dependencySpanBudget struct {
+	left       atomic.Int64
+	unrecorded atomic.Int64
+}
+
+func (b *dependencySpanBudget) take() bool {
+	if b.left.Add(-1) >= 0 {
+		return true
+	}
+	b.unrecorded.Add(1)
+	return false
+}
+
+// WithDependencySpanBudget caps the dependency spans StartDependency records
+// under ctx at limit. A long job that makes a call per item would otherwise
+// grow one trace without bound, past what a tracing backend accepts for one
+// trace; the backend then drops the rest of the trace, including the job's own
+// span, which ends last. The returned function reports how many calls were
+// left unrecorded.
+func WithDependencySpanBudget(ctx context.Context, limit int64) (context.Context, func() int64) {
+	budget := &dependencySpanBudget{}
+	budget.left.Store(limit)
+	return context.WithValue(ctx, dependencySpanBudgetKey{}, budget), budget.unrecorded.Load
 }
 
 // PublicContext removes caller-controlled trace and baggage state. Public API
