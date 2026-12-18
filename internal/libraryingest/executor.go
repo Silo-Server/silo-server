@@ -677,13 +677,13 @@ func (e *Executor) scan(ctx context.Context, folder *models.MediaFolder, mode sc
 		if err != nil {
 			return nil, nil, fmt.Errorf("scan folder: %w", err)
 		}
-		return cleanRoots(folder.Paths), result, nil
+		return onlineScopes(cleanRoots(folder.Paths), result), result, nil
 	case scopeModeSubtree:
 		result, err := e.scanner.ScanSubtree(ctx, folder, scopePath)
 		if err != nil {
 			return nil, nil, fmt.Errorf("scan subtree: %w", err)
 		}
-		return []string{scopePath}, result, nil
+		return onlineScopes([]string{scopePath}, result), result, nil
 	case scopeModeFile:
 		if err := e.scanner.ScanFile(ctx, scopePath, folder); err != nil {
 			return nil, nil, fmt.Errorf("scan file: %w", err)
@@ -963,6 +963,34 @@ func cleanScopePath(path string) string {
 		return ""
 	}
 	return filepath.Clean(path)
+}
+
+// onlineScopes drops the scopes that lie under a root the scan found
+// unreachable. Matching, retries and sidecar checks after the scan read the
+// files under each scope, and on a hung mount those reads block until it
+// answers; the scan has already left the files under such a root untouched.
+func onlineScopes(scopes []string, result *scanner.ScanResult) []string {
+	if result == nil || len(result.UnreachableRoots) == 0 {
+		return scopes
+	}
+	online := make([]string, 0, len(scopes))
+	for _, scope := range scopes {
+		if !underAnyRoot(scope, result.UnreachableRoots) {
+			online = append(online, scope)
+		}
+	}
+	return online
+}
+
+func underAnyRoot(path string, roots []string) bool {
+	path = filepath.Clean(path)
+	for _, root := range roots {
+		root = filepath.Clean(root)
+		if path == root || strings.HasPrefix(path, strings.TrimSuffix(root, string(filepath.Separator))+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
 }
 
 func cleanRoots(paths []string) []string {
