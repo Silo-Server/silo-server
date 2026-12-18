@@ -137,12 +137,26 @@ func TestRuleAndCollectionAccessGuards(t *testing.T) {
 	if !ruleAllowedForAccess(LabelModeStatic, RuleMeta{}, kidProfile) {
 		t.Fatal("non-limited metadata static rule should remain visible on accessible cards")
 	}
+	// A plain rule scoped to a library the viewer may not open would reveal
+	// that a title it can see also sits there.
+	if ruleAllowedForAccess(LabelModeStatic, RuleMeta{LibraryIDs: []int{2}}, lib1Only) {
+		t.Fatal("static rule scoped to a withheld library must not badge a restricted viewer's cards")
+	}
+	if !ruleAllowedForAccess(LabelModeStatic, RuleMeta{LibraryIDs: []int{1}}, lib1Only) {
+		t.Fatal("static rule scoped to an allowed library should remain visible")
+	}
 
 	// Collection placement checks.
 	if !collectionAllowedForAccess([]int{1, 2}, lib1Only) || collectionAllowedForAccess([]int{2}, lib1Only) ||
 		collectionAllowedForAccess([]int{2}, lib2Hidden) || collectionAllowedForAccess(nil, lib2Hidden) {
 		t.Fatal("collection placement access check mismatch")
 	}
+
+}
+
+func TestBadgePlanAndWritePreconditions(t *testing.T) {
+	unrestricted := AccessScope{}
+	kidProfile := AccessScope{NarrowsCatalog: true, MaturityActive: true}
 
 	// planBadgeLookup: unpublished/reset rules are skipped; invalid rule metadata
 	// fails closed for narrowed viewers; narrowed viewers pin items (0) and rules

@@ -287,7 +287,9 @@ func (s *CustomStore) scanCachedDefs(rows pgx.Rows) ([]cachedDef, error) {
 }
 
 // ruleAllowedForAccess ensures a restricted viewer cannot observe global Top-N
-// rankings or file attributes computed from libraries it may not open.
+// rankings or file attributes computed from libraries it may not open, nor
+// learn from a rule scoped to named libraries that a title it can see also
+// sits in one it may not open.
 func ruleAllowedForAccess(publishedLabelMode string, meta RuleMeta, access AccessScope) bool {
 	if !access.NarrowsCatalog {
 		return true
@@ -296,7 +298,7 @@ func ruleAllowedForAccess(publishedLabelMode string, meta RuleMeta, access Acces
 	if topN && access.MaturityActive {
 		return false
 	}
-	if (topN || meta.HasFileFilter) && !ruleLibrariesVisible(meta.LibraryIDs, access) {
+	if (topN || meta.HasFileFilter || len(meta.LibraryIDs) > 0) && !ruleLibrariesVisible(meta.LibraryIDs, access) {
 		return false
 	}
 	return true

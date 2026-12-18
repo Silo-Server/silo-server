@@ -912,7 +912,8 @@ every movie or series card in its `media_scope`, from the definition and the
 card's own fields. Episodes, seasons and books never carry the field. It is
 filtered for the viewer: a profile with restricted libraries or a maturity
 limit does not get rank badges or file-based rule badges computed from titles
-it cannot see, nor badges from a collection it cannot open. A failed lookup
+it cannot see, badges from a rule scoped to a library it cannot open, or
+badges from a collection it cannot open. A failed lookup
 leaves the field absent rather than failing the card list, so an absent field
 means no membership badges, never an error.
 

@@ -161,7 +161,10 @@ overlays; authoring rules and syncing item lists happens through the v2 API. Eac
 - **Viewer access isolation**: card reads resolve custom badges in one batched composite-index query per response.
   Rule overlays store `published_query_definition` and `published_label_mode` atomically alongside the published
   rows; narrowed viewers authorize against the published definition and pin `published_generation` in SQL so an
-  unpublished or cap-failed rule edit never exposes stale Top-N or file-filtered rows. `collection` overlays
+  unpublished or cap-failed rule edit never exposes stale Top-N or file-filtered rows. A rule that ranks, sets a
+  limit, filters on files, or names `library_ids` reaches a viewer with a library allow-list only when every
+  library it covers is one that viewer may open (including allowed libraries the profile hid itself), so no badge
+  reveals that a visible title also sits in a withheld library. `collection` overlays
   follow catalog visibility and placement library access rules. `GET /api/v2/settings/overlay-config` omits
   broken collection overlays and deleted image references so clients fall back to text badges without requesting
   missing image URLs.
