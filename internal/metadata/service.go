@@ -4310,6 +4310,37 @@ func (s *MetadataService) refreshItemTarget(ctx context.Context, contentID strin
 	}, incrementDebtAttempt)
 }
 
+// MovedContentError reports that a metadata refresh moved an item to
+// ContentID before failing with Err.
+type MovedContentError struct {
+	ContentID string
+	Err       error
+}
+
+func (e *MovedContentError) Error() string {
+	if e == nil || e.Err == nil {
+		return ""
+	}
+	return e.Err.Error()
+}
+
+func (e *MovedContentError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.Err
+}
+
+// MovedContentID returns the content ID a failed refresh moved its item to, or
+// an empty string if the error does not carry one.
+func MovedContentID(err error) string {
+	var moved *MovedContentError
+	if errors.As(err, &moved) && moved != nil {
+		return strings.TrimSpace(moved.ContentID)
+	}
+	return ""
+}
+
 func (s *MetadataService) refreshItem(ctx context.Context, req ProcessRequest, incrementDebtAttempt bool) error {
 	contentID, reset := req.ContentID, req.resetToProvider
 	result, err := s.Process(ctx, req)
@@ -4323,19 +4354,24 @@ func (s *MetadataService) refreshItem(ctx context.Context, req ProcessRequest, i
 		result, err = s.Process(ctx, req)
 	}
 	if err != nil {
+		movedID := ""
 		if result != nil && result.ContentID != "" && result.ContentID != contentID {
+			movedID = result.ContentID
 			// The refresh moved the item before it failed. The failure counts
 			// on the item it lives under now, but that row's refresh debt is
 			// its own: another worker may hold its claim, and its reasons and
 			// schedule aren't this refresh's to rewrite. The debt this refresh
 			// was working off belongs to the ID it started from.
-			if incErr := s.itemRepo.IncrementRefreshFailure(ctx, result.ContentID); incErr != nil && !errors.Is(incErr, catalog.ErrItemNotFound) {
+			if incErr := s.itemRepo.IncrementRefreshFailure(ctx, movedID); incErr != nil && !errors.Is(incErr, catalog.ErrItemNotFound) {
 				slog.WarnContext(ctx, "metadata: failed to record refresh failure", "component", "metadata",
-					"content_id", result.ContentID,
+					"content_id", movedID,
 					"error", incErr)
 			}
 		}
 		s.recordRefreshFailure(ctx, contentID, err, incrementDebtAttempt)
+		if movedID != "" {
+			return &MovedContentError{ContentID: movedID, Err: err}
+		}
 		return err
 	}
 	if result != nil && result.Pinned && reset {

@@ -30,8 +30,12 @@ func TestMovedRefreshFailureLeavesTheDestinationsDebt(t *testing.T) {
 		return &ProcessResult{ContentID: to}, failed
 	}
 
-	if err := h.service.refreshItem(t.Context(), ProcessRequest{ContentID: from, Mode: ModeManualRefresh}, true); !errors.Is(err, failed) {
+	err := h.service.refreshItem(t.Context(), ProcessRequest{ContentID: from, Mode: ModeManualRefresh}, true)
+	if !errors.Is(err, failed) {
 		t.Fatalf("refreshItem = %v, want the pass's error", err)
+	}
+	if got := MovedContentID(err); got != to {
+		t.Errorf("MovedContentID(err) = %q, want %q", got, to)
 	}
 	if got := h.itemRepo.items[to].RefreshFailures; got != 1 {
 		t.Errorf("refresh failures on %s = %d, want 1", to, got)

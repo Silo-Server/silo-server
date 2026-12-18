@@ -355,6 +355,82 @@ func TestItemRefreshWithholdsScanCompleteWhenMetadataFails(t *testing.T) {
 	}
 }
 
+func TestItemRefreshInvalidatesCachesAndPublishesOnMetadataFailure(t *testing.T) {
+	t.Parallel()
+
+	baseErr := errors.New("metadata failed")
+	cases := []struct {
+		name        string
+		refreshErr  error
+		wantIDs     []string
+		wantMovedID string
+	}{
+		{
+			name:       "unmoved failure",
+			refreshErr: baseErr,
+			wantIDs:    []string{"movie-1"},
+		},
+		{
+			name:        "moved failure",
+			refreshErr:  &metadata.MovedContentError{ContentID: "movie-moved", Err: baseErr},
+			wantIDs:     []string{"movie-1", "movie-moved"},
+			wantMovedID: "movie-moved",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			eventBus := &libraryRefreshTestEventBus{}
+			scanRuns := &itemRefreshTestScanRuns{}
+			cacher := &itemRefreshTestArtworkCacher{}
+			executor := newItemRefreshTestExecutor(&itemRefreshTestIngester{}, scanRuns, &itemRefreshTestRefresher{err: tc.refreshErr}, eventBus)
+			executor.SetArtworkCacher(cacher)
+			var evicted []string
+			executor.evictRails = func(contentIDs ...string) {
+				evicted = append(evicted, contentIDs...)
+			}
+
+			_, err := executor.Execute(context.Background(), ItemRefreshRequest{
+				RequestedContentID: "movie-1",
+				RefreshContentID:   "movie-1",
+				ScanFolderID:       3,
+				ScanPath:           "/media/movie",
+			}, nil)
+			if !errors.Is(err, baseErr) {
+				t.Fatalf("Execute() error = %v, want %v", err, baseErr)
+			}
+			if got := metadata.MovedContentID(err); got != tc.wantMovedID {
+				t.Fatalf("MovedContentID(err) = %q, want %q", got, tc.wantMovedID)
+			}
+			if cacher.called {
+				t.Fatalf("artwork cacher called on failed metadata refresh, want skipped")
+			}
+			if strings.Join(evicted, ",") != strings.Join(tc.wantIDs, ",") {
+				t.Fatalf("evicted rails = %v, want %v", evicted, tc.wantIDs)
+			}
+			var metadataUpdated, catalogChanged []string
+			for _, event := range eventBus.events {
+				switch event.Type {
+				case cache.EventScanComplete:
+					t.Fatalf("events = %#v, want no scan_complete on failed metadata refresh", eventBus.events)
+				case cache.EventMetadataUpdated:
+					metadataUpdated = append(metadataUpdated, event.Payload)
+				case cache.EventCatalogItemChanged:
+					catalogChanged = append(catalogChanged, event.Payload)
+				}
+			}
+			if strings.Join(metadataUpdated, ",") != strings.Join(tc.wantIDs, ",") {
+				t.Fatalf("EventMetadataUpdated = %v, want %v", metadataUpdated, tc.wantIDs)
+			}
+			if strings.Join(catalogChanged, ",") != strings.Join(tc.wantIDs, ",") {
+				t.Fatalf("EventCatalogItemChanged = %v, want %v", catalogChanged, tc.wantIDs)
+			}
+		})
+	}
+}
+
 type itemRefreshTestFileRepo struct {
 	filesByPath []*models.MediaFile
 	clearedPath string
