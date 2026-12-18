@@ -139,8 +139,7 @@ it("restores only the current admin's selections on a clean visit and respects e
   expect((await revisit(reads, 1)).get("problem_kind")).toBeNull();
 });
 
-it("remembers a table's size but not its page and clears sizes on Reset", async () => {
-  const reads = openProblems({});
+function setupRowsMenu() {
   for (const name of ["scrollIntoView", "hasPointerCapture"] as const) {
     if (name in HTMLElement.prototype) continue;
     Object.defineProperty(HTMLElement.prototype, name, { configurable: true, value: () => false });
@@ -148,7 +147,33 @@ it("remembers a table's size but not its page and clears sizes on Reset", async 
       Reflect.deleteProperty(HTMLElement.prototype, name);
     });
   }
-  const user = userEvent.setup();
+  return userEvent.setup();
+}
+
+it("ignores an open Rows menu selection while the report refreshes", async () => {
+  let release!: () => void;
+  const holdRefresh = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const reads = openProblems({ holdRefresh });
+  const user = setupRowsMenu();
+  await screen.findByText("First session");
+  const refresh = screen.getByRole("button", { name: "Refresh" });
+  const rows = screen.getAllByRole("combobox", { name: /Rows/ })[1]!;
+  rows.focus();
+  await user.keyboard("{Enter}");
+  const option = await screen.findByRole("option", { name: "25" });
+  fireEvent.click(refresh);
+  await waitFor(() => expect(rows).toBeDisabled());
+  await user.click(option);
+  release();
+  await screen.findByText("Fresh session");
+  expect(reads.at(-1)?.get("problems_limit")).toBe("10");
+});
+
+it("remembers a table's size but not its page and clears sizes on Reset", async () => {
+  const reads = openProblems({});
+  const user = setupRowsMenu();
   await screen.findByText("First session");
   screen.getAllByRole("combobox", { name: /Rows/ })[1]!.focus();
   await user.keyboard("{Enter}");

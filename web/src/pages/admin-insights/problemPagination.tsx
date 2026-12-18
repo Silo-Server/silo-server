@@ -27,6 +27,9 @@ export function ProblemPagination({
         onPageChange={(next) => {
           if (!updating) onPageChange(next, asOf);
         }}
+        onPageSizeChange={(size) => {
+          if (!updating) pagination.onPageSizeChange(size);
+        }}
         total={total}
         pageSizeOptions={PROBLEM_PAGE_SIZES}
         className="mt-4 flex-wrap"
