@@ -581,6 +581,31 @@ type sessionReportRequest struct {
 	SubtitleStreamIndex compatIntValue `json:"SubtitleStreamIndex"`
 }
 
+// The grant and the handler must agree even if the client repeats a key
+// with different casing or the SDK's bracket spelling.
+func conflictingStreamQuery(q caseInsensitiveQuery, static bool) bool {
+	for key, values := range q.raw {
+		name := strings.ToLower(strings.TrimSuffix(key, "[]"))
+		for _, value := range values {
+			switch name {
+			case "static":
+				if strings.EqualFold(value, "true") != static {
+					return true
+				}
+			case "playsessionid":
+				if static && !mediaSourceIDsEqual(value, q.Get(name)) {
+					return true
+				}
+			case "tag":
+				if static && !strings.EqualFold(value, q.Get(name)) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 // HandleVideoStream serves Jellyfin-style progressive stream URLs.
 func (h *PlaybackHandler) HandleVideoStream(w http.ResponseWriter, r *http.Request) {
 	session := SessionFromContext(r.Context())
@@ -590,17 +615,44 @@ func (h *PlaybackHandler) HandleVideoStream(w http.ResponseWriter, r *http.Reque
 	}
 
 	routeID := chiURLParam(r, "id")
-	mediaSourceID := firstNonEmpty(r.URL.Query().Get("mediaSourceId"), r.URL.Query().Get("MediaSourceId"))
-	staticRequest := strings.EqualFold(newCaseInsensitiveQuery(r.URL.Query()).Get("Static"), "true")
-	playSession, source, err := h.resolvePlaybackRoute(r, session, routeID, mediaSourceID)
-	if errors.Is(err, ErrSessionNotFound) && staticRequest {
+	query := newCaseInsensitiveQuery(r.URL.Query())
+	mediaSourceID := query.Get("MediaSourceId")
+	staticRequest := strings.EqualFold(query.Get("Static"), "true")
+	clientPlaySessionID := query.Get("PlaySessionId")
+	tag := strings.ToLower(query.Get("Tag"))
+	tagID, tagged := playTagSessionID(tag)
+	if !tagged {
+		tag = ""
+	}
+	sourceOK := true
+	if staticRequest {
+		mediaSourceID, sourceOK = queryMediaSourceID(query.raw)
+		clientPlaySessionID = canonicalCompatID(clientPlaySessionID)
+	}
+	if !sourceOK || conflictingStreamQuery(query, staticRequest) || (staticRequest && tagged && clientPlaySessionID != "" && clientPlaySessionID != tagID) {
+		writeError(w, http.StatusBadRequest, "BadRequest", "Conflicting stream parameters")
+		return
+	}
+	var playSession *PlaybackSession
+	var source *PlaybackMediaSource
+	var err error
+	// Address authorization covers the original file only. A stale marker
+	// must neither select a replacement remux nor become a report alias.
+	if r.Context().Value(compatAddressGrantKey) == true {
+		clientPlaySessionID, tagID, tagged = "", "", false
+	}
+	if staticRequest && (tagged || clientPlaySessionID != "") {
+		playSession, source, err = h.resolveNamedStaticStream(r, session, routeID, mediaSourceID, firstNonEmpty(tagID, clientPlaySessionID), tag)
+	} else {
+		playSession, source, err = h.resolvePlaybackRoute(r, session, routeID, mediaSourceID)
+	}
+	if errors.Is(err, ErrSessionNotFound) && staticRequest && playbackGrantFromContext(r.Context()) == nil && r.Context().Value(compatAddressGrantKey) != true {
 		// Infuse uses Static=true for direct play without calling PlaybackInfo first.
 		// Create an on-the-fly play session so the stream can proceed. The key
 		// lookup must be case-insensitive: SenPlayer sends "static=true"
 		// (lowercase) and a case-sensitive Get("Static") would miss it, dropping
 		// the client to a 404 "Playback session not found" on every direct play.
-		clientPlaySessionID := newCaseInsensitiveQuery(r.URL.Query()).Get("PlaySessionId")
-		playSession, source, err = h.createStaticPlaySession(r.Context(), session, routeID, mediaSourceID, clientPlaySessionID)
+		playSession, source, err = h.createStaticPlaySession(r.Context(), session, routeID, mediaSourceID, query.Get("PlaySessionId"))
 	}
 	if err != nil {
 		if writeIfPlaySessionUnreadable(w, r, err) {
@@ -621,15 +673,22 @@ func (h *PlaybackHandler) HandleVideoStream(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusBadRequest, "BadRequest", "Media source is required")
 		return
 	}
-	if staticRequest && source.ServerBitrateCapKbps > 0 && !source.SupportsDirectPlay {
-		writeError(w, http.StatusBadRequest, "PlaybackUnavailable", "This stream exceeds the server bitrate limit; this direct-play request cannot transcode it")
-		return
-	}
+	// Jellyfin Web and Swiftfin build Static=true URLs even for a remux-only
+	// offer. A route match alone can reuse another play for an original-file
+	// request, so require its PlaySessionId or per-play Tag.
+	namedPlay := playSession.namesNegotiation(clientPlaySessionID) || playSession.namesNegotiation(tagID)
+	negotiatedRemux := namedPlay && source.SupportsDirectStream && !source.SupportsTranscoding
 	method := "direct"
-	if !staticRequest && !source.SupportsDirectPlay {
-		if source.SupportsDirectStream {
+	if !source.SupportsDirectPlay {
+		switch {
+		case staticRequest && !negotiatedRemux:
+			if source.ServerBitrateCapKbps > 0 {
+				writeError(w, http.StatusBadRequest, "PlaybackUnavailable", "This stream exceeds the server bitrate limit; this direct-play request cannot transcode it")
+				return
+			}
+		case source.SupportsDirectStream:
 			method = "remux"
-		} else {
+		default:
 			writeError(w, http.StatusBadRequest, "BadRequest", "Media source requires transcoding")
 			return
 		}
@@ -4225,30 +4284,108 @@ func writeIfPlaySessionUnreadable(w http.ResponseWriter, r *http.Request, err er
 	return true
 }
 
+func (play *PlaybackSession) namesNegotiation(id string) bool {
+	return id != "" && (play.ID == id || play.ReplacedNegotiationID == id)
+}
+
+// A failed negotiation lookup need not interrupt a direct player's range
+// retry. Require its existing alias and bound file, never a new route binding.
+func (h *PlaybackHandler) cachedDirectStream(token, rawID, routeID, sourceID string) (*PlaybackSession, *PlaybackMediaSource) {
+	play, ok := h.playbackStore.FindByClientPlaySessionID(token, rawID)
+	if !ok || play.UpstreamSessionID == "" || play.UpstreamPlayMethod != string(playback.PlayDirect) {
+		return nil, nil
+	}
+	source, matched := resolvePlaybackSessionRouteSource(play, routeID, sourceID, true, true)
+	if !matched || source == nil || play.UpstreamMediaFileID != source.FileID {
+		return nil, nil
+	}
+	return play, source
+}
+
+// A duplicate PlaybackInfo retires the first grant. Only an independently
+// authenticated request can follow its replacement.
+func (h *PlaybackHandler) resolveNamedStaticStream(r *http.Request, session *Session, routeID, sourceID, id, tag string) (*PlaybackSession, *PlaybackMediaSource, error) {
+	grant := playbackGrantFromContext(r.Context())
+	if grant != nil && grant.ID != id {
+		return nil, nil, errPlaybackRouteMismatch
+	}
+	play, ok, err := h.playbackStore.Lookup(id)
+	if err == nil && !ok && grant == nil {
+		play, err = h.playbackStore.LookupReplacement(session.Token, id)
+	}
+	if err != nil {
+		if grant == nil && tag == "" {
+			rawID := newCaseInsensitiveQuery(r.URL.Query()).Get("PlaySessionId")
+			if cached, source := h.cachedDirectStream(session.Token, rawID, routeID, sourceID); cached != nil {
+				return cached, source, nil
+			}
+		}
+		return nil, nil, &playSessionReadError{playSessionID: id, err: err}
+	}
+	if play == nil && grant == nil {
+		// A paused client may outlive its grant. Require an exact file for
+		// stale tags and use ordinary direct-play routing so range retries
+		// share a play. A route match alone never authorizes a remux.
+		if tag != "" && (sourceID == "" || mediaSourceIDsEqual(sourceID, routeID)) {
+			return nil, nil, errPlaybackRouteMismatch
+		}
+		return h.resolvePlaybackRoute(r, session, routeID, sourceID)
+	}
+	if play == nil || play.CompatToken != session.Token {
+		return nil, nil, errPlaybackRouteMismatch
+	}
+	source, matched := resolvePlaybackSessionRouteSource(play, routeID, sourceID, true, play.UpstreamPlayMethod != string(playback.PlayRemux))
+	if !matched {
+		return nil, nil, errPlaybackRouteMismatch
+	}
+	if tag != "" && play.ID != id && (source == nil || tag != compatPlayTag(id, mediaSourceETag(source.Version))) {
+		return nil, nil, errPlaybackRouteMismatch
+	}
+	if play.ID != id && source != nil && !play.ReportsByReplacedID {
+		if err := h.playbackStore.Update(play.ID, func(current *PlaybackSession) error {
+			current.ReportsByReplacedID = true
+			return nil
+		}); err != nil {
+			return nil, nil, &playSessionReadError{playSessionID: play.ID, err: err}
+		}
+	}
+	return play, source, nil
+}
+
 func (h *PlaybackHandler) resolvePlaybackRoute(r *http.Request, compatSession *Session, routeID, mediaSourceID string) (*PlaybackSession, *PlaybackMediaSource, error) {
-	clientPlaySessionID := newCaseInsensitiveQuery(r.URL.Query()).Get("PlaySessionId")
+	query := newCaseInsensitiveQuery(r.URL.Query())
+	clientPlaySessionID := query.Get("PlaySessionId")
+	if r.Context().Value(compatAddressGrantKey) == true {
+		clientPlaySessionID = ""
+	}
 	// Only progressive routes support Jellyfin's MediaSource.Id == Item.Id
 	// convention. Subtitle and attachment routes identify an exact source.
 	allowItemAlias := chiURLParam(r, "routeMediaSourceId") == ""
-	staticRequest := strings.EqualFold(newCaseInsensitiveQuery(r.URL.Query()).Get("Static"), "true")
+	staticRequest := strings.EqualFold(query.Get("Static"), "true")
 	// readErr keeps a failed read of the client's PlaySessionId: the route
 	// lookup below may still find the session cached, and only when it doesn't
 	// is the request answered as unreadable rather than absent.
 	var readErr error
-	// A request authorized by a play's PlaySessionId or per-play tag is
-	// served as that play, whatever PlaySessionId it also carries: a tag
-	// request carries none, and the ID-less fallback below would pick
-	// whichever started play matches. A play that can't be read answers as
-	// retryable; one that is gone falls through.
+	grantID := ""
 	if grant := playbackGrantFromContext(r.Context()); grant != nil {
-		playSession, ok, err := h.playbackStore.Lookup(grant.ID)
-		if err != nil {
-			return nil, nil, &playSessionReadError{playSessionID: grant.ID, err: err}
+		grantID = grant.ID
+	}
+	resolveSource := func(play *PlaybackSession) (*PlaybackMediaSource, bool) {
+		if play == nil || play.CompatToken != compatSession.Token {
+			return nil, false
 		}
-		if ok && playSession.CompatToken == compatSession.Token {
-			if source, matched := resolvePlaybackSessionRouteSource(playSession, routeID, mediaSourceID, allowItemAlias, staticRequest); matched {
-				return playSession, source, nil
-			}
+		// A capped original-file request prefers a direct-play version. A
+		// continuation of a named remux must stay on its bound version.
+		continueRemux := play.UpstreamPlayMethod == string(playback.PlayRemux) && (play.ID == clientPlaySessionID || play.ID == grantID)
+		return resolvePlaybackSessionRouteSource(play, routeID, mediaSourceID, allowItemAlias, staticRequest && !continueRemux)
+	}
+	if grantID != "" {
+		playSession, ok, err := h.playbackStore.Lookup(grantID)
+		if err != nil {
+			return nil, nil, &playSessionReadError{playSessionID: grantID, err: err}
+		}
+		if source, matched := resolveSource(playSession); ok && matched {
+			return playSession, source, nil
 		}
 	}
 	if clientPlaySessionID != "" {
@@ -4257,7 +4394,7 @@ func (h *PlaybackHandler) resolvePlaybackRoute(r *http.Request, compatSession *S
 			readErr = &playSessionReadError{playSessionID: clientPlaySessionID, err: err}
 		}
 		if ok && playSession.CompatToken == compatSession.Token {
-			source, matched := resolvePlaybackSessionRouteSource(playSession, routeID, mediaSourceID, allowItemAlias, staticRequest)
+			source, matched := resolveSource(playSession)
 			if !matched {
 				return nil, nil, errPlaybackRouteMismatch
 			}
@@ -4282,7 +4419,7 @@ func (h *PlaybackHandler) resolvePlaybackRoute(r *http.Request, compatSession *S
 			return nil, nil, &playSessionReadError{err: err}
 		}
 		if active != nil {
-			source, matched := resolvePlaybackSessionRouteSource(active, routeID, mediaSourceID, allowItemAlias, staticRequest)
+			source, matched := resolveSource(active)
 			if !matched {
 				return nil, nil, errPlaybackRouteMismatch
 			}
@@ -4300,7 +4437,7 @@ func (h *PlaybackHandler) resolvePlaybackRoute(r *http.Request, compatSession *S
 		}
 		return nil, nil, ErrSessionNotFound
 	}
-	source, matched := resolvePlaybackSessionRouteSource(playSession, routeID, mediaSourceID, allowItemAlias, staticRequest)
+	source, matched := resolveSource(playSession)
 	if !matched {
 		return nil, nil, errPlaybackRouteMismatch
 	}

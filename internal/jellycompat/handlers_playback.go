@@ -2946,7 +2946,6 @@ func (h *PlaybackHandler) HandlePlaybackInfo(w http.ResponseWriter, r *http.Requ
 		ItemID:             detail.ContentID,
 		RouteItemID:        routeItemID,
 		PreferenceKey:      compatTrackPreferenceKey(detail),
-		NegotiationVariant: compatNegotiationVariant(sources),
 		UserID:             session.PseudoUserID.String(),
 		InitialSeekSeconds: clampSeekSeconds(float64(req.StartTimeTicks)/10_000_000, sources),
 		MediaSources:       sources,
@@ -3377,8 +3376,8 @@ func (h *PlaybackHandler) mediaSourceDTO(routeItemID, playSessionID string, sour
 	// alone, so only a transcode-only source reports hls. Swiftfin plays any
 	// TranscodingUrl before the direct URL and builds its own Static=true URL
 	// when there is none, so a source it can direct play carries no
-	// TranscodingUrl, while a direct-stream-only source keeps the HLS route:
-	// without it Swiftfin would fetch the original file instead of the remux.
+	// TranscodingUrl. HandleVideoStream honors a progressive remux for
+	// Static=true URLs that name the negotiated play.
 	dto.TranscodingSubProtocol = compatStreamProtocolHTTP
 	if source.SupportsTranscoding && !source.SupportsDirectPlay && !source.SupportsDirectStream {
 		dto.TranscodingSubProtocol = compatStreamProtocolHLS
@@ -3572,14 +3571,15 @@ func appendSubtitleMediaStreams(streams []mediaStreamDTO, routeItemID, mediaSour
 func compatNegotiationVariant(sources []PlaybackMediaSource) string {
 	var variant strings.Builder
 	for _, source := range sources {
-		fmt.Fprintf(&variant, "%s|a=%s|s=%s|r=%t|ts=%t|ta=%t|dv=%t;",
+		fmt.Fprintf(&variant, "%s|a=%s|s=%s|r=%t|ts=%t|ta=%t|dv=%t|dp=%t|ds=%t|tc=%t|cap=%d;",
 			canonicalCompatID(source.ID),
 			compatOptionalIndex(source.SelectedAudioStreamIndex),
 			compatOptionalIndex(source.SelectedSubtitleStreamIndex),
 			source.HLSRemux,
 			source.HLSRemuxMPEGTS,
 			source.TranscodeAudio,
-			source.DVStripToHDR10,
+			source.DVStripToHDR10, source.SupportsDirectPlay, source.SupportsDirectStream,
+			source.SupportsTranscoding, source.ServerBitrateCapKbps,
 		)
 	}
 	return variant.String()

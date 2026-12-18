@@ -15,6 +15,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
 // addressGrantSettings sets the address-only stream grant explicitly, so no
@@ -269,5 +270,40 @@ func TestPlaybackInfoETagGrantsItsStaticStream(t *testing.T) {
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/Videos/"+routeID+"/stream?container=mkv&static=true&tag="+source.ETag+"&mediaSourceId="+source.ID, nil))
 	if rec.Code != http.StatusOK || !reached {
 		t.Fatalf("status = %d reached = %v, want the ETag to grant the stream; %s", rec.Code, reached, rec.Body.String())
+	}
+}
+
+func TestAddressGrantIgnoresRetiredMarkers(t *testing.T) {
+	t.Run("direct", func(t *testing.T) { checkAddressOriginal(t, true) })
+	t.Run("remux only", func(t *testing.T) { checkAddressOriginal(t, false) })
+}
+
+func checkAddressOriginal(t *testing.T, direct bool) {
+	t.Helper()
+	h, item, _ := newStaticDirectPlayHandler(t)
+	h.tm = &playback.TranscodeManager{}
+	sessions := NewSessionStore(time.Hour, nil)
+	if err := sessions.Put(Session{Token: "token-1", StreamAppUserID: 1}); err != nil {
+		t.Fatal(err)
+	}
+	source := testCompatSource(h.codec, testCompatVersion())
+	source.SupportsDirectPlay = direct
+	source.SupportsTranscoding = false
+	const old = "f23606be-e720-40a4-8fd1-c149823dbeeb"
+	for _, id := range []string{old, "a23606be-e720-40a4-8fd1-c149823dbeeb"} {
+		if err := h.playbackStore.PutNegotiated(PlaybackSession{ID: id, CompatToken: "token-1", ClientDeviceID: "web", ClientIP: "192.0.2.1", ClientPeer: "192.0.2.1", RouteItemID: item, MediaSources: []PlaybackMediaSource{source}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	router := chi.NewRouter()
+	router.Use(clientip.Middleware(clientip.NewResolver(nil)))
+	router.With(PlaybackSessionAuth(sessions, h.playbackStore, nil, addressGrantSettings(true))).Head("/Videos/{id}/stream", h.HandleVideoStream)
+	path := "/Videos/" + item + "/stream?Static=true&MediaSourceId=" + source.ID
+	for _, marker := range []string{"&Tag=" + compatPlayTag(old, source.ETag), "&PlaySessionId=" + old, ""} {
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest("HEAD", path+marker, nil))
+		if rec.Code != 200 || rec.Header().Get("Content-Type") != "video/x-matroska" {
+			t.Errorf("%s = %d %s, want original file", marker, rec.Code, rec.Header().Get("Content-Type"))
+		}
 	}
 }

@@ -30,9 +30,10 @@ type sessionContextKey string
 
 const (
 	compatSessionKey sessionContextKey = "jellycompat_session"
-	// compatPlaybackGrantKey carries the negotiation whose PlaySessionId
-	// authorized a media request, when one did.
+	// compatPlaybackGrantKey scopes media requests authorized by a play ID
+	// or tag to the negotiation that granted them.
 	compatPlaybackGrantKey sessionContextKey = "jellycompat_playback_grant"
+	compatAddressGrantKey  sessionContextKey = "jellycompat_address_grant"
 )
 
 var mediaBrowserTokenPattern = regexp.MustCompile(`(?i)token="?([^",\s]+)"?`)
@@ -432,7 +433,8 @@ func PlaybackSessionAuth(sessions *SessionStore, playbackStore CompatPlaybackSto
 						// This grant infers an owner from a shared address; the
 						// caller supplied no credential. Keep source/global
 						// protection without spending that owner's account budget.
-						serveWithSessionContext(next, w, r, session)
+						ctx := context.WithValue(r.Context(), compatAddressGrantKey, true)
+						serveWithSessionContext(next, w, r.WithContext(ctx), session)
 						return
 					}
 				}
@@ -720,8 +722,8 @@ func playbackGrantCovers(session *PlaybackSession, routeItemID, sourceID string)
 	return playbackSessionAcceptsSource(session, sourceID)
 }
 
-// playbackGrantFromContext returns the negotiation whose PlaySessionId
-// authorized the request, or nil when a token did.
+// playbackGrantFromContext returns the negotiation that authorized the
+// request, or nil when a token did.
 func playbackGrantFromContext(ctx context.Context) *PlaybackSession {
 	grant, _ := ctx.Value(compatPlaybackGrantKey).(*PlaybackSession)
 	return grant

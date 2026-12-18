@@ -612,6 +612,32 @@ routing policy admits a progressive-remux transport. It evaluates container
 constraints against its MP4 output; direct play evaluates them against the
 original source container.
 
+Jellyfin Web and Swiftfin can build their own `Static=true` URLs. When the
+request identifies the play by its `PlaySessionId` or the per-play `ETag`
+from `PlaybackInfo` echoed as `Tag`, Silo serves the MP4 remux if that was the
+only offer for the selected version. Both markers must agree when supplied.
+A follow-up without `MediaSourceId` stays on the version being remuxed.
+Without either marker, a static request still asks for the original file,
+even if another play negotiated a remux for the same item. A client-generated
+play ID or an item-detail ETag alone does not identify a negotiated play.
+
+A duplicate `PlaybackInfo` can replace an unstarted play. With a valid login
+token, a static request can follow the immediately preceding play's ID or tag
+to its equivalent replacement. The old ID and tag no longer grant access on
+their own. Once the signed-in player opens the replacement through the
+previous ID or tag, it can use that previous ID for keepalives, progress
+and stop reports. If the tagged play is gone, a token-authenticated request naming
+an exact source can still open the original file under current access and
+bitrate limits.
+
+Conflicting static stream parameters return `400`. Equivalent UUID spellings
+agree, and empty `MediaSourceId` values do not name a version.
+
+The progressive remux has no original-file `ETag` or byte-range resume.
+A byte range alone can return a full `200` stream from the beginning.
+Clients can request a time-based start with `StartTimeTicks`. Copied video
+can start at an earlier keyframe.
+
 `EnableDirectStream=false` rules out serving the source streams unchanged but
 not copying video, which only `AllowVideoStreamCopy=false` forbids: such a
 request gets a video copy with the audio encoded when the profile accepts it
@@ -699,8 +725,9 @@ direct download, these requests create no download record and do not count
 toward the concurrent or per-period download limits: a Jellyfin client
 registers nothing with the server, so there is no download to list, count, or
 revoke. Stream bitrate limits apply to playback, not downloads, as on the
-native API. The response carries the same `ETag` as a `Static=true` stream of
-the file, for clients that resume with `If-Range`.
+native API. For clients that resume with `If-Range`, the download carries the
+same `ETag` as a `Static=true` response serving the original file. This
+guarantee excludes progressive remuxes.
 
 Playable movies and episodes report `CanDownload: true` wherever the item is
 mapped in full: item detail, `/Items?Ids=` lookups that apply no filter, search
@@ -827,6 +854,10 @@ setting from the database, so a change applies on every API server without a
 restart, and requests that carry a credential never read it. An unreadable
 setting refuses the grant. Each grant is logged as `jellycompat static stream
 granted without credentials` with the negotiating client's name and version.
+
+When the address alone grants access, Silo serves the original file.
+A stale `Tag` or `PlaySessionId` on that request cannot select a replacement
+remux or change which ID Silo accepts for playback reports.
 
 A grant authorizes GET/HEAD for its negotiated item and source; catalog item and
 source IDs alone are not credentials. An invalid explicit token does not fall

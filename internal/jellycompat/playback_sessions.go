@@ -53,10 +53,11 @@ type PlaybackSession struct {
 	// unstarted variant, so a subtitle switch cannot invalidate the URL the
 	// client is about to open.
 	NegotiationVariant string
-	// ClientPlaySessionID records the client's own generated PlaySessionId
-	// when it differs from ours (Static=true direct play skips PlaybackInfo,
-	// so the client never learns the server id). Playback reports carrying
-	// that id resolve to this session directly instead of by ambiguous route.
+	// The previous equivalent offer is never a grant. Accept its reports
+	// only after an authenticated stream used its ID or tag.
+	ReplacedNegotiationID string
+	ReportsByReplacedID   bool
+	// Preserve the exact ID a direct player generated without PlaybackInfo.
 	ClientPlaySessionID string
 	// PreferenceKey is the series (or movie) id the play's remembered audio
 	// and subtitle tracks are saved under; empty saves none. Only PlaybackInfo
@@ -277,12 +278,13 @@ type CompatPlaybackStore interface {
 	// returns an error, instead of not-found, when the store could not be
 	// read and holds no cached session for the route.
 	LookupByRoute(compatToken, routeID string) (*PlaybackSession, *PlaybackMediaSource, bool, error)
+	// LookupReplacement follows a displaced negotiation only for its owner.
+	LookupReplacement(compatToken, id string) (*PlaybackSession, error)
 	// FindUnidentifiedPlayback resolves an item/source pair to exactly one started,
 	// active session owned by the caller. Pending negotiations are not playback.
 	FindUnidentifiedPlayback(compatToken, routeItemID, mediaSourceID string) (*PlaybackSession, error)
-	// FindByClientPlaySessionID resolves the client-generated PlaySessionId
-	// alias recorded for plays that skipped PlaybackInfo. The alias must
-	// identify exactly one live session; ambiguity returns not-found.
+	// FindByClientPlaySessionID resolves report IDs, including client aliases
+	// and displaced IDs used for streaming. Ambiguous IDs return no match.
 	FindByClientPlaySessionID(compatToken, clientPlaySessionID string) (*PlaybackSession, bool)
 	// FindFinalizableByClientPlaySessionID is the stop-report variant of alias
 	// lookup and includes terminal sessions retained by Deactivate. The report
@@ -366,10 +368,12 @@ func (s *PlaybackSessionStore) putNormalized(session PlaybackSession) PlaybackSe
 }
 
 func (s *PlaybackSessionStore) putNegotiatedNormalized(session PlaybackSession) (PlaybackSession, []PlaybackSession) {
+	session.NegotiationVariant = compatNegotiationVariant(session.MediaSources)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	session = s.normalizeSession(session)
+	session.ReplacedNegotiationID = ""
 	removed := make([]PlaybackSession, 0, 1)
 	if session.CompatToken != "" && session.ClientDeviceID != "" && session.RouteItemID != "" {
 		for id, existing := range s.sessions {
@@ -384,6 +388,9 @@ func (s *PlaybackSessionStore) putNegotiatedNormalized(session PlaybackSession) 
 				removed = append(removed, existing)
 			}
 		}
+	}
+	if len(removed) == 1 && removed[0].ExpiresAt.After(s.now()) {
+		session.ReplacedNegotiationID = removed[0].ID
 	}
 	s.sessions[session.ID] = session
 	return session, removed
@@ -748,11 +755,8 @@ func (s *PlaybackSessionStore) Update(id string, fn func(*PlaybackSession) error
 	return nil
 }
 
-// FindByClientPlaySessionID resolves the client-generated PlaySessionId alias
-// recorded for plays that skipped PlaybackInfo (Static=true direct play). The
-// alias must identify exactly one live session: a client that reuses one
-// PlaySessionId across plays makes the alias ambiguous, and the caller should
-// fall back to route matching instead of binding an arbitrary session.
+// FindByClientPlaySessionID requires a unique live match, since clients
+// can reuse the same alias across plays.
 func (s *PlaybackSessionStore) FindByClientPlaySessionID(compatToken, clientPlaySessionID string) (*PlaybackSession, bool) {
 	return s.findByClientPlaySessionID(compatToken, clientPlaySessionID, "", "", false)
 }
@@ -778,6 +782,7 @@ func (s *PlaybackSessionStore) findByClientPlaySessionID(
 	if clientPlaySessionID == "" {
 		return nil, false
 	}
+	negotiationID := canonicalCompatID(clientPlaySessionID)
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -796,7 +801,9 @@ func (s *PlaybackSessionStore) findByClientPlaySessionID(
 		if mediaSourceID != "" && !playbackSessionAcceptsSource(&session, mediaSourceID) {
 			continue
 		}
-		if session.ClientPlaySessionID == clientPlaySessionID {
+		if session.ClientPlaySessionID == clientPlaySessionID ||
+			(negotiationID != clientPlaySessionID && session.ID == negotiationID) ||
+			(session.ReportsByReplacedID && session.ReplacedNegotiationID == negotiationID) {
 			if match != nil {
 				return nil, false
 			}

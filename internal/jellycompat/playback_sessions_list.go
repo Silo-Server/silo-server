@@ -3,8 +3,12 @@ package jellycompat
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // ListActiveForToken exposes only the caller's unexpired playback mappings.
@@ -88,4 +92,44 @@ func (d *DurableCompatPlaybackStore) TouchActiveForToken(ctx context.Context, id
 	// preserves its fields; a later Get rehydrates absent entries from Postgres.
 	_ = d.mem.TouchActiveForToken(ctx, id, token)
 	return nil
+}
+
+// LookupReplacement accepts a retired ID only for token-authenticated routing.
+func (s *PlaybackSessionStore) LookupReplacement(token, id string) (*PlaybackSession, error) {
+	if token == "" || id == "" {
+		return nil, nil
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, play := range s.sessions {
+		if play.CompatToken == token && play.ReplacedNegotiationID == id && !play.Terminal && play.ExpiresAt.After(s.now()) {
+			return &play, nil
+		}
+	}
+	return nil, nil
+}
+
+// LookupReplacement consults the token's durable offers, including a duplicate
+// negotiated on another replica. Lookup itself only accepts live grants.
+func (d *DurableCompatPlaybackStore) LookupReplacement(token, id string) (*PlaybackSession, error) {
+	if token == "" || id == "" {
+		return nil, nil
+	}
+	if d.pool == nil {
+		return d.mem.LookupReplacement(token, id)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	var replacement string
+	err := d.pool.QueryRow(ctx, `SELECT id FROM jellycompat_playback_sessions
+		WHERE compat_token = $1 AND data->>'ReplacedNegotiationID' = $2 AND expires_at > $3`,
+		token, id, d.now()).Scan(&replacement)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	play, _, err := d.Lookup(replacement)
+	return play, err
 }
