@@ -149,12 +149,14 @@ type Server struct {
 	now     func() time.Time
 	limiter *nodeLimiter
 	// playbackLimiter is the separate budget of resolve and sources/open,
-	// and of a proxy's relay-permits and download-budget.
+	// and of a proxy's relay-permits.
 	playbackLimiter *nodeLimiter
-	// authorizeLimiter and syncLimiter are a proxy's budgets of
-	// self/proxy/authorize and self/proxy/sync, each its own.
+	// authorizeLimiter, syncLimiter and budgetLimiter are a proxy's budgets
+	// of self/proxy/authorize, self/proxy/sync and
+	// self/proxy/download-budget, each its own.
 	authorizeLimiter *nodeLimiter
 	syncLimiter      *nodeLimiter
+	budgetLimiter    *nodeLimiter
 	// registrationLimiter is the small budget of registration.
 	registrationLimiter *nodeLimiter
 	// logBytes is the byte budget of log batches.
@@ -190,6 +192,7 @@ func NewServer(opts Options) *Server {
 		playbackLimiter:     newNodeLimiter(nodePlaybackRate, nodePlaybackBurst),
 		authorizeLimiter:    newNodeLimiter(proxyAuthorizeRate, proxyAuthorizeBurst),
 		syncLimiter:         newNodeLimiter(proxySyncRate, proxySyncBurst),
+		budgetLimiter:       newNodeLimiter(proxyDownloadBudgetRate, proxyDownloadBudgetBurst),
 		registrationLimiter: newNodeLimiter(nodeRegistrationRate, nodeRegistrationBurst),
 		logBytes:            newNodeLimiter(nodeLogBytesRate, nodeLogBytesBurst),
 		deliveryKeys:        newNodeLimiter(nodeDeliveryKeyRate, nodeDeliveryKeyBurst),
@@ -200,6 +203,7 @@ func NewServer(opts Options) *Server {
 	s.playbackLimiter.now = func() time.Time { return s.now() }
 	s.authorizeLimiter.now = func() time.Time { return s.now() }
 	s.syncLimiter.now = func() time.Time { return s.now() }
+	s.budgetLimiter.now = func() time.Time { return s.now() }
 	s.registrationLimiter.now = func() time.Time { return s.now() }
 	s.logBytes.now = func() time.Time { return s.now() }
 	s.deliveryKeys.now = func() time.Time { return s.now() }

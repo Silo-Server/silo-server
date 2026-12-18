@@ -137,3 +137,33 @@ func TestBudgetWaitEndsWithTheTransfer(t *testing.T) {
 		t.Fatalf("wait past the transfer's deadline = %v; want the deadline", err)
 	}
 }
+
+// TestThrottledLeaseWaitsAndAsksAgain: a 429 means the core is up and this
+// proxy spent its lease budget there, so the transfer waits for the
+// Retry-After and asks again. It is not the core being away: the shared cap
+// stays in force for this transfer and every other one on the proxy.
+func TestThrottledLeaseWaitsAndAsksAgain(t *testing.T) {
+	var throttled atomic.Int32
+	throttled.Store(1)
+	core := &fakeBudgetCore{}
+	core.answer = func(req nodecontrol.DownloadBudgetRequest) (*nodecontrol.DownloadBudgetResponse, error) {
+		if throttled.Add(-1) >= 0 {
+			return nil, &nodecontrol.StatusError{Path: nodecontrol.PathProxyDownloadBudget, Status: http.StatusTooManyRequests, RetryAfter: 20 * time.Millisecond}
+		}
+		return grantUpTo(100_000, 0)(req)
+	}
+	budget := NewBudget(core)
+	start := time.Now()
+	if err := budget.Wait(t.Context(), 7, 50_000); err != nil {
+		t.Fatalf("a throttled lease: %v, want it waited for and paid", err)
+	}
+	if elapsed := time.Since(start); elapsed < 20*time.Millisecond {
+		t.Fatalf("asked again after %s, before the Retry-After", elapsed)
+	}
+	if err := budget.Wait(t.Context(), 8, 50_000); err != nil {
+		t.Fatalf("the next transfer after a 429: %v, want it paid from the core", err)
+	}
+	if got := len(core.sent()); got != 3 {
+		t.Fatalf("lease calls = %d, want the throttled one, its retry and the next transfer's", got)
+	}
+}

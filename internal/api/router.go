@@ -3891,14 +3891,12 @@ func newChiRouter(deps Dependencies) chi.Router {
 				// call that ends authority.
 				r.With(nodeControl.LimitProxySync).Post("/proxy/sync", nodeControl.HandleProxySync)
 				// On a viewer's request path behind a credential the proxy
-				// has already checked: a relay to a transcode node, a
-				// download's next bytes. They share the budget of resolve
-				// and sources/open.
-				r.Group(func(r chi.Router) {
-					r.Use(nodeControl.LimitNodePlayback)
-					r.Post("/proxy/relay-permits", nodeControl.HandleProxyRelayPermit)
-					r.Post("/proxy/download-budget", nodeControl.HandleProxyDownloadBudget)
-				})
+				// has already checked: a relay to a transcode node shares
+				// the budget of resolve and sources/open. A capped
+				// download's next bytes have a budget of their own, so many
+				// capped downloads never refuse the relays.
+				r.With(nodeControl.LimitNodePlayback).Post("/proxy/relay-permits", nodeControl.HandleProxyRelayPermit)
+				r.With(nodeControl.LimitProxyDownloadBudget).Post("/proxy/download-budget", nodeControl.HandleProxyDownloadBudget)
 				r.Group(func(r chi.Router) {
 					r.Use(nodeControl.LimitNode)
 					r.Post("/proxy/artifact-missing", nodeControl.HandleProxyArtifactMissing)

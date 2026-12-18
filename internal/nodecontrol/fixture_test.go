@@ -227,7 +227,7 @@ func mountForTest(server *Server, nodes interface {
 	mux.Handle("POST "+PathProxySync, proxyOnly(server.LimitProxySync(http.HandlerFunc(server.HandleProxySync))))
 	mux.Handle("POST "+PathProxyRelayPermits, proxyOnly(server.LimitNodePlayback(http.HandlerFunc(server.HandleProxyRelayPermit))))
 	mux.Handle("POST "+PathProxyArtifactMissing, proxyOnly(server.LimitNode(http.HandlerFunc(server.HandleProxyArtifactMissing))))
-	mux.Handle("POST "+PathProxyDownloadBudget, proxyOnly(server.LimitNodePlayback(http.HandlerFunc(server.HandleProxyDownloadBudget))))
+	mux.Handle("POST "+PathProxyDownloadBudget, proxyOnly(server.LimitProxyDownloadBudget(http.HandlerFunc(server.HandleProxyDownloadBudget))))
 	return RequireNode(nodes)(mux)
 }
 

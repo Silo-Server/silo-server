@@ -273,7 +273,7 @@ and the proxy's calls in `proxy_client.go` (`nodecontrol.ProxyCore`).
 | `sync` | sync | The proxy lists the `sessions`, `transports`, `logins` and `grants` it serves under, at most 2,000 of each; the answer names the `denied` ids, the `revoked_logins` and the `stale_grants`. |
 | `relay-permits` | viewer path | A credential to relay one `transport_id` or one `artifact_id` from a transcode node, for a `stream_token` or a `relay_proof`. |
 | `artifact-missing` | background | The `download_token` of a download whose origin node lost the artifact. `204`. |
-| `download-budget` | viewer path | `user_id` and `bytes`; the answer gives the `bytes` reserved and `retry_after_ms`. |
+| `download-budget` | download budget | `user_id` and `bytes`; the answer gives the `bytes` reserved and `retry_after_ms`. |
 
 Each budget is per proxy and per API server; past it the answer is `429`
 (`internal/nodecontrol/limit.go`):
@@ -282,7 +282,8 @@ Each budget is per proxy and per API server; past it the answer is `429`
 |---|---|---|
 | authorize | 200 a second, burst 600 | A `/stream/v3` request needs no credential to cost one call. Spending this budget refuses other header-authenticated requests on that proxy and nothing else. |
 | sync | 100 a second, burst 200 | The sync is how a proxy learns that authority has ended. Nothing a viewer sends may refuse it. |
-| viewer path | 200 a second, burst 600 | `relay-permits` and `download-budget`, shared with a transcode node's `resolve` and `sources/open`. |
+| viewer path | 200 a second, burst 600 | `relay-permits`, shared with a transcode node's `resolve` and `sources/open`. |
+| download budget | 400 a second, burst 1200 | A capped transfer leases about four times a second, so 100 capped downloads on one proxy never refuse its relays. On a `429` the proxy waits for the `Retry-After` and asks again. |
 | background | 20 a second, burst 60 | The artifact-miss report, with reports and logs. |
 
 A route whose authority this server cannot build (no Postgres, Redis or key

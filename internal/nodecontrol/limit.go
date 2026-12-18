@@ -67,6 +67,18 @@ const (
 	proxyAuthorizeBurst int        = 600
 )
 
+// Per-proxy budget of self/proxy/download-budget on one API replica, apart
+// from every other budget. A capped transfer through a proxy asks for a lease
+// about every 250 ms, four calls a second, so a proxy sending 100 capped
+// downloads at once asks 400 times a second; on the viewer-path budget that
+// shared with relay permits, about 50 such transfers would refuse the relays
+// of every HLS and remux viewer on the proxy. Each call is one reservation in
+// the shared Redis buckets, so a loop on a stolen key is held to that.
+const (
+	proxyDownloadBudgetRate  rate.Limit = 400
+	proxyDownloadBudgetBurst int        = 1200
+)
+
 // Per-proxy budget of self/proxy/sync on one API replica, apart from every
 // other budget: the sync is how a proxy learns that authority it serves
 // under has ended, so nothing viewers send may refuse it. A proxy sends one
@@ -152,9 +164,9 @@ func (s *Server) LimitNode(next http.Handler) http.Handler {
 }
 
 // LimitNodePlayback answers 429 to a node that spends its viewer-path budget
-// (a transcode node's resolve and sources/open; a proxy's relay-permits and
-// download-budget) on this replica. The node treats that 429 as any other
-// answer it can retry: a 503 to the relay, a retried renewal.
+// (a transcode node's resolve and sources/open; a proxy's relay-permits) on
+// this replica. The node treats that 429 as any other answer it can retry: a
+// 503 to the relay, a retried renewal.
 func (s *Server) LimitNodePlayback(next http.Handler) http.Handler {
 	return limitWith(s.playbackLimiter, next)
 }
@@ -163,6 +175,13 @@ func (s *Server) LimitNodePlayback(next http.Handler) http.Handler {
 // budget on this replica. The proxy answers that viewer 503.
 func (s *Server) LimitProxyAuthorize(next http.Handler) http.Handler {
 	return limitWith(s.authorizeLimiter, next)
+}
+
+// LimitProxyDownloadBudget answers 429 to a proxy that spends its
+// download-budget budget on this replica. The proxy waits for the
+// Retry-After and asks again.
+func (s *Server) LimitProxyDownloadBudget(next http.Handler) http.Handler {
+	return limitWith(s.budgetLimiter, next)
 }
 
 // LimitProxySync answers 429 to a proxy that spends its sync budget on this

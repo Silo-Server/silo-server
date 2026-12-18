@@ -19,8 +19,14 @@ import (
 // When the core cannot be asked, the manager paces that lease at this
 // proxy's own caps and the core is left alone for a moment; the total across
 // proxies can then reach the sum of their caps until the core answers again.
+// A 429 is not that: the core is up and this proxy has spent its lease
+// budget there, so the transfer waits as told and asks again.
 const (
 	leaseCallTimeout = 2 * time.Second
+	// leaseThrottleWait is the wait after a 429 that names no Retry-After,
+	// and maxLeaseThrottleWait bounds one that names more.
+	leaseThrottleWait    = time.Second
+	maxLeaseThrottleWait = 5 * time.Second
 	// leaseBackoff is how long the proxy paces by its own caps after a
 	// failed lease before asking again; leaseRouteBackoff after a core that
 	// does not serve the route (404, 501: no shared budget).
@@ -77,6 +83,12 @@ func (b *Budget) Wait(ctx context.Context, userID, bytes int) error {
 		if err == nil && (lease == nil || lease.Bytes <= 0 || lease.RetryAfterMillis < 0) {
 			err = errors.New("download budget: the core leased no bytes")
 		}
+		if wait, throttled := leaseThrottled(err); throttled {
+			if err := sleepContext(ctx, wait); err != nil {
+				return err
+			}
+			continue
+		}
 		if err != nil {
 			b.mu.Lock()
 			b.downUntil, b.downErr = time.Now().Add(leaseFailureBackoff(err)), err
@@ -85,16 +97,37 @@ func (b *Budget) Wait(ctx context.Context, userID, bytes int) error {
 		}
 		bytes -= lease.Bytes
 		if wait := time.Duration(lease.RetryAfterMillis) * time.Millisecond; wait > 0 {
-			timer := time.NewTimer(wait)
-			select {
-			case <-ctx.Done():
-				timer.Stop()
-				return ctx.Err() //nolint:wrapcheck // The transfer's own cancellation.
-			case <-timer.C:
+			if err := sleepContext(ctx, wait); err != nil {
+				return err
 			}
 		}
 	}
 	return nil
+}
+
+// leaseThrottled reports whether err is the core's 429, and how long to wait
+// before asking again: its Retry-After, bounded, or leaseThrottleWait.
+func leaseThrottled(err error) (time.Duration, bool) {
+	statusErr, ok := errors.AsType[*nodecontrol.StatusError](err)
+	if !ok || statusErr.Status != http.StatusTooManyRequests {
+		return 0, false
+	}
+	if statusErr.RetryAfter <= 0 {
+		return leaseThrottleWait, true
+	}
+	return min(statusErr.RetryAfter, maxLeaseThrottleWait), true
+}
+
+// sleepContext waits d, or returns ctx's error when ctx ends first.
+func sleepContext(ctx context.Context, d time.Duration) error {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err() //nolint:wrapcheck // The transfer's own cancellation.
+	case <-timer.C:
+		return nil
+	}
 }
 
 // leaseFailureBackoff is how long the proxy paces by its own caps after a
