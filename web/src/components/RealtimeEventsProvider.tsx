@@ -1141,6 +1141,15 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const updateConnectionState = (next: RealtimeConnectionState) => {
+      // An access change can be missed while disconnected. Discard
+      // offscreen picker pages on either side of the gap, including
+      // in-flight prefetches. Leave a mounted draft with its observer.
+      if (next === "disconnected" || next === "live") {
+        queryClient.removeQueries({
+          queryKey: recKeys.tasteSeedItems(),
+          predicate: (query) => query.getObserversCount() === 0,
+        });
+      }
       connectionStateRef.current = next;
       setConnectionState(next);
     };

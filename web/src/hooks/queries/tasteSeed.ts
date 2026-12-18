@@ -13,7 +13,8 @@ import {
   type ProfileRequestContextSnapshot,
   StaleApiRequestContextError,
 } from "@/api/client";
-import { v2 } from "@/api/v2/request";
+import { v2, V2ProblemError } from "@/api/v2/request";
+import { useRealtimeConnectionState } from "@/components/realtimeEventsContext";
 import { recKeys } from "./keys";
 import { invalidateMediaSurfaceQueries } from "./mediaSurfaceRefresh";
 import {
@@ -74,11 +75,12 @@ export function useTasteSeedItems(profile: ProfileRequestContextSnapshot | null,
 // The picker joins this read even if the viewer opens it immediately.
 export function usePrefetchTasteSeedItems(enabled = true) {
   const client = useQueryClient();
+  const connection = useRealtimeConnectionState();
   useEffect(() => {
+    if (!enabled || connection !== "live") return;
     const profile = captureProfileRequestContext();
-    if (enabled && profile)
-      void client.prefetchInfiniteQuery({ ...tasteSeedOptions(profile), pages: 1 });
-  }, [client, enabled]);
+    if (profile) void client.prefetchInfiniteQuery({ ...tasteSeedOptions(profile), pages: 1 });
+  }, [client, connection, enabled]);
 }
 
 /**
@@ -138,14 +140,15 @@ export interface TasteSeedSaveResult {
   removed: number;
 }
 
-export class PartialTasteSeedSave extends Error {
+export class TasteSeedSaveError extends Error {
   constructor(
     cause: unknown,
     readonly added: number,
     readonly removed: number,
     readonly confirmed: ReadonlyMap<string, boolean>,
+    readonly unconfirmed: readonly string[],
   ) {
-    super("Partial taste seed save", { cause });
+    super("Incomplete taste seed save", { cause });
   }
 }
 
@@ -178,8 +181,8 @@ function reconcileFavorites(
  * profile; a removal sent before it would queue one and cut that wait short.
  * Each removal asks for a further refresh, which the delayed refetches pick up.
  * The batch endpoint needs at least one title, so a save that only removes
- * favourites skips it. Adding and removing are both idempotent, so a save that
- * failed partway can simply be sent again.
+ * favourites skips it. A missing response leaves membership uncertain.
+ * The picker refreshes those cards before allowing another save.
  *
  * Bind every write to the profile that rendered the picks. Another tab
  * can switch the active profile before Done or between batches.
@@ -206,12 +209,15 @@ export function useSubmitTasteSeed(profileContext = captureProfileRequestContext
       }
       let added = 0;
       let removed = 0;
+      let pending: string[] = [];
       const confirmed = new Map<string, boolean>();
       try {
         for (let i = 0; i < add.length; i += MAX_PICKS_PER_REQUEST) {
           const batch = add.slice(i, i + MAX_PICKS_PER_REQUEST);
+          pending = batch;
           const result = await v2("POST /api/v2/recommendations/taste-seed", {
             body: { item_ids: batch },
+            timeoutMs: 30_000,
             profileContext,
           });
           added += result.added;
@@ -223,6 +229,7 @@ export function useSubmitTasteSeed(profileContext = captureProfileRequestContext
         }
         // Each removal also notifies connected watch providers.
         for (const itemId of remove) {
+          pending = [itemId];
           await v2("DELETE /api/v2/favorites/{item_id}", {
             path: { item_id: itemId },
             timeoutMs: PERSONAL_STATE_WRITE_TIMEOUT_MS,
@@ -232,12 +239,18 @@ export function useSubmitTasteSeed(profileContext = captureProfileRequestContext
           confirmed.set(itemId, false);
         }
       } catch (cause) {
-        if (!added && !removed) throw cause;
+        // A rejected request has a definite outcome. A lost or malformed
+        // response can follow a committed write, even on the first batch.
+        const unconfirmed =
+          cause instanceof V2ProblemError || cause instanceof StaleApiRequestContextError
+            ? []
+            : pending;
+        if (!added && !removed && !unconfirmed.length) throw cause;
         queryClient.setQueryData<InfiniteData<TasteSeedItemsPage>>(
           tasteSeedItemsKey(profileContext),
           (data) => reconcileFavorites(data, confirmed),
         );
-        throw new PartialTasteSeedSave(cause, added, removed, confirmed);
+        throw new TasteSeedSaveError(cause, added, removed, confirmed, unconfirmed);
       }
       return { added, removed };
     },

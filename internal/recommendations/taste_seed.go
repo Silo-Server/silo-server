@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -93,16 +94,28 @@ func (r *Repo) tasteSeedLineup(ctx context.Context, query string, args []any) ([
 	return r.mixTasteSeedFeeds(ctx, query, args, ranked)
 }
 
+// Bound each optional read independently so one stalled source cannot use
+// the entire fill deadline or prevent trying the other source.
+func tasteSeedFeedContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	budget := 250 * time.Millisecond
+	if deadline, ok := ctx.Deadline(); ok {
+		budget = min(budget, time.Until(deadline)/2)
+	}
+	return context.WithTimeout(ctx, budget)
+}
+
 // Each feed is optional. Failed reads leave its slots to the catalog, but
 // cancellation still stops the fill and never caches a partial result.
 func (r *Repo) mixTasteSeedFeeds(ctx context.Context, query string, args []any, ranked []tasteSeedCandidate) ([]string, error) {
 	// Discover refreshes this feed hourly. A failed refresh preserves
 	// the last good list, which eventually ages out of the picker.
 	var trending []string
-	err := r.pool.QueryRow(ctx, `
+	weeklyCtx, cancel := tasteSeedFeedContext(ctx)
+	err := r.pool.QueryRow(weeklyCtx, `
 		SELECT content_ids FROM trending_discover_snapshots
 		WHERE source = 'tmdb' AND time_window = 'week'
 		  AND refreshed_at > NOW() - INTERVAL '48 hours'`).Scan(&trending)
+	cancel()
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -112,7 +125,9 @@ func (r *Repo) mixTasteSeedFeeds(ctx context.Context, query string, args []any, 
 	}
 	// The global Popular score is the distinct login account count. No
 	// profile's own watch history is read to assemble the picker.
-	popular, err := r.GetRecommendationCache(ctx, GlobalCacheUserID, GlobalCacheProfileID, RecTypePopular, "")
+	popularCtx, cancel := tasteSeedFeedContext(ctx)
+	popular, err := r.GetRecommendationCache(popularCtx, GlobalCacheUserID, GlobalCacheProfileID, RecTypePopular, "")
+	cancel()
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -129,7 +144,9 @@ func (r *Repo) mixTasteSeedFeeds(ctx context.Context, query string, args []any, 
 	byID := make(map[string]tasteSeedCandidate)
 	if len(trending)+len(local) > 0 {
 		feedQuery := query + fmt.Sprintf(" AND mi.content_id = ANY($%d)", len(args)+1)
-		feedItems, err := r.tasteSeedCandidates(ctx, feedQuery, append(args, append(trending, local...)))
+		eligibleCtx, cancel := tasteSeedFeedContext(ctx)
+		feedItems, err := r.tasteSeedCandidates(eligibleCtx, feedQuery, append(args, append(trending, local...)))
+		cancel()
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()

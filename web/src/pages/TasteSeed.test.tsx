@@ -213,6 +213,38 @@ it("rejects a draft if another tab switched the profile just before Done", async
   }
 });
 
+it("checks membership after losing the first save response before retrying edits", async () => {
+  const writes: string[] = [];
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const method = input instanceof Request ? input.method : init?.method;
+    if (method === "POST" || method === "DELETE") {
+      writes.push(method);
+      if (method === "POST") throw new TypeError("response lost");
+      return new Response(null, { status: 204 });
+    }
+    // The first write reached the server even though the response was lost.
+    return Response.json({
+      items: writes.length
+        ? items.map((i) => ({ ...i, user_state: { is_favorite: true } }))
+        : items,
+    });
+  });
+  openPicker();
+  fireEvent.click(await screen.findByText("Quartz"));
+  fireEvent.click(screen.getByText("Beacon"));
+  const done = screen.getByRole("button", { name: "Done" });
+  fireEvent.click(done);
+  const refresh = await screen.findByRole("button", { name: "Refresh" });
+  expect(done).toBeDisabled();
+  expect(within(screen.getByRole("alert")).getByText("Quartz")).toBeInTheDocument();
+  await waitFor(() => expect(refresh).toBeEnabled());
+  fireEvent.click(refresh);
+  await waitFor(() => expect(done).toBeEnabled());
+  fireEvent.click(done);
+  await screen.findByRole("heading", { name: "For You" });
+  expect(writes).toEqual(["POST", "DELETE"]);
+});
+
 it("shows the saved titles and retries only the failed edit even before refreshing", async () => {
   const writes: string[] = [];
   let first = true;
@@ -225,7 +257,9 @@ it("shows the saved titles and retries only the failed edit even before refreshi
     if (method === "POST" || method === "DELETE") {
       writes.push(method);
       if (method === "POST") return Response.json({ added: 1 });
-      return new Response(null, { status: writes.length === 2 ? 503 : 204 });
+      return writes.length === 2
+        ? Response.json({ type: "unavailable", title: "Unavailable", status: 503 }, { status: 503 })
+        : new Response(null, { status: 204 });
     }
     if (!first) return refreshing;
     first = false;

@@ -586,6 +586,27 @@ func TestTasteSeedMixPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Run("both feeds unavailable", func(t *testing.T) { check(t, 0, 0) })
+	t.Run("stalled feeds leave the catalog available", func(t *testing.T) {
+		checkStalledTasteSeedFeeds(t, pool)
+	})
+}
+
+func checkStalledTasteSeedFeeds(t *testing.T, pool *pgxpool.Pool) {
+	// Occupy the only connection after ranking. Feed reads cannot
+	// complete until their own budget or the entire fill expires.
+	held, err := pool.Acquire(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Release()
+	fill, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	query, args := tasteSeedQuery(catalog.AccessFilter{})
+	ranked := []tasteSeedCandidate{{ID: "ranked"}}
+	got, err := NewRepo(pool).mixTasteSeedFeeds(fill, query, args, ranked)
+	if err != nil || len(got) != 1 || got[0] != ranked[0].ID {
+		t.Fatalf("got %v, %v, want the ranked catalog despite stalled feeds", got, err)
+	}
 }
 
 // The default rows are queried for each viewer at read time: a restricted

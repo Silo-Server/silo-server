@@ -28,7 +28,7 @@ import {
 import type { SectionItem } from "@/api/types";
 import { readableErrorText } from "@/api/v2/request";
 import {
-  PartialTasteSeedSave,
+  TasteSeedSaveError,
   TASTE_SEED_PAGE_SIZE,
   tasteSeedItemsKey,
   useTasteSeedItems,
@@ -94,6 +94,8 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
     isPaused,
     isPending,
   } = useTasteSeedItems(profile, !submit.isPending);
+  const saveError = submit.error instanceof TasteSeedSaveError ? submit.error : null;
+  const needsRefresh = !!saveError?.unconfirmed.length;
 
   // An access reset clears the query. Drop the old picks and genre hints too.
   if (!data && (browseOrder.length || round || userToggles.size || requestingRound)) {
@@ -159,9 +161,9 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
         rounds.length + Math.ceil(Array.from(items.values()).filter(available).length / ROUND_SIZE),
       );
   const lastRound = round && rounds.length >= totalRounds;
-  const canRefine = ready && rounds.length < totalRounds;
+  const canRefine = ready && !needsRefresh && rounds.length < totalRounds;
   const roundFailed = requestingRound && isFetchNextPageError && ready;
-  const lockPicks = submit.isPending || (requestingRound && isFetchingNextPage);
+  const lockPicks = needsRefresh || submit.isPending || (requestingRound && isFetchingNextPage);
 
   // A page can supply several rounds. Use unseen cards first, then include
   // unpicked titles from the grid if the library is running out.
@@ -251,7 +253,7 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const sentinel = sentinelRef.current;
-    if (!sentinel || round || !moreToBrowse || isFetching || loadFailed || submit.isPending) return;
+    if (!sentinel || round || !moreToBrowse || isFetching || loadFailed || lockPicks) return;
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting) {
@@ -262,7 +264,7 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [browseMore, moreToBrowse, isFetching, loadFailed, round, submit.isPending]);
+  }, [browseMore, moreToBrowse, isFetching, loadFailed, round, lockPicks]);
 
   const toggle = useCallback((contentId: string, picked: boolean) => {
     setUserToggles((prev) => {
@@ -275,6 +277,23 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
 
   // The tour saves completion for this profile before opening the picker.
   const handleSkip = () => navigate(exitPath, { replace: true });
+
+  // Read current membership before retrying. A matching favorite may
+  // have come from another device, so don't count it as our own write.
+  async function refreshAfterSave() {
+    const result = await refetch();
+    if (!result.isSuccess || !profile || !isCapturedProfileAuthorityActive(profile)) return;
+    const edits = new Map(userToggles);
+    for (const page of result.data.pages) {
+      for (const item of page.items) {
+        if (edits.get(item.content_id) === Boolean(item.user_state?.is_favorite)) {
+          edits.delete(item.content_id);
+        }
+      }
+    }
+    setUserToggles(edits);
+    submit.reset();
+  }
 
   const handleSubmit = useCallback(async () => {
     if (selected.size < MIN_PICKS) {
@@ -307,7 +326,7 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
       }
       navigate(donePath, { replace: true });
     } catch (err) {
-      if (err instanceof PartialTasteSeedSave) {
+      if (err instanceof TasteSeedSaveError) {
         // Completed round picks now come from server state. Keep them in
         // the grid, and only retry edits that have not been acknowledged.
         setBrowseOrder([...new Set([...browsed.keys(), ...selected.keys()])]);
@@ -331,7 +350,7 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
     <Button
       className={lastRound ? "min-h-10 rounded-full px-5" : "min-w-20"}
       onClick={handleSubmit}
-      disabled={!ready || submit.isPending}
+      disabled={!ready || submit.isPending || needsRefresh}
     >
       {submit.isPending ? (
         <>
@@ -379,8 +398,13 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
         </div>
       </header>
 
-      {submit.error instanceof PartialTasteSeedSave && data && (
-        <SaveProgress error={submit.error} items={items} />
+      {saveError && data && (
+        <SaveProgress
+          error={saveError}
+          items={items}
+          onRefresh={refreshAfterSave}
+          refreshing={isFetching}
+        />
       )}
       <main className={cn("min-h-32 overflow-y-auto", round ? "flex-initial" : "flex-1")}>
         <div className={cn("mx-auto max-w-6xl px-4 py-5 sm:px-6", round && "max-w-5xl pb-3")}>
@@ -547,45 +571,68 @@ const gridClasses =
 function SaveProgress({
   error,
   items,
+  onRefresh,
+  refreshing,
 }: {
-  error: PartialTasteSeedSave;
+  error: TasteSeedSaveError;
   items: Map<string, SectionItem>;
+  onRefresh: () => void;
+  refreshing: boolean;
 }) {
   const t = useT();
+  function group(label: string, ids: readonly string[], count = ids.length) {
+    if (!count) return null;
+    const summary = [label, numberText(count)].join(" · ");
+    const titles = ids.flatMap((id) => items.get(id) ?? []);
+    if (titles.length !== count) return <p>{summary}</p>;
+    return (
+      <details>
+        <summary className="cursor-pointer">{summary}</summary>
+        <ul>
+          {titles.map((item) => (
+            <li key={item.content_id} dir="auto">
+              {item.title}
+            </li>
+          ))}
+        </ul>
+      </details>
+    );
+  }
+
+  const confirmed = [...error.confirmed];
   return (
     <div
       role="alert"
       className="bg-destructive/10 max-h-[25dvh] shrink-0 overflow-auto px-4 py-3 text-sm"
     >
       <div className="mx-auto max-w-6xl">
-        <p className="font-medium">
-          {readableErrorText(error.cause, t("web.home.tasteSeed.saveFailed"))}
-        </p>
-        {([true, false] as const).map((added) => {
-          const count = added ? error.added : error.removed;
-          if (!count) return null;
-          const titles = [...error.confirmed].flatMap(([id, saved]) =>
-            saved === added && items.has(id) ? [items.get(id)!] : [],
-          );
-          const label = t(
-            added ? "web.common.toast.favorites.added" : "web.common.toast.favorites.removed",
-          );
-          const summary = [label, numberText(count)].join(" · ");
-          return titles.length === count ? (
-            <details key={label}>
-              <summary className="cursor-pointer">{summary}</summary>
-              <ul>
-                {titles.map((item) => (
-                  <li key={item.content_id} dir="auto">
-                    {item.title}
-                  </li>
-                ))}
-              </ul>
-            </details>
-          ) : (
-            <p key={label}>{summary}</p>
-          );
-        })}
+        {error.unconfirmed.length ? (
+          <div className="flex items-start justify-between gap-2">
+            {group(
+              [t("web.catalog.page.favorites"), t("web.watchTogether.hub.recentUnknown")].join(
+                " · ",
+              ),
+              error.unconfirmed,
+            )}
+            <Button size="sm" variant="outline" disabled={refreshing} onClick={onRefresh}>
+              {t("web.settings.sessions.refresh")}
+            </Button>
+          </div>
+        ) : (
+          <p className="font-medium">
+            {readableErrorText(error.cause, t("web.home.tasteSeed.saveFailed"))}
+          </p>
+        )}
+        {group(
+          t("web.common.toast.favorites.added"),
+          confirmed.flatMap(([id, saved]) => (saved ? [id] : [])),
+          error.added,
+        )}
+        {group(
+          t("web.common.toast.favorites.removed"),
+          confirmed.flatMap(([id, saved]) => (saved ? [] : [id])),
+          error.removed,
+        )}
       </div>
     </div>
   );

@@ -283,8 +283,10 @@ Pick what you love builds a single order in groups of 30, independent of
 the client's page size. Each group reserves 10 places for the saved weekly
 TMDB list and 5 for Popular titles watched by at least 3 login accounts
 in the last 90 days. The picker uses the latest successful TMDB snapshot
-for up to 48 hours. If either saved feed fails, the catalog fills its
-places. The picker makes no external requests. It checks access and
+for up to 48 hours. The picker caps each supplemental query at 250 ms or
+half the remaining time to build the lineup, whichever is shorter.
+If a read fails or times out, the catalog fills the missing places.
+The picker makes no external requests. It checks access and
 poster availability before mixing and fills all remaining places from the
 catalog. A watched title can qualify on its own merits even when only one
 account has history.
@@ -330,12 +332,19 @@ to favorites. Passing over a title has no effect on the profile.
 
 Cards and draft picks belong to the same profile and session. Switching
 profiles discards the draft even if the new profile has cached cards.
+The web app prefetches only while connected to the events stream.
+It discards offscreen picker pages on disconnect and reconnect because
+it may have missed a change to the viewer's library access.
+
 Done sends additions in batches of up to 200, followed by individual
 removals. If a later request fails, the picker reports the saved counts
 and lets the viewer inspect confirmed titles. It leaves unconfirmed edits
 available for retry. A batch that returns fewer additions than requested
 does not identify individual titles, so the picker refreshes favorites
-before inferring which of those changes took effect.
+before inferring which of those changes took effect. If a response goes
+missing, the picker lists the affected titles with their status marked
+unavailable. Refresh reads current membership before Done can save
+again. A fresh read cannot tell which device made a change.
 
 Discover and its section pages serve two default rows live: Highly Rated in
 Your Library (a catalog rating of at least 7.0, movies and series
