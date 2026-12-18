@@ -492,7 +492,10 @@ before they may be sent (`corebackend.Budget`).
 When the core cannot be asked, the proxy paces that lease at its own caps
 and leaves the core alone for a second, so during a core outage the total
 across proxies can reach the sum of their caps. A core without Redis has no
-shared budget and answers `501`; each proxy then paces by its own caps.
+shared budget: it answers `501`, and it keeps capped downloads on the API
+server, which enforces the caps itself (`Service.proxyDeliveryAllowed` in
+`internal/downloads/service.go`). Uncapped downloads still go through
+proxies.
 
 ## Running a proxy
 
@@ -585,8 +588,9 @@ viewers start playback again once.
 - **A revocation can lag.** About a second for a token route, up to two for
   a cached grant, and up to 60 seconds for a relay permit already issued.
   While the core cannot be reached nothing is revoked.
-- **The download cap is per proxy while the core is away**, and per proxy
-  without Redis ([download budget](#download-budget)).
+- **The download cap is per proxy while the core is away**
+  ([download budget](#download-budget)). Without Redis, capped downloads
+  stay on the API server.
 - **Budgets are per API server.** A proxy that spreads its calls over
   several API servers gets each budget that many times.
 - **Replacing a proxy's key ends its tokens**; clients need a new playback

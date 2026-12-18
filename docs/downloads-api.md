@@ -2070,7 +2070,8 @@ which debits the same buckets
 ([download budget](architecture/proxy-nodes.md#download-budget)): one global
 bucket and one per account, debited atomically, each with a burst of `max(rate/4, 32768)` bytes across the
 installation. Without Redis, each process keeps in-process limiters, which is
-exact only for a single API process. A transfer pays for one chunk before
+exact only for a single API process, and capped downloads are not sent
+through proxy nodes, which would each apply the caps on their own. A transfer pays for one chunk before
 sending it: about 25 ms of the strictest active rate, between 32 KiB and 1 MiB,
 so a fast cap is not bounded by one Redis round trip per 32 KiB. A charge
 reserves its bytes even when the bucket is short and waits until they are paid

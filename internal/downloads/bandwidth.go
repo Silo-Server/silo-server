@@ -75,6 +75,17 @@ func (bm *BandwidthManager) SetSharedBudget(client *redis.Client, rates func(con
 	bm.ratesKnown, bm.ratesAt = true, time.Now()
 }
 
+// Shared reports whether the caps are cluster-wide byte buckets in Redis
+// (SetSharedBudget), which proxies lease from too. False for a nil manager.
+func (bm *BandwidthManager) Shared() bool {
+	if bm == nil {
+		return false
+	}
+	bm.mu.RLock()
+	defer bm.mu.RUnlock()
+	return bm.shared != nil
+}
+
 // Reload updates the standalone manager without replacing its buckets. Active
 // readers acquire the current limits on every read, even when initially unlimited.
 func (bm *BandwidthManager) Reload(serverBPS, userBPS int64) {

@@ -1342,7 +1342,7 @@ func (s *Service) ResolveDirectFile(ctx context.Context, userID, fileID int, for
 		}
 		return nil, err
 	}
-	return &FileTarget{Path: file.FilePath, MediaFileID: file.ID, ProxyEligible: true}, nil
+	return &FileTarget{Path: file.FilePath, MediaFileID: file.ID, ProxyEligible: s.proxyDeliveryAllowed(cfg)}, nil
 }
 
 // ServeFile serves a download's file. Managed entries (device header present)
@@ -1492,7 +1492,8 @@ func (s *Service) renewTransferLease(ctx context.Context, dl *Download) (stop fu
 // re-checks current policy and content access, and returns the source/artifact
 // path for trusted proxy delegation.
 func (s *Service) ResolveManagedFile(ctx context.Context, userID int, profileID, deviceID, downloadID string, filter catalog.AccessFilter) (*FileTarget, error) {
-	if _, _, err := s.downloadConfigForUser(ctx, userID, deviceID); err != nil {
+	cfg, _, err := s.downloadConfigForUser(ctx, userID, deviceID)
+	if err != nil {
 		return nil, err
 	}
 	if profileID == "" {
@@ -1510,7 +1511,8 @@ func (s *Service) ResolveManagedFile(ctx context.Context, userID int, profileID,
 	if err := s.itemAccess.EnsureAccessible(ctx, dl.ContentID, filter); err != nil {
 		return nil, err
 	}
-	target, err := s.resolveDownloadBytesTarget(ctx, dl, filter, true, true)
+	proxyEligible := s.proxyDeliveryAllowed(cfg)
+	target, err := s.resolveDownloadBytesTarget(ctx, dl, filter, proxyEligible, proxyEligible)
 	if err != nil {
 		return nil, err
 	}
@@ -1751,6 +1753,18 @@ func (s *Service) resolveDownloadBytesTarget(ctx context.Context, dl *Download, 
 		return nil, catalog.ErrItemNotFound
 	}
 	return &FileTarget{Path: file.FilePath, DownloadID: dl.ID, MediaFileID: file.ID, ProxyEligible: sourceProxyEligible}, nil
+}
+
+// proxyDeliveryAllowed reports whether a download may go through a proxy. An
+// uncapped one always may. A capped one may only when the caps are a shared
+// budget that every proxy leases its bytes from (self/proxy/download-budget,
+// which needs Redis); without one each proxy would pace by its own copy of
+// the caps, so capped transfers stay on this server, which enforces them.
+func (s *Service) proxyDeliveryAllowed(cfg config.DownloadConfig) bool {
+	if cfg.ServerBandwidthBPS <= 0 && cfg.UserBandwidthBPS <= 0 {
+		return true
+	}
+	return s.bandwidth.Shared()
 }
 
 // serveLocalFile serves the file at path, saved as name (the file's own name
