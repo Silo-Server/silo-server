@@ -2,7 +2,10 @@ package tasks
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
+	"log/slog"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/metadata"
@@ -46,6 +49,18 @@ func (t *CleanupArtworkRevisionsTask) Execute(ctx context.Context, progress task
 	stats, err := t.runner.Run(ctx)
 	progress.SetResultData(stats.JSON())
 	if err != nil {
+		if !errors.Is(err, context.Canceled) {
+			slog.WarnContext(ctx, "artwork revision cleanup failed",
+				"component", "taskmanager",
+				"task", t.Key(),
+				"claimed", stats.Claimed,
+				"deleted", stats.Deleted,
+				"referenced", stats.Referenced,
+				"retried", stats.Retried,
+				"reason", artworkRevisionCleanupFailureReason(err),
+			)
+			progress.Report(100, "Artwork revision cleanup failed")
+		}
 		return fmt.Errorf("cleaning artwork revisions: %w", err)
 	}
 	progress.Report(100, fmt.Sprintf(
@@ -53,4 +68,22 @@ func (t *CleanupArtworkRevisionsTask) Execute(ctx context.Context, progress task
 		stats.Claimed, stats.Deleted, stats.Referenced, stats.Retried,
 	))
 	return nil
+}
+
+func artworkRevisionCleanupFailureReason(err error) string {
+	switch {
+	case errors.Is(err, fs.ErrPermission):
+		return "permission denied"
+	case errors.Is(err, fs.ErrNotExist):
+		return "path not found"
+	case errors.Is(err, fs.ErrExist):
+		return "path already exists"
+	case errors.Is(err, context.DeadlineExceeded):
+		return "deadline exceeded"
+	}
+	var pathErr *fs.PathError
+	if errors.As(err, &pathErr) && pathErr.Err != nil {
+		return pathErr.Err.Error()
+	}
+	return "storage or database error"
 }
