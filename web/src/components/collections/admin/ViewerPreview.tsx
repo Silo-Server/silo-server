@@ -37,7 +37,7 @@ function MiniCollectionCard({
         {pinned ? (
           <PinGlyph className="text-muted-foreground me-0.5 size-2.5 align-[-1px]" />
         ) : null}
-        <span dir="auto">{collection.title}</span>
+        {collection.title}
       </span>
     </li>
   );
