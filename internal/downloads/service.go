@@ -1342,7 +1342,7 @@ func (s *Service) ResolveDirectFile(ctx context.Context, userID, fileID int, for
 		}
 		return nil, err
 	}
-	return &FileTarget{Path: file.FilePath, MediaFileID: file.ID, ProxyEligible: proxyDeliveryAllowed(cfg)}, nil
+	return &FileTarget{Path: file.FilePath, MediaFileID: file.ID, ProxyEligible: true}, nil
 }
 
 // ServeFile serves a download's file. Managed entries (device header present)
@@ -1492,8 +1492,7 @@ func (s *Service) renewTransferLease(ctx context.Context, dl *Download) (stop fu
 // re-checks current policy and content access, and returns the source/artifact
 // path for trusted proxy delegation.
 func (s *Service) ResolveManagedFile(ctx context.Context, userID int, profileID, deviceID, downloadID string, filter catalog.AccessFilter) (*FileTarget, error) {
-	cfg, _, err := s.downloadConfigForUser(ctx, userID, deviceID)
-	if err != nil {
+	if _, _, err := s.downloadConfigForUser(ctx, userID, deviceID); err != nil {
 		return nil, err
 	}
 	if profileID == "" {
@@ -1511,8 +1510,7 @@ func (s *Service) ResolveManagedFile(ctx context.Context, userID int, profileID,
 	if err := s.itemAccess.EnsureAccessible(ctx, dl.ContentID, filter); err != nil {
 		return nil, err
 	}
-	proxyEligible := proxyDeliveryAllowed(cfg)
-	target, err := s.resolveDownloadBytesTarget(ctx, dl, filter, proxyEligible, proxyEligible)
+	target, err := s.resolveDownloadBytesTarget(ctx, dl, filter, true, true)
 	if err != nil {
 		return nil, err
 	}
@@ -1753,13 +1751,6 @@ func (s *Service) resolveDownloadBytesTarget(ctx context.Context, dl *Download, 
 		return nil, catalog.ErrItemNotFound
 	}
 	return &FileTarget{Path: file.FilePath, DownloadID: dl.ID, MediaFileID: file.ID, ProxyEligible: sourceProxyEligible}, nil
-}
-
-// Capped transfers remain on the API egress path until proxy capability
-// negotiation can prove every selected worker shares the cluster byte budget.
-// This preserves correctness during rolling upgrades with older workers.
-func proxyDeliveryAllowed(cfg config.DownloadConfig) bool {
-	return cfg.ServerBandwidthBPS <= 0 && cfg.UserBandwidthBPS <= 0
 }
 
 // serveLocalFile serves the file at path, saved as name (the file's own name
