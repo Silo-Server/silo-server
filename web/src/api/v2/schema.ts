@@ -38163,9 +38163,9 @@ export interface components {
       hosts?: string[];
     };
     NetworkAccessHostRef: {
-      /** @description api for the API server; node:<id> for a proxy node */
+      /** @description api: the API server, the only host that runs network access providers */
       id: string;
-      /** @description Server name for the API host; node name for a proxy */
+      /** @description Server name of the API host */
       name: string;
       /** @enum {string} */
       role: "api" | "proxy";
