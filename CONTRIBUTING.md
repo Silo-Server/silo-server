@@ -1,23 +1,14 @@
 # Contributing to Silo
 
-> [!IMPORTANT]
-> The most helpful way to contribute to Silo right now is a clear, accurate
-> issue. Feature ideas go in
-> [Discussions → Ideas](https://github.com/Silo-Server/silo-server/discussions/categories/ideas).
-> Check [who can submit a pull request](#pull-requests) before starting work.
-> Every pull request needs evidence.
+We accept pull requests from maintainers and eligible contributors. Contributors
+need a previous pull request merged in a Silo repository or a maintainer’s
+invitation.
 
-## Why we're asking for issues
+Bug fixes do not require a new issue. Describe the problem and how you verified
+the fix in the pull request. Link an existing issue if one covers the bug.
 
-Pull requests now arrive faster than we can review them carefully. Reviewing a
-change properly means reading every line, checking it against work already in
-flight, re-running validation, and owning the result after it merges. Writing
-the change ourselves from a precise issue takes less time, and it keeps every
-change on one workflow with the same tests and the same review.
-
-This is about review capacity, not the quality of anyone's work, and it applies
-whether or not you used AI. We'll revisit it as Silo approaches 1.0. Thank you
-for taking the time to write things up well.
+See [contributor eligibility](#contributor-eligibility) for feature proposals
+and submission rules. Every pull request needs evidence.
 
 ## Write a useful issue
 
@@ -80,21 +71,14 @@ These rules apply to authors without triage or higher access.
   when a maintainer reopens it or someone marks it ready for review.
   Reopening your own PR as a contributor does not reset the clock.
 
-If the workflow closes your pull request, link it from the bug report or
-feature idea. Once you meet the requirements, ask a maintainer to reopen it.
+If the workflow closes your pull request, check the requirements above.
+An inviting maintainer can reopen it. Filing an issue does not grant eligibility.
 
 ## Before you start
 
-> [!IMPORTANT]
-> Only [feature submissions from contributors without triage access](#contributor-eligibility)
-> require an issue. Describe the problem, who it affects and why the change
-> addresses it. Link existing issues that cover the work.
-
-Silo is pre-1.0 and moves quickly. For API or behavior changes, schema
-migrations, large refactors, or anything else that changes product scope, opening
-an issue first is still the cheapest way to learn that the work is already in
-flight or outside scope. That is a judgment call, not a gate; the risk of a
-rejected pull request is yours. Read [Project non-goals](docs/non-goals.md)
+Fixes can proceed without a new issue even when they change behavior,
+an API or the schema. Search for overlapping work and check compatibility.
+Coordinate broad changes with maintainers. Read [Project non-goals](docs/non-goals.md)
 and the relevant `docs/architecture/` material before proposing a capability.
 
 An open issue is not an unclaimed one. Before implementing someone else's issue,
@@ -110,16 +94,14 @@ code: architecture, invariants, API contracts, and development setup. Guides
 for installing, configuring, operating, or troubleshooting Silo belong in the
 [user manual](https://siloserver.org/docs), which lives in
 [Silo-Server/siloserver.org](https://github.com/Silo-Server/siloserver.org).
-This repository does not accept operator or user guides. To ask for a new
-guide or a fix to an existing one, open a docs issue in the website repository
-(see [Update the user manual](#update-the-user-manual)).
+See [Update the user manual](#update-the-user-manual) for corrections.
 
 Choose the repository that owns the behavior before implementation begins.
 This repository owns the backend, web app, native API, Jellyfin compatibility,
 and plugin host. Client-only work belongs in `silo-apple` or `silo-android`;
 plugin contracts belong in `silo-plugin-sdk`; provider behavior belongs in the
 individual plugin repository. Cross-repository changes should identify all
-affected repositories in the issue and pull request.
+affected repositories in the pull request.
 
 ## Prepare a focused change
 
@@ -376,46 +358,21 @@ private infrastructure. Never claim a check passed or ran on a target it did not
 
 ## Update the user manual
 
-The user manual and feature pages on [siloserver.org](https://siloserver.org)
-live in a separate repository,
-[Silo-Server/siloserver.org](https://github.com/Silo-Server/siloserver.org),
-and nothing updates them automatically. To report a guide that is wrong,
-missing, or out of date, open a docs issue there instead of a pull request:
-select **Suggest a change** at the bottom of the page, or use the
-[Suggest a docs change](https://github.com/Silo-Server/siloserver.org/issues/new?template=docs.yml)
-form. For a guide that doesn't exist yet, give the closest page under
-**Page**, as [Improve these docs](https://siloserver.org/docs/improve-the-docs)
-describes. Contributors don't open pull requests in that repository;
-maintainers make the change from the issue. When a code change here leaves the
-site wrong or incomplete, open a docs issue there as well.
+The [user manual](https://siloserver.org/docs) lives in
+[Silo-Server/siloserver.org](https://github.com/Silo-Server/siloserver.org).
+Check the affected pages when a change alters a setting, default, screen,
+supported feature or setup step. A fix that restores the documented behavior
+needs no manual update.
 
-A change needs a docs issue when it:
+If the manual becomes inaccurate, describe the correction in the implementation
+pull request. List the pages, labels and defaults that changed. Link existing
+work. Website maintainers can prepare a linked docs pull request and wait for
+the implementation to merge before publishing it. Keep private details and
+links out of public reports.
 
-- adds, renames, or removes a setting, menu item, or screen, or changes a
-  default;
-- changes what a feature does or supports, or how to set it up, including
-  installation, Docker, environment variables, storage, and plugins;
-- makes anything else on the site inaccurate, such as a feature description.
-
-Fixes that make Silo behave the way the manual already says, internal
-refactors, and changes users cannot see do not need one. If you are unsure,
-search the site for the feature.
-
-Open the issue when the pull request is ready for review, or as soon as you
-notice that an already merged change needs one. Reference the pull request as
-`Silo-Server/silo-server#NNN` so GitHub links the two, and say that the site
-update waits for it to merge. In the issue:
-
-- say what changed for users;
-- list the pages to update and what each now gets wrong, with labels and
-  defaults copied from the app source;
-- note what is out of scope, such as apps that need no change.
-
-[#29](https://github.com/Silo-Server/siloserver.org/issues/29) and
-[#30](https://github.com/Silo-Server/siloserver.org/issues/30) are examples.
-If an open issue already covers the same pages, comment on it instead. Update
-the issue when review changes the behavior, and close it if the pull request
-closes without merging.
+To report a separate documentation problem, use **Suggest a change** on the
+page or the [docs form](https://github.com/Silo-Server/siloserver.org/issues/new?template=docs.yml).
+Agents should open a separate issue only when explicitly asked.
 
 ## AI-assisted contributions
 
@@ -460,20 +417,15 @@ published criterion; changing the criterion itself needs a maintainer decision.
 
 ### Cross-client parity
 
-For behavior users can observe, check Apple, Android, Roku and Web. Explain which
-clients already behave correctly, differ by design or fall outside scope.
-When opening the pull request, search each affected client’s issues.
-Update an existing report or file one for each gap. Use
-`Parity: <behavior> (from Silo-Server/silo-server#NNN)` and link the pull request
-and implementation. When you can build and verify the change and that
-repository permits it, open a linked pull request there too.
+For behavior users can observe, check Apple, Android, Roku and Web. Record
+each gap on the pull request’s `Other clients:` line. Link existing issues or
+pull requests when available. Explain which clients already work, differ by
+design or fall outside scope. Use `Other clients: N/A (no client-visible change)`
+when appropriate.
 
-For agents, permission to open the original pull request covers parity
-issues unless the developer limits publication. Open additional pull
-requests only when the developer or an authorized workflow covers them.
-
-Record each issue, pull request or reason for exclusion on `Other clients:`.
-Use `Other clients: N/A (no client-visible change)` when appropriate.
+Agents should open a separate issue only when explicitly asked. Open a paired
+pull request only when authorized and after verifying the change there.
+Keep private details and links out of public reports.
 
 ### Write the description
 
