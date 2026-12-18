@@ -924,7 +924,7 @@
       "id": 27,
       "type": "timeseries",
       "title": "Transcode peak RSS p95",
-      "description": "Peak resident memory of completed transcode children. This is not current concurrent RSS.",
+      "description": "Peak resident memory of completed transcode children. On Linux, children whose peak does not exceed Silo's own high-water mark are omitted. This is not current concurrent RSS.",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
