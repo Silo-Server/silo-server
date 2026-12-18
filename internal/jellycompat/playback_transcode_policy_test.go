@@ -354,6 +354,35 @@ func TestMasterManifestRefusesFirstEncodeOnAttachedUpstream(t *testing.T) {
 	}
 }
 
+func TestRefusedEncodeAfterConcurrentReconstruction(t *testing.T) {
+	manager := playback.NewSessionManager(1, 1)
+	store := NewPlaybackSessionStore(time.Hour, nil)
+	handler := &PlaybackHandler{playbackStore: store, sessionMgr: manager, tm: keyedTranscodeManager()}
+	handler.tm.Sessions = manager
+	session := &Session{Token: "tok", StreamAppUserID: 7, ProfileID: "profile-1"}
+	source := PlaybackMediaSource{FileID: 42}
+	first := PlaybackSession{
+		ID: "play-1", CompatToken: session.Token, UpstreamSessionID: "upstream-1",
+		UpstreamPlayMethod: "transcode", UpstreamMediaFileID: source.FileID,
+	}
+	store.Put(first)
+	// Both requests read the binding before either reconstructed the session.
+	second := first
+	for _, play := range []*PlaybackSession{&first, &second} {
+		if ok, err := handler.reconstructUpstream(t.Context(), session, play, source, "transcode"); err != nil || !ok {
+			t.Fatalf("reconstruct = %v, %v", ok, err)
+		}
+	}
+	handler.teardownRefusedEncode(t.Context(), &first)
+	if _, err := manager.GetSession(second.UpstreamSessionID); err != nil {
+		t.Fatalf("older refusal ended the later start: %v", err)
+	}
+	handler.teardownRefusedEncode(t.Context(), &second)
+	if _, err := manager.StartSession(7, "profile-1", 43, playback.PlayDirect, false); err != nil {
+		t.Fatalf("latest refusal kept the only stream slot: %v", err)
+	}
+}
+
 // A failed durable write must not keep the only stream slot occupied. The
 // same refusal arriving after a switch retired the old session must leave
 // the play available for the new source.

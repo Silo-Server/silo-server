@@ -199,6 +199,17 @@ func (h *PlaybackHandler) sendCompatResumeStart(
 	}
 	unlock := h.compatScrobbleLocks.lock(upstreamSession.ID)
 	defer unlock()
+	// Two reconstructions can read the same play before taking this lock.
+	// Capture the preceding start here so replay can check it without
+	// comparing clocks across servers.
+	previous := playSession
+	if h.playbackStore != nil {
+		current, ok := h.playbackStore.Get(playSession.ID)
+		if !ok || current == nil || current.UpstreamSessionID != upstreamSession.ID || current.CompatToken != playSession.CompatToken {
+			return
+		}
+		previous = current
+	}
 	sample := upstreamSession
 	if h.sessionMgr != nil {
 		if current, err := h.sessionMgr.GetSession(upstreamSession.ID); err == nil && current != nil {
@@ -209,7 +220,7 @@ func (h *PlaybackHandler) sendCompatResumeStart(
 	position := compatScrobblePosition(playSession, sample)
 	sentAt := time.Now()
 	_ = h.dispatchCompatScrobbleAt(ctx, compatScrobbleStart, playSession, sample, source, &position)
-	h.recordCompatResumeScrobble(playSession, sample.ID, position, sentAt)
+	h.recordCompatResumeScrobble(previous, sample.ID, position, sentAt)
 	// Keep the caller's snapshot tied to this start even when reconstruction
 	// reuses the previous upstream ID.
 	playSession.ResumeScrobbleSentAt = sentAt

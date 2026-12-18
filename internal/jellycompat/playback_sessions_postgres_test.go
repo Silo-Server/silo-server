@@ -1101,7 +1101,8 @@ func TestRefusedEncodeRecoversStopDB(t *testing.T) {
 			case "restarted", "restarted with pending start":
 				want = ""
 				h := &PlaybackHandler{playbackStore: other}
-				h.recordCompatResumeScrobble(binding, play.UpstreamSessionID, 0, time.Now())
+				// The second server can start later with a clock that runs behind.
+				h.recordCompatResumeScrobble(binding, play.UpstreamSessionID, 0, time.Now().Add(-time.Minute))
 			case "already staged":
 				want = "other-stop"
 				if _, err := other.StageTerminal(play.ID, play.CompatToken, watchsync.ScrobbleEvent{PlaybackSessionID: want}, true); err != nil {
