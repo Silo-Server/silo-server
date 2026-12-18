@@ -2725,12 +2725,14 @@ html[data-navigation-direction]::view-transition-new(main-content) {
   /* App and admin pages scroll the document, so moving between a short page
      and a long one (Search or Insights tabs, for example) added or dropped the
      scrollbar and shifted the whole layout sideways. Reserve its space while
-     either shell is mounted. Radix's scroll lock measures the scrollbar as the
-     window width minus the document width, which the reserved gutter now
-     always is, and would add that much body margin when a dialog or sheet
-     opens; the gutter already holds the page in place, so drop the margin. */
-  :root[data-app-shell],
-  :root[data-admin-shell] {
+     either shell is mounted, except during native fullscreen (for example a
+     trailer iframe) so the fullscreen surface keeps the full viewport width.
+     Radix's scroll lock measures the scrollbar as the window width minus the
+     document width, which the reserved gutter now always is, and would add
+     that much body margin when a dialog or sheet opens; the gutter already
+     holds the page in place, so drop the margin. */
+  :root[data-app-shell]:not(:fullscreen):not(:has(:fullscreen)),
+  :root[data-admin-shell]:not(:fullscreen):not(:has(:fullscreen)) {
     scrollbar-gutter: stable;
   }
   :root[data-app-shell] body[data-scroll-locked],
