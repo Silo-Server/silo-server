@@ -432,7 +432,7 @@ freshness or worker protocol compatibility.
 | `download_artifact_max_bytes_override` | int64 | This node's own prepared-download budget in bytes; `0` means no budget. Omitted when the node uses `download.artifact_max_bytes`. |
 | `capability_drift` | string | Human-readable note describing how the node's hardware got worse at the last capability refetch. Omitted when the last refetch found no regression (see below). |
 | `capability_drift_baseline` | object | What that note is waiting on — `{"backends": ["nvenc"], "devices": [{"uuid": "GPU-8a7b…", "aliases": ["GPU-8a7b…", "0000:03:00.0", "/dev/dri/renderD128"]}]}`. Never present without `capability_drift`; absent with it only for a note written before this field existed (see below). Each device carries every stable name it answered to, so it is recognized if it returns renumbered; `uuid` is held apart because it is the only name that can prove a *different* card, a replacement in the same slot inheriting both the slot and the render path. Either key is omitted when empty. |
-| `network_access` | object | The node's last report about the network access provider plugins running beside it, keyed by provider slug — `{"tailscale": {"state": "connected", "origin": "https://proxy-1.tail1234.ts.net", "hostname": "proxy-1.tail1234.ts.net", "updated_at": "…"}}`. `state` is one of `disconnected`, `awaiting_authorization`, `connecting`, `connected`, `error`; `origin`, `hostname` and `updated_at` are omitted when the provider did not report them. Written by the same health check that writes `last_stats`, so it comes from the same check as `last_health_check`, and a check that carries no report clears it. Omitted when the node reports no providers. Only proxy nodes report it: clients never talk to transcode nodes. See [proxy origins by access path](#proxy-origins-by-access-path). |
+| `network_access` | object | The node's last report about the network access provider plugins running beside it, keyed by provider slug — `{"tailscale": {"state": "connected", "origin": "https://proxy-1.tail1234.ts.net", "hostname": "proxy-1.tail1234.ts.net", "updated_at": "…"}}`. `state` is one of `disconnected`, `awaiting_authorization`, `connecting`, `connected`, `error`; `origin`, `hostname` and `updated_at` are omitted when the provider did not report them. Written by the same health check that writes `last_stats`, so it comes from the same check as `last_health_check`, and a check that carries no report clears it. Omitted when the node reports no providers, which is always today: proxies run no provider, and clients never talk to transcode nodes. See [proxy origins by access path](#proxy-origins-by-access-path). |
 
 ### `GET /api/v2/admin/nodes/summary`
 
@@ -481,52 +481,28 @@ in on:
 
 - Default path: the proxy's `public_url` when set, otherwise its `url` — the
   behavior described under `public_url` above.
-- Provider path (for example a tailnet client): the `origin` that the same
-  provider reports on that proxy in `network_access`, and only while its
-  `state` is `connected`. A proxy without a connected origin for the client's
-  provider is excluded from proxy egress for that request *before* a route is
-  reserved, so the existing fallbacks apply unchanged: an API-relative stream
-  URL, and the API relaying the transcode node. A client on an overlay is never
-  handed a LAN origin it cannot open.
+- Provider path (for example a tailnet client): none. A proxy runs no
+  provider ([network access](architecture/network-access.md#proxy-nodes)), so
+  it has no origin on an overlay, and every proxy is excluded from proxy egress
+  for that request *before* a route is reserved. The existing fallbacks apply
+  unchanged: an API-relative stream URL, and the API relaying the transcode
+  node. A client on an overlay is never handed a LAN origin it cannot open.
 
 Routing policies interact with this the way they interact with any pool
-shortage. Under `prefer_proxy` a provider-path request with no reachable proxy
-falls back to API egress; under `proxy_only` it fails with the existing
-`route_capacity_unavailable` outcome until a proxy enrolls with that provider.
-Downloads served through `/downloads/{id}/file-proxy` and
-`/direct-download-proxy` follow the same rule: the `Location` names the
-provider origin, or the file is served from the API server when the planned
-proxy has none. The Jellyfin-compatible playback redirects use the same
-accessor.
+shortage. Under `prefer_proxy` a provider-path request falls back to API
+egress; under `proxy_only` it fails with the existing
+`route_capacity_unavailable` outcome. Downloads served through
+`/downloads/{id}/file-proxy` and `/direct-download-proxy` follow the same rule:
+on a provider path the file is served from the API server. The
+Jellyfin-compatible playback redirects use the same accessor.
 
-A transcode node needs no matching: its key (`SILO_NODE_KEY`) names its row,
-and the API serves it that row's overrides already applied in its
-configuration document (`GET /api/internal/nodes/self/config`), at its
+A node needs no matching: its key (`SILO_NODE_KEY`) names its row, and the
+API serves a transcode node or proxy that row's overrides already applied in
+its configuration document (`GET /api/internal/nodes/self/config`), at its
 30-second poll and at once after an admin change to the row.
 
-A proxy finds its own row by URL first: `SILO_NODE_URL` (or the older
-`NODE_URL`) on the proxy is matched against `stream_nodes.url`, ignoring a
-trailing slash on either side. A proxy refuses to start without either: a URL guessed from its listen port could
-match a different machine's row and adopt its policy.
-
-If the URL does not match, the node falls back to `SILO_NODE_NAME` (or
-`NODE_NAME`) against the registered name. This covers split-horizon topologies where `stream_nodes.url`
-was registered as a public address the node's own `NODE_URL` never equals —
-with `public_url` carrying the client-facing address, `url` can simply be the
-node's internal address and match `NODE_URL` directly, which is the
-recommended shape. `name`
-carries no unique constraint, so an ambiguous match — more than one row
-sharing that name — identifies nothing and adopts neither row's overrides;
-registered names should be unique per node, and `NODE_NAME` should equal the
-registered name. A node whose row *stops* matching — renaming it in the admin
-form while the worker's `NODE_NAME` still holds the old value — keeps the last
-overrides it read rather than reverting to the cluster settings, since the API
-goes on dispatching that row's backend and a row that has gone is not evidence
-an operator cleared the override. Fix the mismatch: the node adopts whatever it
-finds on its next poll.
-
-A proxy overlays its row onto the cluster-wide playback settings on every
-config reload, and a transcode node receives them overlaid, so the override is what that node probes with, advertises in
+A node receives its row's overrides overlaid onto the cluster-wide playback
+settings, so the override is what that node probes with, advertises in
 `capabilities.resolved`, and falls back to when a start request names no
 backend. The API dispatches remote transcodes with the node's
 `hw_accel_override` in preference to its own cluster setting, so the request

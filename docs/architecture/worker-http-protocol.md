@@ -39,18 +39,6 @@ worker. They consume no request DTO and retain the existing paths:
 | `/admin/force-reload` | Empty 204 | 401, 500 | Proxy reloads configuration; transcode node also asks the API to revoke its recipes and tears down its sessions. |
 | `/admin/reprobe-capabilities` | JSON 200: `resolved`, `capability_hash` | 401, 409, 503 | Rebuild the capability snapshot; an incomplete rebuild retains the prior published hash. |
 
-The proxy listener additionally carries the network access provider routes the
-API server fans its `/api/v2/admin/network-access/{provider}/...` operations
-out to, under the same node bearer: `GET /network-access/{provider}/status`
-(JSON, only the named provider, independent of other providers' response times), and
-`POST /network-access/{provider}/connect` / `.../disconnect` (JSON, the state
-the instance reached; 404 for a provider no enabled installation declares).
-The status responses carry `auth_url` and error text. The original
-`GET /network-access/status` also remains available to read every provider
-instance on that proxy. Connect and disconnect are `natural_idempotent`: repeating converges on connected or
-disconnected. A proxy that hosts no plugins answers plain-text 503. See
-[network-access.md](network-access.md).
-
 A transcode node opens its listener only after it has read its configuration
 from the API, and its bearer middleware answers plain-text 401 to any request
 not signed with the node's own key. All six require node bearer authentication. Reprobe refuses active probes;
@@ -295,29 +283,26 @@ middleware still requires a valid, expiring download token; playback tokens are
 refused. This handler uses download authority, not the playback selected-egress
 check. Local files use extension-derived media, attachment filenames and
 ServeContent conditions/ranges without generating a strong ETag. Remote artifacts
-use the signed origin/artifact via a node-bearer request and forward only the
+use the signed origin/artifact via a request signed with a
+[relay permit](proxy-nodes.md#relay-permits) and forward only the
 existing representation/range headers. Attested-download tokens require a matching
 origin execution fingerprint and file size before bytes are admitted.
 
 Download tokens, and the tokens for the proxy's `/stream/bandwidth-probe/{token}`,
 carry `pxnid`: the `stream_nodes.id` of the proxy the API redirected the client
-to, the same identity routed playback binds its egress to. A proxy refuses a
-token bound to another proxy with 403, so a token seen on one proxy draws no
-bytes or probe capacity from a sibling, and refuses a bound token with 503 while
-it cannot confirm its own row id. The binding is to the `stream_nodes` row, not
-to a process: a restarted or replaced proxy process that registers as the same
-row serves the tokens issued for it, and two rows that share a backend URL do
-not serve each other's. The API never picks a proxy without a row id, a proxy
+to, the same identity routed playback binds its egress to. They are Ed25519
+tokens ([stream tokens](proxy-nodes.md#stream-tokens)) that also carry `renid`
+for the same proxy. A proxy refuses a token minted for another proxy with 401
+(its `renid` does not match) and one whose `pxnid` names another proxy with
+403, so a token seen on one proxy draws no bytes or probe capacity from a
+sibling, and refuses a bound token with 503 while it cannot confirm its own row
+id. The binding is to the `stream_nodes` row, not to a process: a restarted or
+replaced proxy process started with the row's key serves the tokens issued for
+it, and two rows that share a backend URL do not serve each other's. The API never picks a proxy without a row id, a proxy
 advertises `bandwidth_probe_v1` only once it knows its row id, and the API keys
 its preflight cache by row as well as URL. The API's download preflight is a
 `HEAD` with the same token to the same proxy, so a refusal there makes the API
 serve the bytes itself and log a warning; the proxy logs its refusals too.
-
-A token without `pxnid` comes from an API that predates the binding; proxies
-accept it until it expires (15 minutes for a download, two for a probe), so
-neither side of a rolling upgrade breaks downloads or probes in flight. A proxy
-that predates the binding ignores the claim and serves the token as before. The
-claim is additive and the token methods are unchanged.
 
 The relay preserves any 2xx, 304, 412 and 416 from the origin; other origin failures
 become 502, except 404 remains 404 and may report the exact missing artifact.
@@ -741,12 +726,17 @@ JSON `error` and `message`; media and origin failures keep their own wire bodies
 The current boundary compares account ownership, not a fresh profile/PIN proof.
 Identity dispatch selects progressive remux for the literal remux play method;
 other accepted non-transcode methods fall through to direct-file serving. Boosted
-remux grant compatibility is not established here. Grant relays mint a separate
-node-facing recipe token; viewer credentials are not forwarded to the node.
+remux grant compatibility is not established here. Grant relays send the node a
+separate short-lived token the API issues with the
+[relay permit](proxy-nodes.md#issuing-a-permit); viewer credentials are not
+forwarded to the node.
 
 Node HLS serving answers a live process-local session from the URL's transport
-id without verifying a token or reading the deny marker; the relays check the
-marker (`silo:streamauth:<session_id>`) before they forward. Missing
+id without verifying a token or reading the deny marker; the relays refuse a
+denied session before they forward. The API relay reads the marker
+(`silo:streamauth:<session_id>`); a proxy checks the ids its
+[revocation sync](proxy-nodes.md#revocation-sync) reported denied, and the API
+reads the marker again before it issues the proxy a relay permit. Missing
 process-local state is rebuilt from the API's resolution: `410` for a denied
 session or a transport this node stopped, `404` for any other refusal, `503`
 when the API cannot be asked. Manifests retain source-aligned timeline selection, relative

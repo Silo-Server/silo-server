@@ -36,7 +36,7 @@ back to.
 - **Core to proxy.** The core's keyring answers a proxy target with the key
   of the proxy registered at that URL and nothing else
   (`internal/nodepool/keyregistry.go`). The proxy verifies its admin routes
-  (`/hw-capabilities`, `/status`, `/admin/*`, `/network-access/*`) against
+  (`/hw-capabilities`, `/status`, `/admin/*`) against
   the key it was started with alone (`internal/proxy/admin_auth.go`).
 - **Proxy to core.** `nodecontrol.RequireNode` authenticates the caller by
   the key its row holds, and `RequireNodeType` reads the kind of node from
@@ -156,10 +156,10 @@ rest, left out of every admin settings read), machine-managed (the admin
 settings routes refuse to write it), skipped by every configuration reader,
 and replaced, never restored, by a backup restore.
 
-The primary API server creates the row when it is missing and applies the
-rotation steps that are due (`streamSigningKeeper` in
-`cmd/silo/stream_signing.go`). Every API server reads it every 30 seconds
-and when a change is announced, and signs only with keys it read within the
+The primary API server creates the row at startup when it is missing, and
+applies the rotation steps that are due (`streamSigningKeeper` in
+`cmd/silo/stream_signing.go`). Every API server reads it at startup, every 30
+seconds and when a change is announced, and signs only with keys it read within the
 last 10 minutes. An API server from before this setting neither hides nor
 protects the row, so all API servers are upgraded together
 ([upgrading](#upgrading-from-database-proxies)).
@@ -521,7 +521,8 @@ Startup (`runProxyNode` in `cmd/silo/proxy_node.go`):
    answer. A document without a `proxy` section means the key is not a
    proxy's, and the process stops.
 3. It binds its port, then declares its caps, so a second process started
-   with a live proxy's key and port stops without sending the core anything.
+   with a live proxy's key and port stops after reading the configuration
+   (one `GET self/config`) and before it declares or reports anything.
 4. `corebackend.NewNode` assembles the server and starts its loops: the
    revocation sync, the reports, and the configuration poll. Its log is
    shipped to the core.

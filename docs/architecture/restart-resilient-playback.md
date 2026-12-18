@@ -156,19 +156,10 @@ depend on the descriptor strategy. A proxy calls its node-session tracker
 (`internal/nodesessions/tracker.go`) on every serve, a transcode node keeps the
 same records, and both report them to the API every second
 ([transcode nodes](transcode-nodes.md#reports)), tied to actual byte-serving (so a non-cooperative client or replayed token still shows
-up) and surviving a central restart. The proxy never makes a request wait on
-that write: a serve changes the node's own count at once and queues the
-record, and one background flusher sends the queue in pipelined batches, one
-batch at a time and only the latest write per session, so a record reaches
-Redis about one round trip after the serve starts (two when a batch is already
-in flight). While Redis answers, a record's writes land in the order the node
-decided them. After a failed batch the flusher pauses for two seconds, so a
-write from the abandoned connection can still land first, and then sends the
-writes that follow it, or the failed write again. A write delayed past that
-pause can still land out of order. Every 30 seconds the proxy rewrites the
-record of each session it still counts, so such a record is wrong for at most
-one refresh interval, and an ended session's record expires within its
-60-second TTL. G9 scores only the *durable, identity-rich*
+up) and surviving a central restart. Neither makes a request wait on the
+report: a serve changes the node's own count at once, and the next report
+carries it. The first report that no longer lists a session makes the API
+delete its record. G9 scores only the *durable, identity-rich*
 (who + what + recipe) slice on top of that.
 
 ---
@@ -567,7 +558,7 @@ evolution:
   `SessionManager` + reconstruct single-flight are per-process and the descriptor
   carries no owning-node id, so without sticky affinity two front-ends can run
   divergent ffmpeg. **Disposition: deferred (owner-identity claim).** Supported
-  topology is dedicated `--mode=transcode` nodes (routed via `tnode`, no
+  topology is dedicated `MODE=transcode` nodes (routed via `tnode`, no
   split-brain) + single-box / LB-session-affinity integrated transcode. The
   caveat is documented, not silently assumed.
 - **24h node-path token is unrevocable (P-2). Fixed.** The session-deny marker
@@ -1073,20 +1064,20 @@ working (`internal/jellycompat/transcode_failover.go`):
   ordinary compat reconstruction from `PlaybackSession.Recipe`.
 - **API egress.** The API relay that hit the dead node runs the move and serves
   the same request from the new executor.
-- **Proxy egress.** The proxy holds no session state and cannot plan, so when it
-  cannot reach the node for a transport whose token carries no recipe, it
+- **Proxy egress.** The proxy holds no session state, no Redis and cannot plan,
+  so when it cannot reach the node for a transport whose token carries no
+  recipe, it asks the API for a new [relay permit](proxy-nodes.md#issuing-a-permit)
+  naming the nodes it could not reach (`failed_nodes`). The API that answers
   publishes `transcode_move_requested` (`noderecipe.MoveRequest`) on
-  `silo:transcode-move`, polls the record until it names another node (bounded
-  at 8 seconds per request), and relays there. The request lists the nodes the
-  same relay request already could not reach, which the move leaves out too. The API process that owns the session
+  `silo:transcode-move`, follows the record until it names another node
+  (bounded at 7 seconds), and answers a permit for that node; the move leaves
+  out every listed node. The API process that owns the session
   (`FindByUpstreamSessionID` is process-local) runs the move; other processes
-  ignore the request. For every such transport the proxy reads the record on
-  the first request it sees and relays to the node the record names, then
-  re-reads it every 5 seconds, so later moves are followed too, and a proxy that
-  starts after a move never relays to the old node once it answers again. A
-  read that fails keeps the node it last found. Native
-  tokens carry their recipe; the proxy does not follow them, because native
-  clients replan.
+  ignore the request. For every such transport the proxy asks for a fresh
+  permit every 5 seconds, and the API names the node the record names then, so
+  later moves are followed too and a proxy that starts after a move never
+  relays to the old node once it answers again. Native tokens carry their
+  recipe; the proxy does not follow them, because native clients replan.
 - **Old node.** Central asks the dead node to release the transport in the
   background (a stop with `fence=0`), in case it is only unreachable from the
   relay (for example, a split between the proxy and the node). A release leaves

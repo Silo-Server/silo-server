@@ -76,8 +76,8 @@ bytes, and text that re-encodes to itself.
   a proxy is in [proxy nodes](proxy-nodes.md#proxy-keys). The handler
   refreshes this replica's registry before it answers, reloads this replica's
   pools, and publishes `node_pool_changed` whether or not that pool reload
-  worked (a failed publish is logged), so other replicas and proxies drop the
-  old key within one reload. Rotation takes effect at once: the node's running
+  worked (a failed publish is logged), so other replicas drop the old key
+  within one reload. Rotation takes effect at once: the node's running
   streams fail at their next signed call until it restarts with the new key, so
   drain a node before rotating. A node still running with the replaced key
   shuts down at once on SIGTERM (see [Drain and health](#drain-and-health)). The admin API is in
@@ -1042,7 +1042,8 @@ Known limits:
 ## Relays
 
 The node checks no deny marker, so every relay that signs a request to a
-transcode node checks it first:
+transcode node checks it first (a proxy, which reads no Redis, checks the ids
+its [revocation sync](proxy-nodes.md#revocation-sync) reported denied):
 
 | Relay | Check |
 |---|---|
@@ -1634,8 +1635,8 @@ API servers, since a rebuild's resolve answer would outgrow what a node reads.
   with that key keeps the node's identity until the key is rotated.
 - Deleting a node ends the sessions it was running, because nothing can sign
   for it. Its key stops working on the API server that takes the delete before
-  the delete answers, and on every other API server and proxy when
-  `node_pool_changed` reaches it.
+  the delete answers, and on every other API server when `node_pool_changed`
+  reaches it.
 - Each API replica bounds what one node key can make it do: the two per-node
   budgets under [Rate limit](#rate-limit) cap catalog reads and stats through
   resolve and sources/open, and log batches store in one statement because

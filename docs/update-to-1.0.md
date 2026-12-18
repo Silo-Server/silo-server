@@ -109,12 +109,6 @@ unavailable.
   the update.
 - [ ] Drain and stop every API replica, proxy/playback node, and remote transcode node. Do not
   leave alpha and 1.0 components in the same active fleet.
-- [ ] If the Redis user is granted pub/sub channels by name and not by the pattern `&silo:*`,
-  grant it `silo:playback:revoke` as well. It carries the notices that end a stopped session's
-  open responses on every node
-  ([Redis event bus](architecture/redis-event-bus.md)). Without it a node still starts, and
-  every node reads the deny markers from Redis every two seconds, as before. The same happens
-  when the user may not run `PUBSUB NUMSUB`.
 - [ ] Make the matching 1.0 builds available for every Apple, Android, Android TV, Apple TV, and
   other native client that will connect after cutover.
 - [ ] If users are waiting on verification, invitation, unsubscribe, or other emailed links,
@@ -201,8 +195,8 @@ node cannot work with an earlier main server. Proxy nodes change the same way; s
    fields read-only. See
    [node-declared configuration](admin-api.md#node-declared-configuration). Set
    `SILO_NODE_URL` and `SILO_NODE_NAME` for each node separately: unlike `NODE_URL` and
-   `NODE_NAME` below, a transcode node acts on them, so a value copied from a proxy's `.env`
-   would point the transcode node's entry at the proxy.
+   `NODE_NAME` below, a transcode node acts on them, so a value copied from another node's
+   `.env` would point this node's entry at the other node.
 
    The node ignores `DATABASE_URL`, `REDIS_URL`, `SECRET_KEY`, `NODE_URL`, and `NODE_NAME`, with
    one warning at startup, so they can stay in a shared `.env`. The shipped `docker-compose.yml`

@@ -15,8 +15,9 @@ The bus has eight channels: `silo:catalog`, `silo:admin`, `silo:playback`,
 `silo:logs`, `silo:events`, `silo:transcode-move`, `silo:playback:control` and
 `silo:playback:revoke`.
 Code, logs and other documents use these names. `silo:transcode-move` carries
-only transcode move requests from proxy nodes, so subscribers that react to
-every `silo:playback` message never see them. `silo:playback:control` carries
+only the transcode move requests an API server publishes for a proxy that could
+not reach a transcode node, so subscribers that react to every `silo:playback`
+message never see them. `silo:playback:control` carries
 only the playback control relay's addressed requests and replies
 ([playback control relay](playback-control-relay.md)). `silo:playback:revoke`
 carries only the stream deny notices that end a denied session's open
