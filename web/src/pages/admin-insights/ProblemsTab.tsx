@@ -361,7 +361,7 @@ export function ProblemsTab({
       <div {...insightRefreshProps(query.isPlaceholderData, "space-y-5")}>
         {!showTimeline && (problemKind || refusalKind) && (
           <p role="status" className="text-muted-foreground text-sm">
-            {t("web.catalog.filters.heading")} — {t("error.capability_unsupported")}
+            <strong>{t("web.catalog.filters.heading")}</strong> {t("error.capability_unsupported")}
           </p>
         )}
         <div className="flex flex-wrap items-center gap-2">
