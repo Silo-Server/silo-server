@@ -505,3 +505,19 @@ func TestRunReconcilesEverySyncInterval(t *testing.T) {
 	cancel()
 	<-stopped
 }
+
+// A full denied set forgets its oldest denial to hold the newest.
+func TestFullDeniedSetHoldsTheNewestDenial(t *testing.T) {
+	now := time.Now()
+	rev := NewRevocations(newSyncCore(), RevocationsOptions{Now: func() time.Time { return now }})
+	for i := range maxKilled {
+		rev.killed["old-"+strconv.Itoa(i)] = now.Add(killedFor + time.Duration(i)*time.Millisecond)
+	}
+	rev.apply(&nodecontrol.ProxySyncResponse{Denied: []string{"newest"}})
+	if !rev.Killed("newest") {
+		t.Fatal("the newest denial was not held by a full set")
+	}
+	if rev.Killed("old-0") || !rev.Killed("old-1") || len(rev.killed) != maxKilled {
+		t.Fatalf("the full set did not drop exactly its oldest denial (%d held)", len(rev.killed))
+	}
+}

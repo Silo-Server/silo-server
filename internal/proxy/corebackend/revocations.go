@@ -28,10 +28,9 @@ const (
 	// killedFor is how long a denied id stays refused here: as long as the
 	// core's deny marker and the longest stream token live.
 	killedFor = playback.MaxTokenTTL
-	// maxRecent and maxKilled bound the two sets. Past a bound an id is not
-	// remembered: a recent id is then reconciled only while a response of
-	// it is open, and a denied id is refused again once a sync names it
-	// while there is room.
+	// maxRecent and maxKilled bound the two sets. Past maxRecent an id is
+	// not remembered, and is then reconciled only while a response of it is
+	// open. Past maxKilled the oldest denial makes room for the newest.
 	maxRecent = 100_000
 	maxKilled = 65_536
 	// maxSyncBackoff bounds how long a failing core is left alone, and
@@ -307,6 +306,21 @@ func (r *Revocations) syncAll(ctx context.Context, sessions, transports []string
 	return nil
 }
 
+// evictOldestKilledLocked forgets the denied id that lapses first, so a
+// full set still holds the newest denial.
+func (r *Revocations) evictOldestKilledLocked() {
+	var (
+		oldest string
+		until  time.Time
+	)
+	for id, at := range r.killed {
+		if oldest == "" || at.Before(until) {
+			oldest, until = id, at
+		}
+	}
+	delete(r.killed, oldest)
+}
+
 // cut splits off the first MaxProxySyncEntries of list.
 func cut[T any](list []T) (head, rest []T) {
 	n := min(len(list), nodecontrol.MaxProxySyncEntries)
@@ -327,9 +341,10 @@ func (r *Revocations) apply(answer *nodecontrol.ProxySyncResponse) {
 			continue
 		}
 		delete(r.recent, id)
-		if _, ok := r.killed[id]; ok || len(r.killed) < maxKilled {
-			r.killed[id] = now.Add(killedFor)
+		if _, ok := r.killed[id]; !ok && len(r.killed) >= maxKilled {
+			r.evictOldestKilledLocked()
 		}
+		r.killed[id] = now.Add(killedFor)
 	}
 	r.mu.Unlock()
 
