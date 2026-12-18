@@ -468,7 +468,8 @@ session_summary AS (
 		COALESCE((SELECT json_agg(d ORDER BY d.started_at DESC, d.session_id DESC) FROM details d), '[]')
 	FROM sessions
 )
-SELECT *, COALESCE((SELECT json_agg(t ORDER BY t.date) FROM timeline t), '[]')
+SELECT *, CASE WHEN {LEGACY} THEN '[]'::json
+	ELSE COALESCE((SELECT json_agg(t ORDER BY t.date) FROM timeline t), '[]') END
 FROM session_summary CROSS JOIN refusal_summary
 `
 
@@ -542,6 +543,7 @@ func insightsProblemsSQL(win resolvedInsightsWindow, q AdminInsightsProblemsQuer
 	refusals := insightsRefusalCTEs(win, q, groupBy, arg)
 	query := strings.NewReplacer(
 		"{REFUSALS}", refusals,
+		"{LEGACY}", strconv.FormatBool(q.Legacy),
 		"{TZ}", fmt.Sprintf("$%d", arg(win.TZ)),
 		"{GROUPS_OFFSET}", fmt.Sprintf("$%d", arg(q.GroupsOffset)),
 		"{JOINS}", insightsLibraryJoinSQL(q.LibraryID),

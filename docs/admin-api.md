@@ -2730,6 +2730,10 @@ window. The implementation and its edge cases are documented in
   change earlier results. Both Problems reads require an IANA zone for `tz` and reject
   the server-local alias `Local` with `422`.
 
+  For a preset range without list or drill-down filters, the first page shares one cache
+  entry across page sizes for the same scope and grouping. The original read
+  has its own entry. Later pages and requests with `as_of` bypass the cache.
+
   The three lists page independently. Each accepts a zero-based offset and a positive limit.
   The default limit is also the maximum. Each `*_total` counts matching rows before pagination
   and `*_truncated` indicates whether more rows follow the page.

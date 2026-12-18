@@ -27,11 +27,13 @@ afterEach(() => {
 });
 
 function openProblems({
+  expireRefusals = false,
   fallback = false,
   holdFirst = false,
   holdRefresh,
   holdRefusals,
 }: {
+  expireRefusals?: boolean;
   fallback?: boolean;
   holdFirst?: boolean;
   holdRefresh?: Promise<void>;
@@ -58,7 +60,17 @@ function openProblems({
         : reads.length > 1 && searchParams.has("refresh")
           ? "Fresh session"
           : "First session";
-      return jsonResponse({ ...page, problems: [{ ...page.problems[1], title }] });
+      const result = { ...page, problems: [{ ...page.problems[1], title }] };
+      if (expireRefusals && searchParams.get("problem_kind") === "problems")
+        return jsonResponse({
+          ...result,
+          totals: { ...page.totals, refused_starts: { fault: 0, not_supported: 0, policy: 0 } },
+          refusals: [],
+          refusals_total: 0,
+          refusals_truncated: false,
+        });
+      if (expireRefusals) result.refusals_total = 11;
+      return jsonResponse(result);
     }
     if (pathname.endsWith("/insights/problems")) return jsonResponse(legacy);
     return jsonResponse([]);
@@ -186,4 +198,16 @@ it("does not jump to unfiltered rows if an older server answers a summary click"
   await waitFor(() => expect(screen.queryByRole("button", { name: "Heavy buffering" })).toBeNull());
   expect(document.activeElement?.textContent).not.toBe("Recent problems");
   expect(screen.getByText(/server doesn’t support this feature/i)).toBeTruthy();
+});
+
+it("releases the report cutoff when all refusals expire on a later page", async () => {
+  const reads = openProblems({ expireRefusals: true });
+  await screen.findByText("First session");
+  fireEvent.click(screen.getAllByLabelText("Next page").at(-1)!);
+  await screen.findByText("Older session");
+  expect(reads.at(-1)?.get("refusals_offset")).toBe("10");
+  fireEvent.click(screen.getByRole("button", { name: "Problems" }));
+  await waitFor(() => expect(screen.queryByRole("heading", { name: "Refused starts" })).toBeNull());
+  await waitFor(() => expect(reads.at(-1)?.get("refusals_offset")).toBe("0"));
+  expect(reads.at(-1)?.has("as_of")).toBe(false);
 });

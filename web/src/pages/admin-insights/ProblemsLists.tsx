@@ -268,7 +268,7 @@ export function RefusedStarts({
   pagination: ReactNode;
 }) {
   const t = useT();
-  if (refusals.length === 0 && !controls) return null;
+  if (refusals.length === 0 && !controls) return pagination;
   return (
     <Card className="surface-panel rounded-2xl border-0">
       <CardHeader>

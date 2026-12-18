@@ -615,6 +615,10 @@ func problemsTimeline(t *testing.T) {
 	if !reflect.DeepEqual(out.Timeline, want) || len(out.Refusals) != 0 || len(out.Problems) != 0 {
 		t.Errorf("timeline = %+v, want %+v despite empty filtered lists", out.Timeline, want)
 	}
+	legacy := f.read(t, AdminInsightsProblemsQuery{AdminInsightsWindowQuery: AdminInsightsWindowQuery{TZ: out.TZ}, Legacy: true})
+	if len(legacy.Timeline) != 0 || legacy.Totals != out.Totals {
+		t.Errorf("legacy report totals = %+v, timeline = %+v, want %+v and no timeline", legacy.Totals, legacy.Timeline, out.Totals)
+	}
 }
 
 func problemsPagingCutoff(t *testing.T) {
