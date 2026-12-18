@@ -52,7 +52,10 @@ export default function SeasonPicker({
       const delta = pill.getBoundingClientRect().top - saved.top;
       if (Math.abs(delta) > 1) window.scrollBy({ top: delta, behavior: "instant" });
     });
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      if (anchorRef.current === saved) anchorRef.current = null;
+    };
   }, [anchorRef, current.content_id, locationKey]);
 
   useLayoutEffect(() => {

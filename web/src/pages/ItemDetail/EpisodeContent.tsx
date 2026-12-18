@@ -272,6 +272,12 @@ export default function EpisodeContent({
           containingRow && seasonNum != null ? (
             <ViewTransitionLink
               to={buildItemHref({ contentId: containingRow.content_id, libraryId })}
+              state={{
+                preserveScroll: true,
+                episodeSeriesId: series.content_id,
+                episodeSeasonNumber: seasonNum,
+              }}
+              viewTransition={false}
               replace
               itemType="episode"
               className="hover:text-foreground inline-flex items-center gap-2 underline-offset-4 hover:underline"
@@ -289,7 +295,8 @@ export default function EpisodeContent({
             to={buildItemHref({ contentId: seasonId ?? series.content_id, libraryId })}
             itemType={seasonId ? "season" : "series"}
             replace
-            up
+            state={seasonId ? { seasonSeriesId: series.content_id } : undefined}
+            viewTransition={false}
             className="glass glass-hover text-foreground absolute start-4 top-4 z-20 max-w-[85%] truncate rounded-full px-4 py-2 text-sm font-semibold sm:top-6"
           >
             {t("web.detail.seasons.backToSeries", { title: seriesTitle })}

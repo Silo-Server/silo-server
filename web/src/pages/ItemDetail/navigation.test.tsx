@@ -77,14 +77,18 @@ it("keeps the artwork and episode row mounted while switching selections", async
   const { first, episodes, client } = await openSeries();
   const art = document.querySelector('img[src="/coast.jpg"]');
   const next = screen.getByText("Journey 2");
+  const status = screen.getByRole("status");
   fireEvent.click(next);
   await waitFor(() => expect(first.closest("[inert]")).not.toBeNull());
   expect(next.closest("a")?.getAttribute("aria-current")).toBe("true");
+  expect(status.textContent).toBe("Loading item details");
+  expect(status.closest("[inert]")).toBeNull();
   expect(art?.isConnected).toBe(true);
   expect(next.isConnected).toBe(true);
   client.setQueryData(catalogKeys.itemDetail("e2"), episodes[1]);
   const second = await screen.findByRole("heading", { name: /Journey 2/ });
   expect(second.closest("[inert]")).toBeNull();
+  expect(status.textContent).toBe("");
   expect(art?.isConnected).toBe(true);
   expect(next.isConnected).toBe(true);
   fireEvent.click(screen.getByText("Season 2"));
@@ -122,4 +126,59 @@ it("lets media info finish closing before the episode changes", async () => {
   const dialog = await screen.findByRole("dialog");
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
   expect(dialog.dataset.state).toBe("closed");
+});
+
+it("returns to the cached season from the episode header", async () => {
+  const { first } = await openSeries();
+  const pill = screen.getByText("Season 1");
+  fireEvent.click(screen.getByText(/Back to Coast/));
+  await waitFor(() => expect(first.isConnected).toBe(false));
+  expect(pill.isConnected).toBe(true);
+});
+
+it("keeps the series visible when opening a combined episode from its part", async () => {
+  const { client, episodes, first } = await openSeries();
+  client.setQueryData(catalogKeys.seasonEpisodes("series-1", 1), {
+    episodes: [
+      {
+        ...episodes[0],
+        content_id: "combined",
+        title: "Both",
+        episode_number: 0,
+        episode_number_end: 1,
+        spanned_episodes: [{ content_id: "e1", episode_number: 1, title: "Journey 1" }],
+      },
+    ],
+  });
+  fireEvent.click(await screen.findByText(/Part of /));
+  await waitFor(() => expect(first.closest("[inert]")).not.toBeNull());
+  expect(first.isConnected).toBe(true);
+});
+
+it("suspends the previous media dialog while the next episode loads", async () => {
+  permissions.push("metadata_curation");
+  const { first } = await openSeries();
+  const next = screen.getByText("Journey 2");
+  fireEvent.click(screen.getByRole("button", { name: /View media info for/ }));
+  await screen.findByRole("dialog");
+  fireEvent.click(next);
+  await waitFor(() => expect(first.closest("[inert]")).not.toBeNull());
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("does not restore season focus after an episode supersedes the pending scroll", async () => {
+  const { client, episodes, first } = await openSeries();
+  client.setQueryData(catalogKeys.itemDetail("e2"), episodes[1]);
+  const pill = screen.getByText("Season 1").closest("a")!;
+  vi.stubGlobal(
+    "requestAnimationFrame",
+    vi.fn(() => 42),
+  );
+  fireEvent.click(pill);
+  await waitFor(() => expect(first.isConnected).toBe(false));
+  const next = screen.getByText("Journey 2").closest("a")!;
+  next.focus();
+  fireEvent.click(next);
+  await screen.findByRole("heading", { name: /Journey 2/ });
+  expect(document.activeElement === next).toBe(true);
 });
