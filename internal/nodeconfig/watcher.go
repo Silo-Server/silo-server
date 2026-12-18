@@ -129,21 +129,9 @@ func (w *Watcher) Start(ctx context.Context) error {
 	return nil
 }
 
-// ForceReload triggers an immediate config reload from the database.
-func (w *Watcher) ForceReload(ctx context.Context) error {
-	if w == nil || (w.pool == nil && w.fetchSettingsFn == nil) {
-		// A watcher with no database is one a test constructed, or a mode that
-		// runs entirely off bootstrap overrides. Either way there is nothing to
-		// re-read, and an error is a far better answer than the nil dereference
-		// this used to be for a route that an operator can reach.
-		return errors.New("no database pool")
-	}
-	return w.reload(ctx)
-}
-
 // RequestReload asks the poll goroutine to reload soon. Non-blocking and
-// coalescing — safe to call from request handlers. Unlike ForceReload it does
-// not wait for the reload, and does not report whether it succeeded.
+// coalescing — safe to call from request handlers. It does not wait for the
+// reload, and does not report whether it succeeded.
 func (w *Watcher) RequestReload() {
 	select {
 	case w.reloadCh <- struct{}{}:
@@ -155,22 +143,13 @@ func (w *Watcher) RequestReload() {
 // reload fetches all settings from the database, builds a new Config,
 // applies bootstrap overrides, and atomically swaps the config pointer.
 //
-// Read and swap are one critical section. Reloads arrive from three places —
-// the 60s poll, the settings-changed event, and ForceReload on a request
-// goroutine — and only the first two share a goroutine. Letting them overlap
-// would make the winner the one that finished last rather than the one that
-// read last: a poll that sampled server_settings before an operator's edit can
-// return after ForceReload has already applied the edit, and put its pre-edit
-// snapshot back. The node would then answer 204 to the endpoint, the API would
-// reload its pool believing the node adopted the new backend and device, and
-// the node would go on transcoding with the old ones until something reloaded
-// it again.
-//
-// Serializing the whole operation, rather than just the swap, is what fixes
-// that: a reload's fetch cannot begin until the previous reload's swap is
-// done, so a later swap is always built on a later read. The callbacks run
-// inside the section too, so an older reload can't announce its config as the
-// current one after a newer swap.
+// Read and swap are one critical section, so two reloads never overlap:
+// letting them would make the winner the one that finished last rather than
+// the one that read last, and put a pre-edit snapshot back over an edit. A
+// reload's fetch cannot begin until the previous reload's swap is done, so a
+// later swap is always built on a later read. The callbacks run inside the
+// section too, so an older reload can't announce its config as the current
+// one after a newer swap.
 func (w *Watcher) reload(ctx context.Context) error {
 	w.reloadMu.Lock()
 	defer w.reloadMu.Unlock()

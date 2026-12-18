@@ -28,7 +28,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/opslog"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/streamtelemetry"
-	"github.com/Silo-Server/silo-server/internal/tcpcongestion"
 	"github.com/Silo-Server/silo-server/internal/telemetry"
 	"github.com/Silo-Server/silo-server/internal/transcodenode"
 	"github.com/Silo-Server/silo-server/internal/tuning"
@@ -270,19 +269,15 @@ func runTranscodeNode() {
 		}
 		return err
 	}
-	tuningCfg, adjustments := tuning.Parse(os.Getenv)
+	_, adjustments := tuning.Parse(os.Getenv)
 	tuning.LogAdjustments(appCtx, adjustments)
 	netadmin.LogState(appCtx)
-	opts := tcpcongestion.Options{
-		Congestion: tuningCfg.TCPCongestion == tuning.TCPCongestionBBR,
-		SendBuffer: tuningCfg.TCPSendBuffer,
-	}
 	// A Mac tells the core its own address, so a paired node is confirmed
 	// and a node whose address changes is followed (nodepairing).
 	go reportNodeAddress(appCtx, client, cfg.Server.Listen, srv.SetPairingState)
 	go keepMacAwake(appCtx, srv.ActiveJobs)
-	startStandaloneServer(transcodenode.Mode, cfg.Server.Listen, srv.Handler(), appCancel, shutdown,
-		standaloneServerHooks{drain: newTranscodeNodeDrain(srv, remote.KeyRejected)}, opts)
+	startStandaloneServer(cfg.Server.Listen, srv.Handler(), appCancel, shutdown,
+		standaloneServerHooks{drain: newTranscodeNodeDrain(srv, remote.KeyRejected)})
 }
 
 // declareTranscodeNode is declareNode for a transcode node.

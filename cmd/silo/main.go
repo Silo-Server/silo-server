@@ -5003,7 +5003,7 @@ type standaloneServerHooks struct {
 
 // startStandaloneServer runs a standalone HTTP server for proxy/transcode modes.
 // It listens on the given address, handles graceful shutdown on SIGTERM/SIGINT.
-func startStandaloneServer(mode, addr string, handler http.Handler, appCancel context.CancelFunc, shutdownWork func(context.Context) error, hooks standaloneServerHooks, opts tcpcongestion.Options) {
+func startStandaloneServer(addr string, handler http.Handler, appCancel context.CancelFunc, shutdownWork func(context.Context) error, hooks standaloneServerHooks) {
 	srv := &http.Server{
 		Addr:         addr,
 		Handler:      handler,
@@ -5015,11 +5015,7 @@ func startStandaloneServer(mode, addr string, handler http.Handler, appCancel co
 	errCh := make(chan error, 1)
 	listener := hooks.listener
 	var listenErr error
-	switch {
-	case listener != nil:
-	case mode == serverModeProxy:
-		listener, _, listenErr = tcpcongestion.Listen(context.Background(), "tcp", addr, tcpcongestion.ListenerProxy, opts)
-	default:
+	if listener == nil {
 		var config net.ListenConfig
 		listener, listenErr = config.Listen(context.Background(), "tcp", addr)
 	}

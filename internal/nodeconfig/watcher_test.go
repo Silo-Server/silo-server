@@ -123,11 +123,9 @@ func TestRequestReloadCoalesces(t *testing.T) {
 // last.
 const staleReloadWindow = 250 * time.Millisecond
 
-// The poll, the settings-changed event, and ForceReload all reload, and only
-// the first two share a goroutine. A poll that read server_settings before an
-// operator's edit must not be able to put that pre-edit snapshot back after
-// ForceReload has already applied the edit — the node would answer the endpoint
-// 204 while running the old policy.
+// Two reloads never overlap: one that read server_settings before an
+// operator's edit must not be able to put that pre-edit snapshot back after a
+// later reload has already applied the edit.
 func TestReloadDoesNotLetAnEarlierSnapshotSupersedeALaterOne(t *testing.T) {
 	w := &Watcher{}
 
@@ -162,8 +160,8 @@ func TestReloadDoesNotLetAnEarlierSnapshotSupersedeALaterOne(t *testing.T) {
 	<-polling
 
 	go func() {
-		if err := w.ForceReload(context.Background()); err != nil {
-			t.Errorf("ForceReload() error = %v", err)
+		if err := w.reload(context.Background()); err != nil {
+			t.Errorf("second reload error = %v", err)
 		}
 		close(forced)
 	}()

@@ -310,8 +310,8 @@ func runProxyNode() {
 
 	tuning.LogAdjustments(appCtx, adjustments)
 	netadmin.LogState(appCtx)
-	startStandaloneServer(serverModeProxy, node.remote.Config().Server.Listen, node.Server.Handler(), appCancel, node.shutdown,
-		standaloneServerHooks{listener: node.listener}, opts)
+	startStandaloneServer(node.remote.Config().Server.Listen, node.Server.Handler(), appCancel, node.shutdown,
+		standaloneServerHooks{listener: node.listener})
 }
 
 // urlWithoutUserinfo is raw without any user name or password, for the log.

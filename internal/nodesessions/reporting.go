@@ -290,18 +290,3 @@ func (r *SessionReport) Acknowledge() {
 		}
 	}
 }
-
-// Snapshot returns the sessions of ReportSnapshot, for a caller that reports
-// no delivery records.
-func (tr *Tracker) Snapshot() []SessionInfo {
-	return tr.ReportSnapshot().Sessions
-}
-
-// DeliverySnapshot returns the delivery records of ReportSnapshot. A report
-// built from it and a separate Snapshot cannot be acknowledged, so it lists
-// each record for as long as its session is listed and an ended session for
-// departedFor, and a session that starts between the two calls has its
-// records without its session. A report should be built from ReportSnapshot.
-func (tr *Tracker) DeliverySnapshot() []DeliveryRecord {
-	return tr.ReportSnapshot().Deliveries
-}

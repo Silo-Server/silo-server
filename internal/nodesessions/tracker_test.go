@@ -140,18 +140,18 @@ func TestHoldLingeringCountsOnlyDeliveredRequests(t *testing.T) {
 
 	// A range that delivered media can end while a probe for the same session
 	// is still open. The probe ends last and must not take the linger with it.
-	tracker.Remove(ctx, info.SessionID)
+	tracker.Cleanup(ctx)
 	get, probe := tracker.HoldLingering(ctx, info), tracker.HoldLingering(ctx, info)
 	get(ctx, true)
 	probe(ctx, false)
 	check("after a probe outlived a range that delivered media", 1)
 
-	// Remove ends a session outright, and a lingering release that lands
+	// Cleanup ends a session outright, and a lingering release that lands
 	// after it must not bring the session back.
 	last := tracker.HoldLingering(ctx, info)
-	tracker.Remove(ctx, info.SessionID)
+	tracker.Cleanup(ctx)
 	last(ctx, true)
-	check("after Remove came before a lingering release", 0)
+	check("after Cleanup came before a lingering release", 0)
 	tracker.HoldLingering(ctx, info)(ctx, true)
 
 	// A replan to remux on the same node keeps the session ID. When the remux
@@ -177,7 +177,7 @@ func TestHoldLingeringCountsOnlyDeliveredRequests(t *testing.T) {
 	check("after a direct play's first range that started during a remux", 1)
 }
 
-// An authoritative Remove ends the session; a hold taken before it must not
+// An authoritative Cleanup ends the session; a hold taken before it must not
 // end a hold taken after the session was registered again.
 func TestHoldReleasedAfterRemoveLeavesNewHoldAlone(t *testing.T) {
 	tracker := newTestTracker()
@@ -185,7 +185,7 @@ func TestHoldReleasedAfterRemoveLeavesNewHoldAlone(t *testing.T) {
 	info := SessionInfo{SessionID: "play-1", Type: "remux"}
 
 	releaseStale := tracker.Hold(ctx, info)
-	tracker.Remove(ctx, info.SessionID)
+	tracker.Cleanup(ctx)
 	releaseCurrent := tracker.Hold(ctx, info)
 	releaseStale(ctx)
 

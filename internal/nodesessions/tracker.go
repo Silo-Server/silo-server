@@ -82,7 +82,7 @@ type Tracker struct {
 
 // trackedSession counts the in-flight requests holding one session. A session
 // registered with Track and never held has holds == 0 and ends only through
-// Remove or Cleanup. record is the session's latest record.
+// Cleanup. record is the session's latest record.
 type trackedSession struct {
 	holds  int
 	record []byte
@@ -125,29 +125,10 @@ func (tr *Tracker) ActiveCount() int {
 	return count
 }
 
-// Track registers an active session, which stays counted until Remove or
-// Cleanup.
-func (tr *Tracker) Track(ctx context.Context, info SessionInfo) {
-	data, err := json.Marshal(info)
-	if err != nil {
-		slog.DebugContext(ctx, "session track marshal failed", "component", "nodesessions", "error", err)
-		return
-	}
-	tr.mu.Lock()
-	defer tr.mu.Unlock()
-	entry, ok := tr.sessions[info.SessionID]
-	if !ok {
-		entry = &trackedSession{}
-		tr.sessions[info.SessionID] = entry
-	}
-	entry.record = data
-	delete(tr.departed, info.SessionID)
-}
-
 // Hold registers one in-flight request for a session and returns the func
 // that ends it. Overlapping requests for the same session, such as a HEAD
 // probe or a second range request while a GET plays, each take a hold, and the
-// session stays tracked until the last one is released. Remove and Cleanup
+// session stays tracked until the last one is released. Cleanup
 // still end the session outright; a hold taken before them releases as a
 // no-op. Calling the returned func more than once has no further effect.
 //
@@ -212,7 +193,7 @@ func (tr *Tracker) release(sessionID string, entry *trackedSession, delivered bo
 	tr.mu.Lock()
 	defer tr.mu.Unlock()
 	if tr.sessions[sessionID] != entry {
-		// Remove or Cleanup already ended the session this hold belonged to.
+		// Cleanup already ended the session this hold belonged to.
 		return
 	}
 	if delivered {
@@ -273,22 +254,6 @@ func (tr *Tracker) Touch(ctx context.Context, info SessionInfo) {
 	}
 	tr.touchedRecs[info.SessionID] = data
 	delete(tr.departed, info.SessionID)
-}
-
-// Remove ends a session, regardless of any holds on it.
-func (tr *Tracker) Remove(_ context.Context, sessionID string) {
-	tr.mu.Lock()
-	defer tr.mu.Unlock()
-	record := tr.lingering[sessionID]
-	if record == nil {
-		record = tr.touchedRecs[sessionID]
-	}
-	if entry, ok := tr.sessions[sessionID]; ok {
-		record = entry.record
-	}
-	delete(tr.sessions, sessionID)
-	tr.forgetTouchedLocked(sessionID)
-	tr.departLocked(sessionID, record)
 }
 
 // Cleanup ends every session of this node. Called on graceful shutdown, so
