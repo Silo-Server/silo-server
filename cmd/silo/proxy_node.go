@@ -74,7 +74,11 @@ var errProxyNeedsKey = fmt.Errorf("MODE=%s needs %s and %s (or %s%s): a proxy wo
 // proxyNodeEnv is what a proxy reads from its environment.
 type proxyNodeEnv struct {
 	coreURL string
-	// insecureCoreURL reports a plain-HTTP core URL off this host.
+	// coreSPKI pins the core's TLS key (transcodenode.EnvCoreSPKI), as on a
+	// transcode node.
+	coreSPKI string
+	// insecureCoreURL reports a plain-HTTP core URL off this host, without
+	// a pin.
 	insecureCoreURL bool
 	nodeKey         string
 	listen          string
@@ -87,8 +91,8 @@ type proxyNodeEnv struct {
 
 // loadProxyNodeEnv reads and checks a proxy's environment. A missing core
 // URL or node key is errProxyNeedsKey, and a malformed one an error, as for
-// a transcode node. A plain-HTTP core URL that leaves this host is allowed
-// and warned about once at startup (runProxyNode).
+// a transcode node. A plain-HTTP core URL that leaves this host without a
+// pinned core key is allowed and warned about once at startup (runProxyNode).
 func loadProxyNodeEnv(getenv func(string) string) (proxyNodeEnv, error) {
 	env := proxyNodeEnv{coreURL: strings.TrimSpace(getenv(transcodenode.EnvCoreURL))}
 	if key, _, err := envutil.LookupSecret(getenv, transcodenode.EnvNodeKey); env.coreURL == "" || (err == nil && strings.TrimSpace(key) == "") {
@@ -98,7 +102,8 @@ func loadProxyNodeEnv(getenv func(string) string) (proxyNodeEnv, error) {
 	if !ok {
 		return proxyNodeEnv{}, fmt.Errorf("%s must be an absolute http or https URL", transcodenode.EnvCoreURL)
 	}
-	env.insecureCoreURL = parsed.Scheme == "http" && !loopbackHost(parsed.Hostname())
+	env.coreSPKI = strings.TrimSpace(getenv(transcodenode.EnvCoreSPKI))
+	env.insecureCoreURL = parsed.Scheme == "http" && env.coreSPKI == "" && !loopbackHost(parsed.Hostname())
 	key, err := transcodeNodeKey(getenv)
 	if err != nil {
 		return proxyNodeEnv{}, err
@@ -158,6 +163,11 @@ type proxyListen func(addr string) (net.Listener, error)
 // live process's sessions.
 func startProxyNode(loadCtx, appCtx context.Context, env proxyNodeEnv, listen proxyListen) (*proxyNode, error) {
 	client, err := nodecontrol.NewClient(env.coreURL, env.nodeKey)
+	if err == nil {
+		// A proxy sends viewers' access tokens to the core, so it pins the
+		// core's key as a transcode node does.
+		err = client.PinCoreKey(env.coreSPKI)
+	}
 	if err != nil {
 		return nil, err
 	}

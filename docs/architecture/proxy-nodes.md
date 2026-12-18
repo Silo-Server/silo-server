@@ -506,7 +506,8 @@ proxies.
 | `SILO_CORE_URL` | the API servers' URL as the proxy reaches them |
 | `SILO_NODE_KEY` or `SILO_NODE_KEY_FILE` | the key issued to the proxy's row |
 | `PORT` | its listen port, `8080` when unset |
-| `SILO_NODE_MAX_STREAMS`, `SILO_NODE_MAX_BANDWIDTH_KBPS` | optional: caps it declares, which can lower the row's and never raise them |
+| `SILO_CORE_SPKI_SHA256` | optional: pins the key of the core's self-signed LAN certificate, as on a transcode node; the proxy then uses TLS on the core URL's host and port and accepts only that key |
+| `SILO_NODE_MAX_STREAMS`, `SILO_NODE_MAX_BANDWIDTH_KBPS` | optional: caps it declares, which can lower the row's and never raise them; a cap the row takes is locked in Admin > Nodes while the variable is set |
 
 It also needs the media at the paths the core's recipes name, FFmpeg, and a
 writable transcode directory. It needs no `DATABASE_URL`, `REDIS_URL` or
@@ -516,9 +517,10 @@ To set one up: create the proxy's row in Admin > Nodes with its URL, public
 URL and group, issue its key there, and start the proxy with the key and the
 core URL.
 
-Use an `https` core URL unless the network between the proxy and the core is
-trusted: the proxy sends viewers' access tokens to the core and reads media
-paths from its answers. A plain-HTTP URL to another host starts with a
+Use an `https` core URL, or pin the core's key with `SILO_CORE_SPKI_SHA256`,
+unless the network between the proxy and the core is trusted: the proxy
+sends viewers' access tokens to the core and reads media paths from its
+answers. A plain-HTTP URL to another host without a pin starts with a
 warning.
 
 Startup (`runProxyNode` in `cmd/silo/proxy_node.go`):
