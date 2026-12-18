@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, within, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 import { catalogKeys } from "@/hooks/queries/keys";
@@ -194,4 +194,35 @@ it("lets curators change the series order while the next episode loads", async (
   await waitFor(() => expect(first.closest("[inert]")).not.toBeNull());
   fireEvent.click(await screen.findByRole("button", { name: "Change" }));
   await screen.findByRole("dialog", { name: /Episode Order/i });
+});
+
+it.each([
+  { trigger: /^More actions$/, role: "menu" },
+  { trigger: /^Subs/, role: "dialog" },
+])("suspends the previous episode's $trigger portal while switching", async ({ trigger, role }) => {
+  permissions.push("metadata_curation");
+  const { first } = await openSeries();
+  const next = screen.getByText("Journey 2");
+  const button = within(first.closest("section")!).getByRole("button", { name: trigger });
+  fireEvent.click(button);
+  if (role === "menu") fireEvent.click(screen.getByText("Manage"));
+  expect(screen.getAllByRole(role)).toHaveLength(role === "menu" ? 2 : 1);
+  fireEvent.click(next);
+  await waitFor(() => expect(first.closest("[inert]")).not.toBeNull());
+  expect(screen.queryAllByRole(role)).toHaveLength(0);
+  expect(button.getAttribute("aria-expanded")).toBe("false");
+});
+
+it("discards the season focus request if an episode wins before the pill commits", async () => {
+  const { client, episodes } = await openSeries();
+  client.setQueryData(catalogKeys.itemDetail("e2"), episodes[1]);
+  const pill = screen.getByText("Season 1").closest("a")!;
+  const next = screen.getByText("Journey 2").closest("a")!;
+  act(() => {
+    fireEvent.click(pill);
+    next.focus();
+    fireEvent.click(next);
+  });
+  await screen.findByRole("heading", { name: /Journey 2/ });
+  expect(document.activeElement === next).toBe(true);
 });
