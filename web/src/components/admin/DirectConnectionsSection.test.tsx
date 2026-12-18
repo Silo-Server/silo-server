@@ -438,6 +438,22 @@ describe("summary and addresses", () => {
     expect(screen.getByText("Public IP: 2001:db8::1")).toBeInTheDocument();
     expect(screen.queryByText(/43872/)).not.toBeInTheDocument();
   });
+
+  it("names a public IP once when the NAT mapping row lists it with several ports", () => {
+    show({
+      features: [
+        {
+          feature: "nat_mapping",
+          kind: "network",
+          state: "degraded",
+          reason: "mapping_varies",
+          detail: "203.0.113.7:8094,203.0.113.7:12526,[2001:db8::1]:8094",
+        },
+      ],
+    });
+
+    expect(screen.getByText("Public IP: 203.0.113.7 and 2001:db8::1")).toBeInTheDocument();
+  });
 });
 
 describe("host tuning field names", () => {

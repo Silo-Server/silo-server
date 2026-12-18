@@ -177,6 +177,63 @@ func interfacePrefixes() ([]netip.Prefix, error) {
 	return prefixes, nil
 }
 
+// overlayNATMapping rewrites the nat_mapping row from the STUN endpoints this
+// process's engine observed for its own socket. The self-check's probe opens
+// a socket on a port of its own, and a router that keeps the engine's port
+// (a static-port rule) can still map that other port differently for each
+// STUN server, so the probe alone can report a mapping that varies while the
+// port devices use does not. The engine's report lists each distinct public
+// endpoint the STUN servers saw per family:
+//
+//	more than one in a family   degraded/mapping_varies
+//	one per family              on
+//	none, no record, or fence   the probe's row stays
+//
+// The detail lists the engine's endpoints.
+func (s *Service) overlayNATMapping(features []Feature) {
+	stun := s.engineSTUN()
+	if len(stun) == 0 {
+		return
+	}
+	v4, v6 := map[netip.AddrPort]struct{}{}, map[netip.AddrPort]struct{}{}
+	endpoints := make([]string, 0, len(stun))
+	for _, e := range stun {
+		family := v4
+		if !e.Addr().Unmap().Is4() {
+			family = v6
+		}
+		if _, seen := family[e]; seen {
+			continue
+		}
+		family[e] = struct{}{}
+		endpoints = append(endpoints, e.String())
+	}
+	for i := range features {
+		if features[i].Feature != featureNATMapping {
+			continue
+		}
+		f := &features[i]
+		f.State, f.Reason, f.Detail = stateOn, "", strings.Join(endpoints, ",")
+		if len(v4) > 1 || len(v6) > 1 {
+			f.State, f.Reason = stateDegraded, reasonMappingVaries
+		}
+	}
+}
+
+// engineSTUN returns the STUN endpoints of this process's engine record, or
+// nil when there is no record or its fence is closed.
+func (s *Service) engineSTUN() []netip.AddrPort {
+	l := s.lifecycle
+	l.mu.Lock()
+	rec := l.outside
+	l.mu.Unlock()
+	if rec == nil || !rec.fence.open() {
+		return nil
+	}
+	stun, _ := rec.read()
+	return stun
+}
+
 // overlayReachability rewrites the reachability row from this process's
 // engine record, at read time:
 //
