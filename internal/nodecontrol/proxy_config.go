@@ -27,13 +27,6 @@ type ProxyConfig struct {
 	// tokens with (streamtoken.NewProxyVerifier). Absent while the
 	// deployment has no such keys.
 	StreamTokenKeys *StreamTokenKeys `json:"stream_token_keys,omitempty"`
-	// GrantCacheMillis is how long the proxy may reuse an authorized
-	// /stream/v3 grant; 0 asks the core on every request. Absent is
-	// DefaultGrantCacheMillis (GrantCacheMS).
-	GrantCacheMillis *int `json:"grant_cache_ms,omitempty"`
-	// SyncMillis is how often the proxy reconciles with the core's
-	// revocations. Absent is DefaultSyncMillis (SyncMS).
-	SyncMillis *int `json:"sync_ms,omitempty"`
 }
 
 // ProxyDownloadConfig carries the download bandwidth caps, in bytes a second,

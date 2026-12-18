@@ -3891,8 +3891,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 				// refuses other header-authenticated requests on that proxy
 				// and nothing else.
 				r.With(nodeControl.LimitProxyAuthorize).Post("/proxy/authorize", nodeControl.HandleProxyAuthorize)
-				// The revocation sync, and a token route's first-use check
-				// of a session. Its own budget too: nothing a viewer sends,
+				// The revocation sync. Its own budget too: nothing a viewer sends,
 				// and neither the proxy's reports and logs, may refuse the
 				// call that ends authority.
 				r.With(nodeControl.LimitProxySync).Post("/proxy/sync", nodeControl.HandleProxySync)

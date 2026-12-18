@@ -88,24 +88,6 @@ func (c *cluster) restartProxy(t *testing.T, p *keyOnlyProxy, key string) {
 	c.assembleProxy(t, p)
 }
 
-// proxyDocument is a proxy's configuration document with the fixture's
-// grant_cache_ms in place of the document's, which the core does not set
-// yet.
-type proxyDocument struct {
-	*nodeconfig.Remote
-	grantCacheMillis *int
-}
-
-func (d proxyDocument) Proxy() *nodecontrol.ProxyConfig {
-	section := d.Remote.Proxy()
-	if section == nil || d.grantCacheMillis == nil {
-		return section
-	}
-	copied := *section
-	copied.GrantCacheMillis = d.grantCacheMillis
-	return &copied
-}
-
 // assembleProxy builds p as cmd/silo's key-only startup does: the signed
 // client, the proxy's configuration document, the 401 hook, and
 // corebackend.NewNode over them. It then stores the proxy's capability
@@ -125,7 +107,7 @@ func (c *cluster) assembleProxy(t *testing.T, p *keyOnlyProxy) {
 	p.poster = &recordingPoster{client: p.client}
 	p.node, err = corebackend.NewNode(corebackend.NodeOptions{
 		Core:    p.client,
-		Config:  proxyDocument{Remote: p.remote, grantCacheMillis: c.opts.grantCacheMillis},
+		Config:  p.remote,
 		NodeKey: p.key,
 		Reports: p.poster,
 		Now:     c.clock.Now,

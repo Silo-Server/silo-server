@@ -112,14 +112,12 @@ type GrantRefusal struct {
 // PlaybackAdmission says whether a playback session's media may still be
 // served, before a token route serves it.
 type PlaybackAdmission interface {
-	// Check reports whether playbackSessionID, or the transport transportID
+	// Denied reports whether playbackSessionID, or the transport transportID
 	// when that differs, is denied: stopped, expired or terminated on the
 	// core. Either id can be empty; transportID is the session id again for
-	// a session without a transport of its own. An error means the answer
-	// could not be had, and the request is answered 503 without media. An
-	// implementation that would rather serve than refuse on a failed lookup
-	// returns false and no error.
-	Check(ctx context.Context, playbackSessionID, transportID string) (denied bool, err error)
+	// a session without a transport of its own. It answers from what the
+	// implementation already knows and never waits.
+	Denied(playbackSessionID, transportID string) bool
 }
 
 // RelayTarget is one relay to a transcode node: what is relayed and the
@@ -261,18 +259,6 @@ func (s *Server) prepareRelay(ctx context.Context, target RelayTarget) (Prepared
 		return PreparedRelay{}, errNoRelayAuthority
 	}
 	return s.relays.Prepare(ctx, target)
-}
-
-// admissionRetryAfterSeconds is the Retry-After of an admission that could
-// not be checked.
-const admissionRetryAfterSeconds = 1
-
-// writeAdmissionUnavailable answers a token route whose session could not be
-// checked: a retryable 503 with no media bytes, never a 410, which a client
-// takes as the session being over.
-func writeAdmissionUnavailable(w http.ResponseWriter) {
-	w.Header().Set("Retry-After", strconv.Itoa(admissionRetryAfterSeconds))
-	http.Error(w, "playback session could not be checked", http.StatusServiceUnavailable)
 }
 
 // writeRelayPrepareError answers a relay its authority would not prepare:

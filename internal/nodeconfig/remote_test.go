@@ -165,22 +165,20 @@ func TestRemoteServesTheDocumentsStreamTokenKeys(t *testing.T) {
 	if err := remote.Load(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if remote.StreamTokenKeys() != nil || remote.Proxy().GrantCacheMS() != nodecontrol.DefaultGrantCacheMillis || remote.Proxy().SyncMS() != nodecontrol.DefaultSyncMillis {
-		t.Fatal("a document without a proxy section gives keys, or not the default cache and sync times")
+	if remote.StreamTokenKeys() != nil {
+		t.Fatal("a document without a proxy section gives keys")
 	}
 	before := remote.Config()
 
-	strict := 0
 	body.Proxy = &nodecontrol.ProxyConfig{
-		StreamTokenKeys:  &nodecontrol.StreamTokenKeys{KeySet: streamtoken.KeySet{{ID: "st1-a", Key: keyBytes(1)}}},
-		GrantCacheMillis: &strict,
+		StreamTokenKeys: &nodecontrol.StreamTokenKeys{KeySet: streamtoken.KeySet{{ID: "st1-a", Key: keyBytes(1)}}},
 	}
 	core.set(body)
 	if err := remote.ForceReload(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if got := remote.StreamTokenKeys(); len(got) != 1 || got[0].ID != "st1-a" || remote.Proxy().GrantCacheMS() != 0 {
-		t.Fatalf("keys %+v, cache %d ms after the first document with keys", got, remote.Proxy().GrantCacheMS())
+	if got := remote.StreamTokenKeys(); len(got) != 1 || got[0].ID != "st1-a" {
+		t.Fatalf("keys %+v after the first document with keys", got)
 	}
 
 	rotated := body

@@ -154,7 +154,7 @@ func TestProxyControlRoutesRequireProxyKey(t *testing.T) {
 func TestProxyControlClientReadsLargeGrant(t *testing.T) {
 	card := playback.RecipeCard{SessionID: "play-1", UserID: 7, InputPath: "/media/" + strings.Repeat("a-long-folder-name/", 400) + "movie.mkv"}
 	authority := &proxyAuthorities{decision: &ProxyAuthorizeResponse{
-		Allow: true, Grant: &card, UserID: 7, LoginSessionID: "login-1", CacheMillis: 2000, ExpiresAt: 1_900_000_000,
+		Allow: true, Grant: &card, UserID: 7, LoginSessionID: "login-1", ExpiresAt: 1_900_000_000,
 		Digest: "digest-1", RelayProof: "relay-proof",
 	}}
 	f := newProxyRouteFixture(t, authority.options())
@@ -169,7 +169,7 @@ func TestProxyControlClientReadsLargeGrant(t *testing.T) {
 	if !got.Allow || got.Grant == nil || got.Grant.InputPath != card.InputPath || got.Grant.SessionID != "play-1" {
 		t.Fatalf("the grant did not survive the call: allow %v grant %+v", got.Allow, got.Grant)
 	}
-	if got.UserID != 7 || got.LoginSessionID != "login-1" || got.CacheMillis != 2000 || got.ExpiresAt != 1_900_000_000 ||
+	if got.UserID != 7 || got.LoginSessionID != "login-1" || got.ExpiresAt != 1_900_000_000 ||
 		got.Digest != "digest-1" || got.RelayProof != "relay-proof" {
 		t.Fatalf("decision = %+v", got)
 	}

@@ -13,10 +13,6 @@ type CoreStatus struct {
 	// StreamTokenKeys counts the public keys of the last configuration
 	// document: the keys the proxy verifies stream tokens with.
 	StreamTokenKeys int `json:"stream_token_keys"`
-	// GrantCacheMS and SyncMS are the grant cache time and the revocation
-	// sync interval in effect.
-	GrantCacheMS int `json:"grant_cache_ms"`
-	SyncMS       int `json:"sync_ms"`
 	// CachedGrants counts the /stream/v3 grants held now.
 	CachedGrants int `json:"cached_grants"`
 	// Report is the last report to the core.

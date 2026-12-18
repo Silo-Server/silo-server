@@ -8,15 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/alicebob/miniredis/v2"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/redis/go-redis/v9"
-
 	"github.com/Silo-Server/silo-server/internal/auth"
-	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/nodecontrol"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
-	"github.com/Silo-Server/silo-server/internal/proxyauth"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
 
@@ -96,27 +90,5 @@ func TestArtifactMissAcceptsAProxysDownloadToken(t *testing.T) {
 	}
 	if len(misses.rows) != 2 {
 		t.Fatalf("requeued %v, want the artifact once per accepted report", misses.rows)
-	}
-}
-
-// The authorize route's grant cache time is the proxy's own default.
-func TestAuthorizeAnswerCachesForTheProxyDefault(t *testing.T) {
-	pool, err := pgxpool.New(context.Background(), "postgres://nobody:nobody@127.0.0.1:1/none?sslmode=disable")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	rdb := redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
-	t.Cleanup(func() { _ = rdb.Close() })
-	tokens, _ := wiringTokens(t)
-	deps := Dependencies{DB: pool, RedisClient: rdb, Config: &config.Config{}, StreamTokens: tokens}
-	deps.Config.Auth.JWTSecret = deliveryTestSecret
-
-	core, ok := deps.proxyGrantAuthority().(*proxyauth.Core)
-	if !ok {
-		t.Fatalf("authorize authority is %#v, want the core's", core)
-	}
-	if got := core.CacheMillis(); got != 2000 {
-		t.Fatalf("grant_cache_ms = %d, want the proxy default of 2000", got)
 	}
 }

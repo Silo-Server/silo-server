@@ -43,8 +43,7 @@ type syncCore struct {
 	// authorizeGate holds authorize calls the same way.
 	authorizeGate    chan struct{}
 	authorizeEntered chan struct{}
-	// authorizesDenied makes authorize allow a session sync denies, as a
-	// core whose cached deny lookup has not caught up does.
+	// authorizesDenied makes authorize allow a session sync denies.
 	authorizesDenied bool
 	authorizeCalls   atomic.Int32
 }
@@ -79,8 +78,7 @@ func (c *syncCore) AuthorizeProxyGrant(ctx context.Context, req nodecontrol.Prox
 	}
 	return &nodecontrol.ProxyAuthorizeResponse{
 		Allow: true, Grant: &card, UserID: card.UserID, LoginSessionID: "login-" + req.AccessToken,
-		CacheMillis: 60_000, Digest: "digest-" + req.PlaybackSessionID,
-		RelayProof: "relay",
+		Digest: "digest-" + req.PlaybackSessionID, RelayProof: "relay",
 	}, nil
 }
 
@@ -264,8 +262,7 @@ func TestRevokedLoginCutsOpenV3ResponseWithinOneSync(t *testing.T) {
 }
 
 // A session the core ended is refused at once from then on and its open
-// responses are cut, and the grant cached for it is dropped; a token route
-// asks the core nothing more for it.
+// responses are cut, and the grant cached for it is dropped.
 func TestEndedSessionIsKilledAndItsGrantDropped(t *testing.T) {
 	core := newSyncCore()
 	core.cards["play-1"] = proxyauthtest.Card("play-1", "/media/movie.mkv")
@@ -274,8 +271,8 @@ func TestEndedSessionIsKilledAndItsGrantDropped(t *testing.T) {
 	grants := NewGrants(core, GrantsOptions{})
 	rev := NewRevocations(core, RevocationsOptions{Grants: grants, Streams: streams})
 
-	if denied, err := rev.Check(t.Context(), "play-1", "play-1"); err != nil || denied {
-		t.Fatalf("first use = %v %v, want admitted", denied, err)
+	if rev.Denied("play-1", "play-1") {
+		t.Fatal("a session no sync has denied was refused")
 	}
 	for _, session := range []string{"play-1", "play-2"} {
 		if _, refusal := grants.AuthorizeGrant(t.Context(), session, "token"); refusal != nil {
@@ -297,12 +294,8 @@ func TestEndedSessionIsKilledAndItsGrantDropped(t *testing.T) {
 	if got := grants.Snapshot(); len(got) != 1 || got[0].SessionID != "play-2" {
 		t.Fatalf("cached grants %v, want play-2's alone", got)
 	}
-	calls := core.syncCalls.Load()
-	if denied, err := rev.Check(t.Context(), "play-1", "play-1"); err != nil || !denied {
-		t.Fatalf("check after the sync = %v %v, want denied", denied, err)
-	}
-	if core.syncCalls.Load() != calls {
-		t.Fatal("a killed session was checked with the core again")
+	if !rev.Denied("play-1", "play-1") {
+		t.Fatal("the ended session was served after the sync")
 	}
 	// The kill list is not sent again: its responses are already cut.
 	if err := rev.Reconcile(t.Context()); err != nil {
@@ -342,242 +335,48 @@ func TestStaleGrantDigestDropsOnlyThatEntry(t *testing.T) {
 		t.Fatal("a replanned grant cut the session's open response")
 	default:
 	}
-	if denied, err := rev.Check(t.Context(), "play-1", "play-1"); err != nil || denied {
-		t.Fatalf("check of a replanned session = %v %v, want admitted", denied, err)
+	if rev.Denied("play-1", "play-1") {
+		t.Fatal("a replanned session was refused")
 	}
 }
 
-// After a restart the proxy has reconciled nothing: a token route's first
-// use of an id waits for the core, and a session the core already ended is
-// refused 410 before any media.
-func TestFirstUseAfterProxyRestartRejectsAlreadyDeniedToken(t *testing.T) {
+// A token route never waits for the core: a token whose session the core
+// already ended is served until a sync names it, which the next one does,
+// and is refused 410 from then on. A token on a denied transport is refused
+// with it.
+func TestTokenRouteLearnsOfADenialByTheNextSync(t *testing.T) {
 	path := playbacktest.SparseMedia(t, "movie.mp4", 4096)
 	core := newSyncCore()
 	core.denied["ended"] = true
-	core.gate, core.entered = make(chan struct{}), make(chan struct{}, 4)
 	p := newKeyOnlyProxy(t, core)
+	token := directToken(t, "ended", path)
 
-	answered := make(chan int, 1)
-	go func() {
-		req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, p.http.URL+"/stream/direct/"+directToken(t, "ended", path), nil)
-		resp, err := p.http.Client().Do(req)
-		if err != nil {
-			answered <- 0
-			return
-		}
-		_ = resp.Body.Close()
-		answered <- resp.StatusCode
-	}()
-	<-core.entered
-	select {
-	case status := <-answered:
-		t.Fatalf("answered %d before the core did", status)
-	case <-time.After(50 * time.Millisecond):
-	}
-	close(core.gate)
-	if status := <-answered; status != http.StatusGone {
-		t.Fatalf("first use of an ended session = %d, want 410", status)
-	}
-	if status, _ := p.get(t, "/stream/direct/"+directToken(t, "live", path)); status != http.StatusOK {
-		t.Fatalf("first use of a live session = %d, want 200", status)
-	}
-}
-
-// A first use the core cannot check is answered 503 with Retry-After, no
-// media; once the core answers, the same token plays.
-func TestFailedFirstUseCheckIs503(t *testing.T) {
-	path := playbacktest.SparseMedia(t, "movie.mp4", 4096)
-	core := newSyncCore()
-	core.syncErr = &nodecontrol.StatusError{Path: nodecontrol.PathProxySync, Status: http.StatusTooManyRequests}
-	p := newKeyOnlyProxy(t, core)
-	token := directToken(t, "play-1", path)
-
-	if status, retry := p.get(t, "/stream/direct/"+token); status != http.StatusServiceUnavailable || retry == "" {
-		t.Fatalf("unchecked first use = %d (Retry-After %q), want 503 with Retry-After", status, retry)
-	}
-	core.set(func(c *syncCore) { c.syncErr = nil })
 	if status, _ := p.get(t, "/stream/direct/"+token); status != http.StatusOK {
-		t.Fatalf("after the core recovered = %d, want 200", status)
+		t.Fatalf("a token no sync has denied = %d, want 200", status)
 	}
-}
-
-// First uses that arrive while a check is in flight share the next call:
-// a busy proxy that restarts makes one call at a time, not one per request.
-func TestConcurrentFirstUsesShareOneCall(t *testing.T) {
-	core := newSyncCore()
-	core.gate, core.entered = make(chan struct{}), make(chan struct{}, 8)
-	rev := NewRevocations(core, RevocationsOptions{})
-
-	const waiters = 40
-	var wg sync.WaitGroup
-	errs := make(chan error, waiters+1)
-	check := func(session string) {
-		defer wg.Done()
-		if denied, err := rev.Check(context.Background(), session, session+"-transport"); err != nil || denied {
-			errs <- errors.New(session + ": " + strconv.FormatBool(denied) + " " + errString(err))
-		}
+	if core.syncCalls.Load() != 0 {
+		t.Fatal("a token route asked the core before serving")
 	}
-	wg.Add(1)
-	go check("first")
-	<-core.entered
-	for i := range waiters {
-		wg.Add(1)
-		go check("play-" + strconv.Itoa(i))
-	}
-	// Every later request joins the batch behind the call in flight.
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		rev.mu.Lock()
-		joined := 0
-		if rev.next != nil {
-			joined = len(rev.next.ids)
-		}
-		rev.mu.Unlock()
-		if joined == 2*waiters {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("%d ids joined the next batch, want %d", joined, 2*waiters)
-		}
-		// The waiters join from their own goroutines; the batch is the only
-		// place that shows they have, so it is polled.
-		time.Sleep(time.Millisecond) //nolint:forbidigo // polls observable state (the joined batch) with a deadline
-	}
-	close(core.gate)
-	wg.Wait()
-	close(errs)
-	for err := range errs {
-		t.Error(err)
-	}
-	if calls := core.syncCalls.Load(); calls != 2 {
-		t.Fatalf("%d sync calls for %d first uses, want 2", calls, waiters+1)
-	}
-	second := core.requests[1]
-	if len(second.Sessions) != waiters || len(second.Transports) != waiters {
-		t.Fatalf("second call carried %d sessions and %d transports, want %d each", len(second.Sessions), len(second.Transports), waiters)
-	}
-	// All of them are admitted now: their next use asks nothing.
-	if denied, err := rev.Check(t.Context(), "play-7", "play-7-transport"); err != nil || denied || core.syncCalls.Load() != 2 {
-		t.Fatalf("an admitted id was checked again (%v %v, %d calls)", denied, err, core.syncCalls.Load())
-	}
-}
-
-// A full set of denied ids never turns a denial into an admission. The id
-// the core denies is refused from the answer of the check itself, is not
-// admitted, and every later use asks the core again; an id a reconcile
-// denies leaves the admitted set even when the denial cannot be remembered.
-func TestFullKilledSetNeverAdmitsADeniedID(t *testing.T) {
-	core := newSyncCore()
-	core.denied["ended"] = true
-	core.denied["ended-transport"] = true
-	rev := NewRevocations(core, RevocationsOptions{})
-	fill := func() {
-		rev.mu.Lock()
-		defer rev.mu.Unlock()
-		until := time.Now().Add(time.Hour)
-		for i := 0; len(rev.killed) < maxKilled; i++ {
-			rev.killed["filler-"+strconv.Itoa(i)] = until
-		}
-	}
-	fill()
-
-	for use := int32(1); use <= 2; use++ {
-		denied, err := rev.Check(t.Context(), "ended", "ended")
-		if err != nil || !denied {
-			t.Fatalf("use %d of a denied id with the set full = %v %v, want denied", use, denied, err)
-		}
-		if calls := core.syncCalls.Load(); calls != use {
-			t.Fatalf("%d sync calls after use %d, want one each: a denial that is not remembered is asked for again", calls, use)
-		}
-	}
-	if denied, err := rev.Check(t.Context(), "live", "ended-transport"); err != nil || !denied {
-		t.Fatalf("a live session on a denied transport = %v %v, want denied", denied, err)
-	}
-	rev.mu.Lock()
-	_, sessionAdmitted := rev.admitted["ended"]
-	_, transportAdmitted := rev.admitted["ended-transport"]
-	rev.mu.Unlock()
-	if sessionAdmitted || transportAdmitted {
-		t.Fatal("a denied id was admitted because the set was full")
-	}
-
-	// An id admitted while it stood, then denied by a reconcile.
-	if denied, err := rev.Check(t.Context(), "later", "later"); err != nil || denied {
-		t.Fatalf("a standing id = %v %v, want admitted", denied, err)
-	}
-	fill()
-	core.set(func(c *syncCore) { c.denied["later"] = true })
-	if err := rev.Reconcile(t.Context()); err != nil {
+	if err := p.rev.Reconcile(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	before := core.syncCalls.Load()
-	if denied, err := rev.Check(t.Context(), "later", "later"); err != nil || !denied {
-		t.Fatalf("after the reconcile denied it = %v %v, want denied", denied, err)
+	if !slices.Contains(core.lastRequest().Sessions, "ended") {
+		t.Fatalf("the sync listed %v, want the session the token route served", core.lastRequest().Sessions)
 	}
-	if core.syncCalls.Load() == before {
-		t.Fatal("an id whose denial was not remembered was answered without asking the core")
+	if status, _ := p.get(t, "/stream/direct/"+token); status != http.StatusGone {
+		t.Fatalf("after the sync denied it = %d, want 410", status)
 	}
-}
-
-// First-use calls are spaced however fast the core answers, so a proxy's
-// first-use checks stay inside the sync budget on the core, and after a
-// call the core refused the next one waits instead of asking at once: the
-// request behind it is answered by that call, not failed.
-func TestFirstUseCallsArePaced(t *testing.T) {
-	core := newSyncCore()
-	rev := NewRevocations(core, RevocationsOptions{})
-	const uses = 5
-	started := time.Now()
-	for i := range uses {
-		if denied, err := rev.Check(t.Context(), "play-"+strconv.Itoa(i), ""); err != nil || denied {
-			t.Fatalf("first use %d = %v %v, want admitted", i, denied, err)
-		}
-	}
-	if elapsed, least := time.Since(started), (uses-1)*firstUseGap; elapsed < least {
-		t.Fatalf("%d first-use calls took %v, want at least %v between their starts", uses, elapsed, least)
-	}
-
-	core.set(func(c *syncCore) {
-		c.syncErr = &nodecontrol.StatusError{Path: nodecontrol.PathProxySync, Status: http.StatusTooManyRequests}
-	})
-	if _, err := rev.Check(t.Context(), "refused", ""); err == nil {
-		t.Fatal("a first use the core refused was answered")
-	}
-	core.set(func(c *syncCore) { c.syncErr = nil })
-	failed := time.Now()
-	before := core.syncCalls.Load()
-	if denied, err := rev.Check(t.Context(), "next", ""); err != nil || denied {
-		t.Fatalf("the first use behind a refused call = %v %v, want admitted by the next call", denied, err)
-	}
-	if elapsed := time.Since(failed); elapsed < firstUseRetryGap-10*time.Millisecond {
-		t.Fatalf("the call after a refused one started after %v, want about %v", elapsed, firstUseRetryGap)
-	}
-	if calls := core.syncCalls.Load() - before; calls != 1 {
-		t.Fatalf("%d calls for the request behind a refused call, want 1", calls)
-	}
-	// The core's own Retry-After is kept, to a bound.
-	long := &nodecontrol.StatusError{Status: http.StatusTooManyRequests, RetryAfter: time.Minute}
-	if got := firstUseRetry(long); got != maxFirstUseRetryGap {
-		t.Fatalf("retry gap after Retry-After 1m = %v, want %v", got, maxFirstUseRetryGap)
+	if status, _ := p.get(t, "/stream/direct/"+directToken(t, "live", path)); status != http.StatusOK {
+		t.Fatalf("a live session = %d, want 200", status)
 	}
 }
 
-func errString(err error) string {
-	if err == nil {
-		return "<nil>"
-	}
-	return err.Error()
-}
-
-// A reconcile that fails revokes nothing: open responses keep serving and
-// admitted ids stay admitted until a sync succeeds.
+// A reconcile that fails revokes nothing: open responses and tokens keep
+// serving until a sync succeeds.
 func TestSyncFailureKeepsOpenResponses(t *testing.T) {
 	core := newSyncCore()
 	streams := playback.NewOpenStreams()
 	rev := NewRevocations(core, RevocationsOptions{Streams: streams})
-	if denied, err := rev.Check(t.Context(), "play-1", ""); err != nil || denied {
-		t.Fatalf("first use = %v %v", denied, err)
-	}
 	cut, release := streams.Watch(playback.OpenStream{SessionID: "play-1", UserID: 7, LoginSessionID: "login-1"})
 	defer release()
 
@@ -593,9 +392,8 @@ func TestSyncFailureKeepsOpenResponses(t *testing.T) {
 		t.Fatal("a failed sync cut an open response")
 	default:
 	}
-	calls := core.syncCalls.Load()
-	if denied, err := rev.Check(t.Context(), "play-1", ""); err != nil || denied || core.syncCalls.Load() != calls {
-		t.Fatalf("admitted id during the outage = %v %v", denied, err)
+	if rev.Denied("play-1", "") {
+		t.Fatal("a failed sync refused a token")
 	}
 
 	// The proxy says how old its knowledge is: nothing has reconciled yet.
@@ -619,24 +417,23 @@ func TestSyncFailureKeepsOpenResponses(t *testing.T) {
 }
 
 // An authorize answer that was in flight when a sync revoked its session is
-// neither served nor cached: its request asks again and is refused, so the
-// late answer cannot bring the revoked authority back.
+// not served: the kill list refuses it, whatever the late answer says.
 func TestLateAuthorizeCannotResurrectRevokedGrant(t *testing.T) {
 	core := newSyncCore()
 	core.cards["play-1"] = proxyauthtest.Card("play-1", "/media/movie.mkv")
-	core.authorizeGate, core.authorizeEntered = make(chan struct{}), make(chan struct{}, 1)
+	core.authorizesDenied = true
+	core.authorizeGate, core.authorizeEntered = make(chan struct{}), make(chan struct{}, 2)
 	streams := playback.NewOpenStreams()
 	grants := NewGrants(core, GrantsOptions{})
 	rev := NewRevocations(core, RevocationsOptions{Grants: grants, Streams: streams})
+	grants.SetKillList(rev)
 	// The sync must have something to list.
-	if denied, err := rev.Check(t.Context(), "play-1", ""); err != nil || denied {
-		t.Fatalf("first use = %v %v", denied, err)
-	}
+	rev.Denied("play-1", "")
 
-	done := make(chan struct{})
+	answered := make(chan *proxy.GrantRefusal, 1)
 	go func() {
-		defer close(done)
-		grants.AuthorizeGrant(context.Background(), "play-1", "token")
+		_, refusal := grants.AuthorizeGrant(context.Background(), "play-1", "token")
+		answered <- refusal
 	}()
 	<-core.authorizeEntered
 	core.set(func(c *syncCore) { c.denied["play-1"] = true })
@@ -644,10 +441,10 @@ func TestLateAuthorizeCannotResurrectRevokedGrant(t *testing.T) {
 		t.Fatal(err)
 	}
 	close(core.authorizeGate)
-	<-done
-	if n := grants.Len(); n != 0 {
-		t.Fatalf("%d grants cached after the session was revoked mid-authorize", n)
+	if refusal := <-answered; refusal == nil || refusal.Status != http.StatusGone {
+		t.Fatalf("the late answer was served: %+v, want 410", refusal)
 	}
+	mustRefuse(t, grants, "play-1", "token", http.StatusGone)
 }
 
 // One reconcile lists everything in batches within the route's bounds.
@@ -657,7 +454,7 @@ func TestReconcileBatchesWithinBounds(t *testing.T) {
 	now := time.Now()
 	total := nodecontrol.MaxProxySyncEntries + 500
 	for i := range total {
-		rev.admitted["play-"+strconv.Itoa(i)] = admission{lastUse: now}
+		rev.recent["play-"+strconv.Itoa(i)] = recentID{lastUse: now}
 	}
 	if err := rev.Reconcile(t.Context()); err != nil {
 		t.Fatal(err)
@@ -682,12 +479,13 @@ func TestReconcileBatchesWithinBounds(t *testing.T) {
 	}
 }
 
-// Run reconciles every sync_ms until its context ends.
+// Run reconciles at its interval until its context ends.
 func TestRunReconcilesEverySyncInterval(t *testing.T) {
 	core := newSyncCore()
 	core.entered = make(chan struct{}, 16)
 	streams := playback.NewOpenStreams()
-	rev := NewRevocations(core, RevocationsOptions{Streams: streams, SyncMillis: func() int { return 20 }})
+	rev := NewRevocations(core, RevocationsOptions{Streams: streams})
+	rev.every = 20 * time.Millisecond
 	_, release := streams.Watch(playback.OpenStream{SessionID: "play-1"})
 	defer release()
 	ctx, cancel := context.WithCancel(t.Context())
@@ -701,7 +499,7 @@ func TestRunReconcilesEverySyncInterval(t *testing.T) {
 		select {
 		case <-core.entered:
 		case <-timeout:
-			t.Fatalf("%d reconciles in 5s at sync_ms 20", core.syncCalls.Load())
+			t.Fatalf("%d reconciles in 5s at a 20 ms interval", core.syncCalls.Load())
 		}
 	}
 	cancel()

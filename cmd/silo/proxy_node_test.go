@@ -581,6 +581,11 @@ func TestCoreProxyStartsWithOnlyURLAndNodeKeyFile(t *testing.T) {
 		t.Fatalf("an HS256 token = %d, want 401", status)
 	}
 
+	// The token the proxy just served is listed by its next sync, a second
+	// later at most.
+	for deadline := time.Now().Add(10 * time.Second); core.calls("POST "+nodecontrol.PathProxySync) == 0 && time.Now().Before(deadline); {
+		time.Sleep(50 * time.Millisecond) //nolint:forbidigo // polls the calls another process makes, which is the observable state
+	}
 	p.stop(t)
 	if core.calls("PUT "+nodecontrol.PathRegistration) == 0 || core.calls("POST "+nodecontrol.PathProxySync) == 0 {
 		t.Fatal("the proxy never declared itself to the core, or never reconciled revocations with it")

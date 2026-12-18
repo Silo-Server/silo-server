@@ -52,12 +52,8 @@ type ProxyAuthorizeResponse struct {
 	UserID         int    `json:"user_id,omitempty"`
 	LoginSessionID string `json:"login_session_id,omitempty"`
 	// ExpiresAt is when the access token expires, in Unix seconds. The proxy
-	// never uses the decision past it.
+	// reuses the decision for two seconds, never past it.
 	ExpiresAt int64 `json:"expires_at,omitempty"`
-	// CacheMillis is how long the proxy may reuse the decision for the same
-	// access token and playback session. 0 is not at all: every request is
-	// authorized again. Always sent.
-	CacheMillis int `json:"cache_ms"`
 	// Digest identifies this version of the grant. The proxy sends it back
 	// in sync requests so the core can say when the grant was replaced.
 	Digest string `json:"digest,omitempty"`

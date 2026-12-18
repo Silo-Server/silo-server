@@ -16,21 +16,12 @@ import (
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
-// DefaultGrantCacheMillis is how long a proxy may reuse an allowed decision
-// when nothing configures it: two seconds. 0 means strict (ask per request).
-// It is the proxy's own default (nodecontrol.ProxyConfig.GrantCacheMS), so
-// the core's answer and the proxy's cap never disagree by accident.
-const DefaultGrantCacheMillis = nodecontrol.DefaultGrantCacheMillis
-
 // Core is the core's authority of POST self/proxy/authorize
 // (nodecontrol.ProxyGrantAuthority). It decides with Decide, then holds the
 // grant to the proxy that asked, and answers what the proxy needs to serve
 // and cache it.
 type Core struct {
 	Authority Authority
-	// CacheMillis is grant_cache_ms: how long a proxy may reuse an allowed
-	// decision. Nil is DefaultGrantCacheMillis; 0 or less is strict.
-	CacheMillis func() int
 	// RelayProofs mints the proof a proxy presents for a grant relay to a
 	// transcode node (WP11). Nil sends none.
 	RelayProofs *RelayProofs
@@ -63,7 +54,6 @@ func (c *Core) AuthorizeProxyGrant(ctx context.Context, proxyID int, req nodecon
 		Grant:          decision.Card,
 		UserID:         decision.UserID,
 		LoginSessionID: decision.LoginSessionID,
-		CacheMillis:    c.cacheMillis(now, decision.TokenExpiresAt),
 		Digest:         digest,
 	}
 	if !decision.TokenExpiresAt.IsZero() {
@@ -91,29 +81,6 @@ func (c *Core) now() time.Time {
 		return c.Now()
 	}
 	return time.Now()
-}
-
-// cacheMillis is grant_cache_ms, cut to the access token's remaining
-// lifetime as the core's clock judges it, so a proxy whose clock is behind
-// never reuses a decision past the token's expiry.
-func (c *Core) cacheMillis(now, tokenExpires time.Time) int {
-	ms := DefaultGrantCacheMillis
-	if c.CacheMillis != nil {
-		ms = c.CacheMillis()
-	}
-	if ms <= 0 {
-		return 0
-	}
-	if !tokenExpires.IsZero() {
-		remaining := tokenExpires.Sub(now).Milliseconds()
-		if remaining <= 0 {
-			return 0
-		}
-		if remaining < int64(ms) {
-			ms = int(remaining)
-		}
-	}
-	return ms
 }
 
 // BoundToProxy refuses a grant whose committed route does not egress

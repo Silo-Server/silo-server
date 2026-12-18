@@ -7,7 +7,7 @@ import (
 
 // proxyAuthorizeDescription is the route's entry in the worker protocol
 // registry.
-const proxyAuthorizeDescription = "Whether the viewer who presented access_token in an Authorization header may play playback_session_id on the calling proxy, and from which recipe. The answer is 200 for a viewer who is allowed and for one who is refused: allow false carries the status, error code and message the proxy answers that viewer with, and never an HTTP 401, which is only ever about the proxy's own key. cache_ms is how long the proxy may reuse an allowed decision; 0 is not at all. 400: no session id or token. 429: the proxy exceeded its viewer-path budget on this server. 501: this server mounts the route without serving it. 503 is transient: the core cannot decide right now, and the proxy answers its viewer 503."
+const proxyAuthorizeDescription = "Whether the viewer who presented access_token in an Authorization header may play playback_session_id on the calling proxy, and from which recipe. The answer is 200 for a viewer who is allowed and for one who is refused: allow false carries the status, error code and message the proxy answers that viewer with, and never an HTTP 401, which is only ever about the proxy's own key. The proxy reuses an allowed decision for two seconds, never past expires_at. 400: no session id or token. 429: the proxy exceeded its viewer-path budget on this server. 501: this server mounts the route without serving it. 503 is transient: the core cannot decide right now, and the proxy answers its viewer 503."
 
 // HandleProxyAuthorize serves POST /api/internal/nodes/self/proxy/authorize:
 // the decision on one header-authenticated media request a proxy received.

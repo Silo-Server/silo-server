@@ -1,7 +1,6 @@
 package proxy
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -30,10 +29,10 @@ func (d *deniedSessions) deny(id string) {
 	d.denied[id] = true
 }
 
-func (d *deniedSessions) Check(_ context.Context, playbackSessionID, transportID string) (bool, error) {
+func (d *deniedSessions) Denied(playbackSessionID, transportID string) bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return d.denied[playbackSessionID] || d.denied[transportID], nil
+	return d.denied[playbackSessionID] || d.denied[transportID]
 }
 
 // The relays, not the nodes, enforce a denied session: every token route

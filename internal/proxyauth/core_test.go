@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/nodecontrol"
 	"github.com/Silo-Server/silo-server/internal/proxyauth"
 	"github.com/Silo-Server/silo-server/internal/proxyauth/proxyauthtest"
@@ -64,7 +63,7 @@ func TestProxyAuthorizeAnswersTheDecisionTable(t *testing.T) {
 
 // An allowed answer names the login, the token's expiry, a digest of this
 // version of the grant, a relay proof scoped to the calling proxy and the
-// session, and the two-second cache.
+// session.
 func TestProxyAuthorizeAnswersWhatTheProxyServesAndCachesFrom(t *testing.T) {
 	core, grants := newCore()
 	before := time.Now()
@@ -74,9 +73,6 @@ func TestProxyAuthorizeAnswersWhatTheProxyServesAndCachesFrom(t *testing.T) {
 	}
 	if answer.Grant.InputPath != "/media/movie.mp4" || answer.Grant.SessionID != proxyauthtest.SessionAllowed {
 		t.Fatalf("grant = %+v", answer.Grant)
-	}
-	if answer.CacheMillis != proxyauth.DefaultGrantCacheMillis {
-		t.Fatalf("cache_ms = %d, want %d", answer.CacheMillis, proxyauth.DefaultGrantCacheMillis)
 	}
 	if expires := time.Unix(answer.ExpiresAt, 0); expires.Before(before.Add(59*time.Minute)) || expires.After(before.Add(61*time.Minute)) {
 		t.Fatalf("expires_at = %v, want the token's hour", expires)
@@ -142,38 +138,6 @@ func TestProxyAuthorizeRejectsWrongProxyAndUnboundGrant(t *testing.T) {
 	api.RoutingEgress = "api"
 	if r := proxyauth.BoundToProxy(&api, proxyauthtest.ProxyID); r == nil || r.Status != http.StatusServiceUnavailable {
 		t.Fatalf("API-egress grant: %+v, want 503", r)
-	}
-}
-
-// cache_ms is the configured value, 0 strict, and never longer than the
-// access token has left as the core's clock sees it.
-func TestProxyAuthorizeCacheMillisFollowsConfigAndTokenExpiry(t *testing.T) {
-	token := proxyauthtest.AccessToken(t, proxyauthtest.UserID, proxyauthtest.LoginValid)
-	claims, err := auth.NewJWTService(proxyauthtest.Secret, 0, 0).ValidateToken(token)
-	if err != nil {
-		t.Fatal(err)
-	}
-	expires := claims.ExpiresAt.Time
-	for _, tc := range []struct {
-		name       string
-		configured func() int
-		now        time.Time
-		want       int
-	}{
-		{"default", nil, expires.Add(-time.Minute), 2000},
-		{"configured", func() int { return 500 }, expires.Add(-time.Minute), 500},
-		{"strict", func() int { return 0 }, expires.Add(-time.Minute), 0},
-		{"token about to expire", nil, expires.Add(-1500 * time.Millisecond), 1500},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			core, _ := newCore()
-			core.CacheMillis = tc.configured
-			core.Now = func() time.Time { return tc.now }
-			answer := authorize(t, core, proxyauthtest.ProxyID, proxyauthtest.SessionAllowed, token)
-			if answer.CacheMillis != tc.want {
-				t.Fatalf("cache_ms = %d, want %d", answer.CacheMillis, tc.want)
-			}
-		})
 	}
 }
 

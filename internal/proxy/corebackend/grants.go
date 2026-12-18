@@ -6,15 +6,15 @@ package corebackend
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
 	"sync"
-	"sync/atomic"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
 	"golang.org/x/sync/singleflight"
 
 	"github.com/Silo-Server/silo-server/internal/nodecontrol"
@@ -22,72 +22,72 @@ import (
 	"github.com/Silo-Server/silo-server/internal/proxyauth"
 )
 
-// Default bounds of the grant cache. A grant carries a whole recipe; a
-// proxy at its busiest holds a few thousand distinct viewers' sessions for
-// two seconds.
+// GrantCacheFor is how long an allowed decision is reused before the core
+// is asked again, never past the access token's expiry. Revocations reach
+// the cache sooner, by the revocation sync (SyncEvery).
+const GrantCacheFor = 2 * time.Second
+
+// Default bounds of the grant cache and of the calls behind it. A grant
+// carries a whole recipe; a proxy at its busiest holds a few thousand
+// distinct viewers' sessions for two seconds. A core that answers in 20 ms
+// serves 200 authorize calls a second through four in flight; the bound is
+// what a slow core is not asked past.
 const (
-	DefaultMaxGrantEntries = 4096
-	DefaultMaxGrantBytes   = 16 << 20
+	DefaultMaxGrantEntries   = 4096
+	DefaultMaxGrantBytes     = 16 << 20
+	DefaultMaxAuthorizeCalls = 64
 )
 
 // authorizeTimeout bounds the one core call a group of coalesced requests
 // waits for, apart from any one request's own context.
 const authorizeTimeout = 10 * time.Second
 
+var grantGuards = promauto.NewCounterVec(prometheus.CounterOpts{
+	Name: "silo_proxy_grant_guard_total",
+	Help: "Header-authenticated media requests a key-only proxy answered without the core's decision, by guard: killed (the revocation sync had denied the session), busy (the authorize calls in flight were at their bound, 503).",
+}, []string{"guard"})
+
+// KillList is the denied playback session and transport ids a revocation
+// sync holds. *Revocations implements it.
+type KillList interface {
+	// Killed reports whether one of ids is refused.
+	Killed(ids ...string) bool
+}
+
 // GrantsOptions tunes Grants. The zero value is the default.
 type GrantsOptions struct {
-	// CacheMillis is this proxy's own grant_cache_ms, applied on top of the
-	// cache_ms each core answer carries (the shorter wins). 0 or less is
-	// strict: no cache and no coalescing. Nil follows the core's answers
-	// alone.
-	CacheMillis func() int
 	// MaxEntries and MaxBytes bound what the cache retains; 0 is the
 	// default.
 	MaxEntries, MaxBytes int
 	// MaxCalls bounds the authorize calls in flight at once; 0 is
 	// DefaultMaxAuthorizeCalls. A request past it is answered 503.
 	MaxCalls int
-	// ClientMissRate and ClientMissBurst are the authorize calls one client
-	// address may start, a second and at once; 0 is the default, and a
-	// negative rate turns the limit off. A request past it is answered 429.
-	ClientMissRate, ClientMissBurst int
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
 }
 
 // Grants is the proxy.GrantAuthorizer of a proxy that holds only its node
 // key: each /stream/v3 decision is one self/proxy/authorize call, and an
-// allowed decision is reused for up to cache_ms (2 s by default), never past
-// the access token's expiry.
+// allowed decision is reused for GrantCacheFor, never past the access
+// token's expiry.
 //
 // The cache is keyed by SHA-256 of the access token and the playback session
-// id; a raw token is never retained. An allowed decision is kept as a grant.
-// A refusal about the token or the session (401, 403, 410) is kept apart,
-// as a refusal, for at most DefaultRefusalCacheMillis, and is dropped when
-// the core allows the key; no other refusal is kept, and a core that could
-// not decide (503, a transport error) answers 503 and is asked again next
-// time. Concurrent misses on one key wait for one call. Invalidate and its
-// relatives drop entries as the core revokes them (WP8), and a session or
-// transport the revocation sync has denied is refused here without a call
-// (SetKillList).
-//
-// A request that needs a call is held to three bounds, since it needs no
-// credential to cost one: its client address's budget of calls (429), the
-// calls in flight (503), and the core's own budget for this proxy (503).
+// id; a raw token is never retained. Only an allowed decision is kept: a
+// refusal is asked about again, and a core that could not decide (503, a
+// transport error) answers 503. Concurrent misses on one key wait for one
+// call, at most MaxCalls calls are in flight (503 past that), and the core
+// holds this proxy's authorize calls to a budget of their own. Invalidate
+// drops entries as the core revokes them, and a session or transport the
+// revocation sync has denied is refused here without a call (SetKillList).
+// An answer that was in flight while its authority was revoked may be kept;
+// the next sync lists it and drops it.
 type Grants struct {
 	core nodecontrol.ProxyCore
 	opts GrantsOptions
 
 	flight singleflight.Group
-	// generation advances on every invalidation. A call that started before
-	// one does not cache its answer, and a request that waited through one
-	// asks again, so a late answer cannot bring back authority the core has
-	// just revoked.
-	generation atomic.Uint64
 	// calls holds one slot per authorize call in flight.
-	calls   chan struct{}
-	clients clientBudget
-	refused refusals
+	calls chan struct{}
 	// kills is the revocation sync's denied ids; nil refuses none.
 	kills KillList
 
@@ -124,16 +124,9 @@ func NewGrants(core nodecontrol.ProxyCore, opts GrantsOptions) *Grants {
 	if opts.MaxCalls <= 0 {
 		opts.MaxCalls = DefaultMaxAuthorizeCalls
 	}
-	if opts.ClientMissRate == 0 {
-		opts.ClientMissRate = DefaultClientMissRate
-	}
-	if opts.ClientMissBurst <= 0 {
-		opts.ClientMissBurst = DefaultClientMissBurst
-	}
 	return &Grants{
 		core: core, opts: opts, entries: make(map[grantKey]*grantEntry),
-		calls:   make(chan struct{}, opts.MaxCalls),
-		clients: clientBudget{rate: float64(opts.ClientMissRate), burst: float64(opts.ClientMissBurst)},
+		calls: make(chan struct{}, opts.MaxCalls),
 	}
 }
 
@@ -167,13 +160,6 @@ func (g *Grants) now() time.Time {
 	return time.Now()
 }
 
-// strict reports whether this proxy's own grant_cache_ms turns the cache
-// and coalescing off. A core answer of cache_ms 0 keeps that one answer out
-// of the cache, but concurrent identical misses still share its call.
-func (g *Grants) strict() bool {
-	return g.opts.CacheMillis != nil && g.opts.CacheMillis() <= 0
-}
-
 // AuthorizeGrant implements proxy.GrantAuthorizer.
 func (g *Grants) AuthorizeGrant(ctx context.Context, playbackSessionID, accessToken string) (*proxy.AuthorizedGrant, *proxy.GrantRefusal) {
 	if g.killed(playbackSessionID) {
@@ -181,154 +167,73 @@ func (g *Grants) AuthorizeGrant(ctx context.Context, playbackSessionID, accessTo
 		return nil, ended()
 	}
 	key := grantKey{token: sha256.Sum256([]byte(accessToken)), session: playbackSessionID}
-	strict := g.strict()
-	// An allowed answer is served only when no invalidation ran between
-	// this request's arrival and the answer: the decision may be older than
-	// the revocation, whether this request started the call or joined one
-	// in flight. Such a request asks once more, and is answered 503 when
-	// that answer is overtaken as well.
-	for attempt := 0; ; attempt++ {
-		arrived := g.generation.Load()
-		var (
-			grant   *proxy.AuthorizedGrant
-			refusal *proxy.GrantRefusal
-		)
-		if strict {
-			grant, refusal, _ = g.authorize(ctx, key, playbackSessionID, accessToken, false)
-		} else {
-			if cached, ok := g.cached(key); ok {
-				return g.unlessKilled(cached)
-			}
-			if kept, ok := g.refused.get(key, g.now()); ok {
-				grantGuards.WithLabelValues("refused").Inc()
-				return nil, kept
-			}
-			grant, refusal = g.shared(ctx, key, arrived, playbackSessionID, accessToken)
-		}
-		if refusal != nil || grant == nil {
-			if refusal == nil {
-				refusal = unavailable(0)
-			}
-			return nil, refusal
-		}
-		if g.generation.Load() == arrived {
-			return g.unlessKilled(grant)
-		}
-		if attempt > 0 {
-			grantGuards.WithLabelValues("raced").Inc()
-			return nil, unavailable(0)
-		}
+	if cached, ok := g.cached(key); ok {
+		return g.unlessKilled(cached)
 	}
-}
-
-// shared authorizes key through the one call the concurrent misses on it
-// wait for. Only requests that arrived in the same generation share a call:
-// one that arrives after an invalidation never joins a call that started
-// before it.
-func (g *Grants) shared(ctx context.Context, key grantKey, arrived uint64, playbackSessionID, accessToken string) (*proxy.AuthorizedGrant, *proxy.GrantRefusal) {
 	type result struct {
 		grant   *proxy.AuthorizedGrant
 		refusal *proxy.GrantRefusal
 	}
-	var generation [8]byte
-	binary.BigEndian.PutUint64(generation[:], arrived)
-	flightKey := string(key.token[:]) + string(generation[:]) + playbackSessionID
-	ch := g.flight.DoChan(flightKey, func() (any, error) {
+	ch := g.flight.DoChan(string(key.token[:])+playbackSessionID, func() (any, error) {
 		// The call is shared, so it runs apart from the context of the
 		// request that happened to start it: that viewer going away must not
 		// fail the others waiting on the same answer.
 		callCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), authorizeTimeout)
 		defer cancel()
-		grant, refusal, _ := g.authorize(callCtx, key, playbackSessionID, accessToken, true)
+		grant, refusal := g.authorize(callCtx, key, playbackSessionID, accessToken)
 		return result{grant, refusal}, nil
 	})
 	select {
 	case res := <-ch:
 		r, ok := res.Val.(result)
-		if !ok {
+		if !ok || (r.grant == nil && r.refusal == nil) {
 			return nil, unavailable(0)
 		}
-		return copyGrant(r.grant), r.refusal
+		if r.refusal != nil {
+			return nil, r.refusal
+		}
+		return g.unlessKilled(copyGrant(r.grant))
 	case <-ctx.Done():
 		return nil, unavailable(0)
 	}
 }
 
-// authorize asks the core and, when cache is set and the answer allows it,
-// keeps the decision. The bool reports whether it was kept.
-func (g *Grants) authorize(ctx context.Context, key grantKey, playbackSessionID, accessToken string, cache bool) (*proxy.AuthorizedGrant, *proxy.GrantRefusal, bool) {
-	generation := g.generation.Load()
+// authorize asks the core and keeps an allowed decision.
+func (g *Grants) authorize(ctx context.Context, key grantKey, playbackSessionID, accessToken string) (*proxy.AuthorizedGrant, *proxy.GrantRefusal) {
 	started := g.now()
-	if !g.clients.allow(clientOf(ctx), started) {
-		grantGuards.WithLabelValues("client_limit").Inc()
-		return nil, tooMany(), false
-	}
 	select {
 	case g.calls <- struct{}{}:
 		defer func() { <-g.calls }()
 	default:
 		grantGuards.WithLabelValues("busy").Inc()
-		return nil, unavailable(0), false
+		return nil, unavailable(0)
 	}
 	answer, err := g.core.AuthorizeProxyGrant(ctx, nodecontrol.ProxyAuthorizeRequest{
 		PlaybackSessionID: playbackSessionID, AccessToken: accessToken,
 	})
 	if err != nil {
-		return nil, coreFailure(ctx, playbackSessionID, err), false
+		return nil, coreFailure(ctx, playbackSessionID, err)
 	}
 	if !answer.Allow {
 		r := answer.Refusal
-		refusal := &proxy.GrantRefusal{Status: r.Status, Code: r.Code, Message: r.Message, RetryAfter: r.RetryAfter}
-		if cache && reusableRefusal(refusal.Status) {
-			if reuse := g.refusalReuse(); reuse > 0 {
-				g.refused.put(key, *refusal, started.Add(reuse), g.now())
-			}
-		}
-		return nil, refusal, false
+		return nil, &proxy.GrantRefusal{Status: r.Status, Code: r.Code, Message: r.Message, RetryAfter: r.RetryAfter}
 	}
 	grant := &proxy.AuthorizedGrant{
 		Card: *answer.Grant, LoginSessionID: answer.LoginSessionID, UserID: answer.UserID,
 		Digest: answer.Digest, RelayProof: answer.RelayProof,
 	}
-	if !cache {
-		return grant, nil, false
-	}
-	deadline, ok := g.deadline(started, answer)
-	if !ok {
-		return grant, nil, false
-	}
-	return grant, nil, g.store(key, grant, deadline, generation)
-}
-
-// refusalReuse is how long a refusal is answered again without a call: the
-// proxy's own grant_cache_ms, at most DefaultRefusalCacheMillis.
-func (g *Grants) refusalReuse() time.Duration {
-	ms := DefaultRefusalCacheMillis
-	if g.opts.CacheMillis != nil {
-		ms = min(ms, g.opts.CacheMillis())
-	}
-	return time.Duration(max(ms, 0)) * time.Millisecond
-}
-
-// deadline is when a decision asked for at started stops being reusable:
-// the earliest of the core's cache_ms, this proxy's own setting and the
-// access token's expiry, all counted from before the call, so the time the
-// call took is never added to the reuse.
-func (g *Grants) deadline(started time.Time, answer *nodecontrol.ProxyAuthorizeResponse) (time.Time, bool) {
-	ms := answer.CacheMillis
-	if g.opts.CacheMillis != nil {
-		ms = min(ms, g.opts.CacheMillis())
-	}
-	if ms <= 0 {
-		return time.Time{}, false
-	}
-	deadline := started.Add(time.Duration(ms) * time.Millisecond)
+	// Counted from before the call, so the time the call took is never
+	// added to the reuse.
+	deadline := started.Add(GrantCacheFor)
 	if answer.ExpiresAt > 0 {
 		if expires := time.Unix(answer.ExpiresAt, 0); expires.Before(deadline) {
 			deadline = expires
 		}
 	}
-	return deadline, deadline.After(g.now())
+	if deadline.After(g.now()) {
+		g.store(key, grant, deadline)
+	}
+	return grant, nil
 }
 
 // coreFailure is the viewer's answer when the core could not decide: always
@@ -357,6 +262,12 @@ func unavailable(retryAfter int) *proxy.GrantRefusal {
 	}
 }
 
+// ended is the refusal of a session the revocation sync has denied, as the
+// core answers one.
+func ended() *proxy.GrantRefusal {
+	return &proxy.GrantRefusal{Status: http.StatusGone, Code: proxyauth.CodeEnded, Message: "Playback session ended"}
+}
+
 // cached returns a live entry for key.
 func (g *Grants) cached(key grantKey) (*proxy.AuthorizedGrant, bool) {
 	now := g.now()
@@ -373,20 +284,14 @@ func (g *Grants) cached(key grantKey) (*proxy.AuthorizedGrant, bool) {
 	return copyGrant(entry.grant), true
 }
 
-// store keeps grant under key until deadline, unless an invalidation ran
-// since generation was read.
-func (g *Grants) store(key grantKey, grant *proxy.AuthorizedGrant, deadline time.Time, generation uint64) bool {
+// store keeps grant under key until deadline.
+func (g *Grants) store(key grantKey, grant *proxy.AuthorizedGrant, deadline time.Time) {
 	size := grantSize(key, grant)
 	if size > g.opts.MaxBytes {
-		return false
+		return
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.generation.Load() != generation {
-		return false
-	}
-	// The core allows the key now: a refusal kept for it is over.
-	g.refused.drop(key)
 	if old, ok := g.entries[key]; ok {
 		g.removeLocked(old)
 	}
@@ -400,12 +305,11 @@ func (g *Grants) store(key grantKey, grant *proxy.AuthorizedGrant, deadline time
 	g.newest = entry
 	g.entries[key] = entry
 	g.bytes += size
-	return true
 }
 
 // evictLocked makes room for one entry of size bytes: expired entries
-// first, then the oldest. Every entry lives at most cache_ms, so the oldest
-// is the one closest to expiring.
+// first, then the oldest. Every entry lives at most GrantCacheFor, so the
+// oldest is the one closest to expiring.
 func (g *Grants) evictLocked(size int) {
 	now := g.now()
 	for entry := g.oldest; entry != nil; {

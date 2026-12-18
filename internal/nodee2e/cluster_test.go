@@ -65,17 +65,11 @@ const (
 )
 
 // clusterOptions vary what newCluster builds. The zero value is two core
-// replicas and the default grant cache.
+// replicas.
 type clusterOptions struct {
-	// grantCacheMillis is the proxies' own grant_cache_ms and
-	// coreCacheMillis the core's; nil is the 2000 ms default, 0 strict.
-	grantCacheMillis *int
-	coreCacheMillis  *int
 	// downloadUserMbps is download.user_bandwidth_mbps; 0 is unlimited.
 	downloadUserMbps int64
 }
-
-func millis(ms int) *int { return &ms }
 
 // fakeClock is a clock the tests move by hand.
 type fakeClock struct {
@@ -524,10 +518,6 @@ func (c *cluster) newReplica() *coreReplica {
 		Grants: c.grantStore, Logins: c.logins, Deny: deny,
 	}
 	grants := &proxyauth.Core{Authority: authority, RelayProofs: proxyauth.NewRelayProofs(func() string { return coreJWTSecret })}
-	if c.opts.coreCacheMillis != nil {
-		ms := *c.opts.coreCacheMillis
-		grants.CacheMillis = func() int { return ms }
-	}
 	// A transport whose node the proxy could not reach is moved by the
 	// core, which waits for the move as internal/api's follower does.
 	moves := noderecipe.NewMoveFollower(c.recipes, c.mover, "nodecontrol")
@@ -657,7 +647,7 @@ func (c *cluster) terminate(i int, id string) {
 }
 
 // reconcile runs one revocation sync and one report on every proxy, as
-// their sync_ms and report loops would.
+// their sync and report loops would.
 func (c *cluster) reconcile(t *testing.T) {
 	t.Helper()
 	for _, id := range []int{proxyID, otherProxyID} {

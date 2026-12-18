@@ -62,8 +62,8 @@ func (c *cluster) signingKeyID(t *testing.T) string {
 // Every call the proxy signs with the old one is answered 401, its health
 // says key_rejected, a /stream/v3 request it can no longer have decided is
 // answered 503, the revocation sync fails without inventing a revocation
-// (the open response keeps going, a first use is answered 503), and a
-// restart with the new key serves again. A token whose media path was sealed
+// (the open response keeps going, and a token keeps playing), and a restart
+// with the new key serves again. A token whose media path was sealed
 // under the replaced key no longer opens: replacing a proxy's key ends the
 // tokens minted for it, whatever the signing keys' overlap.
 func TestSigningRotationAndProxyKeyReplacement(t *testing.T) {
@@ -158,7 +158,7 @@ func replaceProxyKey(t *testing.T, c *cluster, p *keyOnlyProxy) {
 	open := startStream(t, newRequest(t, http.MethodGet, p.url()+"/stream/direct/"+c.mintToken(c.directClaims("replaced-open", proxyID), time.Hour), nil))
 	open.readN(t, stallAfter)
 	// Minted while the old key seals the proxy's media paths, and not used
-	// yet: one for a first use after the replacement, one for the restart.
+	// yet: one for a use after the replacement, one for the restart.
 	firstUse := c.mintToken(c.directClaims("replaced-first-use", proxyID), time.Hour)
 	sealedUnderOldKey := c.mintToken(c.directClaims("replaced-sealed", proxyID), time.Hour)
 	c.reconcile(t)
@@ -198,15 +198,16 @@ func replaceProxyKey(t *testing.T, c *cluster, p *keyOnlyProxy) {
 	if status := grant(); status != http.StatusServiceUnavailable {
 		t.Fatalf("a grant the core can no longer decide = %d, want 503", status)
 	}
-	// The sync fails closed for new sessions and invents no revocation.
+	// The sync fails and invents no revocation: what the proxy served
+	// before, it keeps serving.
 	if err := p.revocations.Reconcile(t.Context()); err == nil {
 		t.Fatal("the revocation sync succeeded with a key the core refuses")
 	}
 	if !open.stillOpen(t, stallAfter) {
 		t.Fatal("a failed sync cut an open response")
 	}
-	if got := playDirect(t, p.url(), firstUse); got != http.StatusServiceUnavailable {
-		t.Fatalf("a first use the proxy cannot check = %d, want 503", got)
+	if got := playDirect(t, p.url(), firstUse); got != http.StatusOK {
+		t.Fatalf("a token while the sync fails = %d, want 200", got)
 	}
 
 	// Restarted with the key the core issued, it serves again.

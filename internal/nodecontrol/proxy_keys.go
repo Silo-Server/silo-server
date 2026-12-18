@@ -9,16 +9,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
 
-// Defaults a proxy applies when its document does not carry the setting.
-const (
-	// DefaultGrantCacheMillis is how long a proxy may reuse an authorized
-	// /stream/v3 grant before asking the core again.
-	DefaultGrantCacheMillis = 2000
-	// DefaultSyncMillis is how often a proxy reconciles what it serves with
-	// the core's revocations.
-	DefaultSyncMillis = 1000
-)
-
 // StreamTokenKeys is the public Ed25519 stream token key set in a proxy's
 // document: streamtoken.KeySet in its JSON form, a JWK set
 // ({"keys":[{"kty":"OKP","crv":"Ed25519","kid":"...","x":"...","not_after":0}]}).
@@ -76,24 +66,4 @@ func (p *ProxyConfig) TokenKeys() streamtoken.KeySet {
 		return nil
 	}
 	return p.StreamTokenKeys.KeySet
-}
-
-// GrantCacheMS is how long the proxy may reuse an authorized grant, in
-// milliseconds: the document's grant_cache_ms, where 0 is never, or
-// DefaultGrantCacheMillis when the document does not say.
-func (p *ProxyConfig) GrantCacheMS() int {
-	if p == nil || p.GrantCacheMillis == nil || *p.GrantCacheMillis < 0 {
-		return DefaultGrantCacheMillis
-	}
-	return *p.GrantCacheMillis
-}
-
-// SyncMS is how often the proxy reconciles with the core, in
-// milliseconds: the document's sync_ms, or DefaultSyncMillis when the
-// document does not say or names no positive interval.
-func (p *ProxyConfig) SyncMS() int {
-	if p == nil || p.SyncMillis == nil || *p.SyncMillis <= 0 {
-		return DefaultSyncMillis
-	}
-	return *p.SyncMillis
 }

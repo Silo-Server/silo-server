@@ -7,11 +7,9 @@ import (
 
 // The invalidation side of Grants, for the proxy's revocation sync (WP8):
 // what the cache holds (Snapshot, Logins), and dropping what the core no
-// longer stands behind. Every invalidation also fences the calls in flight:
-// the answer of one that started before it is not kept, and the requests
-// waiting for it ask again (AuthorizeGrant). Nothing drops the whole cache:
-// when the core cannot be reached nothing is authorized or kept either, and
-// every entry lapses on its own within cache_ms.
+// longer stands behind. Nothing drops the whole cache: when the core cannot
+// be reached nothing is authorized or kept either, and every entry lapses on
+// its own within GrantCacheFor.
 
 // Invalidate applies a sync answer: the denied session and transport ids,
 // the revoked logins, and the grants the core has replaced.
@@ -67,7 +65,6 @@ func (g *Grants) InvalidateGrant(sessionID, digest string) {
 func (g *Grants) dropWhere(match func(*grantEntry) bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.generation.Add(1)
 	for entry := g.oldest; entry != nil; {
 		next := entry.next
 		if match(entry) {

@@ -249,8 +249,8 @@ func TestNodeRefusesForgedIngressHeaders(t *testing.T) {
 }
 
 // Health says the proxy verifies with its own key and whether the core
-// refuses it, and the status carries what an operator checks: the keys, the
-// cache and sync times in effect, and the last report.
+// refuses it, and the status carries what an operator checks: the keys and
+// the last report.
 func TestNodeReportsItsDealingsWithTheCore(t *testing.T) {
 	n := newKeyOnlyNode(t)
 	var health struct {
@@ -283,8 +283,7 @@ func TestNodeReportsItsDealingsWithTheCore(t *testing.T) {
 		t.Fatal(err)
 	}
 	core := status.Core
-	if core == nil || core.NodeID != nodeProxyID || core.StreamTokenKeys != 1 ||
-		core.GrantCacheMS != nodecontrol.DefaultGrantCacheMillis || core.SyncMS != nodecontrol.DefaultSyncMillis {
+	if core == nil || core.NodeID != nodeProxyID || core.StreamTokenKeys != 1 {
 		t.Fatalf("status = %s", body)
 	}
 }

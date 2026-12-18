@@ -98,13 +98,12 @@ func (m memoryTokens) Verify(token string) (*streamtoken.Claims, error) {
 // memoryAdmission answers every check with its fields and records the ids.
 type memoryAdmission struct {
 	denied bool
-	err    error
 	asked  [][2]string
 }
 
-func (m *memoryAdmission) Check(_ context.Context, playbackSessionID, transportID string) (bool, error) {
+func (m *memoryAdmission) Denied(playbackSessionID, transportID string) bool {
 	m.asked = append(m.asked, [2]string{playbackSessionID, transportID})
-	return m.denied, m.err
+	return m.denied
 }
 
 // permitKeys signs a relay itself, as a relay permit does, and notes the
@@ -249,32 +248,19 @@ func TestProxyDirectPlayWithInMemoryBackends(t *testing.T) {
 	}
 }
 
-// A denied session answers 410 and one that could not be checked a retryable
-// 503. Neither sends media or holds the session.
+// A denied session answers 410. It sends no media and holds no session.
 func TestPlaybackAdmissionRefusesBeforeServing(t *testing.T) {
 	path := writeSocketProxyMedia(t)
 	direct := proxyRouted(streamtoken.Claims{SessionID: "memory-direct-2", MediaPath: path, PlayMethod: string(playback.PlayDirect)},
 		noderouting.WorkloadDirectPlay, noderouting.ExecutionNone)
-	for _, tc := range []struct {
-		name       string
-		admission  memoryAdmission
-		status     int
-		retryAfter string
-	}{
-		{"denied", memoryAdmission{denied: true}, http.StatusGone, ""},
-		{"unchecked", memoryAdmission{err: errors.New("core unreachable")}, http.StatusServiceUnavailable, "1"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			srv, tracker := newMemoryProxy(memoryTokens{"direct-token": direct})
-			srv.SetPlaybackAdmission(&tc.admission)
-			got := serveMemoryProxy(srv, http.MethodGet, "/stream/direct/direct-token", nil)
-			if got.Code != tc.status || got.Header().Get("Retry-After") != tc.retryAfter || strings.Contains(got.Body.String(), socketProxyMedia) {
-				t.Fatalf("answer = %d Retry-After %q body %q", got.Code, got.Header().Get("Retry-After"), got.Body.String())
-			}
-			if held, _ := tracker.snapshot(); len(held) != 0 {
-				t.Fatalf("a refused request held %+v", held)
-			}
-		})
+	srv, tracker := newMemoryProxy(memoryTokens{"direct-token": direct})
+	srv.SetPlaybackAdmission(&memoryAdmission{denied: true})
+	got := serveMemoryProxy(srv, http.MethodGet, "/stream/direct/direct-token", nil)
+	if got.Code != http.StatusGone || strings.Contains(got.Body.String(), socketProxyMedia) {
+		t.Fatalf("answer = %d body %q", got.Code, got.Body.String())
+	}
+	if held, _ := tracker.snapshot(); len(held) != 0 {
+		t.Fatalf("a refused request held %+v", held)
 	}
 }
 

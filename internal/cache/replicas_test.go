@@ -10,7 +10,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -156,42 +155,4 @@ func TestAPIReplicaPresenceDoesNotRewriteMarkerAfterWithdrawal(t *testing.T) {
 			t.Fatalf("Redis commands = %v, want %v: no write after the withdrawal delete", ops, want)
 		}
 	})
-}
-
-// A replica from a build without a feature never advertises it, so the
-// feature is not everywhere while that replica's marker lives; once it is
-// gone, or advertises it too, it is. A process without Redis is alone and
-// has it everywhere.
-func TestAPIReplicaPresenceAllAdvertise(t *testing.T) {
-	server := miniredis.RunT(t)
-	client := redis.NewClient(&redis.Options{Addr: server.Addr()})
-	t.Cleanup(func() { _ = client.Close() })
-	ctx := t.Context()
-	upgraded := NewAPIReplicaPresence(client, "api-new")
-	upgraded.Advertise("signing-v1")
-	older := NewAPIReplicaPresence(client, "api-old")
-	if err := upgraded.Refresh(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if all, missing, err := upgraded.AllAdvertise(ctx, "signing-v1"); err != nil || !all || missing != 0 {
-		t.Fatalf("one upgraded replica alone: all=%v missing=%d err=%v", all, missing, err)
-	}
-	if err := older.Refresh(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if all, missing, err := upgraded.AllAdvertise(ctx, "signing-v1"); err != nil || all || missing != 1 {
-		t.Fatalf("beside a replica without the feature: all=%v missing=%d err=%v", all, missing, err)
-	}
-	// The older replica's marker expires once it stops renewing it.
-	server.SetTime(time.Now().Add(APIReplicaTTL + time.Second))
-	if err := upgraded.Refresh(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if all, _, err := upgraded.AllAdvertise(ctx, "signing-v1"); err != nil || !all {
-		t.Fatalf("after the older replica's marker expired: all=%v err=%v", all, err)
-	}
-	var alone *APIReplicaPresence
-	if all, _, err := alone.AllAdvertise(ctx, "signing-v1"); err != nil || !all {
-		t.Fatal("a process without Redis does not have the feature everywhere")
-	}
 }

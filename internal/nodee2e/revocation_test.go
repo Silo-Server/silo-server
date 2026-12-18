@@ -163,8 +163,8 @@ func TestLoginRevocationSurvivesGrantCacheExpiry(t *testing.T) {
 // A flood of /stream/v3 requests with junk bearers, which need no
 // credential, spends the proxy's authorize budget on the core and nothing
 // else: while it runs, a login revoked at the core still cuts the response
-// it authorized with the next sync, and a token route's first use of a new
-// session is still checked and served. No junk request is ever served.
+// it authorized with the next sync, and a token route still serves. No junk
+// request is ever served.
 func TestJunkBearerFloodDoesNotHoldUpRevocation(t *testing.T) {
 	c := newCluster(t, clusterOptions{})
 	p := c.startProxy(t)
@@ -237,10 +237,10 @@ func TestJunkBearerFloodDoesNotHoldUpRevocation(t *testing.T) {
 	if cut, read := viewer.ended(t, stallAfter, mediaSize); !cut {
 		t.Fatalf("the revoked login's response ran to its end (%d bytes) during the flood", read)
 	}
-	// A token route's first use waits for a sync of its own, and gets it.
+	// A token route asks the core nothing and is served.
 	token := c.mintToken(c.directClaims("flood-token-play", proxyID), time.Hour)
 	if status, _, body := do(t, newRequest(t, http.MethodGet, p.url()+"/stream/direct/"+token, nil)); status != http.StatusOK {
-		t.Fatalf("a token route's first use during the flood = %d %s, want 200", status, body)
+		t.Fatalf("a token route during the flood = %d %s, want 200", status, body)
 	}
 	before := sent.Load()
 	waitFor(t, "the flood to still be running", func() bool { return sent.Load() > before })

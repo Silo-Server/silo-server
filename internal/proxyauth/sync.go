@@ -30,7 +30,7 @@ const syncGrantReaders = 16
 // Sync is the core's authority of POST self/proxy/sync
 // (nodecontrol.ProxySyncAuthority): a stateless reconcile of what a key-only
 // proxy serves under. The proxy lists the playback session and transport
-// ids of its open responses and recently admitted tokens, the logins behind
+// ids of its open responses and recently served tokens, the logins behind
 // its header-authenticated responses and cached grants, and each cached
 // grant's digest; Sync answers which of those no longer stand. It reads
 // only, keeps nothing between calls, and any API server answers it.

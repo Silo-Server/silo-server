@@ -159,15 +159,12 @@ func NewNode(opts NodeOptions) (*Node, error) {
 	srv.SetTokenVerifier(streamtoken.NewProxyVerifier(cfg.StreamTokenKeys, cfg.NodeRowID, nodeKey))
 	srv.SetReceiptSigner(NewReceipts(cfg.NodeRowID, nodeKey))
 
-	n.Grants = NewGrants(opts.Core, GrantsOptions{CacheMillis: func() int { return cfg.Proxy().GrantCacheMS() }, Now: opts.Now})
+	n.Grants = NewGrants(opts.Core, GrantsOptions{Now: opts.Now})
 	srv.SetGrantAuthorizer(n.Grants)
-	n.Revocations = NewRevocations(opts.Core, RevocationsOptions{
-		SyncMillis: func() int { return cfg.Proxy().SyncMS() },
-		Grants:     n.Grants, Streams: n.Streams, Now: opts.Now,
-	})
+	n.Revocations = NewRevocations(opts.Core, RevocationsOptions{Grants: n.Grants, Streams: n.Streams, Now: opts.Now})
 	srv.SetPlaybackAdmission(n.Revocations)
 	// The grant routes refuse what the sync has denied, as the token routes
-	// do, without waiting for the core's own (cached) deny lookup.
+	// do, without asking the core.
 	n.Grants.SetKillList(n.Revocations)
 
 	srv.SetArtifactMissCallback(NewArtifacts(opts.Core).Report)
@@ -259,8 +256,6 @@ func (n *Node) coreStatus() proxy.CoreStatus {
 		NodeID:          n.keyID,
 		KeyRejected:     cfg.KeyRejected(),
 		StreamTokenKeys: len(cfg.StreamTokenKeys()),
-		GrantCacheMS:    cfg.Proxy().GrantCacheMS(),
-		SyncMS:          cfg.Proxy().SyncMS(),
 		CachedGrants:    n.Grants.Len(),
 		Report:          report,
 	}

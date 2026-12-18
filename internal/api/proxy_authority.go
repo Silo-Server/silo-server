@@ -28,15 +28,6 @@ func (d Dependencies) proxyGrantAuthority() nodecontrol.ProxyGrantAuthority {
 	}
 	return &proxyauth.Core{
 		Authority:   authority,
-		CacheMillis: d.proxyGrantCacheMillis,
 		RelayProofs: proxyauth.NewRelayProofs(secret),
 	}
-}
-
-// proxyGrantCacheMillis is grant_cache_ms, how long a proxy may reuse an
-// allowed decision. No setting configures it: it is the proxy
-// configuration's own default (nodecontrol.DefaultGrantCacheMillis, two
-// seconds), so the core never answers a longer reuse than a proxy assumes.
-func (d Dependencies) proxyGrantCacheMillis() int {
-	return nodecontrol.DefaultGrantCacheMillis
 }

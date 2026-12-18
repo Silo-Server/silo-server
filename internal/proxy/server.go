@@ -217,13 +217,9 @@ func (s *Server) watchOpenStream(r *http.Request, claims *streamtoken.Claims) (<
 // central stopped, expired, or terminated would otherwise keep serving from
 // here until its tokens expire. Both identities are checked: the playback
 // session is what central denies, and the transcode transport can carry a
-// different id on a compat session. An error is a check that could not be
-// made.
-func (s *Server) sessionDenied(ctx context.Context, claims *streamtoken.Claims) (bool, error) {
-	if s.admission == nil || claims == nil {
-		return false, nil
-	}
-	return s.admission.Check(ctx, claims.SessionID, transcodeTransportIDFromClaims(claims))
+// different id on a compat session.
+func (s *Server) sessionDenied(claims *streamtoken.Claims) bool {
+	return s.admission != nil && claims != nil && s.admission.Denied(claims.SessionID, transcodeTransportIDFromClaims(claims))
 }
 
 // writeStreamDenied answers a denied session: 410 with no media bytes. The
@@ -746,16 +742,7 @@ func (s *Server) verifyPlaybackToken(w http.ResponseWriter, r *http.Request) *st
 		writeProxyRouteStatusV3(w, status)
 		return nil
 	}
-	denied, err := s.sessionDenied(r.Context(), claims)
-	if err != nil {
-		if r.Context().Err() == nil {
-			slog.WarnContext(r.Context(), "playback session could not be checked", "component", "proxy",
-				"error", logredact.SanitizeText(err.Error()), "playback_session_id", claims.SessionID)
-		}
-		writeAdmissionUnavailable(w)
-		return nil
-	}
-	if denied {
+	if s.sessionDenied(claims) {
 		writeStreamDenied(w)
 		return nil
 	}

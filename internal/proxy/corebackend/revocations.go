@@ -16,44 +16,24 @@ import (
 	"github.com/Silo-Server/silo-server/internal/proxy"
 )
 
-// DefaultSyncMillis is sync_ms when nothing configures it: the proxy
-// reconciles with the core once a second.
-const DefaultSyncMillis = 1000
+// SyncEvery is how often the proxy reconciles with the core.
+const SyncEvery = time.Second
 
 const (
-	// minSyncInterval floors sync_ms, which shares its budget on the core
-	// with reports and logs.
-	minSyncInterval = 100 * time.Millisecond
-	// syncDeadline bounds one reconcile, all its batches together, and
-	// firstUseDeadline one first-use check.
-	syncDeadline     = 5 * time.Second
-	firstUseDeadline = 5 * time.Second
-	// firstUseGap spaces the starts of consecutive first-use calls. The
-	// requests that arrive meanwhile share the next call, so the gap costs
-	// a waiting request at most that long, and it holds a proxy's first-use
-	// checks to 40 calls a second, inside the sync budget on the core,
-	// however fast the core answers and however many requests wait.
-	firstUseGap = 25 * time.Millisecond
-	// firstUseRetryGap is the wait before the next first-use call after
-	// one that failed, or the core's Retry-After when longer, at most
-	// maxFirstUseRetryGap. A core that refused the proxy or could not be
-	// reached is not asked again at once by the requests behind the failed
-	// call: they wait for the next one instead.
-	firstUseRetryGap    = 250 * time.Millisecond
-	maxFirstUseRetryGap = time.Second
-	// admittedFor is how long an id a token route admitted keeps being
-	// reconciled after its last use. A use after that checks it again
-	// before serving, as a first use does.
-	admittedFor = 2 * time.Minute
+	// syncDeadline bounds one reconcile, all its batches together.
+	syncDeadline = 5 * time.Second
+	// recentFor is how long an id a token route served keeps being
+	// reconciled after its last use.
+	recentFor = 2 * time.Minute
 	// killedFor is how long a denied id stays refused here: as long as the
 	// core's deny marker and the longest stream token live.
 	killedFor = playback.MaxTokenTTL
-	// maxAdmitted and maxKilled bound the two sets. Past a bound an id is
-	// not remembered, which costs a first-use check on its next use, never
-	// a wrong answer: an id the core denied is never admitted, whether or
-	// not there was room to remember the denial.
-	maxAdmitted = 100_000
-	maxKilled   = 65_536
+	// maxRecent and maxKilled bound the two sets. Past a bound an id is not
+	// remembered: a recent id is then reconciled only while a response of
+	// it is open, and a denied id is refused again once a sync names it
+	// while there is room.
+	maxRecent = 100_000
+	maxKilled = 65_536
 	// maxSyncBackoff bounds how long a failing core is left alone, and
 	// unservedBackoff is the wait after a core that does not serve the
 	// route (404, 501).
@@ -66,11 +46,11 @@ const (
 var (
 	revocationSyncs = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "silo_proxy_revocation_syncs_total",
-		Help: "Calls of a key-only proxy to the core's self/proxy/sync, by kind (reconcile: the periodic one; first_use: the check of ids a token route has not seen) and result (ok, error).",
-	}, []string{"kind", "result"})
+		Help: "Calls of a key-only proxy to the core's self/proxy/sync, by result (ok, error).",
+	}, []string{"result"})
 	revocationLastReconcile = promauto.NewGauge(prometheus.GaugeOpts{
 		Name: "silo_proxy_revocation_last_reconcile_timestamp_seconds",
-		Help: "When a key-only proxy last reconciled with the core (self/proxy/sync), as a Unix time; an idle proxy with nothing to list counts. While it stands still the proxy has not heard of any revocation since: open responses and admitted sessions keep serving on what the proxy last knew. 0 until the first reconcile.",
+		Help: "When a key-only proxy last reconciled with the core (self/proxy/sync), as a Unix time; an idle proxy with nothing to list counts. While it stands still the proxy has not heard of any revocation since: open responses and tokens keep serving on what the proxy last knew. 0 until the first reconcile.",
 	})
 	revocationsApplied = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "silo_proxy_revocations_applied_total",
@@ -80,9 +60,6 @@ var (
 
 // RevocationsOptions configures Revocations. Every field may be nil.
 type RevocationsOptions struct {
-	// SyncMillis is sync_ms: how often the proxy reconciles. Nil, or 0 or
-	// less, is DefaultSyncMillis; it is read before every wait.
-	SyncMillis func() int
 	// Grants is the grant cache whose entries a sync answer drops, and
 	// whose sessions, logins and digests each reconcile lists.
 	Grants *Grants
@@ -97,10 +74,10 @@ type RevocationsOptions struct {
 // Revocations is how a proxy that holds only its node key learns that
 // authority it serves under has ended. It implements proxy.PlaybackAdmission
 // for the token routes, and Run reconciles everything the proxy serves under
-// with the core every sync_ms over the signed self/proxy/sync route:
+// with the core every SyncEvery over the signed self/proxy/sync route:
 //
 //   - the playback session and transport ids of open responses, of cached
-//     grants, and of the tokens admitted in the last admittedFor;
+//     grants, and of the tokens served in the last recentFor;
 //   - the login sessions behind open responses and cached grants;
 //   - each cached grant's digest.
 //
@@ -110,67 +87,34 @@ type RevocationsOptions struct {
 // (Grants.Invalidate). The core keeps no state for it; the proxy lists what
 // it serves every time.
 //
-// A token route's first use of an id the proxy has not reconciled (after a
-// restart, or a new session) is checked with the core before it serves:
-// concurrent first uses share one call, at most one in flight and their
-// starts firstUseGap apart, so a busy proxy that restarts stays inside the
-// sync budget on the core. A check that fails is answered 503 by the
-// server. A reconcile that fails changes nothing: it never invents a
-// revocation, and open responses keep serving until a reconcile succeeds,
-// however long that takes. That is deliberate (a core that cannot be
-// reached must not end every viewer's playback; see "When the core cannot
-// be reached" in docs/architecture/proxy-nodes.md), and LastReconciled and
-// its gauge say how old the proxy's knowledge is.
+// A token route never waits for the core: a token whose id the proxy has
+// not heard denied is served, and the next reconcile lists it, so a revoked
+// session a proxy first sees (after a restart, or a new session) is served
+// for at most about a sync interval. A reconcile that fails changes nothing:
+// it never invents a revocation, and open responses keep serving until a
+// reconcile succeeds, however long that takes. That is deliberate (a core
+// that cannot be reached must not end every viewer's playback; see "When
+// the core cannot be reached" in docs/architecture/proxy-nodes.md), and
+// LastReconciled and its gauge say how old the proxy's knowledge is.
 type Revocations struct {
 	core nodecontrol.ProxyCore
 	opts RevocationsOptions
 
 	mu sync.Mutex
-	// killed holds the denied ids until they lapse, admitted the ids a
-	// sync found standing, with their last use.
+	// killed holds the denied ids until they lapse, recent the ids the
+	// token routes served, with their last use.
 	killed   map[string]time.Time
-	admitted map[string]admission
-	// next is the first-use batch requests join while sending is set and a
-	// call is in flight; it is sent when that call ends, no earlier than
-	// firstUseAfter.
-	next          *firstUseBatch
-	sending       bool
-	firstUseAfter time.Time
-	lastWarn      time.Time
+	recent   map[string]recentID
+	lastWarn time.Time
+	// every is SyncEvery; a test shortens it.
+	every time.Duration
 	// lastReconciled is when a reconcile last succeeded.
 	lastReconciled time.Time
 }
 
-// identity is a playback session or transport id, and which of the two it is.
-type identity struct {
-	id        string
-	transport bool
-}
-
-type admission struct {
+type recentID struct {
 	lastUse   time.Time
 	transport bool
-}
-
-// firstUseBatch is the ids of one first-use call and its outcome, which is
-// set before done closes: the ids the core denied, or the error of a check
-// that could not be made.
-type firstUseBatch struct {
-	ids    map[string]bool // id -> transport
-	done   chan struct{}
-	denied map[string]struct{}
-	err    error
-}
-
-// deniedAny reports whether the batch's own answer denied one of ids. A
-// request is answered from it, not from what the proxy could remember.
-func (b *firstUseBatch) deniedAny(ids []identity) bool {
-	for _, id := range ids {
-		if _, ok := b.denied[id.id]; ok {
-			return true
-		}
-	}
-	return false
 }
 
 var (
@@ -182,9 +126,9 @@ var (
 // periodic reconcile.
 func NewRevocations(core nodecontrol.ProxyCore, opts RevocationsOptions) *Revocations {
 	return &Revocations{
-		core: core, opts: opts,
-		killed:   make(map[string]time.Time),
-		admitted: make(map[string]admission),
+		core: core, opts: opts, every: SyncEvery,
+		killed: make(map[string]time.Time),
+		recent: make(map[string]recentID),
 	}
 }
 
@@ -195,57 +139,27 @@ func (r *Revocations) now() time.Time {
 	return time.Now()
 }
 
-// interval is sync_ms as a duration.
-func (r *Revocations) interval() time.Duration {
-	ms := DefaultSyncMillis
-	if r.opts.SyncMillis != nil {
-		if configured := r.opts.SyncMillis(); configured > 0 {
-			ms = configured
-		}
-	}
-	return max(time.Duration(ms)*time.Millisecond, minSyncInterval)
-}
-
-// Check implements proxy.PlaybackAdmission: whether a token route may serve
-// a request of playback session sessionID on transport transportID. An id
-// refused before is denied at once and one reconciled recently is admitted
-// at once; otherwise the request waits for a first-use check with the
-// core, and an error is a check that could not be made.
-func (r *Revocations) Check(ctx context.Context, sessionID, transportID string) (bool, error) {
-	ids := identities(sessionID, transportID)
-	if len(ids) == 0 {
-		return false, nil
-	}
-	r.mu.Lock()
+// Denied implements proxy.PlaybackAdmission: whether a sync has denied
+// playback session sessionID or transport transportID. Ids it has not are
+// served, and remembered for the next reconciles.
+func (r *Revocations) Denied(sessionID, transportID string) bool {
 	now := r.now()
-	if r.killedLocked(ids, now) {
-		r.mu.Unlock()
-		return true, nil
-	}
-	if r.admittedLocked(ids, now) {
-		r.mu.Unlock()
-		return false, nil
-	}
-	batch := r.joinLocked(ids)
-	r.mu.Unlock()
-
-	select {
-	case <-batch.done:
-	case <-ctx.Done():
-		return false, ctx.Err()
-	}
-	if batch.err != nil {
-		return false, batch.err
-	}
-	// The answer of the check this request waited for decides it. The
-	// remembered denials are read too, for one a reconcile applied
-	// meanwhile.
-	if batch.deniedAny(ids) {
-		return true, nil
-	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.killedLocked(ids, r.now()), nil
+	for _, id := range [...]string{sessionID, transportID} {
+		if until, ok := r.killed[id]; ok && id != "" && now.Before(until) {
+			return true
+		}
+	}
+	for i, id := range [...]string{sessionID, transportID} {
+		if id == "" || (i == 1 && id == sessionID) {
+			continue
+		}
+		if _, ok := r.recent[id]; ok || len(r.recent) < maxRecent {
+			r.recent[id] = recentID{lastUse: now, transport: i == 1}
+		}
+	}
+	return false
 }
 
 // Killed implements KillList: whether one of ids is a denied id the proxy
@@ -260,114 +174,6 @@ func (r *Revocations) Killed(ids ...string) bool {
 		}
 	}
 	return false
-}
-
-func identities(sessionID, transportID string) []identity {
-	var ids []identity
-	if sessionID != "" {
-		ids = append(ids, identity{id: sessionID})
-	}
-	if transportID != "" && transportID != sessionID {
-		ids = append(ids, identity{id: transportID, transport: true})
-	}
-	return ids
-}
-
-func (r *Revocations) killedLocked(ids []identity, now time.Time) bool {
-	for _, id := range ids {
-		if until, ok := r.killed[id.id]; ok && now.Before(until) {
-			return true
-		}
-	}
-	return false
-}
-
-// admittedLocked reports whether every id was reconciled and used recently,
-// and dates their use now.
-func (r *Revocations) admittedLocked(ids []identity, now time.Time) bool {
-	for _, id := range ids {
-		entry, ok := r.admitted[id.id]
-		if !ok || now.Sub(entry.lastUse) >= admittedFor {
-			return false
-		}
-	}
-	for _, id := range ids {
-		entry := r.admitted[id.id]
-		entry.lastUse = now
-		r.admitted[id.id] = entry
-	}
-	return true
-}
-
-// joinLocked adds ids to the next first-use call, starting the sender when
-// none runs, and returns the batch to wait on.
-func (r *Revocations) joinLocked(ids []identity) *firstUseBatch {
-	if r.next == nil {
-		r.next = &firstUseBatch{ids: make(map[string]bool), done: make(chan struct{})}
-	}
-	for _, id := range ids {
-		r.next.ids[id.id] = r.next.ids[id.id] || id.transport
-	}
-	batch := r.next
-	if !r.sending {
-		r.sending = true
-		go r.sendFirstUses()
-	}
-	return batch
-}
-
-// sendFirstUses sends the pending first-use batches one call at a time
-// until none is left. Requests that arrive during a call, or during the gap
-// before the next one, join the next one. The gap is measured on the wall
-// clock, whatever clock the sets are dated with.
-func (r *Revocations) sendFirstUses() {
-	for {
-		r.mu.Lock()
-		if r.next == nil {
-			r.sending = false
-			r.mu.Unlock()
-			return
-		}
-		if wait := time.Until(r.firstUseAfter); wait > 0 {
-			r.mu.Unlock()
-			<-time.After(wait)
-			continue
-		}
-		batch := r.next
-		r.next = nil
-		r.mu.Unlock()
-		started := time.Now()
-
-		var sessions, transports []string
-		for id, transport := range batch.ids {
-			if transport {
-				transports = append(transports, id)
-			} else {
-				sessions = append(sessions, id)
-			}
-		}
-		// Detached from any one request: the others in the batch wait on it.
-		ctx, cancel := context.WithTimeout(context.Background(), firstUseDeadline)
-		batch.denied, batch.err = r.syncAll(ctx, "first_use", sessions, transports, nil, nil, true)
-		cancel()
-		after := started.Add(firstUseGap)
-		if batch.err != nil {
-			after = time.Now().Add(firstUseRetry(batch.err))
-		}
-		r.mu.Lock()
-		r.firstUseAfter = after
-		r.mu.Unlock()
-		close(batch.done)
-	}
-}
-
-// firstUseRetry is how long the next first-use call waits after one that
-// failed with err.
-func firstUseRetry(err error) time.Duration {
-	if status, ok := errors.AsType[*nodecontrol.StatusError](err); ok && status.RetryAfter > firstUseRetryGap {
-		return min(status.RetryAfter, maxFirstUseRetryGap)
-	}
-	return firstUseRetryGap
 }
 
 // Reconcile lists everything the proxy serves under to the core once and
@@ -386,7 +192,7 @@ func (r *Revocations) Reconcile(ctx context.Context) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, syncDeadline)
 	defer cancel()
-	if _, err := r.syncAll(ctx, "reconcile", sessions, transports, logins, grants, false); err != nil {
+	if err := r.syncAll(ctx, sessions, transports, logins, grants); err != nil {
 		return err
 	}
 	r.reconciled()
@@ -411,8 +217,8 @@ func (r *Revocations) LastReconciled() time.Time {
 }
 
 // reconcileIDs is the session and transport ids a reconcile lists: those of
-// open responses and cached grants, and the admitted ones still in use. It
-// forgets the admitted and denied ids that have lapsed.
+// open responses and cached grants, and the ones the token routes served
+// recently. It forgets the recent and denied ids that have lapsed.
 func (r *Revocations) reconcileIDs() (sessions, transports []string) {
 	seen := make(map[string]struct{})
 	add := func(list *[]string, id string) {
@@ -431,10 +237,10 @@ func (r *Revocations) reconcileIDs() (sessions, transports []string) {
 			seen[id] = struct{}{}
 		}
 	}
-	for id, entry := range r.admitted {
+	for id, entry := range r.recent {
 		switch {
-		case now.Sub(entry.lastUse) >= admittedFor:
-			delete(r.admitted, id)
+		case now.Sub(entry.lastUse) >= recentFor:
+			delete(r.recent, id)
 		case entry.transport:
 			add(&transports, id)
 		default:
@@ -480,11 +286,8 @@ func (r *Revocations) logins() []nodecontrol.ProxyLogin {
 }
 
 // syncAll sends the lists in batches within the route's bounds, one call at
-// a time, and applies each answer as it arrives. With admit set, the ids of
-// a batch the core did not deny are admitted. It returns every id the
-// answers denied.
-func (r *Revocations) syncAll(ctx context.Context, kind string, sessions, transports []string, logins []nodecontrol.ProxyLogin, grants []nodecontrol.ProxyGrantDigest, admit bool) (map[string]struct{}, error) {
-	denied := make(map[string]struct{})
+// a time, and applies each answer as it arrives.
+func (r *Revocations) syncAll(ctx context.Context, sessions, transports []string, logins []nodecontrol.ProxyLogin, grants []nodecontrol.ProxyGrantDigest) error {
 	for len(sessions)+len(transports)+len(logins)+len(grants) > 0 {
 		var req nodecontrol.ProxySyncRequest
 		req.Sessions, sessions = cut(sessions)
@@ -493,27 +296,15 @@ func (r *Revocations) syncAll(ctx context.Context, kind string, sessions, transp
 		req.Grants, grants = cut(grants)
 		answer, err := r.core.SyncProxy(ctx, req)
 		if err != nil {
-			revocationSyncs.WithLabelValues(kind, "error").Inc()
-			return nil, err
+			revocationSyncs.WithLabelValues("error").Inc()
+			return err
 		}
-		revocationSyncs.WithLabelValues(kind, "ok").Inc()
+		revocationSyncs.WithLabelValues("ok").Inc()
 		if answer != nil {
-			for _, id := range answer.Denied {
-				denied[id] = struct{}{}
-			}
+			r.apply(answer)
 		}
-		var admitted []identity
-		if admit {
-			for _, id := range req.Sessions {
-				admitted = append(admitted, identity{id: id})
-			}
-			for _, id := range req.Transports {
-				admitted = append(admitted, identity{id: id, transport: true})
-			}
-		}
-		r.apply(answer, admitted)
 	}
-	return denied, nil
+	return nil
 }
 
 // cut splits off the first MaxProxySyncEntries of list.
@@ -524,45 +315,20 @@ func cut[T any](list []T) (head, rest []T) {
 
 // apply records a sync answer and acts on it: denied ids are refused from
 // now on and their responses cut, revoked logins' responses are cut, and
-// the grant cache drops what the answer names. Then the admitted ids the
-// answer did not deny are admitted. A denied id is never admitted: not by
-// the answer that denies it, whether or not the denial could be remembered,
-// and not while it is refused, whichever answer arrives last. A denial
-// there was no room to remember leaves the id unknown, so its next use asks
-// the core again.
-func (r *Revocations) apply(answer *nodecontrol.ProxySyncResponse, admitted []identity) {
-	if answer == nil {
-		answer = &nodecontrol.ProxySyncResponse{}
+// the grant cache drops what the answer names.
+func (r *Revocations) apply(answer *nodecontrol.ProxySyncResponse) {
+	if len(answer.Denied)+len(answer.RevokedLogins)+len(answer.StaleGrants) == 0 {
+		return
 	}
 	now := r.now()
-	denied := make(map[string]struct{}, len(answer.Denied))
-	swept := false
 	r.mu.Lock()
 	for _, id := range answer.Denied {
 		if id == "" {
 			continue
 		}
-		denied[id] = struct{}{}
-		delete(r.admitted, id)
-		if _, ok := r.killed[id]; !ok && len(r.killed) >= maxKilled && !swept {
-			// Once an answer: a full set of live denials is not walked
-			// again for each id.
-			r.forgetLapsedLocked(now)
-			swept = true
-		}
+		delete(r.recent, id)
 		if _, ok := r.killed[id]; ok || len(r.killed) < maxKilled {
 			r.killed[id] = now.Add(killedFor)
-		}
-	}
-	for _, id := range admitted {
-		if _, ok := denied[id.id]; ok {
-			continue
-		}
-		if until, ok := r.killed[id.id]; ok && now.Before(until) {
-			continue
-		}
-		if _, ok := r.admitted[id.id]; ok || len(r.admitted) < maxAdmitted {
-			r.admitted[id.id] = admission{lastUse: now, transport: id.transport}
 		}
 	}
 	r.mu.Unlock()
@@ -573,9 +339,6 @@ func (r *Revocations) apply(answer *nodecontrol.ProxySyncResponse, admitted []id
 	for _, login := range answer.RevokedLogins {
 		r.opts.Streams.CutLogin(login.UserID, login.LoginSessionID)
 	}
-	if len(answer.Denied)+len(answer.RevokedLogins)+len(answer.StaleGrants) == 0 {
-		return
-	}
 	revocationsApplied.WithLabelValues("denied").Add(float64(len(answer.Denied)))
 	revocationsApplied.WithLabelValues("login").Add(float64(len(answer.RevokedLogins)))
 	revocationsApplied.WithLabelValues("stale_grant").Add(float64(len(answer.StaleGrants)))
@@ -584,22 +347,12 @@ func (r *Revocations) apply(answer *nodecontrol.ProxySyncResponse, admitted []id
 	}
 }
 
-// forgetLapsedLocked drops the denied ids whose refusal has lapsed, to make
-// room in a full set.
-func (r *Revocations) forgetLapsedLocked(now time.Time) {
-	for id, until := range r.killed {
-		if !now.Before(until) {
-			delete(r.killed, id)
-		}
-	}
-}
-
-// Run reconciles every sync_ms until ctx ends. A failed reconcile is
-// retried after sync_ms, or after the core's Retry-After when longer, and a
+// Run reconciles every SyncEvery until ctx ends. A failed reconcile is
+// retried after SyncEvery, or after the core's Retry-After when longer, and a
 // core that does not serve the route is asked again every 30 seconds; each
 // failure is logged at most once a minute.
 func (r *Revocations) Run(ctx context.Context) {
-	timer := time.NewTimer(r.interval())
+	timer := time.NewTimer(r.every)
 	defer timer.Stop()
 	for {
 		select {
@@ -607,7 +360,7 @@ func (r *Revocations) Run(ctx context.Context) {
 			return
 		case <-timer.C:
 		}
-		wait := r.interval()
+		wait := r.every
 		if err := r.Reconcile(ctx); err != nil && ctx.Err() == nil {
 			wait = max(wait, syncBackoff(err))
 			r.warn(ctx, err)
@@ -616,7 +369,7 @@ func (r *Revocations) Run(ctx context.Context) {
 	}
 }
 
-// syncBackoff is how long a failed reconcile waits beyond sync_ms.
+// syncBackoff is how long a failed reconcile waits beyond SyncEvery.
 func syncBackoff(err error) time.Duration {
 	switch nodecontrol.Status(err) {
 	case http.StatusNotFound, http.StatusNotImplemented:

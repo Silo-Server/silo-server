@@ -60,8 +60,8 @@ const (
 // budget with junk tokens. On a budget of its own a flood refuses only other
 // header-authenticated requests on that proxy, never its revocation sync,
 // its relays, its downloads or its token routes. The numbers are the
-// viewer-path ones: a proxy reuses an allowed decision for grant_cache_ms
-// (two seconds), so 200 a second is 400 viewers' decisions on one replica.
+// viewer-path ones: a proxy reuses an allowed decision for two seconds, so
+// 200 a second is 400 viewers' decisions on one replica.
 const (
 	proxyAuthorizeRate  rate.Limit = 200
 	proxyAuthorizeBurst int        = 600
@@ -70,10 +70,9 @@ const (
 // Per-proxy budget of self/proxy/sync on one API replica, apart from every
 // other budget: the sync is how a proxy learns that authority it serves
 // under has ended, so nothing viewers send may refuse it. A proxy sends one
-// reconcile every sync_ms, in as many calls as its lists need at 2,000
-// entries each (50 at its bound of 100,000 admitted ids), and paces its
-// first-use checks to 40 a second however many requests wait on them, so a
-// proxy at every bound at once stays under the rate.
+// reconcile a second, in as many calls as its lists need at 2,000 entries
+// each (50 at its bound of 100,000 recent ids), so a proxy at every bound
+// stays under the rate.
 const (
 	proxySyncRate  rate.Limit = 100
 	proxySyncBurst int        = 200

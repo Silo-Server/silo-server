@@ -91,31 +91,6 @@ func TestProxyConfigPublishesOnlyPublicKeysAndPreservesExplicitZero(t *testing.T
 
 }
 
-// The grant cache time and the sync interval: a document that does not carry
-// one gives the default, and an explicit zero survives the wire.
-func TestProxyConfigCacheAndSyncDefaults(t *testing.T) {
-	f := newControlFixture(t)
-	before, _ := f.config(3, f.addKeyedProxy(3, "edge-3"))
-	var absent *ProxyConfig
-	if absent.GrantCacheMS() != 2000 || absent.SyncMS() != 1000 || before.Proxy.GrantCacheMS() != 2000 || before.Proxy.SyncMS() != 1000 || absent.TokenKeys() != nil {
-		t.Fatal("a document without the settings does not give the defaults")
-	}
-	strict, err := json.Marshal(ProxyConfig{GrantCacheMillis: new(0), SyncMillis: new(250)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Contains(strict, []byte(`"grant_cache_ms":0`)) || !bytes.Contains(strict, []byte(`"sync_ms":250`)) {
-		t.Fatalf("an explicit zero was dropped: %s", strict)
-	}
-	var read ProxyConfig
-	if err := json.Unmarshal(strict, &read); err != nil || read.GrantCacheMS() != 0 || read.SyncMS() != 250 {
-		t.Fatalf("read back %d and %d (%v), want 0 and 250", read.GrantCacheMS(), read.SyncMS(), err)
-	}
-	if nonsense := (&ProxyConfig{GrantCacheMillis: new(-1), SyncMillis: new(0)}); nonsense.GrantCacheMS() != 2000 || nonsense.SyncMS() != 1000 {
-		t.Fatal("a negative cache time or a zero sync interval is not read as the default")
-	}
-}
-
 // A document read by a proxy refuses a private key in the key set.
 func TestProxyConfigRefusesAPrivateKey(t *testing.T) {
 	var read ProxyConfig
