@@ -1,38 +1,42 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
 import { useLanguageNamesLoaded } from "@/lib/languageNamesLoader";
+import { useUnstartedEpisodeCounts } from "@/hooks/useUnstartedEpisodeCounts";
 import {
-  OverlayIcon,
-  WORDMARK_TEXT,
   applyOverlayStyle,
-  badgeFontWeight,
   getPreset,
   orderedCustomOverlaysForPosition,
   orderedOverlaysForPosition,
-  overlayImageUrl,
-  readableTextOn,
 } from "@/lib/overlays";
 import { cn } from "@/lib/utils";
-import type {
-  CardOverlayPrefs,
-  OverlayData,
-  OverlayIconId,
-  OverlayItemConfig,
-  OverlayPosition,
-  OverlayPreset,
-  OverlayShadow,
-  RenderableOverlay,
-} from "@/lib/overlays";
+import type { CardOverlayPrefs, OverlayData, OverlayPosition, OverlayPreset } from "@/lib/overlays";
 
+import { WatchStatusBadge } from "./CardWatchStatus";
+import { Badge } from "./OverlayBadge";
+import { TopFittedBadge } from "./TopFittedBadge";
+import {
+  POSTER_VARS,
+  applyLegacyPosterScale,
+  resolveBadge,
+  type Rail,
+  type ResolvedBadge,
+} from "./overlayBadgeGeometry";
 import {
   EDGE_GAP,
   EDGE_INSET,
   POSTER_REFERENCE_WIDTH,
-  WATCH_STATUS_SIZE,
+  WATCH_STATUS_GAP,
+  applyLegacyWatchStatusScale,
   overlayLength,
+  resolveStaticWatchStatus,
   setLegacyLength,
   supportsContainerQueryUnits,
+  unstartedEpisodeCount,
+  watchStatusCss,
+  type CardOverlayVariant,
+  type ResolvedWatchStatus,
   type ScalingMode,
+  type WatchStatusState,
 } from "./overlayScale";
 
 // Corner stacks render at most this many badges; anything further down the
@@ -41,334 +45,20 @@ import {
 const MAX_BADGES_PER_CORNER = 3;
 const MAX_BADGES_PER_RAIL = 4;
 
-// An uploaded image that replaces a whole badge is this many times the
-// height of the text badge it stands in for, so a logo reads as a logo.
-const VALUE_IMAGE_SCALE = 1.6;
-
-const POSTER_VARS = {
-  edgeInset: "--card-overlay-edge-inset",
-  edgeGap: "--card-overlay-edge-gap",
-  statusReserve: "--card-overlay-status-reserve",
-  stackGap: "--card-overlay-stack-gap",
-  fontSize: "--card-overlay-font-size",
-  paddingInline: "--card-overlay-padding-inline",
-  paddingBlock: "--card-overlay-padding-block",
-  borderRadius: "--card-overlay-border-radius",
-  borderWidth: "--card-overlay-border-width",
-  borderLeftWidth: "--card-overlay-border-left-width",
-  iconSize: "--card-overlay-icon-size",
-  iconGap: "--card-overlay-icon-gap",
-  imageHeight: "--card-overlay-image-height",
-  textShadowX: "--card-overlay-text-shadow-x",
-  textShadowY: "--card-overlay-text-shadow-y",
-  textShadowBlur: "--card-overlay-text-shadow-blur",
-  boxShadowX: "--card-overlay-box-shadow-x",
-  boxShadowY: "--card-overlay-box-shadow-y",
-  boxShadowBlur: "--card-overlay-box-shadow-blur",
-  boxShadowSpread: "--card-overlay-box-shadow-spread",
-} as const;
-
-function valueImageHeight(preset: OverlayPreset): number {
-  return (preset.fontSize + preset.paddingBlock * 2) * VALUE_IMAGE_SCALE;
-}
-
-// How far the top badge row stops short of the right edge: the watch-status
-// corner plus the usual gap.
-const STATUS_RESERVE = WATCH_STATUS_SIZE + EDGE_GAP;
-
-function shadowValue(
-  shadow: OverlayShadow,
-  mode: ScalingMode,
-  variables: { x: string; y: string; blur: string; spread?: string },
-): string {
-  const lengths = [
-    overlayLength(shadow.x, mode, variables.x),
-    overlayLength(shadow.y, mode, variables.y),
-    overlayLength(shadow.blur, mode, variables.blur),
-  ];
-  if (variables.spread) {
-    lengths.push(overlayLength(shadow.spread ?? 0, mode, variables.spread));
-  }
-  return [...lengths, shadow.color].join(" ");
-}
-
-function applyLegacyPosterScale(
-  element: HTMLElement,
-  width: number,
-  preset: OverlayPreset,
-  borderRadius: number,
-) {
-  if (width <= 0) return;
-  const scale = width / POSTER_REFERENCE_WIDTH;
-
-  setLegacyLength(element, POSTER_VARS.edgeInset, EDGE_INSET, scale);
-  setLegacyLength(element, POSTER_VARS.edgeGap, EDGE_GAP, scale);
-  setLegacyLength(element, POSTER_VARS.statusReserve, STATUS_RESERVE, scale);
-  setLegacyLength(element, POSTER_VARS.stackGap, preset.stackGap, scale);
-  setLegacyLength(element, POSTER_VARS.fontSize, preset.fontSize, scale);
-  setLegacyLength(element, POSTER_VARS.paddingInline, preset.paddingInline, scale);
-  setLegacyLength(element, POSTER_VARS.paddingBlock, preset.paddingBlock, scale);
-  setLegacyLength(element, POSTER_VARS.iconSize, preset.iconSize, scale);
-  setLegacyLength(element, POSTER_VARS.iconGap, preset.iconGap, scale);
-  setLegacyLength(element, POSTER_VARS.imageHeight, valueImageHeight(preset), scale);
-  if (preset.borderRadius !== "full") {
-    setLegacyLength(element, POSTER_VARS.borderRadius, borderRadius, scale);
-  }
-  if (preset.borderWidth !== undefined) {
-    setLegacyLength(element, POSTER_VARS.borderWidth, preset.borderWidth, scale);
-  }
-  if (preset.borderLeftWidth !== undefined) {
-    setLegacyLength(element, POSTER_VARS.borderLeftWidth, preset.borderLeftWidth, scale);
-  }
-  if (preset.textShadow) {
-    setLegacyLength(element, POSTER_VARS.textShadowX, preset.textShadow.x, scale);
-    setLegacyLength(element, POSTER_VARS.textShadowY, preset.textShadow.y, scale);
-    setLegacyLength(element, POSTER_VARS.textShadowBlur, preset.textShadow.blur, scale);
-  }
-  if (preset.boxShadow) {
-    setLegacyLength(element, POSTER_VARS.boxShadowX, preset.boxShadow.x, scale);
-    setLegacyLength(element, POSTER_VARS.boxShadowY, preset.boxShadow.y, scale);
-    setLegacyLength(element, POSTER_VARS.boxShadowBlur, preset.boxShadow.blur, scale);
-    setLegacyLength(element, POSTER_VARS.boxShadowSpread, preset.boxShadow.spread ?? 0, scale);
-  }
-}
-
 interface CardOverlaysProps {
-  data: OverlayData;
-  prefs: CardOverlayPrefs;
-  variant?: "poster" | "wide";
+  /** Null or omitted when badges are off or the card has no overlay metadata. */
+  data?: OverlayData | null;
+  prefs?: CardOverlayPrefs | null;
+  /** Watch status for the top-right corner; renders even when badges are off. */
+  userState?: WatchStatusState;
+  variant?: CardOverlayVariant;
   /**
    * Set by hosts that draw a watch-progress bar along the bottom of the
-   * artwork (ContinueWatchingCard, EpisodeRow, SeasonEpisodeGrid). The bar
+   * artwork (ContinueWatchingCard, EpisodeRow, EpisodeCard). The bar
    * occupies the same edge strip as the bottom badge row, so the row rises
    * just clear of it; with no bar the badges stay flush in the corners.
    */
   hasProgressBar?: boolean;
-}
-
-interface ResolvedBadge {
-  def: RenderableOverlay["def"];
-  label: string;
-  accentColor: string | undefined;
-  iconId: OverlayIconId | null;
-  // Uploaded image refs: one in the icon's place, or one for the whole badge.
-  image: string | null;
-  valueImage: string | null;
-  valueKey: string | null;
-  // The rating's source mark and bare score, when the preset draws chips or
-  // an uploaded image already shows the source.
-  sourceMark: string | null;
-  score: string | null;
-}
-
-function resolveBadge(
-  def: RenderableOverlay["def"],
-  data: OverlayData,
-  preset: OverlayPreset,
-  config: OverlayItemConfig | undefined,
-  imageOnly = false,
-): ResolvedBadge | null {
-  const label = def.getValue(data);
-  if (!label) return null;
-  const dynamicIcon = def.getIcon ? def.getIcon(data) : null;
-  const candidateIcon = dynamicIcon ?? def.iconId ?? null;
-  const showIcon =
-    def.iconCapable && candidateIcon !== null && (config?.showIcon ?? preset.preferIcon);
-  const valueKey = def.getValueKey?.(data) ?? null;
-  const score = def.getScore?.(data) ?? null;
-  const valueImage =
-    (valueKey !== null && config?.valueImages?.[valueKey]) ||
-    (imageOnly ? (config?.image ?? null) : null);
-  return {
-    def,
-    label,
-    // The viewer's own accent wins; a data-driven accent (amber for a title
-    // that needs attention) comes before the badge's default.
-    accentColor: config?.accentColor ?? def.getAccent?.(data) ?? def.defaultAccent,
-    iconId: showIcon ? candidateIcon : null,
-    image: imageOnly ? null : (config?.image ?? null),
-    valueImage,
-    valueKey,
-    sourceMark: def.sourceMark && score !== null ? def.sourceMark : null,
-    score,
-  };
-}
-
-// A wordmark icon (HDR10, ATMOS, ...) spells its text as the mark itself; when
-// the label says the same thing, showing both reads "HDR10 HDR10".
-function labelRedundantWithIcon(badge: ResolvedBadge): boolean {
-  if (!badge.iconId) return false;
-  const mark = WORDMARK_TEXT[badge.iconId];
-  return mark !== undefined && mark.toLowerCase() === badge.label.trim().toLowerCase();
-}
-
-type Rail = "left" | "right";
-
-interface BadgeProps {
-  badge: ResolvedBadge;
-  preset: OverlayPreset;
-  scalingMode: ScalingMode;
-  rail?: Rail;
-}
-
-// An administrator's uploaded image. A deleted image (404) falls back to
-// whatever the badge draws without it.
-function UploadedImage({
-  imageRef,
-  alt,
-  height,
-  onError,
-}: {
-  imageRef: string;
-  alt: string;
-  height: string;
-  onError: () => void;
-}) {
-  return (
-    <img
-      src={overlayImageUrl(imageRef)}
-      alt={alt}
-      draggable={false}
-      decoding="async"
-      onError={onError}
-      className="block max-w-full shrink-0 object-contain"
-      style={{ height, width: "auto" }}
-    />
-  );
-}
-
-function Badge({ badge, preset, scalingMode, rail }: BadgeProps) {
-  const [failedImages, setFailedImages] = useState<ReadonlySet<string>>(() => new Set());
-  const failed = (ref: string) => setFailedImages((current) => new Set(current).add(ref));
-  const length = (pixels: number, legacyVariable: string) =>
-    overlayLength(pixels, scalingMode, legacyVariable);
-  const dataAttributes = {
-    "data-overlay-badge": "",
-    "data-overlay-id": badge.def.id,
-    "data-overlay-value": badge.valueKey ?? undefined,
-  };
-
-  if (badge.valueImage && !failedImages.has(badge.valueImage)) {
-    return (
-      <span {...dataAttributes} className="inline-flex max-w-full items-center">
-        <UploadedImage
-          imageRef={badge.valueImage}
-          alt={badge.label}
-          height={length(valueImageHeight(preset), POSTER_VARS.imageHeight)}
-          onError={() => failed(badge.valueImage as string)}
-        />
-      </span>
-    );
-  }
-
-  // A preset that follows the theme's corners names the theme's radius token;
-  // any other radius, such as a style's shape, is drawn as declared.
-  const baseRadius = preset.borderRadiusVariable
-    ? `var(${preset.borderRadiusVariable}, ${preset.borderRadius}px)`
-    : `${preset.borderRadius}px`;
-  const radius =
-    preset.borderRadius === "full"
-      ? "9999px"
-      : scalingMode === "fixed"
-        ? baseRadius
-        : `var(${POSTER_VARS.borderRadius}, ${baseRadius})`;
-  const geometry: CSSProperties = {
-    columnGap: length(preset.iconGap, POSTER_VARS.iconGap),
-    paddingInline: length(preset.paddingInline, POSTER_VARS.paddingInline),
-    paddingBlock: length(preset.paddingBlock, POSTER_VARS.paddingBlock),
-    // The inline size beats the preset's rem class, so it carries the
-    // text size itself: browser default and in-app scale (#1796).
-    fontSize: `calc(${length(preset.fontSize, POSTER_VARS.fontSize)} * var(--ui-root-text-ratio, 1))`,
-    fontWeight: badgeFontWeight(preset.fontWeight),
-    textTransform: preset.uppercase ? "uppercase" : "none",
-  };
-  if (rail) {
-    // A badge on an edge rail is a tab: flush against the card edge, square
-    // on that side, rounded on the side facing the artwork. Longhands only,
-    // so React never mixes them with the borderRadius shorthand.
-    const outer = rail === "left" ? "Left" : "Right";
-    const inner = rail === "left" ? "Right" : "Left";
-    geometry[`borderTop${inner}Radius`] = radius;
-    geometry[`borderBottom${inner}Radius`] = radius;
-    geometry[`borderTop${outer}Radius`] = 0;
-    geometry[`borderBottom${outer}Radius`] = 0;
-  } else {
-    geometry.borderRadius = radius;
-  }
-  if (preset.borderWidth !== undefined) {
-    geometry.borderWidth = length(preset.borderWidth, POSTER_VARS.borderWidth);
-    if (rail === "left") geometry.borderLeftWidth = 0;
-    if (rail === "right") geometry.borderRightWidth = 0;
-  }
-  if (preset.borderLeftWidth !== undefined && badge.accentColor !== undefined && rail !== "left") {
-    geometry.borderLeftWidth = length(preset.borderLeftWidth, POSTER_VARS.borderLeftWidth);
-  }
-  if (preset.textShadow) {
-    geometry.textShadow = shadowValue(preset.textShadow, scalingMode, {
-      x: POSTER_VARS.textShadowX,
-      y: POSTER_VARS.textShadowY,
-      blur: POSTER_VARS.textShadowBlur,
-    });
-  }
-  if (preset.boxShadow) {
-    geometry.boxShadow = shadowValue(preset.boxShadow, scalingMode, {
-      x: POSTER_VARS.boxShadowX,
-      y: POSTER_VARS.boxShadowY,
-      blur: POSTER_VARS.boxShadowBlur,
-      spread: POSTER_VARS.boxShadowSpread,
-    });
-  }
-
-  const iconImage = badge.image && !failedImages.has(badge.image) ? badge.image : null;
-  const iconSize = length(preset.iconSize, POSTER_VARS.iconSize);
-  // An uploaded image beside a rating stands for its source, so the label
-  // drops the mark; the plate preset draws the mark as a chip instead.
-  const sourceChip = !iconImage && preset.sourceChips && badge.sourceMark !== null;
-  const scoreOnly = (iconImage !== null || sourceChip) && badge.score !== null;
-  const text = scoreOnly ? badge.score : labelRedundantWithIcon(badge) ? null : badge.label;
-  const chipColor = badge.accentColor ?? "#ffffff";
-
-  // min-w-0 lets a band's first mark truncate when it is too wide on its own.
-  return (
-    <span
-      {...dataAttributes}
-      className={`inline-flex max-w-full min-w-0 items-center gap-1 ${preset.badgeClass}`}
-      style={{ ...preset.badgeStyle(badge.accentColor), ...geometry }}
-    >
-      {iconImage ? (
-        <UploadedImage
-          imageRef={iconImage}
-          alt=""
-          height={iconSize}
-          onError={() => failed(iconImage)}
-        />
-      ) : sourceChip ? (
-        <span
-          className="shrink-0 rounded-[0.2em] px-[0.35em] py-[0.15em] leading-none"
-          style={{
-            background: chipColor,
-            color: readableTextOn(chipColor),
-            // The chip is its own solid fill, so a text shadow the badge draws
-            // for bare artwork stays off it.
-            textShadow: "none",
-          }}
-        >
-          {badge.sourceMark}
-        </span>
-      ) : (
-        badge.iconId && (
-          <OverlayIcon
-            iconId={badge.iconId}
-            size={preset.iconSize}
-            cssSize={iconSize}
-            className="shrink-0"
-          />
-        )
-      )}
-      {/* A cut score ("6.") misleads, so a bare score never truncates. */}
-      {text !== null && <span className={scoreOnly ? "shrink-0" : "truncate"}>{text}</span>}
-    </span>
-  );
 }
 
 function BadgeStack({
@@ -398,6 +88,102 @@ function BadgeStack({
           rail={rail}
         />
       ))}
+    </div>
+  );
+}
+
+function TopCornerRow({
+  badges,
+  preset,
+  scalingMode,
+  status,
+  variant,
+  statusScalingMode,
+  edgeInset,
+  edgeGap,
+  layerWidth,
+}: {
+  badges: ResolvedBadge[];
+  preset: OverlayPreset;
+  scalingMode: ScalingMode;
+  status: ResolvedWatchStatus | null;
+  variant: CardOverlayVariant;
+  statusScalingMode: ScalingMode;
+  edgeInset: string;
+  edgeGap: string;
+  layerWidth: number;
+}) {
+  const slotRef = useRef<HTMLDivElement>(null);
+  const [slotWidth, setSlotWidth] = useState<number | null>(null);
+  const wsCss = watchStatusCss(variant, statusScalingMode);
+
+  useLayoutEffect(() => {
+    if (!status) return;
+    const slot = slotRef.current;
+    if (!slot) return;
+    let cancelled = false;
+    const update = () => {
+      if (cancelled) return;
+      const layerRectWidth =
+        slot.closest<HTMLElement>("[data-card-overlays]")?.getBoundingClientRect().width ?? 0;
+      const slotRectWidth = slot.getBoundingClientRect().width;
+      if (layerRectWidth <= 0 && slotRectWidth <= 0) return;
+      const padLeft = Number.parseFloat(getComputedStyle(slot).paddingLeft) || 0;
+      const width = Math.max(0, slotRectWidth - padLeft);
+      setSlotWidth((prev) => (prev !== null && Math.abs(prev - width) < 0.5 ? prev : width));
+    };
+    queueMicrotask(update);
+    if (typeof ResizeObserver === "undefined") {
+      return () => {
+        cancelled = true;
+      };
+    }
+    const observer = new ResizeObserver(update);
+    observer.observe(slot);
+    return () => {
+      cancelled = true;
+      observer.disconnect();
+    };
+  }, [status, variant, scalingMode]);
+
+  return (
+    <div
+      data-overlay-edge="top"
+      className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start"
+      style={{
+        columnGap: status ? `${WATCH_STATUS_GAP}px` : edgeGap,
+        paddingRight: status ? 0 : edgeInset,
+      }}
+    >
+      <div
+        ref={slotRef}
+        className="flex min-w-0 flex-1 flex-col items-start"
+        style={{
+          paddingTop: edgeInset,
+          paddingLeft: edgeInset,
+          gap: overlayLength(preset.stackGap, scalingMode, POSTER_VARS.stackGap),
+        }}
+      >
+        {badges.map((badge) =>
+          status ? (
+            <TopFittedBadge
+              key={badge.def.id}
+              badge={badge}
+              preset={preset}
+              scalingMode={scalingMode}
+              availableWidth={slotWidth}
+              layerWidth={layerWidth}
+            />
+          ) : (
+            <Badge key={badge.def.id} badge={badge} preset={preset} scalingMode={scalingMode} />
+          ),
+        )}
+      </div>
+      {status ? (
+        <div className="shrink-0" style={{ paddingTop: wsCss.inset, paddingRight: wsCss.inset }}>
+          <WatchStatusBadge status={status} variant={variant} scalingMode={statusScalingMode} />
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -519,11 +305,27 @@ function BandMarks({
   );
 }
 
+// Only unstarted series/seasons subscribe to ui.card_unstarted_episode_counts,
+// so movies, episodes, and started shows pay no settings hook overhead.
+function CardOverlaysWithUnstartedCount({
+  unstartedCount,
+  ...props
+}: Omit<CardOverlaysProps, "userState"> & { unstartedCount: number }) {
+  const show = useUnstartedEpisodeCounts();
+  return (
+    <CardOverlaysLayer
+      {...props}
+      status={show ? { kind: "remaining", count: unstartedCount } : null}
+    />
+  );
+}
+
 // Each card edge renders as ONE flex row holding the corner stacks on that
 // edge. Sharing a row lets flexbox divide the card width between opposing
 // corners (min-w-0 + truncate), so wide badges shrink instead of overlapping.
-// The top row holds only the left corner and stops short of the top-right
-// corner, which belongs to the watch-status indicator (CardWatchStatus).
+// The top row shares the top edge between top-left badges and the watch-status
+// indicator (WatchStatusBadge) in the top-right corner, using the status
+// mark's actual width rather than a fixed reservation.
 // Badges placed on an edge rail stack vertically, centred on that side.
 //
 // Stacking contract with the card quick actions (watched/favorite bottom-left,
@@ -537,18 +339,53 @@ function BandMarks({
 export default function CardOverlays({
   data,
   prefs,
+  userState,
   variant = "poster",
   hasProgressBar = false,
 }: CardOverlaysProps) {
+  const staticStatus = resolveStaticWatchStatus(userState, variant);
+  if (staticStatus === null) {
+    const unstarted = unstartedEpisodeCount(userState, variant);
+    if (unstarted !== null) {
+      return (
+        <CardOverlaysWithUnstartedCount
+          data={data}
+          prefs={prefs}
+          variant={variant}
+          hasProgressBar={hasProgressBar}
+          unstartedCount={unstarted}
+        />
+      );
+    }
+  }
+  return (
+    <CardOverlaysLayer
+      data={data}
+      prefs={prefs}
+      variant={variant}
+      hasProgressBar={hasProgressBar}
+      status={staticStatus}
+    />
+  );
+}
+
+function CardOverlaysLayer({
+  data,
+  prefs,
+  variant = "poster",
+  hasProgressBar = false,
+  status,
+}: Omit<CardOverlaysProps, "userState"> & { status: ResolvedWatchStatus | null }) {
   // The language badge resolves names from lazily loaded data and stays empty
   // until it arrives; this re-renders the card when it does. Cards without the
   // badge skip the re-render.
-  useLanguageNamesLoaded(prefs.items.original_language?.enabled === true);
+  useLanguageNamesLoaded(Boolean(data && prefs?.items.original_language?.enabled === true));
   const preset = useMemo(
-    () => applyOverlayStyle(getPreset(prefs.preset), prefs.style),
-    [prefs.preset, prefs.style],
+    () => (prefs ? applyOverlayStyle(getPreset(prefs.preset), prefs.style) : null),
+    [prefs],
   );
   const resolve = (pos: OverlayPosition, limit: number): ResolvedBadge[] => {
+    if (!data || !prefs || !preset) return [];
     const builtIn = orderedOverlaysForPosition(prefs, pos)
       .map((def) => resolveBadge(def, data, preset, prefs.items[def.id]))
       .filter((badge): badge is ResolvedBadge => badge !== null);
@@ -565,35 +402,35 @@ export default function CardOverlays({
   const bottomRight = resolve("bottom-right", MAX_BADGES_PER_CORNER);
   const leftRail = resolve("left-edge", MAX_BADGES_PER_RAIL);
   const rightRail = resolve("right-edge", MAX_BADGES_PER_RAIL);
+  const hasAnyBadges =
+    topLeft.length > 0 ||
+    bottomLeft.length > 0 ||
+    bottomRight.length > 0 ||
+    leftRail.length > 0 ||
+    rightRail.length > 0;
+
   const wide = variant === "wide";
-  const band = preset.layout === "band";
-  const scalingMode: ScalingMode = wide
-    ? "fixed"
-    : supportsContainerQueryUnits()
-      ? "container"
-      : "legacy";
+  const hasContainerUnits = supportsContainerQueryUnits();
+  const scalingMode: ScalingMode = wide ? "fixed" : hasContainerUnits ? "container" : "legacy";
+  const statusScalingMode: ScalingMode = hasContainerUnits ? "container" : "legacy";
   const layerRef = useRef<HTMLDivElement>(null);
-  const edgeInset = overlayLength(EDGE_INSET, scalingMode, POSTER_VARS.edgeInset);
-  const edgeGap = overlayLength(EDGE_GAP, scalingMode, POSTER_VARS.edgeGap);
-  // Poster cards keep the top-right corner clear for the watch-status
-  // indicator; wide cards never draw it.
-  const topRight = !wide
-    ? `calc(${edgeInset} + ${overlayLength(STATUS_RESERVE, scalingMode, POSTER_VARS.statusReserve)})`
-    : edgeInset;
-  // A filled badge on a rail sits flush against the edge as a tab; a
-  // transparent one (minimal, band) keeps the corner inset.
-  const flushRails = !band && preset.id !== "minimal";
-  const railInset = flushRails ? 0 : edgeInset;
+  const [layerWidth, setLayerWidth] = useState(POSTER_REFERENCE_WIDTH);
 
   useLayoutEffect(() => {
     const layer = layerRef.current;
-    const roundedPoster = scalingMode !== "fixed" && preset.borderRadius !== "full";
-    if (!layer || (scalingMode !== "legacy" && !roundedPoster)) {
+    if (!layer || (!hasAnyBadges && !status)) return;
+    const roundedPoster =
+      preset !== null && scalingMode !== "fixed" && preset.borderRadius !== "full";
+    const needsLegacyBadges = preset !== null && scalingMode === "legacy";
+    const needsLegacyStatus = status !== null && statusScalingMode === "legacy";
+    const needsTopMeasure = topLeft.length > 0 && status !== null && preset?.layout !== "band";
+
+    if (!needsLegacyBadges && !roundedPoster && !needsLegacyStatus && !needsTopMeasure) {
       return;
     }
 
-    let baseBorderRadius = preset.borderRadius === "full" ? 0 : preset.borderRadius;
-    if (roundedPoster) {
+    let baseBorderRadius = preset && preset.borderRadius !== "full" ? preset.borderRadius : 0;
+    if (roundedPoster && preset) {
       layer.style.removeProperty(POSTER_VARS.borderRadius);
       const badge = layer.querySelector<HTMLElement>("span[data-overlay-badge][class*='rounded']");
       if (badge) {
@@ -606,11 +443,10 @@ export default function CardOverlays({
       }
     }
 
-    if (typeof ResizeObserver === "undefined") return;
-    const update = (width: number) => {
-      if (scalingMode === "legacy") {
+    const applyDomVars = (width: number, height: number) => {
+      if (needsLegacyBadges && preset) {
         applyLegacyPosterScale(layer, width, preset, baseBorderRadius);
-      } else {
+      } else if (roundedPoster) {
         setLegacyLength(
           layer,
           POSTER_VARS.borderRadius,
@@ -618,15 +454,56 @@ export default function CardOverlays({
           width / POSTER_REFERENCE_WIDTH,
         );
       }
+      if (needsLegacyStatus) {
+        applyLegacyWatchStatusScale(layer, width, height, variant);
+      }
     };
-    update(layer.getBoundingClientRect().width);
+    let cancelled = false;
+    const syncLayerWidth = (width: number) => {
+      if (cancelled || !needsTopMeasure || width <= 0) return;
+      setLayerWidth((prev) => (Math.abs(prev - width) < 0.5 ? prev : width));
+    };
+    const rect = layer.getBoundingClientRect();
+    // Apply legacy CSS variables synchronously during layout so child
+    // TopFittedBadge microtask measurements always see updated font/padding sizes.
+    applyDomVars(rect.width, rect.height);
+    queueMicrotask(() => syncLayerWidth(rect.width));
+    if (typeof ResizeObserver === "undefined") {
+      return () => {
+        cancelled = true;
+      };
+    }
     const observer = new ResizeObserver((entries) => {
       const entry = entries[0];
-      if (entry) update(entry.contentRect.width);
+      if (!entry) return;
+      applyDomVars(entry.contentRect.width, entry.contentRect.height);
+      syncLayerWidth(entry.contentRect.width);
     });
     observer.observe(layer);
-    return () => observer.disconnect();
-  }, [preset, scalingMode]);
+    return () => {
+      cancelled = true;
+      observer.disconnect();
+    };
+  }, [hasAnyBadges, preset, scalingMode, status, statusScalingMode, topLeft.length, variant]);
+
+  if (!hasAnyBadges && !status) {
+    return null;
+  }
+
+  const band = preset?.layout === "band";
+  const edgeInset = overlayLength(EDGE_INSET, scalingMode, POSTER_VARS.edgeInset);
+  const edgeGap = overlayLength(EDGE_GAP, scalingMode, POSTER_VARS.edgeGap);
+  // The progress bar's top edge sits at a fixed 0.5rem + 3px
+  // (WatchProgressBar) while edgeInset shrinks with the card, so small cards
+  // need the fixed 14px floor (0.5rem + 6px) to keep bottom badges clear of it.
+  const bottomInset = hasProgressBar
+    ? `max(calc(${edgeInset} * 2), calc(0.5rem + 6px))`
+    : edgeInset;
+  const wsCss = watchStatusCss(variant, statusScalingMode);
+  // A filled badge on a rail sits flush against the edge as a tab; a
+  // transparent one (minimal, band) keeps the corner inset.
+  const flushRails = !band && preset?.id !== "minimal";
+  const railInset = flushRails ? 0 : edgeInset;
 
   const bandScrim = (edge: "top" | "bottom"): CSSProperties => ({
     background: `linear-gradient(to ${edge === "top" ? "bottom" : "top"}, rgb(0 0 0 / 0.85), rgb(0 0 0 / 0.6) 55%, transparent)`,
@@ -635,38 +512,69 @@ export default function CardOverlays({
   return (
     // Positions are on the artwork, which doesn't mirror: the layer lays out left to
     // right in every language (its rows are flex rows, and the overflow check
-    // measures right edges).
+    // measures right edges). container-type: size lets watch status scale with
+    // width, height, or the shorter side (cqi, cqh, cqmin).
     <div
       ref={layerRef}
       dir="ltr"
       data-card-overlays={variant}
       className="@container/card-overlays pointer-events-none absolute inset-0 z-10"
+      style={{ containerType: "size" }}
     >
+      {topLeft.length === 0 && status ? (
+        <div
+          data-overlay-edge="top"
+          className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-end"
+        >
+          <div className="shrink-0" style={{ paddingTop: wsCss.inset, paddingRight: wsCss.inset }}>
+            <WatchStatusBadge status={status} variant={variant} scalingMode={statusScalingMode} />
+          </div>
+        </div>
+      ) : null}
       {topLeft.length > 0 &&
+        preset &&
         (band ? (
           <div
             data-overlay-edge="top"
             className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start"
             style={{
               ...bandScrim("top"),
-              paddingTop: edgeInset,
               paddingLeft: edgeInset,
-              paddingRight: topRight,
+              paddingRight: status ? 0 : edgeInset,
               paddingBottom: `calc(${edgeInset} * 3)`,
+              columnGap: edgeGap,
             }}
           >
-            <BandMarks badges={topLeft} preset={preset} scalingMode={scalingMode} />
+            <div className="min-w-0 flex-1" style={{ paddingTop: edgeInset }}>
+              <BandMarks badges={topLeft} preset={preset} scalingMode={scalingMode} />
+            </div>
+            {status ? (
+              <div
+                className="shrink-0"
+                style={{ paddingTop: wsCss.inset, paddingRight: wsCss.inset }}
+              >
+                <WatchStatusBadge
+                  status={status}
+                  variant={variant}
+                  scalingMode={statusScalingMode}
+                />
+              </div>
+            ) : null}
           </div>
         ) : (
-          <div
-            data-overlay-edge="top"
-            className="pointer-events-none absolute inset-x-2 top-2 z-10 flex items-start justify-start gap-2"
-            style={{ top: edgeInset, right: topRight, left: edgeInset, gap: edgeGap }}
-          >
-            <BadgeStack badges={topLeft} align="start" preset={preset} scalingMode={scalingMode} />
-          </div>
+          <TopCornerRow
+            badges={topLeft}
+            preset={preset}
+            scalingMode={scalingMode}
+            status={status}
+            variant={variant}
+            statusScalingMode={statusScalingMode}
+            edgeInset={edgeInset}
+            edgeGap={edgeGap}
+            layerWidth={layerWidth}
+          />
         ))}
-      {leftRail.length > 0 && (
+      {leftRail.length > 0 && preset && (
         <div
           data-overlay-edge="left"
           className="pointer-events-none absolute top-1/2 z-10 flex max-w-[60%] -translate-y-1/2"
@@ -681,7 +589,7 @@ export default function CardOverlays({
           />
         </div>
       )}
-      {rightRail.length > 0 && (
+      {rightRail.length > 0 && preset && (
         <div
           data-overlay-edge="right"
           className="pointer-events-none absolute top-1/2 z-10 flex max-w-[60%] -translate-y-1/2 justify-end"
@@ -697,6 +605,7 @@ export default function CardOverlays({
         </div>
       )}
       {(bottomLeft.length > 0 || bottomRight.length > 0) &&
+        preset &&
         (band ? (
           /* One centred strip for the whole bottom edge, left corner first. */
           <div
@@ -706,12 +615,7 @@ export default function CardOverlays({
               ...bandScrim("bottom"),
               paddingTop: `calc(${edgeInset} * 3)`,
               paddingInline: edgeInset,
-              // The progress bar's top edge sits at a fixed 0.5rem + 3px
-              // (WatchProgressBar) while edgeInset shrinks with the card, so
-              // small cards need the fixed floor to keep the marks clear of it.
-              paddingBottom: hasProgressBar
-                ? `max(calc(${edgeInset} * 2), calc(0.5rem + 6px))`
-                : edgeInset,
+              paddingBottom: bottomInset,
             }}
           >
             <BandMarks
@@ -725,14 +629,11 @@ export default function CardOverlays({
              the top row; card actions cover them by design (see above). The
              single exception is a watch-progress bar, which lives in this same
              edge strip and would be cut in half by a flush badge, so hosts
-             that draw one lift the row by one edge step. */
+             that draw one lift the row clear of it with the same floor as band. */
           <div
             data-overlay-edge="bottom"
-            className={cn(
-              "pointer-events-none absolute inset-x-2 bottom-2 z-10",
-              hasProgressBar && "mb-2",
-            )}
-            style={{ right: edgeInset, bottom: edgeInset, left: edgeInset }}
+            className="pointer-events-none absolute inset-x-2 bottom-2 z-10"
+            style={{ right: edgeInset, bottom: bottomInset, left: edgeInset }}
           >
             <BottomRows
               left={bottomLeft}

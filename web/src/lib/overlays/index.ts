@@ -81,3 +81,4 @@ export {
 } from "./sample-data";
 export type { OverlayPreviewVariant } from "./sample-data";
 export { ATTENTION_ACCENT } from "./registry/ribbons";
+export { formatOverlayLines } from "./registry/tech";
