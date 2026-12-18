@@ -209,7 +209,10 @@ func (h *PlaybackHandler) sendCompatResumeStart(
 	position := compatScrobblePosition(playSession, sample)
 	sentAt := time.Now()
 	_ = h.dispatchCompatScrobbleAt(ctx, compatScrobbleStart, playSession, sample, source, &position)
-	h.recordCompatResumeScrobble(playSession.ID, sample.ID, position, sentAt)
+	h.recordCompatResumeScrobble(playSession, sample.ID, position, sentAt)
+	// Keep the caller's snapshot tied to this start even when reconstruction
+	// reuses the previous upstream ID.
+	playSession.ResumeScrobbleSentAt = sentAt
 }
 
 // recordCompatResumeScrobble stores the start sent for upstreamID, if that is
@@ -218,12 +221,15 @@ func (h *PlaybackHandler) sendCompatResumeStart(
 // captured values and writes the session; a mismatch is skipped rather than
 // failed, since a replay error would fail every later durable write for the
 // session.
-func (h *PlaybackHandler) recordCompatResumeScrobble(playSessionID, upstreamID string, position float64, sentAt time.Time) {
+func (h *PlaybackHandler) recordCompatResumeScrobble(play *PlaybackSession, upstreamID string, position float64, sentAt time.Time) {
 	if h == nil || h.playbackStore == nil || upstreamID == "" {
 		return
 	}
-	_ = h.playbackStore.Update(playSessionID, func(current *PlaybackSession) error {
-		if current.UpstreamSessionID == upstreamID {
+	// Replaying a queued start must not overwrite a newer start on the
+	// same upstream, or a refusal queued behind it could end that play.
+	previous := play.ResumeScrobbleSentAt
+	_ = h.playbackStore.Update(play.ID, func(current *PlaybackSession) error {
+		if current.UpstreamSessionID == upstreamID && current.ResumeScrobbleSentAt.Equal(previous) {
 			current.ResumeScrobbleUpstreamID = upstreamID
 			current.ResumeScrobblePosition = position
 			current.ResumeScrobbleSentAt = sentAt

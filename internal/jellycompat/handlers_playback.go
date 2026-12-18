@@ -2222,6 +2222,9 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 		if autoVideoToolboxBitrate > 0 {
 			reqBody.TargetBitrateKbps = source.TargetBitrateKbps
 		}
+		if err := h.checkVideoEncodeStart(playSessionID, upstreamSessionID, source, true); err != nil {
+			return err
+		}
 		nodeResponse, status, cleanupRequired, err = dispatch(reqBody)
 		validationErr = nil
 		if isCompatToneMapExecutionError(err) {

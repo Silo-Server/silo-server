@@ -401,6 +401,7 @@ func TestStartRemoteToneMapReportsConfirmedExecutorAndFallback(t *testing.T) {
 	tests := []struct {
 		name                 string
 		rejectHardwareStatus int
+		disableOnRetry       bool
 		rejectSoftware       bool
 		wantDispatches       int32
 		wantHWAccel          string
@@ -408,6 +409,7 @@ func TestStartRemoteToneMapReportsConfirmedExecutorAndFallback(t *testing.T) {
 		wantErrParts         []string
 	}{
 		{name: "hardware", wantDispatches: 1, wantHWAccel: tonemap.BackendQSV, wantMode: tonemap.ModeHardware},
+		{name: "disabled during hardware rejection", rejectHardwareStatus: http.StatusUnprocessableEntity, disableOnRetry: true, wantDispatches: 1},
 		{name: "unprocessable software fallback", rejectHardwareStatus: http.StatusUnprocessableEntity, wantDispatches: 2, wantHWAccel: playback.HWAccelNone, wantMode: tonemap.ModeSoftware},
 		{name: "not implemented software fallback", rejectHardwareStatus: http.StatusNotImplemented, wantDispatches: 2, wantHWAccel: playback.HWAccelNone, wantMode: tonemap.ModeSoftware},
 		{name: "software fallback rejected", rejectHardwareStatus: http.StatusUnprocessableEntity, rejectSoftware: true, wantDispatches: 2, wantErrParts: []string{"initial status 422", "retry status 503"}},
@@ -451,6 +453,11 @@ func TestStartRemoteToneMapReportsConfirmedExecutorAndFallback(t *testing.T) {
 
 			recipeStore := &stubRecipeNodeStore{}
 			handler, sessionMgr, playbackStore := newRemoteTranscodeHandler(t, node.URL, recipeStore)
+			if test.disableOnRetry {
+				handler.PlaybackConfig = func() config.PlaybackConfig {
+					return config.PlaybackConfig{TranscodeEnabled: dispatches.Load() == 0}
+				}
+			}
 			handler.SettingsRepo = stubSettingsReader{values: map[string]string{
 				config.PlaybackTranscodeHardwareToneMapSettingKey: "true",
 				config.PlaybackTranscodeSoftwareToneMapSettingKey: "true",
@@ -461,6 +468,12 @@ func TestStartRemoteToneMapReportsConfirmedExecutorAndFallback(t *testing.T) {
 			err := handler.startRemoteTranscode(context.Background(), "play-1", "upstream-1", testRemoteTranscodeSource(), file, 0, node.URL)
 			if got := dispatches.Load(); got != test.wantDispatches {
 				t.Fatalf("start dispatches = %d, want %d", got, test.wantDispatches)
+			}
+			if test.disableOnRetry {
+				if !errors.Is(err, errServerVideoTranscodingDisabled) {
+					t.Fatalf("start error = %v, want disabled transcoding", err)
+				}
+				return
 			}
 			if len(test.wantErrParts) > 0 {
 				if err == nil {

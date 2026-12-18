@@ -2061,8 +2061,15 @@ func (h *PlaybackHandler) claimRefusedEncode(ctx context.Context, play *Playback
 	}
 	event, sendStop := h.compatScrobbleEvent(ctx, compatScrobbleStop, play, upstream, nil, nil)
 	token := play.CompatToken
+	startedAt := play.ResumeScrobbleSentAt
 	err := h.playbackStore.Update(play.ID, func(current *PlaybackSession) error {
-		if current.Terminal || current.CompatToken != token || current.UpstreamSessionID != upstreamID || current.TranscodeStarted || current.Recipe != nil {
+		if current.CompatToken != token || current.UpstreamSessionID != upstreamID || !current.ResumeScrobbleSentAt.Equal(startedAt) ||
+			current.TranscodeStarted || current.Recipe != nil {
+			return errUpstreamReplaced
+		}
+		// ActiveEncodings on another replica can hide the play without a
+		// stop. A replay may fill that marker but must keep an existing stop.
+		if current.Terminal && (!sendStop || current.TerminalScrobbleEvent != nil) {
 			return errUpstreamReplaced
 		}
 		current.Terminal = true
@@ -3542,16 +3549,19 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 		// the replacement in the same output directory.
 		h.tm.CloseTranscodeSessionIf(upstreamSessionID, existing, "")
 	}
-	if err := h.checkVideoEncodeStart(playSessionID, upstreamSessionID, source, false); err != nil {
-		unlock()
-		return nil, err
+	// A rejected attempt can leave the first encode to a different backend.
+	start := func(opts playback.TranscodeOpts) (*playback.TranscodeSession, error) {
+		if err := h.checkVideoEncodeStart(playSessionID, upstreamSessionID, source, false); err != nil {
+			return nil, err
+		}
+		return playback.StartTranscode(ctx, opts)
 	}
 	manifestDeadline := time.Now().Add(compatManifestStartupTimeout)
 	// A disabled pipeline returns opts unchanged. An enabled one never carries
 	// a tone-map recipe, so the tone-map downgrade below cannot apply to it.
-	transcodeSession, err := playback.StartTranscode(ctx, autoPipeline.Current())
-	if err != nil && downgradeCompatLocalToneMap(&opts, toneMapCapabilities, autoVideoToolboxBitrate) {
-		transcodeSession, err = playback.StartTranscode(ctx, opts)
+	transcodeSession, err := start(autoPipeline.Current())
+	if err != nil && !errors.Is(err, errServerVideoTranscodingDisabled) && downgradeCompatLocalToneMap(&opts, toneMapCapabilities, autoVideoToolboxBitrate) {
+		transcodeSession, err = start(opts)
 		if err == nil {
 			manifestDeadline = time.Now().Add(compatManifestStartupTimeout)
 		}
@@ -3588,7 +3598,7 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 				replaceUnlock()
 				return nil, readyErr
 			}
-			transcodeSession, err = playback.StartTranscode(ctx, opts)
+			transcodeSession, err = start(opts)
 			if err != nil {
 				replaceUnlock()
 				return nil, err
@@ -3610,7 +3620,7 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 		// An explicit hardware backend has no fallback order, but its decoder
 		// can still reject the source, so it is waited on too.
 		var successor *playback.TranscodeSession
-		transcodeSession, successor, err = h.awaitCompatAutoTranscode(ctx, upstreamSessionID, source, requiredToneMapMode, autoPipeline, transcodeSession)
+		transcodeSession, successor, err = h.awaitCompatAutoTranscode(ctx, upstreamSessionID, source, requiredToneMapMode, autoPipeline, transcodeSession, start)
 		if err != nil {
 			return nil, err
 		}
@@ -3704,6 +3714,7 @@ func (h *PlaybackHandler) awaitCompatAutoTranscode(
 	requiredToneMapMode tonemap.Mode,
 	pipeline *playback.AutoTranscodePipeline,
 	transcodeSession *playback.TranscodeSession,
+	start func(playback.TranscodeOpts) (*playback.TranscodeSession, error),
 ) (*playback.TranscodeSession, *playback.TranscodeSession, error) {
 	for {
 		_, readyErr := transcodeSession.WaitForGenerationManifest(compatManifestStartupTimeout)
@@ -3755,7 +3766,7 @@ func (h *PlaybackHandler) awaitCompatAutoTranscode(
 			"next_software_decode", next.SoftwareVideoDecode,
 			"error", readyErr,
 		)
-		replacement, err := playback.StartTranscode(ctx, next)
+		replacement, err := start(next)
 		if err != nil {
 			replaceUnlock()
 			return nil, nil, err
