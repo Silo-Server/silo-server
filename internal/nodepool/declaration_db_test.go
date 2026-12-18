@@ -87,41 +87,16 @@ func TestNodeDeclarationsLockFieldsDB(t *testing.T) {
 	}
 }
 
-// A proxy adds its own row only when asked to, is found again by its URL, and
-// keeps that address: a transcode node's key cannot declare it under another
-// spelling.
-func TestProxyDeclarationsDB(t *testing.T) {
+// A node's key must not take a proxy's address under another spelling.
+func TestNodeCannotDeclareAProxysURLDB(t *testing.T) {
 	pool := nodeKeyTestPool(t)
 	ctx := t.Context()
 	repo, store := NewRepository(pool), NewAdminConfigurationStore(pool)
 	node := createNodeKeyTestNode(t, store, repo, NodeTypeTranscode, nodeKeyTestURL("declare-beside-proxy"))
-
-	proxyURL := nodeKeyTestURL("declare-proxy")
-	public := proxyURL + "-public"
-	if _, _, err := store.DeclareProxy(ctx, ProxyIdentity{URL: proxyURL}, UpdateNodeInput{PublicURL: &public}, false); !errors.Is(err, ErrProxyNotRegistered) {
-		t.Fatalf("unregistered proxy without registration: %v, want ErrProxyNotRegistered", err)
-	}
-	proxy, created, err := store.DeclareProxy(ctx, ProxyIdentity{URL: proxyURL}, UpdateNodeInput{PublicURL: &public}, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = repo.Delete(ctx, proxy.ID) })
-	if !created || proxy.Type != NodeTypeProxy || !proxy.Enabled || proxy.URL != proxyURL || !slices.Equal(proxy.EnvManaged, []string{FieldPublicURL}) {
-		t.Fatalf("self-registered proxy: created %v, %+v", created, proxy)
-	}
-	// Nor does a proxy add itself at an address a node has under another
-	// spelling.
-	if _, _, err := store.DeclareProxy(ctx, ProxyIdentity{URL: node.URL + ":80"}, UpdateNodeInput{}, true); !errors.Is(err, ErrNodeIdentityConflict) {
-		t.Fatalf("registering at a transcode node's URL: %v, want ErrNodeIdentityConflict", err)
-	}
-	// A node's key must not take a proxy's address under another spelling.
-	shadow := proxyURL + "/"
+	proxy := createNodeKeyTestNode(t, store, repo, NodeTypeProxy, nodeKeyTestURL("declare-proxy"))
+	shadow := proxy.URL + "/"
 	if _, _, err := store.Declare(ctx, node.ID, UpdateNodeInput{URL: &shadow}); !errors.Is(err, ErrTranscodeNodeURLTaken) {
 		t.Fatalf("declaring a proxy's URL: %v, want ErrTranscodeNodeURLTaken", err)
-	}
-	again, created, err := store.DeclareProxy(ctx, ProxyIdentity{URL: proxyURL + "/"}, UpdateNodeInput{}, false)
-	if err != nil || created || again.ID != proxy.ID || len(again.EnvManaged) != 0 {
-		t.Fatalf("restarted proxy: created %v, id %d (want %d), env_managed %v, err %v", created, again.ID, proxy.ID, again.EnvManaged, err)
 	}
 }
 
@@ -161,57 +136,52 @@ func TestSignedProxyDeclarationIgnoresPublicURLDB(t *testing.T) {
 	}
 }
 
-// A proxy row can hold locks a database declaration left. The
-// database declaration owns the public_url lock: the signed one neither
-// releases it (by omitting public_url) nor changes the value, while the
-// database declaration keeps setting and releasing it as before.
-func TestSignedDeclarationPreservesDatabaseOriginLockDB(t *testing.T) {
+// A proxy row can hold locks from before proxies worked from their keys,
+// when a proxy declared straight to the database. The proxy's first signed
+// declaration releases them, whatever it declares, without taking the locked
+// value from the key: the administrator can change the field again, and no
+// manual step is needed on upgrade.
+func TestSignedDeclarationClearsDatabaseOriginLockDB(t *testing.T) {
 	pool := nodeKeyTestPool(t)
 	ctx := t.Context()
 	repo, store := NewRepository(pool), NewAdminConfigurationStore(pool)
 	accept := func(int64) error { return nil }
-	identity := ProxyIdentity{URL: nodeKeyTestURL("shadow-proxy")}
+	proxy := createNodeKeyTestNode(t, store, repo, NodeTypeProxy, nodeKeyTestURL("locked-proxy"))
 	envURL := "https://edge.example.com"
-	proxy, _, err := store.DeclareProxy(ctx, identity, UpdateNodeInput{PublicURL: &envURL}, true)
-	if err != nil {
+	if _, _, err := store.Update(ctx, proxy.ID, UpdateNodeInput{PublicURL: &envURL}, accept); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = repo.Delete(ctx, proxy.ID) })
-	if !slices.Equal(proxy.EnvManaged, []string{FieldPublicURL}) {
-		t.Fatalf("database declaration: env_managed %v", proxy.EnvManaged)
+	lock := func() {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `UPDATE stream_nodes SET env_managed = $2 WHERE id = $1`, proxy.ID, []string{FieldPublicURL, FieldGroup}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	moved := "https://edge-2.example.com"
+	lock()
+	if _, _, err := store.Update(ctx, proxy.ID, UpdateNodeInput{PublicURL: &moved}, accept); !errors.Is(err, ErrEnvManagedField) {
+		t.Fatalf("an administrator changing a locked public_url: %v, want ErrEnvManagedField", err)
 	}
 
 	bandwidth, elsewhere := 50_000, "https://elsewhere.example.net"
 	for _, input := range []UpdateNodeInput{
+		{},
 		{MaxBandwidthKbps: &bandwidth},
 		{PublicURL: &elsewhere, MaxBandwidthKbps: &bandwidth},
 	} {
+		lock()
 		node, _, err := store.Declare(ctx, proxy.ID, input)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if *node.PublicURL != envURL || *node.MaxBandwidthKbps != bandwidth || !slices.Equal(node.EnvManaged, []string{FieldPublicURL}) {
-			t.Fatalf("signed declaration: public_url %v, env_managed %v", *node.PublicURL, node.EnvManaged)
+		if *node.PublicURL != envURL || len(node.EnvManaged) != 0 {
+			t.Fatalf("signed declaration %v: public_url %v, env_managed %v; want the row's address and no lock", input.SetFields(), *node.PublicURL, node.EnvManaged)
+		}
+		if row, err := repo.GetByID(ctx, proxy.ID); err != nil || len(row.EnvManaged) != 0 {
+			t.Fatalf("stored env_managed %v, %v", row.EnvManaged, err)
 		}
 	}
-	node, _, err := store.Declare(ctx, proxy.ID, UpdateNodeInput{})
-	if err != nil || !slices.Equal(node.EnvManaged, []string{FieldPublicURL}) {
-		t.Fatalf("empty signed declaration: env_managed %v, err %v", node.EnvManaged, err)
-	}
-	moved := "https://edge-2.example.com"
-	if _, _, err := store.Update(ctx, proxy.ID, UpdateNodeInput{PublicURL: &moved}, accept); !errors.Is(err, ErrEnvManagedField) {
-		t.Fatalf("an administrator changing the database-declared public_url: %v, want ErrEnvManagedField", err)
-	}
-
-	// The database declaration is unchanged: it sets public_url, and leaving
-	// it out releases the lock for the administrator.
-	if node, _, err = store.DeclareProxy(ctx, identity, UpdateNodeInput{PublicURL: &moved}, false); err != nil || *node.PublicURL != moved {
-		t.Fatalf("database declaration of a new public_url: %v", err)
-	}
-	if node, _, err = store.DeclareProxy(ctx, identity, UpdateNodeInput{}, false); err != nil || len(node.EnvManaged) != 0 {
-		t.Fatalf("empty database declaration: env_managed %v, err %v", node.EnvManaged, err)
-	}
-	if _, _, err := store.Update(ctx, proxy.ID, UpdateNodeInput{PublicURL: &envURL}, accept); err != nil {
+	if node, _, err := store.Update(ctx, proxy.ID, UpdateNodeInput{PublicURL: &moved}, accept); err != nil || *node.PublicURL != moved {
 		t.Fatalf("an administrator after the lock was released: %v", err)
 	}
 }
@@ -219,8 +189,8 @@ func TestSignedDeclarationPreservesDatabaseOriginLockDB(t *testing.T) {
 // A proxy's key cannot move its row into another group or raise its caps,
 // and cannot lock the administrator out of any field: a signed declaration
 // drops group, lowers a cap but never raises one (0 is unlimited), and
-// leaves env_managed as it was, so the administrator's later changes to all
-// of them succeed. Locks already on the row stay.
+// records no lock, so the administrator's later changes to all of them
+// succeed.
 func TestSignedProxyDeclarationCannotMoveGroupOrRaiseCapsDB(t *testing.T) {
 	pool := nodeKeyTestPool(t)
 	ctx := t.Context()
@@ -260,15 +230,5 @@ func TestSignedProxyDeclarationCannotMoveGroupOrRaiseCapsDB(t *testing.T) {
 	if node, _, err = store.Update(ctx, proxy.ID, UpdateNodeInput{Group: &other, MaxJobs: &admin, MaxBandwidthKbps: &admin}, accept); err != nil ||
 		*node.Group != other || *node.MaxBandwidthKbps != admin {
 		t.Fatalf("administrator after signed declarations: %+v, %v", node, err)
-	}
-
-	// A lock the row already has (a database declaration's, or one an
-	// older core recorded) is neither released nor joined by another.
-	if _, err := pool.Exec(ctx, `UPDATE stream_nodes SET env_managed = $2 WHERE id = $1`, proxy.ID, []string{FieldGroup, FieldMaxJobs}); err != nil {
-		t.Fatal(err)
-	}
-	if node, _, err = store.Declare(ctx, proxy.ID, UpdateNodeInput{MaxBandwidthKbps: &less}); err != nil ||
-		!slices.Equal(node.EnvManaged, []string{FieldGroup, FieldMaxJobs}) || *node.Group != other {
-		t.Fatalf("signed declaration beside existing locks: %+v, %v", node, err)
 	}
 }

@@ -2138,17 +2138,17 @@
 # Node declarations: a declaration writes its fields and sets env_managed to
 # exactly their names without moving the admin revision or pool generation on
 # its own; administrator updates that change a declared field are refused and
-# ones that restate it pass; a taken URL is refused. A proxy registers itself
-# only when asked to, and a node cannot declare a proxy's address.
+# ones that restate it pass; a taken URL is refused. A node cannot declare a
+# proxy's address.
 ./internal/nodepool TestNodeDeclarationsLockFieldsDB
-./internal/nodepool TestProxyDeclarationsDB
+./internal/nodepool TestNodeCannotDeclareAProxysURLDB
 
 # A proxy's declaration over its key never sets public_url or group, malformed
-# values included, never raises a cap, and neither creates nor releases a
-# lock: one a database declaration left stays, and an administrator can
-# change an unlocked field.
+# values included, never raises a cap, and holds no lock: one left from before
+# proxies worked from their keys is released, and an administrator can change
+# every field.
 ./internal/nodepool TestSignedProxyDeclarationIgnoresPublicURLDB
-./internal/nodepool TestSignedDeclarationPreservesDatabaseOriginLockDB
+./internal/nodepool TestSignedDeclarationClearsDatabaseOriginLockDB
 ./internal/nodepool TestSignedProxyDeclarationCannotMoveGroupOrRaiseCapsDB
 
 # Declared transcode nodes: an API server creates the declared rows with their

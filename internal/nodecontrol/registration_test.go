@@ -118,8 +118,8 @@ func TestRegistrationOverTheWire(t *testing.T) {
 // validatingNodes applies a declaration the way the core's store checks it,
 // by the declaring row's type, records what it accepted and writes the
 // declared values to the row. On a proxy's row it applies the signed route's
-// rules as nodepool's declaredWithNodeKey does: a cap is only lowered, and
-// env_managed stays as it was.
+// rules as nodepool's keyedProxyDeclaration does: a cap is only lowered, and
+// env_managed is cleared.
 type validatingNodes struct {
 	nodes    *fakeNodes
 	declared map[int]nodepool.UpdateNodeInput
@@ -148,8 +148,9 @@ func (v *validatingNodes) DeclareNode(ctx context.Context, id int, input nodepoo
 		if input.MaxJobs != nil && (!proxy || !raisesCap(row.MaxJobs, input.MaxJobs)) {
 			row.MaxJobs = input.MaxJobs
 		}
-		if !proxy {
-			row.EnvManaged = input.SetFields()
+		row.EnvManaged = input.SetFields()
+		if proxy {
+			row.EnvManaged = nil
 		}
 	})
 	node, err = v.nodes.GetByID(ctx, id)
@@ -164,8 +165,8 @@ func raisesCap(stored, declared *int) bool {
 	return *declared <= 0 || *declared > *stored
 }
 
-// A proxy declares its bandwidth cap over the control plane, with the rules
-// its own database declaration follows, but not its public URL: only an
+// A proxy declares its bandwidth cap over the control plane, but not its
+// public URL: only an
 // administrator sets where clients are sent for a proxy's media, so the
 // declared one is dropped and the rest applies.
 func TestProxyRegistrationIgnoresPublicURLAndAppliesBandwidth(t *testing.T) {

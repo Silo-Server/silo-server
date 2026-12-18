@@ -39,8 +39,8 @@ type proxyDeclared struct {
 // proxy declared (nil for a transcode node). A proxy's key cannot move where
 // its clients are sent, nor which group's placements it joins: only an
 // administrator sets either. The store applies the same rule under the row
-// lock (nodepool's declaredWithNodeKey), where it also keeps a cap from
-// being raised and leaves the row's locks as they were. A transcode node
+// lock (nodepool's keyedProxyDeclaration), where it also keeps a cap from
+// being raised and clears the row's locks. A transcode node
 // keeps its input and is refused a public_url by the store.
 func (s *Server) withoutProxyOrigin(ctx context.Context, id int, input *nodepool.UpdateNodeInput) (*proxyDeclared, error) {
 	if input.PublicURL == nil && input.Group == nil && input.MaxJobs == nil && input.MaxBandwidthKbps == nil {
