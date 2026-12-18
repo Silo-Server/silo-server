@@ -357,7 +357,7 @@ func (s *Scanner) ScanFolder(ctx context.Context, folder *models.MediaFolder) (*
 	watchCtx = context.WithValue(watchCtx, walkListingsKey{}, newWalkListings())
 	result, err := s.scanPaths(watchCtx, folder, folder.Paths, folder.Paths, true)
 	if err == nil && result != nil && !result.EmptyRootGuarded {
-		err = s.scanOptionalThemeSongs(watchCtx, folder, "", false)
+		err = s.scanOptionalThemeSongs(watchCtx, folder, "", false, result.UnreachableRoots)
 	}
 	return result, err
 }
@@ -433,7 +433,7 @@ func (s *Scanner) ScanSubtree(ctx context.Context, folder *models.MediaFolder, s
 	watchCtx = context.WithValue(watchCtx, walkListingsKey{}, newWalkListings())
 	result, err := s.scanPaths(watchCtx, folder, []string{cleanSubtree}, []string{cleanSubtree}, false)
 	if err == nil && result != nil && !result.EmptyRootGuarded {
-		err = s.scanOptionalThemeSongs(watchCtx, folder, cleanSubtree, false)
+		err = s.scanOptionalThemeSongs(watchCtx, folder, cleanSubtree, false, result.UnreachableRoots)
 	}
 	return result, err
 }
@@ -3022,7 +3022,7 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 		if !pathWithinAnyRoot(dir, folder.Paths) {
 			return fmt.Errorf("theme owner is outside the library")
 		}
-		return s.scanThemeSongs(ctx, folder, dir, true)
+		return s.scanThemeSongs(ctx, folder, dir, true, nil)
 	}
 	if !SupportsVideoFile(cleanFile) {
 		if reason := unsupportedVideoFileReason(cleanFile); reason != "" {
@@ -3131,7 +3131,7 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 			"scope", filepath.Clean(filePath),
 		)
 	}
-	return s.scanOptionalThemeSongs(ctx, folder, filepath.Dir(filePath), true)
+	return s.scanOptionalThemeSongs(ctx, folder, filepath.Dir(filePath), true, nil)
 }
 
 // reconcileRetiredNoVideoFile finishes a single-file scan that left the file
