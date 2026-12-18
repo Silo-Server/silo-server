@@ -39,24 +39,6 @@ const (
 type relayNodeTable struct {
 	nodes   map[string]RelayNode
 	proxies map[int]string
-	// down is the nodes the core itself finds down, by canonical URL.
-	mu   sync.Mutex
-	down map[string]bool
-}
-
-func (n *relayNodeTable) Unreachable(_ context.Context, nodeURL string) bool {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	return n.down[nodepool.CanonicalNodeURL(nodeURL)]
-}
-
-func (n *relayNodeTable) setDown(nodeURLs ...string) {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	n.down = map[string]bool{}
-	for _, nodeURL := range nodeURLs {
-		n.down[nodepool.CanonicalNodeURL(nodeURL)] = true
-	}
 }
 
 func (n *relayNodeTable) TranscodeNodeAt(_ context.Context, nodeURL string) (RelayNode, bool) {
@@ -591,7 +573,6 @@ func TestStoreBackedTransportFollowsMoveWithFreshPermit(t *testing.T) {
 	f.recipes.mu.Lock()
 	f.recipes.movedTo = relayNodeBURL
 	f.recipes.mu.Unlock()
-	f.nodes.setDown(relayNodeAURL, relayNodeOldURL)
 	moved, err := f.authority.RelayPermit(ctx, relayProxyID, RelayPermitRequest{
 		TransportID: "compat-1", StreamToken: token, FailedNodes: []string{relayNodeOldURL, relayNodeAURL + "/"},
 	})
@@ -613,7 +594,6 @@ func TestStoreBackedTransportFollowsMoveWithFreshPermit(t *testing.T) {
 	f.recipes.mu.Lock()
 	f.recipes.movedTo = ""
 	f.recipes.mu.Unlock()
-	f.nodes.setDown(relayNodeAURL, relayNodeOldURL, relayNodeBURL)
 	started := time.Now()
 	refused, err := f.authority.RelayPermit(ctx, relayProxyID, RelayPermitRequest{
 		TransportID: "compat-1", StreamToken: token, FailedNodes: []string{relayNodeBURL},
@@ -635,7 +615,6 @@ func TestNoMoveForTokenCarriedRecipeRemuxOrArtifact(t *testing.T) {
 	f.recipes.movedTo = relayNodeBURL
 	f.recipes.mu.Unlock()
 	f.recipes.put("transport-1", playback.RecipeCard{SessionID: "play-transport-1", TranscodeTransportID: "transport-1", TranscodeNodeURL: relayNodeAURL})
-	f.nodes.setDown(relayNodeAURL)
 
 	for name, req := range map[string]RelayPermitRequest{
 		"a token-carried recipe": {TransportID: "transport-1", StreamToken: f.token(hlsClaims("transport-1", relayProxyID, relayNodeAURL, relayNodeA))},
@@ -732,40 +711,24 @@ func TestResolveReadsAForwardTokenFromANode(t *testing.T) {
 	wantRefusal(t, status, reason, http.StatusForbidden, ResolveInvalidToken)
 }
 
-// failed_nodes is the proxy's word alone. A store-backed transport moves off
-// its node only when the core also finds that node down, and of the other
-// nodes the proxy lists only those the core finds down are kept off the
-// move's destination: a proxy cannot make the core restart a healthy
-// transcode elsewhere, nor steer it away from healthy nodes.
-func TestRelayPermitMovesOnlyOffANodeTheCoreFindsDown(t *testing.T) {
+// failed_nodes moves a store-backed transport only when it names the node
+// the transport runs on now: any other node a proxy lists changes nothing.
+func TestRelayPermitMovesOnlyOffTheCurrentExecutor(t *testing.T) {
 	f := newRelayFixture(t)
-	ctx := t.Context()
 	token := f.token(compatClaims("compat-1", relayProxyID, relayNodeAURL))
 	f.recipes.put("compat-1", playback.RecipeCard{SessionID: "compat-1", TranscodeNodeURL: relayNodeAURL, RoutingExecutionNodeID: relayNodeA})
 	f.recipes.mu.Lock()
 	f.recipes.movedTo = relayNodeBURL
 	f.recipes.mu.Unlock()
 
-	answer, err := f.authority.RelayPermit(ctx, relayProxyID, RelayPermitRequest{
-		TransportID: "compat-1", StreamToken: token, FailedNodes: []string{relayNodeAURL},
+	answer, err := f.authority.RelayPermit(t.Context(), relayProxyID, RelayPermitRequest{
+		TransportID: "compat-1", StreamToken: token, FailedNodes: []string{relayNodeOldURL, relayNodeBURL},
 	})
-	wantRelayRefusal(t, "a healthy node the proxy calls failed", answer, err, http.StatusConflict, ProxyRefusalNodeUnavailable)
+	if err != nil || answer.NodeURL != relayNodeAURL {
+		t.Fatalf("permit = %+v, %v; want one for the node the transport runs on", answer, err)
+	}
 	if got := f.recipes.moveRequests(); len(got) != 0 {
-		t.Fatalf("moved a transport off a node the core reaches: %+v", got)
-	}
-
-	// Node A is down for the core too; the old node, which the proxy also
-	// lists, is not, so the move is not told to avoid it.
-	f.nodes.setDown(relayNodeAURL)
-	moved, err := f.authority.RelayPermit(ctx, relayProxyID, RelayPermitRequest{
-		TransportID: "compat-1", StreamToken: token, FailedNodes: []string{relayNodeOldURL, relayNodeAURL},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	requests := f.recipes.moveRequests()
-	if len(requests) != 1 || len(requests[0].FailedNodes) != 0 || moved.NodeURL != relayNodeBURL {
-		t.Fatalf("move requests %+v, permit for %s; want one move off A that excludes no node the core reaches", requests, moved.NodeURL)
+		t.Fatalf("moved a transport off a node the proxy did not name: %+v", got)
 	}
 }
 

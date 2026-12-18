@@ -331,12 +331,6 @@ func (n relayNodes) TranscodeNodeAt(_ context.Context, nodeURL string) (nodecont
 
 func (n relayNodes) ProxyKey(id int) (string, error) { return n.nodes.ProxyKey(id) }
 
-// Unreachable asks the node's health route, as internal/api does when its
-// pool still calls the node healthy.
-func (n relayNodes) Unreachable(ctx context.Context, nodeURL string) bool {
-	return !nodepool.CheckNodeReport(ctx, &nodepool.Node{URL: nodeURL}).Healthy
-}
-
 // relayProofs checks the relay proofs the authorize route mints and the
 // logins they were minted for, as internal/api's relayProofChecker does.
 type relayProofs struct {

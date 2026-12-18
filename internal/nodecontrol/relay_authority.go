@@ -4,15 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"slices"
-	"sync"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/downloadprepare"
-	"github.com/Silo-Server/silo-server/internal/logredact"
-	"github.com/Silo-Server/silo-server/internal/logthrottle"
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/noderouting"
@@ -39,11 +35,6 @@ type RelayNodes interface {
 	// ProxyKey returns proxy proxyID's own node key, the key a permit's
 	// signing key is wrapped under.
 	ProxyKey(proxyID int) (string, error)
-	// Unreachable reports whether the core itself finds the node at nodeURL
-	// down: its last health check marked it unhealthy, or a check made now
-	// gets no healthy answer. A proxy's report that it could not reach a node
-	// moves a transport only when this agrees.
-	Unreachable(ctx context.Context, nodeURL string) bool
 }
 
 // DenyLookup reads playback deny markers uncached and keeps a read failure
@@ -124,15 +115,14 @@ const RelayMoveWait = 7 * time.Second
 // key, to no proxy, under any condition: a node that does not accept permits
 // is refused.
 type RelayPermits struct {
-	opts     RelayPermitsOptions
-	warnings *logthrottle.Throttle[int]
+	opts RelayPermitsOptions
 }
 
 var _ ProxyRelayAuthority = (*RelayPermits)(nil)
 
 // NewRelayPermits returns the authority.
 func NewRelayPermits(opts RelayPermitsOptions) *RelayPermits {
-	return &RelayPermits{opts: opts, warnings: logthrottle.New[int](reportWarnInterval)}
+	return &RelayPermits{opts: opts}
 }
 
 // relayTarget is what a verified request may relay and where the core's
@@ -213,10 +203,8 @@ var (
 //   - 404 not_found: the grant is gone, or a replan gave it another
 //     transport;
 //   - 409 node_unavailable: no keyed transcode node runs the transport or
-//     holds the artifact, the node is
-//     one the proxy could not reach and the transport cannot move, the core
-//     itself still reaches that node (RelayNodes.Unreachable), or the
-//     transport did not move in time.
+//     holds the artifact, the node is one the proxy could not reach and the
+//     transport cannot move, or the transport did not move in time.
 //
 // A store that cannot be read is an error, which the route answers 503.
 func (a *RelayPermits) RelayPermit(ctx context.Context, proxyID int, req RelayPermitRequest) (*RelayPermitResponse, error) {
@@ -394,23 +382,16 @@ func (t *relayTarget) classify(card playback.RecipeCard, tokenMethod string) boo
 }
 
 // moveOffFailedNode moves a store-backed transport off its current node,
-// which the proxy reported it could not reach, when the core also finds that
-// node down; see executor. On success target names the new node.
+// which the proxy reported it could not reach; see executor. On success
+// target names the new node.
 func (a *RelayPermits) moveOffFailedNode(ctx context.Context, failed []string, target *relayTarget) error {
 	if !target.storeBacked || a.opts.Moves == nil {
 		return errRelayNodeUnavailable
 	}
 	dead := target.nodeURL
-	if !a.opts.Nodes.Unreachable(ctx, dead) {
-		if a.warnings.Allow(-1) {
-			slog.InfoContext(ctx, "relay permit: not moving a transport off a node the core still reaches; a proxy reported it could not",
-				"component", "nodecontrol", "node", logredact.SanitizeURL(dead))
-		}
-		return errRelayNodeUnavailable
-	}
-	others := a.confirmedDown(ctx, slices.DeleteFunc(slices.Clone(failed), func(node string) bool {
+	others := slices.DeleteFunc(slices.Clone(failed), func(node string) bool {
 		return nodepool.NormalizeNodeURL(node) == nodepool.NormalizeNodeURL(dead)
-	}))
+	})
 	next, ok := a.opts.Moves.Follow(ctx, target.transport, target.tokenNode, dead, others)
 	if !ok || nodeFailed(failed, next) {
 		return errRelayNodeUnavailable
@@ -423,16 +404,13 @@ func (a *RelayPermits) moveOffFailedNode(ctx context.Context, failed []string, t
 
 // executor finds the node target runs on and checks the core can issue a
 // permit for it. A store-backed transport runs where its record says; when
-// that is a node the proxy could not reach, it is moved first.
+// that is a node the proxy says it could not reach, it is moved first.
 //
-// failed_nodes is the proxy's word only, and a move restarts the transcode
-// elsewhere, so it moves nothing by itself: only the transport's current
-// node counts, and only when the core also finds it down
-// (RelayNodes.Unreachable). Of the other nodes listed, only those the core
-// also finds down are kept off the move's destination, so a proxy cannot
-// steer a move away from healthy nodes either. A node only the proxy cannot
-// reach (a partition between the two) is not moved off; the relay fails and
-// the client plans again.
+// failed_nodes is the proxy's word, and it is taken: only for a session the
+// proxy holds the client's own credential for, and only when the node it
+// names is the one the transport runs on now. A move restarts the transcode
+// on another node, so the worst a proxy's key can do with it is make its own
+// viewers' transcodes restart.
 func (a *RelayPermits) executor(ctx context.Context, req RelayPermitRequest, target *relayTarget) (RelayNode, error) {
 	if err := a.followRecord(ctx, target); err != nil {
 		return RelayNode{}, err
@@ -474,24 +452,6 @@ func (a *RelayPermits) followRecord(ctx context.Context, target *relayTarget) er
 	}
 	target.nodeURL, target.executionNodeID = stored.TranscodeNodeURL, stored.RoutingExecutionNodeID
 	return nil
-}
-
-// confirmedDown is the nodes of failed the core also finds down, checked at
-// once.
-func (a *RelayPermits) confirmedDown(ctx context.Context, failed []string) []string {
-	down := make([]bool, len(failed))
-	var wg sync.WaitGroup
-	for i, node := range failed {
-		wg.Go(func() { down[i] = a.opts.Nodes.Unreachable(ctx, node) })
-	}
-	wg.Wait()
-	confirmed := failed[:0]
-	for i, node := range failed {
-		if down[i] {
-			confirmed = append(confirmed, node)
-		}
-	}
-	return confirmed
 }
 
 func nodeFailed(failed []string, nodeURL string) bool {
