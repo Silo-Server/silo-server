@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Routes, Route } from "react-router";
+import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 import { catalogKeys } from "@/hooks/queries/keys";
 import ItemDetail from "./index";
@@ -62,11 +62,11 @@ async function openSeries(count = 2) {
   client.setQueryData(catalogKeys.itemDetail("e1"), episodes[0]);
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={["/item/e1"]}>
-        <Routes>
-          <Route path="/item/:id" element={<ItemDetail />} />
-        </Routes>
-      </MemoryRouter>
+      <RouterProvider
+        router={createMemoryRouter([{ path: "/item/:id", element: <ItemDetail /> }], {
+          initialEntries: ["/item/e1"],
+        })}
+      />
     </QueryClientProvider>,
   );
   const first = await screen.findByRole("heading", { name: /Journey 1/ }, { timeout: 4000 });
@@ -181,4 +181,17 @@ it("does not restore season focus after an episode supersedes the pending scroll
   fireEvent.click(next);
   await screen.findByRole("heading", { name: /Journey 2/ });
   expect(document.activeElement === next).toBe(true);
+});
+
+it("lets curators change the series order while the next episode loads", async () => {
+  permissions.push("metadata_curation");
+  const { client, first } = await openSeries();
+  client.setQueryData(["episode-order", "series-1", "choice"], {
+    library_provider: "tvdb",
+    choice: { provider: "tvdb", layout: "seasons", order_id: "", file_order: "" },
+  });
+  fireEvent.click(screen.getByText("Journey 2"));
+  await waitFor(() => expect(first.closest("[inert]")).not.toBeNull());
+  fireEvent.click(await screen.findByRole("button", { name: "Change" }));
+  await screen.findByRole("dialog", { name: /Episode Order/i });
 });

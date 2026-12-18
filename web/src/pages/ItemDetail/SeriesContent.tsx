@@ -415,18 +415,20 @@ export default function SeriesContent({
         </>
       }
       overlays={
-        <DialogPortalsSuspended.Provider value={switchingEpisode}>
+        <>
           {episode && mediaInfo?.id === episode.content_id && (
             <Suspense fallback={null}>
-              <MediaInfoDialog
-                open={mediaInfo.open}
-                onOpenChange={(open) => {
-                  setMediaInfo({ ...mediaInfo, open });
-                }}
-                versions={episode.versions ?? []}
-                title={episode.title ?? ""}
-                initialFileId={mediaInfo.fileId}
-              />
+              <DialogPortalsSuspended.Provider value={switchingEpisode}>
+                <MediaInfoDialog
+                  open={mediaInfo.open}
+                  onOpenChange={(open) => {
+                    setMediaInfo({ ...mediaInfo, open });
+                  }}
+                  versions={episode.versions ?? []}
+                  title={episode.title ?? ""}
+                  initialFileId={mediaInfo.fileId}
+                />
+              </DialogPortalsSuspended.Provider>
             </Suspense>
           )}
           {canCurateMetadata && editOpen && (
@@ -468,7 +470,7 @@ export default function SeriesContent({
             </Suspense>
           )}
           {watchTogether.sheet}
-        </DialogPortalsSuspended.Provider>
+        </>
       }
     >
       {canCurateMetadata && !seasonsLoading && (
