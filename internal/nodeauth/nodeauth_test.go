@@ -303,7 +303,7 @@ func TestSignNeverSendsTheSecret(t *testing.T) {
 		t.Fatalf("Authorization = %q, want %s scheme", auth, Scheme)
 	}
 	if strings.Contains(auth, testSecret) {
-		t.Fatal("Authorization carries the shared secret")
+		t.Fatal("Authorization carries the key")
 	}
 }
 

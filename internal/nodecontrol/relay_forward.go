@@ -17,9 +17,9 @@ import (
 // its request with an access token and the proxy holds no secret to mint one
 // (RelayPermitResponse.ForwardToken).
 //
-// It carries the claims a proxy with the shared secret mints for the same
-// relay, but it is signed under a key of its own, derived from the stream
-// secret under a label used for nothing else, and it is marked by a prefix.
+// It carries the claims of a stream token for the same relay, but it is
+// signed under a key of its own, derived from the stream secret under a
+// label used for nothing else, and it is marked by a prefix.
 // So it is a stream token nowhere but in resolve: no proxy and no API route
 // accepts it as a client's media credential, whichever format they verify,
 // and relay-permits does not accept it as the authority for another permit.

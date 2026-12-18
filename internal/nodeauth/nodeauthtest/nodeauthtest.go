@@ -11,7 +11,7 @@ import (
 )
 
 // Signed reports whether r carries a valid core-to-worker signature for key
-// (a proxy's shared secret or a transcode node's own key). Unlike
+// (a proxy's or a transcode node's own key). Unlike
 // nodeauth.Verify it refuses the legacy bearer, so a sender that goes back to
 // sending the key fails the test. It reads and restores r.Body.
 func Signed(r *http.Request, key string) bool {
@@ -19,13 +19,12 @@ func Signed(r *http.Request, key string) bool {
 		nodeauth.VerifySigned(r, key) == nil
 }
 
-// SharedSecret is a Keyring that signs for every proxy with one key and
-// refuses a transcode target. Only tests use it: production signs through the
-// node credential registry (nodepool.KeyRegistry).
-type SharedSecret string
+// proxyKey is a Keyring that signs for every proxy with one key and refuses
+// a transcode target.
+type proxyKey string
 
-// KeyFor returns the shared secret for a proxy target.
-func (s SharedSecret) KeyFor(target nodeauth.Target, _ string) (string, error) {
+// KeyFor returns the key for a proxy target.
+func (s proxyKey) KeyFor(target nodeauth.Target, _ string) (string, error) {
 	if target != nodeauth.TargetProxy {
 		return "", nodeauth.ErrUnknownNode
 	}
@@ -69,12 +68,11 @@ func (k Keys) KeyFor(target nodeauth.Target, _ string) (string, error) {
 }
 
 // Sign signs a request for a worker handler under test with key (a proxy's
-// shared secret or a transcode node's own key; both directions to a worker
-// use one construction). Set the URL and body first: the signature covers
+// or a transcode node's own key; both use one construction). Set the URL and body first: the signature covers
 // them.
 func Sign(t testing.TB, r *http.Request, key string) {
 	t.Helper()
-	if err := nodeauth.SignWith(r, nodeauth.TargetProxy, "", SharedSecret(key)); err != nil {
+	if err := nodeauth.SignWith(r, nodeauth.TargetProxy, "", proxyKey(key)); err != nil {
 		t.Fatalf("sign worker request: %v", err)
 	}
 }

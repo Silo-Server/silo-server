@@ -6,14 +6,11 @@
 // body. The MAC key is derived from the input key with HKDF under a label
 // nothing else uses, so it cannot sign or verify any other token.
 //
-// Calls to a proxy use the shared auth.jwt_secret as the input key; it also
-// signs login, profile, and stream tokens, which is why only its HKDF-derived
-// key is used here. Calls to a transcode node use that node's own key (see
-// Keyring), so a node never holds a secret that could sign for another worker.
-// A proxy that has been issued a node key is signed for with that key instead
-// of the shared secret. A node signs its calls to the core with its own key
-// under a separate label (SignToCore, VerifyFromNode), so a request captured
-// in one direction never verifies in the other.
+// Calls to a proxy or a transcode node use that node's own issued key as the
+// input key (see Keyring), so a node never holds a secret that could sign for
+// another worker. A node signs its calls to the core with its own key under a
+// separate label (SignToCore, VerifyFromNode), so a request captured in one
+// direction never verifies in the other.
 //
 // See docs/architecture/worker-http-protocol.md#authentication.
 package nodeauth
@@ -89,40 +86,35 @@ var (
 	// ErrUnauthorized reports a missing, malformed, expired, or wrong
 	// credential.
 	ErrUnauthorized = errors.New("node auth: unauthorized")
-	// ErrNoNodeKey reports a transcode node that has no issued key, or a
-	// node of either kind whose stored key cannot be read. Nothing can sign
-	// for it until an administrator issues one; dispatch treats the node as
-	// unavailable. It is never a reason to fall back to the shared secret.
-	ErrNoNodeKey = errors.New("node auth: transcode node has no issued key")
+	// ErrNoNodeKey reports a node that has no issued key, or whose stored
+	// key cannot be read. Nothing can sign for it until an administrator
+	// issues one; dispatch treats the node as unavailable.
+	ErrNoNodeKey = errors.New("node auth: node has no issued key")
 	// ErrUnknownNode reports a URL that no registered stream node of the
 	// requested kind has. Nothing is signed for it: the receiver might be a
-	// transcode node the keyring has not loaded yet, which must never see a
-	// shared-secret signature.
+	// node the keyring has not loaded yet, which must never see another
+	// node's signature.
 	ErrUnknownNode = errors.New("node auth: no stream node of this kind is registered at this URL")
 )
 
-// Target is the kind of worker a request is signed for. It decides which key
-// may be used: a transcode node is only ever signed for with its own key, and
-// the shared secret only ever goes to a URL registered as a proxy that has
-// no key of its own.
+// Target is the kind of worker a request is signed for. It decides which
+// registered node's key may be used: a request is only ever signed with the
+// key of the node of that kind registered at the URL.
 type Target uint8
 
 const (
 	// TargetTranscode is a transcode node, signed for with its own key.
 	TargetTranscode Target = iota + 1
-	// TargetProxy is a proxy node, signed for with its own key when it has
-	// been issued one and with the shared secret otherwise.
+	// TargetProxy is a proxy node, signed for with its own key.
 	TargetProxy
 )
 
 // Keyring supplies the request-signing input key for each worker.
 type Keyring interface {
 	// KeyFor returns the request-signing input key for the worker of kind
-	// target registered at nodeURL. For TargetTranscode it is that node's own
-	// key, and a node without one yields ErrNoNodeKey; for TargetProxy it is
-	// the proxy's own key when it has been issued one, else the shared
-	// secret. A URL with no registered worker of that kind yields
-	// ErrUnknownNode.
+	// target registered at nodeURL: that node's own issued key. A node
+	// without a usable key yields ErrNoNodeKey, and a URL with no registered
+	// worker of that kind ErrUnknownNode.
 	KeyFor(target Target, nodeURL string) (string, error)
 }
 
@@ -158,8 +150,8 @@ func SignTranscode(req *http.Request, nodeURL string, keys Keyring) error {
 	return SignWith(req, TargetTranscode, nodeURL, keys)
 }
 
-// SignProxy authenticates req for the proxy registered at nodeURL with the
-// key the keyring holds for it: its own, or the shared secret. See SignWith.
+// SignProxy authenticates req for the proxy registered at nodeURL with that
+// proxy's own key. See SignWith.
 func SignProxy(req *http.Request, nodeURL string, keys Keyring) error {
 	return SignWith(req, TargetProxy, nodeURL, keys)
 }
