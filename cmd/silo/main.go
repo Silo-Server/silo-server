@@ -3816,6 +3816,9 @@ func main() {
 			// Wired outside the autoscan service so events left by a disabled
 			// or unconfigured autoscan still age out.
 			tasks.NewAutoscanEventCleanupTask(autoscan.NewRepository(deps.DB, deps.SecretCipher), settingsRepo),
+			// After the autoscan event step, so runs of events it just pruned
+			// can go in the same run.
+			tasks.NewScanRunCleanupTask(scanqueue.NewRepository(deps.DB), settingsRepo),
 			tasks.NewDeviceLoginCleanupTask(auth.NewDeviceLoginRetention(deps.DB)),
 			tasks.NewOAuthFlowCleanupTask(auth.NewPGOAuthStore(deps.DB)),
 		)

@@ -3968,6 +3968,15 @@ labels it Autoscan instead of the source, and scan search no longer matches it b
 source, capability or event status. The status `latest_event_at` is absent once
 every event is gone.
 
+Scan runs are pruned too. The `cleanup_scan_runs` step of the same task deletes
+completed, failed and cancelled runs requested more than
+`autoscan.events_retention_days` ago for autoscan runs, and more than
+`taskmanager.history_retention_days` ago (default 30) for every other trigger,
+such as realtime monitor and library scans. A run still linked to an event is
+kept until that event is pruned. Accepted and running runs are never pruned. Files
+and episode memberships first seen by a deleted run keep their first-seen time;
+only the run id they record is cleared.
+
 The Activity panel keeps polling and numbered pages through at most 100 cursor
 reads per requested page. Captured authority/PIN cache identity, stale-response
 checks and no previous-page placeholders isolate authority transitions. Unsupported
