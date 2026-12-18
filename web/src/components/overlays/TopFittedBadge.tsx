@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { WORDMARK_TEXT, readableTextOn } from "@/lib/overlays";
 import type { OverlayPreset } from "@/lib/overlays";
@@ -22,54 +22,102 @@ function StackedRatingBadge({
   preset,
   scalingMode,
   availableWidth,
+  layerWidth,
 }: {
   badge: ResolvedBadge;
   preset: OverlayPreset;
   scalingMode: ScalingMode;
   availableWidth: number;
+  layerWidth: number;
 }) {
   const [failedImages, setFailedImages] = useState<ReadonlySet<string>>(() => new Set());
-  const failed = (ref: string) => setFailedImages((current) => new Set(current).add(ref));
-  const key = `${badge.def.id}:${badge.sourceMark ?? ""}:${badge.score ?? ""}:${badge.image ?? ""}:${preset.id}:${preset.fontSize}`;
+  const iconImage = badge.image && !failedImages.has(badge.image) ? badge.image : null;
+  const key = `${badge.def.id}:${badge.sourceMark ?? ""}:${badge.score ?? ""}:${iconImage ?? ""}:${preset.id}:${preset.fontSize}:${scalingMode}`;
   const [scaleState, setScaleState] = useState<{
     key: string;
     scale: number;
     hidden: boolean;
   }>({ key, scale: 1, hidden: false });
+  const [measureVersion, setMeasureVersion] = useState(0);
   const badgeRef = useRef<HTMLSpanElement>(null);
   const sourceRef = useRef<HTMLSpanElement>(null);
   const scoreRef = useRef<HTMLSpanElement>(null);
-  // Natural unscaled widest line measured at scale === 1 for the current key.
-  const naturalLineRef = useRef<{ key: string; width: number } | null>(null);
+  // Natural unscaled widest line captured once at scale === 1 per key so
+  // integer scrollWidth rounding can never oscillate scale across renders.
+  const naturalLineRef = useRef<{
+    key: string;
+    chromeX: number;
+    sourceWidth: number;
+    scoreWidth: number;
+    layerWidth: number;
+    rootFontPx: number;
+  } | null>(null);
 
   const activeScale = scaleState.key === key ? scaleState.scale : 1;
   const activeHidden = scaleState.key === key ? scaleState.hidden : false;
-  const iconImage = badge.image && !failedImages.has(badge.image) ? badge.image : null;
   const chipColor = badge.accentColor ?? "#ffffff";
   const length = (pixels: number, legacyVariable: string) =>
     overlayLength(pixels, scalingMode, legacyVariable);
 
+  const resetNaturalLine = useCallback(() => {
+    naturalLineRef.current = null;
+    setScaleState({ key, scale: 1, hidden: false });
+    setMeasureVersion((v) => v + 1);
+  }, [key]);
+
+  const failed = useCallback((ref: string) => {
+    setFailedImages((current) => new Set(current).add(ref));
+    naturalLineRef.current = null;
+    setMeasureVersion((v) => v + 1);
+  }, []);
+
   const measure = useCallback(() => {
-    const el = badgeRef.current;
-    if (!el) return;
-    const computed = getComputedStyle(el);
-    const chromeX =
-      (Number.parseFloat(computed.paddingLeft) || 0) +
-      (Number.parseFloat(computed.paddingRight) || 0) +
-      (Number.parseFloat(computed.borderLeftWidth) || 0) +
-      (Number.parseFloat(computed.borderRightWidth) || 0);
-    const sourceWidth = sourceRef.current?.scrollWidth ?? 0;
-    const scoreWidth = scoreRef.current?.scrollWidth ?? 0;
-    const widestCurrent = Math.max(sourceWidth, scoreWidth);
-    if (widestCurrent > 0) {
-      // Recover unscaled width using the active scale so growing back wide
-      // restores scale 1 without needing a probe render.
-      const unscaledWidest = activeScale > 0 ? widestCurrent / activeScale : widestCurrent;
-      naturalLineRef.current = { key, width: unscaledWidest };
+    const rootFontPx =
+      typeof document !== "undefined"
+        ? Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+        : 16;
+
+    if (naturalLineRef.current?.key !== key) {
+      const el = badgeRef.current;
+      if (!el || activeScale !== 1) return;
+      const computed = getComputedStyle(el);
+      const chromeX =
+        (Number.parseFloat(computed.paddingLeft) || 0) +
+        (Number.parseFloat(computed.paddingRight) || 0) +
+        (Number.parseFloat(computed.borderLeftWidth) || 0) +
+        (Number.parseFloat(computed.borderRightWidth) || 0);
+      const sourceWidth = Math.max(
+        sourceRef.current?.scrollWidth ?? 0,
+        sourceRef.current?.getBoundingClientRect().width ?? 0,
+      );
+      const scoreWidth = Math.max(
+        scoreRef.current?.scrollWidth ?? 0,
+        scoreRef.current?.getBoundingClientRect().width ?? 0,
+      );
+      naturalLineRef.current = {
+        key,
+        chromeX,
+        sourceWidth,
+        scoreWidth,
+        layerWidth: layerWidth > 0 ? layerWidth : POSTER_REFERENCE_WIDTH,
+        rootFontPx,
+      };
     }
-    const baseWidest =
-      naturalLineRef.current?.key === key ? naturalLineRef.current.width : widestCurrent;
-    const next = stackedRatingScale(availableWidth, chromeX, baseWidest);
+
+    const base = naturalLineRef.current;
+    const cardScaleRatio =
+      scalingMode === "fixed" || base.layerWidth <= 0 || layerWidth <= 0
+        ? 1
+        : layerWidth / base.layerWidth;
+    const baseTextFactor = Math.min(Math.max(base.rootFontPx / 16, 1), 1.35);
+    const currentTextFactor = Math.min(Math.max(rootFontPx / 16, 1), 1.35);
+    const textScaleRatio = cardScaleRatio * (currentTextFactor / baseTextFactor);
+    const scaledChromeX = base.chromeX * cardScaleRatio;
+    const scaledSource = base.sourceWidth * (iconImage ? cardScaleRatio : textScaleRatio);
+    const scaledScore = base.scoreWidth * textScaleRatio;
+    const widest = Math.max(scaledSource, scaledScore);
+
+    const next = stackedRatingScale(availableWidth, scaledChromeX, widest);
     setScaleState((prev) => {
       if (next === null) {
         return prev.key === key && prev.hidden ? prev : { key, scale: prev.scale, hidden: true };
@@ -79,7 +127,7 @@ function StackedRatingBadge({
       }
       return { key, scale: next, hidden: false };
     });
-  }, [activeScale, availableWidth, key]);
+  }, [activeScale, availableWidth, iconImage, key, layerWidth, scalingMode]);
 
   useLayoutEffect(() => {
     let cancelled = false;
@@ -89,7 +137,19 @@ function StackedRatingBadge({
     return () => {
       cancelled = true;
     };
-  }, [measure]);
+  }, [measure, measureVersion]);
+
+  useLayoutEffect(() => {
+    const fonts = typeof document !== "undefined" ? document.fonts : undefined;
+    if (!fonts?.ready) return;
+    let cancelled = false;
+    void fonts.ready.then(() => {
+      if (!cancelled) resetNaturalLine();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [resetNaturalLine]);
 
   if (activeHidden) return null;
 
@@ -118,7 +178,7 @@ function StackedRatingBadge({
             alt=""
             height={iconSize}
             onError={() => failed(iconImage)}
-            onLoad={measure}
+            onLoad={resetNaturalLine}
           />
         </span>
       ) : badge.sourceMark ? (
@@ -197,22 +257,38 @@ export function TopFittedBadge({
   const textRef = useRef<HTMLSpanElement>(null);
   const baselineRef = useRef<BadgeBaseline | null>(null);
   const [fitState, setFitState] = useState<TopBadgeFitState | null>(null);
+  const [failedImages, setFailedImages] = useState<ReadonlySet<string>>(() => new Set());
   const [measureVersion, setMeasureVersion] = useState(0);
 
-  const labelText = labelOverride ?? badge.label;
-  const hasWordmark = showIcon && badge.iconId !== null && badge.iconId in WORDMARK_TEXT;
-  const canSplitFormat = allowFormatSplit && !labelOverride && badge.formatLines.length > 1;
-  const hasSourceChip = !badge.image && preset.sourceChips && badge.sourceMark !== null;
+  const effectiveBadge = useMemo<ResolvedBadge>(() => {
+    const valueImage =
+      badge.valueImage && !failedImages.has(badge.valueImage) ? badge.valueImage : null;
+    const image = badge.image && !failedImages.has(badge.image) ? badge.image : null;
+    if (valueImage === badge.valueImage && image === badge.image) {
+      return badge;
+    }
+    return { ...badge, valueImage, image };
+  }, [badge, failedImages]);
+
+  const labelText = labelOverride ?? effectiveBadge.label;
+  const hasWordmark =
+    showIcon && effectiveBadge.iconId !== null && effectiveBadge.iconId in WORDMARK_TEXT;
+  const canSplitFormat =
+    allowFormatSplit && !labelOverride && effectiveBadge.formatLines.length > 1;
+  const hasSourceChip =
+    !effectiveBadge.image && preset.sourceChips && effectiveBadge.sourceMark !== null;
   const canStackRating =
-    !labelOverride && badge.score !== null && (badge.sourceMark !== null || badge.image !== null);
+    !labelOverride &&
+    effectiveBadge.score !== null &&
+    (effectiveBadge.sourceMark !== null || effectiveBadge.image !== null);
   const badgeKey = [
-    badge.def.id,
+    effectiveBadge.def.id,
     labelText,
-    badge.iconId ?? "",
-    badge.image ?? "",
-    badge.valueImage ?? "",
-    badge.sourceMark ?? "",
-    badge.score ?? "",
+    effectiveBadge.iconId ?? "",
+    effectiveBadge.image ?? "",
+    effectiveBadge.valueImage ?? "",
+    effectiveBadge.sourceMark ?? "",
+    effectiveBadge.score ?? "",
     showIcon ? "1" : "0",
     preset.id,
     preset.fontSize,
@@ -227,7 +303,7 @@ export function TopFittedBadge({
   const decision = activeFit?.decision ?? null;
 
   const computeAndApply = useCallback(() => {
-    if (availableWidth === null || (!labelOverride && badge.valueImage)) return;
+    if (availableWidth === null || (!labelOverride && effectiveBadge.valueImage)) return;
 
     const rootFontPx =
       typeof document !== "undefined"
@@ -344,11 +420,11 @@ export function TopFittedBadge({
     });
   }, [
     availableWidth,
-    badge.valueImage,
     badgeKey,
     canSplitFormat,
     canStackRating,
     decision,
+    effectiveBadge.valueImage,
     hasSourceChip,
     hasWordmark,
     labelOverride,
@@ -391,15 +467,23 @@ export function TopFittedBadge({
     setMeasureVersion((v) => v + 1);
   }, []);
 
-  if (availableWidth === null || (!labelOverride && badge.valueImage)) {
+  const handleMediaError = useCallback((ref: string) => {
+    setFailedImages((current) => (current.has(ref) ? current : new Set(current).add(ref)));
+    baselineRef.current = null;
+    setFitState(null);
+    setMeasureVersion((v) => v + 1);
+  }, []);
+
+  if (availableWidth === null || (!labelOverride && effectiveBadge.valueImage)) {
     return (
       <Badge
-        badge={badge}
+        badge={effectiveBadge}
         preset={preset}
         scalingMode={scalingMode}
         labelOverride={labelOverride}
         showIcon={showIcon}
         onMediaLoad={handleMediaLoad}
+        onMediaError={handleMediaError}
       />
     );
   }
@@ -414,10 +498,10 @@ export function TopFittedBadge({
         className="flex max-w-full min-w-0 flex-col items-start"
         style={{ gap: overlayLength(preset.stackGap, scalingMode, POSTER_VARS.stackGap) }}
       >
-        {badge.formatLines.map((line, index) => (
+        {effectiveBadge.formatLines.map((line, index) => (
           <TopFittedBadge
-            key={`${badge.def.id}:${index}`}
-            badge={badge}
+            key={`${effectiveBadge.def.id}:${index}`}
+            badge={effectiveBadge}
             preset={preset}
             scalingMode={scalingMode}
             availableWidth={availableWidth}
@@ -434,10 +518,11 @@ export function TopFittedBadge({
   if (decision?.kind === "stackRating") {
     return (
       <StackedRatingBadge
-        badge={badge}
+        badge={effectiveBadge}
         preset={preset}
         scalingMode={scalingMode}
         availableWidth={availableWidth}
+        layerWidth={layerWidth}
       />
     );
   }
@@ -446,7 +531,7 @@ export function TopFittedBadge({
 
   return (
     <Badge
-      badge={badge}
+      badge={effectiveBadge}
       preset={preset}
       scalingMode={scalingMode}
       labelOverride={labelOverride}
@@ -462,6 +547,7 @@ export function TopFittedBadge({
       mediaRef={mediaRef}
       textRef={textRef}
       onMediaLoad={handleMediaLoad}
+      onMediaError={handleMediaError}
     />
   );
 }

@@ -155,14 +155,29 @@ describe("selectTopBadgeFit", () => {
         }),
       ),
     ).toEqual({ kind: "hidden" });
+
+    // Wide fixed uploaded icon leaves no room for text -> hide instead of overflowing.
+    expect(
+      selectTopBadgeFit(
+        baseInput({
+          availableWidth: 60,
+          borderX: 2,
+          compactPadX: 6,
+          mediaWidth: 64,
+          compactGapX: 2,
+          textWidth: 40,
+        }),
+      ),
+    ).toEqual({ kind: "hidden" });
   });
 });
 
 describe("stackedRatingScale", () => {
-  it("keeps full scale when room fits, scales proportionally down to 0.5x, and returns null when empty", () => {
+  it("keeps full scale when room fits, scales proportionally down to 0.5x, and hides below 0.5x", () => {
     expect(stackedRatingScale(60, 8, 48)).toBe(1);
     expect(stackedRatingScale(48, 8, 50)).toBeCloseTo(0.8);
-    expect(stackedRatingScale(28, 8, 80)).toBe(TOP_BADGE_MIN_RATING_SCALE);
+    expect(stackedRatingScale(48, 8, 80)).toBe(TOP_BADGE_MIN_RATING_SCALE);
+    expect(stackedRatingScale(28, 8, 80)).toBeNull();
     expect(stackedRatingScale(8, 8, 40)).toBeNull();
   });
 });

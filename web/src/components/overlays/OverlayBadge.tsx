@@ -32,6 +32,7 @@ export interface BadgeProps {
   mediaRef?: Ref<HTMLSpanElement>;
   textRef?: Ref<HTMLSpanElement>;
   onMediaLoad?: () => void;
+  onMediaError?: (ref: string) => void;
 }
 
 // An administrator's uploaded image. A deleted image (404) falls back to
@@ -81,9 +82,13 @@ export function Badge({
   mediaRef,
   textRef,
   onMediaLoad,
+  onMediaError,
 }: BadgeProps) {
   const [failedImages, setFailedImages] = useState<ReadonlySet<string>>(() => new Set());
-  const failed = (ref: string) => setFailedImages((current) => new Set(current).add(ref));
+  const failed = (ref: string) => {
+    setFailedImages((current) => new Set(current).add(ref));
+    onMediaError?.(ref);
+  };
   const length = (pixels: number, legacyVariable: string) =>
     overlayLength(pixels, scalingMode, legacyVariable);
   const dataAttributes = {

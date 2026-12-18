@@ -134,7 +134,8 @@ export function selectTopBadgeFit(input: TopBadgeFitInput): TopBadgeFitDecision 
     return { kind: "stackRating" };
   }
 
-  if (compactInnerRoom <= 0) {
+  const fallbackTextRoom = compactInnerRoom - compactGapX - (hasSourceChip ? 0 : mediaWidth);
+  if (compactInnerRoom <= 0 || textWidth <= 0 || fallbackTextRoom <= 0) {
     return { kind: "hidden" };
   }
 
@@ -150,7 +151,7 @@ export function selectTopBadgeFit(input: TopBadgeFitInput): TopBadgeFitDecision 
 /**
  * Proportional font/content scale for a stacked rating badge (source over score),
  * keeping both complete down to TOP_BADGE_MIN_RATING_SCALE (0.5x).
- * Returns null when no inner horizontal space remains.
+ * Returns null when no inner horizontal space remains or even 0.5x overflows.
  */
 export function stackedRatingScale(
   availableWidth: number,
@@ -160,5 +161,6 @@ export function stackedRatingScale(
   const inner = availableWidth - compactChromeX;
   if (inner <= 0) return null;
   if (widestLineWidth <= inner + FIT_EPSILON) return 1;
-  return Math.max(TOP_BADGE_MIN_RATING_SCALE, inner / widestLineWidth);
+  const scale = inner / widestLineWidth;
+  return scale < TOP_BADGE_MIN_RATING_SCALE ? null : scale;
 }
