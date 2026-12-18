@@ -152,9 +152,9 @@ the §8 design note.)
 | G14 | Cleanup correctness (never wipe a live session's segment dir) |
 
 A note on G9 (observability): the *live* "who is streaming now" view does **not**
-depend on the descriptor strategy. A proxy calls the Redis-backed node-session
-tracker (`internal/nodesessions/tracker.go`) on every serve, and a transcode node
-keeps the same records in memory and reports them to the API every second
+depend on the descriptor strategy. A proxy calls its node-session tracker
+(`internal/nodesessions/tracker.go`) on every serve, a transcode node keeps the
+same records, and both report them to the API every second
 ([transcode nodes](transcode-nodes.md#reports)), tied to actual byte-serving (so a non-cooperative client or replayed token still shows
 up) and surviving a central restart. The proxy never makes a request wait on
 that write: a serve changes the node's own count at once and queues the
@@ -289,9 +289,11 @@ a periodic re-check of every stream. Every event that ends a session — a user
 stop, session expiry, a stream abort, and an admin stop or terminate
 — writes `silo:streamauth:<session_id> = deny` with a TTL equal to the stream
 token lifetime (`playback.MaxTokenTTL`, 24h). The API reads it before it serves
-or reconstructs a session, and a proxy reads it (a Redis GET, sub-ms, cached in
-process; see the lookup cache below) before serving any bytes, answering `410` with no
-media bytes on a hit. A transcode node reads no Redis: every relay that signs a
+or reconstructs a session (a Redis GET, sub-ms, cached in process; see the
+lookup cache below). A proxy reads no Redis: it reconciles the sessions it
+serves with the API about once a second
+([revocation sync](proxy-nodes.md#revocation-sync)) and answers `410` with no
+media bytes for a denied one. A transcode node reads no Redis either: every relay that signs a
 request to it checks the marker first, and the API's resolve checks it before
 the node rebuilds a session ([transcode nodes](transcode-nodes.md#relays)). The
 token routes on the proxy and transcode node send a plain-text body; the proxy's media-grant
@@ -833,11 +835,11 @@ sequenceDiagram
     end
 ```
 
-The proxy copies `uid`/`mfid` from the verified token into the Redis tracker —
+The proxy copies `uid`/`mfid` from the verified token into its session tracker —
 that is what enriches the live admin "active streams" view (who/what per node).
-The transcode node holds no Redis: it keeps its sessions in memory, filed under
-the playback identity its start request named, and reports them to the API
-every second, which stores them under `silo:sessions:n<id>:`.
+Neither node holds Redis: each keeps its sessions in memory (a transcode node
+filed under the playback identity its start request named) and reports them to
+the API every second, which stores them under `silo:sessions:n<id>:`.
 
 ### 12.5 Restart → reconstruct (native transcode)
 

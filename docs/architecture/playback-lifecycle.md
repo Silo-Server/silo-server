@@ -200,16 +200,17 @@ that shows playback moving forward:
 
 ### Node records
 
-Proxy nodes apply the media rules and keep two records per session in Redis for 36 minutes
-(`nodesessions.RecordDelivery`): media, and everything else, which is contact only. The
+Proxy nodes apply the media rules and report two records per session
+(`nodesessions.RecordDelivery`), which the server keeps in Redis for 36 minutes: media, and
+everything else, which is contact only. The
 reaper reads them for every session without progress for a minute, and does not end one
 for lack of progress while that read fails. The local five minute slot limit still
 applies during a read failure. A node from before the split writes every
 delivery to the legacy record, which the server reads with its original 6 minute lifetime.
 A server may first check a play with no local copy after 31 minutes, so the new records
-outlast both the progress and paused contact limits. New nodes also write the
+outlast both the progress and paused contact limits. The server also writes the
 legacy record for media so an older API can still see delivery during an upgrade.
-If only the node loses its Redis connection, the API cannot distinguish an
+If a proxy's reports stop reaching the server, the API cannot distinguish an
 unreported delivery from a stall.
 
 ### One shared time per play

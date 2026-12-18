@@ -2062,9 +2062,11 @@ Both use decimal Mbps (`1 Mbps = 125000 bytes/s`); zero is unlimited. Both ceili
 apply, so the stricter available budget wins. These are download byte controls,
 separate from playback media bitrate and prepared-file storage capacity.
 
-With Redis configured, every API process and proxy node charges capped
-downloads to shared Redis buckets: one global bucket and one per account,
-debited atomically, each with a burst of `max(rate/4, 32768)` bytes across the
+With Redis configured, every API process charges capped downloads to shared
+Redis buckets, and a proxy node leases the bytes it sends from an API process,
+which debits the same buckets
+([download budget](architecture/proxy-nodes.md#download-budget)): one global
+bucket and one per account, debited atomically, each with a burst of `max(rate/4, 32768)` bytes across the
 installation. Without Redis, each process keeps in-process limiters, which is
 exact only for a single API process. A transfer pays for one chunk before
 sending it: about 25 ms of the strictest active rate, between 32 KiB and 1 MiB,

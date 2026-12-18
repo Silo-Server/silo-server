@@ -411,7 +411,7 @@ freshness or worker protocol compatibility.
 | `healthy` | bool | Result of the last health check. |
 | `drain_requested` | bool | An administrator asked this transcode node to drain: it stays listed and health-checked, but new work goes to other nodes while its sessions finish. See [node drain](#node-drain). Always `false` on a proxy. |
 | `drain_state` | string | What the node reported on its last health check: `none`, `draining` (after a drain request or SIGTERM, while it finishes its work) or `drained` (nothing left; safe to stop). `none` for a proxy, a node that predates draining, and a node that did not answer. |
-| `key_issued` | bool | A node key has been issued to this node. The key itself is shown only in the response that issues it. A transcode node takes no work without one; a proxy without one works with the shared secret. See [node keys](#node-keys). |
+| `key_issued` | bool | A node key has been issued to this node. The key itself is shown only in the response that issues it. Neither a transcode node nor a proxy works without one. See [node keys](#node-keys). |
 | `deployment_managed` | bool | The API servers' deployment configuration (`SILO_TRANSCODE_NODES`) lists this transcode node and supplies its key. Key issue and delete refuse it with `409 node_deployment_managed`. See [node keys](#node-keys). |
 | `source_access` | string | How this transcode node reads source media: `local` through its own library mount at the API servers' paths, `core` over HTTP from the API servers. Omitted on a proxy. See [node source access](#node-source-access). |
 | `path_mappings` | object[] | Where this transcode node reads library folders it mounts at other paths than the API servers: `server_path` and `node_path` pairs. Omitted when it has none, and on a proxy. See [node path mappings](#node-path-mappings). |
@@ -574,9 +574,11 @@ deleting and issuing a key are unaffected. `GET /admin/nodes/capabilities`
 reports `env_declarations`. Writing `env_managed` alone is not a configuration
 change: it moves neither the node's ETag nor the pool generation.
 
-A proxy declares once per start; a transcode node declares at startup and
-again every minute while it runs, so a row or lock changed behind its back is
-put back (`nodedeclare`, `nodepool.Declare`). An unset or blank variable
+A node declares at startup and again every minute while it runs
+(`nodedeclare`, `nodepool.Declare`). A transcode node's declaration puts back
+a row or lock changed behind its back; a proxy's only lowers its caps and
+locks nothing
+([what a proxy key allows](architecture/proxy-nodes.md#what-a-proxy-key-allows)). An unset or blank variable
 declares nothing and leaves that field to the administrator, so removing a
 variable unlocks its field at the next start.
 Values follow the update body: `0` for a cap is unlimited, `0` for the
@@ -585,10 +587,10 @@ refuses to start on a bad one, naming the variable.
 
 | Field | Proxy | Transcode node |
 |---|---|---|
-| `name` | — (identity, set at self-registration) | `SILO_NODE_NAME` |
-| `url` | — (identity, set at self-registration) | `SILO_NODE_URL` |
-| `public_url` | `SILO_NODE_PUBLIC_URL` | — |
-| `group` | `SILO_NODE_GROUP` | `SILO_NODE_GROUP` |
+| `name` | — (set by the administrator) | `SILO_NODE_NAME` |
+| `url` | — (set by the administrator) | `SILO_NODE_URL` |
+| `public_url` | — (set by the administrator) | — |
+| `group` | — (set by the administrator) | `SILO_NODE_GROUP` |
 | `max_jobs` | `SILO_NODE_MAX_STREAMS` | `SILO_NODE_MAX_TRANSCODES` |
 | `max_bandwidth_kbps` | `SILO_NODE_MAX_BANDWIDTH_KBPS` | — |
 | `source_access` | — | `SILO_NODE_SOURCE_ACCESS` |
@@ -597,22 +599,10 @@ refuses to start on a bad one, naming the variable.
 | `download_artifact_dir_override` | — | `SILO_NODE_DOWNLOAD_ARTIFACT_DIR` |
 | `download_artifact_max_bytes_override` | — | `SILO_NODE_DOWNLOAD_ARTIFACT_MAX_BYTES` |
 
-A proxy writes its declaration to the database before its configuration
-watcher first reads its row (`declareProxyNode` in `cmd/silo`), then publishes
-`node_pool_changed`. It finds its row as the watcher does, by
-`SILO_NODE_URL` (or `NODE_URL`) and then by `SILO_NODE_NAME` (or `NODE_NAME`)
-when exactly one row has that name. With neither name variable set it uses the
-watcher's fallback name `proxy`, unless it registers itself: an unnamed proxy
-with `SILO_NODE_REGISTER=true` is found by URL only, so several of them each
-get their own row. A proxy that matches no row starts as it
-always has when it declares nothing, and refuses to start when it declares
-something. With `SILO_NODE_REGISTER=true` it registers itself instead: a new
-enabled proxy row at its URL, named by its name variable or, with none set, by
-the URL's host. Registration is opt-in because a proxy can match no row and
-still have one, registered at an address clients reach it by; a second row at
-`SILO_NODE_URL` would hand clients an address they cannot reach. A match on a
-row that is not a proxy refuses
-startup when the proxy declares anything and is only logged when it does not.
+A proxy declares its two caps through the core
+(`PUT /api/internal/nodes/self/registration`), signed with its node key. An
+administrator creates its row and sets its URL, public URL and group; the
+proxy never creates or finds a row by itself.
 A transcode node declares through the core; see
 [transcode nodes](architecture/transcode-nodes.md#registration). A transcode
 node also enforces the values it acts on itself, its job cap, acceleration,
@@ -620,17 +610,11 @@ device, source access and prepared-download directory and budget, whatever
 its row says; its group, name and URL are placement and identity on the main
 server's side and hold only through the row. See
 [what the node enforces](architecture/transcode-nodes.md#what-the-node-enforces).
-A proxy reads its row from the database the main server owns, so it is run
-by the same operator and enforces nothing beyond its row.
 
 Upgrade order: the main server first, since its migration adds the column.
-Proxies read node rows with it, so they follow the main server. A proxy that
-starts while the column is still missing (its main server is migrating beside
-it) starts without its declaration and applies it every 30 seconds until the
-column exists. Transcode
-nodes can go before or after: against an older main server a node that
-declares something logs a warning, starts on its row as it is, and offers the
-declaration again every 30 seconds until the main server takes it.
+Against an older main server a node that declares something logs a warning,
+starts on its row as it is, and offers the declaration again every 30 seconds
+until the main server takes it.
 
 ### `last_stats`
 
@@ -1257,9 +1241,9 @@ node or a proxy its own key and returns it once: `201 {"node_key": "snk1_<id>_<r
 with `Cache-Control: no-store`. The key is never returned again; the node row
 only reports `key_issued`. Every call rotates: the previous key is gone from
 this server's credential registry before the response, and from the other API
-servers and proxies once `node_pool_changed` reaches them (within a minute
-without it). A transcode node's running streams fail until it restarts with the new
-key, so drain it first. A disabled node can take a key. The operation requires an acting
+servers once `node_pool_changed` reaches them (within a minute without it).
+A node keeps the key it was started with, so it needs a restart with the new
+one. A transcode node's running streams fail until then, so drain it first. A disabled node can take a key. The operation requires an acting
 administrator, rejects demo mode, takes no body and is non_retryable: after a
 lost response, issue again rather than replaying. A missing node returns 404,
 a server without the data cipher 503,
@@ -1267,23 +1251,15 @@ invalid IDs 422, and repository failures a private 500 problem. A node with
 `deployment_managed` returns `409 node_deployment_managed`: its key comes from
 the API servers' deployment configuration.
 
-A proxy needs no key: without one it works with the shared secret, as it
-always has. Once its row holds a key, every API server signs its calls to the
-proxy with that key alone, and no operation takes a key off a node again
-(deleting the row and creating the proxy anew does). A proxy that still reads
-the database loads its key by itself and needs no restart or setting. Because
-a proxy binary from before proxy keys cannot verify such a call, the server
-asks the proxy's health check first and answers `409 conflict` when the proxy
-is running and does not report `node_key_auth`; upgrade the proxy and issue
-again. A proxy that does not answer is issued the key. A proxy that holds a
-key and runs such a binary anyway is reported unhealthy, with the reason
-`node_key_unsupported` in the server log, and one whose stored key the server
-cannot decrypt (after a `SECRET_KEY` change) with `node_key_unreadable` until
-it is issued a new key. Rotating a proxy's key interrupts nothing the proxy
-serves to clients, but the old and new key do not overlap: an API server's
-own calls to the proxy fail until that server has loaded the new key, which
-is normally well under a second and at most 60 seconds on a server that
-missed the `node_pool_changed` event. See
+A proxy cannot start without its key (`SILO_NODE_KEY`), so issuing one is
+part of setting a proxy up. No operation takes a key off a node again
+(deleting the row and creating the node anew does). A proxy binary from
+before proxies worked from their keys is reported unhealthy, with the reason
+`node_key_unsupported` in the server log, and a proxy whose stored key the
+server cannot decrypt (after a `SECRET_KEY` change) with `node_key_unreadable`
+until it is issued a new key. Rotating a proxy's key ends the media URLs
+clients hold for that proxy, and the proxy takes no placements until it is
+restarted with the new key. See
 [proxy keys](architecture/proxy-nodes.md#rotation).
 
 The key is stored encrypted in `stream_nodes.node_key_ciphertext` (see

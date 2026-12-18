@@ -8,7 +8,7 @@ same optional system and GPU samples.
 
 "Node bearer" in this document names the route inventory's `node_bearer`
 authorization class: routes that admit only API servers and proxies. Despite the
-name, those callers send a per-request signature, never the shared secret; see
+name, those callers send a per-request signature, never a secret; see
 [Authentication](#authentication).
 
 The `x-silo-worker-protocols` extension in `contracts/api/v2/openapi.json` describes
@@ -458,27 +458,21 @@ API's capability cache keys each inventory by target and URL.
 
 - **A transcode node** is signed for with its own node key, and only with it.
   The keyring is the node credential registry (`nodepool.KeyRegistry`), which
-  API servers and proxies both load from the database. A transcode node
-  without a usable key yields `nodeauth.ErrNoNodeKey` (the same sentinel as
-  `nodepool.ErrNoNodeKey`); nothing falls back to the shared secret, and
-  placement gives such a node no work while it stays listed and
-  health-checked. The node reads its key from `SILO_NODE_KEY`, refuses to start
-  without a well-formed one, and verifies with it through
-  `nodeauth.VerifySigned`, which accepts signed requests only.
-- **A proxy** without a node key is signed for with the shared
-  `auth.jwt_secret`, and the keyring gives it out only for a URL registered as
-  a proxy. The proxy verifies with `nodeauth.Verify`.
-- **A proxy with a node key** (issued like a transcode node's, by
-  `POST /api/v2/admin/nodes/{id}/key`) is signed for with that key and never
-  with the shared secret: a stored key that cannot be read yields
-  `nodeauth.ErrNoNodeKey`. The proxy reads its own key from its copy of the
-  credential registry, by its row id, and accepts a signed request made with
-  it (`proxy.adminAuth`). While it also holds the shared secret it keeps
-  accepting that too, because API servers do not learn of a new key at the
-  same moment and one from before proxy keys never does. A signed request
-  that matches neither makes the proxy reload its keys, at most once a
-  second, before it refuses. The legacy bearer is accepted for the shared
-  secret only. See [proxy keys](proxy-nodes.md#proxy-keys).
+  the API servers load from the database. A transcode node without a usable
+  key yields `nodeauth.ErrNoNodeKey` (the same sentinel as
+  `nodepool.ErrNoNodeKey`), and placement gives such a node no work while it
+  stays listed and health-checked. The node reads its key from
+  `SILO_NODE_KEY`, refuses to start without a well-formed one, and verifies
+  with it through `nodeauth.VerifySigned`, which accepts signed requests only.
+- **A proxy** is signed for with its own node key in the same way (issued
+  like a transcode node's, by `POST /api/v2/admin/nodes/{id}/key`): a row
+  without a key, or a stored key that cannot be read, yields
+  `nodeauth.ErrNoNodeKey`. The proxy reads its key from `SILO_NODE_KEY`,
+  refuses to start without one, and verifies with it through
+  `nodeauth.VerifySigned`. See [proxy keys](proxy-nodes.md#proxy-keys).
+
+No worker holds the shared `auth.jwt_secret`, and no request to a worker is
+signed with it or carries it as a bearer.
 
 A URL with no registered worker of the requested kind yields
 `nodeauth.ErrUnknownNode`, since it might be a transcode node the registry has
@@ -493,9 +487,7 @@ accepts that scheme on its manifest, segment, segment acknowledgement,
 progressive remux and prepared artifact routes, beside its own key's
 signature, and answers it `401` everywhere else. A proxy never accepts it.
 
-A signed request never carries the input key. The shared secret also signs
-login, profile, and stream tokens, so a copy captured from a worker link would
-mint them. Each side instead derives a MAC key from the input key with
+A signed request never carries the input key. Each side derives a MAC key from the input key with
 HKDF-SHA256 (no salt, info `silo/node-request-auth/v1`, 32 bytes). Nothing else
 uses that label, so the key cannot sign or verify any other token. A request
 carries:
@@ -537,9 +529,8 @@ What this requires and allows:
   worker's registered URL, but must otherwise forward the path and query
   unchanged. Headers, including `Host`, are not signed, except the source
   grant on a node-to-core request.
-- A captured signed request can be replayed until its timestamp expires: to
-  the same transcode node, or to any proxy, since proxies share the secret (one
-  signed with a proxy's own key only to that proxy). Its
+- A captured signed request can be replayed until its timestamp expires, to
+  the same node only: every worker has a key of its own. Its
   method, path, query, and body cannot be altered; its other headers can. It
   reveals nothing that signs another request or token. Signing does not
   encrypt: worker links that cross untrusted networks still need TLS to keep
@@ -632,46 +623,21 @@ format, minting, renewal and the open route, and
 Release notes certify which component versions may run together
 ([release versioning](../release-versioning.md)).
 
-Transcode nodes have no rolling upgrade across the change to node keys. An
-older API server or proxy signs for a transcode node with the shared secret,
-which a current node refuses, and a current API server signs for an older node
-with its node key, which that node cannot verify. Stop the transcode nodes,
-upgrade the API servers and proxies, issue each transcode node a key (a node
-the API servers [declare](transcode-nodes.md#declared-nodes) is adopted with
-that issued key; only a new id can take a generated one), then
-start the upgraded nodes with `SILO_CORE_URL` and `SILO_NODE_KEY` (see
-[transcode nodes](transcode-nodes.md#failure-behavior)). Until a node has a key, placement
-gives it no work, and a node still running an older binary answers health
-without `node_control_version`, which the health check treats as unhealthy.
+Transcode nodes and proxies have no rolling upgrade across the change to
+node keys: a current API server signs for a worker with its node key, which
+an older worker cannot verify, and a current worker refuses anything else.
+Upgrade the API servers, the transcode nodes and the proxies together. Issue
+each worker a key (a transcode node the API servers
+[declare](transcode-nodes.md#declared-nodes) is adopted with that issued key;
+only a new id can take a generated one), then start it with `SILO_CORE_URL`
+and `SILO_NODE_KEY` (see [transcode nodes](transcode-nodes.md#failure-behavior)
+and [proxy nodes](proxy-nodes.md#upgrading-from-database-proxies)). Until a
+node has a key, placement gives it no work. A transcode node still running an
+older binary answers health without `node_control_version`, and a proxy
+still running one without `node_key_auth`; the health check treats both as
+unhealthy. A proxy's health never carries `node_control_version`.
 
-A proxy needs no key, and one without a key works with the shared secret as
-before. Issue a proxy a key only once that proxy and the API server that takes
-the request are upgraded: from then on every upgraded API server signs for the
-proxy with the key alone, an older proxy binary verifies with the shared
-secret only, and nothing takes a key off a row again. The issue route asks
-the proxy first and refuses one that answers its health check without
-`node_key_auth`; if an older binary is started on a row that already holds a
-key, the health check reports it `node_key_unsupported` and routing skips it.
-An older API server keeps signing for a keyed proxy with the shared secret,
-which the proxy still accepts. See
-[proxy keys](proxy-nodes.md#rolling-upgrade).
-
-A proxy's health also names its control plane: `control` is `database`,
-`shadow` or `core`, and absent from a binary that predates the field. It
-never carries `node_control_version`. A proxy started with
-`SILO_PROXY_CONTROL=core` holds its node key and no shared secret, so it
-accepts only requests signed with that key and no bearer; see
-[modes](proxy-nodes.md#modes).
-
-Database and shadow proxies keep the shared secret. During a rolling upgrade
-such a proxy also accepts the previous release's
-`Authorization: Bearer <secret>` from older API servers,
-compared in constant time, and logs a warning at most once every ten minutes
-when it does. Until the last older sender is upgraded, its requests still carry
-the secret, so a rolling upgrade over links without TLS exposes it for that
-window; a stop-and-replace upgrade does not. The next release removes the
-legacy bearer from `nodeauth.Verify`. Recovery from a failed upgrade is the
-release-wide backup and redeploy.
+Recovery from a failed upgrade is the release-wide backup and redeploy.
 
 ## Media paths in stream tokens
 
@@ -680,19 +646,17 @@ them: they travel in worker URLs, and anyone holding a JWT can read its claims.
 So `streamtoken.Sign` never writes the media path in the clear. It seals it
 with AES-256-GCM under a key derived from `auth.jwt_secret` with HKDF-SHA256
 (no salt, info `silo/stream-token-media-path/v1`, 32 bytes) into the `spath`
-claim, and `streamtoken.Verify` opens it back into `MediaPath`. Every API
-server and proxy that verifies tokens already holds the secret, so none needs
-new configuration. A transcode node verifies no token: it passes the token to
-the API's resolve unread.
+claim, and `streamtoken.Verify` opens it back into `MediaPath`. That is the
+token for media an API server serves itself. A transcode node verifies no
+token: it passes the token to the API's resolve unread.
 
 A token signed by an earlier release carries the path in `path` and still
-verifies, so tokens issued before an upgrade keep working on upgraded workers.
-An earlier proxy finds no `path` in a new token and fails the request, so
-proxies are upgraded no later than the API servers.
+verifies on the API servers.
 
-A proxy that holds its own node key instead of the secret needs a token it can
+A proxy holds its own node key and not the secret, so it needs a token it can
 check but not mint; that format (Ed25519, path sealed for one proxy) is in
-[proxy nodes](proxy-nodes.md#stream-tokens).
+[proxy nodes](proxy-nodes.md#stream-tokens). Every token a client presents
+to a proxy has it.
 
 A proxy names a source download by the token's `dfn` claim when the API sent
 one, which keeps the file's own name on the server for a viewer who may not

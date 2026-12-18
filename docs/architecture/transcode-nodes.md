@@ -21,17 +21,15 @@ reacts to a node that stops answering. Paths are repository-relative.
 
 There is one transcode node type and no legacy mode. A node from before this
 design cannot work with a current API server, and the reverse (see
-[Failure behavior](#failure-behavior)). Proxies are unchanged: they keep the
-database, Redis and the shared secret, and load the node credential registry so
-they can sign their relays to transcode nodes. A proxy can also be issued a
-node key, which the API servers then sign their calls to it with; see
-[proxy nodes](proxy-nodes.md#proxy-keys).
+[Failure behavior](#failure-behavior)). A proxy works the same way, from a
+node key of its own and nothing else, and relays from a transcode node under
+a permit the core issues it; see [proxy nodes](proxy-nodes.md).
 
 ```text
                  clients
                     │  every media response is relayed by the API, a proxy or jellycompat
    ┌────────────────▼──────────┐  core → node: signed with the node's key    ┌──────────────────┐
-   │ API servers and proxies   │ ─────────────────────────────────────────▶ │ transcode node   │
+   │ API servers               │ ─────────────────────────────────────────▶ │ transcode node   │
    │ Postgres, Redis,          │                                            │ SILO_CORE_URL,   │
    │ SECRET_KEY, jwt_secret,   │ ◀───────────────────────────────────────── │ SILO_NODE_KEY,   │
    │ node credential registry  │  node → API: same key, another label       │ library mount or │
@@ -185,8 +183,7 @@ every `stream_nodes` row in id order and decrypts the key of each row that has
 one, transcode node or proxy; a ciphertext that does not decrypt is logged and
 nothing can sign for that node. It indexes nodes by id and by `CanonicalNodeURL` (scheme and host
 lowercased, default port dropped, trailing slash dropped). On a URL collision a
-transcode row wins over a proxy, so the shared secret can never go to a
-transcode node's address, and between rows of one type the lowest id wins.
+transcode row wins over a proxy, and between rows of one type the lowest id wins.
 `NodeKey` answers for either type; `HasKey`, which placement asks, only for a
 transcode node.
 
@@ -195,10 +192,7 @@ once a second, and, without waiting, when a transcode node answers a relay's
 signed request with `401` (`KeyRegistry.ReloadSoon`, through
 `nodeauth.ReloadAfterRefusal`), also at most once a second, so a replica that
 missed a rotation catches up within seconds; concurrent reloads share one database read with a
-10-second timeout. A proxy checking a request against its own key reloads
-under a separate one-a-second bound (`KeyRegistry.ReloadProxyKey`), so the
-unauthenticated requests that prompt it cannot use up the reloads a lookup
-miss waits for.
+10-second timeout.
 
 Node writes move it at the same points as the placement pools:
 
@@ -207,16 +201,14 @@ Node writes move it at the same points as the placement pools:
   called by `IssueAdminNodeKey` and `nodesChanged`) and publishes
   `node_pool_changed`. After a delete returns, that server neither signs for the
   node nor accepts its calls.
-- Every other API server and every proxy reloads on that event. An API server
-  that misses it reloads when its configuration reconciliation, which reads the
-  node rows every 5 seconds, sees a node appear, disappear or change its
-  configuration (`NodeHandler.applyConfigurationSnapshot`); a proxy has no
-  reconciliation and falls back to the 60-second reload.
+- Every other API server reloads on that event. One that misses it reloads
+  when its configuration reconciliation, which reads the node rows every 5
+  seconds, sees a node appear, disappear or change its configuration
+  (`NodeHandler.applyConfigurationSnapshot`).
 - A URL change keeps the key, so the node is signable at its new URL as soon as
   the registry reloads. A disabled node keeps its credential. A failed reload keeps the credentials already loaded. API
 servers load it at startup (`cmd/silo/main.go`) and refuse to start when the
-first load fails; proxies load it in `startProxyNodeKeyRegistry`, keep running
-when the first load fails, and fill it in on a later reload.
+first load fails. A proxy holds no registry.
 
 ## Signing
 
@@ -228,15 +220,14 @@ verifies in the other:
 | Direction | Signer, verifier | HKDF label | Canonical version |
 |---|---|---|---|
 | core → node | `nodeauth.SignTranscode`, `nodeauth.VerifySigned` | `silo/node-request-auth/v1` | `silo-node-request-v1` |
-| core → proxy | `nodeauth.SignProxy`, `proxy.adminAuth` | `silo/node-request-auth/v1` | `silo-node-request-v1` |
+| core → proxy | `nodeauth.SignProxy`, `nodeauth.VerifySigned` | `silo/node-request-auth/v1` | `silo-node-request-v1` |
 | node → core | `nodeauth.SignToCore`, `nodeauth.VerifyFromNode` | `silo/node-to-core-auth/v1` | `silo-node-to-core-v1` |
 
-The core signs for a proxy with the proxy's own key when its row holds one,
-and with the shared secret when it holds none
+The core signs for a proxy with the proxy's own key
 ([proxy keys](proxy-nodes.md#proxy-keys)).
 
-A fourth scheme, `Silo-Relay-HMAC-SHA256`, is for a proxy that holds no node's
-key: it signs a relay with a key the core derives from the node's key for one
+A fourth scheme, `Silo-Relay-HMAC-SHA256`, is for a proxy, which holds no
+node's key: it signs a relay with a key the core derives from the node's key for one
 short-lived permit (`nodeauth.SignRelay`, `nodeauth.VerifyRelay`, HKDF label
 `silo/relay-permit/v1`, canonical version `silo-relay-request-v1`). It is
 described in [relay permits](proxy-nodes.md#relay-permits). A node accepts it
@@ -260,13 +251,11 @@ The receiver checks the MAC before it reads any body, then the timestamp
 plain-text `401`.
 
 - **Core to node.** The registry's keyring (`KeyRegistry.Keyring`) gives a
-  transcode target only that node's own key. A proxy target gets the key of
-  the proxy registered at that URL when its row holds one, and the shared
-  secret only for a URL registered as a proxy that holds none. An unknown URL is
-  `nodeauth.ErrUnknownNode` and a keyless node `nodeauth.ErrNoNodeKey`; neither
-  falls back to the shared secret, so a transcode node never sees a
-  shared-secret signature, and a proxy's key never answers for a transcode
-  target. The node verifies with its own key in
+  transcode target only that node's own key, and a proxy target only the key
+  of the proxy registered at that URL. An unknown URL is
+  `nodeauth.ErrUnknownNode` and a keyless node `nodeauth.ErrNoNodeKey`; there
+  is no shared secret to fall back to, and a proxy's key never answers for a
+  transcode target. The node verifies with its own key in
   `transcodenode.(*Server).requireBearer`, which has no legacy-bearer branch
   and answers `401` to everything else. The routes a proxy relays from sit
   behind `requireBearerOrRelayPermit` instead, which accepts the same
@@ -276,8 +265,7 @@ plain-text `401`.
 - **Node to core.** `nodecontrol.RequireNode` parses `n`, takes that node's key
   from the registry and verifies. A disabled node is accepted, since it keeps
   serving its streams; a deleted or keyless row gets `401`, logged with
-  the reason at most once a minute per node. A proxy row is keyless unless it
-  was issued a key. `RequireNode` says which node is calling, not which kind,
+  the reason at most once a minute per node. `RequireNode` says which node is calling, not which kind,
   so every route in this document except configuration, registration, reports
   and logs also sits behind
   `nodecontrol.RequireNodeType(…, nodepool.NodeTypeTranscode)`, which reads the
@@ -342,8 +330,8 @@ through the admin node service (`NodeHandler.DeclareNode`, then
 administrator update is, a changed URL must be free among transcode nodes
 under the canonical-URL lock, the fields are written, and `env_managed`
 becomes exactly the declared field names in one transaction. A changed row
-then reaches every API server's registry and pools and every proxy's registry
-as an administrator's edit does; the core does not ask the node to reload,
+then reaches every API server's registry and pools as an administrator's
+edit does; the core does not ask the node to reload,
 since it reads its configuration next. An empty body unlocks every field and
 changes nothing else, which is what a node with no declaration variables sends.
 A body with a field the core does not know is refused whole, so a misspelled
@@ -1069,8 +1057,8 @@ alive. The proxy and Jellyfin-compatible relays answer `410`. The native API
 relays answer a denied playback session as the API's other media routes do
 (`410`, `404` or `503`, by how it ended; see
 [Playback API](../playback-api.md#revocation)), and a denied transport `410`.
-`TestStreamDenyRefusesEveryTranscodeNodeRelay`
-(`internal/proxy/streamdeny_test.go`) enumerates the relays. Download relays are
+`TestDeniedSessionIsRefusedOnEveryTranscodeNodeRelay`
+(`internal/proxy/revocation_test.go`) enumerates a proxy's token-route relays. Download relays are
 not tied to a playback session and have no marker to check.
 
 Those checks run when a request arrives. A proxy also registers every body it
@@ -1602,9 +1590,9 @@ API servers, since a rebuild's resolve answer would outgrow what a node reads.
 | API server cannot examine the file (I/O error, stale mount) | The open or renewal answers `503`, which is not final: the node retries it. Only a missing file answers `410`. |
 | Session stopped or denied | The stop deletes the card and fences the node; relays refuse a denied session (the proxy and Jellyfin-compatible relays with `410`, the native API relays with `410`, `404` or `503` by how it ended) and resolve refuses it. |
 | Node disabled | Its streams continue (the registry keeps disabled nodes); no new placement. |
-| Key rotated | The old key stops working at once on the API server that issued the new one, and on every other API server and proxy when `node_pool_changed` reaches it. The node's calls get `401` and it reports `key_rejected` after its next configuration read (at once when another call got the `401`, else within 30 seconds); the next health sweep marks it unhealthy. The core's calls fail on the node, the relays answer "node unavailable" and ask their registry to reload, and nothing moves: its streams fail until it restarts with the new key. SIGTERM stops it at once, without waiting for those streams. |
+| Key rotated | The old key stops working at once on the API server that issued the new one, and on every other API server when `node_pool_changed` reaches it. The node's calls get `401` and it reports `key_rejected` after its next configuration read (at once when another call got the `401`, else within 30 seconds); the next health sweep marks it unhealthy. The core's calls fail on the node, the relays answer "node unavailable" and ask their registry to reload, and nothing moves: its streams fail until it restarts with the new key. SIGTERM stops it at once, without waiting for those streams. |
 | Node clock more than 30 seconds off | Every signed request in either direction falls outside the signature window and gets `401`. The node reports `key_rejected` as for a rotated key; the logs name both causes. Fixing the clock heals it without a restart. |
-| Node deleted | Its key stops working at once, as a rotated key does: the API server that takes the delete drops the node from its registry before it answers, and every other API server and proxy drops it when `node_pool_changed` reaches it. Relays for its sessions cannot sign and answer "node unavailable" (`502`, or `503` through `/api/v2`) without moving them; clients recover by starting playback again. Its calls get `401`, so it reports `key_rejected` and SIGTERM stops it at once. |
+| Node deleted | Its key stops working at once, as a rotated key does: the API server that takes the delete drops the node from its registry before it answers, and every other API server drops it when `node_pool_changed` reaches it. Relays for its sessions cannot sign and answer "node unavailable" (`502`, or `503` through `/api/v2`) without moving them; clients recover by starting playback again. Its calls get `401`, so it reports `key_rejected` and SIGTERM stops it at once. |
 | Mount mismatch (the node's mount lacks the file, or shows another size) | The node refuses the job with `409` instead of reading other bytes, and the caller runs it elsewhere. A file that changed on the API server between minting and opening gets `412` from the core. |
 | Node mount not answering (hung, or macOS waiting for someone to allow the node) | The open check gives up after 15 seconds, and while eight opens of other files wait the node refuses jobs for another file at once. Either answers `503`, and the caller runs the job elsewhere; nothing holds it against the file once the mount answers. |
 | Node mount dates a file differently from the API server's | The job runs on the node's file, matched by path and size. The node logs both times. |
@@ -1639,10 +1627,9 @@ API servers, since a rebuild's resolve answer would outgrow what a node reads.
 - A node cannot write another node's state: report fences, session keys,
   telemetry publishers and log entries are keyed by the authenticated id and
   timed by the core's clock.
-- Proxies hold the database credentials and the data cipher, so a compromised
-  proxy can decrypt every node key, as it can already read the shared secret.
-  A proxy's own node key changes none of that; what it is good for is in
-  [proxy nodes](proxy-nodes.md#proxy-keys).
+- A proxy holds its own node key and no other credential: no database, no
+  data cipher, no shared secret and no transcode node's key. What its key
+  allows is in [proxy nodes](proxy-nodes.md#what-a-proxy-key-allows).
 - Clients never reach a node directly.
 - Changing a node's URL does not change its key, so a host that still runs
   with that key keeps the node's identity until the key is rotated.
