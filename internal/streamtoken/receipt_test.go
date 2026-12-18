@@ -137,3 +137,36 @@ func TestReceiptKeyIDTellsSharedSecretReceiptsApart(t *testing.T) {
 		}
 	}
 }
+
+// TestNodeReceiptAllowsProxyClockSkew: a receipt is stamped with the proxy's
+// clock, so one from a proxy a few seconds ahead of the verifying server is
+// accepted, while one issued further in the future than the allowed skew is
+// still refused.
+func TestNodeReceiptAllowsProxyClockSkew(t *testing.T) {
+	keys := receiptKeys(map[int]string{7: receiptProxyKey})
+	sign := func(ahead time.Duration) string {
+		t.Helper()
+		key, err := nodeReceiptKey(receiptProxyKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		claims := nodeReceiptClaims("node:7")
+		issued := time.Now().Add(ahead)
+		claims.RegisteredClaims = jwt.RegisteredClaims{IssuedAt: jwt.NewNumericDate(issued), ExpiresAt: jwt.NewNumericDate(issued.Add(2 * time.Minute))}
+		token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+		token.Header["kid"] = "node:7"
+		signed, err := token.SignedString(key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return signed
+	}
+	for _, ahead := range []time.Duration{2 * time.Second, 10 * time.Second} {
+		if _, err := VerifyNodeReceipt(sign(ahead), keys); err != nil {
+			t.Fatalf("receipt from a proxy %v ahead: %v", ahead, err)
+		}
+	}
+	if _, err := VerifyNodeReceipt(sign(2*time.Minute), keys); !errors.Is(err, jwt.ErrTokenUsedBeforeIssued) {
+		t.Fatalf("receipt issued well in the future: %v, want jwt.ErrTokenUsedBeforeIssued", err)
+	}
+}

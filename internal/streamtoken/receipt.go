@@ -26,6 +26,10 @@ const (
 	// MaxNodeReceiptLifetime bounds the lifetime a node receipt may claim. A
 	// proxy signs them for two minutes.
 	MaxNodeReceiptLifetime = 5 * time.Minute
+	// NodeReceiptClockSkew is how far the signing proxy's clock may run
+	// from the verifying server's, as for signed node requests: a receipt
+	// is stamped with the proxy's clock and reported moments later.
+	NodeReceiptClockSkew = 30 * time.Second
 
 	nodeReceiptKeyInfo = "silo/connection-receipt/v1"
 )
@@ -120,8 +124,9 @@ func SignNodeReceipt(claims Claims, ttl time.Duration, nodeID int, nodeKey strin
 // VerifyNodeReceipt checks a receipt signed by SignNodeReceipt. nodeKey
 // returns the key of the proxy the kid names, and an error for a node that is
 // unknown, not a proxy, or holds no key. The receipt must be HS256 under that
-// key, unexpired, with a bounded lifetime, and a regular receipt of the host
-// the kid names. Errors wrap the JWT error, so an expired receipt is
+// key, unexpired and not issued in the future (each within
+// NodeReceiptClockSkew), with a bounded lifetime, and a regular receipt of
+// the host the kid names. Errors wrap the JWT error, so an expired receipt is
 // jwt.ErrTokenExpired as with Verify.
 func VerifyNodeReceipt(token string, nodeKey func(nodeID int) (string, error)) (*Claims, error) {
 	kid, ok := ReceiptKeyID(token)
@@ -142,7 +147,8 @@ func VerifyNodeReceipt(token string, nodeKey func(nodeID int) (string, error)) (
 			return nil, err
 		}
 		return nodeReceiptKey(raw)
-	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}), jwt.WithExpirationRequired(), jwt.WithIssuedAt())
+	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}), jwt.WithExpirationRequired(), jwt.WithIssuedAt(),
+		jwt.WithLeeway(NodeReceiptClockSkew))
 	if err != nil {
 		return nil, fmt.Errorf("invalid connection receipt: %w", err)
 	}
