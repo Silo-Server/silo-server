@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -59,7 +60,7 @@ func proxyRegistrationFixture(t *testing.T, id int, adminURL string) (*controlFi
 
 // Whatever public_url and group a proxy's key declares (another host or
 // group, a malformed or empty value, or none), the row keeps the
-// administrator's, no lock is recorded, and the rest of the declaration
+// administrator's, neither field is locked, and the rest of the declaration
 // applies. A transcode node, which has no public URL, is still refused one.
 func TestProxyRegistrationCannotRedirectOrLockOrigin(t *testing.T) {
 	adminURL := "https://edge.example.com"
@@ -85,8 +86,8 @@ func TestProxyRegistrationCannotRedirectOrLockOrigin(t *testing.T) {
 			if err := json.Unmarshal(got.Body.Bytes(), &result); err != nil {
 				t.Fatal(err)
 			}
-			if len(result.EnvManaged) != 0 {
-				t.Fatalf("env_managed %v, want nothing locked", result.EnvManaged)
+			if slices.Contains(result.EnvManaged, nodepool.FieldPublicURL) || slices.Contains(result.EnvManaged, nodepool.FieldGroup) {
+				t.Fatalf("env_managed %v, want public_url and group unlocked", result.EnvManaged)
 			}
 			if registrar.declared[4].PublicURL != nil || registrar.declared[4].Group != nil {
 				t.Fatal("the registrar was handed the proxy's public_url or group")

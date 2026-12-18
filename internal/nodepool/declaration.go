@@ -32,7 +32,7 @@ const (
 // declarableFields is what each node type may declare, in the order
 // env_managed stores them. A proxy's url, name, public_url and group are the
 // administrator's, and a cap it declares is only ever lowered
-// (keyedProxyDeclaration).
+// (keyedProxyDeclaration) and then locked.
 var declarableFields = map[string][]string{
 	NodeTypeProxy: {FieldMaxJobs, FieldMaxBandwidthKbps},
 	NodeTypeTranscode: {FieldName, FieldURL, FieldGroup, FieldMaxJobs, FieldSourceAccess,
@@ -277,11 +277,13 @@ func capRaises(stored, declared *int) bool {
 //
 // A proxy's row is the exception, held to what a leaked key may do: its
 // public_url and group, where its clients are sent and whose placements it
-// joins, are never written here, a cap is only lowered
-// (keyedProxyDeclaration), and it holds no lock: env_managed is cleared, so the
-// administrator is never refused a field, and a lock left by a proxy that
-// declared straight to the database before proxies worked from their keys is
-// released by the proxy's first declaration.
+// joins, are never written or locked here, and a cap is only lowered
+// (keyedProxyDeclaration). A cap the row took is locked as a transcode node's
+// fields are, so the proxy's next declaration cannot silently undo an
+// administrator's edit; one the row did not take is not locked. A lock on
+// public_url or group left by a proxy that declared straight to the database
+// before proxies worked from their keys is released by the proxy's first
+// declaration.
 //
 // Previous is the row before the write, for the caller's post-commit work.
 func (s *AdminConfigurationStore) Declare(ctx context.Context, id int, input UpdateNodeInput) (node, previous *Node, err error) {
@@ -330,8 +332,10 @@ func (s *AdminConfigurationStore) Declare(ctx context.Context, id int, input Upd
 	if node, err = repo.Update(ctx, id, input); err != nil {
 		return nil, nil, err
 	}
+	// For a proxy, input holds only what the row took: public_url and group
+	// were dropped above and a raised cap by keyedProxyDeclaration.
 	fields := input.SetFields()
-	if proxy || fields == nil {
+	if fields == nil {
 		fields = []string{}
 	}
 	// A node sends its declaration every minute, so an unchanged one leaves

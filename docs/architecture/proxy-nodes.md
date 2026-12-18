@@ -92,8 +92,11 @@ A proxy's registration is held to what a leaked key may do
 - `max_jobs` and `max_bandwidth_kbps` are applied only when they do not raise
   the row's cap (unset or `0` is unlimited): a key can make the planner send
   its proxy less, never more.
-- A proxy holds no lock on its row: its registration clears
-  `stream_nodes.env_managed`, so the administrator is never refused a field.
+- A cap the row took is locked (`stream_nodes.env_managed`), as a transcode
+  node's declared fields are: Admin > Nodes refuses to change it until the
+  variable is removed from the proxy's environment, so the proxy's next
+  registration never silently undoes an edit. `public_url` and `group` are
+  never locked, and a cap the row did not take is not locked either.
 
 A value the row did not take is counted in
 `silo_node_registration_ignored_total{node,field}` and logged with the node
@@ -560,10 +563,10 @@ together.**
    `SILO_NODE_KEY` (or `SILO_NODE_KEY_FILE`), and remove `DATABASE_URL`,
    `REDIS_URL` and `SECRET_KEY` from its environment.
 
-A proxy that declared its public URL, group or caps to the database locked
-those fields against the administrator. Its first registration with its key
-releases the locks; the values stay, and are edited in Admin > Nodes from
-then on.
+A proxy that declared its public URL or group to the database locked those
+fields against the administrator. Its first registration with its key
+releases those locks; the values stay, and are edited in Admin > Nodes from
+then on. A cap it still declares stays locked while the variable is set.
 
 The media URLs clients hold for a proxy stop working at the upgrade, and
 viewers start playback again once.
