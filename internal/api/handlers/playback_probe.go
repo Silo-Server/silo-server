@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Silo-Server/silo-server/internal/auth"
+	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/noderouting"
@@ -86,10 +87,15 @@ func (h *PlaybackHandler) PlaybackProbeRedirect(ctx context.Context, user int, s
 	}, 2*time.Minute)
 	if err != nil {
 		// No current signing keys, or no usable key for this proxy's row.
-		// Measuring this server instead would measure a path playback through
-		// the proxy does not use, so the test is refused as unavailable.
-		slog.WarnContext(ctx, "could not sign a proxy connection speed test token", "proxy_node_id", decision.Plan.ProxyNode.ID, "error", err)
-		return "", playbackOperationError(http.StatusServiceUnavailable, "dependency_unavailable", "The selected media proxy cannot be used for a connection speed test right now")
+		// Playback then falls back to this server too (buildProxyManifestURL,
+		// identityStreamURLV3), so this server is the path to measure, unless
+		// the policy keeps direct play on proxies and playback is refused.
+		if h.playbackRoutingPolicyForContextV3(ctx).DirectPlayEgress == config.PlaybackEgressProxyOnly {
+			slog.WarnContext(ctx, "could not sign a proxy connection speed test token", "proxy_node_id", decision.Plan.ProxyNode.ID, "error", err)
+			return "", playbackOperationError(http.StatusServiceUnavailable, "dependency_unavailable", "The selected media proxy cannot be used for a connection speed test right now")
+		}
+		slog.WarnContext(ctx, "could not sign a proxy connection speed test token; measuring this server", "proxy_node_id", decision.Plan.ProxyNode.ID, "error", err)
+		return "", nil
 	}
 	return fmt.Sprintf("%s/stream/bandwidth-probe/%s?size=%d", decision.Plan.ProxyNode.MediaURLFor(path, direct), token, size), nil
 }

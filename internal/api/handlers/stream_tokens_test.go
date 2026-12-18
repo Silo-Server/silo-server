@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path"
@@ -178,8 +177,9 @@ func TestProxyURLBuildersNeverMintHS256ForAProxy(t *testing.T) {
 // When the planner's proxy cannot be signed for (here, a core that has not
 // read any signing keys), HLS gets this server's manifest with this server's
 // own token, a download is served by this server, and a connection speed test
-// is refused as unavailable: never a manifest URL without a credential, and
-// never a 500.
+// measures this server, the path that playback then takes too, or is refused
+// as unavailable when the policy keeps direct play on proxies: never a
+// manifest URL without a credential, and never a 500.
 func TestUnsignableProxyFallsBackToThisServer(t *testing.T) {
 	keyless := auth.NewStreamTokens(func() string { return mixedFleetSecret }, func(int) (string, error) { return keyedProxyNodeKey, nil })
 	file := v3HandlerFixtureFile(t)
@@ -230,10 +230,11 @@ func TestUnsignableProxyFallsBackToThisServer(t *testing.T) {
 		t.Fatalf("download status = %d, location %q; want this server to serve it", rec.Code, rec.Header().Get("Location"))
 	}
 
-	_, err := handler.PlaybackProbeRedirect(probePolicyContext(config.PlaybackEgressProxyOnly), 7, 1024, "", "")
-	if operation, ok := errors.AsType[*PlaybackOperationError](err); !ok || operation.Status != http.StatusServiceUnavailable {
-		t.Fatalf("probe redirect: %v, want a 503", err)
+	if target, err := handler.PlaybackProbeRedirect(probePolicyContext(config.PlaybackEgressPreferProxy), 7, 1024, "", ""); err != nil || target != "" {
+		t.Fatalf("probe redirect = %q, %v; want this server measured", target, err)
 	}
+	target, err := handler.PlaybackProbeRedirect(probePolicyContext(config.PlaybackEgressProxyOnly), 7, 1024, "", "")
+	assertProbeUnavailable(t, target, err)
 }
 
 // Probe and download tokens are Ed25519 tokens bound to the proxy that
