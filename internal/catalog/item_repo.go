@@ -704,63 +704,17 @@ var itemArtworkAssignments = func() string {
 	return strings.Join(assignments, ",\n\t\t\t")
 }()
 
-// writeItem inserts item and, when update is set, overwrites every mutable
-// field of an existing row (leaving stored artwork columns untouched when
-// preserveArtwork is set). It reports whether a row was written. An update
-// that leaves the item matched also clears match_ignored_at, since an
-// admin's ignore only means something while the item is unmatched.
-func (r *ItemRepository) writeItem(ctx context.Context, execer itemExecer, item *models.MediaItem, update, preserveArtwork bool) (bool, error) {
-	if item.ContentID == "" {
-		return false, fmt.Errorf("refusing to write media item with empty content_id")
-	}
-	studios := nonNilStringSlice(item.Studios)
-	networks := nonNilStringSlice(item.Networks)
-	countries := nonNilStringSlice(item.Countries)
-	keywords := nonNilStringSlice(item.Keywords)
-	query := `
-		INSERT INTO media_items (
-			content_id, type, title, sort_title, default_metadata_language, original_title, year, genres,
-			content_rating, runtime, overview, tagline,
-			rating_imdb, rating_tmdb, rating_rt_critic, rating_rt_audience,
-			imdb_id, tmdb_id, tvdb_id,
-			poster_path, poster_source_path, poster_thumbhash, backdrop_path, backdrop_source_path, backdrop_thumbhash, logo_path, logo_source_path,
-			metadata_s3_path, metadata_etag, season_count,
-			studios, networks, countries, keywords, original_language, release_date, first_air_date, last_air_date, air_time, air_timezone,
-			show_status,
-			matched_at, last_refreshed, refresh_failures,
-			episode_metadata_incomplete, episode_metadata_last_checked_at, status,
-			content_rating_age,
-			advisory_age, advisory_source,
-			banner_path, banner_source_path, banner_thumbhash, thumb_path, thumb_source_path, thumb_thumbhash,
-			clearart_path, clearart_source_path, disc_path, disc_source_path,
-			digital_release_date, physical_release_date,
-			episode_labels
-		) VALUES (
-			$1, $2, $3, $4, $5, $6, $7, $8,
-			$9, $10, $11, $12,
-			$13, $14, $15, $16,
-			$17, $18, $19,
-			$20, $21, $22, $23, $24, $25, $26, $27,
-			$28, $29, $30,
-			$31, $32, $33, $34, $35, $36, $37, $38, $39, $40,
-			$41,
-			$42, $43, $44,
-			$45, $46, $47,
-			$48,
-			$49, $50,
-			$51, $52, $53, $54, $55, $56,
-			$57, $58, $59, $60,
-			$61, $62,
-			$63
-		)`
-	conflict := `
+// itemWriteConflictClause returns the ON CONFLICT clause for writeItem.
+func itemWriteConflictClause(update, preserveArtwork bool) string {
+	if !update {
+		return `
 		ON CONFLICT (content_id) DO NOTHING`
-	if update {
-		artworkClause := "\n\t\t\t" + itemArtworkAssignments + ","
-		if preserveArtwork {
-			artworkClause = ""
-		}
-		conflict = `
+	}
+	artworkClause := "\n\t\t\t" + itemArtworkAssignments + ","
+	if preserveArtwork {
+		artworkClause = ""
+	}
+	return `
 		ON CONFLICT (content_id) DO UPDATE SET
 			type = EXCLUDED.type,
 			title = EXCLUDED.title,
@@ -811,7 +765,60 @@ func (r *ItemRepository) writeItem(ctx context.Context, execer itemExecer, item 
 			advisory_age = EXCLUDED.advisory_age,
 			advisory_source = EXCLUDED.advisory_source,
 			updated_at = NOW()`
+}
+
+const itemInsertSQL = `
+		INSERT INTO media_items (
+			content_id, type, title, sort_title, default_metadata_language, original_title, year, genres,
+			content_rating, runtime, overview, tagline,
+			rating_imdb, rating_tmdb, rating_rt_critic, rating_rt_audience,
+			imdb_id, tmdb_id, tvdb_id,
+			poster_path, poster_source_path, poster_thumbhash, backdrop_path, backdrop_source_path, backdrop_thumbhash, logo_path, logo_source_path,
+			metadata_s3_path, metadata_etag, season_count,
+			studios, networks, countries, keywords, original_language, release_date, first_air_date, last_air_date, air_time, air_timezone,
+			show_status,
+			matched_at, last_refreshed, refresh_failures,
+			episode_metadata_incomplete, episode_metadata_last_checked_at, status,
+			content_rating_age,
+			advisory_age, advisory_source,
+			banner_path, banner_source_path, banner_thumbhash, thumb_path, thumb_source_path, thumb_thumbhash,
+			clearart_path, clearart_source_path, disc_path, disc_source_path,
+			digital_release_date, physical_release_date,
+			episode_labels
+		) VALUES (
+			$1, $2, $3, $4, $5, $6, $7, $8,
+			$9, $10, $11, $12,
+			$13, $14, $15, $16,
+			$17, $18, $19,
+			$20, $21, $22, $23, $24, $25, $26, $27,
+			$28, $29, $30,
+			$31, $32, $33, $34, $35, $36, $37, $38, $39, $40,
+			$41,
+			$42, $43, $44,
+			$45, $46, $47,
+			$48,
+			$49, $50,
+			$51, $52, $53, $54, $55, $56,
+			$57, $58, $59, $60,
+			$61, $62,
+			$63
+		)`
+
+// writeItem inserts item and, when update is set, overwrites every mutable
+// field of an existing row (leaving stored artwork columns untouched when
+// preserveArtwork is set). It reports whether a row was written. An update
+// that leaves the item matched also clears match_ignored_at, since an
+// admin's ignore only means something while the item is unmatched.
+func (r *ItemRepository) writeItem(ctx context.Context, execer itemExecer, item *models.MediaItem, update, preserveArtwork bool) (bool, error) {
+	if item.ContentID == "" {
+		return false, errors.New("refusing to write media item with empty content_id")
 	}
+	studios := nonNilStringSlice(item.Studios)
+	networks := nonNilStringSlice(item.Networks)
+	countries := nonNilStringSlice(item.Countries)
+	keywords := nonNilStringSlice(item.Keywords)
+	query := itemInsertSQL
+	conflict := itemWriteConflictClause(update, preserveArtwork)
 
 	// The stored age is derived here, never in SQL: access.Normalize is the one
 	// ladder, and content_rating stays the verbatim provider string.
