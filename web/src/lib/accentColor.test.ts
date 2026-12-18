@@ -110,4 +110,46 @@ describe("accentDeclarations", () => {
     }
     if (unchanged) expect(declarations["primary-mark"]).toBe(unchanged);
   });
+
+  it.each([
+    "#e8e8ec",
+    "#a0a0a0",
+    "#808080",
+    "#545454",
+    "#f59e0b",
+    "#4f46e5",
+    "#2a1a5e",
+    "#111111",
+    "#ffffff",
+    "#000000",
+  ])(
+    "keeps Resume progress shade at 4.5:1 or more under the primary label and visible against %s",
+    (accent) => {
+      const declarations = accentDeclarations(accent)!;
+      const shade = declarations["primary-progress-shade"];
+      const label = declarations["primary-foreground"] ?? "#141417";
+      expect(shade).toBeDefined();
+      expect(contrast(shade!, accent)).toBeGreaterThanOrEqual(1.35);
+      expect(contrast(shade!, label)).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+
+  it("keeps Resume progress shade at 4.5:1 or more under the primary label across all 4,096 12-bit RGB accents", () => {
+    const hexDigit = "0123456789abcdef";
+    for (const r of hexDigit) {
+      for (const g of hexDigit) {
+        for (const b of hexDigit) {
+          const accent = `#${r}${r}${g}${g}${b}${b}`;
+          const declarations = accentDeclarations(accent)!;
+          const shade = declarations["primary-progress-shade"]!;
+          const label = declarations["primary-foreground"] ?? "#141417";
+          expect(
+            contrast(shade, label),
+            `${accent} -> ${shade} vs ${label}`,
+          ).toBeGreaterThanOrEqual(4.5);
+          expect(contrast(shade, accent), `${accent} -> ${shade}`).toBeGreaterThanOrEqual(1.35);
+        }
+      }
+    }
+  });
 });

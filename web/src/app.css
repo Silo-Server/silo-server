@@ -658,6 +658,10 @@ html[data-navigation-direction]::view-transition-new(main-content) {
        page. An admin accent sets its own (web/src/lib/accentColor.ts), which
        lightens instead when this fade would take its label below 4.5:1. */
     --primary-hover: color-mix(in srgb, var(--primary) 90%, var(--background));
+    /* Elapsed-progress shade behind the Resume button's icon and label.
+       An admin accent sets its own (web/src/lib/accentColor.ts), lightening
+       instead when darkening would take its label below 4.5:1. */
+    --primary-progress-shade: color-mix(in srgb, var(--primary) 77%, #000000);
 
     /* Secondary & Muted: subtle surface variations */
     --secondary: #232328;

@@ -146,6 +146,41 @@ function hoverFill(hex: string, label: string): string {
     : mixToward(hex, WHITE_LABEL, 0.1);
 }
 
+/** Minimum contrast between the Resume shade and the button's base fill so the boundary stays visible on dark accents. */
+const MIN_SHADE_SEPARATION = 1.35;
+
+/**
+ * The Resume button's elapsed-progress shade (--primary-progress-shade):
+ * darkened 23% toward black to match the Apple client when that keeps `label`
+ * at 4.5:1 or more and visibly separates from `hex`; otherwise searches toward
+ * black and white for the shade with >= 4.5:1 label contrast and clear
+ * separation from `hex`.
+ */
+function resumeShadeFill(hex: string, label: string): string {
+  const darkened = mixToward(hex, BLACK_LABEL, 0.23);
+  if (
+    contrastRatio(darkened, label) >= MIN_LABEL_CONTRAST &&
+    contrastRatio(darkened, hex) >= MIN_SHADE_SEPARATION
+  ) {
+    return darkened;
+  }
+  let best = hex;
+  let bestSep = 1;
+  for (const target of [BLACK_LABEL, WHITE_LABEL]) {
+    for (let step = 1; step <= 20; step++) {
+      const candidate = mixToward(hex, target, step / 20);
+      if (contrastRatio(candidate, label) < MIN_LABEL_CONTRAST) continue;
+      const sep = contrastRatio(candidate, hex);
+      if (sep > bestSep) {
+        bestSep = sep;
+        best = candidate;
+      }
+      if (step >= 5 && sep >= 1.5) break;
+    }
+  }
+  return best;
+}
+
 /**
  * The CSS custom properties the admin's accent sets, or null when the stored
  * value is not a hex color, which is then ignored as email ignores it. The
@@ -187,5 +222,6 @@ export function accentDeclarations(accent: string): Record<string, string> | nul
     declarations["sidebar-primary-foreground"] = label;
   }
   declarations["primary-hover"] = hoverFill(hex, label);
+  declarations["primary-progress-shade"] = resumeShadeFill(hex, label);
   return declarations;
 }

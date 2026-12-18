@@ -463,28 +463,40 @@ export default function ActionBar({
       displayedPlayLabel
     );
 
-  // A thin bar in the pill's bottom padding, under the label, so the label
-  // stays on the solid accent. The fill is the label color (it reads wherever
-  // the label does); the faint track keeps 3:1 against it on every accent. A
-  // play pill showing the bar grows with its text (playSizeClass), so a larger
-  // font never pushes the label into the bar. In forced colors the track is a
-  // hollow outline and the fill solid, both ButtonText, which always contrasts
-  // with the button face.
-  const progressBar =
-    playProgress != null && playProgress > 0 && playProgress < 100 ? (
-      <span
-        data-resume-progress
-        className="bg-primary-foreground/10 absolute inset-x-4 bottom-1.5 h-[3px] rounded-full forced-colors:bg-transparent forced-colors:outline forced-colors:outline-[ButtonText]"
-      >
+  // Shade the elapsed portion behind the icon and label, clipped to the pill's
+  // rounded outline. --primary-progress-shade keeps WCAG AA contrast under the
+  // label across all supported accents. An inset bottom track outside the label
+  // line gives a 3:1+ boundary in normal mode and keeps 1%, 90%, and 99%
+  // distinct and unclipped in forced-colors mode.
+  const clampedProgress =
+    playProgress != null && Number.isFinite(playProgress) && playProgress > 0 && playProgress < 100
+      ? playProgress
+      : null;
+  const progressShade =
+    clampedProgress != null ? (
+      <>
         <span
-          className="bg-primary-foreground absolute inset-y-0 start-0 min-w-1 rounded-full forced-colors:bg-[ButtonText]"
-          style={{ width: `${playProgress}%` }}
+          aria-hidden="true"
+          data-resume-progress
+          className="pointer-events-none absolute inset-y-0 start-0 bg-[var(--primary-progress-shade)] forced-colors:hidden"
+          style={{ width: `${clampedProgress}%` }}
         />
-      </span>
+        <span
+          aria-hidden="true"
+          data-resume-progress-track
+          className="pointer-events-none absolute inset-x-4 bottom-1 h-[2px] rounded-full forced-colors:bottom-1.5 forced-colors:h-[3px] forced-colors:outline forced-colors:outline-[ButtonText]"
+        >
+          <span
+            data-resume-progress-fill
+            className="bg-primary-foreground absolute inset-y-0 start-0 min-w-1 rounded-full forced-colors:bg-[ButtonText]"
+            style={{ width: `${clampedProgress}%` }}
+          />
+        </span>
+      </>
     ) : null;
 
-  // 44px at normal size either way; with the bar, the pill grows with its text.
-  const playSizeClass = progressBar ? "h-auto min-h-11 py-2.5" : "h-11";
+  // 44px at normal size either way; with the progress track, the pill grows with its text.
+  const playSizeClass = progressShade ? "h-auto min-h-11 py-2.5" : "h-11";
 
   const openPlayChoiceDialog = () => setPlayChoiceOpen(true);
   const currentHref = useMemo(
@@ -1174,9 +1186,9 @@ export default function ActionBar({
               onClick={openPlayChoiceDialog}
               className={`${responsivePlayActionClass} relative ${playSizeClass} cursor-pointer gap-2.5 overflow-hidden rounded-full px-8 text-[0.9375rem] font-bold tracking-wide shadow-md`}
             >
-              <Play className="size-[18px] fill-current" />
-              {playText}
-              {progressBar}
+              {progressShade}
+              <Play className="relative z-10 size-[18px] fill-current" />
+              <span className="relative z-10">{playText}</span>
             </Button>
           ) : selectedVersion ? (
             <Button
@@ -1184,9 +1196,9 @@ export default function ActionBar({
               onClick={() => handleSelectedVersionPlay(false)}
               className={`${responsivePlayActionClass} relative ${playSizeClass} cursor-pointer gap-2.5 overflow-hidden rounded-full px-8 text-[0.9375rem] font-bold tracking-wide shadow-md`}
             >
-              <Play className="size-[18px] fill-current" />
-              {playText}
-              {progressBar}
+              {progressShade}
+              <Play className="relative z-10 size-[18px] fill-current" />
+              <span className="relative z-10">{playText}</span>
             </Button>
           ) : (
             <Button
@@ -1194,9 +1206,9 @@ export default function ActionBar({
               onClick={() => startPlaybackFromHref(playHref)}
               className={`${responsivePlayActionClass} relative ${playSizeClass} cursor-pointer gap-2.5 overflow-hidden rounded-full px-8 text-[0.9375rem] font-bold tracking-wide shadow-md`}
             >
-              <Play className="size-[18px] fill-current" />
-              {playText}
-              {progressBar}
+              {progressShade}
+              <Play className="relative z-10 size-[18px] fill-current" />
+              <span className="relative z-10">{playText}</span>
             </Button>
           )
         ) : (
