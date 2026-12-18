@@ -4,10 +4,11 @@ import { MemoryRouter, Routes, Route } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 import { catalogKeys } from "@/hooks/queries/keys";
 import ItemDetail from "./index";
-import { makeItemDetail } from "./itemDetail.test-support";
+import { makeFileVersion, makeItemDetail } from "./itemDetail.test-support";
 
+const permissions = vi.hoisted(() => [] as string[]);
 vi.mock("@/hooks/useAuth", () => ({
-  useAuth: () => ({ user: null }),
+  useAuth: () => ({ user: permissions.length ? { permissions } : null }),
   useOptionalAuth: () => null,
 }));
 vi.mock("embla-carousel-react", () => ({ default: () => [null, undefined] }));
@@ -20,7 +21,10 @@ vi.mock("@/pages/watchtogether/DetailWatchTogether", () => ({
   useSeriesDetailWatchTogether: () => ({}),
 }));
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  permissions.length = 0;
+  vi.unstubAllGlobals();
+});
 
 async function openSeries(count = 2) {
   vi.stubGlobal(
@@ -47,6 +51,7 @@ async function openSeries(count = 2) {
       series_id: series.content_id,
       season_number: 1,
       episode_number: n,
+      versions: permissions.length ? [makeFileVersion({ file_path: "Journey.mkv" })] : [],
     }),
   );
   client.setQueryData(catalogKeys.itemDetail(series.content_id), series);
@@ -74,6 +79,7 @@ it("keeps the artwork and episode row mounted while switching selections", async
   const next = screen.getByText("Journey 2");
   fireEvent.click(next);
   await waitFor(() => expect(first.closest("[inert]")).not.toBeNull());
+  expect(next.closest("a")?.getAttribute("aria-current")).toBe("true");
   expect(art?.isConnected).toBe(true);
   expect(next.isConnected).toBe(true);
   client.setQueryData(catalogKeys.itemDetail("e2"), episodes[1]);
@@ -107,4 +113,13 @@ it("keeps the active season pill in place when leaving an episode in that season
   );
   fireEvent.click(pill);
   await waitFor(() => expect(scrollBy).toHaveBeenCalledWith({ top: 60, behavior: "instant" }));
+});
+
+it("lets media info finish closing before the episode changes", async () => {
+  permissions.push("metadata_curation");
+  await openSeries();
+  fireEvent.click(screen.getByRole("button", { name: /View media info for/ }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  expect(dialog.dataset.state).toBe("closed");
 });

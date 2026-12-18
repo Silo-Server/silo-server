@@ -67,12 +67,12 @@ const SERIES_LEAD_JOBS = ["Creator", "Director"] as const;
 export default function SeriesContent({
   item,
   selection,
-  switchingEpisode,
+  pendingEpisodeId,
   libraryId,
   showAdvisoryAge,
 }: {
   item: ItemDetail;
-  switchingEpisode?: boolean;
+  pendingEpisodeId?: string;
   selection?: ItemDetail | { type: "season"; season_number: number };
   /**
    * The page's ?libraryId= scope. Season and episode links keep it, and the
@@ -144,6 +144,7 @@ export default function SeriesContent({
   const firstNetwork = (item.networks ?? [])[0];
   const episodeCount = seasons.reduce((sum, s) => sum + s.episode_count, 0);
   const episode = selection?.type === "episode" ? selection : undefined;
+  const switchingEpisode = pendingEpisodeId !== undefined;
   const { hideImages } = useEpisodeSpoilerPrefs();
   const hideBackdrop =
     episode &&
@@ -151,10 +152,14 @@ export default function SeriesContent({
     isEpisodeUnwatched(episode.user_data) &&
     isEpisodeStill(episode.backdrop_is_episode_still);
   const artwork = episode?.backdrop_url && !hideBackdrop ? episode : item;
-  const [mediaInfo, setMediaInfo] = useState<{ id: string; fileId: number | null }>();
+  const [mediaInfo, setMediaInfo] = useState<{
+    id: string;
+    fileId: number | null;
+    open: boolean;
+  }>();
   if (mediaInfo && mediaInfo.id !== episode?.content_id) setMediaInfo(undefined);
   const openMediaInfo = (fileId: number | null) => {
-    if (episode) setMediaInfo({ id: episode.content_id, fileId });
+    if (episode) setMediaInfo({ id: episode.content_id, fileId, open: true });
   };
   // Keep the series Resume label when leaving its season. A direct link may
   // need a detail read, but a pill switch can reuse the row we just showed.
@@ -217,7 +222,7 @@ export default function SeriesContent({
         playbackEpisodes={playback.episodes}
         unscopedPending={playback.pending}
         retryPlayback={playback.retry}
-        selectedId={episode?.content_id}
+        selectedId={pendingEpisodeId ?? episode?.content_id}
         playId={playRow ? item.play_content_id : season.play_content_id}
         libraryId={libraryId}
         episodeLabels={item.episode_labels}
@@ -406,9 +411,9 @@ export default function SeriesContent({
           {episode && mediaInfo?.id === episode.content_id && (
             <Suspense fallback={null}>
               <MediaInfoDialog
-                open
+                open={mediaInfo.open}
                 onOpenChange={(open) => {
-                  if (!open) setMediaInfo(undefined);
+                  setMediaInfo({ ...mediaInfo, open });
                 }}
                 versions={episode.versions ?? []}
                 title={episode.title ?? ""}
