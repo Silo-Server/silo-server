@@ -433,7 +433,7 @@ func (s *Scanner) ScanSubtree(ctx context.Context, folder *models.MediaFolder, s
 	watchCtx = context.WithValue(watchCtx, walkListingsKey{}, newWalkListings())
 	result, err := s.scanPaths(watchCtx, folder, []string{cleanSubtree}, []string{cleanSubtree}, false)
 	if err == nil && result != nil && !result.EmptyRootGuarded {
-		err = s.scanOptionalThemeSongs(watchCtx, folder, cleanSubtree, false, result.UnreachableRoots)
+		err = s.scanOptionalThemeSongs(watchCtx, folder, cleanSubtree, false, nil)
 	}
 	return result, err
 }

@@ -61,7 +61,10 @@ func (d *themeDiscovery) scan(ctx context.Context, repo *themesongs.Repository, 
 	}
 	for _, directory := range directories {
 		root := scopeLibraryRoot(directory, d.roots)
-		if root == "" || pathWithinAnyRoot(directory, d.offline) {
+		// Skip owners under an offline root, and owners holding one (such as
+		// a theme-music folder configured as its own root), keeping their
+		// cached themes.
+		if root == "" || pathWithinAnyRoot(directory, d.offline) || anyPathWithinRoots(d.offline, []string{directory}) {
 			continue
 		}
 		cached := cachedDirectories[directory]
