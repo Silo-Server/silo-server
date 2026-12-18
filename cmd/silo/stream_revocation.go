@@ -26,41 +26,15 @@ const (
 
 // newStreamRevocation builds what ends a revoked playback in this process:
 // the deny marker store, which answers the next request, and the registry of
-// responses in flight, which a deny cuts. The store follows the revocation
-// channel of bus, so a deny another server wrote reaches the responses this
-// process is writing. Without Redis the store is nil and only a revoked
-// login session cuts a response.
-//
-// writer says that this process writes deny markers, which every API server
-// does and no proxy. A store trusts the notices only while it hears a
-// heartbeat from as many writers as the playback control channel has
-// subscribers: every API server subscribes to that channel, on builds from
-// before the notices too, and no other process does.
-func newStreamRevocation(ctx context.Context, client *redis.Client, bus cache.EventBus, writer bool) (*playback.StreamDeny, *playback.OpenStreams) {
+// responses in flight, which a deny cuts. The store rereads the markers of
+// the open responses every two seconds, so a deny another server wrote
+// reaches the responses this process is writing. Without Redis the store is
+// nil and only a revoked login session cuts a response.
+func newStreamRevocation(ctx context.Context, client *redis.Client) (*playback.StreamDeny, *playback.OpenStreams) {
 	streams := playback.NewOpenStreams()
 	deny := playback.NewStreamDeny(client)
 	deny.SetOpenStreams(streams)
-	if deny == nil || bus == nil {
-		return deny, streams
-	}
-	lane := playback.StreamDenyLane{
-		Channel: cache.RedisChannel(client, cache.ChannelPlaybackRevoke),
-		Message: func(payload string) string {
-			return cache.EventMessage(cache.Event{Type: cache.EventStreamDenyNotice, Payload: payload})
-		},
-		Subscribe: func(ctx context.Context, handler func(string)) error {
-			return bus.Subscribe(ctx, cache.ChannelPlaybackRevoke, func(event cache.Event) {
-				if event.Type == cache.EventStreamDenyNotice {
-					handler(event.Payload)
-				}
-			})
-		},
-		Writer:        writer,
-		WriterChannel: cache.RedisChannel(client, cache.ChannelPlaybackControl),
-	}
-	if err := deny.Follow(ctx, lane); err != nil {
-		slog.WarnContext(ctx, "subscribe stream deny notices failed; deny lookups keep the short cache window", "component", "playback", "error", err)
-	}
+	deny.WatchOpen(ctx)
 	return deny, streams
 }
 

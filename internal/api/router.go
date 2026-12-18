@@ -450,8 +450,8 @@ type Dependencies struct {
 	// skipped everywhere. NewRouter builds one when it is nil.
 	RatingSources *ratingsources.Policy
 	// StreamDeny is this process's stream deny marker store, already
-	// following the revocation channel, shared by every serve path. Nil
-	// builds one from RedisClient that follows nothing.
+	// rechecking its open responses, shared by every serve path. Nil builds
+	// one from RedisClient that rechecks nothing.
 	StreamDeny *playback.StreamDeny
 	// OpenStreams is this process's registry of media responses in flight,
 	// which a deny or a revoked login session ends. Nil ends none.
