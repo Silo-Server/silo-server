@@ -69687,7 +69687,7 @@ export interface operations {
         device_platform?: string;
         /** @description Inclusive local start date (YYYY-MM-DD in tz), required when range=custom */
         from_date?: string;
-        /** @description Group rows by client name, device platform, device model, play method or adaptation reason. With play_method or adaptation_reason a session counts under each group one of its plans belongs to, so rows can add up to more than the totals, and no refused starts are shown. Those groups hold the keys unknown (the route was not recorded) and, for adaptation_reason, none (the plan was not adapted) */
+        /** @description Group rows by client name, device platform, device model, play method or adaptation reason. With play_method or adaptation_reason a session counts under each group one of its plans belongs to, so rows can add up to more than the totals. These two groupings exclude refused starts from the group rows only. Those groups hold the keys unknown (the route was not recorded) and, for adaptation_reason, none (the plan was not adapted) */
         group_by?: "client" | "platform" | "device" | "play_method" | "adaptation_reason";
         /** @description Restrict to media belonging to this library */
         library_id?: string;
@@ -69956,7 +69956,7 @@ export interface operations {
         device_platform?: string;
         /** @description Inclusive local start date (YYYY-MM-DD in tz), required when range=custom */
         from_date?: string;
-        /** @description Group rows by client name, device platform, device model, play method or adaptation reason. With play_method or adaptation_reason a session counts under each group one of its plans belongs to, so rows can add up to more than the totals, and no refused starts are shown. Those groups hold the keys unknown (the route was not recorded) and, for adaptation_reason, none (the plan was not adapted) */
+        /** @description Group rows by client name, device platform, device model, play method or adaptation reason. With play_method or adaptation_reason a session counts under each group one of its plans belongs to, so rows can add up to more than the totals. These two groupings exclude refused starts from the group rows only. Those groups hold the keys unknown (the route was not recorded) and, for adaptation_reason, none (the plan was not adapted) */
         group_by?: "client" | "platform" | "device" | "play_method" | "adaptation_reason";
         /** @description Page size for groups */
         groups_limit?: number;
