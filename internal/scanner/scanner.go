@@ -2017,7 +2017,9 @@ func removePath(paths []string, path string) []string {
 // bind-mount source) — a reachability probe cannot tell it apart from an
 // intentionally emptied root, so destructive cleanup under these roots is
 // deferred until the operator confirms or the files return. A root that
-// still has directory entries keeps the historical purge path.
+// still has directory entries keeps the historical purge path. A root that
+// fails this probe after the caller found it reachable is returned too: it
+// dropped between the two probes, which is an outage like any other.
 func (s *Scanner) suspectEmptyRoots(ctx context.Context, folderID int, configuredRoots, unreachableRoots []string) ([]string, error) {
 	if s == nil || s.fileRepo == nil {
 		return nil, nil
@@ -2027,17 +2029,22 @@ func (s *Scanner) suspectEmptyRoots(ctx context.Context, folderID int, configure
 		unreachableSet[root] = true
 	}
 	emptyRoots := make([]string, 0, len(configuredRoots))
+	var dropped []string
 	probes := rootcheck.ProbeRoots(ctx, configuredRoots)
 	for i, root := range configuredRoots {
 		if unreachableSet[root] {
 			continue
 		}
-		if probe := probes[i]; probe.Reachable && probe.Empty {
+		switch probe := probes[i]; {
+		case !probe.Reachable:
+			logUnreachableRoot(ctx, folderID, root, probe)
+			dropped = append(dropped, root)
+		case probe.Empty:
 			emptyRoots = append(emptyRoots, root)
 		}
 	}
 	if len(emptyRoots) == 0 {
-		return nil, nil
+		return dropped, nil
 	}
 	// Any cataloged row under an empty-but-reachable root makes it suspect,
 	// not just a root whose rows are already all missing. Requiring the
@@ -2055,7 +2062,7 @@ func (s *Scanner) suspectEmptyRoots(ctx context.Context, folderID int, configure
 			"roots", suspect,
 		)
 	}
-	return suspect, nil
+	return append(suspect, dropped...), nil
 }
 
 // protectedConfiguredRoots probes the folder's configured root paths

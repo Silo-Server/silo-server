@@ -190,7 +190,7 @@ func probeMany(
 				// Once the caller has given up, report the rest as timed
 				// out without starting more filesystem calls.
 				if ctx != nil && ctx.Err() != nil {
-					results[i] = timeoutResult()
+					results[i] = notProbedResult()
 					continue
 				}
 				results[i] = probe(ctx, paths[i], timeout)
@@ -246,6 +246,14 @@ func timeoutResult() Result {
 		Reachable:    false,
 		ErrorCode:    ErrCodeTimeout,
 		ErrorMessage: "Probe timed out; filesystem is not responding",
+	}
+}
+
+func notProbedResult() Result {
+	return Result{
+		Reachable:    false,
+		ErrorCode:    ErrCodeTimeout,
+		ErrorMessage: "Check ran out of time before probing this root",
 	}
 }
 
