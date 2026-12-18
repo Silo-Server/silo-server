@@ -2105,10 +2105,22 @@
       "value": "Пропускане на резюмето"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Изглежда, че този видеофайл е повреден. Опитайте с друга версия или съобщете за проблема на администратора на сървъра си."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Назад"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Прескочена е повредена част от видеото."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2730,7 +2742,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "Миниатюрата на епизода се размазва, докато не започнете да го гледате, за да не издава изображението сюжета."
+      "value": "Миниатюрата на епизода се размазва, докато не започнете да го гледате."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2754,7 +2766,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "Резервен език, който Silo предпочита за заглавия, описания и изображения."
+      "value": "Предпочитан език за заглавия, описания и изображения, когато са налични."
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2784,7 +2796,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "Показва в подробностите за елемента препоръчителна минимална възраст на зрителя от консултантска услуга като Common Sense Media."
+      "value": "Показва препоръчителната възраст на зрителите в страниците на заглавията. Не ограничава възпроизвеждането."
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2904,7 +2916,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Показване на раздела „Аудиокниги“ в навигацията."
+      "value": "Показване на библиотеките с аудиокниги в навигацията."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [

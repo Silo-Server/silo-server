@@ -2121,10 +2121,22 @@
       "value": "Praleisti santrauką"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Panašu, kad šis vaizdo įrašo failas sugadintas. Pabandykite kitą versiją arba praneškite apie problemą serverio administratoriui."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Grįžti"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Praleista sugadinta vaizdo įrašo skiltis."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2812,7 +2824,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "Sulieti epizodo miniatiūrą, kol pradėsite jį žiūrėti, kad vaizdas neatskleistų siužeto."
+      "value": "Sulieti epizodo miniatiūrą, kol pradėsite jį žiūrėti."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2836,7 +2848,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "Atsarginė kalba, kuriai „Silo“ teikia pirmenybę pavadinimams, aprašymams ir iliustracijoms."
+      "value": "Pageidaujama pavadinimų, aprašymų ir iliustracijų kalba, kai ji pasiekiama."
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2866,7 +2878,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "Elemento išsamios informacijos puslapyje rodyti rekomenduojamą minimalų žiūrovo amžių iš rekomendacijų paslaugos, pvz., „Common Sense Media“."
+      "value": "Pavadinimų puslapiuose rodyti rekomenduojamą žiūrovų amžių. Atkūrimas neribojamas."
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2986,7 +2998,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Rodyti skiltį „Audioknygos“ naršymo meniu."
+      "value": "Rodyti audioknygų bibliotekas naršymo meniu."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [

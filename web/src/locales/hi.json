@@ -2109,10 +2109,22 @@
       "value": "रीकैप छोड़ें"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "यह वीडियो फ़ाइल खराब लग रही है। कोई दूसरा वर्शन आज़माएँ या अपने सर्वर एडमिनिस्ट्रेटर को इस समस्या की रिपोर्ट करें।"
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "वापस जाएँ"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "वीडियो का एक खराब सेक्शन छोड़ दिया गया।"
     }
   ],
   "player.scrubber.endsAt": [
@@ -2750,7 +2762,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "एपिसोड देखना शुरू करने तक उसका थंबनेल धुंधला रखें, ताकि तस्वीर से कहानी का पता न चले।"
+      "value": "एपिसोड देखना शुरू करने तक उसका थंबनेल धुंधला रखें।"
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2774,7 +2786,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "टाइटल, विवरण और आर्टवर्क के लिए फ़ॉलबैक भाषा, जिसे Silo प्राथमिकता देता है।"
+      "value": "उपलब्ध होने पर टाइटल, विवरण और आर्टवर्क के लिए पसंदीदा भाषा।"
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2804,7 +2816,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "आइटम के विवरण पेज पर Common Sense Media जैसी किसी सलाहकार सेवा से दर्शक की सुझाई गई न्यूनतम आयु दिखाएँ।"
+      "value": "टाइटल के पेज पर दर्शकों के लिए सुझाई गई आयु दिखाएँ। इससे प्लेबैक पर कोई रोक नहीं लगती।"
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2924,7 +2936,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "नेविगेशन में ऑडियोबुक सेक्शन दिखाएँ।"
+      "value": "नेविगेशन में ऑडियोबुक लाइब्रेरी दिखाएँ।"
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [

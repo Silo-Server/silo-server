@@ -2105,10 +2105,22 @@
       "value": "Preskočiť zhrnutie"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Tento videosúbor je zrejme poškodený. Skúste inú verziu alebo problém nahláste správcovi servera."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Späť"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Preskočila sa poškodená sekcia videa."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2796,7 +2808,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "Rozmaže miniatúru epizódy, kým ju nezačnete pozerať, aby obrázok neprezradil dej."
+      "value": "Rozmaže miniatúru epizódy, kým ju nezačnete pozerať."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2820,7 +2832,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "Záložný jazyk, ktorý Silo uprednostňuje pre názvy, popisy a obrázky."
+      "value": "Preferovaný jazyk pre názvy, popisy a obrázky, ak sú k dispozícii."
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2850,7 +2862,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "Zobrazí v podrobnostiach položky odporúčaný minimálny vek diváka zo služby s vekovými odporúčaniami, napríklad Common Sense Media."
+      "value": "Zobrazí na stránkach titulov odporúčaný vek divákov. Prehrávanie neobmedzuje."
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2970,7 +2982,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Zobrazí v navigácii sekciu s audioknihami."
+      "value": "Zobrazí v navigácii knižnice audiokníh."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [

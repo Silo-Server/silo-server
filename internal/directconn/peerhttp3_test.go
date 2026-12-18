@@ -135,7 +135,7 @@ func TestPeerHTTP3RequestReachesHandler(t *testing.T) {
 	lookup := func(_ context.Context, k protocol.NodeKey) (coordserver.PeerEntry, bool) {
 		return coordserver.PeerEntry{NodeKey: k, Ref: deviceRef(1, "client"), Policy: []byte(`{"connection_path":"automatic"}`)}, k == client.PublicKey()
 	}
-	srv := newHTTP3Server(server, identity.HTTP3Config(), peerhttp3.DefaultServerPolicy(), lookup, nil, handler)
+	srv := newHTTP3Server(server, identity.HTTP3Config(), peerhttp3.DefaultServerPolicy(), lookup, nil, nil, handler)
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(server.PacketConn()) }()
 	t.Cleanup(func() {

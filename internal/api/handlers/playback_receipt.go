@@ -44,7 +44,9 @@ func (h *PlaybackHandler) ProbeConnectionReceipt(ctx context.Context, user int, 
 		if h.DirectState == nil || peer.UserID != user || peer.DeviceID != device {
 			return ""
 		}
-		state, enrolled, err := h.DirectState.Device(ctx, user, device)
+		// The probe bytes came over the direct path, so the device holds one: a
+		// read that finds the API host's confirmation not in yet waits for it.
+		state, enrolled, err := h.DirectState.AwaitDevice(ctx, user, device)
 		if err != nil || !enrolled || !state.APIReady || state.ConnectionKey == "" || state.PathGeneration == 0 {
 			return ""
 		}

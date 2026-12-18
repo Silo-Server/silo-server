@@ -2105,10 +2105,22 @@
       "value": "Spring resumé over"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Denne videofil ser ud til at være beskadiget. Prøv en anden version, eller rapportér problemet til din serveradministrator."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Gå tilbage"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Sprang en beskadiget sektion af videoen over."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2730,7 +2742,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "Slør et afsnits miniature, indtil du begynder at se det, så billedet ikke afslører handlingen."
+      "value": "Slør et afsnits miniature, indtil du begynder at se det."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2754,7 +2766,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "Reservesprog, som Silo foretrækker til titler, beskrivelser og billeder."
+      "value": "Foretrukket sprog til titler, beskrivelser og billeder, når det er tilgængeligt."
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2784,7 +2796,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "Vis en anbefalet minimumsalder fra en vejledningstjeneste, f.eks. Common Sense Media, på elementets detaljeside."
+      "value": "Vis anbefalede aldre for seere på titelsider. Begrænser ikke afspilning."
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2904,7 +2916,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Vis sektionen Lydbøger i navigationen."
+      "value": "Vis lydbogsbiblioteker i navigationen."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [

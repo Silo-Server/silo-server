@@ -2121,10 +2121,22 @@
       "value": "Izlaist kopsavilkumu"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Šis video fails, šķiet, ir bojāts. Izmēģiniet citu versiju vai ziņojiet par problēmu servera administratoram."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Atpakaļ"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Video bojātā sadaļa tika izlaista."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2779,7 +2791,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "Izpludina epizodes sīktēlu, līdz sākat to skatīties, lai attēls neatklātu sižetu."
+      "value": "Izpludina epizodes sīktēlu, līdz sākat to skatīties."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2803,7 +2815,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "Rezerves valoda, kurai Silo dod priekšroku nosaukumiem, aprakstiem un attēliem."
+      "value": "Vēlamā valoda nosaukumiem, aprakstiem un attēliem, ja tie ir pieejami."
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2833,7 +2845,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "Vienuma informācijā rāda ieteicamo minimālo skatītāja vecumu no vērtēšanas pakalpojuma, piemēram, Common Sense Media."
+      "value": "Nosaukumu lapās rāda ieteicamo skatītāju vecumu. Neierobežo atskaņošanu."
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2953,7 +2965,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Rāda sadaļu „Audiogrāmatas” navigācijā."
+      "value": "Rāda audiogrāmatu bibliotēkas navigācijā."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [

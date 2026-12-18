@@ -2129,10 +2129,22 @@
       "value": "⟦Šķîþ Ŕéçåþ~~~~⟧"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš ṽîđéö ƒîļé åþþéåŕš ţö ƀé đåɱåĝéđ. Ţŕý åñöţĥéŕ ṽéŕšîöñ öŕ ŕéþöŕţ ţĥé þŕöƀļéɱ ţö ýöûŕ šéŕṽéŕ åđɱîñîšţŕåţöŕ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "⟦Ĝö Ɓåçķ~~~⟧"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "⟦Šķîþþéđ å đåɱåĝéđ šéçţîöñ öƒ ţĥé ṽîđéö.~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "player.scrubber.endsAt": [
@@ -2782,7 +2794,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "⟦Ɓļûŕ åñ éþîšöđé'š ţĥûɱƀñåîļ ûñţîļ ýöû šţåŕţ ŵåţçĥîñĝ îţ, šö ţĥé îɱåĝé đöéš ñöţ ĝîṽé åŵåý ţĥé šţöŕý.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ɓļûŕ åñ éþîšöđé'š ţĥûɱƀñåîļ ûñţîļ ýöû šţåŕţ ŵåţçĥîñĝ îţ.~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2806,7 +2818,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "⟦Ƒåļļƀåçķ ļåñĝûåĝé Šîļö þŕéƒéŕš ƒöŕ ţîţļéš, đéšçŕîþţîöñš, åñđ åŕţŵöŕķ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Þŕéƒéŕŕéđ ļåñĝûåĝé ƒöŕ ţîţļéš, đéšçŕîþţîöñš, åñđ åŕţŵöŕķ ŵĥéñ åṽåîļåƀļé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2836,7 +2848,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "⟦Šĥöŵ å ŕéçöɱɱéñđéđ ɱîñîɱûɱ ṽîéŵéŕ åĝé ƒŕöɱ åñ åđṽîšöŕý šéŕṽîçé, šûçĥ åš Çöɱɱöñ Šéñšé Ṁéđîå, öñ îţéɱ đéţåîļ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Šĥöŵ šûĝĝéšţéđ ṽîéŵéŕ åĝéš öñ ţîţļé þåĝéš. Đöéšñ'ţ ŕéšţŕîçţ þļåýƀåçķ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2956,7 +2968,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "⟦Šĥöŵ ţĥé Åûđîöƀööķš šéçţîöñ îñ ñåṽîĝåţîöñ.~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Šĥöŵ åûđîöƀööķ ļîƀŕåŕîéš îñ ñåṽîĝåţîöñ.~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -83730,6 +83742,44 @@
       "value": "⟦Þŕöĝŕéšš ƀéļöŵ ţĥîš îš îĝñöŕéđ.~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "⟦Ûñîţ~~⟧"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦ɱîñûţé îñţö þļåýƀåçķ~~~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦ɱîñûţéš îñţö þļåýƀåçķ~~~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "⟦% öƒ ţĥé ŕûñţîɱé~~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.providers.clear": [
     {
       "type": 0,
@@ -90383,7 +90433,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "⟦Šĥöŵ îñ Çöñţîñûé Ŵåţçĥîñĝ åƒţéŕ (%)~~~~~~~~~~~~~~⟧"
+      "value": "⟦Šĥöŵ îñ Çöñţîñûé Ŵåţçĥîñĝ åƒţéŕ~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [

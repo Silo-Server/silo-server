@@ -2105,10 +2105,22 @@
       "value": "Jäta kokkuvõte vahele"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "See videofail näib olevat kahjustatud. Proovige mõnda teist versiooni või teatage probleemist oma serveri administraatorile."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Tagasi"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Video kahjustatud jaotis jäeti vahele."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2730,7 +2742,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "Hägustab osa pisipildi, kuni hakkate seda vaatama, et pilt sisu ette ära ei reedaks."
+      "value": "Hägustab osa pisipildi, kuni hakkate seda vaatama."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2754,7 +2766,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "Varukeel, mida Silo eelistab pealkirjade, kirjelduste ja piltide jaoks."
+      "value": "Eelistatud keel pealkirjade, kirjelduste ja piltide jaoks, kui see on saadaval."
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2784,7 +2796,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "Näitab üksuse üksikasjades vaatajale soovitatud miinimumvanust, mille annab nõuandeteenus, näiteks Common Sense Media."
+      "value": "Näitab pealkirjade lehtedel vaatajale soovitatud vanust. Ei piira esitust."
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2904,7 +2916,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Näitab navigeerimises jaotist „Audioraamatud“."
+      "value": "Näitab navigeerimises audioraamatute meediakogusid."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [

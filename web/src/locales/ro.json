@@ -2105,10 +2105,22 @@
       "value": "Omiteți rezumatul"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Acest fișier video pare să fie deteriorat. Încercați altă versiune sau raportați problema administratorului serverului."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Înapoi"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "S-a sărit peste o secțiune deteriorată a videoclipului."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2763,7 +2775,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "Miniatura unui episod este estompată până când începeți să-l vizionați, ca imaginea să nu dezvăluie povestea."
+      "value": "Miniatura unui episod este estompată până când începeți să-l vizionați."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2787,7 +2799,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "Limba de rezervă preferată de Silo pentru titluri, descrieri și imagini."
+      "value": "Limba preferată pentru titluri, descrieri și imagini, atunci când sunt disponibile."
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2817,7 +2829,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "Afișează în pagina de detalii a elementului o vârstă minimă recomandată pentru spectatori, de la un serviciu de recomandări precum Common Sense Media."
+      "value": "Afișează vârstele recomandate pentru spectatori în paginile titlurilor. Nu restricționează redarea."
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2937,7 +2949,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Afișează secțiunea Cărți audio în navigare."
+      "value": "Afișează bibliotecile de cărți audio în navigare."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [

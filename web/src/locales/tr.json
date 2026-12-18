@@ -2109,10 +2109,22 @@
       "value": "Özeti atla"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Bu video dosyası hasarlı görünüyor. Başka bir sürüm deneyin veya sorunu sunucu yöneticinize bildirin."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Geri dön"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Videonun hasarlı bir kısmı atlandı."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2750,7 +2762,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "İzlemeye başlayana kadar bölümün küçük resmini bulanıklaştırır; böylece görsel hikâyeyi ele vermez."
+      "value": "İzlemeye başlayana kadar bölümün küçük resmini bulanıklaştırır."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2774,7 +2786,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "Silo’nun başlıklar, açıklamalar ve görseller için tercih ettiği yedek dil."
+      "value": "Varsa başlıklar, açıklamalar ve görseller için tercih edilen dil."
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2804,7 +2816,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "Öğe ayrıntılarında, Common Sense Media gibi bir danışma hizmetinin önerdiği en düşük izleyici yaşını gösterir."
+      "value": "İçerik sayfalarında önerilen izleyici yaşını gösterir. Oynatmayı kısıtlamaz."
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2924,7 +2936,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Gezinmede Sesli kitaplar kısmını gösterir."
+      "value": "Sesli kitap kitaplıklarını gezinmede gösterir."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [

@@ -2105,10 +2105,22 @@
       "value": "요약 건너뛰기"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "이 동영상 파일이 손상된 것 같아요. 다른 버전을 사용해 보거나 서버 관리자에게 문제를 알려 주세요."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "돌아가기"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "동영상의 손상된 섹션을 건너뛰었어요."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2705,7 +2717,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "에피소드를 보기 시작할 때까지 썸네일을 흐리게 표시해 이미지로 줄거리가 드러나지 않게 해요."
+      "value": "에피소드를 보기 시작할 때까지 썸네일을 흐리게 표시해요."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2729,7 +2741,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "Silo에서 제목, 설명, 아트워크에 우선 사용하는 대체 언어예요."
+      "value": "제목, 설명, 아트워크에 사용할 수 있으면 우선 사용할 언어예요."
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2759,7 +2771,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "Common Sense Media 같은 권장 연령 서비스에서 제공하는 최소 시청 권장 연령을 항목 상세 화면에 표시해요."
+      "value": "작품 페이지에 권장 시청 연령을 표시해요. 재생은 제한하지 않아요."
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2879,7 +2891,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "탐색 메뉴에 오디오북 섹션을 표시해요."
+      "value": "탐색 메뉴에 오디오북 라이브러리를 표시해요."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [

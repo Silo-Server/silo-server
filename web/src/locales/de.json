@@ -2113,10 +2113,22 @@
       "value": "Rückblick überspringen"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Diese Videodatei scheint beschädigt zu sein. Versuche eine andere Version oder melde das Problem der Person, die deinen Server verwaltet."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Zurück"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Ein beschädigter Bereich des Videos wurde übersprungen."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2738,7 +2750,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "Zeichnet das Vorschaubild einer Folge weich, bis du sie zu schauen beginnst, damit das Bild nichts von der Handlung verrät."
+      "value": "Zeichnet das Vorschaubild einer Folge weich, bis du sie zu schauen beginnst."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2762,7 +2774,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "Ersatzsprache, die Silo für Titel, Beschreibungen und Bilder bevorzugt."
+      "value": "Bevorzugte Sprache für Titel, Beschreibungen und Bilder, sofern verfügbar."
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2792,7 +2804,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "Zeigt in den Details ein empfohlenes Mindestalter von einem Bewertungsdienst wie Common Sense Media an."
+      "value": "Zeigt auf den Titelseiten ein empfohlenes Alter an. Schränkt die Wiedergabe nicht ein."
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2912,7 +2924,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Zeigt den Bereich Hörbücher in der Navigation an."
+      "value": "Zeigt Hörbuch-Mediatheken in der Navigation an."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [

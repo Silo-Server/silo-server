@@ -20,6 +20,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 	redisv9 "github.com/redis/go-redis/v9"
 	"github.com/robfig/cron/v3"
 )
@@ -562,8 +563,10 @@ var adminSettingDefaults = map[string]string{
 	CatalogShowUnavailableEpisodesSettingKey:         "true",
 	AccessUnratedContentSettingKey:                   AccessUnratedContentHide,
 	CatalogExtraRatingSourcesSettingKey:              "",
-	"playback.watched_threshold":                     "90",
-	"playback.min_resume_threshold":                  "5",
+	userstore.WatchedThresholdSettingKey:             "90",
+	userstore.MinResumeThresholdSettingKey:           "5",
+	userstore.MinResumeUnitSettingKey:                userstore.MinResumeUnitPercent,
+	userstore.MinResumeMinutesSettingKey:             strconv.Itoa(userstore.DefaultMinResumeMinutes),
 	Allow4KTranscodeSettingKey:                       "true",
 	playback.TranscodeThrottleEnabledSettingKey:      strconv.FormatBool(playback.DefaultTranscodeThrottleEnabled),
 	playback.TranscodeThrottleSecondsSettingKey:      strconv.Itoa(playback.DefaultTranscodeThrottleSeconds),
@@ -945,10 +948,14 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 	// shares the per-server worker range.
 	case "playback.trickplay_workers", "playback.trickplay_node_capacity":
 		return normalizeAdminInt(key, value, 1, 64)
-	case "playback.watched_threshold":
+	case userstore.WatchedThresholdSettingKey:
 		return normalizeAdminInt(key, value, 1, 100)
-	case "playback.min_resume_threshold":
+	case userstore.MinResumeThresholdSettingKey:
 		return normalizeAdminInt(key, value, 1, 99)
+	case userstore.MinResumeUnitSettingKey:
+		return normalizeAdminEnum(key, value, userstore.MinResumeUnitPercent, userstore.MinResumeUnitMinutes)
+	case userstore.MinResumeMinutesSettingKey:
+		return normalizeAdminInt(key, value, 1, 60)
 	case playback.TranscodeThrottleSecondsSettingKey:
 		return normalizeAdminInt(key, value, 60, 86400)
 	case playback.PausedSessionTimeoutSettingKey:
@@ -1221,13 +1228,15 @@ func ValidateAdminSettingsWithCapabilities(values map[string]string, capabilitie
 		return fmt.Errorf("auth.refresh_token_expiry must be greater than or equal to auth.access_token_expiry")
 	}
 
-	if watched, _ := strconv.Atoi(EffectiveAdminSettings(values)["playback.watched_threshold"]); watched > 0 {
-		if resume, _ := strconv.Atoi(EffectiveAdminSettings(values)["playback.min_resume_threshold"]); resume >= watched {
+	effective := EffectiveAdminSettings(values)
+	// A fixed time into playback has no percentage to compare.
+	if watched, _ := strconv.Atoi(effective[userstore.WatchedThresholdSettingKey]); watched > 0 &&
+		effective[userstore.MinResumeUnitSettingKey] != userstore.MinResumeUnitMinutes {
+		if resume, _ := strconv.Atoi(effective[userstore.MinResumeThresholdSettingKey]); resume >= watched {
 			return fmt.Errorf("playback.min_resume_threshold must be less than playback.watched_threshold")
 		}
 	}
 
-	effective := EffectiveAdminSettings(values)
 	if err := reasoning.Validate(effective["ai.chat_model"], effective["ai.reasoning_effort"]); err != nil {
 		return err
 	}
