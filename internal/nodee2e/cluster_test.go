@@ -493,7 +493,7 @@ func newCluster(t *testing.T, opts clusterOptions) *cluster {
 		"auth.jwt_secret":                coreJWTSecret,
 	}
 	// The signing keys exist before any proxy starts, as on a deployment
-	// whose primary created them when the first proxy row took a key.
+	// whose API servers created them at startup.
 	c.tokens = auth.NewStreamTokens(func() string { return coreJWTSecret }, c.nodes.ProxyKey)
 	if _, err := auth.EnsureStreamSigningKeys(t.Context(), c.keyStore, time.Now()); err != nil {
 		t.Fatal(err)

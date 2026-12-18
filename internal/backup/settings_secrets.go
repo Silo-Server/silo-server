@@ -30,9 +30,9 @@ var rotatedSettings = map[string]func([]byte) string{
 	settingJWTSecret: base64.StdEncoding.EncodeToString,
 	// internal/audiobooks generates it on first use when empty.
 	settingABSJWTSecret: hex.EncodeToString,
-	// The primary generates them when a proxy needs them and none are
-	// stored. A fresh set, never the backup's: its private keys would mint
-	// stream tokens again.
+	// Every API server generates them at startup when none are stored. A
+	// fresh set, never the backup's: its private keys would mint stream
+	// tokens again.
 	settingStreamSigningKeys: auth.NewStreamSigningKeysFromSeed,
 }
 

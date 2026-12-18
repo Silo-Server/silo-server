@@ -39,7 +39,7 @@ type streamKeysCommand struct {
 //
 //   - `silo stream-keys rotate` begins an ordinary rotation
 //     (auth.BeginStreamSigningRotation): the new key is published at once,
-//     signs once the primary API server applies it 10 minutes later, and the
+//     signs once an API server applies it 10 minutes later, and the
 //     replaced key is accepted 25 hours more, so no token that was handed
 //     out stops working. A rotation already under way is reported, not
 //     started again.
@@ -81,7 +81,7 @@ func rotateStreamKeys(ctx context.Context, store auth.StreamSigningKeysStore, cm
 	}
 	before, err := auth.LoadStreamSigningKeys(ctx, store)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w; use -now to replace every key at once", err)
 	}
 	keys, kid, err := auth.BeginStreamSigningRotation(ctx, store, now)
 	if err != nil {
@@ -108,7 +108,7 @@ func rotateStreamKeys(ctx context.Context, store auth.StreamSigningKeysStore, cm
 func streamKeysError(err error) error {
 	switch {
 	case errors.Is(err, auth.ErrNoStreamSigningKeys):
-		return errors.New("there are no stream signing keys yet: they are created when a proxy is first issued a node key of its own, and nothing needs rotating before that")
+		return errors.New("there are no stream signing keys yet: every API server creates them when it starts, so start one first")
 	case errors.Is(err, auth.ErrStreamSigningKeysFull):
 		return fmt.Errorf("%w; or use -now to replace every key at once", err)
 	}
