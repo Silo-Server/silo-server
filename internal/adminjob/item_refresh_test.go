@@ -435,12 +435,16 @@ func TestItemRefreshInvalidatesCachesAndPublishesOnMetadataFailure(t *testing.T)
 type itemRefreshRelayEventBus struct {
 	events       []cache.Event
 	canceledErrs int
+	missingDeadl int
 }
 
 func (b *itemRefreshRelayEventBus) Publish(ctx context.Context, _ string, event cache.Event) error {
 	if err := ctx.Err(); err != nil {
 		b.canceledErrs++
 		return err
+	}
+	if _, ok := ctx.Deadline(); !ok {
+		b.missingDeadl++
 	}
 	b.events = append(b.events, event)
 	return nil
@@ -473,7 +477,7 @@ func TestItemRefreshCompleteRelinkAndMoveFailurePublishesAllIDsWithDetachedConte
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	eventBus := &libraryRefreshTestEventBus{}
+	eventBus := &itemRefreshRelayEventBus{}
 	relayBus := &itemRefreshRelayEventBus{}
 	hub := notifications.NewHub("test-node", relayBus)
 	sub, unsub := hub.Subscribe()
@@ -532,6 +536,9 @@ func TestItemRefreshCompleteRelinkAndMoveFailurePublishesAllIDsWithDetachedConte
 	if !slices.Equal(evicted, wantIDs) {
 		t.Fatalf("evicted rails = %v, want %v", evicted, wantIDs)
 	}
+	if eventBus.canceledErrs != 0 || eventBus.missingDeadl != 0 {
+		t.Fatalf("eventBus context checks: canceled=%d missingDeadline=%d, want 0/0", eventBus.canceledErrs, eventBus.missingDeadl)
+	}
 
 	var metadataUpdated, catalogChanged []string
 	for _, event := range eventBus.events {
@@ -550,26 +557,53 @@ func TestItemRefreshCompleteRelinkAndMoveFailurePublishesAllIDsWithDetachedConte
 	if !slices.Equal(catalogChanged, wantIDs) {
 		t.Fatalf("EventCatalogItemChanged = %v, want %v", catalogChanged, wantIDs)
 	}
-	if relayBus.canceledErrs != 0 {
-		t.Fatalf("relayBus saw %d canceled contexts, want 0 (detached publish context)", relayBus.canceledErrs)
-	}
-	if len(relayBus.events) == 0 {
-		t.Fatalf("relayBus received 0 events, want cross-node realtime relay publishes")
+	if relayBus.canceledErrs != 0 || relayBus.missingDeadl != 0 {
+		t.Fatalf("relayBus context checks: canceled=%d missingDeadline=%d, want 0/0", relayBus.canceledErrs, relayBus.missingDeadl)
 	}
 
-	var realtimeChanged []string
-	for len(realtimeChanged) < len(wantIDs) {
-		select {
-		case env := <-sub:
-			if env.Type == notifications.TypeCatalogItemChanged {
-				realtimeChanged = append(realtimeChanged, env.ContentID)
-			}
-		case <-time.After(time.Second):
-			t.Fatalf("timed out waiting for realtime catalog.item_changed events, got %v, want %v", realtimeChanged, wantIDs)
+	var relayCatalogChanged, relayMetadataUpdated []string
+	for _, event := range relayBus.events {
+		var env events.Envelope
+		if err := json.Unmarshal([]byte(event.Payload), &env); err != nil {
+			t.Fatalf("unmarshal relay envelope %q: %v", event.Payload, err)
+		}
+		var payload struct {
+			ContentID string `json:"content_id"`
+		}
+		_ = json.Unmarshal(env.Data, &payload)
+		switch notifications.Type(env.Event) {
+		case notifications.TypeCatalogItemChanged:
+			relayCatalogChanged = append(relayCatalogChanged, payload.ContentID)
+		case notifications.TypeMetadataUpdated:
+			relayMetadataUpdated = append(relayMetadataUpdated, payload.ContentID)
 		}
 	}
-	if !slices.Equal(realtimeChanged, wantIDs) {
-		t.Fatalf("realtime TypeCatalogItemChanged = %v, want %v", realtimeChanged, wantIDs)
+	if !slices.Equal(relayCatalogChanged, wantIDs) {
+		t.Fatalf("relay TypeCatalogItemChanged = %v, want %v", relayCatalogChanged, wantIDs)
+	}
+	if !slices.Equal(relayMetadataUpdated, wantIDs) {
+		t.Fatalf("relay TypeMetadataUpdated = %v, want %v", relayMetadataUpdated, wantIDs)
+	}
+
+	var subCatalogChanged, subMetadataUpdated []string
+	for len(subCatalogChanged) < len(wantIDs) || len(subMetadataUpdated) < len(wantIDs) {
+		select {
+		case env := <-sub:
+			switch env.Type {
+			case notifications.TypeCatalogItemChanged:
+				subCatalogChanged = append(subCatalogChanged, env.ContentID)
+			case notifications.TypeMetadataUpdated:
+				subMetadataUpdated = append(subMetadataUpdated, env.ContentID)
+			}
+		case <-time.After(time.Second):
+			t.Fatalf("timed out waiting for realtime events, got catalog=%v metadata=%v, want %v", subCatalogChanged, subMetadataUpdated, wantIDs)
+		}
+	}
+	if !slices.Equal(subCatalogChanged, wantIDs) {
+		t.Fatalf("local hub TypeCatalogItemChanged = %v, want %v", subCatalogChanged, wantIDs)
+	}
+	if !slices.Equal(subMetadataUpdated, wantIDs) {
+		t.Fatalf("local hub TypeMetadataUpdated = %v, want %v", subMetadataUpdated, wantIDs)
 	}
 }
 

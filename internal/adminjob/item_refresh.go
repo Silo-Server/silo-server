@@ -730,11 +730,14 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 		}
 	}
 
+	publishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), directScanFinishTimeout)
+	defer cancel()
+
 	// Publish scan_complete only after a successful metadata refresh: it
 	// advances the resolved list-cache generation, so emitting it earlier or on
 	// a failed metadata refresh lets a rail rebuild from pre-refresh data.
 	if refreshErr == nil {
-		e.publish(cache.EventScanComplete, strconv.Itoa(req.ScanFolderID))
+		e.publishWithContext(publishCtx, cache.EventScanComplete, strconv.Itoa(req.ScanFolderID))
 	}
 	// scan_complete only rotates Recently Added. Every other cached home rail
 	// that lists the item would keep its pre-refresh values, for example the
@@ -749,17 +752,15 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 		changed = append(changed, movedContentID)
 	}
 	for _, contentID := range changed {
-		e.publish(cache.EventMetadataUpdated, contentID)
+		e.publishWithContext(publishCtx, cache.EventMetadataUpdated, contentID)
 	}
 	if e.evictRails != nil {
 		e.evictRails(changed...)
 	}
 	for _, contentID := range changed {
-		e.publish(cache.EventCatalogItemChanged, contentID)
+		e.publishWithContext(publishCtx, cache.EventCatalogItemChanged, contentID)
 	}
 	if e.realtimeHub != nil {
-		publishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), directScanFinishTimeout)
-		defer cancel()
 		if scanResult != nil && (scanResult.New > 0 || scanResult.Updated > 0 || scanResult.Missing > 0 || matched > 0) {
 			_ = e.realtimeHub.PublishCatalogLibraryChanged(publishCtx, notifications.LibraryChangeEvent{
 				LibraryID:    req.ScanFolderID,
@@ -968,11 +969,11 @@ func normalizeItemRefreshMode(mode ItemRefreshMode) ItemRefreshMode {
 	return ItemRefreshModeQuick
 }
 
-func (e *ItemRefreshExecutor) publish(eventType, payload string) {
+func (e *ItemRefreshExecutor) publishWithContext(ctx context.Context, eventType, payload string) {
 	if e.eventBus == nil {
 		return
 	}
-	_ = e.eventBus.Publish(context.Background(), cache.ChannelCatalog, cache.Event{
+	_ = e.eventBus.Publish(ctx, cache.ChannelCatalog, cache.Event{
 		Type:    eventType,
 		Payload: payload,
 	})

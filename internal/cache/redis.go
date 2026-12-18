@@ -304,9 +304,11 @@ type RedisEventBus struct {
 
 // newRedisEventBus creates a RedisEventBus connected to the Redis cfg names.
 func newRedisEventBus(cfg config.RedisConfig) *RedisEventBus {
-	client, sentinel, err := newRedisClient(cfg, false)
+	client, sentinel, err := newRedisClient(cfg, true)
 	if err != nil {
-		client = redis.NewClient(unparsedRedisOptions(cfg, err))
+		opts := unparsedRedisOptions(cfg, err)
+		opts.ContextTimeoutEnabled = true
+		client = redis.NewClient(opts)
 	}
 	return newRedisEventBusFromClient(client, sentinel)
 }
