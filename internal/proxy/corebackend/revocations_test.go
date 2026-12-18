@@ -479,6 +479,26 @@ func TestReconcileBatchesWithinBounds(t *testing.T) {
 	}
 }
 
+// On a proxy with more recent ids than one sync call lists, an open
+// response's id goes out in the first call, so a later call that fails
+// cannot leave it unasked and its response streaming after a stop.
+func TestReconcileListsOpenResponsesFirst(t *testing.T) {
+	core := newSyncCore()
+	streams := playback.NewOpenStreams()
+	rev := NewRevocations(core, RevocationsOptions{Streams: streams})
+	now := time.Now()
+	for i := range nodecontrol.MaxProxySyncEntries + 500 {
+		rev.recent["recent-"+strconv.Itoa(i)] = recentID{lastUse: now}
+	}
+	_, release := streams.Watch(playback.OpenStream{SessionID: "open-1", UserID: 7, LoginSessionID: "login-1"})
+	defer release()
+	core.set(func(c *syncCore) { c.syncErr = errors.New("context deadline exceeded") })
+	_ = rev.Reconcile(t.Context())
+	if len(core.requests) == 0 || !slices.Contains(core.requests[0].Sessions, "open-1") {
+		t.Fatal("the open response's session was not in the first sync call")
+	}
+}
+
 // Run reconciles at its interval until its context ends.
 func TestRunReconcilesEverySyncInterval(t *testing.T) {
 	core := newSyncCore()

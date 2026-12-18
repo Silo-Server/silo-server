@@ -216,8 +216,11 @@ func (r *Revocations) reconciledAt() time.Time {
 }
 
 // reconcileIDs is the session and transport ids a reconcile lists: those of
-// open responses and cached grants, and the ones the token routes served
-// recently. It forgets the recent and denied ids that have lapsed.
+// open responses and cached grants first, then the ones the token routes
+// served recently. The order matters: syncAll sends them in batches and
+// stops at the first failure, so the ids whose responses a revocation must
+// cut go out in the first batch on a busy proxy. It forgets the recent and
+// denied ids that have lapsed.
 func (r *Revocations) reconcileIDs() (sessions, transports []string) {
 	seen := make(map[string]struct{})
 	add := func(list *[]string, id string) {
@@ -236,16 +239,6 @@ func (r *Revocations) reconcileIDs() (sessions, transports []string) {
 			seen[id] = struct{}{}
 		}
 	}
-	for id, entry := range r.recent {
-		switch {
-		case now.Sub(entry.lastUse) >= recentFor:
-			delete(r.recent, id)
-		case entry.transport:
-			add(&transports, id)
-		default:
-			add(&sessions, id)
-		}
-	}
 	r.mu.Unlock()
 	// An open response's ids are both kinds; the core reads them alike.
 	for _, id := range r.opts.Streams.IDs() {
@@ -260,6 +253,18 @@ func (r *Revocations) reconcileIDs() (sessions, transports []string) {
 			add(&transports, id)
 		}
 	}
+	r.mu.Lock()
+	for id, entry := range r.recent {
+		switch {
+		case now.Sub(entry.lastUse) >= recentFor:
+			delete(r.recent, id)
+		case entry.transport:
+			add(&transports, id)
+		default:
+			add(&sessions, id)
+		}
+	}
+	r.mu.Unlock()
 	return sessions, transports
 }
 
