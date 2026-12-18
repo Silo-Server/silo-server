@@ -12,8 +12,8 @@
  *   tokens, never the series color.
  * - A legend is present for two or more series; a single-series chart is named
  *   by its card header instead.
- * - Marks are thin, separated by 2px gaps in the card surface rather than by
- *   outlines, and every plotted chart ships a hover/focus readout.
+ * - Dashboard marks are thin with 2px gaps. The Problems charts use wider
+ *   columns to fill each time band. Every chart has a hover/focus readout.
  */
 
 export { BarList, type BarListItem, type BarListProps } from "./BarList";

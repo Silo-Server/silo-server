@@ -44,7 +44,7 @@ export interface StackedColumnChartProps {
   className?: string;
 }
 
-/** Marks stay thin: the leftover band width is deliberate air, not padding. */
+/** Maximum width for the narrow columns in dashboard widgets. */
 const MAX_COLUMN_WIDTH = 24;
 /** Enough height that a single play is still visible above the baseline. */
 const MIN_SEGMENT_PX = 2;
@@ -102,7 +102,7 @@ export function StackedColumnChart({
     ? Array.from({ length: tickCount }, (_, i) =>
         Math.round((i * (columns.length - 1)) / Math.max(1, tickCount - 1)),
       )
-    : columns.map((_, i) => i).filter((i) => i % tickStride === 0);
+    : Array.from({ length: Math.ceil(columns.length / tickStride) }, (_, i) => i * tickStride);
   const active = activeIndex === null ? null : (columns[activeIndex] ?? null);
   const columnRatio = (index: number) =>
     columns.length > 0 ? (index + 0.5) / columns.length : 0.5;
