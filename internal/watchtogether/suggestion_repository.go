@@ -29,13 +29,26 @@ const MaxSuggestionCreateBodyBytes = 32 << 10
 // room's total stored rows. Real rooms hold a handful of suggestions.
 const maxRoomSuggestions = 200
 
-// ensureSuggestionCapacity counts the room's suggestions inside tx. The caller
-// must already hold the room row FOR UPDATE: every creator takes that lock, so
-// creators on different API servers count each other's committed rows.
-func ensureSuggestionCapacity(ctx context.Context, tx pgx.Tx, roomID string) error {
+// beginSuggestionCreate starts a create transaction at READ COMMITTED, so the
+// reads admitSuggestion makes after the room lock see rows a preceding creator
+// committed even when the session default takes a transaction-wide snapshot.
+func (r *SuggestionRepository) beginSuggestionCreate(ctx context.Context) (pgx.Tx, error) {
+	return r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+}
+
+// admitSuggestion refuses a title the room already lists, then a full room.
+// The caller must already hold the room row FOR UPDATE inside a transaction
+// from beginSuggestionCreate: every creator takes that lock, so creators on
+// different API servers see each other's committed rows and two people
+// suggesting one title at once leave a single entry.
+func admitSuggestion(ctx context.Context, tx pgx.Tx, roomID, contentID string) error {
 	var count int
-	if err := tx.QueryRow(ctx, `SELECT count(*) FROM watch_together_suggestions WHERE room_id = $1`, roomID).Scan(&count); err != nil {
-		return fmt.Errorf("count suggestions: %w", err)
+	var listed bool
+	if err := tx.QueryRow(ctx, `SELECT count(*), coalesce(bool_or(content_id = $2), false) FROM watch_together_suggestions WHERE room_id = $1`, roomID, contentID).Scan(&count, &listed); err != nil {
+		return fmt.Errorf("check room suggestions: %w", err)
+	}
+	if listed {
+		return ErrSuggestionAlreadyInRoom
 	}
 	if count >= maxRoomSuggestions {
 		return ErrSuggestionLimitReached
@@ -48,7 +61,7 @@ func (r *SuggestionRepository) CreateSuggestion(ctx context.Context, s Suggestio
 		return nil, fmt.Errorf("suggestion repository unavailable")
 	}
 
-	tx, err := r.pool.Begin(ctx)
+	tx, err := r.beginSuggestionCreate(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("begin create suggestion tx: %w", err)
 	}
@@ -60,7 +73,7 @@ func (r *SuggestionRepository) CreateSuggestion(ctx context.Context, s Suggestio
 		}
 		return nil, fmt.Errorf("lock suggestion room: %w", err)
 	}
-	if err := ensureSuggestionCapacity(ctx, tx, s.RoomID); err != nil {
+	if err := admitSuggestion(ctx, tx, s.RoomID, s.ContentID); err != nil {
 		return nil, err
 	}
 

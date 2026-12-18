@@ -40,7 +40,7 @@ func TestSuggestionPageVoteChangesPreserveTraversal(t *testing.T) {
 		if id == "foreign" {
 			room = "other"
 		}
-		_, err = repo.CreateSuggestion(t.Context(), Suggestion{ID: id, RoomID: room, SuggesterUserID: 1, SuggesterProfileID: "host", ContentID: "movie", ContentType: "movie", Title: id, CreatedAt: now})
+		_, err = repo.CreateSuggestion(t.Context(), Suggestion{ID: id, RoomID: room, SuggesterUserID: 1, SuggesterProfileID: "host", ContentID: id, ContentType: "movie", Title: id, CreatedAt: now})
 		if err != nil {
 			t.Fatal(err)
 		}
