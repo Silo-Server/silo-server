@@ -1473,6 +1473,14 @@ over the relay would pull the whole source through the core. The node answers
 the start `409`, so it runs on a node that reads the file locally or on the API
 server. Bitmap burn-in is unaffected.
 
+A start gives staging 15 seconds. The read of the whole track is shared by the
+starts staging it and runs for up to 2 minutes, past the start that began it,
+because on storage where each read waits on the network a long styled track
+takes longer than one start's budget. The packets of a finished read stay in
+the process for 10 minutes, within 128 MiB, keyed by the file's path, size and
+modification time and the track number, so the next start of that track, such
+as the viewer picking it again, stages from memory.
+
 ### Redaction
 
 A relay URL is a bearer capability on the node host and never reaches a log.

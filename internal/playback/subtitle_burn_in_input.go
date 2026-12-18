@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/sync/singleflight"
@@ -54,6 +55,18 @@ const (
 	// network-storage latency: a cold track of 10,000 cues took 27 s at
 	// embeddedsub's default of 16 and 13 s at 64, while 128 gained little.
 	stageSubtitleReadConcurrency = 64
+	// stageSubtitleReadTimeout bounds the shared read of a whole track,
+	// which outlives the start that began it. On storage where each read
+	// waits on the network a long track takes longer than one start's
+	// budget; the read finishes anyway, and a retry joins it or finds its
+	// packets kept (stagedSubtitlePackets).
+	stageSubtitleReadTimeout = 2 * time.Minute
+	// stagedPacketsTTL and stagedPacketsMaxBytes bound the packets of
+	// finished track reads kept for the next start: the user picking the
+	// track again after a start that ran out of time, or another session of
+	// the same file.
+	stagedPacketsTTL      = 10 * time.Minute
+	stagedPacketsMaxBytes = 128 << 20
 	// stageSubtitleBusyRetry is how long staging waits before it asks again
 	// for a packet read the process refused as busy.
 	stageSubtitleBusyRetry = 250 * time.Millisecond
@@ -75,6 +88,20 @@ var errStagedSubtitleFontsTooLarge = errors.New("subtitle burn-in: source has mo
 // it at the same time: embeddedsub refuses a second read of the same track
 // while one runs.
 var stagedSubtitleReads singleflight.Group
+
+// stagedSubtitlePackets keeps the packets of finished track reads.
+var stagedSubtitlePackets = newStagedPacketCache(stagedPacketsMaxBytes, stagedPacketsTTL, time.Now)
+
+// readStagedSubtitleTrack reads a whole track through the index; tests
+// replace it.
+var readStagedSubtitleTrack = func(ctx context.Context, path string, idx *embeddedsub.Index, number uint64) ([]embeddedsub.Packet, error) {
+	res, err := embeddedsub.ReadPackets(ctx, path, idx, number, embeddedsub.WholeFrom, embeddedsub.WholeTo,
+		embeddedsub.ReadOptions{MaxBytes: stageSubtitleMaxBytes, Concurrency: stageSubtitleReadConcurrency})
+	if err != nil {
+		return nil, err //nolint:wrapcheck // The caller branches on embeddedsub.ErrReadBusy.
+	}
+	return res.Packets, nil
+}
 
 // stagedBurnInSubtitle is a staged text track and the directory of its fonts.
 type stagedBurnInSubtitle struct {
@@ -159,22 +186,26 @@ func stageBurnInSubtitleFiles(ctx context.Context, opts TranscodeOpts, idx *embe
 }
 
 // readStagedSubtitlePackets reads a whole track through the index, shared
-// with every other start staging it now. The read runs to its own deadline
-// when the start that began it gives up, so the starts that joined it, or a
-// retry of the same start, still get its packets.
+// with every other start staging it now, or returns the packets a finished
+// read kept. The read runs to its own deadline when the start that began it
+// gives up, so the starts that joined it, or a retry of the same start, still
+// get its packets.
 func readStagedSubtitlePackets(ctx context.Context, path string, idx *embeddedsub.Index, number uint64) ([]embeddedsub.Packet, error) {
 	key := fmt.Sprintf("%s\x00%d\x00%d\x00%d", path, idx.Size, idx.ModTime.UnixNano(), number)
+	if packets, ok := stagedSubtitlePackets.get(key); ok {
+		return packets, nil
+	}
 	read := stagedSubtitleReads.DoChan(key, func() (any, error) {
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stageSubtitleTimeout)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stageSubtitleReadTimeout)
 		defer cancel()
 		for {
-			res, err := embeddedsub.ReadPackets(ctx, path, idx, number, embeddedsub.WholeFrom, embeddedsub.WholeTo,
-				embeddedsub.ReadOptions{MaxBytes: stageSubtitleMaxBytes, Concurrency: stageSubtitleReadConcurrency})
+			packets, err := readStagedSubtitleTrack(ctx, path, idx, number)
 			if !errors.Is(err, embeddedsub.ErrReadBusy) {
 				if err != nil {
 					return nil, err
 				}
-				return res.Packets, nil
+				stagedSubtitlePackets.put(key, packets)
+				return packets, nil
 			}
 			select {
 			case <-ctx.Done():
@@ -246,4 +277,88 @@ func writeAttachedSubtitleFonts(ctx context.Context, inputPath, ffmpegPath, dir 
 		}
 	}
 	return nil
+}
+
+// stagedPacketCache keeps the packets of finished whole-track reads, keyed by
+// source path, size, modification time and track number, so a changed file
+// is read again. Entries expire after ttl, and the oldest go first when the
+// packets would pass maxBytes. A read larger than maxBytes is not kept.
+type stagedPacketCache struct {
+	maxBytes int64
+	ttl      time.Duration
+	now      func() time.Time
+
+	mu      sync.Mutex
+	bytes   int64
+	entries map[string]stagedPacketEntry
+}
+
+type stagedPacketEntry struct {
+	packets []embeddedsub.Packet
+	bytes   int64
+	at      time.Time
+}
+
+func newStagedPacketCache(maxBytes int64, ttl time.Duration, now func() time.Time) *stagedPacketCache {
+	return &stagedPacketCache{maxBytes: maxBytes, ttl: ttl, now: now, entries: map[string]stagedPacketEntry{}}
+}
+
+func (c *stagedPacketCache) get(key string) ([]embeddedsub.Packet, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e, ok := c.entries[key]
+	if !ok {
+		return nil, false
+	}
+	if c.now().Sub(e.at) > c.ttl {
+		c.remove(key)
+		return nil, false
+	}
+	return e.packets, true
+}
+
+func (c *stagedPacketCache) put(key string, packets []embeddedsub.Packet) {
+	size := stagedPacketBytes(packets)
+	if size > c.maxBytes {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.remove(key)
+	now := c.now()
+	for k, e := range c.entries {
+		if now.Sub(e.at) > c.ttl {
+			c.remove(k)
+		}
+	}
+	for c.bytes+size > c.maxBytes {
+		oldest := ""
+		for k, e := range c.entries {
+			if oldest == "" || e.at.Before(c.entries[oldest].at) {
+				oldest = k
+			}
+		}
+		c.remove(oldest)
+	}
+	c.entries[key] = stagedPacketEntry{packets: packets, bytes: size, at: now}
+	c.bytes += size
+}
+
+// remove drops key; the caller holds mu.
+func (c *stagedPacketCache) remove(key string) {
+	if e, ok := c.entries[key]; ok {
+		c.bytes -= e.bytes
+		delete(c.entries, key)
+	}
+}
+
+// stagedPacketBytes is the memory packets hold: their payloads and a
+// packet's fixed fields.
+func stagedPacketBytes(packets []embeddedsub.Packet) int64 {
+	const perPacket = 64
+	var n int64
+	for i := range packets {
+		n += int64(len(packets[i].Data)) + perPacket
+	}
+	return n
 }
