@@ -9,6 +9,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
+import { toast } from "sonner";
 import { afterEach, expect, it, vi } from "vitest";
 import { setAccessToken, setProfileId } from "@/api/client";
 import type { SectionItem } from "@/api/types";
@@ -16,6 +17,8 @@ import { useSubmitTasteSeed } from "@/hooks/queries/tasteSeed";
 import TasteSeed from "./TasteSeed";
 import { tasteBrowseBatch, tasteRound } from "./tasteSeedRound";
 
+// Rendering several pages of real cards takes a few seconds. The paging
+// and save cases exercise the same query cache and router through Back and Done.
 function openPicker() {
   setAccessToken("test-session");
   setProfileId("viewer");
@@ -180,6 +183,30 @@ it("opens For You after a save even when reloading the picker would stall", asyn
   }
 });
 
+it("rejects a draft if another tab switched the profile just before Done", async () => {
+  const error = vi.spyOn(toast, "error");
+  const writes: string[] = [];
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const method = input instanceof Request ? input.method : init?.method;
+    if (method === "POST" || method === "DELETE") {
+      writes.push(method);
+      return Response.json({ added: 1 });
+    }
+    return Response.json({ items });
+  });
+  try {
+    openPicker();
+    fireEvent.click(await screen.findByText("Quartz"));
+    setProfileId("second");
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(error.mock.calls.length + writes.length).toBeGreaterThan(0));
+    expect(writes).toEqual([]);
+    expect(error).toHaveBeenCalled();
+  } finally {
+    error.mockRestore();
+  }
+});
+
 function stubScrolling() {
   let intersect: () => void;
   vi.stubGlobal(
@@ -299,6 +326,7 @@ it("stops after three rounds even with more pages and keeps unseen favorites out
   expect(screen.getByRole("status")).toHaveTextContent("3 selected");
   expect(screen.queryByText("Quartz")).toBeNull();
   fireEvent.click(screen.getByText("Fresh 0"));
+  for (const i of [1, 2, 3]) fireEvent.click(screen.getByText("Fresh " + i));
   fireEvent.click(next);
   expect(screen.queryByText("Fresh 0")).toBeNull();
   expect(screen.getAllByText(/^Fresh /)).toHaveLength(12);
@@ -310,7 +338,8 @@ it("stops after three rounds even with more pages and keeps unseen favorites out
   fireEvent.click(screen.getByRole("button", { name: "Back" }));
   fireEvent.click(screen.getByRole("button", { name: "Back" }));
   fireEvent.click(screen.getByRole("button", { name: "Back" }));
-  expect(screen.getByRole("status")).toHaveTextContent("4 selected");
+  expect(screen.getByRole("status")).toHaveTextContent("7 selected");
+  expect(screen.getByRole("button", { name: /^Fresh 0/, pressed: true })).toBeEnabled();
   expect(screen.queryByText("Unseen")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
   await screen.findByRole("heading", { name: "For You" });

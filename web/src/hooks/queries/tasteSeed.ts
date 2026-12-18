@@ -7,7 +7,11 @@ import {
 } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
 import { catalogItemFromV2, type CatalogCardItem } from "@/api/v2/catalog";
-import { captureProfileRequestContext } from "@/api/client";
+import {
+  captureProfileRequestContext,
+  isCapturedProfileAuthorityActive,
+  StaleApiRequestContextError,
+} from "@/api/client";
 import { v2 } from "@/api/v2/request";
 import { recKeys } from "./keys";
 import { invalidateMediaSurfaceQueries } from "./mediaSurfaceRefresh";
@@ -140,12 +144,12 @@ export interface TasteSeedSaveResult {
  * favourites skips it. Adding and removing are both idempotent, so a save that
  * failed partway can simply be sent again.
  *
- * Every request carries the profile captured when the save started, so a
- * profile switch partway through (in another tab, say) cannot send the rest of
- * the save as the newly active profile.
+ * Bind every write to the profile that rendered the picks. Another tab
+ * can switch the active profile before Done or between batches.
  */
 export function useSubmitTasteSeed() {
   const queryClient = useQueryClient();
+  const profileContext = captureProfileRequestContext();
   // Favourites and recommendation surfaces. The server waits for the
   // profile's refresh before answering the batch, so the rows usually already
   // reflect the picks; the delayed refetches cover a refresh that took longer
@@ -158,13 +162,12 @@ export function useSubmitTasteSeed() {
     scheduleTasteSeedRefetches(queryClient);
   };
   return useMutation({
-    // Run even while the browser reports itself offline. A paused save would
-    // only capture its profile once it resumed, so a profile switch in
-    // another tab meanwhile would send these removals as that profile; this
-    // way an offline save fails at once and the page shows the error.
+    // Show offline failures immediately so the viewer can retry.
     ...personalStateMutationOptions,
     mutationFn: async ({ add, remove }: TasteSeedChanges): Promise<TasteSeedSaveResult> => {
-      const profileContext = captureProfileRequestContext() ?? undefined;
+      if (!profileContext || !isCapturedProfileAuthorityActive(profileContext)) {
+        throw new StaleApiRequestContextError();
+      }
       let added = 0;
       for (let i = 0; i < add.length; i += MAX_PICKS_PER_REQUEST) {
         const result = await v2("POST /api/v2/recommendations/taste-seed", {

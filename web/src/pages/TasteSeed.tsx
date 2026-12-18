@@ -12,6 +12,7 @@ import { numberText, useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import type { SectionItem } from "@/api/types";
+import { readableErrorText } from "@/api/v2/request";
 import {
   TASTE_SEED_PAGE_SIZE,
   useTasteSeedItems,
@@ -273,7 +274,7 @@ export default function TasteSeed() {
       }
       navigate(donePath, { replace: true });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t("web.home.tasteSeed.saveFailed"));
+      toast.error(readableErrorText(err, t("web.home.tasteSeed.saveFailed")));
     }
   }, [selected, items, userToggles, submit, navigate, donePath, t]);
 
@@ -451,6 +452,11 @@ export default function TasteSeed() {
               onClick={() => {
                 setRequestingRound(false);
                 readyToFocus.current = true;
+                // Keep every round pick available for review and undo,
+                // including those beyond the three header thumbnails.
+                if (rounds.length === 1) {
+                  setBrowseOrder([...new Set([...browsed.keys(), ...selected.keys()])]);
+                }
                 setRounds(rounds.slice(0, -1));
               }}
             >
