@@ -28,9 +28,6 @@ type RelayNode struct {
 	// Key is the node's own key. It never leaves the core: a permit's signing
 	// key is derived from it.
 	Key string
-	// Permits reports whether the node advertises relay_permit_v1. A node
-	// that does not answers the scheme with 401.
-	Permits bool
 }
 
 // RelayNodes is the core's view of the node pool for relay-permits.
@@ -115,9 +112,9 @@ type RelayPermitsOptions struct {
 }
 
 // RelayMoveWait is how long relay-permits waits for a store-backed transport
-// to move off a node the proxy could not reach. It is shorter than a
-// database proxy's own wait (noderecipe.MoveWait) because the proxy's call
-// to the core is itself capped at ten seconds.
+// to move off a node the proxy could not reach. It is shorter than the
+// follower's own default (noderecipe.MoveWait) because the proxy's call to
+// the core is itself capped at ten seconds.
 const RelayMoveWait = 7 * time.Second
 
 // RelayPermits is the core's authority of POST self/proxy/relay-permits. It
@@ -215,8 +212,8 @@ var (
 //   - 410 denied: the playback session or transport carries a deny marker;
 //   - 404 not_found: the grant is gone, or a replan gave it another
 //     transport;
-//   - 409 node_unavailable: no keyed transcode node that advertises
-//     relay_permit_v1 runs the transport or holds the artifact, the node is
+//   - 409 node_unavailable: no keyed transcode node runs the transport or
+//     holds the artifact, the node is
 //     one the proxy could not reach and the transport cannot move, the core
 //     itself still reaches that node (RelayNodes.Unreachable), or the
 //     transport did not move in time.
@@ -452,13 +449,6 @@ func (a *RelayPermits) executor(ctx context.Context, req RelayPermitRequest, tar
 	if target.executionNodeID > 0 && target.executionNodeID != node.ID {
 		// The route is bound to another row than the one registered at the
 		// URL: never sign for a node the planner did not choose.
-		return RelayNode{}, errRelayNodeUnavailable
-	}
-	if !node.Permits {
-		if a.warnings.Allow(node.ID) {
-			slog.WarnContext(ctx, "relay permit refused: the transcode node does not advertise relay_permit_v1; upgrade it before a key-only proxy relays from it",
-				"component", "nodecontrol", "node_id", node.ID, "node", logredact.SanitizeURL(target.nodeURL))
-		}
 		return RelayNode{}, errRelayNodeUnavailable
 	}
 	return node, nil

@@ -3,7 +3,6 @@ package corebackend_test
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -24,7 +23,6 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/cache"
-	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/nodeconfig"
@@ -55,7 +53,6 @@ const (
 	e2eNodeID      = 7
 	e2eProxyID     = 11
 	e2eOtherProxy  = 12
-	e2eDBProxyID   = 13
 	e2eMediaFileID = 42
 	e2eTransport   = "e2e-transport"
 	e2eArtifact    = "e2e-artifact"
@@ -110,17 +107,13 @@ func (n *e2eNodes) ProxyKey(id int) (string, error) {
 }
 
 // TranscodeNodeAt answers relay-permits from the rows: the transcode node
-// registered at the URL, its key, and whether its stored capability report
-// advertises relay permits.
+// registered at the URL and its key.
 func (n *e2eNodes) TranscodeNodeAt(_ context.Context, nodeURL string) (nodecontrol.RelayNode, bool) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	for id, row := range n.rows {
 		if row.Type == nodepool.NodeTypeTranscode && nodepool.CanonicalNodeURL(row.URL) == nodepool.CanonicalNodeURL(nodeURL) && n.keys[id] != "" {
-			return nodecontrol.RelayNode{
-				ID: id, Key: n.keys[id],
-				Permits: playback.NodeAdvertisesTransportFeature(row, playback.TransportFeatureRelayPermitV1),
-			}, true
+			return nodecontrol.RelayNode{ID: id, Key: n.keys[id]}, true
 		}
 	}
 	return nodecontrol.RelayNode{}, false
@@ -280,13 +273,11 @@ func newE2ECluster(t *testing.T) *e2eCluster {
 		nodeKey: e2eKey(t, e2eNodeID), proxyKey: e2eKey(t, e2eProxyID),
 		recipes: noderecipe.NewStore(rdb, 0),
 	}
-	ed25519Proxy := json.RawMessage(`{"transport_features":["` + playback.TransportFeatureStreamTokenEd25519V1 + `"]}`)
 	c.nodes = &e2eNodes{
 		rows: map[int]*nodepool.Node{
 			e2eNodeID:     {ID: e2eNodeID, Name: "gpu-7", Type: nodepool.NodeTypeTranscode, URL: nodeHTTP.URL, Enabled: true, SourceAccess: nodepool.SourceAccessLocal},
-			e2eProxyID:    {ID: e2eProxyID, Name: "edge-11", Type: nodepool.NodeTypeProxy, URL: proxyHTTP.URL, Enabled: true, Capabilities: ed25519Proxy},
-			e2eOtherProxy: {ID: e2eOtherProxy, Name: "edge-12", Type: nodepool.NodeTypeProxy, URL: "http://edge-12:8080", Enabled: true, Capabilities: ed25519Proxy},
-			e2eDBProxyID:  {ID: e2eDBProxyID, Name: "edge-13", Type: nodepool.NodeTypeProxy, URL: "http://edge-13:8080", Enabled: true},
+			e2eProxyID:    {ID: e2eProxyID, Name: "edge-11", Type: nodepool.NodeTypeProxy, URL: proxyHTTP.URL, Enabled: true},
+			e2eOtherProxy: {ID: e2eOtherProxy, Name: "edge-12", Type: nodepool.NodeTypeProxy, URL: "http://edge-12:8080", Enabled: true},
 		},
 		keys: map[int]string{e2eNodeID: c.nodeKey, e2eProxyID: c.proxyKey, e2eOtherProxy: e2eKey(t, e2eOtherProxy)},
 	}
@@ -456,9 +447,6 @@ func TestKeyOnlyProxyRelaysManifestSegmentAckAndArtifactUnderPermits(t *testing.
 	c := newE2ECluster(t)
 	claims := c.hlsCard(e2eTransport, e2eProxyID).ToClaims()
 	token := c.tokenFor(e2eProxyID, claims)
-	if alg := tokenAlgorithm(t, token); alg != "EdDSA" {
-		t.Fatalf("the client's token is %s, want the Ed25519 format a key-only proxy verifies", alg)
-	}
 
 	// The playlist: the node lost nothing, it never had the session, so it
 	// rebuilds it through resolve from the client's token the proxy forwarded.
@@ -543,85 +531,4 @@ func TestKeyOnlyProxyCannotRelayWhatTheCoreRefuses(t *testing.T) {
 	if _, err := asNode.RelayPermit(t.Context(), nodecontrol.RelayPermitRequest{TransportID: e2eTransport, StreamToken: token}); nodecontrol.Status(err) != http.StatusForbidden {
 		t.Fatalf("a transcode node asking for a relay permit: %v, want 403", err)
 	}
-
-	// The node's report no longer advertises relay_permit_v1 (a downgrade).
-	c.nodes.setCapabilities(e2eNodeID, json.RawMessage(`{"transport_features":["progressive_remux_relay_v1"]}`))
-	before := len(c.nodeHits())
-	status, body := c.get(c.proxyURL + "/stream/transcode/" + token + "/master.m3u8")
-	if status != http.StatusBadGateway {
-		t.Fatalf("relay to a node that accepts no permits = %d %q, want 502", status, body)
-	}
-	if hits := c.nodeHits(); len(hits) != before {
-		t.Fatalf("the node received %+v although the core issued no permit", hits[before:])
-	}
-}
-
-// A proxy that reads the database is not touched by any of this: it signs
-// the same relay with the node's own key from its registry, asks the core
-// nothing, and the node serves it as before.
-func TestDatabaseProxyStillRelaysWithTheNodeKey(t *testing.T) {
-	c := newE2ECluster(t)
-	claims := c.hlsCard(e2eTransport, e2eDBProxyID).ToClaims()
-	token, err := c.tokens.Sign(claims, time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if alg := tokenAlgorithm(t, token); alg != "HS256" {
-		t.Fatalf("a database proxy's token is %s, want HS256", alg)
-	}
-	cfg := &config.Config{}
-	cfg.Auth.JWTSecret = e2eSecret
-	srv := proxy.NewServer(staticRuntime{cfg: cfg, id: e2eDBProxyID}, nodesessions.NewReportingTracker("http://edge-13:8080", "edge-13", nodepool.NodeTypeProxy))
-	srv.SetNodeKeys(nodeauthtest.NodeKey(c.nodeKey))
-	database := httptest.NewServer(srv.Handler())
-	defer database.Close()
-
-	status, playlist := c.get(database.URL + "/stream/transcode/" + token + "/master.m3u8")
-	if status != http.StatusOK || !strings.Contains(playlist, "seg_00000") {
-		t.Fatalf("playlist through the database proxy = %d %q", status, playlist)
-	}
-	status, segment := c.get(database.URL + "/stream/transcode/" + token + "/segment/seg_00001.ts")
-	if status != http.StatusOK || segment != "segment-00001" {
-		t.Fatalf("segment through the database proxy = %d %q", status, segment)
-	}
-	ack := c.waitForHit(func(hit nodeHit) bool {
-		return hit.method == http.MethodPost && strings.HasSuffix(hit.path, "/downloaded")
-	})
-	if ack.status != http.StatusNoContent {
-		t.Fatalf("segment acknowledgement = %+v", ack)
-	}
-	for _, hit := range c.nodeHits() {
-		if hit.scheme == nodeauth.RelayScheme {
-			t.Fatalf("a database proxy's relay %+v came under a relay permit", hit)
-		}
-	}
-	if got := c.permits.Load(); got != 0 {
-		t.Fatalf("a database proxy asked the core for %d relay permits", got)
-	}
-}
-
-// staticRuntime is the configuration of a proxy that reads the database.
-type staticRuntime struct {
-	cfg *config.Config
-	id  int
-}
-
-func (r staticRuntime) Config() *config.Config          { return r.cfg }
-func (r staticRuntime) NodeRowID() (int, bool)          { return r.id, true }
-func (staticRuntime) ForceReload(context.Context) error { return nil }
-
-func tokenAlgorithm(t *testing.T, token string) string {
-	t.Helper()
-	header, _, _ := strings.Cut(token, ".")
-	decoded, err := base64.RawURLEncoding.DecodeString(header)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var fields struct {
-		Alg string `json:"alg"`
-	}
-	if err := json.Unmarshal(decoded, &fields); err != nil {
-		t.Fatal(err)
-	}
-	return fields.Alg
 }

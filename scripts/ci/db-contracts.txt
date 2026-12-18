@@ -2145,8 +2145,8 @@
 
 # A proxy's declaration over its key never sets public_url or group, malformed
 # values included, never raises a cap, and neither creates nor releases a
-# lock: the database declaration of a shadow-mode proxy keeps owning it, and
-# an administrator can change an unlocked one.
+# lock: one a database declaration left stays, and an administrator can
+# change an unlocked field.
 ./internal/nodepool TestSignedProxyDeclarationIgnoresPublicURLDB
 ./internal/nodepool TestSignedDeclarationPreservesDatabaseOriginLockDB
 ./internal/nodepool TestSignedProxyDeclarationCannotMoveGroupOrRaiseCapsDB
@@ -2178,11 +2178,8 @@
 ./internal/opslog TestInsertNodeBatchStampsTheNodeAndClearsABadAddressDB
 ./internal/opslog TestInsertNodeBatchClampsTimestampsDB
 
-# A proxy takes only a proxy's row for its own, and its admin routes accept
-# only a proxy row's key from the real credential registry: a proxy that
-# landed on a transcode node's row must not accept that node's key.
+# A watcher bound to a proxy's identity takes only a proxy's row for its own.
 ./internal/nodeconfig TestProxyWatcherTakesOnlyAProxyRowDB
-./internal/proxy TestProxyAdminAuthRefusesATranscodeRowsKeyDB
 
 # A proxy's own receipt key is looked up in the real credential registry and
 # never answers with a transcode node's key.

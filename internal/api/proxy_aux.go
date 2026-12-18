@@ -1,8 +1,6 @@
 package api
 
 import (
-	"errors"
-
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/downloads"
 	"github.com/Silo-Server/silo-server/internal/nodecontrol"
@@ -23,9 +21,7 @@ func (d Dependencies) proxyArtifactAuthority() nodecontrol.ProxyArtifactAuthorit
 }
 
 // downloadTokenVerifier verifies the download tokens this server mints for a
-// proxy, in either format: the token service's Verify, so a key-only proxy's
-// Ed25519 token is accepted beside a database-mode proxy's HS256 one. It does
-// not know the presenter; ProxyArtifactMisses compares the token's proxy
+// proxy: the token service's Verify. It does not know the presenter; ProxyArtifactMisses compares the token's proxy
 // with the authenticated one. Without the token service, HS256 under the live
 // auth.jwt_secret.
 func (d Dependencies) downloadTokenVerifier() streamtoken.Verifier {
@@ -61,9 +57,9 @@ func (d Dependencies) proxyBudgetAuthority() nodecontrol.ProxyBudgetAuthority {
 
 // wirePlaybackNodeAuth gives the playback handler the node credentials it
 // works with: the keys it signs calls to transcode nodes with, the stream
-// token service, and the proxy keys it checks a connection receipt a
-// key-only proxy signed with (ProxyReceiptKeys). Without the key registry a
-// proxy-signed receipt is refused; receipts under the shared secret are not
+// token service, and the proxy keys it checks a connection receipt a proxy
+// signed with (ProxyReceiptKeys). Without the key registry a proxy's receipt
+// is refused; the API host's own receipts, under the shared secret, are not
 // affected.
 func (d Dependencies) wirePlaybackNodeAuth(h *handlers.PlaybackHandler) {
 	h.NodeKeys = d.NodeKeys
@@ -71,28 +67,14 @@ func (d Dependencies) wirePlaybackNodeAuth(h *handlers.PlaybackHandler) {
 	h.NodeReceiptKeys = d.ProxyReceiptKeys()
 }
 
-// errNoProxyReceiptKey refuses a receipt whose kid names a node that is not a
-// proxy with a key this server can read.
-var errNoProxyReceiptKey = errors.New("no key for the proxy the receipt names")
-
 // ProxyReceiptKeys returns the key a connection receipt signed by proxy
 // nodeID is checked with, for handlers.PlaybackHandler.NodeReceiptKeys: that
 // proxy's own node key, never a transcode node's. A proxy whose key is not
 // loaded yet gets one reload, bounded by the registry. Nil without the key
 // registry, which refuses every receipt a proxy signed with its key.
 func (d Dependencies) ProxyReceiptKeys() func(nodeID int) (string, error) {
-	registry := d.NodeKeyRegistry
-	if registry == nil {
+	if d.NodeKeyRegistry == nil {
 		return nil
 	}
-	return func(nodeID int) (string, error) {
-		key := registry.LoadedProxyKey(nodeID)
-		if key == "" {
-			key = registry.ReloadProxyKey(nodeID)
-		}
-		if key == "" {
-			return "", errNoProxyReceiptKey
-		}
-		return key, nil
-	}
+	return d.NodeKeyRegistry.ProxyKey
 }

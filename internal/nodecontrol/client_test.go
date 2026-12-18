@@ -317,28 +317,6 @@ func TestReporterCutsDeliveriesWithTheirSessionsAndAcknowledgesAcceptedReports(t
 	if got := testutil.ToFloat64(nodeReportsTruncated) - truncated; got != 3 {
 		t.Fatalf("the node counted %v truncated reports, want 3", got)
 	}
-
-	// A source that lists deliveries on their own is held to the same rule,
-	// and every report is a shadow report when asked.
-	separate := NewReporter(nil, func() []nodesessions.SessionInfo { return []nodesessions.SessionInfo{{SessionID: "listed"}} }, nil)
-	separate.SetDeliveries(func() []nodesessions.DeliveryRecord {
-		return []nodesessions.DeliveryRecord{
-			{SessionID: "ended", Kind: nodesessions.DeliveryKindMedia, AgeMillis: 1},
-			{SessionID: "listed", Kind: nodesessions.DeliveryKindMedia, AgeMillis: 5},
-		}
-	})
-	separate.SetShadow(true)
-	body, err := separate.next()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var report Report
-	if err := json.Unmarshal(body, &report); err != nil {
-		t.Fatal(err)
-	}
-	if !report.Shadow || len(report.Deliveries) != 1 || report.Deliveries[0].SessionID != "listed" {
-		t.Fatalf("shadow %v with deliveries %+v, want a shadow report with the listed session's record only", report.Shadow, report.Deliveries)
-	}
 }
 
 // reportRecorder is a core that keeps the last report it was sent and answers

@@ -299,15 +299,6 @@ const (
 	// rebuilds it from its card. Audiobookshelf-compatible transcoded
 	// playback places its streams only on nodes that advertise it.
 	TransportFeatureAudiobookHLSV1 = "audiobook_hls_v1"
-	// A proxy that verifies Ed25519 stream tokens with the public keys of
-	// its configuration document and its own node key
-	// (streamtoken.NewProxyVerifier). The core mints one only for a proxy
-	// that advertises this. No node advertises it yet.
-	TransportFeatureStreamTokenEd25519V1 = "stream_token_ed25519_v1" //nolint:gosec // G101: a feature name, not a credential
-	// A transcode node that accepts a relay permit in place of its own
-	// key's signature on the routes a proxy relays from. The core issues a
-	// permit only for a node that advertises this.
-	TransportFeatureRelayPermitV1 = "relay_permit_v1"
 )
 
 // HLSSubtitleRenditionTransportFeatureV3 is the transport feature a node must

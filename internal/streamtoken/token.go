@@ -231,12 +231,6 @@ type Claims struct {
 	// binding; proxies accept it until its short lifetime ends.
 	ProxyNodeID int `json:"pxnid,omitempty"`
 
-	// DeliveryProof is the core's delivery proof (SignDeliveryProof) for the
-	// session and the egress proxy the token names, which the proxy returns
-	// with what it reports about the session. Only an Ed25519 playback token
-	// carries it.
-	DeliveryProof string `json:"dprf,omitempty"`
-
 	// Connection receipt fields (PlayMethodConnectionReceipt; the account is
 	// UserID). DeviceID is the device, Host the serving host, ConnectionClass
 	// the class that carried the bytes. ConnectionKey and PathGeneration are

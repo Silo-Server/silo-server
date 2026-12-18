@@ -129,9 +129,9 @@ func directReceiptClaimsV3(user int, device string) streamtoken.Claims {
 		ConnectionClass: streamtoken.ConnectionClassDirect, ConnectionKey: "direct:receipt-path-1", PathGeneration: 7}
 }
 
-// TestLegacyAndAPIReceiptsRemainValid: receipts without a kid, the API host's
-// and a database proxy's under the shared secret, are placed as before, with
-// or without proxy keys on this server.
+// TestLegacyAndAPIReceiptsRemainValid: receipts without a kid, under the
+// shared secret, are placed under the regular key whichever host they name,
+// with or without proxy keys on this server.
 func TestLegacyAndAPIReceiptsRemainValid(t *testing.T) {
 	const user, device = 7003, "tv-1"
 	ctx := receiptRequestV3(user)
@@ -142,8 +142,8 @@ func TestLegacyAndAPIReceiptsRemainValid(t *testing.T) {
 		}
 		api := signReceiptV3(t, receiptSecretV3, streamtoken.Claims{PlayMethod: streamtoken.PlayMethodConnectionReceipt, UserID: user, DeviceID: device,
 			Host: streamtoken.ConnectionReceiptHostAPI, ConnectionClass: streamtoken.ConnectionClassRegular}, time.Minute)
-		databaseProxy := signReceiptV3(t, receiptSecretV3, proxyReceiptClaimsV3(user, device, 7), time.Minute)
-		for name, receipt := range map[string]string{"api": api, "database proxy": databaseProxy} {
+		nodeHost := signReceiptV3(t, receiptSecretV3, proxyReceiptClaimsV3(user, device, 7), time.Minute)
+		for name, receipt := range map[string]string{"api": api, "node host": nodeHost} {
 			if key, err := h.probeResultKeyV3(ctx, user, device, receipt); err != nil || key != regularKeyV3(ctx) {
 				t.Fatalf("%s receipt (proxy keys %v) = %q, %v; want the regular key", name, keys, key, err)
 			}

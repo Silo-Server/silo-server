@@ -6,14 +6,13 @@
 // and nothing that reaches Redis, Postgres or the shared secret), and a
 // transcode worker that reads its configuration and sources from the core.
 // The core mints stream tokens with its own token service (auth.StreamTokens)
-// over a stored signing key set, so a proxy gets the format it advertises. Every boundary between
-// them is a real HTTP call signed with the caller's own node key.
+// over a stored signing key set. Every boundary between them is a real HTTP
+// call signed with the caller's own node key.
 package nodee2e
 
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -23,7 +22,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -166,14 +164,6 @@ func (n *coreNodes) ProxyKey(id int) (string, error) {
 		return "", nodepool.ErrNoNodeKey
 	}
 	return n.keys[id], nil
-}
-
-// addKeyless adds a row that holds no node key: a proxy the core signs for
-// with the shared secret.
-func (n *coreNodes) addKeyless(row nodepool.Node) {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	n.rows[row.ID] = &row
 }
 
 // replaceKey issues row id a new node key, as the admin key route does. The
@@ -329,9 +319,8 @@ func (b *budgetReserver) Reserve(ctx context.Context, proxy, user, bytes int) (i
 
 // relayNodes answers the core's relay-permits authority about transcode
 // nodes from the cluster's rows, as internal/api answers it from the
-// credential registry and the transcode pool: the node registered at a URL,
-// its key, and whether its stored capability report advertises
-// relay_permit_v1.
+// credential registry and the transcode pool: the node registered at a URL
+// and its key.
 type relayNodes struct{ nodes *coreNodes }
 
 func (n relayNodes) TranscodeNodeAt(_ context.Context, nodeURL string) (nodecontrol.RelayNode, bool) {
@@ -341,10 +330,7 @@ func (n relayNodes) TranscodeNodeAt(_ context.Context, nodeURL string) (nodecont
 		if row.Type != nodepool.NodeTypeTranscode || !noderecipe.SameNode(row.URL, nodeURL) || n.nodes.keys[id] == "" {
 			continue
 		}
-		return nodecontrol.RelayNode{
-			ID: id, Key: n.nodes.keys[id],
-			Permits: playback.NodeAdvertisesTransportFeature(row, playback.TransportFeatureRelayPermitV1),
-		}, true
+		return nodecontrol.RelayNode{ID: id, Key: n.nodes.keys[id]}, true
 	}
 	return nodecontrol.RelayNode{}, false
 }
@@ -460,9 +446,9 @@ type cluster struct {
 	replicas     []*coreReplica
 	calls        *coreCalls
 
-	// tokens is the core's stream token service: it mints the format each
-	// proxy advertises, verifies both, and mints and checks delivery proofs.
-	// keyStore holds its Ed25519 signing key set.
+	// tokens is the core's stream token service: it mints a proxy's Ed25519
+	// tokens and verifies both formats. keyStore holds its Ed25519 signing
+	// key set.
 	tokens   *auth.StreamTokens
 	keyStore *settingsStore
 
@@ -551,9 +537,6 @@ func (c *cluster) newReplica() *coreReplica {
 		Sync:      &proxyauth.Sync{Grants: c.grantStore, Logins: c.logins, Deny: deny},
 		Artifacts: nodecontrol.NewProxyArtifactMisses(c.tokens, c.artifacts),
 		Budget:    nodecontrol.NewProxyDownloadBudget(c.budget, downloads.BudgetLeaseValidity),
-		// A delivery record counts only with the core's proof that the
-		// session was routed through the reporting proxy.
-		Deliveries: c.tokens,
 		// Relay permits, built as internal/api builds them: the client's
 		// token or the grant's relay proof says what may be relayed, the
 		// recipe store and the node rows say from where.
@@ -565,7 +548,6 @@ func (c *cluster) newReplica() *coreReplica {
 			Secret: func() string { return coreJWTSecret },
 		}),
 	}
-	grants.DeliveryProof = c.tokens.DeliveryProof
 	server := nodecontrol.NewServer(nodecontrol.Options{
 		Nodes: c.nodes, Identities: c.nodes, Redis: c.redis, Logs: discardLogs{}, Events: discardBus{},
 		Settings: func(context.Context) (map[string]string, error) {
@@ -637,11 +619,9 @@ func (c *cluster) readSigningKeys(t *testing.T) {
 	}
 }
 
-// mintToken mints claims as the core's playback API does: for the proxy the
-// claims name, in the format that proxy's stored capability report
-// advertises (Ed25519 for a key-only proxy, with its delivery proof), and
-// the shared-secret HS256 token for a proxy that advertises none and for
-// media no proxy is named for.
+// mintToken mints claims as the core's playback API does: the Ed25519 token
+// for the proxy the claims name, and the shared-secret HS256 token for media
+// no proxy is named for.
 func (c *cluster) mintToken(claims streamtoken.Claims, ttl time.Duration) string {
 	c.t.Helper()
 	token, err := c.tokens.SignForProxy(c.nodes.row(max(claims.ProxyNodeID, claims.RoutingEgressNodeID)), claims, ttl)
@@ -649,20 +629,6 @@ func (c *cluster) mintToken(claims streamtoken.Claims, ttl time.Duration) string
 		c.t.Fatalf("mint token: %v", err)
 	}
 	return token
-}
-
-// tokenAlgorithm is the alg header of a stream token.
-func tokenAlgorithm(t *testing.T, token string) string {
-	t.Helper()
-	header, _, _ := strings.Cut(token, ".")
-	raw, err := base64.RawURLEncoding.DecodeString(header)
-	var decoded struct {
-		Algorithm string `json:"alg"`
-	}
-	if err != nil || json.Unmarshal(raw, &decoded) != nil {
-		t.Fatalf("token header %q does not decode", header)
-	}
-	return decoded.Algorithm
 }
 
 // accessToken is a viewer's access token for login session loginID.

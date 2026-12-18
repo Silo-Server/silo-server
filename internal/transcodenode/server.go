@@ -1834,13 +1834,6 @@ func (s *Server) buildCapabilitySnapshotLocked(ctx context.Context) (playback.HW
 		playback.TransportFeatureTrickplayExtractV1, playback.TransportFeatureTrickplayExtractV2,
 		playback.TransportFeatureHLSSubtitleRenditionV1, playback.TransportFeatureHLSRemuxSubtitleRenditionV1,
 		playback.TransportFeatureHLSOnDemandSubtitleRenditionsV1, playback.TransportFeatureAudiobookHLSV1)
-	// A relay permit names the node it is for, so only a node whose key says
-	// which node it is can check one. Advertised before the hash is taken:
-	// the core re-reads the report of a node upgraded to accept permits, and
-	// issues them only for a node whose current report carries the feature.
-	if _, ok := s.relayNodeID(); ok {
-		info.TransportFeatures = append(info.TransportFeatures, playback.TransportFeatureRelayPermitV1)
-	}
 	info.CapabilityHash = playback.ComputeCapabilityHash(info)
 	return info, toneMapDevice, nil
 }

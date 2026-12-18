@@ -127,7 +127,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/pluginhost"
 	"github.com/Silo-Server/silo-server/internal/plugins"
 	"github.com/Silo-Server/silo-server/internal/policy"
-	"github.com/Silo-Server/silo-server/internal/proxy"
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
 	"github.com/Silo-Server/silo-server/internal/ratingsources"
 	"github.com/Silo-Server/silo-server/internal/recommendations"
@@ -215,8 +214,8 @@ func resolveNodeIdentity() string {
 // property: an hw_device override is exactly a node that probes a different
 // matrix from the one the cluster setting describes.
 //
-// The node's row says which kind of worker it is, and so which key signs the
-// request: a transcode node's own, or the shared secret for a proxy.
+// The node's row says which kind of worker it is, and so which node's key
+// signs the request.
 func nodeCapabilityFetcher(keys nodeauth.Keyring, budget func(*nodepool.Node) time.Duration) nodepool.CapabilityFetcher {
 	client := &http.Client{}
 	return func(ctx context.Context, node *nodepool.Node) ([]byte, string, error) {
@@ -962,19 +961,11 @@ func main() {
 	if nodebuild.Node {
 		log.Fatal(nodeBuildOnly)
 	}
-	// A proxy that works from its node key alone (SILO_PROXY_CONTROL=core)
-	// branches before the bootstrap too, for the same reason. An unknown
-	// mode, or shadow mode without its core URL and key, stops here: a proxy
-	// never falls back to another mode than the one it was asked for.
-	if !*migrateOnly && !*migrateStatus && *migrateDownTo < 0 {
-		proxyControl, controlErr := proxyStartupControl(*envFile, os.Getenv)
-		if controlErr != nil {
-			log.Fatalf("proxy: %v", controlErr)
-		}
-		if proxyControl == proxy.ControlCore {
-			runProxyNode()
-			return
-		}
+	// A proxy branches before the bootstrap too: it works from its node key
+	// and the core URL alone, and never opens a database or Redis.
+	if !*migrateOnly && !*migrateStatus && *migrateDownTo < 0 && proxyNodeMode() {
+		runProxyNode()
+		return
 	}
 
 	// Step 1: Bootstrap from .env
@@ -1404,152 +1395,6 @@ func main() {
 		Limits:     tcpcongestion.ReadLimits(ctx),
 	}
 
-	// Proxy mode runs with DB + Redis for hot-reload. Transcode nodes never
-	// reach here: they branch before the bootstrap (runTranscodeNode).
-	if mode == serverModeProxy { //nolint:nestif // the proxy wiring predates this branch; splitting it out is a separate change
-		// Delivery writes run in the background with a short deadline. Honor it
-		// on the sockets too, so a stalled Redis cannot retain their connections.
-		redisClient, err := cache.NewDeadlineRedisClientForRole(cfg.Redis, "worker")
-		if err != nil || redisClient == nil {
-			slog.Error("redis is required for this mode", "mode", mode, "error", err)
-			os.Exit(1)
-		}
-		streamTelemetryRegistry = newStreamTelemetryRegistry(appCtx, nodeID, redisClient)
-		streamTelemetryRegistry.Start(appCtx)
-
-		// Resolved before the watcher starts: SILO_NODE_URL (or NODE_URL) is
-		// this process's stream_nodes identity, and the watcher needs it on
-		// its very first load to overlay the node's own acceleration
-		// overrides. config.LoadBootstrap refuses a proxy without it.
-		nodeURL, givenName := proxyNodeIdentity(os.Getenv)
-		nodeName := givenName
-		if nodeName == "" {
-			nodeName = mode
-		}
-		// The proxy writes what it declares from its environment, and with
-		// SILO_NODE_REGISTER adds its own row, before the watcher first
-		// reads that row.
-		declaredRow, declareErr := declareProxyNode(appCtx, pool, eventBus, proxyDeclarationIdentity(nodeURL, givenName, nodeName, proxyRegistersItself()))
-		if declareErr != nil {
-			slog.Error("proxy cannot start: its node declaration was not applied", "error", declareErr)
-			os.Exit(1)
-		}
-
-		bootstrap := nodeconfig.BootstrapOverrides{
-			Listen:      cfg.Server.Listen,
-			Mode:        cfg.Server.Mode,
-			DatabaseURL: cfg.Database.URL,
-			JFListen:    cfg.JellyfinCompat.Listen,
-			RedisURL:    bc.RedisURL,
-			NodeURL:     nodeURL,
-			NodeName:    nodeName,
-		}
-		watcher := nodeconfig.NewWatcher(pool, dataCipher, eventBus, bootstrap)
-		watcher.OnLoad(normalizeLoadedConfig)
-		if declaredRow != nil {
-			watcher.PinNodeRow(declaredRow.ID, declaredRow.URL)
-		}
-		if err := watcher.Start(appCtx); err != nil {
-			slog.Error("config watcher start failed", "error", err)
-			os.Exit(1)
-		}
-
-		tracker := nodesessions.NewTracker(redisClient, nodeURL, nodeName, mode)
-		tracker.StartRefresh(appCtx)
-		defer func() {
-			cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cleanupCancel()
-			tracker.Cleanup(cleanupCtx)
-		}()
-		defer func() {
-			telemetryCtx, telemetryCancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer telemetryCancel()
-			if stopErr := streamTelemetryRegistry.Stop(telemetryCtx); stopErr != nil {
-				slog.Error("stream telemetry shutdown error", "error", stopErr)
-			}
-		}()
-
-		srv := proxy.NewServer(watcher, tracker)
-		srv.SetDownloadBandwidth(pool, redisClient)
-		proxyIPResolver, resolverErr := clientIPResolverFromConfig(watcher.Config())
-		if resolverErr != nil {
-			log.Fatalf("load trusted CIDRs: %v", resolverErr)
-		}
-		registerClientIPConfigReload(watcher, proxyIPResolver)
-		srv.SetClientIPResolver(proxyIPResolver)
-		srv.SetStreamTelemetry(streamTelemetryRegistry)
-		// Network access providers run on this proxy too, one instance per
-		// node with its own overlay identity; see newProxyPluginHost.
-		pluginCacheDir, cacheDirErr := resolvePluginCacheDir()
-		if cacheDirErr != nil {
-			log.Fatalf("plugin cache: %v", cacheDirErr)
-		}
-		proxyPlugins := newProxyPluginHost(appCtx, pool, dataCipher, eventBus, watcher, nodeName, cfg.Server.Listen, pluginCacheDir)
-		srv.SetIngressTokens(proxyPlugins.broker.Registry)
-		srv.SetNetworkAccessStatus(proxyPlugins.broker.Status)
-		srv.SetNetworkAccessProviderHost(proxyPlugins.service)
-		// Serve header-authenticated sessions: the recipe comes from the
-		// shared grant store central wrote at plan time, and the caller's
-		// own access token is re-checked against the live login session in
-		// Postgres, so a revoked login stops streaming here immediately.
-		proxyLoginSessions := auth.NewSessionRepository(pool)
-		srv.SetMediaGrantAuthority(noderecipe.NewProxyGrantStore(redisClient, 0), proxyLoginSessions)
-		// Consult the session-deny marker central writes on stop, expiry,
-		// and admin terminate before serving media, so a revoked stream
-		// token or grant stops here instead of at its 24h TTL. A deny also
-		// ends the responses this proxy is already writing for the session.
-		proxyStreamDeny, proxyOpenStreams := newStreamRevocation(appCtx, redisClient, eventBus, false)
-		srv.SetStreamDeny(proxyStreamDeny)
-		srv.SetOpenStreams(proxyOpenStreams)
-		// The /stream/v3 routes check the caller's login session on every
-		// request. This ends the responses a revoked one is still being sent.
-		recheckProxyStreams := recheckLoginStreams(appCtx, proxyOpenStreams, func(ctx context.Context, loginSessionID string, userID int) (bool, error) {
-			_, active, err := proxyLoginSessions.ActiveSession(ctx, loginSessionID, userID)
-			return active, err
-		})
-		keepLoginStreamsChecked(appCtx, proxyOpenStreams, proxyLoginSessions.LiveSessions)
-		if err := followLoginSessionEvents(appCtx, eventBus, recheckProxyStreams, cache.EventUserSessionsRevoked, cache.EventLoginSessionsEnded); err != nil {
-			slog.Warn("subscribe session revocation failed; a revoked login keeps the responses it is being sent", "error", err)
-		}
-		// Proxies relay to transcode nodes, so they keep the same
-		// credential registry the API servers do and sign each relay
-		// with the node's own key.
-		proxyNodeKeys := startProxyNodeKeyRegistry(appCtx, pool, dataCipher, eventBus)
-		srv.SetNodeKeys(proxyNodeKeys.Keyring(func() string { return watcher.Config().Auth.JWTSecret }))
-		// The same registry holds this proxy's own key once it is issued
-		// one, which API servers then sign their calls to it with.
-		srv.SetOwnNodeKeys(proxyNodeKeys)
-		// Follow a Jellyfin-compatible transcode that the API moved off a
-		// transcode node this proxy cannot reach: the shared recipe store
-		// names the node it runs on now, and the event bus carries the
-		// request to move it.
-		srv.SetTranscodeMoveFollower(noderecipe.NewStore(redisClient, 0), eventBus)
-		srv.SetRemoteArtifactMissReporter(downloads.NewArtifactManager(
-			downloads.NewArtifactRepository(pool),
-			downloads.NewRepository(pool),
-			nil,
-			downloads.NewPlaybackPreparer(),
-			nodeID,
-			watcher.Config,
-			nil,
-		))
-		// Keep the capability hash /health advertises current, so the API's
-		// sweep refetches this proxy's inventory only when it actually changed.
-		srv.StartCapabilitySnapshots(appCtx)
-		// Sample host and GPU resources so /health, /status and /metrics can
-		// report them without doing any work on the request.
-		srv.StartMetricsSampler(appCtx)
-		// With SILO_PROXY_CONTROL=shadow the proxy also runs the key-based
-		// control plane in shadow (proxy_mode.go, proxy_shadow.go). It
-		// stops before the tracker's cleanup.
-		stopShadow, controlErr := startProxyControl(appCtx, os.Getenv, watcher, tracker, streamTelemetryRegistry, srv)
-		exitUnlessProxyControl(controlErr)
-		defer stopShadow()
-		_ = opsRepo
-		startStandaloneServer(mode, cfg.Server.Listen, srv.Handler(), appCancel, nil, proxyPlugins.hooks(), opts)
-		return
-	}
-
 	// Keep the administrator defaults fresh without waiting for a request.
 	// Started past the proxy/transcode return: those nodes never resolve a
 	// viewer's settings, so polling there would read for nothing.
@@ -1902,10 +1747,10 @@ func main() {
 		}
 		nodeKeys.Start(appCtx)
 		deps.NodeKeyRegistry = nodeKeys
-		// Requests to a transcode node are signed with its own key, and only
-		// proxies get the shared secret. A transcode node without a usable key
-		// stays listed and health-checked but takes no work.
-		nodeKeyring := nodeKeys.Keyring(func() string { return configWatcher.Config().Auth.JWTSecret })
+		// Requests to a stream node are signed with its own key. A node
+		// without a usable key stays listed and health-checked but takes no
+		// work.
+		nodeKeyring := nodeKeys.Keyring()
 		deps.NodeKeys = nodeKeyring
 		// Every piece of transcode-node work carries a source grant, signed
 		// with a key derived from the same secret as stream tokens.
@@ -5155,19 +5000,14 @@ func runShutdownCleanupSteps(timeout time.Duration, steps []shutdownCleanupStep)
 	}
 }
 
-// standaloneServerHooks lets a standalone mode run work that must bracket the
-// listener's lifetime: afterListen runs once the address is bound (resident
-// plugins reverse-proxy to it, so they start only then), beforeDrain runs
-// before the HTTP server drains (their overlay ingress goes away first).
-// drain, when set, runs first on SIGTERM: the node stops taking new work and
+// standaloneServerHooks is what a standalone mode adds to its server. drain,
+// when set, runs first on SIGTERM: the node stops taking new work and
 // finishes what it has while everything keeps running.
 type standaloneServerHooks struct {
 	// listener, when set, is the port the caller bound already; it is
 	// served instead of binding addr.
-	listener    net.Listener
-	afterListen func()
-	beforeDrain func(context.Context)
-	drain       *nodeDrain
+	listener net.Listener
+	drain    *nodeDrain
 }
 
 // startStandaloneServer runs a standalone HTTP server for proxy/transcode modes.
@@ -5182,8 +5022,6 @@ func startStandaloneServer(mode, addr string, handler http.Handler, appCancel co
 	}
 
 	errCh := make(chan error, 1)
-	// Bind before serving so the after-listen hook runs against a listener
-	// that exists.
 	listener := hooks.listener
 	var listenErr error
 	switch {
@@ -5204,9 +5042,6 @@ func startStandaloneServer(mode, addr string, handler http.Handler, appCancel co
 				errCh <- fmt.Errorf("HTTP server error: %w", err)
 			}
 		}()
-		if hooks.afterListen != nil {
-			hooks.afterListen()
-		}
 	}
 
 	sigCh := make(chan os.Signal, 1)
@@ -5226,11 +5061,6 @@ func startStandaloneServer(mode, addr string, handler http.Handler, appCancel co
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if hooks.beforeDrain != nil {
-		drainCtx, drainCancel := context.WithTimeout(shutdownCtx, 10*time.Second)
-		hooks.beforeDrain(drainCtx)
-		drainCancel()
-	}
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		slog.Error("HTTP shutdown error", "error", err)
 	}

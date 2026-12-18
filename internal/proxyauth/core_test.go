@@ -9,7 +9,6 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/nodecontrol"
-	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/proxyauth"
 	"github.com/Silo-Server/silo-server/internal/proxyauth/proxyauthtest"
 )
@@ -39,10 +38,9 @@ func authorize(t *testing.T, core *proxyauth.Core, proxyID int, session, token s
 	return answer
 }
 
-// The core answers the whole decision table the way a database proxy
-// answers it itself; a refusal carries the status, code and Retry-After the
+// The core answers the whole decision table; a refusal carries the status, code and Retry-After the
 // proxy hands its viewer, and nothing of the grant.
-func TestProxyAuthorizeMatchesDatabaseDecisionTable(t *testing.T) {
+func TestProxyAuthorizeAnswersTheDecisionTable(t *testing.T) {
 	core, _ := newCore()
 	for _, tc := range proxyauthtest.Cases() {
 		t.Run(tc.Name, func(t *testing.T) {
@@ -192,50 +190,6 @@ func TestDecideWithoutSecretOrStores(t *testing.T) {
 	authority.Grants = nil
 	if _, r := proxyauth.Decide(context.Background(), authority, proxyauth.Request{PlaybackSessionID: proxyauthtest.SessionAllowed, AccessToken: token}); r == nil || r.Status != http.StatusServiceUnavailable {
 		t.Fatalf("no grant store: %+v, want 503", r)
-	}
-}
-
-// A delivery proof minter (WP6) is called for the calling proxy and the
-// session, and a failing one fails the decision rather than drop the proof.
-func TestProxyAuthorizeCarriesTheDeliveryProof(t *testing.T) {
-	core, _ := newCore()
-	var gotProxy int
-	var gotSession string
-	core.DeliveryProof = func(proxyID int, session string, _ time.Time) (string, error) {
-		gotProxy, gotSession = proxyID, session
-		return "delivery-proof", nil
-	}
-	token := proxyauthtest.AccessToken(t, proxyauthtest.UserID, proxyauthtest.LoginValid)
-	answer := authorize(t, core, proxyauthtest.ProxyID, proxyauthtest.SessionAllowed, token)
-	if answer.DeliveryProof != "delivery-proof" || gotProxy != proxyauthtest.ProxyID || gotSession != proxyauthtest.SessionAllowed {
-		t.Fatalf("delivery proof %q for %d %q", answer.DeliveryProof, gotProxy, gotSession)
-	}
-	core.DeliveryProof = func(int, string, time.Time) (string, error) { return "", errors.New("no key") }
-	if _, err := core.AuthorizeProxyGrant(context.Background(), proxyauthtest.ProxyID, nodecontrol.ProxyAuthorizeRequest{PlaybackSessionID: proxyauthtest.SessionAllowed, AccessToken: token}); err == nil {
-		t.Fatal("a failed delivery proof answered a decision")
-	}
-}
-
-// A delivery proof lasts as long as the playback session can (L4), not as
-// long as the access token that authorized it: a direct play is one request
-// that runs past the token's expiry, and its delivery records would be
-// dropped from that point on. It is the lifetime a token-route proof has.
-func TestDeliveryProofOutlivesTheAccessToken(t *testing.T) {
-	core, _ := newCore()
-	now := time.Now()
-	core.Now = func() time.Time { return now }
-	var expires time.Time
-	core.DeliveryProof = func(_ int, _ string, at time.Time) (string, error) {
-		expires = at
-		return "delivery-proof", nil
-	}
-	token := proxyauthtest.AccessToken(t, proxyauthtest.UserID, proxyauthtest.LoginValid)
-	answer := authorize(t, core, proxyauthtest.ProxyID, proxyauthtest.SessionAllowed, token)
-	if tokenExpires := time.Unix(answer.ExpiresAt, 0); !expires.After(tokenExpires) {
-		t.Fatalf("delivery proof expires %v, with the access token (%v)", expires, tokenExpires)
-	}
-	if want := now.Add(playback.MaxTokenTTL); !expires.Equal(want) {
-		t.Fatalf("delivery proof expires %v, want the session lifetime %v", expires, want)
 	}
 }
 

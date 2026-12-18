@@ -19,15 +19,14 @@ import (
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
 
-// NodeCore is everything a key-only proxy asks the core: the proxy-only
-// routes and its reports. *nodecontrol.Client implements it.
+// NodeCore is everything a proxy asks the core: the proxy-only routes and
+// its reports. *nodecontrol.Client implements it.
 type NodeCore interface {
 	nodecontrol.ProxyCore
 	nodecontrol.ReportPoster
 }
 
-// NodeConfig is a key-only proxy's configuration document, already read
-// once. *nodeconfig.Remote (from nodeconfig.NewProxyRemote) implements it.
+// NodeConfig is a proxy's configuration document, already read once. *nodeconfig.Remote (from nodeconfig.NewProxyRemote) implements it.
 type NodeConfig interface {
 	proxy.RuntimeConfig
 	// Proxy is the proxy section of the last document; its accessors are
@@ -42,11 +41,9 @@ type NodeConfig interface {
 	// the proxy at.
 	NodeName() string
 	NodeURL() string
-	// OnProxyChange registers a callback for a changed proxy section.
-	OnProxyChange(fn func())
 }
 
-// NodeOptions is what a key-only proxy is assembled from. Core, Config and
+// NodeOptions is what a proxy is assembled from. Core, Config and
 // NodeKey are required.
 type NodeOptions struct {
 	// Core is the proxy's signed client to the core.
@@ -75,7 +72,7 @@ type NodeOptions struct {
 	Now func() time.Time
 }
 
-// Node is a proxy that holds its node key and nothing else: no database, no
+// Node is a proxy: it holds its node key and nothing else, no database, no
 // Redis, no shared secret, no event bus and no plugin host. Every seam of
 // internal/proxy is filled from the core over the proxy's signed client:
 //
@@ -103,18 +100,17 @@ type Node struct {
 	keyID int
 
 	mu     sync.Mutex
-	report proxy.ShadowCall
+	report proxy.CoreCall
 
 	loops sync.WaitGroup
 }
 
-// relayAuthority is the authority of a key-only proxy's relays to transcode
-// nodes, unless NodeOptions.Relays replaces it: for each relay it asks the
-// core (POST self/proxy/relay-permits) which node to relay to and for a
-// permit for exactly that transport or artifact on that node, and signs with
-// the permit (Relay). The proxy holds no transcode node's key and follows no
-// event bus, so neither proxy.Server.SetNodeKeys nor SetTranscodeMoveFollower
-// is called: the core moves a transport and answers where it runs. Relay
+// relayAuthority is the authority of a proxy's relays to transcode nodes,
+// unless NodeOptions.Relays replaces it: for each relay it asks the core
+// (POST self/proxy/relay-permits) which node to relay to and for a permit
+// for exactly that transport or artifact on that node, and signs with the
+// permit (Relay). The proxy holds no transcode node's key and follows no
+// event bus: the core moves a transport and answers where it runs. Relay
 // refreshes on the requests themselves and has no loop to run.
 func relayAuthority(opts NodeOptions) proxy.RelayAuthority {
 	return NewRelay(opts.Core, RelayOptions{
@@ -126,11 +122,11 @@ func relayAuthority(opts NodeOptions) proxy.RelayAuthority {
 // NewNode assembles the proxy. It starts nothing.
 func NewNode(opts NodeOptions) (*Node, error) {
 	if opts.Core == nil || opts.Config == nil {
-		return nil, errors.New("corebackend: a key-only proxy needs its client and its configuration")
+		return nil, errors.New("corebackend: a proxy needs its client and its configuration")
 	}
 	keyID, err := nodepool.ParseNodeKey(opts.NodeKey)
 	if err != nil {
-		return nil, fmt.Errorf("corebackend: a key-only proxy needs its node key: %w", err)
+		return nil, fmt.Errorf("corebackend: a proxy needs its node key: %w", err)
 	}
 	if opts.Config.Proxy() == nil {
 		return nil, errors.New("corebackend: the configuration document has no proxy section; the node key is not a proxy's")
@@ -149,18 +145,18 @@ func NewNode(opts NodeOptions) (*Node, error) {
 	srv.SetOpenStreams(n.Streams)
 	srv.SetClientIPResolver(opts.ClientIP)
 	srv.SetStreamTelemetry(opts.Telemetry)
-	// No provider plugin runs beside a key-only proxy, so no ingress token
-	// is ever valid: the empty registry strips the ingress headers and
+	// No provider plugin runs beside a proxy, so no ingress token is ever
+	// valid: the empty registry strips the ingress headers and
 	// refuses a request that forges one.
 	srv.SetIngressTokens(netaccess.NewRegistry())
 
 	// The core's requests to the admin routes are signed with this proxy's
-	// key and nothing else: there is no shared secret here to fall back to.
-	srv.SetOwnNodeKeys(ownNodeKey{id: n.keyID, key: opts.NodeKey})
+	// key and nothing else.
+	srv.SetOwnNodeKey(opts.NodeKey)
 	srv.SetKeyRejected(cfg.KeyRejected)
-	srv.SetControlStatus(n.controlStatus)
+	srv.SetCoreStatus(n.coreStatus)
 
-	srv.SetEd25519TokenVerifier(streamtoken.NewProxyVerifier(cfg.StreamTokenKeys, cfg.NodeRowID, nodeKey), cfg.StreamTokenKeys)
+	srv.SetTokenVerifier(streamtoken.NewProxyVerifier(cfg.StreamTokenKeys, cfg.NodeRowID, nodeKey))
 	srv.SetReceiptSigner(NewReceipts(cfg.NodeRowID, nodeKey))
 
 	n.Grants = NewGrants(opts.Core, GrantsOptions{CacheMillis: func() int { return cfg.Proxy().GrantCacheMS() }, Now: opts.Now})
@@ -195,18 +191,11 @@ func NewNode(opts NodeOptions) (*Node, error) {
 
 // Start runs the proxy's loops until ctx ends: the revocation sync, the
 // reports, the tracker's expiry, the capability snapshots and the resource
-// sampler. A changed proxy section (new stream token keys) rebuilds the
-// capability snapshot at once, so the core learns what the proxy verifies.
-// Call Stop after ctx has ended.
+// sampler. Call Stop after ctx has ended.
 func (n *Node) Start(ctx context.Context) {
 	n.Tracker.StartRefresh(ctx)
 	n.Server.StartCapabilitySnapshots(ctx)
 	n.Server.StartMetricsSampler(ctx)
-	n.opts.Config.OnProxyChange(func() {
-		if ctx.Err() == nil {
-			go n.Server.RefreshCapabilitySnapshot(ctx)
-		}
-	})
 	n.loops.Go(func() { n.Revocations.Run(ctx) })
 	n.loops.Go(func() { n.Reporter.Run(ctx) })
 }
@@ -260,38 +249,19 @@ func (n *Node) noteReport(err error) {
 	}
 }
 
-// controlStatus is what health and /status say about this proxy's control
-// plane.
-func (n *Node) controlStatus() proxy.ControlStatus {
+// coreStatus is what /status says about this proxy's dealings with the core.
+func (n *Node) coreStatus() proxy.CoreStatus {
 	cfg := n.opts.Config
 	n.mu.Lock()
 	report := n.report
 	n.mu.Unlock()
-	return proxy.ControlStatus{Control: proxy.ControlCore, Core: &proxy.CoreStatus{
+	return proxy.CoreStatus{
 		NodeID:          n.keyID,
 		KeyRejected:     cfg.KeyRejected(),
 		StreamTokenKeys: len(cfg.StreamTokenKeys()),
-		Ed25519Tokens:   n.Server.VerifiesEd25519Tokens(),
 		GrantCacheMS:    cfg.Proxy().GrantCacheMS(),
 		SyncMS:          cfg.Proxy().SyncMS(),
 		CachedGrants:    n.Grants.Len(),
 		Report:          report,
-	}}
-}
-
-// ownNodeKey is the proxy.OwnNodeKeys of a proxy that was started with its
-// key: the key it holds, for the node id the key names, and nothing for any
-// other id. There is nothing to reload; a replaced key takes a restart.
-type ownNodeKey struct {
-	id  int
-	key string
-}
-
-func (k ownNodeKey) LoadedProxyKey(nodeID int) string {
-	if nodeID != k.id {
-		return ""
 	}
-	return k.key
 }
-
-func (k ownNodeKey) ReloadProxyKey(nodeID int) string { return k.LoadedProxyKey(nodeID) }

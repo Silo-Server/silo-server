@@ -68,14 +68,12 @@ type healthResponse struct {
 	// KeyRejected is a node saying the core refuses its signed calls: its key
 	// was replaced or the node deleted, so every call fails until it restarts
 	// with the current key, or its clock differs from the core's by more than
-	// the 30-second signature window. From a proxy it counts only when the
-	// proxy's row holds a key.
+	// the 30-second signature window.
 	KeyRejected bool `json:"key_rejected"`
 	// NodeKeyAuth is a proxy saying it verifies requests signed with its own
-	// node key. A proxy that omits it runs a build from before proxies took
-	// keys, or has not found its own row and cannot look its key up: it
-	// verifies with the shared secret only, so once its row holds a key it
-	// refuses every request the core signs for it.
+	// node key. A proxy that omits it runs a build from before proxies
+	// worked from their keys: it refuses every request the core signs for
+	// it and cannot verify the stream tokens the core mints for a proxy.
 	NodeKeyAuth bool `json:"node_key_auth"`
 }
 
@@ -91,19 +89,16 @@ const (
 	// UnhealthyUnreachable is a node that did not answer 200 with a
 	// readable health body.
 	UnhealthyUnreachable = "unreachable"
-	// UnhealthyKeyRejected is a transcode node, or a proxy with a key, whose
-	// signed calls the core refuses: a replaced key, a deleted node, or a
-	// clock more than 30 seconds off.
+	// UnhealthyKeyRejected is a node whose signed calls the core refuses: a
+	// replaced key, a deleted node, or a clock more than 30 seconds off.
 	UnhealthyKeyRejected = "key_rejected"
-	// UnhealthyNodeKeyUnsupported is a proxy whose row holds a key but which
-	// does not verify with it: its binary predates proxy keys, or it has not
-	// found its own row. The core signs for it with that key, and it can
-	// verify only the shared secret.
+	// UnhealthyNodeKeyUnsupported is a proxy that does not verify with its
+	// own node key: its binary predates proxies that work from their keys.
 	UnhealthyNodeKeyUnsupported = "node_key_unsupported"
 	// UnhealthyNodeKeyUnreadable is a proxy whose row holds a key this server
 	// cannot decrypt (a changed SECRET_KEY, or a ciphertext moved between
-	// rows). Nothing can sign a request to it, and nothing falls back to the
-	// shared secret, so it must not be routed to until it has a new key.
+	// rows). Nothing can sign a request to it, so it must not be routed to
+	// until it has a new key.
 	UnhealthyNodeKeyUnreadable = "node_key_unreadable"
 	// UnhealthyNodeControlMissing is a transcode node whose binary predates
 	// the node control protocol.
@@ -163,10 +158,6 @@ type HealthReport struct {
 	// Reason says why an unhealthy node is unhealthy (Unhealthy*); empty for
 	// a healthy one.
 	Reason string
-	// NodeKeyAuth is the node's own statement that it verifies requests
-	// signed with its node key (healthResponse.NodeKeyAuth). False when the
-	// node did not answer.
-	NodeKeyAuth bool
 	// AskedAt is when the check's request was sent (CheckNodeReport). It is
 	// recorded as the node's last health check time: a reservation the planner
 	// made after it keeps counting until a later check (pendingReservations),
@@ -257,7 +248,6 @@ func checkNodeReport(ctx context.Context, n *Node) HealthReport {
 		PathMappingsFor:  n.PathMappings,
 		NetworkAccess:    hr.NetworkAccess.Normalized(),
 		DrainState:       drainStateOfHealthStatus(hr.Status),
-		NodeKeyAuth:      hr.NodeKeyAuth,
 	}
 	switch {
 	case n.Type == NodeTypeTranscode:
@@ -267,10 +257,7 @@ func checkNodeReport(ctx context.Context, n *Node) HealthReport {
 		case hr.KeyRejected:
 			report.Healthy, report.Reason = false, UnhealthyKeyRejected
 		}
-	case n.Type == NodeTypeProxy && n.KeyIssued:
-		// Only a proxy with a key: one without is signed for with the shared
-		// secret and makes no signed calls, so neither field says anything
-		// about it.
+	case n.Type == NodeTypeProxy:
 		switch {
 		case !hr.NodeKeyAuth:
 			report.Healthy, report.Reason = false, UnhealthyNodeKeyUnsupported
@@ -307,9 +294,9 @@ func unhealthyDetail(reason string) string {
 	case UnhealthyNodeControlMissing:
 		return "the node runs a build older than this server; upgrade it to take work again"
 	case UnhealthyNodeKeyUnsupported:
-		return "the proxy has been issued a node key but does not verify requests signed with it, so it refuses every request " +
-			"this server signs for it: it runs an older build (upgrade it), or it has not found its own node row " +
-			"(check that its URL or name matches the row)"
+		return "the proxy does not verify requests signed with its node key, so it refuses every request this server signs for it " +
+			"and the stream tokens this server mints for it: it runs an older build. Upgrade it, issue it a key in the admin " +
+			"node settings and start it with SILO_CORE_URL and SILO_NODE_KEY"
 	case UnhealthyNodeKeyUnreadable:
 		return "the proxy's stored node key cannot be decrypted with this server's SECRET_KEY, so nothing can sign a request to it; " +
 			"issue the proxy a new key"

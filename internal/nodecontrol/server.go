@@ -161,9 +161,6 @@ type Server struct {
 	logBytes *nodeLimiter
 	// deliveryKeys is the budget of delivery keys proxies' reports create.
 	deliveryKeys *nodeLimiter
-	// shadowDeliveryKeys is the same budget for shadow reports, which only
-	// preview their delivery records, so they never spend deliveryKeys.
-	shadowDeliveryKeys *nodeLimiter
 	// warnings throttles the per-node report warnings: a node reports every
 	// second, and during a Redis outage each report would log, and this
 	// server's warnings are captured into the operational log.
@@ -196,7 +193,6 @@ func NewServer(opts Options) *Server {
 		registrationLimiter: newNodeLimiter(nodeRegistrationRate, nodeRegistrationBurst),
 		logBytes:            newNodeLimiter(nodeLogBytesRate, nodeLogBytesBurst),
 		deliveryKeys:        newNodeLimiter(nodeDeliveryKeyRate, nodeDeliveryKeyBurst),
-		shadowDeliveryKeys:  newNodeLimiter(nodeDeliveryKeyRate, nodeDeliveryKeyBurst),
 		warnings:            logthrottle.New[reportWarning](reportWarnInterval),
 		sourceStreamLimit:   maxSourceStreamsPerNode}
 	s.warnings.SetClock(func() time.Time { return s.now() })
@@ -207,7 +203,6 @@ func NewServer(opts Options) *Server {
 	s.registrationLimiter.now = func() time.Time { return s.now() }
 	s.logBytes.now = func() time.Time { return s.now() }
 	s.deliveryKeys.now = func() time.Time { return s.now() }
-	s.shadowDeliveryKeys.now = func() time.Time { return s.now() }
 	return s
 }
 
@@ -371,10 +366,6 @@ return 1
 
 func reportFenceKey(nodeID int) string { return "silo:nodereport:" + strconv.Itoa(nodeID) }
 
-// shadowReportFenceKey is the fence of a node's shadow reports: its own key,
-// so a shadow report never refuses a real one, or the other way round.
-func shadowReportFenceKey(nodeID int) string { return reportFenceKey(nodeID) + ":shadow" }
-
 // readRequestBody reads a node request body bounded to maxBytes after optional
 // gzip decompression. Both the raw compressed stream and the decompressed
 // output are capped at maxBytes so a crafted gzip stream cannot expand beyond
@@ -410,9 +401,7 @@ func readRequestBody(w http.ResponseWriter, r *http.Request, maxBytes int64) ([]
 // HandleReport serves POST /api/internal/nodes/self/report: it fences the
 // report on (boot_id, seq), then replaces the calling node's session records
 // and telemetry snapshot with what it lists, and writes the delivery records
-// it carries. An older or repeated report gets 409 and changes nothing. A
-// shadow report is checked and fenced the same way, on its own fence, and
-// then discarded.
+// it carries. An older or repeated report gets 409 and changes nothing.
 //
 // Two replicas can pass the fence for consecutive reports and write them in
 // the opposite order; the view is then one report old until the next one
@@ -436,18 +425,15 @@ func (s *Server) HandleReport(w http.ResponseWriter, r *http.Request) {
 	}
 	boot, err := strconv.ParseUint(report.BootID, 10, 64)
 	if err != nil || boot == 0 || boot > math.MaxInt64 || strconv.FormatUint(boot, 10) != report.BootID {
-		s.countShadow(report.Shadow, id, shadowInvalid)
 		http.Error(w, "boot_id must be a positive decimal integer", http.StatusBadRequest)
 		return
 	}
 	if len(report.Sessions) > MaxReportSessions || len(report.Deliveries) > MaxReportDeliveries ||
 		(report.Telemetry != nil && (len(report.Telemetry.Sessions) > MaxReportSessions || len(report.Telemetry.Transfers) > MaxReportTransfers)) {
-		s.countShadow(report.Shadow, id, shadowInvalid)
 		http.Error(w, "report exceeds its session, transfer or delivery bound", http.StatusRequestEntityTooLarge)
 		return
 	}
 	if err := nodesessions.ValidateDeliveries(report.Deliveries); err != nil {
-		s.countShadow(report.Shadow, id, shadowInvalid)
 		s.reportFailed(w, r, id, err, true)
 		return
 	}
@@ -468,11 +454,7 @@ func (s *Server) HandleReport(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "report unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	fenceKey := reportFenceKey(id)
-	if report.Shadow {
-		fenceKey = shadowReportFenceKey(id)
-	}
-	accepted, err := reportFence.Run(ctx, s.opts.Redis, []string{fenceKey},
+	accepted, err := reportFence.Run(ctx, s.opts.Redis, []string{reportFenceKey(id)},
 		report.BootID, strconv.FormatUint(report.Seq, 10), reportFenceTTL.Milliseconds()).Int()
 	if err != nil {
 		if s.shouldWarn(id, "fence") {
@@ -482,17 +464,12 @@ func (s *Server) HandleReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if accepted != 1 {
-		s.countShadow(report.Shadow, id, shadowConflict)
 		http.Error(w, "report is not newer than the last one accepted", http.StatusConflict)
 		return
 	}
 
 	now := s.now()
 	latest := now.Add(maxClockSkew)
-	if report.Shadow {
-		s.discardShadowReport(w, r, id, node.Type, report, now, latest)
-		return
-	}
 	if err := nodesessions.IngestNodeSessions(ctx, s.opts.Redis, id, node.URL, node.Name, report.Sessions, latest); err != nil {
 		s.reportFailed(w, r, id, err, errors.Is(err, nodesessions.ErrInvalidSession))
 		return

@@ -91,16 +91,18 @@ func TestWorkerStatusSchemasMatchRealListeners(t *testing.T) {
 	cfg.Auth.JWTSecret = "synthetic-worker-secret"
 	cfg.Playback.TranscodeDir = t.TempDir()
 	watcher.SetConfigForTest(cfg)
-	// A transcode node verifies with its own key; a proxy with the shared
-	// secret.
+	// Each worker verifies with its own node key.
 	const nodeKey = "snk1_1_synthetic-worker-node-key"
+	const proxyKey = "snk1_2_synthetic-worker-proxy-key"
 	node := transcodenode.NewServer(watcher, nil)
 	node.SetNodeKey(nodeKey)
+	edge := proxy.NewServer(watcher, nil)
+	edge.SetOwnNodeKey(proxyKey)
 	handlers := map[string]http.Handler{
-		"proxy":          proxy.NewServer(watcher, nil).Handler(),
+		"proxy":          edge.Handler(),
 		"transcode_node": node.Handler(),
 	}
-	keys := map[string]string{"proxy": cfg.Auth.JWTSecret, "transcode_node": nodeKey}
+	keys := map[string]string{"proxy": proxyKey, "transcode_node": nodeKey}
 	bodies := map[string]any{}
 	schemas := map[string]*jsonschema.Schema{}
 	for _, read := range describeWorkerProtocols().Operations {

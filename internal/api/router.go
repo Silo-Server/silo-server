@@ -214,9 +214,9 @@ type Dependencies struct {
 	// StreamTokens mints and verifies stream tokens in both formats (see
 	// stream_tokens.go). Nil keeps every token HS256 under auth.jwt_secret.
 	StreamTokens *auth.StreamTokens
-	// NodeKeys signs every call to a stream node: a transcode node's own key,
-	// and the shared secret for a URL registered as a proxy. Nil leaves calls
-	// to nodes unsigned-for, so they fail rather than fall back.
+	// NodeKeys signs every call to a stream node with that node's own key.
+	// Nil leaves calls to nodes unsigned-for, so they fail rather than fall
+	// back.
 	NodeKeys nodeauth.Keyring
 	// SourceGrants mints the source grant every piece of transcode-node work
 	// carries, and verifies and renews it at sources/open (may be nil: work

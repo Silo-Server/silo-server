@@ -15,12 +15,11 @@ import (
 	"github.com/Silo-Server/silo-server/internal/telemetry"
 )
 
-// A proxy that reads the database signs its relays with this node's own key.
-// A proxy without the database holds no node's key: the core gives it a relay
-// permit for one transport or one download artifact on this node instead
-// (nodeauth.RelayPermit; docs/architecture/proxy-nodes.md, "Relay permits").
-// The routes a proxy relays from accept either. Every other route accepts
-// only the node's key.
+// The core signs its relays with this node's own key. A proxy holds no node's
+// key: the core gives it a relay permit for one transport or one download
+// artifact on this node instead (nodeauth.RelayPermit;
+// docs/architecture/proxy-nodes.md, "Relay permits"). The routes a proxy
+// relays from accept either. Every other route accepts only the node's key.
 
 // relayRouteScope is what a relay permit must cover to reach one route.
 type relayRouteScope struct {

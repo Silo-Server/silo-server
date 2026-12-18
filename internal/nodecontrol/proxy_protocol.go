@@ -65,9 +65,6 @@ type ProxyAuthorizeResponse struct {
 	// the grant. The proxy presents it for a relay permit in place of a
 	// stream token. It authorizes nothing a client can use.
 	RelayProof string `json:"relay_proof,omitempty"`
-	// DeliveryProof is the core's proof that the playback session was
-	// assigned to this proxy, which the proxy's delivery reports carry.
-	DeliveryProof string `json:"delivery_proof,omitempty"`
 }
 
 // ProxyGrantRefusal is how the proxy answers a viewer the core refused: the

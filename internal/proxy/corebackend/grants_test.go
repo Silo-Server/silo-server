@@ -66,7 +66,7 @@ func allow(cacheMillis int, expiresAt int64) func(nodecontrol.ProxyAuthorizeRequ
 			Allow:  true,
 			Grant:  &playback.RecipeCard{SessionID: req.PlaybackSessionID, TranscodeTransportID: "tr-" + req.PlaybackSessionID, UserID: 7, InputPath: "/media/" + req.PlaybackSessionID},
 			UserID: 7, LoginSessionID: "login-" + req.AccessToken, CacheMillis: cacheMillis, ExpiresAt: expiresAt,
-			Digest: "digest-" + req.PlaybackSessionID, RelayProof: "relay", DeliveryProof: "delivery",
+			Digest: "digest-" + req.PlaybackSessionID, RelayProof: "relay",
 		}, nil
 	}
 }
@@ -108,7 +108,7 @@ func mustAllow(t *testing.T, g *Grants, session, token string) {
 		return
 	}
 	if grant.Card.SessionID != session || grant.LoginSessionID != "login-"+token || grant.UserID != 7 ||
-		grant.Digest != "digest-"+session || grant.RelayProof != "relay" || grant.DeliveryProof != "delivery" {
+		grant.Digest != "digest-"+session || grant.RelayProof != "relay" {
 		t.Errorf("grant = %+v", grant)
 	}
 }

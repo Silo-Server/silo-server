@@ -39,7 +39,6 @@ type nodeDocument struct {
 	id       int
 	section  *nodecontrol.ProxyConfig
 	rejected bool
-	changed  []func()
 }
 
 func (d *nodeDocument) Config() *config.Config            { return d.cfg }
@@ -49,10 +48,9 @@ func (d *nodeDocument) Proxy() *nodecontrol.ProxyConfig   { return d.section }
 func (d *nodeDocument) StreamTokenKeys() streamtoken.KeySet {
 	return d.section.TokenKeys()
 }
-func (d *nodeDocument) KeyRejected() bool       { return d.rejected }
-func (d *nodeDocument) NodeName() string        { return "edge-11" }
-func (d *nodeDocument) NodeURL() string         { return "http://edge-11:8090" }
-func (d *nodeDocument) OnProxyChange(fn func()) { d.changed = append(d.changed, fn) }
+func (d *nodeDocument) KeyRejected() bool { return d.rejected }
+func (d *nodeDocument) NodeName() string  { return "edge-11" }
+func (d *nodeDocument) NodeURL() string   { return "http://edge-11:8090" }
 
 // nodeCore is the core a key-only proxy calls: it admits every id, keeps
 // the reports it is sent and can be made to fail them.
@@ -250,22 +248,20 @@ func TestNodeRefusesForgedIngressHeaders(t *testing.T) {
 	}
 }
 
-// Health and status name the control plane, the proxy says it verifies with
-// its own key, and the status carries what an operator checks: the keys,
-// whether Ed25519 tokens are advertised, the cache and sync times in effect,
-// and the last report.
-func TestNodeReportsItsControlPlane(t *testing.T) {
+// Health says the proxy verifies with its own key and whether the core
+// refuses it, and the status carries what an operator checks: the keys, the
+// cache and sync times in effect, and the last report.
+func TestNodeReportsItsDealingsWithTheCore(t *testing.T) {
 	n := newKeyOnlyNode(t)
 	var health struct {
-		Control     string `json:"control"`
-		NodeKeyAuth bool   `json:"node_key_auth"`
-		KeyRejected bool   `json:"key_rejected"`
+		NodeKeyAuth bool `json:"node_key_auth"`
+		KeyRejected bool `json:"key_rejected"`
 	}
 	if err := json.Unmarshal(n.get(t, "/api/v1/health", nil).Body.Bytes(), &health); err != nil {
 		t.Fatal(err)
 	}
-	if health.Control != proxy.ControlCore || !health.NodeKeyAuth || health.KeyRejected {
-		t.Fatalf("health = %+v, want control core with node_key_auth", health)
+	if !health.NodeKeyAuth || health.KeyRejected {
+		t.Fatalf("health = %+v, want node_key_auth and no key_rejected", health)
 	}
 	n.doc.rejected = true
 	if err := json.Unmarshal(n.get(t, "/api/v1/health", nil).Body.Bytes(), &health); err != nil {
@@ -280,15 +276,14 @@ func TestNodeReportsItsControlPlane(t *testing.T) {
 		t.Fatal(err)
 	}
 	var status struct {
-		Control string            `json:"control"`
-		Core    *proxy.CoreStatus `json:"core"`
+		Core *proxy.CoreStatus `json:"core"`
 	}
 	body := n.get(t, "/status", func(r *http.Request) { nodeauthtest.Sign(t, r, n.key) }).Body.Bytes()
 	if err := json.Unmarshal(body, &status); err != nil {
 		t.Fatal(err)
 	}
 	core := status.Core
-	if status.Control != proxy.ControlCore || core == nil || core.NodeID != nodeProxyID || core.StreamTokenKeys != 1 || !core.Ed25519Tokens ||
+	if core == nil || core.NodeID != nodeProxyID || core.StreamTokenKeys != 1 ||
 		core.GrantCacheMS != nodecontrol.DefaultGrantCacheMillis || core.SyncMS != nodecontrol.DefaultSyncMillis {
 		t.Fatalf("status = %s", body)
 	}

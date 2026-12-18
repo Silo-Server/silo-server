@@ -80,7 +80,7 @@ func (c *syncCore) AuthorizeProxyGrant(ctx context.Context, req nodecontrol.Prox
 	return &nodecontrol.ProxyAuthorizeResponse{
 		Allow: true, Grant: &card, UserID: card.UserID, LoginSessionID: "login-" + req.AccessToken,
 		CacheMillis: 60_000, Digest: "digest-" + req.PlaybackSessionID,
-		RelayProof: "relay", DeliveryProof: "delivery-" + req.PlaybackSessionID,
+		RelayProof: "relay",
 	}, nil
 }
 
@@ -174,13 +174,14 @@ type keyOnlyProxy struct {
 
 func newKeyOnlyProxy(t *testing.T, core *syncCore) *keyOnlyProxy {
 	t.Helper()
-	cfg := &config.Config{}
-	cfg.Auth.JWTSecret = tokenSecret
 	p := &keyOnlyProxy{core: core, streams: playback.NewOpenStreams()}
 	p.grants = NewGrants(core, GrantsOptions{})
 	p.rev = NewRevocations(core, RevocationsOptions{Grants: p.grants, Streams: p.streams})
 	p.tracker = nodesessions.NewReportingTracker("http://proxy-11", "proxy-11", "proxy")
-	p.srv = proxy.NewServer(proxyRuntime{cfg: cfg}, p.tracker)
+	p.srv = proxy.NewServer(proxyRuntime{cfg: &config.Config{}}, p.tracker)
+	// HS256 under tokenSecret stands in for the Ed25519 verifier: these
+	// tests are about what happens once a token has verified.
+	p.srv.SetTokenVerifier(streamtoken.NewHMAC(func() string { return tokenSecret }))
 	p.srv.SetGrantAuthorizer(p.grants)
 	p.srv.SetPlaybackAdmission(p.rev)
 	p.srv.SetOpenStreams(p.streams)
@@ -227,8 +228,7 @@ func (p *keyOnlyProxy) get(t *testing.T, path string) (int, string) {
 
 // A login revoked at the core cuts the /stream/v3 response it authorized
 // with the next sync, and only that login's: a response of another login
-// keeps serving and its login keeps being reconciled. The response's
-// session is reported with its grant's delivery proof.
+// keeps serving and its login keeps being reconciled.
 func TestRevokedLoginCutsOpenV3ResponseWithinOneSync(t *testing.T) {
 	const size = 64 << 20
 	path := playbacktest.SparseMedia(t, "movie.mp4", size)
@@ -239,15 +239,6 @@ func TestRevokedLoginCutsOpenV3ResponseWithinOneSync(t *testing.T) {
 
 	brokenA := p.openStalled(t, "play-a", "a", size)
 	p.openStalled(t, "play-b", "b", size)
-
-	report := p.tracker.ReportSnapshot()
-	proofs := map[string]string{}
-	for _, session := range report.Sessions {
-		proofs[session.SessionID] = session.DeliveryProof
-	}
-	if proofs["play-a"] != "delivery-play-a" || proofs["play-b"] != "delivery-play-b" {
-		t.Fatalf("reported delivery proofs %v, want each grant's", proofs)
-	}
 
 	revoked := nodecontrol.ProxyLogin{UserID: proxyauthtest.UserID, LoginSessionID: "login-a"}
 	core.set(func(c *syncCore) { c.revoked[revoked] = true })

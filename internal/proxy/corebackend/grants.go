@@ -288,7 +288,7 @@ func (g *Grants) authorize(ctx context.Context, key grantKey, playbackSessionID,
 	}
 	grant := &proxy.AuthorizedGrant{
 		Card: *answer.Grant, LoginSessionID: answer.LoginSessionID, UserID: answer.UserID,
-		Digest: answer.Digest, RelayProof: answer.RelayProof, DeliveryProof: answer.DeliveryProof,
+		Digest: answer.Digest, RelayProof: answer.RelayProof,
 	}
 	if !cache {
 		return grant, nil, false
@@ -439,7 +439,7 @@ func (g *Grants) removeLocked(entry *grantEntry) {
 // grantSize estimates the bytes an entry retains: the card's JSON plus the
 // strings beside it.
 func grantSize(key grantKey, grant *proxy.AuthorizedGrant) int {
-	size := len(key.session) + len(key.token) + len(grant.LoginSessionID) + len(grant.Digest) + len(grant.RelayProof) + len(grant.DeliveryProof) + 128
+	size := len(key.session) + len(key.token) + len(grant.LoginSessionID) + len(grant.Digest) + len(grant.RelayProof) + 128
 	if data, err := json.Marshal(grant.Card); err == nil {
 		size += len(data)
 	}

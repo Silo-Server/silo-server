@@ -242,7 +242,7 @@ func absoluteHTTPURL(value string) bool {
 type declarationRoute int
 
 const (
-	// declaredToDatabase is a database-mode proxy writing its own row
+	// declaredToDatabase is a declaration written straight to the row
 	// (DeclareProxy): every field its type declares is applied and locked.
 	declaredToDatabase declarationRoute = iota
 	// declaredWithNodeKey is PUT self/registration, signed with the node's
@@ -252,7 +252,7 @@ const (
 	// are the administrator's alone and dropped unread; a capacity may be
 	// lowered and never raised; and env_managed is left as it was, so the
 	// route neither adds a lock an administrator would be refused by nor
-	// releases one a shadow-mode proxy's database declaration holds.
+	// releases one a database declaration holds.
 	// Transcode nodes' declarations are applied as on the database route.
 	declaredWithNodeKey
 )
@@ -364,7 +364,7 @@ func declareInTx(ctx context.Context, tx pgx.Tx, id int, input UpdateNodeInput, 
 		// A proxy's locks are set and released by its database
 		// declaration only: a lock added here would refuse the
 		// administrator what a leaked key set, and one released here would
-		// undo a shadow-mode proxy's database declaration.
+		// undo a database declaration.
 		fields = slices.Clone(previous.EnvManaged)
 	}
 	if fields == nil {

@@ -14,10 +14,10 @@ import (
 	"github.com/Silo-Server/silo-server/internal/themesongs"
 )
 
-// A theme token follows the proxy it is published for, like a playback
-// token: Ed25519 for a proxy that works from its own node key, the
-// shared-secret token for any other.
-func TestThemeTokenFollowsTheSelectedProxy(t *testing.T) {
+// A theme token published for a proxy is the Ed25519 token that proxy
+// verifies with its own node key, like a playback token, and never the
+// shared-secret one.
+func TestThemeTokenIsTheProxysEd25519Token(t *testing.T) {
 	const nodeKey = "snk1_11_theme-proxy-node-key"
 	tokens := auth.NewStreamTokens(func() string { return testSecret }, func(id int) (string, error) {
 		if id == 11 {
@@ -33,10 +33,8 @@ func TestThemeTokenFollowsTheSelectedProxy(t *testing.T) {
 		t.Fatal(err)
 	}
 	features := []string{playback.TransportFeatureThemeAudioEgressV1, playback.TransportFeatureProgressiveRemuxRelayV1}
-	keyed := node(t, 11, "http://proxy-a", append(features, playback.TransportFeatureStreamTokenEd25519V1), true)
+	keyed := node(t, 11, "http://proxy-a", features, true)
 	keyed.Type = nodepool.NodeTypeProxy
-	shared := node(t, 12, "http://proxy-b", features, true)
-	shared.Type = nodepool.NodeTypeProxy
 
 	resolve := func(proxy *nodepool.Node) (string, Request) {
 		t.Helper()
@@ -62,12 +60,7 @@ func TestThemeTokenFollowsTheSelectedProxy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the keyed proxy does not verify its theme token: %v", err)
 	}
-	if claims.PlayMethod != streamtoken.PlayMethodThemeDirect || claims.MediaPath != req.File.Path || claims.RoutingEgressNodeID != 11 || claims.ThemeID != 42 || claims.DeliveryProof != "" {
+	if claims.PlayMethod != streamtoken.PlayMethodThemeDirect || claims.MediaPath != req.File.Path || claims.RoutingEgressNodeID != 11 || claims.ThemeID != 42 {
 		t.Fatalf("claims = %+v", claims)
-	}
-
-	token, req = resolve(shared)
-	if claims, err := streamtoken.Verify(token, testSecret); err != nil || claims.MediaPath != req.File.Path || claims.RoutingEgressNodeID != 12 {
-		t.Fatalf("the shared-secret proxy's theme token: %+v, %v", claims, err)
 	}
 }

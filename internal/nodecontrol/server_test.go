@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
-	"encoding/json"
 	"fmt"
 	"maps"
 	"net/http"
@@ -768,84 +767,5 @@ func TestProxyReportWritesSessionsAndDeliveries(t *testing.T) {
 	bad.Deliveries = []nodesessions.DeliveryRecord{{SessionID: "play-1", Kind: "progress"}}
 	if got := f.serve(3, key, http.MethodPost, PathReport, bad, nil); got.Code != http.StatusBadRequest {
 		t.Fatalf("unknown delivery kind: %d, want 400", got.Code)
-	}
-}
-
-// A shadow report is checked and fenced like a real one and then discarded:
-// it writes no session, telemetry or delivery record, and its fence is its
-// own, so it never refuses the node's real reports.
-func TestShadowReportWritesNothing(t *testing.T) {
-	f := newControlFixture(t)
-	key := f.addKeyedProxy(3, "edge-3")
-	const boot = "1800000000000000000"
-	shadow := func(seq uint64) Report {
-		report := testReport(boot, seq, "play-1")
-		report.Shadow = true
-		report.Deliveries = []nodesessions.DeliveryRecord{{SessionID: "play-1", Kind: nodesessions.DeliveryKindContact}}
-		snapshot := streamtelemetry.Snapshot{Sessions: []streamtelemetry.SessionView{{SessionID: "play-1", Subject: streamtelemetry.UserSubject(3),
-			StartedAt: time.Now(), LastByteAccepted: time.Now()}}}
-		wire, _, err := streamtelemetry.EncodeNodeSnapshot(snapshot, MaxReportSessions, MaxReportTransfers)
-		if err != nil {
-			t.Fatal(err)
-		}
-		report.Telemetry = &wire
-		return report
-	}
-	counted := func(outcome string) float64 {
-		return testutil.ToFloat64(nodeShadowReports.WithLabelValues("3", outcome))
-	}
-	answer := func(got *httptest.ResponseRecorder) ShadowReportResult {
-		t.Helper()
-		var result ShadowReportResult
-		if got.Code != http.StatusOK || json.Unmarshal(got.Body.Bytes(), &result) != nil {
-			t.Fatalf("shadow report: %d %s", got.Code, got.Body.String())
-		}
-		return result
-	}
-	before := counted(shadowAccepted)
-	if result := answer(f.serve(3, key, http.MethodPost, PathReport, shadow(5), nil)); result.Lost() {
-		t.Fatalf("a clean shadow report would lose %+v", result)
-	}
-	if got := counted(shadowAccepted) - before; got != 1 {
-		t.Fatalf("counted %v accepted shadow reports, want 1", got)
-	}
-
-	// What a real report would lose is answered and counted, still without
-	// a write and without spending the real delivery key budget: a truncated
-	// report, a record of a session it does not list, and new keys past the
-	// shadow budget, emptied here.
-	f.server.shadowDeliveryKeys = newNodeLimiter(0, 0)
-	lossy := shadow(4000)
-	lossy.Truncated = true
-	lossy.Deliveries = append(lossy.Deliveries, nodesessions.DeliveryRecord{SessionID: "play-elsewhere", Kind: nodesessions.DeliveryKindMedia})
-	partial := counted(shadowPartial)
-	want := ShadowReportResult{Truncated: true, UnlistedDeliveries: 1, OverBudgetDeliveries: 1}
-	if result := answer(f.serve(3, key, http.MethodPost, PathReport, lossy, nil)); result != want {
-		t.Fatalf("lossy shadow report answered %+v, want %+v", result, want)
-	}
-	if counted(shadowPartial) != partial+1 {
-		t.Fatal("a lossy shadow report was not counted partial")
-	}
-	if f.server.deliveryKeys.available(3) != nodeDeliveryKeyBurst {
-		t.Fatal("a shadow report spent the real delivery key budget")
-	}
-	keys, err := f.redis.Keys(t.Context(), "*").Result()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if fmt.Sprint(keys) != "["+shadowReportFenceKey(3)+"]" {
-		t.Fatalf("a shadow report wrote %v, want its fence only", keys)
-	}
-	if got := f.serve(3, key, http.MethodPost, PathReport, shadow(5), nil); got.Code != http.StatusConflict {
-		t.Fatalf("replayed shadow report: %d, want 409", got.Code)
-	}
-	invalid := shadow(4001)
-	invalid.Sessions[0].SessionID = ""
-	if got := f.serve(3, key, http.MethodPost, PathReport, invalid, nil); got.Code != http.StatusBadRequest {
-		t.Fatalf("shadow report with an invalid session: %d, want 400", got.Code)
-	}
-	// A real report below the shadow sequence passes its own fence.
-	if got := f.serve(3, key, http.MethodPost, PathReport, testReport(boot, 1, "play-1"), nil); got.Code != http.StatusNoContent {
-		t.Fatalf("real report after shadow reports: %d", got.Code)
 	}
 }

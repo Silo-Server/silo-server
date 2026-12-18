@@ -109,11 +109,11 @@ var (
 	proxyBudgetLeasedBytes = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "silo_proxy_download_budget_leased_bytes_total",
 		Help: "Download bytes this API server leased to a key-only proxy from the shared download budgets, by proxy node id.",
-	}, []string{shadowNodeLabel})
+	}, []string{nodeLabel})
 	proxyBudgetAccountsRefused = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "silo_proxy_download_budget_accounts_refused_total",
 		Help: "Download budget lease items refused because the proxy named more distinct accounts within a minute than one proxy may, by proxy node id.",
-	}, []string{shadowNodeLabel})
+	}, []string{nodeLabel})
 )
 
 // proxyAccountWindow is the distinct accounts one proxy leased for since

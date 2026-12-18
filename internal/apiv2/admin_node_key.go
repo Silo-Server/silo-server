@@ -27,10 +27,9 @@ type AdminNodeKeyOutput struct {
 }
 
 func registerAdminNodeKey(reg *Registry) {
-	op := Operation{Operation: humaOp("POST", Prefix+"/admin/nodes/{id}/key", "issueAdminNodeKey", "admin-nodes", "Issue a new key for a transcode node or a proxy and return it once. Each call rotates: the previous key stops working on this server at once and on other servers and proxies within seconds. A transcode node's running streams fail until it restarts with the new key; drain the node first to avoid that. A proxy needs no key: one that has none keeps working with the shared secret. Once a proxy has a key, API servers sign their calls to it with that key only, and a key cannot be taken off a node again, so a running proxy whose build cannot verify with its own key is refused with 409 (upgrade it first). A proxy that still reads the database picks its key up by itself. A disabled node can take a key. Never replay an uncertain issue; issue again instead."), Class: ClassActingAdmin, DemoRestricted: true, ServiceBacked: true, RetrySafety: RetrySafetyNonRetryable}
+	op := Operation{Operation: humaOp("POST", Prefix+"/admin/nodes/{id}/key", "issueAdminNodeKey", "admin-nodes", "Issue a new key for a transcode node or a proxy and return it once. A node cannot start without its key: set it as SILO_NODE_KEY on the node. Each call rotates: the previous key stops working on this server at once and on other servers within seconds, and the node needs a restart with the new key. A transcode node's running streams fail until then; drain the node first to avoid that. A proxy's outstanding stream URLs end with its key, so its viewers restart playback. A key cannot be taken off a node again. A disabled node can take a key. Never replay an uncertain issue; issue again instead."), Class: ClassActingAdmin, DemoRestricted: true, ServiceBacked: true, RetrySafety: RetrySafetyNonRetryable}
 	op.DefaultStatus = http.StatusCreated
-	// A running proxy too old to verify with its own key is refused, and a
-	// node the deployment configuration owns takes its key from there.
+	// A node the deployment configuration owns takes its key from there.
 	op.Errors = []int{http.StatusConflict}
 	Register(reg, op, func(ctx context.Context, in *AdminNodeCommandInput) (*AdminNodeKeyOutput, error) {
 		id, err := adminNodeCommandID(in)
@@ -43,9 +42,6 @@ func registerAdminNodeKey(reg *Registry) {
 		key, err := reg.deps.AdminNodeKeys.IssueAdminNodeKey(ctx, id)
 		if errors.Is(err, nodepool.ErrNodeDeploymentManaged) {
 			return nil, nodeDeploymentManagedProblem()
-		}
-		if errors.Is(err, nodepool.ErrProxyKeyUnsupported) {
-			return nil, NewProblem(TypeConflict, "This proxy cannot verify requests signed with its own key: it runs an older build, or it has not found its own node row. Upgrade it, or make its URL or name match the row, then issue the key.")
 		}
 		if errors.Is(err, nodepool.ErrNodeKeyNotIssuable) {
 			return nil, NewProblem(TypeConflict, "This node takes no node key.")

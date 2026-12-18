@@ -293,10 +293,11 @@ func TestHealthCheckerDoesNotStackCapabilityFetchesForOneNode(t *testing.T) {
 	}
 }
 
-// A proxy whose row holds a key is unhealthy when its build cannot verify
-// with that key, or when it says the core refuses the key. A proxy without a
-// key is judged as before proxies took keys, whatever those fields say.
-func TestHealthJudgesAProxyByItsKeyOnlyWhenItHasOne(t *testing.T) {
+// A proxy is unhealthy when its build does not verify with its own node key
+// (a proxy from before proxies worked from their keys, which could verify
+// neither the core's requests nor its stream tokens), or when it says the
+// core refuses its key, whether or not this server holds a key for its row.
+func TestHealthJudgesAProxyByItsKey(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		keyIssued bool
@@ -304,11 +305,11 @@ func TestHealthJudgesAProxyByItsKeyOnlyWhenItHasOne(t *testing.T) {
 		healthy   bool
 		reason    string
 	}{
-		{"no key, older build", false, `{"status":"ok"}`, true, ""},
-		{"no key, says rejected", false, `{"status":"ok","key_rejected":true}`, true, ""},
-		{"key, older build", true, `{"status":"ok"}`, false, UnhealthyNodeKeyUnsupported},
-		{"key, verifies with it", true, `{"status":"ok","node_key_auth":true}`, true, ""},
-		{"key, core refuses it", true, `{"status":"ok","node_key_auth":true,"key_rejected":true}`, false, UnhealthyKeyRejected},
+		{"older build on a row without a key", false, `{"status":"ok"}`, false, UnhealthyNodeKeyUnsupported},
+		{"older build on a row with a key", true, `{"status":"ok"}`, false, UnhealthyNodeKeyUnsupported},
+		{"verifies with its key", true, `{"status":"ok","node_key_auth":true}`, true, ""},
+		{"core refuses its key", true, `{"status":"ok","node_key_auth":true,"key_rejected":true}`, false, UnhealthyKeyRejected},
+		{"runs on a key its row no longer holds", false, `{"status":"ok","node_key_auth":true,"key_rejected":true}`, false, UnhealthyKeyRejected},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			url := newStatsHealthNodeFunc(t, func() string { return tc.body })

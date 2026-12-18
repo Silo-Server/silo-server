@@ -113,8 +113,8 @@ func TestIssueNodeKeyDB(t *testing.T) {
 		t.Fatal("the registry kept the old key after one refresh")
 	}
 
-	if got, err := registry.Keyring(func() string { return "shared" }).KeyFor(nodeauth.TargetProxy, proxy.URL); err != nil || got != "shared" {
-		t.Fatalf("signing for the proxy before it has a key: shared secret=%v, %v", got == "shared", err)
+	if got, err := registry.Keyring().KeyFor(nodeauth.TargetProxy, proxy.URL); !errors.Is(err, nodeauth.ErrNoNodeKey) || got != "" {
+		t.Fatalf("signing for the proxy before it has a key: %v, want ErrNoNodeKey and no key", err)
 	}
 	proxyKey, err := repo.IssueNodeKey(ctx, cipher, proxy.ID)
 	if err != nil {
@@ -123,7 +123,7 @@ func TestIssueNodeKeyDB(t *testing.T) {
 	if err := registry.Refresh(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := registry.Keyring(func() string { return "shared" }).KeyFor(nodeauth.TargetProxy, proxy.URL); err != nil || got != proxyKey {
+	if got, err := registry.Keyring().KeyFor(nodeauth.TargetProxy, proxy.URL); err != nil || got != proxyKey {
 		t.Fatalf("signing for the proxy after its key was issued: own key=%v, %v", got == proxyKey, err)
 	}
 	if read, err := repo.GetByID(ctx, proxy.ID); err != nil || !read.KeyIssued {

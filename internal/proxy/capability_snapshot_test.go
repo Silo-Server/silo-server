@@ -123,9 +123,9 @@ func newCapabilityProxyServerRecordingFFmpeg(t *testing.T, secret string, aacAva
 	if err := os.WriteFile(ffmpegPath, []byte(script), 0o700); err != nil {
 		t.Fatalf("write fake ffmpeg: %v", err)
 	}
-	w := testWatcher(secret)
+	w := testRuntime()
 	w.Config().Playback.FFmpegPath = ffmpegPath
-	return NewServer(w, nil), invocations
+	return newSecretProxy(w, nil, secret), invocations
 }
 
 // fetchProxyCapabilities reads the served capability report.

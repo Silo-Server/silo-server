@@ -17,9 +17,8 @@ import (
 // A node key is a stream node's own credential: the input key for the
 // requests the core signs to it and for the requests it signs to the core.
 // Its format is snk1_<node id>_<base64url of 32 random bytes>. The node id is
-// part of the key, so a node needs nothing else to name its row. A transcode
-// node cannot work without one. A proxy takes one only when an administrator
-// issues it: until then it is signed for with the shared secret.
+// part of the key, so a node needs nothing else to name its row. Neither a
+// transcode node nor a proxy can work without one.
 const (
 	nodeKeyPrefix      = "snk1_"
 	nodeKeyRandomBytes = 32
@@ -35,12 +34,6 @@ var (
 	// no key. Transcode nodes and proxies both take one, so it guards only a
 	// type this build does not know.
 	ErrNodeKeyNotIssuable = errors.New("this node type takes no node key")
-	// ErrProxyKeyUnsupported refuses a key for a proxy that answers its health
-	// check without saying it verifies requests signed with its own key: it
-	// runs an older build, or it has not found its own row and so cannot look
-	// its key up. Either would refuse every request the core signs for it
-	// once its row holds a key.
-	ErrProxyKeyUnsupported = errors.New("this proxy cannot verify requests signed with its own key")
 	// ErrNodeDeploymentManaged refuses an admin key issue or delete on a node
 	// the API servers' deployment configuration (SILO_TRANSCODE_NODES) owns.
 	ErrNodeDeploymentManaged = errors.New("this node is managed by the server's deployment configuration")
@@ -145,11 +138,6 @@ func DecryptNodeKey(cipher *secret.Cipher, nodeID int, ciphertext string) (strin
 // registry. Issuing again rotates the key, and the previous one stops working
 // once the registries refresh. A node the deployment configuration owns gets
 // ErrNodeDeploymentManaged, and a missing row ErrNodeNotFound.
-//
-// A proxy's first key changes how the core signs for it: from then on with
-// that key and never with the shared secret (registryKeyring.KeyFor). This
-// method does not ask whether the proxy can verify such a request; the admin
-// handler does, before it calls this.
 //
 // The column is a credential, not configuration: the configuration trigger
 // does not compare it, so issuing moves neither admin_revision nor the pool

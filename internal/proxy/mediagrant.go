@@ -3,7 +3,6 @@ package proxy
 import (
 	"context"
 	"encoding/json"
-	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -12,7 +11,6 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/httpstream"
 	"github.com/Silo-Server/silo-server/internal/playback"
-	"github.com/Silo-Server/silo-server/internal/proxyauth"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
 
@@ -31,30 +29,26 @@ import (
 // Both answers are required. A grant alone would let any authenticated user
 // stream any session; a valid login alone says nothing about which session's
 // bytes the caller is entitled to. The GrantAuthorizer gives both (see
-// backend.go): on a proxy that reads the database, from the shared grant
-// store and Postgres (storedGrantAuthorizer).
+// backend.go): the core decides, and the proxy caches its answer briefly
+// (internal/proxy/corebackend).
 
 // grantLogin is what authorized a /stream/v3 request: the login session, and
-// the proofs its grant carries. The serve paths the grant routes share with
-// the token routes read it from the request context to bind their response
-// to the login (see watchOpenStream) and to relay under the grant.
+// the relay proof its grant carries. The serve paths the grant routes share
+// with the token routes read it from the request context to bind their
+// response to the login (see watchOpenStream) and to relay under the grant.
 type grantLogin struct {
 	userID    int
 	sessionID string
-	// relayProof and deliveryProof are AuthorizedGrant's.
-	relayProof    string
-	deliveryProof string
+	// relayProof is AuthorizedGrant's.
+	relayProof string
 }
 
 type grantLoginKey struct{}
 
-// withGrantLogin returns r carrying the login session and proofs of the
+// withGrantLogin returns r carrying the login session and relay proof of the
 // grant that authorizeGrant accepted.
 func withGrantLogin(r *http.Request, grant *AuthorizedGrant) *http.Request {
-	login := grantLogin{
-		userID: grant.UserID, sessionID: grant.LoginSessionID,
-		relayProof: grant.RelayProof, deliveryProof: grant.DeliveryProof,
-	}
+	login := grantLogin{userID: grant.UserID, sessionID: grant.LoginSessionID, relayProof: grant.RelayProof}
 	return r.WithContext(context.WithValue(r.Context(), grantLoginKey{}, login))
 }
 
@@ -78,89 +72,6 @@ func writeGrantError(w http.ResponseWriter, status int, code, message string) {
 	_ = json.NewEncoder(w).Encode(grantErrorResponse{Error: code, Message: message})
 }
 
-// proxyGrantLookup reads the recipe central authorized for a session. It fails
-// closed: a miss is a 404, never a guess. A store that also implements
-// proxyauth.GrantLookup (*noderecipe.Store does) keeps its read failures,
-// which are answered as a retryable 503 instead of a miss.
-type proxyGrantLookup interface {
-	Get(ctx context.Context, sessionID string) (*playback.RecipeCard, bool)
-}
-
-// loginSessionValidator reports whether a login session is still active
-// (not revoked, not expired) and its authority. Implemented by
-// *auth.SessionRepository.
-type loginSessionValidator = proxyauth.LoginSessions
-
-// SetMediaGrantAuthority wires the two dependencies the credential-free
-// /stream/v3 routes need: the store central writes a session's recipe to, and
-// the live login-session validator this proxy re-checks every request against.
-// It must be called during construction, before the server begins handling
-// requests. Either argument may be nil, which leaves those routes unavailable
-// (503) while the token routes keep working unchanged.
-func (s *Server) SetMediaGrantAuthority(grants proxyGrantLookup, sessions loginSessionValidator) {
-	s.grants = grants
-	s.loginSessions = sessions
-}
-
-// grantAuthority is the authorizer of the /stream/v3 routes: the one
-// SetGrantAuthorizer installed, else the grant store and login sessions of
-// SetMediaGrantAuthority, else nil, which answers those routes 503.
-func (s *Server) grantAuthority() GrantAuthorizer {
-	if s.grantAuthorizer != nil {
-		return s.grantAuthorizer
-	}
-	if s.grants == nil || s.loginSessions == nil {
-		return nil
-	}
-	authority := proxyauth.Authority{Secret: s.sharedSecret, Grants: storedGrantLookup(s.grants), Logins: s.loginSessions}
-	// A proxy without the markers denies nothing; never a nil pointer in
-	// the interface.
-	if s.streamDeny != nil {
-		authority.Deny = s.streamDeny
-	}
-	return storedGrantAuthorizer{authority: authority}
-}
-
-// storedGrantAuthorizer authorizes a /stream/v3 request on the proxy itself.
-// The API wrote the session's recipe to the shared grant store when it
-// planned the route, keyed by playback session id, and the bearer token is
-// the user's own access token, validated against the live login session in
-// Postgres on every request, which keeps revocation immediate here as well
-// as on the API.
-//
-// The decision is proxyauth.Decide, the one the core makes for a proxy that
-// asks it instead (proxyauth.Core), so the two kinds of proxy answer alike.
-// The JWT is verified against the configuration's CURRENT secret, so a
-// rotated secret invalidates in-flight streams here the same way it does on
-// the token routes.
-type storedGrantAuthorizer struct {
-	authority proxyauth.Authority
-}
-
-func (a storedGrantAuthorizer) AuthorizeGrant(ctx context.Context, sessionID, token string) (*AuthorizedGrant, *GrantRefusal) {
-	decision, refusal := proxyauth.Decide(ctx, a.authority, proxyauth.Request{PlaybackSessionID: sessionID, AccessToken: token})
-	if refusal != nil {
-		return nil, &GrantRefusal{Status: refusal.Status, Code: refusal.Code, Message: refusal.Message, RetryAfter: refusal.RetryAfter}
-	}
-	return &AuthorizedGrant{Card: *decision.Card, LoginSessionID: decision.LoginSessionID, UserID: decision.UserID}, nil
-}
-
-// storedGrantLookup gives Decide the store's read failures when it keeps
-// them, and a store that does not as one that never fails.
-func storedGrantLookup(grants proxyGrantLookup) proxyauth.GrantLookup {
-	if lookup, ok := grants.(proxyauth.GrantLookup); ok {
-		return lookup
-	}
-	return failClosedGrantLookup{grants}
-}
-
-type failClosedGrantLookup struct{ grants proxyGrantLookup }
-
-func (l failClosedGrantLookup) Lookup(ctx context.Context, sessionID string) (*playback.RecipeCard, bool, error) {
-	card, ok := l.grants.Get(ctx, sessionID)
-	return card, ok, nil
-}
-
 // authorizeGrant resolves a /stream/v3 request to the grant it may serve.
 //
 // It deliberately accepts only a bearer access token in the Authorization
@@ -172,7 +83,7 @@ func (l failClosedGrantLookup) Lookup(ctx context.Context, sessionID string) (*p
 //
 // The grant names the login session a serve path binds its response to.
 func (s *Server) authorizeGrant(w http.ResponseWriter, r *http.Request) (*AuthorizedGrant, bool) {
-	authorizer := s.grantAuthority()
+	authorizer := s.grantAuthorizer
 	if authorizer == nil {
 		writeGrantError(w, http.StatusServiceUnavailable, "service_unavailable", "This node cannot serve header-authenticated media")
 		return nil, false
@@ -252,7 +163,7 @@ func (s *Server) handleGrantIdentity(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if remuxRunsOnTranscodeNodeV3(&claims) {
-			info := sessionInfo(r.Context(), s.tracker, &claims, "remux")
+			info := sessionInfo(s.tracker, &claims, "remux")
 			release := s.tracker.Hold(r.Context(), info)
 			defer release(context.WithoutCancel(r.Context()))
 			s.relayGrantToTranscodeNode(w, r, &claims, "/remux/"+transcodeTransportIDFromClaims(&claims), httpstream.WholeStream)
@@ -331,28 +242,14 @@ func requireGrantPlaybackEndpointV3(w http.ResponseWriter, claims *streamtoken.C
 }
 
 // relayGrantToTranscodeNode forwards to the transcode node exactly as the token
-// routes do, minting the node-facing stream token here from the grant.
-//
-// That token never reaches the client: it is the node's own reconstruction
-// descriptor (it re-verifies it independently and can re-spawn ffmpeg from it
-// after its own restart), so the credential the client was promised it would
-// never see stays strictly on the proxy→node hop.
+// routes do. This proxy mints no stream token: its relay authority names the
+// token the node is handed (PreparedRelay.ForwardToken), which is the node's
+// own reconstruction descriptor and never reaches the client.
 func (s *Server) relayGrantToTranscodeNode(w http.ResponseWriter, r *http.Request, claims *streamtoken.Claims, path string, segment int) {
 	// The token transcode routes attach in their handlers; this is the only path
 	// the two grant transcode handlers take, so attaching once here is the
 	// equivalent hook. The proxy→node hop itself stays internal_relay.
 	attachStream(r.Context(), claims)
 	noteDelivery(r, claims, segment)
-	// A proxy without the shared secret mints none: its relay authority
-	// names the token the node is handed (PreparedRelay.ForwardToken).
-	forwardToken := ""
-	if secret := s.sharedSecret(); secret != "" {
-		token, err := streamtoken.Sign(*claims, secret, playback.MaxTokenTTL)
-		if err != nil {
-			slog.WarnContext(r.Context(), "sign node relay stream token failed", "component", "proxy", "error", err, "playback_session_id", claims.SessionID)
-		} else {
-			forwardToken = token
-		}
-	}
-	s.proxyToTranscodeNode(w, r, claims, path, forwardToken)
+	s.proxyToTranscodeNode(w, r, claims, path, "")
 }

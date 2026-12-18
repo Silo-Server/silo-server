@@ -271,42 +271,13 @@ type Report struct {
 	Truncated bool                          `json:"truncated,omitzero"`
 	Sessions  []nodesessions.SessionInfo    `json:"sessions"`
 	Telemetry *streamtelemetry.NodeSnapshot `json:"telemetry,omitempty"`
-	// Deliveries are the playback delivery records a proxy would have
-	// written itself (nodesessions.Tracker.RecordDelivery): which sessions'
-	// clients it served, and how long ago. The core writes them to the same
-	// keys with the remaining lifetime, so readers of RecentDeliveries see
-	// the same times. Unlike the sessions they are not a complete set: a
-	// session the report leaves out keeps its records.
+	// Deliveries are a proxy's playback delivery records
+	// (nodesessions.Tracker.RecordDelivery): which sessions' clients it
+	// served, and how long ago. The core writes each with its remaining
+	// lifetime, so readers of RecentDeliveries see the time of the delivery.
+	// Unlike the sessions they are not a complete set: a session the report
+	// leaves out keeps its records.
 	Deliveries []nodesessions.DeliveryRecord `json:"deliveries,omitempty"`
-	// Shadow marks a report the core checks and fences like any other, then
-	// discards: a proxy that still writes its own records to Redis sends it
-	// to show what it would report. Shadow reports have their own fence, so
-	// they never refuse a real report of the same node.
-	Shadow bool `json:"shadow,omitzero"`
-}
-
-// ShadowReportResult is the core's answer to a shadow report (200): what the
-// same report would have lost had it been a real one. A core that predates it
-// answers a shadow report 204 with no body, which reads as nothing lost.
-type ShadowReportResult struct {
-	// Truncated echoes the report's own flag: the node left out sessions,
-	// transfers or delivery records to keep the report within its bounds.
-	Truncated bool `json:"truncated,omitzero"`
-	// UnlistedDeliveries counts the delivery records of sessions the report
-	// does not list, which a real report drops.
-	UnlistedDeliveries int `json:"unlisted_deliveries,omitzero"`
-	// OverBudgetDeliveries counts the delivery records that would have
-	// created a key past the node's budget of new delivery keys. Shadow
-	// reports draw on a budget of their own on each API server, so they never
-	// spend the real one. A proxy that still writes its own records has
-	// usually created the keys already, so this undercounts what a proxy
-	// without Redis would meet.
-	OverBudgetDeliveries int `json:"over_budget_deliveries,omitzero"`
-}
-
-// Lost reports whether a real report would have lost anything.
-func (r ShadowReportResult) Lost() bool {
-	return r.Truncated || r.UnlistedDeliveries > 0 || r.OverBudgetDeliveries > 0
 }
 
 // LogBatch is one batch of a node's operational log entries.

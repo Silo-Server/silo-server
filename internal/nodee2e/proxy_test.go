@@ -296,14 +296,11 @@ func TestKeyOnlyDirectPlayAndResume(t *testing.T) {
 }
 
 // A proxy's delivery records survive a report the core failed, are written
-// once the core accepts one, are not written again by a replay of that
-// report, which the fence refuses; and a sibling proxy cannot extend the
-// session's activity by reporting it, with or without the first proxy's
-// delivery proof.
-func TestReportRetryFenceAndForeignDelivery(t *testing.T) {
+// once the core accepts one, and are not written again by a replay of that
+// report, which the fence refuses.
+func TestReportRetryAndFence(t *testing.T) {
 	c := newCluster(t, clusterOptions{})
 	a := c.startProxy(t)
-	b := c.startProxyAs(t, otherProxyID, 0)
 	const session = "play-fenced"
 	c.putGrant(c.directCard(session, proxyID))
 	access := c.accessToken(userID, defaultLogin)
@@ -327,53 +324,9 @@ func TestReportRetryFenceAndForeignDelivery(t *testing.T) {
 	if !carriesDelivery(accepted, session) || c.recentDelivery(session).IsZero() {
 		t.Fatalf("the retried report did not deliver the record: %+v", accepted.Deliveries)
 	}
-	for _, s := range accepted.Sessions {
-		if s.SessionID == session && s.DeliveryProof == "" {
-			t.Fatal("the report lists the grant's session without its delivery proof")
-		}
-	}
 
 	// A replay of the accepted report is refused by the fence.
 	if err := a.client.PostReport(t.Context(), raw); nodecontrol.Status(err) != http.StatusConflict {
 		t.Fatalf("replayed report = %v, want 409", err)
-	}
-
-	// Age the record on the core's Redis clock, then let the sibling report
-	// the session as its own.
-	c.mr.FastForward(20 * time.Second)
-	aged := c.recentDelivery(session)
-	if time.Since(aged) < 15*time.Second {
-		t.Fatalf("delivery recorded %v ago, want about 20s", time.Since(aged))
-	}
-	stolenProof, err := c.tokens.DeliveryProof(proxyID, session, time.Now().Add(time.Hour))
-	if err != nil {
-		t.Fatal(err)
-	}
-	reportOf := func(p *keyOnlyProxy, seq uint64, proof string) []byte {
-		return mustJSON(t, nodecontrol.Report{
-			BootID: strconv.FormatInt(time.Now().UnixNano(), 10), Seq: seq,
-			Sessions: []nodesessions.SessionInfo{{
-				SessionID: session, NodeURL: p.url(), NodeName: "proxy-" + strconv.Itoa(p.id), Type: "direct_play",
-				StartedAt: time.Now().UTC().Format(time.RFC3339), DeliveryProof: proof,
-			}},
-			Deliveries: []nodesessions.DeliveryRecord{{SessionID: session, Kind: nodesessions.DeliveryKindMedia}},
-		})
-	}
-	for i, proof := range []string{"", stolenProof} {
-		if err := b.client.PostReport(t.Context(), reportOf(b, uint64(i+1), proof)); err != nil {
-			t.Fatalf("sibling's report %d: %v", i, err)
-		}
-		if got := c.recentDelivery(session); got.After(aged.Add(time.Second)) {
-			t.Fatalf("sibling's report %d moved the session's last delivery from %v to %v", i, aged, got)
-		}
-	}
-
-	// The same report from the proxy the session was assigned to, with its
-	// own proof, does extend it: the sibling's was refused for whose it was.
-	if err := a.client.PostReport(t.Context(), reportOf(a, 1, stolenProof)); err != nil {
-		t.Fatal(err)
-	}
-	if got := c.recentDelivery(session); !got.After(aged.Add(5 * time.Second)) {
-		t.Fatalf("the assigned proxy's report left the last delivery at %v", got)
 	}
 }

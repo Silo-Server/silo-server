@@ -19,20 +19,18 @@ import (
 )
 
 // What a proxy serves from is behind the interfaces in this file, so the
-// serving code does not know where an answer comes from. A proxy that reads
-// the database gets them from the adapters in dbbackend.go, which wrap the
-// objects it was always given (the configuration watcher, the Redis session
-// tracker, the shared secret, the grant store, the deny markers, the node key
-// registry). A proxy that holds only its node key gets them from the core,
-// over the signed self/proxy routes (internal/nodecontrol).
+// serving code does not know where an answer comes from. A proxy holds only
+// its node key and gets them from the core, over the signed self/proxy
+// routes (internal/proxy/corebackend, internal/nodecontrol).
 //
 // Every setter here must be called during construction, before the server
 // handles requests, and takes a real value: a nil pointer inside an interface
-// is not nil, and is called.
+// is not nil, and is called. A seam that was never set refuses: no stream
+// token verifies, /stream/v3 answers 503 and no relay is signed.
 
 // RuntimeConfig is the proxy's live configuration and its own row's id.
-// *nodeconfig.Watcher (from the database) and *nodeconfig.Remote (from the
-// core) implement it.
+// *nodeconfig.Remote, the configuration document read from the core,
+// implements it.
 type RuntimeConfig interface {
 	// Config is the current configuration. Callers read it per request, so a
 	// reload applies without a restart.
@@ -44,9 +42,8 @@ type RuntimeConfig interface {
 }
 
 // SessionTracker counts the sessions this proxy serves and records the
-// playback it delivers. *nodesessions.Tracker implements it, writing to Redis
-// or, built with nodesessions.NewReportingTracker, keeping the records for
-// the proxy's reports to the core.
+// playback it delivers. *nodesessions.Tracker implements it, keeping the
+// records for the proxy's reports to the core.
 type SessionTracker interface {
 	// Hold counts info's session until the returned release runs.
 	Hold(ctx context.Context, info nodesessions.SessionInfo) func(context.Context)
@@ -100,10 +97,6 @@ type AuthorizedGrant struct {
 	// when the recipe runs on a transcode node. Empty from an authorizer
 	// whose relays need none.
 	RelayProof string
-	// DeliveryProof is the core's proof that the playback session was
-	// assigned to this proxy, for the session's delivery reports. Empty when
-	// the reports need none.
-	DeliveryProof string
 }
 
 // GrantRefusal is a refused /stream/v3 request, answered in the API's error
@@ -138,10 +131,10 @@ type RelayTarget struct {
 	ArtifactID  string
 	// PlaybackSessionID is the playback session of a stream relay.
 	PlaybackSessionID string
-	// StreamToken is the token the node is handed to rebuild a lost session
-	// from: the client's own on a token route, one this proxy minted on a
-	// grant route, or "" when this proxy can mint none. On a token route it
-	// is also the client's authority for the relay.
+	// StreamToken is the client's own token on a token route: its authority
+	// for the relay, and what the node is handed to rebuild a lost session
+	// from. "" on a grant route, where the authority names the node's token
+	// (PreparedRelay.ForwardToken).
 	StreamToken string
 	// TokenNode is the node the token or grant names.
 	TokenNode string
@@ -202,65 +195,33 @@ func (e *RelayError) Error() string {
 
 func (e *RelayError) Unwrap() error { return e.Err }
 
-// SetTokenVerifier replaces the verifier of the stream tokens in this proxy's
-// media URLs. Without it they are checked against the shared secret of the
-// configuration.
+// SetTokenVerifier installs the verifier of the stream tokens in this
+// proxy's media URLs (streamtoken.NewProxyVerifier). Without it no token
+// verifies.
 func (s *Server) SetTokenVerifier(verifier streamtoken.Verifier) {
 	s.tokens = verifier
-	s.ed25519Keys = nil
 }
 
-// SetEd25519TokenVerifier installs the verifier of a proxy that works from
-// its node key (streamtoken.NewProxyVerifier) in place of every other, and
-// keys, the key set that verifier reads. While keys returns at least one key
-// and the proxy knows its row, its capability report advertises
-// stream_token_ed25519_v1, which is what makes the core mint its tokens in
-// that format. Nothing else advertises the feature, so a proxy cannot say it
-// verifies Ed25519 tokens without the verifier that does. A nil verifier or
-// keys installs nothing.
-func (s *Server) SetEd25519TokenVerifier(verifier *streamtoken.ProxyVerifier, keys func() streamtoken.KeySet) {
-	if verifier == nil || keys == nil {
-		return
-	}
-	s.tokens = verifier
-	s.ed25519Keys = keys
-}
-
-// VerifiesEd25519Tokens reports whether this proxy could accept an Ed25519
-// stream token now: the verifier is installed, the core has published at
-// least one key, and the proxy knows the row a token must name.
-func (s *Server) VerifiesEd25519Tokens() bool {
-	if s == nil || s.ed25519Keys == nil {
-		return false
-	}
-	if id, known := s.currentNodeRowID(); !known || id <= 0 {
-		return false
-	}
-	return len(s.ed25519Keys()) > 0
-}
-
-// SetReceiptSigner replaces the signer of bandwidth probe receipts. Without
-// it they are signed with the shared secret of the configuration.
+// SetReceiptSigner installs the signer of bandwidth probe receipts. Without
+// it a probe answers without a receipt.
 func (s *Server) SetReceiptSigner(signer ReceiptSigner) {
 	s.receipts = signer
 }
 
-// SetGrantAuthorizer installs the authority of the /stream/v3 routes. It
-// replaces the one SetMediaGrantAuthority builds from the grant store and the
-// login sessions.
+// SetGrantAuthorizer installs the authority of the /stream/v3 routes.
+// Without it they answer 503.
 func (s *Server) SetGrantAuthorizer(authorizer GrantAuthorizer) {
 	s.grantAuthorizer = authorizer
 }
 
 // SetPlaybackAdmission installs the check a token route makes before it
-// serves a playback session. It replaces the deny markers of SetStreamDeny.
+// serves a playback session. Without it no session is denied.
 func (s *Server) SetPlaybackAdmission(admission PlaybackAdmission) {
 	s.admission = admission
 }
 
 // SetRelayAuthority installs the authority of this proxy's relays to
-// transcode nodes. It replaces the keyring of SetNodeKeys and the follower of
-// SetTranscodeMoveFollower.
+// transcode nodes. Without it every relay answers 502.
 func (s *Server) SetRelayAuthority(authority RelayAuthority) {
 	s.relays = authority
 }
@@ -285,43 +246,21 @@ func (s *Server) SetDownloadBandwidthManager(manager *downloads.BandwidthManager
 // SetArtifactMissCallback installs what runs when the transcode node a
 // download token names no longer has the artifact, or has another one: report
 // receives the client's download token as it was presented, which is the
-// authority for requeueing the artifact. It replaces the reporter of
-// SetRemoteArtifactMissReporter.
+// authority for requeueing the artifact.
 func (s *Server) SetArtifactMissCallback(report func(ctx context.Context, downloadToken string) error) {
-	if report == nil {
-		s.artifactMiss = nil
-		return
-	}
-	s.artifactMiss = func(ctx context.Context, downloadToken string, _ *streamtoken.Claims) error {
-		return report(ctx, downloadToken)
-	}
+	s.artifactMiss = report
 }
 
-// tokenVerifier is the verifier of this proxy's stream tokens.
-func (s *Server) tokenVerifier() streamtoken.Verifier {
-	if s.tokens != nil {
-		return s.tokens
-	}
-	return s.sharedSecretTokens
-}
+// errNoRelayAuthority refuses a relay on a server that was given no
+// authority for it.
+var errNoRelayAuthority = errors.New("this proxy has no relay authority")
 
-// receiptSigner is the signer of this proxy's probe receipts.
-func (s *Server) receiptSigner() ReceiptSigner {
-	if s.receipts != nil {
-		return s.receipts
+// prepareRelay asks the relay authority for target's relay.
+func (s *Server) prepareRelay(ctx context.Context, target RelayTarget) (PreparedRelay, error) {
+	if s.relays == nil {
+		return PreparedRelay{}, errNoRelayAuthority
 	}
-	return hmacReceiptSigner{s.sharedSecretTokens}
-}
-
-// sharedSecret is auth.jwt_secret, or "" on a proxy that has none.
-func (s *Server) sharedSecret() string {
-	if s.watcher == nil {
-		return ""
-	}
-	if cfg := s.watcher.Config(); cfg != nil {
-		return cfg.Auth.JWTSecret
-	}
-	return ""
+	return s.relays.Prepare(ctx, target)
 }
 
 // admissionRetryAfterSeconds is the Retry-After of an admission that could

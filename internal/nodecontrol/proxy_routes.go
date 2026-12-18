@@ -25,10 +25,6 @@ type ProxyOptions struct {
 	Artifacts ProxyArtifactAuthority
 	// Budget leases POST self/proxy/download-budget.
 	Budget ProxyBudgetAuthority
-	// Deliveries checks that a proxy's report may date the sessions its
-	// delivery records name (see ingestDeliveries). Nil checks only that the
-	// report lists them.
-	Deliveries DeliveryProofVerifier
 }
 
 // ProxyGrantAuthority decides whether a viewer may play a session on proxy

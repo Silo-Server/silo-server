@@ -3,7 +3,6 @@ package api
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"strconv"
 	"testing"
@@ -17,10 +16,21 @@ import (
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/nodecontrol"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
-	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/proxyauth"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
+
+const deliveryTestSecret = "proxy-wiring-test-secret"
+
+// keyedProxies are the proxies the core knows, by id, with their node keys.
+type keyedProxies map[int]string
+
+func (k keyedProxies) NodeKey(id int) (string, error) {
+	if key, ok := k[id]; ok {
+		return key, nil
+	}
+	return "", nodepool.ErrNoNodeKey
+}
 
 // wiringTokens is a token service that mints Ed25519 tokens for proxies 11
 // and 12, each with its own node key.
@@ -46,8 +56,7 @@ func wiringTokens(t *testing.T) (*auth.StreamTokens, keyedProxies) {
 }
 
 func ed25519Proxy(id int) *nodepool.Node {
-	report, _ := json.Marshal(playback.HWAccelInfo{TransportFeatures: []string{playback.TransportFeatureStreamTokenEd25519V1}})
-	return &nodepool.Node{ID: id, Type: nodepool.NodeTypeProxy, URL: "http://edge-" + strconv.Itoa(id), Capabilities: report}
+	return &nodepool.Node{ID: id, Type: nodepool.NodeTypeProxy, URL: "http://edge-" + strconv.Itoa(id)}
 }
 
 type recordedMisses struct{ rows []string }
@@ -57,10 +66,9 @@ func (r *recordedMisses) ReportRemoteArtifactMissing(_ context.Context, artifact
 	return nil
 }
 
-// A key-only proxy's artifact-miss report names the Ed25519 download token
-// the core minted for it, and the route's verifier accepts it for that proxy
-// alone; a database-mode proxy's HS256 token is accepted as before.
-func TestArtifactMissAcceptsAKeyOnlyProxysDownloadToken(t *testing.T) {
+// A proxy's artifact-miss report names the Ed25519 download token the core
+// minted for it, and the route's verifier accepts it for that proxy alone.
+func TestArtifactMissAcceptsAProxysDownloadToken(t *testing.T) {
 	tokens, _ := wiringTokens(t)
 	deps := Dependencies{StreamTokens: tokens}
 	download := streamtoken.Claims{
@@ -91,10 +99,8 @@ func TestArtifactMissAcceptsAKeyOnlyProxysDownloadToken(t *testing.T) {
 	}
 }
 
-// The authorize route's answer carries the token service's delivery proof,
-// which the report route's verifier accepts for the proxy that asked and no
-// other, and the grant cache time is the proxy's own default.
-func TestAuthorizeAnswerCarriesTheTokenServicesDeliveryProof(t *testing.T) {
+// The authorize route's grant cache time is the proxy's own default.
+func TestAuthorizeAnswerCachesForTheProxyDefault(t *testing.T) {
 	pool, err := pgxpool.New(context.Background(), "postgres://nobody:nobody@127.0.0.1:1/none?sslmode=disable")
 	if err != nil {
 		t.Fatal(err)
@@ -107,30 +113,10 @@ func TestAuthorizeAnswerCarriesTheTokenServicesDeliveryProof(t *testing.T) {
 	deps.Config.Auth.JWTSecret = deliveryTestSecret
 
 	core, ok := deps.proxyGrantAuthority().(*proxyauth.Core)
-	if !ok || core.DeliveryProof == nil {
-		t.Fatalf("authorize authority %#v mints no delivery proof", core)
+	if !ok {
+		t.Fatalf("authorize authority is %#v, want the core's", core)
 	}
 	if got := core.CacheMillis(); got != 2000 {
 		t.Fatalf("grant_cache_ms = %d, want the proxy default of 2000", got)
-	}
-	proof, err := core.DeliveryProof(11, "play-1", time.Now().Add(time.Minute))
-	if err != nil {
-		t.Fatal(err)
-	}
-	verifier := deps.proxyDeliveryProofs()
-	if err := verifier.VerifyDeliveryProof(proof, 11, "play-1"); err != nil {
-		t.Fatalf("the report route refuses the authorize answer's proof: %v", err)
-	}
-	if verifier.VerifyDeliveryProof(proof, 12, "play-1") == nil || verifier.VerifyDeliveryProof(proof, 11, "play-2") == nil {
-		t.Fatal("the proof proves another proxy's or another session's delivery")
-	}
-
-	// Without the token service: no proof minted, none required.
-	deps.StreamTokens = nil
-	if core := deps.proxyGrantAuthority().(*proxyauth.Core); core.DeliveryProof != nil {
-		t.Fatal("a server without the token service mints delivery proofs")
-	}
-	if deps.proxyDeliveryProofs() != nil {
-		t.Fatal("a server without the token service holds a verifier in the interface")
 	}
 }

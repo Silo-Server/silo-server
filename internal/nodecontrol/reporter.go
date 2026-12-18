@@ -1,12 +1,10 @@
 package nodecontrol
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
-	"slices"
 	"strconv"
 	"sync/atomic"
 	"time"
@@ -55,17 +53,12 @@ type Reporter struct {
 	sessions func() []nodesessions.SessionInfo
 	// telemetry sweeps the node's stream telemetry; nil sends none.
 	telemetry func() streamtelemetry.Snapshot
-	// deliveries lists the delivery records to send; nil sends none. See
-	// SetDeliveries.
-	deliveries func() []nodesessions.DeliveryRecord
 	// sessionReports gives the sessions and delivery records together, in
-	// place of sessions and deliveries; see SetSessionReports. carried is the
-	// part of it the report built last holds, to acknowledge once the core
-	// accepts that report.
+	// place of sessions; see SetSessionReports. carried is the part of it the
+	// report built last holds, to acknowledge once the core accepts that
+	// report.
 	sessionReports func() *nodesessions.SessionReport
 	carried        *nodesessions.SessionReport
-	// shadow marks every report a shadow report; see SetShadow.
-	shadow bool
 	// onResult is told how each report Run sent fared; see SetOnResult.
 	onResult func(err error)
 	// maxBody bounds an encoded report; MaxBodyBytes outside tests.
@@ -92,33 +85,15 @@ func NewReporter(client ReportPoster, sessions func() []nodesessions.SessionInfo
 	}
 }
 
-// SetDeliveries has every report carry the delivery records fn lists, for a
-// proxy that reports them instead of writing them to Redis. fn is called once
-// per report, from Run's goroutine. A record whose session the report does not
-// list is left out, as the core would drop it. The reporter cannot tell fn
-// which reports the core accepted; a proxy's tracker is wired with
-// SetSessionReports instead. Call before Run.
-func (r *Reporter) SetDeliveries(fn func() []nodesessions.DeliveryRecord) {
-	r.deliveries = fn
-}
-
 // SetSessionReports has every report take its sessions and delivery records
-// from fn, read together, in place of the sessions func and SetDeliveries: a
-// proxy passes its tracker's ReportSnapshot. fn is called once per report,
-// from Run's goroutine. A report that cannot carry every session carries the
+// from fn, read together, in place of the sessions func: a proxy passes its
+// tracker's ReportSnapshot. fn is called once per report, from Run's
+// goroutine. A report that cannot carry every session carries the
 // first ones fn lists with their delivery records, and what the core accepted
 // is acknowledged, so the tracker lists the rest, and whatever a failed
 // report carried, again. Call before Run.
 func (r *Reporter) SetSessionReports(fn func() *nodesessions.SessionReport) {
 	r.sessionReports = fn
-}
-
-// SetShadow marks every report a shadow report: the core checks and fences it
-// like a real one, on a fence of its own, and writes nothing. A proxy that
-// still writes its own records to Redis uses it to show what it would report.
-// Call before Run.
-func (r *Reporter) SetShadow(shadow bool) {
-	r.shadow = shadow
 }
 
 // SetOnResult has fn told how each report Run sends fared: nil when the core
@@ -177,13 +152,6 @@ func (r *Reporter) reportOnce(ctx context.Context) {
 	if !r.warnings.Allow("failure") {
 		return
 	}
-	if r.shadow {
-		// Nothing reads a shadow report, so nothing is missed: the node
-		// serves and records its sessions as before.
-		slog.WarnContext(ctx, "shadow report to the core failed; this node keeps serving and recording its sessions as before",
-			"component", "nodecontrol", "consecutive_failures", r.failures, "error", err)
-		return
-	}
 	slog.WarnContext(ctx, "report to the core failed; the admin views miss this node's sessions until a report succeeds",
 		"component", "nodecontrol", "consecutive_failures", r.failures, "error", err)
 }
@@ -206,9 +174,8 @@ func (r *Reporter) acknowledge(err error) {
 // a minute.
 func (r *Reporter) next() ([]byte, error) {
 	var (
-		sessions   []nodesessions.SessionInfo
-		deliveries []nodesessions.DeliveryRecord
-		tracked    *nodesessions.SessionReport
+		sessions []nodesessions.SessionInfo
+		tracked  *nodesessions.SessionReport
 	)
 	switch {
 	case r.sessionReports != nil:
@@ -221,13 +188,7 @@ func (r *Reporter) next() ([]byte, error) {
 	if r.telemetry != nil {
 		snapshot = r.telemetry()
 	}
-	if tracked == nil && r.deliveries != nil {
-		// Newest first, so a bound keeps the records that matter most.
-		deliveries = slices.SortedStableFunc(slices.Values(r.deliveries()), func(a, b nodesessions.DeliveryRecord) int {
-			return cmp.Compare(a.AgeMillis, b.AgeMillis)
-		})
-	}
-	report := Report{BootID: r.bootID, Seq: r.seq.Add(1), Shadow: r.shadow}
+	report := Report{BootID: r.bootID, Seq: r.seq.Add(1)}
 	maxSessions, maxTransfers, maxDeliveries := MaxReportSessions, MaxReportTransfers, MaxReportDeliveries
 	for {
 		report.Sessions = sessions[:min(len(sessions), maxSessions)]
@@ -235,10 +196,6 @@ func (r *Reporter) next() ([]byte, error) {
 			// At most two records a session, so within maxDeliveries.
 			r.carried = tracked.Limit(maxSessions)
 			report.Deliveries = r.carried.Deliveries
-		} else {
-			// The core drops a record whose session the report does not
-			// list, and counts it against the node.
-			report.Deliveries, _ = nodesessions.ScopeDeliveries(deliveries, report.Sessions)
 		}
 		report.Truncated = len(sessions) > maxSessions || len(report.Deliveries) > maxDeliveries
 		report.Deliveries = report.Deliveries[:min(len(report.Deliveries), maxDeliveries)]

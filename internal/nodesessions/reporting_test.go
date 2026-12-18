@@ -292,9 +292,6 @@ func TestSnapshotsLeaveOutRecordsTheCoreRefuses(t *testing.T) {
 	if len(sessions) != 1 || sessions[0].SessionID != "play-1" || len(deliveries) != 1 || deliveries[0].SessionID != "play-1" {
 		t.Fatalf("reported %+v and %+v, want only play-1's records", sessions, deliveries)
 	}
-	if err := ValidateNodeSessions(sessions); err != nil {
-		t.Fatalf("the core refuses the reported sessions: %v", err)
-	}
 	if err := ValidateDeliveries(deliveries); err != nil {
 		t.Fatalf("the core refuses the reported deliveries: %v", err)
 	}

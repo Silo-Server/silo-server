@@ -28,26 +28,100 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/redis/go-redis/v9"
 
+	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/nodecontrol"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/noderouting"
 	"github.com/Silo-Server/silo-server/internal/nodesessions"
+	"github.com/Silo-Server/silo-server/internal/opslog"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/proxy"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
 
-const proxyNodeSigningKeyID = "st1-0123456789abcdef0123456789abcdef"
+const (
+	proxyNodeSigningKeyID = "st1-0123456789abcdef0123456789abcdef"
+	proxyNodeID           = 3
+	proxyNodeURL          = "http://edge-3:8090"
+)
 
-// What a key-only proxy reads from its environment: the core URL, its node
-// key and its port are enough. A core URL that would carry viewers' access
+func envOf(values map[string]string) func(string) string {
+	return func(name string) string { return values[name] }
+}
+
+// proxyCoreNodes is the core's stream_nodes row and key, and the registrar
+// that takes declarations for it.
+type proxyCoreNodes struct {
+	mu       sync.Mutex
+	row      nodepool.Node
+	key      string
+	declared []nodepool.UpdateNodeInput
+}
+
+func (n *proxyCoreNodes) GetByID(_ context.Context, id int) (*nodepool.Node, error) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if id != n.row.ID {
+		return nil, nodepool.ErrNodeNotFound
+	}
+	row := n.row
+	return &row, nil
+}
+
+func (n *proxyCoreNodes) Identity(id int) (nodepool.Identity, bool) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if id != n.row.ID {
+		return nodepool.Identity{}, false
+	}
+	return nodepool.Identity{ID: n.row.ID, Name: n.row.Name, Type: n.row.Type, URL: n.row.URL}, true
+}
+
+func (n *proxyCoreNodes) NodeKey(id int) (string, error) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if id != n.row.ID || n.key == "" {
+		return "", nodepool.ErrNoNodeKey
+	}
+	return n.key, nil
+}
+
+func (n *proxyCoreNodes) ReloadNodeKey(id int) (string, error) { return n.NodeKey(id) }
+
+func (n *proxyCoreNodes) DeclareNode(_ context.Context, _ int, input nodepool.UpdateNodeInput) (*nodepool.Node, bool, error) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.declared = append(n.declared, input)
+	row := n.row
+	return &row, false, nil
+}
+
+func (n *proxyCoreNodes) declarations() []nodepool.UpdateNodeInput {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return slices.Clone(n.declared)
+}
+
+type discardLogs struct{}
+
+func (discardLogs) InsertNodeBatch(context.Context, string, []opslog.Entry) error { return nil }
+
+type discardBus struct{}
+
+func (discardBus) Publish(context.Context, string, cache.Event) error          { return nil }
+func (discardBus) Subscribe(context.Context, string, cache.EventHandler) error { return nil }
+func (discardBus) Close() error                                                { return nil }
+
+// What a proxy reads from its environment: the core URL, its node key and
+// its port are enough, and without the URL or the key it says what a proxy
+// needs and where the docs are. A core URL that would carry viewers' access
 // tokens over plain HTTP to another host is refused, unless the core's key
-// is pinned, which makes the connection TLS. Variables a database proxy
-// reads are named as ignored, never read, and the public URL and group are
-// neither declared nor checked.
+// is pinned, which makes the connection TLS. Variables a proxy read while it
+// served from the database are named as ignored, never read, and the public
+// URL and group are neither declared nor checked.
 func TestLoadProxyNodeEnv(t *testing.T) {
-	key := nodeKeyFor(t, shadowProxyID)
+	key := nodeKeyFor(t, proxyNodeID)
 	keyFile := filepath.Join(t.TempDir(), "node.key")
 	if err := os.WriteFile(keyFile, []byte(key+"\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -85,14 +159,29 @@ func TestLoadProxyNodeEnv(t *testing.T) {
 		}
 	}
 	for name, values := range map[string]map[string]string{
-		"no core URL":        {"SILO_NODE_KEY": key},
 		"a relative URL":     {"SILO_CORE_URL": "silo.example", "SILO_NODE_KEY": key},
-		"no key":             {"SILO_CORE_URL": "https://silo.example"},
 		"a malformed key":    {"SILO_CORE_URL": "https://silo.example", "SILO_NODE_KEY": "snk1_3_nope"},
 		"a malformed stream": {"SILO_CORE_URL": "https://silo.example", "SILO_NODE_KEY": key, "SILO_NODE_MAX_STREAMS": "many"},
 	} {
 		if _, err := loadProxyNodeEnv(envOf(values)); err == nil {
 			t.Errorf("%s: started", name)
+		}
+	}
+
+	for name, values := range map[string]map[string]string{
+		"no core URL":              {"SILO_NODE_KEY": key},
+		"no key":                   {"SILO_CORE_URL": "https://silo.example"},
+		"a database and no key":    {"DATABASE_URL": "postgres://silo@db/silo", "REDIS_URL": "redis://redis:6379", "SILO_NODE_URL": "http://edge-3:8090"},
+		"a blank key and core URL": {"SILO_CORE_URL": " ", "SILO_NODE_KEY": " "},
+	} {
+		_, err := loadProxyNodeEnv(envOf(values))
+		if !errors.Is(err, errProxyNeedsKey) {
+			t.Errorf("%s: error %v, want errProxyNeedsKey", name, err)
+		}
+	}
+	for _, want := range []string{"SILO_CORE_URL", "SILO_NODE_KEY", "DATABASE_URL", proxyNodeDocs} {
+		if !strings.Contains(errProxyNeedsKey.Error(), want) {
+			t.Errorf("errProxyNeedsKey does not name %s: %v", want, errProxyNeedsKey)
 		}
 	}
 
@@ -104,7 +193,7 @@ func TestLoadProxyNodeEnv(t *testing.T) {
 	}
 	env, err = loadProxyNodeEnv(envOf(shared))
 	if err != nil {
-		t.Fatalf("an environment shared with a database proxy: %v", err)
+		t.Fatalf("an environment from before proxy keys: %v", err)
 	}
 	slices.Sort(env.ignored)
 	want := []string{"DATABASE_URL", "NODE_NAME", "REDIS_URL", "SECRET_KEY_FILE", "SILO_NODE_GROUP", "SILO_NODE_PUBLIC_URL", "SILO_NODE_REGISTER", "SILO_NODE_URL"}
@@ -117,12 +206,12 @@ func TestLoadProxyNodeEnv(t *testing.T) {
 	}
 }
 
-// proxyNodeCore is a core for one key-only proxy: the real node control
+// proxyNodeCore is a core for one proxy: the real node control
 // routes behind the real node authentication, over miniredis, with one
 // stream_nodes row and the core's Ed25519 signing key.
 type proxyNodeCore struct {
 	*httptest.Server
-	nodes   *shadowCoreNodes
+	nodes   *proxyCoreNodes
 	key     string
 	private ed25519.PrivateKey
 	media   string
@@ -142,7 +231,7 @@ func newProxyNodeCore(t *testing.T, nodeType string) *proxyNodeCore {
 	t.Helper()
 	rdb := redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
 	t.Cleanup(func() { _ = rdb.Close() })
-	key := nodeKeyFor(t, shadowProxyID)
+	key := nodeKeyFor(t, proxyNodeID)
 	public, private, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -159,8 +248,8 @@ func newProxyNodeCore(t *testing.T, nodeType string) *proxyNodeCore {
 	}
 	core := &proxyNodeCore{
 		key: key, private: private, media: media, paths: map[string]int{},
-		nodes: &shadowCoreNodes{
-			row: nodepool.Node{ID: shadowProxyID, Name: "edge-3", Type: nodeType, URL: shadowProxyURL, Enabled: true},
+		nodes: &proxyCoreNodes{
+			row: nodepool.Node{ID: proxyNodeID, Name: "edge-3", Type: nodeType, URL: proxyNodeURL, Enabled: true},
 			key: key,
 		},
 	}
@@ -170,7 +259,7 @@ func newProxyNodeCore(t *testing.T, nodeType string) *proxyNodeCore {
 		"auth.jwt_secret":        proxyNodeSharedSecret,
 	}
 	server := nodecontrol.NewServer(nodecontrol.Options{
-		Nodes: core.nodes, Identities: core.nodes, Redis: rdb, Logs: shadowDiscardLogs{}, Events: shadowDiscardBus{}, Registrar: core.nodes,
+		Nodes: core.nodes, Identities: core.nodes, Redis: rdb, Logs: discardLogs{}, Events: discardBus{}, Registrar: core.nodes,
 		Settings:        func(context.Context) (map[string]string, error) { return maps.Clone(settings), nil },
 		StreamTokenKeys: func() streamtoken.KeySet { return streamtoken.KeySet{{ID: proxyNodeSigningKeyID, Key: public}} },
 		Proxy:           nodecontrol.ProxyOptions{Sync: admitEverything{}},
@@ -259,7 +348,7 @@ func (c *proxyNodeCore) directToken(t *testing.T, session string) string {
 		SessionID: session, UserID: 3, ProfileID: "profile-3", MediaFileID: 42, MediaPath: c.media,
 		PlayMethod:      string(playback.PlayDirect),
 		RoutingWorkload: string(noderouting.WorkloadDirectPlay), RoutingExecution: string(noderouting.ExecutionNone),
-		RoutingEgress: string(noderouting.EgressProxy), RoutingEgressNodeID: shadowProxyID,
+		RoutingEgress: string(noderouting.EgressProxy), RoutingEgressNodeID: proxyNodeID,
 	}, time.Hour)
 	if err != nil {
 		t.Fatal(err)
@@ -268,7 +357,7 @@ func (c *proxyNodeCore) directToken(t *testing.T, session string) string {
 }
 
 // The node key format does not say which kind of node a key names. A
-// key-only proxy started with a transcode node's key reads that node's
+// proxy started with a transcode node's key reads that node's
 // document, finds no proxy section and stops, before it declares anything:
 // it must not rewrite the transcode node's row with a proxy's declaration.
 func TestCoreProxyRejectsTranscodeKeyBeforeRegistration(t *testing.T) {
@@ -288,7 +377,7 @@ func TestCoreProxyRejectsTranscodeKeyBeforeRegistration(t *testing.T) {
 	}
 }
 
-// testListen binds a key-only proxy's port as runProxyNode does, without
+// testListen binds a proxy's port as runProxyNode does, without
 // the congestion settings.
 func testListen(addr string) (net.Listener, error) {
 	var config net.ListenConfig
@@ -341,14 +430,13 @@ func TestDuplicateProxyThatCannotBindNeverReports(t *testing.T) {
 
 type proxyNodeHealth struct {
 	Status      string `json:"status"`
-	Control     string `json:"control"`
 	NodeKeyAuth bool   `json:"node_key_auth"`
 	KeyRejected bool   `json:"key_rejected"`
 	// NodeControlVersion must stay absent; see proxy's healthResponse.
 	NodeControlVersion *int `json:"node_control_version"`
 }
 
-// proxyNodeProcess is a key-only proxy running as its own process.
+// proxyNodeProcess is a proxy running as its own process.
 type proxyNodeProcess struct {
 	cmd    *exec.Cmd
 	exited chan error
@@ -433,32 +521,27 @@ func (p *proxyNodeProcess) stop(t *testing.T) {
 
 // runAsProxyNodeProcess is the proxy process of
 // TestCoreProxyStartsWithOnlyURLAndNodeKeyFile: the mode decision main makes
-// before the bootstrap, then the key-only proxy.
+// before the bootstrap, then the proxy.
 func runAsProxyNodeProcess() {
-	control, err := proxyStartupControl("", os.Getenv)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "proxy:", err)
-		os.Exit(1)
-	}
-	if control != proxy.ControlCore {
-		fmt.Fprintln(os.Stderr, "not a key-only proxy:", control)
+	if !proxyNodeMode() {
+		fmt.Fprintln(os.Stderr, "not a proxy")
 		os.Exit(3)
 	}
 	runProxyNode()
 	os.Exit(0)
 }
 
-const proxyNodeSharedSecret = "the-shared-secret-a-key-only-proxy-never-sees"
+const proxyNodeSharedSecret = "the-shared-secret-a-proxy-never-sees"
 
-// A proxy starts with MODE=proxy, SILO_PROXY_CONTROL=core and three
-// variables: the core URL, its node key (here from a file) and its port. It
-// has no database, Redis or SECRET_KEY to read, declares itself over its
-// key, says control core in health without posing as a transcode node,
-// answers the core's signed requests with its own key only, serves a token
-// the core signed for it, and on SIGTERM ends every loop and sends its last
-// report. Variables of a database proxy are ignored with one warning that
-// names them and never shows a value. Plain HTTP to a core on another host,
-// and an unknown mode, stop the process before it does anything.
+// A proxy starts with MODE=proxy and three variables: the core URL, its
+// node key (here from a file) and its port. It has no database, Redis or
+// SECRET_KEY to read, declares itself over its key, serves health without
+// posing as a transcode node, answers the core's signed requests with its
+// own key only, serves a token the core signed for it, and on SIGTERM ends
+// every loop and sends its last report. Variables from before proxy keys
+// are ignored with one warning that names them and never shows a value.
+// Plain HTTP to a core on another host, and an environment that names a
+// database and no key, stop the process before it does anything.
 func TestCoreProxyStartsWithOnlyURLAndNodeKeyFile(t *testing.T) {
 	if os.Getenv("SILO_TEST_PROXY_NODE") == "1" {
 		runAsProxyNodeProcess()
@@ -474,10 +557,10 @@ func TestCoreProxyStartsWithOnlyURLAndNodeKeyFile(t *testing.T) {
 	proxyNodeRefusesToStart(t, core, keyFile)
 
 	port := freePort(t)
-	p := startProxyNodeProcess(t, port, "MODE=proxy", "SILO_PROXY_CONTROL=core", "SILO_CORE_URL="+core.URL, "SILO_NODE_KEY_FILE="+keyFile, "PORT="+port)
+	p := startProxyNodeProcess(t, port, "MODE=proxy", "SILO_CORE_URL="+core.URL, "SILO_NODE_KEY_FILE="+keyFile, "PORT="+port)
 	health, raw := p.waitHealthy(t)
-	if health.Status != "ok" || health.Control != proxy.ControlCore || !health.NodeKeyAuth || health.KeyRejected {
-		t.Fatalf("health = %+v, want an ok key-only proxy that verifies with its own key", health)
+	if health.Status != "ok" || !health.NodeKeyAuth || health.KeyRejected {
+		t.Fatalf("health = %+v, want an ok proxy that verifies with its own key", health)
 	}
 	if _, present := raw["node_control_version"]; present {
 		t.Fatalf("proxy health carries node_control_version, which names a transcode node: %s", raw["node_control_version"])
@@ -528,11 +611,17 @@ func proxyNodeRefusesToStart(t *testing.T, core *proxyNodeCore, keyFile string) 
 		want []string
 	}{
 		"plain HTTP to another host": {
-			env:  []string{"MODE=proxy", "SILO_PROXY_CONTROL=core", "SILO_CORE_URL=http://core.internal.example:8080", "SILO_NODE_KEY_FILE=" + keyFile},
+			env:  []string{"MODE=proxy", "SILO_CORE_URL=http://core.internal.example:8080", "SILO_NODE_KEY_FILE=" + keyFile},
 			want: []string{"SILO_CORE_URL", "https"},
 		},
-		"no node key":     {env: []string{"MODE=proxy", "SILO_PROXY_CONTROL=core", "SILO_CORE_URL=" + core.URL}, want: []string{"SILO_NODE_KEY"}},
-		"an unknown mode": {env: []string{"MODE=proxy", "SILO_PROXY_CONTROL=keys", "SILO_CORE_URL=" + core.URL, "SILO_NODE_KEY_FILE=" + keyFile}, want: []string{"SILO_PROXY_CONTROL"}},
+		"no node key": {env: []string{"MODE=proxy", "SILO_CORE_URL=" + core.URL}, want: []string{"SILO_NODE_KEY", proxyNodeDocs}},
+		"a database and no key": {
+			env: []string{
+				"MODE=proxy", "DATABASE_URL=postgres://silo:hunter2@127.0.0.1:1/silo", "REDIS_URL=redis://127.0.0.1:1",
+				"SECRET_KEY=hunter2hunter2hunter2hunter2hunter2", "SILO_NODE_URL=http://edge-3:8090",
+			},
+			want: []string{"SILO_CORE_URL", "SILO_NODE_KEY", proxyNodeDocs},
+		},
 	} {
 		refused := startProxyNodeProcess(t, "1", tc.env...)
 		select {
@@ -556,16 +645,15 @@ func proxyNodeRefusesToStart(t *testing.T, core *proxyNodeCore, keyFile string) 
 
 // proxyNodeTakesOnlyItsOwnKey makes the core's admin calls: signed with the
 // proxy's key they are answered, with the shared secret or its bearer they
-// are not, and the capability report advertises Ed25519 tokens.
+// are not.
 func proxyNodeTakesOnlyItsOwnKey(t *testing.T, core *proxyNodeCore, p *proxyNodeProcess) {
 	t.Helper()
 	status, body := p.get(t, "/status", func(r *http.Request) { nodeauthtest.Sign(t, r, core.key) })
 	var state struct {
-		Control string            `json:"control"`
-		Core    *proxy.CoreStatus `json:"core"`
+		Core *proxy.CoreStatus `json:"core"`
 	}
 	if err := json.Unmarshal(body, &state); status != http.StatusOK || err != nil || state.Core == nil ||
-		state.Core.NodeID != shadowProxyID || state.Core.StreamTokenKeys != 1 || !state.Core.Ed25519Tokens {
+		state.Core.NodeID != proxyNodeID || state.Core.StreamTokenKeys != 1 {
 		t.Fatalf("signed /status = %d %s", status, body)
 	}
 	for name, prepare := range map[string]func(*http.Request){
@@ -576,24 +664,18 @@ func proxyNodeTakesOnlyItsOwnKey(t *testing.T, core *proxyNodeCore, p *proxyNode
 			t.Fatalf("/status with %s = %d, want 401", name, status)
 		}
 	}
-	status, body = p.get(t, "/hw-capabilities", func(r *http.Request) { nodeauthtest.Sign(t, r, core.key) })
-	var capabilities playback.HWAccelInfo
-	if err := json.Unmarshal(body, &capabilities); status != http.StatusOK || err != nil ||
-		!slices.Contains(capabilities.TransportFeatures, playback.TransportFeatureStreamTokenEd25519V1) {
-		t.Fatalf("capabilities = %d %s, want %s advertised", status, body, playback.TransportFeatureStreamTokenEd25519V1)
-	}
 }
 
 // proxyNodeIgnoresDatabaseVariables starts the proxy with an environment
-// shared with a database proxy: it runs all the same, and names what it
+// that still names a database: it runs all the same, and names what it
 // ignores once, without a value.
 func proxyNodeIgnoresDatabaseVariables(t *testing.T, core *proxyNodeCore) {
 	t.Helper()
 	port := freePort(t)
-	shared := startProxyNodeProcess(t, port, "MODE=proxy", "SILO_PROXY_CONTROL=core", "SILO_CORE_URL="+core.URL, "SILO_NODE_KEY="+core.key, "PORT="+port,
+	shared := startProxyNodeProcess(t, port, "MODE=proxy", "SILO_CORE_URL="+core.URL, "SILO_NODE_KEY="+core.key, "PORT="+port,
 		"DATABASE_URL=postgres://silo:hunter2@127.0.0.1:1/silo", "REDIS_URL=redis://:hunter2@127.0.0.1:1", "SECRET_KEY=hunter2hunter2hunter2hunter2hunter2")
-	if health, _ := shared.waitHealthy(t); health.Control != proxy.ControlCore {
-		t.Fatalf("health = %+v with a database proxy's variables set", health)
+	if health, _ := shared.waitHealthy(t); health.Status != "ok" {
+		t.Fatalf("health = %+v with the database variables set", health)
 	}
 	shared.stop(t)
 	output := shared.output.String()

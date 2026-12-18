@@ -21,12 +21,6 @@ const (
 	// (or a keyless one) may reload the registry, so a stream of requests for
 	// a node that does not exist cannot turn into a stream of queries.
 	keyRegistryMissInterval = time.Second
-	// keyRegistryOwnKeyInterval bounds how often a proxy checking a request
-	// against its own key may reload the registry (ReloadProxyKey). Those
-	// requests are not authenticated, and the bound is kept apart from the
-	// miss interval so that they cannot use up the reloads a relay's lookup
-	// of a new transcode node waits for.
-	keyRegistryOwnKeyInterval = time.Second
 	// keyRegistryRefreshTimeout bounds one reload.
 	keyRegistryRefreshTimeout = 10 * time.Second
 )
@@ -47,16 +41,13 @@ type KeyRegistry struct {
 	now    func() time.Time
 	wake   chan struct{}
 
-	// reloadMu guards inflight, lastDone and lastOwnKeyDone. inflight is the
-	// reload running now, if any, which every caller that may share it waits
-	// on. lastDone is when the last reload finished, successful or not, other
-	// than one ReloadProxyKey started; the miss cooldown runs from it.
-	// lastOwnKeyDone is when the last reload ReloadProxyKey started finished,
-	// and only its own cooldown runs from that.
-	reloadMu       sync.Mutex
-	inflight       *registryReload
-	lastDone       time.Time
-	lastOwnKeyDone time.Time
+	// reloadMu guards inflight and lastDone. inflight is the reload running
+	// now, if any, which every caller that may share it waits on. lastDone
+	// is when the last reload finished, successful or not; the miss cooldown
+	// runs from it.
+	reloadMu sync.Mutex
+	inflight *registryReload
+	lastDone time.Time
 
 	mu    sync.RWMutex
 	byID  map[int]*nodeCredential
@@ -148,7 +139,7 @@ func (r *KeyRegistry) Refresh(ctx context.Context) error {
 	// enough to share.
 	reload := r.inflight
 	if reload == nil {
-		reload = r.startReloadLocked(ctx, false)
+		reload = r.startReloadLocked(ctx)
 	}
 	r.reloadMu.Unlock()
 	select {
@@ -173,36 +164,12 @@ func (r *KeyRegistry) refreshAfterMiss() {
 			r.reloadMu.Unlock()
 			return
 		}
-		reload = r.startReloadLocked(context.Background(), false)
+		reload = r.startReloadLocked(context.Background())
 	}
 	r.reloadMu.Unlock()
 	<-reload.done
 	if reload.err != nil {
 		slog.Warn("node credential reload after a lookup miss failed", "component", "nodepool", "error", reload.err)
-	}
-}
-
-// refreshForOwnKey is refreshAfterMiss for a proxy checking a request against
-// its own key, under a bound of its own: a reload that is already running is
-// joined, and within keyRegistryOwnKeyInterval of the last reload this
-// started finishing nothing is reloaded or waited for. A reload it starts
-// leaves the miss cooldown alone, so however many unauthenticated requests
-// arrive at a proxy's admin routes, a lookup miss still reloads when it is
-// due.
-func (r *KeyRegistry) refreshForOwnKey() {
-	r.reloadMu.Lock()
-	reload := r.inflight
-	if reload == nil {
-		if !r.lastOwnKeyDone.IsZero() && r.now().Sub(r.lastOwnKeyDone) < keyRegistryOwnKeyInterval {
-			r.reloadMu.Unlock()
-			return
-		}
-		reload = r.startReloadLocked(context.Background(), true)
-	}
-	r.reloadMu.Unlock()
-	<-reload.done
-	if reload.err != nil {
-		slog.Warn("node credential reload for this proxy's own key failed", "component", "nodepool", "error", reload.err)
 	}
 }
 
@@ -219,15 +186,13 @@ func (r *KeyRegistry) ReloadSoon() {
 	if r.inflight != nil || (!r.lastDone.IsZero() && r.now().Sub(r.lastDone) < keyRegistryMissInterval) {
 		return
 	}
-	r.startReloadLocked(context.Background(), false)
+	r.startReloadLocked(context.Background())
 }
 
 // startReloadLocked starts a reload in the background and records it as the
 // one in flight. The caller holds reloadMu. The reload keeps ctx's values but
-// not its cancellation: other callers may join it. forOwnKey marks the reload
-// refreshForOwnKey starts, which counts against that caller's cooldown and
-// not against the miss cooldown.
-func (r *KeyRegistry) startReloadLocked(ctx context.Context, forOwnKey bool) *registryReload {
+// not its cancellation: other callers may join it.
+func (r *KeyRegistry) startReloadLocked(ctx context.Context) *registryReload {
 	reload := &registryReload{done: make(chan struct{})}
 	r.inflight = reload
 	go func() {
@@ -236,11 +201,7 @@ func (r *KeyRegistry) startReloadLocked(ctx context.Context, forOwnKey bool) *re
 		cancel()
 		r.reloadMu.Lock()
 		r.inflight = nil
-		if forOwnKey {
-			r.lastOwnKeyDone = r.now()
-		} else {
-			r.lastDone = r.now()
-		}
+		r.lastDone = r.now()
 		r.reloadMu.Unlock()
 		close(reload.done)
 	}()
@@ -291,10 +252,9 @@ func (r *KeyRegistry) reload(ctx context.Context) error {
 // existing holds. Stored URLs are unique per row but not after
 // canonicalization ("http://n" and "http://N/"), and the admin API refuses a
 // second transcode node at one canonical URL only from now on, so older rows
-// may still collide. A transcode node wins over a proxy, because handing the
-// shared secret to a transcode node is the one outcome that must never
-// happen; between rows of one type the lowest id wins, so every replica
-// resolves the tie the same way whatever order the rows arrive in.
+// may still collide. A transcode node wins over a proxy; between rows of one
+// type the lowest id wins, so every replica resolves the tie the same way
+// whatever order the rows arrive in.
 func urlIndexPrefers(candidate, existing *nodeCredential) bool {
 	candidateTranscode := candidate.Type == NodeTypeTranscode
 	existingTranscode := existing.Type == NodeTypeTranscode
@@ -370,9 +330,8 @@ func nodeKey(cred *nodeCredential) (string, error) {
 
 // NodeKey returns the key of node nodeID, a transcode node or a proxy, whether
 // or not the node is enabled, reloading once on a miss. A deleted or unknown
-// node is ErrNodeNotFound, and a node without a usable key ErrNoNodeKey: a
-// transcode node not yet issued one, or a proxy that works with the shared
-// secret. The key says nothing about the node's type; Identity does.
+// node is ErrNodeNotFound, and a node without a usable key ErrNoNodeKey. The
+// key says nothing about the node's type; Identity does.
 func (r *KeyRegistry) NodeKey(nodeID int) (string, error) {
 	if cred := r.lookupID(nodeID); cred.hasKey() {
 		return cred.key, nil
@@ -389,36 +348,10 @@ func (c *nodeCredential) proxyKey() string {
 	return ""
 }
 
-// LoadedProxyKey returns proxy nodeID's own key as last loaded, or "" when
-// the registry holds none for it or the row is not a proxy's. It never
-// reloads, so a proxy can ask for its own key on every request it verifies;
-// ReloadProxyKey is the bounded reload for the request that key did not
-// verify.
-//
-// The type is part of the answer on purpose. A proxy finds its row by URL or
-// name, and a proxy that found a transcode node's row must not take that
-// node's key for its own: every API server and proxy signs its calls to the
-// node with that key, so each of them could then call this proxy's admin
-// routes.
-func (r *KeyRegistry) LoadedProxyKey(nodeID int) string {
-	return r.lookupID(nodeID).proxyKey()
-}
-
-// ReloadProxyKey is LoadedProxyKey after a reload, at most one every
-// keyRegistryOwnKeyInterval: a signed request to proxy nodeID matched no key
-// it holds, and its row may hold one issued since the last load. The requests
-// that prompt it are not authenticated, so the reload has a bound of its own
-// and cannot delay the reload a lookup miss waits for.
-func (r *KeyRegistry) ReloadProxyKey(nodeID int) string {
-	r.refreshForOwnKey()
-	return r.lookupID(nodeID).proxyKey()
-}
-
 // ProxyKey returns proxy nodeID's own key, reloading once on a miss like
-// NodeKey. A row that is not a proxy's, or a proxy that works with the shared
-// secret, is ErrNoNodeKey: the answer is the key a stream token's media path
-// is sealed with for that proxy, and a transcode node's key must never seal
-// one.
+// NodeKey. A row that is not a proxy's, or a proxy not yet issued a key, is
+// ErrNoNodeKey: the answer is the key a stream token's media path is sealed
+// with for that proxy, and a transcode node's key must never seal one.
 func (r *KeyRegistry) ProxyKey(nodeID int) (string, error) {
 	if key := r.lookupID(nodeID).proxyKey(); key != "" {
 		return key, nil
@@ -493,28 +426,20 @@ func (n *Node) SignTarget() nodeauth.Target {
 	return nodeauth.TargetTranscode
 }
 
-// Keyring returns the signing keyring for calls to stream nodes: a transcode
-// node's own key, and for a proxy its own key once it has been issued one,
-// else the shared secret sharedSecret returns (read per call, so a live
-// configuration reload applies).
-func (r *KeyRegistry) Keyring(sharedSecret func() string) nodeauth.Keyring {
-	return registryKeyring{registry: r, sharedSecret: sharedSecret}
+// Keyring returns the signing keyring for calls to stream nodes: each node's
+// own key, by its kind and URL.
+func (r *KeyRegistry) Keyring() nodeauth.Keyring {
+	return registryKeyring{registry: r}
 }
 
 type registryKeyring struct {
-	registry     *KeyRegistry
-	sharedSecret func() string
+	registry *KeyRegistry
 }
 
-// KeyFor implements nodeauth.Keyring. A transcode target gets only the key of
-// the transcode node registered at nodeURL. A proxy target gets the key of the
-// proxy registered at nodeURL when its row holds one, and the shared secret
-// when it holds none. A proxy whose stored key does not decrypt is
-// nodeauth.ErrNoNodeKey, like a transcode node: once a row holds a key,
-// nothing signs for it with the shared secret again, so a proxy that has given
-// that secret up never depends on it. Anything else is refused rather than
-// signed with the shared secret: the URL may be a transcode node this registry
-// has not loaded yet.
+// KeyFor implements nodeauth.Keyring. A target gets only the key of the node
+// of its kind registered at nodeURL: no node of that kind there is
+// nodeauth.ErrUnknownNode, and a node without a usable key (none issued, or
+// one that does not decrypt) nodeauth.ErrNoNodeKey.
 func (k registryKeyring) KeyFor(target nodeauth.Target, nodeURL string) (string, error) {
 	switch target {
 	case nodeauth.TargetTranscode:
@@ -528,19 +453,13 @@ func (k registryKeyring) KeyFor(target nodeauth.Target, nodeURL string) (string,
 		return cred.key, nil
 	case nodeauth.TargetProxy:
 		cred := k.registry.proxyByURL(nodeURL)
-		if cred == nil {
+		switch {
+		case cred == nil:
 			return "", nodeauth.ErrUnknownNode
+		case cred.key == "":
+			return "", nodeauth.ErrNoNodeKey
 		}
-		if cred.ciphertext != "" {
-			if cred.key == "" {
-				return "", nodeauth.ErrNoNodeKey
-			}
-			return cred.key, nil
-		}
-		if k.sharedSecret == nil {
-			return "", nodeauth.ErrNoSecret
-		}
-		return k.sharedSecret(), nil
+		return cred.key, nil
 	}
 	return "", errors.New("node auth: unsupported signing target")
 }

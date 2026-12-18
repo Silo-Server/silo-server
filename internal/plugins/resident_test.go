@@ -96,7 +96,7 @@ func newResidentFixture(t *testing.T, opts ResidentOptions) *residentFixture {
 		opts.MaxBackoff = 50 * time.Millisecond
 	}
 	service.resident = newResidentSupervisor(service, opts)
-	// Same hook order as NewService and NewNodeService: the row cache is
+	// Same hook order as NewService: the row cache is
 	// dropped before the supervisor reads the rows.
 	service.AddLifecycleHook(func(context.Context) { service.InvalidateInstallationCache() })
 	service.AddLifecycleHook(func(ctx context.Context) { service.resident.Reconcile(ctx) })

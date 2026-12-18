@@ -17,9 +17,7 @@ import (
 
 func newDownloadProxyServer(t *testing.T, secret string) *Server {
 	t.Helper()
-	srv := NewServer(testWatcher(secret), nil)
-	srv.SetNodeKeys(nodeauthtest.NodeKey(secret))
-	return srv
+	return newSecretProxy(testRuntime(), nil, secret)
 }
 
 func TestProxyDownloadServesAuthorizedRange(t *testing.T) {

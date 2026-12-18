@@ -80,10 +80,10 @@ func (s *Server) probeReceipt(r *http.Request, claims *streamtoken.Claims) strin
 		return ""
 	}
 	nodeID, known := s.currentNodeRowID()
-	if !known || nodeID <= 0 {
+	if !known || nodeID <= 0 || s.receipts == nil {
 		return ""
 	}
-	receipt, err := s.receiptSigner().SignReceipt(streamtoken.Claims{
+	receipt, err := s.receipts.SignReceipt(streamtoken.Claims{
 		PlayMethod: streamtoken.PlayMethodConnectionReceipt, UserID: claims.UserID, DeviceID: claims.ProbeDevice,
 		Host: fmt.Sprintf("node:%d", nodeID), ConnectionClass: streamtoken.ConnectionClassRegular,
 	}, connectionReceiptLifetime)

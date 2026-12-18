@@ -65,7 +65,7 @@ func TestVerifyRejectsAlteredRequests(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			r := signedServerRequest(t, http.MethodPost, "http://node.test/transcode/start", body, testNow)
 			tc.alter(r)
-			if err := verify(r, testSecret, testNow); !errors.Is(err, ErrUnauthorized) {
+			if err := verifySignedAt(r, testSecret, testNow); !errors.Is(err, ErrUnauthorized) {
 				t.Fatalf("verify = %v, want ErrUnauthorized", err)
 			}
 		})
@@ -85,7 +85,7 @@ func TestVerifyEnforcesTheValidityWindow(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := signedServerRequest(t, http.MethodGet, "http://node.test/status", nil, testNow.Add(tc.offset))
-			err := verify(r, testSecret, testNow)
+			err := verifySignedAt(r, testSecret, testNow)
 			if tc.ok && err != nil {
 				t.Fatalf("verify: %v", err)
 			}
@@ -98,7 +98,7 @@ func TestVerifyEnforcesTheValidityWindow(t *testing.T) {
 
 func TestVerifyRejectsAnotherSecret(t *testing.T) {
 	r := signedServerRequest(t, http.MethodGet, "http://node.test/status", nil, testNow)
-	if err := verify(r, "a-different-secret", testNow); !errors.Is(err, ErrUnauthorized) {
+	if err := verifySignedAt(r, "a-different-secret", testNow); !errors.Is(err, ErrUnauthorized) {
 		t.Fatalf("verify = %v, want ErrUnauthorized", err)
 	}
 }
@@ -106,7 +106,7 @@ func TestVerifyRejectsAnotherSecret(t *testing.T) {
 func TestVerifyRejectsOversizedBodies(t *testing.T) {
 	body := bytes.Repeat([]byte("x"), maxBodyBytes+1)
 	r := signedServerRequest(t, http.MethodPost, "http://node.test/transcode/start", body, testNow)
-	if err := verify(r, testSecret, testNow); !errors.Is(err, ErrUnauthorized) {
+	if err := verifySignedAt(r, testSecret, testNow); !errors.Is(err, ErrUnauthorized) {
 		t.Fatalf("verify = %v, want ErrUnauthorized", err)
 	}
 }
@@ -117,7 +117,7 @@ func TestVerifyChecksTheSignatureBeforeReadingTheBody(t *testing.T) {
 	body := &countingReader{}
 	r := httptest.NewRequest(http.MethodPost, "/admin/reload-config", body)
 	r.Header.Set("Authorization", Scheme+" t=1760000000,b="+hex.EncodeToString(emptyBodyHash[:])+",sig="+strings.Repeat("00", 32))
-	if err := verify(r, testSecret, testNow); !errors.Is(err, ErrUnauthorized) {
+	if err := verifySignedAt(r, testSecret, testNow); !errors.Is(err, ErrUnauthorized) {
 		t.Fatalf("verify = %v, want ErrUnauthorized", err)
 	}
 	if body.read != 0 {
@@ -152,7 +152,7 @@ func TestVerifyRequiresACredential(t *testing.T) {
 		if auth != "" {
 			r.Header.Set("Authorization", auth)
 		}
-		if err := verify(r, testSecret, testNow); !errors.Is(err, ErrUnauthorized) {
+		if err := verifySignedAt(r, testSecret, testNow); !errors.Is(err, ErrUnauthorized) {
 			t.Errorf("Authorization %q: verify = %v, want ErrUnauthorized", auth, err)
 		}
 	}
@@ -161,18 +161,8 @@ func TestVerifyRequiresACredential(t *testing.T) {
 func TestNoSecretVerifiesNothing(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/status", nil)
 	req.Header.Set("Authorization", "Bearer ")
-	if err := Verify(req, ""); !errors.Is(err, ErrNoSecret) {
-		t.Fatalf("Verify = %v, want ErrNoSecret", err)
-	}
-}
-
-// The legacy bearer keeps older API servers and proxies working during a
-// rolling upgrade. Remove with the legacy bearer in Verify.
-func TestVerifyAcceptsTheLegacyBearerForOneRelease(t *testing.T) {
-	r := httptest.NewRequest(http.MethodGet, "/status", nil)
-	r.Header.Set("Authorization", "Bearer "+testSecret)
-	if err := verify(r, testSecret, testNow); err != nil {
-		t.Fatalf("verify: %v", err)
+	if err := VerifySigned(req, ""); !errors.Is(err, ErrNoSecret) {
+		t.Fatalf("VerifySigned = %v, want ErrNoSecret", err)
 	}
 }
 
@@ -201,7 +191,7 @@ func TestSignKeepsUnrewindableBodiesReadable(t *testing.T) {
 // the path, query, and body are the bytes a server actually receives.
 func TestSignedRequestRoundTrip(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if err := Verify(r, testSecret); err != nil {
+		if err := VerifySigned(r, testSecret); err != nil {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -248,7 +238,7 @@ func TestSignedPathIsRelativeToTheNodeURL(t *testing.T) {
 			}
 			worker := httptest.NewRequest(http.MethodGet, tc.workerSees, nil)
 			worker.Header.Set("Authorization", client.Header.Get("Authorization"))
-			if err := verify(worker, testSecret, testNow); err != nil {
+			if err := verifySignedAt(worker, testSecret, testNow); err != nil {
 				t.Fatalf("verify: %v", err)
 			}
 		})
@@ -263,7 +253,7 @@ func TestSignedPathIsRelativeToTheNodeURL(t *testing.T) {
 	}
 	worker := httptest.NewRequest(http.MethodGet, "/hw-capabilities", nil)
 	worker.Header.Set("Authorization", client.Header.Get("Authorization"))
-	if err := verify(worker, testSecret, testNow); !errors.Is(err, ErrUnauthorized) {
+	if err := verifySignedAt(worker, testSecret, testNow); !errors.Is(err, ErrUnauthorized) {
 		t.Fatalf("verify = %v, want ErrUnauthorized", err)
 	}
 }
@@ -272,7 +262,7 @@ func TestSignedPathIsRelativeToTheNodeURL(t *testing.T) {
 // registered URL still verifies the request, over a real connection.
 func TestSignedRequestThroughAPrefixStrippingProxy(t *testing.T) {
 	worker := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if err := Verify(r, testSecret); err != nil {
+		if err := VerifySigned(r, testSecret); err != nil {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}

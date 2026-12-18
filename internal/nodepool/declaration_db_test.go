@@ -161,7 +161,7 @@ func TestSignedProxyDeclarationIgnoresPublicURLDB(t *testing.T) {
 	}
 }
 
-// A shadow-mode proxy declares to the database and over its key. The
+// A proxy row can hold locks a database declaration left. The
 // database declaration owns the public_url lock: the signed one neither
 // releases it (by omitting public_url) nor changes the value, while the
 // database declaration keeps setting and releasing it as before.

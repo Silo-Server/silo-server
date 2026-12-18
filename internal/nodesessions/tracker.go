@@ -64,15 +64,6 @@ type SessionInfo struct {
 	// StreamPlannedSeconds is the stored duration that transcode was planned
 	// with; the core lowers the duration only while it is still this.
 	StreamPlannedSeconds float64 `json:"stream_planned_seconds,omitempty"`
-
-	// DeliveryProof is the core's proof that the session was assigned to the
-	// reporting proxy: the delivery proof of the grant or stream token the
-	// proxy last served it under. A proxy's report carries it so the core
-	// writes the session's delivery records only for the proxy it assigned
-	// the session to. It is never stored: a Tracker keeps it beside the
-	// record and adds it only to the reports it builds (ReportSnapshot), and
-	// the core drops it before it writes the record (IngestNodeSessions).
-	DeliveryProof string `json:"delivery_proof,omitempty"`
 }
 
 // Tracker manages the session lifecycle of a single node. It keeps every
@@ -103,9 +94,6 @@ type Tracker struct {
 	// Nothing is added before the first ReportSnapshot.
 	departed map[string]departedSession
 	reports  bool
-	// proofs holds the latest delivery proof of each session a reporting
-	// tracker lists (see SessionInfo.DeliveryProof).
-	proofs map[string]string
 
 	// pending is the latest write of each session record that is not sent yet,
 	// by session ID. One flusher sends them, so requests never wait on Redis.
@@ -166,7 +154,6 @@ func newTracker(nodeURL, nodeName, nodeType string) *Tracker {
 		recentMedia: make(map[string]*recentMedia),
 		lingering:   make(map[string][]byte),
 		departed:    make(map[string]departedSession),
-		proofs:      make(map[string]string),
 		pending:     make(map[string]recordWrite),
 		progress:    make(chan struct{}),
 	}
@@ -288,11 +275,8 @@ func (tr *Tracker) hold(info SessionInfo, lingering bool) *trackedSession {
 	if tr.store == nil {
 		return nil
 	}
-	proof := info.DeliveryProof
-	info.DeliveryProof = ""
 	data, _ := json.Marshal(info) // SessionInfo holds only strings and ints
 	tr.mu.Lock()
-	tr.noteProofLocked(info.SessionID, proof)
 	entry, ok := tr.sessions[info.SessionID]
 	if !ok {
 		entry = &trackedSession{}
@@ -374,13 +358,8 @@ func (tr *Tracker) Touch(ctx context.Context, info SessionInfo) {
 	if tr.store == nil {
 		return
 	}
-	proof := info.DeliveryProof
-	info.DeliveryProof = ""
 	tr.mu.Lock()
 	defer tr.mu.Unlock()
-	// Every Touch keeps the proof, though only the first writes the record:
-	// a proof lapses with the credential it came with.
-	tr.noteProofLocked(info.SessionID, proof)
 	_, known := tr.touched[info.SessionID]
 	if _, lingered := tr.lingering[info.SessionID]; lingered {
 		// The record in Redis is the lingering release's, not this Touch's.

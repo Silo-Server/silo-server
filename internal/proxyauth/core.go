@@ -23,9 +23,9 @@ import (
 const DefaultGrantCacheMillis = nodecontrol.DefaultGrantCacheMillis
 
 // Core is the core's authority of POST self/proxy/authorize
-// (nodecontrol.ProxyGrantAuthority). It decides with Decide over the same
-// stores a database-mode proxy reads, then holds the grant to the proxy that
-// asked, and answers what the proxy needs to serve and cache it.
+// (nodecontrol.ProxyGrantAuthority). It decides with Decide, then holds the
+// grant to the proxy that asked, and answers what the proxy needs to serve
+// and cache it.
 type Core struct {
 	Authority Authority
 	// CacheMillis is grant_cache_ms: how long a proxy may reuse an allowed
@@ -34,10 +34,6 @@ type Core struct {
 	// RelayProofs mints the proof a proxy presents for a grant relay to a
 	// transcode node (WP11). Nil sends none.
 	RelayProofs *RelayProofs
-	// DeliveryProof mints the core's proof that the playback session was
-	// assigned to proxyID, valid until expires, for the proxy's delivery
-	// reports. Nil sends none.
-	DeliveryProof func(proxyID int, playbackSessionID string, expires time.Time) (string, error)
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
 }
@@ -87,26 +83,8 @@ func (c *Core) AuthorizeProxyGrant(ctx context.Context, proxyID int, req nodecon
 		}
 		answer.RelayProof = proof
 	}
-	if c.DeliveryProof != nil {
-		proof, err := c.DeliveryProof(proxyID, req.PlaybackSessionID, now.Add(DeliveryProofTTL))
-		if err != nil {
-			return nil, fmt.Errorf("mint delivery proof: %w", err)
-		}
-		answer.DeliveryProof = proof
-	}
 	return answer, nil
 }
-
-// DeliveryProofTTL is the lifetime of the delivery proof an authorize answer
-// carries: the playback session's (playback.MaxTokenTTL), the lifetime a
-// token-route proof has through its stream token, and never the access
-// token's. A direct play is one request that runs on past the access token's
-// expiry, and the proxy keeps reporting its deliveries with the proof it had
-// when the request started. The cost is the bound on a proxy the session has
-// left: its delivery records still keep that session from the idle sweep for
-// up to this long after its last authorization of it
-// (docs/architecture/proxy-nodes.md, Delivery proofs).
-const DeliveryProofTTL = playback.MaxTokenTTL
 
 func (c *Core) now() time.Time {
 	if c.Now != nil {

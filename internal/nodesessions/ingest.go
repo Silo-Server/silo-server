@@ -96,8 +96,6 @@ func IngestNodeSessions(ctx context.Context, rdb *redis.Client, nodeID int, node
 		}
 		seen[info.SessionID] = struct{}{}
 		info.NodeURL, info.NodeName = nodeURL, nodeName
-		// The proof is for the report only; the stored record never holds it.
-		info.DeliveryProof = ""
 		clampStartedAt(&info, latest)
 		data, _ := json.Marshal(info) // SessionInfo holds only strings and ints
 		keys = append(keys, prefix+info.SessionID)
@@ -106,17 +104,6 @@ func IngestNodeSessions(ctx context.Context, rdb *redis.Client, nodeID int, node
 	args = append(args, prefix)
 	if err := replaceNodeSessions.Run(ctx, rdb, keys, args...).Err(); err != nil {
 		return fmt.Errorf("write node sessions: %w", err)
-	}
-	return nil
-}
-
-// ValidateNodeSessions checks a reported session set as IngestNodeSessions
-// does, without writing it.
-func ValidateNodeSessions(sessions []SessionInfo) error {
-	for _, info := range sessions {
-		if err := validSessionID(info.SessionID); err != nil {
-			return err
-		}
 	}
 	return nil
 }

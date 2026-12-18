@@ -594,7 +594,7 @@ func TestRelayMapsCoreRefusalsToClientStatuses(t *testing.T) {
 		{"transport gone", status(http.StatusNotFound, nodecontrol.ProxyRefusalNotFound, 0), http.StatusNotFound, 0},
 		{"another proxy's token", status(http.StatusForbidden, nodecontrol.ProxyRefusalWrongProxy, 0), 0, 0},
 		{"token the core calls invalid", status(http.StatusForbidden, nodecontrol.ProxyRefusalInvalidToken, 0), 0, 0},
-		{"node without relay_permit_v1", status(http.StatusConflict, nodecontrol.ProxyRefusalNodeUnavailable, 0), 0, 0},
+		{"no keyed node runs the transport", status(http.StatusConflict, nodecontrol.ProxyRefusalNodeUnavailable, 0), 0, 0},
 		{"budget", status(http.StatusTooManyRequests, "", 3*time.Second), http.StatusServiceUnavailable, 3},
 		{"core unavailable", status(http.StatusServiceUnavailable, "", time.Second), http.StatusServiceUnavailable, 1},
 		{"core from before the route", status(http.StatusNotFound, "", 0), http.StatusServiceUnavailable, 1},

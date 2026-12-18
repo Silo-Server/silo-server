@@ -17,9 +17,8 @@ import (
 // A relay follows a store-backed transport with a MoveFollower: it reads the
 // record to learn which node runs the transport, and when that node does not
 // answer it publishes a MoveRequest and waits for the record to name another.
-// A proxy that reads Redis follows for itself (internal/proxy); for a proxy
-// that holds only its node key the core follows, when it issues the relay
-// permit (internal/nodecontrol).
+// The core follows for a proxy when it issues the relay permit
+// (internal/nodecontrol), and for its own relays.
 //
 // Transports whose token carries the full recipe (native sessions) are not
 // followed: a native client replans and gets a new token.

@@ -74,8 +74,8 @@ func (h *PlaybackHandler) ProbeConnectionReceipt(ctx context.Context, user int, 
 // generation is still the receipt's. A replica without the engine records a
 // valid direct receipt without that check. An expired receipt, and a direct
 // receipt of an earlier path on the replica that runs the engine, record
-// nothing. A proxy that holds no shared secret signs its receipts with its own
-// key (verifyConnectionReceiptV3); they are always of the regular class.
+// nothing. A proxy signs its receipts with its own node key
+// (verifyConnectionReceiptV3); they are always of the regular class.
 func (h *PlaybackHandler) probeResultKeyV3(ctx context.Context, user int, device, receipt string) (string, error) {
 	regular := func() string {
 		key, _ := connectionstore.Key(ctx, h.JWTSecret, connectionstore.ClassRegular, "")
@@ -123,8 +123,7 @@ func (h *PlaybackHandler) probeResultKeyV3(ctx context.Context, user int, device
 // header picks. A receipt with a kid was signed by a proxy with its own node
 // key (kid node:<id>) and is checked against that proxy's key alone, never
 // the shared secret, so a malformed or unknown kid is refused. A receipt
-// without one is the API host's or a database proxy's, under the shared
-// secret.
+// without one is the API host's own, under the shared secret.
 func (h *PlaybackHandler) verifyConnectionReceiptV3(receipt string) (*streamtoken.Claims, error) {
 	if _, node := streamtoken.ReceiptKeyID(receipt); node {
 		return streamtoken.VerifyNodeReceipt(receipt, h.NodeReceiptKeys) //nolint:wrapcheck // The caller only tells expiry from refusal.

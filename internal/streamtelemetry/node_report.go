@@ -144,13 +144,6 @@ func (s *RedisStore) IngestNodeSnapshot(ctx context.Context, publisherID, nodeNa
 	return err
 }
 
-// ValidateNodeSnapshot checks reported telemetry as IngestNodeSnapshot does,
-// without storing it, for a report the core checks and then discards.
-func ValidateNodeSnapshot(wire NodeSnapshot, now, latest time.Time) error {
-	_, err := nodeSnapshotFields("", "", 0, 0, wire, now, latest)
-	return err
-}
-
 // nodeSnapshotFields checks reported telemetry and builds the hash fields
 // IngestNodeSnapshot stores, with the caller's identity and time.
 func nodeSnapshotFields(publisherID, nodeName string, epoch int64, sequence uint64, wire NodeSnapshot, now, latest time.Time) (map[string][]byte, error) {

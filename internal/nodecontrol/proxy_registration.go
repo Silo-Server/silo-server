@@ -21,7 +21,7 @@ import (
 var nodeRegistrationFieldsIgnored = promauto.NewCounterVec(prometheus.CounterOpts{
 	Name: "silo_node_registration_ignored_total",
 	Help: "Registrations over a proxy's key that declared a field value its row did not take, by node id and field: a public_url or group other than the row's, or a cap above the row's. Only an administrator sets a proxy's public_url and group or raises its caps.",
-}, []string{shadowNodeLabel, "field"})
+}, []string{nodeLabel, "field"})
 
 // registrationIgnoredWarning is the report-warning kind of an ignored
 // declared field, spaced like the report warnings.

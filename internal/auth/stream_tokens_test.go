@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/nodepool"
-	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
 
@@ -19,23 +18,16 @@ const (
 	tokenTestPath   = "/media/movies/Film (2001)/Film.mkv"
 )
 
-var ed25519Report = json.RawMessage(`{"transport_features":["progressive_remux_relay_v1","` + playback.TransportFeatureStreamTokenEd25519V1 + `"]}`)
-
-// The mixed fleet every test mints for.
+// The nodes every test mints for.
 var (
-	// keyedProxyA and keyedProxyB work from their own node key and say so.
-	keyedProxyA = &nodepool.Node{ID: 7, Type: nodepool.NodeTypeProxy, URL: "http://proxy-a:8090", Capabilities: ed25519Report}
-	keyedProxyB = &nodepool.Node{ID: 8, Type: nodepool.NodeTypeProxy, URL: "http://proxy-b:8090", Capabilities: ed25519Report}
-	// shadowProxy holds a key but still verifies with the shared secret.
-	shadowProxy = &nodepool.Node{ID: 9, Type: nodepool.NodeTypeProxy, URL: "http://proxy-c:8090",
-		Capabilities: json.RawMessage(`{"transport_features":["progressive_remux_relay_v1"]}`)}
-	// databaseProxy has no key; its report claims the feature all the same.
-	databaseProxy = &nodepool.Node{ID: 10, Type: nodepool.NodeTypeProxy, URL: "http://proxy-d:8090", Capabilities: ed25519Report}
-	// transcodeNode holds a key and is not a proxy.
-	transcodeNode = &nodepool.Node{ID: 11, Type: nodepool.NodeTypeTranscode, URL: "http://node:8091", Capabilities: ed25519Report}
+	// keyedProxyA and keyedProxyB hold a node key each.
+	keyedProxyA = &nodepool.Node{ID: 7, Type: nodepool.NodeTypeProxy, URL: "http://proxy-a:8090"}
+	keyedProxyB = &nodepool.Node{ID: 8, Type: nodepool.NodeTypeProxy, URL: "http://proxy-b:8090"}
+	// keylessProxy has not been issued a key.
+	keylessProxy = &nodepool.Node{ID: 10, Type: nodepool.NodeTypeProxy, URL: "http://proxy-d:8090"}
 )
 
-var tokenTestNodeKeys = map[int]string{7: "snk1_7_proxy-a-node-key", 8: "snk1_8_proxy-b-node-key", 9: "snk1_9_proxy-c-node-key"}
+var tokenTestNodeKeys = map[int]string{7: "snk1_7_proxy-a-node-key", 8: "snk1_8_proxy-b-node-key"}
 
 func tokenTestProxyKey(id int) (string, error) {
 	if key := tokenTestNodeKeys[id]; key != "" {
@@ -90,71 +82,53 @@ func proxyVerifier(tokens *StreamTokens, id int, nodeKey string) *streamtoken.Pr
 	return streamtoken.NewProxyVerifier(tokens.PublicKeys, func() (int, bool) { return id, true }, func() string { return nodeKey })
 }
 
-// The format follows the proxy the token is for, by its row: Ed25519 only
-// for a proxy that advertises it and has a node key, HS256 for everything
-// else.
-func TestMixedFleetMintsBySelectedProxyIdentity(t *testing.T) {
+// The format follows where the token is presented: Ed25519 for every proxy,
+// HS256 for media this server serves itself. A proxy that has no key gets no
+// token at all.
+func TestTokenFormatFollowsWhoServesTheMedia(t *testing.T) {
 	tokens, keys := newTestStreamTokens(t)
 	signingKID, _, _ := keys.Signing()
-	stale := *keyedProxyA
-	stale.AdvertisedCapabilitiesHash, stale.CapabilitiesHash = new("upgraded"), new("stored")
-	cases := []struct {
-		name string
-		node *nodepool.Node
-		alg  string
-	}{
-		{"keyed proxy that advertises it", keyedProxyA, "EdDSA"},
-		{"a second keyed proxy", keyedProxyB, "EdDSA"},
-		{"keyed proxy that does not advertise it", shadowProxy, "HS256"},
-		{"advertising proxy without a key", databaseProxy, "HS256"},
-		{"proxy whose stored report is out of date", &stale, "HS256"},
-		{"transcode node", transcodeNode, "HS256"},
-		{"this server", nil, "HS256"},
+	for _, proxy := range []*nodepool.Node{keyedProxyA, keyedProxyB} {
+		token, err := tokens.SignForProxy(proxy, proxyPlaybackClaims(proxy.ID), time.Hour)
+		if err != nil {
+			t.Fatal(err)
+		}
+		header, payload := tokenParts(t, token)
+		if _, inClear := payload["path"]; inClear {
+			t.Fatal("the media path is in the clear")
+		}
+		if header["alg"] != "EdDSA" || header["kid"] != signingKID || payload["spath2"] == nil || payload["spath"] != nil || int(payload["renid"].(float64)) != proxy.ID {
+			t.Fatalf("proxy %d: header %v payload %v, want EdDSA with kid %s, spath2 and renid", proxy.ID, header, payload, signingKID)
+		}
+		if claims, err := tokens.Verify(token); err != nil || claims.MediaPath != tokenTestPath {
+			t.Fatalf("the core does not verify its own token: %v", err)
+		}
+		if _, err := streamtoken.Verify(token, tokenTestSecret); err == nil {
+			t.Fatal("the shared secret verifies an Ed25519 token")
+		}
+		own, err := proxyVerifier(tokens, proxy.ID, tokenTestNodeKeys[proxy.ID]).Verify(token)
+		if err != nil || own.MediaPath != tokenTestPath {
+			t.Fatalf("the proxy it names does not verify it: %v", err)
+		}
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			id := 0
-			if tc.node != nil {
-				id = tc.node.ID
-			}
-			if got := tokens.MintsEd25519For(tc.node); got != (tc.alg == "EdDSA") {
-				t.Fatalf("MintsEd25519For = %v", got)
-			}
-			token, err := tokens.SignForProxy(tc.node, proxyPlaybackClaims(id), time.Hour)
-			if err != nil {
-				t.Fatal(err)
-			}
-			header, payload := tokenParts(t, token)
-			if header["alg"] != tc.alg {
-				t.Fatalf("alg = %v, want %s", header["alg"], tc.alg)
-			}
-			if _, inClear := payload["path"]; inClear {
-				t.Fatal("the media path is in the clear")
-			}
-			claims, err := tokens.Verify(token)
-			if err != nil || claims.MediaPath != tokenTestPath {
-				t.Fatalf("the core does not verify its own token: %v", err)
-			}
-			if tc.alg == "HS256" {
-				if _, has := header["kid"]; has || payload["spath"] == nil || payload["spath2"] != nil || payload["dprf"] != nil {
-					t.Fatalf("an HS256 token carries Ed25519 parts: %v %v", header, payload)
-				}
-				if hs, err := streamtoken.Verify(token, tokenTestSecret); err != nil || hs.MediaPath != tokenTestPath {
-					t.Fatalf("a shared-secret proxy does not verify it: %v", err)
-				}
-				return
-			}
-			if header["kid"] != signingKID || payload["spath2"] == nil || payload["spath"] != nil || int(payload["renid"].(float64)) != id {
-				t.Fatalf("Ed25519 token header %v payload %v, want kid %s, spath2 and renid %d", header, payload, signingKID, id)
-			}
-			if _, err := streamtoken.Verify(token, tokenTestSecret); err == nil {
-				t.Fatal("the shared secret verifies an Ed25519 token")
-			}
-			own, err := proxyVerifier(tokens, id, tokenTestNodeKeys[id]).Verify(token)
-			if err != nil || own.MediaPath != tokenTestPath {
-				t.Fatalf("the proxy it names does not verify it: %v", err)
-			}
-		})
+
+	local, err := tokens.SignForProxy(nil, proxyPlaybackClaims(0), time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	header, payload := tokenParts(t, local)
+	if _, has := header["kid"]; has || header["alg"] != "HS256" || payload["spath"] == nil || payload["spath2"] != nil {
+		t.Fatalf("this server's own token: header %v payload %v, want HS256 with spath", header, payload)
+	}
+	if claims, err := tokens.Verify(local); err != nil || claims.MediaPath != tokenTestPath {
+		t.Fatalf("the core does not verify its own HS256 token: %v", err)
+	}
+	if _, err := proxyVerifier(tokens, keyedProxyA.ID, tokenTestNodeKeys[keyedProxyA.ID]).Verify(local); err == nil {
+		t.Fatal("a proxy verifies an HS256 token")
+	}
+
+	if token, err := tokens.SignForProxy(keylessProxy, proxyPlaybackClaims(keylessProxy.ID), time.Hour); !errors.Is(err, streamtoken.ErrNoProxyKey) || token != "" {
+		t.Fatalf("a proxy without a key = %q, %v, want ErrNoProxyKey and no token", token, err)
 	}
 }
 
@@ -189,8 +163,8 @@ func TestEd25519MintNeverFallsBackToHS256(t *testing.T) {
 	if token, err := none.SignForProxy(keyedProxyA, claims, time.Hour); !errors.Is(err, streamtoken.ErrNoSigningKey) || token != "" {
 		t.Fatalf("without keys = %q, %v, want ErrNoSigningKey", token, err)
 	}
-	if token, err := none.SignForProxy(shadowProxy, proxyPlaybackClaims(shadowProxy.ID), time.Hour); err != nil || token == "" {
-		t.Fatalf("an HS256 proxy needs no keys: %v", err)
+	if token, err := none.SignForProxy(nil, proxyPlaybackClaims(0), time.Hour); err != nil || token == "" {
+		t.Fatalf("this server's own token needs no signing keys: %v", err)
 	}
 
 	tokens := NewStreamTokens(func() string { return tokenTestSecret }, tokenTestProxyKey)
@@ -214,21 +188,6 @@ func TestEd25519MintNeverFallsBackToHS256(t *testing.T) {
 	if token, err := tokens.SignForProxy(keyedProxyA, bare, time.Hour); err == nil || token != "" {
 		t.Fatalf("a token without a session = %q, %v", token, err)
 	}
-	// A proxy whose key the registry lost between the check and the seal.
-	flaky := NewStreamTokens(func() string { return tokenTestSecret }, tokenTestProxyKey)
-	calls := 0
-	flaky.proxyKey = func(id int) (string, error) {
-		if calls++; calls > 1 {
-			return "", nodepool.ErrNoNodeKey
-		}
-		return tokenTestProxyKey(id)
-	}
-	if err := flaky.SetKeys(mustSigningKeys(t)); err != nil {
-		t.Fatal(err)
-	}
-	if token, err := flaky.SignForProxy(keyedProxyA, claims, time.Hour); !errors.Is(err, streamtoken.ErrNoProxyKey) || token != "" {
-		t.Fatalf("a key lost before the seal = %q, %v, want ErrNoProxyKey", token, err)
-	}
 }
 
 func mustSigningKeys(t testing.TB) *StreamSigningKeys {
@@ -240,9 +199,9 @@ func mustSigningKeys(t testing.TB) *StreamSigningKeys {
 	return keys
 }
 
-// Download and probe tokens name their proxy in pxnid. For a proxy that
-// verifies Ed25519 the token names it in renid too, the claim that format
-// reads; claims that name another proxy are refused.
+// Download and probe tokens name their proxy in pxnid, and in renid too, the
+// claim the Ed25519 format reads; claims that name another proxy are
+// refused.
 func TestEd25519ProbeAndDownloadBindCorrectProxy(t *testing.T) {
 	tokens, _ := newTestStreamTokens(t)
 	download := func(id int) streamtoken.Claims {
@@ -261,9 +220,6 @@ func TestEd25519ProbeAndDownloadBindCorrectProxy(t *testing.T) {
 			if header["alg"] != "EdDSA" || int(payload["renid"].(float64)) != keyedProxyA.ID || int(payload["pxnid"].(float64)) != keyedProxyA.ID {
 				t.Fatalf("header %v payload %v, want EdDSA bound to proxy %d in renid and pxnid", header, payload, keyedProxyA.ID)
 			}
-			if payload["dprf"] != nil {
-				t.Fatal("a token that is not a playback session carries a delivery proof")
-			}
 			claims, err := proxyVerifier(tokens, keyedProxyA.ID, tokenTestNodeKeys[keyedProxyA.ID]).Verify(token)
 			if err != nil || claims.ProxyNodeID != keyedProxyA.ID || claims.SessionID == "" {
 				t.Fatalf("proxy A: %v", err)
@@ -279,15 +235,6 @@ func TestEd25519ProbeAndDownloadBindCorrectProxy(t *testing.T) {
 			wrong.RoutingEgressNodeID = keyedProxyB.ID
 			if token, err := tokens.SignForProxy(keyedProxyA, wrong, time.Minute); !errors.Is(err, ErrStreamTokenBinding) || token != "" {
 				t.Fatalf("renid for another proxy = %q, %v, want ErrStreamTokenBinding", token, err)
-			}
-			// The shared-secret token is what it was: pxnid and no renid.
-			legacy, err := tokens.SignForProxy(shadowProxy, mint(shadowProxy.ID), time.Minute)
-			if err != nil {
-				t.Fatal(err)
-			}
-			header, payload = tokenParts(t, legacy)
-			if header["alg"] != "HS256" || payload["renid"] != nil || int(payload["pxnid"].(float64)) != shadowProxy.ID {
-				t.Fatalf("legacy header %v payload %v, want HS256 with pxnid alone", header, payload)
 			}
 		})
 	}
@@ -360,33 +307,6 @@ func TestStreamTokensVerifyAcrossARotation(t *testing.T) {
 	}
 }
 
-// A playback token for a keyed proxy carries the core's delivery proof for
-// that proxy and session.
-func TestEd25519PlaybackTokenCarriesADeliveryProof(t *testing.T) {
-	tokens, _ := newTestStreamTokens(t)
-	token, err := tokens.SignForProxy(keyedProxyA, proxyPlaybackClaims(keyedProxyA.ID), time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
-	claims, err := tokens.Verify(token)
-	if err != nil || claims.DeliveryProof == "" {
-		t.Fatalf("delivery proof = %q, %v", claims.DeliveryProof, err)
-	}
-	if err := tokens.VerifyDeliveryProof(claims.DeliveryProof, keyedProxyA.ID, claims.SessionID); err != nil {
-		t.Fatalf("the proof does not verify for its proxy and session: %v", err)
-	}
-	if err := tokens.VerifyDeliveryProof(claims.DeliveryProof, keyedProxyB.ID, claims.SessionID); !errors.Is(err, streamtoken.ErrDeliveryProof) {
-		t.Fatalf("another proxy = %v, want ErrDeliveryProof", err)
-	}
-	if err := tokens.VerifyDeliveryProof(claims.DeliveryProof, keyedProxyA.ID, "session-2"); !errors.Is(err, streamtoken.ErrDeliveryProof) {
-		t.Fatalf("another session = %v, want ErrDeliveryProof", err)
-	}
-	tokens.now = func() time.Time { return time.Now().Add(time.Hour + time.Minute) }
-	if err := tokens.VerifyDeliveryProof(claims.DeliveryProof, keyedProxyA.ID, claims.SessionID); !errors.Is(err, streamtoken.ErrDeliveryProof) {
-		t.Fatalf("after the token's lifetime = %v, want ErrDeliveryProof", err)
-	}
-}
-
 // The package helpers keep a caller without the service on the shared secret.
 func TestStreamTokenHelpersWithoutTheService(t *testing.T) {
 	token, err := SignStreamTokenFor(nil, tokenTestSecret, keyedProxyA, proxyPlaybackClaims(keyedProxyA.ID), time.Hour)
@@ -403,7 +323,10 @@ func TestStreamTokenHelpersWithoutTheService(t *testing.T) {
 	if _, err := none.Verify(token); err == nil {
 		t.Fatal("a nil service verified a token")
 	}
-	if none.MintsEd25519For(keyedProxyA) || none.PublicKeys() != nil {
+	if none.PublicKeys() != nil {
 		t.Fatal("a nil service claims keys")
+	}
+	if token, err := none.SignForProxy(keyedProxyA, proxyPlaybackClaims(keyedProxyA.ID), time.Hour); err == nil || token != "" {
+		t.Fatalf("a nil service minted %q for a proxy", token)
 	}
 }

@@ -23,7 +23,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/proxyauth/proxyauthtest"
 )
 
-// runtime is a proxy's configuration: the fixture's secret, and its row.
+// runtime is a proxy's configuration and its row.
 type runtime struct {
 	cfg *config.Config
 	id  int
@@ -33,13 +33,11 @@ func (r runtime) Config() *config.Config            { return r.cfg }
 func (r runtime) NodeRowID() (int, bool)            { return r.id, r.id > 0 }
 func (r runtime) ForceReload(context.Context) error { return nil }
 
-func newRuntime(secret string, id int) runtime {
-	cfg := &config.Config{}
-	cfg.Auth.JWTSecret = secret
-	return runtime{cfg: cfg, id: id}
+func newRuntime(id int) runtime {
+	return runtime{cfg: &config.Config{}, id: id}
 }
 
-// wireCore is the core as a key-only proxy reaches it: the core's
+// wireCore is the core as a proxy reaches it: the core's
 // authority, behind a JSON round trip of the frozen wire types, for the
 // proxy whose key signed the call.
 type wireCore struct {
@@ -102,10 +100,10 @@ func get(t *testing.T, srv *proxy.Server, session, bearer string) answer {
 	return got
 }
 
-// A proxy that decides /stream/v3 itself from the database and a key-only
-// proxy that asks the core answer every row of the decision table alike:
-// status, error code, Retry-After and the media itself.
-func TestKeyOnlyProxyDecidesLikeADatabaseProxy(t *testing.T) {
+// A proxy answers every row of the core's decision table to its viewer as
+// the core decided it: status, error code and the media itself, through the
+// frozen wire types and the proxy's grant cache.
+func TestProxyAnswersTheCoresDecisionTable(t *testing.T) {
 	media := filepath.Join(t.TempDir(), "movie.mp4")
 	if err := os.WriteFile(media, []byte("0123456789"), 0o600); err != nil {
 		t.Fatal(err)
@@ -118,34 +116,21 @@ func TestKeyOnlyProxyDecidesLikeADatabaseProxy(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	deny := playback.NewStreamDeny(rdb)
-	grants := proxyauthtest.NewGrants(media)
-
-	database := proxy.NewServer(newRuntime(proxyauthtest.Secret, proxyauthtest.ProxyID), nodesessions.NewTracker(nil, "http://proxy-11", "proxy-11", "proxy"))
-	database.SetMediaGrantAuthority(grants, proxyauthtest.Logins{})
-	database.SetStreamDeny(deny)
-
 	core := &proxyauth.Core{Authority: proxyauth.Authority{
 		Secret: func() string { return proxyauthtest.Secret },
-		Grants: grants, Logins: proxyauthtest.Logins{}, Deny: deny,
+		Grants: proxyauthtest.NewGrants(media), Logins: proxyauthtest.Logins{}, Deny: playback.NewStreamDeny(rdb),
 	}}
-	// The key-only proxy has no secret of its own.
-	keyOnly := proxy.NewServer(newRuntime("", proxyauthtest.ProxyID), nodesessions.NewTracker(nil, "http://proxy-11", "proxy-11", "proxy"))
-	keyOnly.SetGrantAuthorizer(corebackend.NewGrants(wireCore{authority: core, proxyID: proxyauthtest.ProxyID}, corebackend.GrantsOptions{}))
+	srv := proxy.NewServer(newRuntime(proxyauthtest.ProxyID), nodesessions.NewReportingTracker("http://proxy-11", "proxy-11", "proxy"))
+	srv.SetGrantAuthorizer(corebackend.NewGrants(wireCore{authority: core, proxyID: proxyauthtest.ProxyID}, corebackend.GrantsOptions{}))
 
 	for _, tc := range proxyauthtest.Cases() {
 		t.Run(tc.Name, func(t *testing.T) {
-			token := tc.Token(t)
-			fromDatabase := get(t, database, tc.Session, token)
-			fromCore := get(t, keyOnly, tc.Session, token)
-			if fromDatabase != fromCore {
-				t.Fatalf("database proxy answered %+v, key-only proxy %+v", fromDatabase, fromCore)
+			got := get(t, srv, tc.Session, tc.Token(t))
+			if got.status != tc.Status || got.code != tc.Code {
+				t.Fatalf("answer = %+v, want %d %q", got, tc.Status, tc.Code)
 			}
-			if fromCore.status != tc.Status || fromCore.code != tc.Code {
-				t.Fatalf("answer = %+v, want %d %q", fromCore, tc.Status, tc.Code)
-			}
-			if tc.Status == http.StatusOK && fromCore.body != "0123456789" {
-				t.Fatalf("media = %q", fromCore.body)
+			if tc.Status == http.StatusOK && got.body != "0123456789" {
+				t.Fatalf("media = %q", got.body)
 			}
 		})
 	}

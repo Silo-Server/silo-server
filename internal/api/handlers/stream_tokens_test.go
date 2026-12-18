@@ -27,15 +27,13 @@ const (
 	mixedFleetSecret   = "test-secret"
 	keyedProxyID       = 41
 	keyedProxyNodeKey  = "snk1_41_keyed-proxy-node-key"
-	sharedProxyID      = 42
 	otherKeyedProxyID  = 43
 	otherProxyNodeKey  = "snk1_43_other-proxy-node-key"
 	mixedFleetProxyURL = "http://proxy.test"
 )
 
-// mixedFleetTokens is the token service of a core whose fleet has proxies
-// that work from their own node key (ids 41 and 43) and one that works from
-// the shared secret (id 42).
+// mixedFleetTokens is the token service of a core with two proxies (ids 41
+// and 43), each with its own node key.
 func mixedFleetTokens(t testing.TB) *auth.StreamTokens {
 	t.Helper()
 	tokens := auth.NewStreamTokens(func() string { return mixedFleetSecret }, func(id int) (string, error) {
@@ -57,12 +55,8 @@ func mixedFleetTokens(t testing.TB) *auth.StreamTokens {
 	return tokens
 }
 
-// mixedFleetProxy is a pooled proxy row. A keyed one advertises that it
-// verifies Ed25519 stream tokens.
-func mixedFleetProxy(id int, url string, keyed bool, features ...string) *nodepool.Node {
-	if keyed {
-		features = append(features, playback.TransportFeatureStreamTokenEd25519V1)
-	}
+// mixedFleetProxy is a pooled proxy row.
+func mixedFleetProxy(id int, url string, features ...string) *nodepool.Node {
 	report, _ := json.Marshal(playback.HWAccelInfo{TransportFeatures: features})
 	return &nodepool.Node{ID: id, Type: nodepool.NodeTypeProxy, URL: url, Enabled: true, Healthy: true, Capabilities: report}
 }
@@ -83,44 +77,29 @@ func tokenAlgorithm(t testing.TB, token string) string {
 	return decoded.Alg
 }
 
-// verifyAsProxy checks token the way the proxy it was minted for does: a
-// keyed proxy with the public keys and its own node key, any other with the
-// shared secret.
+// verifyAsProxy checks token the way the proxy it was minted for does: with
+// the core's public keys and its own node key.
 func verifyAsProxy(t testing.TB, tokens *auth.StreamTokens, proxy *nodepool.Node, token string) *streamtoken.Claims {
 	t.Helper()
-	keyed := tokens.MintsEd25519For(proxy)
-	want := "HS256"
-	if keyed {
-		want = "EdDSA"
+	if got := tokenAlgorithm(t, token); got != "EdDSA" {
+		t.Fatalf("token for proxy %d is %s, want EdDSA", proxy.ID, got)
 	}
-	if got := tokenAlgorithm(t, token); got != want {
-		t.Fatalf("token for proxy %d is %s, want %s", proxy.ID, got, want)
-	}
-	var (
-		claims *streamtoken.Claims
-		err    error
-	)
-	if keyed {
-		nodeKey := map[int]string{keyedProxyID: keyedProxyNodeKey, otherKeyedProxyID: otherProxyNodeKey}[proxy.ID]
-		claims, err = streamtoken.NewProxyVerifier(tokens.PublicKeys, func() (int, bool) { return proxy.ID, true }, func() string { return nodeKey }).Verify(token)
-	} else {
-		claims, err = streamtoken.Verify(token, mixedFleetSecret)
-	}
+	nodeKey := map[int]string{keyedProxyID: keyedProxyNodeKey, otherKeyedProxyID: otherProxyNodeKey}[proxy.ID]
+	claims, err := streamtoken.NewProxyVerifier(tokens.PublicKeys, func() (int, bool) { return proxy.ID, true }, func() string { return nodeKey }).Verify(token)
 	if err != nil {
 		t.Fatalf("proxy %d does not verify its token: %v", proxy.ID, err)
 	}
 	return claims
 }
 
-// Every place the native API mints a token for a proxy follows the proxy the
-// planner picked: Ed25519 for one that works from its own node key, the
-// shared-secret token for any other.
-func TestMixedFleetMintsBySelectedProxyIdentity(t *testing.T) {
+// Every place the native API mints a token for a proxy mints the Ed25519
+// token that proxy verifies, and a token for this server stays HS256.
+func TestProxyTokensAreEd25519AndLocalTokensHS256(t *testing.T) {
 	tokens := mixedFleetTokens(t)
 	file := v3HandlerFixtureFile(t)
 	for name, proxy := range map[string]*nodepool.Node{
-		"keyed proxy":         mixedFleetProxy(keyedProxyID, mixedFleetProxyURL, true),
-		"shared-secret proxy": mixedFleetProxy(sharedProxyID, mixedFleetProxyURL, false),
+		"a proxy":       mixedFleetProxy(keyedProxyID, mixedFleetProxyURL),
+		"another proxy": mixedFleetProxy(otherKeyedProxyID, mixedFleetProxyURL),
 	} {
 		t.Run(name, func(t *testing.T) {
 			handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
@@ -166,7 +145,7 @@ func TestMixedFleetMintsBySelectedProxyIdentity(t *testing.T) {
 				t.Fatal("the core does not recover the recipe from the token it minted")
 			}
 
-			// A token minted for this server is HS256 whatever the fleet holds.
+			// A token minted for this server is HS256.
 			local := handler.signSessionToken(card, false)
 			if tokenAlgorithm(t, local) != "HS256" {
 				t.Fatal("an API-local token is not HS256")
@@ -175,16 +154,16 @@ func TestMixedFleetMintsBySelectedProxyIdentity(t *testing.T) {
 	}
 }
 
-// A committed proxy route never gets the other token format: when the
-// Ed25519 token cannot be minted the builders fall back to this server's own
-// route, with this server's own token.
-func TestProxyURLBuildersNeverDowngradeAKeyedProxy(t *testing.T) {
+// A proxy route never gets the shared-secret token: when the Ed25519 token
+// cannot be minted the builders fall back to this server's own route, with
+// this server's own token.
+func TestProxyURLBuildersNeverMintHS256ForAProxy(t *testing.T) {
 	// A core that has not read any signing keys.
 	keyless := auth.NewStreamTokens(func() string { return mixedFleetSecret }, func(int) (string, error) { return keyedProxyNodeKey, nil })
 	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.JWTSecret, handler.StreamTokens = mixedFleetSecret, keyless
 	file := v3HandlerFixtureFile(t)
-	proxy := mixedFleetProxy(keyedProxyID, mixedFleetProxyURL, true)
+	proxy := mixedFleetProxy(keyedProxyID, mixedFleetProxyURL)
 	session := &playback.Session{ID: "session-direct", UserID: 7, ProfileID: "profile-1", MediaFileID: file.ID, PlayMethod: playback.PlayDirect}
 	if url, byProxy := handler.identityStreamURLV3(session, file, proxy, netaccess.Path{}, nodepool.DirectMedia{}); byProxy || strings.HasPrefix(url, mixedFleetProxyURL) {
 		t.Fatalf("direct play URL = %q (proxy %v), want the API-local route", url, byProxy)
@@ -195,8 +174,8 @@ func TestProxyURLBuildersNeverDowngradeAKeyedProxy(t *testing.T) {
 	}
 }
 
-// Probe and download tokens are bound to the proxy that serves them in both
-// formats, and a keyed proxy's are Ed25519 tokens only it verifies.
+// Probe and download tokens are Ed25519 tokens bound to the proxy that
+// serves them, which only it verifies.
 func TestEd25519ProbeAndDownloadBindCorrectProxy(t *testing.T) {
 	tokens := mixedFleetTokens(t)
 	// The proxy: its capability inventory for the probe's planning, and a 200
@@ -209,13 +188,9 @@ func TestEd25519ProbeAndDownloadBindCorrectProxy(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer served.Close()
-	for name, keyed := range map[string]bool{"keyed proxy": true, "shared-secret proxy": false} {
+	for name, id := range map[string]int{"a proxy": keyedProxyID} {
 		t.Run(name, func(t *testing.T) {
-			id := sharedProxyID
-			if keyed {
-				id = keyedProxyID
-			}
-			proxy := mixedFleetProxy(id, served.URL, keyed, playback.TransportFeatureBandwidthProbeV1)
+			proxy := mixedFleetProxy(id, served.URL, playback.TransportFeatureBandwidthProbeV1)
 			proxies := nodepool.NewProxyPool()
 			proxies.SetNodes([]*nodepool.Node{proxy})
 			planner := nodepool.NewPlanner(proxies, nodepooltest.NewTranscodePool())
@@ -232,7 +207,7 @@ func TestEd25519ProbeAndDownloadBindCorrectProxy(t *testing.T) {
 			if probe.PlayMethod != streamtoken.PlayMethodBandwidthProbe || probe.ProxyNodeID != id || !strings.HasPrefix(probe.SessionID, "probe-") || probe.UserID != 7 {
 				t.Fatalf("probe claims = %+v", probe)
 			}
-			if keyed != (probe.RoutingEgressNodeID == id) {
+			if probe.RoutingEgressNodeID != id {
 				t.Fatalf("probe renid = %d", probe.RoutingEgressNodeID)
 			}
 
@@ -252,14 +227,12 @@ func TestEd25519ProbeAndDownloadBindCorrectProxy(t *testing.T) {
 			if download.MediaPath != "/media/movie.mkv" || download.ProxyNodeID != id || download.PlayMethod != streamtoken.PlayMethodDownload {
 				t.Fatalf("download claims = %+v", download)
 			}
-			if keyed {
-				// Another keyed proxy holds the same public keys and still
-				// cannot use either token.
-				other := streamtoken.NewProxyVerifier(tokens.PublicKeys, func() (int, bool) { return otherKeyedProxyID, true }, func() string { return otherProxyNodeKey })
-				for _, token := range []string{path.Base(strings.SplitN(target, "?", 2)[0]), strings.TrimPrefix(rec.Header().Get("Location"), served.URL+"/downloads/file/")} {
-					if _, err := other.Verify(token); err == nil {
-						t.Fatal("another keyed proxy verifies a token bound to this one")
-					}
+			// Another proxy holds the same public keys and still cannot use
+			// either token.
+			other := streamtoken.NewProxyVerifier(tokens.PublicKeys, func() (int, bool) { return otherKeyedProxyID, true }, func() string { return otherProxyNodeKey })
+			for _, token := range []string{path.Base(strings.SplitN(target, "?", 2)[0]), strings.TrimPrefix(rec.Header().Get("Location"), served.URL+"/downloads/file/")} {
+				if _, err := other.Verify(token); err == nil {
+					t.Fatal("another proxy verifies a token bound to this one")
 				}
 			}
 		})
@@ -271,7 +244,7 @@ func TestEd25519ProbeAndDownloadBindCorrectProxy(t *testing.T) {
 // for this server's own media routes.
 func TestCoreRecoveryAcceptsBothFormatsWithoutCrossRouteReplay(t *testing.T) {
 	tokens := mixedFleetTokens(t)
-	proxy := mixedFleetProxy(keyedProxyID, mixedFleetProxyURL, true)
+	proxy := mixedFleetProxy(keyedProxyID, mixedFleetProxyURL)
 	card := playback.NewRecipeCard(7, "profile-1", 42, "http://node.test", playback.TranscodeOpts{SessionID: "session-1", InputPath: "/media/movie.mkv", TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 6})
 	card.RoutingWorkload, card.RoutingExecution, card.RoutingEgress, card.RoutingEgressNodeID = string(noderouting.WorkloadVideoTranscode), string(noderouting.ExecutionTranscode), string(noderouting.EgressProxy), proxy.ID
 	edToken, err := tokens.SignForProxy(proxy, card.ToClaims(), time.Hour)

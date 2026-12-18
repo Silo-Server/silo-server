@@ -1,21 +1,15 @@
 package nodee2e
 
 import (
+	"encoding/json"
 	"net/http"
-	"strconv"
 	"testing"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/nodecontrol"
-	"github.com/Silo-Server/silo-server/internal/nodesessions"
-	"github.com/Silo-Server/silo-server/internal/playback"
-	"github.com/Silo-Server/silo-server/internal/proxy"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
-
-// algorithmHS256 is the JWT alg of the shared-secret stream token.
-const algorithmHS256 = "HS256"
 
 // playDirect requests a direct play with a token in the URL and returns the
 // status.
@@ -196,8 +190,8 @@ func replaceProxyKey(t *testing.T, c *cluster, p *keyOnlyProxy) {
 	if err := p.remote.ForceReload(t.Context()); nodecontrol.Status(err) != http.StatusUnauthorized || !p.remote.KeyRejected() {
 		t.Fatalf("configuration read with the replaced key: %v, key rejected %v", err, p.remote.KeyRejected())
 	}
-	if health := readHealth(t, p.url()); !health.KeyRejected || health.Control != proxy.ControlCore {
-		t.Fatalf("health = %+v, want key_rejected on a key-only proxy", health)
+	if health := readHealth(t, p.url()); !health.KeyRejected {
+		t.Fatalf("health = %+v, want key_rejected", health)
 	}
 	// The cached grant lapses and cannot be had again.
 	c.clock.Advance(10 * time.Second)
@@ -231,173 +225,19 @@ func replaceProxyKey(t *testing.T, c *cluster, p *keyOnlyProxy) {
 	}
 }
 
-// Database, shadow and key-only proxies are served by the same core at once,
-// and nothing changes for the proxies that serve from the database:
-//
-//   - each names its control plane in health;
-//   - the core mints the shared-secret HS256 token for media it serves
-//     itself and for a database or shadow proxy, which advertise nothing
-//     else, and the Ed25519 token only for a key-only proxy, which
-//     advertises stream_token_ed25519_v1;
-//   - a database and a shadow proxy serve their HS256 tokens and /stream/v3
-//     grants exactly as before, write their own records to Redis, and refuse
-//     an Ed25519 token; a key-only proxy serves the Ed25519 token bound to
-//     its row and refuses an HS256 token and a sibling's token;
-//   - a shadow proxy's shadow reports are fenced apart from real reports and
-//     write nothing, so its real records are its own;
-//   - a revocation reaches all three: the deny marker for the proxies on
-//     Redis, the sync for the key-only one.
-func TestMixedFleetCompatibility(t *testing.T) {
-	c := newCluster(t, clusterOptions{})
-	keyOnly := c.startProxy(t)
-	sibling := c.startProxyAs(t, otherProxyID, 0)
-	database := c.startDatabaseProxy(t, databaseProxyID, false)
-	shadow := c.startDatabaseProxy(t, shadowProxyID, true)
-	urls := map[int]string{databaseProxyID: database.url(), shadowProxyID: shadow.url(), proxyID: keyOnly.url()}
-
-	for name, tc := range map[string]struct {
-		url     string
-		control string
-		ownKey  bool
-	}{
-		"database": {database.url(), proxy.ControlDatabase, false},
-		"shadow":   {shadow.url(), proxy.ControlShadow, true},
-		"key-only": {keyOnly.url(), proxy.ControlCore, true},
-	} {
-		if health := readHealth(t, tc.url); health.Status != "ok" || health.Control != tc.control || health.NodeKeyAuth != tc.ownKey || health.KeyRejected {
-			t.Errorf("%s proxy health = %+v, want control %s", name, health, tc.control)
-		}
-	}
-
-	// The format follows what each proxy advertises.
-	tokens := map[int]string{}
-	for id, want := range map[int]string{
-		databaseProxyID: algorithmHS256, shadowProxyID: algorithmHS256,
-		proxyID: streamtoken.AlgorithmEdDSA, otherProxyID: streamtoken.AlgorithmEdDSA,
-	} {
-		row := c.nodes.row(id)
-		advertises := playback.NodeAdvertisesTransportFeature(row, playback.TransportFeatureStreamTokenEd25519V1)
-		tokens[id] = c.mintToken(c.directClaims("fleet-"+strconv.Itoa(id), id), time.Hour)
-		if got := tokenAlgorithm(t, tokens[id]); got != want || advertises != (want == streamtoken.AlgorithmEdDSA) || c.tokens.MintsEd25519For(row) != advertises {
-			t.Errorf("proxy %d: token %s, advertises Ed25519 %v; want %s", id, got, advertises, want)
-		}
-	}
-	apiLocal := c.directClaims("fleet-local", 0)
-	apiLocal.RoutingEgress = ""
-	if got := tokenAlgorithm(t, c.mintToken(apiLocal, time.Hour)); got != algorithmHS256 {
-		t.Errorf("a token for media the API serves itself is %s", got)
-	}
-
-	// Each serves its own token, and none serves another format or proxy's.
-	for name, tc := range map[string]struct {
-		url    string
-		token  string
-		status int
-	}{
-		"database, its HS256 token":         {database.url(), tokens[databaseProxyID], http.StatusOK},
-		"shadow, its HS256 token":           {shadow.url(), tokens[shadowProxyID], http.StatusOK},
-		"key-only, its Ed25519 token":       {keyOnly.url(), tokens[proxyID], http.StatusOK},
-		"database, an Ed25519 token":        {database.url(), tokens[proxyID], http.StatusUnauthorized},
-		"shadow, an Ed25519 token":          {shadow.url(), tokens[proxyID], http.StatusUnauthorized},
-		"key-only, an HS256 token":          {keyOnly.url(), mustSign(t, c.directClaims("fleet-legacy", proxyID)), http.StatusUnauthorized},
-		"key-only, its sibling's token":     {keyOnly.url(), tokens[otherProxyID], http.StatusUnauthorized},
-		"sibling, the key-only one's token": {sibling.url(), tokens[proxyID], http.StatusUnauthorized},
-	} {
-		if got := playDirect(t, tc.url, tc.token); got != tc.status {
-			t.Errorf("%s = %d, want %d", name, got, tc.status)
-		}
-	}
-
-	// /stream/v3: the database proxies decide from the stored grant and the
-	// login themselves, the key-only one asks the core.
-	access := c.accessToken(userID, defaultLogin)
-	authorizes := c.calls.count(nodecontrol.PathProxyAuthorize)
-	for id, base := range urls {
-		session := "fleet-grant-" + strconv.Itoa(id)
-		c.putGrant(c.directCard(session, id))
-		if status, _, body := do(t, grantRequest(t, http.MethodGet, base+"/stream/v3/"+session, access)); status != http.StatusOK || len(body) != mediaSize {
-			t.Errorf("proxy %d /stream/v3 = %d, %d bytes", id, status, len(body))
-		}
-	}
-	if got := c.calls.count(nodecontrol.PathProxyAuthorize) - authorizes; got != 1 {
-		t.Errorf("the core decided %d grants, want only the key-only proxy's", got)
-	}
-
-	// Records: the database proxies write their own, the key-only one's
-	// arrive with its report.
-	for _, id := range []int{databaseProxyID, shadowProxyID} {
-		waitFor(t, "proxy "+strconv.Itoa(id)+"'s own delivery record", func() bool { return !c.recentDelivery("fleet-grant-" + strconv.Itoa(id)).IsZero() })
-	}
-	if at := c.recentDelivery("fleet-grant-" + strconv.Itoa(proxyID)); !at.IsZero() {
-		t.Error("the key-only proxy's delivery was recorded before its report")
-	}
-	c.reconcile(t)
-	if at := c.recentDelivery("fleet-grant-" + strconv.Itoa(proxyID)); at.IsZero() {
-		t.Error("the key-only proxy's report recorded no delivery")
-	}
-	shadowReportsAreDiscarded(t, c, shadow)
-
-	// One revocation each, on either core replica. The key-only proxy's
-	// session is one it has served; the sync ends it at once. A proxy on
-	// Redis answers a session it checked in the last two seconds from its
-	// cache, which is the lag it always had, so theirs are sessions they
-	// have not just served.
-	revoked := map[int]string{proxyID: tokens[proxyID]}
-	for _, id := range []int{databaseProxyID, shadowProxyID} {
-		revoked[id] = c.mintToken(c.directClaims("fleet-revoked-"+strconv.Itoa(id), id), time.Hour)
-	}
-	for i, id := range []int{databaseProxyID, shadowProxyID} {
-		c.terminate(i%2, "fleet-revoked-"+strconv.Itoa(id))
-	}
-	c.terminate(1, "fleet-"+strconv.Itoa(proxyID))
-	c.reconcile(t)
-	for id, base := range urls {
-		if got := playDirect(t, base, revoked[id]); got != http.StatusGone {
-			t.Errorf("proxy %d serves a terminated session: %d, want 410", id, got)
-		}
-	}
+// proxyHealth is what a proxy's unsigned health says about its key.
+type proxyHealth struct {
+	Status      string `json:"status"`
+	NodeKeyAuth bool   `json:"node_key_auth"`
+	KeyRejected bool   `json:"key_rejected"`
 }
 
-// shadowReportsAreDiscarded shows a shadow proxy's shadow reports accepted,
-// fenced apart from real reports, and written nowhere.
-func shadowReportsAreDiscarded(t *testing.T, c *cluster, shadow *databaseProxy) {
+func readHealth(t *testing.T, baseURL string) proxyHealth {
 	t.Helper()
-	if err := shadow.shadow.Flush(t.Context()); err != nil {
-		t.Fatalf("shadow report: %v", err)
+	status, _, body := do(t, newRequest(t, http.MethodGet, baseURL+"/api/v1/health", nil))
+	var health proxyHealth
+	if err := json.Unmarshal(body, &health); status != http.StatusOK || err != nil {
+		t.Fatalf("health = %d %s", status, body)
 	}
-	sent, raw := shadow.poster.last(t)
-	if !sent.Shadow || len(sent.Sessions) == 0 {
-		t.Fatalf("the shadow report is not one, or lists nothing: shadow %v, %d sessions", sent.Shadow, len(sent.Sessions))
-	}
-	if _, err := shadow.client.PostShadowReport(t.Context(), raw); nodecontrol.Status(err) != http.StatusConflict {
-		t.Errorf("a replayed shadow report = %v, want 409 from the shadow fence", err)
-	}
-	const reportedOnly = "fleet-reported-only"
-	proof, err := c.tokens.DeliveryProof(shadowProxyID, reportedOnly, time.Now().Add(time.Hour))
-	if err != nil {
-		t.Fatal(err)
-	}
-	report := nodecontrol.Report{
-		BootID: sent.BootID, Seq: sent.Seq + 1, Shadow: true,
-		Sessions: []nodesessions.SessionInfo{{
-			SessionID: reportedOnly, NodeURL: shadow.url(), NodeName: "proxy-" + strconv.Itoa(shadowProxyID), Type: "direct_play",
-			StartedAt: time.Now().UTC().Format(time.RFC3339), DeliveryProof: proof,
-		}},
-		Deliveries: []nodesessions.DeliveryRecord{{SessionID: reportedOnly, Kind: nodesessions.DeliveryKindMedia}},
-	}
-	if _, err := shadow.client.PostShadowReport(t.Context(), mustJSON(t, report)); err != nil {
-		t.Fatalf("shadow report of a session only it lists: %v", err)
-	}
-	if at := c.recentDelivery(reportedOnly); !at.IsZero() {
-		t.Error("a shadow report wrote a delivery record")
-	}
-	// The same boot and an older sequence pass as a real report: its fence
-	// has seen nothing from this proxy.
-	report.Shadow, report.Seq = false, 1
-	if err := shadow.client.PostReport(t.Context(), mustJSON(t, report)); err != nil {
-		t.Errorf("a real report after shadow reports of the same boot: %v", err)
-	}
-	if at := c.recentDelivery(reportedOnly); at.IsZero() {
-		t.Error("the real report wrote no delivery record")
-	}
+	return health
 }

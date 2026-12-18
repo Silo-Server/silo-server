@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -370,9 +369,8 @@ func TestPermitCannotCrossTransportArtifactOrNode(t *testing.T) {
 	}
 }
 
-// A proxy that reads the database signs with the node's own key, as it did
-// before relay permits, and is served every relay route unchanged. It still
-// sets the generation after it signs.
+// The core signs its own relays with the node's key, and is served every
+// relay route. It still sets the generation after it signs.
 func TestOrdinaryNodeSignatureStillWorksOnEveryRelayRoute(t *testing.T) {
 	node := newRelayNode(t)
 	node.serve(t, func(t *testing.T, r *http.Request, _ relayCall) {
@@ -427,55 +425,6 @@ func TestAcknowledgementGenerationIsAuthenticated(t *testing.T) {
 	}
 	if got := node.session.LastRequestedSegment(); got != relaySegmentNumber {
 		t.Fatalf("acknowledged segment = %d, want %d", got, relaySegmentNumber)
-	}
-}
-
-// A node that can check a permit says so in its capability report, and the
-// feature is part of the hash the core watches: a node upgraded to accept
-// permits is read again, and the core issues permits only for a node whose
-// current report carries the feature.
-func TestRelayCapabilityParticipatesInCapabilityHash(t *testing.T) {
-	capabilities := func(server *Server, key string) playback.HWAccelInfo {
-		t.Helper()
-		request := httptest.NewRequest(http.MethodGet, "/hw-capabilities", nil)
-		nodeauthtest.Sign(t, request, key)
-		recorder := httptest.NewRecorder()
-		server.Handler().ServeHTTP(recorder, request)
-		if recorder.Code == http.StatusServiceUnavailable {
-			t.Skip("this host's ffmpeg cannot answer a capability probe")
-		}
-		var info playback.HWAccelInfo
-		if recorder.Code != http.StatusOK || json.Unmarshal(recorder.Body.Bytes(), &info) != nil {
-			t.Fatalf("status = %d, body = %s", recorder.Code, recorder.Body.String())
-		}
-		return info
-	}
-
-	server := newProbingTestServer(t)
-	info := capabilities(server, testNodeKey)
-	if !slices.Contains(info.TransportFeatures, playback.TransportFeatureRelayPermitV1) {
-		t.Fatalf("transport features = %v, want %s", info.TransportFeatures, playback.TransportFeatureRelayPermitV1)
-	}
-	if got := playback.ComputeCapabilityHash(info); got != info.CapabilityHash {
-		t.Fatalf("capability hash = %q, want the hash of the report %q", info.CapabilityHash, got)
-	}
-	before := info
-	before.TransportFeatures = slices.DeleteFunc(slices.Clone(info.TransportFeatures), func(feature string) bool {
-		return feature == playback.TransportFeatureRelayPermitV1
-	})
-	if playback.ComputeCapabilityHash(before) == info.CapabilityHash {
-		t.Fatal("the capability hash does not change with the relay permit feature")
-	}
-	if got := decodeHealth(t, server).CapabilitiesHash; got != info.CapabilityHash {
-		t.Fatalf("health advertises hash %q, want %q", got, info.CapabilityHash)
-	}
-
-	// A key that names no node cannot check which node a permit is for.
-	const unnamed = "a-key-that-names-no-node"
-	server = newProbingTestServer(t)
-	server.nodeKey = unnamed
-	if info := capabilities(server, unnamed); slices.Contains(info.TransportFeatures, playback.TransportFeatureRelayPermitV1) {
-		t.Fatalf("transport features = %v, want no relay permits from a node that cannot check them", info.TransportFeatures)
 	}
 }
 

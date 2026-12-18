@@ -191,8 +191,7 @@ func serveMemoryProxy(srv *Server, method, path string, header map[string]string
 	return rr
 }
 
-// A proxy built over in-memory backends, with no shared secret to verify a
-// token with, serves a direct play as a database proxy does: byte ranges with
+// A proxy built over in-memory backends serves a direct play: byte ranges with
 // the strong ETag a resume validates against, the session held while it
 // plays and lingering after media went out, and the delivery recorded.
 func TestProxyDirectPlayWithInMemoryBackends(t *testing.T) {

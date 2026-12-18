@@ -22,8 +22,5 @@ func (d Dependencies) proxyControlOptions() nodecontrol.ProxyOptions {
 		Relays:    d.proxyRelayAuthority(),
 		Artifacts: d.proxyArtifactAuthority(),
 		Budget:    d.proxyBudgetAuthority(),
-		// Not a route: what self/report checks a proxy's delivery records
-		// with (proxy_sync.go).
-		Deliveries: d.proxyDeliveryProofs(),
 	}
 }

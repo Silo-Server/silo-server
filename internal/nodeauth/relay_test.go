@@ -384,9 +384,6 @@ func TestRelayAndExistingNodeSignaturesAreDirectionSeparated(t *testing.T) {
 	if err := verifySignedAt(relayed, relayNodeKey, testNow); !errors.Is(err, ErrUnauthorized) {
 		t.Fatalf("a relay signature as a node signature: %v, want ErrUnauthorized", err)
 	}
-	if index, signed := MatchSignature(relayed, relayNodeKey); index != -1 || signed {
-		t.Fatalf("MatchSignature on a relay signature = %d, %v", index, signed)
-	}
 	_, params, _ := strings.Cut(relayed.Header.Get("Authorization"), " ")
 	relayed.Header.Set("Authorization", Scheme+" "+params)
 	if err := verifySignedAt(relayed, relayNodeKey, testNow); !errors.Is(err, ErrUnauthorized) {

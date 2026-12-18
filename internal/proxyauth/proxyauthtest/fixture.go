@@ -180,9 +180,10 @@ func token(userID int, loginID string) func(testing.TB) string {
 	return func(t testing.TB) string { return AccessToken(t, userID, loginID) }
 }
 
-// Cases is the decision table every authorizer answers alike, for a proxy
-// whose id is ProxyID. A grant that names no route at all (SessionLegacy)
-// is not in it: a database proxy serves it, the core refuses it.
+// Cases is the decision table of proxyauth.Decide, for a proxy whose id is
+// ProxyID. A grant that names no route at all (SessionLegacy) is not in it:
+// Decide allows it, and the core then refuses to hand it to a proxy
+// (BoundToProxy).
 func Cases() []Case {
 	return []Case{
 		{Name: "allowed", Session: SessionAllowed, Token: token(UserID, LoginValid), Status: http.StatusOK},

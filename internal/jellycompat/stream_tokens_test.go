@@ -2,7 +2,6 @@ package jellycompat
 
 import (
 	"bytes"
-	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -16,10 +15,10 @@ import (
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
 
-// A Jellyfin client's proxy redirect carries the token format the proxy
-// verifies: Ed25519 for a proxy that works from its own node key, the
-// shared-secret token for any other.
-func TestProxyRedirectTokenFollowsTheSelectedProxy(t *testing.T) {
+// A Jellyfin client's proxy redirect carries the token the proxy verifies:
+// Ed25519, bound to the proxy's row and sealed under its node key, never the
+// shared-secret token.
+func TestProxyRedirectTokenIsTheProxysEd25519Token(t *testing.T) {
 	const secret, nodeKey = "test-secret", "snk1_61_compat-proxy-node-key"
 	tokens := auth.NewStreamTokens(func() string { return secret }, func(id int) (string, error) {
 		if id == 61 {
@@ -34,12 +33,7 @@ func TestProxyRedirectTokenFollowsTheSelectedProxy(t *testing.T) {
 	if err := tokens.SetKeys(keys); err != nil {
 		t.Fatal(err)
 	}
-	report := func(features ...string) json.RawMessage {
-		raw, _ := json.Marshal(playback.HWAccelInfo{TransportFeatures: features})
-		return raw
-	}
-	keyed := &nodepool.Node{ID: 61, Type: nodepool.NodeTypeProxy, URL: "http://proxy-keyed", Capabilities: report(playback.TransportFeatureStreamTokenEd25519V1)}
-	shared := &nodepool.Node{ID: 62, Type: nodepool.NodeTypeProxy, URL: "http://proxy-shared", Capabilities: report()}
+	keyed := &nodepool.Node{ID: 61, Type: nodepool.NodeTypeProxy, URL: "http://proxy-keyed"}
 
 	h := &PlaybackHandler{JWTSecret: secret, StreamTokens: tokens, NodeKeys: nodeauthtest.SameKey(secret)}
 	file := &models.MediaFile{FilePath: "/media/movie.mkv"}
@@ -66,18 +60,13 @@ func TestProxyRedirectTokenFollowsTheSelectedProxy(t *testing.T) {
 			if err != nil {
 				t.Fatalf("the keyed proxy does not verify its token: %v", err)
 			}
-			if claims.MediaPath != file.FilePath || claims.SessionID != "upstream-1" || claims.RoutingEgressNodeID != 61 || claims.DeliveryProof == "" {
+			if claims.MediaPath != file.FilePath || claims.SessionID != "upstream-1" || claims.RoutingEgressNodeID != 61 {
 				t.Fatalf("claims = %+v", claims)
 			}
 			// The core, asked by the transcode node the proxy relays to,
 			// verifies the same token.
 			if core, err := tokens.Verify(token); err != nil || core.MediaPath != file.FilePath {
 				t.Fatalf("the core does not verify the token: %v", err)
-			}
-
-			legacy, err := streamtoken.Verify(redirect(shared, method), secret)
-			if err != nil || legacy.MediaPath != file.FilePath || legacy.RoutingEgressNodeID != 62 || legacy.DeliveryProof != "" {
-				t.Fatalf("the shared-secret proxy's token: %+v, %v", legacy, err)
 			}
 		})
 	}

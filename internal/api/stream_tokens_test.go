@@ -3,7 +3,6 @@ package api
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"maps"
 	"testing"
 	"time"
@@ -12,7 +11,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/nodecontrol"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
-	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
 
@@ -73,8 +71,7 @@ func TestNodeControlGetsTheTokenService(t *testing.T) {
 		t.Fatal("node control was not given the token service and its public keys")
 	}
 
-	report, _ := json.Marshal(playback.HWAccelInfo{TransportFeatures: []string{playback.TransportFeatureStreamTokenEd25519V1}})
-	proxy := &nodepool.Node{ID: 5, Type: nodepool.NodeTypeProxy, URL: "http://proxy", Capabilities: report}
+	proxy := &nodepool.Node{ID: 5, Type: nodepool.NodeTypeProxy, URL: "http://proxy"}
 	claims := streamtoken.Claims{SessionID: "session-1", MediaPath: "/media/movie.mkv", PlayMethod: "direct", UserID: 7,
 		RoutingWorkload: "direct_play", RoutingExecution: "none", RoutingEgress: "proxy"}
 	edToken, err := tokens.SignForProxy(proxy, claims, time.Hour)

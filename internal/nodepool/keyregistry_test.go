@@ -302,18 +302,17 @@ func TestKeyRegistryInvalidateReloadsInTheBackground(t *testing.T) {
 	})
 }
 
-// The keyring never hands the shared secret to a transcode target or a node
-// key to a proxy target, and an unknown or keyless node is an error rather
-// than a reason to fall back to the shared secret.
-func TestKeyringKeepsTranscodeNodesOffTheSharedSecret(t *testing.T) {
-	const shared = "shared-jwt-secret"
+// The keyring hands a target only the key of the node of its kind at the
+// URL: a transcode node's key never signs for a proxy target, and an unknown
+// or keyless node of either kind is an error.
+func TestKeyringSignsOnlyWithTheNodesOwnKey(t *testing.T) {
 	keyed, key := keyedRow(t, 1, "http://gpu-1")
 	rows := &fakeCredentialRows{}
 	rows.set(keyed,
 		credentialRow(2, NodeTypeTranscode, "http://gpu-2"),
 		credentialRow(3, NodeTypeProxy, "http://proxy-3"))
 	registry, _ := newTestKeyRegistry(t, rows)
-	keys := registry.Keyring(func() string { return shared })
+	keys := registry.Keyring()
 
 	for _, tc := range []struct {
 		target nodeauth.Target
@@ -325,7 +324,7 @@ func TestKeyringKeepsTranscodeNodesOffTheSharedSecret(t *testing.T) {
 		{nodeauth.TargetTranscode, "http://gpu-2", "", nodeauth.ErrNoNodeKey},
 		{nodeauth.TargetTranscode, "http://proxy-3", "", nodeauth.ErrUnknownNode},
 		{nodeauth.TargetTranscode, "http://nowhere", "", nodeauth.ErrUnknownNode},
-		{nodeauth.TargetProxy, "http://proxy-3", shared, nil},
+		{nodeauth.TargetProxy, "http://proxy-3", "", nodeauth.ErrNoNodeKey},
 		{nodeauth.TargetProxy, "http://gpu-1", "", nodeauth.ErrUnknownNode},
 		{nodeauth.TargetProxy, "http://gpu-2", "", nodeauth.ErrUnknownNode},
 		{nodeauth.TargetProxy, "http://nowhere", "", nodeauth.ErrUnknownNode},
@@ -342,15 +341,11 @@ func TestKeyringKeepsTranscodeNodesOffTheSharedSecret(t *testing.T) {
 	}
 }
 
-// A proxy that has been issued a key is signed for with that key and never
-// with the shared secret, also when the stored key cannot be read, which the
-// registry reports so health can say so; a rotated key signs after one
-// reload. Its key never answers a transcode lookup at its URL, and a proxy
-// without a key is asked for nothing: reading its loaded key does not reload.
-// A proxy's own key is a proxy row's key only: a transcode node's key, which
-// every API server and proxy holds, is never handed out as one.
-func TestKeyringSignsForAKeyedProxyWithItsOwnKey(t *testing.T) {
-	const shared = "shared-jwt-secret"
+// A proxy is signed for with its own key and nothing else: one whose stored
+// key cannot be read, which the registry reports so health can say so, and
+// one never issued a key are both refused. A rotated key signs after one
+// reload, and a proxy's key never answers a transcode lookup at its URL.
+func TestKeyringSignsForAProxyWithItsOwnKey(t *testing.T) {
 	keyed, key := keyedProxyRow(t, 1, "http://proxy-1")
 	unreadable, _ := keyedProxyRow(t, 2, "http://proxy-2")
 	unreadable.ID = 3 // node 2's ciphertext on node 3's row
@@ -359,7 +354,7 @@ func TestKeyringSignsForAKeyedProxyWithItsOwnKey(t *testing.T) {
 	transcode, _ := keyedRow(t, 5, "http://gpu-5")
 	rows.set(keyed, unreadable, credentialRow(4, NodeTypeProxy, "http://proxy-4"), transcode)
 	registry, _ := newTestKeyRegistry(t, rows)
-	keys := registry.Keyring(func() string { return shared })
+	keys := registry.Keyring()
 
 	for _, tc := range []struct {
 		target nodeauth.Target
@@ -369,7 +364,7 @@ func TestKeyringSignsForAKeyedProxyWithItsOwnKey(t *testing.T) {
 	}{
 		{nodeauth.TargetProxy, "http://proxy-1/", key, nil},
 		{nodeauth.TargetProxy, "http://proxy-3", "", nodeauth.ErrNoNodeKey},
-		{nodeauth.TargetProxy, "http://proxy-4", shared, nil},
+		{nodeauth.TargetProxy, "http://proxy-4", "", nodeauth.ErrNoNodeKey},
 		{nodeauth.TargetTranscode, "http://proxy-1", "", nodeauth.ErrUnknownNode},
 	} {
 		got, err := keys.KeyFor(tc.target, tc.url)
@@ -382,16 +377,6 @@ func TestKeyringSignsForAKeyedProxyWithItsOwnKey(t *testing.T) {
 	}
 	if registry.HasKey(1) {
 		t.Fatal("HasKey answered for a proxy; placement asks it only about transcode nodes")
-	}
-	loads := rows.loads.Load()
-	if got := registry.LoadedProxyKey(4); got != "" || rows.loads.Load() != loads {
-		t.Fatalf("LoadedProxyKey of the proxy without a key = %q after %d reloads; want none of either", got, rows.loads.Load()-loads)
-	}
-	if got := registry.LoadedProxyKey(1); got != key {
-		t.Fatal("LoadedProxyKey did not return the proxy's own key")
-	}
-	if loaded, reloaded := registry.LoadedProxyKey(5), registry.ReloadProxyKey(5); loaded != "" || reloaded != "" {
-		t.Fatal("a transcode node's key was handed out as a proxy's own key")
 	}
 	for id, want := range map[int]bool{1: false, 3: true, 4: false} {
 		if got := registry.KeyUnreadable(id); got != want {
@@ -410,43 +395,6 @@ func TestKeyringSignsForAKeyedProxyWithItsOwnKey(t *testing.T) {
 	if got, err := keys.KeyFor(nodeauth.TargetProxy, "http://proxy-1"); err != nil || got != rotatedKey {
 		t.Fatalf("KeyFor after the rotation reloaded = %q, %v; want the new key", got, err)
 	}
-	if got := registry.LoadedProxyKey(1); got != rotatedKey {
-		t.Fatal("LoadedProxyKey kept the replaced key after the reload")
-	}
-}
-
-// A proxy reloads for a signed request that matches no key it holds, and that
-// request is not authenticated. Those reloads have a bound of their own: they
-// happen at most once a second, and they do not use up the reload a relay's
-// lookup of a new transcode node waits for.
-func TestKeyRegistryOwnKeyReloadsDoNotDelayALookupMiss(t *testing.T) {
-	rows := &fakeCredentialRows{}
-	rows.set(credentialRow(1, NodeTypeProxy, "http://proxy-1"))
-	registry, clock := newTestKeyRegistry(t, rows)
-	clock.Advance(keyRegistryMissInterval)
-	loads := func() int32 { return rows.loads.Load() }
-
-	before := loads()
-	for range 5 {
-		registry.ReloadProxyKey(1)
-	}
-	if got := loads() - before; got != 1 {
-		t.Fatalf("five own-key reloads at one moment loaded %d times, want 1", got)
-	}
-
-	// A transcode node is added, and a relay looks it up at once.
-	added, key := keyedRow(t, 2, "http://gpu-2")
-	rows.set(credentialRow(1, NodeTypeProxy, "http://proxy-1"), added)
-	if got, err := registry.Keyring(nil).KeyFor(nodeauth.TargetTranscode, "http://gpu-2"); err != nil || got != key {
-		t.Fatalf("lookup of a new node right after an own-key reload = %v; want its key", err)
-	}
-
-	clock.Advance(keyRegistryOwnKeyInterval)
-	before = loads()
-	registry.ReloadProxyKey(1)
-	if got := loads() - before; got != 1 {
-		t.Fatalf("an own-key reload after its interval loaded %d times, want 1", got)
-	}
 }
 
 // A relay whose signature a transcode node refused asks the keyring to
@@ -459,7 +407,7 @@ func TestKeyringReloadsAfterANodeRefusesItsSignature(t *testing.T) {
 		rows := &fakeCredentialRows{}
 		rows.set(old)
 		registry, clock := newTestKeyRegistry(t, rows)
-		keys := registry.Keyring(func() string { return "shared" })
+		keys := registry.Keyring()
 		before := rows.loads.Load()
 
 		rotated, key := keyedRow(t, 8, "http://gpu-8")

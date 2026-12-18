@@ -187,8 +187,8 @@ func newRelayFixture(t *testing.T) *relayFixture {
 		t: t,
 		nodes: &relayNodeTable{
 			nodes: map[string]RelayNode{
-				relayNodeAURL:   {ID: relayNodeA, Key: key(relayNodeA), Permits: true},
-				relayNodeBURL:   {ID: relayNodeB, Key: key(relayNodeB), Permits: true},
+				relayNodeAURL:   {ID: relayNodeA, Key: key(relayNodeA)},
+				relayNodeBURL:   {ID: relayNodeB, Key: key(relayNodeB)},
 				relayNodeOldURL: {ID: relayNodeOld, Key: key(relayNodeOld)},
 			},
 			proxies: map[int]string{relayProxyID: key(relayProxyID), relayOtherProxy: key(relayOtherProxy)},
@@ -424,24 +424,10 @@ func TestRelayPermitIsTheNarrowestForItsTarget(t *testing.T) {
 	wantRelayRefusal(t, "a stream token for an artifact", answer, err, http.StatusForbidden, ProxyRefusalInvalidToken)
 }
 
-// A node that does not advertise relay_permit_v1 answers the scheme with
-// 401, so the core refuses the permit, and never hands out the node's key
-// instead. A URL with no keyed transcode node is refused the same way.
-func TestRelayPermitRefusesNodeWithoutRelayPermitFeature(t *testing.T) {
+// A URL with no keyed transcode node gets no permit.
+func TestRelayPermitRefusesAnUnregisteredNode(t *testing.T) {
 	f := newRelayFixture(t)
-	ctx := t.Context()
-
-	answer, err := f.authority.RelayPermit(ctx, relayProxyID, RelayPermitRequest{
-		TransportID: "transport-1", StreamToken: f.token(hlsClaims("transport-1", relayProxyID, relayNodeOldURL, relayNodeOld)),
-	})
-	wantRelayRefusal(t, "a node without relay_permit_v1", answer, err, http.StatusConflict, ProxyRefusalNodeUnavailable)
-
-	answer, err = f.authority.RelayPermit(ctx, relayProxyID, RelayPermitRequest{
-		ArtifactID: "artifact-1", StreamToken: f.token(downloadClaims("artifact-1", relayProxyID, relayNodeOldURL)),
-	})
-	wantRelayRefusal(t, "an artifact on a node without relay_permit_v1", answer, err, http.StatusConflict, ProxyRefusalNodeUnavailable)
-
-	answer, err = f.authority.RelayPermit(ctx, relayProxyID, RelayPermitRequest{
+	answer, err := f.authority.RelayPermit(t.Context(), relayProxyID, RelayPermitRequest{
 		TransportID: "transport-1", StreamToken: f.token(hlsClaims("transport-1", relayProxyID, "http://unregistered:8080", 0)),
 	})
 	wantRelayRefusal(t, "an unregistered node", answer, err, http.StatusConflict, ProxyRefusalNodeUnavailable)

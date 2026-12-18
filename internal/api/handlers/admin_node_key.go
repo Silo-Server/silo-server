@@ -50,47 +50,14 @@ func (h *NodeHandler) refreshNodeKeys(ctx context.Context, nodeID int) {
 	}
 }
 
-// proxyKeyRefusal reports why node id must not be issued a key now, or nil.
-//
-// Once a proxy's row holds a key, every API server signs for the proxy with
-// that key and never with the shared secret again. A proxy binary from before
-// proxy keys verifies with the shared secret only, so it would refuse every
-// request from then on, and nothing takes a key off a row. So would a current
-// proxy that has not found its own row, which cannot look its key up. A proxy
-// that answers its health check without node_key_auth is one of the two, and
-// is refused with nodepool.ErrProxyKeyUnsupported. One that does not answer is
-// not refused: a proxy that will run on its key alone needs the key before it
-// can start, so there is nothing to ask yet. If an older proxy is started on
-// that row later, the health check reports it (node_key_unsupported).
-func (h *NodeHandler) proxyKeyRefusal(ctx context.Context, id int) error {
-	if h.repo == nil {
-		return nil
-	}
-	node, err := h.repo.GetByID(ctx, id)
-	if err != nil {
-		return err
-	}
-	if node == nil || node.Type != nodepool.NodeTypeProxy {
-		return nil
-	}
-	report := nodepool.CheckNodeReport(ctx, node)
-	if report.Reason != nodepool.UnhealthyUnreachable && !report.NodeKeyAuth {
-		return nodepool.ErrProxyKeyUnsupported
-	}
-	return nil
-}
-
 // IssueAdminNodeKey issues or rotates a node's key and returns it. Each call
 // rotates: the previous key is gone from this server's registry before this
-// returns, and from the other API servers and proxies once the
-// node_pool_changed event (or their periodic reload) reaches them. A running
-// proxy that cannot verify with its own key is refused (proxyKeyRefusal).
+// returns, and from the other API servers once the node_pool_changed event
+// (or their periodic reload) reaches them. A running node keeps the key it
+// was started with, so it needs a restart with the new one.
 func (h *NodeHandler) IssueAdminNodeKey(ctx context.Context, id int) (string, error) {
 	if h == nil || h.issueNodeKey == nil {
 		return "", ErrAdminNodesUnavailable
-	}
-	if err := h.proxyKeyRefusal(ctx, id); err != nil {
-		return "", err
 	}
 	key, err := h.issueNodeKey(ctx, id)
 	if err != nil {
@@ -98,9 +65,8 @@ func (h *NodeHandler) IssueAdminNodeKey(ctx context.Context, id int) (string, er
 	}
 	h.refreshNodeKeys(ctx, id)
 	// The pools carry key_issued. The event is published whether or not this
-	// server's pool reload worked: it is what moves every other replica's and
-	// proxy's registry to the new key, which a failed read here says nothing
-	// about.
+	// server's pool reload worked: it is what moves every other replica's
+	// registry to the new key, which a failed read here says nothing about.
 	h.reloadLocalPools(ctx)
 	h.publishPoolChanged(ctx)
 	return key, nil

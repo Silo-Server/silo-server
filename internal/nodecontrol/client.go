@@ -278,25 +278,18 @@ func (c *Client) postAnswer(ctx context.Context, path string, body []byte, heade
 // as resent, and sends plain for gzipRefusedCooldown, so a rolling upgrade
 // loses no report.
 func (c *Client) postCompressed(ctx context.Context, path string, body []byte) (header http.Header, resent bool, err error) {
-	header, _, resent, err = c.postCompressedAnswer(ctx, path, body)
-	return header, resent, err
-}
-
-// postCompressedAnswer is postCompressed that also returns the answer's body,
-// as postAnswer does.
-func (c *Client) postCompressedAnswer(ctx context.Context, path string, body []byte) (header http.Header, answer []byte, resent bool, err error) {
 	if !c.disableRequestGzip.Load() && time.Now().UnixNano() >= c.plainUntil.Load() {
 		if compressed, ok := httpstream.GzipRequestBody(body); ok {
-			header, answer, err = c.postAnswer(ctx, path, compressed, http.Header{"Content-Encoding": {"gzip"}})
+			header, err = c.postWithHeader(ctx, path, compressed, http.Header{"Content-Encoding": {"gzip"}})
 			if status := Status(err); (status != http.StatusBadRequest && status != http.StatusUnsupportedMediaType) || acceptsGzip(header) {
-				return header, answer, false, err
+				return header, false, err
 			}
 			c.plainUntil.Store(time.Now().Add(gzipRefusedCooldown).UnixNano())
 			resent = true
 		}
 	}
-	header, answer, err = c.postAnswer(ctx, path, body, nil)
-	return header, answer, resent, err
+	header, err = c.postWithHeader(ctx, path, body, nil)
+	return header, resent, err
 }
 
 // FetchConfig reads the node's configuration. When etag names the current
@@ -340,22 +333,6 @@ func (c *Client) FetchConfig(ctx context.Context, etag string) (doc *NodeConfig,
 func (c *Client) PostReport(ctx context.Context, report []byte) error {
 	_, _, err := c.postCompressed(ctx, PathReport, report)
 	return err
-}
-
-// PostShadowReport sends one encoded shadow Report, as PostReport does, and
-// returns the core's ShadowReportResult: what a real report would have lost.
-// A core that answers without a body (204, one that predates the result)
-// gives the zero result.
-func (c *Client) PostShadowReport(ctx context.Context, report []byte) (ShadowReportResult, error) {
-	_, answer, _, err := c.postCompressedAnswer(ctx, PathReport, report)
-	var result ShadowReportResult
-	if err != nil || len(bytes.TrimSpace(answer)) == 0 {
-		return result, err
-	}
-	if err := json.Unmarshal(answer, &result); err != nil {
-		return ShadowReportResult{}, fmt.Errorf("decode shadow report answer: %w", err)
-	}
-	return result, nil
 }
 
 // maxResolutionBytes bounds the resolve answer a node reads.
