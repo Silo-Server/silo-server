@@ -536,10 +536,15 @@ func TestItemRefreshCompleteRelinkAndMoveFailurePublishesAllIDsWithDetachedConte
 	if !slices.Equal(evicted, wantIDs) {
 		t.Fatalf("evicted rails = %v, want %v", evicted, wantIDs)
 	}
+	assertFailedRefreshBusEvents(t, eventBus, wantIDs)
+	assertFailedRefreshRelayAndHubEvents(t, relayBus, sub, wantIDs)
+}
+
+func assertFailedRefreshBusEvents(t *testing.T, eventBus *itemRefreshRelayEventBus, wantIDs []string) {
+	t.Helper()
 	if eventBus.canceledErrs != 0 || eventBus.missingDeadl != 0 {
 		t.Fatalf("eventBus context checks: canceled=%d missingDeadline=%d, want 0/0", eventBus.canceledErrs, eventBus.missingDeadl)
 	}
-
 	var metadataUpdated, catalogChanged []string
 	for _, event := range eventBus.events {
 		switch event.Type {
@@ -557,10 +562,13 @@ func TestItemRefreshCompleteRelinkAndMoveFailurePublishesAllIDsWithDetachedConte
 	if !slices.Equal(catalogChanged, wantIDs) {
 		t.Fatalf("EventCatalogItemChanged = %v, want %v", catalogChanged, wantIDs)
 	}
+}
+
+func assertFailedRefreshRelayAndHubEvents(t *testing.T, relayBus *itemRefreshRelayEventBus, sub <-chan notifications.Envelope, wantIDs []string) {
+	t.Helper()
 	if relayBus.canceledErrs != 0 || relayBus.missingDeadl != 0 {
 		t.Fatalf("relayBus context checks: canceled=%d missingDeadline=%d, want 0/0", relayBus.canceledErrs, relayBus.missingDeadl)
 	}
-
 	var relayCatalogChanged, relayMetadataUpdated []string
 	for _, event := range relayBus.events {
 		var env events.Envelope
