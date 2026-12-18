@@ -69372,12 +69372,6 @@
       "value": "Refreshing…"
     }
   ],
-  "web.admin.settings.appearance.customOverlays.source.all": [
-    {
-      "type": 0,
-      "value": "All titles"
-    }
-  ],
   "web.admin.settings.appearance.customOverlays.source.apiItems": [
     {
       "type": 0,
@@ -69398,16 +69392,6 @@
     {
       "type": 0,
       "value": "Collection"
-    }
-  ],
-  "web.admin.settings.appearance.customOverlays.source.field": [
-    {
-      "type": 0,
-      "value": "Field · "
-    },
-    {
-      "type": 1,
-      "value": "field"
     }
   ],
   "web.admin.settings.appearance.customOverlays.source.rule": [

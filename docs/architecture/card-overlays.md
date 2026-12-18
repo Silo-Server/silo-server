@@ -153,11 +153,9 @@ overlays; authoring rules and syncing item lists happens through the v2 API. Eac
     using PostgreSQL transaction-scoped advisory slot locks (max 2 cluster-wide concurrent refreshes, generation
     fencing, temp-table diff-only publication, and isolated `custom_overlay_refresh_state` so background refreshes
     never bump editor ETags).
-  - `all`: client-evaluated over every movie/series card (optionally scoped by `media_scope`) with zero DB rows —
-    paired with `label_mode: "field"` to turn any of the 24 allowlisted `CatalogItem`/`OverlaySummary` fields
-    (`genre`, `studio`, `network`, `release_date`, `type`, `video_codec`, `edition`, etc.) into a
-    custom badge or `value_images` logo mapping.
-- `label_mode`: `static`, `rank`, or `field`.
+- `label_mode`: `static` (the overlay's `label`, or a per-title `value` an `items` sync supplies) or `rank`.
+  Badges that show a title's own metadata, such as its studio, rating or resolution, are built-in badges rather
+  than custom overlays, so every client draws them from the same registry.
 - **Viewer access isolation**: card reads resolve custom badges in one batched composite-index query per response.
   Rule overlays store `published_query_definition` and `published_label_mode` atomically alongside the published
   rows; narrowed viewers authorize against the published definition and pin `published_generation` in SQL so an

@@ -73228,12 +73228,6 @@
       "value": "\u200F\u202ERefreshing…\u202C"
     }
   ],
-  "web.admin.settings.appearance.customOverlays.source.all": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EAll titles\u202C"
-    }
-  ],
   "web.admin.settings.appearance.customOverlays.source.apiItems": [
     {
       "type": 0,
@@ -73254,16 +73248,6 @@
     {
       "type": 0,
       "value": "\u200F\u202ECollection\u202C"
-    }
-  ],
-  "web.admin.settings.appearance.customOverlays.source.field": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EField · \u202C"
-    },
-    {
-      "type": 1,
-      "value": "field"
     }
   ],
   "web.admin.settings.appearance.customOverlays.source.rule": [

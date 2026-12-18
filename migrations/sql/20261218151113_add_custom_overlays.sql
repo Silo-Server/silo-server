@@ -1,11 +1,10 @@
 -- +goose Up
 -- +goose StatementBegin
 -- Server-defined custom card overlays. Each overlay resolves membership from
--- one of four sources:
+-- one of three sources:
 --   - items:      explicit item assignments pushed via the admin API (Kometa, scripts)
 --   - collection: stored members of an existing non-smart library_collection (read live)
 --   - rule:       a non-personalized catalog QueryDefinition materialized asynchronously
---   - all:        every card in media_scope (no membership rows; typically label_mode='field')
 CREATE TABLE public.custom_overlays (
     id               bigserial   PRIMARY KEY,
     slug             text        NOT NULL UNIQUE
@@ -17,16 +16,12 @@ CREATE TABLE public.custom_overlays (
     label            text        NOT NULL DEFAULT ''
                                  CHECK (char_length(label) <= 32),
     source           text        NOT NULL
-                                 CHECK (source IN ('items', 'collection', 'rule', 'all')),
-    media_scope      text        NOT NULL DEFAULT ''
-                                 CHECK (media_scope IN ('', 'movie', 'series')),
+                                 CHECK (source IN ('items', 'collection', 'rule')),
     collection_id    text        NULL REFERENCES public.library_collections(id) ON DELETE SET NULL,
     query_definition jsonb       NULL
                                  CHECK (query_definition IS NULL OR jsonb_typeof(query_definition) = 'object'),
     label_mode       text        NOT NULL DEFAULT 'static'
-                                 CHECK (label_mode IN ('static', 'rank', 'field')),
-    value_field      text        NOT NULL DEFAULT ''
-                                 CHECK (char_length(value_field) <= 64),
+                                 CHECK (label_mode IN ('static', 'rank')),
     default_enabled  boolean     NOT NULL DEFAULT true,
     default_position text        NOT NULL DEFAULT 'top-left'
                                  CHECK (default_position IN ('top-left', 'bottom-left', 'bottom-right', 'left-edge', 'right-edge')),

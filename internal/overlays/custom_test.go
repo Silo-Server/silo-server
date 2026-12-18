@@ -38,18 +38,15 @@ func TestNormalizeCustomOverlayInput(t *testing.T) {
 	lim10, limOver := 10, MaxRankedRuleMatches+1
 
 	got, _, err := NormalizeCustomOverlayInput(CustomOverlayInput{
-		Slug:       "primary-genre",
-		Name:       "Primary Genre",
-		Source:     SourceAll,
-		MediaScope: mediaTypeMovie,
-		LabelMode:  LabelModeField,
-		ValueField: "genre",
+		Slug:   "kometa-genre",
+		Name:   "Genre",
+		Source: SourceItems,
 		ValueImages: map[string]string{
-			"Sci-Fi": validRef,
+			" Sci-Fi ": validRef,
 		},
 	}, nil)
-	if err != nil || got.ValueField != "genre" || got.ValueImages["Sci-Fi"] != validRef || got.DefaultPosition != "top-left" {
-		t.Fatalf("valid all+field = %+v err=%v", got, err)
+	if err != nil || got.LabelMode != LabelModeStatic || got.ValueImages["Sci-Fi"] != validRef || got.DefaultPosition != "top-left" {
+		t.Fatalf("valid items overlay = %+v err=%v", got, err)
 	}
 
 	if _, _, err := NormalizeCustomOverlayInput(CustomOverlayInput{
@@ -73,8 +70,8 @@ func TestNormalizeCustomOverlayInput(t *testing.T) {
 		{"path traversal image", CustomOverlayInput{Slug: "ok", Name: "Ok", Label: "X", Source: SourceItems, Image: new("../evil.webp")}, nil},
 		{"invalid position", CustomOverlayInput{Slug: "ok", Name: "Ok", Label: "X", Source: SourceItems, DefaultPosition: "top-right"}, nil},
 		{"sort out of bounds", CustomOverlayInput{Slug: "ok", Name: "Ok", Label: "X", Source: SourceItems, SortOrder: MaxSortOrder + 1}, nil},
-		{"all + rank rejected", CustomOverlayInput{Slug: "a", Name: "A", Source: SourceAll, LabelMode: LabelModeRank}, nil},
-		{"field allowlist", CustomOverlayInput{Slug: "a", Name: "A", Source: SourceAll, LabelMode: LabelModeField, ValueField: "password_hash"}, nil},
+		{"unknown source", CustomOverlayInput{Slug: "a", Name: "A", Label: "X", Source: "all"}, nil},
+		{"unknown label mode", CustomOverlayInput{Slug: "a", Name: "A", Label: "X", Source: SourceItems, LabelMode: "field"}, nil},
 		{"collection requires id", CustomOverlayInput{Slug: "a", Name: "A", Label: "Pick", Source: SourceCollection}, nil},
 		{"collection forbids query", CustomOverlayInput{Slug: "a", Name: "A", Label: "Pick", Source: SourceCollection, CollectionID: &colID, QueryDefinition: json.RawMessage(`{}`)}, nil},
 		{"items forbids collection", CustomOverlayInput{Slug: "a", Name: "A", Label: "Pick", Source: SourceItems, CollectionID: &colID}, nil},

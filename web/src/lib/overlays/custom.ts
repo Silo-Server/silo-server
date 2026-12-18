@@ -1,7 +1,3 @@
-import { formatOutOfTen, formatPercent } from "@/components/ratings/ratings";
-import { t } from "@/i18n";
-import { formatRuntimeMinutes } from "@/lib/mediaFormat";
-
 import {
   isHexColor,
   isOverlayImageRef,
@@ -150,79 +146,6 @@ export function withoutUnlistedCustomImages(
   };
 }
 
-const DIRECT_STRING_FIELDS: Readonly<Record<string, keyof OverlayData>> = {
-  genre: "genre",
-  studio: "studio",
-  network: "network",
-  content_rating: "content_rating",
-  show_status: "show_status",
-  release_date: "release_date",
-  resolution: "resolution",
-  hdr: "hdr",
-  audio: "audio",
-  audio_channels: "audio_channels",
-  video_codec: "video_codec",
-  container: "container",
-  aspect_ratio: "aspect_ratio",
-  release_type: "release_type",
-  edition: "edition",
-};
-
-export function extractCustomFieldValue(
-  field: string | undefined,
-  data: OverlayData,
-): { label: string; key: string } | null {
-  if (!field) return null;
-  const directKey = DIRECT_STRING_FIELDS[field];
-  if (directKey) {
-    const raw = data[directKey];
-    return typeof raw === "string" && raw ? { label: raw, key: raw } : null;
-  }
-  switch (field) {
-    case "original_language":
-      return data.original_language
-        ? { label: data.original_language.toUpperCase(), key: data.original_language.toLowerCase() }
-        : null;
-    case "advisory_age":
-      return data.advisory_age != null && data.advisory_age > 0
-        ? { label: `${data.advisory_age}+`, key: String(data.advisory_age) }
-        : null;
-    case "year":
-      return data.year != null && data.year > 0
-        ? { label: String(data.year), key: String(data.year) }
-        : null;
-    case "runtime": {
-      if (data.runtime == null || data.runtime <= 0) return null;
-      const label = formatRuntimeMinutes(data.runtime);
-      return label ? { label, key: String(data.runtime) } : null;
-    }
-    case "type": {
-      if (!data.media_type) return null;
-      const label =
-        data.media_type === "movie"
-          ? t("web.common.activity.subtitle.movie")
-          : data.media_type === "series"
-            ? t("web.common.activity.subtitle.series")
-            : data.media_type;
-      return { label, key: data.media_type };
-    }
-    case "rating_imdb":
-    case "rating_tmdb": {
-      const score = field === "rating_imdb" ? data.rating_imdb : data.rating_tmdb;
-      if (score == null || score <= 0) return null;
-      return { label: formatOutOfTen(score), key: score.toFixed(1) };
-    }
-    case "rating_rt_critic":
-    case "rating_rt_audience": {
-      const score = field === "rating_rt_critic" ? data.rating_rt_critic : data.rating_rt_audience;
-      if (score == null || score <= 0) return null;
-      return { label: formatPercent(score), key: String(Math.round(score)) };
-    }
-    default:
-      return null;
-  }
-}
-
 export interface RenderableOverlay {
   def: Omit<OverlayDef, "id"> & { id: string };
   config: OverlayItemConfig;
@@ -267,39 +190,21 @@ function buildCustomRenderable(
   const resolveMatch = (
     data: OverlayData,
   ): { label: string | null; key: string | null; imageOnly: boolean } | null => {
-    let entryValue: string | undefined;
-    let entryRank: number | undefined;
+    const entry = data.custom_overlays?.find((e) => e.id === def.id);
+    if (!entry) return null;
+    const entryValue = entry.value;
+    const rank =
+      def.label_mode === "rank" && entry.rank != null && entry.rank > 0 ? entry.rank : null;
 
-    if (def.source === "all") {
-      // Client-side "all" overlays apply only to eligible movie/series title cards.
-      if (data.media_type !== "movie" && data.media_type !== "series") return null;
-      if (def.media_scope && data.media_type !== def.media_scope) return null;
-    } else {
-      const entry = data.custom_overlays?.find((e) => e.id === def.id);
-      if (!entry) return null;
-      entryValue = entry.value;
-      entryRank = entry.rank;
-    }
-
-    if (def.label_mode === "field") {
-      const field = extractCustomFieldValue(def.value_field, data);
-      if (field) return { label: field.label, key: field.key, imageOnly: false };
-      if (def.source === "all") return null;
-    }
-
-    const key =
-      entryValue ||
-      (def.label_mode === "rank" && entryRank != null && entryRank > 0
-        ? String(entryRank)
-        : def.label || "match");
+    const key = entryValue || (rank !== null ? String(rank) : def.label || "match");
     const hasValueImage = Boolean(config.valueImages?.[key]);
     const hasVisual = Boolean(config.image) || hasValueImage;
 
     let label: string | null;
     if (entryValue) {
       label = entryValue;
-    } else if (def.label_mode === "rank" && entryRank != null && entryRank > 0) {
-      label = def.label ? `${def.label} #${entryRank}` : `#${entryRank}`;
+    } else if (rank !== null) {
+      label = def.label ? `${def.label} #${rank}` : `#${rank}`;
     } else {
       label = def.label || (hasVisual ? def.name : null);
     }

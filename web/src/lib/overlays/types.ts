@@ -53,8 +53,8 @@ export type OverlayId =
   | "rt_certified_fresh";
 
 export type CustomOverlayId = `custom:${string}`;
-export type CustomOverlaySource = "items" | "collection" | "rule" | "all";
-export type CustomOverlayLabelMode = "static" | "rank" | "field";
+export type CustomOverlaySource = "items" | "collection" | "rule";
+export type CustomOverlayLabelMode = "static" | "rank";
 
 export interface CustomOverlayCardEntry {
   id: string;
@@ -69,9 +69,7 @@ export interface CustomOverlayDefinition {
   description?: string;
   label?: string;
   source: CustomOverlaySource;
-  media_scope?: "movie" | "series";
   label_mode: CustomOverlayLabelMode;
-  value_field?: string;
   default_enabled: boolean;
   default_position: OverlayPosition;
   default_accent?: string;
@@ -132,9 +130,6 @@ export interface OverlayData {
   original_language?: string;
   studio?: string;
   network?: string;
-  genre?: string;
-  release_date?: string;
-  media_type?: string;
   // ribbons
   show_status?: string;
   // Series: complete released seasons / released seasons.

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildDefaultPrefs,
-  extractCustomFieldValue,
   orderedCustomOverlaysForPosition,
   overlayPrefsForServer,
   parseCustomOverlayPrefs,
@@ -36,14 +35,12 @@ function makeDef(overrides: Partial<CustomOverlayDefinition> = {}): CustomOverla
 }
 
 const TOP_250 = makeDef();
-const GENRE_FIELD = makeDef({
+const GENRE_VALUES = makeDef({
   slug: "primary-genre",
   name: "Primary Genre",
   label: undefined,
-  source: "all",
-  media_scope: "movie",
-  label_mode: "field",
-  value_field: "genre",
+  source: "items",
+  label_mode: "static",
   default_position: "bottom-left",
   default_accent: undefined,
   image: undefined,
@@ -97,7 +94,7 @@ describe("custom overlays", () => {
       accentColor: undefined,
       showIcon: false,
     });
-    expect(resolveCustomOverlayConfig(GENRE_FIELD, { valueImages: {} })).toEqual({
+    expect(resolveCustomOverlayConfig(GENRE_VALUES, { valueImages: {} })).toEqual({
       enabled: true,
       position: "bottom-left",
       accentColor: undefined,
@@ -112,12 +109,8 @@ describe("custom overlays", () => {
     expect(cleared?.config.accentColor).toBeUndefined();
   });
 
-  it("resolves rank, field, image-only logos, and strict source=all media_type", () => {
+  it("resolves rank, per-title values, and image-only logos", () => {
     const movie: OverlayData = {
-      media_type: "movie",
-      genre: "Sci-Fi",
-      runtime: 148,
-      rating_imdb: 8.8,
       custom_overlays: [
         { id: "custom:imdb-top-250", rank: 14 },
         { id: "custom:award-logo" },
@@ -150,24 +143,14 @@ describe("custom overlays", () => {
     expect(logo?.def.getValueKey?.(movie)).toBe("match");
     expect(fest?.def.getValue(movie)).toBe("Cannes");
     expect(fest?.isImageOnly?.(movie)).toBe(false);
-    expect(
-      fest?.isImageOnly?.({ media_type: "movie", custom_overlays: [{ id: "custom:festival" }] }),
-    ).toBe(true);
-
-    const [genre] = orderedCustomOverlaysForPosition(
-      { definitions: [GENRE_FIELD], overrides: { version: 1, items: {} } },
-      "bottom-left",
-    );
-    expect(genre?.def.getValue(movie)).toBe("Sci-Fi");
-    expect(genre?.def.getValue({ genre: "Sci-Fi" })).toBeNull();
-    expect(genre?.def.getValue({ media_type: "episode", genre: "Sci-Fi" })).toBeNull();
-    expect(extractCustomFieldValue("runtime", movie)).toEqual({ label: "2h 28m", key: "148" });
-    expect(extractCustomFieldValue("rating_imdb", movie)).toEqual({ label: "8.8", key: "8.8" });
+    expect(fest?.isImageOnly?.({ custom_overlays: [{ id: "custom:festival" }] })).toBe(true);
+    // A card the overlay doesn't list gets no badge.
+    expect(top?.def.getValue({ custom_overlays: [] })).toBeNull();
   });
 
   it("drops unlisted images while keeping referential identity on no-op and strips custom state on save", () => {
     const state = {
-      definitions: [TOP_250, GENRE_FIELD],
+      definitions: [TOP_250, GENRE_VALUES],
       overrides: {
         version: 1 as const,
         items: {
@@ -189,7 +172,7 @@ describe("custom overlays", () => {
     // rather than restoring the server default value_images.
     const allFiltered = withoutUnlistedCustomImages(
       {
-        definitions: [GENRE_FIELD],
+        definitions: [GENRE_VALUES],
         overrides: {
           version: 1,
           items: { "custom:primary-genre": { valueImages: { Drama: OTHER_REF } } },
@@ -199,7 +182,7 @@ describe("custom overlays", () => {
     );
     expect(allFiltered.overrides.items["custom:primary-genre"]?.valueImages).toEqual({});
     expect(
-      resolveCustomOverlayConfig(GENRE_FIELD, allFiltered.overrides.items["custom:primary-genre"])
+      resolveCustomOverlayConfig(GENRE_VALUES, allFiltered.overrides.items["custom:primary-genre"])
         .valueImages,
     ).toBeUndefined();
 

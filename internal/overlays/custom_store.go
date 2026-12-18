@@ -23,8 +23,8 @@ const (
 	defCacheTTL = 5 * time.Second
 
 	overlaySelectHead = `
-		SELECT o.id, o.slug, o.name, o.description, o.label, o.source, o.media_scope,
-		       o.collection_id, o.query_definition, o.label_mode, o.value_field,
+		SELECT o.id, o.slug, o.name, o.description, o.label, o.source,
+		       o.collection_id, o.query_definition, o.label_mode,
 		       o.default_enabled, o.default_position, o.default_accent, o.image,
 		       o.value_images, o.managed_by, o.sort_order, o.revision,
 		       o.created_at, o.updated_at,`
@@ -399,18 +399,18 @@ func insertOverlayTx(ctx context.Context, tx pgx.Tx, clean CustomOverlayInput, v
 	var id int64
 	err := tx.QueryRow(ctx, `
 		INSERT INTO custom_overlays (
-			slug, name, description, label, source, media_scope, collection_id,
-			query_definition, label_mode, value_field, default_enabled, default_position,
+			slug, name, description, label, source, collection_id,
+			query_definition, label_mode, default_enabled, default_position,
 			default_accent, image, value_images, managed_by, sort_order
 		) VALUES (
-			$1, $2, $3, $4, $5, $6, $7,
-			$8, $9, $10, $11, $12,
-			$13, $14, $15, $16, $17
+			$1, $2, $3, $4, $5, $6,
+			$7, $8, $9, $10,
+			$11, $12, $13, $14, $15
 		)
 		RETURNING id
 	`,
-		clean.Slug, clean.Name, clean.Description, clean.Label, clean.Source, clean.MediaScope, clean.CollectionID,
-		nullableJSON(clean.QueryDefinition), clean.LabelMode, clean.ValueField, clean.DefaultEnabled, clean.DefaultPosition,
+		clean.Slug, clean.Name, clean.Description, clean.Label, clean.Source, clean.CollectionID,
+		nullableJSON(clean.QueryDefinition), clean.LabelMode, clean.DefaultEnabled, clean.DefaultPosition,
 		clean.DefaultAccent, clean.Image, valImagesJSON, clean.ManagedBy, clean.SortOrder,
 	).Scan(&id)
 	if err != nil {
@@ -430,18 +430,18 @@ func updateOverlayTx(ctx context.Context, tx pgx.Tx, id int64, clean CustomOverl
 			SELECT source, label_mode, query_definition FROM custom_overlays WHERE id = $1
 		)
 		UPDATE custom_overlays o
-		SET name = $2, description = $3, label = $4, source = $5, media_scope = $6,
-		    collection_id = $7, query_definition = $8::jsonb, label_mode = $9, value_field = $10,
-		    default_enabled = $11, default_position = $12, default_accent = $13, image = $14,
-		    value_images = $15::jsonb, managed_by = $16, sort_order = $17,
+		SET name = $2, description = $3, label = $4, source = $5,
+		    collection_id = $6, query_definition = $7::jsonb, label_mode = $8,
+		    default_enabled = $9, default_position = $10, default_accent = $11, image = $12,
+		    value_images = $13::jsonb, managed_by = $14, sort_order = $15,
 		    revision = o.revision + 1, updated_at = now()
 		FROM prev
 		WHERE o.id = $1
-		  AND (o.name, o.description, o.label, o.source, o.media_scope,
-		       o.collection_id, o.query_definition, o.label_mode, o.value_field,
+		  AND (o.name, o.description, o.label, o.source,
+		       o.collection_id, o.query_definition, o.label_mode,
 		       o.default_enabled, o.default_position, o.default_accent, o.image,
 		       o.value_images, o.managed_by, o.sort_order)
-		  IS DISTINCT FROM ($2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11, $12, $13, $14, $15::jsonb, $16, $17)
+		  IS DISTINCT FROM ($2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12, $13::jsonb, $14, $15)
 		RETURNING
 		    prev.source <> o.source,
 		    o.source = 'rule' AND (
@@ -450,8 +450,8 @@ func updateOverlayTx(ctx context.Context, tx pgx.Tx, id int64, clean CustomOverl
 		        OR prev.query_definition IS DISTINCT FROM o.query_definition
 		    )
 	`,
-		id, clean.Name, clean.Description, clean.Label, clean.Source, clean.MediaScope,
-		clean.CollectionID, nullableJSON(clean.QueryDefinition), clean.LabelMode, clean.ValueField,
+		id, clean.Name, clean.Description, clean.Label, clean.Source,
+		clean.CollectionID, nullableJSON(clean.QueryDefinition), clean.LabelMode,
 		clean.DefaultEnabled, clean.DefaultPosition, clean.DefaultAccent, clean.Image,
 		valImagesJSON, clean.ManagedBy, clean.SortOrder,
 	).Scan(&sourceChanged, &ruleDirty)
@@ -591,8 +591,8 @@ func loadOverlayForUpdateTx(ctx context.Context, tx pgx.Tx, slug string) (Custom
 	var ov CustomOverlay
 	var valImagesRaw, queryRaw []byte
 	err := tx.QueryRow(ctx, `
-		SELECT id, slug, name, description, label, source, media_scope,
-		       collection_id, query_definition, label_mode, value_field,
+		SELECT id, slug, name, description, label, source,
+		       collection_id, query_definition, label_mode,
 		       default_enabled, default_position, default_accent, image,
 		       value_images, managed_by, sort_order, revision,
 		       created_at, updated_at
@@ -600,8 +600,8 @@ func loadOverlayForUpdateTx(ctx context.Context, tx pgx.Tx, slug string) (Custom
 		WHERE slug = $1
 		FOR UPDATE
 	`, slug).Scan(
-		&ov.ID, &ov.Slug, &ov.Name, &ov.Description, &ov.Label, &ov.Source, &ov.MediaScope,
-		&ov.CollectionID, &queryRaw, &ov.LabelMode, &ov.ValueField,
+		&ov.ID, &ov.Slug, &ov.Name, &ov.Description, &ov.Label, &ov.Source,
+		&ov.CollectionID, &queryRaw, &ov.LabelMode,
 		&ov.DefaultEnabled, &ov.DefaultPosition, &ov.DefaultAccent, &ov.Image,
 		&valImagesRaw, &ov.ManagedBy, &ov.SortOrder, &ov.Revision,
 		&ov.CreatedAt, &ov.UpdatedAt,
@@ -697,8 +697,8 @@ func scanCustomOverlay(row rowScanner) (CustomOverlay, error) {
 	var ov CustomOverlay
 	var valImagesRaw, queryRaw []byte
 	if err := row.Scan(
-		&ov.ID, &ov.Slug, &ov.Name, &ov.Description, &ov.Label, &ov.Source, &ov.MediaScope,
-		&ov.CollectionID, &queryRaw, &ov.LabelMode, &ov.ValueField,
+		&ov.ID, &ov.Slug, &ov.Name, &ov.Description, &ov.Label, &ov.Source,
+		&ov.CollectionID, &queryRaw, &ov.LabelMode,
 		&ov.DefaultEnabled, &ov.DefaultPosition, &ov.DefaultAccent, &ov.Image,
 		&valImagesRaw, &ov.ManagedBy, &ov.SortOrder, &ov.Revision,
 		&ov.CreatedAt, &ov.UpdatedAt,

@@ -183,7 +183,7 @@ server-defined custom card overlays under `/api/v2/admin/overlays` (see
 
 | Route                                           | Auth  | Purpose                                                                                  |
 | ----------------------------------------------- | ----- | ---------------------------------------------------------------------------------------- |
-| `GET /api/v2/admin/overlays/capabilities`       | admin | Availability, limits, supported sources, label modes, positions, and `value_fields`.     |
+| `GET /api/v2/admin/overlays/capabilities`       | admin | Availability, limits, supported sources, label modes, and positions.                     |
 | `GET /api/v2/admin/overlays`                    | admin | List custom overlays; optional `?managed_by=<tool>` filter.                              |
 | `POST /api/v2/admin/overlays`                   | admin | Create a custom overlay (`201`, `Location`, strong `ETag`).                              |
 | `GET /api/v2/admin/overlays/{slug}`             | admin | Read one custom overlay, live refresh status, and strong `ETag`.                                      |

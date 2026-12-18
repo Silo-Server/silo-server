@@ -19,35 +19,8 @@ import {
   useUpdateCustomOverlay,
   type AdminCustomOverlay,
 } from "@/hooks/queries/admin/customOverlays";
-import { appIntl, useT, type MessageKey, type Translate } from "@/i18n";
+import { appIntl, useT, type Translate } from "@/i18n";
 import { POSITION_OPTIONS, type OverlayPosition } from "@/lib/overlays";
-
-const FIELD_LABEL_KEYS: Readonly<Record<string, MessageKey>> = {
-  genre: "web.collections.builder.fieldGenre",
-  studio: "web.collections.builder.fieldStudio",
-  network: "web.collections.builder.fieldNetwork",
-  original_language: "web.collections.builder.fieldOriginalLanguage",
-  content_rating: "web.collections.builder.fieldContentRating",
-  advisory_age: "web.settings.overlays.badge.advisoryAge.label",
-  show_status: "web.settings.overlays.badge.showStatus.label",
-  year: "web.collections.builder.fieldYear",
-  runtime: "web.settings.overlays.badge.runtime.label",
-  release_date: "web.collections.builder.fieldReleaseDate",
-  type: "web.collections.builder.fieldType",
-  rating_imdb: "web.collections.builder.fieldRatingImdb",
-  rating_tmdb: "web.collections.builder.fieldRatingTmdb",
-  rating_rt_critic: "web.collections.builder.fieldRatingRtCritic",
-  rating_rt_audience: "web.collections.builder.fieldRatingRtAudience",
-  resolution: "web.collections.builder.fieldResolution",
-  hdr: "web.collections.builder.fieldHdr",
-  audio: "web.settings.overlays.badge.audio.label",
-  audio_channels: "web.player.info.audioChannels",
-  video_codec: "web.player.info.videoCodec",
-  container: "web.settings.overlays.badge.container.label",
-  aspect_ratio: "web.settings.overlays.badge.aspectRatio.label",
-  release_type: "web.settings.overlays.badge.releaseType.label",
-  edition: "web.settings.overlays.badge.edition.label",
-};
 
 function sourceSummary(t: Translate, overlay: AdminCustomOverlay): string {
   if (overlay.source === "items") {
@@ -60,16 +33,7 @@ function sourceSummary(t: Translate, overlay: AdminCustomOverlay): string {
   if (overlay.source === "collection") {
     return t("web.admin.settings.appearance.customOverlays.source.collection");
   }
-  if (overlay.source === "rule") {
-    return t("web.admin.settings.appearance.customOverlays.source.rule");
-  }
-  if (overlay.label_mode === "field" && overlay.value_field) {
-    const key = FIELD_LABEL_KEYS[overlay.value_field];
-    return t("web.admin.settings.appearance.customOverlays.source.field", {
-      field: key ? t(key) : overlay.value_field,
-    });
-  }
-  return t("web.admin.settings.appearance.customOverlays.source.all");
+  return t("web.admin.settings.appearance.customOverlays.source.rule");
 }
 
 function overlayStatusError(
@@ -159,13 +123,11 @@ export function CustomOverlaysManager() {
                     <span className="bg-muted text-muted-foreground shrink-0 rounded-full px-2 py-0.5 text-[0.6875rem] font-medium whitespace-nowrap">
                       {sourceSummary(t, ov)}
                     </span>
-                    {ov.source !== "all" ? (
-                      <span className="text-muted-foreground shrink-0 text-xs whitespace-nowrap tabular-nums">
-                        {t("web.admin.settings.appearance.customOverlays.titleCount", {
-                          count: ov.item_count,
-                        })}
-                      </span>
-                    ) : null}
+                    <span className="text-muted-foreground shrink-0 text-xs whitespace-nowrap tabular-nums">
+                      {t("web.admin.settings.appearance.customOverlays.titleCount", {
+                        count: ov.item_count,
+                      })}
+                    </span>
                     {ov.refresh_pending ? (
                       <span className="text-muted-foreground shrink-0 text-xs whitespace-nowrap">
                         {t("web.admin.settings.appearance.customOverlays.refreshing")}

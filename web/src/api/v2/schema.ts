@@ -19957,7 +19957,7 @@ export interface components {
       /** @example Top 250 */
       label?: string;
       /** @enum {string} */
-      label_mode: "static" | "rank" | "field";
+      label_mode: "static" | "rank";
       last_error?: string;
       /**
        * @description Stable code identifying server-generated last_error states
@@ -19970,8 +19970,6 @@ export interface components {
         | "refresh_failed";
       /** @example kometa */
       managed_by?: string;
-      /** @enum {string} */
-      media_scope?: "movie" | "series";
       /** @example IMDb Top 250 */
       name: string;
       query_definition?: unknown;
@@ -19986,13 +19984,12 @@ export interface components {
       /** Format: int64 */
       sort_order: number;
       /** @enum {string} */
-      source: "items" | "collection" | "rule" | "all";
+      source: "items" | "collection" | "rule";
       /**
        * Format: date-time
        * @description RFC 3339 instant in UTC with millisecond precision
        */
       updated_at: string;
-      value_field?: string;
       value_images: {
         [key: string]: string;
       };
@@ -20009,10 +20006,8 @@ export interface components {
       /** @example Top 250 */
       label?: string;
       /** @enum {string} */
-      label_mode?: "static" | "rank" | "field";
+      label_mode?: "static" | "rank";
       managed_by?: string;
-      /** @enum {string} */
-      media_scope?: "movie" | "series";
       /** @example IMDb Top 250 */
       name: string;
       query_definition?: unknown;
@@ -20021,8 +20016,7 @@ export interface components {
       /** Format: int64 */
       sort_order?: number;
       /** @enum {string} */
-      source: "items" | "collection" | "rule" | "all";
-      value_field?: string;
+      source: "items" | "collection" | "rule";
       value_images?: {
         [key: string]: string;
       };
@@ -20037,17 +20031,14 @@ export interface components {
       image?: string | null;
       label?: string;
       /** @enum {string} */
-      label_mode?: "static" | "rank" | "field";
+      label_mode?: "static" | "rank";
       managed_by?: string;
-      /** @enum {string} */
-      media_scope?: "" | "movie" | "series";
       name?: string;
       query_definition?: unknown;
       /** Format: int64 */
       sort_order?: number;
       /** @enum {string} */
-      source?: "items" | "collection" | "rule" | "all";
-      value_field?: string;
+      source?: "items" | "collection" | "rule";
       value_images?: {
         [key: string]: string;
       };
@@ -20064,18 +20055,15 @@ export interface components {
       /** @example Top 250 */
       label?: string;
       /** @enum {string} */
-      label_mode?: "static" | "rank" | "field";
+      label_mode?: "static" | "rank";
       managed_by?: string;
-      /** @enum {string} */
-      media_scope?: "movie" | "series";
       /** @example IMDb Top 250 */
       name: string;
       query_definition?: unknown;
       /** Format: int64 */
       sort_order?: number;
       /** @enum {string} */
-      source: "items" | "collection" | "rule" | "all";
-      value_field?: string;
+      source: "items" | "collection" | "rule";
       value_images?: {
         [key: string]: string;
       };
@@ -25453,7 +25441,6 @@ export interface components {
        * @enum {string}
        */
       state: "available" | "disabled" | "not_configured" | "unsupported";
-      value_fields: string[];
     };
     AdminOverlayImageForm: {
       /**
@@ -33605,12 +33592,7 @@ export interface components {
        * @description How the displayed badge text is chosen
        * @enum {string}
        */
-      label_mode: "static" | "rank" | "field";
-      /**
-       * @description Optional media type filter for client-side all/field overlays
-       * @enum {string}
-       */
-      media_scope?: "movie" | "series";
+      label_mode: "static" | "rank";
       /**
        * @description Display name shown in card overlay settings
        * @example IMDb Top 250
@@ -33630,9 +33612,7 @@ export interface components {
        * @description How items receive this overlay
        * @enum {string}
        */
-      source: "items" | "collection" | "rule" | "all";
-      /** @description CatalogItem field read when label_mode is field */
-      value_field?: string;
+      source: "items" | "collection" | "rule";
       /** @description Uploaded overlay image refs replacing the badge per value key */
       value_images?: {
         [key: string]: string;

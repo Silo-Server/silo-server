@@ -45,11 +45,9 @@ const (
 	SourceItems      = "items"
 	SourceCollection = "collection"
 	SourceRule       = "rule"
-	SourceAll        = "all"
 
 	LabelModeStatic = "static"
 	LabelModeRank   = "rank"
-	LabelModeField  = "field"
 
 	LastErrorCollectionDeleted = "collection_deleted"
 	LastErrorMatchCapExceeded  = "match_cap_exceeded"
@@ -92,18 +90,8 @@ var (
 	reservedSlugs = map[string]bool{"capabilities": true}
 
 	ValidPositions  = []string{"top-left", "bottom-left", "bottom-right", "left-edge", "right-edge"}
-	ValidSources    = []string{SourceItems, SourceCollection, SourceRule, SourceAll}
-	ValidLabelModes = []string{LabelModeStatic, LabelModeRank, LabelModeField}
-
-	// ValidValueFields lists the CatalogItem / OverlaySummary fields clients can
-	// extract when label_mode is "field". Keep in sync with web/src/lib/overlays/custom.ts.
-	ValidValueFields = []string{
-		"genre", "studio", "network", "original_language", "content_rating", "advisory_age",
-		"show_status", "year", "runtime", "release_date", "type",
-		"rating_imdb", "rating_tmdb", "rating_rt_critic", "rating_rt_audience",
-		"resolution", "hdr", "audio", "audio_channels", "video_codec", "container",
-		"aspect_ratio", "release_type", "edition",
-	}
+	ValidSources    = []string{SourceItems, SourceCollection, SourceRule}
+	ValidLabelModes = []string{LabelModeStatic, LabelModeRank}
 )
 
 // IsValidSlug reports whether slug fits the custom overlay slug grammar and is
@@ -121,11 +109,9 @@ type CustomOverlayInput struct {
 	Description     string
 	Label           string
 	Source          string
-	MediaScope      string
 	CollectionID    *string
 	QueryDefinition json.RawMessage
 	LabelMode       string
-	ValueField      string
 	DefaultEnabled  bool
 	DefaultPosition string
 	DefaultAccent   *string
@@ -319,18 +305,14 @@ func NormalizeCustomOverlayInput(in CustomOverlayInput, compiler RuleCompiler) (
 	}
 	out.Source = strings.TrimSpace(strings.ToLower(in.Source))
 	if !slices.Contains(ValidSources, out.Source) {
-		return out, RuleMeta{}, validationErr("body.source", "must be one of items, collection, rule, all")
-	}
-	out.MediaScope = strings.TrimSpace(strings.ToLower(in.MediaScope))
-	if out.MediaScope != "" && out.MediaScope != mediaTypeMovie && out.MediaScope != mediaTypeSeries {
-		return out, RuleMeta{}, validationErr("body.media_scope", "must be empty, movie, or series")
+		return out, RuleMeta{}, validationErr("body.source", "must be one of items, collection, rule")
 	}
 	out.LabelMode = strings.TrimSpace(strings.ToLower(in.LabelMode))
 	if out.LabelMode == "" {
 		out.LabelMode = LabelModeStatic
 	}
 	if !slices.Contains(ValidLabelModes, out.LabelMode) {
-		return out, RuleMeta{}, validationErr("body.label_mode", "must be one of static, rank, field")
+		return out, RuleMeta{}, validationErr("body.label_mode", "must be one of static, rank")
 	}
 	if out.DefaultPosition == "" {
 		out.DefaultPosition = "top-left"
@@ -397,22 +379,8 @@ func normalizeValueImages(raw map[string]string) (map[string]string, error) {
 }
 
 func normalizeLabelFields(out *CustomOverlayInput) error {
-	switch out.LabelMode {
-	case LabelModeField:
-		out.ValueField = strings.TrimSpace(strings.ToLower(out.ValueField))
-		if !slices.Contains(ValidValueFields, out.ValueField) {
-			return validationErr("body.value_field", "must be a supported catalog or technical field")
-		}
-	case LabelModeStatic:
-		out.ValueField = ""
-		if out.Label == "" && out.Image == nil && out.ValueImages["match"] == "" && out.Source != SourceItems {
-			return validationErr("body.label", "a label, image, or value_images[\"match\"] is required when label_mode is static")
-		}
-	case LabelModeRank:
-		out.ValueField = ""
-		if out.Source == SourceAll {
-			return validationErr("body.label_mode", "rank mode is not supported when source is all")
-		}
+	if out.LabelMode == LabelModeStatic && out.Label == "" && out.Image == nil && out.ValueImages["match"] == "" && out.Source != SourceItems {
+		return validationErr("body.label", "a label, image, or value_images[\"match\"] is required when label_mode is static")
 	}
 	return nil
 }

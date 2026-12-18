@@ -45,10 +45,8 @@ type CustomOverlayDefinition struct {
 	Name            string            `json:"name" doc:"Display name shown in card overlay settings" example:"IMDb Top 250"`
 	Description     string            `json:"description,omitempty" doc:"Short description shown in settings"`
 	Label           string            `json:"label,omitempty" doc:"Default badge label when no item value or rank applies" example:"Top 250"`
-	Source          string            `json:"source" enum:"items,collection,rule,all" doc:"How items receive this overlay"`
-	MediaScope      string            `json:"media_scope,omitempty" enum:"movie,series" doc:"Optional media type filter for client-side all/field overlays"`
-	LabelMode       string            `json:"label_mode" enum:"static,rank,field" doc:"How the displayed badge text is chosen"`
-	ValueField      string            `json:"value_field,omitempty" doc:"CatalogItem field read when label_mode is field"`
+	Source          string            `json:"source" enum:"items,collection,rule" doc:"How items receive this overlay"`
+	LabelMode       string            `json:"label_mode" enum:"static,rank" doc:"How the displayed badge text is chosen"`
 	DefaultEnabled  bool              `json:"default_enabled" doc:"Whether profiles show this overlay unless they override it"`
 	DefaultPosition string            `json:"default_position" enum:"top-left,bottom-left,bottom-right,left-edge,right-edge" doc:"Default card position"`
 	DefaultAccent   string            `json:"default_accent,omitempty" doc:"Default hex accent color (#RRGGBB)" example:"#f5c518"`
@@ -65,12 +63,10 @@ type AdminCustomOverlay struct {
 	Name            string            `json:"name" example:"IMDb Top 250"`
 	Description     string            `json:"description,omitempty"`
 	Label           string            `json:"label,omitempty" example:"Top 250"`
-	Source          string            `json:"source" enum:"items,collection,rule,all"`
-	MediaScope      string            `json:"media_scope,omitempty" enum:"movie,series"`
+	Source          string            `json:"source" enum:"items,collection,rule"`
 	CollectionID    *string           `json:"collection_id,omitempty" nullable:"true"`
 	QueryDefinition json.RawMessage   `json:"query_definition,omitempty"`
-	LabelMode       string            `json:"label_mode" enum:"static,rank,field"`
-	ValueField      string            `json:"value_field,omitempty"`
+	LabelMode       string            `json:"label_mode" enum:"static,rank"`
 	DefaultEnabled  bool              `json:"default_enabled"`
 	DefaultPosition string            `json:"default_position" enum:"top-left,bottom-left,bottom-right,left-edge,right-edge"`
 	DefaultAccent   *string           `json:"default_accent,omitempty" nullable:"true"`
@@ -92,12 +88,10 @@ type AdminCustomOverlayPut struct {
 	Name            string            `json:"name" minLength:"1" maxLength:"64" example:"IMDb Top 250"`
 	Description     string            `json:"description,omitempty" maxLength:"200"`
 	Label           string            `json:"label,omitempty" maxLength:"32" example:"Top 250"`
-	Source          string            `json:"source" enum:"items,collection,rule,all"`
-	MediaScope      string            `json:"media_scope,omitempty" enum:"movie,series"`
+	Source          string            `json:"source" enum:"items,collection,rule"`
 	CollectionID    *string           `json:"collection_id,omitempty" nullable:"true"`
 	QueryDefinition json.RawMessage   `json:"query_definition,omitempty"`
-	LabelMode       string            `json:"label_mode,omitempty" enum:"static,rank,field"`
-	ValueField      string            `json:"value_field,omitempty" maxLength:"64"`
+	LabelMode       string            `json:"label_mode,omitempty" enum:"static,rank"`
 	DefaultEnabled  *bool             `json:"default_enabled,omitempty" doc:"Defaults to true when omitted"`
 	DefaultPosition string            `json:"default_position,omitempty" enum:"top-left,bottom-left,bottom-right,left-edge,right-edge"`
 	DefaultAccent   *string           `json:"default_accent,omitempty" nullable:"true"`
@@ -116,12 +110,10 @@ type AdminCustomOverlayPatch struct {
 	Name            *string           `json:"name,omitempty" minLength:"1" maxLength:"64" nullable:"false"`
 	Description     *string           `json:"description,omitempty" maxLength:"200" nullable:"false"`
 	Label           *string           `json:"label,omitempty" maxLength:"32" nullable:"false"`
-	Source          *string           `json:"source,omitempty" enum:"items,collection,rule,all" nullable:"false"`
-	MediaScope      *string           `json:"media_scope,omitempty" enum:",movie,series" nullable:"false"`
+	Source          *string           `json:"source,omitempty" enum:"items,collection,rule" nullable:"false"`
 	CollectionID    *string           `json:"collection_id,omitempty" nullable:"true"`
 	QueryDefinition json.RawMessage   `json:"query_definition,omitempty"`
-	LabelMode       *string           `json:"label_mode,omitempty" enum:"static,rank,field" nullable:"false"`
-	ValueField      *string           `json:"value_field,omitempty" maxLength:"64" nullable:"false"`
+	LabelMode       *string           `json:"label_mode,omitempty" enum:"static,rank" nullable:"false"`
 	DefaultEnabled  *bool             `json:"default_enabled,omitempty" nullable:"false"`
 	DefaultPosition *string           `json:"default_position,omitempty" enum:"top-left,bottom-left,bottom-right,left-edge,right-edge" nullable:"false"`
 	DefaultAccent   *string           `json:"default_accent,omitempty" nullable:"true"`
@@ -146,7 +138,6 @@ type AdminOverlayCapabilitiesBody struct {
 	Sources                    []string `json:"sources"`
 	LabelModes                 []string `json:"label_modes"`
 	Positions                  []string `json:"positions"`
-	ValueFields                []string `json:"value_fields"`
 }
 
 func (c AdminOverlayCapabilitiesBody) capabilityState() string {
@@ -380,7 +371,6 @@ func (reg *Registry) getAdminOverlayCapabilities(_ context.Context, _ *Capabilit
 			Sources:                    overlays.ValidSources,
 			LabelModes:                 overlays.ValidLabelModes,
 			Positions:                  overlays.ValidPositions,
-			ValueFields:                overlays.ValidValueFields,
 		},
 	}, nil
 }
@@ -637,11 +627,9 @@ func adminCustomOverlayOf(ov overlays.CustomOverlay) AdminCustomOverlay {
 		Description:     ov.Description,
 		Label:           ov.Label,
 		Source:          ov.Source,
-		MediaScope:      ov.MediaScope,
 		CollectionID:    ov.CollectionID,
 		QueryDefinition: ov.QueryDefinition,
 		LabelMode:       ov.LabelMode,
-		ValueField:      ov.ValueField,
 		DefaultEnabled:  ov.DefaultEnabled,
 		DefaultPosition: ov.DefaultPosition,
 		DefaultAccent:   ov.DefaultAccent,
@@ -671,9 +659,7 @@ func customOverlayDefinitionOf(ov overlays.CustomOverlay, liveImageRefs map[stri
 		Description:     ov.Description,
 		Label:           ov.Label,
 		Source:          ov.Source,
-		MediaScope:      ov.MediaScope,
 		LabelMode:       ov.LabelMode,
-		ValueField:      ov.ValueField,
 		DefaultEnabled:  ov.DefaultEnabled,
 		DefaultPosition: ov.DefaultPosition,
 		SortOrder:       ov.SortOrder,
@@ -711,11 +697,9 @@ func overlayInputFromPut(slug string, b AdminCustomOverlayPut) overlays.CustomOv
 		Description:     b.Description,
 		Label:           b.Label,
 		Source:          b.Source,
-		MediaScope:      b.MediaScope,
 		CollectionID:    b.CollectionID,
 		QueryDefinition: b.QueryDefinition,
 		LabelMode:       b.LabelMode,
-		ValueField:      b.ValueField,
 		DefaultEnabled:  enabled,
 		DefaultPosition: b.DefaultPosition,
 		DefaultAccent:   b.DefaultAccent,
@@ -740,9 +724,6 @@ func applyAdminOverlayPatch(in overlays.CustomOverlayInput, b AdminCustomOverlay
 	if b.Source != nil {
 		in.Source = *b.Source
 	}
-	if b.MediaScope != nil {
-		in.MediaScope = *b.MediaScope
-	}
 	if _, ok := raw["collection_id"]; ok {
 		if isNull("collection_id") {
 			in.CollectionID = nil
@@ -759,9 +740,6 @@ func applyAdminOverlayPatch(in overlays.CustomOverlayInput, b AdminCustomOverlay
 	}
 	if b.LabelMode != nil {
 		in.LabelMode = *b.LabelMode
-	}
-	if b.ValueField != nil {
-		in.ValueField = *b.ValueField
 	}
 	if b.DefaultEnabled != nil {
 		in.DefaultEnabled = *b.DefaultEnabled

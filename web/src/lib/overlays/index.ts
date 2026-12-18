@@ -30,7 +30,6 @@ export type {
 } from "./types";
 
 export {
-  extractCustomFieldValue,
   orderedCustomOverlaysForPosition,
   parseCustomOverlayPrefs,
   pruneCustomOverlayPrefs,
