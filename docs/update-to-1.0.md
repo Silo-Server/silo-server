@@ -298,8 +298,8 @@ proxy start playback again once.
    address, public URL and group.
 3. Update each proxy and start it with:
    - `MODE=proxy`;
-   - `SILO_CORE_URL`, the main server's URL as the proxy reaches it. It must be `https://` unless
-     it is the proxy host's own loopback address;
+   - `SILO_CORE_URL`, the main server's URL as the proxy reaches it. Use `https://` unless the
+     network between the two is trusted: a plain-HTTP URL to another host starts with a warning;
    - `SILO_NODE_KEY` (or `SILO_NODE_KEY_FILE`), the key from step 2;
    - `PORT`, its listen port.
 
@@ -309,11 +309,10 @@ proxy start playback again once.
    not read it.) A proxy started without `SILO_CORE_URL` or `SILO_NODE_KEY` stops with an error
    that names both.
 4. If a proxy declared `SILO_NODE_PUBLIC_URL`, `SILO_NODE_GROUP`, `SILO_NODE_MAX_STREAMS` or
-   `SILO_NODE_MAX_BANDWIDTH_KBPS` before, those fields are still locked in the administration UI.
-   The values stay in effect. To change them, clear the locks on the main server's database with
-   `UPDATE stream_nodes SET env_managed = '{}' WHERE id = <node id>`, then edit the node. The public
-   URL and group are set by an administrator only from now on; the two caps a proxy declares can
-   only lower the entry's.
+   `SILO_NODE_MAX_BANDWIDTH_KBPS` before, those fields were locked in the administration UI. The
+   values stay in effect and the locks are released when the updated proxy first starts. The
+   public URL and group are set by an administrator only from now on; the two caps a proxy
+   declares can only lower the entry's.
 5. Once no proxy uses them, close the main server's PostgreSQL and Redis ports to the proxy hosts
    (`ENABLE_NODE_ACCESS` on the bundled image).
 
