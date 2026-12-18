@@ -165,13 +165,11 @@ type lostTransportManager struct{ *testCompatSessionManager }
 
 func (*lostTransportManager) BeginTransport(string) error { return playback.ErrSessionNotFound }
 
-// An administrator's terminate denies a direct play's upstream session and
-// keeps its row. The response the API is writing ends mid-write, and the
-// play's next request is refused: rebuilding the session under the same id
-// would serve a stream that the deny cuts again, for as long as the marker
-// lives.
-func TestHandleVideoStreamDenyEndsAnOpenDirectPlayAndRefusesTheNext(t *testing.T) {
-	const size = 256 << 20
+// stalledDirectPlay serves a direct play of a large file to a client that
+// reads a little and then stops, as the compat session would have authenticated
+// it, and returns the handler and a builder of the play's request.
+func stalledDirectPlay(t *testing.T, size int64, compat *Session) (*PlaybackHandler, func() *http.Request, *httptest.Server) {
+	t.Helper()
 	handler, encodedID, _ := newStaticDirectPlayHandler(t)
 	handler.fileResolver = testCompatFileResolver{file: &models.MediaFile{ID: 42, FilePath: playbacktest.SparseMedia(t, "movie.mkv", size)}}
 	rdb := redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
@@ -197,7 +195,7 @@ func TestHandleVideoStreamDenyEndsAnOpenDirectPlayAndRefusesTheNext(t *testing.T
 		routeCtx := chi.NewRouteContext()
 		routeCtx.URLParams.Add("id", encodedID)
 		ctx := context.WithValue(r.Context(), chi.RouteCtxKey, routeCtx)
-		ctx = context.WithValue(ctx, compatSessionKey, &Session{Token: "token-1", StreamAppUserID: 1, ProfileID: "profile-1"})
+		ctx = context.WithValue(ctx, compatSessionKey, compat)
 		handler.HandleVideoStream(w, r.WithContext(ctx))
 	}))
 	// After the response's own cleanup: Close waits for the handler, and a
@@ -211,6 +209,17 @@ func TestHandleVideoStreamDenyEndsAnOpenDirectPlayAndRefusesTheNext(t *testing.T
 		}
 		return req
 	}
+	return handler, request, server
+}
+
+// An administrator's terminate denies a direct play's upstream session and
+// keeps its row. The response the API is writing ends mid-write, and the
+// play's next request is refused: rebuilding the session under the same id
+// would serve a stream that the deny cuts again, for as long as the marker
+// lives.
+func TestHandleVideoStreamDenyEndsAnOpenDirectPlayAndRefusesTheNext(t *testing.T) {
+	const size = 256 << 20
+	handler, request, server := stalledDirectPlay(t, size, &Session{Token: "token-1", StreamAppUserID: 1, ProfileID: "profile-1"})
 
 	brokenShort := playbacktest.OpenStalled(t, server.Client(), request(), size)
 	handler.StreamDeny.Deny(t.Context(), "upstream-1")
@@ -224,6 +233,22 @@ func TestHandleVideoStreamDenyEndsAnOpenDirectPlayAndRefusesTheNext(t *testing.T
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusGone {
 		t.Fatalf("the ended play's next request = %d, want 410: it would be served and cut again", resp.StatusCode)
+	}
+}
+
+// Signing out ends a Jellyfin client's direct play already being written,
+// as it ends a native one: the response is bound to the Silo login session
+// the compat sign-in opened, so the end of that login cuts it.
+func TestHandleVideoStreamSignOutEndsAnOpenDirectPlay(t *testing.T) {
+	const size = 256 << 20
+	handler, request, server := stalledDirectPlay(t, size, &Session{Token: "token-1", StreamAppUserID: 1, ProfileID: "profile-1", LoginSessionID: "login-1"})
+
+	brokenShort := playbacktest.OpenStalled(t, server.Client(), request(), size)
+	if cut := handler.OpenStreams.CutLogin(1, "login-1"); cut != 1 {
+		t.Fatalf("the sign-out cut %d responses, want the open direct play", cut)
+	}
+	if !brokenShort() {
+		t.Fatal("the API went on writing a direct play after its login session ended")
 	}
 }
 

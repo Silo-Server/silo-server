@@ -763,8 +763,14 @@ func (h *PlaybackHandler) HandleVideoStream(w http.ResponseWriter, r *http.Reque
 
 	// Either branch can be one response for the rest of the title. A deny of
 	// the upstream session ends it; a switch of play method, which stops the
-	// session without denying it, does not.
-	revoked, releaseRevoked := h.OpenStreams.Watch(playback.OpenStream{SessionID: playSession.UpstreamSessionID})
+	// session without denying it, does not. So does the end of the Silo login
+	// session the compat sign-in opened, as for a native response authorized
+	// by an access token; a session for an sa_ API key has none.
+	openStream := playback.OpenStream{SessionID: playSession.UpstreamSessionID}
+	if session.LoginSessionID != "" && session.StreamAppUserID > 0 {
+		openStream.UserID, openStream.LoginSessionID = session.StreamAppUserID, session.LoginSessionID
+	}
+	revoked, releaseRevoked := h.OpenStreams.Watch(openStream)
 	defer releaseRevoked()
 
 	switch method {
