@@ -146,6 +146,14 @@ func (h *PlaybackHandler) awaitDirectPathV3(ctx context.Context, userID int) {
 	if device == "" || userID <= 0 || h.DirectState == nil {
 		return
 	}
+	// Bound speculative store reads independently of replan slots. When
+	// busy, go straight to normal admission and the authoritative read.
+	select {
+	case h.v3DirectPreflights <- struct{}{}:
+		defer func() { <-h.v3DirectPreflights }()
+	default:
+		return
+	}
 	// A failed read is the replan's own read to report.
 	_, _, _ = h.DirectState.AwaitDevice(ctx, userID, device)
 }

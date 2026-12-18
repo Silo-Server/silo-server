@@ -2,8 +2,9 @@ package directconn
 
 import "context"
 
-// DirectState answers playback questions about one device under the planner's
-// read rule: one store read per request, map lookups afterwards.
+// DirectState answers playback questions about one device. Planning reads
+// the store once, then uses the snapshot. A replan can also wait for a path
+// before taking its locks and discards that preliminary read.
 type DirectState interface {
 	// Device returns the device's enrollment and the API host's live path for
 	// it. A device without a live enrollment returns ok=false.

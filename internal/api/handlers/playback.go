@@ -364,6 +364,7 @@ type PlaybackHandler struct {
 	v3ReplanLocks           map[string]*v3ReplanLock
 	v3ReplanSlotsOnce       sync.Once
 	v3ReplanSlots           chan struct{}
+	v3DirectPreflights      chan struct{}
 	v3EventRateMu           sync.Mutex
 	v3EventRates            map[string]v3EventRate
 	// pausedTimeoutSetting caches the paused-session timeout the lifecycle
@@ -398,10 +399,11 @@ type sessionFinishHookAdder interface {
 // and subtitle_urls in start playback responses.
 func NewPlaybackHandler(sessionMgr SessionManagerInterface, opts ...FilePathResolver) *PlaybackHandler {
 	h := &PlaybackHandler{
-		sessionMgr:       sessionMgr,
-		realtimeCommands: make(map[string]playbackCommandRecord),
-		tm:               playback.NewTranscodeManager(),
-		PlanStoreV3:      playback.NewMemoryPlanStoreV3(),
+		sessionMgr:         sessionMgr,
+		realtimeCommands:   make(map[string]playbackCommandRecord),
+		tm:                 playback.NewTranscodeManager(),
+		PlanStoreV3:        playback.NewMemoryPlanStoreV3(),
+		v3DirectPreflights: make(chan struct{}, maxConcurrentReplansV3),
 	}
 	if len(opts) > 0 {
 		h.fileResolver = opts[0]

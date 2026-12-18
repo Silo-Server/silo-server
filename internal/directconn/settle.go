@@ -67,57 +67,84 @@ func claimOf(endpoints []netip.AddrPort, host netip.AddrPort) string {
 	return b.String()
 }
 
-// wakeFor returns a channel that closes when the host next publishes its
-// confirmation of device k.
-func (t *pathTracker) wakeFor(k protocol.NodeKey) <-chan struct{} {
+// Each claim has one probe deadline and one poller. The requests themselves
+// read the ticker, so canceling the first caller needs no worker handoff.
+type pathWait struct {
+	until   time.Time
+	recheck *time.Ticker
+	done    chan struct{}
+	users   int
+}
+
+type settleEntry struct {
+	wait       *pathWait
+	retryAfter time.Time // only set for a completed miss
+}
+
+// beginSettle atomically checks backoff and joins or opens a wait. Only the
+// claims of this device need inspection, even on a busy host.
+func (t *pathTracker) beginSettle(key settleKey) *pathWait {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	ch, ok := t.wakes[k]
-	if !ok {
-		ch = make(chan struct{})
-		t.wakes[k] = ch
+	claims := t.settles[key.device]
+	if claims == nil {
+		claims = make(map[settleKey]settleEntry)
+		t.settles[key.device] = claims
 	}
-	return ch
-}
-
-// wakeLocked wakes every wait for device k.
-func (t *pathTracker) wakeLocked(k protocol.NodeKey) {
-	if ch, ok := t.wakes[k]; ok {
-		close(ch)
-		delete(t.wakes, k)
-	}
-}
-
-// recentlyMissed reports whether a wait for key ran out less than
-// pathSettleBackoff ago.
-func (t *pathTracker) recentlyMissed(key settleKey) bool {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	at, ok := t.missed[key]
-	return ok && t.clock().Sub(at) < pathSettleBackoff
-}
-
-// noteRanOut records a wait for key that ran out, and drops misses old enough
-// to have no effect.
-func (t *pathTracker) noteRanOut(key settleKey) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
 	now := t.clock()
-	for k, at := range t.missed {
-		if now.Sub(at) >= pathSettleBackoff {
-			delete(t.missed, k)
+	if entry, ok := claims[key]; ok {
+		if entry.wait != nil {
+			entry.wait.users++
+			return entry.wait
+		}
+		if now.Before(entry.retryAfter) {
+			return nil
 		}
 	}
-	t.missed[key] = now
+	for k, entry := range claims {
+		if entry.wait == nil && !now.Before(entry.retryAfter) {
+			delete(claims, k)
+		}
+	}
+	w := &pathWait{until: time.Now().Add(pathSettleBudget), recheck: time.NewTicker(pathSettleRecheck), done: make(chan struct{}), users: 1}
+	claims[key] = settleEntry{wait: w}
+	return w
 }
 
-// forgetMissedLocked drops every miss of device k: the host now confirms it.
-func (t *pathTracker) forgetMissedLocked(k protocol.NodeKey) {
-	for key := range t.missed {
-		if key.device == k {
-			delete(t.missed, key)
+// finishSettle retires the wait on success, timeout or the last cancellation.
+// A publisher or a peer change may already have retired it. An old timeout
+// must never put a newly confirmed or re-enrolled device into backoff.
+func (t *pathTracker) finishSettle(key settleKey, w *pathWait, outcome settleOutcome) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	claims := t.settles[key.device]
+	if claims[key].wait != w {
+		return
+	}
+	w.users--
+	if (outcome == settleCanceled || outcome == settleLimited) && w.users > 0 {
+		return
+	}
+	w.recheck.Stop()
+	close(w.done)
+	if outcome == settleRanOut {
+		claims[key] = settleEntry{retryAfter: t.clock().Add(pathSettleBackoff)}
+		return
+	}
+	delete(claims, key)
+	if len(claims) == 0 {
+		delete(t.settles, key.device)
+	}
+}
+
+func (t *pathTracker) forgetSettlesLocked(k protocol.NodeKey) {
+	for _, entry := range t.settles[k] {
+		if w := entry.wait; w != nil {
+			w.recheck.Stop()
+			close(w.done)
 		}
 	}
+	delete(t.settles, k)
 }
 
 type settleOutcome string
@@ -126,35 +153,68 @@ const (
 	settleReady    settleOutcome = "ready"
 	settleRanOut   settleOutcome = "timed_out"
 	settleCanceled settleOutcome = "canceled"
+	settleRetired  settleOutcome = "retired"
+	settleLimited  settleOutcome = "request_budget_exhausted"
 )
 
-// settle reads check until it reports ready, for at most pathSettleBudget: at
-// once, at each confirmation of device k the host publishes, every
-// pathSettleRecheck, and once more when the budget ends. It returns the last
-// value check gave and how the wait ended.
-func settle[T any](ctx context.Context, paths *pathTracker, k protocol.NodeKey, check func() (T, bool)) (T, settleOutcome) {
-	budget := time.NewTimer(pathSettleBudget)
+// A direct probe can reach both the listener and the receipt check. Carry
+// the end of the listener's budget without putting a deadline on the stream.
+type settleDeadlineKey struct{}
+
+// settle checks again after joining, on a shared tick, and when the wait
+// ends. Every caller reads its own current path and policy, even if a
+// different caller saw the change. No engine call holds the tracker lock.
+func settle[T any](ctx context.Context, s *Service, paths *pathTracker, key settleKey, initial T, check func() (T, bool)) T {
+	start := time.Now()
+	if ctx.Err() != nil {
+		return initial
+	}
+	w := paths.beginSettle(key)
+	if w == nil {
+		return initial
+	}
+	outcome := settleCanceled
+	defer func() {
+		paths.finishSettle(key, w, outcome)
+		s.logSettle(ctx, key.listener, time.Since(start), outcome)
+	}()
+	until := w.until
+	limit, limited := ctx.Value(settleDeadlineKey{}).(time.Time)
+	if limited && limit.Before(until) {
+		until = limit
+	}
+	budget := time.NewTimer(time.Until(until))
 	defer budget.Stop()
-	recheck := time.NewTicker(pathSettleRecheck)
-	defer recheck.Stop()
 	for {
-		wake := paths.wakeFor(k)
 		got, ready := check()
 		if ready {
-			return got, settleReady
+			outcome = settleReady
+			return got
 		}
 		select {
 		case <-ctx.Done():
-			return got, settleCanceled
+			return got
+		case <-w.recheck.C:
+			continue
+		case <-w.done:
+			outcome = settleRetired
 		case <-budget.C:
-			got, ready = check()
-			if ready {
-				return got, settleReady
+			// A receipt with only part of a budget left cannot declare
+			// a miss for another request that still has time to wait.
+			switch {
+			case ctx.Err() != nil:
+				outcome = settleCanceled
+			case until.Before(w.until):
+				outcome = settleLimited
+			default:
+				outcome = settleRanOut
 			}
-			return got, settleRanOut
-		case <-wake:
-		case <-recheck.C:
 		}
+		got, ready = check()
+		if ready {
+			outcome = settleReady
+		}
+		return got
 	}
 }
 
@@ -169,18 +229,13 @@ func (s *Service) AwaitDevice(ctx context.Context, userID int, deviceID string) 
 	}
 	_, paths := s.coordination()
 	key, expected := s.expectsPath(device)
-	if !expected || paths.recentlyMissed(key) {
+	if !expected {
 		return out, true, nil
 	}
-	start := time.Now()
-	out, outcome := settle(ctx, paths, device.NodeKey, func() (DeviceDirect, bool) {
+	out = settle(ctx, s, paths, key, out, func() (DeviceDirect, bool) {
 		d := s.deviceDirect(device, paths)
 		return d, d.APIReady
 	})
-	if outcome == settleRanOut {
-		paths.noteRanOut(key)
-	}
-	s.logSettle(ctx, "plan", time.Since(start), outcome)
 	return out, true, nil
 }
 
@@ -192,7 +247,7 @@ func (s *Service) AwaitDevice(ctx context.Context, userID int, deviceID string) 
 // nothing; it never serves the direct path.
 func (s *Service) expectsPath(device server.Device) (settleKey, bool) {
 	reg := device.Registration
-	if reg == nil {
+	if reg == nil || len(reg.Confirmations) == 0 {
 		return settleKey{}, false
 	}
 	l := s.lifecycle
@@ -202,13 +257,11 @@ func (s *Service) expectsPath(device server.Device) (settleKey, bool) {
 	if e == nil || !e.IsPeer(device.NodeKey) {
 		return settleKey{}, false
 	}
-	host, err := e.Registration()
-	if err != nil {
-		return settleKey{}, false
-	}
+	// Registration would copy endpoints and sort every peer's confirmation.
+	node, disco := e.PublicKey(), e.DiscoKey()
 	for _, c := range reg.Confirmations {
-		if c.Peer == host.NodeKey && c.DiscoKey == host.DiscoKey {
-			return settleKey{device: device.NodeKey, deviceDisco: reg.DiscoKey, hostDisco: host.DiscoKey, claim: claimOf(reg.Endpoints, c.Endpoint)}, true
+		if c.Peer == node && c.DiscoKey == disco {
+			return settleKey{device: device.NodeKey, deviceDisco: reg.DiscoKey, hostDisco: disco, claim: claimOf(reg.Endpoints, c.Endpoint)}, true
 		}
 	}
 	return settleKey{}, false
@@ -236,24 +289,19 @@ func (s *Service) awaitPeerPath(ctx context.Context, e pathReader, hostDisco pro
 		return status
 	}
 	key := settleKey{device: peer, deviceDisco: entry.DiscoKey, hostDisco: hostDisco, claim: claimOf(entry.Endpoints, netip.AddrPort{}), listener: true}
-	if paths.recentlyMissed(key) {
-		return status
-	}
-	start := time.Now()
-	status, outcome := settle(ctx, paths, peer, func() (engine.PathStatus, bool) {
+	return settle(ctx, s, paths, key, status, func() (engine.PathStatus, bool) {
 		st := e.Path(peer)
 		return st, st.Class == engine.PathDirect
 	})
-	if outcome == settleRanOut {
-		paths.noteRanOut(key)
-	}
-	s.logSettle(ctx, "listener", time.Since(start), outcome)
-	return status
 }
 
 // logSettle records one wait at Debug: where it ran, how long it took and how it
 // ended. It names no device or account.
-func (s *Service) logSettle(ctx context.Context, where string, waited time.Duration, outcome settleOutcome) {
+func (s *Service) logSettle(ctx context.Context, listener bool, waited time.Duration, outcome settleOutcome) {
+	where := "plan"
+	if listener {
+		where = "listener"
+	}
 	s.cfg.Logger.DebugContext(ctx, "direct connections: waited for the API host's direct path", "component", "directconn",
 		"wait", where, "waited_ms", waited.Milliseconds(), "outcome", string(outcome))
 }

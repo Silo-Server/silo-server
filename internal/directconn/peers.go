@@ -44,18 +44,14 @@ type pathTracker struct {
 	records   map[protocol.NodeKey]pathRecord
 	refs      map[server.DeviceRef]protocol.NodeKey
 	confirmed map[protocol.NodeKey]time.Time
-	// wakes holds, per device, a channel that closes when the host next
-	// publishes its confirmation of the device, which wakes the requests
-	// waiting for that device's path (see settle.go).
-	wakes map[protocol.NodeKey]chan struct{}
-	// missed holds when each wait that ran out did (see settle.go).
-	missed map[settleKey]time.Time
+	// settles groups active waits and missed claims by peer (see settle.go).
+	settles map[protocol.NodeKey]map[settleKey]settleEntry
 }
 
 func newPathTracker(secret string, clock func() time.Time) *pathTracker {
 	return &pathTracker{secret: []byte(secret), clock: clock, records: make(map[protocol.NodeKey]pathRecord),
 		refs: make(map[server.DeviceRef]protocol.NodeKey), confirmed: make(map[protocol.NodeKey]time.Time),
-		wakes: make(map[protocol.NodeKey]chan struct{}), missed: make(map[settleKey]time.Time)}
+		settles: make(map[protocol.NodeKey]map[settleKey]settleEntry)}
 }
 
 // observe returns the device's record after comparing it with the engine's
@@ -122,9 +118,8 @@ func (t *pathTracker) reset() {
 	defer t.mu.Unlock()
 	clear(t.records)
 	clear(t.confirmed)
-	clear(t.missed)
-	for k := range t.wakes {
-		t.wakeLocked(k)
+	for k := range t.settles {
+		t.forgetSettlesLocked(k)
 	}
 }
 
@@ -149,16 +144,9 @@ func (t *pathTracker) setDevices(entries []server.PeerEntry) {
 			delete(t.confirmed, k)
 		}
 	}
-	for key := range t.missed {
-		if !held[key.device] {
-			delete(t.missed, key)
-		}
-	}
-	// A wait for a device that left keeps its channel and runs out; the next
-	// wait for the device, if it returns, gets a new one.
-	for k := range t.wakes {
+	for k := range t.settles {
 		if !held[k] {
-			delete(t.wakes, k)
+			t.forgetSettlesLocked(k)
 		}
 	}
 }
@@ -177,8 +165,7 @@ func (t *pathTracker) setConfirmed(k protocol.NodeKey, live bool) {
 	defer t.mu.Unlock()
 	if live {
 		t.confirmed[k] = t.clock()
-		t.forgetMissedLocked(k)
-		t.wakeLocked(k)
+		t.forgetSettlesLocked(k)
 	} else {
 		delete(t.confirmed, k)
 	}

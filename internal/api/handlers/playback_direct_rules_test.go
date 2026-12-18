@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/auth"
@@ -584,7 +585,8 @@ func TestDirectStartPlansOnThePathTheReadWaitedFor(t *testing.T) {
 	state.device, state.settled = notReady, &recovered
 	state.mu.Unlock()
 	request := directReplanRequestV3(f, started.PlaybackPlan, playback.ReplanOperationOutputChangeV3, "direct-output-change", playback.MediaTransportDirectV3)
-	replanned, err := f.handler.ReplanPlaybackV2(newAuthorizedPlaybackContext(), f.caller, started.SessionID, PlaybackReplanCommand{Request: request, Digest: "direct-output-change-digest"})
+	cmd := PlaybackReplanCommand{Request: request, Digest: "direct-output-change-digest"}
+	replanned, err := f.handler.ReplanPlaybackV2(newAuthorizedPlaybackContext(), f.caller, started.SessionID, cmd)
 	if err != nil || replanned.PlaybackPlan == nil || replanned.PlaybackPlan.MediaTransport != playback.MediaTransportDirectV3 {
 		t.Fatalf("direct replan whose path settled during the read: err=%v plan %+v; want a direct plan", err, replanned.PlaybackPlan != nil)
 	}
@@ -592,6 +594,9 @@ func TestDirectStartPlansOnThePathTheReadWaitedFor(t *testing.T) {
 	state.mu.Lock()
 	state.settled = &again
 	state.mu.Unlock()
+	if _, err := f.handler.ReplanPlaybackV2(newAuthorizedPlaybackContext(), f.caller, started.SessionID, cmd); err != nil || waited() {
+		t.Fatalf("a completed replan should replay without waiting: %v", err)
+	}
 	seekAfterStartV3(t, f, started, "direct-seek")
 	if waited() {
 		t.Fatal("a seek re-anchor read the device through the wait")
@@ -612,4 +617,126 @@ func TestDirectStartPlansOnThePathTheReadWaitedFor(t *testing.T) {
 	if regularWaited {
 		t.Fatal("a start that asked for regular read the device through the wait")
 	}
+}
+
+type duringDirectWait struct {
+	directconn.DirectState
+	run func()
+}
+
+func (s duringDirectWait) AwaitDevice(ctx context.Context, user int, device string) (directconn.DeviceDirect, bool, error) {
+	s.run()
+	return s.DirectState.AwaitDevice(ctx, user, device)
+}
+
+// The stop can already be durable on another replica while this process still
+// has the session. Even a completed replan must not replay a stopped stream.
+func TestDirectReplanHonorsAStopDuringTheWait(t *testing.T) {
+	f := newDirectStartV3(t, &directStateV3{enrolled: true, device: directconn.DeviceDirect{Policy: "automatic", APIReady: true}}, 0)
+	ctx := newAuthorizedPlaybackContext()
+	started, err := f.handler.StartPlaybackV2(ctx, f.caller, f.request)
+	if err != nil || started.PlaybackPlan == nil {
+		t.Fatalf("start: %v", err)
+	}
+	req := directReplanRequestV3(f, started.PlaybackPlan, playback.ReplanOperationOutputChangeV3, "stop-during-wait", playback.MediaTransportDirectV3)
+	cmd := PlaybackReplanCommand{Request: req, Digest: "stop-during-wait"}
+	f.handler.DirectState = duringDirectWait{f.state, func() {
+		if len(f.handler.v3ReplanSlots) != 0 || len(f.handler.v3ReplanLocks) != 0 {
+			t.Fatal("waiting for a path held a replan slot or lock")
+		}
+		// An identical request wins the race while this one is waiting.
+		f.handler.DirectState = f.state
+		if got, err := f.handler.ReplanPlaybackV2(ctx, f.caller, started.SessionID, cmd); err != nil || got.PlaybackPlan == nil {
+			t.Fatalf("concurrent replan: %v", err)
+		}
+		store := f.handler.PlanStoreV3.(playback.ProgressStoreV3)
+		if _, _, err := store.StopAttempt(ctx, started.SessionID, adminStopID(started.SessionID), nil); err != nil {
+			t.Fatal(err)
+		}
+	}}
+	got, err := f.handler.ReplanPlaybackV2(ctx, f.caller, started.SessionID, cmd)
+	if op, ok := errors.AsType[*PlaybackOperationError](err); !ok || op.Status != http.StatusGone || got.PlaybackPlan != nil {
+		t.Fatalf("replay after admin stop: plan %v, error %v, want 410", got.PlaybackPlan != nil, err)
+	}
+}
+
+// A canceled request queued behind a busy session must release its slot even
+// if the first request has yet to release the session.
+func TestDirectReplanCancellationReleasesSlotWhileSessionIsBusy(t *testing.T) {
+	f := newDirectStartV3(t, &directStateV3{enrolled: true}, 0)
+	started, err := f.handler.StartPlaybackV2(newAuthorizedPlaybackContext(), f.caller, f.request)
+	if err != nil || started.PlaybackPlan == nil {
+		t.Fatalf("start: %v", err)
+	}
+	req := directReplanRequestV3(f, started.PlaybackPlan, playback.ReplanOperationOutputChangeV3, "busy-session", playback.MediaTransportDirectV3)
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(newAuthorizedPlaybackContext())
+		defer cancel()
+		h := f.handler
+		unlock, err := h.lockReplanV3(ctx, started.SessionID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() {
+			_, err := h.ReplanPlaybackV2(ctx, f.caller, started.SessionID, PlaybackReplanCommand{Request: req, Digest: "busy-session"})
+			done <- err
+		}()
+		synctest.Wait()
+		if len(h.v3ReplanSlots) != 1 {
+			t.Error("fixture did not queue behind the active replan")
+		}
+		cancel()
+		synctest.Wait()
+		if len(h.v3ReplanSlots) != 0 {
+			t.Error("canceled replan retained its slot")
+		}
+		unlock()
+		if err := <-done; err == nil || len(h.v3ReplanLocks) != 0 {
+			t.Errorf("canceled replan: err %v, locks %d", err, len(h.v3ReplanLocks))
+		}
+	})
+}
+
+// A stale or foreign attempt must not trigger a speculative coordination read.
+// The locked attempt check still owns the response.
+func TestDirectReplanSkipsPreflightForAnotherProfile(t *testing.T) {
+	f := newDirectStartV3(t, &directStateV3{enrolled: true}, 0)
+	ctx := newAuthorizedPlaybackContext()
+	started, err := f.handler.StartPlaybackV2(ctx, f.caller, f.request)
+	if err != nil || started.PlaybackPlan == nil {
+		t.Fatalf("start: %v", err)
+	}
+	req := directReplanRequestV3(f, started.PlaybackPlan, playback.ReplanOperationOutputChangeV3, "wrong-profile", playback.MediaTransportDirectV3)
+	f.handler.DirectState = duringDirectWait{f.state, func() { t.Error("waited for a foreign session") }}
+	other := f.caller
+	other.ProfileID = "profile-2"
+	ctx = apimw.SetProfileID(ctx, other.ProfileID)
+	_, err = f.handler.ReplanPlaybackV2(ctx, other, started.SessionID, PlaybackReplanCommand{Request: req, Digest: "wrong-profile"})
+	if op, ok := errors.AsType[*PlaybackOperationError](err); !ok || op.Status != http.StatusForbidden {
+		t.Fatalf("foreign session: %v, want 403", err)
+	}
+}
+
+// A burst of requests must not create an unbounded number of reads before
+// normal replan admission. The extra request can go straight to admission.
+func TestDirectReplanBoundsPreflightReads(t *testing.T) {
+	f := newDirectStartV3(t, &directStateV3{enrolled: true}, 0)
+	synctest.Test(t, func(t *testing.T) {
+		entered := make(chan struct{}, maxConcurrentReplansV3+1)
+		release := make(chan struct{})
+		f.handler.DirectState = duringDirectWait{f.state, func() {
+			entered <- struct{}{}
+			<-release
+		}}
+		ctx := playbackCallerSessionRequest(t.Context(), f.caller, "busy").Context()
+		for range maxConcurrentReplansV3 + 1 {
+			go f.handler.awaitDirectPathV3(ctx, f.caller.UserID)
+		}
+		synctest.Wait()
+		if n := len(entered); n != maxConcurrentReplansV3 {
+			t.Errorf("simultaneous coordination reads = %d, want %d", n, maxConcurrentReplansV3)
+		}
+		close(release)
+	})
 }

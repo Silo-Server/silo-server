@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"net/http"
+	"time"
 
 	"github.com/darthShadow/shunpike/coordination/protocol"
 	"github.com/darthShadow/shunpike/coordination/server"
@@ -55,11 +56,13 @@ type peerEngine interface {
 // its path, after await when the path is not direct yet and await is set, and
 // the path's generation when observe is set.
 func observePeer(ctx context.Context, e peerEngine, peer protocol.NodeKey, observe func(protocol.NodeKey, engine.PathStatus) pathRecord, await func(context.Context, protocol.NodeKey, engine.PathStatus) engine.PathStatus) observedPeer {
+	out := observedPeer{Key: peer}
 	status := e.Path(peer)
 	if status.Class != engine.PathDirect && await != nil {
+		out.SettleUntil = time.Now().Add(pathSettleBudget)
 		status = await(ctx, peer, status)
 	}
-	out := observedPeer{Key: peer, Endpoint: status.Endpoint, LocalPort: e.LocalPort()}
+	out.Endpoint, out.LocalPort = status.Endpoint, e.LocalPort()
 	if observe != nil {
 		out.Generation = observe(peer, status).generation
 	}

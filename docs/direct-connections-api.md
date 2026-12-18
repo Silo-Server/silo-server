@@ -363,20 +363,19 @@ and `direct`. A missing field means `regular`.
   for it, the device is not enrolled, direct connections are off, the path is not
   live, or a media proxy serves the media. A reused session transport and a seek
   re-anchor keep the session's value.
-- The device and the API host each count the path as direct once their own ping
-  gets a direct pong, and the API host pings each device only every 500 ms, so
-  its view can trail the device's. A start or a replan that asks for `direct`
-  while the device's registration already confirms the API host's current
-  engine, but the API host has not confirmed the device yet, waits up to 750 ms
-  for that confirmation before the transport is chosen. A seek re-anchor keeps
-  its session's transport and does not wait. A device whose registration
-  confirms no path to the API host is answered at once. When a wait runs out,
-  later requests for the same claim (the same device engine, registered
-  endpoints and endpoint of the API host it confirms) are answered at once for 30
-  seconds; a change to any of them, or the API host's next confirmation of the
-  device, lets the next request wait again. On an API host with many devices
-  that do not answer its pings, its own ping can take longer than the wait, and
-  the request is then answered as before.
+- The API host pings each device every 500 ms. A device can receive its own
+  direct pong first. When a start or replan asks for `direct`, the host waits
+  up to 750 ms for its own confirmation if the device's registration already
+  confirms the current host engine and the engine holds the device as a peer.
+  Concurrent requests for that claim share the first request's deadline.
+  A seek re-anchor and a request with no such claim do not wait. If all
+  eight preliminary replan checks are busy, the server skips the wait and
+  plans with the path it sees when the replan runs.
+- After a timeout the host answers immediately for 30 seconds for the same
+  device engine, registered endpoints and confirmed host endpoint. A change
+  to any of these or a confirmation by the host allows another wait.
+  If enough devices fail to answer pings, one probe round can exceed the
+  wait. The server then chooses the transport using its current evidence.
 - When the plan says `direct`, the client sends the requests it would send to its
   saved base URL, and only those, through the engine to the API host.
 - A failure recovery (`failure_recovery` or `seek_failure_recovery`) that moves
@@ -429,10 +428,9 @@ connection class. It is valid for 2 minutes.
   device also holds a live direct path. It sends class `direct` for a request over
   the direct path only when the peer is the enrolled device of the same account and the
   API host's path to it is live and confirmed, and still the path the request
-  arrived on. Otherwise it sends none. Because the request arrived over the
-  direct path, a confirmation that is not in yet is waited for as in
-  [Media Transport](#media-transport), so a probe over the direct path can wait
-  up to 750 ms at the listener and again for its receipt. The probe redirect
+  arrived on. Otherwise it sends none. The listener and receipt check share
+  one 750 ms wait budget for the direct probe. If the remaining time runs
+  out, the probe can still send bytes without a receipt. The probe redirect
   itself does not wait.
 - A media proxy sends class `regular` for a probe token that names a device. A
   proxy serves an enrolled device's probe only when it advertises

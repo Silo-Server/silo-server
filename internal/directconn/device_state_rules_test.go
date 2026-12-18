@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"slices"
 	"testing"
@@ -314,5 +316,114 @@ func TestListenerWaitsForTheHostPathOfAHeldPeer(t *testing.T) {
 		setPath(principal.NodeKey, "none")
 		observe("a path that never turns direct", principal.NodeKey, false, pathSettleBudget, pathSettleBudget)
 		observe("the same peer again", principal.NodeKey, false, 0, 0)
+	})
+}
+
+// A retry joining a pending claim gets the rest of the same probe interval.
+// The first caller can cancel without canceling the retry or extending its wait.
+func TestAwaitDeviceSharesThePendingClaim(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newHostFixture(t, "enabled")
+		defer f.cleanup()
+		p := f.enrollAndRegister(7, "tv", testNodeKey(1), "direct_only")
+		f.registerConfirming(p, testDeviceDisco, testDeviceAddr, hostConfirmation(t, f.engines[0]))
+		start := time.Now()
+		call := func(ctx context.Context) <-chan time.Duration {
+			done := make(chan time.Duration, 1)
+			go func() {
+				d, ok, err := f.svc.AwaitDevice(ctx, 7, "tv")
+				if err != nil || !ok || d.APIReady {
+					t.Errorf("unconfirmed device: ready %v, enrolled %v, err %v", d.APIReady, ok, err)
+				}
+				done <- time.Since(start)
+			}()
+			synctest.Wait()
+			return done
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		first := call(ctx)
+		time.Sleep(300 * time.Millisecond) //nolint:forbidigo // Fake time: the retry arrives mid-probe.
+		second := call(t.Context())
+		cancel()
+		if got := <-first; got != 300*time.Millisecond {
+			t.Errorf("canceled caller returned after %v", got)
+		}
+		if got := <-second; got != pathSettleBudget {
+			t.Errorf("retry returned %v after first request, want %v", got, pathSettleBudget)
+		}
+	})
+}
+
+// Losing a peer while waiting must not recreate a miss after setDevices has
+// cleared it. A re-enrollment with the same keys can confirm immediately.
+func TestAwaitDeviceForgetsAnOutstandingWaitWhenThePeerLeaves(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newHostFixture(t, "enabled")
+		defer f.cleanup()
+		p := f.enrollAndRegister(7, "tv", testNodeKey(1), "automatic")
+		f.registerConfirming(p, testDeviceDisco, testDeviceAddr, hostConfirmation(t, f.engines[0]))
+		_, paths := f.svc.coordination()
+		start := time.Now()
+		go func() {
+			time.Sleep(50 * time.Millisecond) //nolint:forbidigo // Fake time: directory drops the device mid-wait.
+			paths.setDevices(nil)
+		}()
+		_, _, _ = f.svc.AwaitDevice(t.Context(), 7, "tv")
+		if got := time.Since(start); got != 50*time.Millisecond {
+			t.Errorf("departure left a wait running for %v", got)
+		}
+		paths.setDevices(f.coord.directory.Devices())
+		timer := time.AfterFunc(20*time.Millisecond, func() { confirmDevice(f, p.NodeKey) })
+		defer timer.Stop()
+		if d, _, err := f.svc.AwaitDevice(t.Context(), 7, "tv"); err != nil || !d.APIReady {
+			t.Errorf("the departed peer's wait suppressed the new confirmation: %v", err)
+		}
+	})
+}
+
+// The listener sees a pong before the host publishes its confirmation. Only
+// the remaining time is available for the probe receipt. Running out of that
+// shorter allowance must not suppress another request's full wait.
+func TestDirectProbeSharesTheListenerBudget(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newHostFixture(t, "enabled")
+		defer f.cleanup()
+		p := f.enrollAndRegister(7, "tv", testNodeKey(1), "automatic")
+		e := f.engines[0]
+		host := hostConfirmation(t, e)
+		f.registerConfirming(p, testDeviceDisco, testDeviceAddr, host)
+		lookup := f.coord.directory.Lookup
+		await := func(ctx context.Context, peer protocol.NodeKey, st engine.PathStatus) engine.PathStatus {
+			return f.svc.awaitPeerPath(ctx, e, host.DiscoKey, lookup, peer, st)
+		}
+		source := func(ctx context.Context) observedPeer {
+			return observePeer(ctx, e, p.NodeKey, nil, await)
+		}
+		probe := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if d, ok, err := f.svc.AwaitDevice(r.Context(), 7, "tv"); err != nil || !ok || d.APIReady {
+				t.Errorf("unpublished path: ready %v, enrolled %v, err %v", d.APIReady, ok, err)
+			}
+			if r.Context().Err() != nil {
+				t.Error("settling the path canceled the probe")
+			}
+			w.WriteHeader(http.StatusNoContent)
+		})
+		go func() {
+			time.Sleep(490 * time.Millisecond) //nolint:forbidigo // Fake time: the listener sees the pong in the fifth poll.
+			e.stateMu.Lock()
+			e.paths = map[protocol.NodeKey]engine.PathStatus{p.NodeKey: {Class: engine.PathDirect, Endpoint: testDeviceAddr}}
+			e.stateMu.Unlock()
+		}()
+		start := time.Now()
+		rr := httptest.NewRecorder()
+		wrapDirect("api", source, lookup, probe).ServeHTTP(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/probe", nil))
+		if elapsed := time.Since(start); rr.Code != http.StatusNoContent || elapsed != pathSettleBudget {
+			t.Errorf("probe returned %d after %v, want 204 after %v", rr.Code, elapsed, pathSettleBudget)
+		}
+		timer := time.AfterFunc(20*time.Millisecond, func() { confirmDevice(f, p.NodeKey) })
+		defer timer.Stop()
+		if d, _, err := f.svc.AwaitDevice(t.Context(), 7, "tv"); err != nil || !d.APIReady {
+			t.Errorf("the short receipt wait put the next start into backoff: %v", err)
+		}
 	})
 }

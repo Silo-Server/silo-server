@@ -643,44 +643,47 @@ The serving host decides the class of a path, never the client.
   `direct` only when the API host serves the media and its path to the device is
   live and confirmed (`internal/api/handlers/playback_direct.go`). A reused session
   transport or a seek re-anchor keeps the session's attribution.
-- The device's engine and the host's engine each count the path as direct on
-  their own direct pong, and the host's engine pings each peer only every 500 ms,
-  so the host can trail a device that already sees the path. A start that asks
-  for `direct` and the probe receipt read the device through `AwaitDevice`
-  (`internal/directconn/settle.go`). A replan that asks for `direct` waits
-  through it before it takes a replan slot and the session locks, so a wait
-  holds none of them, and reads the device again under the locks. A seek
-  re-anchor, which keeps its session's transport, and the probe redirect, which
-  reads no path, do not wait.
-  When the host has not confirmed the device yet, but the device's registration,
-  which comes with the entry the read already loads, confirms the host's current
-  engine (node key and disco key) and the engine holds the device as a peer, the
-  read waits up to `pathSettleBudget` (750 ms). It wakes when the host publishes
-  its confirmation of that device, reads the engine every 100 ms and once more
-  when the budget ends. The budget covers one probe round of the engine; the
-  engine probes 32 peers at a time with a 500 ms timeout, so on a host with more
-  peers that do not answer, a round takes longer, the wait can run out, and the
-  request is answered as before. The direct listener waits the same bound for a peer the
-  cache and the engine hold before it answers `421`; a probe over the direct
-  path can therefore wait at the listener and again for its receipt. A wait
-  that runs out is remembered for `pathSettleBackoff` (30 s) under the claim it
-  waited for: the device's registered endpoints and the host endpoint its
-  confirmation names (the listener uses the peer cache entry's endpoints),
-  with the device's and the host engine's disco keys. The key holds no expiry,
-  because the Redis store rebases a registration's presence expiry on every
-  read. Later requests for the same claim, a routine re-registration of the
-  same content included, do not wait; a new device engine, other registered
-  endpoints, another host endpoint in the device's confirmation, and the host's
-  next confirmation of the device each let the next one wait. A
-  device whose registration claims a path the host never confirms pays the
-  budget once per claim every 30 s, plus once for each of its requests already
-  waiting. A replica without the engine never waits: only the replica that runs
-  the engine serves the direct path. With more than one replica the gate marks
-  the API host unavailable in the capability, so clients start no new direct
-  sessions; the lease holder's engine keeps running for established ones (see
-  [Replica Census and Lease](#replica-census-and-lease)). Each wait logs
-  `direct connections: waited for the API host's direct path` at Debug with its
-  length and outcome, and no device or account.
+- Each engine counts the path as direct when its own ping gets a direct pong.
+  The host probes every 500 ms, so a device can see a working path first.
+  A start that requests `direct` and a probe receipt on the direct path use
+  `AwaitDevice` (`internal/directconn/settle.go`). It reads the store once.
+  If the registration confirms the current host's node and disco keys, the
+  engine holds the device as a peer and the host has yet to confirm the path,
+  it waits up to `pathSettleBudget` (750 ms). This allows one probe interval
+  plus time for the reply and publication. The engine probes 32 peers at a
+  time with a 500 ms timeout. Enough unresponsive peers can delay the next
+  ping past the deadline. The host then answers with the evidence it has.
+- A direct replan uses the existing attempt lookup to skip the preliminary
+  device read for another profile, a stale plan or a completed replay.
+  At most eight of these reads can run concurrently per handler. Additional
+  replans skip the wait and enter normal admission. The wait holds no replan
+  slot or session lock. Under the locks the server checks the current attempt,
+  including any stop on another replica, before reserving or replaying a
+  decision. Planning reads the device again without waiting. Cancellation
+  while queued for the session frees the slot.
+  A seek re-anchor keeps the existing transport. Neither it nor the probe
+  redirect waits.
+- The listener waits for a direct path only when both the cache and the
+  engine hold the peer. It checks enrollment again before admitting the
+  request. A probe receipt can use only the time left in the listener's
+  750 ms budget. This deadline limits the path check alone, so the stream
+  can continue after it expires.
+- Concurrent requests for the same claim share one deadline and a 100 ms
+  polling interval. Publishing a confirmation wakes that peer's requests.
+  Each request reads the path again before returning. Canceling one request
+  leaves the others running. Canceling the last one stops the poller.
+  Only a full timeout starts `pathSettleBackoff` (30 s). A claim includes
+  the device's node key, both disco keys and the registered endpoints.
+  Planning also includes the host endpoint the device confirms. The listener
+  uses the peer cache's endpoints and tracks its misses separately.
+  A routine registration refresh preserves backoff. The key excludes the
+  presence expiry, which Redis rebases on each read. Host confirmation,
+  peer removal and engine reset discard the relevant waits and misses.
+- A replica without an engine never waits. With multiple replicas, the gate
+  marks the host unavailable for new direct sessions. The lease holder keeps
+  serving established sessions (see [Replica Census and Lease](#replica-census-and-lease)).
+  The debug log records each wait's duration and outcome without a device
+  or account identifier.
 - The probe receipt is signed by the serving host and names the account, the
   device, the host and the class. A result is recorded under the receipt's class.
   On the replica that runs the engine, a direct receipt records only while its
