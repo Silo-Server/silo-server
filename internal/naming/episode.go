@@ -154,7 +154,9 @@ func parseEpisodeToken(name string, directories []string, rootRelative, allowNum
 		}
 		for _, match := range pattern.FindAllStringSubmatchIndex(name, -1) {
 			season, _ := strconv.Atoi(name[match[2]:match[3]])
-			if (pattern == xEpisodeRe && (!validXEpisodeCoordinate(name, match) || inDatedEpisodeTitle(name, match[2]))) || !episodePartBoundary(name, match[5]) {
+			if (pattern == labeledEpisodeRe && inLabeledDatedEpisodeTitle(name, match)) ||
+				(pattern == xEpisodeRe && (!validXEpisodeCoordinate(name, match) || inDatedEpisodeTitle(name, match[2]))) ||
+				!episodePartBoundary(name, match[5]) {
 				continue
 			}
 			// A bare aspect ratio (Movie.Name.16x9) is a coordinate only in a
@@ -346,6 +348,140 @@ func inDatedEpisodeTitle(name string, index int) bool {
 	}
 	date := airDateRe.FindStringSubmatchIndex(name)
 	return date != nil && index > date[7] && strings.Trim(name[date[7]:index], " ._-") != ""
+}
+
+// inLabeledDatedEpisodeTitle reports whether a labeled S/E coordinate sits in
+// the episode title of a name with a valid air date ("2020-01-02 - Title S2 - E1")
+// rather than directly after the date ("Show - 2024-10-01 - S29E01",
+// "Show [2024-10-01] - S29E01", "Show - 2024-10-01 [1080p] S29E01").
+func inLabeledDatedEpisodeTitle(name string, match []int) bool {
+	if _, ok := parseAirDate(name); !ok {
+		return false
+	}
+	date := airDateRe.FindStringSubmatchIndex(name)
+	if date == nil {
+		return false
+	}
+	sStart := match[0]
+	if sStart < len(name) && name[sStart] != 's' && name[sStart] != 'S' {
+		_, size := utf8.DecodeRuneInString(name[sStart:])
+		sStart += size
+	}
+	if sStart <= date[7] {
+		return false
+	}
+	gap := trimDatedTitleDateWrapper(name[:date[2]], name[date[7]:sStart])
+	return !isDatedTitleGapTechnicalOnly(gap)
+}
+
+func isDatedTitleSeparator(r rune) bool {
+	return unicode.IsSpace(r) || r == '.' || r == '_' || r == '-' || r == '\u2013' || r == '\u2014'
+}
+
+// trimDatedTitleDateWrapper removes the closing delimiter (and any recognized
+// technical-only suffix inside it) of a bracketed or parenthesized air date
+// (e.g. "[2024-10-01]", "[ 2024-10-01 ]", "[2024-10-01 1080p]") from gap.
+func trimDatedTitleDateWrapper(beforeDate, gap string) string {
+	before := strings.TrimRightFunc(beforeDate, unicode.IsSpace)
+	if before == "" {
+		return gap
+	}
+	openByte := before[len(before)-1]
+	var closeByte byte
+	switch openByte {
+	case '[':
+		closeByte = ']'
+	case '(':
+		closeByte = ')'
+	default:
+		return gap
+	}
+	closeIdx := matchingDelimiterIndex(string(openByte)+gap, openByte, closeByte)
+	if closeIdx < 0 || !isDatedTitleGapTechnicalOnly(gap[:closeIdx-1]) {
+		return gap
+	}
+	return gap[closeIdx:]
+}
+
+// isDatedTitleGapTechnicalOnly reports whether gap consists solely of
+// separators, recognized technical metadata tags, and bracket/parenthesis
+// enclosures around them (including an unclosed opening enclosure whose
+// closing delimiter follows the S/E token).
+func isDatedTitleGapTechnicalOnly(gap string) bool {
+	for {
+		gap = strings.TrimLeftFunc(gap, isDatedTitleSeparator)
+		if gap == "" {
+			return true
+		}
+		if rest, ok := consumeEnclosedTechnicalGap(gap); ok {
+			gap = rest
+			continue
+		}
+		if rest, ok := consumeTechnicalToken(gap); ok {
+			gap = rest
+			continue
+		}
+		return false
+	}
+}
+
+func consumeEnclosedTechnicalGap(gap string) (string, bool) {
+	if gap[0] != '[' && gap[0] != '(' {
+		return "", false
+	}
+	closeByte := byte(']')
+	if gap[0] == '(' {
+		closeByte = ')'
+	}
+	closeIdx := matchingDelimiterIndex(gap, gap[0], closeByte)
+	if closeIdx < 0 {
+		// The S/E token sits inside this enclosure; validate the prefix inside it.
+		return gap[1:], true
+	}
+	inner := strings.TrimFunc(gap[1:closeIdx], isDatedTitleSeparator)
+	if inner == "" || !isDatedTitleGapTechnicalOnly(inner) {
+		return "", false
+	}
+	return gap[closeIdx+1:], true
+}
+
+func matchingDelimiterIndex(s string, openByte, closeByte byte) int {
+	depth := 1
+	for i := 1; i < len(s); i++ {
+		switch s[i] {
+		case openByte:
+			depth++
+		case closeByte:
+			depth--
+			if depth == 0 {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+var datedTitleTechnicalTokenRe = regexp.MustCompile(`(?i)^(?:(?:\d{3,4}[pi]|web[ ._-]?dl|webrip|bluray|blu[ ._-]?ray|bdrip|dvdrip|hdtv|pdtv|x26[45]|h[ .]?26[45]|hevc|av1|nvenc)|(?:aac|eac3|ac3|ddp|dts|truehd|flac|opus)(?:[\p{Z}\t._-]*\d\.\d)?)`)
+
+// consumeTechnicalToken consumes one full leading recognized technical metadata
+// token at a token boundary, allowing an optional attached or spaced channel
+// suffix (e.g. DDP5.1, EAC3 5.1) only on audio codec tokens.
+func consumeTechnicalToken(s string) (string, bool) {
+	if !mayHaveEpisodeTechnicalTerm(s) {
+		return "", false
+	}
+	loc := datedTitleTechnicalTokenRe.FindStringIndex(s)
+	if loc == nil {
+		return "", false
+	}
+	end := loc[1]
+	if end < len(s) {
+		r, _ := utf8.DecodeRuneInString(s[end:])
+		if !isDatedTitleSeparator(r) && r != '[' && r != '(' {
+			return "", false
+		}
+	}
+	return s[end:], true
 }
 
 // delimitedEpisodeToken reads "Show - 05 - Part 2" and "05 - Title", where a
