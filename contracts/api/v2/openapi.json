@@ -19992,7 +19992,7 @@
             "type": "string"
           },
           "key_issued": {
-            "description": "A key has been issued to this node. The key itself is shown only when it is issued. A transcode node takes no work without one; a proxy without one works with the shared secret.",
+            "description": "A key has been issued to this node. The key itself is shown only when it is issued. Neither a transcode node nor a proxy works without one.",
             "type": "boolean"
           },
           "last_health_check": {
@@ -127023,7 +127023,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Issue a new key for a transcode node or a proxy and return it once. Each call rotates: the previous key stops working on this server at once and on other servers and proxies within seconds. A transcode node's running streams fail until it restarts with the new key; drain the node first to avoid that. A proxy needs no key: one that has none keeps working with the shared secret. Once a proxy has a key, API servers sign their calls to it with that key only, and a key cannot be taken off a node again, so a running proxy whose build cannot verify with its own key is refused with 409 (upgrade it first). A proxy that still reads the database picks its key up by itself. A disabled node can take a key. Never replay an uncertain issue; issue again instead.",
+        "summary": "Issue a new key for a transcode node or a proxy and return it once. A node cannot start without its key: set it as SILO_NODE_KEY on the node. Each call rotates: the previous key stops working on this server at once and on other servers within seconds, and the node needs a restart with the new key. A transcode node's running streams fail until then; drain the node first to avoid that. A proxy's outstanding stream URLs end with its key, so its viewers restart playback. A key cannot be taken off a node again. A disabled node can take a key. Never replay an uncertain issue; issue again instead.",
         "tags": [
           "admin-nodes"
         ],
@@ -302479,7 +302479,7 @@
           },
           "required": true
         },
-        "description": "The node's sessions and stream telemetry, and a proxy's playback delivery records, posted every second. Fenced on (boot_id, seq): an older or repeated pair gets 409 and writes nothing. The core files the report under the authenticated node, with its own clock, and replaces the node's session records and telemetry snapshot as a whole. Each delivery record of a proxy (session_id, kind media or contact, age_ms; a transcode node's are ignored) for a session the same report lists is written to the key a proxy writes itself with its window less its age as the remaining lifetime, so readers see the same delivery time; a record is only extended, never shortened, and one older than its window writes nothing. Records of sessions the report does not list, and new keys past the node's budget (50 a second, bursts of 6,000, per API server), are dropped and counted. A report with shadow set is checked and fenced like any other, on a fence of its own, then discarded: it writes nothing and is only counted, and the 200 answer says what a real report would have lost (its truncation, and the delivery records it would have dropped, against a budget of its own). 400: a malformed report, session or delivery record. 413: more than 2,000 sessions or transfers, or 4,000 delivery records. 429: the node exceeded its request budget on this server.",
+        "description": "The node's sessions and stream telemetry, and a proxy's playback delivery records, posted every second. Fenced on (boot_id, seq): an older or repeated pair gets 409 and writes nothing. The core files the report under the authenticated node, with its own clock, and replaces the node's session records and telemetry snapshot as a whole. Each delivery record of a proxy (session_id, kind media or contact, age_ms; a transcode node's are ignored) for a session the same report lists is written with its window less its age as the remaining lifetime, so readers see the time of the delivery; a record is only extended, never shortened, and one older than its window writes nothing. Records of sessions the report does not list, and new keys past the node's budget (50 a second, bursts of 6,000, per API server), are dropped and counted. 400: a malformed report, session or delivery record. 413: more than 2,000 sessions or transfers, or 4,000 delivery records. 429: the node exceeded its request budget on this server.",
         "retry_safety": "non_retryable",
         "listener": "api",
         "method": "POST",
@@ -302487,16 +302487,6 @@
         "handler": "(*internal/nodecontrol.Server).HandleReport",
         "auth_class": "node_signed",
         "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ShadowReportResult"
-                }
-              }
-            },
-            "description": "A shadow report, checked and discarded: what a real report would have lost."
-          },
           "204": {
             "description": "Accepted, or dropped by a core without Redis."
           },
@@ -304695,9 +304685,6 @@
             "format": "int64",
             "type": "integer"
           },
-          "delivery_proof": {
-            "type": "string"
-          },
           "digest": {
             "type": "string"
           },
@@ -305130,9 +305117,6 @@
             },
             "type": "array"
           },
-          "shadow": {
-            "type": "boolean"
-          },
           "telemetry": {
             "$ref": "#/x-silo-worker-protocols/schemas/streamtelemetry_NodeSnapshot"
           },
@@ -305249,23 +305233,6 @@
           "size",
           "modified_unix_nano"
         ],
-        "type": "object"
-      },
-      "nodecontrol_ShadowReportResult": {
-        "additionalProperties": false,
-        "properties": {
-          "over_budget_deliveries": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "truncated": {
-            "type": "boolean"
-          },
-          "unlisted_deliveries": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
         "type": "object"
       },
       "nodecontrol_SubtitlesConfig": {
@@ -305758,9 +305725,6 @@
             "type": "string"
           },
           "codec_video": {
-            "type": "string"
-          },
-          "delivery_proof": {
             "type": "string"
           },
           "hw_accel": {
@@ -306649,15 +306613,29 @@
         ],
         "type": "object"
       },
+      "proxy_CoreCall": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_ok": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "proxy_CoreStatus": {
         "additionalProperties": false,
         "properties": {
           "cached_grants": {
             "format": "int64",
             "type": "integer"
-          },
-          "ed25519_tokens": {
-            "type": "boolean"
           },
           "grant_cache_ms": {
             "format": "int64",
@@ -306671,7 +306649,7 @@
             "type": "integer"
           },
           "report": {
-            "$ref": "#/x-silo-worker-protocols/schemas/proxy_ShadowCall"
+            "$ref": "#/x-silo-worker-protocols/schemas/proxy_CoreCall"
           },
           "stream_token_keys": {
             "format": "int64",
@@ -306686,7 +306664,6 @@
           "node_id",
           "key_rejected",
           "stream_token_keys",
-          "ed25519_tokens",
           "grant_cache_ms",
           "sync_ms",
           "cached_grants",
@@ -306710,85 +306687,6 @@
         ],
         "type": "object"
       },
-      "proxy_ShadowCall": {
-        "additionalProperties": false,
-        "properties": {
-          "at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "last_ok": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "outcome": {
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "proxy_ShadowReportLoss": {
-        "additionalProperties": false,
-        "properties": {
-          "over_budget_deliveries": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "truncated": {
-            "type": "boolean"
-          },
-          "unlisted_deliveries": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "type": "object"
-      },
-      "proxy_ShadowStatus": {
-        "additionalProperties": false,
-        "properties": {
-          "config": {
-            "$ref": "#/x-silo-worker-protocols/schemas/proxy_ShadowCall"
-          },
-          "config_match": {
-            "type": "boolean"
-          },
-          "config_mismatches": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "node_id": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "registration": {
-            "$ref": "#/x-silo-worker-protocols/schemas/proxy_ShadowCall"
-          },
-          "report": {
-            "$ref": "#/x-silo-worker-protocols/schemas/proxy_ShadowCall"
-          },
-          "report_loss": {
-            "$ref": "#/x-silo-worker-protocols/schemas/proxy_ShadowReportLoss"
-          },
-          "reporting": {
-            "type": "boolean"
-          },
-          "stopped": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "node_id",
-          "config",
-          "config_match",
-          "registration",
-          "report",
-          "reporting"
-        ],
-        "type": "object"
-      },
       "proxy_StatusResponse": {
         "additionalProperties": false,
         "properties": {
@@ -306798,9 +306696,6 @@
           },
           "attribution": {
             "$ref": "#/x-silo-worker-protocols/schemas/nodemetrics_ResourceAttribution"
-          },
-          "control": {
-            "type": "string"
           },
           "core": {
             "$ref": "#/x-silo-worker-protocols/schemas/proxy_CoreStatus"
@@ -306814,9 +306709,6 @@
           "sampled_at": {
             "format": "date-time",
             "type": "string"
-          },
-          "shadow": {
-            "$ref": "#/x-silo-worker-protocols/schemas/proxy_ShadowStatus"
           },
           "system": {
             "$ref": "#/x-silo-worker-protocols/schemas/nodemetrics_SystemStats"
