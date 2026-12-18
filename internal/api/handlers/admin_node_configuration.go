@@ -79,9 +79,10 @@ func (h *NodeHandler) UpdateAdminNode(ctx context.Context, id int, input nodepoo
 // DeclareNode applies the configuration a node declares from its environment
 // over its own key (PUT /api/internal/nodes/self/registration), at startup
 // and again every minute while it runs, then does what an administrator
-// update does after a change. A proxy's public_url is never applied here and
-// its locks are cleared (nodepool's keyedProxyDeclaration). An unchanged declaration commits no configuration
-// revision, so it publishes nothing and reloads nothing. It does not ask the
+// update does after a change. A proxy's public_url and group are never
+// applied here and its locks are cleared (nodepool's
+// AdminConfigurationStore.Declare). An unchanged declaration commits no
+// configuration revision, so it publishes nothing and reloads nothing. It does not ask the
 // node to reload: the node runs with what it declares and reads the rest at
 // its next poll. changed reports a declaration that changed the row or its
 // locks.

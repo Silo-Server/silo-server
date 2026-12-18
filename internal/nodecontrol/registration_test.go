@@ -118,8 +118,8 @@ func TestRegistrationOverTheWire(t *testing.T) {
 // validatingNodes applies a declaration the way the core's store checks it,
 // by the declaring row's type, records what it accepted and writes the
 // declared values to the row. On a proxy's row it applies the signed route's
-// rules as nodepool's keyedProxyDeclaration does: a cap is only lowered, and
-// env_managed is cleared.
+// rules as nodepool's AdminConfigurationStore.Declare does: public_url and
+// group are dropped, a cap is only lowered, and env_managed is cleared.
 type validatingNodes struct {
 	nodes    *fakeNodes
 	declared map[int]nodepool.UpdateNodeInput
@@ -129,6 +129,9 @@ func (v *validatingNodes) DeclareNode(ctx context.Context, id int, input nodepoo
 	node, err := v.nodes.GetByID(ctx, id)
 	if err != nil {
 		return nil, false, err
+	}
+	if node.Type == nodepool.NodeTypeProxy {
+		input.PublicURL, input.Group = nil, nil
 	}
 	if err := nodepool.ValidateDeclaration(node.Type, input); err != nil {
 		return nil, false, err

@@ -24,8 +24,7 @@ type Registrar interface {
 // HandleRegistration serves PUT /api/internal/nodes/self/registration: the
 // configuration the calling node declares from its environment, applied to
 // the row its key names and never to one named in the body. A proxy's
-// public_url is not applied (withoutProxyOrigin): only an administrator sets
-// it.
+// public_url and group are not applied: only an administrator sets them.
 func (s *Server) HandleRegistration(w http.ResponseWriter, r *http.Request) {
 	id, ok := NodeID(r.Context())
 	if !ok {
@@ -47,7 +46,7 @@ func (s *Server) HandleRegistration(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	input := registration.Input()
-	declared, err := s.withoutProxyOrigin(r.Context(), id, &input)
+	declared, err := s.proxyDeclaration(r.Context(), id, input)
 	if err != nil {
 		s.registrationFailed(w, r, id, err)
 		return

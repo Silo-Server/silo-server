@@ -30,10 +30,11 @@ const (
 )
 
 // declarableFields is what each node type may declare, in the order
-// env_managed stores them. A proxy's url and name are the administrator's,
-// and what it declares of the rest is cut down by keyedProxyDeclaration.
+// env_managed stores them. A proxy's url, name, public_url and group are the
+// administrator's, and a cap it declares is only ever lowered
+// (keyedProxyDeclaration).
 var declarableFields = map[string][]string{
-	NodeTypeProxy: {FieldPublicURL, FieldGroup, FieldMaxJobs, FieldMaxBandwidthKbps},
+	NodeTypeProxy: {FieldMaxJobs, FieldMaxBandwidthKbps},
 	NodeTypeTranscode: {FieldName, FieldURL, FieldGroup, FieldMaxJobs, FieldSourceAccess,
 		FieldHWAccelOverride, FieldHWDeviceOverride, FieldDownloadArtifactDirOverride, FieldDownloadArtifactMaxBytesOverride},
 }
@@ -237,19 +238,14 @@ func absoluteHTTPURL(value string) bool {
 	return err == nil && (parsed.Scheme == "http" || parsed.Scheme == "https") && parsed.Host != ""
 }
 
-// keyedProxyDeclaration takes out of a proxy's declaration what its key may
-// not set: public_url, where clients are sent for its media, and group,
-// whose clients' placements it joins, always; and a max_jobs or
+// keyedProxyDeclaration takes out of a proxy's declaration a max_jobs or
 // max_bandwidth_kbps that would raise the row's cap (an unset or 0 cap is
-// unlimited). A key cannot point the proxy's clients at another host, move
-// it into another group's rotation, or make the planner send it more than
-// the row allows; it can still declare a lower cap, which only sends it
-// less. It runs after validation for the caps, so a negative one is still
-// refused, and the stripped fields are reported by the caller comparing what
-// was declared with the row it gets back.
+// unlimited): a key cannot make the planner send the proxy more than the row
+// allows, but it can declare a lower cap, which only sends it less. It runs
+// after validation, so a negative cap is still refused, and the stripped
+// fields are reported by the caller comparing what was declared with the row
+// it gets back.
 func keyedProxyDeclaration(row *Node, input *UpdateNodeInput) {
-	input.PublicURL = nil
-	input.Group = nil
 	if capRaises(row.MaxJobs, input.MaxJobs) {
 		input.MaxJobs = nil
 	}
@@ -279,9 +275,10 @@ func capRaises(stored, declared *int) bool {
 // administrator's again. An empty declaration unlocks every field and changes
 // nothing else.
 //
-// A proxy's row is the exception, held to what a leaked key may do
-// (keyedProxyDeclaration): its public_url and group are never written here, a
-// cap is only lowered, and it holds no lock: env_managed is cleared, so the
+// A proxy's row is the exception, held to what a leaked key may do: its
+// public_url and group, where its clients are sent and whose placements it
+// joins, are never written here, a cap is only lowered
+// (keyedProxyDeclaration), and it holds no lock: env_managed is cleared, so the
 // administrator is never refused a field, and a lock left by a proxy that
 // declared straight to the database before proxies worked from their keys is
 // released by the proxy's first declaration.
@@ -313,8 +310,9 @@ func (s *AdminConfigurationStore) Declare(ctx context.Context, id int, input Upd
 	// one the row has when the write lands.
 	proxy := previous.Type == NodeTypeProxy
 	if proxy {
-		// Dropped before validation: a malformed value refuses nothing
-		// else the proxy declares.
+		// The one place a proxy's public_url and group are dropped, before
+		// validation, so a malformed value refuses nothing else the proxy
+		// declares.
 		input.PublicURL = nil
 		input.Group = nil
 	}

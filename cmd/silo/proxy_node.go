@@ -109,16 +109,7 @@ func loadProxyNodeEnv(getenv func(string) string) (proxyNodeEnv, error) {
 		port = "8080"
 	}
 	env.listen = ":" + port
-	// The public URL and group are not declared, so their values are not
-	// checked either: a value the core would refuse must not stop a proxy
-	// that never sends it.
-	declared := func(name string) string {
-		if name == envNodePublicURL || name == envNodeGroup {
-			return ""
-		}
-		return getenv(name)
-	}
-	if env.declaration, err = nodedeclare.FromEnv(nodepool.NodeTypeProxy, declared); err != nil {
+	if env.declaration, err = nodedeclare.FromEnv(nodepool.NodeTypeProxy, getenv); err != nil {
 		return proxyNodeEnv{}, err
 	}
 	for _, name := range proxyNodeIgnoredEnv {

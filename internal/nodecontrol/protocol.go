@@ -196,10 +196,10 @@ func (b *NodeConfigBody) ApplyTo(cfg *config.Config) {
 //
 // Which fields a node may declare depends on its row's type
 // (nodepool.DeclarableFields): a transcode node declares name, url and the
-// transcode fields; a proxy declares public_url, group, max_jobs and
-// max_bandwidth_kbps, and never its name or url, which are its identity. The
-// core refuses any other field with 422 naming it, as a proxy's own
-// declaration to the database is refused.
+// transcode fields; a proxy declares max_jobs and max_bandwidth_kbps, and
+// never its name or url, which are its identity. A public_url or group a
+// proxy sends is ignored (only an administrator sets them), and the core
+// refuses any other field with 422 naming it.
 type Registration struct {
 	Name                             *string `json:"name,omitempty"`
 	URL                              *string `json:"url,omitempty"`

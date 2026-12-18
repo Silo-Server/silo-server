@@ -34,15 +34,12 @@ type proxyDeclared struct {
 	maxJobs, maxBandwidthKbps *int
 }
 
-// withoutProxyOrigin takes public_url and group out of a proxy's
-// registration before it is validated or applied, and returns what the
-// proxy declared (nil for a transcode node). A proxy's key cannot move where
-// its clients are sent, nor which group's placements it joins: only an
-// administrator sets either. The store applies the same rule under the row
-// lock (nodepool's keyedProxyDeclaration), where it also keeps a cap from
-// being raised and clears the row's locks. A transcode node
-// keeps its input and is refused a public_url by the store.
-func (s *Server) withoutProxyOrigin(ctx context.Context, id int, input *nodepool.UpdateNodeInput) (*proxyDeclared, error) {
+// proxyDeclaration returns what a proxy declared in the fields the core may
+// not take from its key (nil for a transcode node), for noteIgnoredFields.
+// The store drops them under the row lock (nodepool's
+// AdminConfigurationStore.Declare): only an administrator sets a proxy's
+// public_url and group or raises its caps.
+func (s *Server) proxyDeclaration(ctx context.Context, id int, input nodepool.UpdateNodeInput) (*proxyDeclared, error) {
 	if input.PublicURL == nil && input.Group == nil && input.MaxJobs == nil && input.MaxBandwidthKbps == nil {
 		return nil, nil
 	}
@@ -53,9 +50,7 @@ func (s *Server) withoutProxyOrigin(ctx context.Context, id int, input *nodepool
 	if node.Type != nodepool.NodeTypeProxy {
 		return nil, nil
 	}
-	declared := &proxyDeclared{publicURL: input.PublicURL, group: input.Group, maxJobs: input.MaxJobs, maxBandwidthKbps: input.MaxBandwidthKbps}
-	input.PublicURL, input.Group = nil, nil
-	return declared, nil
+	return &proxyDeclared{publicURL: input.PublicURL, group: input.Group, maxJobs: input.MaxJobs, maxBandwidthKbps: input.MaxBandwidthKbps}, nil
 }
 
 // noteIgnoredFields counts and warns about each field a proxy declared that
