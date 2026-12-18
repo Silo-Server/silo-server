@@ -802,6 +802,7 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		s.logFFmpegEvent(ctx, "ffmpeg process exit error", err.Error())
 		return nil, fmt.Errorf("start ffmpeg: %w", err)
 	}
+	startWatermark := processmetrics.CaptureStartWatermark()
 	s.cmd = cmd
 	s.stdinPipe = stdinPipe
 	s.generationStartedAt = startedAt
@@ -812,7 +813,7 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 
 	// Monitor ffmpeg in background. The process-specific reservation is released
 	// before done closes, so waiters can safely launch a replacement process.
-	go s.monitorFFmpeg(ctx, cmd, s.done, releaseHWDevice, opts, inheritedManifest, startedAt)
+	go s.monitorFFmpeg(ctx, cmd, s.done, releaseHWDevice, opts, inheritedManifest, startedAt, startWatermark)
 
 	return s, nil
 }
@@ -821,7 +822,7 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 // that run's options, the playlist an earlier run left when it started, and
 // when it started: the session's own can already describe a replacement by
 // the time the run exits.
-func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, done chan struct{}, releaseHWDevice func(), run TranscodeOpts, inherited os.FileInfo, startedAt time.Time) {
+func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, done chan struct{}, releaseHWDevice func(), run TranscodeOpts, inherited os.FileInfo, startedAt time.Time, startWatermark processmetrics.StartWatermark) {
 	var processExited, assemblyFinished chan struct{}
 	var assemblyErr error
 	if groups := s.copyGroups; groups != nil {
@@ -863,7 +864,7 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 			waitErr = fmt.Errorf("keyframe playlist: %w", assemblyErr)
 		}
 	}
-	processmetrics.Record(processmetrics.Transcode, cmd.ProcessState, waitErr, ctx.Err())
+	processmetrics.RecordWithStartWatermark(processmetrics.Transcode, cmd.ProcessState, waitErr, ctx.Err(), startWatermark)
 	demuxError := s.flushStderr(ctx)
 	// FFmpeg that exits 0 without a demux error read its input to the end:
 	// being stopped or replaced kills it, and a failed read logs
@@ -6107,6 +6108,7 @@ func (s *TranscodeSession) restart(
 		s.logFFmpegEvent(ctx, "ffmpeg process exit error", err.Error())
 		return fmt.Errorf("restart ffmpeg: %w", err)
 	}
+	startWatermark := processmetrics.CaptureStartWatermark()
 
 	s.mu.Lock()
 	if s.closing {
@@ -6143,7 +6145,7 @@ func (s *TranscodeSession) restart(
 	s.saveSubtitleSpans()
 	close(flight.done)
 
-	go s.monitorFFmpeg(ctx, cmd, s.done, releaseHWDevice, opts, inheritedManifest, startedAt)
+	go s.monitorFFmpeg(ctx, cmd, s.done, releaseHWDevice, opts, inheritedManifest, startedAt, startWatermark)
 
 	if hook != nil {
 		hookCtx, cancelHook := context.WithTimeout(ctx, restartHookTimeout)

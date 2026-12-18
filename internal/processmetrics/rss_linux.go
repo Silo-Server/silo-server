@@ -8,22 +8,38 @@ import (
 	"syscall"
 )
 
-func maximumRSS(state *os.ProcessState) (float64, bool) {
+func captureStartWatermark() StartWatermark {
+	hwmKiB, ok := selfPeakRSSKiB()
+	return StartWatermark{
+		captured:  true,
+		hwmKiB:    hwmKiB,
+		available: ok,
+	}
+}
+
+func maximumRSSWithStart(state *os.ProcessState, start StartWatermark) (float64, bool) {
 	usage, ok := state.SysUsage().(*syscall.Rusage)
-	if !ok || usage.Maxrss <= 0 {
+	if !ok {
+		return 0, false
+	}
+	return filterLinuxMaxRSSKiB(int64(usage.Maxrss), start)
+}
+
+func filterLinuxMaxRSSKiB(maxRSSKiB int64, start StartWatermark) (float64, bool) {
+	if maxRSSKiB <= 0 {
 		return 0, false
 	}
 	// On Linux, os/exec spawns children with clone(CLONE_VFORK|CLONE_VM), so
-	// exec_mmap folds the parent's VmHWM into the child's signal->maxrss.
-	// wait4's ru_maxrss therefore reports max(parent VmHWM, child peak).
-	// Omit values at or below Silo's own VmHWM rather than recording Silo's
-	// memory as the child's peak.
-	parentHWMKiB, ok := selfPeakRSSKiB()
-	if !ok || usage.Maxrss <= parentHWMKiB {
+	// exec_mmap folds the replaced parent address space's VmHWM into the
+	// child's signal->maxrss. wait4's ru_maxrss therefore reports the largest
+	// of the replaced exec image's VmHWM, the child's own peak, and any reaped
+	// descendant's peak. Omit values at or below the parent's VmHWM rather
+	// than recording Silo's memory as the child's peak.
+	if !start.available || maxRSSKiB <= start.hwmKiB {
 		return 0, false
 	}
 	// Linux wait4 reports ru_maxrss in KiB.
-	return float64(usage.Maxrss) * 1024, true
+	return float64(maxRSSKiB) * 1024, true
 }
 
 func selfPeakRSSKiB() (int64, bool) {

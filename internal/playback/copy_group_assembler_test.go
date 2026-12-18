@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/playback/keyframes"
+	"github.com/Silo-Server/silo-server/internal/processmetrics"
 )
 
 func TestCopyGroupAssemblerFinishesBeforeProcessDone(t *testing.T) {
@@ -35,7 +36,7 @@ func TestCopyGroupAssemblerFinishesBeforeProcessDone(t *testing.T) {
 	// wait for its final group to become a segment.
 	a.mu.Lock()
 	exited := make(chan struct{})
-	go s.monitorFFmpeg(t.Context(), cmd, s.done, func() { close(exited) }, s.opts, nil, time.Now())
+	go s.monitorFFmpeg(t.Context(), cmd, s.done, func() { close(exited) }, s.opts, nil, time.Now(), processmetrics.StartWatermark{})
 	<-exited
 	a.mu.Unlock()
 	select {
@@ -91,7 +92,7 @@ func TestCopyGroupAssemblerLeavesAStoppedRunsBacklog(t *testing.T) {
 	// Hold assembly until FFmpeg is stopped, as a restart stops it.
 	a.mu.Lock()
 	exited := make(chan struct{})
-	go s.monitorFFmpeg(ctx, cmd, s.done, func() { close(exited) }, s.opts, nil, time.Now())
+	go s.monitorFFmpeg(ctx, cmd, s.done, func() { close(exited) }, s.opts, nil, time.Now(), processmetrics.StartWatermark{})
 	cancel()
 	<-exited
 	a.mu.Unlock()
@@ -130,7 +131,7 @@ func TestCopyGroupAssemblerStopsFFmpegWhenARunBreaks(t *testing.T) {
 	}
 	s := &TranscodeSession{outputDir: dir, opts: plannedOpts(), copyPlan: plan, copyGroups: a, running: true,
 		done: make(chan struct{}), cancel: cancel}
-	go s.monitorFFmpeg(ctx, cmd, s.done, func() {}, s.opts, nil, time.Now())
+	go s.monitorFFmpeg(ctx, cmd, s.done, func() {}, s.opts, nil, time.Now(), processmetrics.StartWatermark{})
 	select {
 	case <-s.done:
 	case <-time.After(10 * time.Second):

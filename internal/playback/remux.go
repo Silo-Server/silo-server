@@ -224,13 +224,14 @@ func remuxDVProfile(dvProfile int, canStripRPU bool) int {
 // RemuxSession represents a running ffmpeg remux process that copies
 // codecs to a new container format without re-encoding.
 type RemuxSession struct {
-	cmd        *exec.Cmd
-	ctx        context.Context
-	cancel     context.CancelFunc
-	outputPipe io.ReadCloser
-	stderr     *remuxStderr
-	closeOnce  sync.Once
-	closeErr   error
+	cmd            *exec.Cmd
+	ctx            context.Context
+	cancel         context.CancelFunc
+	outputPipe     io.ReadCloser
+	stderr         *remuxStderr
+	startWatermark processmetrics.StartWatermark
+	closeOnce      sync.Once
+	closeErr       error
 	// contextEnded records that the session's context ended before it was
 	// reaped: the request went away or Abort withdrew the stream.
 	contextEnded bool
@@ -719,13 +720,15 @@ func startRemuxWithOptions(ctx context.Context, filePath, outputFormat string, s
 		cancel()
 		return nil, fmt.Errorf("start ffmpeg: %w", err)
 	}
+	startWatermark := processmetrics.CaptureStartWatermark()
 
 	return &RemuxSession{
-		cmd:        cmd,
-		ctx:        ctx,
-		cancel:     cancel,
-		outputPipe: stdout,
-		stderr:     stderr,
+		cmd:            cmd,
+		ctx:            ctx,
+		cancel:         cancel,
+		outputPipe:     stdout,
+		stderr:         stderr,
+		startWatermark: startWatermark,
 	}, nil
 }
 
@@ -817,7 +820,7 @@ func (s *RemuxSession) close(cancelFirst bool) error {
 				metricsErr = errRemuxSourceEndedEarly
 			}
 		}
-		processmetrics.Record(processmetrics.Remux, s.cmd.ProcessState, metricsErr, contextErr)
+		processmetrics.RecordWithStartWatermark(processmetrics.Remux, s.cmd.ProcessState, metricsErr, contextErr, s.startWatermark)
 	})
 	return s.closeErr
 }

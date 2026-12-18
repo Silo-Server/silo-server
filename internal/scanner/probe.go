@@ -1300,6 +1300,7 @@ func probeFirstVideoFramePackets(ctx context.Context, ffprobePath, filePath, str
 		processmetrics.Record(processmetrics.Probe, nil, err, probeCtx.Err())
 		return firstVideoFrame{}, fmt.Errorf("ffprobe frame side data failed for %s: %w", filePath, err)
 	}
+	startWatermark := processmetrics.CaptureStartWatermark()
 	// WaitDelay does not reach a pipe read before Wait, so the deadline
 	// closes it too, for a child that outlives the killed ffprobe.
 	stopClose := context.AfterFunc(probeCtx, func() { _ = stdout.Close() })
@@ -1315,7 +1316,7 @@ func probeFirstVideoFramePackets(ctx context.Context, ffprobePath, filePath, str
 	}
 	stopClose()
 	waitErr := cmd.Wait()
-	processmetrics.Record(processmetrics.Probe, cmd.ProcessState, waitErr, probeCtx.Err())
+	processmetrics.RecordWithStartWatermark(processmetrics.Probe, cmd.ProcessState, waitErr, probeCtx.Err(), startWatermark)
 	switch {
 	case stopped:
 	case (waitErr != nil || parseErr != nil) && probeTimedOut(ctx, probeCtx):
@@ -1421,6 +1422,7 @@ func probeVideoPacketDuration(
 		processmetrics.Record(processmetrics.Probe, nil, err, packetCtx.Err())
 		return 0, fmt.Errorf("starting ffprobe packet scan: %w", err)
 	}
+	startWatermark := processmetrics.CaptureStartWatermark()
 
 	// WaitDelay does not reach a pipe read before Wait, so the deadline
 	// closes it too, for a child that outlives the killed ffprobe.
@@ -1428,7 +1430,7 @@ func probeVideoPacketDuration(
 	duration := estimateVideoPacketDuration(stdout, frameRate)
 	stopClose()
 	waitErr := cmd.Wait()
-	processmetrics.Record(processmetrics.Probe, cmd.ProcessState, waitErr, packetCtx.Err())
+	processmetrics.RecordWithStartWatermark(processmetrics.Probe, cmd.ProcessState, waitErr, packetCtx.Err(), startWatermark)
 	// A deadline that closed the pipe may have cut the read short, so its
 	// estimate is not trusted even when ffprobe itself exited cleanly.
 	if probeTimedOut(ctx, packetCtx) {

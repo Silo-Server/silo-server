@@ -120,12 +120,13 @@ type Host struct {
 }
 
 type instance struct {
-	process   *plugin.Client
-	command   *exec.Cmd
-	usageOnce sync.Once
-	protocol  plugin.ClientProtocol
-	client    *Client
-	activity  *activity
+	process        *plugin.Client
+	command        *exec.Cmd
+	startWatermark processmetrics.StartWatermark
+	usageOnce      sync.Once
+	protocol       plugin.ClientProtocol
+	client         *Client
+	activity       *activity
 	// installationID lets stopInstance revoke the ingress token of a network
 	// access provider without a map lookup.
 	installationID int
@@ -269,12 +270,13 @@ func (h *Host) Start(ctx context.Context, req StartRequest) (*Client, error) {
 		SyncStderr:  os.Stderr,
 	})
 	retained := false
+	var startWatermark processmetrics.StartWatermark
 	defer func() {
 		if !retained {
 			// Kill waits for go-plugin's existing Wait goroutine before it
 			// returns. Only then is ProcessState safe to read.
 			process.Kill()
-			processmetrics.Record(processmetrics.Plugin, command.ProcessState, nil, nil)
+			processmetrics.RecordWithStartWatermark(processmetrics.Plugin, command.ProcessState, nil, nil, startWatermark)
 			if provider != "" {
 				h.networkAccess.Revoke(req.InstallationID, ingressToken)
 			}
@@ -286,6 +288,7 @@ func (h *Host) Start(ctx context.Context, req StartRequest) (*Client, error) {
 		process.Kill()
 		return nil, fmt.Errorf("start plugin process: %w", err)
 	}
+	startWatermark = processmetrics.CaptureStartWatermark()
 
 	rawClient, err := protocol.Dispense(sdkruntime.PluginSetName)
 	if err != nil {
@@ -349,6 +352,7 @@ func (h *Host) Start(ctx context.Context, req StartRequest) (*Client, error) {
 	instance := &instance{
 		process:        process,
 		command:        command,
+		startWatermark: startWatermark,
 		protocol:       protocol,
 		client:         client,
 		activity:       used,
@@ -611,7 +615,7 @@ func (h *Host) teardown(instance *instance, graceful bool) {
 		instance.process.Kill()
 		instance.usageOnce.Do(func() {
 			if instance.command != nil {
-				processmetrics.Record(processmetrics.Plugin, instance.command.ProcessState, nil, nil)
+				processmetrics.RecordWithStartWatermark(processmetrics.Plugin, instance.command.ProcessState, nil, nil, instance.startWatermark)
 			}
 		})
 	}
