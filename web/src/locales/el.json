@@ -2105,10 +2105,22 @@
       "value": "Παράλειψη ανακεφαλαίωσης"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Αυτό το αρχείο βίντεο φαίνεται να είναι κατεστραμμένο. Δοκιμάστε άλλη έκδοση ή αναφέρετε το πρόβλημα στον διαχειριστή του διακομιστή σας."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Επιστροφή"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Παραλείφθηκε μια κατεστραμμένη ενότητα του βίντεο."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2730,7 +2742,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "Θόλωση της μικρογραφίας ενός επεισοδίου μέχρι να αρχίσετε να το παρακολουθείτε, ώστε η εικόνα να μην αποκαλύπτει την πλοκή."
+      "value": "Θόλωση της μικρογραφίας ενός επεισοδίου μέχρι να αρχίσετε να το παρακολουθείτε."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2754,7 +2766,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "Εναλλακτική γλώσσα που προτιμά το Silo για τίτλους, περιγραφές και εικόνες."
+      "value": "Προτιμώμενη γλώσσα για τίτλους, περιγραφές και εικόνες, όταν είναι διαθέσιμη."
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2784,7 +2796,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "Εμφάνιση της προτεινόμενης ελάχιστης ηλικίας θεατή από μια υπηρεσία καθοδήγησης, όπως το Common Sense Media, στις λεπτομέρειες του στοιχείου."
+      "value": "Εμφάνιση των προτεινόμενων ηλικιών θεατών στις σελίδες τίτλων. Δεν περιορίζει την αναπαραγωγή."
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2904,7 +2916,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Εμφάνιση της ενότητας ηχητικών βιβλίων στην πλοήγηση."
+      "value": "Εμφάνιση των βιβλιοθηκών ηχητικών βιβλίων στην πλοήγηση."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [

@@ -2105,10 +2105,22 @@
       "value": "تخطي الملخص"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "يبدو أن ملف الفيديو هذا تالف. جرّب إصدارًا آخر أو أبلغ مسؤول الخادم بالمشكلة."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "رجوع"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "تم تخطي قسم تالف من الفيديو."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2844,7 +2856,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "تمويه الصورة المصغّرة للحلقة حتى تبدأ مشاهدتها، كي لا تكشف الصورة أحداث القصة."
+      "value": "تمويه الصورة المصغّرة للحلقة حتى تبدأ مشاهدتها."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2868,7 +2880,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "اللغة الاحتياطية التي يفضّلها Silo للعناوين والأوصاف والصور الفنية."
+      "value": "اللغة المفضّلة للعناوين والأوصاف والصور الفنية عند توفرها."
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2898,7 +2910,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "عرض الحد الأدنى الموصى به لعمر المشاهد من خدمة استشارية، مثل Common Sense Media، في صفحة تفاصيل العنصر."
+      "value": "عرض الأعمار المقترحة للمشاهدين في صفحات العناوين. لا يقيّد التشغيل."
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -3018,7 +3030,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "عرض قسم الكتب الصوتية في التنقل."
+      "value": "عرض مكتبات الكتب الصوتية في التنقل."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [

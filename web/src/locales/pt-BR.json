@@ -2105,10 +2105,22 @@
       "value": "Pular resumo"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Este arquivo de vídeo parece estar danificado. Tente outra versão ou informe o problema ao administrador do seu servidor."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Voltar"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Uma seção danificada do vídeo foi pulada."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2763,7 +2775,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "Desfoca a miniatura de um episódio até você começar a assistir, para que a imagem não revele a história."
+      "value": "Desfoca a miniatura de um episódio até você começar a assistir."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2787,7 +2799,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "Idioma alternativo que o Silo prefere para títulos, descrições e artes."
+      "value": "Idioma preferido para títulos, descrições e artes, quando disponível."
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2817,7 +2829,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "Mostra nos detalhes do item uma idade mínima recomendada por um serviço de orientação, como o Common Sense Media."
+      "value": "Mostra a idade recomendada nas páginas dos títulos. Não restringe a reprodução."
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2937,7 +2949,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Mostra a seção Audiolivros na navegação."
+      "value": "Mostra as bibliotecas de audiolivros na navegação."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [

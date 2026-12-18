@@ -2105,10 +2105,22 @@
       "value": "Összefoglaló átugrása"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Úgy tűnik, hogy ez a videófájl sérült. Próbáljon ki egy másik verziót, vagy jelezze a problémát a szerver rendszergazdájának."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Vissza"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "A videó egy sérült szakasza átugorva."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2730,7 +2742,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "Az epizód bélyegképe elhomályosítva jelenik meg, amíg el nem kezdi nézni, így a kép nem árulja el a történetet."
+      "value": "Az epizód bélyegképe elhomályosítva jelenik meg, amíg el nem kezdi nézni."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2754,7 +2766,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "A tartaléknyelv, amelyet a Silo a címekhez, leírásokhoz és borítóképekhez előnyben részesít."
+      "value": "Előnyben részesített nyelv a címekhez, leírásokhoz és borítóképekhez, ha elérhető."
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2784,7 +2796,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "Egy tanácsadó szolgáltatás (például a Common Sense Media) által ajánlott minimális nézői életkor megjelenítése az elem részleteinél."
+      "value": "Az ajánlott nézői életkor megjelenítése a címek oldalán. Nem korlátozza a lejátszást."
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2904,7 +2916,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "A Hangoskönyvek szakasz megjelenítése a navigációban."
+      "value": "A hangoskönyvtárak megjelenítése a navigációban."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [

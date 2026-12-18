@@ -2105,10 +2105,22 @@
       "value": "Omitir resumen"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Parece que este archivo de video está dañado. Prueba con otra versión o informa del problema al administrador de tu servidor."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Volver"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Se omitió una sección dañada del video."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2763,7 +2775,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "Difumina la miniatura de un episodio hasta que empieces a verlo, para que la imagen no revele la historia."
+      "value": "Difumina la miniatura de un episodio hasta que empieces a verlo."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2787,7 +2799,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "Idioma alternativo que Silo prefiere para títulos, descripciones e imágenes."
+      "value": "Idioma preferido para títulos, descripciones e imágenes cuando estén disponibles."
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2817,7 +2829,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "Muestra en los detalles del elemento una edad mínima recomendada de un servicio de orientación, como Common Sense Media."
+      "value": "Muestra la edad recomendada en las páginas de los títulos. No restringe la reproducción."
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2937,7 +2949,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Muestra la sección Audiolibros en la navegación."
+      "value": "Muestra las bibliotecas de audiolibros en la navegación."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
