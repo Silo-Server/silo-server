@@ -148,6 +148,7 @@ export class TasteSeedSaveError extends Error {
     readonly confirmed: ReadonlyMap<string, boolean>,
     readonly unconfirmed: readonly string[],
     readonly interrupted: boolean,
+    readonly unsaved: number,
   ) {
     super("Incomplete taste seed save", { cause });
   }
@@ -207,14 +208,20 @@ export function useCheckTasteSeedFavorites(profile: ProfileRequestContextSnapsho
         if (!isCapturedProfileAuthorityActive(profile)) throw new StaleApiRequestContextError();
         await Promise.all(
           remaining.slice(start, start + concurrency).map(async (id) => {
-            const result = await v2("GET /api/v2/favorites/{item_id}/membership", {
-              profileContext: profile,
-              path: { item_id: id },
-            });
-            if (result.item_id !== id || typeof result.is_member !== "boolean") {
-              throw new TypeError("Missing favorite membership");
+            try {
+              const result = await v2("GET /api/v2/favorites/{item_id}/membership", {
+                profileContext: profile,
+                path: { item_id: id },
+              });
+              if (result.item_id !== id || typeof result.is_member !== "boolean") {
+                throw new TypeError("Missing favorite membership");
+              }
+              membership.set(id, result.is_member);
+            } catch (error) {
+              // A title outside the catalog has no readable membership.
+              // Leave it out of the map, preserving the other answers.
+              if (!(error instanceof V2ProblemError && error.status === 404)) throw error;
             }
-            membership.set(id, result.is_member);
           }),
         );
       }
@@ -237,7 +244,7 @@ export function useCheckTasteSeedFavorites(profile: ProfileRequestContextSnapsho
  * Each removal asks for a further refresh, which the delayed refetches pick up.
  * The batch endpoint needs at least one title, so a save that only removes
  * favourites skips it. A missing response leaves membership uncertain.
- * The viewer can check membership by ID or repeat a removal directly.
+ * The viewer can check membership by ID or repeat the interrupted request.
  *
  * Bind every write to the profile that rendered the picks. Another tab
  * can switch the active profile before Done or between batches.
@@ -310,7 +317,15 @@ export function useSubmitTasteSeed(profileContext = captureProfileRequestContext
           tasteSeedItemsKey(profileContext),
           (data) => reconcileFavorites(data, confirmed),
         );
-        throw new TasteSeedSaveError(cause, added, removed, confirmed, unconfirmed, !answered);
+        throw new TasteSeedSaveError(
+          cause,
+          added,
+          removed,
+          confirmed,
+          unconfirmed,
+          !answered,
+          add.length + remove.length - confirmed.size - unconfirmed.length,
+        );
       }
       return { added, removed };
     },

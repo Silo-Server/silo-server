@@ -281,34 +281,103 @@ it("keeps a recovered pick counted when a later ranking moves it off the page", 
   expect(posts).toBe(1);
 });
 
-it("only retries the original choice while an interrupted batch could still be running", async () => {
+it("retries only interrupted additions when reads fail and keeps a short retry unconfirmed", async () => {
   const writes: string[][] = [];
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
-    if ((input instanceof Request ? input.method : init?.method) === "POST") {
+    const method = input instanceof Request ? input.method : init?.method;
+    if (method === "POST") {
       const body = input instanceof Request ? await input.json() : JSON.parse(String(init?.body));
       writes.push(body.item_ids);
       if (writes.length === 1) throw new TypeError("response lost");
-      return Response.json({ added: 1 });
+      return Response.json({ added: writes.length === 2 ? 0 : 1 });
     }
-    const path = membershipPath(input);
-    if (path.endsWith("/personal-lists")) return Response.json({ membership_supported: true });
-    if (path.endsWith("/Quartz/membership")) {
-      return Response.json({ item_id: "Quartz", is_member: false });
+    if (method === "DELETE") {
+      writes.push(["remove"]);
+      return new Response(null, { status: 204 });
     }
+    if (membershipPath(input).endsWith("/personal-lists")) throw new TypeError("offline");
     return Response.json({ items });
   });
   openPicker();
   fireEvent.click(await screen.findByText("Quartz"));
+  fireEvent.click(screen.getByText("Beacon"));
   const done = screen.getByRole("button", { name: "Done" });
   fireEvent.click(done);
   fireEvent.click(await screen.findByRole("button", { name: "Refresh" }));
+  const retry = await screen.findByRole("button", { name: "Add to Favorites" });
+  await waitFor(() => expect(retry).toBeEnabled());
+  fireEvent.click(retry);
+  await waitFor(() => expect(writes).toHaveLength(2));
+  await waitFor(() => expect(retry).toBeEnabled());
+  expect(done).toBeDisabled();
+  fireEvent.click(retry);
   await waitFor(() => expect(done).toBeEnabled());
   expect(screen.getByRole("button", { name: /^Quartz/ })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Deselect Quartz" })).toBeDisabled();
   expect(screen.getByRole("button", { name: /^Beacon/ })).toBeEnabled();
   fireEvent.click(done);
   await screen.findByRole("heading", { name: "For You" });
-  expect(writes).toEqual([["Quartz"], ["Quartz"]]);
+  expect(writes).toEqual([["Quartz"], ["Quartz"], ["Quartz"], ["remove"]]);
+});
+
+it("sets aside a hidden addition without losing the other edits", async () => {
+  const writes: string[][] = [];
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const method = input instanceof Request ? input.method : init?.method;
+    const path = membershipPath(input);
+    if (method === "POST") {
+      const body = input instanceof Request ? await input.json() : JSON.parse(String(init?.body));
+      writes.push(body.item_ids);
+      if (writes.length === 1) throw new TypeError("response lost");
+      return Response.json({ added: 1 });
+    }
+    if (method === "DELETE") {
+      writes.push(["remove"]);
+      return new Response(null, { status: 204 });
+    }
+    if (path.endsWith("/personal-lists")) return Response.json({ membership_supported: true });
+    if (path.endsWith("/Quartz/membership"))
+      return Response.json({ type: "not_found", title: "Not found", status: 404 }, { status: 404 });
+    if (path.endsWith("/Iris/membership"))
+      return Response.json({ item_id: "Iris", is_member: false });
+    return Response.json({ items: [...items, { ...items[3], title: "Iris", content_id: "Iris" }] });
+  });
+  openPicker();
+  fireEvent.click(await screen.findByText("Quartz"));
+  fireEvent.click(screen.getByText("Iris"));
+  fireEvent.click(screen.getByText("Beacon"));
+  const done = screen.getByRole("button", { name: "Done" });
+  fireEvent.click(done);
+  fireEvent.click(await screen.findByRole("button", { name: "Refresh" }));
+  fireEvent.click(await within(screen.getByRole("alert")).findByRole("button", { name: "Skip" }));
+  await waitFor(() => expect(done).toBeEnabled());
+  expect(screen.getByRole("status")).toHaveTextContent("3 selected");
+  fireEvent.click(done);
+  await screen.findByRole("heading", { name: "For You" });
+  expect(writes).toEqual([["Quartz", "Iris"], ["Iris"], ["remove"]]);
+});
+
+it("keeps save counts and locks across an access reset without retaining old cards", async () => {
+  const client = new QueryClient();
+  let reset = false;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const method = input instanceof Request ? input.method : init?.method;
+    if (method === "POST") return Response.json({ added: 1 });
+    if (method === "DELETE") throw new TypeError("response lost");
+    return Response.json({ items: reset ? items.slice(0, 3) : items });
+  });
+  openPicker(client);
+  fireEvent.click(await screen.findByText("Quartz"));
+  fireEvent.click(screen.getByText("Beacon"));
+  fireEvent.click(screen.getByRole("button", { name: "Done" }));
+  await screen.findByRole("alert");
+  reset = true;
+  await act(async () => client.resetQueries());
+  await waitFor(() => expect(screen.queryByText("Quartz")).toBeNull());
+  const beacon = await screen.findByRole("button", { name: /^Beacon/, pressed: true });
+  expect(beacon).toBeDisabled();
+  expect(screen.getByRole("alert")).toHaveTextContent("Added to favorites · 1");
+  expect(screen.getByRole("alert")).toHaveTextContent("Status unavailable · 1");
 });
 
 it("lets the profile retry just the interrupted removal when membership becomes hidden", async () => {

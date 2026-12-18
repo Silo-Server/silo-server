@@ -34,7 +34,7 @@ import {
   useTasteSeedItems,
   useSubmitTasteSeed,
 } from "@/hooks/queries/tasteSeed";
-import SaveProgress from "./TasteSeedSaveProgress";
+import SaveProgress, { SaveSummary } from "./TasteSeedSaveProgress";
 import { reconcilePicks, type PickEdit } from "./tasteSeedDraft";
 import {
   MAX_ROUNDS,
@@ -76,6 +76,13 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
   const donePath = isReturning ? "/settings/personalize" : "/recommendations";
 
   const [userToggles, setUserToggles] = useState<Map<string, PickEdit>>(new Map());
+  // A library access reset discards the cards. A lost write can still
+  // complete for this profile, even after a fresh lineup arrives.
+  const [lockedIds, setLockedIds] = useState<ReadonlySet<string>>(new Set());
+  const [draftCleared, setDraftCleared] = useState(false);
+  const lockChoices = useCallback((ids: readonly string[]) => {
+    setLockedIds((prev) => new Set([...prev, ...ids]));
+  }, []);
   const [browseOrder, setBrowseOrder] = useState<string[]>([]);
   const [rounds, setRounds] = useState<TasteRound[]>([]);
   const [requestingRound, setRequestingRound] = useState(false);
@@ -84,7 +91,7 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
   const readyToFocus = useRef(false);
   const submit = useSubmitTasteSeed(profile);
   const saveError = submit.error instanceof TasteSeedSaveError ? submit.error : null;
-  const needsRefresh = !!saveError?.unconfirmed.length;
+  const needsRefresh = !draftCleared && !!saveError?.unconfirmed.length;
   const {
     data,
     error,
@@ -105,10 +112,10 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
     setRounds([]);
     setRequestingRound(false);
     setUserToggles(new Map());
+    if (submit.isPending || saveError) setDraftCleared(true);
+    // A direct retry may still be in flight when its controls disappear.
+    if (saveError?.unconfirmed.length) lockChoices(saveError.unconfirmed);
   }
-  useEffect(() => {
-    if (!data && saveError) submit.reset();
-  }, [data, saveError, submit]);
 
   // Retain the server order in the query cache. Only IDs the grid has
   // shown belong in its order, even if a round has read further ahead.
@@ -154,6 +161,7 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
   const available = (item: SectionItem) =>
     !selected.has(item.content_id) &&
     !userToggles.has(item.content_id) &&
+    !lockedIds.has(item.content_id) &&
     !shown.has(item.content_id) &&
     !item.user_state?.is_favorite &&
     !item.user_state?.not_interested;
@@ -275,8 +283,8 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
   const toggle = useCallback(
     (contentId: string, picked: boolean) => {
       setUserToggles((prev) => {
+        if (lockedIds.has(contentId)) return prev;
         const edit = prev.get(contentId);
-        if (edit?.locked) return prev;
         const item = edit?.item ?? items.get(contentId);
         if (!item) return prev;
         const next = new Map(prev);
@@ -289,7 +297,7 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
         return next;
       });
     },
-    [items],
+    [items, lockedIds],
   );
 
   // The tour saves completion for this profile before opening the picker.
@@ -315,6 +323,7 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
     }
 
     try {
+      setDraftCleared(false);
       const result = await submit.mutateAsync({ add, remove });
       if (!profile || !isCapturedProfileAuthorityActive(profile)) return;
       if (result.added > 0 || result.removed === 0) {
@@ -328,14 +337,13 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
       if (err instanceof TasteSeedSaveError) {
         // Retain the picks even if subsequent pages omit the saved cards.
         setBrowseOrder([...new Set([...browsed.keys(), ...selected.keys()])]);
-        setUserToggles((prev) =>
-          reconcilePicks(prev, err.confirmed, err.interrupted ? err.unconfirmed : []),
-        );
+        if (err.interrupted) lockChoices(err.unconfirmed);
+        setUserToggles((prev) => reconcilePicks(prev, err.confirmed));
       } else {
         toast.error(readableErrorText(err, t("web.home.tasteSeed.saveFailed")));
       }
     }
-  }, [selected, browsed, userToggles, submit, navigate, donePath, profile, t]);
+  }, [selected, browsed, userToggles, submit, navigate, donePath, profile, t, lockChoices]);
 
   const status = !selected.size
     ? t("web.home.tasteSeed.prompt", { count: MIN_PICKS })
@@ -382,7 +390,7 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
           <PickPreview
             picks={Array.from(selected.values()).slice(-MIN_PICKS)}
             disabled={lockPicks}
-            edits={userToggles}
+            lockedIds={lockedIds}
             onToggle={toggle}
           />
           <div className="ms-auto flex items-center gap-1 sm:gap-2">
@@ -392,21 +400,23 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
               onClick={handleSkip}
               disabled={submit.isPending}
             >
-              {isReturning ? t("common.cancel") : t("web.home.tasteSeed.skip")}
+              {isReturning || needsRefresh ? t("common.cancel") : t("web.home.tasteSeed.skip")}
             </Button>
             {!lastRound && doneButton}
           </div>
         </div>
       </header>
 
-      {saveError && data && (
+      {saveError && draftCleared && <SaveSummary error={saveError} onClose={submit.reset} />}
+      {saveError && !draftCleared && data && (
         <SaveProgress
           error={saveError}
           items={items}
           edits={userToggles}
           profile={profile}
-          onRecovered={(membership) => {
-            setUserToggles((prev) => reconcilePicks(prev, membership));
+          lockChoices={lockChoices}
+          onRecovered={(membership, skipped) => {
+            setUserToggles((prev) => reconcilePicks(prev, membership, skipped));
             submit.reset();
           }}
         />
@@ -469,7 +479,7 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
                   priority={index < 3}
                   selected={selected.has(item.content_id)}
                   disabled={lockPicks}
-                  locked={userToggles.get(item.content_id)?.locked}
+                  locked={lockedIds.has(item.content_id)}
                   onToggle={toggle}
                 />
               ))}
@@ -578,12 +588,12 @@ type TogglePick = (contentId: string, picked: boolean) => void;
 
 function PickPreview({
   picks,
-  edits,
+  lockedIds,
   disabled,
   onToggle,
 }: {
   picks: SectionItem[];
-  edits: ReadonlyMap<string, PickEdit>;
+  lockedIds: ReadonlySet<string>;
   disabled: boolean;
   onToggle: TogglePick;
 }) {
@@ -595,7 +605,7 @@ function PickPreview({
       </span>
       {Array.from({ length: MIN_PICKS }, (_, i) => {
         const item = picks[i];
-        const locked = item && edits.get(item.content_id)?.locked;
+        const locked = item && lockedIds.has(item.content_id);
         const slot = "flex h-10 w-7 shrink-0 items-center justify-center rounded-md md:h-12 md:w-8";
         return item ? (
           <button

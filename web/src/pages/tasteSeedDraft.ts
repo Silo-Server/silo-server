@@ -4,7 +4,6 @@ export interface PickEdit {
   item: SectionItem;
   picked: boolean;
   saved: boolean;
-  locked?: boolean;
 }
 
 // Preserve click order and the original card even when a saved pick
@@ -12,20 +11,15 @@ export interface PickEdit {
 export function reconcilePicks(
   edits: ReadonlyMap<string, PickEdit>,
   membership: ReadonlyMap<string, boolean>,
-  interrupted: readonly string[] = [],
+  skipped: readonly string[] = [],
 ) {
   const next = new Map(edits);
-  // A membership read cannot tell us whether a lost request has finished.
-  // Permit a retry in the same direction only for the rest of this draft.
-  for (const id of interrupted) {
-    const edit = next.get(id);
-    if (edit) next.set(id, { ...edit, locked: true });
-  }
+  // Skipping an uncertain addition abandons the edit. It makes no
+  // assertion about whether the original write reached Favorites.
+  for (const id of skipped) next.delete(id);
   for (const [id, saved] of membership) {
     const edit = next.get(id);
-    if (!edit) continue;
-    if (!saved && !edit.picked && !edit.locked) next.delete(id);
-    else next.set(id, { ...edit, saved });
+    if (edit) next.set(id, { ...edit, saved });
   }
   return next;
 }

@@ -346,18 +346,27 @@ insert both contribute zero to the count.
 Refresh checks those IDs against the active profile's favorites. For a
 large batch it first checks the newest favorites, then looks up each
 remaining ID through the membership endpoint, up to four at once.
-Saved picks still count toward the minimum if the next page refresh moves
-them out of view. Done retries only outstanding changes. After an interrupted
-removal the viewer can also choose Remove from Favorites to retry that ID
-directly. The profile can remove its own favorite even if the title has
-left the visible library and the membership read returns 404.
+Saved picks still count toward the minimum if a new lineup moves them out
+of view. Done retries only outstanding changes.
+
+If membership reads fail, the viewer can repeat just the interrupted
+batch with Add to Favorites or a single removal with Remove from Favorites.
+The server checks access to all additions again. A short count still
+leaves that batch unconfirmed. The profile can remove its own favorite
+even if the title has left the visible library.
+
+When a membership read returns 404, the picker keeps the answers for
+other titles. Skip sets aside only the additions it could not check.
+If both the read and the direct retry fail, the viewer can skip the
+unconfirmed batch. Skipping leaves the server's favorites alone.
 
 A membership read cannot identify the device that made a change or prove
 an earlier request has finished. If a response was lost, the picker locks
-the affected choices for the rest of this draft. It can repeat the same
-change after checking membership. A completed batch with a short count
-allows further edits after that check. Other sessions can still change
-favorites independently.
+the affected choices while this profile has the picker open. A change
+to library access clears the cards and draft, but the locks and a count
+of confirmed, uncertain and skipped changes survive. A completed batch
+with a short count allows further edits after a successful membership
+check. Other sessions can still change favorites independently.
 
 Discover and its section pages serve two default rows live: Highly Rated in
 Your Library (a catalog rating of at least 7.0, movies and series
