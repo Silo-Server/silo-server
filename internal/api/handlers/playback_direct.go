@@ -97,12 +97,18 @@ func directMediaFromContext(ctx context.Context) nodepool.DirectMedia {
 // loadDirectDeviceV3 reads one device's direct state with one call. A device
 // that is not enrolled, and every device while direct connections are off or no
 // DirectState is wired, answers ok=false and plans as a regular one. A state
-// that cannot be read answers ok=false with the error.
-func (h *PlaybackHandler) loadDirectDeviceV3(ctx context.Context, userID int, device string) (directconn.DeviceDirect, bool, error) {
+// that cannot be read answers ok=false with the error. await, for a request that
+// asks for the direct transport, lets the read wait briefly for the API host to
+// confirm a path the device already confirms (DirectState.AwaitDevice).
+func (h *PlaybackHandler) loadDirectDeviceV3(ctx context.Context, userID int, device string, await bool) (directconn.DeviceDirect, bool, error) {
 	if device == "" || userID <= 0 || h.DirectState == nil {
 		return directconn.DeviceDirect{}, false, nil
 	}
-	state, ok, err := h.DirectState.Device(ctx, userID, device)
+	read := h.DirectState.Device
+	if await {
+		read = h.DirectState.AwaitDevice
+	}
+	state, ok, err := read(ctx, userID, device)
 	if err != nil {
 		if ctx.Err() == nil {
 			slog.WarnContext(ctx, "direct connection state unavailable; the API host serves the media", logComponentKey, playbackLogValueV3, "error", err)
@@ -115,33 +121,50 @@ func (h *PlaybackHandler) loadDirectDeviceV3(ctx context.Context, userID int, de
 // newDirectRequestV3 reads the device's direct state once for a request that
 // asked for the given transport. Every native request reads it, a seek
 // included: the route rule in playback_route_v3.go needs it before any route is
-// compiled.
-func (h *PlaybackHandler) newDirectRequestV3(ctx context.Context, userID int, device, requested string) *directRequestV3 {
+// compiled. With await, a request that asks for direct may wait briefly for the
+// API host to confirm a path the device already confirms: a start chooses its
+// transport from what it reads. A replan waits earlier, outside its locks (see
+// awaitDirectPathV3); the probe redirect reads no path and does not wait.
+func (h *PlaybackHandler) newDirectRequestV3(ctx context.Context, userID int, device, requested string, await bool) *directRequestV3 {
 	if requested != playback.MediaTransportDirectV3 {
 		requested = playback.MediaTransportRegularV3
 	}
 	d := &directRequestV3{requested: requested}
 	var err error
-	d.device, d.enrolled, err = h.loadDirectDeviceV3(ctx, userID, connectionDeviceV3(device))
+	d.device, d.enrolled, err = h.loadDirectDeviceV3(ctx, userID, connectionDeviceV3(device), await && requested == playback.MediaTransportDirectV3)
 	d.unreadable = err != nil
 	return d
 }
 
+// awaitDirectPathV3 lets a replan that asks for direct wait, before it takes any
+// replan resource, for the API host to confirm a path the device already
+// confirms (DirectState.AwaitDevice). It keeps nothing it reads: the replan
+// reads the device again under its locks, and that read then answers at once.
+func (h *PlaybackHandler) awaitDirectPathV3(ctx context.Context, userID int) {
+	device, _ := ctx.Value(playbackConnectionDeviceContextKey{}).(string)
+	device = connectionDeviceV3(device)
+	if device == "" || userID <= 0 || h.DirectState == nil {
+		return
+	}
+	// A failed read is the replan's own read to report.
+	_, _, _ = h.DirectState.AwaitDevice(ctx, userID, device)
+}
+
 // withDirectRequestV3 records the request's direct state on ctx. The device is
-// the one the caller named in X-Silo-Device-Id.
-func (h *PlaybackHandler) withDirectRequestV3(ctx context.Context, userID int, requested string) context.Context {
-	return attachDirectRequestV3(ctx, h.readDirectRequestV3(ctx, userID, requested))
+// the one the caller named in X-Silo-Device-Id. await is newDirectRequestV3's.
+func (h *PlaybackHandler) withDirectRequestV3(ctx context.Context, userID int, requested string, await bool) context.Context {
+	return attachDirectRequestV3(ctx, h.readDirectRequestV3(ctx, userID, requested, await))
 }
 
 // readDirectRequestV3 reads the direct state withDirectRequestV3 records,
 // without recording it.
-func (h *PlaybackHandler) readDirectRequestV3(ctx context.Context, userID int, requested string) *directRequestV3 {
+func (h *PlaybackHandler) readDirectRequestV3(ctx context.Context, userID int, requested string, await bool) *directRequestV3 {
 	if retry := keyRetryFromContext(ctx); retry != nil && retry.direct != nil {
 		// The request runs again (see keyRetryV3) on the state its first run read.
 		return retry.direct
 	}
 	device, _ := ctx.Value(playbackConnectionDeviceContextKey{}).(string)
-	return h.newDirectRequestV3(ctx, userID, device, requested)
+	return h.newDirectRequestV3(ctx, userID, device, requested, await)
 }
 
 // attachDirectRequestV3 records d on ctx, and on a key retry's first run keeps
@@ -156,7 +179,7 @@ func attachDirectRequestV3(ctx context.Context, d *directRequestV3) context.Cont
 // withDirectProbeV3 is withDirectRequestV3 for the bandwidth probe, which
 // names its device and transport itself.
 func (h *PlaybackHandler) withDirectProbeV3(ctx context.Context, userID int, device, requested string) context.Context {
-	return context.WithValue(ctx, directRequestKeyV3{}, h.newDirectRequestV3(ctx, userID, device, requested))
+	return context.WithValue(ctx, directRequestKeyV3{}, h.newDirectRequestV3(ctx, userID, device, requested, false))
 }
 
 // connectionKeyV3 is key(host) for the request on ctx: the device's direct key
@@ -223,7 +246,7 @@ func (h *PlaybackHandler) sampleConnectionKeyV3(ctx context.Context, userID int,
 		return key
 	}
 	d := &directRequestV3{}
-	d.device, d.enrolled, _ = h.loadDirectDeviceV3(ctx, userID, device)
+	d.device, d.enrolled, _ = h.loadDirectDeviceV3(ctx, userID, device, false)
 	return h.attributedConnectionKeyV3(ctx, d, entry.MediaTransport, entry.PathGeneration)
 }
 
@@ -245,7 +268,7 @@ func (h *PlaybackHandler) gateReplayV3(ctx context.Context, userID int, decision
 		return decision, nil
 	}
 	device, _ := ctx.Value(playbackConnectionDeviceContextKey{}).(string)
-	state, ok, err := h.loadDirectDeviceV3(ctx, userID, connectionDeviceV3(device))
+	state, ok, err := h.loadDirectDeviceV3(ctx, userID, connectionDeviceV3(device), false)
 	if err != nil {
 		return playback.DecisionResponseV3{}, dependencyUnavailableErrorV3("The device's connection state is temporarily unavailable.")
 	}

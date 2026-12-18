@@ -2415,7 +2415,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	wave1.Add(3)
 	go func() {
 		defer wave1.Done()
-		direct = h.readDirectRequestV3(speculativeCtx, userID, req.MediaTransport)
+		direct = h.readDirectRequestV3(speculativeCtx, userID, req.MediaTransport, true)
 	}()
 	go func() {
 		defer wave1.Done()
@@ -5923,6 +5923,14 @@ func (h *PlaybackHandler) replanPlaybackApplicationV3(r *http.Request, sessionID
 	if err := preflightReq.Validate(); err != nil {
 		return playback.DecisionResponseV3{}, playbackOperationError(http.StatusBadRequest, "bad_request", "Invalid replan request")
 	}
+	// A replan that asks for direct may wait briefly for the API host to confirm
+	// a path the device already confirms. It waits here, before it takes a replan
+	// slot and the session locks, so the wait holds none of them; the read in
+	// executeReplanV3 then answers at once. A seek reanchor keeps its session's
+	// transport and does not wait.
+	if req.MediaTransport == playback.MediaTransportDirectV3 && req.EffectiveOperation() != playback.ReplanOperationSeekReanchorV3 {
+		h.awaitDirectPathV3(r.Context(), userID)
+	}
 	releaseSlot, err := h.acquireReplanSlotV3(r.Context())
 	if err != nil {
 		return playback.DecisionResponseV3{}, playbackOperationError(http.StatusServiceUnavailable, "replan_capacity_exhausted", "The server is replanning too many sessions; retry shortly")
@@ -6488,8 +6496,9 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 	}
 	seekReanchor := operation == playback.ReplanOperationSeekReanchorV3
 	// The device's direct state is read here, once, before any route is
-	// resolved, on a seek reanchor as on every other replan.
-	r = r.WithContext(h.withDirectRequestV3(r.Context(), record.UserID, req.MediaTransport))
+	// resolved, on a seek reanchor as on every other replan. The wait for a path
+	// the device confirms ran in replanPlaybackApplicationV3, outside the locks.
+	r = r.WithContext(h.withDirectRequestV3(r.Context(), record.UserID, req.MediaTransport, false))
 	if seekReanchor && record.CurrentPlan.MediaTransport == playback.MediaTransportDirectV3 {
 		// A seek replays the stream the session already plays, and a session on
 		// the direct path is attributed to the API host's connection: the seek

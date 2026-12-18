@@ -340,7 +340,12 @@ Error codes under `422`:
 
 A media request that reaches the direct path while the server cannot tie the
 peer to an enrolled device is answered `421` with a plain-text body, before any
-router sees it. A client reads `421` as "the path is not ready".
+router sees it. A client reads `421` as "the path is not ready". A request from
+an enrolled peer that arrives before the API host has direct evidence of its own
+(see [Media Transport](#media-transport)) first waits up to 750 ms for it. When
+that wait runs out, the same peer's requests that still find no direct evidence
+get `421` at once for 30 seconds, unless the peer registers another engine or
+other endpoints, or the API host confirms it.
 
 ## Media Transport
 
@@ -358,6 +363,20 @@ and `direct`. A missing field means `regular`.
   for it, the device is not enrolled, direct connections are off, the path is not
   live, or a media proxy serves the media. A reused session transport and a seek
   re-anchor keep the session's value.
+- The device and the API host each count the path as direct once their own ping
+  gets a direct pong, and the API host pings each device only every 500 ms, so
+  its view can trail the device's. A start or a replan that asks for `direct`
+  while the device's registration already confirms the API host's current
+  engine, but the API host has not confirmed the device yet, waits up to 750 ms
+  for that confirmation before the transport is chosen. A seek re-anchor keeps
+  its session's transport and does not wait. A device whose registration
+  confirms no path to the API host is answered at once. When a wait runs out,
+  later requests for the same claim (the same device engine, registered
+  endpoints and endpoint of the API host it confirms) are answered at once for 30
+  seconds; a change to any of them, or the API host's next confirmation of the
+  device, lets the next request wait again. On an API host with many devices
+  that do not answer its pings, its own ping can take longer than the wait, and
+  the request is then answered as before.
 - When the plan says `direct`, the client sends the requests it would send to its
   saved base URL, and only those, through the engine to the API host.
 - A failure recovery (`failure_recovery` or `seek_failure_recovery`) that moves
@@ -410,7 +429,11 @@ connection class. It is valid for 2 minutes.
   device also holds a live direct path. It sends class `direct` for a request over
   the direct path only when the peer is the enrolled device of the same account and the
   API host's path to it is live and confirmed, and still the path the request
-  arrived on. Otherwise it sends none.
+  arrived on. Otherwise it sends none. Because the request arrived over the
+  direct path, a confirmation that is not in yet is waited for as in
+  [Media Transport](#media-transport), so a probe over the direct path can wait
+  up to 750 ms at the listener and again for its receipt. The probe redirect
+  itself does not wait.
 - A media proxy sends class `regular` for a probe token that names a device. A
   proxy serves an enrolled device's probe only when it advertises
   `connection_receipt_v1` and knows its own node ID; otherwise the redirect is

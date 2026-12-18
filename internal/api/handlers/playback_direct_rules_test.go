@@ -554,3 +554,62 @@ func TestSourceRefusedRecoveryPlansUnderTheServingHostsKeyDB(t *testing.T) {
 		t.Fatalf("a recovery served over the direct path carries limit %+v, want the direct key's %d kbps", got.BandwidthLimit, directLimit)
 	}
 }
+
+// A device's engine counts its path to the API host as direct before the host
+// does, so a start that asks for direct can find the host's path not ready yet.
+// The start reads the device through AwaitDevice, which waits for the host to
+// confirm a path the device already confirms, and plans on what it then reads:
+// the direct path. So does a replan that asks for direct. A start that asks for
+// regular, a seek re-anchor, which keeps its session's transport, and the probe
+// redirect, which reads no path, never wait.
+func TestDirectStartPlansOnThePathTheReadWaitedFor(t *testing.T) {
+	settled := directconn.DeviceDirect{Policy: directPolicyDirectOnlyV3, APIReady: true, ConnectionKey: "direct:path-1", PathGeneration: 3}
+	state := &directStateV3{enrolled: true, device: directconn.DeviceDirect{Policy: directPolicyDirectOnlyV3}, settled: &settled}
+	f := newDirectStartV3(t, state, 0)
+	started, err := f.handler.StartPlaybackV2(newAuthorizedPlaybackContext(), f.caller, f.request)
+	if err != nil || started.PlaybackPlan == nil {
+		t.Fatalf("start: err=%v", err)
+	}
+	if got := started.PlaybackPlan.MediaTransport; got != playback.MediaTransportDirectV3 {
+		t.Fatalf("direct start whose path settled during the read: media_transport %q, want direct", got)
+	}
+	waited := func() bool {
+		state.mu.Lock()
+		defer state.mu.Unlock()
+		return state.settled == nil
+	}
+	notReady := directconn.DeviceDirect{Policy: directPolicyDirectOnlyV3}
+	recovered := settled
+	state.mu.Lock()
+	state.device, state.settled = notReady, &recovered
+	state.mu.Unlock()
+	request := directReplanRequestV3(f, started.PlaybackPlan, playback.ReplanOperationOutputChangeV3, "direct-output-change", playback.MediaTransportDirectV3)
+	replanned, err := f.handler.ReplanPlaybackV2(newAuthorizedPlaybackContext(), f.caller, started.SessionID, PlaybackReplanCommand{Request: request, Digest: "direct-output-change-digest"})
+	if err != nil || replanned.PlaybackPlan == nil || replanned.PlaybackPlan.MediaTransport != playback.MediaTransportDirectV3 {
+		t.Fatalf("direct replan whose path settled during the read: err=%v plan %+v; want a direct plan", err, replanned.PlaybackPlan != nil)
+	}
+	again := settled
+	state.mu.Lock()
+	state.settled = &again
+	state.mu.Unlock()
+	seekAfterStartV3(t, f, started, "direct-seek")
+	if waited() {
+		t.Fatal("a seek re-anchor read the device through the wait")
+	}
+	if _, err := f.handler.PlaybackProbeRedirect(newAuthorizedPlaybackContext(), f.caller.UserID, 1<<20, f.caller.ConnectionDeviceID, playback.MediaTransportDirectV3); err != nil {
+		t.Fatalf("probe redirect: %v", err)
+	}
+	if waited() {
+		t.Fatal("the probe redirect read the device through the wait")
+	}
+
+	regular := newDirectStartV3(t, &directStateV3{enrolled: true, device: directconn.DeviceDirect{Policy: directPolicyDirectOnlyV3}, settled: &settled}, 0)
+	regular.request.MediaTransport = playback.MediaTransportRegularV3
+	regular.start(t)
+	regular.state.mu.Lock()
+	regularWaited := regular.state.settled == nil
+	regular.state.mu.Unlock()
+	if regularWaited {
+		t.Fatal("a start that asked for regular read the device through the wait")
+	}
+}

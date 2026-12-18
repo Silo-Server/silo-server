@@ -35,6 +35,10 @@ type directStateV3 struct {
 	observations, otherCalls int
 	// err, when set, is what every Device call returns.
 	err error
+	// settled, when set, is the state the device's path reaches while an
+	// AwaitDevice call waits, as when the API host confirms a path the device
+	// already confirms. AwaitDevice keeps it as the state.
+	settled *directconn.DeviceDirect
 }
 
 func (s *directStateV3) Device(context.Context, int, string) (directconn.DeviceDirect, bool, error) {
@@ -45,6 +49,15 @@ func (s *directStateV3) Device(context.Context, int, string) (directconn.DeviceD
 		return directconn.DeviceDirect{}, false, s.err
 	}
 	return s.device, s.enrolled, nil
+}
+
+func (s *directStateV3) AwaitDevice(ctx context.Context, user int, device string) (directconn.DeviceDirect, bool, error) {
+	s.mu.Lock()
+	if s.settled != nil {
+		s.device, s.settled = *s.settled, nil
+	}
+	s.mu.Unlock()
+	return s.Device(ctx, user, device)
 }
 
 func (s *directStateV3) PathGeneration(int, string) uint64 {
