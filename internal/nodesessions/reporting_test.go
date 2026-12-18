@@ -14,12 +14,12 @@ import (
 	"github.com/Silo-Server/silo-server/internal/httpstream"
 )
 
-// A proxy without Redis sends its session records to the core, which writes
-// them from each report. Through every step of a remux, a direct play that
-// lingers and an HLS relay kept by Touch, both kinds of tracker must count and
-// list the same sessions, and ListAll must read the records the core wrote
-// from the reports as it reads the records a tracker writes itself.
-func TestReportedSessionsReadLikeTheRecordsATrackerWrites(t *testing.T) {
+// A proxy sends its session records to the core, which writes them from each
+// report. Through every step of a remux, a direct play that lingers and an
+// HLS relay kept by Touch, the tracker must count and list the sessions it
+// serves, and ListAll must read the same sessions from the records the core
+// wrote from the reports.
+func TestReportedSessionsReadBackAsTheTrackerCountsThem(t *testing.T) {
 	rt := newRoundTrip(t)
 	ctx := t.Context()
 	trackers := rt.trackers()
@@ -59,21 +59,18 @@ func TestReportedSessionsReadLikeTheRecordsATrackerWrites(t *testing.T) {
 	}
 	rt.checkSessions("after the last request of the remux ended", hls)
 
-	// A record a tracker wrote for a session kept by Touch outlives the count
-	// by up to a TTL after its last refresh; a reported one ends with the
-	// count. They read alike once the written one has expired.
 	rt.passWithRefresh(2*sessionTTL + refreshInt)
 	rt.checkSessions("after the relay stopped")
 }
 
-// roundTrip runs one sequence of requests through two trackers: one that
-// writes its records to a Redis of its own, and one that reports them to a
-// core, which writes them to its Redis as it ingests each report.
+// roundTrip runs one sequence of requests through a tracker that reports its
+// records to a core, which writes them to its Redis as it ingests each
+// report.
 type roundTrip struct {
-	t                   *testing.T
-	own, core           *miniredis.Miniredis
-	ownRedis, coreRedis *redis.Client
-	writing, reporting  *Tracker
+	t         *testing.T
+	core      *miniredis.Miniredis
+	coreRedis *redis.Client
+	reporting *Tracker
 	// started is when the sessions rt.session builds start counting from.
 	started time.Time
 }
@@ -87,20 +84,18 @@ const (
 func newRoundTrip(t *testing.T) *roundTrip {
 	t.Helper()
 	rt := &roundTrip{t: t, started: time.Now().Add(-time.Hour).UTC().Truncate(time.Second)}
-	rt.own, rt.ownRedis = startMiniredis(t)   // the Redis a tracker writes to itself
 	rt.core, rt.coreRedis = startMiniredis(t) // the core's Redis, written from reports
-	rt.writing = NewTracker(rt.ownRedis, roundTripNodeURL, roundTripNodeName, "proxy")
 	rt.reporting = NewReportingTracker(roundTripNodeURL, roundTripNodeName, "proxy")
 	return rt
 }
 
 func (rt *roundTrip) trackers() map[string]*Tracker {
-	return map[string]*Tracker{"tracker with Redis": rt.writing, "reporting tracker": rt.reporting}
+	return map[string]*Tracker{"reporting tracker": rt.reporting}
 }
 
-// stores names the two Redis servers by who wrote their records.
+// stores names the core's Redis by who wrote its records.
 func (rt *roundTrip) stores() map[string]*redis.Client {
-	return map[string]*redis.Client{"the tracker wrote": rt.ownRedis, "the core wrote from the report": rt.coreRedis}
+	return map[string]*redis.Client{"the core wrote from the report": rt.coreRedis}
 }
 
 // session builds the record of a session that started minutes after
@@ -111,12 +106,11 @@ func (rt *roundTrip) session(id, kind string, minutes int) SessionInfo {
 		StartedAt: at.Format(time.RFC3339), StartedAtUnixNano: at.UnixNano(), AuthUserID: 3, MediaFileID: 11}
 }
 
-// age lets d go by for both trackers and both Redis servers.
+// age lets d go by for the tracker and the core's Redis.
 func (rt *roundTrip) age(d time.Duration) {
 	for _, tr := range rt.trackers() {
 		setBack(tr, d)
 	}
-	rt.own.FastForward(d)
 	rt.core.FastForward(d)
 }
 
@@ -142,17 +136,15 @@ func (rt *roundTrip) passWithRefresh(d time.Duration) {
 		for _, tr := range rt.trackers() {
 			tr.refreshAll(ctx)
 		}
-		rt.writing.waitWrites(ctx)
 		rt.reportSessions()
 	}
 }
 
-// checkSessions fails the test unless both trackers count and list want, and
-// ListAll reads want from both Redis servers.
+// checkSessions fails the test unless the tracker counts and lists want, and
+// ListAll reads want from the core's Redis.
 func (rt *roundTrip) checkSessions(step string, want ...SessionInfo) {
 	t := rt.t
 	t.Helper()
-	rt.writing.waitWrites(t.Context())
 	rt.reportSessions()
 	sortNewestFirst(want)
 	for name, tr := range rt.trackers() {
@@ -172,7 +164,7 @@ func (rt *roundTrip) checkSessions(step string, want ...SessionInfo) {
 	}
 }
 
-// serve records a delivery on both trackers.
+// serve records a delivery on the tracker.
 func (rt *roundTrip) serve(id string, segment int) {
 	for _, tr := range rt.trackers() {
 		tr.RecordDelivery(id, segment)
@@ -181,26 +173,16 @@ func (rt *roundTrip) serve(id string, segment int) {
 
 // pass lets d go by with nothing running.
 func (rt *roundTrip) pass(d time.Duration) {
-	// A record is written off the request path; it must be in Redis before
-	// that Redis ages.
-	rt.writing.deliveryWrites.Wait()
 	rt.age(d)
 }
 
-// reportDeliveries sends the reporting tracker's report through the core's
-// ingest. The tracker that writes builds the same report, as it does in shadow
-// mode. A report that is not acknowledged was written by the core, but its
-// answer never reached the node.
+// reportDeliveries sends the tracker's report through the core's ingest. A
+// report that is not acknowledged was written by the core, but its answer
+// never reached the node.
 func (rt *roundTrip) reportDeliveries(step string, acknowledged bool) {
 	t := rt.t
 	t.Helper()
-	sent, shadow := rt.reporting.ReportSnapshot(), rt.writing.ReportSnapshot()
-	same := func(a, b DeliveryRecord) bool {
-		return a.SessionID == b.SessionID && a.Kind == b.Kind && max(a.AgeMillis-b.AgeMillis, b.AgeMillis-a.AgeMillis) < 1000
-	}
-	if !slices.EqualFunc(shadow.Deliveries, sent.Deliveries, same) {
-		t.Fatalf("%s: the tracker with Redis reports %+v, the reporting tracker %+v", step, shadow.Deliveries, sent.Deliveries)
-	}
+	sent := rt.reporting.ReportSnapshot()
 	records, dropped := ScopeDeliveries(sent.Deliveries, sent.Sessions)
 	if dropped != 0 {
 		t.Fatalf("%s: the core drops %d of the reported records %+v as not of a listed session", step, dropped, sent.Deliveries)
@@ -213,7 +195,6 @@ func (rt *roundTrip) reportDeliveries(step string, acknowledged bool) {
 	}
 	if acknowledged {
 		sent.Acknowledge()
-		shadow.Acknowledge()
 	}
 }
 
@@ -225,11 +206,10 @@ const noMedia = -1
 type deliveryAges struct{ media, contact time.Duration }
 
 // checkDeliveries fails the test unless RecentDeliveries dates exactly the
-// sessions of want, within a second of their ages, from both Redis servers.
+// sessions of want, within a second of their ages, from the core's Redis.
 func (rt *roundTrip) checkDeliveries(step string, want map[string]deliveryAges) {
 	t := rt.t
 	t.Helper()
-	rt.writing.deliveryWrites.Wait()
 	near := func(at time.Time, age time.Duration) bool {
 		got := time.Since(at)
 		return got > age-time.Second && got < age+time.Second
@@ -298,12 +278,12 @@ func TestSnapshotsLeaveOutRecordsTheCoreRefuses(t *testing.T) {
 }
 
 // Delivery records a proxy reports, read back with RecentDeliveries, must date
-// each delivery as the records a tracker writes itself do: the same sessions,
-// media told from contact, and the same times. That has to hold through the
-// core's own rule (a record is written only for a session the same report
-// lists), when a report whose answer was lost lists a record again, and for
-// the last record of a session that has ended.
-func TestReportedDeliveriesReadLikeTheRecordsATrackerWrites(t *testing.T) {
+// each delivery when the proxy served it: the right sessions, media told from
+// contact, and the right times. That has to hold through the core's own rule
+// (a record is written only for a session the same report lists), when a
+// report whose answer was lost lists a record again, and for the last record
+// of a session that has ended.
+func TestReportedDeliveriesReadBackWithTheirTimes(t *testing.T) {
 	rt := newRoundTrip(t)
 	ctx := t.Context()
 	trackers := rt.trackers()
@@ -347,17 +327,14 @@ func TestReportedDeliveriesReadLikeTheRecordsATrackerWrites(t *testing.T) {
 }
 
 // A direct play's last request leaves the session counted for sessionTTL. A
-// node's report must list it for exactly that long, with or without Redis and
-// whether or not anything refreshes it, or the admin views would drop a play
-// between two of its range requests, or keep one that ended.
+// node's report must list it for exactly that long, whether or not anything
+// refreshes it, or the admin views would drop a play between two of its range
+// requests, or keep one that ended.
 func TestSnapshotListsALingeringSessionUntilItsLingerEnds(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		redis := newGatedRedis(t)
-		redis.open()
 		ctx, stop := context.WithCancel(t.Context())
 		trackers := map[string]*Tracker{
-			"tracker with Redis": NewTracker(redis.client, "http://proxy-a", "proxy-a", "proxy"),
-			"reporting tracker":  NewReportingTracker("http://proxy-a", "proxy-a", "proxy"),
+			"reporting tracker": NewReportingTracker("http://proxy-a", "proxy-a", "proxy"),
 		}
 		info := SessionInfo{SessionID: "play-1", Type: "direct_play"}
 		for name, tr := range trackers {
@@ -373,8 +350,8 @@ func TestSnapshotListsALingeringSessionUntilItsLingerEnds(t *testing.T) {
 			if got := tr.ReportSnapshot().Sessions; len(got) != 0 || tr.ActiveCount() != 0 {
 				t.Fatalf("%s, a second after the linger ended: lists %+v and counts %d, want nothing", name, got, tr.ActiveCount())
 			}
-			// The refresh loop is what forgets an expired session, with any
-			// store: without it a tracker grows with every session it served.
+			// The refresh loop is what forgets an expired session: without
+			// it a tracker grows with every session it served.
 			time.Sleep(refreshInt) //nolint:forbidigo // synctest fake clock: the next refresh
 			tr.mu.Lock()
 			kept := len(tr.touched) + len(tr.lingering)
@@ -385,24 +362,17 @@ func TestSnapshotListsALingeringSessionUntilItsLingerEnds(t *testing.T) {
 		}
 		stop()
 		synctest.Wait()
-		for _, tr := range trackers {
-			tr.waitWrites(context.Background())
-		}
 	})
 }
 
 // A node's report dates each delivery by the record's age. A record is made
-// under the write throttle, with or without Redis: one per session and
-// deliveryWriteInterval, a media record counting as contact too. Its age must
+// under the throttle: one per session and deliveryWriteInterval, a media record counting as contact too. Its age must
 // grow for as long as no report carrying it is acknowledged, and once one is,
 // the record must not be sent again: the core keeps it for DeliveryWindow.
 func TestReportListsADeliveryRecordUntilItIsAcknowledged(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		redis := newGatedRedis(t)
-		redis.open()
 		trackers := map[string]*Tracker{
-			"tracker with Redis": NewTracker(redis.client, "http://proxy-a", "proxy-a", "proxy"),
-			"reporting tracker":  NewReportingTracker("http://proxy-a", "proxy-a", "proxy"),
+			"reporting tracker": NewReportingTracker("http://proxy-a", "proxy-a", "proxy"),
 		}
 		for _, tr := range trackers {
 			tr.Hold(t.Context(), SessionInfo{SessionID: "play-1", Type: "remux"})
@@ -447,11 +417,6 @@ func TestReportListsADeliveryRecordUntilItIsAcknowledged(t *testing.T) {
 		time.Sleep(deliveryWriteInterval) //nolint:forbidigo // synctest fake clock
 		serve(httpstream.NotMedia)
 		report("a playlist after the media", true, contact(0))
-
-		for _, tr := range trackers {
-			tr.deliveryWrites.Wait()
-			tr.waitWrites(context.Background())
-		}
 	})
 }
 
@@ -544,11 +509,8 @@ func TestEndedSessionIsReportedUntilItsLastDeliveryIsAcknowledged(t *testing.T) 
 // and the core drops the session's delivery records.
 func TestDeliveriesKeepATouchedSessionCountedAndReported(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		redis := newGatedRedis(t)
-		redis.open()
 		for name, tr := range map[string]*Tracker{
-			"tracker with Redis": NewTracker(redis.client, "http://proxy-a", "proxy-a", "proxy"),
-			"reporting tracker":  NewReportingTracker("http://proxy-a", "proxy-a", "proxy"),
+			"reporting tracker": NewReportingTracker("http://proxy-a", "proxy-a", "proxy"),
 		} {
 			tr.Touch(t.Context(), SessionInfo{SessionID: "hls-1", Type: "transcode"})
 			tr.RecordDelivery("hls-1", 7)
@@ -567,8 +529,6 @@ func TestDeliveriesKeepATouchedSessionCountedAndReported(t *testing.T) {
 			if got := tr.ActiveCount(); got != 0 {
 				t.Fatalf("%s: a session nothing is sent to is still counted %s later", name, sessionTTL+time.Second)
 			}
-			tr.deliveryWrites.Wait()
-			tr.waitWrites(context.Background())
 		}
 	})
 }

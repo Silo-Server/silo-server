@@ -5,8 +5,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-
-	"github.com/redis/go-redis/v9"
 )
 
 const (
@@ -26,52 +24,27 @@ const (
 // a session's records.
 var deliveryKinds = [...]string{DeliveryKindMedia, DeliveryKindContact}
 
-// recordStore is where a Tracker sends its records for other processes to
-// read. The Tracker decides every record and keeps the ones it still counts in
-// memory, whatever the store: a store only carries them further.
-type recordStore interface {
-	// writeSessions sends one batch of session record writes, by session ID,
-	// and reports whether the batch failed. The Tracker's flusher calls it
-	// for one batch at a time (see queueWriteLocked).
-	writeSessions(batch map[string]recordWrite) (failed bool)
-	// writeDelivery sends one delivery record, written now. RecordDelivery
-	// calls it off the request path, at most once per record and
-	// deliveryWriteInterval.
-	writeDelivery(record deliveryKey)
-}
-
-// redisStore writes the records to Redis, where the API servers read them
-// (ListAll, RecentDeliveries): session records under the hash of the node's
-// URL, delivery records under the playback session.
-type redisStore struct {
-	rdb      *redis.Client
-	nodeHash string
-}
-
-// memoryStore is the store of a node without Redis. It keeps nothing of its
-// own: the Tracker already holds every record it counts, the node sends those
-// to the core in its reports (ReportSnapshot), and the core writes them where
-// redisStore would have (IngestNodeSessions, IngestDeliveries). A Tracker
-// sends it no writes, so it queues none and starts no goroutine for them.
-type memoryStore struct{}
-
-func (memoryStore) writeSessions(map[string]recordWrite) bool { return false }
-
-func (memoryStore) writeDelivery(deliveryKey) {}
-
-// NewReportingTracker creates a session tracker for a node that has no Redis
-// and reports its records to the core. It counts, holds, lingers and expires
-// sessions exactly as a tracker from NewTracker does, and records deliveries
-// under the same throttle; the records stay in memory for ReportSnapshot. Call
-// StartRefresh as for any tracker: it drops what has expired.
+// NewReportingTracker creates the session tracker of a proxy, which reports
+// its records to the core. It counts, holds, lingers and expires sessions and
+// throttles delivery records; the records stay in memory for ReportSnapshot.
+// Call StartRefresh: it drops what has expired.
 //
 // A transcode node uses LocalTracker instead, which only keeps the sessions it
 // is told to track. A proxy needs this one for the holds, lingers, touches and
 // delivery records of the requests it serves.
 func NewReportingTracker(nodeURL, nodeName, nodeType string) *Tracker {
-	tr := newTracker(nodeURL, nodeName, nodeType)
-	tr.store, tr.reports = memoryStore{}, true
-	return tr
+	return &Tracker{
+		nodeURL:     nodeURL,
+		nodeName:    nodeName,
+		nodeType:    nodeType,
+		sessions:    make(map[string]*trackedSession),
+		touched:     make(map[string]time.Time),
+		touchedRecs: make(map[string][]byte),
+		delivered:   make(map[deliveryKey]deliveryStamp),
+		recentMedia: make(map[string]*recentMedia),
+		lingering:   make(map[string][]byte),
+		departed:    make(map[string]departedSession),
+	}
 }
 
 // departedSession is a session that ended while a delivery record of it had
@@ -93,7 +66,7 @@ type departedSession struct {
 // they stay counted, and listed, for sessionTTL after their last request. The
 // caller holds the lock.
 func (tr *Tracker) departLocked(sessionID string, record []byte) {
-	if !tr.reports || record == nil || len(tr.departed) >= maxDeparted || !tr.unreportedLocked(sessionID) {
+	if record == nil || len(tr.departed) >= maxDeparted || !tr.unreportedLocked(sessionID) {
 		return
 	}
 	tr.departed[sessionID] = departedSession{record: record, at: time.Now()}
@@ -165,7 +138,7 @@ type listedSession struct {
 }
 
 // ReportSnapshot returns the session and delivery records for the node's next
-// report to the core, from a tracker with or without Redis.
+// report to the core.
 //
 // It lists the record of every session the tracker counts (see ActiveCount):
 // a held or tracked session, a session kept by Touch until sessionTTL after
@@ -178,8 +151,7 @@ type listedSession struct {
 // A delivery record is listed only with its session, since the core drops any
 // other, and only until a report carrying it is acknowledged: the core keeps a
 // record for DeliveryWindow and only ever extends it, so one accepted report is
-// enough. A record is the one a tracker with Redis writes at that moment, made
-// under the same throttle, and carries its age.
+// enough. A record carries its age.
 //
 // A record whose session ID the core would refuse is left out with its
 // deliveries, since one such record fails the whole report; ListAll does not
@@ -187,9 +159,8 @@ type listedSession struct {
 func (tr *Tracker) ReportSnapshot() *SessionReport {
 	now := time.Now()
 	tr.mu.Lock()
-	tr.reports = true
 	rows := make([]reportRow, 0, len(tr.sessions)+len(tr.touched)+len(tr.departed))
-	tr.countedRecordsLocked(now, func(id string, record []byte, _ time.Duration) {
+	tr.countedRecordsLocked(now, func(id string, record []byte) {
 		_, held := tr.sessions[id]
 		rows = append(rows, reportRow{id: id, record: record, held: held, active: tr.touched[id]})
 	})

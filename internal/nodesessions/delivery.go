@@ -2,7 +2,6 @@ package nodesessions
 
 import (
 	"context"
-	"log/slog"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -28,12 +27,10 @@ const (
 	// no local copy can be 31 minutes after its last saved progress.
 	DeliveryWindow = 36 * time.Minute
 
-	// deliveryWriteInterval throttles writes per session: the proxy reports
-	// every chunk of media it sends, and one write per interval is enough to
+	// deliveryWriteInterval throttles records per session: the proxy notes
+	// every chunk of media it sends, and one record per interval is enough to
 	// keep the key alive.
 	deliveryWriteInterval = 20 * time.Second
-
-	deliveryWriteTimeout = 2 * time.Second
 )
 
 // Delivery is when nodes last served a session's client: anything for its
@@ -57,16 +54,15 @@ type recentMedia struct {
 // fetches again is recorded as contact, not as progress, as it is for media
 // the API serves itself.
 //
-// The proxy calls it for every chunk a client receives. Writes are throttled
-// per session and record and run off the request path, so a slow or unavailable
-// Redis never delays media. The tracker keeps the time of each record's last
-// write, which ReportSnapshot lists for a node that reports its records.
+// The proxy calls it for every chunk a client receives. Records are throttled
+// per session and kind and kept in memory: the tracker keeps the time of each
+// record, which ReportSnapshot lists for the node's reports to the core.
 //
 // A session kept by Touch is touched again by every chunk: its requests are
 // touched only when they start, and a response that takes longer than
 // sessionTTL would otherwise drop out of the count while its media flows.
 func (tr *Tracker) RecordDelivery(sessionID string, segment int) {
-	if tr == nil || tr.store == nil || sessionID == "" {
+	if tr == nil || sessionID == "" {
 		return
 	}
 	now := time.Now()
@@ -89,10 +85,6 @@ func (tr *Tracker) RecordDelivery(sessionID string, segment int) {
 	}
 	tr.delivered[record] = deliveryStamp{at: now}
 	tr.mu.Unlock()
-
-	if tr.writes {
-		tr.deliveryWrites.Go(func() { tr.store.writeDelivery(record) })
-	}
 }
 
 // deliveryKey names one delivery record: a session's media record or its
@@ -102,33 +94,12 @@ type deliveryKey struct {
 	kind      string
 }
 
-// deliveryStamp is the last write of one delivery record.
+// deliveryStamp is the last time one delivery record was made.
 type deliveryStamp struct {
 	at time.Time
 	// reported is set once the core accepted a report that carried this
 	// write (SessionReport.Acknowledge); such a write is not reported again.
 	reported bool
-}
-
-// writeDelivery writes one delivery record with a full lifetime.
-func (s redisStore) writeDelivery(record deliveryKey) {
-	ctx, cancel := context.WithTimeout(context.Background(), deliveryWriteTimeout)
-	defer cancel()
-	// A failed write is retried after the interval like any other: the record
-	// outlives several missed writes, and retrying on every chunk of media
-	// would flood a Redis that is already failing.
-	pipe := s.rdb.Pipeline()
-	if record.kind == DeliveryKindContact {
-		pipe.Set(ctx, contactKeyPrefix+record.sessionID, 1, DeliveryWindow)
-	} else {
-		pipe.Set(ctx, deliveryKeyPrefix+record.sessionID, 1, DeliveryWindow)
-		// An older API still relies on this record during a rolling upgrade.
-		// Mirror media only, since new readers treat the old key as progress.
-		pipe.Set(ctx, legacyDeliveryKeyPrefix+record.sessionID, 1, legacyDeliveryWindow)
-	}
-	if _, err := pipe.Exec(ctx); err != nil {
-		slog.Debug("playback delivery record failed", "component", "nodesessions", "error", err, "session", record.sessionID)
-	}
 }
 
 // mediaProgressLocked reports whether serving segment is playback progress.

@@ -3,7 +3,6 @@ package nodesessions
 import (
 	"context"
 	"errors"
-	"io"
 	"net"
 	"sync"
 	"testing"
@@ -12,58 +11,8 @@ import (
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
 
-	"github.com/Silo-Server/silo-server/internal/cache"
-	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/httpstream"
 )
-
-// Delivery writes must release their connections at the write deadline even
-// when the node's Redis URL disables socket timeouts.
-func TestRecordDeliveryReleasesAStalledRedisConnection(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var wg sync.WaitGroup
-	t.Cleanup(func() {
-		_ = ln.Close()
-		wg.Wait()
-	})
-	closed := make(chan error, 1)
-	wg.Go(func() {
-		conn, err := ln.Accept()
-		if err != nil {
-			closed <- err
-			return
-		}
-		defer func() { _ = conn.Close() }()
-		// Read every request without replying, as a stalled Redis would. EOF
-		// means the client dropped the connection rather than abandoning it.
-		_, err = io.Copy(io.Discard, conn)
-		closed <- err
-	})
-	rdb, err := cache.NewDeadlineRedisClientForRole(config.RedisConfig{
-		URL: "redis://" + ln.Addr().String() + "?read_timeout=0&max_retries=-1&pool_size=1",
-	}, "worker")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = cache.CloseRedisClient(rdb) })
-
-	tracker := NewTracker(rdb, "http://proxy", "proxy", "proxy")
-	tracker.RecordDelivery("session-1", httpstream.WholeStream)
-	select {
-	case err := <-closed:
-		if err != nil {
-			t.Fatalf("waiting for the delivery connection to close: %v", err)
-		}
-	case <-time.After(2 * deliveryWriteTimeout):
-		t.Fatal("delivery write retained its connection past the write deadline")
-	}
-	if stats := rdb.PoolStats(); stats.TotalConns != 0 {
-		t.Fatalf("delivery write retained %d pool connections", stats.TotalConns)
-	}
-}
 
 // The API's idle sweep waits on this lookup, so with a client that honors
 // context deadlines, a Redis that accepts the connection and never answers must
@@ -109,6 +58,26 @@ func TestRecentDeliveriesStopsAtTheDeadlineOfAStalledRedis(t *testing.T) {
 	}
 }
 
+// reportDeliveries has the core ingest what the tracker would report about
+// the sessions it serves, as a proxy's report does.
+func reportDeliveries(t *testing.T, tracker *Tracker, rdb *redis.Client) {
+	t.Helper()
+	report := tracker.ReportSnapshot()
+	if err := IngestDeliveries(t.Context(), rdb, report.Deliveries); err != nil {
+		t.Fatal(err)
+	}
+	report.Acknowledge()
+}
+
+// serve touches id's session, so the tracker reports it, and records one
+// delivery per segment.
+func serve(tracker *Tracker, id string, segments ...int) {
+	tracker.Touch(context.Background(), SessionInfo{SessionID: id, Type: "transcode"})
+	for _, segment := range segments {
+		tracker.RecordDelivery(id, segment)
+	}
+}
+
 // A node tells media that advances a play from anything else its client
 // fetches: a playlist, an init segment, or one of the few segments just served.
 // Those show contact only, and must not be hidden by a media record's throttle
@@ -128,19 +97,18 @@ func TestDeliveryRecordsTellMediaFromContact(t *testing.T) {
 		"playlist, segment": {[]int{httpstream.NotMedia, 7}, true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			tracker := NewTracker(rdb, "http://proxy", "proxy", "proxy")
-			for _, segment := range tc.served {
-				tracker.RecordDelivery(name, segment)
-			}
+			tracker := newTestTracker()
+			serve(tracker, name, tc.served...)
+			reportDeliveries(t, tracker, rdb)
 			requireDelivery(t, rdb, name, tc.media)
 		})
 	}
 	t.Run("older API sees current media", func(t *testing.T) {
-		tracker := NewTracker(rdb, "http://proxy", "proxy", "proxy")
-		tracker.RecordDelivery("receiver", 3)
-		tracker.deliveryWrites.Wait()
-		if ttl := mr.TTL(legacyDeliveryKeyPrefix + "receiver"); ttl != legacyDeliveryWindow {
-			t.Fatalf("older API sees a delivery lifetime of %s, want %s", ttl, legacyDeliveryWindow)
+		tracker := newTestTracker()
+		serve(tracker, "receiver", 3)
+		reportDeliveries(t, tracker, rdb)
+		if ttl := mr.TTL(legacyDeliveryKeyPrefix + "receiver"); ttl <= legacyDeliveryWindow-time.Second || ttl > legacyDeliveryWindow {
+			t.Fatalf("older API sees a delivery lifetime of %s, want about %s", ttl, legacyDeliveryWindow)
 		}
 	})
 	t.Run("legacy delivery", func(t *testing.T) {
@@ -153,10 +121,10 @@ func TestDeliveryRecordsTellMediaFromContact(t *testing.T) {
 		}
 	})
 	t.Run("first sweep after restart", func(t *testing.T) {
-		tracker := NewTracker(rdb, "http://proxy", "proxy", "proxy")
-		tracker.RecordDelivery("playing", 7)
-		tracker.RecordDelivery("paused", httpstream.NotMedia)
-		tracker.deliveryWrites.Wait()
+		tracker := newTestTracker()
+		serve(tracker, "playing", 7)
+		serve(tracker, "paused", httpstream.NotMedia)
+		reportDeliveries(t, tracker, rdb)
 		mr.FastForward(25 * time.Minute)
 		recent, err := RecentDeliveries(t.Context(), rdb, []string{"playing", "paused"})
 		if err != nil {
@@ -170,9 +138,9 @@ func TestDeliveryRecordsTellMediaFromContact(t *testing.T) {
 	})
 	t.Run("same segments again", func(t *testing.T) {
 		const id = "stuck"
-		tracker := NewTracker(rdb, "http://proxy", "proxy", "proxy")
-		tracker.RecordDelivery(id, 7)
-		tracker.RecordDelivery(id, 8)
+		tracker := newTestTracker()
+		serve(tracker, id, 7, 8)
+		reportDeliveries(t, tracker, rdb)
 		requireDelivery(t, rdb, id, true)
 		mr.Del(deliveryKeyPrefix + id)
 		mr.Del(legacyDeliveryKeyPrefix + id)
@@ -182,9 +150,7 @@ func TestDeliveryRecordsTellMediaFromContact(t *testing.T) {
 		tracker.mu.Unlock()
 		tracker.RecordDelivery(id, 7)
 		tracker.RecordDelivery(id, 8)
-		// Every write of the repeat has landed, so the check below sees all of
-		// them, not just the first record to appear.
-		tracker.deliveryWrites.Wait()
+		reportDeliveries(t, tracker, rdb)
 		requireDelivery(t, rdb, id, false)
 	})
 }
@@ -192,7 +158,7 @@ func TestDeliveryRecordsTellMediaFromContact(t *testing.T) {
 // A segment is remembered past the time a play without media has, so fetching
 // it again after that long is still no progress.
 func TestSegmentMemoryOutlivesAStalledPlay(t *testing.T) {
-	tracker := NewTracker(nil, "http://proxy", "proxy", "proxy")
+	tracker := newTestTracker()
 	tracker.mu.Lock()
 	defer tracker.mu.Unlock()
 	now := time.Now()
@@ -210,38 +176,29 @@ func TestSegmentMemoryOutlivesAStalledPlay(t *testing.T) {
 	}
 }
 
-// requireDelivery waits for id's record, which is written off the request path,
-// and checks whether it counts as media.
+// requireDelivery checks that id has a record, and whether it counts as
+// media.
 func requireDelivery(t *testing.T, rdb *redis.Client, id string, media bool) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		recent, err := RecentDeliveries(t.Context(), rdb, []string{id})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if delivery, ok := recent[id]; ok && (!media || !delivery.Media.IsZero()) {
-			if delivery.Contact.IsZero() || delivery.Media.IsZero() == media {
-				t.Fatalf("delivery = %+v, want contact and media=%v", delivery, media)
-			}
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("no record for %s; got %+v", id, recent)
-		}
-		time.Sleep(5 * time.Millisecond) //nolint:forbidigo // polls observable state: the Redis record
+	recent, err := RecentDeliveries(t.Context(), rdb, []string{id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	delivery, ok := recent[id]
+	if !ok || delivery.Contact.IsZero() || delivery.Media.IsZero() == media {
+		t.Fatalf("delivery = %+v (recorded %v), want contact and media=%v", delivery, ok, media)
 	}
 }
 
-// Reported delivery records land on the keys RecordDelivery writes, with the
-// lifetime they would have left had the node written them when it served the
-// client, so RecentDeliveries reads the same times. A record is only ever
+// Reported delivery records land on their keys with the lifetime they would
+// have left had they been written when the node served the client, so
+// RecentDeliveries reads the time of the delivery. A record is only ever
 // extended, never made to look older.
 func TestIngestDeliveriesKeepsTheirTimes(t *testing.T) {
 	mr := miniredis.RunT(t)
 	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { _ = rdb.Close() })
-	// Served 25 seconds ago by another node, which wrote the record itself.
+	// Served 25 seconds ago by another node.
 	if err := rdb.Set(t.Context(), contactKeyPrefix+"older-elsewhere", 1, DeliveryWindow-25*time.Second).Err(); err != nil {
 		t.Fatal(err)
 	}
