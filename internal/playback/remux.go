@@ -224,17 +224,18 @@ func remuxDVProfile(dvProfile int, canStripRPU bool) int {
 // RemuxSession represents a running ffmpeg remux process that copies
 // codecs to a new container format without re-encoding.
 type RemuxSession struct {
-	cmd            *exec.Cmd
-	ctx            context.Context
-	cancel         context.CancelFunc
-	outputPipe     io.ReadCloser
-	stderr         *remuxStderr
-	startWatermark processmetrics.StartWatermark
-	closeOnce      sync.Once
-	closeErr       error
+	cmd        *exec.Cmd
+	ctx        context.Context
+	cancel     context.CancelFunc
+	outputPipe io.ReadCloser
+	stderr     *remuxStderr
+	closeOnce  sync.Once
+	closeErr   error
 	// contextEnded records that the session's context ended before it was
 	// reaped: the request went away or Abort withdrew the stream.
 	contextEnded bool
+
+	startWatermark processmetrics.StartWatermark
 }
 
 // ffmpegDemuxErrorLine starts the line FFmpeg logs when reading its input

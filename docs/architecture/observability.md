@@ -357,11 +357,14 @@ maximum RSS, normalized to bytes and omitted on unsupported platforms. On Linux,
 `wait4` reports `ru_maxrss` as the largest of the address space replaced at
 `execve` (Silo's `VmHWM` under `vfork`), the child's own peak, and any reaped
 descendant's peak; Silo captures its own `VmHWM` from `/proc/self/status`
-immediately after `Start` (or at `Wait` for `Run`/`Output` helpers) and omits
-observations at or below that watermark rather than recording Silo's memory.
-Remaining limitations on Linux: children whose own peak does not exceed Silo's
-watermark are omitted (no periodic `/proc/<pid>/status` sampling is performed),
-and a child that reaps a larger descendant reports that descendant's peak.
+immediately after `Start` on `Start`/`Wait` paths (transcodes, remux, media
+sampling, streamed scanner probes, and started plugins) and omits observations
+at or below that watermark rather than recording Silo's memory. Remaining
+limitations on Linux: children whose own peak does not exceed Silo's watermark
+are omitted (no periodic `/proc/<pid>/status` sampling is performed), single-call
+`Run`/`Output` probe helpers and failed plugin handshakes fall back to `VmHWM`
+at completion, and a child that reaps a larger descendant reports that
+descendant's peak.
 Instrumented owners are playback transcodes and restarts, progressive remux,
 scanner probes, plugin shutdown and failed startup, and media analysis,
 chapter thumbnail, and trickplay runs through `internal/mediasample`

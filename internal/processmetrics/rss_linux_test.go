@@ -1,11 +1,10 @@
 package processmetrics
 
 import (
-	"bufio"
 	"os"
 	"os/exec"
 	"runtime"
-	"strconv"
+	"syscall"
 	"testing"
 
 	"github.com/prometheus/client_golang/prometheus/testutil"
@@ -13,27 +12,7 @@ import (
 )
 
 func TestProcessMetricsLinuxChild(t *testing.T) {
-	switch os.Getenv("SILO_PROCESS_METRICS_CHILD") {
-	case "tiny":
-		os.Exit(0)
-	case "sync_allocate":
-		mb, err := strconv.Atoi(os.Getenv("SILO_PROCESS_METRICS_ALLOC_MB"))
-		if err != nil || mb <= 0 {
-			mb = 64
-		}
-		// Signal parent that exec has completed, then wait for parent to
-		// capture its start watermark (and optionally grow its own VmHWM)
-		// before allocating and exiting.
-		if _, err := os.Stdout.WriteString("ready\n"); err != nil {
-			os.Exit(2)
-		}
-		buf := make([]byte, 1)
-		_, _ = os.Stdin.Read(buf)
-		memory := make([]byte, mb<<20)
-		for i := 0; i < len(memory); i += 4096 {
-			memory[i] = byte(i)
-		}
-		runtime.KeepAlive(memory)
+	if os.Getenv("SILO_PROCESS_METRICS_CHILD") == "tiny" {
 		os.Exit(0)
 	}
 }
@@ -106,7 +85,7 @@ func TestLinuxOmitsInheritedParentHighWaterMark(t *testing.T) {
 		t.Skip("/proc/self/status VmHWM unavailable (missing procfs)")
 	}
 
-	// Raise this parent process's VmHWM well above a tiny child's own footprint.
+	// Bounded 64 MiB parent allocation raises VmHWM well above a tiny child.
 	parentBuf := make([]byte, 64<<20)
 	for i := 0; i < len(parentBuf); i += 4096 {
 		parentBuf[i] = byte(i)
@@ -136,66 +115,50 @@ func TestLinuxOmitsInheritedParentHighWaterMark(t *testing.T) {
 	}
 }
 
-func TestLinuxRecordsChildExceedingStartWatermarkDespiteLaterParentGrowth(t *testing.T) {
-	baseHWMKiB, ok := selfPeakRSSKiB()
-	if !ok {
-		t.Skip("/proc/self/status VmHWM unavailable (missing procfs)")
-	}
-	// Child will allocate 48 MiB above the start watermark; parent will later
-	// grow by 96 MiB after Start so a Wait-time watermark would falsely omit it.
-	allocMB := int(baseHWMKiB/1024) + 48
-
-	beforeExits := testutil.ToFloat64(exits.WithLabelValues("probe", "success"))
-	beforeRSS := rssSampleCount(t, "probe")
-
+func TestLinuxStartWatermarkPreservesChildWhenParentGrowsLater(t *testing.T) {
 	cmd := exec.Command(os.Args[0], "-test.run=^TestProcessMetricsLinuxChild$")
-	cmd.Env = append(
-		os.Environ(),
-		"SILO_PROCESS_METRICS_CHILD=sync_allocate",
-		"SILO_PROCESS_METRICS_ALLOC_MB="+strconv.Itoa(allocMB),
-	)
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
+	cmd.Env = append(os.Environ(), "SILO_PROCESS_METRICS_CHILD=tiny")
+	if err := cmd.Run(); err != nil {
 		t.Fatal(err)
 	}
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		t.Fatal(err)
+	usage, ok := cmd.ProcessState.SysUsage().(*syscall.Rusage)
+	if !ok || usage.Maxrss <= 1 {
+		t.Fatalf("unexpected child rusage: %+v ok=%v", usage, ok)
 	}
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
+	childKiB := int64(usage.Maxrss) //nolint:unconvert // syscall.Rusage.Maxrss is int32 on 32-bit Linux (arm/386)
+	startKiB := childKiB - 1
+	laterParentKiB := childKiB + 4096
+
+	origReader := readSelfPeakRSSKiB
+	t.Cleanup(func() { readSelfPeakRSSKiB = origReader })
+
+	// Capture watermark at Start (startKiB < childKiB).
+	readSelfPeakRSSKiB = func() (int64, bool) { return startKiB, true }
 	startWatermark := CaptureStartWatermark()
 
-	line, err := bufio.NewReader(stdout).ReadString('\n')
-	if err != nil || line != "ready\n" {
-		_ = stdin.Close()
-		_ = cmd.Wait()
-		t.Fatalf("child readiness: %q %v", line, err)
+	// Parent VmHWM grows above the child before completion (childKiB <= laterParentKiB).
+	readSelfPeakRSSKiB = func() (int64, bool) { return laterParentKiB, true }
+
+	// Completion-time sampling (Record) would suppress this child.
+	beforeCompletionRSS := rssSampleCount(t, "probe")
+	Record(Probe, cmd.ProcessState, nil, nil)
+	if got := rssSampleCount(t, "probe"); got != beforeCompletionRSS {
+		t.Fatalf("expected completion-time sampling to omit child when childKiB (%d) <= laterParentKiB (%d), got sample count %d (before %d)", childKiB, laterParentKiB, got, beforeCompletionRSS)
 	}
 
-	// Grow parent VmHWM well above the child's target allocation while child runs.
-	laterParentBuf := make([]byte, 96<<20)
-	for i := 0; i < len(laterParentBuf); i += 4096 {
-		laterParentBuf[i] = byte(i)
-	}
-	runtime.KeepAlive(laterParentBuf)
-
-	_ = stdin.Close()
-	if err := cmd.Wait(); err != nil {
-		t.Fatal(err)
-	}
+	// Start-time watermark preserves the measurable child peak.
+	beforeStartRSS := rssSampleCount(t, "probe")
+	beforeExits := testutil.ToFloat64(exits.WithLabelValues("probe", "success"))
 	RecordWithStartWatermark(Probe, cmd.ProcessState, nil, nil, startWatermark)
-
 	if got := testutil.ToFloat64(exits.WithLabelValues("probe", "success")); got != beforeExits+1 {
 		t.Fatalf("expected exit count %v, got %v", beforeExits+1, got)
 	}
-	rss, ok := maximumRSSWithStart(cmd.ProcessState, startWatermark)
-	if !ok || rss <= float64(startWatermark.hwmKiB)*1024 {
-		t.Fatalf("expected child peak RSS > start watermark (%d KiB), got rss=%.0f ok=%v", startWatermark.hwmKiB, rss, ok)
+	if got := rssSampleCount(t, "probe"); got != beforeStartRSS+1 {
+		t.Fatalf("expected start-time watermark to record child when startKiB (%d) < childKiB (%d) <= laterParentKiB (%d), got sample count %d (before %d)", startKiB, childKiB, laterParentKiB, got, beforeStartRSS)
 	}
-	if got := rssSampleCount(t, "probe"); got != beforeRSS+1 {
-		t.Fatalf("expected peak RSS sample count %d, got %d", beforeRSS+1, got)
+	rss, ok := maximumRSSWithStart(cmd.ProcessState, startWatermark)
+	if !ok || rss != float64(childKiB)*1024 {
+		t.Fatalf("maximumRSSWithStart() = (%.0f, %v), want (%.0f, true)", rss, ok, float64(childKiB)*1024)
 	}
 }
 

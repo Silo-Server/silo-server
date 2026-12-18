@@ -8,8 +8,10 @@ import (
 	"syscall"
 )
 
+var readSelfPeakRSSKiB = selfPeakRSSKiB
+
 func captureStartWatermark() StartWatermark {
-	hwmKiB, ok := selfPeakRSSKiB()
+	hwmKiB, ok := readSelfPeakRSSKiB()
 	return StartWatermark{
 		captured:  true,
 		hwmKiB:    hwmKiB,
@@ -22,7 +24,7 @@ func maximumRSSWithStart(state *os.ProcessState, start StartWatermark) (float64,
 	if !ok {
 		return 0, false
 	}
-	return filterLinuxMaxRSSKiB(int64(usage.Maxrss), start)
+	return filterLinuxMaxRSSKiB(int64(usage.Maxrss), start) //nolint:unconvert // syscall.Rusage.Maxrss is int32 on 32-bit Linux (arm/386)
 }
 
 func filterLinuxMaxRSSKiB(maxRSSKiB int64, start StartWatermark) (float64, bool) {
