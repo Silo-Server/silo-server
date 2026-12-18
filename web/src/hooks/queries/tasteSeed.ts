@@ -147,6 +147,7 @@ export class TasteSeedSaveError extends Error {
     readonly removed: number,
     readonly confirmed: ReadonlyMap<string, boolean>,
     readonly unconfirmed: readonly string[],
+    readonly interrupted: boolean,
   ) {
     super("Incomplete taste seed save", { cause });
   }
@@ -172,8 +173,8 @@ function reconcileFavorites(
   };
 }
 
-// A ranked page can move or omit user state. Only the favorites service
-// can settle whether an interrupted edit still needs to be sent.
+// A ranked page can move or omit user state. Read current membership
+// directly, without assuming the original write has finished.
 export function useCheckTasteSeedFavorites(profile: ProfileRequestContextSnapshot | null) {
   const client = useQueryClient();
   return useMutation({
@@ -236,7 +237,7 @@ export function useCheckTasteSeedFavorites(profile: ProfileRequestContextSnapsho
  * Each removal asks for a further refresh, which the delayed refetches pick up.
  * The batch endpoint needs at least one title, so a save that only removes
  * favourites skips it. A missing response leaves membership uncertain.
- * The picker checks membership by ID before allowing another save.
+ * The viewer can check membership by ID or repeat a removal directly.
  *
  * Bind every write to the profile that rendered the picks. Another tab
  * can switch the active profile before Done or between batches.
@@ -264,16 +265,18 @@ export function useSubmitTasteSeed(profileContext = captureProfileRequestContext
       let added = 0;
       let removed = 0;
       let pending: string[] = [];
+      let answered = false;
       const confirmed = new Map<string, boolean>();
       try {
         for (let i = 0; i < add.length; i += MAX_PICKS_PER_REQUEST) {
           const batch = add.slice(i, i + MAX_PICKS_PER_REQUEST);
           pending = batch;
+          answered = false;
           const result = await v2("POST /api/v2/recommendations/taste-seed", {
             body: { item_ids: batch },
-            timeoutMs: 30_000,
             profileContext,
           });
+          answered = true;
           if (!Number.isInteger(result?.added) || result.added < 0 || result.added > batch.length) {
             throw new TypeError("Invalid taste seed count");
           }
@@ -286,6 +289,7 @@ export function useSubmitTasteSeed(profileContext = captureProfileRequestContext
         // Each removal also notifies connected watch providers.
         for (const itemId of remove) {
           pending = [itemId];
+          answered = false;
           await v2("DELETE /api/v2/favorites/{item_id}", {
             path: { item_id: itemId },
             timeoutMs: PERSONAL_STATE_WRITE_TIMEOUT_MS,
@@ -306,7 +310,7 @@ export function useSubmitTasteSeed(profileContext = captureProfileRequestContext
           tasteSeedItemsKey(profileContext),
           (data) => reconcileFavorites(data, confirmed),
         );
-        throw new TasteSeedSaveError(cause, added, removed, confirmed, unconfirmed);
+        throw new TasteSeedSaveError(cause, added, removed, confirmed, unconfirmed, !answered);
       }
       return { added, removed };
     },

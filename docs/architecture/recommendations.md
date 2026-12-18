@@ -327,8 +327,8 @@ to interests that have yet to lead a round. Each group of three cards
 aims to include a featured genre, a strong match across the picks and
 a discovery from another genre. The genre labels only name interests
 represented in the round. Cards stay in place as the viewer picks.
-On the final step Done replaces Next. Only Done saves explicit changes
-to favorites. Passing over a title has no effect on the profile.
+On the final step Done replaces Next. Done saves explicit changes to
+favorites. Passing over a title has no effect on the profile.
 
 Cards and draft picks belong to the same profile and session. Switching
 profiles discards the draft even if the new profile has cached cards.
@@ -346,9 +346,18 @@ insert both contribute zero to the count.
 Refresh checks those IDs against the active profile's favorites. For a
 large batch it first checks the newest favorites, then looks up each
 remaining ID through the membership endpoint, up to four at once.
-Done stays disabled until every uncertain title has a definite answer.
-Only outstanding changes need a retry. A fresh read cannot tell which
-device made a change.
+Saved picks still count toward the minimum if the next page refresh moves
+them out of view. Done retries only outstanding changes. After an interrupted
+removal the viewer can also choose Remove from Favorites to retry that ID
+directly. The profile can remove its own favorite even if the title has
+left the visible library and the membership read returns 404.
+
+A membership read cannot identify the device that made a change or prove
+an earlier request has finished. If a response was lost, the picker locks
+the affected choices for the rest of this draft. It can repeat the same
+change after checking membership. A completed batch with a short count
+allows further edits after that check. Other sessions can still change
+favorites independently.
 
 Discover and its section pages serve two default rows live: Highly Rated in
 Your Library (a catalog rating of at least 7.0, movies and series

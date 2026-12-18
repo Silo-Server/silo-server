@@ -20,10 +20,9 @@ import { tasteBrowseBatch, tasteRound } from "./tasteSeedRound";
 
 // Rendering several pages of real cards takes a few seconds. The paging
 // and save cases exercise the same query cache and router through Back and Done.
-function openPicker() {
+function openPicker(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   setAccessToken("test-session");
   setProfileId("viewer");
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const picker = () => (
     <MemoryRouter initialEntries={["/taste-seed"]}>
       <QueryClientProvider client={client}>
@@ -243,6 +242,113 @@ it("retries an unconfirmed pick even after it falls outside the ranked pages", a
   fireEvent.click(done);
   await screen.findByRole("heading", { name: "For You" });
   expect(batches).toEqual([["Quartz"], ["Quartz"]]);
+});
+
+it("keeps a recovered pick counted when a later ranking moves it off the page", async () => {
+  const client = new QueryClient();
+  let reordered = false;
+  let posts = 0;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    if ((input instanceof Request ? input.method : init?.method) === "POST") {
+      posts++;
+      throw new TypeError("response lost");
+    }
+    const path = membershipPath(input);
+    if (path.endsWith("/personal-lists")) return Response.json({ membership_supported: true });
+    if (path.endsWith("/Quartz/membership")) {
+      return Response.json({ item_id: "Quartz", is_member: true });
+    }
+    const choices = items
+      .filter((item) => item.title !== "Echo" && (!reordered || item.title !== "Quartz"))
+      .map((item) => ({
+        ...item,
+        user_state: { is_favorite: item.title !== "Quartz" || posts > 0 },
+      }));
+    return Response.json({ items: choices });
+  });
+  openPicker(client);
+  fireEvent.click(await screen.findByText("Quartz"));
+  const done = screen.getByRole("button", { name: "Done" });
+  fireEvent.click(done);
+  fireEvent.click(await screen.findByRole("button", { name: "Refresh" }));
+  await waitFor(() => expect(done).toBeEnabled());
+  reordered = true;
+  await act(async () => client.invalidateQueries());
+  await waitFor(() => expect(screen.queryByText("Quartz")).toBeNull());
+  expect(screen.getByRole("status")).toHaveTextContent("3 selected");
+  fireEvent.click(done);
+  await screen.findByRole("heading", { name: "For You" });
+  expect(posts).toBe(1);
+});
+
+it("only retries the original choice while an interrupted batch could still be running", async () => {
+  const writes: string[][] = [];
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    if ((input instanceof Request ? input.method : init?.method) === "POST") {
+      const body = input instanceof Request ? await input.json() : JSON.parse(String(init?.body));
+      writes.push(body.item_ids);
+      if (writes.length === 1) throw new TypeError("response lost");
+      return Response.json({ added: 1 });
+    }
+    const path = membershipPath(input);
+    if (path.endsWith("/personal-lists")) return Response.json({ membership_supported: true });
+    if (path.endsWith("/Quartz/membership")) {
+      return Response.json({ item_id: "Quartz", is_member: false });
+    }
+    return Response.json({ items });
+  });
+  openPicker();
+  fireEvent.click(await screen.findByText("Quartz"));
+  const done = screen.getByRole("button", { name: "Done" });
+  fireEvent.click(done);
+  fireEvent.click(await screen.findByRole("button", { name: "Refresh" }));
+  await waitFor(() => expect(done).toBeEnabled());
+  expect(screen.getByRole("button", { name: /^Quartz/ })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Deselect Quartz" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: /^Beacon/ })).toBeEnabled();
+  fireEvent.click(done);
+  await screen.findByRole("heading", { name: "For You" });
+  expect(writes).toEqual([["Quartz"], ["Quartz"]]);
+});
+
+it("lets the profile retry just the interrupted removal when membership becomes hidden", async () => {
+  const deletes: string[] = [];
+  let checks = 0;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = membershipPath(input);
+    if ((input instanceof Request ? input.method : init?.method) === "DELETE") {
+      deletes.push(path.split("/").at(-1)!);
+      if (deletes.length === 1) throw new TypeError("response lost");
+      return new Response(null, { status: 204 });
+    }
+    if (path.endsWith("/personal-lists")) return Response.json({ membership_supported: true });
+    if (path.endsWith("/Beacon/membership")) {
+      checks++;
+      return Response.json({ type: "not_found", title: "Not found", status: 404 }, { status: 404 });
+    }
+    return Response.json({
+      items: [...items, { ...items[0], title: "Iris", content_id: "Iris" }]
+        .filter((item) => !deletes.length || item.title !== "Beacon")
+        .map((item) => ({ ...item, user_state: { is_favorite: true } })),
+    });
+  });
+  openPicker();
+  fireEvent.click(await screen.findByText("Beacon"));
+  fireEvent.click(screen.getByText("Echo"));
+  const done = screen.getByRole("button", { name: "Done" });
+  fireEvent.click(done);
+  const refresh = await screen.findByRole("button", { name: "Refresh" });
+  fireEvent.click(refresh);
+  await waitFor(() => expect(checks).toBe(1));
+  await waitFor(() => expect(refresh).toBeEnabled());
+  expect(deletes).toEqual(["Beacon"]);
+  expect(done).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Remove from Favorites" }));
+  await waitFor(() => expect(done).toBeEnabled());
+  expect(deletes).toEqual(["Beacon", "Beacon"]);
+  fireEvent.click(done);
+  await screen.findByRole("heading", { name: "For You" });
+  expect(deletes).toEqual(["Beacon", "Beacon", "Echo"]);
 });
 
 it("keeps an interrupted removal locked until membership is known", async () => {

@@ -9,7 +9,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { ArrowLeft, ArrowRight, Check, Heart, Loader2, Sparkles, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Heart, Loader2, Lock, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 import MediaCardArtwork, {
   MEDIA_CARD_TITLE_CLASS,
@@ -31,10 +31,11 @@ import {
   TasteSeedSaveError,
   TASTE_SEED_PAGE_SIZE,
   tasteSeedItemsKey,
-  useCheckTasteSeedFavorites,
   useTasteSeedItems,
   useSubmitTasteSeed,
 } from "@/hooks/queries/tasteSeed";
+import SaveProgress from "./TasteSeedSaveProgress";
+import { reconcilePicks, type PickEdit } from "./tasteSeedDraft";
 import {
   MAX_ROUNDS,
   ROUND_SIZE,
@@ -45,8 +46,6 @@ import {
 } from "./tasteSeedRound";
 
 const MIN_PICKS = 3;
-
-type PickEdit = { item: SectionItem; picked: boolean };
 
 function subscribeToProfileChanges(notify: () => void) {
   window.addEventListener("storage", notify);
@@ -84,7 +83,6 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
   const heading = useRef<HTMLHeadingElement>(null);
   const readyToFocus = useRef(false);
   const submit = useSubmitTasteSeed(profile);
-  const checkFavorites = useCheckTasteSeedFavorites(profile);
   const saveError = submit.error instanceof TasteSeedSaveError ? submit.error : null;
   const needsRefresh = !!saveError?.unconfirmed.length;
   const {
@@ -277,11 +275,17 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
   const toggle = useCallback(
     (contentId: string, picked: boolean) => {
       setUserToggles((prev) => {
-        const item = prev.get(contentId)?.item ?? items.get(contentId);
+        const edit = prev.get(contentId);
+        if (edit?.locked) return prev;
+        const item = edit?.item ?? items.get(contentId);
         if (!item) return prev;
         const next = new Map(prev);
         next.delete(contentId);
-        next.set(contentId, { item, picked });
+        next.set(contentId, {
+          item,
+          picked,
+          saved: edit?.saved ?? Boolean(item.user_state?.is_favorite),
+        });
         return next;
       });
     },
@@ -291,21 +295,6 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
   // The tour saves completion for this profile before opening the picker.
   const handleSkip = () => navigate(exitPath, { replace: true });
 
-  // Read current membership before retrying. A matching favorite may
-  // have come from another device, so don't count it as our own write.
-  function refreshAfterSave() {
-    if (!saveError || checkFavorites.isPending) return;
-    checkFavorites.mutate(saveError.unconfirmed, {
-      onSuccess(membership) {
-        setUserToggles(
-          (prev) => new Map([...prev].filter(([id, edit]) => membership.get(id) !== edit.picked)),
-        );
-        submit.reset();
-      },
-      onError: () => toast.error(t("web.item.toast.refreshFailed")),
-    });
-  }
-
   const handleSubmit = useCallback(async () => {
     if (selected.size < MIN_PICKS) {
       toast.error(t("web.home.tasteSeed.minPicks", { count: MIN_PICKS }));
@@ -314,8 +303,8 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
     // Save explicit changes only, even when a round loaded unseen favorites.
     const add: string[] = [];
     const remove: string[] = [];
-    for (const [id, { item, picked }] of userToggles) {
-      if (picked !== Boolean(item.user_state?.is_favorite)) {
+    for (const [id, { saved, picked }] of userToggles) {
+      if (picked !== saved) {
         (picked ? add : remove).push(id);
       }
     }
@@ -337,10 +326,11 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
       navigate(donePath, { replace: true });
     } catch (err) {
       if (err instanceof TasteSeedSaveError) {
-        // Completed round picks now come from server state. Keep them in
-        // the grid, and only retry edits that have not been acknowledged.
+        // Retain the picks even if subsequent pages omit the saved cards.
         setBrowseOrder([...new Set([...browsed.keys(), ...selected.keys()])]);
-        setUserToggles((prev) => new Map([...prev].filter(([id]) => !err.confirmed.has(id))));
+        setUserToggles((prev) =>
+          reconcilePicks(prev, err.confirmed, err.interrupted ? err.unconfirmed : []),
+        );
       } else {
         toast.error(readableErrorText(err, t("web.home.tasteSeed.saveFailed")));
       }
@@ -392,6 +382,7 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
           <PickPreview
             picks={Array.from(selected.values()).slice(-MIN_PICKS)}
             disabled={lockPicks}
+            edits={userToggles}
             onToggle={toggle}
           />
           <div className="ms-auto flex items-center gap-1 sm:gap-2">
@@ -413,8 +404,11 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
           error={saveError}
           items={items}
           edits={userToggles}
-          onRefresh={refreshAfterSave}
-          refreshing={checkFavorites.isPending}
+          profile={profile}
+          onRecovered={(membership) => {
+            setUserToggles((prev) => reconcilePicks(prev, membership));
+            submit.reset();
+          }}
         />
       )}
       <main className={cn("min-h-32 overflow-y-auto", round ? "flex-initial" : "flex-1")}>
@@ -475,6 +469,7 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
                   priority={index < 3}
                   selected={selected.has(item.content_id)}
                   disabled={lockPicks}
+                  locked={userToggles.get(item.content_id)?.locked}
                   onToggle={toggle}
                 />
               ))}
@@ -579,86 +574,16 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
 const gridClasses =
   "grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-4 sm:gap-x-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7";
 
-function SaveProgress({
-  error,
-  items,
-  edits,
-  onRefresh,
-  refreshing,
-}: {
-  error: TasteSeedSaveError;
-  items: Map<string, SectionItem>;
-  edits: Map<string, PickEdit>;
-  onRefresh: () => void;
-  refreshing: boolean;
-}) {
-  const t = useT();
-  function group(label: string, ids: readonly string[], count = ids.length) {
-    if (!count) return null;
-    const summary = [label, numberText(count)].join(" · ");
-    const titles = ids.flatMap((id) => items.get(id) ?? edits.get(id)?.item ?? []);
-    if (titles.length !== count) return <p>{summary}</p>;
-    return (
-      <details>
-        <summary className="cursor-pointer">{summary}</summary>
-        <ul>
-          {titles.map((item) => (
-            <li key={item.content_id} dir="auto">
-              {item.title}
-            </li>
-          ))}
-        </ul>
-      </details>
-    );
-  }
-
-  const confirmed = [...error.confirmed];
-  return (
-    <div
-      role="alert"
-      className="bg-destructive/10 max-h-[25dvh] shrink-0 overflow-auto px-4 py-3 text-sm"
-    >
-      <div className="mx-auto max-w-6xl">
-        {error.unconfirmed.length ? (
-          <div className="flex items-start justify-between gap-2">
-            {group(
-              [t("web.catalog.page.favorites"), t("web.watchTogether.hub.recentUnknown")].join(
-                " · ",
-              ),
-              error.unconfirmed,
-            )}
-            <Button size="sm" variant="outline" disabled={refreshing} onClick={onRefresh}>
-              {t("web.settings.sessions.refresh")}
-            </Button>
-          </div>
-        ) : (
-          <p className="font-medium">
-            {readableErrorText(error.cause, t("web.home.tasteSeed.saveFailed"))}
-          </p>
-        )}
-        {group(
-          t("web.common.toast.favorites.added"),
-          confirmed.flatMap(([id, saved]) => (saved ? [id] : [])),
-          error.added,
-        )}
-        {group(
-          t("web.common.toast.favorites.removed"),
-          confirmed.flatMap(([id, saved]) => (saved ? [] : [id])),
-          error.removed,
-        )}
-      </div>
-    </div>
-  );
-}
-
 type TogglePick = (contentId: string, picked: boolean) => void;
 
 function PickPreview({
   picks,
+  edits,
   disabled,
   onToggle,
 }: {
   picks: SectionItem[];
+  edits: ReadonlyMap<string, PickEdit>;
   disabled: boolean;
   onToggle: TogglePick;
 }) {
@@ -670,13 +595,14 @@ function PickPreview({
       </span>
       {Array.from({ length: MIN_PICKS }, (_, i) => {
         const item = picks[i];
+        const locked = item && edits.get(item.content_id)?.locked;
         const slot = "flex h-10 w-7 shrink-0 items-center justify-center rounded-md md:h-12 md:w-8";
         return item ? (
           <button
             key={item.content_id}
             type="button"
             aria-label={t("web.home.tasteSeed.deselectTitle", { title: item.title })}
-            disabled={disabled}
+            disabled={disabled || locked}
             onClick={() => onToggle(item.content_id, false)}
             className={cn(
               slot,
@@ -697,9 +623,12 @@ function PickPreview({
             )}
             <span
               aria-hidden="true"
-              className="absolute inset-0 grid place-items-center bg-black/60 text-white opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
+              className={cn(
+                "absolute inset-0 grid place-items-center bg-black/60 text-white",
+                !locked && "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100",
+              )}
             >
-              <X className="size-4" />
+              {locked ? <Lock className="size-3.5" /> : <X className="size-4" />}
             </span>
           </button>
         ) : (
@@ -724,12 +653,14 @@ const TasteSeedCard = memo(function TasteSeedCard({
   priority,
   selected,
   disabled,
+  locked,
   onToggle,
 }: {
   item: SectionItem;
   priority: boolean;
   selected: boolean;
   disabled: boolean;
+  locked?: boolean;
   onToggle: TogglePick;
 }) {
   const t = useT();
@@ -740,7 +671,7 @@ const TasteSeedCard = memo(function TasteSeedCard({
     <button
       type="button"
       aria-pressed={selected}
-      disabled={disabled}
+      disabled={disabled || locked}
       onClick={() => onToggle(item.content_id, !selected)}
       className="group focus-visible:outline-ring min-w-0 scroll-my-4 rounded-xl text-start focus-visible:outline-2 focus-visible:outline-offset-4 motion-safe:transition-transform motion-safe:hover:-translate-y-0.5 motion-safe:active:scale-[0.97]"
     >
@@ -766,12 +697,16 @@ const TasteSeedCard = memo(function TasteSeedCard({
               selected ? "bg-red-500" : "bg-black/55 group-hover:bg-black/75",
             )}
           >
-            <Heart
-              className={cn(
-                "size-4 motion-safe:transition-transform",
-                selected && "scale-110 fill-current",
-              )}
-            />
+            {locked ? (
+              <Lock className="size-4" />
+            ) : (
+              <Heart
+                className={cn(
+                  "size-4 motion-safe:transition-transform",
+                  selected && "scale-110 fill-current",
+                )}
+              />
+            )}
           </span>
         </MediaCardArtwork>
       </div>
