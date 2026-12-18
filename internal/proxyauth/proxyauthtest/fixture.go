@@ -1,7 +1,7 @@
 // Package proxyauthtest is the decision table of proxyauth.Decide as test
 // fixtures: in-memory stores and the requests every way of deciding a
-// header-authenticated media request must answer alike, whether a proxy
-// decides itself from the database or asks the core.
+// header-authenticated media request must answer alike: the core deciding,
+// and a proxy answering what the core decided.
 package proxyauthtest
 
 import (

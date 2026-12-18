@@ -6,9 +6,8 @@ import (
 )
 
 // ProxyConfig is the part of a proxy's configuration document only a proxy
-// reads: the settings a proxy running from the database takes from its
-// configuration watcher (internal/nodeconfig.Watcher) beyond those the
-// document's shared sections carry. The shared sections give a proxy its
+// reads, beyond what the document's shared sections carry. The shared
+// sections give a proxy its
 // identity, drain request, log settings and, in playback, the FFmpeg path and
 // transcode directory it extracts fonts, theme audio and subtitles with.
 //

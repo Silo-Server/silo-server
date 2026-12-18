@@ -182,8 +182,7 @@ func (r HealthReport) CheckedAt() time.Time {
 // work the core would send it, because the core refuses its key or its binary
 // predates the node control protocol, is unhealthy with its answer otherwise
 // kept, so the admin views still show its resources and build. So is a proxy
-// whose row holds a key when it cannot verify with that key or says the core
-// refuses it. A proxy without a key is judged as before proxies took keys.
+// that cannot verify with its node key or says the core refuses it.
 func CheckNodeReport(ctx context.Context, n *Node) HealthReport {
 	askedAt := time.Now()
 	report := checkNodeReport(ctx, n)
