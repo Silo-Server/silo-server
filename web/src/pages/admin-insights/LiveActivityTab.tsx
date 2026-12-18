@@ -1243,7 +1243,7 @@ function BitrateLine({ session }: { session: AdminSession }) {
     <div className="flex min-w-0 items-center gap-1.5 text-[0.75rem] tabular-nums">
       <Gauge aria-hidden="true" className="text-muted-foreground h-3 w-3 shrink-0" />
       <span className="sr-only">{t("web.admin.activity.column.bitrate")}</span>
-      {live ? <span className="shrink-0">{live}</span> : null}
+      {live ? <bdi className="shrink-0">{live}</bdi> : null}
       {reference ? (
         <span className="text-muted-foreground min-w-0 truncate">{reference}</span>
       ) : null}
@@ -1664,7 +1664,11 @@ function BitrateCell({ session }: { session: AdminSession }) {
   const reference = bitrateReference(t, limit, source);
   return (
     <div className="min-w-0 tabular-nums">
-      {live ? <div className="truncate text-[0.75rem]">{live}</div> : null}
+      {live ? (
+        <div className="truncate text-[0.75rem]">
+          <bdi>{live}</bdi>
+        </div>
+      ) : null}
       {reference ? (
         <div className="text-muted-foreground text-[0.6875rem] leading-snug">{reference}</div>
       ) : null}
