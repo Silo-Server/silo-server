@@ -96,7 +96,7 @@ func TestRuleAndCollectionAccessGuards(t *testing.T) {
 	unrestricted := AccessScope{}
 	kidProfile := AccessScope{NarrowsCatalog: true, MaturityActive: true}
 	lib1Only := AccessScope{NarrowsCatalog: true, HasAllowedLibraries: true, AllowedLibraryIDs: []int{1}}
-	lib2Disabled := AccessScope{NarrowsCatalog: true, DisabledLibraryIDs: []int{2}}
+	lib2Hidden := AccessScope{NarrowsCatalog: true, DisabledLibraryIDs: []int{2}}
 
 	// Ranked or limited Top-N overlays are hidden from maturity-restricted profiles
 	// and from viewers who cannot see every library in the rule's scope.
@@ -112,8 +112,12 @@ func TestRuleAndCollectionAccessGuards(t *testing.T) {
 	if !ruleAllowedForAccess(LabelModeRank, RuleMeta{Limit: &lim, LibraryIDs: []int{1}}, lib1Only) {
 		t.Fatal("viewer with access to the rule's sole library should see its top-N rank")
 	}
-	if ruleAllowedForAccess(LabelModeRank, RuleMeta{Limit: &lim, LibraryIDs: []int{1, 2}}, lib2Disabled) {
-		t.Fatal("disabled library in rule scope must suppress top-N rank")
+	// An unrestricted profile that hid a library from its own browsing can
+	// still open it, so its Top-N and file badges stay.
+	if !ruleAllowedForAccess(LabelModeRank, RuleMeta{Limit: &lim, LibraryIDs: []int{1, 2}}, lib2Hidden) ||
+		!ruleAllowedForAccess(LabelModeRank, RuleMeta{Limit: &lim}, lib2Hidden) ||
+		!ruleAllowedForAccess(LabelModeStatic, RuleMeta{HasFileFilter: true}, lib2Hidden) {
+		t.Fatal("a library the profile hid itself must not suppress rule badges")
 	}
 
 	// File-based static filter hides when viewer lacks access to all rule libraries.
@@ -129,7 +133,7 @@ func TestRuleAndCollectionAccessGuards(t *testing.T) {
 
 	// Collection placement checks.
 	if !collectionAllowedForAccess([]int{1, 2}, lib1Only) || collectionAllowedForAccess([]int{2}, lib1Only) ||
-		collectionAllowedForAccess([]int{2}, lib2Disabled) || collectionAllowedForAccess(nil, lib2Disabled) {
+		collectionAllowedForAccess([]int{2}, lib2Hidden) || collectionAllowedForAccess(nil, lib2Hidden) {
 		t.Fatal("collection placement access check mismatch")
 	}
 

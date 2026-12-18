@@ -38,9 +38,9 @@
             ]
           },
           "valueImages": {
-            "description": "Uploaded image overrides keyed by value key.",
+            "description": "Uploaded image overrides keyed by value key. Matches the 64 value images a server definition may carry, because editing one copies the inherited map.",
             "type": "object",
-            "maxProperties": 32,
+            "maxProperties": 64,
             "propertyNames": {
               "type": "string",
               "minLength": 1,

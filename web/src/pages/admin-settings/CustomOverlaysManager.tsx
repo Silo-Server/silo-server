@@ -135,6 +135,9 @@ export function CustomOverlaysManager() {
       ) : (
         <div className="divide-border/50 divide-y rounded-xl border">
           {overlays.map((ov) => {
+            // A second edit sent before the first returns would carry the
+            // superseded ETag and fail with 412, so the row waits for it.
+            const updating = updateOverlay.isPending && updateOverlay.variables?.slug === ov.slug;
             const statusError = overlayStatusError(
               t,
               ov,
@@ -183,6 +186,7 @@ export function CustomOverlaysManager() {
                 <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
                   <Select
                     value={ov.default_position}
+                    disabled={updating}
                     onValueChange={(pos) =>
                       updateOverlay.mutate({
                         slug: ov.slug,
@@ -210,6 +214,7 @@ export function CustomOverlaysManager() {
 
                   <Switch
                     checked={ov.default_enabled}
+                    disabled={updating}
                     aria-label={t("web.admin.settings.appearance.overlays.show", {
                       label: ov.name,
                     })}

@@ -23,6 +23,7 @@ const (
 // custom card overlays and card-list enrichment.
 type CustomOverlayService interface {
 	List(ctx context.Context, managedBy string) ([]overlays.CustomOverlay, error)
+	ListDefinitions(ctx context.Context) ([]overlays.CustomOverlay, error)
 	GetBySlug(ctx context.Context, slug string) (overlays.CustomOverlay, error)
 	Create(ctx context.Context, in overlays.CustomOverlayInput) (overlays.CustomOverlay, error)
 	UpsertBySlug(ctx context.Context, slug string, in overlays.CustomOverlayInput, precond overlays.WritePrecondition) (overlays.CustomOverlay, bool, error)
@@ -140,7 +141,7 @@ type AdminOverlayCapabilitiesBody struct {
 	MaxRankedRuleMatches       int      `json:"max_ranked_rule_matches"`
 	MaxExplicitItemsPerOverlay int      `json:"max_explicit_items_per_overlay"`
 	MaxItemsPerReplaceRequest  int      `json:"max_items_per_replace_request"`
-	MaxItemsPerPatchRequest    int      `json:"max_items_per_patch_request"`
+	MaxItemsPerPatchRequest    int      `json:"max_items_per_patch_request" doc:"Most upsert and remove entries one patchAdminOverlayItems request may carry, counted together"`
 	MaxImages                  int      `json:"max_images"`
 	Sources                    []string `json:"sources"`
 	LabelModes                 []string `json:"label_modes"`
@@ -249,8 +250,8 @@ type AdminOverlayItemsReplaceInput struct {
 }
 
 type AdminOverlayItemsPatchBody struct {
-	Upsert []AdminOverlayItemAssignment `json:"upsert,omitempty" maxItems:"1000"`
-	Remove []AdminOverlayItemRef        `json:"remove,omitempty" maxItems:"1000"`
+	Upsert []AdminOverlayItemAssignment `json:"upsert,omitempty" maxItems:"1000" doc:"Assignments to add or update. upsert and remove together hold at most max_items_per_patch_request (1,000) entries; more answers 422"`
+	Remove []AdminOverlayItemRef        `json:"remove,omitempty" maxItems:"1000" doc:"Items to unassign. upsert and remove together hold at most max_items_per_patch_request (1,000) entries; more answers 422"`
 }
 
 type AdminOverlayItemsPatchInput struct {
@@ -794,6 +795,19 @@ func applyAdminOverlayPatch(in overlays.CustomOverlayInput, b AdminCustomOverlay
 	}
 	if b.SortOrder != nil {
 		in.SortOrder = *b.SortOrder
+	}
+	// A source switch drops the stored collection_id or query_definition the
+	// new source cannot use, unless the body sets it, so {"source":"items"}
+	// alone converts a rule or collection overlay instead of failing on a
+	// field the client never sent.
+	if b.Source != nil {
+		source := strings.ToLower(strings.TrimSpace(in.Source))
+		if _, ok := raw["collection_id"]; !ok && source != overlays.SourceCollection {
+			in.CollectionID = nil
+		}
+		if _, ok := raw["query_definition"]; !ok && source != overlays.SourceRule {
+			in.QueryDefinition = nil
+		}
 	}
 	return in
 }

@@ -17,7 +17,7 @@ func (reg *Registry) customOverlayDefinitionsFor(ctx context.Context, images []O
 	if reg.deps.CustomOverlays == nil {
 		return out
 	}
-	defs, err := reg.deps.CustomOverlays.List(ctx, "")
+	defs, err := reg.deps.CustomOverlays.ListDefinitions(ctx)
 	if err != nil {
 		slog.WarnContext(ctx, "listing custom overlay definitions failed", "component", "api", "error", err)
 		return out

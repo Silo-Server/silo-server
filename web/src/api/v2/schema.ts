@@ -25431,7 +25431,10 @@ export interface components {
       max_explicit_items_per_overlay: number;
       /** Format: int64 */
       max_images: number;
-      /** Format: int64 */
+      /**
+       * Format: int64
+       * @description Most upsert and remove entries one patchAdminOverlayItems request may carry, counted together
+       */
       max_items_per_patch_request: number;
       /** Format: int64 */
       max_items_per_replace_request: number;
@@ -25513,7 +25516,9 @@ export interface components {
       page?: components["schemas"]["PageInfo"];
     };
     AdminOverlayItemsPatchBody: {
+      /** @description Items to unassign. upsert and remove together hold at most max_items_per_patch_request (1,000) entries; more answers 422 */
       remove?: components["schemas"]["AdminOverlayItemRef"][];
+      /** @description Assignments to add or update. upsert and remove together hold at most max_items_per_patch_request (1,000) entries; more answers 422 */
       upsert?: components["schemas"]["AdminOverlayItemAssignment"][];
     };
     AdminOverlayItemsReplaceBody: {

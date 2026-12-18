@@ -22,19 +22,21 @@ const (
 
 	defCacheTTL = 5 * time.Second
 
-	overlaySelectCols = `
+	overlaySelectHead = `
 		SELECT o.id, o.slug, o.name, o.description, o.label, o.source, o.media_scope,
 		       o.collection_id, o.query_definition, o.label_mode, o.value_field,
 		       o.default_enabled, o.default_position, o.default_accent, o.image,
 		       o.value_images, o.managed_by, o.sort_order, o.revision,
-		       o.created_at, o.updated_at,
+		       o.created_at, o.updated_at,`
+	overlayItemCountExpr = `
 		       CASE
 		         WHEN o.source = 'collection' AND o.collection_id IS NOT NULL
 		           THEN (SELECT count(*)::int FROM library_collection_items ci WHERE ci.collection_id = o.collection_id)
 		         WHEN o.source IN ('items', 'rule')
 		           THEN (SELECT count(*)::int FROM custom_overlay_items coi WHERE coi.overlay_id = o.id)
 		         ELSE 0
-		       END,
+		       END,`
+	overlaySelectTail = `
 		       rs.refreshed_at,
 		       CASE
 		         WHEN o.source = 'collection' AND o.collection_id IS NULL THEN 'Backing collection was deleted'
@@ -50,6 +52,11 @@ const (
 		       END
 		FROM custom_overlays o
 		LEFT JOIN custom_overlay_refresh_state rs ON rs.overlay_id = o.id`
+
+	overlaySelectCols = overlaySelectHead + overlayItemCountExpr + overlaySelectTail
+	// overlayDefinitionSelectCols skips the per-overlay membership counts,
+	// which scan every assignment or collection member of each overlay.
+	overlayDefinitionSelectCols = overlaySelectHead + ` 0,` + overlaySelectTail
 )
 
 type cachedDef struct {
@@ -122,8 +129,18 @@ type pgQuerier interface {
 
 // List returns all custom overlays in display order, optionally filtered by managed_by.
 func (s *CustomStore) List(ctx context.Context, managedBy string) ([]CustomOverlay, error) {
+	return s.list(ctx, overlaySelectCols, managedBy)
+}
+
+// ListDefinitions returns all custom overlays in display order with ItemCount
+// left at zero, for reads every signed-in client makes that never show it.
+func (s *CustomStore) ListDefinitions(ctx context.Context) ([]CustomOverlay, error) {
+	return s.list(ctx, overlayDefinitionSelectCols, "")
+}
+
+func (s *CustomStore) list(ctx context.Context, cols, managedBy string) ([]CustomOverlay, error) {
 	managedBy = strings.TrimSpace(managedBy)
-	query := overlaySelectCols
+	query := cols
 	var args []any
 	if managedBy != "" {
 		query += ` WHERE o.managed_by = $1`

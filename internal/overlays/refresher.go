@@ -25,7 +25,7 @@ const (
 
 	refreshStatementTimeout = 60 * time.Second
 	refreshPollInterval     = 15 * time.Second
-	refreshRelativeInterval = time.Hour
+	refreshPeriodicInterval = time.Hour
 	scanDebounceDelay       = 10 * time.Second
 	scanMaxRetryDelay       = 5 * time.Minute
 	maxStoredErrorLength    = 240
@@ -103,16 +103,17 @@ func (r *RuleRefresher) requeueLibs(libs []int) {
 }
 
 // Run loops until ctx is canceled, draining dirty rule overlays, debouncing
-// library scan invalidations with retry on transient DB errors, and periodically
-// reconciling relative-time rules (in_last / not_in_last).
+// library scan invalidations with retry on transient DB errors, and hourly
+// re-marking relative-time rules (in_last / not_in_last) and rules no one has
+// refreshed for a day.
 func (r *RuleRefresher) Run(ctx context.Context) {
 	if r == nil || r.pool == nil || r.compiler == nil {
 		return
 	}
 	pollTicker := time.NewTicker(refreshPollInterval)
-	relativeTicker := time.NewTicker(refreshRelativeInterval)
+	periodicTicker := time.NewTicker(refreshPeriodicInterval)
 	defer pollTicker.Stop()
-	defer relativeTicker.Stop()
+	defer periodicTicker.Stop()
 
 	var scanTimer *time.Timer
 	var scanC <-chan time.Time
@@ -132,6 +133,7 @@ func (r *RuleRefresher) Run(ctx context.Context) {
 		}
 	}()
 
+	r.markPeriodicRules(ctx)
 	r.DrainOnce(ctx)
 
 	for {
@@ -167,14 +169,29 @@ func (r *RuleRefresher) Run(ctx context.Context) {
 			if n > 0 {
 				r.DrainOnce(ctx)
 			}
-		case <-relativeTicker.C:
-			if n, err := r.markDirtyRelativeTimeRules(ctx); err != nil {
-				slog.WarnContext(ctx, "marking relative-time custom overlays failed", "component", "overlays", "error", err)
-			} else if n > 0 {
+		case <-periodicTicker.C:
+			if r.markPeriodicRules(ctx) > 0 {
 				r.DrainOnce(ctx)
 			}
 		}
 	}
+}
+
+// markPeriodicRules marks relative-time rules and stale rules dirty and
+// returns how many it marked. Failures are logged; the next tick retries.
+func (r *RuleRefresher) markPeriodicRules(ctx context.Context) int {
+	marked := 0
+	if n, err := r.markDirtyRelativeTimeRules(ctx); err != nil {
+		slog.WarnContext(ctx, "marking relative-time custom overlays failed", "component", "overlays", "error", err)
+	} else {
+		marked += n
+	}
+	if n, err := r.markDirtyStaleRules(ctx); err != nil {
+		slog.WarnContext(ctx, "marking stale custom overlays failed", "component", "overlays", "error", err)
+	} else {
+		marked += n
+	}
+	return marked
 }
 
 // DrainOnce refreshes due rule overlays until none are runnable (or ctx ends).
@@ -469,6 +486,22 @@ func (r *RuleRefresher) markDirtyRelativeTimeRules(ctx context.Context) (int, er
 		WHERE o.source = 'rule'
 		  AND (rs.refreshed_at IS NULL OR rs.refreshed_at < now() - interval '55 minutes')
 	`, func(meta RuleMeta) bool { return meta.HasRelativeTime })
+}
+
+// markDirtyStaleRules marks every rule overlay that no one has asked to
+// refresh for a day, and any without refresh state. Library invalidations live
+// in memory on the node that published them, and metadata enrichment and
+// manual edits publish none, so this bounds how long a rule's membership can
+// lag the catalog. A rule overlay always gets a refresh-state row when it is
+// created, so a missing row means it was lost and is due.
+func (r *RuleRefresher) markDirtyStaleRules(ctx context.Context) (int, error) {
+	return r.markMatchingRulesDirty(ctx, `
+		SELECT o.id, o.query_definition
+		FROM custom_overlays o
+		LEFT JOIN custom_overlay_refresh_state rs ON rs.overlay_id = o.id
+		WHERE o.source = 'rule'
+		  AND (rs.overlay_id IS NULL OR rs.refresh_requested_at < now() - interval '24 hours')
+	`, func(RuleMeta) bool { return true })
 }
 
 func (r *RuleRefresher) markMatchingRulesDirty(ctx context.Context, query string, match func(RuleMeta) bool) (int, error) {

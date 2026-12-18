@@ -301,6 +301,22 @@ func TestCustomOverlayRuleRefreshAndAccessDB(t *testing.T) {
 	if err != nil || after.Revision != ruleOv.Revision || after.ItemCount != 1 || after.RefreshPending || after.RefreshedAt == nil || after.LastError != "" {
 		t.Fatalf("unexpected rule refresh state: %+v err=%v", after, err)
 	}
+	// A rule no one has refreshed for a day is marked again, so a scan
+	// invalidation lost with its node, or a metadata edit that publishes no
+	// event, cannot leave its membership stale indefinitely.
+	if _, err := pool.Exec(ctx, `UPDATE custom_overlay_refresh_state SET refresh_requested_at = now() - interval '25 hours' WHERE overlay_id = $1`, ruleOv.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := refresher.MarkDirtyStaleRulesForTest(ctx); err != nil || n < 1 {
+		t.Fatalf("stale rule reconcile marked %d rules, err=%v", n, err)
+	}
+	if stale, err := store.GetBySlug(ctx, ruleSlug); err != nil || !stale.RefreshPending {
+		t.Fatalf("stale rule overlay not marked for refresh: %+v err=%v", stale, err)
+	}
+	if fresh, err := refresher.MarkDirtyStaleRulesForTest(ctx); err != nil || fresh != 0 {
+		t.Fatalf("recently requested rule marked again: %d err=%v", fresh, err)
+	}
+	refresher.DrainOnce(ctx)
 	// Cosmetic PATCH must not re-dirty an unchanged query_definition.
 	renamed, err := store.UpdateBySlug(ctx, ruleSlug, overlays.WritePrecondition{
 		Mode: overlays.PreconditionMatch, ExpectedID: after.ID, ExpectedRevision: after.Revision,

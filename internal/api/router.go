@@ -4484,8 +4484,13 @@ func startCustomOverlayRefresher(deps Dependencies) {
 	if observed, ok := deps.EventBus.(interface {
 		ObservePublishes(cache.PublishObserver)
 	}); ok {
+		// A library metadata refresh publishes only metadata_updated with the
+		// library ID, and rules match on metadata, so both events invalidate.
+		// An item refresh's metadata_updated carries a content ID instead; it
+		// also publishes scan_complete for its library, so a content ID that
+		// happens to parse as a number only repeats that invalidation.
 		observed.ObservePublishes(func(channel string, event cache.Event) {
-			if channel != cache.ChannelCatalog || event.Type != cache.EventScanComplete {
+			if channel != cache.ChannelCatalog || (event.Type != cache.EventScanComplete && event.Type != cache.EventMetadataUpdated) {
 				return
 			}
 			if libraryID, err := strconv.Atoi(event.Payload); err == nil {

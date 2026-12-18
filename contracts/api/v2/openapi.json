@@ -21687,6 +21687,7 @@
             "type": "integer"
           },
           "max_items_per_patch_request": {
+            "description": "Most upsert and remove entries one patchAdminOverlayItems request may carry, counted together",
             "format": "int64",
             "type": "integer"
           },
@@ -21927,6 +21928,7 @@
         "additionalProperties": false,
         "properties": {
           "remove": {
+            "description": "Items to unassign. upsert and remove together hold at most max_items_per_patch_request (1,000) entries; more answers 422",
             "items": {
               "$ref": "#/components/schemas/AdminOverlayItemRef"
             },
@@ -21934,6 +21936,7 @@
             "type": "array"
           },
           "upsert": {
+            "description": "Assignments to add or update. upsert and remove together hold at most max_items_per_patch_request (1,000) entries; more answers 422",
             "items": {
               "$ref": "#/components/schemas/AdminOverlayItemAssignment"
             },

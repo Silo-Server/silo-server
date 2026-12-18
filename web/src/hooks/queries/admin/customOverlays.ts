@@ -40,6 +40,8 @@ function useOverlayMutation<TInput, TResult>(options: {
   fallbackError: MessageKey;
   invalidateOverlayConfig?: boolean;
   refetchOnError?: boolean;
+  /** Writes a returned overlay into the list cache so its new etag guards the next edit. */
+  storeResult?: boolean;
 }) {
   const queryClient = useQueryClient();
   const mutation = useMutation({
@@ -48,8 +50,14 @@ function useOverlayMutation<TInput, TResult>(options: {
       if (!authorityActive(intent)) throw new StaleApiRequestContextError();
       return options.run(intent);
     },
-    onSuccess: (_result, intent) => {
+    onSuccess: (result, intent) => {
       if (!authorityActive(intent)) return;
+      if (options.storeResult && result) {
+        const updated = result as AdminCustomOverlay;
+        queryClient.setQueryData<AdminCustomOverlay[]>(adminKeys.customOverlays(), (prev) =>
+          prev?.map((ov) => (ov.slug === updated.slug ? updated : ov)),
+        );
+      }
       void queryClient.invalidateQueries({ queryKey: adminKeys.customOverlays() });
       if (options.invalidateOverlayConfig) {
         void queryClient.invalidateQueries({ queryKey: settingsKeys.overlayConfig() });
@@ -104,6 +112,7 @@ export function useUpdateCustomOverlay() {
   >({
     invalidateOverlayConfig: true,
     refetchOnError: true,
+    storeResult: true,
     fallbackError: "web.admin.settings.appearance.customOverlays.error.updateFailed",
     run: async (intent) => {
       const etag = await resolveOverlayEtag(intent.slug, intent.etag, intent.authority);

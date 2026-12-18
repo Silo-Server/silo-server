@@ -29,6 +29,9 @@ type fakeCustomOverlays struct {
 func (f *fakeCustomOverlays) List(context.Context, string) ([]overlays.CustomOverlay, error) {
 	return f.list, nil
 }
+func (f *fakeCustomOverlays) ListDefinitions(context.Context) ([]overlays.CustomOverlay, error) {
+	return f.list, nil
+}
 func (f *fakeCustomOverlays) GetBySlug(context.Context, string) (overlays.CustomOverlay, error) {
 	return f.get, nil
 }
@@ -168,6 +171,15 @@ func TestAdminOverlaysAuthAndETagPatch(t *testing.T) {
 	if fake.lastPatched.Name != "Renamed" || fake.lastPatched.Label != "Top 250" || fake.lastPatched.DefaultEnabled ||
 		fake.lastPatched.DefaultAccent != nil || fake.lastPatched.Image != nil || len(fake.lastPatched.ValueImages) != 0 {
 		t.Fatalf("PATCH merge mismatch: %+v", fake.lastPatched)
+	}
+
+	// Switching source drops the stored source-specific field the new source
+	// cannot use, so a one-field PATCH converts a rule overlay to items.
+	fake.get.Source = overlays.SourceRule
+	fake.get.QueryDefinition = json.RawMessage(`{"match":"all","groups":[]}`)
+	rec = do(t, h, http.MethodPatch, Prefix+"/admin/overlays/imdb-top-250", `{"source":"items"}`, with(bearer(adminToken), "If-Match", etag))
+	if rec.Code != http.StatusOK || fake.lastPatched.Source != overlays.SourceItems || fake.lastPatched.QueryDefinition != nil {
+		t.Fatalf("PATCH source switch = %d merged=%+v body=%s", rec.Code, fake.lastPatched, rec.Body.String())
 	}
 
 	// If-Match: * combined with If-None-Match keeps PreconditionMustExist + RejectIf

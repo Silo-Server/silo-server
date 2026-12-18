@@ -901,6 +901,18 @@ Each section response reads current committed file metadata. Badge summaries hav
 no result cache: a subsequent request sees file updates, removals, and library
 moves. Clients must fetch again to update their existing cards.
 
+Movie and series cards, and `getCatalogItem` for a movie or series, carry
+`custom_overlays` when a server-defined custom overlay matches the title: each
+entry has the overlay `id` (`custom:<slug>`) and, where the overlay supplies
+them, a per-title `value` and `rank`. The definitions that say how to draw them
+come from `getOverlayConfig` (see [settings-api.md](settings-api.md)).
+Episodes, seasons and books never carry the field. It is filtered for the
+viewer: a profile with restricted libraries or a maturity limit does not get
+rank badges or file-based rule badges computed from titles it cannot see, nor
+badges from a collection it cannot open. A failed lookup leaves the field
+absent rather than failing the card list, so an absent field means no badges
+to draw, never an error.
+
 Recently added TV groups a show's new episodes by arrival time. An episode
 first seen within 2 hours of the show's previous arrival joins that arrival's
 group, so a chain of imports stays one group even when it spans longer than 2

@@ -192,7 +192,7 @@ server-defined custom card overlays under `/api/v2/admin/overlays` (see
 | `DELETE /api/v2/admin/overlays/{slug}`          | admin | Guarded delete (requires `If-Match`; `204`).                                             |
 | `GET /api/v2/admin/overlays/{slug}/items`       | admin | Cursor-paginated item assignments for `items` or `rule` overlays.                        |
 | `PUT /api/v2/admin/overlays/{slug}/items`       | admin | Declarative diff-only replacement for `items` overlays (up to 20,000 entries, 4 MiB).    |
-| `PATCH /api/v2/admin/overlays/{slug}/items`     | admin | Incremental upsert/remove batch for `items` overlays (up to 1,000 upserts/removals).     |
+| `PATCH /api/v2/admin/overlays/{slug}/items`     | admin | Incremental upsert/remove batch for `items` overlays (up to 1,000 upsert and remove entries combined). |
 | `POST /api/v2/admin/overlays/{slug}/refresh`    | admin | Queue an immediate asynchronous refresh of a `rule` overlay (`202`).                     |
 
 Explicit item sync accepts `content_id`, `imdb_id`, `tvdb_id`, or `tmdb_id` +

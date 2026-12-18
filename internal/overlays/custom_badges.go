@@ -287,7 +287,7 @@ func (s *CustomStore) scanCachedDefs(rows pgx.Rows) ([]cachedDef, error) {
 }
 
 // ruleAllowedForAccess ensures a restricted viewer cannot observe global Top-N
-// rankings or file attributes computed from inaccessible or disabled libraries.
+// rankings or file attributes computed from libraries it may not open.
 func ruleAllowedForAccess(publishedLabelMode string, meta RuleMeta, access AccessScope) bool {
 	if !access.NarrowsCatalog {
 		return true
@@ -302,15 +302,20 @@ func ruleAllowedForAccess(publishedLabelMode string, meta RuleMeta, access Acces
 	return true
 }
 
+// ruleLibrariesVisible reports whether the viewer may open every library a
+// rule ranks or filters files across. Only an administrator's allow-list
+// limits that: DisabledLibraryIDs are libraries an unrestricted profile hid
+// from its own browsing and can still open, so they reveal nothing. Server-
+// disabled libraries never reach a rule's results (refreshNext excludes them).
 func ruleLibrariesVisible(ruleLibs []int, access AccessScope) bool {
+	if !access.HasAllowedLibraries {
+		return true
+	}
 	if len(ruleLibs) == 0 {
-		return !access.HasAllowedLibraries && len(access.DisabledLibraryIDs) == 0
+		return false
 	}
 	for _, id := range ruleLibs {
-		if slices.Contains(access.DisabledLibraryIDs, id) {
-			return false
-		}
-		if access.HasAllowedLibraries && !slices.Contains(access.AllowedLibraryIDs, id) {
+		if !slices.Contains(access.AllowedLibraryIDs, id) {
 			return false
 		}
 	}

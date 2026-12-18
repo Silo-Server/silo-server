@@ -180,10 +180,12 @@ func (l *ImageLibrary) Upload(ctx context.Context, name, declaredType string, da
 		if !exists && count >= MaxImages {
 			return ErrImageLibraryFull
 		}
+		// Set before Put: a store can write the object and still return an
+		// error, and the cleanup rechecks under the lock that no row uses it.
+		putNewBlob = !exists
 		if err := l.store.Put(ctx, imageKey(ref), out); err != nil {
 			return fmt.Errorf("storing overlay image: %w", err)
 		}
-		putNewBlob = !exists
 		img = Image{Ref: ref, Name: name, Width: width, Height: height, Bytes: len(out)}
 		if err := tx.QueryRow(ctx, `
 			INSERT INTO overlay_images (ref, name, width, height, bytes)
