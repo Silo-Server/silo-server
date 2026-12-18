@@ -2,6 +2,7 @@ import { Fragment } from "react";
 
 import type { LibraryCollection } from "@/api/types";
 import { PosterArt } from "@/components/calm/PosterTile";
+import { useClampCut } from "@/hooks/useClampCut";
 import { viewerPreviewLabel, viewerPreviewMine, viewerPreviewNote } from "@/lib/collections/copy";
 import { pinnedBand, shownCollections, type Shelf } from "@/lib/collections/shelves";
 import { cn } from "@/lib/utils";
@@ -20,6 +21,7 @@ function MiniCollectionCard({
   collection: LibraryCollection;
   pinned: boolean;
 }) {
+  const titleRef = useClampCut<HTMLSpanElement>(collection.title);
   return (
     <li className="grid w-[62px] content-start gap-1.5">
       <PosterArt
@@ -27,11 +29,15 @@ function MiniCollectionCard({
         thumbhash={collection.poster_thumbhash}
         className="ring-border/60 aspect-[2/3] w-full rounded-md ring-1"
       />
-      <span className="line-clamp-2 text-[0.6875rem] leading-tight font-medium">
+      <span
+        ref={titleRef}
+        dir="auto"
+        className="bidi-text line-clamp-2 text-[0.6875rem] leading-tight font-medium"
+      >
         {pinned ? (
           <PinGlyph className="text-muted-foreground me-0.5 size-2.5 align-[-1px]" />
         ) : null}
-        {collection.title}
+        <span dir="auto">{collection.title}</span>
       </span>
     </li>
   );

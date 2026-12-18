@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 
 import { ActionMenu, type ActionMenuAction } from "@/components/calm/ActionMenu";
+import { ClampedText } from "@/components/ClampedText";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -190,9 +191,12 @@ export function EditorHeader({
             ) : null}
             {!created ? <Tag>{notCreatedYet()}</Tag> : null}
           </div>
-          <h1 className="line-clamp-2 text-[1.625rem] leading-[1.15] font-bold tracking-[-0.02em] break-words sm:text-[2rem]">
-            {name || newCollection()}
-          </h1>
+          <ClampedText
+            as="h1"
+            kind="name"
+            text={name || newCollection()}
+            className="line-clamp-2 text-[1.625rem] leading-[1.15] font-bold tracking-[-0.02em] break-words sm:text-[2rem]"
+          />
           {meta}
         </div>
         {created ? (
