@@ -122,7 +122,7 @@ var tourSteps = []Step{
 		Body:         "Silo has native apps for iPhone, iPad, Apple TV, Android, and Android TV. Sign in with this same email address and your profile, Watchlist, and watch progress follow you to every screen.",
 		Illustration: StepIDApps,
 		Links: []StepLink{
-			{Label: "iPhone & Apple TV", URL: "https://testflight.apple.com/join/XZy8cu5q"},
+			{Label: "iPhone & Apple TV", URL: "https://apps.apple.com/app/silo-media-player/id6784878771"},
 			{Label: "Android & Android TV", URL: "https://play.google.com/store/apps/details?id=org.siloserver.silo"},
 		},
 		webOnly: true,
