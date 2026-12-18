@@ -281,7 +281,7 @@ export function ProblemsTab({
           pagination={page}
           total={data[`${table}_total`]}
           asOf={data.as_of}
-          updating={query.isPlaceholderData}
+          updating={query.isFetching || query.isPlaceholderData}
         />
       );
     }

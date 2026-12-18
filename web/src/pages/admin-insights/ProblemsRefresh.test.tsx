@@ -17,7 +17,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function openProblems(holdFirst = false) {
+function openProblems({
+  holdFirst = false,
+  holdRefresh,
+}: {
+  holdFirst?: boolean;
+  holdRefresh?: Promise<void>;
+}) {
   installPolicyStorageMocks();
   setAccessToken("fixture");
   setProfileId("owner");
@@ -30,6 +36,8 @@ function openProblems(holdFirst = false) {
     if (pathname.endsWith("/problems/page")) {
       reads.push(searchParams);
       if (holdFirst && reads.length === 1) return new Promise<Response>(() => {});
+      if (reads.length > 1 && searchParams.has("refresh") && !searchParams.has("as_of"))
+        await holdRefresh;
       const title = searchParams.has("as_of")
         ? "Older session"
         : reads.length > 1 && searchParams.has("refresh")
@@ -46,12 +54,20 @@ function openProblems(holdFirst = false) {
 }
 
 it("refreshes the cached first page without a cutoff when a later page is open", async () => {
-  const reads = openProblems();
+  let release!: () => void;
+  const holdRefresh = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const reads = openProblems({ holdRefresh });
   await screen.findByText("First session");
   fireEvent.click(screen.getByLabelText("Next page"));
   await screen.findByText("Older session");
   const before = reads.length;
   fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  await waitFor(() => expect(reads).toHaveLength(before + 1));
+  await screen.findByText("First session");
+  fireEvent.click(screen.getByLabelText("Next page"));
+  release();
   await screen.findByText("Fresh session");
   expect(
     reads
@@ -66,7 +82,7 @@ it("refreshes the cached first page without a cutoff when a later page is open",
 });
 
 it("starts a fresh read when Refresh interrupts the initial load", async () => {
-  const reads = openProblems(true);
+  const reads = openProblems({ holdFirst: true });
   await waitFor(() => expect(reads).toHaveLength(1));
   fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
   await screen.findByText("Fresh session");

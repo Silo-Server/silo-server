@@ -18,16 +18,18 @@ export function ProblemPagination({
     const last = Math.max(0, Math.ceil(total / pageSize) - 1);
     if (!updating && page > last) onPageChange(last, asOf);
   }, [page, pageSize, onPageChange, total, updating, asOf]);
+  if (total <= 0) return null;
   return (
-    <TablePagination
-      {...pagination}
-      onPageChange={(next) => {
-        if (!updating) onPageChange(next, asOf);
-      }}
-      total={total}
-      isFetching={updating}
-      pageSizeOptions={[10, 25, 50, 100]}
-      className="mt-4 flex-wrap"
-    />
+    <fieldset disabled={updating} className="min-w-0 disabled:opacity-60">
+      <TablePagination
+        {...pagination}
+        onPageChange={(next) => {
+          if (!updating) onPageChange(next, asOf);
+        }}
+        total={total}
+        pageSizeOptions={[10, 25, 50, 100]}
+        className="mt-4 flex-wrap"
+      />
+    </fieldset>
   );
 }
