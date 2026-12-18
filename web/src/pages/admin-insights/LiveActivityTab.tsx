@@ -1873,7 +1873,7 @@ function PlaybackExpandedPanel({
                   type="button"
                   onClick={() => onIPLookup(clientIP)}
                   title={t("web.admin.activity.ipLookup.heading")}
-                  className={`${ROW_LINK_CLASS} ms-1 tabular-nums`}
+                  className={`${ROW_LINK_CLASS} ms-1 max-w-full min-w-0 text-start break-all tabular-nums`}
                 >
                   <span dir="ltr">{clientIP}</span>
                 </button>
