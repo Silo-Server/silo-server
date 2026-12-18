@@ -79,6 +79,8 @@ interface ProblemsView {
   deviceModel: string | undefined;
   playMethod: PlayMethod | undefined;
   adaptationReason: string | undefined;
+  problemKind: keyof typeof PROBLEM_KINDS | undefined;
+  refusalKind: keyof typeof REFUSAL_KINDS | undefined;
 }
 
 /**
@@ -122,7 +124,15 @@ function groupLabel(t: Translate, groupBy: GroupBy, key: string): string {
 
 function parseProblemsView(params: URLSearchParams): ProblemsView {
   const text = (name: string) => params.get(name)?.trim() || undefined;
+  const problemKind = (Object.keys(PROBLEM_KINDS) as (keyof typeof PROBLEM_KINDS)[]).find(
+    (kind) => kind === params.get("problem_kind"),
+  );
+  const refusalKind = (Object.keys(REFUSAL_KINDS) as (keyof typeof REFUSAL_KINDS)[]).find(
+    (kind) => kind === params.get("refusal_kind"),
+  );
   return {
+    problemKind,
+    refusalKind,
     groupBy: GROUP_BY_VALUES.find((value) => value === params.get("group_by")) ?? "client",
     clientName: text("client_name"),
     devicePlatform: text("device_platform"),
@@ -153,12 +163,7 @@ export function ProblemsTab({ filters }: { filters: InsightsFilterState }) {
     }),
     [filters, view],
   );
-  const problemKind = (Object.keys(PROBLEM_KINDS) as (keyof typeof PROBLEM_KINDS)[]).find(
-    (kind) => kind === searchParams.get("problem_kind"),
-  );
-  const refusalKind = (Object.keys(REFUSAL_KINDS) as (keyof typeof REFUSAL_KINDS)[]).find(
-    (kind) => kind === searchParams.get("refusal_kind"),
-  );
+  const { problemKind, refusalKind } = view;
   const groupsPage = useProblemPage([scope]);
   const problemsPage = useProblemPage([scope, problemKind]);
   const refusalsPage = useProblemPage([scope, refusalKind]);
@@ -240,7 +245,7 @@ export function ProblemsTab({ filters }: { filters: InsightsFilterState }) {
   }
 
   const { coverage, totals } = data;
-  const showTimeline = capability.data && "timeline" in data && Boolean(data.timeline);
+  const showTimeline = capability.data && "timeline" in data;
   const pagination = (
     table: "groups" | "problems" | "refusals",
     page: ReturnType<typeof useProblemPage>,

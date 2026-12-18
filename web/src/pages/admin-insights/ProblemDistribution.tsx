@@ -51,6 +51,7 @@ export function ProblemDistribution({
     year: "numeric",
     timeZone: "UTC",
   });
+  const ranges = new Map(buckets.map(({ t, end }) => [t, dates.formatRange(t, end)]));
   const percentage = new Intl.NumberFormat(formatLocale(), {
     style: "percent",
     maximumFractionDigits: 1,
@@ -67,9 +68,7 @@ export function ProblemDistribution({
             buckets={buckets}
             hideLegend
             formatTick={(time) => formatActivityBucketLabel(time, "day")}
-            formatBucket={(time) =>
-              dates.formatRange(time, buckets.find((bucket) => bucket.t === time)?.end ?? time)
-            }
+            formatBucket={(time) => ranges.get(time) ?? dates.format(time)}
           />
           <div className="grid gap-1 sm:grid-cols-3 sm:gap-3">
             {kinds.map((kind, i) => (

@@ -643,6 +643,7 @@ func (p *AdminInsightsProvider) Problems(ctx context.Context, q AdminInsightsPro
 	if err != nil {
 		return nil, err
 	}
+	q.normalizeLimits()
 	key := fmt.Sprintf("%sproblems:v2:%s:g=%s:limits=%d,%d,%d", adminInsightsCacheKeyPrefix,
 		insightsScopeKey(q.AdminInsightsWindowQuery), groupBy, q.GroupsLimit, q.ProblemsLimit, q.RefusalsLimit)
 	return cachedInsightsRead(ctx, p, key, func(ctx context.Context) (*AdminInsightsProblems, error) {

@@ -3,7 +3,7 @@ import type { AdminInsightsProblemsPage } from "@/hooks/queries/admin/insights";
 import { isoCalendarDateInTz } from "./insightsHelpers";
 
 type Timeline = Pick<AdminInsightsProblemsPage, "from" | "to" | "tz" | "timeline">;
-type CountField = Exclude<keyof NonNullable<Timeline["timeline"]>[number], "date">;
+type CountField = Exclude<keyof Timeline["timeline"][number], "date">;
 type Kind = { label: MessageKey; field: CountField };
 export const PROBLEM_KINDS = {
   failed_start: { label: "web.admin.insights.problems.kind.failedStart", field: "failed_starts" },
@@ -26,7 +26,7 @@ export const REFUSAL_KINDS = {
 const DAY = 86_400_000;
 
 export function buildProblemTimeline(
-  { from, to, tz, timeline = [] }: Timeline,
+  { from, to, tz, timeline }: Timeline,
   fields: readonly CountField[],
 ) {
   // Arithmetic on local date labels keeps a day the same width across DST changes.

@@ -207,7 +207,7 @@ type AdminInsightsProblemsDay struct {
 	Policy             int64  `json:"policy"`
 }
 
-// AdminInsightsProblems is the payload for GET /api/v2/admin/insights/problems.
+// AdminInsightsProblems supplies the original Problems read and its paginated counterpart.
 type AdminInsightsProblems struct {
 	From                time.Time
 	To                  time.Time
@@ -247,6 +247,18 @@ func normalizeInsightsProblemsGroupBy(raw string) (string, error) {
 	}
 }
 
+func (q *AdminInsightsProblemsQuery) normalizeLimits() {
+	if q.GroupsLimit <= 0 || q.GroupsLimit > insightsProblemsMaxGroups {
+		q.GroupsLimit = insightsProblemsMaxGroups
+	}
+	if q.RefusalsLimit <= 0 || q.RefusalsLimit > insightsProblemsMaxRefusals {
+		q.RefusalsLimit = insightsProblemsMaxRefusals
+	}
+	if q.ProblemsLimit <= 0 || q.ProblemsLimit > insightsProblemsMaxProblems {
+		q.ProblemsLimit = insightsProblemsMaxProblems
+	}
+}
+
 func queryAdminInsightsProblems(ctx context.Context, pool *pgxpool.Pool, q AdminInsightsProblemsQuery) (*AdminInsightsProblems, error) {
 	if pool == nil {
 		return nil, ErrAdminDashboardUnavailable
@@ -261,15 +273,7 @@ func queryAdminInsightsProblems(ctx context.Context, pool *pgxpool.Pool, q Admin
 	q.ClientName, q.DevicePlatform, q.DeviceModel = strings.TrimSpace(q.ClientName), strings.TrimSpace(q.DevicePlatform), strings.TrimSpace(q.DeviceModel)
 	q.PlayMethod, q.AdaptationReason = strings.ToLower(strings.TrimSpace(q.PlayMethod)), strings.TrimSpace(q.AdaptationReason)
 
-	if q.GroupsLimit <= 0 || q.GroupsLimit > insightsProblemsMaxGroups {
-		q.GroupsLimit = insightsProblemsMaxGroups
-	}
-	if q.RefusalsLimit <= 0 || q.RefusalsLimit > insightsProblemsMaxRefusals {
-		q.RefusalsLimit = insightsProblemsMaxRefusals
-	}
-	if q.ProblemsLimit <= 0 || q.ProblemsLimit > insightsProblemsMaxProblems {
-		q.ProblemsLimit = insightsProblemsMaxProblems
-	}
+	q.normalizeLimits()
 	ctx, tx, done, err := beginAdminHistoryRead(ctx, pool, insightsReadWorkMem)
 	if err != nil {
 		return nil, fmt.Errorf("beginning insights problems read: %w", err)
@@ -326,7 +330,7 @@ func queryAdminInsightsProblems(ctx context.Context, pool *pgxpool.Pool, q Admin
 // contribute a failure or heavy buffering to their group.
 //
 // Inline routes so the detail lookup can use the (session_id, plan_id)
-// index for just the newest problems. Keep titles and viewer details out
+// index for just the requested page. Keep titles and viewer details out
 // of the window and group aggregates.
 const insightsProblemsTemplate = `
 WITH {REFUSALS},
@@ -560,7 +564,7 @@ func queryInsightsProblems(ctx context.Context, tx pgx.Tx, win resolvedInsightsW
 }
 
 // Group retries once, before deriving counts, unsupported reasons and the
-// recent list. Only the recent groups need title and profile lookups.
+// recent list. Only the requested page needs title and profile lookups.
 const insightsRefusalsTemplate = `
 attempts AS (
 	SELECT r.user_id, r.profile_id, r.media_item_id, r.reason,
