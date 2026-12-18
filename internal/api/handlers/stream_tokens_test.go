@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path"
@@ -171,6 +172,67 @@ func TestProxyURLBuildersNeverMintHS256ForAProxy(t *testing.T) {
 	card := playback.NewRecipeCard(7, "profile-1", file.ID, "http://node.test", playback.TranscodeOpts{SessionID: "session-hls", InputPath: file.FilePath})
 	if manifest := handler.buildProxyManifestURL(card, proxy, false, false, netaccess.Path{}, nodepool.DirectMedia{}); strings.HasPrefix(manifest, mixedFleetProxyURL) {
 		t.Fatalf("manifest URL = %q, want the API-local route", manifest)
+	}
+}
+
+// When the planner's proxy cannot be signed for (here, a core that has not
+// read any signing keys), HLS gets this server's manifest with this server's
+// own token, a download is served by this server, and a connection speed test
+// is refused as unavailable: never a manifest URL without a credential, and
+// never a 500.
+func TestUnsignableProxyFallsBackToThisServer(t *testing.T) {
+	keyless := auth.NewStreamTokens(func() string { return mixedFleetSecret }, func(int) (string, error) { return keyedProxyNodeKey, nil })
+	file := v3HandlerFixtureFile(t)
+	served := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/hw-capabilities" {
+			writeJSON(w, http.StatusOK, playback.HWAccelInfo{TransportFeatures: []string{playback.TransportFeatureBandwidthProbeV1}})
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer served.Close()
+	proxy := mixedFleetProxy(keyedProxyID, served.URL, playback.TransportFeatureBandwidthProbeV1)
+	proxies := nodepool.NewProxyPool()
+	proxies.SetNodes([]*nodepool.Node{proxy})
+	planner := nodepool.NewPlanner(proxies, nodepooltest.NewTranscodePool())
+
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
+	handler.JWTSecret, handler.StreamTokens = mixedFleetSecret, keyless
+	handler.NodeKeys = nodeauthtest.SameKey(mixedFleetSecret)
+	handler.NodePlanner = planner
+
+	card := playback.NewRecipeCard(7, "profile-1", file.ID, "http://node.test", playback.TranscodeOpts{SessionID: "session-hls", InputPath: file.FilePath, TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 6})
+	card.RoutingWorkload, card.RoutingExecution = string(noderouting.WorkloadVideoTranscode), string(noderouting.ExecutionTranscode)
+	card.RoutingEgress, card.RoutingEgressNodeID = string(noderouting.EgressProxy), proxy.ID
+	manifest := handler.buildProxyManifestURL(card, proxy, false, false, netaccess.Path{}, nodepool.DirectMedia{})
+	if strings.HasPrefix(manifest, served.URL) || manifest == "/playback/transcode/session-hls/master.m3u8" {
+		t.Fatalf("manifest URL = %q, want this server's route with a token", manifest)
+	}
+	token := path.Base(strings.TrimSuffix(manifest, "/master.m3u8"))
+	recovered, _ := handler.verifiedStreamCard(token, "session-hls")
+	if recovered == nil || recovered.InputPath != file.FilePath {
+		t.Fatalf("this server does not recover the recipe from the manifest token in %q", manifest)
+	}
+	if status := nativeAPIEgressStatusV3(recovered.RoutingWorkload, recovered.RoutingExecution, recovered.RoutingEgress); status != 0 || recovered.RoutingEgressNodeID != 0 {
+		t.Fatalf("the manifest token names egress %q via node %d (guard %d), want this server", recovered.RoutingEgress, recovered.RoutingEgressNodeID, status)
+	}
+
+	svc := &proxyDownloadService{
+		fakeDownloadService: &fakeDownloadService{},
+		directTarget:        &downloads.FileTarget{Path: "/media/movie.mkv", MediaFileID: 42, ProxyEligible: true},
+	}
+	downloadHandler := NewDownloadHandler(svc)
+	downloadHandler.SetProxyDelivery(planner, func() string { return mixedFleetSecret })
+	downloadHandler.SetStreamTokens(keyless)
+	rec := httptest.NewRecorder()
+	downloadHandler.HandleDirectDownloadViaProxy(rec, downloadTestRequest(http.MethodHead, "/direct-download-proxy?file_id=42", nil, 7, "", ""))
+	if rec.Code >= http.StatusInternalServerError || strings.HasPrefix(rec.Header().Get("Location"), served.URL) {
+		t.Fatalf("download status = %d, location %q; want this server to serve it", rec.Code, rec.Header().Get("Location"))
+	}
+
+	_, err := handler.PlaybackProbeRedirect(probePolicyContext(config.PlaybackEgressProxyOnly), 7, 1024, "", "")
+	if operation, ok := errors.AsType[*PlaybackOperationError](err); !ok || operation.Status != http.StatusServiceUnavailable {
+		t.Fatalf("probe redirect: %v, want a 503", err)
 	}
 }
 

@@ -2687,17 +2687,30 @@ func (h *PlaybackHandler) HandleGetTranscodeSegment(w http.ResponseWriter, r *ht
 //
 // path is the client's access path. A proxy with no origin on it is the same
 // as no proxy: the manifest stays API-local and this server relays the node.
+// So is a proxy this server cannot sign a token for (no current signing keys,
+// or no usable key for that row): the client gets this server's manifest with
+// this server's own token, never a URL without a credential.
 func (h *PlaybackHandler) buildProxyManifestURL(card playback.RecipeCard, proxyNode *nodepool.Node, requireMediaAuth, queryToken bool, path netaccess.Path, direct nodepool.DirectMedia) string {
 	base := proxyNode.MediaURLFor(path, direct)
-	if base == "" {
-		return transcodeManifestURL(card.SessionID, h.signSessionToken(card, requireMediaAuth), queryToken)
+	if base == "" || requireMediaAuth {
+		return h.apiManifestURL(card, requireMediaAuth, queryToken)
 	}
-	card.RoutingEgressNodeID = proxyNode.ID
-	token := h.signSessionTokenFor(proxyNode, card, requireMediaAuth)
+	proxyCard := card
+	proxyCard.RoutingEgressNodeID = proxyNode.ID
+	token := h.signSessionTokenFor(proxyNode, proxyCard, requireMediaAuth)
 	if token == "" {
-		return transcodeManifestURL(card.SessionID, token, queryToken)
+		return h.apiManifestURL(card, requireMediaAuth, queryToken)
 	}
 	return nodepool.NodeEndpoint(base, "/stream/transcode/"+token+"/master.m3u8")
+}
+
+// apiManifestURL is the manifest on this server for a session no proxy
+// serves. Its token names this server as the egress, as the session the
+// caller records does, so this server can rebuild from it.
+func (h *PlaybackHandler) apiManifestURL(card playback.RecipeCard, requireMediaAuth, queryToken bool) string {
+	card.RoutingEgress = string(noderouting.EgressAPI)
+	card.RoutingEgressNodeID = 0
+	return transcodeManifestURL(card.SessionID, h.signSessionToken(card, requireMediaAuth), queryToken)
 }
 
 func writeTranscodeNodeUnavailable(w http.ResponseWriter) {

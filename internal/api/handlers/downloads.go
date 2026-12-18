@@ -357,8 +357,12 @@ func (h *DownloadHandler) redirectToProxy(w http.ResponseWriter, r *http.Request
 		ProxyNodeID:                  plan.ProxyNode.ID,
 	}, proxyDownloadTokenTTL)
 	if err != nil {
+		// No current signing keys, or no usable key for this proxy's row:
+		// this server serves the download, as when the preflight fails.
+		slog.WarnContext(r.Context(), "could not sign a proxy download token; serving the download from this server",
+			"proxy_node_id", plan.ProxyNode.ID, "error", err)
 		releaseReservation()
-		return false, fmt.Errorf("sign proxy download token: %w", err)
+		return false, nil
 	}
 	// The location is what the client downloads from, so it uses the proxy's
 	// client-facing URL for this access path. The preflight below dials the

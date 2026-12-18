@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -84,7 +85,11 @@ func (h *PlaybackHandler) PlaybackProbeRedirect(ctx context.Context, user int, s
 		ProxyNodeID: decision.Plan.ProxyNode.ID,
 	}, 2*time.Minute)
 	if err != nil {
-		return "", err
+		// No current signing keys, or no usable key for this proxy's row.
+		// Measuring this server instead would measure a path playback through
+		// the proxy does not use, so the test is refused as unavailable.
+		slog.WarnContext(ctx, "could not sign a proxy connection speed test token", "proxy_node_id", decision.Plan.ProxyNode.ID, "error", err)
+		return "", playbackOperationError(http.StatusServiceUnavailable, "dependency_unavailable", "The selected media proxy cannot be used for a connection speed test right now")
 	}
 	return fmt.Sprintf("%s/stream/bandwidth-probe/%s?size=%d", decision.Plan.ProxyNode.MediaURLFor(path, direct), token, size), nil
 }
