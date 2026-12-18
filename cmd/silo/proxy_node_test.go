@@ -147,10 +147,6 @@ func TestLoadProxyNodeEnv(t *testing.T) {
 			t.Errorf("%s core URL: insecure %v, %v; want it taken without a warning", name, env.insecureCoreURL, err)
 		}
 	}
-	// A pinned core key makes the connection TLS (TestProxyPinsTheCoreKey).
-	if pinned, err := loadProxyNodeEnv(envOf(map[string]string{"SILO_CORE_URL": "http://10.0.0.5:8080", "SILO_NODE_KEY": key, "SILO_CORE_SPKI_SHA256": "pin"})); err != nil || pinned.insecureCoreURL {
-		t.Errorf("a pinned core key on a LAN address: insecure %v, %v; want no warning", pinned.insecureCoreURL, err)
-	}
 	for name, coreURL := range map[string]string{
 		"a LAN address": "http://10.0.0.5:8080", "a compose service name": "http://silo:8080", "a public name": "http://silo.example",
 	} {
@@ -379,9 +375,13 @@ func TestCoreProxyRejectsTranscodeKeyBeforeRegistration(t *testing.T) {
 
 // A proxy reaches a core that serves its self-signed LAN certificate when
 // SILO_CORE_SPKI_SHA256 pins that certificate's key, as a transcode node does,
-// and refuses one that presents another key, or any key without the pin.
+// and refuses one that presents another key, or any key without the pin. A
+// pinned plain-HTTP URL is TLS, so it starts without the plain-HTTP warning.
 func TestProxyPinsTheCoreKey(t *testing.T) {
 	core := newProxyNodeCore(t, nodepool.NodeTypeProxy)
+	if pinned, err := loadProxyNodeEnv(envOf(map[string]string{"SILO_CORE_URL": "http://10.0.0.5:8080", "SILO_NODE_KEY": core.key, "SILO_CORE_SPKI_SHA256": "pin"})); err != nil || pinned.insecureCoreURL {
+		t.Errorf("a pinned core key on a LAN address: insecure %v, %v; want no warning", pinned.insecureCoreURL, err)
+	}
 	lan := httptest.NewTLSServer(core.Config.Handler)
 	t.Cleanup(lan.Close)
 	other, err := lantls.New([]byte("another core's master key, 32 bytes or more"))
