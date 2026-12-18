@@ -624,9 +624,9 @@ type duringDirectWait struct {
 	run func()
 }
 
-func (s duringDirectWait) AwaitDevice(ctx context.Context, user int, device string) (directconn.DeviceDirect, bool, error) {
+func (s duringDirectWait) PreparePathWait(ctx context.Context, user int, device string) func(context.Context) {
 	s.run()
-	return s.DirectState.AwaitDevice(ctx, user, device)
+	return s.DirectState.PreparePathWait(ctx, user, device)
 }
 
 // The stop can already be durable on another replica while this process still
@@ -644,9 +644,10 @@ func TestDirectReplanHonorsAStopDuringTheWait(t *testing.T) {
 		if len(f.handler.v3ReplanSlots) != 0 || len(f.handler.v3ReplanLocks) != 0 {
 			t.Fatal("waiting for a path held a replan slot or lock")
 		}
-		// An identical request wins the race while this one is waiting.
-		f.handler.DirectState = f.state
-		if got, err := f.handler.ReplanPlaybackV2(ctx, f.caller, started.SessionID, cmd); err != nil || got.PlaybackPlan == nil {
+		// Another replica completes the same request during the wait.
+		winner := newDirectStartV3(t, f.state, 0).handler
+		winner.PlanStoreV3, winner.sessionMgr = f.handler.PlanStoreV3, f.handler.sessionMgr
+		if got, err := winner.ReplanPlaybackV2(ctx, f.caller, started.SessionID, cmd); err != nil || got.PlaybackPlan == nil {
 			t.Fatalf("concurrent replan: %v", err)
 		}
 		store := f.handler.PlanStoreV3.(playback.ProgressStoreV3)
@@ -729,14 +730,45 @@ func TestDirectReplanBoundsPreflightReads(t *testing.T) {
 			entered <- struct{}{}
 			<-release
 		}}
-		ctx := playbackCallerSessionRequest(t.Context(), f.caller, "busy").Context()
-		for range maxConcurrentReplansV3 + 1 {
-			go f.handler.awaitDirectPathV3(ctx, f.caller.UserID)
+		for i := range maxConcurrentReplansV3 + 1 {
+			caller := f.caller
+			caller.ConnectionDeviceID = fmt.Sprintf("tv-%d", i)
+			ctx := playbackCallerSessionRequest(t.Context(), caller, "busy").Context()
+			go f.handler.awaitDirectPathV3(ctx, caller.UserID)
 		}
 		synctest.Wait()
 		if n := len(entered); n != maxConcurrentReplansV3 {
 			t.Errorf("simultaneous coordination reads = %d, want %d", n, maxConcurrentReplansV3)
 		}
 		close(release)
+	})
+}
+
+// Identical retries can both pass the initial attempt check. Only one needs
+// to read the device to find out whether the host expects a path.
+func TestDirectReplanRetriesSharePreflight(t *testing.T) {
+	f := newDirectStartV3(t, &directStateV3{enrolled: true}, 0)
+	synctest.Test(t, func(t *testing.T) {
+		entered := make(chan struct{}, 2)
+		release := make(chan struct{})
+		f.handler.DirectState = duringDirectWait{f.state, func() {
+			entered <- struct{}{}
+			<-release
+		}}
+		ctx := playbackCallerSessionRequest(t.Context(), f.caller, "retry").Context()
+		done := make(chan struct{}, 2)
+		for range 2 {
+			go func() {
+				f.handler.awaitDirectPathV3(ctx, f.caller.UserID)
+				done <- struct{}{}
+			}()
+		}
+		synctest.Wait()
+		if len(entered) != 1 || len(done) != 0 {
+			t.Errorf("while lookup pending: %d preliminary reads, %d early returns", len(entered), len(done))
+		}
+		close(release)
+		<-done
+		<-done
 	})
 }

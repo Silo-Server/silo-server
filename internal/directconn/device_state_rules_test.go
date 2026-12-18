@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -214,8 +215,8 @@ func TestAwaitDeviceDoesNotRepeatAWaitThatRanOut(t *testing.T) {
 		await := func(ctx context.Context, step string, want time.Duration) {
 			t.Helper()
 			start := time.Now()
-			if _, _, err := f.svc.AwaitDevice(ctx, 7, "tv"); err != nil {
-				t.Fatal(err)
+			if _, _, err := f.svc.AwaitDevice(ctx, 7, "tv"); !errors.Is(err, ctx.Err()) {
+				t.Fatalf("%s: err %v, want %v", step, err, ctx.Err())
 			}
 			if waited := time.Since(start); waited != want {
 				t.Errorf("%s: AwaitDevice waited %v, want %v", step, waited, want)
@@ -332,8 +333,8 @@ func TestAwaitDeviceSharesThePendingClaim(t *testing.T) {
 			done := make(chan time.Duration, 1)
 			go func() {
 				d, ok, err := f.svc.AwaitDevice(ctx, 7, "tv")
-				if err != nil || !ok || d.APIReady {
-					t.Errorf("unconfirmed device: ready %v, enrolled %v, err %v", d.APIReady, ok, err)
+				if !errors.Is(err, ctx.Err()) || ok != (ctx.Err() == nil) || d.APIReady {
+					t.Errorf("unconfirmed device: ready %v, enrolled %v, err %v, request %v", d.APIReady, ok, err, ctx.Err())
 				}
 				done <- time.Since(start)
 			}()
@@ -424,6 +425,94 @@ func TestDirectProbeSharesTheListenerBudget(t *testing.T) {
 		defer timer.Stop()
 		if d, _, err := f.svc.AwaitDevice(t.Context(), 7, "tv"); err != nil || !d.APIReady {
 			t.Errorf("the short receipt wait put the next start into backoff: %v", err)
+		}
+	})
+}
+
+// A renewal can change policy without changing the node key. A Direct start
+// that waits over the renewal must not carry the old proxy permission forward.
+func TestAwaitDeviceUsesPolicyAfterWaiting(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newHostFixture(t, "enabled")
+		defer f.cleanup()
+		p := f.enrollAndRegister(7, "tv", testNodeKey(1), "automatic")
+		f.registerConfirming(p, testDeviceDisco, testDeviceAddr, hostConfirmation(t, f.engines[0]))
+		renew := time.AfterFunc(50*time.Millisecond, func() {
+			_, err := f.coord.Enroll(t.Context(), EnrollRequest{UserID: 7, ProfileID: "profile-1", SessionID: testSessionID, DeviceID: "tv", NodeKey: p.NodeKey, ConnectionPath: "direct_only"})
+			if err != nil {
+				t.Errorf("renew: %v", err)
+			}
+		})
+		defer renew.Stop()
+		state, ok, err := f.svc.AwaitDevice(t.Context(), 7, "tv")
+		if err != nil || !ok || state.Policy != "direct_only" {
+			t.Fatalf("after renewal: policy %q, enrolled %v, err %v, want direct_only", state.Policy, ok, err)
+		}
+	})
+}
+
+// The store can revoke a probe's enrollment before the directory and engine
+// have processed the removal. A late confirmation cannot revive that device.
+func TestAwaitDeviceRejectsWithdrawalBeforeConfirmation(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newHostFixture(t, "enabled")
+		defer f.cleanup()
+		p := f.enrollAndRegister(7, "tv", testNodeKey(1), "automatic")
+		f.registerConfirming(p, testDeviceDisco, testDeviceAddr, hostConfirmation(t, f.engines[0]))
+		e := f.engines[0]
+		e.stateMu.Lock()
+		e.paths = map[protocol.NodeKey]engine.PathStatus{p.NodeKey: {Class: engine.PathDirect, Endpoint: testDeviceAddr}}
+		e.stateMu.Unlock()
+		arrival := f.svc.PathGeneration(7, "tv")
+		if arrival == 0 {
+			t.Fatal("fixture has no arrival generation")
+		}
+		remove := time.AfterFunc(50*time.Millisecond, func() {
+			if err := f.store.DeleteDevice(t.Context(), deviceRef(7, "tv")); err != nil {
+				t.Errorf("withdraw: %v", err)
+			}
+			confirmDevice(f, p.NodeKey)
+		})
+		defer remove.Stop()
+		state, ok, err := f.svc.AwaitDevice(t.Context(), 7, "tv")
+		if err != nil || ok || state.APIReady {
+			t.Fatalf("withdrawn peer: enrolled %v, ready %v, same generation %v, err %v", ok, state.APIReady, state.PathGeneration == arrival, err)
+		}
+	})
+}
+
+// Between setDevices and SetPeers the engine still admits a departed peer.
+// Neither a planner nor a listener that already did its lookup may create a
+// fresh timeout for the next enrollment.
+func TestRemovedPeerCannotStartAWaitBeforeTheEngineCatchesUp(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newHostFixture(t, "enabled")
+		defer f.cleanup()
+		p := f.enrollAndRegister(7, "tv", testNodeKey(1), "automatic")
+		e := f.engines[0]
+		host := hostConfirmation(t, e)
+		f.registerConfirming(p, testDeviceDisco, testDeviceAddr, host)
+		_, paths := f.svc.coordination()
+		entries := f.coord.directory.Devices()
+		paths.setDevices(nil)
+		if !e.IsPeer(p.NodeKey) {
+			t.Fatal("fixture engine no longer holds the peer")
+		}
+		start := time.Now()
+		_, _, _ = f.svc.AwaitDevice(t.Context(), 7, "tv")
+		if waited := time.Since(start); waited != 0 {
+			t.Errorf("planner waited %v after peer removal", waited)
+		}
+		start = time.Now()
+		f.svc.awaitPeerPath(t.Context(), e, host.DiscoKey, f.coord.directory.Lookup, p.NodeKey, e.Path(p.NodeKey))
+		if waited := time.Since(start); waited != 0 {
+			t.Errorf("listener waited %v after peer removal", waited)
+		}
+		paths.setDevices(entries)
+		confirm := time.AfterFunc(20*time.Millisecond, func() { confirmDevice(f, p.NodeKey) })
+		defer confirm.Stop()
+		if d, _, err := f.svc.AwaitDevice(t.Context(), 7, "tv"); err != nil || !d.APIReady {
+			t.Errorf("new enrollment inherited backoff: %v", err)
 		}
 	})
 }

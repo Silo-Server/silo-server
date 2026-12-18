@@ -33,7 +33,7 @@ const (
 type directRequestKeyV3 struct{}
 
 // directRequestV3 is one native playback request's direct-transport state: the
-// transport the request asked for and the device's enrollment, read once before
+// transport the request asked for and the device's enrollment, captured before
 // planning. Everything the planner does with it afterwards is a field read, so
 // it is safe under the planner lock.
 type directRequestV3 struct {
@@ -118,7 +118,7 @@ func (h *PlaybackHandler) loadDirectDeviceV3(ctx context.Context, userID int, de
 	return state, ok, nil
 }
 
-// newDirectRequestV3 reads the device's direct state once for a request that
+// newDirectRequestV3 captures the device's direct state for a request that
 // asked for the given transport. Every native request reads it, a seek
 // included: the route rule in playback_route_v3.go needs it before any route is
 // compiled. With await, a request that asks for direct may wait briefly for the
@@ -136,26 +136,70 @@ func (h *PlaybackHandler) newDirectRequestV3(ctx context.Context, userID int, de
 	return d
 }
 
-// awaitDirectPathV3 lets a replan that asks for direct wait, before it takes any
-// replan resource, for the API host to confirm a path the device already
-// confirms (DirectState.AwaitDevice). It keeps nothing it reads: the replan
-// reads the device again under its locks, and that read then answers at once.
+type directDeviceV3 struct {
+	userID int
+	device string
+}
+
+// Closing ready publishes the wait function to retries. The function only
+// checks path evidence. Each replan reads its own policy under the locks.
+type directPreflightV3 struct {
+	ready chan struct{}
+	wait  func(context.Context)
+}
+
+// joinDirectPreflightV3 bounds preliminary reads separately from replan
+// slots. A saturated handler can still join a lookup that is in flight.
+func (h *PlaybackHandler) joinDirectPreflightV3(key directDeviceV3) (*directPreflightV3, bool) {
+	h.v3ReplanMu.Lock()
+	defer h.v3ReplanMu.Unlock()
+	if p := h.v3DirectPreflights[key]; p != nil {
+		return p, false
+	}
+	if len(h.v3DirectPreflights) >= maxConcurrentReplansV3 {
+		return nil, false
+	}
+	if h.v3DirectPreflights == nil {
+		h.v3DirectPreflights = make(map[directDeviceV3]*directPreflightV3)
+	}
+	p := &directPreflightV3{ready: make(chan struct{})}
+	h.v3DirectPreflights[key] = p
+	return p, true
+}
+
+// Concurrent requests for one device share the lookup but run the resulting
+// wait with independent cancellation. No store or path read holds a lock.
 func (h *PlaybackHandler) awaitDirectPathV3(ctx context.Context, userID int) {
 	device, _ := ctx.Value(playbackConnectionDeviceContextKey{}).(string)
 	device = connectionDeviceV3(device)
-	if device == "" || userID <= 0 || h.DirectState == nil {
+	if device == "" || userID <= 0 || h.DirectState == nil || ctx.Err() != nil {
 		return
 	}
-	// Bound speculative store reads independently of replan slots. When
-	// busy, go straight to normal admission and the authoritative read.
-	select {
-	case h.v3DirectPreflights <- struct{}{}:
-		defer func() { <-h.v3DirectPreflights }()
-	default:
+	key := directDeviceV3{userID, device}
+	p, first := h.joinDirectPreflightV3(key)
+	if p == nil {
 		return
 	}
-	// A failed read is the replan's own read to report.
-	_, _, _ = h.DirectState.AwaitDevice(ctx, userID, device)
+	if first {
+		defer func() {
+			h.v3ReplanMu.Lock()
+			delete(h.v3DirectPreflights, key)
+			h.v3ReplanMu.Unlock()
+		}()
+		func() {
+			defer close(p.ready)
+			p.wait = h.DirectState.PreparePathWait(ctx, userID, device)
+		}()
+	} else {
+		select {
+		case <-p.ready:
+		case <-ctx.Done():
+			return
+		}
+	}
+	if p.wait != nil {
+		p.wait(ctx)
+	}
 }
 
 // withDirectRequestV3 records the request's direct state on ctx. The device is
@@ -411,7 +455,7 @@ type keyRetryV3 struct {
 	pinned  bool
 	unkeyed bool
 	// direct is the device's direct state the first run read; the second run
-	// plans on it, so a request reads the state once.
+	// uses the same snapshot without another wait or lookup.
 	direct *directRequestV3
 }
 

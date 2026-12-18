@@ -83,9 +83,14 @@ type settleEntry struct {
 
 // beginSettle atomically checks backoff and joins or opens a wait. Only the
 // claims of this device need inspection, even on a busy host.
-func (t *pathTracker) beginSettle(key settleKey) *pathWait {
+func (t *pathTracker) beginSettle(ref server.DeviceRef, key settleKey) *pathWait {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	// setDevices removes the binding before SetPeers updates the engine.
+	// A request that already passed IsPeer must still find the binding here.
+	if t.refs[ref] != key.device {
+		return nil
+	}
 	claims := t.settles[key.device]
 	if claims == nil {
 		claims = make(map[settleKey]settleEntry)
@@ -161,17 +166,17 @@ const (
 // the end of the listener's budget without putting a deadline on the stream.
 type settleDeadlineKey struct{}
 
-// settle checks again after joining, on a shared tick, and when the wait
-// ends. Every caller reads its own current path and policy, even if a
-// different caller saw the change. No engine call holds the tracker lock.
-func settle[T any](ctx context.Context, s *Service, paths *pathTracker, key settleKey, initial T, check func() (T, bool)) T {
+// settle reports whether the caller joined a wait. Recheck after joining
+// to cover a confirmation that arrived between the first read and admission.
+// Engine and store calls never hold the tracker lock.
+func (s *Service) settle(ctx context.Context, paths *pathTracker, ref server.DeviceRef, key settleKey, ready func() bool) bool {
 	start := time.Now()
 	if ctx.Err() != nil {
-		return initial
+		return false
 	}
-	w := paths.beginSettle(key)
+	w := paths.beginSettle(ref, key)
 	if w == nil {
-		return initial
+		return false
 	}
 	outcome := settleCanceled
 	defer func() {
@@ -179,21 +184,19 @@ func settle[T any](ctx context.Context, s *Service, paths *pathTracker, key sett
 		s.logSettle(ctx, key.listener, time.Since(start), outcome)
 	}()
 	until := w.until
-	limit, limited := ctx.Value(settleDeadlineKey{}).(time.Time)
-	if limited && limit.Before(until) {
+	if limit, ok := ctx.Value(settleDeadlineKey{}).(time.Time); ok && limit.Before(until) {
 		until = limit
 	}
 	budget := time.NewTimer(time.Until(until))
 	defer budget.Stop()
 	for {
-		got, ready := check()
-		if ready {
+		if ready() {
 			outcome = settleReady
-			return got
+			return true
 		}
 		select {
 		case <-ctx.Done():
-			return got
+			return true
 		case <-w.recheck.C:
 			continue
 		case <-w.done:
@@ -210,33 +213,52 @@ func settle[T any](ctx context.Context, s *Service, paths *pathTracker, key sett
 				outcome = settleRanOut
 			}
 		}
-		got, ready = check()
-		if ready {
+		if ready() {
 			outcome = settleReady
 		}
-		return got
+		return true
 	}
 }
 
-// AwaitDevice implements DirectState. It answers as Device does, except when the
-// device's own registration says it holds a direct path to this replica's engine
-// that the engine has not confirmed yet: then it waits up to pathSettleBudget for
-// the engine's confirmation. It reads the store once.
+// AwaitDevice implements DirectState. A path wait can span a policy change,
+// withdrawal or key replacement. Only the final store read can authorize
+// the plan or receipt. Ready paths and other immediate answers take one read.
 func (s *Service) AwaitDevice(ctx context.Context, userID int, deviceID string) (DeviceDirect, bool, error) {
 	device, out, ok, err := s.device(ctx, userID, deviceID)
 	if err != nil || !ok || out.APIReady {
 		return out, ok, err
 	}
-	_, paths := s.coordination()
 	key, expected := s.expectsPath(device)
-	if !expected {
+	if !expected || !s.awaitPath(ctx, device.Ref, key) {
 		return out, true, nil
 	}
-	out = settle(ctx, s, paths, key, out, func() (DeviceDirect, bool) {
-		d := s.deviceDirect(device, paths)
-		return d, d.APIReady
+	if err := ctx.Err(); err != nil {
+		return DeviceDirect{}, false, err
+	}
+	return s.Device(ctx, userID, deviceID)
+}
+
+// PreparePathWait shares only the claim that may warrant waiting. The
+// replan reads the current device under its locks, even on a failed lookup.
+func (s *Service) PreparePathWait(ctx context.Context, userID int, deviceID string) func(context.Context) {
+	device, out, ok, err := s.device(ctx, userID, deviceID)
+	if err != nil || !ok || out.APIReady {
+		return nil
+	}
+	key, expected := s.expectsPath(device)
+	if !expected {
+		return nil
+	}
+	ref := device.Ref
+	return func(ctx context.Context) { s.awaitPath(ctx, ref, key) }
+}
+
+func (s *Service) awaitPath(ctx context.Context, ref server.DeviceRef, key settleKey) bool {
+	_, paths := s.coordination()
+	return s.settle(ctx, paths, ref, key, func() bool {
+		_, direct := s.devicePath(key.device)
+		return direct && paths.confirmedLive(key.device)
 	})
-	return out, true, nil
 }
 
 // expectsPath reports whether a device's registration says it has a direct path
@@ -289,10 +311,11 @@ func (s *Service) awaitPeerPath(ctx context.Context, e pathReader, hostDisco pro
 		return status
 	}
 	key := settleKey{device: peer, deviceDisco: entry.DiscoKey, hostDisco: hostDisco, claim: claimOf(entry.Endpoints, netip.AddrPort{}), listener: true}
-	return settle(ctx, s, paths, key, status, func() (engine.PathStatus, bool) {
-		st := e.Path(peer)
-		return st, st.Class == engine.PathDirect
+	s.settle(ctx, paths, entry.Ref, key, func() bool {
+		status = e.Path(peer)
+		return status.Class == engine.PathDirect
 	})
+	return status
 }
 
 // logSettle records one wait at Debug: where it ran, how long it took and how it

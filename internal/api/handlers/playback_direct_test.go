@@ -60,6 +60,10 @@ func (s *directStateV3) AwaitDevice(ctx context.Context, user int, device string
 	return s.Device(ctx, user, device)
 }
 
+func (s *directStateV3) PreparePathWait(_ context.Context, user int, device string) func(context.Context) {
+	return func(ctx context.Context) { _, _, _ = s.AwaitDevice(ctx, user, device) }
+}
+
 func (s *directStateV3) PathGeneration(int, string) uint64 {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -451,8 +451,9 @@ The peer cache (`server.Directory`) is a read-through copy on the replica that
 terminates direct connections. It rereads held entries every 10 seconds and on
 each registration or enrollment change. It feeds the engine's peer set and the
 wrapper. Playback reads the store, not the cache, for a device's enrollment:
-`Service.Device` makes one store read per request and answers `ok=false` while the
-toggle is off. The planner reads that state once and uses fields afterwards.
+`Service.Device` makes one store read and answers `ok=false` while the toggle is
+off. After any path wait, the server reads the current enrollment again. The
+planner uses that snapshot throughout route selection.
 
 The engine writes the API host entry on each engine event and every 30 seconds.
 It writes a confirmation of a device when the engine confirms a direct pong, and
@@ -646,7 +647,9 @@ The serving host decides the class of a path, never the client.
 - Each engine counts the path as direct when its own ping gets a direct pong.
   The host probes every 500 ms, so a device can see a working path first.
   A start that requests `direct` and a probe receipt on the direct path use
-  `AwaitDevice` (`internal/directconn/settle.go`). It reads the store once.
+  `AwaitDevice` (`internal/directconn/settle.go`). An immediate answer takes
+  one store read. After a wait, even a timeout, a fresh read checks enrollment,
+  policy and the current path before choosing a route or signing a receipt.
   If the registration confirms the current host's node and disco keys, the
   engine holds the device as a peer and the host has yet to confirm the path,
   it waits up to `pathSettleBudget` (750 ms). This allows one probe interval
@@ -655,8 +658,10 @@ The serving host decides the class of a path, never the client.
   ping past the deadline. The host then answers with the evidence it has.
 - A direct replan uses the existing attempt lookup to skip the preliminary
   device read for another profile, a stale plan or a completed replay.
-  At most eight of these reads can run concurrently per handler. Additional
-  replans skip the wait and enter normal admission. The wait holds no replan
+  Concurrent replans for the same account and device share the preliminary
+  lookup. Each can cancel its own wait. A handler admits up to eight such
+  lookups at once. Other devices skip the wait and enter normal admission
+  when those slots are busy. The wait holds no replan
   slot or session lock. Under the locks the server checks the current attempt,
   including any stop on another replica, before reserving or replaying a
   decision. Planning reads the device again without waiting. Cancellation
@@ -677,7 +682,9 @@ The serving host decides the class of a path, never the client.
   Planning also includes the host endpoint the device confirms. The listener
   uses the peer cache's endpoints and tracks its misses separately.
   A routine registration refresh preserves backoff. The key excludes the
-  presence expiry, which Redis rebases on each read. Host confirmation,
+  presence expiry, which Redis rebases on each read. Admission checks the
+  directory binding under the lock that removes departed peers, even while
+  the engine still has the old peer list. Host confirmation,
   peer removal and engine reset discard the relevant waits and misses.
 - A replica without an engine never waits. With multiple replicas, the gate
   marks the host unavailable for new direct sessions. The lease holder keeps

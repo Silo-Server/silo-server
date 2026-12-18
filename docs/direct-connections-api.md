@@ -368,9 +368,10 @@ and `direct`. A missing field means `regular`.
   up to 750 ms for its own confirmation if the device's registration already
   confirms the current host engine and the engine holds the device as a peer.
   Concurrent requests for that claim share the first request's deadline.
-  A seek re-anchor and a request with no such claim do not wait. If all
-  eight preliminary replan checks are busy, the server skips the wait and
-  plans with the path it sees when the replan runs.
+  A seek re-anchor and a request with no such claim do not wait. Concurrent
+  replans for one account and device share a preliminary lookup. When all
+  eight checks are busy, other devices skip the wait and plan with the path
+  available when their replan runs.
 - After a timeout the host answers immediately for 30 seconds for the same
   device engine, registered endpoints and confirmed host endpoint. A change
   to any of these or a confirmation by the host allows another wait.
@@ -394,9 +395,10 @@ and `direct`. A missing field means `regular`.
   recovery.
 
 A device enrolled with `connection_path` `direct_only` never gets a proxy origin
-from start, replan, seek or the probe redirect: the API host serves its media. The
-planner reads the device's enrollment once per request. When it cannot read it, the
-planner treats the device as `direct_only`. When the operator sets `proxy_only`
+from start, replan, seek or the probe redirect. The API host serves its media.
+The planner uses the enrollment in effect after any path wait, including a
+change to `direct_only` made during the wait. When it cannot read the enrollment,
+the planner treats the device as `direct_only`. When the operator sets `proxy_only`
 egress for every delivery, a `direct_only` device has no legal route for any media
 and the start or replan ends in the final `routing_policy_unsatisfied`; a start or
 replan whose enrollment cannot be read answers `503` `dependency_unavailable` with
@@ -428,7 +430,8 @@ connection class. It is valid for 2 minutes.
   device also holds a live direct path. It sends class `direct` for a request over
   the direct path only when the peer is the enrolled device of the same account and the
   API host's path to it is live and confirmed, and still the path the request
-  arrived on. Otherwise it sends none. The listener and receipt check share
+  arrived on. It rechecks enrollment after waiting and issues no receipt if
+  the device has withdrawn. The listener and receipt check share
   one 750 ms wait budget for the direct probe. If the remaining time runs
   out, the probe can still send bytes without a receipt. The probe redirect
   itself does not wait.
