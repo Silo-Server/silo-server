@@ -38,8 +38,9 @@ const (
 	// refuses a later expiry.
 	RelayPermitLifetime = 30 * time.Second
 	// RelayExpiryLeeway is how long past its expiry a node still accepts a
-	// permit, for a node whose clock runs ahead of the core's.
-	RelayExpiryLeeway = 5 * time.Second
+	// permit, for a node whose clock runs ahead of the core's: the clock
+	// skew a signed node request tolerates (maxSkew).
+	RelayExpiryLeeway = maxSkew
 
 	// RelayStreamTokenHeader and RelayGenerationHeader are the two headers a
 	// relay signature covers besides the request line and the body: the
