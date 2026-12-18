@@ -961,17 +961,16 @@ function StreamRow({
                 </Link>
                 <ProfilePill session={session} />
                 <JellyfinSessionPill session={session} />
-                {getSessionClientLabel(session) ? (
-                  <>
-                    <span aria-hidden="true" className="shrink-0">
-                      {MIDDLE_DOT}
-                    </span>
-                    <span dir="auto" className="truncate">
-                      {getSessionClientLabel(session)}
-                    </span>
-                  </>
-                ) : null}
               </div>
+              {getSessionClientLabel(session) ? (
+                <div
+                  title={getSessionClientLabel(session)}
+                  dir="auto"
+                  className="text-muted-foreground truncate text-[0.75rem]"
+                >
+                  {getSessionClientLabel(session)}
+                </div>
+              ) : null}
             </div>
             <div className="-me-1 shrink-0">{actions}</div>
           </div>
