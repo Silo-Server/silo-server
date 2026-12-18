@@ -433,12 +433,7 @@ function CardOverlaysLayer({
       }
     }
 
-    let cancelled = false;
-    const update = (width: number, height: number) => {
-      if (cancelled) return;
-      if (needsTopMeasure && width > 0) {
-        setLayerWidth((prev) => (Math.abs(prev - width) < 0.5 ? prev : width));
-      }
+    const applyDomVars = (width: number, height: number) => {
       if (needsLegacyBadges && preset) {
         applyLegacyPosterScale(layer, width, preset, baseBorderRadius);
       } else if (roundedPoster) {
@@ -453,8 +448,16 @@ function CardOverlaysLayer({
         applyLegacyWatchStatusScale(layer, width, height, variant);
       }
     };
+    let cancelled = false;
+    const syncLayerWidth = (width: number) => {
+      if (cancelled || !needsTopMeasure || width <= 0) return;
+      setLayerWidth((prev) => (Math.abs(prev - width) < 0.5 ? prev : width));
+    };
     const rect = layer.getBoundingClientRect();
-    queueMicrotask(() => update(rect.width, rect.height));
+    // Apply legacy CSS variables synchronously during layout so child
+    // TopFittedBadge microtask measurements always see updated font/padding sizes.
+    applyDomVars(rect.width, rect.height);
+    queueMicrotask(() => syncLayerWidth(rect.width));
     if (typeof ResizeObserver === "undefined") {
       return () => {
         cancelled = true;
@@ -462,7 +465,9 @@ function CardOverlaysLayer({
     }
     const observer = new ResizeObserver((entries) => {
       const entry = entries[0];
-      if (entry) update(entry.contentRect.width, entry.contentRect.height);
+      if (!entry) return;
+      applyDomVars(entry.contentRect.width, entry.contentRect.height);
+      syncLayerWidth(entry.contentRect.width);
     });
     observer.observe(layer);
     return () => {
