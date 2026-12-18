@@ -73,14 +73,13 @@ export default function EpisodeRow({ episode, rating, watched, progress }: Episo
             <Play className="size-6" />
           </div>
         )}
-        {overlayPrefs && (
-          <CardOverlays
-            data={overlayDataFromEpisodeListItem(episode)}
-            prefs={overlayPrefs}
-            variant="wide"
-            hasProgressBar={hasProgress}
-          />
-        )}
+        <CardOverlays
+          data={overlayPrefs ? overlayDataFromEpisodeListItem(episode) : null}
+          prefs={overlayPrefs}
+          userState={watchedState ? { played: true } : undefined}
+          variant="wide"
+          hasProgressBar={hasProgress}
+        />
         {hasProgress && <WatchProgressBar percent={derivedProgress} />}
       </div>
 

@@ -1,11 +1,13 @@
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
 import { useLanguageNamesLoaded } from "@/lib/languageNamesLoader";
+import { useUnstartedEpisodeCounts } from "@/hooks/useUnstartedEpisodeCounts";
 import {
   OverlayIcon,
   WORDMARK_TEXT,
   applyOverlayStyle,
   badgeFontWeight,
+  formatOverlayLines,
   getPreset,
   orderedOverlaysForPosition,
   overlayImageUrl,
@@ -23,16 +25,32 @@ import type {
   OverlayShadow,
 } from "@/lib/overlays";
 
+import { WatchStatusBadge } from "./CardWatchStatus";
 import {
   EDGE_GAP,
   EDGE_INSET,
   POSTER_REFERENCE_WIDTH,
-  WATCH_STATUS_SIZE,
+  TEXT_SCALE_FACTOR_CSS,
+  WATCH_STATUS_GAP,
+  applyLegacyWatchStatusScale,
   overlayLength,
+  resolveStaticWatchStatus,
   setLegacyLength,
   supportsContainerQueryUnits,
+  unstartedEpisodeCount,
+  watchStatusCss,
+  type CardOverlayVariant,
+  type ResolvedWatchStatus,
   type ScalingMode,
+  type WatchStatusState,
 } from "./overlayScale";
+import {
+  TOP_BADGE_COMPACT_ICON_GAP,
+  TOP_BADGE_COMPACT_PADDING_INLINE,
+  selectTopBadgeFit,
+  stackedRatingScale,
+  type TopBadgeFitDecision,
+} from "./topBadgeFit";
 
 // Corner stacks render at most this many badges; anything further down the
 // user's order is dropped rather than colliding with the opposite corner.
@@ -47,16 +65,17 @@ const VALUE_IMAGE_SCALE = 1.6;
 const POSTER_VARS = {
   edgeInset: "--card-overlay-edge-inset",
   edgeGap: "--card-overlay-edge-gap",
-  statusReserve: "--card-overlay-status-reserve",
   stackGap: "--card-overlay-stack-gap",
   fontSize: "--card-overlay-font-size",
   paddingInline: "--card-overlay-padding-inline",
+  compactPaddingInline: "--card-overlay-compact-padding-inline",
   paddingBlock: "--card-overlay-padding-block",
   borderRadius: "--card-overlay-border-radius",
   borderWidth: "--card-overlay-border-width",
   borderLeftWidth: "--card-overlay-border-left-width",
   iconSize: "--card-overlay-icon-size",
   iconGap: "--card-overlay-icon-gap",
+  compactIconGap: "--card-overlay-compact-icon-gap",
   imageHeight: "--card-overlay-image-height",
   textShadowX: "--card-overlay-text-shadow-x",
   textShadowY: "--card-overlay-text-shadow-y",
@@ -70,10 +89,6 @@ const POSTER_VARS = {
 function valueImageHeight(preset: OverlayPreset): number {
   return (preset.fontSize + preset.paddingBlock * 2) * VALUE_IMAGE_SCALE;
 }
-
-// How far the top badge row stops short of the right edge: the watch-status
-// corner plus the usual gap.
-const STATUS_RESERVE = WATCH_STATUS_SIZE + EDGE_GAP;
 
 function shadowValue(
   shadow: OverlayShadow,
@@ -102,13 +117,24 @@ function applyLegacyPosterScale(
 
   setLegacyLength(element, POSTER_VARS.edgeInset, EDGE_INSET, scale);
   setLegacyLength(element, POSTER_VARS.edgeGap, EDGE_GAP, scale);
-  setLegacyLength(element, POSTER_VARS.statusReserve, STATUS_RESERVE, scale);
   setLegacyLength(element, POSTER_VARS.stackGap, preset.stackGap, scale);
   setLegacyLength(element, POSTER_VARS.fontSize, preset.fontSize, scale);
   setLegacyLength(element, POSTER_VARS.paddingInline, preset.paddingInline, scale);
+  setLegacyLength(
+    element,
+    POSTER_VARS.compactPaddingInline,
+    Math.min(TOP_BADGE_COMPACT_PADDING_INLINE, preset.paddingInline),
+    scale,
+  );
   setLegacyLength(element, POSTER_VARS.paddingBlock, preset.paddingBlock, scale);
   setLegacyLength(element, POSTER_VARS.iconSize, preset.iconSize, scale);
   setLegacyLength(element, POSTER_VARS.iconGap, preset.iconGap, scale);
+  setLegacyLength(
+    element,
+    POSTER_VARS.compactIconGap,
+    Math.min(TOP_BADGE_COMPACT_ICON_GAP, preset.iconGap),
+    scale,
+  );
   setLegacyLength(element, POSTER_VARS.imageHeight, valueImageHeight(preset), scale);
   if (preset.borderRadius !== "full") {
     setLegacyLength(element, POSTER_VARS.borderRadius, borderRadius, scale);
@@ -133,12 +159,15 @@ function applyLegacyPosterScale(
 }
 
 interface CardOverlaysProps {
-  data: OverlayData;
-  prefs: CardOverlayPrefs;
-  variant?: "poster" | "wide";
+  /** Null or omitted when badges are off or the card has no overlay metadata. */
+  data?: OverlayData | null;
+  prefs?: CardOverlayPrefs | null;
+  /** Watch status for the top-right corner; renders even when badges are off. */
+  userState?: WatchStatusState;
+  variant?: CardOverlayVariant;
   /**
    * Set by hosts that draw a watch-progress bar along the bottom of the
-   * artwork (ContinueWatchingCard, EpisodeRow, SeasonEpisodeGrid). The bar
+   * artwork (ContinueWatchingCard, EpisodeRow, EpisodeCard). The bar
    * occupies the same edge strip as the bottom badge row, so the row rises
    * just clear of it; with no bar the badges stay flush in the corners.
    */
@@ -148,14 +177,14 @@ interface CardOverlaysProps {
 interface ResolvedBadge {
   def: OverlayDef;
   label: string;
+  formatLines: string[];
   accentColor: string | undefined;
   iconId: OverlayIconId | null;
   // Uploaded image refs: one in the icon's place, or one for the whole badge.
   image: string | null;
   valueImage: string | null;
   valueKey: string | null;
-  // The rating's source mark and bare score, when the preset draws chips or
-  // an uploaded image already shows the source.
+  // The rating's source mark and bare score, when the badge has both.
   sourceMark: string | null;
   score: string | null;
 }
@@ -177,6 +206,7 @@ function resolveBadge(
   return {
     def,
     label,
+    formatLines: formatOverlayLines(def.id, data),
     // The viewer's own accent wins; a data-driven accent (amber for a title
     // that needs attention) comes before the badge's default.
     accentColor: config?.accentColor ?? def.getAccent?.(data) ?? def.defaultAccent,
@@ -191,10 +221,10 @@ function resolveBadge(
 
 // A wordmark icon (HDR10, ATMOS, ...) spells its text as the mark itself; when
 // the label says the same thing, showing both reads "HDR10 HDR10".
-function labelRedundantWithIcon(badge: ResolvedBadge): boolean {
+function labelRedundantWithIcon(badge: ResolvedBadge, labelText = badge.label): boolean {
   if (!badge.iconId) return false;
   const mark = WORDMARK_TEXT[badge.iconId];
-  return mark !== undefined && mark.toLowerCase() === badge.label.trim().toLowerCase();
+  return mark !== undefined && mark.toLowerCase() === labelText.trim().toLowerCase();
 }
 
 type Rail = "left" | "right";
@@ -204,6 +234,19 @@ interface BadgeProps {
   preset: OverlayPreset;
   scalingMode: ScalingMode;
   rail?: Rail;
+  labelOverride?: string;
+  showIcon?: boolean;
+  compact?: boolean;
+  scaleX?: number;
+  fitWordmark?: boolean;
+  truncateCondensed?: boolean;
+  condensedRoomPx?: number | null;
+  condensedTextNaturalPx?: number | null;
+  condensedMediaNaturalPx?: number | null;
+  badgeRef?: React.Ref<HTMLSpanElement>;
+  mediaRef?: React.Ref<HTMLSpanElement>;
+  textRef?: React.Ref<HTMLSpanElement>;
+  onMediaLoad?: () => void;
 }
 
 // An administrator's uploaded image. A deleted image (404) falls back to
@@ -213,11 +256,13 @@ function UploadedImage({
   alt,
   height,
   onError,
+  onLoad,
 }: {
   imageRef: string;
   alt: string;
   height: string;
   onError: () => void;
+  onLoad?: () => void;
 }) {
   return (
     <img
@@ -226,35 +271,28 @@ function UploadedImage({
       draggable={false}
       decoding="async"
       onError={onError}
+      onLoad={onLoad}
       className="block max-w-full shrink-0 object-contain"
       style={{ height, width: "auto" }}
     />
   );
 }
 
-function Badge({ badge, preset, scalingMode, rail }: BadgeProps) {
-  const [failedImages, setFailedImages] = useState<ReadonlySet<string>>(() => new Set());
-  const failed = (ref: string) => setFailedImages((current) => new Set(current).add(ref));
+function buildBadgeGeometry(
+  badge: ResolvedBadge,
+  preset: OverlayPreset,
+  scalingMode: ScalingMode,
+  options: { rail?: Rail; compact?: boolean; contentScale?: number },
+): CSSProperties {
+  const { rail, compact = false, contentScale = 1 } = options;
   const length = (pixels: number, legacyVariable: string) =>
     overlayLength(pixels, scalingMode, legacyVariable);
-  const dataAttributes = {
-    "data-overlay-badge": "",
-    "data-overlay-id": badge.def.id,
-    "data-overlay-value": badge.valueKey ?? undefined,
-  };
-
-  if (badge.valueImage && !failedImages.has(badge.valueImage)) {
-    return (
-      <span {...dataAttributes} className="inline-flex max-w-full items-center">
-        <UploadedImage
-          imageRef={badge.valueImage}
-          alt={badge.label}
-          height={length(valueImageHeight(preset), POSTER_VARS.imageHeight)}
-          onError={() => failed(badge.valueImage as string)}
-        />
-      </span>
-    );
-  }
+  const padInlinePx = compact
+    ? Math.min(TOP_BADGE_COMPACT_PADDING_INLINE, preset.paddingInline)
+    : preset.paddingInline;
+  const padInlineVar = compact ? POSTER_VARS.compactPaddingInline : POSTER_VARS.paddingInline;
+  const iconGapPx = compact ? Math.min(TOP_BADGE_COMPACT_ICON_GAP, preset.iconGap) : preset.iconGap;
+  const iconGapVar = compact ? POSTER_VARS.compactIconGap : POSTER_VARS.iconGap;
 
   // A preset that follows the theme's corners names the theme's radius token;
   // any other radius, such as a style's shape, is drawn as declared.
@@ -267,13 +305,22 @@ function Badge({ badge, preset, scalingMode, rail }: BadgeProps) {
       : scalingMode === "fixed"
         ? baseRadius
         : `var(${POSTER_VARS.borderRadius}, ${baseRadius})`;
+
+  const baseFont = length(preset.fontSize, POSTER_VARS.fontSize);
+  const scaledFont =
+    contentScale === 1
+      ? `calc(${baseFont} * ${TEXT_SCALE_FACTOR_CSS})`
+      : `calc(${baseFont} * ${TEXT_SCALE_FACTOR_CSS} * ${Number(contentScale.toFixed(4))})`;
+
   const geometry: CSSProperties = {
-    columnGap: length(preset.iconGap, POSTER_VARS.iconGap),
-    paddingInline: length(preset.paddingInline, POSTER_VARS.paddingInline),
+    columnGap: length(iconGapPx, iconGapVar),
+    rowGap: length(iconGapPx, iconGapVar),
+    paddingInline: length(padInlinePx, padInlineVar),
     paddingBlock: length(preset.paddingBlock, POSTER_VARS.paddingBlock),
     // The inline size beats the preset's rem class, so it carries the
-    // text size itself: browser default and in-app scale (#1796).
-    fontSize: `calc(${length(preset.fontSize, POSTER_VARS.fontSize)} * var(--ui-root-text-ratio, 1))`,
+    // text size itself: browser default and in-app scale (#1796), capped at
+    // 1.35x so large text doesn't cover small posters.
+    fontSize: scaledFont,
     fontWeight: badgeFontWeight(preset.fontWeight),
     textTransform: preset.uppercase ? "uppercase" : "none",
   };
@@ -313,56 +360,640 @@ function Badge({ badge, preset, scalingMode, rail }: BadgeProps) {
       spread: POSTER_VARS.boxShadowSpread,
     });
   }
+  return geometry;
+}
 
-  const iconImage = badge.image && !failedImages.has(badge.image) ? badge.image : null;
+function Badge({
+  badge,
+  preset,
+  scalingMode,
+  rail,
+  labelOverride,
+  showIcon = true,
+  compact = false,
+  scaleX = 1,
+  fitWordmark = false,
+  truncateCondensed = false,
+  condensedRoomPx = null,
+  condensedTextNaturalPx = null,
+  condensedMediaNaturalPx = null,
+  badgeRef,
+  mediaRef,
+  textRef,
+  onMediaLoad,
+}: BadgeProps) {
+  const [failedImages, setFailedImages] = useState<ReadonlySet<string>>(() => new Set());
+  const failed = (ref: string) => setFailedImages((current) => new Set(current).add(ref));
+  const length = (pixels: number, legacyVariable: string) =>
+    overlayLength(pixels, scalingMode, legacyVariable);
+  const dataAttributes = {
+    "data-overlay-badge": "",
+    "data-overlay-id": badge.def.id,
+    "data-overlay-value": badge.valueKey ?? undefined,
+  };
+
+  if (!labelOverride && badge.valueImage && !failedImages.has(badge.valueImage)) {
+    return (
+      <span ref={badgeRef} {...dataAttributes} className="inline-flex max-w-full items-center">
+        <UploadedImage
+          imageRef={badge.valueImage}
+          alt={badge.label}
+          height={length(valueImageHeight(preset), POSTER_VARS.imageHeight)}
+          onError={() => failed(badge.valueImage as string)}
+          onLoad={onMediaLoad}
+        />
+      </span>
+    );
+  }
+
+  const labelText = labelOverride ?? badge.label;
+  const geometry = buildBadgeGeometry(badge, preset, scalingMode, { rail, compact });
+
+  const iconImage = showIcon && badge.image && !failedImages.has(badge.image) ? badge.image : null;
   const iconSize = length(preset.iconSize, POSTER_VARS.iconSize);
   // An uploaded image beside a rating stands for its source, so the label
   // drops the mark; the plate preset draws the mark as a chip instead.
   const sourceChip = !iconImage && preset.sourceChips && badge.sourceMark !== null;
   const scoreOnly = (iconImage !== null || sourceChip) && badge.score !== null;
-  const text = scoreOnly ? badge.score : labelRedundantWithIcon(badge) ? null : badge.label;
+  const text = scoreOnly
+    ? badge.score
+    : showIcon && labelRedundantWithIcon(badge, labelText)
+      ? null
+      : labelText;
   const chipColor = badge.accentColor ?? "#ffffff";
+  const isCondensed = scaleX < 0.999;
+
+  const chipNode = sourceChip ? (
+    <span
+      className="inline-block shrink-0 rounded-[0.2em] px-[0.35em] py-[0.15em] leading-none whitespace-nowrap"
+      style={{
+        background: chipColor,
+        color: readableTextOn(chipColor),
+        // The chip is its own solid fill, so a text shadow the badge draws
+        // for bare artwork stays off it.
+        textShadow: "none",
+      }}
+    >
+      {badge.sourceMark}
+    </span>
+  ) : null;
+
+  const mediaNode = iconImage ? (
+    <span ref={mediaRef} className="inline-flex shrink-0 items-center">
+      <UploadedImage
+        imageRef={iconImage}
+        alt=""
+        height={iconSize}
+        onError={() => failed(iconImage)}
+        onLoad={onMediaLoad}
+      />
+    </span>
+  ) : chipNode ? (
+    isCondensed && condensedMediaNaturalPx !== null && condensedMediaNaturalPx > 0 ? (
+      <span
+        className="flex shrink-0 items-center overflow-hidden"
+        style={{ width: `${Number((condensedMediaNaturalPx * scaleX).toFixed(2))}px` }}
+      >
+        <span
+          ref={mediaRef}
+          className="inline-flex shrink-0 items-center"
+          style={{ transform: `scaleX(${scaleX})`, transformOrigin: "left center" }}
+        >
+          {chipNode}
+        </span>
+      </span>
+    ) : (
+      <span ref={mediaRef} className="inline-flex shrink-0 items-center">
+        {chipNode}
+      </span>
+    )
+  ) : showIcon && badge.iconId ? (
+    <span
+      ref={mediaRef}
+      className={cn(
+        "inline-flex items-center",
+        fitWordmark ? "max-w-full min-w-0 shrink" : "shrink-0",
+      )}
+    >
+      <OverlayIcon
+        iconId={badge.iconId}
+        size={preset.iconSize}
+        cssSize={iconSize}
+        fitWordmark={fitWordmark}
+        className={fitWordmark ? "max-w-full shrink" : "shrink-0"}
+      />
+    </span>
+  ) : null;
+
+  const renderText = () => {
+    if (text === null) return null;
+    if (isCondensed && truncateCondensed && condensedRoomPx !== null && condensedRoomPx > 0) {
+      return (
+        <span
+          className="block min-w-0 overflow-hidden"
+          style={{ width: `${Number(condensedRoomPx.toFixed(2))}px` }}
+        >
+          <span
+            ref={textRef}
+            className="block truncate"
+            style={{
+              width: `${Number((condensedRoomPx / scaleX).toFixed(2))}px`,
+              transform: `scaleX(${scaleX})`,
+              transformOrigin: "left center",
+            }}
+          >
+            {text}
+          </span>
+        </span>
+      );
+    }
+    if (isCondensed && condensedTextNaturalPx !== null && condensedTextNaturalPx > 0) {
+      return (
+        <span
+          className="block shrink-0 overflow-hidden"
+          style={{ width: `${Number((condensedTextNaturalPx * scaleX).toFixed(2))}px` }}
+        >
+          <span
+            ref={textRef}
+            className="block whitespace-nowrap"
+            style={{ transform: `scaleX(${scaleX})`, transformOrigin: "left center" }}
+          >
+            {text}
+          </span>
+        </span>
+      );
+    }
+    return (
+      <span ref={textRef} className={scoreOnly ? "shrink-0 whitespace-nowrap" : "truncate"}>
+        {text}
+      </span>
+    );
+  };
 
   // min-w-0 lets a band's first mark truncate when it is too wide on its own.
   return (
     <span
+      ref={badgeRef}
       {...dataAttributes}
       className={`inline-flex max-w-full min-w-0 items-center gap-1 ${preset.badgeClass}`}
       style={{ ...preset.badgeStyle(badge.accentColor), ...geometry }}
     >
-      {iconImage ? (
-        <UploadedImage
-          imageRef={iconImage}
-          alt=""
-          height={iconSize}
-          onError={() => failed(iconImage)}
-        />
-      ) : sourceChip ? (
-        <span
-          className="shrink-0 rounded-[0.2em] px-[0.35em] py-[0.15em] leading-none"
-          style={{
-            background: chipColor,
-            color: readableTextOn(chipColor),
-            // The chip is its own solid fill, so a text shadow the badge draws
-            // for bare artwork stays off it.
-            textShadow: "none",
-          }}
-        >
-          {badge.sourceMark}
-        </span>
-      ) : (
-        badge.iconId && (
-          <OverlayIcon
-            iconId={badge.iconId}
-            size={preset.iconSize}
-            cssSize={iconSize}
-            className="shrink-0"
-          />
-        )
-      )}
+      {mediaNode}
       {/* A cut score ("6.") misleads, so a bare score never truncates. */}
-      {text !== null && <span className={scoreOnly ? "shrink-0" : "truncate"}>{text}</span>}
+      {renderText()}
     </span>
+  );
+}
+
+// Stacks a rating's source mark (uploaded image, plate chip, or text mark)
+// above its bare score inside one compact badge, scaling both proportionally
+// down to 0.5x rather than cutting the score.
+function StackedRatingBadge({
+  badge,
+  preset,
+  scalingMode,
+  availableWidth,
+}: {
+  badge: ResolvedBadge;
+  preset: OverlayPreset;
+  scalingMode: ScalingMode;
+  availableWidth: number;
+}) {
+  const [failedImages, setFailedImages] = useState<ReadonlySet<string>>(() => new Set());
+  const failed = (ref: string) => setFailedImages((current) => new Set(current).add(ref));
+  const key = `${badge.def.id}:${badge.sourceMark ?? ""}:${badge.score ?? ""}:${badge.image ?? ""}:${preset.id}:${preset.fontSize}`;
+  const [scaleState, setScaleState] = useState<{
+    key: string;
+    scale: number;
+    hidden: boolean;
+  }>({ key, scale: 1, hidden: false });
+  const badgeRef = useRef<HTMLSpanElement>(null);
+  const sourceRef = useRef<HTMLSpanElement>(null);
+  const scoreRef = useRef<HTMLSpanElement>(null);
+  // Natural unscaled widest line measured at scale === 1 for the current key.
+  const naturalLineRef = useRef<{ key: string; width: number } | null>(null);
+
+  const activeScale = scaleState.key === key ? scaleState.scale : 1;
+  const activeHidden = scaleState.key === key ? scaleState.hidden : false;
+  const iconImage = badge.image && !failedImages.has(badge.image) ? badge.image : null;
+  const chipColor = badge.accentColor ?? "#ffffff";
+  const length = (pixels: number, legacyVariable: string) =>
+    overlayLength(pixels, scalingMode, legacyVariable);
+
+  const measure = useCallback(() => {
+    const el = badgeRef.current;
+    if (!el) return;
+    const computed = getComputedStyle(el);
+    const chromeX =
+      (Number.parseFloat(computed.paddingLeft) || 0) +
+      (Number.parseFloat(computed.paddingRight) || 0) +
+      (Number.parseFloat(computed.borderLeftWidth) || 0) +
+      (Number.parseFloat(computed.borderRightWidth) || 0);
+    const sourceWidth = sourceRef.current?.scrollWidth ?? 0;
+    const scoreWidth = scoreRef.current?.scrollWidth ?? 0;
+    const widestCurrent = Math.max(sourceWidth, scoreWidth);
+    if (widestCurrent > 0) {
+      // Recover unscaled width using the active scale so growing back wide
+      // restores scale 1 without needing a probe render.
+      const unscaledWidest = activeScale > 0 ? widestCurrent / activeScale : widestCurrent;
+      naturalLineRef.current = { key, width: unscaledWidest };
+    }
+    const baseWidest =
+      naturalLineRef.current?.key === key ? naturalLineRef.current.width : widestCurrent;
+    const next = stackedRatingScale(availableWidth, chromeX, baseWidest);
+    setScaleState((prev) => {
+      if (next === null) {
+        return prev.key === key && prev.hidden ? prev : { key, scale: prev.scale, hidden: true };
+      }
+      if (prev.key === key && !prev.hidden && Math.abs(prev.scale - next) < 0.01) {
+        return prev;
+      }
+      return { key, scale: next, hidden: false };
+    });
+  }, [activeScale, availableWidth, key]);
+
+  useLayoutEffect(() => {
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) measure();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [measure]);
+
+  if (activeHidden) return null;
+
+  const geometry = buildBadgeGeometry(badge, preset, scalingMode, {
+    compact: true,
+    contentScale: activeScale,
+  });
+  const baseIconSize = length(preset.iconSize, POSTER_VARS.iconSize);
+  const iconSize =
+    activeScale === 1 ? baseIconSize : `calc(${baseIconSize} * ${Number(activeScale.toFixed(4))})`;
+
+  return (
+    <span
+      ref={badgeRef}
+      data-overlay-badge=""
+      data-overlay-id={badge.def.id}
+      data-overlay-value={badge.valueKey ?? undefined}
+      data-overlay-stacked-rating=""
+      className={`inline-flex max-w-full min-w-0 flex-col items-center ${preset.badgeClass}`}
+      style={{ ...preset.badgeStyle(badge.accentColor), ...geometry }}
+    >
+      {iconImage ? (
+        <span ref={sourceRef} className="inline-flex max-w-full shrink-0 items-center">
+          <UploadedImage
+            imageRef={iconImage}
+            alt=""
+            height={iconSize}
+            onError={() => failed(iconImage)}
+            onLoad={measure}
+          />
+        </span>
+      ) : badge.sourceMark ? (
+        preset.sourceChips ? (
+          <span
+            ref={sourceRef}
+            className="max-w-full shrink-0 rounded-[0.2em] px-[0.35em] py-[0.15em] leading-none whitespace-nowrap"
+            style={{
+              background: chipColor,
+              color: readableTextOn(chipColor),
+              textShadow: "none",
+            }}
+          >
+            {badge.sourceMark}
+          </span>
+        ) : (
+          <span ref={sourceRef} className="max-w-full shrink-0 whitespace-nowrap">
+            {badge.sourceMark}
+          </span>
+        )
+      ) : null}
+      {badge.score !== null && (
+        <span ref={scoreRef} className="shrink-0 whitespace-nowrap">
+          {badge.score}
+        </span>
+      )}
+    </span>
+  );
+}
+
+interface BadgeBaseline {
+  key: string;
+  borderX: number;
+  normalPadX: number;
+  compactPadX: number;
+  mediaWidth: number;
+  textWidth: number;
+  normalGapX: number;
+  compactGapX: number;
+  layerWidth: number;
+  rootFontPx: number;
+}
+
+interface TopBadgeFitState {
+  key: string;
+  decision: TopBadgeFitDecision;
+  condensedTextNaturalPx: number | null;
+  condensedMediaNaturalPx: number | null;
+  condensedRoomPx: number | null;
+}
+
+// Fits one top-left badge beside the watch-status corner, stepping through
+// normal -> compact -> condensed (0.8x) -> split format lines / stacked rating
+// -> condensed ellipsis, and hiding if no inner room remains.
+function TopFittedBadge({
+  badge,
+  preset,
+  scalingMode,
+  availableWidth,
+  layerWidth,
+  labelOverride,
+  showIcon = true,
+  allowFormatSplit = true,
+}: {
+  badge: ResolvedBadge;
+  preset: OverlayPreset;
+  scalingMode: ScalingMode;
+  availableWidth: number | null;
+  layerWidth: number;
+  labelOverride?: string;
+  showIcon?: boolean;
+  allowFormatSplit?: boolean;
+}) {
+  const badgeRef = useRef<HTMLSpanElement>(null);
+  const mediaRef = useRef<HTMLSpanElement>(null);
+  const textRef = useRef<HTMLSpanElement>(null);
+  const baselineRef = useRef<BadgeBaseline | null>(null);
+  const [fitState, setFitState] = useState<TopBadgeFitState | null>(null);
+  const [measureVersion, setMeasureVersion] = useState(0);
+
+  const labelText = labelOverride ?? badge.label;
+  const hasWordmark = showIcon && badge.iconId !== null && badge.iconId in WORDMARK_TEXT;
+  const canSplitFormat = allowFormatSplit && !labelOverride && badge.formatLines.length > 1;
+  const hasSourceChip = !badge.image && preset.sourceChips && badge.sourceMark !== null;
+  const canStackRating =
+    !labelOverride && badge.score !== null && (badge.sourceMark !== null || badge.image !== null);
+  const badgeKey = [
+    badge.def.id,
+    labelText,
+    badge.iconId ?? "",
+    badge.image ?? "",
+    badge.valueImage ?? "",
+    badge.sourceMark ?? "",
+    badge.score ?? "",
+    showIcon ? "1" : "0",
+    preset.id,
+    preset.fontSize,
+    preset.paddingInline,
+    preset.iconGap,
+    preset.fontWeight,
+    preset.uppercase ? "u" : "n",
+    scalingMode,
+  ].join("|");
+
+  const activeFit = fitState?.key === badgeKey ? fitState : null;
+  const decision = activeFit?.decision ?? null;
+
+  const computeAndApply = useCallback(() => {
+    if (availableWidth === null || (!labelOverride && badge.valueImage)) return;
+
+    const rootFontPx =
+      typeof document !== "undefined"
+        ? Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+        : 16;
+
+    // Capture exact DOM measurements while rendered in unscaled single-line mode.
+    const isUnscaledSingle =
+      decision === null ||
+      (decision.kind === "single" && decision.scaleX === 1 && !decision.truncate);
+    const needsMeasure = baselineRef.current?.key !== badgeKey && isUnscaledSingle;
+    if (needsMeasure) {
+      const el = badgeRef.current;
+      if (!el) return;
+      const computed = getComputedStyle(el);
+      const borderX =
+        (Number.parseFloat(computed.borderLeftWidth) || 0) +
+        (Number.parseFloat(computed.borderRightWidth) || 0);
+      const effectiveLayerWidth = layerWidth > 0 ? layerWidth : POSTER_REFERENCE_WIDTH;
+      const scale = scalingMode === "fixed" ? 1 : effectiveLayerWidth / POSTER_REFERENCE_WIDTH;
+      const normalPadX = preset.paddingInline * 2 * scale;
+      const compactPadX =
+        Math.min(TOP_BADGE_COMPACT_PADDING_INLINE, preset.paddingInline) * 2 * scale;
+      const mediaWidth = mediaRef.current?.getBoundingClientRect().width ?? 0;
+      const textRectWidth = textRef.current?.getBoundingClientRect().width ?? 0;
+      const textWidth = Math.max(textRef.current?.scrollWidth ?? 0, textRectWidth);
+      const hasBoth = mediaWidth > 0 && textWidth > 0;
+      const normalGapX = hasBoth ? preset.iconGap * scale : 0;
+      const compactGapX = hasBoth
+        ? Math.min(TOP_BADGE_COMPACT_ICON_GAP, preset.iconGap) * scale
+        : 0;
+      baselineRef.current = {
+        key: badgeKey,
+        borderX,
+        normalPadX,
+        compactPadX,
+        mediaWidth,
+        textWidth,
+        normalGapX,
+        compactGapX,
+        layerWidth: effectiveLayerWidth,
+        rootFontPx,
+      };
+    }
+
+    const base = baselineRef.current;
+    if (!base || base.key !== badgeKey) return;
+    const cardScaleRatio =
+      scalingMode === "fixed" || base.layerWidth <= 0 || layerWidth <= 0
+        ? 1
+        : layerWidth / base.layerWidth;
+    const baseTextFactor = Math.min(Math.max(base.rootFontPx / 16, 1), 1.35);
+    const currentTextFactor = Math.min(Math.max(rootFontPx / 16, 1), 1.35);
+    const textScaleRatio = cardScaleRatio * (currentTextFactor / baseTextFactor);
+
+    const scaledBorderX = base.borderX * cardScaleRatio;
+    const scaledNormalPadX = base.normalPadX * cardScaleRatio;
+    const scaledCompactPadX = base.compactPadX * cardScaleRatio;
+    const scaledMediaWidth = base.mediaWidth * (hasSourceChip ? textScaleRatio : cardScaleRatio);
+    const scaledTextWidth = base.textWidth * textScaleRatio;
+    const scaledNormalGapX = base.normalGapX * cardScaleRatio;
+    const scaledCompactGapX = base.compactGapX * cardScaleRatio;
+
+    const next = selectTopBadgeFit({
+      availableWidth,
+      borderX: scaledBorderX,
+      normalPadX: scaledNormalPadX,
+      compactPadX: scaledCompactPadX,
+      mediaWidth: scaledMediaWidth,
+      textWidth: scaledTextWidth,
+      normalGapX: scaledNormalGapX,
+      compactGapX: scaledCompactGapX,
+      hasWordmark,
+      hasSourceChip,
+      canSplitFormat,
+      canStackRating,
+    });
+    const nextRoomPx =
+      next.kind === "single" && next.truncate
+        ? Math.max(
+            0,
+            availableWidth -
+              scaledBorderX -
+              scaledCompactPadX -
+              scaledCompactGapX -
+              (hasSourceChip ? 0 : scaledMediaWidth),
+          )
+        : null;
+
+    setFitState((prev) => {
+      if (
+        prev &&
+        prev.key === badgeKey &&
+        prev.decision.kind === next.kind &&
+        prev.condensedRoomPx === nextRoomPx &&
+        prev.condensedTextNaturalPx === scaledTextWidth &&
+        prev.condensedMediaNaturalPx === scaledMediaWidth &&
+        (prev.decision.kind !== "single" ||
+          (next.kind === "single" &&
+            prev.decision.compact === next.compact &&
+            prev.decision.fitWordmark === next.fitWordmark &&
+            prev.decision.truncate === next.truncate &&
+            Math.abs(prev.decision.scaleX - next.scaleX) < 0.01))
+      ) {
+        return prev;
+      }
+      return {
+        key: badgeKey,
+        decision: next,
+        condensedTextNaturalPx: scaledTextWidth,
+        condensedMediaNaturalPx: scaledMediaWidth,
+        condensedRoomPx: nextRoomPx,
+      };
+    });
+  }, [
+    availableWidth,
+    badge.valueImage,
+    badgeKey,
+    canSplitFormat,
+    canStackRating,
+    decision,
+    hasSourceChip,
+    hasWordmark,
+    labelOverride,
+    layerWidth,
+    preset.iconGap,
+    preset.paddingInline,
+    scalingMode,
+  ]);
+
+  useLayoutEffect(() => {
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) computeAndApply();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [computeAndApply, measureVersion]);
+
+  // Re-measure once web fonts finish loading if glyphs changed width.
+  useLayoutEffect(() => {
+    const fonts = typeof document !== "undefined" ? document.fonts : undefined;
+    if (!fonts?.ready) return;
+    let cancelled = false;
+    void fonts.ready.then(() => {
+      if (!cancelled) {
+        baselineRef.current = null;
+        setFitState(null);
+        setMeasureVersion((v) => v + 1);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [badgeKey]);
+
+  const handleMediaLoad = useCallback(() => {
+    baselineRef.current = null;
+    setFitState(null);
+    setMeasureVersion((v) => v + 1);
+  }, []);
+
+  if (availableWidth === null || (!labelOverride && badge.valueImage)) {
+    return (
+      <Badge
+        badge={badge}
+        preset={preset}
+        scalingMode={scalingMode}
+        labelOverride={labelOverride}
+        showIcon={showIcon}
+        onMediaLoad={handleMediaLoad}
+      />
+    );
+  }
+
+  if (decision?.kind === "hidden") {
+    return null;
+  }
+
+  if (decision?.kind === "split") {
+    return (
+      <div
+        className="flex max-w-full min-w-0 flex-col items-start"
+        style={{ gap: overlayLength(preset.stackGap, scalingMode, POSTER_VARS.stackGap) }}
+      >
+        {badge.formatLines.map((line, index) => (
+          <TopFittedBadge
+            key={`${badge.def.id}:${index}`}
+            badge={badge}
+            preset={preset}
+            scalingMode={scalingMode}
+            availableWidth={availableWidth}
+            layerWidth={layerWidth}
+            labelOverride={line}
+            showIcon={index === 0}
+            allowFormatSplit={false}
+          />
+        ))}
+      </div>
+    );
+  }
+
+  if (decision?.kind === "stackRating") {
+    return (
+      <StackedRatingBadge
+        badge={badge}
+        preset={preset}
+        scalingMode={scalingMode}
+        availableWidth={availableWidth}
+      />
+    );
+  }
+
+  const single = decision?.kind === "single" ? decision : null;
+
+  return (
+    <Badge
+      badge={badge}
+      preset={preset}
+      scalingMode={scalingMode}
+      labelOverride={labelOverride}
+      showIcon={showIcon}
+      compact={single?.compact ?? false}
+      scaleX={single?.scaleX ?? 1}
+      fitWordmark={single?.fitWordmark ?? false}
+      truncateCondensed={single?.truncate ?? false}
+      condensedRoomPx={activeFit?.condensedRoomPx ?? null}
+      condensedTextNaturalPx={activeFit?.condensedTextNaturalPx ?? null}
+      condensedMediaNaturalPx={activeFit?.condensedMediaNaturalPx ?? null}
+      badgeRef={badgeRef}
+      mediaRef={mediaRef}
+      textRef={textRef}
+      onMediaLoad={handleMediaLoad}
+    />
   );
 }
 
@@ -393,6 +1024,98 @@ function BadgeStack({
           rail={rail}
         />
       ))}
+    </div>
+  );
+}
+
+function TopCornerRow({
+  badges,
+  preset,
+  scalingMode,
+  status,
+  variant,
+  statusScalingMode,
+  edgeInset,
+  edgeGap,
+  layerWidth,
+}: {
+  badges: ResolvedBadge[];
+  preset: OverlayPreset;
+  scalingMode: ScalingMode;
+  status: ResolvedWatchStatus | null;
+  variant: CardOverlayVariant;
+  statusScalingMode: ScalingMode;
+  edgeInset: string;
+  edgeGap: string;
+  layerWidth: number;
+}) {
+  const slotRef = useRef<HTMLDivElement>(null);
+  const [slotWidth, setSlotWidth] = useState<number | null>(null);
+  const wsCss = watchStatusCss(variant, statusScalingMode);
+
+  useLayoutEffect(() => {
+    if (!status) return;
+    const slot = slotRef.current;
+    if (!slot) return;
+    let cancelled = false;
+    const update = () => {
+      if (cancelled) return;
+      const padLeft = Number.parseFloat(getComputedStyle(slot).paddingLeft) || 0;
+      const width = Math.max(0, slot.getBoundingClientRect().width - padLeft);
+      setSlotWidth((prev) => (prev !== null && Math.abs(prev - width) < 0.5 ? prev : width));
+    };
+    queueMicrotask(update);
+    if (typeof ResizeObserver === "undefined") {
+      return () => {
+        cancelled = true;
+      };
+    }
+    const observer = new ResizeObserver(update);
+    observer.observe(slot);
+    return () => {
+      cancelled = true;
+      observer.disconnect();
+    };
+  }, [status, variant, scalingMode]);
+
+  return (
+    <div
+      data-overlay-edge="top"
+      className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start"
+      style={{
+        columnGap: status ? `${WATCH_STATUS_GAP}px` : edgeGap,
+        paddingRight: status ? 0 : edgeInset,
+      }}
+    >
+      <div
+        ref={slotRef}
+        className="flex min-w-0 flex-1 flex-col items-start"
+        style={{
+          paddingTop: edgeInset,
+          paddingLeft: edgeInset,
+          gap: overlayLength(preset.stackGap, scalingMode, POSTER_VARS.stackGap),
+        }}
+      >
+        {badges.map((badge) =>
+          status ? (
+            <TopFittedBadge
+              key={badge.def.id}
+              badge={badge}
+              preset={preset}
+              scalingMode={scalingMode}
+              availableWidth={slotWidth}
+              layerWidth={layerWidth}
+            />
+          ) : (
+            <Badge key={badge.def.id} badge={badge} preset={preset} scalingMode={scalingMode} />
+          ),
+        )}
+      </div>
+      {status ? (
+        <div className="shrink-0" style={{ paddingTop: wsCss.inset, paddingRight: wsCss.inset }}>
+          <WatchStatusBadge status={status} variant={variant} scalingMode={statusScalingMode} />
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -514,11 +1237,27 @@ function BandMarks({
   );
 }
 
+// Only unstarted series/seasons subscribe to ui.card_unstarted_episode_counts,
+// so movies, episodes, and started shows pay no settings hook overhead.
+function CardOverlaysWithUnstartedCount({
+  unstartedCount,
+  ...props
+}: Omit<CardOverlaysProps, "userState"> & { unstartedCount: number }) {
+  const show = useUnstartedEpisodeCounts();
+  return (
+    <CardOverlaysLayer
+      {...props}
+      status={show ? { kind: "remaining", count: unstartedCount } : null}
+    />
+  );
+}
+
 // Each card edge renders as ONE flex row holding the corner stacks on that
 // edge. Sharing a row lets flexbox divide the card width between opposing
 // corners (min-w-0 + truncate), so wide badges shrink instead of overlapping.
-// The top row holds only the left corner and stops short of the top-right
-// corner, which belongs to the watch-status indicator (CardWatchStatus).
+// The top row shares the top edge between top-left badges and the watch-status
+// indicator (WatchStatusBadge) in the top-right corner, using the status
+// mark's actual width rather than a fixed reservation.
 // Badges placed on an edge rail stack vertically, centred on that side.
 //
 // Stacking contract with the card quick actions (watched/favorite bottom-left,
@@ -532,57 +1271,93 @@ function BandMarks({
 export default function CardOverlays({
   data,
   prefs,
+  userState,
   variant = "poster",
   hasProgressBar = false,
 }: CardOverlaysProps) {
+  const staticStatus = resolveStaticWatchStatus(userState, variant);
+  if (staticStatus === null) {
+    const unstarted = unstartedEpisodeCount(userState, variant);
+    if (unstarted !== null) {
+      return (
+        <CardOverlaysWithUnstartedCount
+          data={data}
+          prefs={prefs}
+          variant={variant}
+          hasProgressBar={hasProgressBar}
+          unstartedCount={unstarted}
+        />
+      );
+    }
+  }
+  return (
+    <CardOverlaysLayer
+      data={data}
+      prefs={prefs}
+      variant={variant}
+      hasProgressBar={hasProgressBar}
+      status={staticStatus}
+    />
+  );
+}
+
+function CardOverlaysLayer({
+  data,
+  prefs,
+  variant = "poster",
+  hasProgressBar = false,
+  status,
+}: Omit<CardOverlaysProps, "userState"> & { status: ResolvedWatchStatus | null }) {
   // The language badge resolves names from lazily loaded data and stays empty
   // until it arrives; this re-renders the card when it does. Cards without the
   // badge skip the re-render.
-  useLanguageNamesLoaded(prefs.items.original_language?.enabled === true);
+  useLanguageNamesLoaded(Boolean(data && prefs?.items.original_language?.enabled === true));
   const preset = useMemo(
-    () => applyOverlayStyle(getPreset(prefs.preset), prefs.style),
-    [prefs.preset, prefs.style],
+    () => (prefs ? applyOverlayStyle(getPreset(prefs.preset), prefs.style) : null),
+    [prefs],
   );
-  const resolve = (pos: OverlayPosition, limit: number): ResolvedBadge[] =>
-    orderedOverlaysForPosition(prefs, pos)
+  const resolve = (pos: OverlayPosition, limit: number): ResolvedBadge[] => {
+    if (!data || !prefs || !preset) return [];
+    return orderedOverlaysForPosition(prefs, pos)
       .map((def) => resolveBadge(def, data, preset, prefs.items[def.id]))
       .filter((badge): badge is ResolvedBadge => badge !== null)
       .slice(0, limit);
+  };
 
   const topLeft = resolve("top-left", MAX_BADGES_PER_CORNER);
   const bottomLeft = resolve("bottom-left", MAX_BADGES_PER_CORNER);
   const bottomRight = resolve("bottom-right", MAX_BADGES_PER_CORNER);
   const leftRail = resolve("left-edge", MAX_BADGES_PER_RAIL);
   const rightRail = resolve("right-edge", MAX_BADGES_PER_RAIL);
+  const hasAnyBadges =
+    topLeft.length > 0 ||
+    bottomLeft.length > 0 ||
+    bottomRight.length > 0 ||
+    leftRail.length > 0 ||
+    rightRail.length > 0;
+
   const wide = variant === "wide";
-  const band = preset.layout === "band";
-  const scalingMode: ScalingMode = wide
-    ? "fixed"
-    : supportsContainerQueryUnits()
-      ? "container"
-      : "legacy";
+  const hasContainerUnits = supportsContainerQueryUnits();
+  const scalingMode: ScalingMode = wide ? "fixed" : hasContainerUnits ? "container" : "legacy";
+  const statusScalingMode: ScalingMode = hasContainerUnits ? "container" : "legacy";
   const layerRef = useRef<HTMLDivElement>(null);
-  const edgeInset = overlayLength(EDGE_INSET, scalingMode, POSTER_VARS.edgeInset);
-  const edgeGap = overlayLength(EDGE_GAP, scalingMode, POSTER_VARS.edgeGap);
-  // Poster cards keep the top-right corner clear for the watch-status
-  // indicator; wide cards never draw it.
-  const topRight = !wide
-    ? `calc(${edgeInset} + ${overlayLength(STATUS_RESERVE, scalingMode, POSTER_VARS.statusReserve)})`
-    : edgeInset;
-  // A filled badge on a rail sits flush against the edge as a tab; a
-  // transparent one (minimal, band) keeps the corner inset.
-  const flushRails = !band && preset.id !== "minimal";
-  const railInset = flushRails ? 0 : edgeInset;
+  const [layerWidth, setLayerWidth] = useState(POSTER_REFERENCE_WIDTH);
 
   useLayoutEffect(() => {
     const layer = layerRef.current;
-    const roundedPoster = scalingMode !== "fixed" && preset.borderRadius !== "full";
-    if (!layer || (scalingMode !== "legacy" && !roundedPoster)) {
+    if (!layer || (!hasAnyBadges && !status)) return;
+    const roundedPoster =
+      preset !== null && scalingMode !== "fixed" && preset.borderRadius !== "full";
+    const needsLegacyBadges = preset !== null && scalingMode === "legacy";
+    const needsLegacyStatus = status !== null && statusScalingMode === "legacy";
+    const needsTopMeasure = topLeft.length > 0 && status !== null && preset?.layout !== "band";
+
+    if (!needsLegacyBadges && !roundedPoster && !needsLegacyStatus && !needsTopMeasure) {
       return;
     }
 
-    let baseBorderRadius = preset.borderRadius === "full" ? 0 : preset.borderRadius;
-    if (roundedPoster) {
+    let baseBorderRadius = preset && preset.borderRadius !== "full" ? preset.borderRadius : 0;
+    if (roundedPoster && preset) {
       layer.style.removeProperty(POSTER_VARS.borderRadius);
       const badge = layer.querySelector<HTMLElement>("span[data-overlay-badge][class*='rounded']");
       if (badge) {
@@ -595,11 +1370,15 @@ export default function CardOverlays({
       }
     }
 
-    if (typeof ResizeObserver === "undefined") return;
-    const update = (width: number) => {
-      if (scalingMode === "legacy") {
+    let cancelled = false;
+    const update = (width: number, height: number) => {
+      if (cancelled) return;
+      if (needsTopMeasure && width > 0) {
+        setLayerWidth((prev) => (Math.abs(prev - width) < 0.5 ? prev : width));
+      }
+      if (needsLegacyBadges && preset) {
         applyLegacyPosterScale(layer, width, preset, baseBorderRadius);
-      } else {
+      } else if (roundedPoster) {
         setLegacyLength(
           layer,
           POSTER_VARS.borderRadius,
@@ -607,15 +1386,40 @@ export default function CardOverlays({
           width / POSTER_REFERENCE_WIDTH,
         );
       }
+      if (needsLegacyStatus) {
+        applyLegacyWatchStatusScale(layer, width, height, variant);
+      }
     };
-    update(layer.getBoundingClientRect().width);
+    const rect = layer.getBoundingClientRect();
+    queueMicrotask(() => update(rect.width, rect.height));
+    if (typeof ResizeObserver === "undefined") {
+      return () => {
+        cancelled = true;
+      };
+    }
     const observer = new ResizeObserver((entries) => {
       const entry = entries[0];
-      if (entry) update(entry.contentRect.width);
+      if (entry) update(entry.contentRect.width, entry.contentRect.height);
     });
     observer.observe(layer);
-    return () => observer.disconnect();
-  }, [preset, scalingMode]);
+    return () => {
+      cancelled = true;
+      observer.disconnect();
+    };
+  }, [hasAnyBadges, preset, scalingMode, status, statusScalingMode, topLeft.length, variant]);
+
+  if (!hasAnyBadges && !status) {
+    return null;
+  }
+
+  const band = preset?.layout === "band";
+  const edgeInset = overlayLength(EDGE_INSET, scalingMode, POSTER_VARS.edgeInset);
+  const edgeGap = overlayLength(EDGE_GAP, scalingMode, POSTER_VARS.edgeGap);
+  const wsCss = watchStatusCss(variant, statusScalingMode);
+  // A filled badge on a rail sits flush against the edge as a tab; a
+  // transparent one (minimal, band) keeps the corner inset.
+  const flushRails = !band && preset?.id !== "minimal";
+  const railInset = flushRails ? 0 : edgeInset;
 
   const bandScrim = (edge: "top" | "bottom"): CSSProperties => ({
     background: `linear-gradient(to ${edge === "top" ? "bottom" : "top"}, rgb(0 0 0 / 0.85), rgb(0 0 0 / 0.6) 55%, transparent)`,
@@ -624,38 +1428,69 @@ export default function CardOverlays({
   return (
     // Positions are on the artwork, which doesn't mirror: the layer lays out left to
     // right in every language (its rows are flex rows, and the overflow check
-    // measures right edges).
+    // measures right edges). container-type: size lets watch status scale with
+    // width, height, or the shorter side (cqi, cqh, cqmin).
     <div
       ref={layerRef}
       dir="ltr"
       data-card-overlays={variant}
       className="@container/card-overlays pointer-events-none absolute inset-0 z-10"
+      style={{ containerType: "size" }}
     >
+      {topLeft.length === 0 && status ? (
+        <div
+          data-overlay-edge="top"
+          className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-end"
+        >
+          <div className="shrink-0" style={{ paddingTop: wsCss.inset, paddingRight: wsCss.inset }}>
+            <WatchStatusBadge status={status} variant={variant} scalingMode={statusScalingMode} />
+          </div>
+        </div>
+      ) : null}
       {topLeft.length > 0 &&
+        preset &&
         (band ? (
           <div
             data-overlay-edge="top"
             className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start"
             style={{
               ...bandScrim("top"),
-              paddingTop: edgeInset,
               paddingLeft: edgeInset,
-              paddingRight: topRight,
+              paddingRight: status ? 0 : edgeInset,
               paddingBottom: `calc(${edgeInset} * 3)`,
+              columnGap: edgeGap,
             }}
           >
-            <BandMarks badges={topLeft} preset={preset} scalingMode={scalingMode} />
+            <div className="min-w-0 flex-1" style={{ paddingTop: edgeInset }}>
+              <BandMarks badges={topLeft} preset={preset} scalingMode={scalingMode} />
+            </div>
+            {status ? (
+              <div
+                className="shrink-0"
+                style={{ paddingTop: wsCss.inset, paddingRight: wsCss.inset }}
+              >
+                <WatchStatusBadge
+                  status={status}
+                  variant={variant}
+                  scalingMode={statusScalingMode}
+                />
+              </div>
+            ) : null}
           </div>
         ) : (
-          <div
-            data-overlay-edge="top"
-            className="pointer-events-none absolute inset-x-2 top-2 z-10 flex items-start justify-start gap-2"
-            style={{ top: edgeInset, right: topRight, left: edgeInset, gap: edgeGap }}
-          >
-            <BadgeStack badges={topLeft} align="start" preset={preset} scalingMode={scalingMode} />
-          </div>
+          <TopCornerRow
+            badges={topLeft}
+            preset={preset}
+            scalingMode={scalingMode}
+            status={status}
+            variant={variant}
+            statusScalingMode={statusScalingMode}
+            edgeInset={edgeInset}
+            edgeGap={edgeGap}
+            layerWidth={layerWidth}
+          />
         ))}
-      {leftRail.length > 0 && (
+      {leftRail.length > 0 && preset && (
         <div
           data-overlay-edge="left"
           className="pointer-events-none absolute top-1/2 z-10 flex max-w-[60%] -translate-y-1/2"
@@ -670,7 +1505,7 @@ export default function CardOverlays({
           />
         </div>
       )}
-      {rightRail.length > 0 && (
+      {rightRail.length > 0 && preset && (
         <div
           data-overlay-edge="right"
           className="pointer-events-none absolute top-1/2 z-10 flex max-w-[60%] -translate-y-1/2 justify-end"
@@ -686,6 +1521,7 @@ export default function CardOverlays({
         </div>
       )}
       {(bottomLeft.length > 0 || bottomRight.length > 0) &&
+        preset &&
         (band ? (
           /* One centred strip for the whole bottom edge, left corner first. */
           <div
