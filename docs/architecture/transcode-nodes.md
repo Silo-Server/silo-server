@@ -1621,7 +1621,7 @@ API servers, since a rebuild's resolve answer would outgrow what a node reads.
   did not approve.
 - A relay permit and its signing key let their holder read one transport or
   one prepared artifact from the node, and acknowledge that transport's
-  segments, until the permit lapses (at most 35 seconds after the core minted
+  segments, until the permit lapses (at most 60 seconds after the core minted
   it). They open no other route of the node and say nothing about the node's
   key ([what a permit allows](proxy-nodes.md#what-a-permit-allows)).
 - A node cannot write another node's state: report fences, session keys,

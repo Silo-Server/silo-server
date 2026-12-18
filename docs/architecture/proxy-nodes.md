@@ -224,7 +224,9 @@ It carries every configuration value a proxy reads: its row id and name, the
 FFmpeg path and transcode directory, the trusted reverse proxies, the
 download bandwidth caps, the log settings, and the public half of the
 [signing keys](#signing-keys). It never carries `auth.jwt_secret`. The proxy
-polls it every 30 seconds, so a key rotation reaches it without a restart.
+polls it every 30 seconds, so a key rotation reaches it without a restart. An
+API server that holds no signing keys answers a proxy's read `503` rather than
+a document without them, so the proxy keeps the document it has.
 
 ### Registration
 
@@ -393,7 +395,7 @@ The node accepts a permit on the five relay routes and its own key
 everywhere (`requireBearerOrRelayPermit` in
 `internal/transcodenode/relay_auth.go`). `nodeauth.VerifyRelay` checks the
 signature before anything else, then that the permit is canonical and names
-this node, its lifetime (5 seconds of leeway), the timestamp (30 seconds),
+this node, its lifetime (30 seconds of leeway), the timestamp (30 seconds),
 and that the method, path and id are ones the permit covers. A permit can
 start, stop, prepare, delete or administer nothing. Every refusal is a plain
 `401`.
@@ -446,7 +448,7 @@ per target. What the client gets when the core issues no permit:
 ### What a permit allows
 
 A permit and its key allow the listed requests for one transport or artifact
-on one node until it lapses, at most 35 seconds after the core minted it. It
+on one node until it lapses, at most 60 seconds after the core minted it. It
 is not revoked; a proxy stops asking for one as soon as its session is
 denied. A leaked proxy key alone gets no permit: it needs a client's token
 that names that proxy, or a relay proof.
@@ -575,7 +577,7 @@ viewers start playback again once.
   trusted with its viewers' sessions, and end those logins if one is
   compromised.
 - **A revocation can lag.** About a second for a token route, up to two for
-  a cached grant, and up to 35 seconds for a relay permit already issued.
+  a cached grant, and up to 60 seconds for a relay permit already issued.
   While the core cannot be reached nothing is revoked.
 - **The download cap is per proxy while the core is away**, and per proxy
   without Redis ([download budget](#download-budget)).
