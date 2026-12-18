@@ -367,19 +367,6 @@ func (r *KeyRegistry) ProxyKey(nodeID int) (string, error) {
 	return "", ErrNoNodeKey
 }
 
-// HasKeyedProxy reports whether any proxy row holds a usable key of its own,
-// as last loaded. It never reloads.
-func (r *KeyRegistry) HasKeyedProxy() bool {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	for _, cred := range r.byID {
-		if cred.proxyKey() != "" {
-			return true
-		}
-	}
-	return false
-}
-
 // KeyUnreadable reports whether node nodeID's row holds a key this server
 // cannot decrypt, as last loaded. It never reloads. Nothing can sign a
 // request to such a node until it is issued a new key.

@@ -7,11 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/alicebob/miniredis/v2"
-	"github.com/redis/go-redis/v9"
-
 	"github.com/Silo-Server/silo-server/internal/auth"
-	"github.com/Silo-Server/silo-server/internal/cache"
 )
 
 // signingStore is an in-memory server_settings row store with the
@@ -56,42 +52,29 @@ func (s *signingStore) UpdateValueAtomic(_ context.Context, _ string, update fun
 }
 
 type signingKeeperFixture struct {
-	store      *signingStore
-	keyedProxy bool
-	announced  int
-	now        time.Time
+	store     *signingStore
+	announced int
+	now       time.Time
 }
 
 func (f *signingKeeperFixture) keeper(primary bool) *streamSigningKeeper {
 	return &streamSigningKeeper{
-		tokens:     auth.NewStreamTokens(func() string { return "keeper-secret" }, nil),
-		store:      f.store,
-		primary:    primary,
-		keyedProxy: func() bool { return f.keyedProxy },
-		announce:   func(context.Context) { f.announced++ },
-		now:        func() time.Time { return f.now },
+		tokens:   auth.NewStreamTokens(func() string { return "keeper-secret" }, nil),
+		store:    f.store,
+		primary:  primary,
+		announce: func(context.Context) { f.announced++ },
+		now:      func() time.Time { return f.now },
 	}
 }
 
-// The row is created the first time a proxy holds a node key of its own, by
-// the primary alone, and every API server reads it from then on. A
-// deployment whose proxies all work from the database never has it.
-func TestStreamSigningKeysAreCreatedWhenAProxyNeedsThem(t *testing.T) {
+// The row is created by the primary alone, when it is missing, and every API
+// server reads it from then on.
+func TestStreamSigningKeysAreCreatedByThePrimary(t *testing.T) {
 	f := &signingKeeperFixture{store: &signingStore{}, now: time.Now()}
 	primary, frontend := f.keeper(true), f.keeper(false)
 	ctx := t.Context()
 
-	for range 2 {
-		if err := primary.pass(ctx); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if f.store.writes != 0 || f.announced != 0 || primary.tokens.PublicKeys() != nil {
-		t.Fatalf("writes=%d announced=%d keys=%d with no keyed proxy, want nothing created", f.store.writes, f.announced, len(primary.tokens.PublicKeys()))
-	}
-
-	// A frontend never creates them, even once a proxy needs them.
-	f.keyedProxy = true
+	// A frontend never creates them.
 	if err := frontend.pass(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +86,7 @@ func TestStreamSigningKeysAreCreatedWhenAProxyNeedsThem(t *testing.T) {
 		t.Fatal(err)
 	}
 	if f.store.writes != 1 || f.announced != 1 || len(primary.tokens.PublicKeys()) != 1 {
-		t.Fatalf("writes=%d announced=%d keys=%d after a proxy took a key, want one of each", f.store.writes, f.announced, len(primary.tokens.PublicKeys()))
+		t.Fatalf("writes=%d announced=%d keys=%d after the primary's first pass, want one of each", f.store.writes, f.announced, len(primary.tokens.PublicKeys()))
 	}
 	if err := frontend.pass(ctx); err != nil {
 		t.Fatal(err)
@@ -112,9 +95,7 @@ func TestStreamSigningKeysAreCreatedWhenAProxyNeedsThem(t *testing.T) {
 		t.Fatal("the frontend does not hold the keys the primary stored")
 	}
 
-	// The usual pass writes and announces nothing, and the keys stay when
-	// the last keyed proxy is gone: tokens signed with them are still out.
-	f.keyedProxy = false
+	// The usual pass writes and announces nothing.
 	for _, keeper := range []*streamSigningKeeper{primary, frontend, primary} {
 		if err := keeper.pass(ctx); err != nil {
 			t.Fatal(err)
@@ -128,7 +109,7 @@ func TestStreamSigningKeysAreCreatedWhenAProxyNeedsThem(t *testing.T) {
 // The primary applies the rotation steps that are due and announces them;
 // the other servers follow on their next read.
 func TestStreamSigningKeeperAdvancesARotation(t *testing.T) {
-	f := &signingKeeperFixture{store: &signingStore{}, keyedProxy: true, now: time.Now()}
+	f := &signingKeeperFixture{store: &signingStore{}, now: time.Now()}
 	primary, frontend := f.keeper(true), f.keeper(false)
 	ctx := t.Context()
 	for _, keeper := range []*streamSigningKeeper{primary, frontend} {
@@ -169,7 +150,7 @@ func TestStreamSigningKeeperAdvancesARotation(t *testing.T) {
 
 // A store that cannot be read leaves a server with the keys it last read.
 func TestStreamSigningKeeperKeepsItsKeysThroughAStoreFailure(t *testing.T) {
-	f := &signingKeeperFixture{store: &signingStore{}, keyedProxy: true, now: time.Now()}
+	f := &signingKeeperFixture{store: &signingStore{}, now: time.Now()}
 	primary := f.keeper(true)
 	if err := primary.pass(t.Context()); err != nil {
 		t.Fatal(err)
@@ -180,44 +161,5 @@ func TestStreamSigningKeeperKeepsItsKeysThroughAStoreFailure(t *testing.T) {
 	}
 	if len(primary.tokens.PublicKeys()) != 1 {
 		t.Fatal("a failed read dropped the keys the server held")
-	}
-}
-
-// An API server from before the stream signing keys neither hides nor
-// write-protects the row, so the primary does not create it while one runs:
-// every live API replica must advertise streamSigningReplicaFeature. Until
-// the census is installed nothing is created either; once the older
-// replica's marker is gone, the keys are.
-func TestStreamSigningKeysWaitForEveryAPIServer(t *testing.T) {
-	server := miniredis.RunT(t)
-	client := redis.NewClient(&redis.Options{Addr: server.Addr()})
-	t.Cleanup(func() { _ = client.Close() })
-	ctx := t.Context()
-	current := cache.NewAPIReplicaPresence(client, "api-current")
-	current.Advertise(streamSigningReplicaFeature)
-	older := cache.NewAPIReplicaPresence(client, "api-older")
-	for _, presence := range []*cache.APIReplicaPresence{current, older} {
-		if err := presence.Refresh(ctx); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	f := &signingKeeperFixture{store: &signingStore{}, keyedProxy: true, now: time.Now()}
-	primary := f.keeper(true)
-	primary.replicas = &streamSigningReplicas{}
-	if err := primary.pass(ctx); err != nil || f.store.writes != 0 {
-		t.Fatalf("before the census is installed: writes=%d err=%v, want none", f.store.writes, err)
-	}
-	primary.replicas.use(current)
-	if err := primary.pass(ctx); err != nil || f.store.writes != 0 {
-		t.Fatalf("beside an older API server: writes=%d err=%v, want none", f.store.writes, err)
-	}
-	server.SetTime(time.Now().Add(cache.APIReplicaTTL + time.Second))
-	if err := current.Refresh(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err := primary.pass(ctx); err != nil || f.store.writes != 1 || len(primary.tokens.PublicKeys()) != 1 {
-		t.Fatalf("after the older API server stopped: writes=%d keys=%d err=%v, want the keys created",
-			f.store.writes, len(primary.tokens.PublicKeys()), err)
 	}
 }

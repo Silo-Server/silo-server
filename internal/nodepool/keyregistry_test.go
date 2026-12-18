@@ -445,9 +445,6 @@ func TestKeyRegistryProxyKeyIsAProxysOwnKeyOnly(t *testing.T) {
 	if err := registry.Refresh(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if !registry.HasKeyedProxy() {
-		t.Fatal("HasKeyedProxy = false with a keyed proxy loaded")
-	}
 	if got, err := registry.ProxyKey(2); err != nil || got != proxyKey {
 		t.Fatalf("ProxyKey(keyed proxy) = %q, %v", got, err)
 	}
@@ -462,19 +459,11 @@ func TestKeyRegistryProxyKeyIsAProxysOwnKeyOnly(t *testing.T) {
 		t.Fatal("a miss did not reload: a key issued since the last load would stay unseen")
 	}
 
-	// A proxy issued its first key is seen on the next lookup, and a fleet
-	// whose proxies all lost theirs has none.
+	// A proxy issued its first key is seen on the next lookup.
 	second, secondKey := keyedProxyRow(t, 3, "http://proxy-b:8090")
 	rows.set(transcode, keyed, second)
 	clock.Advance(2 * keyRegistryMissInterval)
 	if got, err := registry.ProxyKey(3); err != nil || got != secondKey {
 		t.Fatalf("ProxyKey after the key was issued = %q, %v", got, err)
-	}
-	rows.set(transcode, credentialRow(2, NodeTypeProxy, "http://proxy-a:8090"), credentialRow(3, NodeTypeProxy, "http://proxy-b:8090"))
-	if err := registry.Refresh(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	if registry.HasKeyedProxy() {
-		t.Fatal("HasKeyedProxy = true with only a keyed transcode node")
 	}
 }
