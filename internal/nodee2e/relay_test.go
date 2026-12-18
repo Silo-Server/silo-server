@@ -101,19 +101,15 @@ func TestKeyOnlyWorkerRelayAndRestart(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a permit for the proxy's own token: %v", err)
 	}
-	signingKey, err := nodeauth.UnwrapRelayKey(p.key, answer.Permit, answer.WrappedKey)
-	if err != nil {
-		t.Fatal(err)
-	}
 	own := newRequest(t, http.MethodGet, c.worker.url()+"/transcode/"+tokenTransport+"/master.m3u8", nil)
-	if err := nodeauth.SignRelay(own, c.worker.url(), answer.Permit, signingKey); err != nil {
+	if err := signRelayed(t, own, c.worker.url(), p.key, answer.Permit, answer.WrappedKey); err != nil {
 		t.Fatal(err)
 	}
 	if status, _, body := do(t, own); status != http.StatusOK {
 		t.Errorf("the worker answered its permit's own transport with %d %s", status, body)
 	}
 	other := newRequest(t, http.MethodGet, c.worker.url()+"/transcode/"+grantTransport+"/master.m3u8", nil)
-	if err := nodeauth.SignRelay(other, c.worker.url(), answer.Permit, signingKey); !errors.Is(err, nodeauth.ErrRelayScope) {
+	if err := signRelayed(t, other, c.worker.url(), p.key, answer.Permit, answer.WrappedKey); !errors.Is(err, nodeauth.ErrRelayScope) {
 		t.Errorf("signing a request for %s under %s's permit: %v, want a scope refusal", grantTransport, tokenTransport, err)
 	}
 	// Unsigned, as a proxy with no credential for it would send it.
@@ -218,12 +214,8 @@ func TestWorkerMoveReplacesPermit(t *testing.T) {
 		t.Fatalf("after the move the permit names node %d at %s", after.NodeID, after.NodeURL)
 	}
 	// The first node's permit does not sign for the second.
-	signingKey, err := nodeauth.UnwrapRelayKey(p.key, before.Permit, before.WrappedKey)
-	if err != nil {
-		t.Fatal(err)
-	}
 	stale := newRequest(t, http.MethodGet, second.url()+"/transcode/"+transport+"/master.m3u8", nil)
-	if err := nodeauth.SignRelay(stale, second.url(), before.Permit, signingKey); err != nil {
+	if err := signRelayed(t, stale, second.url(), p.key, before.Permit, before.WrappedKey); err != nil {
 		t.Fatal(err)
 	}
 	if status, _, _ := do(t, stale); status != http.StatusUnauthorized {
@@ -236,4 +228,15 @@ func TestWorkerMoveReplacesPermit(t *testing.T) {
 	if moved := c.mover.requests(); len(moved) != 1 {
 		t.Fatalf("a transport that is not store-backed was moved: %+v", moved)
 	}
+}
+
+// signRelayed signs req for the transcode node at nodeURL under permit, as
+// the proxy that holds proxyKey would, whichever node the permit names.
+func signRelayed(t *testing.T, req *http.Request, nodeURL, proxyKey, permit, wrappedKey string) error {
+	t.Helper()
+	signer, err := nodeauth.NewPermitSigner(proxyKey, proxyID, nodeauth.RelayCredential{NodeURL: nodeURL, Permit: permit, WrappedKey: wrappedKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return signer.SignRequest(req, nodeauth.TargetTranscode, nodeURL)
 }

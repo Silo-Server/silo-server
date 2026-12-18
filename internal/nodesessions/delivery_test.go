@@ -63,7 +63,7 @@ func TestRecentDeliveriesStopsAtTheDeadlineOfAStalledRedis(t *testing.T) {
 func reportDeliveries(t *testing.T, tracker *Tracker, rdb *redis.Client) {
 	t.Helper()
 	report := tracker.ReportSnapshot()
-	if err := IngestDeliveries(t.Context(), rdb, report.Deliveries); err != nil {
+	if err := ingestDeliveries(t.Context(), rdb, report.Deliveries); err != nil {
 		t.Fatal(err)
 	}
 	report.Acknowledge()
@@ -206,7 +206,7 @@ func TestIngestDeliveriesKeepsTheirTimes(t *testing.T) {
 	if err := rdb.Set(t.Context(), deliveryKeyPrefix+"newer-elsewhere", 1, DeliveryWindow-time.Second).Err(); err != nil {
 		t.Fatal(err)
 	}
-	err := IngestDeliveries(t.Context(), rdb, []DeliveryRecord{
+	err := ingestDeliveries(t.Context(), rdb, []DeliveryRecord{
 		{SessionID: "media", Kind: DeliveryKindMedia, AgeMillis: 15_000},
 		{SessionID: "contact", Kind: DeliveryKindContact, AgeMillis: 2_000},
 		{SessionID: "skewed", Kind: DeliveryKindContact, AgeMillis: -60_000},
@@ -247,7 +247,7 @@ func TestIngestDeliveriesKeepsTheirTimes(t *testing.T) {
 	if ttl := mr.TTL(legacyDeliveryKeyPrefix + "media"); ttl != legacyDeliveryWindow-15*time.Second {
 		t.Errorf("legacy record lifetime %v, want %v", ttl, legacyDeliveryWindow-15*time.Second)
 	}
-	if err := IngestDeliveries(t.Context(), rdb, []DeliveryRecord{{SessionID: "x", Kind: "progress"}}); !errors.Is(err, ErrInvalidDelivery) {
+	if err := ingestDeliveries(t.Context(), rdb, []DeliveryRecord{{SessionID: "x", Kind: "progress"}}); !errors.Is(err, ErrInvalidDelivery) {
 		t.Errorf("unknown kind: %v, want ErrInvalidDelivery", err)
 	}
 }

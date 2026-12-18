@@ -1,12 +1,21 @@
 package nodesessions
 
 import (
+	"context"
 	"fmt"
+	"math"
 	"testing"
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
 )
+
+// ingestDeliveries is IngestDeliveriesBudgeted with no cap on the keys it
+// creates.
+func ingestDeliveries(ctx context.Context, rdb *redis.Client, records []DeliveryRecord) error {
+	_, err := IngestDeliveriesBudgeted(ctx, rdb, records, math.MaxInt32)
+	return err
+}
 
 // A report can date only the sessions it lists, once per session and kind.
 func TestScopeDeliveriesKeepsListedSessionsOnly(t *testing.T) {

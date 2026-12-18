@@ -94,7 +94,7 @@ type RevocationsOptions struct {
 // reconcile succeeds, however long that takes. That is deliberate (a core
 // that cannot be reached must not end every viewer's playback; see "When
 // the core cannot be reached" in docs/architecture/proxy-nodes.md), and
-// LastReconciled and its gauge say how old the proxy's knowledge is.
+// the last-reconcile gauge says how old the proxy's knowledge is.
 type Revocations struct {
 	core nodecontrol.ProxyCore
 	opts RevocationsOptions
@@ -207,9 +207,9 @@ func (r *Revocations) reconciled() {
 	revocationLastReconcile.Set(float64(now.UnixNano()) / float64(time.Second))
 }
 
-// LastReconciled is when the proxy last reconciled with the core; the zero
+// reconciledAt is when the proxy last reconciled with the core; the zero
 // time before the first.
-func (r *Revocations) LastReconciled() time.Time {
+func (r *Revocations) reconciledAt() time.Time {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.lastReconciled

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"strconv"
 	"time"
 
@@ -33,7 +32,7 @@ type DeliveryRecord struct {
 // ErrInvalidDelivery is a reported delivery record the core refuses.
 var ErrInvalidDelivery = errors.New("nodesessions: invalid delivery record")
 
-// ValidateDeliveries checks reported delivery records as IngestDeliveries
+// ValidateDeliveries checks reported delivery records as IngestDeliveriesBudgeted
 // does, without writing them: each names a session id that can key a record
 // and a known kind. A negative age is not refused; ingest reads it as zero.
 func ValidateDeliveries(records []DeliveryRecord) error {
@@ -111,13 +110,6 @@ func ScopeDeliveries(records []DeliveryRecord, sessions []SessionInfo) (kept []D
 		kept = append(kept, record)
 	}
 	return kept, dropped
-}
-
-// IngestDeliveries is IngestDeliveriesBudgeted with no cap on the keys it
-// creates, for a caller whose records are already bounded.
-func IngestDeliveries(ctx context.Context, rdb *redis.Client, records []DeliveryRecord) error {
-	_, err := IngestDeliveriesBudgeted(ctx, rdb, records, math.MaxInt32)
-	return err
 }
 
 // IngestDeliveriesBudgeted writes reported delivery records to the keys

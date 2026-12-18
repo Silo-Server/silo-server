@@ -97,7 +97,7 @@ func (s *PermitSigner) KeyFor(Target, string) (string, error) {
 	return "", &RelaySignError{Err: errPermitHoldsNoKey}
 }
 
-// SignRequest signs req under the permit (see SignRelay). It signs only for
+// SignRequest signs req under the permit (see signRelay). It signs only for
 // its own transcode node: another target kind, another nodeURL, or a request
 // addressed elsewhere is ErrUnknownNode. A lapsed permit, or a request the
 // permit does not cover, is a *RelaySignError. Either way the request goes

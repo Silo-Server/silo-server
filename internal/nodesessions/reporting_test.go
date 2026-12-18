@@ -190,7 +190,7 @@ func (rt *roundTrip) reportDeliveries(step string, acknowledged bool) {
 	if err := IngestNodeSessions(t.Context(), rt.coreRedis, roundTripNodeID, roundTripNodeURL, roundTripNodeName, sent.Sessions, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if err := IngestDeliveries(t.Context(), rt.coreRedis, records); err != nil {
+	if err := ingestDeliveries(t.Context(), rt.coreRedis, records); err != nil {
 		t.Fatal(err)
 	}
 	if acknowledged {

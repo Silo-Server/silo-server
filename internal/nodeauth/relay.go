@@ -142,17 +142,13 @@ func relaySigningKey(nodeKey, permit string) ([]byte, error) {
 	return mac.Sum(nil), nil
 }
 
-// SignRelay authenticates req for the transcode node registered at nodeURL
+// signRelay authenticates req for the transcode node registered at nodeURL
 // under permit, with the signing key the core derived for it. The signature
 // covers the method, the path relative to nodeURL, the query, the body hash,
 // and the RelayStreamTokenHeader and RelayGenerationHeader values, so call it
 // once those are final and just before sending. A request the permit does
 // not cover is refused here (ErrRelayScope) and never sent. The permit's
 // expiry is the node's to judge, by its own clock.
-func SignRelay(req *http.Request, nodeURL, permit string, signingKey []byte) error {
-	return signRelay(req, nodeURL, permit, signingKey, time.Now())
-}
-
 func signRelay(req *http.Request, nodeURL, permit string, signingKey []byte, now time.Time) error {
 	if len(signingKey) != relaySigningKeySize {
 		return ErrNoSecret

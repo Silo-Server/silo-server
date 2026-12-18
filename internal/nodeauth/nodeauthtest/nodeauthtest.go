@@ -111,11 +111,19 @@ func MintRelay(t testing.TB, nodeKey string, permit nodeauth.RelayPermit) (strin
 // SignRelay signs a request to a transcode node handler under test with a
 // fresh relay permit minted with nodeKey, as a proxy holding that permit
 // would. Set the URL, the body, and the stream token and generation headers
-// first: the signature covers them.
+// first: the signature covers them. The request's path is signed as the
+// node's own, whatever host it names.
 func SignRelay(t testing.TB, r *http.Request, nodeKey string, permit nodeauth.RelayPermit) {
 	t.Helper()
-	encoded, key := MintRelay(t, nodeKey, permit)
-	if err := nodeauth.SignRelay(r, "", encoded, key); err != nil {
+	const node = "http://relay-node.test"
+	signer := RelayKeyring(t, nodeKey, node, permit)
+	addressed := *r.URL
+	addressed.Scheme, addressed.Host = "http", "relay-node.test"
+	original := r.URL
+	r.URL = &addressed
+	err := signer.SignRequest(r, nodeauth.TargetTranscode, node)
+	r.URL = original
+	if err != nil {
 		t.Fatalf("sign relayed request: %v", err)
 	}
 }

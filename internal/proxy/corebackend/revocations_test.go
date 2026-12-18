@@ -397,7 +397,7 @@ func TestSyncFailureKeepsOpenResponses(t *testing.T) {
 	}
 
 	// The proxy says how old its knowledge is: nothing has reconciled yet.
-	if last := rev.LastReconciled(); !last.IsZero() {
+	if last := rev.reconciledAt(); !last.IsZero() {
 		t.Fatalf("a failed reconcile was dated %v", last)
 	}
 
@@ -410,7 +410,7 @@ func TestSyncFailureKeepsOpenResponses(t *testing.T) {
 	default:
 		t.Fatal("the first successful sync did not cut the ended session")
 	}
-	last := rev.LastReconciled()
+	last := rev.reconciledAt()
 	if last.IsZero() || testutil.ToFloat64(revocationLastReconcile) != float64(last.UnixNano())/float64(time.Second) {
 		t.Fatalf("the successful reconcile was dated %v, gauge %v", last, testutil.ToFloat64(revocationLastReconcile))
 	}

@@ -60,7 +60,7 @@ type SessionInfo struct {
 // Tracker manages the session lifecycle of a single proxy. It keeps every
 // session it counts, and the record of each, in memory; ReportSnapshot lists
 // them for the node's reports to the core, which writes them where the API
-// servers read them (IngestNodeSessions, IngestDeliveries). A Tracker has no
+// servers read them (IngestNodeSessions, IngestDeliveriesBudgeted). A Tracker has no
 // Redis client and does no I/O.
 type Tracker struct {
 	nodeURL  string
