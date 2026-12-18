@@ -749,3 +749,10 @@ func ensureDeadline(ctx context.Context, timeout time.Duration) (context.Context
 func capabilityKey(capabilityType, capabilityID string) string {
 	return capabilityType + "\x00" + capabilityID
 }
+
+func (c *Client) RequestFulfillment(capabilityID string) (pluginv1.RequestFulfillmentClient, error) {
+	if err := c.requireCapability("request_router.v1", capabilityID); err != nil {
+		return nil, err
+	}
+	return c.rpc.RequestFulfillment(), nil
+}

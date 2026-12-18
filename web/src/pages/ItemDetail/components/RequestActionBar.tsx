@@ -13,19 +13,23 @@ import {
   Plus,
   X,
 } from "lucide-react";
-import type { MediaRequest, RequestMediaDetail } from "@/api/types";
+import type { MediaRequest, RequestMediaDetail, RequestVersion } from "@/api/types";
 import { CancelRequestDialog } from "@/components/CancelRequestDialog";
 import { RequestDownloadProgress } from "@/components/RequestDownloadProgress";
+import { RequestVersionDropdown } from "@/components/RequestVersionDropdown";
+import { RequestOptionsDialog } from "@/components/RequestOptionsDialog";
+import { useSubmitMediaRequest } from "@/hooks/useSubmitMediaRequest";
 import { RequestSeasonsDialog } from "@/components/RequestSeasonsDialog";
 import {
   useCancelMediaRequest,
-  useCreateMediaRequest,
   useMediaRequest,
   useMyMediaRequests,
   useRequestFeatureStatus,
+  useTitleRequestOptions,
   useToggleRequestFollow,
 } from "@/hooks/queries/useRequests";
 import { useToggleWatchlistTitle } from "@/hooks/queries/watchlistTitles";
+import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import { useAuth } from "@/hooks/useAuth";
 import { useViewTransitionNavigate } from "@/hooks/useViewTransition";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
@@ -34,11 +38,12 @@ import {
   formatRequestDisplayState,
   formatRequestReason,
   requestDisplayState,
-  requestInputFromMediaResult,
   type RequestDisplayState,
 } from "@/lib/mediaRequests";
 import { watchlistTitlesAvailable } from "@/lib/watchlistTitles";
+import { canChooseRequestVersion } from "@/lib/requestOptions";
 import { useT } from "@/i18n";
+import { useRequestSelections } from "./useRequestSelections";
 import ActionBar, {
   type ActionBarLink,
   type ActionBarPrimaryAction,
@@ -76,20 +81,25 @@ interface RequestActionBarProps {
 export default function RequestActionBar({ item, libraryHref }: RequestActionBarProps) {
   const t = useT();
   const navigate = useViewTransitionNavigate();
-  const createRequest = useCreateMediaRequest();
+  const createRequest = useSubmitMediaRequest();
   const cancelRequest = useCancelMediaRequest();
   const toggleFollow = useToggleRequestFollow();
   const toggleWatchlist = useToggleWatchlistTitle();
   const featureStatus = useRequestFeatureStatus();
   const ownRequest = useOwnCancellableRequest(item);
   const [confirmCancel, setConfirmCancel] = useState(false);
-  const [pickSeasons, setPickSeasons] = useState(false);
+  const [pickSeasons, setPickSeasons] = useState<"default" | RequestVersion | null>(null);
+  const [dropdown, setDropdown] = useState(false);
   // A series TMDB lists seasons for is requested season by season.
   const seasonPicker = item.media_type === "series" && (item.seasons?.length ?? 0) > 0;
 
   const state = requestDisplayState(item.request.status, undefined, item.request.state);
   const inLibrary =
     item.availability === "available" || state === "available" || Boolean(item.library_content_id);
+  const selections = useRequestSelections(
+    { media_type: item.media_type, tmdb_id: item.tmdb_id, title: item.title, year: item.year },
+    inLibrary || state !== undefined || item.request.reason === "already_requested",
+  );
   const following = item.request.following === true;
   // Someone else's open request: the viewer can ask to hear when it lands
   // instead of requesting the title again.
@@ -99,18 +109,68 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
     item.request.reason === "already_requested" &&
     !item.request.requested_by_viewer;
 
+  const movie = item.media_type === "movie";
+  const discovery = useTitleRequestOptions(
+    item.media_type,
+    item.tmdb_id,
+    undefined,
+    item.request.requestable &&
+      !selections.action &&
+      !inLibrary &&
+      (featureStatus.data?.request_versions_supported === true ||
+        (movie && featureStatus.data?.request_options_supported === true)),
+  );
+  const versions = canChooseRequestVersion(discovery.offer?.versions);
+  const settings = movie && discovery.offer?.options.some((option) => !option.single_profile);
+  const canCustomize = !discovery.failed && (versions || settings);
+  const { options } = createRequest;
+  // Title discovery can refresh or fail while the viewer is editing a
+  // separately loaded offer. Keep that offer anchored until dismissal.
+  const dropdownOpen = dropdown && (options.busy || !!options.prompt);
+  function changeDropdown(open: boolean) {
+    if (!open && options.prompt && options.busy) return;
+    setDropdown(open);
+    if (open) void createRequest.submit(item, versions ? "version" : "settings");
+    else options.close();
+  }
+  function chooseSeasons(version: RequestVersion) {
+    changeDropdown(false);
+    setPickSeasons(version);
+  }
+  function request() {
+    if (dropdown) changeDropdown(false);
+    if (seasonPicker) return setPickSeasons("default");
+    // If discovery failed or newly editable settings appeared, the viewer
+    // had no arrow. Let them review those settings before sending.
+    void createRequest.submit(item, movie && canCustomize ? "defaults" : undefined);
+  }
   let primaryAction: ActionBarPrimaryAction;
-  if (item.request.requestable) {
+  if (item.request.requestable && !selections.action) {
     primaryAction = {
       label:
         item.media_type === "series"
           ? t("web.detail.request.requestSeries")
           : t("web.detail.request.requestMovie"),
       icon: Plus,
-      pending: createRequest.isPending,
-      onClick: seasonPicker
-        ? () => setPickSeasons(true)
-        : () => createRequest.mutate(requestInputFromMediaResult(item)),
+      pending: createRequest.isSubmitting(item) || (movie && discovery.loading && !discovery.offer),
+      onClick: request,
+      alternative:
+        dropdownOpen || canCustomize
+          ? {
+              label: versions ? t("web.requests.versions.choose") : t("web.requests.options.edit"),
+              open: dropdownOpen,
+              // Allow for the expanded profile controls on movie requests.
+              preferredHeight: seasonPicker ? 340 : 500,
+              onOpenChange: changeDropdown,
+              content: (
+                <RequestVersionDropdown
+                  prompt={options.prompt}
+                  busy={options.busy}
+                  onSeasons={seasonPicker ? chooseSeasons : undefined}
+                />
+              ),
+            }
+          : undefined,
     };
   } else if (inLibrary) {
     primaryAction = libraryHref
@@ -141,9 +201,11 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
     featureStatus.data?.watchlist_requests === true &&
     !inWatchlist &&
     !inLibrary &&
-    item.request.requestable;
+    item.request.requestable &&
+    !selections.action;
 
   const secondaryActions: ActionBarSecondaryAction[] = [];
+  if (selections.action) secondaryActions.push(selections.action);
   if (watchlistSupported) {
     secondaryActions.push({
       id: "watchlist",
@@ -163,7 +225,7 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
         }),
     });
   }
-  if (ownRequest) {
+  if (ownRequest && !selections.action) {
     secondaryActions.push({
       id: "cancel",
       label: t("web.detail.request.cancelRequest"),
@@ -172,7 +234,7 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
       onClick: () => setConfirmCancel(true),
     });
   }
-  if (canFollow) {
+  if (canFollow && !selections.action) {
     secondaryActions.push({
       id: "follow",
       label: following
@@ -202,6 +264,7 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
   return (
     <>
       <ActionBar primaryAction={primaryAction} secondaryActions={secondaryActions} links={links} />
+      {selections.dialogs}
       {addAlsoRequests ? (
         <p className="text-muted-foreground mt-2.5 text-xs">
           {t("web.detail.request.watchlistAlsoRequests", {
@@ -228,10 +291,14 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
           isPending={cancelRequest.isPending}
         />
       ) : null}
+      {!dropdown && <RequestOptionsDialog {...options} />}
       {seasonPicker ? (
         <RequestSeasonsDialog
-          open={pickSeasons}
-          onOpenChange={setPickSeasons}
+          open={pickSeasons !== null}
+          initialVersion={pickSeasons && pickSeasons !== "default" ? pickSeasons : undefined}
+          onOpenChange={(open) => {
+            if (!open) setPickSeasons(null);
+          }}
           tmdbID={item.tmdb_id}
           title={item.title}
           detail={item}
@@ -252,8 +319,12 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
  */
 function useOwnCancellableRequest(item: RequestMediaDetail): MediaRequest | undefined {
   const { user } = useAuth();
-  const mayCancel = item.request.status === "pending" || item.request.status === "approved";
+  const { profile } = useCurrentProfile();
   const requestID = item.request.request_id;
+  const mayCancel =
+    item.request.status === "pending" ||
+    item.request.status === "approved" ||
+    (item.request.status === "queued" && Boolean(requestID));
   const named = useMediaRequest(requestID, { enabled: mayCancel });
   const mine = useMyMediaRequests(
     { outcome: "active" },
@@ -262,7 +333,9 @@ function useOwnCancellableRequest(item: RequestMediaDetail): MediaRequest | unde
   if (!mayCancel) return undefined;
   if (requestID) {
     const request = named.data;
-    return request && request.requested_by_user_id === user?.id && canCancelOwnRequest(request)
+    return request &&
+      request.requested_by_user_id === user?.id &&
+      canCancelOwnRequest(request, profile?.id)
       ? request
       : undefined;
   }
@@ -270,6 +343,6 @@ function useOwnCancellableRequest(item: RequestMediaDetail): MediaRequest | unde
     (request) =>
       request.media_type === item.media_type &&
       request.tmdb_id === item.tmdb_id &&
-      canCancelOwnRequest(request),
+      canCancelOwnRequest(request, profile?.id),
   );
 }

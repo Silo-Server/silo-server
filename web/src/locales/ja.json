@@ -2105,10 +2105,22 @@
       "value": "あらすじをスキップ"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "この動画ファイルは破損しているようです。別のバージョンをお試しいただくか、サーバーの管理者に問題を報告してください。"
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "戻る"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "動画の破損した部分をスキップしました。"
     }
   ],
   "player.scrubber.endsAt": [
@@ -2614,6 +2626,32 @@
     {
       "type": 0,
       "value": "通知を更新できませんでした"
+    }
+  ],
+  "requests.plan.destinationNumber": [
+    {
+      "type": 0,
+      "value": "保存先"
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.folderNumber": [
+    {
+      "type": 0,
+      "value": "フォルダー"
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.libraryFolder": [
+    {
+      "type": 0,
+      "value": "ライブラリフォルダー"
     }
   ],
   "settings.appLanguage.matchDevice": [
@@ -57409,6 +57447,12 @@
       "value": "却下"
     }
   ],
+  "web.admin.requests.action.retryRequired": [
+    {
+      "type": 0,
+      "value": "失敗したコピーを再試行"
+    }
+  ],
   "web.admin.requests.bulk.approve": [
     {
       "type": 6,
@@ -57663,6 +57707,60 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.requests.close.copy": [
+    {
+      "type": 0,
+      "value": "コピーを終了"
+    }
+  ],
+  "web.admin.requests.close.copyDescription": [
+    {
+      "type": 0,
+      "value": "Siloは「"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "」のこのコピー（"
+    },
+    {
+      "type": 1,
+      "value": "copy"
+    },
+    {
+      "type": 0,
+      "value": "）のみ追跡を停止します。再度リクエストできます。他のコピーとサーバー上の注文は変更されません。"
+    }
+  ],
+  "web.admin.requests.close.copyTitle": [
+    {
+      "type": 0,
+      "value": "このコピーを終了しますか？"
+    }
+  ],
+  "web.admin.requests.close.description": [
+    {
+      "type": 0,
+      "value": "Siloは「"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "」の未完了のコピーすべての追跡を停止します。これらは再度リクエストできます。視聴可能なコピーとサーバー上の注文は変更されません。"
+    }
+  ],
+  "web.admin.requests.close.title": [
+    {
+      "type": 0,
+      "value": "このリクエストを終了しますか？"
     }
   ],
   "web.admin.requests.detail.approved": [
@@ -58715,6 +58813,12 @@
       "value": "キャンセル済み"
     }
   ],
+  "web.admin.requests.event.copyClosed": [
+    {
+      "type": 0,
+      "value": "コピーを終了"
+    }
+  ],
   "web.admin.requests.event.created": [
     {
       "type": 0,
@@ -58761,6 +58865,12 @@
     {
       "type": 0,
       "value": "サーバーに送信済み"
+    }
+  ],
+  "web.admin.requests.event.requestClosed": [
+    {
+      "type": 0,
+      "value": "リクエストを終了"
     }
   ],
   "web.admin.requests.event.retried": [
@@ -59059,6 +59169,136 @@
       "value": "履歴を読み込み中…"
     }
   ],
+  "web.admin.requests.options.both": [
+    {
+      "type": 0,
+      "value": "両方"
+    }
+  ],
+  "web.admin.requests.options.default": [
+    {
+      "type": 0,
+      "value": "デフォルト · "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "リクエストの各設定を変更できるユーザーを選択してください。ロックされた設定は、サーバーとルーティングルールに従います。"
+    }
+  ],
+  "web.admin.requests.options.locked": [
+    {
+      "type": 0,
+      "value": "ロック"
+    }
+  ],
+  "web.admin.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "サーバーのデフォルト"
+    }
+  ],
+  "web.admin.requests.options.title": [
+    {
+      "type": 0,
+      "value": "リクエストのオプション"
+    }
+  ],
+  "web.admin.requests.options.updated": [
+    {
+      "type": 0,
+      "value": "リクエストのオプションを更新"
+    }
+  ],
+  "web.admin.requests.order.accepted": [
+    {
+      "type": 0,
+      "value": "プロバイダーがこの注文を受け付けました。Siloは一致するライブラリファイルを待っています。"
+    }
+  ],
+  "web.admin.requests.order.check": [
+    {
+      "type": 0,
+      "value": "注文を確認"
+    }
+  ],
+  "web.admin.requests.order.checked": [
+    {
+      "type": 0,
+      "value": "注文を確認済み"
+    }
+  ],
+  "web.admin.requests.order.confirm": [
+    {
+      "type": 0,
+      "value": "プロバイダーを確認し、この注文が受け付けられなかったことを確かめました。"
+    }
+  ],
+  "web.admin.requests.order.explain": [
+    {
+      "type": 0,
+      "value": "この注文を失敗として記録します。新しい注文は送信されません。"
+    }
+  ],
+  "web.admin.requests.order.hint": [
+    {
+      "type": 0,
+      "value": "新しい注文を送信せずに、プロバイダーとライブラリを確認します。"
+    }
+  ],
+  "web.admin.requests.order.reject": [
+    {
+      "type": 0,
+      "value": "拒否として記録"
+    }
+  ],
+  "web.admin.requests.order.rejection_confirmed": [
+    {
+      "type": 0,
+      "value": "拒否を確認済み"
+    }
+  ],
+  "web.admin.requests.order.retired": [
+    {
+      "type": 0,
+      "value": "注文を廃止"
+    }
+  ],
+  "web.admin.requests.order.reused": [
+    {
+      "type": 0,
+      "value": "既存のエントリーを再利用"
+    }
+  ],
+  "web.admin.requests.order.sending": [
+    {
+      "type": 0,
+      "value": "注文はまだ送信中です。しばらくしてからもう一度確認してください。"
+    }
+  ],
+  "web.admin.requests.order.uncertain": [
+    {
+      "type": 0,
+      "value": "この注文を拒否として記録する前に、サーバーを直接確認してください。"
+    }
+  ],
+  "web.admin.requests.order.unconfirmed": [
+    {
+      "type": 0,
+      "value": "リクエストを確認できません"
+    }
+  ],
+  "web.admin.requests.order.unconfirmedHint": [
+    {
+      "type": 0,
+      "value": "Siloは、サーバーがこのリクエストを受け付けたかどうかを確認できませんでした。再試行する前に注文を確認してください。"
+    }
+  ],
   "web.admin.requests.page.overridesMoved.description": [
     {
       "type": 0,
@@ -59101,10 +59341,132 @@
       "value": "リクエスト管理は利用できません"
     }
   ],
+  "web.admin.requests.profiles.all": [
+    {
+      "type": 0,
+      "value": "互換性のあるすべてのプロフィール"
+    }
+  ],
+  "web.admin.requests.profiles.allowed": [
+    {
+      "type": 0,
+      "value": "利用可能"
+    }
+  ],
+  "web.admin.requests.profiles.alternate": [
+    {
+      "type": 0,
+      "value": "サーバーのデフォルトの送信先を使用して、利用可能なプロフィールを選択してください。"
+    }
+  ],
+  "web.admin.requests.profiles.choose": [
+    {
+      "type": 0,
+      "value": "デフォルトのプロフィールを選択してください。"
+    }
+  ],
+  "web.admin.requests.profiles.clear": [
+    {
+      "type": 0,
+      "value": "制限を解除"
+    }
+  ],
+  "web.admin.requests.profiles.default": [
+    {
+      "type": 0,
+      "value": "デフォルト"
+    }
+  ],
+  "web.admin.requests.profiles.defaultLabel": [
+    {
+      "type": 0,
+      "value": "デフォルト · "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    }
+  ],
+  "web.admin.requests.profiles.hint": [
+    {
+      "type": 0,
+      "value": "使用できるプロフィールと、デフォルトで適用するプロフィールを選択してください。リストを制限すると、新しいプロフィールは非表示のままになります。"
+    }
+  ],
+  "web.admin.requests.profiles.inherit": [
+    {
+      "type": 0,
+      "value": "サーバーから継承"
+    }
+  ],
+  "web.admin.requests.profiles.offline": [
+    {
+      "type": 1,
+      "value": "destination"
+    },
+    {
+      "type": 0,
+      "value": "のプロフィールを利用できません"
+    }
+  ],
+  "web.admin.requests.profiles.paused": [
+    {
+      "type": 0,
+      "value": "プランニングは一時停止中です。これらのプロフィールを編集するには再開してください。"
+    }
+  ],
+  "web.admin.requests.profiles.selected": [
+    {
+      "type": 0,
+      "value": "選択したプロフィール"
+    }
+  ],
+  "web.admin.requests.profiles.stale": [
+    {
+      "type": 0,
+      "value": "サーバーまたはそのプロフィールが変更されました。このリストをリセットして、プロフィールを選択し直してください。"
+    }
+  ],
+  "web.admin.requests.profiles.title": [
+    {
+      "type": 0,
+      "value": "利用可能な画質プロフィール"
+    }
+  ],
+  "web.admin.requests.profiles.unavailable": [
+    {
+      "type": 0,
+      "value": "このルールのプロフィールを利用できません。サーバーの設定を確認してください。"
+    }
+  ],
+  "web.admin.requests.queue.adminViews": [
+    {
+      "type": 0,
+      "value": "管理者ビュー"
+    }
+  ],
   "web.admin.requests.queue.allClear": [
     {
       "type": 0,
       "value": "リクエストはありません"
+    }
+  ],
+  "web.admin.requests.queue.availableCount": [
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": "件中"
+    },
+    {
+      "type": 1,
+      "value": "available"
+    },
+    {
+      "type": 0,
+      "value": "件が視聴可能"
     }
   ],
   "web.admin.requests.queue.byRoute": [
@@ -59121,6 +59483,22 @@
     {
       "type": 0,
       "value": "すべてのアカウントのリクエストを表示"
+    }
+  ],
+  "web.admin.requests.queue.collapse": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "を折りたたむ"
+    }
+  ],
+  "web.admin.requests.queue.collapseAll": [
+    {
+      "type": 0,
+      "value": "すべて折りたたむ"
     }
   ],
   "web.admin.requests.queue.column.actions": [
@@ -59155,6 +59533,22 @@
     {
       "type": 1,
       "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expand": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "を展開"
+    }
+  ],
+  "web.admin.requests.queue.expandAll": [
+    {
+      "type": 0,
+      "value": "すべて展開"
     }
   ],
   "web.admin.requests.queue.filterByUser": [
@@ -59241,6 +59635,12 @@
       "value": "サーバーに未送信"
     }
   ],
+  "web.admin.requests.queue.optional": [
+    {
+      "type": 0,
+      "value": "任意"
+    }
+  ],
   "web.admin.requests.queue.refresh": [
     {
       "type": 0,
@@ -59255,6 +59655,18 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.admin.requests.queue.requestedVersion": [
+    {
+      "type": 0,
+      "value": "リクエストされたバージョン"
+    }
+  ],
+  "web.admin.requests.queue.routingRule": [
+    {
+      "type": 0,
+      "value": "ルーティングルール"
     }
   ],
   "web.admin.requests.queue.searchLabel": [
@@ -59756,6 +60168,12 @@
     {
       "type": 0,
       "value": "themoviedb.orgの公開リストを貼り付けてください。Siloは約12時間ごとに再読み込みします。"
+    }
+  ],
+  "web.admin.requests.target.closed": [
+    {
+      "type": 0,
+      "value": "終了"
     }
   ],
   "web.admin.requests.target.failed": [
@@ -71314,6 +71732,12 @@
       "value": "ルールを追加"
     }
   ],
+  "web.admin.settings.requests.list.destination": [
+    {
+      "type": 0,
+      "value": "送信先"
+    }
+  ],
   "web.admin.settings.requests.list.drag": [
     {
       "type": 1,
@@ -71438,6 +71862,16 @@
       "value": "このルール"
     }
   ],
+  "web.admin.settings.requests.list.editRule": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "を編集"
+    }
+  ],
   "web.admin.settings.requests.list.enabled": [
     {
       "type": 1,
@@ -71524,6 +71958,12 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.match": [
+    {
+      "type": 0,
+      "value": "条件"
     }
   ],
   "web.admin.settings.requests.list.more": [
@@ -71682,6 +72122,18 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedMovies": [
+    {
+      "type": 0,
+      "value": "一致しない映画"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedSeries": [
+    {
+      "type": 0,
+      "value": "一致しないシリーズ"
     }
   ],
   "web.admin.settings.requests.model.accountFallback": [
@@ -73482,6 +73934,12 @@
     {
       "type": 0,
       "value": "映画"
+    }
+  ],
+  "web.admin.settings.requests.routing.priorityHint": [
+    {
+      "type": 0,
+      "value": "各バージョンは、最初に一致したルールで処理されます。変更は自動的に保存されます。"
     }
   ],
   "web.admin.settings.requests.routing.series": [
@@ -131739,6 +132197,160 @@
       "value": "このプロフィールが行ったリクエストを、次に起こることごとにまとめています。"
     }
   ],
+  "web.requests.options.approver": [
+    {
+      "type": 0,
+      "value": "承認者"
+    }
+  ],
+  "web.requests.options.changed": [
+    {
+      "type": 0,
+      "value": "利用可能な設定が変更されました。続行する前に選択し直してください。"
+    }
+  ],
+  "web.requests.options.choose": [
+    {
+      "type": 0,
+      "value": "オプションを選択"
+    }
+  ],
+  "web.requests.options.edit": [
+    {
+      "type": 0,
+      "value": "オプションを編集"
+    }
+  ],
+  "web.requests.options.editFor": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "のオプションを編集"
+    }
+  ],
+  "web.requests.options.editTitle": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "のオプションを編集"
+    }
+  ],
+  "web.requests.options.failure": [
+    {
+      "type": 0,
+      "value": "リクエストのオプションを読み込めませんでした。もう一度お試しください。"
+    }
+  ],
+  "web.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "これらの設定はこのリクエストにのみ適用されます。"
+    }
+  ],
+  "web.requests.options.none": [
+    {
+      "type": 0,
+      "value": "このリクエストで変更できる設定はありません。"
+    }
+  ],
+  "web.requests.options.qualityProfile": [
+    {
+      "type": 0,
+      "value": "画質プロフィール"
+    }
+  ],
+  "web.requests.options.removed": [
+    {
+      "type": 0,
+      "value": "これらの設定は利用できなくなりました。このダイアログを閉じて、リクエストをもう一度確認してください。"
+    }
+  ],
+  "web.requests.options.request": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "をリクエスト"
+    }
+  ],
+  "web.requests.options.requester": [
+    {
+      "type": 0,
+      "value": "リクエスト者"
+    }
+  ],
+  "web.requests.options.review": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "を確認"
+    }
+  ],
+  "web.requests.options.reviewChanges": [
+    {
+      "type": 0,
+      "value": "このリクエストは変更されました。承認する前に最新の設定を確認してください。"
+    }
+  ],
+  "web.requests.options.reviewDefaults": [
+    {
+      "type": 0,
+      "value": "保存された設定の一部が利用できなくなりました。承認する前に現在の選択内容を確認してください。ロックされた設定には、構成済みのデフォルトが使用されます。"
+    }
+  ],
+  "web.requests.options.reviewHint": [
+    {
+      "type": 0,
+      "value": "承認する前に、リクエストされた設定を確認してください。"
+    }
+  ],
+  "web.requests.options.saveFailed": [
+    {
+      "type": 0,
+      "value": "このリクエストを更新できませんでした。"
+    }
+  ],
+  "web.requests.options.saved": [
+    {
+      "type": 0,
+      "value": "リクエストのオプションを保存しました。"
+    }
+  ],
+  "web.requests.options.selectedByRequester": [
+    {
+      "type": 0,
+      "value": "リクエスト者が選択"
+    }
+  ],
+  "web.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "サーバーのデフォルト"
+    }
+  ],
+  "web.requests.options.setByAdmin": [
+    {
+      "type": 0,
+      "value": "管理者が設定"
+    }
+  ],
+  "web.requests.options.waiting": [
+    {
+      "type": 0,
+      "value": "承認する前に、リクエスト者がマイリクエストで新しい設定を選択する必要があります。"
+    }
+  ],
   "web.requests.pageTitle": [
     {
       "type": 1,
@@ -131977,6 +132589,30 @@
     {
       "type": 0,
       "value": "今後のシーズン"
+    }
+  ],
+  "web.requests.selections.add": [
+    {
+      "type": 0,
+      "value": "別のバージョンをリクエスト"
+    }
+  ],
+  "web.requests.selections.automatic": [
+    {
+      "type": 0,
+      "value": "自動"
+    }
+  ],
+  "web.requests.selections.view": [
+    {
+      "type": 0,
+      "value": "リクエストを表示"
+    }
+  ],
+  "web.requests.selections.yours": [
+    {
+      "type": 0,
+      "value": "自分のリクエスト"
     }
   ],
   "web.requests.status.active": [
@@ -132309,6 +132945,202 @@
     {
       "type": 0,
       "value": "リクエスト候補"
+    }
+  ],
+  "web.requests.versions.access": [
+    {
+      "type": 0,
+      "value": "リクエストを許可"
+    }
+  ],
+  "web.requests.versions.allow": [
+    {
+      "type": 0,
+      "value": "許可"
+    }
+  ],
+  "web.requests.versions.approval": [
+    {
+      "type": 0,
+      "value": "このリクエストには管理者の承認が必要です。"
+    }
+  ],
+  "web.requests.versions.approvalMode": [
+    {
+      "type": 0,
+      "value": "承認"
+    }
+  ],
+  "web.requests.versions.approveBoth": [
+    {
+      "type": 0,
+      "value": "両方のコピーが管理者の承認待ちになります。"
+    }
+  ],
+  "web.requests.versions.auto": [
+    {
+      "type": 0,
+      "value": "自動"
+    }
+  ],
+  "web.requests.versions.automatic": [
+    {
+      "type": 0,
+      "value": "通常は自動で承認されます。"
+    }
+  ],
+  "web.requests.versions.block": [
+    {
+      "type": 0,
+      "value": "ブロック"
+    }
+  ],
+  "web.requests.versions.both": [
+    {
+      "type": 0,
+      "value": "標準＋4K"
+    }
+  ],
+  "web.requests.versions.changed": [
+    {
+      "type": 0,
+      "value": "利用可能なバージョンまたは設定が変更されました。続行するにはもう一度選択してください。"
+    }
+  ],
+  "web.requests.versions.choose": [
+    {
+      "type": 0,
+      "value": "バージョンを選択"
+    }
+  ],
+  "web.requests.versions.chooseSeasons": [
+    {
+      "type": 0,
+      "value": "シーズンを選択"
+    }
+  ],
+  "web.requests.versions.copies": [
+    {
+      "type": 0,
+      "value": "別々のコピーを2つ"
+    }
+  ],
+  "web.requests.versions.included": [
+    {
+      "type": 0,
+      "value": "サーバーにより追加されるバージョン · "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "web.requests.versions.inherit": [
+    {
+      "type": 0,
+      "value": "継承"
+    }
+  ],
+  "web.requests.versions.inheritHelp": [
+    {
+      "type": 0,
+      "value": "「継承」はグループまたはサーバーの設定を使用します。バージョンに対して明示的に「自動」を選択しない限り、ここでの手動承認は引き続き適用されます。再生には影響しません。"
+    }
+  ],
+  "web.requests.versions.manual": [
+    {
+      "type": 0,
+      "value": "必須"
+    }
+  ],
+  "web.requests.versions.off": [
+    {
+      "type": 0,
+      "value": "デフォルトでオフ"
+    }
+  ],
+  "web.requests.versions.onDemand": [
+    {
+      "type": 0,
+      "value": "選択時のみ"
+    }
+  ],
+  "web.requests.versions.policyHelp": [
+    {
+      "type": 0,
+      "value": "新しいタイトルでリクエストできるバージョンを選択します。提供されるバージョンはルーティングによって決まります。通常の「リクエスト」ボタンと再生の制限は変わりません。"
+    }
+  ],
+  "web.requests.versions.profile": [
+    {
+      "type": 0,
+      "value": "サーバーの標準プロフィールを使用"
+    }
+  ],
+  "web.requests.versions.removed": [
+    {
+      "type": 0,
+      "value": "バージョンの選択は利用できなくなりました。このダイアログを閉じて、もう一度リクエストを確認してください。"
+    }
+  ],
+  "web.requests.versions.requestBoth": [
+    {
+      "type": 0,
+      "value": "両方のバージョンをリクエスト"
+    }
+  ],
+  "web.requests.versions.requestStandard": [
+    {
+      "type": 0,
+      "value": "標準をリクエスト"
+    }
+  ],
+  "web.requests.versions.requestUHD": [
+    {
+      "type": 0,
+      "value": "4Kをリクエスト"
+    }
+  ],
+  "web.requests.versions.requested": [
+    {
+      "type": 0,
+      "value": "リクエストされたバージョン"
+    }
+  ],
+  "web.requests.versions.standard": [
+    {
+      "type": 0,
+      "value": "標準"
+    }
+  ],
+  "web.requests.versions.title": [
+    {
+      "type": 0,
+      "value": "リクエストのバージョン"
+    }
+  ],
+  "web.requests.versions.uhd": [
+    {
+      "type": 0,
+      "value": "4K"
+    }
+  ],
+  "web.requests.versions.ultra": [
+    {
+      "type": 0,
+      "value": "Ultra HDのコピーを1つ"
+    }
+  ],
+  "web.requests.versions.unavailable": [
+    {
+      "type": 0,
+      "value": "通常のリクエストは利用できません。続行するにはバージョンを選択してください。"
+    }
+  ],
+  "web.requests.versions.usual": [
+    {
+      "type": 0,
+      "value": "通常のルール"
     }
   ],
   "web.search.boxSets": [

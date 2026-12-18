@@ -2105,10 +2105,22 @@
       "value": "Langkau imbas kembali"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Fail video ini nampaknya rosak. Cuba versi lain atau laporkan masalah ini kepada pentadbir pelayan anda."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Kembali"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Bahagian video yang rosak telah dilangkau."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2614,6 +2626,32 @@
     {
       "type": 0,
       "value": "Gagal mengemas kini pemberitahuan"
+    }
+  ],
+  "requests.plan.destinationNumber": [
+    {
+      "type": 0,
+      "value": "Destinasi "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.folderNumber": [
+    {
+      "type": 0,
+      "value": "Folder "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.libraryFolder": [
+    {
+      "type": 0,
+      "value": "Folder pustaka"
     }
   ],
   "settings.appLanguage.matchDevice": [
@@ -57273,6 +57311,12 @@
       "value": "Tolak"
     }
   ],
+  "web.admin.requests.action.retryRequired": [
+    {
+      "type": 0,
+      "value": "Cuba lagi salinan yang gagal"
+    }
+  ],
   "web.admin.requests.bulk.approve": [
     {
       "type": 6,
@@ -57535,6 +57579,60 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.requests.close.copy": [
+    {
+      "type": 0,
+      "value": "Tutup salinan"
+    }
+  ],
+  "web.admin.requests.close.copyDescription": [
+    {
+      "type": 0,
+      "value": "Silo akan berhenti menjejak salinan “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ini sahaja ("
+    },
+    {
+      "type": 1,
+      "value": "copy"
+    },
+    {
+      "type": 0,
+      "value": "). Salinan ini boleh diminta lagi. Salinan lain dan pesanan pada pelayan akan kekal tidak berubah."
+    }
+  ],
+  "web.admin.requests.close.copyTitle": [
+    {
+      "type": 0,
+      "value": "Tutup salinan ini?"
+    }
+  ],
+  "web.admin.requests.close.description": [
+    {
+      "type": 0,
+      "value": "Silo akan berhenti menjejak semua salinan “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” yang belum selesai. Salinan ini boleh diminta lagi. Salinan yang tersedia dan pesanan di pelayan akan kekal tidak berubah."
+    }
+  ],
+  "web.admin.requests.close.title": [
+    {
+      "type": 0,
+      "value": "Tutup permintaan ini?"
     }
   ],
   "web.admin.requests.detail.approved": [
@@ -58559,6 +58657,12 @@
       "value": "Dibatalkan"
     }
   ],
+  "web.admin.requests.event.copyClosed": [
+    {
+      "type": 0,
+      "value": "Salinan ditutup"
+    }
+  ],
   "web.admin.requests.event.created": [
     {
       "type": 0,
@@ -58605,6 +58709,12 @@
     {
       "type": 0,
       "value": "Dihantar ke pelayan"
+    }
+  ],
+  "web.admin.requests.event.requestClosed": [
+    {
+      "type": 0,
+      "value": "Permintaan ditutup"
     }
   ],
   "web.admin.requests.event.retried": [
@@ -58903,6 +59013,136 @@
       "value": "Memuatkan sejarah…"
     }
   ],
+  "web.admin.requests.options.both": [
+    {
+      "type": 0,
+      "value": "Kedua-dua"
+    }
+  ],
+  "web.admin.requests.options.default": [
+    {
+      "type": 0,
+      "value": "Lalai · "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Pilih siapa yang boleh mengubah setiap tetapan untuk permintaan. Tetapan berkunci mengikut peraturan pelayan dan penghalaan."
+    }
+  ],
+  "web.admin.requests.options.locked": [
+    {
+      "type": 0,
+      "value": "Berkunci"
+    }
+  ],
+  "web.admin.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Lalai pelayan"
+    }
+  ],
+  "web.admin.requests.options.title": [
+    {
+      "type": 0,
+      "value": "Pilihan permintaan"
+    }
+  ],
+  "web.admin.requests.options.updated": [
+    {
+      "type": 0,
+      "value": "Pilihan permintaan dikemas kini"
+    }
+  ],
+  "web.admin.requests.order.accepted": [
+    {
+      "type": 0,
+      "value": "Pembekal menerima pesanan ini. Silo sedang menunggu fail pustaka yang sepadan."
+    }
+  ],
+  "web.admin.requests.order.check": [
+    {
+      "type": 0,
+      "value": "Semak pesanan"
+    }
+  ],
+  "web.admin.requests.order.checked": [
+    {
+      "type": 0,
+      "value": "Pesanan disemak"
+    }
+  ],
+  "web.admin.requests.order.confirm": [
+    {
+      "type": 0,
+      "value": "Saya telah menyemak pembekal dan mengesahkan bahawa pembekal tidak menerima pesanan ini."
+    }
+  ],
+  "web.admin.requests.order.explain": [
+    {
+      "type": 0,
+      "value": "Tindakan ini menandakan pesanan sebagai gagal. Tindakan ini tidak menghantar pesanan lain."
+    }
+  ],
+  "web.admin.requests.order.hint": [
+    {
+      "type": 0,
+      "value": "Semak pembekal dan pustaka tanpa menghantar pesanan lain."
+    }
+  ],
+  "web.admin.requests.order.reject": [
+    {
+      "type": 0,
+      "value": "Tandai sebagai ditolak"
+    }
+  ],
+  "web.admin.requests.order.rejection_confirmed": [
+    {
+      "type": 0,
+      "value": "Penolakan disahkan"
+    }
+  ],
+  "web.admin.requests.order.retired": [
+    {
+      "type": 0,
+      "value": "Pesanan ditamatkan"
+    }
+  ],
+  "web.admin.requests.order.reused": [
+    {
+      "type": 0,
+      "value": "Entri sedia ada digunakan semula"
+    }
+  ],
+  "web.admin.requests.order.sending": [
+    {
+      "type": 0,
+      "value": "Pesanan masih dihantar. Semak lagi sebentar nanti."
+    }
+  ],
+  "web.admin.requests.order.uncertain": [
+    {
+      "type": 0,
+      "value": "Semak pelayan secara terus sebelum menandakan pesanan ini sebagai ditolak."
+    }
+  ],
+  "web.admin.requests.order.unconfirmed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat mengesahkan permintaan"
+    }
+  ],
+  "web.admin.requests.order.unconfirmedHint": [
+    {
+      "type": 0,
+      "value": "Silo tidak dapat mengesahkan sama ada pelayan menerima permintaan ini. Semak pesanan sebelum mencuba lagi."
+    }
+  ],
   "web.admin.requests.page.overridesMoved.description": [
     {
       "type": 0,
@@ -58945,10 +59185,132 @@
       "value": "Pentadbiran permintaan tidak tersedia"
     }
   ],
+  "web.admin.requests.profiles.all": [
+    {
+      "type": 0,
+      "value": "Semua profil yang serasi"
+    }
+  ],
+  "web.admin.requests.profiles.allowed": [
+    {
+      "type": 0,
+      "value": "Tersedia"
+    }
+  ],
+  "web.admin.requests.profiles.alternate": [
+    {
+      "type": 0,
+      "value": "Gunakan destinasi lalai pelayan untuk memilih profil yang tersedia."
+    }
+  ],
+  "web.admin.requests.profiles.choose": [
+    {
+      "type": 0,
+      "value": "Pilih profil lalai."
+    }
+  ],
+  "web.admin.requests.profiles.clear": [
+    {
+      "type": 0,
+      "value": "Alih keluar sekatan"
+    }
+  ],
+  "web.admin.requests.profiles.default": [
+    {
+      "type": 0,
+      "value": "Lalai"
+    }
+  ],
+  "web.admin.requests.profiles.defaultLabel": [
+    {
+      "type": 0,
+      "value": "Lalai · "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    }
+  ],
+  "web.admin.requests.profiles.hint": [
+    {
+      "type": 0,
+      "value": "Pilih profil yang boleh digunakan dan profil yang digunakan secara lalai. Profil baharu kekal tersembunyi apabila anda mengehadkan senarai."
+    }
+  ],
+  "web.admin.requests.profiles.inherit": [
+    {
+      "type": 0,
+      "value": "Warisi daripada pelayan"
+    }
+  ],
+  "web.admin.requests.profiles.offline": [
+    {
+      "type": 0,
+      "value": "Profil tidak tersedia untuk "
+    },
+    {
+      "type": 1,
+      "value": "destination"
+    }
+  ],
+  "web.admin.requests.profiles.paused": [
+    {
+      "type": 0,
+      "value": "Perancangan dijeda. Sambung semula untuk mengedit profil ini."
+    }
+  ],
+  "web.admin.requests.profiles.selected": [
+    {
+      "type": 0,
+      "value": "Profil yang dipilih"
+    }
+  ],
+  "web.admin.requests.profiles.stale": [
+    {
+      "type": 0,
+      "value": "Pelayan atau profilnya telah berubah. Tetapkan semula senarai ini dan pilih profil sekali lagi."
+    }
+  ],
+  "web.admin.requests.profiles.title": [
+    {
+      "type": 0,
+      "value": "Profil kualiti yang tersedia"
+    }
+  ],
+  "web.admin.requests.profiles.unavailable": [
+    {
+      "type": 0,
+      "value": "Profil untuk peraturan ini tidak tersedia. Semak tetapan pelayan."
+    }
+  ],
+  "web.admin.requests.queue.adminViews": [
+    {
+      "type": 0,
+      "value": "Paparan pentadbir"
+    }
+  ],
   "web.admin.requests.queue.allClear": [
     {
       "type": 0,
       "value": "Semua selesai"
+    }
+  ],
+  "web.admin.requests.queue.availableCount": [
+    {
+      "type": 1,
+      "value": "available"
+    },
+    {
+      "type": 0,
+      "value": " daripada "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": " tersedia"
     }
   ],
   "web.admin.requests.queue.byRoute": [
@@ -58965,6 +59327,22 @@
     {
       "type": 0,
       "value": "Tunjukkan permintaan daripada semua akaun"
+    }
+  ],
+  "web.admin.requests.queue.collapse": [
+    {
+      "type": 0,
+      "value": "Kuncupkan "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.collapseAll": [
+    {
+      "type": 0,
+      "value": "Kuncupkan semua"
     }
   ],
   "web.admin.requests.queue.column.actions": [
@@ -58999,6 +59377,22 @@
     {
       "type": 1,
       "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expand": [
+    {
+      "type": 0,
+      "value": "Kembangkan "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expandAll": [
+    {
+      "type": 0,
+      "value": "Kembangkan semua"
     }
   ],
   "web.admin.requests.queue.filterByUser": [
@@ -59085,6 +59479,12 @@
       "value": "Belum dihantar ke pelayan"
     }
   ],
+  "web.admin.requests.queue.optional": [
+    {
+      "type": 0,
+      "value": "Tidak wajib"
+    }
+  ],
   "web.admin.requests.queue.refresh": [
     {
       "type": 0,
@@ -59099,6 +59499,18 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.admin.requests.queue.requestedVersion": [
+    {
+      "type": 0,
+      "value": "Versi yang diminta"
+    }
+  ],
+  "web.admin.requests.queue.routingRule": [
+    {
+      "type": 0,
+      "value": "Peraturan penghalaan"
     }
   ],
   "web.admin.requests.queue.searchLabel": [
@@ -59600,6 +60012,12 @@
     {
       "type": 0,
       "value": "Tampal senarai awam daripada themoviedb.org. Silo membacanya semula lebih kurang setiap 12 jam."
+    }
+  ],
+  "web.admin.requests.target.closed": [
+    {
+      "type": 0,
+      "value": "Ditutup"
     }
   ],
   "web.admin.requests.target.failed": [
@@ -71170,6 +71588,12 @@
       "value": "Tambah peraturan"
     }
   ],
+  "web.admin.settings.requests.list.destination": [
+    {
+      "type": 0,
+      "value": "Destinasi"
+    }
+  ],
   "web.admin.settings.requests.list.drag": [
     {
       "type": 0,
@@ -71298,6 +71722,16 @@
       "value": "Peraturan itu"
     }
   ],
+  "web.admin.settings.requests.list.editRule": [
+    {
+      "type": 0,
+      "value": "Edit "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.settings.requests.list.enabled": [
     {
       "type": 1,
@@ -71384,6 +71818,12 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.match": [
+    {
+      "type": 0,
+      "value": "Padanan"
     }
   ],
   "web.admin.settings.requests.list.more": [
@@ -71542,6 +71982,18 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedMovies": [
+    {
+      "type": 0,
+      "value": "Filem tanpa padanan"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedSeries": [
+    {
+      "type": 0,
+      "value": "Siri tanpa padanan"
     }
   ],
   "web.admin.settings.requests.model.accountFallback": [
@@ -73286,6 +73738,12 @@
     {
       "type": 0,
       "value": "Filem"
+    }
+  ],
+  "web.admin.settings.requests.routing.priorityHint": [
+    {
+      "type": 0,
+      "value": "Peraturan pertama yang sepadan mengendalikan setiap versi. Perubahan disimpan secara automatik."
     }
   ],
   "web.admin.settings.requests.routing.series": [
@@ -132045,6 +132503,160 @@
       "value": "Permintaan yang dibuat oleh profil ini, dikumpulkan mengikut langkah seterusnya."
     }
   ],
+  "web.requests.options.approver": [
+    {
+      "type": 0,
+      "value": "Pelulus"
+    }
+  ],
+  "web.requests.options.changed": [
+    {
+      "type": 0,
+      "value": "Tetapan yang tersedia telah berubah. Pilih semula sebelum meneruskan."
+    }
+  ],
+  "web.requests.options.choose": [
+    {
+      "type": 0,
+      "value": "Pilih satu pilihan"
+    }
+  ],
+  "web.requests.options.edit": [
+    {
+      "type": 0,
+      "value": "Edit pilihan"
+    }
+  ],
+  "web.requests.options.editFor": [
+    {
+      "type": 0,
+      "value": "Edit pilihan untuk "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.editTitle": [
+    {
+      "type": 0,
+      "value": "Edit pilihan untuk "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.failure": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuatkan pilihan permintaan. Sila cuba lagi."
+    }
+  ],
+  "web.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Tetapan ini digunakan untuk permintaan ini sahaja."
+    }
+  ],
+  "web.requests.options.none": [
+    {
+      "type": 0,
+      "value": "Tiada tetapan yang boleh anda ubah untuk permintaan ini."
+    }
+  ],
+  "web.requests.options.qualityProfile": [
+    {
+      "type": 0,
+      "value": "Profil kualiti"
+    }
+  ],
+  "web.requests.options.removed": [
+    {
+      "type": 0,
+      "value": "Tetapan ini tidak lagi tersedia. Tutup dialog ini dan semak permintaan sekali lagi."
+    }
+  ],
+  "web.requests.options.request": [
+    {
+      "type": 0,
+      "value": "Minta "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.requester": [
+    {
+      "type": 0,
+      "value": "Peminta"
+    }
+  ],
+  "web.requests.options.review": [
+    {
+      "type": 0,
+      "value": "Semak "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.reviewChanges": [
+    {
+      "type": 0,
+      "value": "Permintaan ini telah berubah. Semak tetapan terkini sebelum meluluskan."
+    }
+  ],
+  "web.requests.options.reviewDefaults": [
+    {
+      "type": 0,
+      "value": "Sesetengah tetapan yang disimpan tidak lagi tersedia. Semak pilihan semasa sebelum meluluskan. Tetapan berkunci akan menggunakan nilai lalai yang dikonfigurasikan."
+    }
+  ],
+  "web.requests.options.reviewHint": [
+    {
+      "type": 0,
+      "value": "Semak tetapan yang diminta sebelum meluluskan."
+    }
+  ],
+  "web.requests.options.saveFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat mengemas kini permintaan ini."
+    }
+  ],
+  "web.requests.options.saved": [
+    {
+      "type": 0,
+      "value": "Pilihan permintaan disimpan."
+    }
+  ],
+  "web.requests.options.selectedByRequester": [
+    {
+      "type": 0,
+      "value": "Dipilih oleh peminta"
+    }
+  ],
+  "web.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Lalai pelayan"
+    }
+  ],
+  "web.requests.options.setByAdmin": [
+    {
+      "type": 0,
+      "value": "Ditetapkan oleh pentadbir anda"
+    }
+  ],
+  "web.requests.options.waiting": [
+    {
+      "type": 0,
+      "value": "Peminta mesti memilih tetapan baharu dalam Permintaan saya sebelum anda boleh meluluskan."
+    }
+  ],
   "web.requests.pageTitle": [
     {
       "type": 1,
@@ -132283,6 +132895,30 @@
     {
       "type": 0,
       "value": "Musim akan datang"
+    }
+  ],
+  "web.requests.selections.add": [
+    {
+      "type": 0,
+      "value": "Minta versi lain"
+    }
+  ],
+  "web.requests.selections.automatic": [
+    {
+      "type": 0,
+      "value": "Automatik"
+    }
+  ],
+  "web.requests.selections.view": [
+    {
+      "type": 0,
+      "value": "Lihat permintaan"
+    }
+  ],
+  "web.requests.selections.yours": [
+    {
+      "type": 0,
+      "value": "Permintaan anda"
     }
   ],
   "web.requests.status.active": [
@@ -132623,6 +133259,202 @@
     {
       "type": 0,
       "value": "Cadangan permintaan"
+    }
+  ],
+  "web.requests.versions.access": [
+    {
+      "type": 0,
+      "value": "Benarkan permintaan"
+    }
+  ],
+  "web.requests.versions.allow": [
+    {
+      "type": 0,
+      "value": "Benarkan"
+    }
+  ],
+  "web.requests.versions.approval": [
+    {
+      "type": 0,
+      "value": "Permintaan ini memerlukan kelulusan pentadbir."
+    }
+  ],
+  "web.requests.versions.approvalMode": [
+    {
+      "type": 0,
+      "value": "Kelulusan"
+    }
+  ],
+  "web.requests.versions.approveBoth": [
+    {
+      "type": 0,
+      "value": "Kedua-dua salinan akan menunggu kelulusan pentadbir."
+    }
+  ],
+  "web.requests.versions.auto": [
+    {
+      "type": 0,
+      "value": "Automatik"
+    }
+  ],
+  "web.requests.versions.automatic": [
+    {
+      "type": 0,
+      "value": "Biasanya diluluskan secara automatik."
+    }
+  ],
+  "web.requests.versions.block": [
+    {
+      "type": 0,
+      "value": "Sekat"
+    }
+  ],
+  "web.requests.versions.both": [
+    {
+      "type": 0,
+      "value": "Standard + 4K"
+    }
+  ],
+  "web.requests.versions.changed": [
+    {
+      "type": 0,
+      "value": "Versi atau tetapan yang tersedia telah berubah. Pilih semula untuk meneruskan."
+    }
+  ],
+  "web.requests.versions.choose": [
+    {
+      "type": 0,
+      "value": "Pilih versi"
+    }
+  ],
+  "web.requests.versions.chooseSeasons": [
+    {
+      "type": 0,
+      "value": "Pilih musim"
+    }
+  ],
+  "web.requests.versions.copies": [
+    {
+      "type": 0,
+      "value": "Dua salinan berasingan"
+    }
+  ],
+  "web.requests.versions.included": [
+    {
+      "type": 0,
+      "value": "Turut disertakan oleh pelayan anda · "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "web.requests.versions.inherit": [
+    {
+      "type": 0,
+      "value": "Warisi"
+    }
+  ],
+  "web.requests.versions.inheritHelp": [
+    {
+      "type": 0,
+      "value": "Warisi menggunakan tetapan kumpulan atau pelayan. Kelulusan manual di sini tetap terpakai melainkan anda memilih Automatik secara khusus untuk sesuatu versi. Main balik tidak berubah."
+    }
+  ],
+  "web.requests.versions.manual": [
+    {
+      "type": 0,
+      "value": "Diperlukan"
+    }
+  ],
+  "web.requests.versions.off": [
+    {
+      "type": 0,
+      "value": "Mati secara lalai"
+    }
+  ],
+  "web.requests.versions.onDemand": [
+    {
+      "type": 0,
+      "value": "Hanya apabila dipilih"
+    }
+  ],
+  "web.requests.versions.policyHelp": [
+    {
+      "type": 0,
+      "value": "Pilih versi yang boleh diminta oleh pengguna untuk tajuk baharu. Penghalaan menentukan versi yang ditawarkan. Butang Minta yang biasa dan had main balik kekal sama."
+    }
+  ],
+  "web.requests.versions.profile": [
+    {
+      "type": 0,
+      "value": "Gunakan profil standard pelayan"
+    }
+  ],
+  "web.requests.versions.removed": [
+    {
+      "type": 0,
+      "value": "Pemilihan versi tidak lagi tersedia. Tutup dialog ini dan semak permintaan sekali lagi."
+    }
+  ],
+  "web.requests.versions.requestBoth": [
+    {
+      "type": 0,
+      "value": "Minta kedua-dua versi"
+    }
+  ],
+  "web.requests.versions.requestStandard": [
+    {
+      "type": 0,
+      "value": "Minta Standard"
+    }
+  ],
+  "web.requests.versions.requestUHD": [
+    {
+      "type": 0,
+      "value": "Minta 4K"
+    }
+  ],
+  "web.requests.versions.requested": [
+    {
+      "type": 0,
+      "value": "Versi yang diminta"
+    }
+  ],
+  "web.requests.versions.standard": [
+    {
+      "type": 0,
+      "value": "Standard"
+    }
+  ],
+  "web.requests.versions.title": [
+    {
+      "type": 0,
+      "value": "Versi permintaan"
+    }
+  ],
+  "web.requests.versions.uhd": [
+    {
+      "type": 0,
+      "value": "4K"
+    }
+  ],
+  "web.requests.versions.ultra": [
+    {
+      "type": 0,
+      "value": "Satu salinan Ultra HD"
+    }
+  ],
+  "web.requests.versions.unavailable": [
+    {
+      "type": 0,
+      "value": "Permintaan biasa tidak tersedia. Pilih versi untuk meneruskan."
+    }
+  ],
+  "web.requests.versions.usual": [
+    {
+      "type": 0,
+      "value": "Peraturan biasa"
     }
   ],
   "web.search.boxSets": [

@@ -8,12 +8,13 @@ import {
 } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { V2ProblemError } from "@/api/v2/request";
 import { t } from "@/i18n";
-import { v2, type V2Body } from "@/api/v2/request";
+import { v2, V2ProblemError, type V2Body } from "@/api/v2/request";
 import {
   browseDiscoverV2,
   cancelMediaRequestV2,
+  cancelRequestSelectionV2,
+  followRequestSelectionV2,
   removeFailedMediaRequestV2,
   createMediaRequestV2,
   followRequestMediaV2,
@@ -26,6 +27,8 @@ import {
   listDiscoverStudiosV2,
   getMediaRequestV2,
   listMyMediaRequestsV2,
+  listRequestOptionsV2,
+  updatePendingRequestOptionsV2,
   searchRequestMediaV2,
 } from "@/api/v2/requests";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
@@ -37,6 +40,7 @@ import type {
   RequestDiscoverySection,
   RequestListParams,
   RequestMediaPage,
+  RequestOptionsToSend,
   RequestSearchMediaType,
   RequestMediaType,
 } from "@/api/types";
@@ -293,6 +297,38 @@ function sameSearchOtherPage(previous: readonly unknown[], next: readonly unknow
   return previous.slice(0, 5).every((part, index) => part === next[index]);
 }
 
+/** An offer is scoped to the viewer and the exact set of selected seasons.
+ * Drop it when the picker closes and abort a superseded lookup. */
+export function useTitleRequestOptions(
+  mediaType: RequestMediaType,
+  tmdbID: number,
+  seasons: number[] | undefined,
+  open: boolean,
+  purpose: "settings" | "selections" = "settings",
+) {
+  const status = useRequestFeatureStatus({ enabled: open });
+  const supported =
+    purpose === "selections"
+      ? status.data?.request_selections_supported === true
+      : status.data?.request_options_supported === true ||
+        status.data?.request_versions_supported === true;
+  const { profile } = useCurrentProfile();
+  const options = useQuery({
+    queryKey: [...requestKeys.options(mediaType, tmdbID, seasons), profile?.id],
+    queryFn: ({ signal }) => listRequestOptionsV2(mediaType, tmdbID, signal, seasons),
+    enabled: open && supported,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  return {
+    offer: open && supported ? options.data : undefined,
+    loading: open && (status.isLoading || (supported && options.isFetching)),
+    failed: open && supported && options.isError,
+    refresh: options.refetch,
+  };
+}
+
 /** The toasts and cache refresh every media request submission shares. */
 function mediaRequestCreateCallbacks(queryClient: ReturnType<typeof useQueryClient>) {
   return {
@@ -308,11 +344,40 @@ function mediaRequestCreateCallbacks(queryClient: ReturnType<typeof useQueryClie
 
 export function useCreateMediaRequest() {
   const queryClient = useQueryClient();
+  const { onSuccess, onError } = mediaRequestCreateCallbacks(queryClient);
   return useMutation({
     retry: false,
     mutationFn: (body: CreateMediaRequestInput) => createMediaRequestV2(body),
-    ...mediaRequestCreateCallbacks(queryClient),
+    onSuccess,
+    onError: (err) => {
+      // Another profile may have reserved this result while the picker was open.
+      if (err instanceof V2ProblemError && err.status === 409)
+        invalidateRequestSurfaces(queryClient);
+      onError(err);
+    },
   });
+}
+
+// A second click can arrive before the mutation's pending state renders.
+// A dialog submits one selection at a time. Independent title cards may
+// still submit concurrently through useCreateMediaRequest.
+export function useRequestDialogSubmit() {
+  const { mutate, isPending } = useCreateMediaRequest();
+  const sending = useRef(false);
+  return {
+    isPending,
+    mutate(body: CreateMediaRequestInput, options: Parameters<typeof mutate>[1]) {
+      if (sending.current) return;
+      sending.current = true;
+      mutate(body, {
+        ...options,
+        onSettled: (...args) => {
+          sending.current = false;
+          options?.onSettled?.(...args);
+        },
+      });
+    },
+  };
 }
 
 /** Follows or unfollows a title someone else has already requested. */
@@ -320,18 +385,18 @@ export function useToggleRequestFollow() {
   const queryClient = useQueryClient();
   return useMutation({
     retry: false,
-    mutationFn: ({
-      mediaType,
-      tmdbID,
-      follow,
-    }: {
-      mediaType: RequestMediaType;
-      tmdbID: number;
-      follow: boolean;
-    }) =>
-      follow
-        ? followRequestMediaV2(mediaType, tmdbID).then(() => undefined)
-        : unfollowRequestMediaV2(mediaType, tmdbID),
+    mutationFn: (
+      input: { follow: boolean } & (
+        | { id: string }
+        | { mediaType: RequestMediaType; tmdbID: number }
+      ),
+    ) => {
+      if ("id" in input)
+        return followRequestSelectionV2(input.id, input.follow).then(() => undefined);
+      return input.follow
+        ? followRequestMediaV2(input.mediaType, input.tmdbID).then(() => undefined)
+        : unfollowRequestMediaV2(input.mediaType, input.tmdbID);
+    },
     onSuccess: (_data, { follow }) => {
       toast.success(
         follow
@@ -346,11 +411,28 @@ export function useToggleRequestFollow() {
   });
 }
 
-export function useCancelMediaRequest() {
+export function useUpdatePendingRequestOptions() {
   const queryClient = useQueryClient();
   return useMutation({
     retry: false,
-    mutationFn: (id: string) => cancelMediaRequestV2(id),
+    mutationFn: ({ id, chosen }: { id: string; chosen: RequestOptionsToSend }) =>
+      updatePendingRequestOptionsV2(id, chosen),
+    onSuccess: () => {
+      toast.success(t("web.requests.options.saved"));
+    },
+    onSettled: () => invalidateRequestSurfaces(queryClient),
+    onError: (err) => {
+      toast.error(err instanceof Error ? err.message : t("web.requests.options.saveFailed"));
+    },
+  });
+}
+
+export function useCancelMediaRequest(scope: "request" | "selection" = "request") {
+  const queryClient = useQueryClient();
+  return useMutation({
+    retry: false,
+    mutationFn: (id: string) =>
+      scope === "selection" ? cancelRequestSelectionV2(id) : cancelMediaRequestV2(id),
     onSuccess: () => {
       toast.success(t("web.common.requests.toast.cancelled"));
     },

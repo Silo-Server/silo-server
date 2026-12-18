@@ -36,6 +36,16 @@ type Availability struct {
 // (ScopeFilesToLibrary), presentation library narrow both presence branches
 // so a badge never counts holdings the viewer cannot reach there.
 func (r *ItemRepository) SeriesSeasonAvailability(ctx context.Context, seriesContentIDs []string, filter AccessFilter) (map[string]map[int]SeasonAvailability, error) {
+	return r.seriesSeasonAvailability(ctx, seriesContentIDs, filter, nil)
+}
+
+// DeliveredSeasons includes explicitly requestable specials, keeping the
+// normal catalog badge query's season-zero exclusion unchanged.
+func (r *ItemRepository) DeliveredSeasons(ctx context.Context, seriesContentIDs []string, requirements DeliveryRequirements) (map[string]map[int]SeasonAvailability, error) {
+	return r.seriesSeasonAvailability(ctx, seriesContentIDs, AccessFilter{}, &requirements)
+}
+
+func (r *ItemRepository) seriesSeasonAvailability(ctx context.Context, seriesContentIDs []string, filter AccessFilter, requirements *DeliveryRequirements) (map[string]map[int]SeasonAvailability, error) {
 	out := map[string]map[int]SeasonAvailability{}
 	if r == nil || r.pool == nil || len(seriesContentIDs) == 0 {
 		return out, nil
@@ -49,17 +59,7 @@ func (r *ItemRepository) SeriesSeasonAvailability(ctx context.Context, seriesCon
 		args = append(args, value)
 		return len(args)
 	}
-	// episode_libraries records membership, not a playable file: the file
-	// must pass the same access rules, or a 2160p-only episode would count
-	// for a 1080p viewer.
-	fileConditions := mediaFileAccessConditions("mf", filter, bind)
-	if filter.ScopeFilesToLibrary && filter.PresentationLibraryID != nil {
-		fileConditions = append(fileConditions, fmt.Sprintf("mf.media_folder_id = $%d", bind(*filter.PresentationLibraryID)))
-	}
-	fileExtra := ""
-	if len(fileConditions) > 0 {
-		fileExtra = " AND " + strings.Join(fileConditions, " AND ")
-	}
+	fileExtra, firstSeason := seasonFileConstraints(filter, requirements, bind)
 
 	// The cost follows the episodes of the requested series, not the size of
 	// the library. files reads each of those episodes' present files by index:
@@ -133,11 +133,11 @@ func (r *ItemRepository) SeriesSeasonAvailability(ctx context.Context, seriesCon
 		       count(p.content_id) FILTER (WHERE e.air_date <= current_date)
 		FROM eps e
 		LEFT JOIN present p ON p.content_id = e.content_id
-		WHERE e.season_number > 0
+		WHERE e.season_number >= %[7]d
 		  AND (NOT e.unlisted OR p.content_id IS NOT NULL)
 		GROUP BY e.series_id, e.season_number
 	`, fileExtra, MaxEpisodeSpan, EpisodeFileSeasonSQL("e"), EpisodeFileEpisodeSQL("e"),
-		EpisodeFileSeasonSQL("listed"), EpisodeFileEpisodeSQL("listed")), args...)
+		EpisodeFileSeasonSQL("listed"), EpisodeFileEpisodeSQL("listed"), firstSeason), args...)
 	if err != nil {
 		return nil, fmt.Errorf("series season availability: %w", err)
 	}
@@ -155,6 +155,26 @@ func (r *ItemRepository) SeriesSeasonAvailability(ctx context.Context, seriesCon
 		out[series][season] = a
 	}
 	return out, rows.Err()
+}
+
+func seasonFileConstraints(filter AccessFilter, requirements *DeliveryRequirements, bind func(any) int) (string, int) {
+	// episode_libraries records membership, not a playable file: the file
+	// must pass the same access rules, or a 2160p-only episode would count
+	// for a 1080p viewer.
+	fileConditions := mediaFileAccessConditions("mf", filter, bind)
+	firstSeason := 1
+	if requirements != nil {
+		firstSeason = 0
+		fileConditions = append(fileConditions, requirements.conditions(bind)...)
+	}
+	if filter.ScopeFilesToLibrary && filter.PresentationLibraryID != nil {
+		fileConditions = append(fileConditions, fmt.Sprintf("mf.media_folder_id = $%d", bind(*filter.PresentationLibraryID)))
+	}
+	fileExtra := ""
+	if len(fileConditions) > 0 {
+		fileExtra = " AND " + strings.Join(fileConditions, " AND ")
+	}
+	return fileExtra, firstSeason
 }
 
 // EpisodeMetadataIncomplete reports series whose episode list is not a

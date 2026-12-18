@@ -51,7 +51,7 @@ func editorTestRepository(t *testing.T) *Repository {
 			t.Fatal(err)
 		}
 	}
-	if _, err = pool.Exec(t.Context(), `CREATE TABLE users(id integer PRIMARY KEY); INSERT INTO users VALUES(1),(2); CREATE TABLE media_request_targets(integration_id text,status text,request_id text)`); err != nil {
+	if _, err = pool.Exec(t.Context(), `CREATE TABLE users(id integer PRIMARY KEY); INSERT INTO users VALUES(1),(2); CREATE TABLE media_request_targets (LIKE public.media_request_targets INCLUDING ALL)`); err != nil {
 		t.Fatal(err)
 	}
 	// The servers name installations 1 and 2; keep them in this schema so a
@@ -99,9 +99,18 @@ func TestEditorIntegrationsDatabase(t *testing.T) {
 	repo := editorTestRepository(t)
 	ctx := t.Context()
 	in := Integration{ID: "editor", Name: "Editor", Enabled: true, BaseURL: "https://example.invalid", APIKeyRef: "secret-key", CapabilityID: "arr", InstallationID: new(1), PluginConfig: map[string]any{"is_default": true}}
+	// The planning flag can change between the plugin probe and the write.
+	restricted := in
+	restricted.ProfilePolicies = map[string]ProfilePolicy{"movie:standard": {Allowed: []string{"7"}, Default: "7", Source: "source"}}
+	if _, err := repo.SaveIntegrationWithDefaults(ctx, restricted, true); err == nil {
+		t.Fatal("created a restriction without planning")
+	}
 	row, err := repo.SaveIntegrationWithDefaults(ctx, in, true)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if _, err := repo.UpdateIntegrationConditional(ctx, restricted, row.Revision); err == nil {
+		t.Fatal("saved a restriction after planning paused")
 	}
 	sibling := in
 	sibling.ID = "sibling"
@@ -158,7 +167,7 @@ func TestEditorIntegrationsDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = repo.pool.Exec(ctx, `INSERT INTO media_request_targets VALUES($1,'queued','editor-request')`, in.ID); err != nil {
+	if _, err = repo.pool.Exec(ctx, `INSERT INTO media_request_targets (integration_id, status, request_id, quality) VALUES($1,'queued','editor-request','1080p')`, in.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err = repo.DeleteIntegrationConditional(ctx, in.ID, current.Revision); !errors.Is(err, ErrInvalidState) {

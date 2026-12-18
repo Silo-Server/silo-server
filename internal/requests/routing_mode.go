@@ -29,9 +29,14 @@ const (
 
 // RoutingSettings is the stored routing mode.
 type RoutingSettings struct {
-	Mode      RoutingMode
-	Revision  int64
-	UpdatedAt time.Time
+	PlanMovies, PlanSeries bool
+	Mode                   RoutingMode
+	Revision               int64
+	UpdatedAt              time.Time
+}
+
+func (cfg RoutingSettings) plansActive(media MediaType) bool {
+	return media == MediaTypeMovie && cfg.PlanMovies || media == MediaTypeSeries && cfg.PlanSeries
 }
 
 // StandardDestination is where Standard sends a media type: its one normal
@@ -292,12 +297,12 @@ func lockRoutingMode(ctx context.Context, tx pgx.Tx) error {
 }
 
 func (r *Repository) GetRoutingSettings(ctx context.Context) (RoutingSettings, error) {
-	return scanRoutingSettings(r.pool.QueryRow(ctx, `SELECT mode, revision, updated_at FROM request_routing WHERE id`))
+	return scanRoutingSettings(r.pool.QueryRow(ctx, `SELECT mode, revision, updated_at, plan_movies, plan_series FROM request_routing WHERE id`))
 }
 
 func scanRoutingSettings(row pgx.Row) (RoutingSettings, error) {
 	var out RoutingSettings
-	err := row.Scan(&out.Mode, &out.Revision, &out.UpdatedAt)
+	err := row.Scan(&out.Mode, &out.Revision, &out.UpdatedAt, &out.PlanMovies, &out.PlanSeries)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// The migration inserts the row; a database without it routes with
 		// the rules, as before Standard existed.
@@ -329,7 +334,7 @@ func (r *Repository) UpdateRoutingModeConditional(ctx context.Context, mode Rout
 	if mode == RoutingStandard && blocker != "" {
 		return RoutingSettings{}, &ValidationError{FieldErrors: map[string]string{"mode": blocker}}
 	}
-	current, err := scanRoutingSettings(tx.QueryRow(ctx, `SELECT mode, revision, updated_at FROM request_routing WHERE id`))
+	current, err := scanRoutingSettings(tx.QueryRow(ctx, `SELECT mode, revision, updated_at, plan_movies, plan_series FROM request_routing WHERE id`))
 	if err != nil {
 		return RoutingSettings{}, err
 	}
@@ -337,6 +342,9 @@ func (r *Repository) UpdateRoutingModeConditional(ctx context.Context, mode Rout
 		if err := seedAdvancedFromStandard(ctx, tx, layout, integrations); err != nil {
 			return RoutingSettings{}, err
 		}
+	}
+	if err := checkProfileDelegation(ctx, tx, mode, integrations, layout); err != nil {
+		return RoutingSettings{}, err
 	}
 	out, err := setRoutingMode(ctx, tx, mode)
 	if err != nil {
@@ -349,10 +357,25 @@ func (r *Repository) UpdateRoutingModeConditional(ctx context.Context, mode Rout
 }
 
 func setRoutingMode(ctx context.Context, tx pgx.Tx, mode RoutingMode) (RoutingSettings, error) {
+	// Both manual and automatic transitions can resume rules paused under
+	// Standard. The caller holds lockRoutingMode through commit.
+	if mode == RoutingAdvanced {
+		var dormant bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (
+ SELECT 1 FROM request_routes r
+ WHERE r.enabled AND r.actions <> '[]'::jsonb AND NOT EXISTS (
+ SELECT 1 FROM request_routing m WHERE m.id AND
+ ((r.media_type='movie' AND m.plan_movies) OR (r.media_type='series' AND m.plan_series))))`).Scan(&dormant); err != nil {
+			return RoutingSettings{}, err
+		}
+		if dormant {
+			return RoutingSettings{}, &ValidationError{FormError: "Enable request plans before resuming routing actions."}
+		}
+	}
 	return scanRoutingSettings(tx.QueryRow(ctx, `
 		INSERT INTO request_routing (id, mode, updated_at) VALUES (true, $1, now())
 		ON CONFLICT (id) DO UPDATE SET mode = EXCLUDED.mode, updated_at = now()
-		RETURNING mode, revision, updated_at`, mode))
+		RETURNING mode, revision, updated_at, plan_movies, plan_series`, mode))
 }
 
 // seedAdvancedFromStandard gives Everything else the servers Standard was
@@ -425,21 +448,21 @@ func seedAdvancedFromStandard(ctx context.Context, tx pgx.Tx, layout []StandardD
 
 // standardBeforeSave reads, in a transaction that is about to add or change a
 // server, whether Standard is on and where it sends requests. Pass the result
-// to advanceIfStandardBroken after the save.
-func (r *Repository) standardBeforeSave(ctx context.Context, tx pgx.Tx) (layout []StandardDestination, standard bool, err error) {
+// to finishServerRouting after the save.
+func (r *Repository) standardBeforeSave(ctx context.Context, tx pgx.Tx) (layout []StandardDestination, settings RoutingSettings, err error) {
 	if err := lockRoutingMode(ctx, tx); err != nil {
-		return nil, false, err
+		return nil, RoutingSettings{}, err
 	}
-	current, err := scanRoutingSettings(tx.QueryRow(ctx, `SELECT mode, revision, updated_at FROM request_routing WHERE id FOR UPDATE`))
+	current, err := scanRoutingSettings(tx.QueryRow(ctx, `SELECT mode, revision, updated_at, plan_movies, plan_series FROM request_routing WHERE id FOR UPDATE`))
 	if err != nil || current.Mode != RoutingStandard {
-		return nil, false, err
+		return nil, current, err
 	}
 	integrations, err := r.listIntegrations(ctx, tx)
 	if err != nil {
-		return nil, false, err
+		return nil, current, err
 	}
 	layout, _ = standardLayout(integrations)
-	return layout, true, nil
+	return layout, current, nil
 }
 
 // ensureRoutesStillFit refuses, under the routing-mode lock taken by
@@ -447,19 +470,22 @@ func (r *Repository) standardBeforeSave(ctx context.Context, tx pgx.Tx) (layout 
 // route sending it requests it would no longer take: the other media type, or
 // under Advanced the other version. The service checks the same before the
 // save; this catches a route saved, or Advanced turned on, in between.
-func ensureRoutesStillFit(ctx context.Context, tx pgx.Tx, in Integration, advanced bool) error {
+func ensureRoutesStillFit(ctx context.Context, tx pgx.Tx, in Integration, cfg RoutingSettings) error {
 	var raw []byte
+	var stored Integration
 	// FOR UPDATE before reading the routes: a route save holds its servers
 	// FOR SHARE (ensureDestinationsFit), so one in flight commits first and
 	// its route is read below.
-	err := tx.QueryRow(ctx, `SELECT plugin_config FROM request_integrations WHERE id = $1 FOR UPDATE`, in.ID).Scan(&raw)
+	err := tx.QueryRow(ctx, `SELECT plugin_config,profile_policies FROM request_integrations WHERE id = $1 FOR UPDATE`, in.ID).Scan(&raw, &stored.ProfilePolicies)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return fmt.Errorf("read request integration %s: %w", in.ID, err)
 	}
-	stored := Integration{}
+	if err := cfg.validateProfileActivation(in.ProfilePolicies, stored.ProfilePolicies); err != nil {
+		return err
+	}
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, &stored.PluginConfig); err != nil {
 			return fmt.Errorf("decode request integration %s config: %w", in.ID, err)
@@ -470,7 +496,7 @@ func ensureRoutesStillFit(ctx context.Context, tx pgx.Tx, in Integration, advanc
 		return err
 	}
 	fields := routeKindConflicts(in, routes)
-	if advanced && is4KServer(stored) != is4KServer(in) {
+	if cfg.Mode != RoutingStandard && is4KServer(stored) != is4KServer(in) {
 		if msg := tierConflict(in, routes); msg != "" {
 			fields["plugin_config."+configIs4K] = msg
 		}
@@ -481,26 +507,57 @@ func ensureRoutesStillFit(ctx context.Context, tx pgx.Tx, in Integration, advanc
 	return nil
 }
 
-// advanceIfStandardBroken turns Advanced on when a saved server leaves a media
+// finishServerRouting turns Advanced on when a saved server leaves a media
 // type with two servers of a kind, and gives Everything else the servers
 // Standard was using before, so requests keep going where they went. It
 // refuses the save when that cannot be kept for a plugin that routes itself.
-func (r *Repository) advanceIfStandardBroken(ctx context.Context, tx pgx.Tx, before []StandardDestination) error {
+func (r *Repository) finishServerRouting(ctx context.Context, tx pgx.Tx, before []StandardDestination, mode RoutingMode) error {
 	integrations, err := r.listIntegrations(ctx, tx)
 	if err != nil {
 		return err
 	}
-	if _, blocker := standardLayout(integrations); blocker == "" {
-		return nil
+	layout, blocker := standardLayout(integrations)
+	if mode == RoutingStandard && blocker != "" {
+		if err := seedAdvancedFromStandard(ctx, tx, before, integrations); err != nil {
+			return err
+		}
+		if err := ensureSelfRoutedOwnerKept(ctx, tx, before, integrations); err != nil {
+			return err
+		}
+		if _, err := setRoutingMode(ctx, tx, RoutingAdvanced); err != nil {
+			return fmt.Errorf("turn advanced routing on: %w", err)
+		}
+		mode = RoutingAdvanced
 	}
-	if err := seedAdvancedFromStandard(ctx, tx, before, integrations); err != nil {
-		return err
-	}
-	if err := ensureSelfRoutedOwnerKept(ctx, tx, before, integrations); err != nil {
-		return err
-	}
-	if _, err := setRoutingMode(ctx, tx, RoutingAdvanced); err != nil {
-		return fmt.Errorf("turn advanced routing on: %w", err)
+	return checkProfileDelegation(ctx, tx, mode, integrations, layout)
+}
+
+// Delegation lets a plugin choose between connections. The host cannot
+// apply a profile ID until it knows the connection, so reject this combination
+// while the routing lock still covers both the mode and the server list.
+func checkProfileDelegation(ctx context.Context, tx pgx.Tx, mode RoutingMode, integrations []Integration, layout []StandardDestination) error {
+	for _, media := range standardMediaTypes {
+		count := 0
+		restricted := false
+		for _, in := range integrations {
+			if !eligibleRouterConnection(in, media) {
+				continue
+			}
+			count++
+			restricted = restricted || in.restrictedProfiles(media)
+		}
+		if count < 2 || !restricted {
+			continue
+		}
+		routed := len(standardRoutes(integrations, layout, media)) > 0
+		if mode == RoutingAdvanced {
+			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM request_routes WHERE media_type=$1 AND enabled)`, media).Scan(&routed); err != nil {
+				return err
+			}
+		}
+		if !routed {
+			return &ValidationError{FormError: "Choose an explicit destination for " + mediaTypePlural(media) + " in Advanced routing before restricting quality profiles across multiple servers."}
+		}
 	}
 	return nil
 }

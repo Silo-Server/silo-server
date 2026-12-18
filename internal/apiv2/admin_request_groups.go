@@ -23,18 +23,20 @@ type adminRequestGroups interface {
 // AdminRequestGroupLimit is an access group's request approval and quota. Its
 // members' own limits win over it, and it wins over the server-wide settings.
 type AdminRequestGroupLimit struct {
-	GroupID      ID     `json:"group_id" example:"2"`
-	LimitMode    string `json:"limit_mode" enum:"inherit,custom,unlimited" doc:"inherit uses the server-wide limit; custom uses max_requests per window_days" example:"custom"`
-	MaxRequests  *int   `json:"max_requests" nullable:"true" minimum:"0" example:"10"`
-	WindowDays   *int   `json:"window_days" nullable:"true" minimum:"1" example:"7"`
-	ApprovalMode string `json:"approval_mode" enum:"inherit,manual,auto" doc:"inherit uses the server-wide approval setting" example:"manual"`
+	VersionPolicy *RequestVersionPolicy `json:"version_policy,omitempty" doc:"Explicit version permissions independent of playback. Omit to preserve the saved policy or send an empty object to clear it."`
+	GroupID       ID                    `json:"group_id" example:"2"`
+	LimitMode     string                `json:"limit_mode" enum:"inherit,custom,unlimited" doc:"inherit uses the server-wide limit; custom uses max_requests per window_days" example:"custom"`
+	MaxRequests   *int                  `json:"max_requests" nullable:"true" minimum:"0" example:"10"`
+	WindowDays    *int                  `json:"window_days" nullable:"true" minimum:"1" example:"7"`
+	ApprovalMode  string                `json:"approval_mode" enum:"inherit,manual,auto" doc:"inherit uses the server-wide approval setting" example:"manual"`
 }
 
 type AdminRequestGroupLimitBody struct {
-	LimitMode    string `json:"limit_mode" enum:"inherit,custom,unlimited"`
-	MaxRequests  *int   `json:"max_requests" nullable:"true" minimum:"0"`
-	WindowDays   *int   `json:"window_days" nullable:"true" minimum:"1"`
-	ApprovalMode string `json:"approval_mode" enum:"inherit,manual,auto"`
+	VersionPolicy *RequestVersionPolicy `json:"version_policy,omitempty" doc:"Explicit version permissions independent of playback. Omit to preserve the saved policy or send an empty object to clear it."`
+	LimitMode     string                `json:"limit_mode" enum:"inherit,custom,unlimited"`
+	MaxRequests   *int                  `json:"max_requests" nullable:"true" minimum:"0"`
+	WindowDays    *int                  `json:"window_days" nullable:"true" minimum:"1"`
+	ApprovalMode  string                `json:"approval_mode" enum:"inherit,manual,auto"`
 }
 
 type AdminRequestGroupInput struct {
@@ -75,7 +77,7 @@ func (reg *Registry) adminRequestGroupService() (adminRequestGroups, *Problem) {
 }
 
 func adminGroupLimitOf(r *mediarequests.GroupLimit) AdminRequestGroupLimit {
-	return AdminRequestGroupLimit{IDFromInt(r.GroupID), string(r.LimitMode), r.MaxRequests, r.WindowDays, string(r.ApprovalMode)}
+	return AdminRequestGroupLimit{versionPolicyOf(r.VersionPolicy), IDFromInt(r.GroupID), string(r.LimitMode), r.MaxRequests, r.WindowDays, string(r.ApprovalMode)}
 }
 
 func adminRequestGroupID(in AdminRequestGroupInput) (int64, *Problem) {
@@ -121,7 +123,7 @@ func (reg *Registry) updateAdminRequestGroupLimit(ctx context.Context, in *Admin
 		return nil, p
 	}
 	b := in.Body
-	r, err = s.UpsertGroupLimitConditional(ctx, v, mediarequests.GroupLimit{GroupID: id, LimitMode: mediarequests.LimitMode(b.LimitMode), MaxRequests: b.MaxRequests, WindowDays: b.WindowDays, ApprovalMode: mediarequests.ApprovalMode(b.ApprovalMode)}, rev)
+	r, err = s.UpsertGroupLimitConditional(ctx, v, mediarequests.GroupLimit{GroupID: id, LimitMode: mediarequests.LimitMode(b.LimitMode), MaxRequests: b.MaxRequests, WindowDays: b.WindowDays, ApprovalMode: mediarequests.ApprovalMode(b.ApprovalMode), VersionPolicy: b.VersionPolicy.domain()}, rev)
 	if errors.Is(err, mediarequests.ErrStaleRevision) {
 		current, e := reg.getAdminRequestGroupLimit(ctx, &in.AdminRequestGroupInput)
 		if e != nil {

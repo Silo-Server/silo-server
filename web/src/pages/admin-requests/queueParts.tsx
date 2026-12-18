@@ -1,8 +1,7 @@
 import { useId, useState } from "react";
 import type { ReactNode } from "react";
-import { Film } from "lucide-react";
+import { AlertTriangle, Film } from "lucide-react";
 import type { MediaRequest, RequestTarget } from "@/api/types";
-import { RequestStatusBadge } from "@/components/RequestStatusBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,10 +14,17 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useAppLanguage, useT } from "@/i18n";
-import { requestDisplayState, tmdbImageURL } from "@/lib/mediaRequests";
+import { numberText, useT } from "@/i18n";
+import { formatRequestOutcome, tmdbImageURL } from "@/lib/mediaRequests";
 import { cn } from "@/lib/utils";
-import { formatTargetStatus, requestProblemText } from "./requestQueueModel";
+import {
+  fulfillmentSummary,
+  targetFulfillment,
+  formatTargetStatus,
+  formatRequestEventType,
+  targetErrorDetail,
+  requestProblemText,
+} from "./requestQueueModel";
 
 export function RowsSkeleton({ rows = 5 }: { rows?: number }) {
   return (
@@ -75,34 +81,130 @@ export function RequestPoster({
   );
 }
 
-/** The state a user sees, with the reason it closed or the error that stopped it. */
-export function RequestStateSummary({ request }: { request: MediaRequest }) {
-  const state = requestDisplayState(request.status, request.outcome, request.state);
-  const problem = requestProblemText(request);
+function DeliveryLabel({ status }: { status: "queued" | "available" }) {
+  const t = useT();
   return (
-    <div className="flex min-w-0 flex-col items-start gap-1">
-      {state ? <RequestStatusBadge state={state} /> : null}
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 text-xs font-medium",
+        status === "queued" ? "text-info" : "text-success",
+      )}
+    >
+      <span className="size-1.5 shrink-0 rounded-full bg-current" />
+      {status === "queued" ? t("web.requests.status.queued") : t("web.requests.status.available")}
+    </span>
+  );
+}
+
+export function RequestStateSummary({ request }: { request: MediaRequest }) {
+  const t = useT();
+  const { status, available, total } = fulfillmentSummary(request);
+  const problem = requestProblemText(request);
+  const attention = request.targets?.some(
+    (target) =>
+      !target.closed &&
+      (target.dispatch === "uncertain" ||
+        target.dispatch === "sending" ||
+        target.status === "failed" ||
+        target.last_error),
+  );
+  return (
+    <>
+      {status ? <DeliveryLabel status={status} /> : null}
+      {!status && request.outcome !== "active" ? (
+        <span className="text-muted-foreground">
+          {request.outcome === "cancelled" && request.targets?.some((target) => target.closed)
+            ? t("web.admin.requests.target.closed")
+            : formatRequestOutcome(request.outcome)}
+        </span>
+      ) : attention ? (
+        <span className="text-destructive text-xs">{t("web.requests.hub.needsAttention")}</span>
+      ) : !status ? (
+        <span className="text-muted-foreground">
+          {request.status === "pending"
+            ? t("web.admin.requests.queue.view.needsApproval")
+            : t("web.admin.requests.queue.notSent")}
+        </span>
+      ) : null}
+      {total > 1 ? (
+        <span className="text-muted-foreground tabular-nums">
+          {t("web.admin.requests.queue.availableCount", {
+            available: numberText(available),
+            total: numberText(total),
+          })}
+        </span>
+      ) : null}
       {problem ? (
         <p
           className={cn(
-            "line-clamp-3 text-xs break-words",
+            "line-clamp-2 text-xs wrap-anywhere",
             problem.error ? "text-destructive" : "text-muted-foreground",
           )}
         >
           {problem.text}
         </p>
       ) : null}
+    </>
+  );
+}
+
+export function TargetVersion({ target }: { target: Pick<RequestTarget, "quality" | "variant"> }) {
+  const t = useT();
+  return (
+    <span className="font-medium break-words">
+      {target.variant || target.quality || t("web.admin.requests.detail.section.request")}
+      {target.variant && target.quality && target.quality !== target.variant ? (
+        <Badge
+          variant="secondary"
+          className="text-muted-foreground ms-1.5 rounded px-1.5 py-0 text-[0.6875rem] font-normal"
+        >
+          {target.quality}
+        </Badge>
+      ) : null}
+    </span>
+  );
+}
+
+export function TargetWarning({ target }: { target: RequestTarget }) {
+  const t = useT();
+  const uncertain = target.dispatch === "uncertain";
+  const detail = targetErrorDetail(target);
+  if (!uncertain && !detail) return null;
+  return (
+    <div className="text-destructive col-span-full flex max-w-[calc(100vw-6rem)] items-start gap-1.5 text-xs wrap-anywhere whitespace-normal">
+      <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
+      <div className="space-y-1">
+        {uncertain ? (
+          <>
+            <p className="font-medium">{formatRequestEventType("order_unconfirmed")}</p>
+            <p className="text-muted-foreground">{t("web.admin.requests.order.unconfirmedHint")}</p>
+          </>
+        ) : null}
+        {detail ? <p>{detail}</p> : null}
+      </div>
     </div>
   );
 }
 
-export function TargetStatusBadge({ target }: { target: Pick<RequestTarget, "status"> }) {
-  // formatTargetStatus is a plain helper; follow the app language.
-  useAppLanguage();
-  return (
-    <Badge variant={target.status === "failed" ? "destructive" : "secondary"}>
-      {formatTargetStatus(target.status)}
-    </Badge>
+export function TargetStatusBadge({
+  target,
+  singleAvailable,
+}: {
+  target: RequestTarget;
+  singleAvailable: boolean;
+}) {
+  const t = useT();
+  if (target.closed)
+    return (
+      <span className="text-muted-foreground text-xs">{t("web.admin.requests.target.closed")}</span>
+    );
+  const delivery = targetFulfillment(target, singleAvailable);
+  return delivery ? (
+    <DeliveryLabel status={delivery} />
+  ) : (
+    <span className="text-muted-foreground text-xs">
+      {formatTargetStatus(target.status, target.dispatch)}
+    </span>
   );
 }
 

@@ -2105,10 +2105,22 @@
       "value": "Összefoglaló átugrása"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Úgy tűnik, hogy ez a videófájl sérült. Próbáljon ki egy másik verziót, vagy jelezze a problémát a szerver rendszergazdájának."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Vissza"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "A videó egy sérült szakasza átugorva."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2625,6 +2637,32 @@
     {
       "type": 0,
       "value": "Nem sikerült frissíteni az értesítést"
+    }
+  ],
+  "requests.plan.destinationNumber": [
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": ". célhely"
+    }
+  ],
+  "requests.plan.folderNumber": [
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": ". mappa"
+    }
+  ],
+  "requests.plan.libraryFolder": [
+    {
+      "type": 0,
+      "value": "Könyvtármappa"
     }
   ],
   "settings.appLanguage.matchDevice": [
@@ -63688,6 +63726,12 @@
       "value": "Elutasítás"
     }
   ],
+  "web.admin.requests.action.retryRequired": [
+    {
+      "type": 0,
+      "value": "Sikertelen példányok újrapróbálása"
+    }
+  ],
   "web.admin.requests.bulk.approve": [
     {
       "type": 6,
@@ -64094,6 +64138,60 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.requests.close.copy": [
+    {
+      "type": 0,
+      "value": "Példány lezárása"
+    }
+  ],
+  "web.admin.requests.close.copyDescription": [
+    {
+      "type": 0,
+      "value": "A Silo a továbbiakban csak ezt a példányt nem követi: „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ("
+    },
+    {
+      "type": 1,
+      "value": "copy"
+    },
+    {
+      "type": 0,
+      "value": "). Ez újra igényelhető. A többi példány és a szerveren lévő rendelés változatlan marad."
+    }
+  ],
+  "web.admin.requests.close.copyTitle": [
+    {
+      "type": 0,
+      "value": "Lezárja ezt a példányt?"
+    }
+  ],
+  "web.admin.requests.close.description": [
+    {
+      "type": 0,
+      "value": "A Silo a továbbiakban nem követi a következő cím összes függőben lévő példányát: „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”. Ezek újra igényelhetők. Az elérhető példányok és a szerveren lévő rendelések változatlanok maradnak."
+    }
+  ],
+  "web.admin.requests.close.title": [
+    {
+      "type": 0,
+      "value": "Lezárja ezt a kérést?"
     }
   ],
   "web.admin.requests.detail.approved": [
@@ -65292,6 +65390,12 @@
       "value": "Visszavonva"
     }
   ],
+  "web.admin.requests.event.copyClosed": [
+    {
+      "type": 0,
+      "value": "Példány lezárva"
+    }
+  ],
   "web.admin.requests.event.created": [
     {
       "type": 0,
@@ -65338,6 +65442,12 @@
     {
       "type": 0,
       "value": "Elküldve a szervernek"
+    }
+  ],
+  "web.admin.requests.event.requestClosed": [
+    {
+      "type": 0,
+      "value": "Kérés lezárva"
     }
   ],
   "web.admin.requests.event.retried": [
@@ -65636,6 +65746,136 @@
       "value": "Előzmények betöltése…"
     }
   ],
+  "web.admin.requests.options.both": [
+    {
+      "type": 0,
+      "value": "Mindkettő"
+    }
+  ],
+  "web.admin.requests.options.default": [
+    {
+      "type": 0,
+      "value": "Alapértelmezett · "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Válassza ki, ki módosíthatja a kérés egyes beállításait. A zárolt beállítások a szerver és az irányítási szabályok szerint működnek."
+    }
+  ],
+  "web.admin.requests.options.locked": [
+    {
+      "type": 0,
+      "value": "Zárolva"
+    }
+  ],
+  "web.admin.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Szerver alapértelmezése"
+    }
+  ],
+  "web.admin.requests.options.title": [
+    {
+      "type": 0,
+      "value": "Kérés beállításai"
+    }
+  ],
+  "web.admin.requests.options.updated": [
+    {
+      "type": 0,
+      "value": "Kérés beállításai frissítve"
+    }
+  ],
+  "web.admin.requests.order.accepted": [
+    {
+      "type": 0,
+      "value": "A szolgáltató elfogadta ezt a rendelést. A Silo egy megfelelő könyvtárbeli fájlra vár."
+    }
+  ],
+  "web.admin.requests.order.check": [
+    {
+      "type": 0,
+      "value": "Rendelés ellenőrzése"
+    }
+  ],
+  "web.admin.requests.order.checked": [
+    {
+      "type": 0,
+      "value": "Rendelés ellenőrizve"
+    }
+  ],
+  "web.admin.requests.order.confirm": [
+    {
+      "type": 0,
+      "value": "Ellenőriztem a szolgáltatót, és megerősítem, hogy nem fogadta el ezt a rendelést."
+    }
+  ],
+  "web.admin.requests.order.explain": [
+    {
+      "type": 0,
+      "value": "Ez sikertelennek jelöli a rendelést. Nem küld újabb rendelést."
+    }
+  ],
+  "web.admin.requests.order.hint": [
+    {
+      "type": 0,
+      "value": "A szolgáltató és a könyvtár ellenőrzése újabb rendelés küldése nélkül."
+    }
+  ],
+  "web.admin.requests.order.reject": [
+    {
+      "type": 0,
+      "value": "Megjelölés elutasítottként"
+    }
+  ],
+  "web.admin.requests.order.rejection_confirmed": [
+    {
+      "type": 0,
+      "value": "Elutasítás megerősítve"
+    }
+  ],
+  "web.admin.requests.order.retired": [
+    {
+      "type": 0,
+      "value": "Rendelés kivezetve"
+    }
+  ],
+  "web.admin.requests.order.reused": [
+    {
+      "type": 0,
+      "value": "Meglévő bejegyzés újrahasználva"
+    }
+  ],
+  "web.admin.requests.order.sending": [
+    {
+      "type": 0,
+      "value": "A rendelés küldése még folyamatban van. Ellenőrizze újra egy kis idő múlva."
+    }
+  ],
+  "web.admin.requests.order.uncertain": [
+    {
+      "type": 0,
+      "value": "Mielőtt elutasítottnak jelöli ezt a rendelést, ellenőrizze közvetlenül a szervert."
+    }
+  ],
+  "web.admin.requests.order.unconfirmed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült megerősíteni a kérést"
+    }
+  ],
+  "web.admin.requests.order.unconfirmedHint": [
+    {
+      "type": 0,
+      "value": "A Silónak nem sikerült megerősítenie, hogy a szerver elfogadta-e ezt a kérést. Újrapróbálkozás előtt ellenőrizze a rendelést."
+    }
+  ],
   "web.admin.requests.page.overridesMoved.description": [
     {
       "type": 0,
@@ -65678,10 +65918,132 @@
       "value": "A kérések kezelése nem érhető el"
     }
   ],
+  "web.admin.requests.profiles.all": [
+    {
+      "type": 0,
+      "value": "Minden kompatibilis profil"
+    }
+  ],
+  "web.admin.requests.profiles.allowed": [
+    {
+      "type": 0,
+      "value": "Elérhető"
+    }
+  ],
+  "web.admin.requests.profiles.alternate": [
+    {
+      "type": 0,
+      "value": "Az elérhető profilok kiválasztásához használja a szerver alapértelmezett célhelyét."
+    }
+  ],
+  "web.admin.requests.profiles.choose": [
+    {
+      "type": 0,
+      "value": "Válasszon alapértelmezett profilt."
+    }
+  ],
+  "web.admin.requests.profiles.clear": [
+    {
+      "type": 0,
+      "value": "Korlátozás eltávolítása"
+    }
+  ],
+  "web.admin.requests.profiles.default": [
+    {
+      "type": 0,
+      "value": "Alapértelmezett"
+    }
+  ],
+  "web.admin.requests.profiles.defaultLabel": [
+    {
+      "type": 0,
+      "value": "Alapértelmezett · "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    }
+  ],
+  "web.admin.requests.profiles.hint": [
+    {
+      "type": 0,
+      "value": "Válassza ki, mely profilokat használhatják a felhasználók, és melyik legyen az alapértelmezett. Ha korlátozza a listát, az új profilok rejtve maradnak."
+    }
+  ],
+  "web.admin.requests.profiles.inherit": [
+    {
+      "type": 0,
+      "value": "Öröklés a szervertől"
+    }
+  ],
+  "web.admin.requests.profiles.offline": [
+    {
+      "type": 0,
+      "value": "A profilok nem érhetők el: "
+    },
+    {
+      "type": 1,
+      "value": "destination"
+    }
+  ],
+  "web.admin.requests.profiles.paused": [
+    {
+      "type": 0,
+      "value": "A tervezés szüneteltetve van. A profilok szerkesztéséhez folytassa."
+    }
+  ],
+  "web.admin.requests.profiles.selected": [
+    {
+      "type": 0,
+      "value": "Kiválasztott profilok"
+    }
+  ],
+  "web.admin.requests.profiles.stale": [
+    {
+      "type": 0,
+      "value": "A szerver vagy a profiljai megváltoztak. Állítsa vissza ezt a listát, és válassza ki újra a profilokat."
+    }
+  ],
+  "web.admin.requests.profiles.title": [
+    {
+      "type": 0,
+      "value": "Elérhető minőségi profilok"
+    }
+  ],
+  "web.admin.requests.profiles.unavailable": [
+    {
+      "type": 0,
+      "value": "A szabály profiljai nem érhetők el. Ellenőrizze a szerverbeállításokat."
+    }
+  ],
+  "web.admin.requests.queue.adminViews": [
+    {
+      "type": 0,
+      "value": "Adminisztrátori nézetek"
+    }
+  ],
   "web.admin.requests.queue.allClear": [
     {
       "type": 0,
       "value": "Nincs teendő"
+    }
+  ],
+  "web.admin.requests.queue.availableCount": [
+    {
+      "type": 0,
+      "value": "Elérhető: "
+    },
+    {
+      "type": 1,
+      "value": "available"
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 1,
+      "value": "total"
     }
   ],
   "web.admin.requests.queue.byRoute": [
@@ -65698,6 +66060,22 @@
     {
       "type": 0,
       "value": "Kérések megjelenítése minden fiókból"
+    }
+  ],
+  "web.admin.requests.queue.collapse": [
+    {
+      "type": 0,
+      "value": "Összecsukás: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.collapseAll": [
+    {
+      "type": 0,
+      "value": "Összes összecsukása"
     }
   ],
   "web.admin.requests.queue.column.actions": [
@@ -65732,6 +66110,22 @@
     {
       "type": 1,
       "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expand": [
+    {
+      "type": 0,
+      "value": "Kibontás: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expandAll": [
+    {
+      "type": 0,
+      "value": "Összes kibontása"
     }
   ],
   "web.admin.requests.queue.filterByUser": [
@@ -65818,6 +66212,12 @@
       "value": "Nincs szerverre küldve"
     }
   ],
+  "web.admin.requests.queue.optional": [
+    {
+      "type": 0,
+      "value": "Nem kötelező"
+    }
+  ],
   "web.admin.requests.queue.refresh": [
     {
       "type": 0,
@@ -65832,6 +66232,18 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.admin.requests.queue.requestedVersion": [
+    {
+      "type": 0,
+      "value": "Kért verzió"
+    }
+  ],
+  "web.admin.requests.queue.routingRule": [
+    {
+      "type": 0,
+      "value": "Irányítási szabály"
     }
   ],
   "web.admin.requests.queue.searchLabel": [
@@ -66372,6 +66784,12 @@
     {
       "type": 0,
       "value": "Illesszen be egy nyilvános listát a themoviedb.org webhelyről. A Silo körülbelül 12 óránként újraolvassa."
+    }
+  ],
+  "web.admin.requests.target.closed": [
+    {
+      "type": 0,
+      "value": "Lezárva"
     }
   ],
   "web.admin.requests.target.failed": [
@@ -78300,6 +78718,12 @@
       "value": "Szabály hozzáadása"
     }
   ],
+  "web.admin.settings.requests.list.destination": [
+    {
+      "type": 0,
+      "value": "Célhely"
+    }
+  ],
   "web.admin.settings.requests.list.drag": [
     {
       "type": 0,
@@ -78428,6 +78852,16 @@
       "value": "A szabály"
     }
   ],
+  "web.admin.settings.requests.list.editRule": [
+    {
+      "type": 0,
+      "value": "Szerkesztés: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.settings.requests.list.enabled": [
     {
       "type": 1,
@@ -78514,6 +78948,12 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.match": [
+    {
+      "type": 0,
+      "value": "Egyezés"
     }
   ],
   "web.admin.settings.requests.list.more": [
@@ -78672,6 +79112,18 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedMovies": [
+    {
+      "type": 0,
+      "value": "Nem egyező filmek"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedSeries": [
+    {
+      "type": 0,
+      "value": "Nem egyező sorozatok"
     }
   ],
   "web.admin.settings.requests.model.accountFallback": [
@@ -80424,6 +80876,12 @@
     {
       "type": 0,
       "value": "Filmek"
+    }
+  ],
+  "web.admin.settings.requests.routing.priorityHint": [
+    {
+      "type": 0,
+      "value": "Minden verziót az első egyező szabály kezel. A módosítások automatikusan mentődnek."
     }
   ],
   "web.admin.settings.requests.routing.series": [
@@ -143831,6 +144289,160 @@
       "value": "A profil által leadott kérések, a következő lépés szerint csoportosítva."
     }
   ],
+  "web.requests.options.approver": [
+    {
+      "type": 0,
+      "value": "Jóváhagyó"
+    }
+  ],
+  "web.requests.options.changed": [
+    {
+      "type": 0,
+      "value": "Az elérhető beállítások megváltoztak. A folytatás előtt válasszon újra."
+    }
+  ],
+  "web.requests.options.choose": [
+    {
+      "type": 0,
+      "value": "Válasszon egy lehetőséget"
+    }
+  ],
+  "web.requests.options.edit": [
+    {
+      "type": 0,
+      "value": "Beállítások szerkesztése"
+    }
+  ],
+  "web.requests.options.editFor": [
+    {
+      "type": 0,
+      "value": "Beállítások szerkesztése: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.editTitle": [
+    {
+      "type": 0,
+      "value": "Beállítások szerkesztése: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.failure": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni a kérés beállításait. Próbálja újra."
+    }
+  ],
+  "web.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Ezek a beállítások csak erre a kérésre vonatkoznak."
+    }
+  ],
+  "web.requests.options.none": [
+    {
+      "type": 0,
+      "value": "Ennél a kérésnél nincs módosítható beállítás."
+    }
+  ],
+  "web.requests.options.qualityProfile": [
+    {
+      "type": 0,
+      "value": "Minőségi profil"
+    }
+  ],
+  "web.requests.options.removed": [
+    {
+      "type": 0,
+      "value": "Ezek a beállítások már nem érhetők el. Zárja be ezt az ablakot, és tekintse át újra a kérést."
+    }
+  ],
+  "web.requests.options.request": [
+    {
+      "type": 0,
+      "value": "Kérés: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.requester": [
+    {
+      "type": 0,
+      "value": "Kérelmező"
+    }
+  ],
+  "web.requests.options.review": [
+    {
+      "type": 0,
+      "value": "Áttekintés: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.reviewChanges": [
+    {
+      "type": 0,
+      "value": "A kérés megváltozott. Jóváhagyás előtt tekintse át a legújabb beállításokat."
+    }
+  ],
+  "web.requests.options.reviewDefaults": [
+    {
+      "type": 0,
+      "value": "Néhány mentett beállítás már nem érhető el. Jóváhagyás előtt tekintse át a jelenlegi lehetőségeket. A zárolt beállítások a konfigurált alapértelmezéseket használják."
+    }
+  ],
+  "web.requests.options.reviewHint": [
+    {
+      "type": 0,
+      "value": "Jóváhagyás előtt tekintse át a kért beállításokat."
+    }
+  ],
+  "web.requests.options.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült frissíteni ezt a kérést."
+    }
+  ],
+  "web.requests.options.saved": [
+    {
+      "type": 0,
+      "value": "Kérés beállításai mentve."
+    }
+  ],
+  "web.requests.options.selectedByRequester": [
+    {
+      "type": 0,
+      "value": "A kérelmező választotta"
+    }
+  ],
+  "web.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Szerver alapértelmezése"
+    }
+  ],
+  "web.requests.options.setByAdmin": [
+    {
+      "type": 0,
+      "value": "Az adminisztrátor állította be"
+    }
+  ],
+  "web.requests.options.waiting": [
+    {
+      "type": 0,
+      "value": "A jóváhagyás előtt a kérelmezőnek új beállításokat kell választania a Kéréseim oldalon."
+    }
+  ],
   "web.requests.pageTitle": [
     {
       "type": 1,
@@ -144065,6 +144677,30 @@
     {
       "type": 0,
       "value": "Közelgő évadok"
+    }
+  ],
+  "web.requests.selections.add": [
+    {
+      "type": 0,
+      "value": "Másik verzió kérése"
+    }
+  ],
+  "web.requests.selections.automatic": [
+    {
+      "type": 0,
+      "value": "Automatikus"
+    }
+  ],
+  "web.requests.selections.view": [
+    {
+      "type": 0,
+      "value": "Kérések megtekintése"
+    }
+  ],
+  "web.requests.selections.yours": [
+    {
+      "type": 0,
+      "value": "Az Ön kérése"
     }
   ],
   "web.requests.status.active": [
@@ -144453,6 +145089,202 @@
     {
       "type": 0,
       "value": "Igénylési javaslatok"
+    }
+  ],
+  "web.requests.versions.access": [
+    {
+      "type": 0,
+      "value": "Kérések engedélyezése"
+    }
+  ],
+  "web.requests.versions.allow": [
+    {
+      "type": 0,
+      "value": "Engedélyezés"
+    }
+  ],
+  "web.requests.versions.approval": [
+    {
+      "type": 0,
+      "value": "Ehhez a kéréshez rendszergazdai jóváhagyás szükséges."
+    }
+  ],
+  "web.requests.versions.approvalMode": [
+    {
+      "type": 0,
+      "value": "Jóváhagyás"
+    }
+  ],
+  "web.requests.versions.approveBoth": [
+    {
+      "type": 0,
+      "value": "Mindkét példány rendszergazdai jóváhagyásra vár majd."
+    }
+  ],
+  "web.requests.versions.auto": [
+    {
+      "type": 0,
+      "value": "Automatikus"
+    }
+  ],
+  "web.requests.versions.automatic": [
+    {
+      "type": 0,
+      "value": "Általában automatikusan jóváhagyják."
+    }
+  ],
+  "web.requests.versions.block": [
+    {
+      "type": 0,
+      "value": "Tiltás"
+    }
+  ],
+  "web.requests.versions.both": [
+    {
+      "type": 0,
+      "value": "Normál + 4K"
+    }
+  ],
+  "web.requests.versions.changed": [
+    {
+      "type": 0,
+      "value": "Az elérhető verziók vagy beállítások megváltoztak. A folytatáshoz válasszon újra."
+    }
+  ],
+  "web.requests.versions.choose": [
+    {
+      "type": 0,
+      "value": "Válasszon verziót"
+    }
+  ],
+  "web.requests.versions.chooseSeasons": [
+    {
+      "type": 0,
+      "value": "Évadok kiválasztása"
+    }
+  ],
+  "web.requests.versions.copies": [
+    {
+      "type": 0,
+      "value": "Két külön példány"
+    }
+  ],
+  "web.requests.versions.included": [
+    {
+      "type": 0,
+      "value": "A szerver ezeket is hozzáadja · "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "web.requests.versions.inherit": [
+    {
+      "type": 0,
+      "value": "Öröklés"
+    }
+  ],
+  "web.requests.versions.inheritHelp": [
+    {
+      "type": 0,
+      "value": "Az Öröklés a csoport vagy a szerver beállítását használja. Az itt megadott kézi jóváhagyás továbbra is érvényes, hacsak egy verzióhoz kifejezetten nem az Automatikus lehetőséget választja. A lejátszás nem változik."
+    }
+  ],
+  "web.requests.versions.manual": [
+    {
+      "type": 0,
+      "value": "Kötelező"
+    }
+  ],
+  "web.requests.versions.off": [
+    {
+      "type": 0,
+      "value": "Alapértelmezés szerint ki"
+    }
+  ],
+  "web.requests.versions.onDemand": [
+    {
+      "type": 0,
+      "value": "Csak kiválasztás esetén"
+    }
+  ],
+  "web.requests.versions.policyHelp": [
+    {
+      "type": 0,
+      "value": "Válassza ki, mely verziókat kérhetik a felhasználók egy új címhez. Az útválasztás határozza meg, mely verziók érhetők el. A szokásos Kérés gomb és a lejátszási korlátok nem változnak."
+    }
+  ],
+  "web.requests.versions.profile": [
+    {
+      "type": 0,
+      "value": "A szerver normál profilját használja"
+    }
+  ],
+  "web.requests.versions.removed": [
+    {
+      "type": 0,
+      "value": "A verzióválasztás már nem érhető el. Zárja be ezt az ablakot, és tekintse át újra a kérést."
+    }
+  ],
+  "web.requests.versions.requestBoth": [
+    {
+      "type": 0,
+      "value": "Mindkét verzió kérése"
+    }
+  ],
+  "web.requests.versions.requestStandard": [
+    {
+      "type": 0,
+      "value": "Normál kérése"
+    }
+  ],
+  "web.requests.versions.requestUHD": [
+    {
+      "type": 0,
+      "value": "4K kérése"
+    }
+  ],
+  "web.requests.versions.requested": [
+    {
+      "type": 0,
+      "value": "Kért verzió"
+    }
+  ],
+  "web.requests.versions.standard": [
+    {
+      "type": 0,
+      "value": "Normál"
+    }
+  ],
+  "web.requests.versions.title": [
+    {
+      "type": 0,
+      "value": "Kérhető verziók"
+    }
+  ],
+  "web.requests.versions.uhd": [
+    {
+      "type": 0,
+      "value": "4K"
+    }
+  ],
+  "web.requests.versions.ultra": [
+    {
+      "type": 0,
+      "value": "Egy Ultra HD példány"
+    }
+  ],
+  "web.requests.versions.unavailable": [
+    {
+      "type": 0,
+      "value": "A szokásos kérés nem érhető el. A folytatáshoz válasszon verziót."
+    }
+  ],
+  "web.requests.versions.usual": [
+    {
+      "type": 0,
+      "value": "Szokásos szabályok"
     }
   ],
   "web.search.boxSets": [

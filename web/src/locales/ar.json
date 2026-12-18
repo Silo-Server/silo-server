@@ -2105,10 +2105,22 @@
       "value": "تخطي الملخص"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "يبدو أن ملف الفيديو هذا تالف. جرّب إصدارًا آخر أو أبلغ مسؤول الخادم بالمشكلة."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "رجوع"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "تم تخطي قسم تالف من الفيديو."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2663,6 +2675,32 @@
     {
       "type": 0,
       "value": "فشل تحديث الإشعار"
+    }
+  ],
+  "requests.plan.destinationNumber": [
+    {
+      "type": 0,
+      "value": "الوجهة "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.folderNumber": [
+    {
+      "type": 0,
+      "value": "المجلد "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.libraryFolder": [
+    {
+      "type": 0,
+      "value": "مجلد المكتبة"
     }
   ],
   "settings.appLanguage.matchDevice": [
@@ -89054,6 +89092,12 @@
       "value": "رفض"
     }
   ],
+  "web.admin.requests.action.retryRequired": [
+    {
+      "type": 0,
+      "value": "إعادة محاولة النسخ الفاشلة"
+    }
+  ],
   "web.admin.requests.bulk.approve": [
     {
       "type": 6,
@@ -90056,6 +90100,60 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.requests.close.copy": [
+    {
+      "type": 0,
+      "value": "إغلاق النسخة"
+    }
+  ],
+  "web.admin.requests.close.copyDescription": [
+    {
+      "type": 0,
+      "value": "سيتوقف Silo عن تتبّع هذه النسخة فقط من «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "» ("
+    },
+    {
+      "type": 1,
+      "value": "copy"
+    },
+    {
+      "type": 0,
+      "value": "). يمكن طلبها مرة أخرى. ستبقى النسخ الأخرى والأمر على الخادم دون تغيير."
+    }
+  ],
+  "web.admin.requests.close.copyTitle": [
+    {
+      "type": 0,
+      "value": "هل تريد إغلاق هذه النسخة؟"
+    }
+  ],
+  "web.admin.requests.close.description": [
+    {
+      "type": 0,
+      "value": "سيتوقف Silo عن تتبّع كل النسخ المعلّقة من «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "». يمكن طلبها مرة أخرى. ستبقى النسخ المتاحة والأوامر على الخادم دون تغيير."
+    }
+  ],
+  "web.admin.requests.close.title": [
+    {
+      "type": 0,
+      "value": "هل تريد إغلاق هذا الطلب؟"
     }
   ],
   "web.admin.requests.detail.approved": [
@@ -91888,6 +91986,12 @@
       "value": "ملغى"
     }
   ],
+  "web.admin.requests.event.copyClosed": [
+    {
+      "type": 0,
+      "value": "أُغلقت النسخة"
+    }
+  ],
   "web.admin.requests.event.created": [
     {
       "type": 0,
@@ -91934,6 +92038,12 @@
     {
       "type": 0,
       "value": "أُرسل إلى الخادم"
+    }
+  ],
+  "web.admin.requests.event.requestClosed": [
+    {
+      "type": 0,
+      "value": "أُغلق الطلب"
     }
   ],
   "web.admin.requests.event.retried": [
@@ -92232,6 +92342,136 @@
       "value": "جارٍ تحميل السجل…"
     }
   ],
+  "web.admin.requests.options.both": [
+    {
+      "type": 0,
+      "value": "كلاهما"
+    }
+  ],
+  "web.admin.requests.options.default": [
+    {
+      "type": 0,
+      "value": "افتراضي · "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "اختر من يمكنه تغيير كل إعداد للطلب. تتبع الإعدادات المقفلة قواعد الخادم والتوجيه."
+    }
+  ],
+  "web.admin.requests.options.locked": [
+    {
+      "type": 0,
+      "value": "مقفل"
+    }
+  ],
+  "web.admin.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "افتراضي الخادم"
+    }
+  ],
+  "web.admin.requests.options.title": [
+    {
+      "type": 0,
+      "value": "خيارات الطلب"
+    }
+  ],
+  "web.admin.requests.options.updated": [
+    {
+      "type": 0,
+      "value": "حُدّثت خيارات الطلب"
+    }
+  ],
+  "web.admin.requests.order.accepted": [
+    {
+      "type": 0,
+      "value": "قبِل المزود هذا الأمر. ينتظر Silo ملفًا مطابقًا في المكتبة."
+    }
+  ],
+  "web.admin.requests.order.check": [
+    {
+      "type": 0,
+      "value": "التحقق من الأمر"
+    }
+  ],
+  "web.admin.requests.order.checked": [
+    {
+      "type": 0,
+      "value": "تم التحقق من الأمر"
+    }
+  ],
+  "web.admin.requests.order.confirm": [
+    {
+      "type": 0,
+      "value": "تحققت من المزود وتأكدت أنه لم يقبل هذا الأمر."
+    }
+  ],
+  "web.admin.requests.order.explain": [
+    {
+      "type": 0,
+      "value": "يؤدي هذا إلى وضع علامة فشل على الأمر. ولا يرسل أمرًا آخر."
+    }
+  ],
+  "web.admin.requests.order.hint": [
+    {
+      "type": 0,
+      "value": "تحقق من المزود والمكتبة دون إرسال أمر آخر."
+    }
+  ],
+  "web.admin.requests.order.reject": [
+    {
+      "type": 0,
+      "value": "وضع علامة «مرفوض»"
+    }
+  ],
+  "web.admin.requests.order.rejection_confirmed": [
+    {
+      "type": 0,
+      "value": "تم تأكيد الرفض"
+    }
+  ],
+  "web.admin.requests.order.retired": [
+    {
+      "type": 0,
+      "value": "أُوقف الأمر"
+    }
+  ],
+  "web.admin.requests.order.reused": [
+    {
+      "type": 0,
+      "value": "أُعيد استخدام إدخال موجود"
+    }
+  ],
+  "web.admin.requests.order.sending": [
+    {
+      "type": 0,
+      "value": "لا يزال الأمر قيد الإرسال. تحقق مرة أخرى بعد قليل."
+    }
+  ],
+  "web.admin.requests.order.uncertain": [
+    {
+      "type": 0,
+      "value": "تحقق من الخادم مباشرةً قبل وضع علامة «مرفوض» على هذا الأمر."
+    }
+  ],
+  "web.admin.requests.order.unconfirmed": [
+    {
+      "type": 0,
+      "value": "تعذّر تأكيد الطلب"
+    }
+  ],
+  "web.admin.requests.order.unconfirmedHint": [
+    {
+      "type": 0,
+      "value": "تعذّر على Silo التأكد مما إذا كان الخادم قد قبل هذا الطلب. تحقق من الأمر قبل إعادة المحاولة."
+    }
+  ],
   "web.admin.requests.page.overridesMoved.description": [
     {
       "type": 0,
@@ -92274,10 +92514,132 @@
       "value": "إدارة الطلبات غير متاحة"
     }
   ],
+  "web.admin.requests.profiles.all": [
+    {
+      "type": 0,
+      "value": "كل ملفات التعريف المتوافقة"
+    }
+  ],
+  "web.admin.requests.profiles.allowed": [
+    {
+      "type": 0,
+      "value": "متاح"
+    }
+  ],
+  "web.admin.requests.profiles.alternate": [
+    {
+      "type": 0,
+      "value": "استخدم الوجهة الافتراضية للخادم لاختيار ملفات التعريف المتاحة."
+    }
+  ],
+  "web.admin.requests.profiles.choose": [
+    {
+      "type": 0,
+      "value": "اختر ملف التعريف الافتراضي."
+    }
+  ],
+  "web.admin.requests.profiles.clear": [
+    {
+      "type": 0,
+      "value": "إزالة التقييد"
+    }
+  ],
+  "web.admin.requests.profiles.default": [
+    {
+      "type": 0,
+      "value": "افتراضي"
+    }
+  ],
+  "web.admin.requests.profiles.defaultLabel": [
+    {
+      "type": 0,
+      "value": "افتراضي · "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    }
+  ],
+  "web.admin.requests.profiles.hint": [
+    {
+      "type": 0,
+      "value": "اختر ملفات التعريف التي يمكن للأشخاص استخدامها وأيها يُطبَّق افتراضيًا. تبقى ملفات التعريف الجديدة مخفية عند تقييد القائمة."
+    }
+  ],
+  "web.admin.requests.profiles.inherit": [
+    {
+      "type": 0,
+      "value": "الوراثة من الخادم"
+    }
+  ],
+  "web.admin.requests.profiles.offline": [
+    {
+      "type": 0,
+      "value": "ملفات التعريف غير متاحة لـ"
+    },
+    {
+      "type": 1,
+      "value": "destination"
+    }
+  ],
+  "web.admin.requests.profiles.paused": [
+    {
+      "type": 0,
+      "value": "التخطيط متوقف مؤقتًا. استأنفه لتعديل ملفات التعريف هذه."
+    }
+  ],
+  "web.admin.requests.profiles.selected": [
+    {
+      "type": 0,
+      "value": "ملفات التعريف المحددة"
+    }
+  ],
+  "web.admin.requests.profiles.stale": [
+    {
+      "type": 0,
+      "value": "تغيّر الخادم أو ملفات التعريف الخاصة به. أعد تعيين هذه القائمة واختر ملفات التعريف مرة أخرى."
+    }
+  ],
+  "web.admin.requests.profiles.title": [
+    {
+      "type": 0,
+      "value": "ملفات تعريف الجودة المتاحة"
+    }
+  ],
+  "web.admin.requests.profiles.unavailable": [
+    {
+      "type": 0,
+      "value": "ملفات التعريف لهذه القاعدة غير متاحة. تحقق من إعدادات الخادم."
+    }
+  ],
+  "web.admin.requests.queue.adminViews": [
+    {
+      "type": 0,
+      "value": "طرق عرض المسؤول"
+    }
+  ],
   "web.admin.requests.queue.allClear": [
     {
       "type": 0,
       "value": "لا شيء معلّق"
+    }
+  ],
+  "web.admin.requests.queue.availableCount": [
+    {
+      "type": 1,
+      "value": "available"
+    },
+    {
+      "type": 0,
+      "value": " من "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": " متاح"
     }
   ],
   "web.admin.requests.queue.byRoute": [
@@ -92294,6 +92656,22 @@
     {
       "type": 0,
       "value": "عرض الطلبات من جميع الحسابات"
+    }
+  ],
+  "web.admin.requests.queue.collapse": [
+    {
+      "type": 0,
+      "value": "طي "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.collapseAll": [
+    {
+      "type": 0,
+      "value": "طي الكل"
     }
   ],
   "web.admin.requests.queue.column.actions": [
@@ -92328,6 +92706,22 @@
     {
       "type": 1,
       "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expand": [
+    {
+      "type": 0,
+      "value": "توسيع "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expandAll": [
+    {
+      "type": 0,
+      "value": "توسيع الكل"
     }
   ],
   "web.admin.requests.queue.filterByUser": [
@@ -92414,6 +92808,12 @@
       "value": "لم يُرسَل إلى أي خادم"
     }
   ],
+  "web.admin.requests.queue.optional": [
+    {
+      "type": 0,
+      "value": "اختياري"
+    }
+  ],
   "web.admin.requests.queue.refresh": [
     {
       "type": 0,
@@ -92428,6 +92828,18 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.admin.requests.queue.requestedVersion": [
+    {
+      "type": 0,
+      "value": "الإصدار المطلوب"
+    }
+  ],
+  "web.admin.requests.queue.routingRule": [
+    {
+      "type": 0,
+      "value": "قاعدة التوجيه"
     }
   ],
   "web.admin.requests.queue.searchLabel": [
@@ -93163,6 +93575,12 @@
     {
       "type": 0,
       "value": "الصق قائمة عامة من themoviedb.org. يعيد Silo قراءتها كل 12 ساعة تقريبًا."
+    }
+  ],
+  "web.admin.requests.target.closed": [
+    {
+      "type": 0,
+      "value": "مغلقة"
     }
   ],
   "web.admin.requests.target.failed": [
@@ -106250,6 +106668,12 @@
       "value": "إضافة قاعدة"
     }
   ],
+  "web.admin.settings.requests.list.destination": [
+    {
+      "type": 0,
+      "value": "الوجهة"
+    }
+  ],
   "web.admin.settings.requests.list.drag": [
     {
       "type": 0,
@@ -106394,6 +106818,16 @@
       "value": "القاعدة"
     }
   ],
+  "web.admin.settings.requests.list.editRule": [
+    {
+      "type": 0,
+      "value": "تعديل "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.settings.requests.list.enabled": [
     {
       "type": 0,
@@ -106480,6 +106914,12 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.match": [
+    {
+      "type": 0,
+      "value": "المطابقة"
     }
   ],
   "web.admin.settings.requests.list.more": [
@@ -106638,6 +107078,18 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedMovies": [
+    {
+      "type": 0,
+      "value": "أفلام غير مطابقة"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedSeries": [
+    {
+      "type": 0,
+      "value": "مسلسلات غير مطابقة"
     }
   ],
   "web.admin.settings.requests.model.accountFallback": [
@@ -108390,6 +108842,12 @@
     {
       "type": 0,
       "value": "الأفلام"
+    }
+  ],
+  "web.admin.settings.requests.routing.priorityHint": [
+    {
+      "type": 0,
+      "value": "تتولى أول قاعدة مطابقة كل إصدار. تُحفظ التغييرات تلقائيًا."
     }
   ],
   "web.admin.settings.requests.routing.series": [
@@ -189478,6 +189936,160 @@
       "value": "الطلبات التي قدّمها هذا الملف الشخصي، مجمّعة حسب ما سيحدث بعد ذلك."
     }
   ],
+  "web.requests.options.approver": [
+    {
+      "type": 0,
+      "value": "الموافِق"
+    }
+  ],
+  "web.requests.options.changed": [
+    {
+      "type": 0,
+      "value": "تغيّرت الإعدادات المتاحة. اختر مرة أخرى قبل المتابعة."
+    }
+  ],
+  "web.requests.options.choose": [
+    {
+      "type": 0,
+      "value": "اختر خيارًا"
+    }
+  ],
+  "web.requests.options.edit": [
+    {
+      "type": 0,
+      "value": "تعديل الخيارات"
+    }
+  ],
+  "web.requests.options.editFor": [
+    {
+      "type": 0,
+      "value": "تعديل خيارات "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.editTitle": [
+    {
+      "type": 0,
+      "value": "تعديل خيارات "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.failure": [
+    {
+      "type": 0,
+      "value": "تعذّر تحميل خيارات الطلب. حاول مرة أخرى."
+    }
+  ],
+  "web.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "تنطبق هذه الإعدادات على هذا الطلب فقط."
+    }
+  ],
+  "web.requests.options.none": [
+    {
+      "type": 0,
+      "value": "لا توجد إعدادات يمكنك تغييرها لهذا الطلب."
+    }
+  ],
+  "web.requests.options.qualityProfile": [
+    {
+      "type": 0,
+      "value": "ملف تعريف الجودة"
+    }
+  ],
+  "web.requests.options.removed": [
+    {
+      "type": 0,
+      "value": "لم تعد هذه الإعدادات متاحة. أغلق مربع الحوار هذا وراجع الطلب مرة أخرى."
+    }
+  ],
+  "web.requests.options.request": [
+    {
+      "type": 0,
+      "value": "طلب "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.requester": [
+    {
+      "type": 0,
+      "value": "مقدّم الطلب"
+    }
+  ],
+  "web.requests.options.review": [
+    {
+      "type": 0,
+      "value": "مراجعة "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.reviewChanges": [
+    {
+      "type": 0,
+      "value": "تغيّر هذا الطلب. راجع أحدث الإعدادات قبل الموافقة."
+    }
+  ],
+  "web.requests.options.reviewDefaults": [
+    {
+      "type": 0,
+      "value": "بعض الإعدادات المحفوظة لم تعد متاحة. راجع الخيارات الحالية قبل الموافقة. ستستخدم الإعدادات المقفلة القيم الافتراضية المضبوطة."
+    }
+  ],
+  "web.requests.options.reviewHint": [
+    {
+      "type": 0,
+      "value": "راجع الإعدادات المطلوبة قبل الموافقة."
+    }
+  ],
+  "web.requests.options.saveFailed": [
+    {
+      "type": 0,
+      "value": "تعذّر تحديث هذا الطلب."
+    }
+  ],
+  "web.requests.options.saved": [
+    {
+      "type": 0,
+      "value": "حُفظت خيارات الطلب."
+    }
+  ],
+  "web.requests.options.selectedByRequester": [
+    {
+      "type": 0,
+      "value": "اختاره مقدّم الطلب"
+    }
+  ],
+  "web.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "افتراضي الخادم"
+    }
+  ],
+  "web.requests.options.setByAdmin": [
+    {
+      "type": 0,
+      "value": "عيّنه المسؤول"
+    }
+  ],
+  "web.requests.options.waiting": [
+    {
+      "type": 0,
+      "value": "يجب أن يختار مقدّم الطلب إعدادات جديدة في «طلباتي» قبل أن تتمكن من الموافقة."
+    }
+  ],
   "web.requests.pageTitle": [
     {
       "type": 1,
@@ -189716,6 +190328,30 @@
     {
       "type": 0,
       "value": "المواسم القادمة"
+    }
+  ],
+  "web.requests.selections.add": [
+    {
+      "type": 0,
+      "value": "طلب إصدار آخر"
+    }
+  ],
+  "web.requests.selections.automatic": [
+    {
+      "type": 0,
+      "value": "تلقائي"
+    }
+  ],
+  "web.requests.selections.view": [
+    {
+      "type": 0,
+      "value": "عرض الطلبات"
+    }
+  ],
+  "web.requests.selections.yours": [
+    {
+      "type": 0,
+      "value": "طلبك"
     }
   ],
   "web.requests.status.active": [
@@ -190264,6 +190900,202 @@
     {
       "type": 0,
       "value": "اقتراحات الطلب"
+    }
+  ],
+  "web.requests.versions.access": [
+    {
+      "type": 0,
+      "value": "السماح بالطلبات"
+    }
+  ],
+  "web.requests.versions.allow": [
+    {
+      "type": 0,
+      "value": "سماح"
+    }
+  ],
+  "web.requests.versions.approval": [
+    {
+      "type": 0,
+      "value": "يحتاج هذا الطلب إلى موافقة المسؤول."
+    }
+  ],
+  "web.requests.versions.approvalMode": [
+    {
+      "type": 0,
+      "value": "الموافقة"
+    }
+  ],
+  "web.requests.versions.approveBoth": [
+    {
+      "type": 0,
+      "value": "ستنتظر كلتا النسختين موافقة المسؤول."
+    }
+  ],
+  "web.requests.versions.auto": [
+    {
+      "type": 0,
+      "value": "تلقائي"
+    }
+  ],
+  "web.requests.versions.automatic": [
+    {
+      "type": 0,
+      "value": "تتم الموافقة عليه تلقائيًا عادةً."
+    }
+  ],
+  "web.requests.versions.block": [
+    {
+      "type": 0,
+      "value": "حظر"
+    }
+  ],
+  "web.requests.versions.both": [
+    {
+      "type": 0,
+      "value": "قياسي + 4K"
+    }
+  ],
+  "web.requests.versions.changed": [
+    {
+      "type": 0,
+      "value": "تغيّرت الإصدارات المتاحة أو الإعدادات. اختر مرة أخرى للمتابعة."
+    }
+  ],
+  "web.requests.versions.choose": [
+    {
+      "type": 0,
+      "value": "اختر إصدارًا"
+    }
+  ],
+  "web.requests.versions.chooseSeasons": [
+    {
+      "type": 0,
+      "value": "اختيار المواسم"
+    }
+  ],
+  "web.requests.versions.copies": [
+    {
+      "type": 0,
+      "value": "نسختان منفصلتان"
+    }
+  ],
+  "web.requests.versions.included": [
+    {
+      "type": 0,
+      "value": "يضمّنها خادمك أيضًا · "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "web.requests.versions.inherit": [
+    {
+      "type": 0,
+      "value": "وراثة"
+    }
+  ],
+  "web.requests.versions.inheritHelp": [
+    {
+      "type": 0,
+      "value": "يستخدم خيار «وراثة» إعداد المجموعة أو الخادم. تظل الموافقة اليدوية هنا سارية ما لم تختر «تلقائي» صراحةً لإصدار ما. لا يتغير التشغيل."
+    }
+  ],
+  "web.requests.versions.manual": [
+    {
+      "type": 0,
+      "value": "مطلوبة"
+    }
+  ],
+  "web.requests.versions.off": [
+    {
+      "type": 0,
+      "value": "معطّل افتراضيًا"
+    }
+  ],
+  "web.requests.versions.onDemand": [
+    {
+      "type": 0,
+      "value": "عند الاختيار فقط"
+    }
+  ],
+  "web.requests.versions.policyHelp": [
+    {
+      "type": 0,
+      "value": "اختر الإصدارات التي يمكن للأشخاص طلبها لعنوان جديد. يحدد التوجيه الإصدارات المعروضة. يبقى زر «طلب» المعتاد وحدود التشغيل كما هي."
+    }
+  ],
+  "web.requests.versions.profile": [
+    {
+      "type": 0,
+      "value": "استخدام الملف الشخصي القياسي للخادم"
+    }
+  ],
+  "web.requests.versions.removed": [
+    {
+      "type": 0,
+      "value": "لم يعد اختيار الإصدار متاحًا. أغلق مربع الحوار هذا وراجع الطلب مرة أخرى."
+    }
+  ],
+  "web.requests.versions.requestBoth": [
+    {
+      "type": 0,
+      "value": "طلب الإصدارين كليهما"
+    }
+  ],
+  "web.requests.versions.requestStandard": [
+    {
+      "type": 0,
+      "value": "طلب الإصدار القياسي"
+    }
+  ],
+  "web.requests.versions.requestUHD": [
+    {
+      "type": 0,
+      "value": "طلب 4K"
+    }
+  ],
+  "web.requests.versions.requested": [
+    {
+      "type": 0,
+      "value": "الإصدار المطلوب"
+    }
+  ],
+  "web.requests.versions.standard": [
+    {
+      "type": 0,
+      "value": "قياسي"
+    }
+  ],
+  "web.requests.versions.title": [
+    {
+      "type": 0,
+      "value": "إصدارات الطلب"
+    }
+  ],
+  "web.requests.versions.uhd": [
+    {
+      "type": 0,
+      "value": "4K"
+    }
+  ],
+  "web.requests.versions.ultra": [
+    {
+      "type": 0,
+      "value": "نسخة واحدة بدقة Ultra HD"
+    }
+  ],
+  "web.requests.versions.unavailable": [
+    {
+      "type": 0,
+      "value": "الطلب المعتاد غير متاح. اختر إصدارًا للمتابعة."
+    }
+  ],
+  "web.requests.versions.usual": [
+    {
+      "type": 0,
+      "value": "القواعد المعتادة"
     }
   ],
   "web.search.boxSets": [

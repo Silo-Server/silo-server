@@ -658,15 +658,15 @@ func inviteePolicies(ctx context.Context, tx pgx.Tx, tables []secretTable, live 
 // backup does not have counts as unset.
 func requestPolicy(ctx context.Context, tx pgx.Tx, user *models.User, allowed bool) (requests.EffectivePolicy, error) {
 	settings := requests.Settings{GlobalMaxRequests: 5, GlobalWindowDays: 7}
-	err := optionalRow(ctx, tx, `SELECT requests_enabled, global_max_requests, global_window_days, global_auto_approval_enabled
-		FROM request_settings WHERE id = true`, nil, &settings.RequestsEnabled, &settings.GlobalMaxRequests, &settings.GlobalWindowDays, &settings.GlobalAutoApprovalEnabled)
+	err := optionalRow(ctx, tx, `SELECT requests_enabled, global_max_requests, global_window_days, global_auto_approval_enabled, to_jsonb(rs)->'version_policy'
+        FROM request_settings rs WHERE id = true`, nil, &settings.RequestsEnabled, &settings.GlobalMaxRequests, &settings.GlobalWindowDays, &settings.GlobalAutoApprovalEnabled, &settings.VersionPolicy)
 	if err != nil {
 		return requests.EffectivePolicy{}, err
 	}
 	var own *requests.UserLimit
 	var limit requests.UserLimit
-	if err := optionalRow(ctx, tx, `SELECT limit_mode, max_requests, window_days, approval_mode FROM request_user_limits WHERE user_id = $1`,
-		[]any{user.ID}, &limit.LimitMode, &limit.MaxRequests, &limit.WindowDays, &limit.ApprovalMode); err != nil {
+	if err := optionalRow(ctx, tx, `SELECT limit_mode, max_requests, window_days, approval_mode, to_jsonb(rl)->'version_policy' FROM request_user_limits rl WHERE user_id = $1`,
+		[]any{user.ID}, &limit.LimitMode, &limit.MaxRequests, &limit.WindowDays, &limit.ApprovalMode, &limit.VersionPolicy); err != nil {
 		return requests.EffectivePolicy{}, err
 	}
 	if limit.LimitMode != "" || limit.ApprovalMode != "" {
@@ -675,8 +675,8 @@ func requestPolicy(ctx context.Context, tx pgx.Tx, user *models.User, allowed bo
 	var group *requests.GroupLimit
 	if access.GroupApplies(user) {
 		var g requests.GroupLimit
-		if err := optionalRow(ctx, tx, `SELECT limit_mode, max_requests, window_days, approval_mode FROM request_group_limits WHERE group_id = $1`,
-			[]any{*user.AccessGroupID}, &g.LimitMode, &g.MaxRequests, &g.WindowDays, &g.ApprovalMode); err != nil {
+		if err := optionalRow(ctx, tx, `SELECT limit_mode, max_requests, window_days, approval_mode, to_jsonb(rl)->'version_policy' FROM request_group_limits rl WHERE group_id = $1`,
+			[]any{*user.AccessGroupID}, &g.LimitMode, &g.MaxRequests, &g.WindowDays, &g.ApprovalMode, &g.VersionPolicy); err != nil {
 			return requests.EffectivePolicy{}, err
 		}
 		if g.LimitMode != "" || g.ApprovalMode != "" {
@@ -711,6 +711,10 @@ func requestsWider(restored, live requests.EffectivePolicy) bool {
 		return true
 	case !canRequest(restored):
 		return false
+	case restored.Versions.Standard.Allowed && (!live.Versions.Standard.Allowed || live.Versions.Standard.RequireApproval && !restored.Versions.Standard.RequireApproval):
+		return true
+	case restored.Versions.UHD.Allowed && (!live.Versions.UHD.Allowed || live.Versions.UHD.RequireApproval && !restored.Versions.UHD.RequireApproval):
+		return true
 	case restored.AutoApprove && !live.AutoApprove:
 		return true
 	case live.Unlimited:

@@ -40,6 +40,7 @@ const fallbackRouteName = "Everything else"
 
 // Route sends the requests it matches to a server per quality tier.
 type Route struct {
+	Actions    []RouteAction
 	ID         string
 	MediaType  MediaType
 	Position   int

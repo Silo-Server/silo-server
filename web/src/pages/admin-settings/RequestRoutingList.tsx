@@ -1,8 +1,17 @@
+import { createPortal } from "react-dom";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { DndContext, type Announcements, type UniqueIdentifier } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { AlertTriangle, GripVertical, MoreHorizontal, Plus } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  CornerDownRight,
+  GripVertical,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+} from "lucide-react";
 
 import type { RequestIntegration } from "@/api/types";
 import type { RequestRoute, RequestRouteDestination } from "@/api/v2/adminRequests";
@@ -33,14 +42,17 @@ import { useMotionSafeSortable, useSortableList } from "@/hooks/useSortableList"
 import { useAppLanguage, useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 
+import { ActionSummary } from "./RequestRouteActions";
+import { RequestRouteDestinationSummary } from "./RequestRouteDestinationSummary";
 import { RequestFallbackEditor } from "./RequestFallbackEditor";
 import { DeleteRuleDialog, RequestRuleEditor, type RoutingScope } from "./RequestRuleEditor";
 import { AddRuleFlow } from "./RequestRulePresets";
 import {
-  destinationSentence,
+  overridesSummary,
   fallbackBody,
   passThroughLabel,
   routeBody,
+  singleFallbackServer,
   ruleSentence,
   sameDestination,
   SERVER_NAMED_OVERRIDES,
@@ -65,19 +77,145 @@ type DialogState =
   | { kind: "fallback" }
   | null;
 
-/**
- * A destination as one line, with quality profiles and tags named from the
- * server's options once they load (IDs until then).
- */
-function DestinationText({ dest, scope }: { dest: RequestRouteDestination; scope: RoutingScope }) {
-  useAppLanguage();
+const rowGrid =
+  "grid grid-cols-[2rem_minmax(0,1fr)_2rem] items-center gap-x-2 gap-y-2 px-2 py-3 sm:grid-cols-[2.5rem_minmax(0,1.15fr)_1rem_minmax(0,1fr)_6.5rem] sm:gap-x-3 sm:px-4";
+
+function LegacyDestination({
+  dest,
+  scope,
+  uhd = false,
+}: {
+  dest: RequestRouteDestination;
+  scope: RoutingScope;
+  uhd?: boolean;
+}) {
+  const t = useT();
   const server = scope.allServers.find((candidate) => candidate.id === dest.integration_id);
   const needsNames = Object.keys(dest.overrides ?? {}).some((key) =>
     SERVER_NAMED_OVERRIDES.has(key),
   );
   const options = useRequestIntegrationOptions(needsNames && server ? server.id : undefined);
   const fields = server ? serverOverrideFields(server, scope.installations) : [];
-  return <>{destinationSentence(dest, scope.allServers, { options: options.data, fields })}</>;
+  const label = t(
+    uhd
+      ? "web.admin.settings.requests.destination.uhdVersion"
+      : "web.admin.settings.requests.destination.hdVersion",
+  );
+  const overrides = overridesSummary(dest.overrides, { options: options.data, fields });
+  return (
+    <RequestRouteDestinationSummary
+      server={server}
+      scope={scope}
+      version={[label, overrides].filter(Boolean).join(" · ")}
+    />
+  );
+}
+
+function Destinations({
+  route,
+  scope,
+  index,
+}: {
+  route: RequestRoute;
+  scope: RoutingScope;
+  index: number;
+}) {
+  const t = useT();
+  if (route.actions?.length) return <ActionSummary actions={route.actions} scope={scope} />;
+  const fallback = scope.fallback;
+  const showUhd = route.is_fallback || !sameDestination(route.uhd, fallback?.uhd ?? {});
+  return (
+    <>
+      {route.hd.integration_id ? (
+        <LegacyDestination dest={route.hd} scope={scope} />
+      ) : (
+        <span>
+          {t("web.admin.settings.requests.list.hdTo", {
+            destination: passThroughLabel(
+              "hd",
+              scope.rules.slice(index + 1),
+              fallback,
+              scope.allServers,
+            ),
+          })}
+        </span>
+      )}
+      {route.skip_uhd || (route.is_fallback && !route.uhd.integration_id) ? (
+        <span>{t("web.admin.settings.requests.list.uhdNone")}</span>
+      ) : route.uhd.integration_id && showUhd ? (
+        <LegacyDestination dest={route.uhd} scope={scope} uhd />
+      ) : null}
+    </>
+  );
+}
+
+/** The edit button covers the row except for the drag handle and independent controls. */
+function RuleSummary({
+  route,
+  scope,
+  index,
+  onEdit,
+  controls,
+}: {
+  route: RequestRoute;
+  scope: RoutingScope;
+  index: number;
+  onEdit: () => void;
+  controls?: ReactNode;
+}) {
+  const t = useT();
+  const name = route.is_fallback
+    ? t("web.admin.settings.requests.shared.everythingElse")
+    : route.name;
+  const fallbackServer =
+    route.is_fallback && !scope.rules.length && singleFallbackServer(route, scope.allServers);
+  return (
+    <>
+      <div className="min-w-0 wrap-anywhere">
+        <div className="flex flex-wrap items-center gap-1.5 text-sm font-medium">
+          <button
+            type="button"
+            className="cursor-pointer text-start after:absolute after:inset-0 after:rounded-md"
+            aria-label={t("web.admin.settings.requests.list.editRule", { name })}
+            title={
+              fallbackServer
+                ? t("web.admin.settings.requests.list.noRules", {
+                    media_type: scope.mediaType,
+                    server: fallbackServer.name,
+                  })
+                : undefined
+            }
+            onClick={onEdit}
+          >
+            <span className="relative z-10 group-hover:underline">{name}</span>
+          </button>
+          {!route.enabled && !route.is_fallback ? (
+            <Badge variant="secondary">{t("web.admin.settings.requests.list.off")}</Badge>
+          ) : null}
+        </div>
+        <div className="text-muted-foreground text-xs leading-relaxed">
+          {!route.is_fallback || !scope.rules.length
+            ? ruleSentence(route.conditions, scope.mediaType, scope.names)
+            : scope.mediaType === "movie"
+              ? t("web.admin.settings.requests.list.unmatchedMovies")
+              : t("web.admin.settings.requests.list.unmatchedSeries")}
+        </div>
+      </div>
+      <ArrowRight
+        className="text-muted-foreground hidden size-4 sm:block rtl:rotate-180"
+        aria-hidden="true"
+      />
+      <div className="text-muted-foreground col-start-2 row-start-2 grid min-w-0 gap-2 text-xs wrap-anywhere sm:col-auto sm:row-auto">
+        <Destinations route={route} scope={scope} index={index} />
+      </div>
+      <div className="col-start-3 row-span-2 row-start-1 flex flex-col-reverse items-center justify-end gap-1 self-start sm:col-auto sm:row-auto sm:flex-row sm:self-center">
+        {controls}
+        <span className="text-muted-foreground flex size-8 items-center justify-center">
+          <Pencil className="size-4" aria-hidden="true" />
+        </span>
+      </div>
+    </>
+  );
 }
 
 /** Amber warnings under a row, each with its fix when it has one. */
@@ -95,10 +233,7 @@ function RowWarnings({
   return (
     <ul className="mt-1.5 flex list-none flex-col gap-1">
       {warnings.map((warning) => (
-        <li
-          key={warning.key}
-          className="flex items-start gap-2 text-xs text-amber-600 dark:text-amber-400"
-        >
+        <li key={warning.key} className="text-warning-label flex items-start gap-2 text-xs">
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
             <span className="min-w-0 flex-[1_1_12rem]">{warning.text}</span>
@@ -107,7 +242,7 @@ function RowWarnings({
                 type="button"
                 size="xs"
                 variant="outline"
-                className="ms-auto h-6 border-amber-500/40 text-amber-600 dark:text-amber-300"
+                className="border-warning/40 text-warning-label ms-auto h-6"
                 disabled={busy}
                 onClick={() => onFix(warning.fix!)}
               >
@@ -154,18 +289,6 @@ function RuleRow({
       id: rule.id,
       disabled: busy,
     });
-  const fallback = scope.fallback;
-  const below = scope.rules.slice(index + 1);
-  const fourK: ReactNode = rule.skip_uhd
-    ? fallback?.uhd.integration_id
-      ? t("web.admin.settings.requests.list.uhdNone")
-      : null
-    : rule.uhd.integration_id && !sameDestination(rule.uhd, fallback?.uhd ?? {})
-      ? t("web.admin.settings.requests.list.uhdTo", {
-          destination: <DestinationText dest={rule.uhd} scope={scope} />,
-        })
-      : null;
-
   return (
     <li
       ref={setNodeRef}
@@ -176,107 +299,79 @@ function RuleRow({
       }}
       data-highlighted={highlighted || undefined}
       className={cn(
-        "rounded-lg px-1 py-3 transition-colors duration-700",
+        "transition-colors duration-700",
         highlighted && "bg-[var(--settings-accent-soft)]",
       )}
     >
-      <div className="flex items-start gap-2">
+      <div
+        className={cn(
+          rowGrid,
+          "group hover:bg-accent/30 relative",
+          !rule.enabled && "text-muted-foreground",
+        )}
+      >
         <button
           type="button"
           aria-label={t("web.admin.settings.requests.list.drag", { rule: rule.name })}
-          className="text-muted-foreground hover:bg-accent mt-0.5 shrink-0 cursor-grab touch-none rounded-md p-1 disabled:cursor-not-allowed disabled:opacity-50"
+          className="text-muted-foreground hover:bg-accent relative z-10 flex cursor-grab touch-none items-center gap-1 self-start rounded-md py-1 text-xs tabular-nums disabled:cursor-not-allowed disabled:opacity-50 sm:self-center"
           disabled={busy}
           {...attributes}
           {...listeners}
         >
           <GripVertical className="size-4" aria-hidden="true" />
+          <span aria-hidden="true">{index + 1}</span>
         </button>
-        <span
-          className="text-muted-foreground mt-1 w-5 shrink-0 text-end text-xs tabular-nums"
-          aria-hidden="true"
-        >
-          {index + 1}
-        </span>
-        <div className="min-w-0 flex-1">
-          <button
-            type="button"
-            onClick={onEdit}
-            className="focus-visible:ring-ring group block w-full rounded-sm text-start focus-visible:ring-2 focus-visible:outline-none"
-          >
-            <span
-              className={cn(
-                "flex flex-wrap items-center gap-2 text-sm font-medium group-hover:underline",
-                !rule.enabled && "text-muted-foreground",
-              )}
-            >
-              {rule.name}
-              {!rule.enabled ? (
-                <Badge variant="secondary">{t("web.admin.settings.requests.list.off")}</Badge>
-              ) : null}
-            </span>
-            <span
-              className={cn(
-                "text-muted-foreground block text-xs leading-relaxed",
-                !rule.enabled && "opacity-70",
-              )}
-            >
-              <span className="text-foreground/80 block">
-                {ruleSentence(rule.conditions, scope.mediaType, scope.names)}
-              </span>
-              <span className="block">
-                {rule.hd.integration_id
-                  ? t("web.admin.settings.requests.list.sendsTo", {
-                      destination: <DestinationText dest={rule.hd} scope={scope} />,
-                    })
-                  : t("web.admin.settings.requests.list.hdTo", {
-                      destination: passThroughLabel("hd", below, fallback, scope.allServers),
-                    })}
-              </span>
-              {fourK ? <span className="block">{fourK}</span> : null}
-            </span>
-          </button>
-        </div>
-        <Switch
-          className="mt-0.5 shrink-0"
-          checked={rule.enabled}
-          onCheckedChange={onToggle}
-          disabled={busy}
-          aria-label={t("web.admin.settings.requests.list.enabled", { rule: rule.name })}
+        <RuleSummary
+          route={rule}
+          scope={scope}
+          index={index}
+          onEdit={onEdit}
+          controls={
+            <>
+              <Switch
+                className="relative z-10 shrink-0"
+                checked={rule.enabled}
+                onCheckedChange={onToggle}
+                disabled={busy}
+                aria-label={t("web.admin.settings.requests.list.enabled", { rule: rule.name })}
+              />
+              {/* A modal menu closing under the editor can leave the page unclickable. */}
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    variant="ghost"
+                    className="relative z-10 shrink-0"
+                    aria-label={t("web.admin.settings.requests.list.more", { rule: rule.name })}
+                  >
+                    <MoreHorizontal />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={onEdit}>
+                    {t("web.admin.settings.requests.shared.edit")}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem disabled={busy || index === 0} onSelect={() => onMove(-1)}>
+                    {t("web.admin.settings.requests.list.moveUp")}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    disabled={busy || index === count - 1}
+                    onSelect={() => onMove(1)}
+                  >
+                    {t("web.admin.settings.requests.list.moveDown")}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem variant="destructive" disabled={busy} onSelect={onDelete}>
+                    {t("web.admin.settings.requests.shared.delete")}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </>
+          }
         />
-        {/* Not modal: Edit and Delete open a dialog, and a modal menu closing
-          under it can leave the page unclickable. */}
-        <DropdownMenu modal={false}>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              className="-mt-1 shrink-0"
-              aria-label={t("web.admin.settings.requests.list.more", { rule: rule.name })}
-            >
-              <MoreHorizontal />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onSelect={onEdit}>
-              {t("web.admin.settings.requests.shared.edit")}
-            </DropdownMenuItem>
-            <DropdownMenuItem disabled={busy || index === 0} onSelect={() => onMove(-1)}>
-              {t("web.admin.settings.requests.list.moveUp")}
-            </DropdownMenuItem>
-            <DropdownMenuItem disabled={busy || index === count - 1} onSelect={() => onMove(1)}>
-              {t("web.admin.settings.requests.list.moveDown")}
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" disabled={busy} onSelect={onDelete}>
-              {t("web.admin.settings.requests.shared.delete")}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
       </div>
-      {/* Under the rule's text, but across to the row's end edge, so a fix
-          button lines up with the switches above it. */}
-      <div className="ps-15">
+      <div className="px-3 pb-3 empty:hidden sm:ps-17">
         <RowWarnings warnings={warnings} onFix={onFix} busy={busy} />
       </div>
     </li>
@@ -302,43 +397,23 @@ function FallbackRow({
   const save = useUpdateRequestRoute();
   const mediaType = { media_type: scope.mediaType };
   if (!fallback) return null;
-  const saved = Boolean(fallback.hd.integration_id);
+  const saved = Boolean(fallback.hd.integration_id || fallback.actions?.length);
 
   return (
     <div
       role="group"
       aria-label={t("web.admin.settings.requests.shared.everythingElse")}
-      className="border-border/60 flex items-start gap-2 border-t px-1 py-3"
+      className="bg-muted/30"
     >
-      <span className="mt-0.5 w-[3.25rem] shrink-0" aria-hidden="true" />
-      <div className="min-w-0 flex-1">
+      <div className={cn(rowGrid, "relative", saved && "group hover:bg-accent/30")}>
+        <CornerDownRight
+          className="text-muted-foreground mt-1 size-4 self-start justify-self-center sm:mt-0 sm:self-center rtl:scale-x-[-1]"
+          aria-hidden="true"
+        />
         {saved ? (
-          <button
-            type="button"
-            onClick={onEdit}
-            className="focus-visible:ring-ring group block w-full rounded-sm text-start focus-visible:ring-2 focus-visible:outline-none"
-          >
-            <span className="block text-sm font-medium group-hover:underline">
-              {t("web.admin.settings.requests.shared.everythingElse")}
-            </span>
-            <span className="text-muted-foreground block text-xs leading-relaxed">
-              <span className="text-foreground/80 block">
-                {t("web.admin.settings.requests.list.fallbackHd", {
-                  ...mediaType,
-                  destination: <DestinationText dest={fallback.hd} scope={scope} />,
-                })}
-              </span>
-              <span className="block">
-                {fallback.uhd.integration_id
-                  ? t("web.admin.settings.requests.list.uhdTo", {
-                      destination: <DestinationText dest={fallback.uhd} scope={scope} />,
-                    })
-                  : t("web.admin.settings.requests.list.uhdNone")}
-              </span>
-            </span>
-          </button>
+          <RuleSummary route={fallback} scope={scope} index={scope.rules.length} onEdit={onEdit} />
         ) : (
-          <div className="space-y-2">
+          <div className="col-start-2 col-end-[-1] min-w-0 space-y-2">
             <p className="text-sm font-medium">
               {t("web.admin.settings.requests.shared.everythingElse")}
             </p>
@@ -374,8 +449,15 @@ function FallbackRow({
                   ))}
               </SelectContent>
             </Select>
+            {scope.planning ? (
+              <Button type="button" variant="outline" size="sm" onClick={onEdit}>
+                {t("web.admin.requests.queue.column.actions")}
+              </Button>
+            ) : null}
           </div>
         )}
+      </div>
+      <div className="px-3 pb-3 empty:hidden sm:ps-17">
         <RowWarnings warnings={warnings} onFix={onFix} busy={busy} />
       </div>
     </div>
@@ -390,7 +472,9 @@ function FallbackRow({
 export function RequestRoutingList({
   scope,
   routesFetching,
+  toolbar,
 }: {
+  toolbar: HTMLDivElement | null;
   scope: RoutingScope;
   /** The list is being read again; its order and validators may be stale. */
   routesFetching: boolean;
@@ -490,11 +574,8 @@ export function RequestRoutingList({
 
   const deleting = deletingId ? rules.find((rule) => rule.id === deletingId) : undefined;
   const editing = dialog?.kind === "edit" ? rules.find((rule) => rule.id === dialog.id) : undefined;
-  const fallbackReady = Boolean(fallback?.hd.integration_id);
+  const fallbackReady = Boolean(fallback?.hd.integration_id || fallback?.actions?.length);
   const kindName = KIND_NAMES[mediaType];
-  const fallbackServer = scope.allServers.find(
-    (server) => server.id === fallback?.hd.integration_id,
-  );
 
   if (scope.servers.length === 0 && rules.length === 0) {
     return (
@@ -505,80 +586,86 @@ export function RequestRoutingList({
   }
 
   return (
-    <div className="py-2">
-      {rules.length === 0 && fallbackReady ? (
-        <p className="text-muted-foreground py-2 text-sm">
-          {t("web.admin.settings.requests.list.noRules", {
-            media_type: mediaType,
-            server: fallbackServer?.name ?? kindName,
-          })}
+    <div className="pt-2">
+      {toolbar
+        ? createPortal(
+            <Button
+              type="button"
+              size="sm"
+              className="min-w-[7rem]"
+              variant="outline"
+              disabled={!fallbackReady}
+              onClick={() => setDialog({ kind: "add" })}
+            >
+              <Plus aria-hidden="true" />
+              {t("web.admin.settings.requests.list.addRule")}
+            </Button>,
+            toolbar,
+          )
+        : null}
+      <div className="border-border bg-card divide-border divide-y overflow-hidden rounded-xl border">
+        <div
+          className={cn(
+            rowGrid,
+            "bg-muted/30 text-muted-foreground hidden py-2 text-xs font-medium sm:grid",
+          )}
+          aria-hidden="true"
+        >
+          <span className="col-start-2">{t("web.admin.settings.requests.list.match")}</span>
+          <span className="col-start-4">{t("web.admin.settings.requests.list.destination")}</span>
+        </div>
+        {rules.length > 0 ? (
+          <DndContext
+            sensors={sortable.sensors}
+            collisionDetection={sortable.collisionDetection}
+            onDragEnd={sortable.handleDragEnd}
+            accessibility={{
+              announcements,
+              screenReaderInstructions: { draggable: t("web.common.sortable.instructions") },
+            }}
+          >
+            <SortableContext items={ids} strategy={verticalListSortingStrategy}>
+              <ol
+                aria-label={t("web.admin.settings.requests.list.rules", { media_type: mediaType })}
+                className="divide-border/60 list-none divide-y"
+              >
+                {rules.map((rule, index) => (
+                  <RuleRow
+                    key={rule.id}
+                    rule={rule}
+                    index={index}
+                    count={rules.length}
+                    scope={scope}
+                    warnings={rule.actions?.length ? [] : (warnings.get(rule.id) ?? [])}
+                    highlighted={highlight === rule.id}
+                    busy={busy}
+                    onEdit={() => setDialog({ kind: "edit", id: rule.id })}
+                    onToggle={(enabled) =>
+                      toggleRule.mutate({ route: rule, body: { ...routeBody(rule), enabled } })
+                    }
+                    onMove={(delta) => move(index, index + delta)}
+                    onDelete={() => setDeletingId(rule.id)}
+                    onFix={(action) => fix(rule, action)}
+                  />
+                ))}
+              </ol>
+            </SortableContext>
+          </DndContext>
+        ) : null}
+
+        <FallbackRow
+          scope={scope}
+          warnings={fallback && !fallback.actions?.length ? (warnings.get(fallback.id) ?? []) : []}
+          busy={busy}
+          onEdit={() => setDialog({ kind: "fallback" })}
+          onFix={(action) => fix(undefined, action)}
+        />
+      </div>
+      {!fallbackReady ? (
+        <p className="text-muted-foreground mt-2 text-xs">
+          {t("web.admin.settings.requests.list.fallbackFirst")}
         </p>
       ) : null}
-
-      {rules.length > 0 ? (
-        <DndContext
-          sensors={sortable.sensors}
-          collisionDetection={sortable.collisionDetection}
-          onDragEnd={sortable.handleDragEnd}
-          accessibility={{
-            announcements,
-            screenReaderInstructions: { draggable: t("web.common.sortable.instructions") },
-          }}
-        >
-          <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-            <ol
-              aria-label={t("web.admin.settings.requests.list.rules", { media_type: mediaType })}
-              className="divide-border/60 list-none divide-y"
-            >
-              {rules.map((rule, index) => (
-                <RuleRow
-                  key={rule.id}
-                  rule={rule}
-                  index={index}
-                  count={rules.length}
-                  scope={scope}
-                  warnings={warnings.get(rule.id) ?? []}
-                  highlighted={highlight === rule.id}
-                  busy={busy}
-                  onEdit={() => setDialog({ kind: "edit", id: rule.id })}
-                  onToggle={(enabled) =>
-                    toggleRule.mutate({ route: rule, body: { ...routeBody(rule), enabled } })
-                  }
-                  onMove={(delta) => move(index, index + delta)}
-                  onDelete={() => setDeletingId(rule.id)}
-                  onFix={(action) => fix(rule, action)}
-                />
-              ))}
-            </ol>
-          </SortableContext>
-        </DndContext>
-      ) : null}
-
-      <FallbackRow
-        scope={scope}
-        warnings={fallback ? (warnings.get(fallback.id) ?? []) : []}
-        busy={busy}
-        onEdit={() => setDialog({ kind: "fallback" })}
-        onFix={(action) => fix(undefined, action)}
-      />
-
-      <div className="flex flex-wrap items-center gap-3 pt-1 pb-2">
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          disabled={!fallbackReady}
-          onClick={() => setDialog({ kind: "add" })}
-        >
-          <Plus aria-hidden="true" />
-          {t("web.admin.settings.requests.list.addRule")}
-        </Button>
-        {!fallbackReady ? (
-          <p className="text-muted-foreground text-xs">
-            {t("web.admin.settings.requests.list.fallbackFirst")}
-          </p>
-        ) : null}
-      </div>
 
       <Dialog
         open={dialog !== null && (dialog.kind !== "edit" || Boolean(editing))}

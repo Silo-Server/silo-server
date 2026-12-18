@@ -105,11 +105,16 @@ func (s *Service) SeasonRequestState(ctx context.Context, viewer Viewer, title S
 		return none, err
 	}
 
-	active, err := s.store.ListActiveByTMDB(ctx, MediaTypeSeries, []int{title.TMDBID})
+	active, err := s.activeSelections(ctx, MediaTypeSeries, title.TMDBID)
 	if err != nil {
 		return none, err
 	}
-	request := active[title.TMDBID]
+	request, ambiguous := followableSelection(active)
+	if ambiguous {
+		// Season cards send title-only follows. The version picker can
+		// still address each selection separately.
+		return none, nil
+	}
 	if request != nil && (len(request.Seasons) == 0 || slices.Contains(request.Seasons, title.Season)) {
 		following, err := s.followedTitles(ctx, viewer, MediaTypeSeries, map[int]*Request{title.TMDBID: request})
 		if err != nil {
@@ -118,8 +123,7 @@ func (s *Service) SeasonRequestState(ctx context.Context, viewer Viewer, title S
 		return SeasonRequestState{State: SeasonRequestRequested, RequestedByViewer: request.requestedBy(viewer),
 			Following: following[title.TMDBID], TMDBID: title.TMDBID}, nil
 	}
-	// An active request for other seasons rules out requesting this one (one
-	// active request per title), so the counts below are not needed.
+	// The card sends an automatic request, which cannot overlap an open title.
 	if request != nil {
 		return none, nil
 	}

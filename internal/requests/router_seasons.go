@@ -8,6 +8,7 @@ import (
 // RouterFeatures are the optional request_router.v1 features a router
 // capability declares in its plugin manifest.
 type RouterFeatures struct {
+	FulfillmentRevision uint32
 	// SupportsSeasons: Fulfill and CheckStatus honor a series request's
 	// seasons. Such a plugin acquires only the requested seasons and adds
 	// them to a series its download server already has, leaving the other

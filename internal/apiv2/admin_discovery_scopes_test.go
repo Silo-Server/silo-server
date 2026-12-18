@@ -113,12 +113,35 @@ func TestMonitorScopeWithholdsDeploymentDetails(t *testing.T) {
 	requireProblem(t, do(t, h, "GET", Prefix+"/admin/nodes", "", bearer("sa_monitor")), TypePermissionDenied)
 	// Request failures stay out, and the configuration that names servers
 	// and routing rules is refused outright.
-	if body := do(t, h, "GET", Prefix+"/admin/requests", "", bearer("sa_monitor")).Body.String(); strings.Contains(body, "last_error") || strings.Contains(body, "radarr.lan") || strings.Contains(body, "instance_name") || strings.Contains(body, "route_name") || !strings.Contains(body, `"id":"r-1"`) {
-		t.Fatal("monitor request list", body)
+	body := do(t, h, "GET", Prefix+"/admin/requests", "", bearer("sa_monitor")).Body.String()
+	if !strings.Contains(body, `"id":"r-1"`) || !strings.Contains(body, `"closed":true`) {
+		t.Fatal("monitor needs to distinguish closure from a provider failure", body)
+	}
+	for _, hidden := range []string{"Folder 2", "can_close", "attempt", "can_retry_required", "can_withdraw_prepared", "library_verified", "optional", "dispatch", "last_error", "radarr.lan", "instance_name", "route_name"} {
+		if strings.Contains(body, hidden) {
+			t.Fatal("monitor request list exposed", hidden, body)
+		}
+	}
+	requireProblem(t, do(t, h, "POST", Prefix+"/admin/requests/r-1/close", `{"scope":"request","confirm":true}`, bearer("sa_monitor")), TypePermissionDenied)
+	for _, path := range []string{"/admin/requests/r-3/options", "/admin/requests?view=queued", "/admin/requests?view=available", "/admin/requests/counts?fulfillment=true"} {
+		requireProblem(t, do(t, h, "GET", Prefix+path, "", bearer("sa_monitor")), TypePermissionDenied)
+	}
+	requireProblem(t, do(t, h, "POST", Prefix+"/admin/requests/r-3/approve", `{"options":{"profile":"balanced"},"options_offer":"admin-offer"}`, bearer("sa_monitor")), TypePermissionDenied)
+	for key, enabled := range map[string]bool{"sa_monitor": false, "sa_admin": true} {
+		body := do(t, h, "GET", Prefix+"/admin/requests/capabilities", "", bearer(key)).Body.String()
+		if strings.Contains(body, `"close_queued":true`) != enabled || strings.Contains(body, `"fulfillment_views":true`) != enabled || strings.Contains(body, `"request_options_supported":true`) != enabled {
+			t.Fatal(key, body)
+		}
 	}
 	// The counts carry the requests switch, so the key needs no settings read.
-	if body := do(t, h, "GET", Prefix+"/admin/requests/counts", "", bearer("sa_monitor")).Body.String(); !strings.Contains(body, `"requests_enabled":true`) {
+	if body := do(t, h, "GET", Prefix+"/admin/requests/counts", "", bearer("sa_monitor")).Body.String(); !strings.Contains(body, `"requests_enabled":true`) || strings.Contains(body, `"queued"`) {
 		t.Fatal("monitor request counts", body)
+	}
+	if body := do(t, h, "GET", Prefix+"/admin/requests/counts?fulfillment=true", "", bearer("sa_admin")).Body.String(); !strings.Contains(body, `"queued":0`) || !strings.Contains(body, `"available":0`) {
+		t.Fatal("missing explicit zero delivery totals", body)
+	}
+	if body := do(t, h, "GET", Prefix+"/admin/requests?view=all", "", bearer("sa_admin")).Body.String(); !strings.Contains(body, "Folder 2") || strings.Contains(body, "secret") || strings.Count(body, `"can_close":true`) < 2 || !strings.Contains(body, `"attempt":2`) || !strings.Contains(body, `"can_retry_required":true`) || !strings.Contains(body, `"can_withdraw_prepared":true`) || !strings.Contains(body, `"optional":true`) || !strings.Contains(body, `"library_verified":false`) {
+		t.Fatal("unscoped request list", body)
 	}
 	for _, path := range []string{"/admin/request-integrations", "/admin/request-settings", "/admin/request-routes"} {
 		requireProblem(t, do(t, h, "GET", Prefix+path, "", bearer("sa_monitor")), TypePermissionDenied)
@@ -188,10 +211,39 @@ func TestCatalogPathsScopeGatesListingFilePaths(t *testing.T) {
 // Its one event carries the kind of text a failed submission leaves.
 type monitoredRequestQueue struct{ *fakeAdminRequests }
 
-func (monitoredRequestQueue) CountAdminViews(context.Context, mediarequests.Viewer) (mediarequests.AdminViewCounts, error) {
+func (q monitoredRequestQueue) ListAdmin(context.Context, mediarequests.Viewer, mediarequests.ListFilter) ([]*mediarequests.Request, error) {
+	rows := fixtureRequestPlanActions().requests
+	rows[0].Targets[0].Attempt = 2
+	rows[2] = q.request("r-3", 3)
+	rows[2].Targets[0].Closed = true
+	rows[2].RequesterChoices = mediarequests.RequesterChoices{Version: 1, Choices: []mediarequests.RequesterChoice{{Key: "root_folder", Label: "Folder", Value: "/secret/media", ValueLabel: "Folder 2", Binding: "secret"}}}
+	return rows, nil
+}
+
+func (monitoredRequestQueue) CountAdminViews(context.Context, mediarequests.Viewer, bool) (mediarequests.AdminViewCounts, error) {
 	return mediarequests.AdminViewCounts{Failed: 1}, nil
 }
 
 func (monitoredRequestQueue) ListRequestEvents(context.Context, mediarequests.Viewer, string) ([]mediarequests.RequestEvent, error) {
 	return []mediarequests.RequestEvent{{ID: 1, RequestID: "r-1", EventType: "outcome_failed", Message: "http://secret-router:7878 refused the connection", CreatedAt: fixedTime()}}, nil
+}
+
+func TestRequestOptionScope(t *testing.T) {
+	deps := requestDeps(fixtureRequests())
+	deps.Auth = apimw.NewAuthMiddleware(fakeTokens{}, fakeSessions{}, fakeAPIKeys{keys: map[string]*models.APIKey{
+		"sa_requests": {ID: 10, UserID: 1, Scopes: []string{auth.ScopeRequests}, ProfileID: "p-owner"},
+	}}, fakeUsers{users: map[int]*models.User{1: {ID: 1, Role: "user", Enabled: true}}})
+	h := NewHandler(deps)
+	headers := with(bearer("sa_requests"), "X-Profile-Id", "p-owner")
+	const path = Prefix + "/requests"
+	const base = `{"media_type":"movie","tmdb_id":123,"title":"Film"`
+	r := do(t, h, "POST", path, base+"}", headers)
+	if r.Code != 201 {
+		t.Fatal(r.Code, r.Body.String())
+	}
+	requireProblem(t, do(t, h, "POST", path, base+`,"options":{"profile":"pick"},"options_offer":"token"}`, headers), TypePermissionDenied)
+	for _, suffix := range []string{"/options/series/123", "/123/options"} {
+		requireProblem(t, do(t, h, "GET", path+suffix, "", headers), TypePermissionDenied)
+	}
+	requireProblem(t, do(t, h, "POST", path+"/123/options", `{"options":{"profile":"balanced"},"options_offer":"pending"}`, headers), TypePermissionDenied)
 }

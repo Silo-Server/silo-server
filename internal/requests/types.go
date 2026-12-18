@@ -53,6 +53,14 @@ const (
 // Target is one fulfillment of a request against a single instance at a single
 // quality. A request fans out to one Target per resolved quality.
 type Target struct {
+	Closed          bool      `json:"-"`
+	LibraryVerified *bool     `json:"-"`
+	Optional        bool      `json:"-"`
+	OperationKey    string    `json:"-"`
+	Job             []byte    `json:"-"`
+	Dispatch        string    `json:"-"`
+	Variant         string    `json:"-"`
+	Attempt         int       `json:"-"`
 	ID              int64     `json:"id"`
 	RequestID       string    `json:"request_id"`
 	IntegrationID   string    `json:"integration_id,omitempty"`
@@ -201,12 +209,13 @@ type Viewer struct {
 }
 
 type Settings struct {
-	Revision                  int64 `json:"-"`
-	RequestsEnabled           bool  `json:"requests_enabled"`
-	GlobalMaxRequests         int   `json:"global_max_requests"`
-	GlobalWindowDays          int   `json:"global_window_days"`
-	GlobalAutoApprovalEnabled bool  `json:"global_auto_approval_enabled"`
-	ForceDualQuality          bool  `json:"force_dual_quality"`
+	VersionPolicy             *VersionPolicy `json:"-"`
+	Revision                  int64          `json:"-"`
+	RequestsEnabled           bool           `json:"requests_enabled"`
+	GlobalMaxRequests         int            `json:"global_max_requests"`
+	GlobalWindowDays          int            `json:"global_window_days"`
+	GlobalAutoApprovalEnabled bool           `json:"global_auto_approval_enabled"`
+	ForceDualQuality          bool           `json:"force_dual_quality"`
 	// WatchlistRequests lets adding a title that is not in the library to a
 	// watchlist request it too. v2 only; the frozen v1 shape does not carry
 	// it, and a v1 settings write keeps the stored value.
@@ -236,16 +245,18 @@ type FeatureStatus struct {
 }
 
 type UserLimit struct {
-	Revision     int64        `json:"-"`
-	UserID       int          `json:"user_id"`
-	LimitMode    LimitMode    `json:"limit_mode"`
-	MaxRequests  *int         `json:"max_requests,omitempty"`
-	WindowDays   *int         `json:"window_days,omitempty"`
-	ApprovalMode ApprovalMode `json:"approval_mode"`
-	UpdatedAt    time.Time    `json:"updated_at"`
+	VersionPolicy *VersionPolicy `json:"-"`
+	Revision      int64          `json:"-"`
+	UserID        int            `json:"user_id"`
+	LimitMode     LimitMode      `json:"limit_mode"`
+	MaxRequests   *int           `json:"max_requests,omitempty"`
+	WindowDays    *int           `json:"window_days,omitempty"`
+	ApprovalMode  ApprovalMode   `json:"approval_mode"`
+	UpdatedAt     time.Time      `json:"updated_at"`
 }
 
 type EffectivePolicy struct {
+	Versions        versionPermissions
 	RequestsEnabled bool
 	MaxRequests     int
 	WindowDays      int
@@ -258,6 +269,13 @@ type EffectivePolicy struct {
 }
 
 type Request struct {
+	RequesterChoices RequesterChoices `json:"-"`
+	// A submission response has no attached targets. Remember that it came
+	// from a recorded plan before attaching unfiltered library counts.
+	planRecorded bool
+	// Only the orders reopened by this transaction may be dispatched on Retry.
+	retryOrderIDs        []int64
+	AutomaticSeasons     bool      `json:"-"`
 	GrantedAppKeyID      string    `json:"-"`
 	GrantedAppName       string    `json:"-"`
 	ID                   string    `json:"id"`
@@ -334,6 +352,7 @@ type StateGuard struct {
 	// UnsentOnly admits an approved request only while nothing has gone
 	// downstream for it: no submission is in flight and every target it has
 	// failed (a retry backing off keeps its failed targets until it resends).
+	// A queued cancellation also requires a plan with zero dispatch attempts.
 	UnsentOnly bool
 }
 
@@ -392,7 +411,11 @@ func (r *Request) State() State {
 		return StatePending
 	}
 	if len(r.SeasonProgress) > 0 {
-		if seasonsDelivered(r.SeasonProgress, r.Status == StatusCompleted) {
+		// Ordinary counts combine resolutions. A planned request needs
+		// independent verification of every required order, including
+		// versions picked by automatic routing.
+		needsVerification := r.RequesterChoices.Intent != nil || r.planRecorded || r.hasPlannedOrders()
+		if (!needsVerification || r.Status == StatusCompleted) && seasonsDelivered(r.SeasonProgress, r.Status == StatusCompleted) {
 			return StateAvailable
 		}
 		for _, p := range r.SeasonProgress {
@@ -524,15 +547,19 @@ type CreateRequestInput struct {
 	// Only the catalog adapter sets it. Discovery requests have no local subject.
 	CatalogSeason *SeasonRequestTitle `json:"-"`
 
-	MediaType    MediaType `json:"media_type"`
-	TMDBID       int       `json:"tmdb_id"`
-	TVDBID       *int      `json:"tvdb_id,omitempty"`
-	IMDbID       string    `json:"imdb_id,omitempty"`
-	Title        string    `json:"title"`
-	Year         *int      `json:"year,omitempty"`
-	Overview     string    `json:"overview,omitempty"`
-	PosterPath   string    `json:"poster_path,omitempty"`
-	BackdropPath string    `json:"backdrop_path,omitempty"`
+	Intent           *CreateVersionIntent `json:"-"`
+	Options          map[string]string    `json:"-"`
+	OptionsOffer     string               `json:"-"`
+	AutomaticSeasons bool                 `json:"-"`
+	MediaType        MediaType            `json:"media_type"`
+	TMDBID           int                  `json:"tmdb_id"`
+	TVDBID           *int                 `json:"tvdb_id,omitempty"`
+	IMDbID           string               `json:"imdb_id,omitempty"`
+	Title            string               `json:"title"`
+	Year             *int                 `json:"year,omitempty"`
+	Overview         string               `json:"overview,omitempty"`
+	PosterPath       string               `json:"poster_path,omitempty"`
+	BackdropPath     string               `json:"backdrop_path,omitempty"`
 	// Seasons are the season numbers a series request asks for; none means
 	// every aired season still missing. v2 only; the frozen v1 body does not
 	// carry it.
@@ -566,8 +593,8 @@ type ListFilter struct {
 	// reaches it.
 	RequestedByProfileID string
 	// AvailableCandidates narrows the list to requests whose state can be
-	// available: completed ones, and season requests past pending, which
-	// turn available once their seasons are in (Request.State).
+	// available: completed requests or legacy season requests past pending.
+	// Ordinary episode counts cannot establish delivery for planned orders.
 	AvailableCandidates bool
 	Limit               int
 	Offset              int
@@ -577,6 +604,9 @@ type ListFilter struct {
 type AdminView string
 
 const (
+	AdminViewAll       AdminView = "all"
+	AdminViewQueued    AdminView = "queued"
+	AdminViewAvailable AdminView = "available"
 	// AdminViewNeedsApproval: pending, waiting for an admin.
 	AdminViewNeedsApproval AdminView = "needs_approval"
 	// AdminViewInProgress: approved and on its way to the library.
@@ -590,7 +620,7 @@ const (
 // Valid reports whether v names a view.
 func (v AdminView) Valid() bool {
 	switch v {
-	case AdminViewNeedsApproval, AdminViewInProgress, AdminViewFailed, AdminViewDone:
+	case AdminViewAll, AdminViewQueued, AdminViewAvailable, AdminViewNeedsApproval, AdminViewInProgress, AdminViewFailed, AdminViewDone:
 		return true
 	}
 	return false
@@ -598,6 +628,9 @@ func (v AdminView) Valid() bool {
 
 // AdminViewCounts counts the requests in each admin view.
 type AdminViewCounts struct {
+	All           int
+	Queued        int
+	Available     int
 	NeedsApproval int
 	InProgress    int
 	Failed        int
@@ -605,11 +638,14 @@ type AdminViewCounts struct {
 }
 
 type Integration struct {
-	Revision int64  `json:"-"`
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Enabled  bool   `json:"enabled"`
-	BaseURL  string `json:"base_url"`
+	ProfilePolicies map[string]ProfilePolicy `json:"profile_policies,omitempty"`
+	RequestOptions  map[string]string        `json:"request_options,omitempty"`
+	PluginID        string                   `json:"-"`
+	Revision        int64                    `json:"-"`
+	ID              string                   `json:"id"`
+	Name            string                   `json:"name"`
+	Enabled         bool                     `json:"enabled"`
+	BaseURL         string                   `json:"base_url"`
 	// BaseURLCleared marks a connection test of a saved server that sent a
 	// blank base_url on purpose, rather than leaving it out. Only then does
 	// LoadIntegrationOptions test a router that needs no URL without one;

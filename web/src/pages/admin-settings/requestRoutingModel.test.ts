@@ -3,12 +3,15 @@ import type { PluginAdminForm, PluginAdminFormField, RequestIntegration } from "
 import type { RequestRoute, RequestRouteConditions } from "@/api/v2/adminRequests";
 
 import {
+  actionVersion,
   cleanConditions,
   conditionRows,
   overrideFields,
   ratingAge,
   ROUTING_RATINGS,
   ruleBody,
+  routeBody,
+  singleFallbackServer,
   ruleDraft,
   rowsToConditions,
   splitOverrideFields,
@@ -22,6 +25,8 @@ import {
 } from "./requestRoutingWarnings";
 import {
   serverDeleteBlockers,
+  serverConfigSchema,
+  applyConnectionSuggestions,
   serverNeedsAPIKey,
   serverNeedsBaseURL,
   serverReady,
@@ -280,6 +285,59 @@ describe("request servers", () => {
   }
   const keyless = server("k1", "Local", "radarr", { has_api_key: false, capability_id: "local" });
 
+  it("uses only the connection schema and never overwrites an administrator's choices", () => {
+    const entry = routerInstallation({
+      api_key_optional: true,
+      base_url_optional: true,
+      fulfillment_revision: 1,
+    });
+    entry.capability.config_schema = [
+      { key: "other", title: "Other", required: false, json_schema: "{}" },
+      {
+        key: "connection",
+        title: "Connection",
+        required: true,
+        json_schema: "{}",
+        admin_form: {
+          fields: [
+            {
+              key: "queue",
+              control: "TEXT",
+              label: "Queue",
+              required: false,
+              secret: false,
+              multiline: false,
+            },
+            {
+              key: "profile",
+              control: "SELECT",
+              label: "Profile",
+              required: false,
+              secret: false,
+              multiline: false,
+            },
+            {
+              key: "password",
+              control: "PASSWORD",
+              label: "Password",
+              required: false,
+              secret: true,
+              multiline: false,
+            },
+          ],
+        },
+      },
+    ];
+    const { descriptor } = serverConfigSchema(entry);
+    expect(
+      applyConnectionSuggestions(
+        descriptor,
+        { profile: "mine" },
+        { queue: "films", profile: "new", password: "secret", undeclared: true },
+      ),
+    ).toEqual({ queue: "films", profile: "mine" });
+  });
+
   it("needs a URL and a key unless the server's plugin works without them", () => {
     expect(serverNeedsAPIKey(undefined)).toBe(true);
     expect(serverNeedsBaseURL(undefined)).toBe(true);
@@ -449,4 +507,72 @@ describe("review fixes", () => {
     expect(warned({ exclude_original_languages: ["en"], requester_user_ids: [2] })).toBe(false);
     expect(warned({ original_languages: ["ja"], year_to: 1999 })).toBe(false);
   });
+});
+
+it("retains ordered destinations and skips when toggling a rule", () => {
+  const actions = [
+    {
+      slot: "standard",
+      integration_id: "r1",
+      variant_id: "original",
+      skip: false,
+      required: true,
+      overrides: { profile_id: 2 },
+    },
+    { slot: "dub", skip: true, required: false },
+  ];
+  expect(routeBody(route({ actions })).actions).toEqual(actions);
+});
+
+it("identifies a connection referenced only by a planned order as a deletion blocker", () => {
+  const routes = [
+    route({
+      name: "Originals",
+      actions: [
+        {
+          slot: "original",
+          skip: false,
+          required: true,
+          integration_id: "r1",
+          variant_id: "original",
+        },
+      ],
+    }),
+  ];
+  expect(serverDeleteBlockers("r1", routes, servers, false)).toContain("Originals");
+});
+
+it.each(["movie", "series"] as const)(
+  "names only the effective destination for a %s fallback",
+  (mediaType) => {
+    const action = {
+      slot: "standard",
+      variant_id: "standard",
+      integration_id: "seerr",
+      required: true,
+      skip: false,
+    };
+    const rule = route({
+      media_type: mediaType,
+      is_fallback: true,
+      actions: [action, { slot: "uhd", skip: true, required: false }],
+    });
+    const seerr = server("seerr", "My Seerr", "radarr", { plugin_config: {} });
+    expect(singleFallbackServer(rule, [seerr, ...servers])?.name).toBe("My Seerr");
+    expect(singleFallbackServer(rule, servers)).toBeUndefined();
+    expect(
+      singleFallbackServer(
+        { ...rule, actions: [action, { ...action, slot: "extra", integration_id: "r1" }] },
+        [seerr, ...servers],
+      ),
+    ).toBeUndefined();
+  },
+);
+
+it("keeps a custom slot distinct from the version it orders, including when its server is offline", () => {
+  const standard = { slot: "standard", variant_id: "standard" };
+  expect(actionVersion(standard, "Standard")).toBe("Standard");
+  expect(actionVersion({ ...standard, slot: "original" }, "Standard")).toBe("original · Standard");
+  expect(actionVersion({ ...standard, slot: "dub" })).toBe("dub · standard");
+  expect(actionVersion({ slot: "original" })).toBe("original");
 });

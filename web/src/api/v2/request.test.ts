@@ -17,6 +17,7 @@ import {
   setProfileToken,
   setRefreshToken,
 } from "../client";
+import { listAdminRequestQueuePageV2, getAdminRequestCountsV2 } from "./adminRequests";
 import { createAppIntl, setAppIntl } from "@/i18n";
 import {
   V2ProblemError,
@@ -54,6 +55,19 @@ beforeEach(() => {
 });
 
 describe("v2 request boundary", () => {
+  it("omits unsupported filters from legacy request queue URLs", async () => {
+    setAccessToken("tok-user");
+    setProfileId("p-owner");
+    const api = vi.fn<typeof fetch>(async () => json({ items: [] }));
+    vi.stubGlobal("fetch", api);
+    await listAdminRequestQueuePageV2({ view: "all" });
+    expect(lastRequest(api).url).toBe("/api/v2/admin/requests");
+    await getAdminRequestCountsV2(false);
+    expect(lastRequest(api).url).toBe("/api/v2/admin/requests/counts");
+    await getAdminRequestCountsV2(true);
+    expect(lastRequest(api).url).toBe("/api/v2/admin/requests/counts?fulfillment=true");
+  });
+
   it("decodes the committed 2xx fixtures and sends the contract headers", async () => {
     setAccessToken("tok-user");
     setProfileId("p-owner");

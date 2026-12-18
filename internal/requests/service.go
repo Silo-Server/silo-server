@@ -355,9 +355,12 @@ func (s *Service) allowedQualities(ctx context.Context, req Request, settings Se
 // instead of per request. API keys need no cache here: the repository decrypts
 // api_key_ref on read, so Integration.APIKeyRef already holds the literal key.
 type fulfillContext struct {
-	integrations []Integration
-	settings     Settings
-	routes       []Route
+	plannedDelivery map[string]bool
+	plannedTargets  map[string][]Target
+	activation      RoutingSettings
+	integrations    []Integration
+	settings        Settings
+	routes          []Route
 	// standard holds where Standard routing sends each media type, when
 	// Standard is on and the servers allow it.
 	standard []StandardDestination
@@ -394,12 +397,14 @@ func (s *Service) newFulfillContext(ctx context.Context) (*fulfillContext, error
 	// no longer allow Standard), or Advanced with the rules it was committed
 	// with. Reading the rules first could pair the old rules with Advanced.
 	mode := RoutingAdvanced
+	var activation RoutingSettings
 	if store, ok := s.store.(RoutingModeStore); ok {
 		routing, err := store.GetRoutingSettings(ctx)
 		if err != nil {
 			return nil, err
 		}
 		mode = routing.Mode
+		activation = routing
 	}
 	integrations, err := s.store.ListIntegrations(ctx)
 	if err != nil {
@@ -413,7 +418,7 @@ func (s *Service) newFulfillContext(ctx context.Context) (*fulfillContext, error
 	if err != nil {
 		return nil, err
 	}
-	fc := &fulfillContext{integrations: integrations, settings: settings, routes: routes}
+	fc := &fulfillContext{activation: activation, integrations: integrations, settings: settings, routes: routes}
 	if mode == RoutingStandard {
 		// Standard with two servers of a kind (saved around a server
 		// change) routes with the rules until an admin sorts it out.
@@ -667,11 +672,7 @@ func (s *Service) GetDetail(ctx context.Context, viewer Viewer, mediaType MediaT
 		return nil, err
 	}
 	primaryMatch := primaryPresence[raw.ID]
-	primaryRequests, err := s.store.ListActiveByTMDB(ctx, mediaType, []int{raw.ID})
-	if err != nil {
-		return nil, err
-	}
-	primaryFollowing, err := s.followedTitles(ctx, viewer, mediaType, primaryRequests)
+	primaryRequests, primaryFollowing, err := s.viewerRequests(ctx, viewer, mediaType, []int{raw.ID})
 	if err != nil {
 		return nil, err
 	}
@@ -701,10 +702,14 @@ func (s *Service) GetDetail(ctx context.Context, viewer Viewer, mediaType MediaT
 			available = !more
 		}
 	}
-	primaryState := requestStateFor(viewer, policy, available, primaryRequests[raw.ID])
-	primaryState.Following = primaryRequests[raw.ID] != nil && primaryFollowing[raw.ID]
-	if primaryState.Download, err = s.activeRequestDownload(ctx, primaryRequests[raw.ID]); err != nil {
+	active, err := s.withActiveTargets(ctx, primaryRequests[raw.ID])
+	if err != nil {
 		return nil, err
+	}
+	primaryState := requestStateFor(viewer, policy, available, active)
+	if active != nil {
+		primaryState.Following = primaryFollowing[raw.ID]
+		primaryState.Download = active.Download()
 	}
 
 	detail := &MediaDetail{
@@ -798,7 +803,7 @@ func (s *Service) CreateRequest(ctx context.Context, viewer Viewer, input Create
 		return nil, err
 	}
 	match := matches[normalized.TMDBID]
-	if match.Available {
+	if match.Available && normalized.Intent == nil {
 		if normalized.MediaType == MediaTypeMovie || normalized.WholeSeries {
 			return nil, ErrAlreadyAvailable
 		}
@@ -811,11 +816,11 @@ func (s *Service) CreateRequest(ctx context.Context, viewer Viewer, input Create
 		}
 	}
 
-	active, err := s.store.ListActiveByTMDB(ctx, normalized.MediaType, []int{normalized.TMDBID})
+	active, err := s.activeSelections(ctx, normalized.MediaType, normalized.TMDBID)
 	if err != nil {
 		return nil, err
 	}
-	if active[normalized.TMDBID] != nil {
+	if normalized.Intent == nil && slices.ContainsFunc(active, func(r *Request) bool { return r.Status != StatusCompleted }) {
 		return nil, ErrAlreadyRequested
 	}
 
@@ -847,10 +852,19 @@ func (s *Service) CreateRequest(ctx context.Context, viewer Viewer, input Create
 	if normalized.MediaType == MediaTypeSeries && !normalized.WholeSeries {
 		// A series partly in the library can still be requested for the
 		// seasons it is missing.
-		seasons, err := s.resolveRequestedSeasons(ctx, normalized.Seasons, detail, match)
+		scope := match
+		if normalized.Intent != nil {
+			// A file in another tier cannot satisfy this season selection.
+			scope = PresenceMatch{}
+			if (match.Available || len(active) > 0) && len(normalized.Seasons) == 0 {
+				return nil, errUnavailableVersion
+			}
+		}
+		seasons, err := s.resolveRequestedSeasons(ctx, normalized.Seasons, detail, scope)
 		if err != nil {
 			return nil, err
 		}
+		normalized.AutomaticSeasons = len(normalized.Seasons) == 0 && !match.Available
 		normalized.Seasons = seasons
 	}
 
@@ -868,11 +882,40 @@ func (s *Service) CreateRequest(ctx context.Context, viewer Viewer, input Create
 	}
 	// Auto-approval does not depend on a router: without one, an approved
 	// request waits for the title to appear in the library.
+	var choices RequesterChoices
+	var review bool
+	draft := optionRequest(viewer, normalized, facts)
+	if normalized.Intent != nil {
+		choices, review, err = s.selectVersion(ctx, draft, viewer, policy, normalized)
+	} else {
+		choices, review, err = s.selectOptions(ctx, draft, viewer, false, normalized.OptionsOffer, normalized.Options)
+	}
+	if err != nil {
+		return nil, err
+	}
+	draft.RequesterChoices = choices
+	if choices.Intent != nil && match.Available {
+		files, err := s.existingVersions(ctx, draft.MediaType, match)
+		if err != nil {
+			return nil, err
+		}
+		if files.overlaps(&draft) {
+			return nil, ErrAlreadyAvailable
+		}
+	}
+	if conflictsWith(draft, active) {
+		return nil, ErrAlreadyRequested
+	}
+	auto := policy.AutoApprove
+	if choices.Intent != nil {
+		auto = !choices.Intent.RequiresApproval
+	}
 	status := StatusPending
-	if policy.AutoApprove {
+	if auto && !review {
 		status = StatusApproved
 	}
 	record := CreateRequestRecord{
+		RequesterChoices: choices, ReviewChoices: review,
 		ID:            id,
 		Input:         normalized,
 		Status:        status,
@@ -927,15 +970,14 @@ func (s *Service) ListMine(ctx context.Context, viewer Viewer, filter ListFilter
 		return nil, err
 	}
 	filter = normalizeListFilter(filter)
-	// The account's list holds every profile's requests. A profile blocked
-	// from requests sees only its own: the others' titles come from TMDB,
-	// which the block keeps it out of.
-	blocked, err := s.profileRequestsBlocked(ctx, viewer)
+	// Scope the query before paging so sibling requests cannot displace
+	// the profile's own entries or leak through the cursor.
+	limits, err := s.profileRequestLimits(ctx, viewer)
 	if err != nil {
 		return nil, err
 	}
 	filter.RequestedByProfileID = ""
-	if blocked {
+	if limits.ownHistoryOnly {
 		filter.RequestedByProfileID = viewer.ProfileID
 	}
 	reqs, err := s.store.ListMine(ctx, viewer.UserID, filter)
@@ -968,7 +1010,15 @@ func (s *Service) ListAdmin(ctx context.Context, viewer Viewer, filter ListFilte
 	if utf8.RuneCountInString(filter.Query) > maxAdminQueryLength {
 		return nil, fmt.Errorf("%w: search is longer than %d characters", ErrInvalidInput, maxAdminQueryLength)
 	}
-	reqs, err := s.store.ListAdmin(ctx, normalizeListFilter(filter))
+	filter = normalizeListFilter(filter)
+	if filter.View == AdminViewQueued || filter.View == AdminViewAvailable {
+		return s.listDeliveryView(ctx, filter)
+	}
+	return s.adminPage(ctx, filter)
+}
+
+func (s *Service) adminPage(ctx context.Context, filter ListFilter) ([]*Request, error) {
+	reqs, err := s.store.ListAdmin(ctx, filter)
 	if err != nil {
 		return nil, err
 	}
@@ -976,6 +1026,9 @@ func (s *Service) ListAdmin(ctx context.Context, viewer Viewer, filter ListFilte
 		return nil, err
 	}
 	if err := s.attachLibraryContent(ctx, reqs...); err != nil {
+		return nil, err
+	}
+	if err := s.attachLegacyCopies(ctx, reqs...); err != nil {
 		return nil, err
 	}
 	return reqs, nil
@@ -988,11 +1041,15 @@ const maxAdminQueryLength = 200
 const maxRequestEvents = 200
 
 // CountAdminViews counts the requests in each admin queue view.
-func (s *Service) CountAdminViews(ctx context.Context, viewer Viewer) (AdminViewCounts, error) {
+func (s *Service) CountAdminViews(ctx context.Context, viewer Viewer, fulfillment bool) (AdminViewCounts, error) {
 	if !viewer.IsAdmin {
 		return AdminViewCounts{}, ErrForbidden
 	}
-	return s.store.CountAdminViews(ctx)
+	counts, err := s.store.CountAdminViews(ctx, fulfillment)
+	if err != nil || !fulfillment {
+		return counts, err
+	}
+	return s.countLegacyDelivery(withoutPresenceBackfill(ctx), counts)
 }
 
 // ListRequestEvents returns a request's history, newest first, for admins.
@@ -1027,6 +1084,9 @@ func (s *Service) attachTargets(ctx context.Context, reqs ...*Request) error {
 	for _, r := range reqs {
 		if r != nil {
 			r.Targets = byRequest[r.ID]
+			if r.Targets == nil {
+				r.Targets = []Target{}
+			}
 		}
 	}
 	return nil
@@ -1037,17 +1097,27 @@ func (s *Service) attachLibraryContent(ctx context.Context, reqs ...*Request) er
 		return nil
 	}
 
+	if err := s.loadAutomaticOrders(ctx, reqs); err != nil {
+		return err
+	}
+
 	type requestKey struct {
 		mediaType MediaType
 		tmdbID    int
 	}
 
+	completed := map[MediaType][]*Request{}
 	candidatesByType := map[MediaType][]PresenceCandidate{}
 	requestsByKey := map[requestKey][]*Request{}
 	seen := map[requestKey]bool{}
 	for _, req := range reqs {
 		if req == nil || req.TMDBID <= 0 {
 			continue
+		}
+		if req.Status == StatusCompleted && (req.RequesterChoices.deliveryIntent() != nil || s.deliveryLookup() != nil && req.requiredIntent() != nil) {
+			completed[req.MediaType] = append(completed[req.MediaType], req)
+			req.LibraryContentID = ""
+			req.SeasonProgress = nil
 		}
 		key := requestKey{mediaType: req.MediaType, tmdbID: req.TMDBID}
 		requestsByKey[key] = append(requestsByKey[key], req)
@@ -1066,18 +1136,46 @@ func (s *Service) attachLibraryContent(ctx context.Context, reqs ...*Request) er
 		if err != nil {
 			return err
 		}
+		// A title can remain in the catalog after one file is removed.
+		delivered := map[string]bool{}
+		if err := s.matchedVersions(ctx, mediaType, completed[mediaType], matches, delivered); err != nil {
+			return err
+		}
 		for tmdbID, match := range matches {
 			if !match.Available || strings.TrimSpace(match.ContentID) == "" {
 				continue
 			}
 			for _, req := range requestsByKey[requestKey{mediaType: mediaType, tmdbID: tmdbID}] {
-				req.LibraryContentID = match.ContentID
-				if req.MediaType == MediaTypeSeries && len(req.Seasons) > 0 {
-					seasonRequests[match.ContentID] = append(seasonRequests[match.ContentID], req)
+				if ok, checked := delivered[req.ID]; checked && !ok {
+					continue
 				}
+				if req.needsSeasonEvidence() {
+					seasonRequests[match.ContentID] = append(seasonRequests[match.ContentID], req)
+					if len(req.Seasons) == 0 {
+						// A special alone cannot make a pre-premiere request available.
+						continue
+					}
+				}
+				req.LibraryContentID = match.ContentID
 			}
 		}
 	}
+	return s.attachSeasonProgress(ctx, seasonRequests)
+}
+
+func (s *Service) loadAutomaticOrders(ctx context.Context, reqs []*Request) error {
+	// Home rows, notification candidates and recent failures can arrive
+	// without targets. Infer remaining tiers after a copy closure in one batch.
+	var unloaded []*Request
+	for _, r := range reqs {
+		if r != nil && (r.Status == StatusCompleted || r.Outcome == OutcomeFailed) && r.Targets == nil && r.RequesterChoices.deliveryIntent() == nil {
+			unloaded = append(unloaded, r)
+		}
+	}
+	return s.attachTargets(ctx, unloaded...)
+}
+
+func (s *Service) attachSeasonProgress(ctx context.Context, seasonRequests map[string][]*Request) error {
 	resolver, ok := s.presence.(SeasonPresenceResolver)
 	if !ok || len(seasonRequests) == 0 {
 		return nil
@@ -1088,6 +1186,12 @@ func (s *Service) attachLibraryContent(ctx context.Context, reqs ...*Request) er
 	}
 	for series, reqs := range seasonRequests {
 		for _, req := range reqs {
+			if len(req.Seasons) == 0 {
+				if hasPremieredEpisode(bySeries[series]) {
+					req.LibraryContentID = series
+				}
+				continue
+			}
 			req.SeasonProgress = seasonProgress(req.Seasons, bySeries[series])
 		}
 	}
@@ -1110,25 +1214,26 @@ func (s *Service) GetRequest(ctx context.Context, viewer Viewer, id string) (*Re
 	if err := s.ensureRequestsEnabled(ctx); err != nil {
 		return nil, err
 	}
-	req, err := s.store.GetRequest(ctx, strings.TrimSpace(id))
+	req, err := s.store.GetRequestDetail(ctx, strings.TrimSpace(id))
 	if err != nil {
 		return nil, err
 	}
 	if err := s.ensureViewerMayManage(ctx, viewer, req); err != nil {
 		return nil, err
 	}
-	if err := s.attachTargets(ctx, req); err != nil {
-		return nil, err
-	}
 	if err := s.attachLibraryContent(ctx, req); err != nil {
 		return nil, err
+	}
+	if viewer.IsAdmin {
+		if err := s.attachLegacyCopies(ctx, req); err != nil {
+			return nil, err
+		}
 	}
 	return req, nil
 }
 
-// ensureViewerMayManage lets a viewer read or withdraw a request: an admin
-// any, others their account's, and a profile blocked from requests only the
-// ones it made, as ListMine shows it.
+// ensureViewerMayManage gives administrators access to the full queue.
+// Other viewers can only access the requests ListMine would show them.
 func (s *Service) ensureViewerMayManage(ctx context.Context, viewer Viewer, req *Request) error {
 	if viewer.IsAdmin {
 		return nil
@@ -1139,26 +1244,18 @@ func (s *Service) ensureViewerMayManage(ctx context.Context, viewer Viewer, req 
 	if req.RequestedByProfileID == viewer.ProfileID {
 		return nil
 	}
-	blocked, err := s.profileRequestsBlocked(ctx, viewer)
+	limits, err := s.profileRequestLimits(ctx, viewer)
 	if err != nil {
 		return err
 	}
-	if blocked {
+	if limits.ownHistoryOnly {
 		return ErrForbidden
 	}
 	return nil
 }
 
 func (s *Service) Approve(ctx context.Context, viewer Viewer, id string) (*Request, error) {
-	if !viewer.IsAdmin {
-		return nil, ErrForbidden
-	}
-	approved, err := s.store.SetStatus(ctx, strings.TrimSpace(id), guardPending, StatusApproved, viewer)
-	if err != nil {
-		return nil, err
-	}
-	s.notifyApproval(ctx, *approved, ApprovalOriginAdmin)
-	return s.withLibraryContent(ctx, s.submitAfterCommit(ctx, *approved, viewer)), nil
+	return s.ApproveWithOptions(ctx, viewer, id, "", nil)
 }
 
 // Decline rejects a request nothing has been sent for: a pending one, or an
@@ -1179,12 +1276,18 @@ func (s *Service) Decline(ctx context.Context, viewer Viewer, id, reason string)
 }
 
 // Cancel withdraws a request that has not been sent to a downstream service:
-// pending, or approved but not yet sent (see guardWithdrawable). Owners can
-// withdraw their own; admins can withdraw any. Once a submission is in flight
-// or a target other than a failed one exists, the request stays in the
-// pipeline until it completes or fails.
+// pending, approved but unsent, or a plan with no dispatch attempts.
+// A request with a recorded profile belongs to that profile. Admin queue
+// actions use AdminCancel.
 func (s *Service) Cancel(ctx context.Context, viewer Viewer, id, reason string) (*Request, error) {
-	return s.cancel(ctx, viewer, id, reason, false)
+	req, err := s.ownedRequest(ctx, viewer, id)
+	if err != nil {
+		return nil, err
+	}
+	if req.RequestedByProfileID != "" && !req.requestedBy(viewer) {
+		return nil, ErrForbidden
+	}
+	return s.cancel(ctx, viewer, req, reason, false)
 }
 
 // AdminCancel is Cancel for the admin queue, which may also close a failed
@@ -1194,7 +1297,11 @@ func (s *Service) AdminCancel(ctx context.Context, viewer Viewer, id, reason str
 	if !viewer.IsAdmin {
 		return nil, ErrForbidden
 	}
-	return s.cancel(ctx, viewer, id, reason, true)
+	req, err := s.ownedRequest(ctx, viewer, id)
+	if err != nil {
+		return nil, err
+	}
+	return s.cancel(ctx, viewer, req, reason, true)
 }
 
 // ownedRequest loads a request the viewer may withdraw or remove: its own
@@ -1225,12 +1332,11 @@ func (s *Service) ownedRequest(ctx context.Context, viewer Viewer, id string) (*
 	return req, nil
 }
 
-func (s *Service) cancel(ctx context.Context, viewer Viewer, id, reason string, closeFailed bool) (*Request, error) {
-	req, err := s.ownedRequest(ctx, viewer, id)
-	if err != nil {
-		return nil, err
-	}
+func (s *Service) cancel(ctx context.Context, viewer Viewer, req *Request, reason string, closeFailed bool) (*Request, error) {
 	guard := guardWithdrawable
+	if req.Status == StatusQueued && req.Outcome == OutcomeActive {
+		guard = StateGuard{Statuses: []Status{StatusQueued}, Outcomes: []Outcome{OutcomeActive}, UnsentOnly: true}
+	}
 	if closeFailed && req.Outcome == OutcomeFailed {
 		// Closing a failed request moves it out of the admin's failed view;
 		// nothing more is sent for it.
@@ -1259,9 +1365,21 @@ func (s *Service) Retry(ctx context.Context, viewer Viewer, id string) (*Request
 	if !viewer.IsAdmin {
 		return nil, ErrForbidden
 	}
-	reopened, err := s.store.ReopenFailed(ctx, strings.TrimSpace(id), viewer)
+	id = strings.TrimSpace(id)
+	reopened, err := s.store.ReopenFailed(ctx, id, viewer)
+	if repo, ok := s.store.(*Repository); ok && errors.Is(err, errOrderPlanChanged) {
+		reopened, err = s.retryChangedPlan(ctx, repo, id, viewer)
+	}
 	if err != nil {
 		return nil, err
+	}
+	if len(reopened.retryOrderIDs) > 0 || reopened.Status == StatusQueued {
+		fc, err := s.newFulfillContext(ctx)
+		if err == nil {
+			return s.dispatchRecorded(ctx, reopened, fc), nil
+		}
+		slog.WarnContext(ctx, "retry awaits reconciliation", "request_id", id, "err", err)
+		return reopened, nil
 	}
 	return s.withLibraryContent(ctx, s.submitAfterCommit(ctx, *reopened, viewer)), nil
 }
@@ -1281,7 +1399,11 @@ func (s *Service) ReconcileRequests(ctx context.Context, limit int) (ReconcileRe
 	if err != nil {
 		return ReconcileResult{}, err
 	}
-	present, err := s.presentRequests(ctx, candidates)
+	ordinary, err := s.preparePlannedPresence(ctx, fc, candidates)
+	if err != nil {
+		return ReconcileResult{}, err
+	}
+	present, err := s.presentRequests(ctx, ordinary)
 	if err != nil {
 		return ReconcileResult{}, err
 	}
@@ -1432,18 +1554,34 @@ func (s *Service) ensureProfileRequestsAllowed(ctx context.Context, viewer Viewe
 }
 
 func (s *Service) profileRequestsBlocked(ctx context.Context, viewer Viewer) (bool, error) {
+	limits, err := s.profileRequestLimits(ctx, viewer)
+	return limits.blocked, err
+}
+
+type profileRequestLimits struct {
+	blocked        bool
+	ownHistoryOnly bool
+}
+
+func (s *Service) profileRequestLimits(ctx context.Context, viewer Viewer) (profileRequestLimits, error) {
 	if s.profiles == nil || strings.TrimSpace(viewer.ProfileID) == "" {
-		return false, nil
+		return profileRequestLimits{}, nil
 	}
 	store, err := s.profiles.ForUser(ctx, viewer.UserID)
 	if err != nil {
-		return false, fmt.Errorf("requests: opening user store: %w", err)
+		return profileRequestLimits{}, fmt.Errorf("requests: opening user store: %w", err)
 	}
 	profile, err := store.GetProfile(ctx, viewer.ProfileID)
 	if err != nil {
-		return false, fmt.Errorf("requests: loading profile: %w", err)
+		return profileRequestLimits{}, fmt.Errorf("requests: loading profile: %w", err)
 	}
-	return profile == nil || profile.RequestsBlocked, nil
+	if profile == nil || profile.RequestsBlocked {
+		return profileRequestLimits{blocked: true, ownHistoryOnly: true}, nil
+	}
+	// History includes titles outside the library, where maturity metadata
+	// can be missing. Limited profiles keep access to their own requests.
+	maturity := access.MaturityLimits{MaxContentRating: profile.MaxContentRating, MaxAdvisoryAge: profile.MaxAdvisoryAge}
+	return profileRequestLimits{ownHistoryOnly: maturity.Active()}, nil
 }
 
 func (s *Service) UpdateSettings(ctx context.Context, viewer Viewer, settings Settings) (Settings, error) {
@@ -1518,7 +1656,7 @@ func (s *Service) CreateIntegration(ctx context.Context, viewer Viewer, in Integ
 	if err := validateInstance(&in); err != nil {
 		return nil, err
 	}
-	if err := s.validateViaPlugin(ctx, in); err != nil {
+	if err := s.validateViaPlugin(ctx, in, true); err != nil {
 		return nil, err
 	}
 	return s.store.SaveIntegrationWithDefaults(ctx, in, true)
@@ -1537,7 +1675,7 @@ func (s *Service) UpdateIntegration(ctx context.Context, viewer Viewer, in Integ
 	if err := s.ensureRoutesKeepServerKind(ctx, in); err != nil {
 		return nil, err
 	}
-	if err := s.validateViaPlugin(ctx, in); err != nil {
+	if err := s.validateViaPlugin(ctx, in, false); err != nil {
 		return nil, err
 	}
 	return s.store.SaveIntegrationWithDefaults(ctx, in, false)
@@ -1546,36 +1684,12 @@ func (s *Service) UpdateIntegration(ctx context.Context, viewer Viewer, in Integ
 // validateViaPlugin asks the bound request_router plugin to validate the
 // connection config on save. Field/form errors are surfaced as *ValidationError
 // so the API layer can render them inline.
-func (s *Service) validateViaPlugin(ctx context.Context, in Integration) error {
+func (s *Service) validateViaPlugin(ctx context.Context, in Integration, creating bool) error {
 	if s.router == nil || in.InstallationID == nil {
-		return nil
+		return s.validateOptionPolicy(ctx, in)
 	}
-	// On UPDATE the client omits api_key_ref ("leave blank to keep saved key"),
-	// so we would otherwise validate against an empty credential. Mirror
-	// LoadIntegrationOptions's backfill: load the stored row by id and reuse the
-	// saved (already-decrypted) api key (and PluginConfig if also blank). The
-	// base URL is validated as sent, since that is what the save stores.
-	// Nil-safe — a brand-new id has no stored row, so just proceed with what the
-	// body carries.
-	if strings.TrimSpace(in.APIKeyRef) == "" && strings.TrimSpace(in.ID) != "" {
-		stored, err := s.store.GetIntegration(ctx, in.ID)
-		if err != nil && !errors.Is(err, ErrNotFound) {
-			return err
-		}
-		if stored != nil {
-			// Don't pair a stored API key with a caller-changed base URL: require the
-			// key to be re-entered when the server URL changes (defense against
-			// exfiltrating a stored, API-unreadable key to an attacker-supplied URL).
-			// A cleared URL is a change too, since the save stores it blank. A
-			// server saved without a key has none to protect.
-			if strings.TrimSpace(stored.APIKeyRef) != "" && !sameIntegrationBaseURL(in.BaseURL, stored.BaseURL) {
-				return &ValidationError{FieldErrors: map[string]string{fieldAPIKey: integrationKeyReentry}}
-			}
-			in.APIKeyRef = stored.APIKeyRef
-			if in.PluginConfig == nil {
-				in.PluginConfig = stored.PluginConfig
-			}
-		}
+	if err := s.resolveRetainedSettings(ctx, &in); err != nil {
+		return err
 	}
 	// in.APIKeyRef is the decrypted literal (from the body, or backfilled from the
 	// stored row above).
@@ -1591,6 +1705,69 @@ func (s *Service) validateViaPlugin(ctx context.Context, in Integration) error {
 	}
 	if len(fe) > 0 || form != "" {
 		return &ValidationError{FieldErrors: fe, FormError: form}
+	}
+	if err := s.validateOptionPolicy(ctx, in); err != nil || creating {
+		return err
+	}
+	routes, err := s.store.ListRoutes(ctx)
+	if err != nil {
+		return err
+	}
+	// A repeated rule without overrides describes the same destination.
+	// Keep the checked source only for this save, never across requests.
+	checked := map[string]string{}
+	for _, r := range routes {
+		for _, a := range r.profileActions() {
+			if a.IntegrationID != in.ID {
+				continue
+			}
+			if len(a.Overrides) == 0 {
+				key := profilePolicyKey(r.MediaType, a.VariantID)
+				if source, ok := checked[key]; a.ProfilePolicy == nil || ok && source == a.ProfilePolicy.Source {
+					continue
+				}
+				checked[key] = a.ProfilePolicy.Source
+			}
+			if err := s.checkProfileSource(ctx, in, r.MediaType, a); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// Validate the same settings the store will keep. Old editors omit the
+// option policy. Blank credentials retain the saved key at the same URL.
+func (s *Service) resolveRetainedSettings(ctx context.Context, in *Integration) error {
+	if strings.TrimSpace(in.ID) == "" {
+		return nil
+	}
+	stored, err := s.store.GetIntegration(ctx, in.ID)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return err
+	}
+	if err := s.checkProfileActivation(ctx, in.ProfilePolicies, stored); err != nil {
+		return err
+	}
+	if stored == nil {
+		return nil
+	}
+	if in.ProfilePolicies == nil {
+		in.ProfilePolicies = stored.ProfilePolicies
+	}
+	if in.RequestOptions == nil {
+		in.RequestOptions = stored.RequestOptions
+	}
+	if strings.TrimSpace(in.APIKeyRef) != "" {
+		return nil
+	}
+	// Never send a retained credential to a changed or cleared URL.
+	if strings.TrimSpace(stored.APIKeyRef) != "" && !sameIntegrationBaseURL(in.BaseURL, stored.BaseURL) {
+		return &ValidationError{FieldErrors: map[string]string{fieldAPIKey: integrationKeyReentry}}
+	}
+	in.APIKeyRef = stored.APIKeyRef
+	if in.PluginConfig == nil {
+		in.PluginConfig = stored.PluginConfig
 	}
 	return nil
 }
@@ -1791,7 +1968,7 @@ func LayeredPolicy(settings Settings, allowed bool, group *GroupLimit, limit *Us
 	approval := ApprovalModeInherit
 	layers := []*UserLimit{}
 	if g := group; g != nil {
-		layers = append(layers, &UserLimit{LimitMode: g.LimitMode, MaxRequests: g.MaxRequests, WindowDays: g.WindowDays, ApprovalMode: g.ApprovalMode})
+		layers = append(layers, &UserLimit{VersionPolicy: g.VersionPolicy, LimitMode: g.LimitMode, MaxRequests: g.MaxRequests, WindowDays: g.WindowDays, ApprovalMode: g.ApprovalMode})
 	}
 	if limit != nil {
 		layers = append(layers, limit)
@@ -1828,11 +2005,23 @@ func LayeredPolicy(settings Settings, allowed bool, group *GroupLimit, limit *Us
 	if admin {
 		policy.Unlimited = true
 	}
+	policy.Versions.Standard.RequireApproval = !policy.AutoApprove
+	policy.Versions.UHD.RequireApproval = !policy.AutoApprove
+	policy.Versions.apply(settings.VersionPolicy)
+	for _, layer := range layers {
+		// A narrower manual approval blocks inherited automatic grants.
+		// Only a version-specific override can relax explicit review.
+		if approval == ApprovalModeManual && layer.ApprovalMode == ApprovalModeManual {
+			policy.Versions.Standard.RequireApproval = true
+			policy.Versions.UHD.RequireApproval = true
+		}
+		policy.Versions.apply(layer.VersionPolicy)
+	}
 
 	return policy
 }
 
-func (s *Service) resolvePolicy(ctx context.Context, userID int) (EffectivePolicy, error) {
+func (s *Service) requestPolicy(ctx context.Context, userID int) (EffectivePolicy, error) {
 	settings, err := s.store.GetSettings(ctx)
 	if err != nil {
 		return EffectivePolicy{}, err
@@ -1846,11 +2035,14 @@ func (s *Service) resolvePolicy(ctx context.Context, userID int) (EffectivePolic
 		return EffectivePolicy{}, err
 	}
 
-	var group *GroupLimit
-	if viewerAccess.group != nil {
-		group = viewerAccess.group
+	return LayeredPolicy(settings, viewerAccess.allowed, viewerAccess.group, limit, viewerAccess.admin), nil
+}
+
+func (s *Service) resolvePolicy(ctx context.Context, userID int) (EffectivePolicy, error) {
+	policy, err := s.requestPolicy(ctx, userID)
+	if err != nil {
+		return EffectivePolicy{}, err
 	}
-	policy := LayeredPolicy(settings, viewerAccess.allowed, group, limit, viewerAccess.admin)
 	policy.WindowStart = s.now().AddDate(0, 0, -policy.WindowDays)
 	if !policy.Unlimited {
 		used, err := s.store.CountUserRequestsSince(ctx, userID, policy.WindowStart)
@@ -1915,12 +2107,8 @@ func (s *Service) enrichPageWithCeiling(ctx context.Context, viewer Viewer, raw 
 			return nil, err
 		}
 		available[mediaType] = presence
-		requests, err := s.store.ListActiveByTMDB(ctx, mediaType, ids)
+		active[mediaType], following[mediaType], err = s.viewerRequests(ctx, viewer, mediaType, ids)
 		if err != nil {
-			return nil, err
-		}
-		active[mediaType] = requests
-		if following[mediaType], err = s.followedTitles(ctx, viewer, mediaType, requests); err != nil {
 			return nil, err
 		}
 	}
@@ -2233,6 +2421,37 @@ func (s *Service) submitAfterCommit(ctx context.Context, req Request, actor View
 	return submitted
 }
 
+// seasonSubmission reports whether the router must handle missing seasons,
+// or submission must wait for the library. Explicit orders verify each version
+// independently, so ordinary season totals cannot settle them.
+func (s *Service) seasonSubmission(ctx context.Context, fc *fulfillContext, req Request) (missing, wait bool, err error) {
+	if req.RequesterChoices.Intent != nil || req.MediaType != MediaTypeSeries || len(req.Seasons) == 0 {
+		return false, false, nil
+	}
+	matches, err := s.lookupPresence(ctx, req.MediaType, []PresenceCandidate{requestPresenceCandidate(req)})
+	if err != nil {
+		return false, false, err
+	}
+	match := matches[req.TMDBID]
+	if !match.Available {
+		return false, false, nil
+	}
+
+	// On retry the library holds a delivered copy. Its seasons say nothing
+	// about the tiers being resent, which are checked after the claim.
+	retrying, err := s.deliveredSome(ctx, req.ID)
+	if err != nil || retrying {
+		return retrying, false, err
+	}
+	fulfilled, _, err := s.requestFulfilled(ctx, req, match)
+	if err != nil || fulfilled {
+		return false, fulfilled, err
+	}
+	// A router that cannot select seasons would add the whole series.
+	deliverable, err := s.missingSeasonsDeliverable(ctx, fc, req)
+	return deliverable, !deliverable, err
+}
+
 // submitApprovedRequest sends an approved request to the router plugin. Only
 // the caller that claims the submission sends it, so concurrent approvals and
 // reconcile passes on any server cannot double-submit. A failed attempt is
@@ -2242,6 +2461,16 @@ func (s *Service) submitApprovedRequest(ctx context.Context, req Request, actor 
 	if req.Outcome != OutcomeActive || req.Status != StatusApproved {
 		return &req, nil
 	}
+	// A scan can satisfy a selection while it is waiting for approval.
+	if req.RequesterChoices.deliveryIntent() != nil {
+		delivered := map[string]bool{}
+		if err := s.waitingVersions(ctx, req.MediaType, []*Request{&req}, delivered); err != nil {
+			return nil, err
+		}
+		if delivered[req.ID] {
+			return s.store.MarkAvailable(ctx, req.ID, Viewer{})
+		}
+	}
 	if fc == nil {
 		built, err := s.newFulfillContext(ctx)
 		if err != nil {
@@ -2249,7 +2478,13 @@ func (s *Service) submitApprovedRequest(ctx context.Context, req Request, actor 
 		}
 		fc = built
 	}
-	noRouter := s.router == nil || !routerConfiguredFor(fc, req.MediaType)
+	// Legacy routing cannot carry saved choices or enforce restricted
+	// profiles, even on automatic requests. Preserve approval and the
+	// submission budget while planning is paused.
+	if !fc.activation.plansActive(req.MediaType) && (req.RequesterChoices.AutomaticVersion != "" || req.RequesterChoices.bound() || s.waitForProfilePlanning(ctx, req, fc)) {
+		return &req, nil
+	}
+	noRouter := (s.router == nil || !routerConfiguredFor(fc, req.MediaType)) && !req.RequesterChoices.bound()
 	if noRouter {
 		// No router serves this media type: the request stays approved and
 		// the reconcile pass completes it when the title reaches the library.
@@ -2265,45 +2500,12 @@ func (s *Service) submitApprovedRequest(ctx context.Context, req Request, actor 
 			return &req, nil
 		}
 	}
-	missingSeasons := false
-	if req.MediaType == MediaTypeSeries && len(req.Seasons) > 0 {
-		// A season request for a series already in the library goes only to
-		// a server whose plugin takes seasons; any other would add the whole
-		// series (see moreSeasonsRequestable). Otherwise it waits for the
-		// library, even when the server was set up after it was made.
-		matches, err := s.lookupPresence(ctx, req.MediaType, []PresenceCandidate{requestPresenceCandidate(req)})
-		if err != nil {
-			return nil, err
-		}
-		if match := matches[req.TMDBID]; match.Available {
-			// A retry of a request that delivered one quality resends the
-			// others. The library holds the delivered copy, so its seasons
-			// say nothing about the tiers being resent, and only the servers
-			// those tiers go to need to take seasons (checked after the claim).
-			retrying, err := s.deliveredSome(ctx, req.ID)
-			if err != nil {
-				return nil, err
-			}
-			if !retrying {
-				// Seasons that reached the library since the request was made
-				// need no download: the reconcile pass completes the request.
-				fulfilled, _, err := s.requestFulfilled(ctx, req, match)
-				if err != nil {
-					return nil, err
-				}
-				if fulfilled {
-					return &req, nil
-				}
-				deliverable, err := s.missingSeasonsDeliverable(ctx, fc, req)
-				if err != nil {
-					return nil, err
-				}
-				if !deliverable {
-					return &req, nil
-				}
-			}
-			missingSeasons = true
-		}
+	missingSeasons, wait, err := s.seasonSubmission(ctx, fc, req)
+	if err != nil {
+		return nil, err
+	}
+	if wait {
+		return &req, nil
 	}
 	claimed, ok, err := s.store.ClaimSubmission(ctx, req.ID, submitLease)
 	if err != nil {
@@ -2330,6 +2532,9 @@ func (s *Service) submitApprovedRequest(ctx context.Context, req Request, actor 
 	}
 	if submitErr == nil {
 		return submitted, nil
+	}
+	if errors.Is(submitErr, errStaleOptions) || errors.Is(submitErr, errUnavailableVersion) {
+		return s.store.ReviewSubmission(ctx, claimed.ID, claimLease(*claimed))
 	}
 	if claimed.SubmitAttempts >= maxSubmitAttempts {
 		return s.markSubmissionFailed(ctx, *claimed, actor, submitErr)
@@ -2358,12 +2563,29 @@ func (s *Service) submitApprovedRequest(ctx context.Context, req Request, actor 
 // holds. missingSeasons marks a request for seasons of a series already in the
 // library, which only a router that takes seasons may receive.
 func (s *Service) submitClaimed(ctx context.Context, req Request, actor Viewer, fc *fulfillContext, missingSeasons bool) (*Request, error) {
+	existing, err := s.store.ListTargets(ctx, req.ID)
+	if err != nil {
+		return nil, err
+	}
+	if len(existing) == 0 && (req.MediaType == MediaTypeMovie && fc.activation.PlanMovies || req.MediaType == MediaTypeSeries && fc.activation.PlanSeries) {
+		recorded, err := s.tryPlan(ctx, req, actor, fc)
+		if recorded != nil || err != nil {
+			return recorded, err
+		}
+	}
+	if req.RequesterChoices.bound() {
+		return nil, errStaleOptions
+	}
+	routes := fc.routesFor(req.MediaType)
+	if hasActions(routes) || len(routes) == 0 && fc.restrictedProfiles(req.MediaType) {
+		return nil, errPlanUnavailable
+	}
 	// Resolve before planSubmission drops failed targets for qualities no
 	// longer wanted, so a failed save leaves their error records in place.
 	if err := s.ensureSeriesTVDBID(ctx, &req); err != nil {
 		return nil, err
 	}
-	if routes := fc.routesFor(req.MediaType); len(routes) > 0 {
+	if len(routes) > 0 {
 		return s.submitRouted(ctx, req, actor, fc, routes, missingSeasons)
 	}
 	conns, installationID, capabilityID, err := s.resolveRouterConnections(ctx, fc, req.MediaType)
@@ -2420,6 +2642,10 @@ func (s *Service) submitRouted(ctx context.Context, req Request, actor Viewer, f
 	}
 	allowed, resolved := s.allowedQualities(ctx, req, fc.settings)
 	decisions := decideRoutes(routes, req, allowed)
+	// Facts and entitlements can change while the submission is claimed.
+	if fc.restrictedDecisions(req.MediaType, decisions) {
+		return nil, errPlanUnavailable
+	}
 	allowed = slices.DeleteFunc(allowed, func(q Quality) bool {
 		decision, routed := decisions[q]
 		switch {
@@ -2681,13 +2907,13 @@ func (s *Service) planSubmission(ctx context.Context, req Request, actor Viewer,
 	}
 	plan := submissionPlan{healthy: map[Quality]bool{}}
 	for _, t := range existing {
-		if t.Status != StatusFailed {
+		if t.Closed || t.Status != StatusFailed {
 			plan.healthy[t.Quality] = true
 		}
 	}
 	if certain {
 		for _, t := range existing {
-			if t.Status == StatusFailed && !slices.Contains(allowed, t.Quality) {
+			if !t.Closed && t.Status == StatusFailed && !slices.Contains(allowed, t.Quality) {
 				err := s.store.DeleteTarget(ctx, req.ID, t.ID, claimLease(req))
 				if errors.Is(err, ErrInvalidState) {
 					// This attempt outlived its claim: a newer claim plans the
@@ -2917,6 +3143,9 @@ func (s *Service) completeWaitingFromLibrary(ctx context.Context, limit int, res
 	if err != nil {
 		return err
 	}
+	if err := s.loadAutomaticOrders(ctx, waiting); err != nil {
+		return err
+	}
 	present, err := s.presentRequests(ctx, waiting)
 	if err != nil {
 		return err
@@ -2956,6 +3185,13 @@ func (s *Service) presentRequests(ctx context.Context, reqs []*Request) (map[str
 	// Season requests whose series is in the library, by series content ID.
 	seasonRequests := map[string][]*Request{}
 	for mediaType, group := range byType {
+		if err := s.waitingVersions(ctx, mediaType, group, out); err != nil {
+			return nil, err
+		}
+		group = slices.DeleteFunc(group, func(r *Request) bool { return r.requiredIntent() != nil })
+		if len(group) == 0 {
+			continue
+		}
 		candidates := make([]PresenceCandidate, 0, len(group))
 		for _, req := range group {
 			candidates = append(candidates, requestPresenceCandidate(*req))
@@ -2966,7 +3202,7 @@ func (s *Service) presentRequests(ctx context.Context, reqs []*Request) (map[str
 		}
 		for _, req := range group {
 			match := matches[req.TMDBID]
-			if req.MediaType != MediaTypeSeries || len(req.Seasons) == 0 {
+			if !req.needsSeasonEvidence() {
 				out[req.ID] = match.Available
 				continue
 			}
@@ -2986,6 +3222,10 @@ func (s *Service) presentRequests(ctx context.Context, reqs []*Request) (map[str
 	}
 	for series, group := range seasonRequests {
 		for _, req := range group {
+			if len(req.Seasons) == 0 {
+				out[req.ID] = hasPremieredEpisode(bySeries[series])
+				continue
+			}
 			progress := seasonProgress(req.Seasons, bySeries[series])
 			out[req.ID] = seasonsDelivered(progress, req.Status == StatusCompleted)
 		}
@@ -2996,45 +3236,61 @@ func (s *Service) presentRequests(ctx context.Context, reqs []*Request) (map[str
 // reconcileRequest moves one in-flight request forward. present reports
 // whether its title is already in the library.
 func (s *Service) reconcileRequest(ctx context.Context, req Request, fc *fulfillContext, present bool) (reconcileChange, error) {
-	if present {
-		// The presence check is quality-agnostic (TMDB id only), so it must not
-		// force-complete a request whose targets are still in flight — that would
-		// orphan in-progress downloads. Only take the shortcut for requests with
-		// no live target (pending, failed, waiting for the library without a
-		// router, or legacy); otherwise let per-target reconcile + aggregate drive
-		// completion.
-		targets, err := s.store.ListTargets(ctx, req.ID)
+	var err error
+	var existing []Target
+	if fc != nil {
+		existing = fc.plannedTargets[req.ID]
+	}
+	if len(existing) == 0 {
+		existing, err = s.store.ListTargets(ctx, req.ID)
 		if err != nil {
 			return reconcileUnchanged, err
 		}
-		if !slices.ContainsFunc(targets, isLiveTarget) {
-			if req.Status == StatusCompleted {
-				return reconcileUnchanged, nil
-			}
-			_, err = s.store.MarkAvailable(ctx, req.ID, Viewer{})
-			switch {
-			case err == nil:
-				return reconcileCompleted, nil
-			case !errors.Is(err, ErrInvalidState):
-				return reconcileUnchanged, err
-			case req.Status != StatusApproved:
-				// Another actor moved it first; a later pass completes it.
-				return reconcileUnchanged, nil
-			}
-			// A retry resending a quality the library can't vouch for is
-			// settled by the submission below. Anything else was refused for
-			// a submission holding the claim; a later pass completes it.
-			if !slices.ContainsFunc(targets, isDeliveredTarget) {
-				return reconcileUnchanged, nil
-			}
-		} else {
-			updated, retired, err := s.retireStalledTargets(ctx, req, targets)
-			if err != nil {
-				return reconcileUnchanged, err
-			}
-			if retired && updated != nil && updated.Status == StatusCompleted {
-				return reconcileCompleted, nil
-			}
+	}
+	if len(existing) > 0 && existing[0].OperationKey != "" {
+		updated, err := s.processOrders(ctx, req, fc, existing)
+		if err != nil {
+			return reconcileUnchanged, err
+		}
+		if updated.Status == StatusCompleted {
+			return reconcileCompleted, nil
+		}
+		if updated.Outcome == OutcomeFailed {
+			return reconcileFailed, nil
+		}
+		return reconcileUnchanged, nil
+	}
+	// A title-level match cannot settle an in-flight download. Let live
+	// targets reconcile individually even when another copy is present.
+	live := slices.ContainsFunc(existing, isLiveTarget)
+	if present && !live {
+		if req.Status == StatusCompleted {
+			return reconcileUnchanged, nil
+		}
+		_, err = s.store.MarkAvailable(ctx, req.ID, Viewer{})
+		switch {
+		case err == nil:
+			return reconcileCompleted, nil
+		case !errors.Is(err, ErrInvalidState):
+			return reconcileUnchanged, err
+		case req.Status != StatusApproved:
+			// Another actor moved it first; a later pass completes it.
+			return reconcileUnchanged, nil
+		}
+		// A retry resending a quality the library can't vouch for is
+		// settled by the submission below. Anything else was refused for
+		// a submission holding the claim; a later pass completes it.
+		if !slices.ContainsFunc(existing, isDeliveredTarget) {
+			return reconcileUnchanged, nil
+		}
+	}
+	if present && live {
+		updated, retired, err := s.retireStalledTargets(ctx, req, existing)
+		if err != nil {
+			return reconcileUnchanged, err
+		}
+		if retired && updated != nil && updated.Status == StatusCompleted {
+			return reconcileCompleted, nil
 		}
 	}
 
@@ -3304,7 +3560,7 @@ func (s *Service) settleUnsendableRetry(ctx context.Context, claimed Request, ac
 		return nil, err
 	}
 	for _, q := range allowed {
-		if !slices.ContainsFunc(targets, func(t Target) bool { return t.Quality == q && t.Status != StatusFailed }) {
+		if !slices.ContainsFunc(targets, func(t Target) bool { return t.Quality == q && (t.Closed || t.Status != StatusFailed) }) {
 			return nil, nil
 		}
 	}
@@ -3428,7 +3684,7 @@ func downloadRetirable(req Request, t Target, all []Target, cutoff time.Time) bo
 	if t.UpdatedAt.After(cutoff) || t.Download != nil {
 		return false
 	}
-	if req.MediaType != MediaTypeMovie && !isSeasonRequest(req) {
+	if req.MediaType != MediaTypeMovie && (req.MediaType != MediaTypeSeries || len(req.Seasons) == 0) {
 		return false
 	}
 	for _, other := range all {
@@ -3624,4 +3880,56 @@ func availabilityValue(available bool) Availability {
 		return AvailabilityAvailable
 	}
 	return AvailabilityMissing
+}
+
+// tryPlan returns a nil request only when the legacy adapter must handle it.
+func (s *Service) tryPlan(ctx context.Context, req Request, actor Viewer, fc *fulfillContext) (*Request, error) {
+	if routes := fc.routesFor(req.MediaType); len(routes) > 0 {
+		if err := s.ensureRoutingFacts(ctx, &req, routes); err != nil {
+			return nil, err
+		}
+	}
+	if req.MediaType == MediaTypeSeries && req.TVDBID == nil {
+		if err := s.ensureSeriesTVDBID(ctx, &req); err != nil {
+			return nil, err
+		}
+	}
+	jobs, planned, err := s.planOrders(ctx, req, fc)
+	if err != nil {
+		return nil, err
+	}
+
+	if version := req.RequesterChoices.AutomaticVersion; version != "" && (!planned || selectionVersion(&Request{Targets: jobs}) != version) {
+		return nil, errUnavailableVersion
+	}
+	if !planned {
+		return nil, nil
+	}
+	recorded, err := s.store.RecordSubmission(ctx, req.ID, claimLease(req), jobs, actor)
+	if err != nil {
+		return nil, err
+	}
+	return s.dispatchRecorded(ctx, recorded, fc), nil
+}
+
+// The request and every operation are already committed. Return that state
+// on a transient failure so the caller does not repeat the approval.
+func (s *Service) dispatchRecorded(ctx context.Context, recorded *Request, fc *fulfillContext) *Request {
+	targets, err := s.store.ListTargets(ctx, recorded.ID)
+	if err == nil {
+		if len(recorded.retryOrderIDs) > 0 {
+			targets = slices.DeleteFunc(targets, func(t Target) bool {
+				return t.Dispatch != dispatchPrepared || !slices.Contains(recorded.retryOrderIDs, t.ID)
+			})
+		}
+		var updated *Request
+		updated, err = s.processOrders(ctx, *recorded, fc, targets)
+		if err == nil {
+			updated.planRecorded = true
+			return updated
+		}
+	}
+	slog.WarnContext(ctx, "request orders await reconciliation", "request_id", recorded.ID, "err", err)
+	recorded.planRecorded = true
+	return recorded
 }

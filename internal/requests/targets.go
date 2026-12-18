@@ -13,7 +13,7 @@ const targetColumns = `t.id, t.request_id, t.integration_id, t.integration_kind,
 	COALESCE(ri.name, ''), t.quality, t.is_anime, t.external_id, t.external_status,
 	t.status, t.last_error, t.created_at, t.updated_at, COALESCE(t.route_id, ''), t.route_name,
 	t.download_phase, t.download_bytes_total, t.download_bytes_left, t.download_eta,
-	t.download_count, t.download_updated_at`
+	t.download_count, t.download_updated_at, COALESCE(t.operation_key,''), t.job, t.dispatch, t.variant, t.attempt, (t.job->>'optional') IS NOT DISTINCT FROM 'true', ` + closedAttemptSQL
 
 // clearTargetDownload empties a target's download progress columns.
 const clearTargetDownload = `download_phase = NULL, download_bytes_total = NULL,
@@ -68,7 +68,7 @@ func scanTarget(row requestScanner) (Target, error) {
 	if err := row.Scan(&t.ID, &t.RequestID, &integrationID, &t.IntegrationKind,
 		&t.InstanceName, &t.Quality, &t.IsAnime, &t.ExternalID, &t.ExternalStatus,
 		&t.Status, &t.LastError, &t.CreatedAt, &t.UpdatedAt, &t.RouteID, &t.RouteName,
-		&downloadPhase, &bytesTotal, &bytesLeft, &downloadETA, &downloadCount, &downloadUpdatedAt); err != nil {
+		&downloadPhase, &bytesTotal, &bytesLeft, &downloadETA, &downloadCount, &downloadUpdatedAt, &t.OperationKey, &t.Job, &t.Dispatch, &t.Variant, &t.Attempt, &t.Optional, &t.Closed); err != nil {
 		return Target{}, err
 	}
 	if integrationID != nil {
@@ -94,10 +94,14 @@ func scanTarget(row requestScanner) (Target, error) {
 }
 
 func (r *Repository) ListTargets(ctx context.Context, requestID string) ([]Target, error) {
-	rows, err := r.pool.Query(ctx, `SELECT `+targetColumns+`
+	return listTargets(ctx, r.pool, requestID)
+}
+
+func listTargets(ctx context.Context, exec requestExecutor, requestID string) ([]Target, error) {
+	rows, err := exec.Query(ctx, `SELECT `+targetColumns+`
 		FROM media_request_targets t
 		LEFT JOIN request_integrations ri ON ri.id = t.integration_id
-		WHERE t.request_id = $1 ORDER BY t.quality`, requestID)
+		WHERE t.request_id = $1 ORDER BY CASE WHEN t.operation_key IS NULL THEN t.quality END,t.id`, requestID)
 	if err != nil {
 		return nil, fmt.Errorf("list targets: %w", err)
 	}
@@ -115,14 +119,18 @@ func (r *Repository) ListTargets(ctx context.Context, requestID string) ([]Targe
 
 // ListTargetsForRequests reads the targets of many requests in one query.
 func (r *Repository) ListTargetsForRequests(ctx context.Context, requestIDs []string) (map[string][]Target, error) {
+	return listTargetsForRequests(ctx, r.pool, requestIDs)
+}
+
+func listTargetsForRequests(ctx context.Context, exec requestExecutor, requestIDs []string) (map[string][]Target, error) {
 	out := map[string][]Target{}
 	if len(requestIDs) == 0 {
 		return out, nil
 	}
-	rows, err := r.pool.Query(ctx, `SELECT `+targetColumns+`
+	rows, err := exec.Query(ctx, `SELECT `+targetColumns+`
 		FROM media_request_targets t
 		LEFT JOIN request_integrations ri ON ri.id = t.integration_id
-		WHERE t.request_id = ANY($1) ORDER BY t.request_id, t.quality`, requestIDs)
+		WHERE t.request_id = ANY($1) ORDER BY t.request_id, CASE WHEN t.operation_key IS NULL THEN t.quality END,t.id`, requestIDs)
 	if err != nil {
 		return nil, fmt.Errorf("list targets: %w", err)
 	}
@@ -152,15 +160,36 @@ func insertTarget(ctx context.Context, exec requestExecutor, t Target) (Target, 
 	row := exec.QueryRow(ctx, `
 		INSERT INTO media_request_targets
 			(request_id, integration_id, integration_kind, quality, is_anime,
-			 external_id, external_status, status, last_error, updated_at, route_id, route_name)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, now(), $10, $11)
+			 external_id, external_status, status, last_error, updated_at, route_id, route_name, operation_key, job, dispatch, variant)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, now(), $10, $11, NULLIF($12,''), $13, $14, $15)
 		RETURNING id`,
 		t.RequestID, integrationID, t.IntegrationKind, t.Quality, t.IsAnime,
-		t.ExternalID, t.ExternalStatus, t.Status, t.LastError, routeID, t.RouteName)
+		t.ExternalID, t.ExternalStatus, t.Status, t.LastError, routeID, t.RouteName, t.OperationKey, t.Job, t.Dispatch, t.Variant)
 	if err := row.Scan(&t.ID); err != nil {
 		return Target{}, fmt.Errorf("create target: %w", err)
 	}
 	return t, nil
+}
+
+const (
+	reuseExisting          = "existing"
+	reuseSearchUnconfirmed = "existing_search_unconfirmed"
+)
+
+// The plugin identifies reuse. Attribute it to the configured connection,
+// never to the text of an upstream diagnostic.
+func (r *Repository) recordReuse(ctx context.Context, tx pgx.Tx, target Target, reuse string) error {
+	var name string
+	if err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT name FROM request_integrations WHERE id=$1),'')`, target.IntegrationID).Scan(&name); err != nil {
+		return err
+	}
+	if reuse == reuseSearchUnconfirmed {
+		if name != "" {
+			name += " · "
+		}
+		name += "Search could not be confirmed."
+	}
+	return r.recordEvent(ctx, tx, target.RequestID, "order_reused", Viewer{}, name)
 }
 
 func (r *Repository) RecordSubmission(ctx context.Context, id string, leaseUntil time.Time, targets []Target, actor Viewer) (*Request, error) {
@@ -194,13 +223,19 @@ func (r *Repository) RecordSubmission(ctx context.Context, id string, leaseUntil
 	}
 	if _, err := tx.Exec(ctx, `
 		DELETE FROM media_request_targets
-		WHERE request_id = $1 AND status = 'failed' AND quality = ANY($2)`, id, qualities); err != nil {
+		WHERE request_id = $1 AND operation_key IS NULL AND status = 'failed' AND NOT (`+closedAttemptSQL+`) AND quality = ANY($2)`, id, qualities); err != nil {
 		return nil, fmt.Errorf("replace failed targets: %w", err)
 	}
 	for _, t := range targets {
 		t.RequestID = id
 		if _, err := insertTarget(ctx, tx, t); err != nil {
 			return nil, err
+		}
+		if t.OperationKey == "" && t.ExternalID != "" && t.Status != StatusFailed &&
+			(t.ExternalStatus == reuseExisting || t.ExternalStatus == reuseSearchUnconfirmed) {
+			if err := r.recordReuse(ctx, tx, t, t.ExternalStatus); err != nil {
+				return nil, err
+			}
 		}
 	}
 	req, err := r.recomputeAggregate(ctx, tx, id, actor)
@@ -263,6 +298,11 @@ func (r *Repository) UpdateTargetStatus(ctx context.Context, targetID int64, sta
 	}
 	defer tx.Rollback(ctx)
 
+	// Match the close and retry lock order. A late report can only
+	// touch a live order once the request is locked.
+	if _, err := tx.Exec(ctx, `SELECT id FROM media_requests WHERE id=(SELECT request_id FROM media_request_targets WHERE id=$1) FOR UPDATE`, targetID); err != nil {
+		return nil, err
+	}
 	var requestID string
 	if err := tx.QueryRow(ctx, `
 		UPDATE media_request_targets
@@ -307,12 +347,16 @@ func (r *Repository) UpdateTargetStatus(ctx context.Context, targetID int64, sta
 // not updated_at, which dates status changes for the stalled-target backstop,
 // not the request, and not its history.
 func (r *Repository) UpdateTargetDownload(ctx context.Context, targetID int64, progress *DownloadProgress) error {
+	return updateTargetDownload(ctx, r.pool, targetID, progress)
+}
+
+func updateTargetDownload(ctx context.Context, exec requestExecutor, targetID int64, progress *DownloadProgress) error {
 	const live = ` WHERE id = $1 AND status IN ('queued', 'downloading')`
 	var err error
 	if progress == nil {
-		_, err = r.pool.Exec(ctx, `UPDATE media_request_targets SET `+clearTargetDownload+live, targetID)
+		_, err = exec.Exec(ctx, `UPDATE media_request_targets SET `+clearTargetDownload+live, targetID)
 	} else {
-		_, err = r.pool.Exec(ctx, `
+		_, err = exec.Exec(ctx, `
 			UPDATE media_request_targets
 			SET download_phase = $2, download_bytes_total = $3, download_bytes_left = $4,
 			    download_eta = $5, download_count = $6, download_updated_at = now(),
@@ -371,24 +415,35 @@ func (r *Repository) recomputeAggregate(ctx context.Context, exec requestExecuto
 		}
 		return req, nil
 	}
-	rows, err := exec.Query(ctx, `SELECT status FROM media_request_targets WHERE request_id = $1`, requestID)
+	rows, err := exec.Query(ctx, `SELECT status, (job->>'optional') IS NOT DISTINCT FROM 'true'
+		FROM media_request_targets WHERE request_id = $1 AND NOT (`+closedAttemptSQL+`)`, requestID)
 	if err != nil {
 		return nil, fmt.Errorf("load target statuses: %w", err)
 	}
-	var targets []Target
+	var targets, liveExtras []Target
 	for rows.Next() {
 		var t Target
-		if err := rows.Scan(&t.Status); err != nil {
+		var optional bool
+		if err := rows.Scan(&t.Status, &optional); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		targets = append(targets, t)
+		if !optional {
+			targets = append(targets, t)
+		} else if isLiveTarget(t) {
+			liveExtras = append(liveExtras, t)
+		}
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	status, outcome := aggregateStatus(targets)
+	// Optional work never delays successful delivery. After a required
+	// failure, keep polling and retain the active title until it settles.
+	if outcome == OutcomeFailed && len(liveExtras) > 0 {
+		status, outcome = aggregateStatus(liveExtras)
+	}
 
 	var lastErr string
 	for _, t := range targets {

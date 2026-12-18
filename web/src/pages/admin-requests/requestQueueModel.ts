@@ -1,12 +1,17 @@
 import type { MediaRequest, RequestMediaType, RequestTarget } from "@/api/types";
-import type { AdminRequestCounts, AdminRequestQueueView } from "@/api/v2/adminRequests";
-import { t, type MessageKey } from "@/i18n";
-import { canWithdrawRequest, formatRequestStatus } from "@/lib/mediaRequests";
+import type { AdminRequestQueueView } from "@/api/v2/adminRequests";
+import { t, type MessageKey, type Translate } from "@/i18n";
+import { canWithdrawRequest } from "@/lib/mediaRequests";
 
 export type { AdminRequestQueueView as RequestQueueView };
 
-/** The queue's views, in tab order, with the count each one shows. `label` and `empty` are message ids. */
-export const REQUEST_QUEUE_VIEWS: readonly {
+export const DELIVERY_VIEWS = [
+  { value: "all", label: "web.admin.requests.queue.media.all" },
+  { value: "queued", label: "web.requests.status.queued" },
+  { value: "available", label: "web.requests.status.available" },
+] as const;
+
+export const ADMIN_VIEWS: readonly {
   value: AdminRequestQueueView;
   label: MessageKey;
   empty: MessageKey;
@@ -33,13 +38,12 @@ export const REQUEST_QUEUE_VIEWS: readonly {
   },
 ];
 
-export function parseRequestQueueView(value: string | null): AdminRequestQueueView | undefined {
-  return REQUEST_QUEUE_VIEWS.find((view) => view.value === value)?.value;
-}
-
-/** The view the queue opens on: what needs approval, else what is under way. */
-export function defaultRequestQueueView(counts: AdminRequestCounts): AdminRequestQueueView {
-  return counts.needs_approval > 0 ? "needs_approval" : "in_progress";
+export function parseRequestQueueView(
+  value: string | null,
+  fulfillmentViews: boolean,
+): AdminRequestQueueView {
+  if (fulfillmentViews && (value === "queued" || value === "available")) return value;
+  return ADMIN_VIEWS.find((view) => view.value === value)?.value ?? "all";
 }
 
 /**
@@ -49,7 +53,7 @@ export function defaultRequestQueueView(counts: AdminRequestCounts): AdminReques
  */
 export function requestQueueView(
   request: Pick<MediaRequest, "status" | "outcome">,
-): AdminRequestQueueView {
+): "needs_approval" | "failed" | "done" | "in_progress" {
   switch (request.outcome) {
     case "failed":
       return "failed";
@@ -70,13 +74,17 @@ export type RequestQueueAction = "approve" | "decline" | "retry" | "cancel";
  * nothing has been sent for it; retry or close (cancel) what failed.
  */
 export function requestQueueActions(
-  request: Pick<MediaRequest, "status" | "outcome" | "targets">,
+  request: Pick<
+    MediaRequest,
+    "status" | "outcome" | "targets" | "can_withdraw_prepared" | "can_retry_required"
+  >,
 ): RequestQueueAction[] {
   const withdrawable = canWithdrawRequest(request);
   switch (requestQueueView(request)) {
     case "needs_approval":
       return withdrawable ? ["approve", "decline"] : [];
     case "in_progress":
+      if (request.can_retry_required) return ["retry"];
       return withdrawable ? ["cancel"] : [];
     case "failed":
       return ["retry", "cancel"];
@@ -100,6 +108,14 @@ const EVENT_LABELS: Record<string, MessageKey> = {
   outcome_failed: "web.admin.requests.event.failed",
   retried: "web.admin.requests.event.retried",
   submit_deferred: "web.admin.requests.event.deferred",
+  request_closed: "web.admin.requests.event.requestClosed",
+  copy_closed: "web.admin.requests.event.copyClosed",
+  options_updated: "web.admin.requests.options.updated",
+  order_unconfirmed: "web.admin.requests.order.unconfirmed",
+  order_reused: "web.admin.requests.order.reused",
+  order_retired: "web.admin.requests.order.retired",
+  order_rechecked: "web.admin.requests.order.checked",
+  order_rejection_confirmed: "web.admin.requests.order.rejection_confirmed",
 };
 
 /** A history entry's type in plain words; a type this client doesn't know shows as it is. */
@@ -118,9 +134,9 @@ export function parseRequestQueueUser(value: string | null): number | undefined 
 
 export type RequestQueueMediaFilter = RequestMediaType | "all";
 
-/** A target's status in words; its server's own status is shown beside it. */
-export function formatTargetStatus(status: RequestTarget["status"]): string {
-  return status === "failed" ? t("web.admin.requests.target.failed") : formatRequestStatus(status);
+/** An account's name when its username isn't known: "User 7". */
+export function accountFallback(translate: Translate, id: number) {
+  return translate("web.admin.requests.userFallback", { id });
 }
 
 /** A target's server, falling back to the kind of integration. */
@@ -139,4 +155,90 @@ export function requestProblemText(
   if (request.last_error) return { text: request.last_error, error: true };
   if (request.outcome_reason) return { text: request.outcome_reason, error: false };
   return null;
+}
+
+// These stored messages repeat the uncertainty warning. Keep any more
+// specific diagnostic, including errors returned by the server on recheck.
+export function targetErrorDetail(target: Pick<RequestTarget, "dispatch" | "last_error">) {
+  if (
+    target.dispatch === "uncertain" &&
+    (target.last_error === "Awaiting provider confirmation" ||
+      target.last_error ===
+        "No acknowledgement. Check the original provider before confirming rejection.")
+  ) {
+    return undefined;
+  }
+  return target.last_error;
+}
+
+export function rejectionAttempt(
+  dispatch: string | undefined,
+  lookup?: { dispatch: string; attempt: number },
+) {
+  if (dispatch === "uncertain" && lookup?.dispatch === "uncertain" && lookup.attempt > 0)
+    return lookup.attempt;
+  return undefined;
+}
+
+type Fulfillment = "available" | "queued";
+type Copy = Pick<
+  RequestTarget,
+  "status" | "dispatch" | "external_id" | "optional" | "library_verified" | "closed"
+>;
+
+/** Only a single-copy legacy request may use the title-level catalog match. */
+export function singleCopyAvailable(
+  request: Pick<MediaRequest, "state"> & { targets?: readonly Copy[] },
+) {
+  return request.targets?.length === 1 && request.state === "available";
+}
+
+export function targetFulfillment(target: Copy, singleAvailable = false): Fulfillment | undefined {
+  if (target.closed) return undefined;
+  if (
+    target.dispatch === "verified" ||
+    (!target.dispatch && (target.library_verified || singleAvailable))
+  )
+    return "available";
+  if (target.status === "failed") return undefined;
+  if (target.dispatch === "accepted") return "queued";
+  if (!target.dispatch && target.external_id) return "queued";
+}
+
+/** A provider's completion alone doesn't establish that Silo found the file. */
+export function fulfillmentSummary(
+  request: Pick<MediaRequest, "status" | "outcome" | "state"> & {
+    targets?: readonly Copy[];
+  },
+) {
+  const targets = request.targets?.filter((target) => !target.closed) ?? [];
+  const singleAvailable = singleCopyAvailable(request);
+  const available = targets.filter(
+    (target) => targetFulfillment(target, singleAvailable) === "available",
+  ).length;
+  const required = targets.filter((target) => !target.optional);
+  let status: Fulfillment | undefined;
+  if (request.outcome === "active" && request.status !== "pending") {
+    const planned = targets.some((target) => target.dispatch);
+    const legacyAvailable =
+      (request.targets?.length ?? 0) > 1
+        ? targets.length > 0 && available === targets.length
+        : request.state === "available";
+    if (planned ? request.status === "completed" && available > 0 : legacyAvailable) {
+      status = "available";
+    } else if (required.some((target) => targetFulfillment(target, singleAvailable) === "queued")) {
+      status = "queued";
+    }
+  }
+  return { status, available, total: targets.length };
+}
+
+export function formatTargetStatus(status: RequestTarget["status"], dispatch?: string): string {
+  const delivery = targetFulfillment({ status, dispatch });
+  if (delivery === "available") return t("web.requests.status.available");
+  if (delivery === "queued") return t("web.requests.status.queued");
+  if (dispatch === "uncertain" || dispatch === "sending")
+    return t("web.requests.hub.needsAttention");
+  if (dispatch === "rejected" || status === "failed") return t("web.admin.requests.target.failed");
+  return t("web.admin.requests.queue.notSent");
 }

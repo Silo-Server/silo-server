@@ -9,7 +9,10 @@ import type {
   MediaRequest,
   RequestIntegration,
   RequestMediaType,
+  RequestOptionsToSend,
+  RequestOptionOffer,
   RequestSettings,
+  RequestTarget,
   RequestUserLimit,
 } from "@/api/types";
 import { v2, type V2Body, type V2Query, problemFieldDetail, V2ProblemError } from "./request";
@@ -102,6 +105,7 @@ export async function putAdminRequestSettingsV2(
       global_window_days,
       global_auto_approval_enabled,
       force_dual_quality,
+      version_policy: settings.version_policy,
       // Sent only when read: a server without the setting keeps its own.
       ...(watchlist_requests !== undefined && { watchlist_requests }),
     },
@@ -211,6 +215,7 @@ export async function putAdminRequestUserLimitV2(
     body: {
       limit_mode: limit.limit_mode,
       approval_mode: limit.approval_mode,
+      version_policy: limit.version_policy,
       max_requests: limit.max_requests ?? null,
       window_days: limit.window_days ?? null,
     },
@@ -279,6 +284,8 @@ function integrationBody(
     installation_id: String(integration.installation_id ?? ""),
     supported_media_types: integration.supported_media_types ?? [],
     plugin_config: integration.plugin_config ?? {},
+    request_options: integration.request_options,
+    profile_policies: integration.profile_policies,
   };
 }
 export async function getAdminRequestIntegrationV2(
@@ -389,7 +396,7 @@ export async function listAdminRequestQueuePageV2(
     profileContext,
     signal: options.signal,
     query: {
-      view: filter.view,
+      view: filter.view === "all" ? undefined : filter.view,
       q: q || undefined,
       media_type: filter.mediaType,
       requested_by_user_id:
@@ -407,8 +414,10 @@ export async function listAdminRequestQueuePageV2(
     nextCursor: page.page?.has_more ? page.page.next_cursor : undefined,
   };
 }
-export function getAdminRequestCountsV2(): Promise<AdminRequestCounts> {
-  return v2("GET /api/v2/admin/requests/counts");
+export function getAdminRequestCountsV2(fulfillment?: boolean): Promise<AdminRequestCounts> {
+  return v2("GET /api/v2/admin/requests/counts", {
+    query: { fulfillment: fulfillment || undefined },
+  });
 }
 /** A request's history, newest first. */
 export function listAdminRequestEventsV2(id: string): Promise<AdminRequestEvent[]> {
@@ -421,8 +430,22 @@ export function cancelAdminRequestV2(id: string, reason?: string) {
     mediaRequestFromV2,
   );
 }
-export function approveAdminRequestV2(id: string) {
-  return v2("POST /api/v2/admin/requests/{id}/approve", { path: { id }, body: {} }).then(
+export function closeAdminQueuedRequestV2(id: string, target?: RequestTarget) {
+  return v2("POST /api/v2/admin/requests/{id}/close", {
+    path: { id },
+    body: target
+      ? { confirm: true, scope: "copy", target_id: String(target.id), attempt: target.attempt ?? 0 }
+      : { confirm: true, scope: "request" },
+  }).then(mediaRequestFromV2);
+}
+export function listAdminRequestOptionsV2(
+  id: string,
+  signal: AbortSignal,
+): Promise<RequestOptionOffer> {
+  return v2("GET /api/v2/admin/requests/{id}/options", { path: { id }, signal });
+}
+export function approveAdminRequestV2(id: string, chosen?: RequestOptionsToSend) {
+  return v2("POST /api/v2/admin/requests/{id}/approve", { path: { id }, body: chosen ?? {} }).then(
     mediaRequestFromV2,
   );
 }
@@ -533,11 +556,30 @@ export function searchAdminRequestRouteTitlesV2(
     query: { media_type: mediaType, q },
   }).then((result) => result.items);
 }
+export type RequestIntegrationDescription = Schemas["IntegrationDescription"];
+
+export function describeRequestIntegrationV2(
+  id: string,
+  body: Partial<LoadRequestIntegrationOptionsRequest> = {},
+  mediaType?: RequestRouteMediaType,
+) {
+  return v2("POST /api/v2/admin/request-integrations/{id}/describe", {
+    ...integrationProbe(id, body),
+    query: { media_type: mediaType },
+  });
+}
 export function loadAdminRequestIntegrationOptionsV2(
   id: string,
   body: LoadRequestIntegrationOptionsRequest,
 ) {
-  return v2("POST /api/v2/admin/request-integrations/{id}/options", {
+  return v2(
+    "POST /api/v2/admin/request-integrations/{id}/options",
+    integrationProbe(id, body),
+  ).then((result) => result.options);
+}
+
+function integrationProbe(id: string, body: Partial<LoadRequestIntegrationOptionsRequest>) {
+  return {
     path: { id },
     body: {
       base_url: body.base_url,
@@ -546,5 +588,18 @@ export function loadAdminRequestIntegrationOptionsV2(
       installation_id: body.installation_id == null ? undefined : String(body.installation_id),
       plugin_config: body.plugin_config,
     },
-  }).then((result) => result.options);
+  };
+}
+
+export function recheckAdminOrderV2(id: string, targetId: number) {
+  return v2("POST /api/v2/admin/requests/{id}/targets/{target_id}/recheck", {
+    path: { id, target_id: String(targetId) },
+  });
+}
+
+export function confirmAdminOrderRejectionV2(id: string, targetId: number, attempt: number) {
+  return v2("POST /api/v2/admin/requests/{id}/targets/{target_id}/confirm-rejection", {
+    path: { id, target_id: String(targetId) },
+    body: { attempt, confirm_not_accepted: true },
+  });
 }

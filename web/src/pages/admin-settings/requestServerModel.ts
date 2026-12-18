@@ -106,8 +106,32 @@ export function serverConfigSchema(entry: RequestRouterInstallation | undefined)
   descriptor?: PluginAdminForm;
   jsonSchema?: string;
 } {
-  const schema = entry?.capability.config_schema?.[0];
+  const schemas = entry?.capability.config_schema;
+  const schema = entry?.capability.request_router?.fulfillment_revision
+    ? schemas?.find((candidate) => candidate.key === "connection")
+    : schemas?.[0];
   return { descriptor: schema?.admin_form, jsonSchema: schema?.json_schema };
+}
+
+/** Only fill unset, declared, public fields. A refreshed description must
+ * never replace an administrator's selection, even if an option disappeared. */
+export function applyConnectionSuggestions(
+  descriptor: PluginAdminForm | undefined,
+  current: Record<string, unknown>,
+  suggestions: Record<string, unknown>,
+) {
+  const patch = Object.fromEntries(
+    (descriptor?.fields ?? [])
+      .filter(
+        (field) =>
+          !field.secret &&
+          field.control !== "PASSWORD" &&
+          !Object.hasOwn(current, field.key) &&
+          Object.hasOwn(suggestions, field.key),
+      )
+      .map((field) => [field.key, suggestions[field.key]]),
+  );
+  return Object.keys(patch).length ? { ...current, ...patch } : current;
 }
 
 /** `radarr`, `sonarr`, or "" for a server whose plugin does not say. */
@@ -200,10 +224,15 @@ export function serverReady(
 function routeUsage(route: RequestRoute, serverId: string): string | null {
   const hd = route.hd.integration_id === serverId;
   const uhd = route.uhd.integration_id === serverId;
-  if (!hd && !uhd) return null;
+
   const name = route.is_fallback
     ? t("web.admin.settings.requests.shared.everythingElse")
     : route.name;
+  const slots = route.actions
+    ?.filter((a) => !a.skip && a.integration_id === serverId)
+    .map((a) => a.slot);
+  if (slots?.length) return [name, ...slots].join(" · ");
+  if (!hd && !uhd) return null;
   return t("web.admin.settings.requests.servers.routeUsage", {
     route: name,
     tier: hd ? "hd" : "uhd",
@@ -264,6 +293,7 @@ export function serverDeleteBlockers(
 ): string {
   return routes
     .filter((route) => {
+      if (route.actions?.some((a) => !a.skip && a.integration_id === serverId)) return true;
       if (route.hd.integration_id !== serverId && route.uhd.integration_id !== serverId) {
         return false;
       }
@@ -281,4 +311,12 @@ export function serverDeleteBlockers(
     })
     .map((route) => routeUsage(route, serverId))
     .join(" · ");
+}
+
+export function profileKey(catalog: { media_type: string; variant_id: string }) {
+  return `${catalog.media_type}:${catalog.variant_id}`;
+}
+
+export function isQualityProfileKey(key: string) {
+  return key === "profile_id" || key === "quality_profile_id";
 }

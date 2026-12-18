@@ -46,3 +46,18 @@ func TestWatchlistRemoveCancelsOnlyUnsentWatchlistRequests(t *testing.T) {
 		}
 	}
 }
+
+type ambiguousWatchlistFollows struct{ *fakeStore }
+
+func (ambiguousWatchlistFollows) UnfollowTitle(context.Context, FollowTarget, Viewer) error {
+	return ErrInvalidState
+}
+
+func TestWatchlistRemovalWithMultipleFollows(t *testing.T) {
+	// Two followed versions can remain after one has failed and the other
+	// has completed but is still waiting for a scan.
+	svc := &Service{store: ambiguousWatchlistFollows{newFakeStore()}}
+	if err := svc.WithdrawWatchlistRequest(t.Context(), testViewer(1), MediaTypeMovie, 42); err != nil {
+		t.Fatalf("unresolved follows blocked watchlist removal: %v", err)
+	}
+}

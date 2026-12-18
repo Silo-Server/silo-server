@@ -1,6 +1,14 @@
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
-import type { RequestMediaDetail, RequestMediaSeason } from "@/api/types";
+import type {
+  RequestMediaDetail,
+  RequestMediaSeason,
+  RequestVersion,
+  RequestVersionOffer,
+} from "@/api/types";
+import { RequestVersionPicker } from "@/components/RequestVersion";
+import { RequestOptionFields } from "@/components/RequestOptionFields";
+import { optionsChanged, useRequestPicks } from "@/hooks/useRequestOptionPrompt";
 import { seasonDisplayName } from "@/lib/seasonLabels";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,7 +20,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
-import { useCreateMediaRequest, useRequestMediaDetail } from "@/hooks/queries/useRequests";
+import {
+  useRequestDialogSubmit,
+  useRequestMediaDetail,
+  useTitleRequestOptions,
+} from "@/hooks/queries/useRequests";
 import {
   defaultRequestSeasons,
   formatRequestReason,
@@ -29,6 +41,10 @@ import { useT, type Translate } from "@/i18n";
 
 interface RequestSeasonsDialogProps {
   open: boolean;
+  children?: ReactNode;
+  initialVersion?: RequestVersion;
+  /** A different version can be requested even when the title already plays. */
+  upgrade?: { versions: RequestVersionOffer[]; busy: boolean; refresh: () => unknown };
   onOpenChange: (open: boolean) => void;
   tmdbID: number;
   /** Names the series while its detail loads. */
@@ -46,24 +62,39 @@ interface RequestSeasonsDialogProps {
  */
 export function RequestSeasonsDialog({
   open,
+  children,
   onOpenChange,
   tmdbID,
   title,
   detail: givenDetail,
+  initialVersion,
+  upgrade,
 }: RequestSeasonsDialogProps) {
   const t = useT();
   const loaded = useRequestMediaDetail("series", tmdbID, { enabled: open && !givenDetail });
   const detail = givenDetail ?? loaded.data;
   // A reopened dialog can show the detail from before a request until the
   // refetch lands; don't send from it.
-  const refreshing = !givenDetail && loaded.isFetching;
+  const refreshing = (!givenDetail && loaded.isFetching) || !!upgrade?.busy;
   const rowID = useId();
-  const createRequest = useCreateMediaRequest();
+  const createRequest = useRequestDialogSubmit();
   // null keeps the default pick, so it follows the detail as it loads.
   const [picked, setPicked] = useState<number[] | null>(null);
 
-  const seasons = detail?.seasons ?? [];
-  const requestable = detail?.request.requestable ?? false;
+  // The title offer determines eligible seasons. Only the scoped offer
+  // below may supply profile choices and a submission token.
+  const [tier, setTier] = useState(
+    upgrade?.versions.length === 1 ? upgrade.versions[0]?.version : undefined,
+  );
+  const version = upgrade?.versions.find((candidate) => candidate.version === tier);
+  const availableSeasons = upgrade ? (version?.available_seasons ?? []) : undefined;
+  const regular = detail?.seasons ?? [];
+  const seasons = availableSeasons
+    ? regular
+        .filter((s) => availableSeasons.includes(s.season_number))
+        .map((s) => ({ ...s, availability: "missing" as const, requested: false }))
+    : regular;
+  const requestable = availableSeasons ? !!detail : (detail?.request.requestable ?? false);
   const choices = requestable ? seasons.filter(seasonRequestable) : [];
   const defaults = defaultRequestSeasons(choices);
   const selected = (picked ?? defaults).filter((number) =>
@@ -75,13 +106,37 @@ export function RequestSeasonsDialog({
   // series outside the library (requested whole). A series in the library
   // with only upcoming seasons left needs them picked.
   const serverChooses =
-    picked === null && (seasons.length === 0 || defaults.length > 0 || !inLibrary);
+    !availableSeasons &&
+    picked === null &&
+    (seasons.length === 0 || defaults.length > 0 || !inLibrary);
   const allPicked = choices.length > 0 && choices.every((s) => selected.includes(s.season_number));
   const latest = requestable ? latestRequestSeason(seasons) : null;
   const upcoming = upcomingRequestSeasons(choices);
 
+  const [stale, setStale] = useState(false);
+  const scope = serverChooses ? undefined : selected;
+  const settings = useTitleRequestOptions(
+    "series",
+    tmdbID,
+    scope,
+    open && requestable && !refreshing && (serverChooses || selected.length > 0),
+  );
+  const [requireVersion, setRequireVersion] = useState(false);
+  if (open && settings.offer?.automatic_unavailable && !requireVersion) setRequireVersion(true);
+  if (!open && requireVersion) setRequireVersion(false);
+  const { fields, chosen, reset } = useRequestPicks(
+    settings.offer,
+    stale,
+    !!upgrade || !!initialVersion || requireVersion,
+    version?.version ?? initialVersion,
+  );
+
   const close = (next: boolean) => {
-    if (!next) setPicked(null);
+    if (!next) {
+      setPicked(null);
+      setStale(false);
+      reset();
+    }
     onOpenChange(next);
   };
   const toggle = (season: number, on: boolean) =>
@@ -89,10 +144,23 @@ export function RequestSeasonsDialog({
       on ? [...selected, season].sort((a, b) => a - b) : selected.filter((s) => s !== season),
     );
   const submit = () => {
-    if (!detail) return;
+    if (!detail || chosen === null || settings.loading || settings.failed) return;
     createRequest.mutate(
-      { ...requestInputFromMediaResult(detail), ...(!serverChooses && { seasons: selected }) },
-      { onSuccess: () => close(false) },
+      { ...requestInputFromMediaResult(detail), seasons: scope, ...chosen },
+      {
+        onSuccess: () => close(false),
+        onError: (error) => {
+          if (optionsChanged(error)) {
+            reset();
+            setStale(true);
+            if (upgrade) {
+              setTier(undefined);
+              setPicked(null);
+              void upgrade.refresh();
+            } else void settings.refresh();
+          }
+        },
+      },
     );
   };
 
@@ -107,6 +175,21 @@ export function RequestSeasonsDialog({
               : unavailableReason(t, detail.request.reason)}
           </DialogDescription>
         </DialogHeader>
+        {children}
+        {upgrade && (
+          <RequestVersionPicker
+            versions={upgrade.versions}
+            selected={fields.version ?? version}
+            stale={stale}
+            disabled={upgrade.busy || createRequest.isPending}
+            onVersion={(value) => {
+              setTier(upgrade.versions.find((v) => v.version === value)?.version);
+              setPicked(null);
+              setStale(false);
+              reset();
+            }}
+          />
+        )}
 
         {!detail ? (
           <div className="text-muted-foreground flex items-center justify-center gap-2 py-10 text-sm">
@@ -119,7 +202,7 @@ export function RequestSeasonsDialog({
               </>
             )}
           </div>
-        ) : seasons.length === 0 ? (
+        ) : upgrade && !version ? null : seasons.length === 0 ? (
           requestable ? (
             <p className="text-muted-foreground py-6 text-center text-sm">
               {t("web.requests.seasons.noSeasons")}
@@ -199,6 +282,26 @@ export function RequestSeasonsDialog({
           </>
         )}
 
+        {settings.failed ? (
+          <div className="flex items-center justify-between gap-2 text-sm" role="alert">
+            {t("web.requests.options.failure")}
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={settings.loading}
+              onClick={() => void settings.refresh()}
+            >
+              {t("common.retry")}
+            </Button>
+          </div>
+        ) : settings.offer ? (
+          <RequestOptionFields
+            {...fields}
+            versions={upgrade ? undefined : fields.versions}
+            stale={upgrade ? !fields.version : fields.stale}
+            disabled={createRequest.isPending || settings.loading}
+          />
+        ) : null}
         <DialogFooter>
           <Button variant="outline" onClick={() => close(false)}>
             {t("common.cancel")}
@@ -212,12 +315,17 @@ export function RequestSeasonsDialog({
               !detail ||
               !requestable ||
               refreshing ||
+              settings.loading ||
+              settings.failed ||
+              chosen === null ||
               (!serverChooses && selected.length === 0) ||
               createRequest.isPending
             }
             className="min-w-0 shrink gap-2"
           >
-            {(createRequest.isPending || refreshing) && <Loader2 className="size-4 animate-spin" />}
+            {(createRequest.isPending || refreshing || settings.loading) && (
+              <Loader2 className="size-4 animate-spin" />
+            )}
             <span className="flex min-w-0 whitespace-pre">
               {selected.length > 0 ? (
                 t("web.requests.seasons.requestSeasons", {

@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Search } from "lucide-react";
 
 import type { RequestIntegration } from "@/api/types";
 import type {
@@ -8,7 +8,6 @@ import type {
   RequestRoutePreviewTier,
   RequestRouteTitle,
 } from "@/api/v2/adminRequests";
-import { SettingsSubheading } from "@/components/settings/SettingsSubheading";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -133,9 +132,7 @@ function TierLine({
       {tier.note && (tier.integration_id || !tier.route_id || tier.quality === "1080p") ? (
         <p
           className={
-            tier.integration_id
-              ? "text-xs text-amber-600 dark:text-amber-400"
-              : "text-muted-foreground text-xs"
+            tier.integration_id ? "text-warning-label text-xs" : "text-muted-foreground text-xs"
           }
         >
           {tier.note}
@@ -188,19 +185,51 @@ export function RoutePreviewResult({
       {title ? <p className="font-medium">{title}</p> : null}
       <p className="text-muted-foreground text-xs">{factsSentence(preview.facts, mediaType)}</p>
       <ul className="list-none space-y-1">
-        {preview.tiers.map((tier) => (
-          <TierLine
-            key={tier.quality}
-            label={tiers[tier.quality] ?? tier.quality}
-            tier={tier}
-            preview={preview}
-            servers={servers}
-            installations={installations}
-          />
+        {preview.jobs?.length
+          ? preview.jobs.map((job, index) => {
+              const where = job.integration_name || job.integration_id;
+              const decider = deciderLabel(t, preview, job.route_id) || job.route_name;
+              const label =
+                [job.variant, job.quality].filter(Boolean).join(" · ") ||
+                t("web.admin.requests.detail.section.request");
+              return (
+                <li key={index} className="break-words">
+                  {t("web.admin.settings.requests.preview.tierLine", {
+                    tier: label,
+                    outcome: decider
+                      ? t("web.admin.settings.requests.preview.outcomeDecidedBy", {
+                          destination: where,
+                          decider,
+                        })
+                      : where,
+                    label: (chunks) => <span className="font-medium">{chunks}</span>,
+                  })}
+                </li>
+              );
+            })
+          : preview.tiers.map((tier) => (
+              <TierLine
+                key={tier.quality}
+                label={tiers[tier.quality] ?? tier.quality}
+                tier={tier}
+                preview={preview}
+                servers={servers}
+                installations={installations}
+              />
+            ))}
+        {preview.omissions?.map((omission, index) => (
+          <li key={`omitted-${index}`} className="text-muted-foreground break-words">
+            {t("web.admin.settings.requests.preview.tierLine", {
+              tier: omission.variant,
+              outcome: t("web.admin.settings.requests.preview.outcomeNotSent"),
+              label: (chunks) => <span className="font-medium">{chunks}</span>,
+            })}
+            <p className="text-xs">{omission.reason}</p>
+          </li>
         ))}
       </ul>
-      {/* Under Standard one route decides everything; there is nothing to explain. */}
-      {preview.rules.some((rule) => !isStandardRoute(rule.route_id)) ? (
+      {/* A tier trace cannot explain arbitrary variants or skipped actions. */}
+      {!preview.jobs?.length && preview.rules.some((rule) => !isStandardRoute(rule.route_id)) ? (
         <div>
           <button
             type="button"
@@ -250,6 +279,7 @@ export function RequestRoutePreview({ scope }: { scope: RoutingScope }) {
   const t = useT();
   const { mediaType } = scope;
   const requesterId = useId();
+  const searchId = useId();
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<RequestRouteTitle | null>(null);
   const [requester, setRequester] = useState(ANYONE);
@@ -264,49 +294,58 @@ export function RequestRoutePreview({ scope }: { scope: RoutingScope }) {
   const routes = [...scope.rules, ...(scope.fallback ? [scope.fallback] : [])];
 
   return (
-    <div className="pb-3.5">
-      <SettingsSubheading caption={t("web.admin.settings.requests.preview.caption")}>
-        {t("web.admin.settings.requests.preview.heading")}
-      </SettingsSubheading>
-      <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:items-start">
-        <Input
-          type="search"
-          aria-label={t("web.admin.settings.requests.preview.search", { media_type: mediaType })}
-          placeholder={t("web.admin.settings.requests.preview.search", { media_type: mediaType })}
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setPicked(null);
-          }}
-          className="sm:flex-1"
-        />
-        <div className="flex shrink-0 flex-col gap-1">
-          <div className="flex items-center gap-2 sm:justify-end">
-            <label htmlFor={requesterId} className="text-muted-foreground shrink-0 text-xs">
-              {t("web.admin.settings.requests.preview.requestedBy")}
-            </label>
-            <Select value={requester} onValueChange={setRequester}>
-              <SelectTrigger id={requesterId} className="w-40">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ANYONE}>
-                  {t("web.admin.settings.requests.preview.anyone")}
-                </SelectItem>
-                {scope.lookups.users.map((user) => (
-                  <SelectItem key={user.id} value={String(user.id)}>
-                    {user.username}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+    <div className="mt-5">
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(6.5rem,32%)] items-end gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
+        <div className="min-w-0 space-y-1.5">
+          <label htmlFor={searchId} className="block text-xs font-medium">
+            {t("web.admin.settings.requests.preview.heading")}
+          </label>
+          <div className="relative">
+            <Search
+              aria-hidden="true"
+              className="text-muted-foreground pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2"
+            />
+            <Input
+              id={searchId}
+              type="search"
+              placeholder={t("web.admin.settings.requests.preview.search", {
+                media_type: mediaType,
+              })}
+              title={t("web.admin.settings.requests.preview.caption")}
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setPicked(null);
+              }}
+              className="ps-9"
+            />
           </div>
-          <p className="text-muted-foreground text-xs">
-            {t("web.admin.settings.requests.preview.requesterHint")}
-          </p>
+        </div>
+        <div className="min-w-0 space-y-1.5">
+          <label htmlFor={requesterId} className="block text-xs font-medium">
+            {t("web.admin.settings.requests.preview.requestedBy")}
+          </label>
+          <Select value={requester} onValueChange={setRequester}>
+            <SelectTrigger
+              id={requesterId}
+              className="w-full"
+              title={t("web.admin.settings.requests.preview.requesterHint")}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ANYONE}>
+                {t("web.admin.settings.requests.preview.anyone")}
+              </SelectItem>
+              {scope.lookups.users.map((user) => (
+                <SelectItem key={user.id} value={String(user.id)}>
+                  {user.username}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
       </div>
-
       {searching ? (
         search.isLoading ? (
           <p className="text-muted-foreground pt-2 text-xs">

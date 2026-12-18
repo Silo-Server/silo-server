@@ -22,6 +22,7 @@ import {
   Plus,
   Check,
   ChevronRight,
+  ChevronDown,
   Download,
   ExternalLink,
   Flag,
@@ -50,6 +51,7 @@ import { cn } from "@/lib/utils";
 import { numberText, type Translate, useT } from "@/i18n";
 import AddToCollectionDialog from "@/components/AddToCollectionDialog";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Dialog,
   DialogContent,
@@ -151,6 +153,8 @@ function DetailOverflowMenuItem({
 
 /** Drawn like the Play pill in each of its states: enabled, disabled, or in flight. */
 function PrimaryActionButton({ action }: { action: ActionBarPrimaryAction }) {
+  const anchor = useRef<HTMLDivElement>(null);
+  const [side, setSide] = useState<"top" | "bottom">("bottom");
   const inert = Boolean(action.disabled || action.pending);
   const variant = action.variant ?? "default";
   const Icon = action.pending ? Loader2 : action.icon;
@@ -158,13 +162,16 @@ function PrimaryActionButton({ action }: { action: ActionBarPrimaryAction }) {
     ? ""
     : `${variant === "default" ? responsivePlayActionClass : responsivePrimaryActionClass} cursor-pointer shadow-md`;
 
-  return (
+  const primary = (
     <Button
       variant={variant}
       onClick={action.onClick}
       disabled={inert}
       aria-busy={action.pending || undefined}
-      className={`${interactiveClass} relative h-11 gap-2.5 overflow-hidden rounded-full px-8 text-[0.9375rem] font-bold tracking-wide`}
+      className={cn(
+        "relative h-11 gap-2.5 overflow-hidden rounded-full px-8 text-[0.9375rem] font-bold tracking-wide",
+        action.alternative ? "rounded-e-none px-5" : interactiveClass,
+      )}
     >
       {Icon && (
         <Icon
@@ -174,6 +181,52 @@ function PrimaryActionButton({ action }: { action: ActionBarPrimaryAction }) {
       )}
       {action.label}
     </Button>
+  );
+  const alternative = action.alternative;
+  if (!alternative) return primary;
+  return (
+    <Popover
+      open={alternative.open}
+      onOpenChange={(open) => {
+        if (open && anchor.current) {
+          // Choose once, before the loader is replaced by the version fields.
+          const { top, bottom } = anchor.current.getBoundingClientRect();
+          const below = window.innerHeight - bottom;
+          setSide(below < alternative.preferredHeight + 20 && top > below ? "top" : "bottom");
+        }
+        alternative.onOpenChange(open);
+      }}
+    >
+      <PopoverAnchor asChild>
+        <div ref={anchor} className="inline-flex max-w-full rounded-full shadow-md">
+          {primary}
+          <PopoverTrigger asChild>
+            <Button
+              variant={variant}
+              className="border-primary-foreground/30 h-11 w-11 rounded-s-none rounded-e-full border-s"
+              disabled={inert && !alternative.open}
+              aria-label={alternative.label}
+              title={alternative.label}
+            >
+              <ChevronDown
+                aria-hidden="true"
+                className={alternative.open ? "rotate-180" : undefined}
+              />
+            </Button>
+          </PopoverTrigger>
+        </div>
+      </PopoverAnchor>
+      <PopoverContent
+        aria-label={alternative.label}
+        collisionPadding={12}
+        side={side}
+        // In a short viewport keep the trigger end of the form visible
+        // while the extra fields extend toward the top of the screen.
+        className="group/versions w-[min(22rem,calc(100vw-1.5rem))] overscroll-contain shadow-xl data-[side=top]:flex data-[side=top]:flex-col-reverse"
+      >
+        {alternative.content}
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -190,6 +243,13 @@ export interface ActionBarWatchTogether {
  * "In the library") is a disabled primary action rather than a badge.
  */
 export interface ActionBarPrimaryAction {
+  alternative?: {
+    label: string;
+    open: boolean;
+    preferredHeight: number;
+    onOpenChange: (open: boolean) => void;
+    content: ReactNode;
+  };
   label: string;
   icon?: LucideIcon;
   onClick?: () => void;

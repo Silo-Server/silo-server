@@ -13,6 +13,7 @@ import {
 } from "@/hooks/queries/titleAllowances";
 import { useT } from "@/i18n";
 
+import { useRequestSelections } from "./useRequestSelections";
 import ActionBar, { type ActionBarProps } from "./ActionBar";
 import { issueTargetOfItem } from "@/lib/issueText";
 import { useDetailWatchedActions } from "./useDetailWatchedActions";
@@ -45,6 +46,16 @@ interface MediaUserActionBarProps extends Omit<ActionBarProps, UserActionProps> 
  */
 export default function MediaUserActionBar({ item, ...props }: MediaUserActionBarProps) {
   const t = useT();
+  const tmdb = Number(item.tmdb_id);
+  const selections = useRequestSelections(
+    {
+      media_type: item.type === "series" ? "series" : "movie",
+      tmdb_id: tmdb,
+      title: item.title,
+      year: item.year,
+    },
+    (item.type === "movie" || item.type === "series") && Number.isSafeInteger(tmdb) && tmdb > 0,
+  );
   const isFavorite = item.user_state?.is_favorite ?? false;
   const inWatchlist = item.user_state?.in_watchlist ?? false;
   const notInterested = item.user_state?.not_interested ?? false;
@@ -92,6 +103,11 @@ export default function MediaUserActionBar({ item, ...props }: MediaUserActionBa
       <ActionBar
         {...props}
         {...watchedActions}
+        secondaryActions={
+          selections.action
+            ? [selections.action, ...(props.secondaryActions ?? [])]
+            : props.secondaryActions
+        }
         itemTitle={item.title}
         reportSubject={props.reportKind ? issueTargetOfItem(item, props.reportKind) : undefined}
         onToggleFavorite={handleToggleFavorite}
@@ -111,6 +127,7 @@ export default function MediaUserActionBar({ item, ...props }: MediaUserActionBa
         rating={item.user_rating ?? null}
         onRatingChange={handleRatingChange}
       />
+      {selections.dialogs}
       {showAllowFor && (
         <AllowTitleDialog
           open={allowDialogOpen}

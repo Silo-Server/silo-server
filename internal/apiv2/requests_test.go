@@ -24,6 +24,7 @@ type fakeRequests struct {
 	lastViewer mediarequests.Viewer
 	lastFilter mediarequests.ListFilter
 	lastCreate mediarequests.CreateRequestInput
+	lastFollow mediarequests.FollowTarget
 	lastCall   string
 	lastArgs   []any
 }
@@ -205,6 +206,7 @@ func (f *fakeRequests) BrowseGenre(_ context.Context, viewer mediarequests.Viewe
 }
 
 func (f *fakeRequests) Follow(_ context.Context, viewer mediarequests.Viewer, target mediarequests.FollowTarget) (mediarequests.RequestState, error) {
+	f.lastFollow = target
 	if err := f.record(viewer, "follow", target.MediaType, target.TMDBID); err != nil {
 		return mediarequests.RequestState{}, err
 	}
@@ -212,6 +214,7 @@ func (f *fakeRequests) Follow(_ context.Context, viewer mediarequests.Viewer, ta
 }
 
 func (f *fakeRequests) Unfollow(_ context.Context, viewer mediarequests.Viewer, target mediarequests.FollowTarget) error {
+	f.lastFollow = target
 	return f.record(viewer, "unfollow", target.MediaType, target.TMDBID)
 }
 
@@ -277,6 +280,9 @@ func withSubmissionErrors(r *mediarequests.Request) {
 	r.LastError = `route "Movies" sends to "Radarr", which is disabled`
 	for i := range r.Targets {
 		r.Targets[i].LastError = `Post "http://radarr.lan:7878/api/v3/movie": connection refused`
+		r.Targets[i].Dispatch = "uncertain"
+		r.Targets[i].Optional = true
+		r.Targets[i].LibraryVerified = new(bool)
 	}
 }
 
@@ -300,10 +306,221 @@ func TestListMyRequestsOmitsZeroDownloadEstimate(t *testing.T) {
 	}
 }
 
+func TestRequestPlanPublicFields(t *testing.T) {
+	svc := fixtureRequests()
+	r := svc.requests[0]
+	r.Targets[0].Variant = "Ask a librarian"
+	r.Targets[0].Quality = ""
+	r.Targets[0].OperationKey = "private-key"
+	r.Targets[0].Job = []byte(`{"private":true}`)
+	r.Targets[0].Dispatch = "uncertain"
+	h := NewHandler(requestDeps(svc))
+	for _, tc := range []struct {
+		viewer map[string]string
+		admin  bool
+	}{{requestOwner, false}, {actingRequestAdmin, true}} {
+		rec := do(t, h, "GET", Prefix+"/requests/r-1", "", tc.viewer)
+		if rec.Code != 200 {
+			t.Fatal(rec.Code, rec.Body.String())
+		}
+		var body struct {
+			Targets []map[string]any `json:"targets"`
+		}
+		decodeBody(t, rec.Body, &body)
+		if len(body.Targets) != 1 {
+			t.Fatal(body)
+		}
+		target := body.Targets[0]
+		if target["variant"] != "Ask a librarian" || target["quality"] != "" || (target["dispatch"] == "uncertain") != tc.admin || target["operation_key"] != nil || target["job"] != nil {
+			t.Fatalf("admin=%v: %v", tc.admin, target)
+		}
+	}
+}
+
+func fixtureRequestPlanActions() *fakeRequests {
+	svc := fixtureRequests()
+	prepared := svc.requests[1]
+	prepared.Status = mediarequests.StatusQueued
+	prepared.Targets[0].ExternalID = ""
+	prepared.Targets[0].OperationKey = "unsent"
+	prepared.Targets[0].Dispatch = "prepared"
+	mixed := svc.requests[0]
+	mixed.Targets[0].Optional = true
+	mixed.Targets[0].Dispatch = "accepted"
+	mixed.Targets[0].OperationKey = "extra"
+	mixed.Targets = append(mixed.Targets, mediarequests.Target{
+		ID: 43, RequestID: mixed.ID, OperationKey: "required", Dispatch: "rejected",
+		Status: mediarequests.StatusFailed, CreatedAt: fixedTime(), UpdatedAt: fixedTime(),
+	})
+	return svc
+}
+
+func TestRequestPlanActions(t *testing.T) {
+	svc := fixtureRequestPlanActions()
+	mixed, prepared := svc.requests[0], svc.requests[1]
+	h := NewHandler(requestDeps(svc))
+	for _, tc := range []struct {
+		id              string
+		viewer          map[string]string
+		withdraw, retry bool
+	}{
+		{prepared.ID, requestOwner, true, false},
+		{prepared.ID, actingRequestAdmin, true, false},
+		{mixed.ID, requestOwner, false, false},
+		{mixed.ID, actingRequestAdmin, false, true},
+	} {
+		rec := do(t, h, "GET", Prefix+"/requests/"+tc.id, "", tc.viewer)
+		var body map[string]any
+		decodeBody(t, rec.Body, &body)
+		if rec.Code != 200 || (body["can_withdraw_prepared"] == true) != tc.withdraw || (body["can_retry_required"] == true) != tc.retry {
+			t.Errorf("want withdraw=%v retry=%v, got %d %v", tc.withdraw, tc.retry, rec.Code, body)
+		}
+	}
+}
+
+func (f *fakeRequests) RequesterOptions(_ context.Context, v mediarequests.Viewer, media mediarequests.MediaType, id int, seasons ...int) (mediarequests.RequesterOffer, error) {
+	if v.ProfileID != "p-owner" || media != mediarequests.MediaTypeSeries || id != 123 || !slices.Equal(seasons, []int{1, 3}) {
+		return mediarequests.RequesterOffer{}, mediarequests.ErrForbidden
+	}
+	return mediarequests.RequesterOffer{Upgrade: true, Selections: []mediarequests.RequestSelection{{ID: "r-4", Version: "uhd", Seasons: []int{1, 3}, Status: mediarequests.StatusPending, Following: true}}, Token: "offer", Versions: []mediarequests.VersionOffer{{
+		VersionIntent: mediarequests.VersionIntent{Selection: "both"},
+		Profiles:      []mediarequests.RequestProfile{{Version: "standard", Editable: true}, {Version: "uhd", Label: "Ultra-HD"}},
+		Options:       []mediarequests.RequesterOption{{Key: "opaque", Version: "standard", Label: "Quality profile"}},
+	}}, Options: []mediarequests.RequesterOption{
+		{Key: "field", Label: "Profile", Destination: "Destination 1", Choices: []mediarequests.RouterOption{{Value: "opaque", Label: "Balanced"}}},
+	}}, nil
+}
+
+func TestRequestOptionSeasons(t *testing.T) {
+	h := NewHandler(requestDeps(fixtureRequests()))
+	path := Prefix + "/requests/options/series/123?seasons="
+	r := do(t, h, http.MethodGet, path+"1,3", "", requestOwner)
+	if r.Code != 200 {
+		t.Fatal(r.Code, r.Body.String())
+	}
+	var body struct {
+		Upgrade    bool
+		Selections []struct {
+			ID, Version, Status string
+			Seasons             []int
+			Following           bool
+		}
+		Offer    string
+		Versions []RequestVersionOffer
+		Options  []struct {
+			Key, Destination, Default string
+			Choices                   []struct{ Value string }
+		}
+	}
+	decodeBody(t, r.Body, &body)
+	if !body.Upgrade || len(body.Selections) != 1 || body.Selections[0].ID != "r-4" || body.Selections[0].Version != "uhd" || !body.Selections[0].Following || !slices.Equal(body.Selections[0].Seasons, []int{1, 3}) || body.Selections[0].Status != "pending" {
+		t.Fatalf("missing active edition: %+v", body)
+	}
+	if body.Offer != "offer" || len(body.Options) != 1 || body.Options[0].Destination != "Destination 1" || body.Options[0].Default != "" || len(body.Options[0].Choices) != 1 || body.Options[0].Choices[0].Value != "opaque" {
+		t.Fatal(r.Body.String())
+	}
+	if len(body.Versions) != 1 || len(body.Versions[0].Profiles) != 2 || !body.Versions[0].Profiles[0].Editable || body.Versions[0].Profiles[1].Label != "Ultra-HD" || body.Versions[0].Profiles[1].Editable || len(body.Versions[0].Options) != 1 || body.Versions[0].Options[0].Version != "standard" {
+		t.Fatalf("version options: %+v", body.Versions)
+	}
+	for _, suffix := range []string{"1,0", "1,,3", "1,3,garbage"} {
+		requireProblem(t, do(t, h, http.MethodGet, path+suffix, "", requestOwner), TypeValidationFailed)
+	}
+}
+
+func TestRequestOptionVisibility(t *testing.T) {
+	svc := fixtureRequests()
+	r := svc.requests[0]
+	r.RequesterChoices = mediarequests.RequesterChoices{Version: 1, Choices: []mediarequests.RequesterChoice{{Label: "Library folder", Key: "secret_key", Value: "/secret/path", ValueLabel: "Folder 1", Binding: "secret_binding", ByAdmin: true}}}
+	h := NewHandler(requestDeps(svc))
+	res := do(t, h, "GET", Prefix+"/requests/"+r.ID, "", requestOwner)
+	if res.Code != 200 || !strings.Contains(res.Body.String(), `"value_label":"Folder 1"`) || !strings.Contains(res.Body.String(), `"by_admin":true`) || strings.Contains(res.Body.String(), "secret") {
+		t.Fatal(res.Code, res.Body.String())
+	}
+	r.RequesterChoices.Version = 0
+	r.RequesterChoices.Choices[0].ValueLabel = "/secret/path"
+	res = do(t, h, "GET", Prefix+"/requests/"+r.ID, "", requestOwner)
+	if res.Code != 200 || strings.Contains(res.Body.String(), "secret") {
+		t.Fatal(res.Code, res.Body.String())
+	}
+}
+
+func (f *fakeRequests) PendingOptions(_ context.Context, v mediarequests.Viewer, id string) (mediarequests.RequesterOffer, error) {
+	if id != "r-2" || v.ProfileID != "p-owner" {
+		return mediarequests.RequesterOffer{}, mediarequests.ErrForbidden
+	}
+	return mediarequests.RequesterOffer{Token: "pending"}, nil
+}
+
+func (f *fakeRequests) UpdatePendingOptions(ctx context.Context, v mediarequests.Viewer, id, offer string, picks map[string]string) (*mediarequests.Request, error) {
+	if offer != "pending" || picks["profile"] != "balanced" {
+		return nil, mediarequests.ErrInvalidInput
+	}
+	return f.GetRequest(ctx, v, id)
+}
+
+func TestRequestOptionReselection(t *testing.T) {
+	h := NewHandler(requestDeps(fixtureRequests()))
+	path := Prefix + "/requests/r-2/options"
+	requireProblem(t, do(t, h, "GET", path, "", actingRequestAdmin), TypePermissionDenied)
+	r := do(t, h, "GET", path, "", requestOwner)
+	if r.Code != 200 || !strings.Contains(r.Body.String(), `"offer":"pending"`) {
+		t.Fatal(r.Code, r.Body.String())
+	}
+	body := `{"options":{"profile":"balanced"},"options_offer":"pending"}`
+	r = do(t, h, "POST", path, body, requestOwner)
+	if r.Code != 200 || !strings.Contains(r.Body.String(), `"status":"pending"`) {
+		t.Fatal(r.Code, r.Body.String())
+	}
+}
+
+func TestRequestOptionCreate(t *testing.T) {
+	h := NewHandler(requestDeps(fixtureRequests()))
+	const body = `{"media_type":"movie","tmdb_id":123,"title":"Film","options":{"profile":"balanced"},"options_offer":"offer"}`
+	r := do(t, h, "POST", Prefix+"/requests", body, requestOwner)
+	if r.Code != http.StatusCreated {
+		t.Fatal(r.Code, r.Body.String())
+	}
+	for _, bad := range []string{strings.Replace(body, `"balanced"`, "1", 1), strings.Replace(body, "options_offer", "options_typo", 1)} {
+		requireProblem(t, do(t, h, "POST", Prefix+"/requests", bad, requestOwner), TypeValidationFailed)
+	}
+}
+
+func TestRequestVersionIntent(t *testing.T) {
+	f := fixtureRequests()
+	h := NewHandler(requestDeps(f))
+	const valid = `{"media_type":"movie","tmdb_id":123,"title":"Film","intent":{"version":1,"selection":"both","offer":"scoped"}}`
+	res := do(t, h, "POST", Prefix+"/requests", valid, requestOwner)
+	if res.Code != http.StatusCreated || f.lastCreate.Intent == nil || f.lastCreate.Intent.Selection != "both" || f.lastCreate.Intent.Offer != "scoped" {
+		t.Fatal(res.Code, res.Body.String())
+	}
+	for _, bad := range []string{strings.Replace(valid, "both", "bad", 1), strings.Replace(valid, "scoped", "", 1), strings.Replace(valid, `"version":1`, `"version":2`, 1)} {
+		requireProblem(t, do(t, h, "POST", Prefix+"/requests", bad, requestOwner), TypeValidationFailed)
+	}
+}
+
+func TestPreparedSelectionWithdrawalByProfile(t *testing.T) {
+	r := &mediarequests.Request{RequestedByUserID: 1, RequestedByProfileID: "owner", GrantedAppKeyID: "app", Status: mediarequests.StatusQueued, Outcome: mediarequests.OutcomeActive,
+		Targets: []mediarequests.Target{{Status: mediarequests.StatusQueued, OperationKey: "op", Dispatch: "prepared"}}}
+	for _, tc := range []struct {
+		viewer mediarequests.Viewer
+		want   bool
+	}{
+		{mediarequests.Viewer{UserID: 1, ProfileID: "owner"}, true},
+		{mediarequests.Viewer{UserID: 1, ProfileID: "sibling"}, false},
+		{mediarequests.Viewer{UserID: 2, ProfileID: "owner"}, false},
+		{mediarequests.Viewer{UserID: 1, ProfileID: "owner", GrantedAppKeyID: "app"}, true},
+		{mediarequests.Viewer{UserID: 1, ProfileID: "owner", GrantedAppKeyID: "other"}, false},
+	} {
+		if got := mediaRequestOf(t.Context(), r, tc.viewer); got.CanWithdrawPrepared != tc.want {
+			t.Errorf("wrong withdrawal hint for %+v", tc.viewer)
+		}
+	}
+}
+
 func TestGrantedAppRequestAttribution(t *testing.T) {
 	service := fixtureRequests()
 	deps := requestDeps(service)
-	lifecycle := new(fakeLifecycle)
+	lifecycle := new(selectionLifecycle)
 	deps.RequestLifecycle = lifecycle
 	h := newTestHandler(t, deps)
 	app := with(with(bearer(grantedAppToken), "X-Profile-Id", "p-owner"), "X-Silo-Client", "Fake Name")
@@ -311,6 +528,12 @@ func TestGrantedAppRequestAttribution(t *testing.T) {
 	viewer := service.lastViewer
 	if rec.Code != http.StatusCreated || viewer.GrantedAppKeyID == "" || viewer.GrantedAppName != "Example Player" || viewer.ProfileID != "p-owner" {
 		t.Fatalf("create: %d, viewer %+v", rec.Code, viewer)
+	}
+	for _, custom := range []string{`"intent":{"version":1,"selection":"uhd","offer":"stolen"}`, `"options":{"profile":"1"}`, `"options_offer":"stolen"`} {
+		body := `{"media_type":"movie","tmdb_id":952,"title":"Example",` + custom + `}`
+		if denied := do(t, h, http.MethodPost, Prefix+"/requests", body, app); denied.Code != http.StatusForbidden {
+			t.Errorf("connected app set %s: %d %s", custom, denied.Code, denied.Body)
+		}
 	}
 	service.requests[0].GrantedAppName = viewer.GrantedAppName
 	service.requests[0].GrantedAppKeyID = viewer.GrantedAppKeyID
@@ -321,7 +544,7 @@ func TestGrantedAppRequestAttribution(t *testing.T) {
 	}
 	rec = do(t, h, http.MethodGet, Prefix+"/requests/status", "", app)
 	var status FeatureStatus
-	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &status) != nil || status.Allowed == nil || !*status.Allowed || status.FollowSupported || status.RemoveFailedSupported || status.WatchlistRequests {
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &status) != nil || status.Allowed == nil || !*status.Allowed || status.FollowSupported || status.RemoveFailedSupported || status.WatchlistRequests || status.RequestSelectionsSupported || status.RequestVersionsSupported || status.RequestOptionsSupported {
 		t.Fatalf("app status: %d %s", rec.Code, rec.Body.String())
 	}
 	rec = do(t, h, http.MethodPost, Prefix+"/requests/r-1/cancel", "{}", app)
@@ -372,13 +595,20 @@ func TestCatalogRequestRejectsStaleOffer(t *testing.T) {
 
 func TestCatalogFollowRejectsRematchedSeries(t *testing.T) {
 	deps, _ := catalogDeps(t)
-	deps.Requests = fixtureRequests()
+	service := fixtureRequests()
+	deps.Requests = service
 	h := NewHandler(deps)
 	viewer := with(bearer(memberToken), "X-Profile-Id", "p-owner")
 	for _, method := range []string{http.MethodPut, http.MethodDelete} {
 		rec := do(t, h, method, Prefix+"/requests/follows/series/900000044?catalog_season_id=series:signal-harbor-S02", "", viewer)
 		if rec.Code != http.StatusConflict {
 			t.Errorf("%s stale follow: HTTP %d, want 409", method, rec.Code)
+		}
+		service.lastFollow = mediarequests.FollowTarget{}
+		rec = do(t, h, method, Prefix+"/requests/follows/series/900000041?catalog_season_id=series:signal-harbor-S02", "", viewer)
+		got := service.lastFollow
+		if rec.Code >= 300 || got.Season != 2 || got.CatalogSeriesID != "series:signal-harbor" {
+			t.Errorf("%s current season: HTTP %d, target %+v", method, rec.Code, got)
 		}
 	}
 }

@@ -1,6 +1,6 @@
 import { Ban, Check, Loader2, RefreshCw, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import type { MediaRequest } from "@/api/types";
+import type { MediaRequest, RequestTarget } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { useT, type MessageKey } from "@/i18n";
 import { requestQueueActions, type RequestQueueAction } from "./requestQueueModel";
@@ -8,8 +8,9 @@ import { requestQueueActions, type RequestQueueAction } from "./requestQueueMode
 /** Runs a queue action; decline and cancel ask for an optional reason first. */
 export interface RequestQueueActionHandlers {
   run: (action: RequestQueueAction, request: MediaRequest) => void;
+  close: (request: MediaRequest, target?: RequestTarget) => void;
   /** The action for this request that is on its way to the server, if any. */
-  busyAction: (id: string) => RequestQueueAction | undefined;
+  busyAction: (id: string) => RequestQueueAction | "close" | undefined;
   /** Every action waits, as while a bulk action runs. */
   locked: boolean;
 }
@@ -41,7 +42,10 @@ export function RequestActionButtons({
     <div className="flex flex-wrap gap-2">
       {actions.map((action) => {
         const { icon: Icon, variant } = ACTIONS[action];
-        const label = t(ACTIONS[action].label);
+        const label =
+          action === "retry" && request.can_retry_required
+            ? t("web.admin.requests.action.retryRequired")
+            : t(ACTIONS[action].label);
         const isRunning = action === running;
         return (
           <Button

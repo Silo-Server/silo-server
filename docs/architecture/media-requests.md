@@ -1,6 +1,6 @@
 # Media requests
 
-A user asks for a movie or series the server does not have, an admin approves it
+A user asks for a missing movie, series, season or version, an admin approves it
 (or the user's policy approves it automatically), a request-router plugin sends it
 to a downstream service such as Sonarr or Radarr, and the request completes when
 the media is in the library. The code lives in `internal/requests`; the reconcile
@@ -22,10 +22,55 @@ It also records its `source`: `direct` when someone requested the title, or
 `watchlist` when a watchlist add made the request (see
 [Watchlist requests](#watchlist-requests)). The source never changes.
 
-Once a request is submitted, it fans out into one `media_request_targets` row per
-quality. Each target change recomputes the request's status and outcome in the
+Each order has its own `media_request_targets` row. Legacy targets are unique
+by quality within a request. Planned orders have a stable operation key and
+may share the same quality or leave it unspecified. Each target change recomputes the request's status and outcome in the
 same transaction (`aggregateStatus`), so after submission the targets own the
 request's state.
+
+### Planned orders in v2
+
+The admin route preview can return `jobs`. Each entry names a destination,
+an optional route, a public variant and the exact quality when known. Clients
+that receive jobs display them in order in place of the older tier summary.
+Preview creates no targets. After submission, use target IDs for identity.
+`quality` is an empty string when an order makes no resolution guarantee.
+
+For a planned target, the optional `dispatch` field reports submission progress
+to unscoped administrators. A lost acknowledgement leaves the outcome
+uncertain. Reconcile that order before attempting another send. Provider
+completion and local verification are separate steps. Neither the operation
+key nor the frozen execution settings are part of the v2 response.
+
+When `order_recovery` is available, an unscoped administrator can POST to
+`/api/v2/admin/requests/{id}/targets/{target_id}/recheck` for a status lookup.
+Once a send has gone two minutes without an acknowledgement, a reconciliation
+pass or manual check can mark it uncertain and record `order_unconfirmed`.
+Recovery looks up the original order without sending it again.
+After checking the original provider, the administrator can POST
+to the sibling `confirm-rejection` endpoint with `confirm_not_accepted: true`
+and the current `attempt`. Only an uncertain order can be rejected this way.
+Both operations are audited. Sending another order requires a separate retry.
+
+An accepted order on a disabled connection or an uninstalled provider can
+block removal of the connection. The local `request-plans retire-order`
+command requires the original connection ID, request ID, target ID and
+attempt number. With `-confirm-stopped` the operator attests that external
+work has definitively stopped. An outage alone cannot establish this.
+The transaction checks the original destination and accepted attempt,
+records an `order_retired` audit event and retains the external reference
+and attempt history. It marks that target failed without contacting the
+provider. The usual retry checks still prevent switching owners.
+
+The `plan_movies` and `plan_series` flags in `GET /api/v2/admin/request-routing`
+indicate which media types support ordered actions. For an enabled type, a
+rule can replace its HD and UHD destinations with `actions`. Each action
+names a slot and either skips it or chooses a connection, variant, required
+flag and optional settings. The first matching action decides each slot.
+A missing slot falls through to later rules. A fallback needs at least one
+required order. Send the entire list on edits, including enable and disable
+operations. Omitting it on a rule with actions is a conflict. An explicit
+empty list restores the legacy destinations supplied in the same edit.
 
 ## Routing facts
 
@@ -218,6 +263,142 @@ servers of a kind, or an Everything else with overrides, a 4K server, an HD
 server other than the media type's one Radarr or Sonarr, or no 4K server while
 one marked 4K exists) and everyone else on Standard.
 
+## Explicit versions
+
+An exact selection uses the same quota reservation and approval as a single
+title request. Account, group and server grants apply in that order. Playback
+limits do not grant or revoke explicit acquisition. The ordinary automatic
+plan keeps its previous behavior. Request blocking, rating restrictions and
+the account quota apply to both paths.
+
+The planner resolves the first matching action for each slot, including
+skips. A 4K-only choice replaces the primary Standard action. A required
+UHD companion or forced dual policy must be disclosed, permitted and
+approved with the rest of the selection. Only optional actions can be
+reserved for explicit selection. Destinations with unrelated mandatory
+slots do not advertise these choices. The provider plans the complete
+selection before the server offers it, so incompatible jobs can be refused
+without submitting orders.
+
+Saved intent lives next to the selected settings in `requester_choices`.
+An approval, submission or retry cannot silently replace a bound destination
+or remove an explicitly selected order. A pause holds these requests until
+planning resumes. An explicit Standard selection or the Standard half of
+a dual plan requires evidence below UHD when the provider gives no exact
+resolution. A 4K file alone cannot prove both copies. Each required season
+must independently meet the same file criteria.
+
+### Additional versions of a title
+
+The `media_request_titles` row groups selections by media type, provider and
+TMDB ID. Each `media_requests` row owns one selection, including its
+initiating account and profile, quota charge, approval, events, followers
+and targets. Existing request IDs remain valid selection IDs. An
+automatic pair or a single explicit choice of both versions uses one quota
+slot. An independently requested version uses its own slot and passes
+through approval separately.
+
+An existing Standard copy can satisfy playback while a 4K selection is
+pending. Only matching library evidence satisfies that selection. A viewer
+who wants the same outstanding version can follow it without placing
+another order. After a completed copy disappears, fresh library evidence
+and the current policy determine whether it can be requested again.
+
+Take the account quota lock before locking the title for an addition.
+Compare the requested versions and overlapping season scopes while holding
+that lock. An unspecified season scope covers the whole series. Treat
+legacy provider work without a plan as a title-wide request. Its
+acquisition quality is a routing hint. It retains one availability
+notification for the title, even when the provider upgraded the file.
+The admin queue can still show evidence for each legacy copy.
+Neither a different destination nor a different folder creates a new
+desired version.
+
+An automatic request with one required destination reserves its version
+while planning is paused. If the route changes before submission, an
+administrator can approve the revised automatic plan. The title lock
+protects the overlap check against other selections. Approval cannot
+change a version the requester explicitly chose.
+
+The migration backfills title rows for existing requests. Its downgrade
+rebuilds the old title-wide uniqueness constraint first, so it cannot
+discard concurrent live selections. Goose commits each migration separately.
+Before a downgrade removes any tables, Silo checks the applied request
+migrations above the requested stopping point for incompatible orders,
+selections, actions and saved policies. This check runs under the schema
+migration lock. Request writers must still be drained because the lock
+serializes schema changes only.
+
+Deploy selection-aware workers before
+allowing additions. An older worker cannot interpret multiple selections
+when reconciling a title.
+
+## Per-request settings
+
+The plugin describes the fields an administrator may delegate in
+`requester_fields` and `approver_fields`. The integration's `request_options`
+map grants each setting to `requester`, `approver` or `both`. Unlisted fields
+are locked. Omitting the map on update preserves the policy. An empty map
+removes all grants. Existing integrations start with no grants.
+
+A profile restriction is independent of permission to edit a field. Each
+media type and variant can have its own list on the integration. A route
+action may narrow that list. A fixed route profile takes precedence over
+an action default and then the integration default, and must be permitted.
+The plugin's live choices limit both lists. A new upstream ID cannot enter
+a restricted list automatically. The source binds IDs to the connection,
+including the downstream server revision exposed by Seerr.
+
+Approval, automatic submission and replanning apply the same restrictions
+as the requester offer. Disabled selectors never grant permission to change
+a locked value. If planning is paused, approved requests subject to these
+restrictions wait for it to resume. Legacy routes that select only
+unrestricted servers can continue. If the destination cannot be resolved
+safely, the request waits. Delegated routing with no resolved
+destination cannot apply a destination-specific profile policy. Server
+and routing mode saves reject a restricted list when the plugin would
+choose between multiple servers. An explicit rule or Standard's resolved
+Arr destinations avoid that ambiguity.
+
+Resolve the effective destinations and route overrides before asking for
+choices. Each connection owns its own option values. Two fields with the same
+name and profile ID on different servers remain independent. A setting
+changes how an existing action is executed and never adds another order.
+The plugin converts its own typed values and checks the chosen profile
+and folder against the effective server.
+
+If routing selects both Standard and 4K, identify each copy even if only
+one destination has editable settings. This applies to paired HD and UHD
+route destinations as well as a pair of Standard and 4K actions. Custom
+slots retain their destination labels. Read-only profile labels come from
+the saved choice or the plugin's effective requester profile default for the
+action (`quality_profile_id` or `profile_id`). A missing or unsafe label falls
+back to the server default. These display lookups never grant permission to
+submit a setting. Direct Arr connections filter choices using the resolutions
+of enabled qualities. Seerr exposes only profile IDs and names. Its plugin
+filters conventional tier names such as Ultra-HD from the opposite tier's
+choices and leaves mixed or ambiguous names selectable. A name cannot prove
+the resolution of a file. Availability still requires library evidence.
+
+The server validates the offer against the current viewer, role, title,
+season selection, destination bindings and settings. The stored
+`requester_choices` contain private values and the original selector. Request
+responses expose safe labels, who selected the setting, and the optional
+`version` and `quality_profile` fields that identify the copy and type of setting.
+Automatic callers use configured defaults or require review when
+a required setting has no valid default. They never select the first value
+merely because it appears first.
+
+An approval offer includes the saved selections read with that request
+revision. Even a read-only review echoes its offer so that a concurrent
+owner edit invalidates approval. A field that was locked or removed after
+selection loses its saved override only on explicit administrator
+confirmation of the current settings. If a replacement belongs to the
+requester, the original account and profile must refresh that choice on the
+pending request. Editing the request leaves it pending. The requester sees
+folder aliases while the approver can see the configured folder paths on
+editable fields.
+
 ## Transitions are guarded
 
 Every status or outcome write made by an admin, a user, or the reconcile pass
@@ -231,11 +412,33 @@ its targets, because after submission the targets are the source of truth.
 
 Decline and cancel apply to requests nothing has been sent for: `pending` ones,
 and `approved` ones with no live submission lease and no target other than a
-failed one (waiting for the library, or backing off after a failed send). Once a
-submission is in flight or any other target exists, the request stays in the
-pipeline until it completes or fails,
-because withdrawing it could leave the downstream service's state diverged from
-Silo's. Retry reopens a `failed` request to `approved` + `active` in one guarded
+failed one (waiting for the library, or backing off after a failed send).
+Cancel also accepts a queued plan when every order is still prepared with
+zero attempts and no external ID. Cancellation and dispatch lock the same
+request. If cancellation wins, it removes the unsent orders and keeps the
+request and its history. A prepared retry is already past this point.
+
+An unscoped administrator can close accepted work locally. The close takes
+the title lock and then the request lock, checks the selected target and
+attempt, records the actor and time, and retains the external references.
+It never calls the provider or removes files. A whole close includes prepared
+siblings and waits for sending or uncertain orders to be reconciled first.
+Cancelling the outstanding request keeps its quota charge. Already verified
+targets remain verified.
+
+Closing one copy releases its version when no other order reserves it. This
+also narrows a legacy pair to the remaining quality. A closed target has
+terminal status `failed` for older readers and a final `closed` entry in its
+attempt history. It cannot be retried and no longer counts towards delivery.
+If the last required order is closed, surviving optional orders determine
+completion. That role changes only in the host metadata. The frozen provider
+job stays intact. A completed sibling can therefore satisfy the remaining
+request without a second order.
+
+For planned requests, Retry resets only rejected required orders. An admin can
+do this even while an optional copy is in progress. Live and delivered orders
+keep their state. The request status is recomputed from all orders.
+For legacy requests, Retry reopens a `failed` request to `approved` + `active` in one guarded
 write. When the request had delivered one quality, it keeps that target and
 resends only the failed tiers. The library never completes such a retry: the
 title is present because of the delivered copy, which says nothing about the
@@ -300,7 +503,9 @@ Requests from before season requests, including every request made through
 the retired `/api/v1` routes, have no seasons:
 they mean the whole series and keep the old rule that any episode in the
 library fulfills them. A series with no aired season yet, and not in the
-library, is requested whole unless the requester names seasons.
+library, is requested whole unless the requester names seasons. For these
+automatic requests, specials and future episodes alone do not count as
+delivery. A regular episode with no known air dates still counts.
 
 The request sent to a router plugin names the same seasons
 (`RequestDescriptor.seasons`, empty for the whole series). A plugin whose
@@ -375,15 +580,14 @@ notification open for good. A season with no episode in the library never
 counts, since it may not have aired yet. A library whose metadata provider
 numbers seasons differently from TMDB (absolute or TVDB order), or an aired
 episode the download server never finds, therefore keeps a season request in
-progress, and no other request for the title can be made while it is open. A
+progress. Overlapping work for the same version stays reserved. A
 completed request can still wait on its seasons for its notification; the
 fulfilled-notification pass stamps each request it checks without notifying,
 so such requests rotate behind newer ones rather than starve them.
 
 The series detail lists each regular season with its availability (`missing`,
-`partial`, `available`) and whether the active request covers it. A title still
-has at most one open request: a second profile that wants the same series while
-a request is open follows it.
+`partial`, `available`) and whether an open request covers it. An explicit
+selection also considers the version requested for those seasons.
 
 ## Following a title
 
@@ -403,12 +607,12 @@ A follow belongs to a profile and the request that was open when it was made
 profile ids repeat across accounts). A series can have completed requests still
 waiting for the library beside a newer open request for other seasons; each
 request's notification goes to its own follows, and a profile can follow each
-of them. Unfollowing a title removes the profile's follows on all of them. A follow
-survives its request failing: the title's next request takes over the follows
-of a failed request, or one its requester replaced. Declining or cancelling a
-request clears its follows: the title is no longer on its way, and the follower
-can request it themselves. The requesting profile never needs a follow: the
-fulfilled notification always reaches it. When a request's fulfilled
+of them. A selection follow or unfollow uses its stable ID. A title-level
+operation must not guess when more than one selection could match. A follow
+survives a failure so a replacement for the same selection can take over
+its followers. Declining or cancelling a selection clears its follows and
+leaves sibling selections untouched. The requesting profile automatically
+receives its fulfillment notification if notifications are enabled. When a request's fulfilled
 notification goes out, it is also sent to the request's followers, marked
 `follower` so its wording does not say "your request", and those follows are
 then cleared. A dispatch failure leaves the follows for the retry; each
@@ -453,9 +657,11 @@ Removing the title from the watchlist calls `WithdrawWatchlistRequest`. It
 cancels the viewer's open request only when that request's source is
 `watchlist` and nothing has been sent for it yet (`guardWithdrawable`, pending,
 or approved with no target sent, checked under the row lock), with the outcome
-reason "Removed from the watchlist". It then removes the profile's follows on
-the title. A request someone made directly, or one already sent to a download
-server, is left alone.
+reason "Removed from the watchlist". It clears the profile's follow only
+when there is at most one active selection and a single follow to remove.
+If several follows remain, including ones waiting for a scan or retry,
+removal succeeds and keeps those subscriptions. Direct requests and
+orders already sent to a download server stay in place.
 
 `WatchlistRequestStates` gives the watchlist page each title's request state
 from the stored IDs, without a TMDB call, and the download progress of the
@@ -646,13 +852,27 @@ open.
 
 ## Re-requesting a failed title
 
-Creating a request deletes the requester's own failed requests for the same
-title inside the insert transaction, so the re-request replaces them. The quota
-is checked only there, under the requester's advisory lock, and no failed
-request counts against it (see [Who can request](#who-can-request)). Other
+Creating a replacement for the same scope removes the requester's matching
+failed requests in the insert transaction. Other versions keep their history.
+The insert checks quota under the requester's advisory lock. Failed requests
+do not count against it (see [Who can request](#who-can-request)). Other
 accounts' failed requests are left alone as those users' history. Retrying one
-of them after someone else has requested the title answers
-`ErrAlreadyRequested`, since only one active request per title may exist.
+of them while the same selection is active answers `ErrAlreadyRequested`.
+
+## Reusing an existing provider entry
+
+A successful submission can reuse an existing provider ID. The planned
+protocol signals this with `ALREADY_PRESENT`, the legacy router with
+`external_status=existing`. Silo records one `order_reused` history event
+per reused target in the transaction that accepts the response. A status
+check or replay cannot add another event. The copy still needs library
+verification before it becomes available.
+
+The event message uses the configured connection name. A planned diagnostic
+code of `search_unconfirmed` or a legacy status of
+`existing_search_unconfirmed` adds a warning that Silo cannot confirm a
+search. The order remains accepted. Silo does not copy plugin diagnostic
+text into history or resubmit the order to repeat the search.
 
 ## What a requester sees
 
@@ -661,27 +881,31 @@ The v2 request operations a profile calls (`createRequest`, `listMyRequests`,
 without its download server details: the request's `integration_kind`,
 `external_id`, `external_status` and `last_error`, and each target's
 `integration_id`, `integration_kind`, `instance_name`, `external_id`,
-`external_status`, `route_name` and `last_error`. These name the admin's
+`external_status`, `route_name`, `dispatch` and `last_error`. These name the admin's
 download servers and routing rules and carry the servers' raw statuses and
 errors, none of which a requester can act on. The request's `last_error` is
 written for the admin who fixes the submission: it can name a server or a
 routing rule, or pass on a plugin's own error text. A requester still sees the
-request's state and `outcome_reason`, and each target's quality, status and
+request's state and `outcome_reason`, and each target's public variant label, quality, status and
 `download`. An admin sees every field, on those operations and on the
 `/api/v2/admin/requests` operations, except that an API key with scopes (the
 `admin:monitor:read` monitoring scope) reads the admin request list without
-any `last_error`, target `instance_name` or target `route_name`, and the
+any `last_error`, target `instance_name`, `dispatch` or `route_name`, and the
 request events without their `message`.
 
 On these profile routes, "admin" means the acting admin
 (`apimw.ActingAdmin`, see [api-contract.md](api-contract.md)): an admin account
 acting through its primary profile, an admin API key, or an admin login session
 with no profile while no profile on the account has a PIN or an access limit, the
-same decision the admin request queue's gate makes. Only the acting admin reads, cancels or removes another
-account's request, gets another account's `request_id` in request state, or
-cancels or removes while requests are turned off. Any other profile on an admin's account,
-such as a child profile, is a requester like any other: it reads, cancels and
-removes its own account's requests, including ones its household's other profiles made.
+same decision the admin request queue's gate makes. Only the acting admin
+can read or remove another account's request or manage requests while
+requests are turned off. Other profiles can read and remove failed entries
+within the scope of their request history. A selection ID in a title offer permits a
+profile to follow that selection. It grants no access to the requester's
+private details. Only the initiating account and profile can withdraw a
+selection. The legacy cancellation route enforces this too when the
+request records its initiating profile. Admins use the separate admin
+queue action to cancel another profile's request.
 
 ## Home rows
 
@@ -703,11 +927,29 @@ them out.
 
 ## Admin queue
 
-The admin queue groups requests by what an admin does next, from status and
-outcome alone so the database can filter and count them: needs approval
+The admin queue has two delivery views. Queued requires an accepted order
+for a required copy. Available requires library confirmation of the required
+copies. A planned request completes only after those copies are verified.
+Optional copies keep their own state without delaying the title. All includes
+requests outside either delivery view, including work awaiting approval.
+
+A legacy provider's external ID identifies a submitted order. Its completion
+report can precede a library scan. The delivery views check legacy candidates
+against the same catalog and season data used by the request detail page.
+For multiple legacy copies the admin queue checks each target's resolution
+against playable files in enabled libraries, including all requested seasons.
+The title can appear in the catalog before both copies arrive. The queue
+uses per-copy evidence for this case and leaves provider status untouched.
+The server continues through candidate pages until it has enough matches for
+the requested page or reaches the end. Only counts with `fulfillment=true`
+run the additional batched catalog checks.
+
+The original moderation views still use status and outcome alone. They cover needs approval
 (pending), in progress (approved, queued or downloading), failed, and done
 (completed, or closed by a decline or cancellation). An admin can retry a
-failed request or close it, which moves it to done. A closed request stays closed: a target that
+failed request or close it, which moves it to done. In progress also offers
+cancellation for untouched plans and retry for failed required copies while
+an optional copy is live. A closed request stays closed: a target that
 reports later updates only itself. A request's
 history is its `media_request_events` rows. Target updates record the
 request's status or outcome only when it changes, so neither a reconcile pass
@@ -749,12 +991,17 @@ For a blocked profile `getRequestStatus` reports `allowed: false` and
 `watchlist_titles_supported: false`: the watchlist's titles outside the library
 come from TMDB, so their operations answer 403 like discovery, and its
 watchlist adds request nothing. The onboarding tour leaves out its requests
-step, as it does for a child profile. It can still list, read and cancel the
-requests it made before the block, and only those: `listMyRequests` leaves
-out the account's other profiles' requests before paging, and `getRequest`
-and cancel answer 403 for them, because their titles come from TMDB too. Like the other profile
-access fields, only the household manager can change it, and changing it bumps
-the account's access policy revision.
+step, as it does for a child profile. Only the household manager can change
+this setting. Changing it bumps the account's access policy revision.
+
+Unrestricted profiles share the account's request history. A profile blocked
+from requests or subject to a content rating or advisory age limit sees only
+its own requests, including those it made before the restriction. Requested
+titles can lack maturity metadata, so this rule covers every sibling request
+even when the title would pass discovery. `listMyRequests` filters by profile
+before paging. Outside administrative access, reading, cancelling or removing
+a sibling entry by ID returns 403 for these profiles. A maturity limit alone
+leaves discovery and new requests subject to their usual rules.
 
 The quota counts the requests an account made in the window, except those
 declined or failed: those give their slot back. A cancelled request keeps

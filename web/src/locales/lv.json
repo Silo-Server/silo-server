@@ -2121,10 +2121,22 @@
       "value": "Izlaist kopsavilkumu"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Šis video fails, šķiet, ir bojāts. Izmēģiniet citu versiju vai ziņojiet par problēmu servera administratoram."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Atpakaļ"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Video bojātā sadaļa tika izlaista."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2652,6 +2664,32 @@
     {
       "type": 0,
       "value": "Neizdevās atjaunināt paziņojumu"
+    }
+  ],
+  "requests.plan.destinationNumber": [
+    {
+      "type": 0,
+      "value": "Galamērķis "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.folderNumber": [
+    {
+      "type": 0,
+      "value": "Mape "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.libraryFolder": [
+    {
+      "type": 0,
+      "value": "Bibliotēkas mape"
     }
   ],
   "settings.appLanguage.matchDevice": [
@@ -71717,6 +71755,12 @@
       "value": "Noraidīt"
     }
   ],
+  "web.admin.requests.action.retryRequired": [
+    {
+      "type": 0,
+      "value": "Atkārtot neizdevušās kopijas"
+    }
+  ],
   "web.admin.requests.bulk.approve": [
     {
       "type": 6,
@@ -72291,6 +72335,60 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.requests.close.copy": [
+    {
+      "type": 0,
+      "value": "Slēgt kopiju"
+    }
+  ],
+  "web.admin.requests.close.copyDescription": [
+    {
+      "type": 0,
+      "value": "Silo pārtrauks izsekot tikai šo vienuma „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” kopiju ("
+    },
+    {
+      "type": 1,
+      "value": "copy"
+    },
+    {
+      "type": 0,
+      "value": "). To varēs pieprasīt vēlreiz. Citas kopijas un pasūtījums serverī paliks nemainīti."
+    }
+  ],
+  "web.admin.requests.close.copyTitle": [
+    {
+      "type": 0,
+      "value": "Vai slēgt šo kopiju?"
+    }
+  ],
+  "web.admin.requests.close.description": [
+    {
+      "type": 0,
+      "value": "Silo pārtrauks izsekot visas vienuma „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” nepabeigtās kopijas. Tās varēs pieprasīt vēlreiz. Pieejamās kopijas un pasūtījumi serverī paliks nemainīti."
+    }
+  ],
+  "web.admin.requests.close.title": [
+    {
+      "type": 0,
+      "value": "Vai slēgt šo pieprasījumu?"
     }
   ],
   "web.admin.requests.detail.approved": [
@@ -73683,6 +73781,12 @@
       "value": "Atcelts"
     }
   ],
+  "web.admin.requests.event.copyClosed": [
+    {
+      "type": 0,
+      "value": "Kopija slēgta"
+    }
+  ],
   "web.admin.requests.event.created": [
     {
       "type": 0,
@@ -73729,6 +73833,12 @@
     {
       "type": 0,
       "value": "Nosūtīts uz serveri"
+    }
+  ],
+  "web.admin.requests.event.requestClosed": [
+    {
+      "type": 0,
+      "value": "Pieprasījums slēgts"
     }
   ],
   "web.admin.requests.event.retried": [
@@ -74027,6 +74137,136 @@
       "value": "Notiek vēstures ielāde…"
     }
   ],
+  "web.admin.requests.options.both": [
+    {
+      "type": 0,
+      "value": "Abi"
+    }
+  ],
+  "web.admin.requests.options.default": [
+    {
+      "type": 0,
+      "value": "Noklusējums · "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Izvēlieties, kas var mainīt katru pieprasījuma iestatījumu. Bloķētie iestatījumi atbilst servera un maršrutēšanas kārtulām."
+    }
+  ],
+  "web.admin.requests.options.locked": [
+    {
+      "type": 0,
+      "value": "Bloķēts"
+    }
+  ],
+  "web.admin.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Servera noklusējums"
+    }
+  ],
+  "web.admin.requests.options.title": [
+    {
+      "type": 0,
+      "value": "Pieprasījuma opcijas"
+    }
+  ],
+  "web.admin.requests.options.updated": [
+    {
+      "type": 0,
+      "value": "Pieprasījuma opcijas atjauninātas"
+    }
+  ],
+  "web.admin.requests.order.accepted": [
+    {
+      "type": 0,
+      "value": "Nodrošinātājs pieņēma šo pasūtījumu. Silo gaida atbilstošu bibliotēkas failu."
+    }
+  ],
+  "web.admin.requests.order.check": [
+    {
+      "type": 0,
+      "value": "Pārbaudīt pasūtījumu"
+    }
+  ],
+  "web.admin.requests.order.checked": [
+    {
+      "type": 0,
+      "value": "Pasūtījums pārbaudīts"
+    }
+  ],
+  "web.admin.requests.order.confirm": [
+    {
+      "type": 0,
+      "value": "Es pārbaudīju nodrošinātāju un pārliecinājos, ka tas nepieņēma šo pasūtījumu."
+    }
+  ],
+  "web.admin.requests.order.explain": [
+    {
+      "type": 0,
+      "value": "Šis pasūtījums tiks atzīmēts kā neizdevies. Cits pasūtījums netiks nosūtīts."
+    }
+  ],
+  "web.admin.requests.order.hint": [
+    {
+      "type": 0,
+      "value": "Pārbaudiet nodrošinātāju un bibliotēku, nenosūtot citu pasūtījumu."
+    }
+  ],
+  "web.admin.requests.order.reject": [
+    {
+      "type": 0,
+      "value": "Atzīmēt kā noraidītu"
+    }
+  ],
+  "web.admin.requests.order.rejection_confirmed": [
+    {
+      "type": 0,
+      "value": "Noraidījums apstiprināts"
+    }
+  ],
+  "web.admin.requests.order.retired": [
+    {
+      "type": 0,
+      "value": "Pasūtījums izbeigts"
+    }
+  ],
+  "web.admin.requests.order.reused": [
+    {
+      "type": 0,
+      "value": "Izmantots esošs ieraksts"
+    }
+  ],
+  "web.admin.requests.order.sending": [
+    {
+      "type": 0,
+      "value": "Pasūtījums vēl tiek sūtīts. Pēc brīža pārbaudiet vēlreiz."
+    }
+  ],
+  "web.admin.requests.order.uncertain": [
+    {
+      "type": 0,
+      "value": "Pirms atzīmējat šo pasūtījumu kā noraidītu, pārbaudiet to tieši serverī."
+    }
+  ],
+  "web.admin.requests.order.unconfirmed": [
+    {
+      "type": 0,
+      "value": "Neizdevās pārliecināties par pieprasījuma pieņemšanu"
+    }
+  ],
+  "web.admin.requests.order.unconfirmedHint": [
+    {
+      "type": 0,
+      "value": "Silo nevarēja pārliecināties, vai serveris pieņēma šo pieprasījumu. Pirms mēģināt vēlreiz, pārbaudiet pasūtījumu."
+    }
+  ],
   "web.admin.requests.page.overridesMoved.description": [
     {
       "type": 0,
@@ -74069,10 +74309,136 @@
       "value": "Pieprasījumu pārvaldība nav pieejama"
     }
   ],
+  "web.admin.requests.profiles.all": [
+    {
+      "type": 0,
+      "value": "Visi saderīgie profili"
+    }
+  ],
+  "web.admin.requests.profiles.allowed": [
+    {
+      "type": 0,
+      "value": "Pieejami"
+    }
+  ],
+  "web.admin.requests.profiles.alternate": [
+    {
+      "type": 0,
+      "value": "Izmantojiet servera noklusējuma galamērķi, lai izvēlētos pieejamos profilus."
+    }
+  ],
+  "web.admin.requests.profiles.choose": [
+    {
+      "type": 0,
+      "value": "Izvēlieties noklusējuma profilu."
+    }
+  ],
+  "web.admin.requests.profiles.clear": [
+    {
+      "type": 0,
+      "value": "Noņemt ierobežojumu"
+    }
+  ],
+  "web.admin.requests.profiles.default": [
+    {
+      "type": 0,
+      "value": "Noklusējums"
+    }
+  ],
+  "web.admin.requests.profiles.defaultLabel": [
+    {
+      "type": 0,
+      "value": "Noklusējums · "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    }
+  ],
+  "web.admin.requests.profiles.hint": [
+    {
+      "type": 0,
+      "value": "Izvēlieties, kurus profilus lietotāji var izmantot un kurš tiek lietots pēc noklusējuma. Ja ierobežojat sarakstu, jaunie profili paliek paslēpti."
+    }
+  ],
+  "web.admin.requests.profiles.inherit": [
+    {
+      "type": 0,
+      "value": "Mantot no servera"
+    }
+  ],
+  "web.admin.requests.profiles.offline": [
+    {
+      "type": 0,
+      "value": "Galamērķim "
+    },
+    {
+      "type": 1,
+      "value": "destination"
+    },
+    {
+      "type": 0,
+      "value": " profili nav pieejami"
+    }
+  ],
+  "web.admin.requests.profiles.paused": [
+    {
+      "type": 0,
+      "value": "Plānošana ir apturēta. Atsāciet to, lai rediģētu šos profilus."
+    }
+  ],
+  "web.admin.requests.profiles.selected": [
+    {
+      "type": 0,
+      "value": "Atlasītie profili"
+    }
+  ],
+  "web.admin.requests.profiles.stale": [
+    {
+      "type": 0,
+      "value": "Serveris vai tā profili ir mainījušies. Atiestatiet šo sarakstu un vēlreiz izvēlieties profilus."
+    }
+  ],
+  "web.admin.requests.profiles.title": [
+    {
+      "type": 0,
+      "value": "Pieejamie kvalitātes profili"
+    }
+  ],
+  "web.admin.requests.profiles.unavailable": [
+    {
+      "type": 0,
+      "value": "Šīs kārtulas profili nav pieejami. Pārbaudiet servera iestatījumus."
+    }
+  ],
+  "web.admin.requests.queue.adminViews": [
+    {
+      "type": 0,
+      "value": "Administratora skati"
+    }
+  ],
   "web.admin.requests.queue.allClear": [
     {
       "type": 0,
       "value": "Viss izdarīts"
+    }
+  ],
+  "web.admin.requests.queue.availableCount": [
+    {
+      "type": 0,
+      "value": "Pieejamas: "
+    },
+    {
+      "type": 1,
+      "value": "available"
+    },
+    {
+      "type": 0,
+      "value": " no "
+    },
+    {
+      "type": 1,
+      "value": "total"
     }
   ],
   "web.admin.requests.queue.byRoute": [
@@ -74093,6 +74459,26 @@
     {
       "type": 0,
       "value": "Rādīt visu kontu pieprasījumus"
+    }
+  ],
+  "web.admin.requests.queue.collapse": [
+    {
+      "type": 0,
+      "value": "Sakļaut vienumu „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.admin.requests.queue.collapseAll": [
+    {
+      "type": 0,
+      "value": "Sakļaut visu"
     }
   ],
   "web.admin.requests.queue.column.actions": [
@@ -74127,6 +74513,26 @@
     {
       "type": 1,
       "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expand": [
+    {
+      "type": 0,
+      "value": "Izvērst vienumu „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.admin.requests.queue.expandAll": [
+    {
+      "type": 0,
+      "value": "Izvērst visu"
     }
   ],
   "web.admin.requests.queue.filterByUser": [
@@ -74213,6 +74619,12 @@
       "value": "Nav nosūtīts uz serveri"
     }
   ],
+  "web.admin.requests.queue.optional": [
+    {
+      "type": 0,
+      "value": "Neobligāta"
+    }
+  ],
   "web.admin.requests.queue.refresh": [
     {
       "type": 0,
@@ -74227,6 +74639,18 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.admin.requests.queue.requestedVersion": [
+    {
+      "type": 0,
+      "value": "Pieprasītā versija"
+    }
+  ],
+  "web.admin.requests.queue.routingRule": [
+    {
+      "type": 0,
+      "value": "Maršrutēšanas kārtula"
     }
   ],
   "web.admin.requests.queue.searchLabel": [
@@ -74838,6 +75262,12 @@
     {
       "type": 0,
       "value": "Ielīmējiet publisku sarakstu no themoviedb.org. Silo to nolasa vēlreiz aptuveni ik pēc 12 stundām."
+    }
+  ],
+  "web.admin.requests.target.closed": [
+    {
+      "type": 0,
+      "value": "Slēgta"
     }
   ],
   "web.admin.requests.target.failed": [
@@ -87144,6 +87574,12 @@
       "value": "Pievienot kārtulu"
     }
   ],
+  "web.admin.settings.requests.list.destination": [
+    {
+      "type": 0,
+      "value": "Galamērķis"
+    }
+  ],
   "web.admin.settings.requests.list.drag": [
     {
       "type": 0,
@@ -87296,6 +87732,20 @@
       "value": "nezināms"
     }
   ],
+  "web.admin.settings.requests.list.editRule": [
+    {
+      "type": 0,
+      "value": "Rediģēt kārtulu „"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
   "web.admin.settings.requests.list.enabled": [
     {
       "type": 0,
@@ -87386,6 +87836,12 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.match": [
+    {
+      "type": 0,
+      "value": "Atbilstība"
     }
   ],
   "web.admin.settings.requests.list.more": [
@@ -87548,6 +88004,18 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedMovies": [
+    {
+      "type": 0,
+      "value": "Filmas bez atbilstības"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedSeries": [
+    {
+      "type": 0,
+      "value": "Seriāli bez atbilstības"
     }
   ],
   "web.admin.settings.requests.model.accountFallback": [
@@ -89288,6 +89756,12 @@
     {
       "type": 0,
       "value": "Filmas"
+    }
+  ],
+  "web.admin.settings.requests.routing.priorityHint": [
+    {
+      "type": 0,
+      "value": "Katru versiju apstrādā pirmā atbilstošā kārtula. Izmaiņas tiek saglabātas automātiski."
     }
   ],
   "web.admin.settings.requests.routing.series": [
@@ -158684,6 +159158,176 @@
       "value": "Šī profila veiktie pieprasījumi, grupēti pēc tā, kas notiks tālāk."
     }
   ],
+  "web.requests.options.approver": [
+    {
+      "type": 0,
+      "value": "Apstiprinātājs"
+    }
+  ],
+  "web.requests.options.changed": [
+    {
+      "type": 0,
+      "value": "Pieejamie iestatījumi ir mainījušies. Pirms turpināt, izvēlieties vēlreiz."
+    }
+  ],
+  "web.requests.options.choose": [
+    {
+      "type": 0,
+      "value": "Izvēlieties opciju"
+    }
+  ],
+  "web.requests.options.edit": [
+    {
+      "type": 0,
+      "value": "Rediģēt opcijas"
+    }
+  ],
+  "web.requests.options.editFor": [
+    {
+      "type": 0,
+      "value": "Rediģēt vienuma „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” opcijas"
+    }
+  ],
+  "web.requests.options.editTitle": [
+    {
+      "type": 0,
+      "value": "Rediģēt vienuma „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” opcijas"
+    }
+  ],
+  "web.requests.options.failure": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt pieprasījuma opcijas. Mēģiniet vēlreiz."
+    }
+  ],
+  "web.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Šie iestatījumi attiecas tikai uz šo pieprasījumu."
+    }
+  ],
+  "web.requests.options.none": [
+    {
+      "type": 0,
+      "value": "Šim pieprasījumam nav iestatījumu, ko varat mainīt."
+    }
+  ],
+  "web.requests.options.qualityProfile": [
+    {
+      "type": 0,
+      "value": "Kvalitātes profils"
+    }
+  ],
+  "web.requests.options.removed": [
+    {
+      "type": 0,
+      "value": "Šie iestatījumi vairs nav pieejami. Aizveriet šo dialoglodziņu un vēlreiz pārskatiet pieprasījumu."
+    }
+  ],
+  "web.requests.options.request": [
+    {
+      "type": 0,
+      "value": "Pieprasīt vienumu „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.requests.options.requester": [
+    {
+      "type": 0,
+      "value": "Pieprasītājs"
+    }
+  ],
+  "web.requests.options.review": [
+    {
+      "type": 0,
+      "value": "Pārskatīt vienumu „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.requests.options.reviewChanges": [
+    {
+      "type": 0,
+      "value": "Šis pieprasījums ir mainīts. Pirms apstiprināšanas pārskatiet jaunākos iestatījumus."
+    }
+  ],
+  "web.requests.options.reviewDefaults": [
+    {
+      "type": 0,
+      "value": "Daži saglabātie iestatījumi vairs nav pieejami. Pirms apstiprināšanas pārskatiet pašreizējās izvēles. Bloķētajiem iestatījumiem tiks izmantotas konfigurētās noklusējuma vērtības."
+    }
+  ],
+  "web.requests.options.reviewHint": [
+    {
+      "type": 0,
+      "value": "Pirms apstiprināšanas pārskatiet pieprasītos iestatījumus."
+    }
+  ],
+  "web.requests.options.saveFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās atjaunināt šo pieprasījumu."
+    }
+  ],
+  "web.requests.options.saved": [
+    {
+      "type": 0,
+      "value": "Pieprasījuma opcijas saglabātas."
+    }
+  ],
+  "web.requests.options.selectedByRequester": [
+    {
+      "type": 0,
+      "value": "Izvēlējās pieprasītājs"
+    }
+  ],
+  "web.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Servera noklusējums"
+    }
+  ],
+  "web.requests.options.setByAdmin": [
+    {
+      "type": 0,
+      "value": "Iestatīja jūsu administrators"
+    }
+  ],
+  "web.requests.options.waiting": [
+    {
+      "type": 0,
+      "value": "Pirms varat apstiprināt, pieprasītājam sadaļā „Mani pieprasījumi” jāizvēlas jauni iestatījumi."
+    }
+  ],
   "web.requests.pageTitle": [
     {
       "type": 1,
@@ -158922,6 +159566,30 @@
     {
       "type": 0,
       "value": "Gaidāmās sezonas"
+    }
+  ],
+  "web.requests.selections.add": [
+    {
+      "type": 0,
+      "value": "Pieprasīt citu versiju"
+    }
+  ],
+  "web.requests.selections.automatic": [
+    {
+      "type": 0,
+      "value": "Automātiski"
+    }
+  ],
+  "web.requests.selections.view": [
+    {
+      "type": 0,
+      "value": "Skatīt pieprasījumus"
+    }
+  ],
+  "web.requests.selections.yours": [
+    {
+      "type": 0,
+      "value": "Jūsu pieprasījums"
     }
   ],
   "web.requests.status.active": [
@@ -159362,6 +160030,202 @@
     {
       "type": 0,
       "value": "Pieprasījumu ieteikumi"
+    }
+  ],
+  "web.requests.versions.access": [
+    {
+      "type": 0,
+      "value": "Atļaut pieprasījumus"
+    }
+  ],
+  "web.requests.versions.allow": [
+    {
+      "type": 0,
+      "value": "Atļaut"
+    }
+  ],
+  "web.requests.versions.approval": [
+    {
+      "type": 0,
+      "value": "Šim pieprasījumam nepieciešams administratora apstiprinājums."
+    }
+  ],
+  "web.requests.versions.approvalMode": [
+    {
+      "type": 0,
+      "value": "Apstiprināšana"
+    }
+  ],
+  "web.requests.versions.approveBoth": [
+    {
+      "type": 0,
+      "value": "Abas kopijas gaidīs administratora apstiprinājumu."
+    }
+  ],
+  "web.requests.versions.auto": [
+    {
+      "type": 0,
+      "value": "Automātiski"
+    }
+  ],
+  "web.requests.versions.automatic": [
+    {
+      "type": 0,
+      "value": "Parasti tiek apstiprināts automātiski."
+    }
+  ],
+  "web.requests.versions.block": [
+    {
+      "type": 0,
+      "value": "Bloķēt"
+    }
+  ],
+  "web.requests.versions.both": [
+    {
+      "type": 0,
+      "value": "Standarta + 4K"
+    }
+  ],
+  "web.requests.versions.changed": [
+    {
+      "type": 0,
+      "value": "Pieejamās versijas vai iestatījumi ir mainījušies. Izvēlieties vēlreiz, lai turpinātu."
+    }
+  ],
+  "web.requests.versions.choose": [
+    {
+      "type": 0,
+      "value": "Izvēlieties versiju"
+    }
+  ],
+  "web.requests.versions.chooseSeasons": [
+    {
+      "type": 0,
+      "value": "Izvēlēties sezonas"
+    }
+  ],
+  "web.requests.versions.copies": [
+    {
+      "type": 0,
+      "value": "Divas atsevišķas kopijas"
+    }
+  ],
+  "web.requests.versions.included": [
+    {
+      "type": 0,
+      "value": "Jūsu serveris iekļauj arī · "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "web.requests.versions.inherit": [
+    {
+      "type": 0,
+      "value": "Mantot"
+    }
+  ],
+  "web.requests.versions.inheritHelp": [
+    {
+      "type": 0,
+      "value": "Opcija „Mantot” izmanto grupas vai servera iestatījumu. Manuāla apstiprināšana šeit joprojām tiek piemērota, ja vien kādai versijai nepārprotami neizvēlaties „Automātiski”. Atskaņošana nemainās."
+    }
+  ],
+  "web.requests.versions.manual": [
+    {
+      "type": 0,
+      "value": "Obligāta"
+    }
+  ],
+  "web.requests.versions.off": [
+    {
+      "type": 0,
+      "value": "Pēc noklusējuma izslēgts"
+    }
+  ],
+  "web.requests.versions.onDemand": [
+    {
+      "type": 0,
+      "value": "Tikai tad, kad atlasīta"
+    }
+  ],
+  "web.requests.versions.policyHelp": [
+    {
+      "type": 0,
+      "value": "Izvēlieties, kuras versijas lietotāji var pieprasīt jaunam vienumam. Maršrutēšana nosaka, kuras versijas tiek piedāvātas. Ierastā poga „Pieprasīt” un atskaņošanas ierobežojumi paliek nemainīgi."
+    }
+  ],
+  "web.requests.versions.profile": [
+    {
+      "type": 0,
+      "value": "Izmantot servera standarta profilu"
+    }
+  ],
+  "web.requests.versions.removed": [
+    {
+      "type": 0,
+      "value": "Versijas izvēle vairs nav pieejama. Aizveriet šo dialoglodziņu un vēlreiz pārskatiet pieprasījumu."
+    }
+  ],
+  "web.requests.versions.requestBoth": [
+    {
+      "type": 0,
+      "value": "Pieprasīt abas versijas"
+    }
+  ],
+  "web.requests.versions.requestStandard": [
+    {
+      "type": 0,
+      "value": "Pieprasīt standarta versiju"
+    }
+  ],
+  "web.requests.versions.requestUHD": [
+    {
+      "type": 0,
+      "value": "Pieprasīt 4K"
+    }
+  ],
+  "web.requests.versions.requested": [
+    {
+      "type": 0,
+      "value": "Pieprasītā versija"
+    }
+  ],
+  "web.requests.versions.standard": [
+    {
+      "type": 0,
+      "value": "Standarta"
+    }
+  ],
+  "web.requests.versions.title": [
+    {
+      "type": 0,
+      "value": "Pieprasījumu versijas"
+    }
+  ],
+  "web.requests.versions.uhd": [
+    {
+      "type": 0,
+      "value": "4K"
+    }
+  ],
+  "web.requests.versions.ultra": [
+    {
+      "type": 0,
+      "value": "Viena Ultra HD kopija"
+    }
+  ],
+  "web.requests.versions.unavailable": [
+    {
+      "type": 0,
+      "value": "Parastais pieprasījums nav pieejams. Izvēlieties versiju, lai turpinātu."
+    }
+  ],
+  "web.requests.versions.usual": [
+    {
+      "type": 0,
+      "value": "Parastie noteikumi"
     }
   ],
   "web.search.boxSets": [

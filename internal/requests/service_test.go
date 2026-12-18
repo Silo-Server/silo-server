@@ -974,7 +974,7 @@ func (f *fakeStore) CreateRequest(_ context.Context, input CreateRequestRecord) 
 	}
 	f.created = append(f.created, input)
 	req := &Request{
-		ID:                   input.ID,
+		ID: input.ID, RequesterChoices: input.RequesterChoices,
 		Provider:             "tmdb",
 		MediaType:            input.Input.MediaType,
 		TMDBID:               input.Input.TMDBID,
@@ -986,12 +986,16 @@ func (f *fakeStore) CreateRequest(_ context.Context, input CreateRequestRecord) 
 		IsAnime:              input.IsAnime,
 		RoutingFacts:         input.Facts,
 		Seasons:              input.Input.Seasons,
+		AutomaticSeasons:     input.Input.AutomaticSeasons,
 		SeasonDetails:        input.SeasonDetails,
 		RequestedByUserID:    input.Requester.UserID,
 		RequestedByProfileID: input.Requester.ProfileID,
 		Source:               requestSource(input.Input.Source),
 		CreatedAt:            input.Now,
 		UpdatedAt:            input.Now,
+	}
+	if input.ReviewChoices {
+		req.LastError = reviewChoices
 	}
 	f.requests[input.ID] = req
 	if f.trackActive && req.Outcome == OutcomeActive {
@@ -1010,6 +1014,15 @@ func (f *fakeStore) GetRequest(_ context.Context, id string) (*Request, error) {
 	}
 	copy := *req
 	return &copy, nil
+}
+
+func (f *fakeStore) GetRequestDetail(ctx context.Context, id string) (*Request, error) {
+	req, err := f.GetRequest(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	req.Targets, err = f.ListTargets(ctx, id)
+	return req, err
 }
 
 func (f *fakeStore) ListReconciliationCandidates(context.Context, int) ([]*Request, error) {
@@ -1181,7 +1194,7 @@ func (f *fakeStore) UpsertGroupLimitConditional(_ context.Context, in GroupLimit
 	return &out, nil
 }
 
-func (f *fakeStore) CountAdminViews(context.Context) (AdminViewCounts, error) {
+func (f *fakeStore) CountAdminViews(context.Context, bool) (AdminViewCounts, error) {
 	return f.viewCounts, nil
 }
 
@@ -1197,6 +1210,11 @@ func (f *fakeStore) guardAccepts(g StateGuard, req *Request) bool {
 	outcomeOK := len(g.Outcomes) == 0 || slices.Contains(g.Outcomes, req.Outcome)
 	if !statusOK || !outcomeOK {
 		return false
+	}
+	if g.UnsentOnly && req.Status == StatusQueued {
+		current := *req
+		current.Targets = f.targets[req.ID]
+		return current.CanWithdrawPrepared()
 	}
 	if g.UnsentOnly && req.Status == StatusApproved {
 		leased := req.SubmitLeaseUntil != nil && req.SubmitLeaseUntil.After(time.Now())
@@ -1223,18 +1241,24 @@ func (f *fakeStore) lookupLocked(id string) *Request {
 	return nil
 }
 
-func (f *fakeStore) SetStatus(_ context.Context, id string, from StateGuard, status Status, _ Viewer) (*Request, error) {
+func (f *fakeStore) SavePending(_ context.Context, prior Request, status Status, actor Viewer, choices RequesterChoices, review bool) (*Request, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	req := f.lookupLocked(id)
+	req := f.lookupLocked(prior.ID)
 	if req == nil {
-		req = &Request{ID: id, Outcome: OutcomeActive}
-		f.requests[id] = req
-	} else if !f.guardAccepts(from, req) {
+		return nil, ErrNotFound
+	}
+	if !f.guardAccepts(guardPending, req) || !req.UpdatedAt.Equal(prior.UpdatedAt) || len(f.targets[prior.ID]) > 0 {
 		return nil, ErrInvalidState
+	}
+	req.UpdatedAt = req.UpdatedAt.Add(time.Millisecond)
+	req.LastError = ""
+	if review {
+		req.LastError = reviewChoices
 	}
 	f.statusUpdates = append(f.statusUpdates, status)
 	req.Status = status
+	req.RequesterChoices = choices
 	if status == StatusApproved {
 		req.SubmitAttempts = 0
 		req.SubmitLeaseUntil = nil
@@ -2407,6 +2431,21 @@ func TestSubmitApprovedDedupesDuplicateQualityTargets(t *testing.T) {
 	if len(targets) != 1 {
 		t.Fatalf("targets = %d, want 1 (duplicate quality deduped)", len(targets))
 	}
+}
+
+func (f *fakeStore) ReviewSubmission(_ context.Context, id string, leaseUntil time.Time) (*Request, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	req := f.lookupLocked(id)
+	if req == nil || req.SubmitLeaseUntil == nil || !req.SubmitLeaseUntil.Equal(leaseUntil) || len(f.targets[id]) != 0 {
+		return nil, ErrInvalidState
+	}
+	req.Status = StatusPending
+	req.LastError = reviewChoices
+	req.SubmitLeaseUntil = nil
+	req.ApprovedAt = nil
+	out := *req
+	return &out, nil
 }
 
 func TestGrantedAppCancelsOnlyItsOwnRequests(t *testing.T) {

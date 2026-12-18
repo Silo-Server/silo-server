@@ -1039,7 +1039,9 @@
 ./internal/catalog/reattribute TestMoveStartRefusalsDB
 ./internal/metadata TestRenameContentIDKeepsUnmarkOnLeftoverCutoffDB
 ./internal/requests TestEditorIntegrationsDatabase
+./internal/requests TestVersionPolicyDatabase
 ./internal/requests TestDeleteServerWithLiveTargetsDatabase
+./internal/requests TestDeleteServerWithLiveOrdersDatabase
 ./internal/requests TestIntegrationKeyStaysWithItsAddressDatabase
 ./internal/requests TestClosingRequestForgetsFollowsDatabase
 ./internal/requests TestDiscoverLayoutDatabase
@@ -1051,6 +1053,10 @@
 ./internal/requests TestRouterServerMovedToMissingInstallationForgetsItsPluginDatabase
 ./internal/requests TestRouterServerWrittenByPreviousReleaseKeepsItsPluginDatabase
 ./internal/requests TestAvailableRequestedContentIDsDatabase
+./internal/requests TestHomeWaitsForPlannedSeasonsDatabase
+./internal/requests TestAdminFulfillmentQueueDatabase
+./internal/requests TestAdminLegacyDeliveryDatabase
+./internal/requests TestAdminLegacyPremiereDatabase
 ./internal/requests/discoverrows TestDiscoverListSnapshotLeaseDatabase
 
 # Request cleanup, prepared downloads and user-store transactions.
@@ -1063,6 +1069,12 @@
 ./internal/requests TestListDownloadingRequestsOrderDatabase
 ./internal/requests TestRecordSubmissionReplacesFailedTargetDatabase
 ./internal/requests TestWithdrawIgnoresFailedTargetsDatabase
+./internal/requests TestWithdrawPreparedDatabase
+./internal/requests TestCloseQueuedDatabase
+./internal/requests TestCloseQueuedCopyDatabase
+./internal/requests TestCloseQueuedLegacyDatabase
+./internal/requests TestCloseQueuedRequiredDatabase
+./internal/requests TestCloseQueuedReconcileDatabase
 ./internal/requests TestUpdateTargetStatusLeavesFinishedTargetDatabase
 ./internal/downloads TestConcurrentArtifactCreatesCannotBypassQuotaDB
 ./internal/downloads TestParkedDownloadIsNotServedOrPreparedFromItsOldFileDB
@@ -2093,6 +2105,7 @@
 # through goose Up. It fails closed, also on a setting it cannot read, and
 # skips only for the listed reasons; waits behind a nightly backup up to its
 # limit; and writes an encrypted dump to a confirmed S3 bucket.
+./internal/database TestRequestRollbackDatabase
 ./internal/database TestStartupMigrationSequenceDB
 ./internal/database TestStartupMigrationsSerializeServersDB
 ./internal/database TestStartupMigrationsStopWhenALockSessionEndsDB
@@ -2537,6 +2550,39 @@
 # The person refresh sweep claims never-looked-up people by credit prominence
 # first; a newer id only breaks ties.
 ./internal/catalog TestClaimRefreshCandidatesRanksProminenceBeforeIDDB
+./internal/requests TestPlannedTargetsDatabase
+./internal/requests TestRequestDetailSnapshotDatabase
+./internal/requests TestPlanRecoveryDatabase
+./internal/requests TestPlannedPresenceDatabase
+./internal/requests TestPlanActivationDatabase
+./internal/requests TestLostReplyDatabase
+./internal/requests TestAdminOrderRecoveryDatabase
+./internal/requests TestRetireOrderDatabase
+./internal/requests TestRetryPlannedSiblingDatabase
+./internal/requests TestRouteActionsDatabase
+./internal/requests TestDelegatedProfilePolicyDatabase
+./internal/requests TestChangePlanActivationDatabase
+./internal/requests TestOptionalPlanDeliveryDatabase
+./internal/requests TestOptionalOrderAfterRequiredFailureDatabase
+./internal/requests TestOperationRetryDatabase
+./internal/requests TestReusedEntryDatabase
+./internal/requests TestOrderProgressDatabase
+./internal/requests TestLiveOrderProgressDatabase
+./internal/requests TestUnansweredOrderDatabase
+./internal/requests TestAbandonedDispatchDatabase
+./internal/requests TestPlanChangeBeforeDispatchDatabase
+./internal/requests TestStalePreparedOrderDatabase
+./internal/requests TestAdminReplanDatabase
+./internal/requests TestRetryWithLiveOptionalDatabase
+./internal/requests TestUnsafeRetryPlansDatabase
+./internal/requests TestAutomaticRetryRoutingDatabase
+./internal/requests TestRequestChoicesDatabase
+./internal/requests TestIndependentSelectionsDatabase
+./internal/requests TestLegacySelectionWritersDatabase
+./internal/requests TestSelectionFollowersDatabase
+./internal/requests TestRetrySelectionDatabase
+./internal/requests TestSelectionReservationsDatabase
+./internal/requests TestConcurrentSelectionQuotaDatabase
 ./internal/api/handlers TestSyntheticSeasonReadsNeedTheSeasonsEpisodesDB
 
 # Party state follows profile and history removal under concurrent playback.

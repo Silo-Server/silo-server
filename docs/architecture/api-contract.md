@@ -2150,13 +2150,112 @@ The bundled web client reads discovery and creates media requests through v2.
 `GET /api/v2/requests/mine` returns at most 50 requests per page, ordered by
 creation time and unique request ID descending. Its signed cursor binds the account,
 profile, filters and ordering; deleting an emitted request or inserting a newer one
-does not shift continuation. Request lists belong to the account; profile gates still
-apply to every call. Provider discovery retains the provider's page numbers.
+does not shift continuation. Unrestricted profiles share account history.
+The server limits a profile blocked from requests or subject to a content rating
+or advisory age limit to its own entries before pagination. The profile keeps
+its own past entries when its limits change. Outside administrative access,
+reading or removing a sibling's request by ID also returns `403` for these
+profiles. Provider discovery retains the provider's page numbers.
 
 `POST /api/v2/requests` is non-retryable after an uncertain response. The database
-prevents concurrent active requests for the same media, but terminal requests no
-longer hold that uniqueness key. Safe automatic retries require a durable client
-request identity across terminal states. The web mutation disables retries.
+serializes additions to a title and rejects overlapping active selections. A
+terminal selection no longer reserves its versions. Safe automatic retries
+require a durable client request identity across terminal states. The web
+mutation disables retries.
+
+When `request_versions_supported` is true on `GET /api/v2/requests/status`,
+read `versions` from `GET /api/v2/requests/options/{media_type}/{tmdb_id}` for
+a new title. Pass the same seasons that creation will use. Each version has
+its own `offer`, `options`, `requires_approval` and any required extras in
+`includes`. Send `intent` on create with `version: 1`, the chosen `selection`
+(`standard`, `uhd` or `both`) and that entry's `offer`. Use the same token
+for `options_offer` when sending its settings. On a `body.intent` error, reload
+the offers and ask the requester to choose again.
+
+When `request_selections_supported` is true on `GET /api/v2/requests/status`,
+the same options operation also covers titles already requested or in the
+library. A viewer can follow existing work even without a grant to
+choose a version. The capability alone grants no version choices.
+An `upgrade` requires explicit intent. Only offer entries in
+`versions` for the current title and season scope. Keep playback available
+when the viewer can already watch the title. An empty version list can
+still carry active `selections` to follow or manage. For a series, use
+`available_seasons` on each version to present the missing seasons. Reload
+options with the exact selected seasons before submitting. A version
+label of `automatic` on existing work means the final version is unknown.
+
+Each selection ID identifies one request through approval and retry. A
+single choice of both versions has one ID. Two independent additions have
+different IDs even when they share a title. Use the selection's own
+`requested_by_viewer`, `following` and `can_cancel` flags for its controls.
+Use `PUT` or `DELETE /api/v2/requests/selections/{id}/follow` to change the
+current profile's follow and `POST /api/v2/requests/selections/{id}/cancel`
+to withdraw that selection. Follow and unfollow return 204. Cancellation
+accepts an optional reason and returns the updated request. Scoped keys
+cannot perform these operations. Never infer ownership of other selections
+from the title's summary. Refresh the options after a change or conflict.
+
+A Standard and 4K pair can include a `profiles` entry for each copy, including
+a mandatory companion. Group `options` by their `version` within the same
+offer. Only `options` contain selections a client can submit. When a profile
+is read-only, use its `label` if present or display the server default without
+guessing a resolution. A saved read-only profile can identify the role that
+selected it in `selected_by`. Approval and pending edit offers follow the same
+rules. Saved choices can carry `version` and `quality_profile` to distinguish a
+profile from other settings. Older offers and records can lack these fields.
+If a required requester profile has no compatible choices, the affected
+version is omitted. When only explicit choices remain viable,
+`automatic_unavailable` is true. When the automatic plan lacks a compatible
+required profile, watchlist requests and older clients that submit without
+an offer or selections go to manual review. No order is sent.
+
+Omit `intent` for the automatic plan and use only the top-level options.
+If `automatic_unavailable` is true, the default plan could not be loaded.
+Only proceed with an explicit choice the requester confirmed. The owner
+and administrators see `requested_version` and any `included_versions` on
+the request and in a new approval offer. A saved selection can still need
+review when there are no editable fields.
+
+When `request_options_supported` is true on `GET /api/v2/requests/status`,
+`GET /api/v2/requests/options/{media_type}/{tmdb_id}` returns the settings
+offered to the current profile. For explicit seasons, pass the same selection
+as a comma-separated `seasons` query parameter. Read this operation for the
+selected title only. An empty requester `options` list needs no additional
+settings unless `automatic_unavailable` is true. The values identify one field
+on one destination. Requester folder choices use aliases and never include
+the server's filesystem paths. When `single_profile` is true the field's one
+choice is already the default. Clients can omit its selector and submit the
+default with the offer. An expired selection still requires confirmation.
+
+Before approval, read `GET /api/v2/admin/requests/{id}/options` when
+`request_options_supported` is true on `GET /api/v2/admin/requests/capabilities`
+or the request already carries `options` or `requested_version`. Check saved
+choices even when an administrator has since locked the field. Display
+the fresh `saved` labels returned with this offer. An empty list of editable
+fields can still
+require confirmation. When `review_required` is true, explicitly confirm
+replacing expired settings or using the current locked values. When
+`requester_reselection_required` is true, the original profile must refresh
+its selections before approval.
+
+Send `options_offer` from the offer's `offer` and an `options` map from field
+keys to chosen values on creation or approval. Both references are opaque.
+For a read-only approval, send the offer and an empty `options` object.
+On a `validation_failed` error at `body.options_offer` or `body.options`,
+refresh the choices and ask for confirmation again. The original profile can
+GET and POST `/api/v2/requests/{id}/options` to replace selections on an
+unsent pending request. This edit does not approve the request and invalidates
+an open approval offer. Request responses show saved selections as display
+labels. Scoped API keys may still create ordinary requests with the requests
+scope. They cannot read or set per-request choices.
+
+The initiating profile or an acting administrator can cancel a queued plan
+when the request carries `can_withdraw_prepared: true`. Administrators use
+`POST /api/v2/admin/requests/{id}/cancel` for another profile's selection,
+including when they read the flag on the request detail endpoint.
+No order has started a send. A queued status
+alone gives no permission to cancel. The server checks again under lock and
+can return a conflict if dispatch won the race.
 
 A series request can name its seasons (`seasons` on `POST /api/v2/requests`);
 series detail lists the regular seasons with availability and request coverage;
@@ -2173,6 +2272,9 @@ phase is an open set: clients render an unknown one like `downloading`. See
 A profile can follow a title another profile already requested, to be notified
 when it becomes available, with `PUT` and `DELETE
 /api/v2/requests/follows/{media_type}/{tmdb_id}`. Both are naturally idempotent.
+For titles with multiple active selections, use the selection operations
+above so a follow cannot attach to the wrong version. If a legacy action
+is ambiguous, reload the title options and target a specific selection.
 Request state gains `following` and `requested_by_viewer`, and
 `GET /api/v2/requests/status` advertises `follow_supported`.
 
@@ -2493,11 +2595,56 @@ acting administrator gate and preserve demo restrictions. Native Apple and Andro
 have no request-administration consumers; the bundled web migrates these workflows.
 Jellyfin compatibility has no corresponding administration contract.
 
+When `profile_policies_supported` is true, the integration description
+returns `profile_catalogs` for the reachable destinations. Each entry names
+a media type, plugin variant, opaque source, available profile IDs and
+labels, and the provider default when known. Only administrators receive
+the IDs. Set `profile_policies` by `media_type:variant_id` on an integration.
+Each policy includes the catalog's `source`, a nonempty `allowed` list and
+a `default` ID from that list. A route action can narrow the list with
+`profile_policy` in the same format. Omission retains a saved list on a
+server or unchanged action (same slot, integration and variant). An empty
+object clears it. New or changed integration lists require `plan_movies`
+or `plan_series` for their media type. A paused installation can retain or
+clear its existing integration lists. Enable restrictions only once all serving and worker
+nodes support them.
+
 Moderation uses signed `(created_at, id)` cursors scoped to the administrator,
 profile and filters. The v2 queue adds filters v1 never had: a `view`
-(`needs_approval`, `in_progress`, `failed`, `done`), a title or TMDB ID search
+(`all`, `queued`, `available`, `needs_approval`, `in_progress`, `failed`, `done`),
+a title or TMDB ID search
 (`q`), `media_type` and `requested_by_user_id`. Two v2-only reads serve the queue:
-`GET /admin/requests/counts` counts each view, and
+`GET /admin/requests/counts` returns the four moderation totals. Adding
+`?fulfillment=true` also returns `all`, `queued` and `available`, including
+zero counts. These totals count titles across the queue without the list's
+search or account filters. An accepted order awaits a library scan in
+`queued`. Required copies verified by Silo move the title to `available`.
+Unscoped admin reads identify extra copies with `optional: true` and return
+`library_verified` on each target of a legacy multi-copy request. Use
+`fulfillment_views` on `GET /admin/requests/capabilities` to detect the delivery
+filters and totals. On older servers, omitting `view` still lists all requests.
+Scoped monitoring keys cannot use the two delivery filters or opt into
+fulfillment totals. They also receive neither `can_withdraw_prepared` nor
+`can_retry_required`. The latter lets an administrator retry rejected required
+orders while optional orders are still active. Both flags are per-request
+hints for existing actions. When absent, keep the previous action rules.
+
+Unscoped administrators can use `close_queued` on
+`GET /admin/requests/capabilities` to detect local closure. When the request
+has `can_close: true`, POST `{"scope":"request","confirm":true}` to
+`/admin/requests/{id}/close` to stop tracking its outstanding copies.
+When a target has `can_close: true`, send
+`{"scope":"copy","target_id":"42","attempt":1,"confirm":true}` to the same
+endpoint to close only that copy. Use the target's ID and current attempt
+(zero for a legacy target). Neither field is accepted for a whole request.
+A stale copy attempt or an ineligible selection returns 409. Success returns
+the updated request. Everyone who can read a target, including monitoring
+keys, can distinguish a local closure (`closed: true`) from a provider failure.
+Only an unscoped administrator sees `can_close` and `attempt`. For scoped
+keys, lists, details and action responses omit `last_error` on both requests
+and targets, along with each target's `instance_name` and `route_name`.
+Nothing is removed from the provider or library.
+
 `GET /admin/requests/{id}/events` returns a request's history, newest first and
 bounded to 200 entries. An access group's request approval and limit
 (`/admin/request-groups/{group_id}/limit`) is v2-only and guarded by `If-Match`
@@ -2538,6 +2685,18 @@ recreated integration from its deleted predecessor. A missing settings or accoun
 limit row has a version-zero default representation; a nonexistent target account
 returns 404. Row locks and conditional upserts arbitrate concurrent writers. Explicit
 wildcards overwrite atomically; first-party clients never supply them automatically.
+
+Request settings, account limits and group limits expose `version_policy`.
+An omitted policy preserves all overrides on write. An empty object clears
+them. Each of `standard` and `uhd` independently inherits `allowed` and
+`require_approval`. Without a grant the client can use only automatic
+routing. Without an approval override the usual approval policy applies.
+When the effective ordinary policy requires manual approval at the group
+or account level, only a version override at that level or a narrower
+one can waive it. Ordinary automatic approval does not waive an explicit
+version review requirement.
+An optional `standard` or `uhd` routing action with `explicit_only: true`
+reserves its slot without sending an extra copy on ordinary requests.
 
 The v2 request settings add `watchlist_requests` (default on): whether a
 watchlist add of a title outside the library requests it. An update that omits

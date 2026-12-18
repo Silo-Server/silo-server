@@ -2113,10 +2113,22 @@
       "value": "Samenvatting overslaan"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Dit videobestand lijkt beschadigd te zijn. Probeer een andere versie of meld het probleem aan je serverbeheerder."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Terug"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Een beschadigde sectie van de video is overgeslagen."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2633,6 +2645,32 @@
     {
       "type": 0,
       "value": "Melding bijwerken is mislukt"
+    }
+  ],
+  "requests.plan.destinationNumber": [
+    {
+      "type": 0,
+      "value": "Bestemming "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.folderNumber": [
+    {
+      "type": 0,
+      "value": "Map "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.libraryFolder": [
+    {
+      "type": 0,
+      "value": "Bibliotheekmap"
     }
   ],
   "settings.appLanguage.matchDevice": [
@@ -63592,6 +63630,12 @@
       "value": "Afwijzen"
     }
   ],
+  "web.admin.requests.action.retryRequired": [
+    {
+      "type": 0,
+      "value": "Mislukte kopieën opnieuw proberen"
+    }
+  ],
   "web.admin.requests.bulk.approve": [
     {
       "type": 6,
@@ -63994,6 +64038,60 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.requests.close.copy": [
+    {
+      "type": 0,
+      "value": "Kopie sluiten"
+    }
+  ],
+  "web.admin.requests.close.copyDescription": [
+    {
+      "type": 0,
+      "value": "Silo stopt alleen met het volgen van deze kopie van “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ("
+    },
+    {
+      "type": 1,
+      "value": "copy"
+    },
+    {
+      "type": 0,
+      "value": "). Die kan opnieuw worden aangevraagd. Andere kopieën en de opdracht op de server blijven ongewijzigd."
+    }
+  ],
+  "web.admin.requests.close.copyTitle": [
+    {
+      "type": 0,
+      "value": "Deze kopie sluiten?"
+    }
+  ],
+  "web.admin.requests.close.description": [
+    {
+      "type": 0,
+      "value": "Silo stopt met het volgen van alle openstaande kopieën van “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”. Ze kunnen opnieuw worden aangevraagd. Beschikbare kopieën en opdrachten op de server blijven ongewijzigd."
+    }
+  ],
+  "web.admin.requests.close.title": [
+    {
+      "type": 0,
+      "value": "Deze aanvraag sluiten?"
     }
   ],
   "web.admin.requests.detail.approved": [
@@ -65208,6 +65306,12 @@
       "value": "Geannuleerd"
     }
   ],
+  "web.admin.requests.event.copyClosed": [
+    {
+      "type": 0,
+      "value": "Kopie gesloten"
+    }
+  ],
   "web.admin.requests.event.created": [
     {
       "type": 0,
@@ -65254,6 +65358,12 @@
     {
       "type": 0,
       "value": "Naar de server verzonden"
+    }
+  ],
+  "web.admin.requests.event.requestClosed": [
+    {
+      "type": 0,
+      "value": "Aanvraag gesloten"
     }
   ],
   "web.admin.requests.event.retried": [
@@ -65552,6 +65662,136 @@
       "value": "Geschiedenis laden…"
     }
   ],
+  "web.admin.requests.options.both": [
+    {
+      "type": 0,
+      "value": "Beide"
+    }
+  ],
+  "web.admin.requests.options.default": [
+    {
+      "type": 0,
+      "value": "Standaard · "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Kies wie elke instelling van een aanvraag kan wijzigen. Vergrendelde instellingen volgen de server- en routeringsregels."
+    }
+  ],
+  "web.admin.requests.options.locked": [
+    {
+      "type": 0,
+      "value": "Vergrendeld"
+    }
+  ],
+  "web.admin.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Serverstandaard"
+    }
+  ],
+  "web.admin.requests.options.title": [
+    {
+      "type": 0,
+      "value": "Aanvraagopties"
+    }
+  ],
+  "web.admin.requests.options.updated": [
+    {
+      "type": 0,
+      "value": "Aanvraagopties bijgewerkt"
+    }
+  ],
+  "web.admin.requests.order.accepted": [
+    {
+      "type": 0,
+      "value": "De provider heeft deze opdracht geaccepteerd. Silo wacht op een overeenkomend bestand in de bibliotheek."
+    }
+  ],
+  "web.admin.requests.order.check": [
+    {
+      "type": 0,
+      "value": "Opdracht controleren"
+    }
+  ],
+  "web.admin.requests.order.checked": [
+    {
+      "type": 0,
+      "value": "Opdracht gecontroleerd"
+    }
+  ],
+  "web.admin.requests.order.confirm": [
+    {
+      "type": 0,
+      "value": "Ik heb de provider gecontroleerd en bevestigd dat deze opdracht niet is geaccepteerd."
+    }
+  ],
+  "web.admin.requests.order.explain": [
+    {
+      "type": 0,
+      "value": "Hiermee wordt de opdracht als mislukt gemarkeerd. Er wordt geen nieuwe opdracht verzonden."
+    }
+  ],
+  "web.admin.requests.order.hint": [
+    {
+      "type": 0,
+      "value": "Controleer de provider en de bibliotheek zonder een nieuwe opdracht te verzenden."
+    }
+  ],
+  "web.admin.requests.order.reject": [
+    {
+      "type": 0,
+      "value": "Markeren als afgewezen"
+    }
+  ],
+  "web.admin.requests.order.rejection_confirmed": [
+    {
+      "type": 0,
+      "value": "Afwijzing bevestigd"
+    }
+  ],
+  "web.admin.requests.order.retired": [
+    {
+      "type": 0,
+      "value": "Opdracht beëindigd"
+    }
+  ],
+  "web.admin.requests.order.reused": [
+    {
+      "type": 0,
+      "value": "Bestaand item hergebruikt"
+    }
+  ],
+  "web.admin.requests.order.sending": [
+    {
+      "type": 0,
+      "value": "De opdracht wordt nog verzonden. Controleer het zo opnieuw."
+    }
+  ],
+  "web.admin.requests.order.uncertain": [
+    {
+      "type": 0,
+      "value": "Controleer de server rechtstreeks voordat je deze opdracht als afgewezen markeert."
+    }
+  ],
+  "web.admin.requests.order.unconfirmed": [
+    {
+      "type": 0,
+      "value": "Kan aanvraag niet bevestigen"
+    }
+  ],
+  "web.admin.requests.order.unconfirmedHint": [
+    {
+      "type": 0,
+      "value": "Silo kon niet bevestigen of de server deze aanvraag heeft geaccepteerd. Controleer de opdracht voordat je het opnieuw probeert."
+    }
+  ],
   "web.admin.requests.page.overridesMoved.description": [
     {
       "type": 0,
@@ -65594,10 +65834,132 @@
       "value": "Aanvraagbeheer niet beschikbaar"
     }
   ],
+  "web.admin.requests.profiles.all": [
+    {
+      "type": 0,
+      "value": "Alle compatibele profielen"
+    }
+  ],
+  "web.admin.requests.profiles.allowed": [
+    {
+      "type": 0,
+      "value": "Beschikbaar"
+    }
+  ],
+  "web.admin.requests.profiles.alternate": [
+    {
+      "type": 0,
+      "value": "Gebruik de standaardbestemming van de server om beschikbare profielen te kiezen."
+    }
+  ],
+  "web.admin.requests.profiles.choose": [
+    {
+      "type": 0,
+      "value": "Kies een standaardprofiel."
+    }
+  ],
+  "web.admin.requests.profiles.clear": [
+    {
+      "type": 0,
+      "value": "Beperking verwijderen"
+    }
+  ],
+  "web.admin.requests.profiles.default": [
+    {
+      "type": 0,
+      "value": "Standaard"
+    }
+  ],
+  "web.admin.requests.profiles.defaultLabel": [
+    {
+      "type": 0,
+      "value": "Standaard · "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    }
+  ],
+  "web.admin.requests.profiles.hint": [
+    {
+      "type": 0,
+      "value": "Kies welke profielen mensen kunnen gebruiken en welk profiel standaard geldt. Nieuwe profielen blijven verborgen als je de lijst beperkt."
+    }
+  ],
+  "web.admin.requests.profiles.inherit": [
+    {
+      "type": 0,
+      "value": "Overnemen van server"
+    }
+  ],
+  "web.admin.requests.profiles.offline": [
+    {
+      "type": 0,
+      "value": "Profielen niet beschikbaar voor "
+    },
+    {
+      "type": 1,
+      "value": "destination"
+    }
+  ],
+  "web.admin.requests.profiles.paused": [
+    {
+      "type": 0,
+      "value": "De planning is gepauzeerd. Hervat die om deze profielen te bewerken."
+    }
+  ],
+  "web.admin.requests.profiles.selected": [
+    {
+      "type": 0,
+      "value": "Geselecteerde profielen"
+    }
+  ],
+  "web.admin.requests.profiles.stale": [
+    {
+      "type": 0,
+      "value": "De server of de profielen ervan zijn gewijzigd. Zet deze lijst terug en kies de profielen opnieuw."
+    }
+  ],
+  "web.admin.requests.profiles.title": [
+    {
+      "type": 0,
+      "value": "Beschikbare kwaliteitsprofielen"
+    }
+  ],
+  "web.admin.requests.profiles.unavailable": [
+    {
+      "type": 0,
+      "value": "De profielen voor deze regel zijn niet beschikbaar. Controleer de serverinstellingen."
+    }
+  ],
+  "web.admin.requests.queue.adminViews": [
+    {
+      "type": 0,
+      "value": "Beheerweergaven"
+    }
+  ],
   "web.admin.requests.queue.allClear": [
     {
       "type": 0,
       "value": "Alles afgehandeld"
+    }
+  ],
+  "web.admin.requests.queue.availableCount": [
+    {
+      "type": 1,
+      "value": "available"
+    },
+    {
+      "type": 0,
+      "value": " van "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": " beschikbaar"
     }
   ],
   "web.admin.requests.queue.byRoute": [
@@ -65614,6 +65976,22 @@
     {
       "type": 0,
       "value": "Aanvragen van alle accounts tonen"
+    }
+  ],
+  "web.admin.requests.queue.collapse": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " inklappen"
+    }
+  ],
+  "web.admin.requests.queue.collapseAll": [
+    {
+      "type": 0,
+      "value": "Alles inklappen"
     }
   ],
   "web.admin.requests.queue.column.actions": [
@@ -65648,6 +66026,22 @@
     {
       "type": 1,
       "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expand": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " uitklappen"
+    }
+  ],
+  "web.admin.requests.queue.expandAll": [
+    {
+      "type": 0,
+      "value": "Alles uitklappen"
     }
   ],
   "web.admin.requests.queue.filterByUser": [
@@ -65734,6 +66128,12 @@
       "value": "Niet naar een server verzonden"
     }
   ],
+  "web.admin.requests.queue.optional": [
+    {
+      "type": 0,
+      "value": "Optioneel"
+    }
+  ],
   "web.admin.requests.queue.refresh": [
     {
       "type": 0,
@@ -65748,6 +66148,18 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.admin.requests.queue.requestedVersion": [
+    {
+      "type": 0,
+      "value": "Aangevraagde versie"
+    }
+  ],
+  "web.admin.requests.queue.routingRule": [
+    {
+      "type": 0,
+      "value": "Routeringsregel"
     }
   ],
   "web.admin.requests.queue.searchLabel": [
@@ -66296,6 +66708,12 @@
     {
       "type": 0,
       "value": "Plak een openbare lijst van themoviedb.org. Silo leest de lijst ongeveer elke 12 uur opnieuw in."
+    }
+  ],
+  "web.admin.requests.target.closed": [
+    {
+      "type": 0,
+      "value": "Gesloten"
     }
   ],
   "web.admin.requests.target.failed": [
@@ -78196,6 +78614,12 @@
       "value": "Regel toevoegen"
     }
   ],
+  "web.admin.settings.requests.list.destination": [
+    {
+      "type": 0,
+      "value": "Bestemming"
+    }
+  ],
   "web.admin.settings.requests.list.drag": [
     {
       "type": 1,
@@ -78324,6 +78748,16 @@
       "value": "De regel"
     }
   ],
+  "web.admin.settings.requests.list.editRule": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " bewerken"
+    }
+  ],
   "web.admin.settings.requests.list.enabled": [
     {
       "type": 1,
@@ -78410,6 +78844,12 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.match": [
+    {
+      "type": 0,
+      "value": "Voorwaarden"
     }
   ],
   "web.admin.settings.requests.list.more": [
@@ -78568,6 +79008,18 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedMovies": [
+    {
+      "type": 0,
+      "value": "Films zonder overeenkomende regel"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedSeries": [
+    {
+      "type": 0,
+      "value": "Series zonder overeenkomende regel"
     }
   ],
   "web.admin.settings.requests.model.accountFallback": [
@@ -80320,6 +80772,12 @@
     {
       "type": 0,
       "value": "Films"
+    }
+  ],
+  "web.admin.settings.requests.routing.priorityHint": [
+    {
+      "type": 0,
+      "value": "De eerste overeenkomende regel verwerkt elke versie. Wijzigingen worden automatisch opgeslagen."
     }
   ],
   "web.admin.settings.requests.routing.series": [
@@ -143493,6 +143951,160 @@
       "value": "Aanvragen van dit profiel, gegroepeerd op wat er hierna gebeurt."
     }
   ],
+  "web.requests.options.approver": [
+    {
+      "type": 0,
+      "value": "Goedkeurder"
+    }
+  ],
+  "web.requests.options.changed": [
+    {
+      "type": 0,
+      "value": "De beschikbare instellingen zijn gewijzigd. Kies opnieuw voordat je doorgaat."
+    }
+  ],
+  "web.requests.options.choose": [
+    {
+      "type": 0,
+      "value": "Kies een optie"
+    }
+  ],
+  "web.requests.options.edit": [
+    {
+      "type": 0,
+      "value": "Opties bewerken"
+    }
+  ],
+  "web.requests.options.editFor": [
+    {
+      "type": 0,
+      "value": "Opties bewerken voor "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.editTitle": [
+    {
+      "type": 0,
+      "value": "Opties bewerken voor "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.failure": [
+    {
+      "type": 0,
+      "value": "Kan de aanvraagopties niet laden. Probeer het opnieuw."
+    }
+  ],
+  "web.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Deze instellingen gelden alleen voor deze aanvraag."
+    }
+  ],
+  "web.requests.options.none": [
+    {
+      "type": 0,
+      "value": "Er zijn geen instellingen die je voor deze aanvraag kunt wijzigen."
+    }
+  ],
+  "web.requests.options.qualityProfile": [
+    {
+      "type": 0,
+      "value": "Kwaliteitsprofiel"
+    }
+  ],
+  "web.requests.options.removed": [
+    {
+      "type": 0,
+      "value": "Deze instellingen zijn niet meer beschikbaar. Sluit dit venster en bekijk de aanvraag opnieuw."
+    }
+  ],
+  "web.requests.options.request": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " aanvragen"
+    }
+  ],
+  "web.requests.options.requester": [
+    {
+      "type": 0,
+      "value": "Aanvrager"
+    }
+  ],
+  "web.requests.options.review": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " beoordelen"
+    }
+  ],
+  "web.requests.options.reviewChanges": [
+    {
+      "type": 0,
+      "value": "Deze aanvraag is gewijzigd. Bekijk de nieuwste instellingen voordat je goedkeurt."
+    }
+  ],
+  "web.requests.options.reviewDefaults": [
+    {
+      "type": 0,
+      "value": "Sommige opgeslagen instellingen zijn niet meer beschikbaar. Bekijk de huidige keuzes voordat je goedkeurt. Vergrendelde instellingen gebruiken de ingestelde standaardwaarden."
+    }
+  ],
+  "web.requests.options.reviewHint": [
+    {
+      "type": 0,
+      "value": "Bekijk de aangevraagde instellingen voordat je goedkeurt."
+    }
+  ],
+  "web.requests.options.saveFailed": [
+    {
+      "type": 0,
+      "value": "Kan deze aanvraag niet bijwerken."
+    }
+  ],
+  "web.requests.options.saved": [
+    {
+      "type": 0,
+      "value": "Aanvraagopties opgeslagen."
+    }
+  ],
+  "web.requests.options.selectedByRequester": [
+    {
+      "type": 0,
+      "value": "Gekozen door de aanvrager"
+    }
+  ],
+  "web.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Serverstandaard"
+    }
+  ],
+  "web.requests.options.setByAdmin": [
+    {
+      "type": 0,
+      "value": "Ingesteld door je beheerder"
+    }
+  ],
+  "web.requests.options.waiting": [
+    {
+      "type": 0,
+      "value": "De aanvrager moet nieuwe instellingen kiezen in Mijn aanvragen voordat je kunt goedkeuren."
+    }
+  ],
   "web.requests.pageTitle": [
     {
       "type": 1,
@@ -143735,6 +144347,30 @@
     {
       "type": 0,
       "value": "Komende seizoenen"
+    }
+  ],
+  "web.requests.selections.add": [
+    {
+      "type": 0,
+      "value": "Andere versie aanvragen"
+    }
+  ],
+  "web.requests.selections.automatic": [
+    {
+      "type": 0,
+      "value": "Automatisch"
+    }
+  ],
+  "web.requests.selections.view": [
+    {
+      "type": 0,
+      "value": "Aanvragen bekijken"
+    }
+  ],
+  "web.requests.selections.yours": [
+    {
+      "type": 0,
+      "value": "Jouw aanvraag"
     }
   ],
   "web.requests.status.active": [
@@ -144119,6 +144755,202 @@
     {
       "type": 0,
       "value": "Aanvraagsuggesties"
+    }
+  ],
+  "web.requests.versions.access": [
+    {
+      "type": 0,
+      "value": "Aanvragen toestaan"
+    }
+  ],
+  "web.requests.versions.allow": [
+    {
+      "type": 0,
+      "value": "Toestaan"
+    }
+  ],
+  "web.requests.versions.approval": [
+    {
+      "type": 0,
+      "value": "Deze aanvraag moet worden goedgekeurd door een beheerder."
+    }
+  ],
+  "web.requests.versions.approvalMode": [
+    {
+      "type": 0,
+      "value": "Goedkeuring"
+    }
+  ],
+  "web.requests.versions.approveBoth": [
+    {
+      "type": 0,
+      "value": "Beide kopieën wachten op goedkeuring door een beheerder."
+    }
+  ],
+  "web.requests.versions.auto": [
+    {
+      "type": 0,
+      "value": "Automatisch"
+    }
+  ],
+  "web.requests.versions.automatic": [
+    {
+      "type": 0,
+      "value": "Wordt meestal automatisch goedgekeurd."
+    }
+  ],
+  "web.requests.versions.block": [
+    {
+      "type": 0,
+      "value": "Blokkeren"
+    }
+  ],
+  "web.requests.versions.both": [
+    {
+      "type": 0,
+      "value": "Standaard + 4K"
+    }
+  ],
+  "web.requests.versions.changed": [
+    {
+      "type": 0,
+      "value": "De beschikbare versies of instellingen zijn gewijzigd. Kies opnieuw om door te gaan."
+    }
+  ],
+  "web.requests.versions.choose": [
+    {
+      "type": 0,
+      "value": "Kies een versie"
+    }
+  ],
+  "web.requests.versions.chooseSeasons": [
+    {
+      "type": 0,
+      "value": "Seizoenen kiezen"
+    }
+  ],
+  "web.requests.versions.copies": [
+    {
+      "type": 0,
+      "value": "Twee afzonderlijke kopieën"
+    }
+  ],
+  "web.requests.versions.included": [
+    {
+      "type": 0,
+      "value": "Ook opgenomen door je server · "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "web.requests.versions.inherit": [
+    {
+      "type": 0,
+      "value": "Overnemen"
+    }
+  ],
+  "web.requests.versions.inheritHelp": [
+    {
+      "type": 0,
+      "value": "Overnemen gebruikt de instelling van de groep of server. Handmatige goedkeuring hier blijft gelden, tenzij je voor een versie expliciet Automatisch kiest. Afspelen verandert niet."
+    }
+  ],
+  "web.requests.versions.manual": [
+    {
+      "type": 0,
+      "value": "Vereist"
+    }
+  ],
+  "web.requests.versions.off": [
+    {
+      "type": 0,
+      "value": "Standaard uit"
+    }
+  ],
+  "web.requests.versions.onDemand": [
+    {
+      "type": 0,
+      "value": "Alleen wanneer gekozen"
+    }
+  ],
+  "web.requests.versions.policyHelp": [
+    {
+      "type": 0,
+      "value": "Kies welke versies mensen kunnen aanvragen voor een nieuwe titel. De routing bepaalt welke versies worden aangeboden. De gewone knop Aanvragen en de afspeellimieten blijven hetzelfde."
+    }
+  ],
+  "web.requests.versions.profile": [
+    {
+      "type": 0,
+      "value": "Het standaardprofiel van de server gebruiken"
+    }
+  ],
+  "web.requests.versions.removed": [
+    {
+      "type": 0,
+      "value": "Versiekeuze is niet meer beschikbaar. Sluit dit venster en bekijk de aanvraag opnieuw."
+    }
+  ],
+  "web.requests.versions.requestBoth": [
+    {
+      "type": 0,
+      "value": "Beide versies aanvragen"
+    }
+  ],
+  "web.requests.versions.requestStandard": [
+    {
+      "type": 0,
+      "value": "Standaard aanvragen"
+    }
+  ],
+  "web.requests.versions.requestUHD": [
+    {
+      "type": 0,
+      "value": "4K aanvragen"
+    }
+  ],
+  "web.requests.versions.requested": [
+    {
+      "type": 0,
+      "value": "Aangevraagde versie"
+    }
+  ],
+  "web.requests.versions.standard": [
+    {
+      "type": 0,
+      "value": "Standaard"
+    }
+  ],
+  "web.requests.versions.title": [
+    {
+      "type": 0,
+      "value": "Versies voor aanvragen"
+    }
+  ],
+  "web.requests.versions.uhd": [
+    {
+      "type": 0,
+      "value": "4K"
+    }
+  ],
+  "web.requests.versions.ultra": [
+    {
+      "type": 0,
+      "value": "Eén Ultra HD-kopie"
+    }
+  ],
+  "web.requests.versions.unavailable": [
+    {
+      "type": 0,
+      "value": "De gewone aanvraag is niet beschikbaar. Kies een versie om door te gaan."
+    }
+  ],
+  "web.requests.versions.usual": [
+    {
+      "type": 0,
+      "value": "Gewone regels"
     }
   ],
   "web.search.boxSets": [

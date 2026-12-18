@@ -2105,10 +2105,22 @@
       "value": "\u200F\u202ESkip Recap\u202C"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis video file appears to be damaged. Try another version or report the problem to your server administrator.\u202C"
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "\u200F\u202EGo Back\u202C"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESkipped a damaged section of the video.\u202C"
     }
   ],
   "player.scrubber.endsAt": [
@@ -2633,6 +2645,32 @@
     {
       "type": 0,
       "value": "\u200F\u202EFailed to update notification\u202C"
+    }
+  ],
+  "requests.plan.destinationNumber": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDestination \u202C"
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.folderNumber": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFolder \u202C"
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.libraryFolder": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELibrary folder\u202C"
     }
   ],
   "settings.appLanguage.matchDevice": [
@@ -67580,6 +67618,12 @@
       "value": "\u200F\u202EDecline\u202C"
     }
   ],
+  "web.admin.requests.action.retryRequired": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERetry failed copies\u202C"
+    }
+  ],
   "web.admin.requests.bulk.approve": [
     {
       "type": 6,
@@ -68014,6 +68058,60 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.requests.close.copy": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EClose copy\u202C"
+    }
+  ],
+  "web.admin.requests.close.copyDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo will stop tracking only this copy of “\u202C"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "\u202E” (\u202C"
+    },
+    {
+      "type": 1,
+      "value": "copy"
+    },
+    {
+      "type": 0,
+      "value": "\u202E). It can be requested again. Other copies and the order on the server will stay unchanged.\u202C"
+    }
+  ],
+  "web.admin.requests.close.copyTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EClose this copy?\u202C"
+    }
+  ],
+  "web.admin.requests.close.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo will stop tracking all outstanding copies of “\u202C"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "\u202E”. They can be requested again. Available copies and orders on the server will stay unchanged.\u202C"
+    }
+  ],
+  "web.admin.requests.close.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EClose this request?\u202C"
     }
   ],
   "web.admin.requests.detail.approved": [
@@ -69296,6 +69394,12 @@
       "value": "\u200F\u202ECancelled\u202C"
     }
   ],
+  "web.admin.requests.event.copyClosed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECopy closed\u202C"
+    }
+  ],
   "web.admin.requests.event.created": [
     {
       "type": 0,
@@ -69342,6 +69446,12 @@
     {
       "type": 0,
       "value": "\u200F\u202ESent to the server\u202C"
+    }
+  ],
+  "web.admin.requests.event.requestClosed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest closed\u202C"
     }
   ],
   "web.admin.requests.event.retried": [
@@ -69640,6 +69750,136 @@
       "value": "\u200F\u202ELoading history…\u202C"
     }
   ],
+  "web.admin.requests.options.both": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBoth\u202C"
+    }
+  ],
+  "web.admin.requests.options.default": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDefault · \u202C"
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose who can change each setting for a request. Locked settings follow the server and routing rules.\u202C"
+    }
+  ],
+  "web.admin.requests.options.locked": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELocked\u202C"
+    }
+  ],
+  "web.admin.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EServer default\u202C"
+    }
+  ],
+  "web.admin.requests.options.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest options\u202C"
+    }
+  ],
+  "web.admin.requests.options.updated": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest options updated\u202C"
+    }
+  ],
+  "web.admin.requests.order.accepted": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe provider accepted this order. Silo is waiting for a matching library file.\u202C"
+    }
+  ],
+  "web.admin.requests.order.check": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECheck order\u202C"
+    }
+  ],
+  "web.admin.requests.order.checked": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOrder checked\u202C"
+    }
+  ],
+  "web.admin.requests.order.confirm": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EI checked the provider and confirmed it did not accept this order.\u202C"
+    }
+  ],
+  "web.admin.requests.order.explain": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis marks the order as failed. It does not send another order.\u202C"
+    }
+  ],
+  "web.admin.requests.order.hint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECheck the provider and library without sending another order.\u202C"
+    }
+  ],
+  "web.admin.requests.order.reject": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMark as rejected\u202C"
+    }
+  ],
+  "web.admin.requests.order.rejection_confirmed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERejection confirmed\u202C"
+    }
+  ],
+  "web.admin.requests.order.retired": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOrder retired\u202C"
+    }
+  ],
+  "web.admin.requests.order.reused": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EReused existing entry\u202C"
+    }
+  ],
+  "web.admin.requests.order.sending": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe order is still being sent. Check again in a moment.\u202C"
+    }
+  ],
+  "web.admin.requests.order.uncertain": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECheck the server directly before marking this order as rejected.\u202C"
+    }
+  ],
+  "web.admin.requests.order.unconfirmed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUnable to confirm request\u202C"
+    }
+  ],
+  "web.admin.requests.order.unconfirmedHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo couldn’t confirm whether the server accepted this request. Check the order before retrying.\u202C"
+    }
+  ],
   "web.admin.requests.page.overridesMoved.description": [
     {
       "type": 0,
@@ -69682,10 +69922,136 @@
       "value": "\u200F\u202ERequest administration unavailable\u202C"
     }
   ],
+  "web.admin.requests.profiles.all": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAll compatible profiles\u202C"
+    }
+  ],
+  "web.admin.requests.profiles.allowed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAvailable\u202C"
+    }
+  ],
+  "web.admin.requests.profiles.alternate": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUse the server’s default destination to choose available profiles.\u202C"
+    }
+  ],
+  "web.admin.requests.profiles.choose": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose a default profile.\u202C"
+    }
+  ],
+  "web.admin.requests.profiles.clear": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERemove restriction\u202C"
+    }
+  ],
+  "web.admin.requests.profiles.default": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDefault\u202C"
+    }
+  ],
+  "web.admin.requests.profiles.defaultLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDefault · \u202C"
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    }
+  ],
+  "web.admin.requests.profiles.hint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose which profiles people can use and which one applies by default. New profiles stay hidden when you limit the list.\u202C"
+    }
+  ],
+  "web.admin.requests.profiles.inherit": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EInherit from server\u202C"
+    }
+  ],
+  "web.admin.requests.profiles.offline": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EProfiles unavailable for \u202C"
+    },
+    {
+      "type": 1,
+      "value": "destination"
+    }
+  ],
+  "web.admin.requests.profiles.paused": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPlanning is paused. Resume it to edit these profiles.\u202C"
+    }
+  ],
+  "web.admin.requests.profiles.selected": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESelected profiles\u202C"
+    }
+  ],
+  "web.admin.requests.profiles.stale": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe server or its profiles changed. Reset this list and choose the profiles again.\u202C"
+    }
+  ],
+  "web.admin.requests.profiles.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAvailable quality profiles\u202C"
+    }
+  ],
+  "web.admin.requests.profiles.unavailable": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe profiles for this rule are unavailable. Check the server settings.\u202C"
+    }
+  ],
+  "web.admin.requests.queue.adminViews": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAdmin views\u202C"
+    }
+  ],
   "web.admin.requests.queue.allClear": [
     {
       "type": 0,
       "value": "\u200F\u202EAll clear\u202C"
+    }
+  ],
+  "web.admin.requests.queue.availableCount": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "available"
+    },
+    {
+      "type": 0,
+      "value": "\u202E of \u202C"
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": "\u202E available\u202C"
     }
   ],
   "web.admin.requests.queue.byRoute": [
@@ -69702,6 +70068,22 @@
     {
       "type": 0,
       "value": "\u200F\u202EShow requests from every account\u202C"
+    }
+  ],
+  "web.admin.requests.queue.collapse": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECollapse \u202C"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.collapseAll": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECollapse all\u202C"
     }
   ],
   "web.admin.requests.queue.column.actions": [
@@ -69736,6 +70118,22 @@
     {
       "type": 1,
       "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expand": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EExpand \u202C"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expandAll": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EExpand all\u202C"
     }
   ],
   "web.admin.requests.queue.filterByUser": [
@@ -69822,6 +70220,12 @@
       "value": "\u200F\u202ENot sent to a server\u202C"
     }
   ],
+  "web.admin.requests.queue.optional": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOptional\u202C"
+    }
+  ],
   "web.admin.requests.queue.refresh": [
     {
       "type": 0,
@@ -69836,6 +70240,18 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.admin.requests.queue.requestedVersion": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequested version\u202C"
+    }
+  ],
+  "web.admin.requests.queue.routingRule": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERouting rule\u202C"
     }
   ],
   "web.admin.requests.queue.searchLabel": [
@@ -70392,6 +70808,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EPaste a public list from themoviedb.org. Silo reads it again about every 12 hours.\u202C"
+    }
+  ],
+  "web.admin.requests.target.closed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EClosed\u202C"
     }
   ],
   "web.admin.requests.target.failed": [
@@ -82624,6 +83046,12 @@
       "value": "\u200F\u202EAdd rule\u202C"
     }
   ],
+  "web.admin.settings.requests.list.destination": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDestination\u202C"
+    }
+  ],
   "web.admin.settings.requests.list.drag": [
     {
       "type": 0,
@@ -82772,6 +83200,16 @@
       "value": "\u200F\u202EThe rule\u202C"
     }
   ],
+  "web.admin.settings.requests.list.editRule": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEdit \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.settings.requests.list.enabled": [
     {
       "type": 0,
@@ -82870,6 +83308,12 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.match": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMatch\u202C"
     }
   ],
   "web.admin.settings.requests.list.more": [
@@ -83040,6 +83484,18 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedMovies": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUnmatched movies\u202C"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedSeries": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUnmatched series\u202C"
     }
   ],
   "web.admin.settings.requests.model.accountFallback": [
@@ -84904,6 +85360,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EMovies\u202C"
+    }
+  ],
+  "web.admin.settings.requests.routing.priorityHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe first matching rule handles each version. Changes save automatically.\u202C"
     }
   ],
   "web.admin.settings.requests.routing.series": [
@@ -151493,6 +151955,160 @@
       "value": "\u200F\u202ERequests this profile made, grouped by what happens next.\u202C"
     }
   ],
+  "web.requests.options.approver": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EApprover\u202C"
+    }
+  ],
+  "web.requests.options.changed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe available settings changed. Choose again before continuing.\u202C"
+    }
+  ],
+  "web.requests.options.choose": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose an option\u202C"
+    }
+  ],
+  "web.requests.options.edit": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEdit options\u202C"
+    }
+  ],
+  "web.requests.options.editFor": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEdit options for \u202C"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.editTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEdit options for \u202C"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.failure": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECould not load request options. Try again.\u202C"
+    }
+  ],
+  "web.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThese settings apply to this request only.\u202C"
+    }
+  ],
+  "web.requests.options.none": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThere are no settings you can change for this request.\u202C"
+    }
+  ],
+  "web.requests.options.qualityProfile": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EQuality profile\u202C"
+    }
+  ],
+  "web.requests.options.removed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThese settings are no longer available. Close this dialog and review the request again.\u202C"
+    }
+  ],
+  "web.requests.options.request": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest \u202C"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.requester": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequester\u202C"
+    }
+  ],
+  "web.requests.options.review": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EReview \u202C"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.reviewChanges": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis request changed. Review the latest settings before approving.\u202C"
+    }
+  ],
+  "web.requests.options.reviewDefaults": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESome saved settings are no longer available. Review the current choices before approving. Locked settings will use the configured defaults.\u202C"
+    }
+  ],
+  "web.requests.options.reviewHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EReview the requested settings before approving.\u202C"
+    }
+  ],
+  "web.requests.options.saveFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECould not update this request.\u202C"
+    }
+  ],
+  "web.requests.options.saved": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest options saved.\u202C"
+    }
+  ],
+  "web.requests.options.selectedByRequester": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChosen by the requester\u202C"
+    }
+  ],
+  "web.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EServer default\u202C"
+    }
+  ],
+  "web.requests.options.setByAdmin": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESet by your administrator\u202C"
+    }
+  ],
+  "web.requests.options.waiting": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe requester must choose new settings in My Requests before you can approve.\u202C"
+    }
+  ],
   "web.requests.pageTitle": [
     {
       "type": 0,
@@ -151739,6 +152355,30 @@
     {
       "type": 0,
       "value": "\u200F\u202EUpcoming seasons\u202C"
+    }
+  ],
+  "web.requests.selections.add": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest another version\u202C"
+    }
+  ],
+  "web.requests.selections.automatic": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAutomatic\u202C"
+    }
+  ],
+  "web.requests.selections.view": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EView requests\u202C"
+    }
+  ],
+  "web.requests.selections.yours": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour request\u202C"
     }
   ],
   "web.requests.status.active": [
@@ -152139,6 +152779,202 @@
     {
       "type": 0,
       "value": "\u200F\u202ERequest suggestions\u202C"
+    }
+  ],
+  "web.requests.versions.access": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAllow requests\u202C"
+    }
+  ],
+  "web.requests.versions.allow": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAllow\u202C"
+    }
+  ],
+  "web.requests.versions.approval": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis request needs admin approval.\u202C"
+    }
+  ],
+  "web.requests.versions.approvalMode": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EApproval\u202C"
+    }
+  ],
+  "web.requests.versions.approveBoth": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBoth copies will wait for admin approval.\u202C"
+    }
+  ],
+  "web.requests.versions.auto": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAutomatic\u202C"
+    }
+  ],
+  "web.requests.versions.automatic": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUsually approved automatically.\u202C"
+    }
+  ],
+  "web.requests.versions.block": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBlock\u202C"
+    }
+  ],
+  "web.requests.versions.both": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EStandard + 4K\u202C"
+    }
+  ],
+  "web.requests.versions.changed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe available versions or settings changed. Choose again to continue.\u202C"
+    }
+  ],
+  "web.requests.versions.choose": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose a version\u202C"
+    }
+  ],
+  "web.requests.versions.chooseSeasons": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose seasons\u202C"
+    }
+  ],
+  "web.requests.versions.copies": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETwo separate copies\u202C"
+    }
+  ],
+  "web.requests.versions.included": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAlso included by your server · \u202C"
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "web.requests.versions.inherit": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EInherit\u202C"
+    }
+  ],
+  "web.requests.versions.inheritHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EInherit uses the group or server setting. Manual approval here still applies unless you explicitly choose Automatic for a version. Playback is unchanged.\u202C"
+    }
+  ],
+  "web.requests.versions.manual": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequired\u202C"
+    }
+  ],
+  "web.requests.versions.off": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOff by default\u202C"
+    }
+  ],
+  "web.requests.versions.onDemand": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOnly when selected\u202C"
+    }
+  ],
+  "web.requests.versions.policyHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose which versions people can request on a new title. Routing determines which versions are offered. The usual Request button and playback limits stay the same.\u202C"
+    }
+  ],
+  "web.requests.versions.profile": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUse the server’s standard profile\u202C"
+    }
+  ],
+  "web.requests.versions.removed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EVersion selection is no longer available. Close this dialog and review the request again.\u202C"
+    }
+  ],
+  "web.requests.versions.requestBoth": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest both versions\u202C"
+    }
+  ],
+  "web.requests.versions.requestStandard": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest Standard\u202C"
+    }
+  ],
+  "web.requests.versions.requestUHD": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest 4K\u202C"
+    }
+  ],
+  "web.requests.versions.requested": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequested version\u202C"
+    }
+  ],
+  "web.requests.versions.standard": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EStandard\u202C"
+    }
+  ],
+  "web.requests.versions.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest versions\u202C"
+    }
+  ],
+  "web.requests.versions.uhd": [
+    {
+      "type": 0,
+      "value": "\u200F\u202E4K\u202C"
+    }
+  ],
+  "web.requests.versions.ultra": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOne Ultra HD copy\u202C"
+    }
+  ],
+  "web.requests.versions.unavailable": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe usual request is unavailable. Choose a version to continue.\u202C"
+    }
+  ],
+  "web.requests.versions.usual": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUsual rules\u202C"
     }
   ],
   "web.search.boxSets": [

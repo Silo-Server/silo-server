@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+const opCancelRequest = "cancelRequest"
 const opGetWatchProviderConnection = "getWatchProviderConnection"
 const opGetWatchProviderSettings = "getWatchProviderSettings"
 const opUpdateWatchProviderConnection = "updateWatchProviderConnection"
@@ -41,6 +42,9 @@ type RequestRemoveInput struct {
 	ID ID `path:"id"`
 }
 type FeatureStatus struct {
+	RequestSelectionsSupported bool `json:"request_selections_supported,omitempty" doc:"Use listRequestOptions to find additional versions and manage active selections independently on a title."`
+	RequestVersionsSupported   bool `json:"request_versions_supported,omitempty" doc:"List the versions available to this viewer for a title through listRequestOptions."`
+	RequestOptionsSupported    bool `json:"request_options_supported,omitempty" doc:"Whether this viewer can load request settings. Look up choices only for the selected title."`
 	Capability
 	RequestsEnabled            bool `json:"requests_enabled"`
 	RatingRestrictionsEnforced bool `json:"rating_restrictions_enforced"`
@@ -215,6 +219,8 @@ func registerRequestLifecycle(reg *Registry, requests RequestLifecycleService, p
 		}
 		return o
 	}
+	selections, _ := requests.(selectionService)
+	registerRequestSelections(reg, selections)
 	Register(reg, withOrigins(op(http.MethodGet, "/requests/status", "getRequestStatus", "Get request capabilities for the current viewer."), grantedRequests), func(ctx context.Context, _ *CapabilityInput) (*RequestFeatureStatusOutput, error) {
 		if requests == nil {
 			return &RequestFeatureStatusOutput{Body: FeatureStatus{Capability: Capability{State: StateNotConfigured}}}, nil
@@ -244,11 +250,14 @@ func registerRequestLifecycle(reg *Registry, requests RequestLifecycleService, p
 			DownloadProgressSupported:  true,
 			DiscoverRowsSupported:      true,
 			RemoveFailedSupported:      reg.memberPermitted(ctx, "getRequestStatus remove_failed_supported"),
+			RequestOptionsSupported:    allowed && reg.memberPermitted(ctx, "getRequestStatus request_options_supported") && requestOptionsSupported(ctx, requests),
+			RequestVersionsSupported:   allowed && reg.memberPermitted(ctx, "getRequestStatus request_versions_supported") && requestVersionsSupported(ctx, requests, viewer),
+			RequestSelectionsSupported: allowed && !scopedAPIKey(ctx) && selections != nil && reg.memberPermitted(ctx, "getRequestStatus request_selections_supported"),
 			WatchlistTitlesSupported:   status.RequestsEnabled && !status.ProfileRequestsBlocked && reg.deps.WatchlistTitles != nil && reg.deps.WatchlistRequests != nil,
 			WatchlistRequests:          status.WatchlistRequests && allowed && viewer.GrantedAppKeyID == "",
 		}}, nil
 	})
-	Register(reg, withOrigins(op(http.MethodPost, "/requests/{id}/cancel", "cancelRequest", "Cancel an accessible request."), grantedOwnRequest), func(ctx context.Context, in *RequestCancelInput) (*MediaRequestOutput, error) {
+	Register(reg, withOrigins(op(http.MethodPost, "/requests/{id}/cancel", opCancelRequest, "Cancel an accessible request."), grantedOwnRequest), func(ctx context.Context, in *RequestCancelInput) (*MediaRequestOutput, error) {
 		if requests == nil {
 			return nil, unavailable("requests")
 		}
@@ -260,7 +269,7 @@ func registerRequestLifecycle(reg *Registry, requests RequestLifecycleService, p
 		if err != nil {
 			return nil, requestProblem(err)
 		}
-		return &MediaRequestOutput{Body: mediaRequestOf(result, viewer)}, nil
+		return &MediaRequestOutput{Body: mediaRequestOf(ctx, result, viewer)}, nil
 	})
 	remove := op(http.MethodDelete, "/requests/{id}", "removeFailedRequest", "Delete an accessible failed request that delivered nothing. Answers 409 when the request is no longer failed (an admin retried it, or the library completed it) or delivered a copy before failing.")
 	remove.DefaultStatus = http.StatusNoContent

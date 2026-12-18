@@ -19,6 +19,7 @@ import {
   listAdminRequestEventsV2,
   approveAdminRequestV2,
   cancelAdminRequestV2,
+  closeAdminQueuedRequestV2,
   declineAdminRequestV2,
   retryAdminRequestV2,
   loadAdminRequestIntegrationOptionsV2,
@@ -42,7 +43,9 @@ import {
 import { v2 } from "@/api/v2/request";
 import type {
   LoadRequestIntegrationOptionsRequest,
+  RequestOptionsToSend,
   MediaRequest,
+  RequestTarget,
   RequestIntegration,
 } from "@/api/types";
 import { adminKeys, requestKeys, sectionKeys } from "../keys";
@@ -111,18 +114,22 @@ export function useAdminRequestQueue(
 }
 
 /** How many requests each queue view holds; polled for the admin nav badge. */
-export function useAdminRequestCounts(options: { enabled?: boolean } = {}) {
+export function useAdminRequestCounts(options: { enabled?: boolean; fulfillment?: boolean } = {}) {
   return useQuery({
-    queryKey: adminKeys.requestCounts(),
-    queryFn: getAdminRequestCountsV2,
+    queryKey: options.fulfillment
+      ? [...adminKeys.requestCounts(), "fulfillment"]
+      : adminKeys.requestCounts(),
+    queryFn: () => getAdminRequestCountsV2(options.fulfillment),
     enabled: options.enabled ?? true,
     staleTime: ADMIN_QUEUE_STALE_TIME,
     // A server without request administration, or an admin session that lost
     // its rights, answers the same every time; any other error (a node
     // restarting) is worth asking again.
+    // Exact legacy totals require catalog checks. Refresh those on invalidation or focus only.
     refetchInterval: (query) =>
-      query.state.error instanceof V2ProblemError &&
-      ["permission_denied", "dependency_unavailable"].includes(query.state.error.problemType)
+      options.fulfillment ||
+      (query.state.error instanceof V2ProblemError &&
+        ["permission_denied", "dependency_unavailable"].includes(query.state.error.problemType))
         ? false
         : ADMIN_REQUEST_COUNTS_INTERVAL,
     retry: false,
@@ -177,7 +184,8 @@ export function useApproveMediaRequest() {
   const queryClient = useQueryClient();
   return useMutation({
     retry: false,
-    mutationFn: (id: string) => approveAdminRequestV2(id),
+    mutationFn: ({ id, chosen }: { id: string; chosen?: RequestOptionsToSend }) =>
+      approveAdminRequestV2(id, chosen),
     onSuccess: () => {
       toast.success(t("web.admin.requests.toast.approved"));
     },
@@ -241,6 +249,17 @@ export function useAdminCancelMediaRequest() {
     onError: (err) => {
       toast.error(err instanceof Error ? err.message : t("web.admin.requests.toast.cancelFailed"));
     },
+  });
+}
+
+export function useCloseQueuedRequest() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    retry: false,
+    mutationFn: ({ id, target }: { id: string; target?: RequestTarget }) =>
+      closeAdminQueuedRequestV2(id, target),
+    onError: (error) => toast.error(error.message),
+    onSettled: () => invalidateRequestSurfaces(queryClient),
   });
 }
 

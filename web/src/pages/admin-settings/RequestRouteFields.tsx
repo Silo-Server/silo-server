@@ -3,6 +3,8 @@ import { Check, ChevronRight, X } from "lucide-react";
 
 import type { PluginAdminFormField, RequestIntegration } from "@/api/types";
 import { coerceFieldValue, parseFieldTypes } from "@/components/admin/plugins/schemaFormUtils";
+import type { RequestIntegrationDescription } from "@/api/v2/adminRequests";
+import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -228,7 +230,8 @@ function overrideValue(value: unknown): string {
 function OverrideField({
   field,
   label,
-  server,
+  serverName,
+  serverValue,
   options,
   optionsLoading,
   value,
@@ -237,7 +240,8 @@ function OverrideField({
 }: {
   field: PluginAdminFormField;
   label: string;
-  server: RequestIntegration;
+  serverName: string;
+  serverValue: unknown;
   options: readonly Choice[];
   optionsLoading: boolean;
   value: unknown;
@@ -246,7 +250,21 @@ function OverrideField({
 }) {
   const t = useT();
   const controlId = useId();
-  const serverValue = server.plugin_config?.[field.key] ?? field.default_value;
+
+  if (field.control === "TEXT" || field.control === "NUMBER") {
+    return (
+      <StackedField label={label} htmlFor={controlId} error={error}>
+        <Input
+          id={controlId}
+          type={field.control === "NUMBER" ? "number" : "text"}
+          value={overrideValue(value)}
+          placeholder={t("web.admin.settings.requests.destination.serverDefault")}
+          aria-invalid={Boolean(error)}
+          onChange={(event) => onChange(event.target.value || undefined)}
+        />
+      </StackedField>
+    );
+  }
 
   if (field.control === "MULTI_SELECT") {
     const selected = Array.isArray(value) ? value.map((entry) => String(entry)) : [];
@@ -257,7 +275,7 @@ function OverrideField({
         hint={
           selected.length === 0 && options.length > 0
             ? t("web.admin.settings.requests.destination.noneChosen", {
-                server: server.name,
+                server: serverName,
                 setting: label.toLowerCase(),
               })
             : undefined
@@ -311,7 +329,12 @@ function OverrideField({
         value={current || SERVER_SETTING}
         onValueChange={(next) => onChange(next === SERVER_SETTING ? undefined : next)}
       >
-        <SelectTrigger id={controlId} className="w-full min-w-0" aria-invalid={Boolean(error)}>
+        <SelectTrigger
+          wrapValue
+          id={controlId}
+          className="w-full min-w-0"
+          aria-invalid={Boolean(error)}
+        >
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -338,9 +361,12 @@ function OverrideField({
  * Tags on their own rows, and every other field the plugin offers under
  * More settings, which opens when one of them is set.
  */
-function DestinationOverrides({
+export function DestinationOverrides({
+  allowedFields,
+  routeControls,
   sectionId,
   server,
+  profileDefault,
   installations,
   overrides,
   onChange,
@@ -348,7 +374,10 @@ function DestinationOverrides({
   errorPrefix,
 }: {
   sectionId: string;
+  allowedFields?: string[];
+  routeControls?: RequestIntegrationDescription["route_controls"];
   server: RequestIntegration;
+  profileDefault?: { key: string; value?: string };
   installations: RequestRouterInstallation[];
   overrides: Record<string, unknown>;
   onChange: (overrides: Record<string, unknown>) => void;
@@ -358,9 +387,31 @@ function DestinationOverrides({
   const t = useT();
   const entry = serverInstallation(installations, server.installation_id, server.capability_id);
   const fieldTypes = parseFieldTypes(serverConfigSchema(entry).jsonSchema);
-  const fields = serverOverrideFields(server, installations);
-  const { inline, more } = splitOverrideFields(fields);
-  const needsOptions = fields.some((field) => field.dynamic_options);
+  // Named actions use their own public form. Older plugins only described
+  // overrides through the connection schema.
+  const fields = routeControls
+    ? routeControls.flatMap((item): PluginAdminFormField[] => {
+        const { control, key } = item;
+        if (
+          !allowedFields?.includes(key) ||
+          (control !== "SELECT" &&
+            control !== "MULTI_SELECT" &&
+            control !== "SWITCH" &&
+            control !== "TEXT" &&
+            control !== "NUMBER")
+        )
+          return [];
+        return [{ ...item, control, required: false, secret: false, multiline: false }];
+      })
+    : serverOverrideFields(server, installations).filter(
+        (field) => !allowedFields || allowedFields.includes(field.key),
+      );
+  const { inline, more } = routeControls
+    ? { inline: fields, more: [] }
+    : splitOverrideFields(fields);
+  const needsLookup = (field: PluginAdminFormField) =>
+    field.dynamic_options && (!routeControls || !field.options?.length);
+  const needsOptions = fields.some(needsLookup);
   const options = useRequestIntegrationOptions(needsOptions ? server.id : undefined);
 
   if (fields.length === 0) return null;
@@ -380,8 +431,13 @@ function DestinationOverrides({
       key={field.key}
       field={field}
       label={label}
-      server={server}
-      options={field.dynamic_options ? (options.data?.[field.key] ?? []) : (field.options ?? [])}
+      serverName={server.name}
+      serverValue={
+        (field.key === profileDefault?.key
+          ? profileDefault.value
+          : server.plugin_config?.[field.key]) ?? field.default_value
+      }
+      options={needsLookup(field) ? (options.data?.[field.key] ?? []) : (field.options ?? [])}
       optionsLoading={Boolean(field.dynamic_options) && options.isLoading}
       value={overrides[field.key]}
       onChange={(raw) => set(field, raw)}
@@ -394,7 +450,7 @@ function DestinationOverrides({
   return (
     <>
       {options.isError ? (
-        <p className="text-xs text-amber-600 dark:text-amber-400">
+        <p className="text-warning-label text-xs">
           {t("web.admin.settings.requests.destination.optionsFailed", {
             server: server.name,
             error:
@@ -405,7 +461,9 @@ function DestinationOverrides({
         </p>
       ) : null}
       <div className="grid gap-3 sm:grid-cols-2">
-        {inline.map((field) => row(field, overrideLabel(field.key)))}
+        {inline.map((field) =>
+          row(field, (routeControls && field.label) || overrideLabel(field.key)),
+        )}
       </div>
       {more.length > 0 ? (
         <MoreSettings
@@ -599,6 +657,7 @@ export function RouteDestinationEditor({
       >
         <Select value={selected} onValueChange={select}>
           <SelectTrigger
+            wrapValue
             id={controlId}
             aria-labelledby={`${headingId} ${sendToId}`}
             aria-describedby={caption ? captionId : undefined}

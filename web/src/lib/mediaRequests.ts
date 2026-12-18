@@ -97,17 +97,15 @@ export function formatRequestDisplayState(state: RequestDisplayState): string {
 }
 
 /**
- * Mirrors the server's rule for withdrawing a request, which decline and
- * cancel share: a request can be withdrawn until something has been sent for
- * it, so while it is pending, or approved with no target yet other than failed
- * ones a retry has yet to resend. (The server also refuses the moment a send
- * is in flight.)
+ * A queued plan may be cancelled only when the server confirms no order
+ * has been attempted. A prepared retry looks the same to the requester.
  */
 export function canWithdrawRequest(
-  request: Pick<MediaRequest, "status" | "outcome" | "targets">,
+  request: Pick<MediaRequest, "status" | "outcome" | "targets" | "can_withdraw_prepared">,
 ): boolean {
   if (request.outcome !== "active") return false;
   if (request.status === "pending") return true;
+  if (request.status === "queued") return request.can_withdraw_prepared === true;
   return (
     request.status === "approved" &&
     (request.targets ?? []).every((target) => target.status === "failed")
@@ -116,12 +114,19 @@ export function canWithdrawRequest(
 
 /**
  * Whether an owner can cancel their request: the withdrawal rule above.
- * Callers must already know the viewer owns the request.
+ * Callers verify the account. Older requests may have no initiating profile.
  */
 export function canCancelOwnRequest(
-  request: Pick<MediaRequest, "status" | "outcome" | "targets">,
+  request: Pick<
+    MediaRequest,
+    "status" | "outcome" | "targets" | "can_withdraw_prepared" | "requested_by_profile_id"
+  >,
+  profileID: string | undefined,
 ): boolean {
-  return canWithdrawRequest(request);
+  return (
+    (!request.requested_by_profile_id || request.requested_by_profile_id === profileID) &&
+    canWithdrawRequest(request)
+  );
 }
 
 /**

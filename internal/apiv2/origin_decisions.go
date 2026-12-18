@@ -174,6 +174,7 @@ const (
 	reasonRefusedOtherDevicesShow = "refused by decision: the profile's own, but it changes what the person's other devices show"
 	reasonRefusedOnboarding       = "refused by decision: onboarding is set up from the person's own apps"
 	reasonRefusedSeriesMute       = "refused by decision: muting a series changes what the person is told on every device"
+	reasonRefusedRequestChoice    = "request settings and per-version actions are reserved for the person’s own apps"
 	reasonRefusedRequestFlow      = "changes request follows or removes request history"
 	reasonRefusedExternalReads    = "refused by decision: reads the person's links to external accounts"
 	reasonRefusedProfileExport    = "refused by decision: exports the profile's whole data at once"
@@ -265,6 +266,7 @@ var (
 	grantedRefusedOtherDevicesShow = grantedApp(decideRefused(reasonRefusedOtherDevicesShow))
 	grantedRefusedOnboarding       = grantedApp(decideRefused(reasonRefusedOnboarding))
 	grantedRefusedSeriesMute       = grantedApp(decideRefused(reasonRefusedSeriesMute))
+	grantedRefusedRequestChoice    = grantedApp(decideRefused(reasonRefusedRequestChoice))
 	grantedRefusedRequestFlow      = grantedApp(decideRefused(reasonRefusedRequestFlow))
 	grantedRefusedExternalReads    = grantedApp(decideRefused(reasonRefusedExternalReads))
 	grantedRefusedProfileExport    = grantedApp(decideRefused(reasonRefusedProfileExport))
@@ -655,6 +657,25 @@ var capabilityMembers = map[string]capabilityMember{
 	"getSubtitleSyncStatus allowed":                        {governs: []string{"startSubtitleSync", "syncStoredSubtitle", "setSubtitleTiming", "setStoredSubtitleTiming"}},
 	"getSubtitleAIStatus allowed":                          {governs: []string{"createSubtitleAIJob", "cancelSubtitleAIJob"}},
 	"getSubtitleProviderStatus allowed":                    {governs: []string{"searchSubtitles", "downloadSubtitle"}},
+	"getRequestStatus request_options_supported":           {governs: []string{"listRequestOptions"}},
+	"getRequestStatus request_versions_supported":          {governs: []string{"listRequestOptions"}},
+	"getRequestStatus request_selections_supported":        {governs: []string{"followRequestSelection", "unfollowRequestSelection", "cancelRequestSelection"}},
+	"createRequest can_close":                              {governs: []string{opCloseAdminQueuedRequest}},
+	"createRequest targets[].can_close":                    {governs: []string{opCloseAdminQueuedRequest}},
+	"createRequest can_retry_required":                     {governs: []string{opAdminRetryRequest}},
+	"createRequest can_withdraw_prepared":                  {governs: []string{opCancelRequest}},
+	"cancelRequest can_close":                              {governs: []string{opCloseAdminQueuedRequest}},
+	"cancelRequest targets[].can_close":                    {governs: []string{opCloseAdminQueuedRequest}},
+	"cancelRequest can_retry_required":                     {governs: []string{opAdminRetryRequest}},
+	"cancelRequest can_withdraw_prepared":                  {governs: []string{opCancelRequest}},
+	"getRequest can_close":                                 {governs: []string{opCloseAdminQueuedRequest}},
+	"getRequest targets[].can_close":                       {governs: []string{opCloseAdminQueuedRequest}},
+	"getRequest can_retry_required":                        {governs: []string{opAdminRetryRequest}},
+	"getRequest can_withdraw_prepared":                     {governs: []string{opCancelRequest}},
+	"listMyRequests items[].can_close":                     {governs: []string{opCloseAdminQueuedRequest}},
+	"listMyRequests items[].targets[].can_close":           {governs: []string{opCloseAdminQueuedRequest}},
+	"listMyRequests items[].can_retry_required":            {governs: []string{opAdminRetryRequest}},
+	"listMyRequests items[].can_withdraw_prepared":         {governs: []string{opCancelRequest}},
 	"getRequestStatus allowed":                             {governs: []string{"createRequest"}},
 	"getRequestStatus follow_supported":                    {governs: []string{"followRequestMedia", "unfollowRequestMedia"}},
 	"getRequestStatus remove_failed_supported":             {governs: []string{"removeFailedRequest"}},

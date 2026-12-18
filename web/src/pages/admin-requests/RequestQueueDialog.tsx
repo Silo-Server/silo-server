@@ -1,11 +1,12 @@
+import { RequestedVersion } from "@/components/RequestVersion";
 import { RequestAppAttribution } from "@/components/RequestAppAttribution";
 import { useMemo } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { AlertTriangle, ExternalLink, Library, X } from "lucide-react";
+import { Library, X } from "lucide-react";
 import type { MediaRequest } from "@/api/types";
+import { SavedRequestOptions } from "@/components/RequestOptionFields";
 import LibraryItemLink from "@/components/LibraryItemLink";
-import { RequestDownloadProgress } from "@/components/RequestDownloadProgress";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -28,6 +29,7 @@ import { useAdminPluginInstallations } from "@/hooks/queries/admin/plugins";
 import { useAdminUsers } from "@/hooks/queries/admin/users";
 import { useT } from "@/i18n";
 import {
+  useAdminRequestCapabilities,
   useAdminRequestEvents,
   useAdminRequestRoutePreview,
   useRequestIntegrations,
@@ -35,6 +37,7 @@ import {
 } from "@/hooks/queries/admin/requests";
 import { formatRelativeTime } from "@/lib/date";
 import { formatDateTime } from "@/lib/datetime";
+import { cn } from "@/lib/utils";
 import {
   formatMediaType,
   formatSeasonList,
@@ -43,9 +46,22 @@ import {
 } from "@/lib/mediaRequests";
 import { RoutePreviewResult } from "@/pages/admin-settings/RequestRoutePreview";
 import { requestRouterInstallations } from "@/pages/admin-settings/requestServerModel";
+import { CloseQueuedButton } from "./CloseQueuedButton";
+import { RequestOrderRecovery } from "./RequestOrderRecovery";
 import { RequestActionButtons, type RequestQueueActionHandlers } from "./RequestActionButtons";
-import { RequestPoster, RequestStateSummary, TargetStatusBadge } from "./queueParts";
-import { formatRequestEventType, requestQueueView, targetServerName } from "./requestQueueModel";
+import {
+  RequestPoster,
+  RequestStateSummary,
+  TargetStatusBadge,
+  TargetVersion,
+  TargetWarning,
+} from "./queueParts";
+import {
+  formatRequestEventType,
+  requestQueueView,
+  targetServerName,
+  singleCopyAvailable,
+} from "./requestQueueModel";
 
 const SEPARATOR = " · ";
 const SPACE = " ";
@@ -64,18 +80,12 @@ export function RequestQueueDialog({
   handlers: RequestQueueActionHandlers;
   onOpenChange: (open: boolean) => void;
 }) {
-  const t = useT();
   return (
     <Dialog open={request !== null} onOpenChange={onOpenChange}>
       <DialogContent
         className="flex max-h-[min(46rem,calc(100dvh-4rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
         showCloseButton={false}
       >
-        {/* Its own close button, with a backing that stays visible over the backdrop. */}
-        <DialogClose className="bg-background/75 hover:bg-background focus-visible:ring-ring absolute end-3 top-3 z-10 rounded-md p-1.5 backdrop-blur transition-colors focus-visible:ring-2 focus-visible:outline-none">
-          <X className="size-4" aria-hidden="true" />
-          <span className="sr-only">{t("web.admin.requests.detail.close")}</span>
-        </DialogClose>
         {request ? (
           <RequestDetail request={request} requesterName={requesterName} handlers={handlers} />
         ) : null}
@@ -94,6 +104,8 @@ function RequestDetail({
   handlers: RequestQueueActionHandlers;
 }) {
   const t = useT();
+  const capabilities = useAdminRequestCapabilities();
+  const canClose = capabilities.data?.close_queued === true;
   const backdrop = tmdbImageURL(request.backdrop_path, "w780");
   const view = requestQueueView(request);
   const requester =
@@ -105,12 +117,20 @@ function RequestDetail({
   return (
     <>
       <div className="min-h-0 flex-1 overflow-y-auto">
+        {/* Pin the control inside the scrollport so it clears the native scrollbar. */}
+        <div className="sticky top-0 z-10 h-0">
+          <DialogClose className="bg-background/75 hover:bg-background focus-visible:ring-ring absolute end-3 top-3 rounded-md p-1.5 backdrop-blur transition-colors focus-visible:ring-2 focus-visible:outline-none">
+            <X className="size-4" aria-hidden="true" />
+            <span className="sr-only">{t("web.admin.requests.detail.close")}</span>
+          </DialogClose>
+        </div>
         <div className="relative">
           {backdrop ? (
-            <div className="relative h-36 overflow-hidden sm:h-44">
-              <img src={backdrop} alt="" className="h-full w-full object-cover" />
-              <div className="from-background absolute inset-0 bg-gradient-to-t to-transparent" />
-            </div>
+            <img
+              src={backdrop}
+              alt=""
+              className="h-36 w-full [mask-image:linear-gradient(to_bottom,black,transparent_98%)] object-cover sm:h-44"
+            />
           ) : (
             <div className="h-10" />
           )}
@@ -138,9 +158,9 @@ function RequestDetail({
           </DialogHeader>
         </div>
 
-        <div className="space-y-6 px-6 pt-5 pb-6">
+        <div className="space-y-6 px-6 pt-5 pb-6 wrap-anywhere">
           <Section title={t("web.admin.requests.detail.section.request")}>
-            <dl className="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm">
+            <dl className="grid grid-cols-[min(8rem,36%)_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm">
               <Term label={t("web.admin.requests.detail.requestedBy")}>
                 {request.requested_by_user_id ? (
                   <Link
@@ -207,26 +227,39 @@ function RequestDetail({
                 </Term>
               ) : null}
               <Term label={t("web.admin.requests.detail.state")}>
-                <RequestStateSummary request={request} />
+                <div className="flex flex-col items-start gap-1">
+                  <RequestStateSummary request={request} />
+                </div>
               </Term>
               <Term label={t("web.admin.requests.detail.tmdbId")}>{request.tmdb_id}</Term>
               {request.library_content_id ? (
                 <Term label={t("web.admin.requests.detail.library")}>
-                  <LibraryItemLink
-                    contentId={request.library_content_id}
-                    className="inline-flex items-center gap-1 hover:underline"
+                  <Button
+                    asChild
+                    variant="outline"
+                    size="sm"
+                    className="h-auto min-h-8 max-w-full whitespace-normal"
                   >
-                    <Library className="h-3.5 w-3.5" aria-hidden="true" />
-                    {t("web.admin.requests.detail.openInLibrary")}
-                  </LibraryItemLink>
+                    <LibraryItemLink contentId={request.library_content_id}>
+                      <Library aria-hidden="true" />
+                      {t("web.admin.requests.detail.openInLibrary")}
+                    </LibraryItemLink>
+                  </Button>
                 </Term>
               ) : null}
+              <RequestedVersion request={request} asTerm />
             </dl>
+            <SavedRequestOptions choices={request.options} />
           </Section>
 
           {request.targets?.length ? (
             <Section title={t("web.admin.requests.detail.section.servers")}>
-              <TargetsTable request={request} />
+              <TargetsTable
+                request={request}
+                handlers={handlers}
+                recovery={capabilities.data?.order_recovery === true}
+                allowClose={canClose}
+              />
             </Section>
           ) : null}
 
@@ -242,14 +275,11 @@ function RequestDetail({
         </div>
       </div>
 
-      <DialogFooter className="border-border shrink-0 flex-row flex-wrap items-center justify-between gap-2 border-t px-6 py-3 sm:justify-between">
+      <DialogFooter className="border-border shrink-0 flex-row flex-wrap items-center gap-2 border-t px-6 py-3 empty:hidden sm:justify-start">
         <RequestActionButtons request={request} handlers={handlers} />
-        <Button asChild variant="ghost" size="sm">
-          <Link to={requestDetailHref(request.media_type, request.tmdb_id)}>
-            <ExternalLink aria-hidden="true" />
-            {t("web.admin.requests.detail.titlePage")}
-          </Link>
-        </Button>
+        {canClose && request.can_close ? (
+          <CloseQueuedButton request={request} handlers={handlers} />
+        ) : null}
       </DialogFooter>
     </>
   );
@@ -275,22 +305,51 @@ function Term({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function TargetsTable({ request }: { request: MediaRequest }) {
+function TargetsTable({
+  request,
+  handlers,
+  recovery,
+  allowClose,
+}: {
+  request: MediaRequest;
+  handlers: RequestQueueActionHandlers;
+  recovery: boolean;
+  allowClose: boolean;
+}) {
   const t = useT();
   return (
-    <div className="border-border overflow-x-auto rounded-lg border">
-      <Table>
-        <TableHeader>
+    <div className="border-border rounded-lg border">
+      <Table className="w-full max-sm:block">
+        <TableHeader className="max-sm:sr-only">
           <TableRow>
-            <TableHead>{t("web.admin.requests.detail.column.quality")}</TableHead>
+            <TableHead>
+              {request.targets?.some((target) => target.variant)
+                ? t("web.player.quality.version")
+                : t("web.admin.requests.detail.column.quality")}
+            </TableHead>
             <TableHead>{t("web.admin.requests.detail.column.server")}</TableHead>
             <TableHead>{t("web.admin.requests.detail.column.route")}</TableHead>
             <TableHead>{t("web.admin.requests.detail.column.status")}</TableHead>
           </TableRow>
         </TableHeader>
-        <TableBody>
-          {request.targets?.map((target) => (
-            <TargetRows key={target.id} target={target} />
+        <TableBody className="max-sm:block">
+          {request.targets?.map((target, _, targets) => (
+            <TargetRows
+              key={target.id}
+              target={target}
+              singleAvailable={singleCopyAvailable(request)}
+              closeButton={
+                allowClose && targets.length > 1 && target.can_close ? (
+                  <CloseQueuedButton request={request} handlers={handlers} target={target} />
+                ) : null
+              }
+              recoverable={
+                request.outcome === "active" &&
+                !target.closed &&
+                recovery &&
+                ["sending", "uncertain", "accepted"].includes(target.dispatch ?? "")
+              }
+            />
           ))}
         </TableBody>
       </Table>
@@ -298,36 +357,70 @@ function TargetsTable({ request }: { request: MediaRequest }) {
   );
 }
 
-function TargetRows({ target }: { target: NonNullable<MediaRequest["targets"]>[number] }) {
+function TargetRows({
+  singleAvailable,
+  target,
+  recoverable,
+  closeButton,
+}: {
+  target: NonNullable<MediaRequest["targets"]>[number];
+  singleAvailable: boolean;
+  recoverable: boolean;
+  closeButton: ReactNode;
+}) {
+  const t = useT();
+  const warning = !target.closed && (target.dispatch === "uncertain" || target.last_error);
+  const controls = recoverable || closeButton;
   return (
     <>
-      <TableRow className={target.last_error ? "border-b-0" : undefined}>
-        <TableCell className="font-medium">{target.quality}</TableCell>
-        <TableCell>{targetServerName(target)}</TableCell>
-        <TableCell className="text-muted-foreground">{target.route_name || NO_ROUTE}</TableCell>
-        <TableCell>
-          <div className="flex flex-col items-start gap-0.5">
-            <TargetStatusBadge target={target} />
-            {target.external_status ? (
-              <span className="text-muted-foreground text-xs">{target.external_status}</span>
-            ) : null}
-            {target.download ? (
-              <RequestDownloadProgress
-                download={target.download}
-                admin
-                className="mt-1 w-full min-w-32"
-              />
-            ) : null}
-          </div>
+      <TableRow
+        className={cn(
+          "max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-baseline max-sm:gap-x-2 max-sm:gap-y-1 max-sm:p-2 max-sm:[&>td]:p-0",
+          (warning || controls) && "border-b-0",
+        )}
+      >
+        <TableCell className="whitespace-normal sm:max-w-48 sm:min-w-24">
+          <TargetVersion target={target} />
+        </TableCell>
+        <TableCell className="whitespace-normal max-sm:col-span-full max-sm:text-xs">
+          <span
+            aria-hidden="true"
+            className="text-muted-foreground inline-block min-w-14 pe-2 sm:hidden"
+          >
+            {t("web.admin.requests.detail.column.server")}
+          </span>
+          {targetServerName(target)}
+        </TableCell>
+        <TableCell className="text-muted-foreground whitespace-normal max-sm:col-span-full max-sm:text-xs">
+          <span aria-hidden="true" className="inline-block min-w-14 pe-2 sm:hidden">
+            {t("web.admin.requests.detail.column.route")}
+          </span>
+          {target.route_name || NO_ROUTE}
+        </TableCell>
+        <TableCell className="whitespace-normal max-sm:col-start-2 max-sm:row-start-1 max-sm:text-end">
+          <TargetStatusBadge target={target} singleAvailable={singleAvailable} />
         </TableCell>
       </TableRow>
-      {target.last_error ? (
-        <TableRow>
-          <TableCell colSpan={4} className="pt-0 whitespace-normal">
-            <p className="text-destructive flex items-start gap-1.5 text-xs">
-              <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
-              <span className="break-words">{target.last_error}</span>
-            </p>
+      {warning ? (
+        <TableRow className={cn("max-sm:block", controls && "border-b-0")}>
+          <TableCell colSpan={4} className="pt-0 whitespace-normal max-sm:block">
+            <TargetWarning target={target} />
+          </TableCell>
+        </TableRow>
+      ) : null}
+      {controls ? (
+        <TableRow className="max-sm:block">
+          <TableCell colSpan={4} className="pt-0 whitespace-normal max-sm:block">
+            {recoverable ? (
+              <RequestOrderRecovery
+                // Keep an open confirmation through progress updates on this attempt.
+                key={target.dispatch === "accepted" ? target.attempt : target.updated_at}
+                target={target}
+                closeButton={closeButton}
+              />
+            ) : (
+              closeButton
+            )}
           </TableCell>
         </TableRow>
       ) : null}
