@@ -1,4 +1,5 @@
 import { useCreateHistoryImportRun, useHistoryImportRun } from "@/hooks/queries/history-import";
+import { tasteSeedItemsKey } from "@/hooks/queries/tasteSeed";
 import { useAdminHistoryImportRuns } from "@/hooks/queries/admin/history-import-admin";
 import { adminImportScope } from "@/api/v2/adminHistoryImports";
 import { adminSessionsKey } from "@/api/v2/adminSessionsCache";
@@ -1135,7 +1136,7 @@ describe("RealtimeEventsProvider", () => {
     const homeRow = sectionKeys.homeItems("continue-watching");
     const refreshSignal = mediaSurfaceKeys.refreshSignal();
     queryClient.setQueryData(homeRow, { items: [] });
-    const picker = recKeys.tasteSeedItems();
+    const picker = tasteSeedItemsKey(captureProfileRequestContext());
     queryClient.setQueryData(picker, { pages: [] });
     render(
       <QueryClientProvider client={queryClient}>

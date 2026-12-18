@@ -7,6 +7,7 @@ import {
   renderHook,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { toast } from "sonner";
@@ -23,7 +24,7 @@ function openPicker() {
   setAccessToken("test-session");
   setProfileId("viewer");
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  const picker = () => (
     <MemoryRouter initialEntries={["/taste-seed"]}>
       <QueryClientProvider client={client}>
         <Routes>
@@ -31,8 +32,13 @@ function openPicker() {
           <Route path="/recommendations" element={<h1>For You</h1>} />
         </Routes>
       </QueryClientProvider>
-    </MemoryRouter>,
+    </MemoryRouter>
   );
+  const view = render(picker());
+  return (id: string) => {
+    setProfileId(id);
+    view.rerender(picker());
+  };
 }
 
 const items = ["Beacon", "Comet", "Echo", "Quartz"].map((title, index) => ({
@@ -207,6 +213,65 @@ it("rejects a draft if another tab switched the profile just before Done", async
   }
 });
 
+it("shows the saved titles and retries only the failed edit even before refreshing", async () => {
+  const writes: string[] = [];
+  let first = true;
+  let finish!: (res: Response) => void;
+  const refreshing = new Promise<Response>((resolve) => {
+    finish = resolve;
+  });
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const method = input instanceof Request ? input.method : init?.method;
+    if (method === "POST" || method === "DELETE") {
+      writes.push(method);
+      if (method === "POST") return Response.json({ added: 1 });
+      return new Response(null, { status: writes.length === 2 ? 503 : 204 });
+    }
+    if (!first) return refreshing;
+    first = false;
+    return Response.json({ items });
+  });
+  try {
+    openPicker();
+    fireEvent.click(await screen.findByText("Quartz"));
+    fireEvent.click(screen.getByText("Beacon"));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    const progress = await screen.findByRole("alert");
+    expect(within(progress).getByText("Quartz")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    await screen.findByRole("heading", { name: "For You" });
+    expect(writes).toEqual(["POST", "DELETE", "DELETE"]);
+  } finally {
+    finish(Response.json({ items }));
+  }
+});
+
+it("discards edits when another profile's cards are already cached", async () => {
+  const writes: string[] = [];
+  let reads = 0;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const method = input instanceof Request ? input.method : init?.method;
+    if (method === "POST" || method === "DELETE") {
+      writes.push(method);
+      return Response.json({ added: 0 });
+    }
+    reads++;
+    return Response.json({
+      items: reads === 1 ? items.map((i) => ({ ...i, user_state: { is_favorite: true } })) : items,
+    });
+  });
+  const switchTo = openPicker();
+  await screen.findByRole("button", { name: /^Quartz/, pressed: true });
+  switchTo("second");
+  const quartz = await screen.findByRole("button", { name: /^Quartz/, pressed: false });
+  fireEvent.click(quartz);
+  fireEvent.click(quartz);
+  switchTo("viewer");
+  fireEvent.click(screen.getByRole("button", { name: "Done" }));
+  await screen.findByRole("heading", { name: "For You" });
+  expect(writes).toEqual([]);
+});
+
 function stubScrolling() {
   let intersect: () => void;
   vi.stubGlobal(
@@ -346,7 +411,7 @@ it("stops after three rounds even with more pages and keeps unseen favorites out
   expect(writes).toEqual(["POST"]);
 });
 
-it("saves a long series of rounds within the API limit of 200 additions per request", async () => {
+it("reports saved favorites if a later batch fails and leaves removals for retry", async () => {
   setAccessToken("test-session");
   setProfileId("viewer");
   const client = new QueryClient();
@@ -357,12 +422,19 @@ it("saves a long series of rounds within the API limit of 200 additions per requ
   });
   const add = Array.from({ length: 201 }, (_, i) => String(i));
   const batches: string[][] = [];
+  const methods: string[] = [];
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    methods.push(input instanceof Request ? input.method : (init?.method ?? "GET"));
     const body = input instanceof Request ? await input.json() : JSON.parse(String(init?.body));
     batches.push(body.item_ids);
+    if (batches.length === 2) return Response.json({ title: "Unavailable" }, { status: 503 });
     return Response.json({ added: body.item_ids.length });
   });
-  expect(await result.current.mutateAsync({ add, remove: [] })).toEqual({ added: 201, removed: 0 });
+  await expect(result.current.mutateAsync({ add, remove: ["old"] })).rejects.toMatchObject({
+    added: 200,
+    removed: 0,
+  });
+  expect(methods).toEqual(["POST", "POST"]);
   expect(batches).toEqual([add.slice(0, 200), add.slice(200)]);
 });
 

@@ -5,11 +5,12 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import type { QueryClient } from "@tanstack/react-query";
+import type { InfiniteData, QueryClient } from "@tanstack/react-query";
 import { catalogItemFromV2, type CatalogCardItem } from "@/api/v2/catalog";
 import {
   captureProfileRequestContext,
   isCapturedProfileAuthorityActive,
+  type ProfileRequestContextSnapshot,
   StaleApiRequestContextError,
 } from "@/api/client";
 import { v2 } from "@/api/v2/request";
@@ -32,16 +33,19 @@ const MAX_PICKS_PER_REQUEST = 200;
 
 // The server shares the lineup by access scope. Cards include the active
 // profile's favorites and signed artwork, so cache them per profile.
-function tasteSeedOptions() {
-  const profile = captureProfileRequestContext();
+export function tasteSeedItemsKey(profile: ProfileRequestContextSnapshot | null) {
+  return [
+    ...recKeys.tasteSeedItems(),
+    profile?.serverOrigin,
+    profile?.authContextVersion,
+    profile?.profileId,
+    profile?.profileTokenGeneration,
+  ] as const;
+}
+
+function tasteSeedOptions(profile: ProfileRequestContextSnapshot | null) {
   return infiniteQueryOptions({
-    queryKey: [
-      ...recKeys.tasteSeedItems(),
-      profile?.serverOrigin,
-      profile?.authContextVersion,
-      profile?.profileId,
-      profile?.profileTokenGeneration,
-    ],
+    queryKey: tasteSeedItemsKey(profile),
     queryFn: ({ pageParam, signal }): Promise<TasteSeedItemsPage> =>
       v2("GET /api/v2/recommendations/taste-seed/items", {
         // Keep the initial load small. Later reads give the grid two
@@ -62,8 +66,8 @@ function tasteSeedOptions() {
   });
 }
 
-export function useTasteSeedItems(enabled = true) {
-  return useInfiniteQuery({ ...tasteSeedOptions(), enabled });
+export function useTasteSeedItems(profile: ProfileRequestContextSnapshot | null, enabled: boolean) {
+  return useInfiniteQuery({ ...tasteSeedOptions(profile), enabled: enabled && !!profile });
 }
 
 // Start just the first page when the viewer reaches an invitation to pick.
@@ -71,7 +75,9 @@ export function useTasteSeedItems(enabled = true) {
 export function usePrefetchTasteSeedItems(enabled = true) {
   const client = useQueryClient();
   useEffect(() => {
-    if (enabled) void client.prefetchInfiniteQuery({ ...tasteSeedOptions(), pages: 1 });
+    const profile = captureProfileRequestContext();
+    if (enabled && profile)
+      void client.prefetchInfiniteQuery({ ...tasteSeedOptions(profile), pages: 1 });
   }, [client, enabled]);
 }
 
@@ -132,6 +138,37 @@ export interface TasteSeedSaveResult {
   removed: number;
 }
 
+export class PartialTasteSeedSave extends Error {
+  constructor(
+    cause: unknown,
+    readonly added: number,
+    readonly removed: number,
+    readonly confirmed: ReadonlyMap<string, boolean>,
+  ) {
+    super("Partial taste seed save", { cause });
+  }
+}
+
+// Reflect acknowledged writes even if the following refresh is slow or offline.
+function reconcileFavorites(
+  data: InfiniteData<TasteSeedItemsPage> | undefined,
+  confirmed: ReadonlyMap<string, boolean>,
+) {
+  if (!data) return;
+  return {
+    ...data,
+    pages: data.pages.map((page) => ({
+      ...page,
+      items: page.items.map((item) => {
+        const saved = confirmed.get(item.content_id);
+        if (saved === undefined) return item;
+        const state = item.user_state ?? { played: false, in_watchlist: false };
+        return { ...item, user_state: { ...state, is_favorite: saved } };
+      }),
+    })),
+  };
+}
+
 /**
  * Submit additions in batches up to the API limit. Most sessions need just
  * one refresh. Then remove the favorites the viewer unselected.
@@ -147,9 +184,8 @@ export interface TasteSeedSaveResult {
  * Bind every write to the profile that rendered the picks. Another tab
  * can switch the active profile before Done or between batches.
  */
-export function useSubmitTasteSeed() {
+export function useSubmitTasteSeed(profileContext = captureProfileRequestContext()) {
   const queryClient = useQueryClient();
-  const profileContext = captureProfileRequestContext();
   // Favourites and recommendation surfaces. The server waits for the
   // profile's refresh before answering the batch, so the rows usually already
   // reflect the picks; the delayed refetches cover a refresh that took longer
@@ -169,23 +205,41 @@ export function useSubmitTasteSeed() {
         throw new StaleApiRequestContextError();
       }
       let added = 0;
-      for (let i = 0; i < add.length; i += MAX_PICKS_PER_REQUEST) {
-        const result = await v2("POST /api/v2/recommendations/taste-seed", {
-          body: { item_ids: add.slice(i, i + MAX_PICKS_PER_REQUEST) },
-          profileContext,
-        });
-        added += result.added;
+      let removed = 0;
+      const confirmed = new Map<string, boolean>();
+      try {
+        for (let i = 0; i < add.length; i += MAX_PICKS_PER_REQUEST) {
+          const batch = add.slice(i, i + MAX_PICKS_PER_REQUEST);
+          const result = await v2("POST /api/v2/recommendations/taste-seed", {
+            body: { item_ids: batch },
+            profileContext,
+          });
+          added += result.added;
+          // The server returns a count. Only a full count identifies the
+          // saved titles unambiguously. Refetch to reconcile a lower count.
+          if (result.added === batch.length) {
+            for (const id of batch) confirmed.set(id, true);
+          }
+        }
+        // Each removal also notifies connected watch providers.
+        for (const itemId of remove) {
+          await v2("DELETE /api/v2/favorites/{item_id}", {
+            path: { item_id: itemId },
+            timeoutMs: PERSONAL_STATE_WRITE_TIMEOUT_MS,
+            profileContext,
+          });
+          removed++;
+          confirmed.set(itemId, false);
+        }
+      } catch (cause) {
+        if (!added && !removed) throw cause;
+        queryClient.setQueryData<InfiniteData<TasteSeedItemsPage>>(
+          tasteSeedItemsKey(profileContext),
+          (data) => reconcileFavorites(data, confirmed),
+        );
+        throw new PartialTasteSeedSave(cause, added, removed, confirmed);
       }
-      // One at a time: each removal also notifies connected watch providers,
-      // and the save stops at the first failure.
-      for (const itemId of remove) {
-        await v2("DELETE /api/v2/favorites/{item_id}", {
-          path: { item_id: itemId },
-          timeoutMs: PERSONAL_STATE_WRITE_TIMEOUT_MS,
-          profileContext,
-        });
-      }
-      return { added, removed: remove.length };
+      return { added, removed };
     },
     // A partially failed save can also have changed favorites.
     onSettled: refreshSurfaces,

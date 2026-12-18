@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 
@@ -89,21 +90,34 @@ func (r *Repo) tasteSeedLineup(ctx context.Context, query string, args []any) ([
 		ranked = append(ranked, fill...)
 	}
 
+	return r.mixTasteSeedFeeds(ctx, query, args, ranked)
+}
+
+// Each feed is optional. Failed reads leave its slots to the catalog, but
+// cancellation still stops the fill and never caches a partial result.
+func (r *Repo) mixTasteSeedFeeds(ctx context.Context, query string, args []any, ranked []tasteSeedCandidate) ([]string, error) {
 	// Discover refreshes this feed hourly. A failed refresh preserves
 	// the last good list, which eventually ages out of the picker.
 	var trending []string
-	err = r.pool.QueryRow(ctx, `
+	err := r.pool.QueryRow(ctx, `
 		SELECT content_ids FROM trending_discover_snapshots
 		WHERE source = 'tmdb' AND time_window = 'week'
 		  AND refreshed_at > NOW() - INTERVAL '48 hours'`).Scan(&trending)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return nil, fmt.Errorf("read weekly trending titles: %w", err)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		slog.WarnContext(ctx, "Skipping weekly titles in taste picker", "component", "recommendations", "error", err)
+		trending = nil
 	}
 	// The global Popular score is the distinct login account count. No
 	// profile's own watch history is read to assemble the picker.
 	popular, err := r.GetRecommendationCache(ctx, GlobalCacheUserID, GlobalCacheProfileID, RecTypePopular, "")
 	if err != nil {
-		return nil, err
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		slog.WarnContext(ctx, "Skipping popular titles in taste picker", "component", "recommendations", "error", err)
 	}
 	var local []string
 	for _, item := range popular {
@@ -117,7 +131,11 @@ func (r *Repo) tasteSeedLineup(ctx context.Context, query string, args []any) ([
 		feedQuery := query + fmt.Sprintf(" AND mi.content_id = ANY($%d)", len(args)+1)
 		feedItems, err := r.tasteSeedCandidates(ctx, feedQuery, append(args, append(trending, local...)))
 		if err != nil {
-			return nil, err
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			slog.WarnContext(ctx, "Skipping taste picker feeds after eligibility check failed", "component", "recommendations", "error", err)
+			return mixTasteSeed(ranked, nil, nil), nil
 		}
 		for _, item := range feedItems {
 			byID[item.ID] = item

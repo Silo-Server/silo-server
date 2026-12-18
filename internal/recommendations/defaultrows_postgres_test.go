@@ -531,7 +531,7 @@ func TestTasteSeedMixPostgres(t *testing.T) {
 	if _, err := pool.Exec(ctx, "INSERT INTO trending_discover_snapshots (source,time_window,content_ids,refreshed_at) VALUES ('tmdb','week',$1,now())", trending); err != nil {
 		t.Fatal(err)
 	}
-	check := func(wantLocal int) {
+	check := func(t *testing.T, wantWeekly, wantLocal int) {
 		t.Helper()
 		repo := NewRepo(pool)
 		var page []string
@@ -567,15 +567,25 @@ func TestTasteSeedMixPostgres(t *testing.T) {
 			t.Fatalf("the opening grid included %d anime titles across weekly and local slots despite alternatives", anime)
 		}
 		slices.Sort(page)
-		if len(slices.Compact(page)) != 30 || hot != 10 || popular != wantLocal || movies < 10 || drama > 5 {
-			t.Fatalf("got %d trending, %d local, %d movies, %d dramas, want ten trending, %d local and a varied full page", hot, popular, movies, drama, wantLocal)
+		if len(slices.Compact(page)) != 30 || hot != wantWeekly || popular != wantLocal || movies < 10 || drama > 5 {
+			t.Fatalf("got %d trending, %d local, %d movies, %d dramas, want %d trending, %d local and a varied full page", hot, popular, movies, drama, wantWeekly, wantLocal)
 		}
 	}
-	check(0)
+	check(t, 10, 0)
 	if err := NewRepo(pool).UpsertRecommendationCache(ctx, GlobalCacheUserID, GlobalCacheProfileID, RecTypePopular, "", local, cacheExpiry(time.Now())); err != nil {
 		t.Fatal(err)
 	}
-	check(5)
+	check(t, 10, 5)
+	// Keep a healthy feed when the other fails, and still fill the page
+	// from the catalog if neither stored feed is readable.
+	if _, err := pool.Exec(ctx, "UPDATE pg_temp.recommendation_cache SET items = '{}'::jsonb"); err != nil {
+		t.Fatal(err)
+	}
+	t.Run("malformed popular list", func(t *testing.T) { check(t, 10, 0) })
+	if _, err := pool.Exec(ctx, "ALTER TABLE pg_temp.trending_discover_snapshots RENAME COLUMN content_ids TO missing_ids"); err != nil {
+		t.Fatal(err)
+	}
+	t.Run("both feeds unavailable", func(t *testing.T) { check(t, 0, 0) })
 }
 
 // The default rows are queried for each viewer at read time: a restricted

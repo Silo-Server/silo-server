@@ -1,4 +1,13 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { ArrowLeft, ArrowRight, Check, Heart, Loader2, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
@@ -11,10 +20,17 @@ import RefreshFailedNotice from "@/components/RefreshFailedNotice";
 import { numberText, useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
+import {
+  captureProfileRequestContext,
+  isCapturedProfileAuthorityActive,
+  type ProfileRequestContextSnapshot,
+} from "@/api/client";
 import type { SectionItem } from "@/api/types";
 import { readableErrorText } from "@/api/v2/request";
 import {
+  PartialTasteSeedSave,
   TASTE_SEED_PAGE_SIZE,
+  tasteSeedItemsKey,
   useTasteSeedItems,
   useSubmitTasteSeed,
 } from "@/hooks/queries/tasteSeed";
@@ -29,7 +45,23 @@ import {
 
 const MIN_PICKS = 3;
 
+function subscribeToProfileChanges(notify: () => void) {
+  window.addEventListener("storage", notify);
+  return () => window.removeEventListener("storage", notify);
+}
+
+function activePickerKey() {
+  return JSON.stringify(tasteSeedItemsKey(captureProfileRequestContext()));
+}
+
 export default function TasteSeed() {
+  // A different profile may already have cached cards, so the query need
+  // never become empty. Give each profile its own draft and pending reads.
+  const scope = useSyncExternalStore(subscribeToProfileChanges, activePickerKey);
+  return <TasteSeedDraft key={scope} profile={captureProfileRequestContext()} />;
+}
+
+function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | null }) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const t = useT();
@@ -48,7 +80,7 @@ export default function TasteSeed() {
   const round = rounds.at(-1);
   const heading = useRef<HTMLHeadingElement>(null);
   const readyToFocus = useRef(false);
-  const submit = useSubmitTasteSeed();
+  const submit = useSubmitTasteSeed(profile);
   const {
     data,
     error,
@@ -61,7 +93,7 @@ export default function TasteSeed() {
     isError,
     isPaused,
     isPending,
-  } = useTasteSeedItems(!submit.isPending);
+  } = useTasteSeedItems(profile, !submit.isPending);
 
   // An access reset clears the query. Drop the old picks and genre hints too.
   if (!data && (browseOrder.length || round || userToggles.size || requestingRound)) {
@@ -266,6 +298,7 @@ export default function TasteSeed() {
 
     try {
       const result = await submit.mutateAsync({ add, remove });
+      if (!profile || !isCapturedProfileAuthorityActive(profile)) return;
       if (result.added > 0 || result.removed === 0) {
         toast.success(t("web.home.tasteSeed.added", { count: result.added }));
       }
@@ -274,9 +307,16 @@ export default function TasteSeed() {
       }
       navigate(donePath, { replace: true });
     } catch (err) {
-      toast.error(readableErrorText(err, t("web.home.tasteSeed.saveFailed")));
+      if (err instanceof PartialTasteSeedSave) {
+        // Completed round picks now come from server state. Keep them in
+        // the grid, and only retry edits that have not been acknowledged.
+        setBrowseOrder([...new Set([...browsed.keys(), ...selected.keys()])]);
+        setUserToggles((prev) => new Map([...prev].filter(([id]) => !err.confirmed.has(id))));
+      } else {
+        toast.error(readableErrorText(err, t("web.home.tasteSeed.saveFailed")));
+      }
     }
-  }, [selected, items, userToggles, submit, navigate, donePath, t]);
+  }, [selected, items, browsed, userToggles, submit, navigate, donePath, profile, t]);
 
   const status = !selected.size
     ? t("web.home.tasteSeed.prompt", { count: MIN_PICKS })
@@ -339,6 +379,9 @@ export default function TasteSeed() {
         </div>
       </header>
 
+      {submit.error instanceof PartialTasteSeedSave && data && (
+        <SaveProgress error={submit.error} items={items} />
+      )}
       <main className={cn("min-h-32 overflow-y-auto", round ? "flex-initial" : "flex-1")}>
         <div className={cn("mx-auto max-w-6xl px-4 py-5 sm:px-6", round && "max-w-5xl pb-3")}>
           <h2
@@ -500,6 +543,53 @@ export default function TasteSeed() {
 
 const gridClasses =
   "grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-4 sm:gap-x-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7";
+
+function SaveProgress({
+  error,
+  items,
+}: {
+  error: PartialTasteSeedSave;
+  items: Map<string, SectionItem>;
+}) {
+  const t = useT();
+  return (
+    <div
+      role="alert"
+      className="bg-destructive/10 max-h-[25dvh] shrink-0 overflow-auto px-4 py-3 text-sm"
+    >
+      <div className="mx-auto max-w-6xl">
+        <p className="font-medium">
+          {readableErrorText(error.cause, t("web.home.tasteSeed.saveFailed"))}
+        </p>
+        {([true, false] as const).map((added) => {
+          const count = added ? error.added : error.removed;
+          if (!count) return null;
+          const titles = [...error.confirmed].flatMap(([id, saved]) =>
+            saved === added && items.has(id) ? [items.get(id)!] : [],
+          );
+          const label = t(
+            added ? "web.common.toast.favorites.added" : "web.common.toast.favorites.removed",
+          );
+          const summary = [label, numberText(count)].join(" · ");
+          return titles.length === count ? (
+            <details key={label}>
+              <summary className="cursor-pointer">{summary}</summary>
+              <ul>
+                {titles.map((item) => (
+                  <li key={item.content_id} dir="auto">
+                    {item.title}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : (
+            <p key={label}>{summary}</p>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 type TogglePick = (contentId: string, picked: boolean) => void;
 
