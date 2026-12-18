@@ -2,6 +2,7 @@ import { Star, type LucideIcon } from "lucide-react";
 import { ListRow, MetaDot, type ListRowProps } from "@/components/calm/ListRow";
 import { PosterPeek } from "@/components/calm/PosterPeek";
 import type { PeekRequest } from "@/components/calm/usePeekLimiter";
+import { LineTitle, TitleLineParts } from "@/components/TitleLine";
 import { rowKindGroup } from "@/lib/homeRows/catalog";
 import { holdsCollections } from "@/lib/sectionTypes";
 import {
@@ -13,8 +14,17 @@ import {
 import type { HomeRow, PageRef, Surface } from "@/lib/homeRows/types";
 import { useT } from "@/i18n";
 import { homeRowTitleKey, useHomeRowTitle } from "@/lib/sectionTitle";
+import type { MessageKey } from "@/locales/keys";
 import { GROUP_ICONS } from "./rowIcons";
 import { RowOriginBadge } from "./RowOriginBadge";
+
+/** Default server row titles that embed a library or title name inside translated words. */
+const TITLE_LINE_ARG: Partial<Record<MessageKey, string>> = {
+  "home.section.becauseYouWatchedTitle": "title",
+  "home.section.recentlyAddedIn": "library",
+  "home.section.recentlyReleasedIn": "library",
+  "home.section.recentlyReleasedEpisodesIn": "library",
+};
 
 export interface RowLineProps extends Pick<
   ListRowProps,
@@ -75,13 +85,26 @@ export function RowLine({
 }: RowLineProps) {
   const t = useT();
   const rowTitle = useHomeRowTitle();
+  const keyed = homeRowTitleKey(row);
+  const titleArg = keyed ? TITLE_LINE_ARG[keyed.key as MessageKey] : undefined;
+  const embeddedName = titleArg ? keyed?.args?.[titleArg] : undefined;
+  const titleNode =
+    keyed && titleArg && typeof embeddedName === "string" ? (
+      <TitleLineParts>
+        {t(keyed.key as MessageKey, {
+          ...keyed.args,
+          [titleArg]: <LineTitle>{embeddedName}</LineTitle>,
+        })}
+      </TitleLineParts>
+    ) : undefined;
   return (
     <ListRow
       {...rest}
       id={row.id}
       title={rowTitle(row)}
+      titleNode={titleNode}
       // A name someone typed can be in either script; the server's own titles are translated.
-      titleDir={homeRowTitleKey(row) ? undefined : "auto"}
+      titleDir={keyed ? undefined : "auto"}
       collapsed={!row.shown}
       collapsedText={collapsedRowText(surface, page, pageLabel)}
       art={<PosterPeek icon={icon ?? GROUP_ICONS[rowKindGroup(row.sectionType)]} request={peek} />}

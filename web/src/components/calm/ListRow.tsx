@@ -15,6 +15,8 @@ export interface ListRowProps {
   /** Written to `data-row-id`, so a page can find the row to scroll it into view. */
   id: string;
   title: string;
+  /** Rich title content (e.g. a `TitleLineParts` line) when the visible title needs per-part bidi truncation; `title` still labels the move handle. */
+  titleNode?: ReactNode;
   /** "auto" for a title that can be in either script, such as a collection's name. */
   titleDir?: "auto";
   /** Off or hidden: the row shrinks to a dashed line with `collapsedText` after its name. */
@@ -91,6 +93,7 @@ export function Grip({
 export function ListRow({
   id,
   title,
+  titleNode,
   titleDir,
   collapsed,
   collapsedText,
@@ -159,9 +162,12 @@ export function ListRow({
           <p className={cn(quiet, "flex overflow-hidden text-[0.84375rem] whitespace-pre")}>
             <b
               dir={titleDir}
-              className="text-foreground/80 max-w-full shrink-0 truncate font-semibold"
+              className={cn(
+                "text-foreground/80 max-w-full shrink-0 font-semibold",
+                titleNode !== undefined ? "flex overflow-hidden" : "truncate",
+              )}
             >
-              {title}
+              {titleNode ?? title}
             </b>
             {collapsedText ? (
               <span className="min-w-0 overflow-hidden text-ellipsis">{collapsedText}</span>
@@ -170,8 +176,11 @@ export function ListRow({
         ) : (
           <>
             <div className="flex min-w-0 items-center gap-2 text-[0.9375rem] font-semibold tracking-[-0.01em]">
-              <span dir={titleDir} className="truncate">
-                {title}
+              <span
+                dir={titleDir}
+                className={titleNode !== undefined ? "flex min-w-0 overflow-hidden" : "truncate"}
+              >
+                {titleNode ?? title}
               </span>
               {tags}
             </div>
