@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { motionScrollBehavior } from "@/hooks/usePrefersReducedMotion";
 import { Info, X } from "lucide-react";
 
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -27,6 +26,7 @@ import {
   type AdminInsightsProblemsQuery,
 } from "@/hooks/queries/admin/insights";
 import { useAdminPlaybackHistoryEntry } from "@/hooks/queries/admin/history";
+import { motionScrollBehavior } from "@/hooks/usePrefersReducedMotion";
 import { exactAmount, useT, type Translate } from "@/i18n";
 import { joinList } from "@/lib/appLocale";
 import type { MessageKey } from "@/locales/keys";
@@ -197,14 +197,20 @@ export function ProblemsTab({
     refusal_kind: refusalKind,
   });
   const data = query.data;
-  const [destination, setDestination] = useState<string | null>(null);
+  // The router can commit the new filter after the click's local state updates.
+  // Wait for that filter and its rows before measuring the destination.
+  const pendingJump = useRef<ProblemsView["problemKind"] | ProblemsView["refusalKind"]>(undefined);
   useEffect(() => {
-    if (!destination || query.isPlaceholderData || query.isFetching) return;
-    const heading = document.getElementById(destination);
+    const kind = pendingJump.current;
+    if (!kind || query.isPlaceholderData || query.isFetching) return;
+    if (kind !== problemKind && kind !== refusalKind) return;
+    pendingJump.current = undefined;
+    const heading = document.getElementById(
+      kind === problemKind ? "recent-problems" : "refused-starts",
+    );
     heading?.focus({ preventScroll: true });
     heading?.scrollIntoView?.({ behavior: motionScrollBehavior(), block: "start" });
-    setDestination(null);
-  }, [destination, query.isPlaceholderData, query.isFetching]);
+  });
 
   const problems = data?.problems ?? NO_PROBLEMS;
 
@@ -292,14 +298,14 @@ export function ProblemsTab({
   const { coverage, totals } = data;
   const showTimeline = capability.data === "paged" && "timeline" in data;
   function showProblems(kind: NonNullable<ProblemsView["problemKind"]>) {
-    problemsPage.onPageChange(0);
+    pendingJump.current = kind;
+    if (kind === problemKind) problemsPage.onPageChange(0);
     setParam("problem_kind", kind);
-    setDestination("recent-problems");
   }
   function showRefusals(kind: keyof typeof REFUSAL_KINDS) {
-    refusalsPage.onPageChange(0);
+    pendingJump.current = kind;
+    if (kind === refusalKind) refusalsPage.onPageChange(0);
     setParam("refusal_kind", kind);
-    setDestination("refused-starts");
   }
   const pagination = (
     table: "groups" | "problems" | "refusals",

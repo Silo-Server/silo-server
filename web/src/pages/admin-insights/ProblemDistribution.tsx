@@ -29,17 +29,12 @@ export function ProblemDistribution({
   const t = useT();
   const keys = refused ? REFUSAL_KINDS : PROBLEM_KINDS;
   const kinds = Object.keys(keys);
-  const highlightedSeries = selected
-    ? kinds.flatMap((kind, index) =>
-        (
-          selected === "problems"
-            ? kind === "failed_start" || kind === "heavy_buffering"
-            : kind === selected
-        )
-          ? [index]
-          : [],
-      )
-    : undefined;
+  const highlightedSeries =
+    selected === "problems"
+      ? [kinds.indexOf("failed_start"), kinds.indexOf("heavy_buffering")]
+      : selected
+        ? [kinds.indexOf(selected)]
+        : undefined;
   const series = Object.values(keys);
   const labels = series.map(({ label }) => t(label));
   const fields = series.map(({ field }) => field);
