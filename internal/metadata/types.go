@@ -125,6 +125,7 @@ type ProcessRequest struct {
 	// stamped before and after its reads; nil records nothing. See
 	// local_sidecar_match.go.
 	sidecarMatch *matchSidecars
+	split        *splitMovieRead
 }
 
 // writesFieldsOnly reports whether the request merges provider fields into an
@@ -479,9 +480,12 @@ type RatingSource struct {
 
 // ImageRequest is passed to ImageProvider.GetImages().
 type ImageRequest struct {
-	ProviderIDs map[string]string
-	ContentType string
-	Language    string
+	// Split movies may only take artwork from an ID-free NFO. The image
+	// lookup can read a different revision than the earlier metadata lookup.
+	RequireProviderlessNFO bool
+	ProviderIDs            map[string]string
+	ContentType            string
+	Language               string
 	// SeasonNumber is present only for an exact season artwork gallery. A
 	// pointer distinguishes Specials (0) from an item-level request.
 	SeasonNumber *int

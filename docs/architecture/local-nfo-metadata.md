@@ -232,6 +232,46 @@ it rejects silently counts as "no NFO".
   `season.nfo` gives no title; `season.nfo` reads `<title>` (or
   `<seasonname>`) and `<premiered>`/`<aired>` as the season's air date.
 
+## Movies split to an unmatched local item
+
+A split with no provider ID pins the movie's identity. When the override
+covers the whole observed root of every present file, a scan can match
+the movie locally from an enabled NFO provider and load its local artwork.
+The NFO must supply metadata and declare no provider IDs. A partial NFO
+keeps the split's title and year when it omits them. An empty or artwork-only NFO cannot
+establish a match or reset stored metadata. Adding a file from a shared
+folder keeps the identity pin but stops folder metadata updates, even if
+the other files still have whole-root overrides. Splitting a version out
+also stops folder updates while another movie owns a file in that root.
+
+The local match keeps the pin. Later ID-free edits and manual refreshes
+can update the movie, but a document with a provider ID cannot change its
+identity or supply another movie's fields. Identify can change the identity.
+Before writing a split match or manual refresh, the transaction locks the
+item and the source files and checks their ownership and root overrides.
+A scan that read the NFO before Identify moved the item cannot recreate
+the old row. A concurrent scan cannot mark a source missing between
+the ownership check and commit. Inserting a file, restoring a missing
+file or moving a file into the root takes a shared key lock on the root
+override. The split writer locks that override exclusively before its
+final ownership check. If a scanner already holds it, the writer skips
+the stale read. The pin also holds while every file of a locally matched
+split is missing, so a refresh during a mount outage cannot match the
+title back to the original movie.
+
+If a version becomes unreadable during application, the scan records only
+the versions it could read and retries the folder on the next scan. With
+no readable version, it preserves the previous record. A split reset saves
+the movie, its field locks and all required localizations in one transaction.
+A failed localization write leaves the previous edits and locks intact.
+
+Older metadata workers only recognize the pin on unmatched movies.
+Stop those workers before upgrading the first node, and
+keep them off a catalog that contains locally matched splits. An older
+worker can accept a conflicting provider ID on refresh and merge the
+movie back into its original title. Upgrading again does not undo that
+merge.
+
 ## Identity: hint-first, never candidate-first
 
 NFO ids are **trusted identity hints** seeded before remote search

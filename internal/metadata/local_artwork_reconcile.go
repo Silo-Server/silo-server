@@ -184,11 +184,11 @@ func (s *MetadataService) reconcileLocalItem(ctx context.Context, folderID int, 
 	// the library offers the item nothing, and a row with no slot records that
 	// it read them, so the next check does not pick the item again. The
 	// selector leaves such a library out (conflictingArtworkLibraries).
-	declared, err := s.localDeclaredProviderIDs(ctx, sources, req)
+	declared, err := s.localDeclaredProviderIDs(ctx, folderID, item.ContentID, sources, req)
 	if err != nil {
 		return err
 	}
-	conflicts, err := s.seriesLocalIdentityConflicts(ctx, declared, item)
+	conflicts, err := s.artworkIdentityConflicts(ctx, declared, item)
 	if err != nil {
 		return err
 	}
@@ -206,7 +206,7 @@ func (s *MetadataService) reconcileLocalItem(ctx context.Context, folderID int, 
 	}
 	defer unlock()
 	ctx = withHeldArtworkFence(withArtworkOnly(ctx), item.ContentID)
-	_, _, err = s.reapplyLocalItem(ctx, folderID, item, sources, req, imageReq, nil)
+	_, _, err = s.applyLocalItem(ctx, folderID, item, sources, req, imageReq, nil, nil)
 	return err
 }
 

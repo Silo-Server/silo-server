@@ -2543,3 +2543,13 @@
 ./internal/userstore/pgstore TestPartyHistoryAndProfileRemovalDB
 ./internal/watchtogether TestPartyHistoryRemovalOrdersPendingCheckpointPG
 ./internal/watchtogether TestPendingSQLiteRemovalCannotResurfacePG
+./internal/metadata TestRescanPinnedMovieUsesLocalMetadataDB
+./internal/metadata TestSplitMovieRescanYieldsToIdentifyDB
+./internal/metadata TestMixedSplitMovieKeepsLocalIdentityDB
+./internal/metadata TestSplitMovieRescanLosesRootDB
+./internal/metadata TestSplitMovieSpecialistIdentifyDB
+./internal/metadata TestSplitMovieArtworkConflictDB
+./internal/metadata TestSplitMovieLanguagesDB
+./internal/metadata TestSplitMovieRetryEditDB
+./internal/metadata TestSplitMovieDeniedNFODB
+./internal/metadata TestSplitMovieKeepsIdentityWhileFilesMissingDB

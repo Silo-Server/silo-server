@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/scanner"
@@ -595,7 +596,7 @@ func (c *localSidecarCheck) content(
 		// the refresh re-anchored the item.
 		return nil, record.ContentID, err
 	}
-	if err != nil {
+	if err != nil || outcome == localReapplyBlocked {
 		return nil, "", err
 	}
 	// A merged or newly recorded item's record was stored under its lock and
@@ -805,16 +806,24 @@ func (s *MetadataService) checkLocalItemSidecarsWithSources(
 		record.Fingerprint = ""
 		return record, localReapplyNone, nil
 	}
+	// Shared splits can stay blocked indefinitely. Check ownership before
+	// reading sidecars or taking the item lock, then recheck on apply.
+	if previous != nil && item.Type == matchContentTypeMovie && contentid.IsLocal(item.ContentID) {
+		pinned, whole, err := s.pinnedUnmatchedBySplit(ctx, item.ContentID)
+		if err != nil || (pinned && !whole) {
+			return record, localReapplyBlocked, err
+		}
+	}
 	req, imageReq, err := s.localItemRequests(ctx, item, folderID)
 	if err != nil {
 		return record, localReapplyNone, err
 	}
-	if record.Fingerprint, err = itemSidecarFingerprint(ctx, sources, req); err != nil {
+	if record.Fingerprint, err = s.localItemFingerprint(ctx, record.FolderID, item.ContentID, sources, req, &record.FolderDigest); err != nil {
 		return record, localReapplyNone, err
 	}
 	switch {
 	case previous == nil:
-		record.ProviderIDs, err = s.localDeclaredProviderIDs(ctx, sources, req)
+		record.ProviderIDs, err = s.localDeclaredProviderIDs(ctx, record.FolderID, item.ContentID, sources, req)
 		return record, localReapplyNone, err
 	case previous.Fingerprint == "":
 		// A record made while this level had no local provider: the first
@@ -854,7 +863,7 @@ func (s *MetadataService) reapplyChangedLocalItem(
 	if err != nil {
 		return record, localReapplyNone, err
 	}
-	if record.Fingerprint, err = itemSidecarFingerprint(ctx, sources, req); err != nil {
+	if record.Fingerprint, err = s.localItemFingerprint(ctx, record.FolderID, item.ContentID, sources, req, &record.FolderDigest); err != nil {
 		return record, localReapplyNone, err
 	}
 	previous, ok := stored[item.ContentID]
@@ -873,18 +882,18 @@ func (s *MetadataService) reapplyChangedLocalItem(
 		// The record went away meanwhile (its library row was replaced), or
 		// was made while this level had no local provider: record a
 		// baseline, as on first sight.
-		if record.ProviderIDs, err = s.localDeclaredProviderIDs(ctx, sources, req); err != nil {
+		if record.ProviderIDs, err = s.localDeclaredProviderIDs(ctx, record.FolderID, item.ContentID, sources, req); err != nil {
 			return record, localReapplyNone, err
 		}
 		return record, localReapplyRecorded, s.storeLockedItemRecord(ctx, item, record, previous, localReapplyRecorded)
 	}
+	record.ProviderIDs = previous.ProviderIDs
 	if previous.Fingerprint == record.Fingerprint {
-		record.ProviderIDs = previous.ProviderIDs
 		return record, localReapplyNone, nil
 	}
-	outcome, declared, err := s.reapplyLocalItem(ctx, record.FolderID, item, sources, req, imageReq, previous.ProviderIDs)
-	if err != nil {
-		return record, localReapplyNone, err
+	outcome, declared, err := s.applyLocalItem(ctx, record.FolderID, item, sources, req, imageReq, &record, nil)
+	if err != nil || outcome == localReapplyBlocked {
+		return record, outcome, err
 	}
 	record.ProviderIDs = declared
 	if outcome == localReapplyRefreshed {
@@ -1403,9 +1412,9 @@ func localMediaReachable(content localSidecarContent) bool {
 	return true
 }
 
-// localDeclaredProviderIDs returns the provider IDs the local files declare
-// for an item.
-func (s *MetadataService) localDeclaredProviderIDs(ctx context.Context, providers localSources, req MetadataRequest) (map[string]string, error) {
+// A URL-only NFO declares IDs without supplying a metadata document.
+func localDocumentIdentity(ctx context.Context, providers localSources, req MetadataRequest) (map[string]string, bool, error) {
+	var hasDocument bool
 	declared := map[string]string{}
 	for _, provider := range providers {
 		mp, ok := provider.(MetadataProvider)
@@ -1414,11 +1423,12 @@ func (s *MetadataService) localDeclaredProviderIDs(ctx context.Context, provider
 		}
 		result, err := mp.GetMetadata(ctx, req)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", provider.Slug(), err)
+			return nil, false, fmt.Errorf("%s: %w", provider.Slug(), err)
 		}
+		hasDocument = hasDocument || (result != nil && result.HasMetadata)
 		addDeclaredProviderIDs(declared, localResultProviderIDs(ctx, provider, req, result))
 	}
-	return declared, nil
+	return declared, hasDocument, nil
 }
 
 // localResultProviderIDs returns the provider IDs a local provider's files

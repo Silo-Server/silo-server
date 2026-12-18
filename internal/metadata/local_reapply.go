@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -27,25 +28,70 @@ const (
 	// localReapplyRecorded: nothing was applied, and a first-sight record was
 	// stored under the item's lock.
 	localReapplyRecorded
+	// A shared or unreadable split must keep its last applied fingerprint and folder digest.
+	localReapplyBlocked
 )
 
-// reapplyLocalItem applies an item's changed local metadata. It reads the
+// A later edit to an already selected file must remain pending when
+// access fails. Restoring permissions alone won't change its fingerprint.
+func ignoreDeniedInitialSplit(req *ProcessRequest, err error) bool {
+	return req != nil && req.Mode == ModeInitialMatch && localSidecarDenied(err)
+}
+
+// Access can change after the locked fingerprint. Record only the
+// readable alternative and retry even if the listing is unchanged.
+func (selection splitSelection) recheckReadableVersions(ctx context.Context, record *localSidecarRecord, sources localSources, req MetadataRequest) (localReapplyOutcome, error) {
+	if !selection.denied || record == nil {
+		return localReapplyNone, nil
+	}
+	if len(req.AllGroupFilePaths) == 0 {
+		return localReapplyBlocked, nil
+	}
+	record.FolderDigest = ""
+	var err error
+	record.Fingerprint, err = itemSidecarFingerprint(ctx, sources, req)
+	return localReapplyNone, err
+}
+
+// A split write that yields to another writer, or finds its ownership
+// changed, keeps the previous record so the next check tries again.
+func localReapplyFailure(err error) (localReapplyOutcome, map[string]string, error) {
+	if errors.Is(err, errSplitChanged) {
+		return localReapplyBlocked, nil, nil
+	}
+	return localReapplyNone, nil, err
+}
+
+func (r *localSidecarRecord) previousIDs() map[string]string {
+	if r == nil {
+		return nil
+	}
+	return r.ProviderIDs
+}
+
+// applyLocalItem applies an item's changed local metadata. It reads the
 // local files only and makes no remote provider call, unless the files now
-// declare provider IDs they did not declare last time (previousIDs) that
+// declare provider IDs they did not declare last time that
 // conflict with the item's, or give an item matched only locally its first
 // provider ID: such an edit is a deliberate correction, and a manual refresh
 // re-anchors the identity exactly as it does for an admin. The files' IDs are
 // compared with the item's identity as a refresh compares them
 // (localItemIdentityOutcome). It returns the provider IDs the files declare.
-func (s *MetadataService) reapplyLocalItem(
+// A scan supplies its pending record with the previously declared IDs.
+func (s *MetadataService) applyLocalItem(
 	ctx context.Context,
 	folderID int,
 	item *models.MediaItem,
 	sources localSources,
 	req MetadataRequest,
 	imageReq ImageRequest,
-	previousIDs map[string]string,
+	record *localSidecarRecord,
+	splitMatch *ProcessRequest,
 ) (localReapplyOutcome, map[string]string, error) {
+	split, skip, err := s.localSplitRead(ctx, item, folderID, req, splitMatch)
+	if err != nil || skip {
+		return localReapplyBlocked, nil, err
+	}
 	language := req.Language
 	if language == "" {
 		var err error
@@ -54,6 +100,18 @@ func (s *MetadataService) reapplyLocalItem(
 		}
 		req.Language, imageReq.Language = language, language
 	}
+	if split != nil {
+		skipDenied := splitMatch == nil || splitMatch.Mode == ModeInitialMatch
+		imageReq.RequireProviderlessNFO = true
+		selection, err := s.filterSplitSources(ctx, item.ContentID, folderID, &req, &imageReq, skipDenied)
+		if err != nil {
+			return localReapplyNone, nil, err
+		}
+		outcome, err := selection.recheckReadableVersions(ctx, record, sources, req)
+		if err != nil || len(req.AllGroupFilePaths) == 0 {
+			return outcome, selection.rejected, err
+		}
+	}
 	accumulator := &MetadataResult{}
 	declared := map[string]string{}
 	var images []RemoteImage
@@ -61,6 +119,9 @@ func (s *MetadataService) reapplyLocalItem(
 	for _, provider := range sources {
 		if mp, ok := provider.(MetadataProvider); ok && !artworkOnlyOf(ctx) {
 			result, err := mp.GetMetadata(ctx, req)
+			if ignoreDeniedInitialSplit(splitMatch, err) {
+				continue
+			}
 			if err != nil {
 				return localReapplyNone, nil, fmt.Errorf("%s: %w", provider.Slug(), err)
 			}
@@ -89,8 +150,16 @@ func (s *MetadataService) reapplyLocalItem(
 		ctx = withLocalItemArtworkView(ctx, folderID, viewSource, imageReq)
 	}
 
+	if splitMatch != nil {
+		splitMatch.split = split
+		splitMatch.Language = language
+		return s.persistSplitMovie(ctx, *splitMatch, accumulator, images, declared)
+	}
 	if len(declared) > 0 {
-		outcome, err := s.localItemIdentityOutcome(ctx, folderID, item, declared, previousIDs)
+		if split != nil {
+			return localReapplyNone, declared, nil
+		}
+		outcome, err := s.localItemIdentityOutcome(ctx, folderID, item, declared, record.previousIDs())
 		if err != nil || outcome != localReapplyMerged {
 			return outcome, declared, err
 		}
@@ -105,12 +174,41 @@ func (s *MetadataService) reapplyLocalItem(
 		Language:     language,
 		Mode:         ModeScheduledRefresh,
 		localReapply: true,
+		split:        split,
 	}, accumulator, images, nil, nil, item.Type); err != nil {
-		return localReapplyNone, nil, err
+		return localReapplyFailure(err)
 	}
 	slog.InfoContext(ctx, "metadata: re-applied changed local metadata", "component", "metadata",
 		"content_id", item.ContentID, "folder_id", folderID)
 	return localReapplyMerged, declared, nil
+}
+
+// Sidecar checks can reach an already matched split without Process.
+// A later file split can add a shared folder whose fields are unsafe.
+func (s *MetadataService) localSplitRead(ctx context.Context, item *models.MediaItem, folderID int, req MetadataRequest, splitMatch *ProcessRequest) (read *splitMovieRead, skip bool, err error) {
+	if splitMatch == nil {
+		if item.Type != matchContentTypeMovie || !contentid.IsLocal(item.ContentID) {
+			return nil, false, nil
+		}
+		pinned, wholeRoots, err := s.pinnedUnmatchedBySplit(ctx, item.ContentID)
+		if err != nil || !pinned || !wholeRoots {
+			return nil, pinned, err
+		}
+	}
+	return &splitMovieRead{
+		status: item.Status, folderID: folderID,
+		files: req.AllGroupFilePaths, roots: req.PrimarySidecarSearchPaths,
+	}, false, nil
+}
+
+// A parsed movie document can contain only artwork or unsupported tags.
+// Neither supplies movie fields to replace the stored metadata on reset.
+func hasSplitMovieMetadata(m *MetadataResult) bool {
+	return firstNonEmpty(m.Title, m.OriginalTitle, m.SortTitle, m.Overview, m.Tagline,
+		m.ReleaseDate, m.OriginalLanguage, m.ContentRating) != "" ||
+		m.Year > 0 || m.Runtime > 0 || m.Ratings != (Ratings{}) ||
+		len(m.Genres)+len(m.Studios)+len(m.Networks)+len(m.Countries)+len(m.Keywords)+
+			len(m.People)+len(m.Videos)+len(m.RatingSources) > 0
 }
 
 // localItemIdentityOutcome decides what the IDs an item's changed local

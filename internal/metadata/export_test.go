@@ -1,6 +1,10 @@
 package metadata
 
-import "context"
+import (
+	"context"
+
+	"github.com/jackc/pgx/v5"
+)
 
 // MatchWithProvidersForTest makes Process match against providers instead of
 // the installed plugin chain, so tests outside the package can run the real
@@ -10,4 +14,8 @@ func MatchWithProvidersForTest(s *MetadataService, language string, providers ..
 		req.Language = language
 		return s.ProcessWithProviders(ctx, req, providers)
 	}
+}
+
+func GuardSplitMovieForTest(ctx context.Context, tx pgx.Tx, id, status, file string, folderID int) error {
+	return guardSplitMovie(ctx, tx, id, &splitMovieRead{status: status, folderID: folderID, files: []string{file}})
 }

@@ -474,7 +474,10 @@ reset fails, and the target keeps its values and locks, when a provider in the
 chain fails to answer, including a search and a fallback-language lookup. A
 not-found answer, or an enrichment provider whose key is missing or rejected, doesn't fail
 it. A reset of an item pinned unmatched fails too, since no provider describes
-it, and a reset whose write merges the item onto another existing item leaves
+it. Once a whole-folder split has a local movie match, manual refresh and
+reset use only local metadata. Refresh respects locks. Reset requires an
+NFO with metadata and no provider IDs. Neither can undo the split.
+A reset whose write merges the item onto another existing item leaves
 that item's edits and locks alone. A reset through a library whose metadata language
 isn't the item's own writes that language's text to the localization rows, as
 any refresh does, and keeps the base row's title, overview and tagline. When
