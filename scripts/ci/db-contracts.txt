@@ -2841,3 +2841,7 @@
 
 # Replacing the activity log indexes keeps every lookup they served indexed.
 ./internal/activitylog TestReplaceIndexesKeepsLookupsIndexedDB
+
+# Metadata writes that skip the artwork pass leave stored artwork columns
+# untouched on conflict so concurrent artwork replacements are preserved.
+./internal/metadata TestPersistItemSkippingArtworkPreservesConcurrentArtworkPostgres
