@@ -1572,7 +1572,7 @@ function MethodLine({
   const t = useT();
   const [first, ...rest] = reasons;
   return (
-    <div className="flex min-w-0 items-center gap-2">
+    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
       <ActivityMethodBadge method={method} />
       {first ? (
         <span title={first.description} className="min-w-0 truncate text-[0.75rem]">
@@ -1614,21 +1614,26 @@ function ConversionLine({ kind, session }: { kind: "video" | "audio"; session: A
   const mode =
     kind === "video" && conversion.delivered ? formatTranscodeModeSummary(session) : null;
   return (
-    <div className="flex min-w-0 items-center gap-1.5 text-[0.75rem]">
-      <Icon aria-hidden="true" className="text-muted-foreground h-3 w-3 shrink-0" />
-      <span className="sr-only">
-        {kind === "video" ? t("web.admin.activity.row.video") : t("web.admin.activity.row.audio")}
-      </span>
-      <span className={`min-w-0 truncate ${conversion.delivered ? "" : "text-muted-foreground"}`}>
-        {conversion.delivered
-          ? t("web.admin.activity.detail.conversion", {
-              source: conversion.source,
-              output: conversion.delivered,
-            })
-          : conversion.source}
+    <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[0.75rem]">
+      <span className="flex min-w-0 items-center gap-1.5">
+        <Icon aria-hidden="true" className="text-muted-foreground h-3 w-3 shrink-0" />
+        <span className="sr-only">
+          {kind === "video" ? t("web.admin.activity.row.video") : t("web.admin.activity.row.audio")}
+        </span>
+        <span className={`min-w-0 truncate ${conversion.delivered ? "" : "text-muted-foreground"}`}>
+          {conversion.delivered
+            ? t("web.admin.activity.detail.conversion", {
+                source: conversion.source,
+                output: conversion.delivered,
+              })
+            : conversion.source}
+        </span>
       </span>
       {mode ? (
-        <span className="border-border text-muted-foreground shrink-0 rounded border px-1 text-[0.625rem] leading-4">
+        <span
+          title={mode}
+          className="border-border text-muted-foreground max-w-full min-w-0 shrink-0 truncate rounded border px-1 text-[0.625rem] leading-4"
+        >
           {mode}
         </span>
       ) : null}
@@ -1698,9 +1703,9 @@ function ActivityMethodBadge({ method }: { method: string }) {
     <span
       aria-label={t("web.admin.activity.row.methodBadge", { method: meta.label })}
       title={meta.description}
-      className={`inline-flex shrink-0 rounded border px-1.5 py-0.5 text-[0.625rem] leading-none font-semibold ${meta.badgeClass}`}
+      className={`inline-flex max-w-full min-w-0 shrink-0 rounded border px-1.5 py-0.5 text-[0.625rem] leading-none font-semibold ${meta.badgeClass}`}
     >
-      {meta.label}
+      <span className="truncate">{meta.label}</span>
     </span>
   );
 }
