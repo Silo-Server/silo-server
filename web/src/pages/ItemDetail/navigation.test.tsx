@@ -22,7 +22,7 @@ vi.mock("@/pages/watchtogether/DetailWatchTogether", () => ({
 
 afterEach(() => vi.unstubAllGlobals());
 
-it("keeps the artwork and episode row mounted while switching selections", async () => {
+async function openSeries(count = 2) {
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -35,8 +35,12 @@ it("keeps the artwork and episode row mounted while switching selections", async
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
-  const series = makeItemDetail("series", { title: "Coast", backdrop_url: "/coast.jpg" });
-  const episodes = [1, 2].map((n) =>
+  const series = makeItemDetail("series", {
+    title: "Coast",
+    play_content_id: "e2",
+    backdrop_url: "/coast.jpg",
+  });
+  const episodes = Array.from({ length: count }, (_, i) => i + 1).map((n) =>
     makeItemDetail("episode", {
       content_id: "e" + n,
       title: "Journey " + n,
@@ -47,7 +51,7 @@ it("keeps the artwork and episode row mounted while switching selections", async
   );
   client.setQueryData(catalogKeys.itemDetail(series.content_id), series);
   client.setQueryData(catalogKeys.seriesSeasons(series.content_id), {
-    seasons: [1, 2].map((n) => ({ content_id: "s" + n, season_number: n, episode_count: 2 })),
+    seasons: [1, 2].map((n) => ({ content_id: "s" + n, season_number: n, episode_count: count })),
   });
   client.setQueryData(catalogKeys.seasonEpisodes(series.content_id, 1), { episodes });
   client.setQueryData(catalogKeys.itemDetail("e1"), episodes[0]);
@@ -61,6 +65,11 @@ it("keeps the artwork and episode row mounted while switching selections", async
     </QueryClientProvider>,
   );
   const first = await screen.findByRole("heading", { name: /Journey 1/ }, { timeout: 4000 });
+  return { first, episodes, client };
+}
+
+it("keeps the artwork and episode row mounted while switching selections", async () => {
+  const { first, episodes, client } = await openSeries();
   const art = document.querySelector('img[src="/coast.jpg"]');
   const next = screen.getByText("Journey 2");
   fireEvent.click(next);
@@ -75,4 +84,27 @@ it("keeps the artwork and episode row mounted while switching selections", async
   fireEvent.click(screen.getByText("Season 2"));
   await waitFor(() => expect(screen.queryByRole("heading", { name: /Journey 2/ })).toBeNull());
   expect(art?.isConnected).toBe(true);
+});
+
+it("returns to the selected episode after browsing a different page", async () => {
+  const { client, episodes } = await openSeries(51);
+  client.setQueryData(catalogKeys.itemDetail("e2"), episodes[1]);
+  fireEvent.click(screen.getByText("51"));
+  expect(screen.getByText("Journey 51")).toBeTruthy();
+  fireEvent.click(screen.getByText("S01E02"));
+  await screen.findByRole("heading", { name: /Journey 2/ });
+  expect(screen.queryByText("Journey 51")).toBeNull();
+  expect(screen.getByText("Journey 2").closest("a")?.getAttribute("aria-current")).toBe("true");
+});
+
+it("keeps the active season pill in place when leaving an episode in that season", async () => {
+  const { first } = await openSeries();
+  const pill = screen.getByText("Season 1").closest("a")!;
+  const scrollBy = vi.fn();
+  vi.stubGlobal("scrollBy", scrollBy);
+  vi.spyOn(pill, "getBoundingClientRect").mockImplementation(
+    () => new DOMRect(0, first.isConnected ? 200 : 260, 80, 40),
+  );
+  fireEvent.click(pill);
+  await waitFor(() => expect(scrollBy).toHaveBeenCalledWith({ top: 60, behavior: "instant" }));
 });

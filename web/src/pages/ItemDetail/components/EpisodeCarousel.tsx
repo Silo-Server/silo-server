@@ -76,6 +76,11 @@ export default function EpisodeCarousel({
     setPanel("unopened");
     setBrowse(undefined);
   }
+  const [previousSelection, setPreviousSelection] = useState(selectedId);
+  if (previousSelection !== selectedId) {
+    setPreviousSelection(selectedId);
+    setBrowse(undefined);
+  }
   // One translation job covers the season overview and all its episodes.
   const detail = useCatalogItemDetail(
     panel === "unopened" || previousSeason !== season.content_id ? undefined : season.content_id,

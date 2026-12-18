@@ -1,4 +1,5 @@
 import { type RefObject, useLayoutEffect, useRef } from "react";
+import { useLocation } from "react-router";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { Season } from "@/api/types";
 import { Button } from "@/components/ui/button";
@@ -35,6 +36,7 @@ export default function SeasonPicker({
     useCarouselEmbla();
   const index = seasons.indexOf(current);
   const active = useRef<HTMLAnchorElement>(null);
+  const { key: locationKey } = useLocation();
 
   // Leaving episode details replaces the hero above this strip. Keep the
   // chosen pill under the viewer's finger even when the two heights differ.
@@ -51,7 +53,7 @@ export default function SeasonPicker({
       if (Math.abs(delta) > 1) window.scrollBy({ top: delta, behavior: "instant" });
     });
     return () => cancelAnimationFrame(frame);
-  }, [anchorRef, current.content_id]);
+  }, [anchorRef, current.content_id, locationKey]);
 
   useLayoutEffect(() => {
     if (!emblaApi) return;
