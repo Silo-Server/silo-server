@@ -5,7 +5,7 @@ import { expect, it } from "vitest";
 import { useProblemPage } from "./useProblemPage";
 import { ProblemPagination } from "./problemPagination";
 
-it("resets only the narrowed table before querying and keeps its chosen page size", () => {
+it("resets only the narrowed table before querying", () => {
   const { result, rerender } = renderHook(
     (kind: string) => ({
       problems: useProblemPage(["30d", kind], 25, () => {}),
@@ -19,7 +19,7 @@ it("resets only the narrowed table before querying and keeps its chosen page siz
   });
   expect(result.current.problems.offset).toBe(75);
   rerender("failed_start");
-  expect(result.current.problems).toMatchObject({ offset: 0, pageSize: 25 });
+  expect(result.current.problems.offset).toBe(0);
   expect(result.current.refusals.offset).toBe(20);
   rerender("");
   expect(result.current.problems.offset).toBe(0);

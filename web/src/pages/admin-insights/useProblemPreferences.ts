@@ -28,10 +28,16 @@ function filtersOnly(params: URLSearchParams) {
   return filters.toString();
 }
 
-export const PROBLEM_PAGE_SIZES = [10, 25, 50, 100];
-const DEFAULTS = { filters: "", groups: 10, problems: 10, refusals: 10 };
+const DEFAULT_SIZE = 10;
+export const PROBLEM_PAGE_SIZES = [DEFAULT_SIZE, 25, 50, 100];
+const DEFAULTS = {
+  filters: "",
+  groups: DEFAULT_SIZE,
+  problems: DEFAULT_SIZE,
+  refusals: DEFAULT_SIZE,
+};
 type Preferences = typeof DEFAULTS;
-export type ProblemTable = Exclude<keyof Preferences, "filters">;
+type ProblemTable = Exclude<keyof Preferences, "filters">;
 
 function load(key: string | null): Preferences {
   if (!key) return DEFAULTS;
@@ -40,7 +46,7 @@ function load(key: string | null): Preferences {
     if (value) {
       const saved = JSON.parse(value);
       const size = (n: unknown) =>
-        typeof n === "number" && PROBLEM_PAGE_SIZES.includes(n) ? n : 10;
+        typeof n === "number" && PROBLEM_PAGE_SIZES.includes(n) ? n : DEFAULT_SIZE;
       return {
         filters:
           typeof saved.filters === "string" ? filtersOnly(new URLSearchParams(saved.filters)) : "",
@@ -56,7 +62,12 @@ function load(key: string | null): Preferences {
 }
 
 function isDefault(p: Preferences) {
-  return !p.filters && p.groups === 10 && p.problems === 10 && p.refusals === 10;
+  return (
+    !p.filters &&
+    p.groups === DEFAULT_SIZE &&
+    p.problems === DEFAULT_SIZE &&
+    p.refusals === DEFAULT_SIZE
+  );
 }
 
 export function useProblemPreferences() {
@@ -117,6 +128,6 @@ export function useProblemPreferences() {
     reset,
     sizes: prefs,
     setSize,
-    hasPreferences: !isDefault(prefs) || !!filtersOnly(params),
+    hasPreferences: !isDefault(prefs) || FILTERS.some((key) => !!params.get(key)),
   };
 }
