@@ -478,21 +478,28 @@ func BeginStreamSigningRotation(ctx context.Context, store StreamSigningKeysStor
 // set, and until every API server and proxy has read it (each reads at least
 // every 30 seconds) a token signed under one set fails on a proxy that holds
 // the other; clients that are refused start playback again. A deployment
-// with no keys gets ErrNoStreamSigningKeys: there is nothing to replace.
+// with no keys gets ErrNoStreamSigningKeys: there is nothing to replace. The
+// stored set is never parsed, so a replacement also repairs one that no
+// longer reads.
 func ReplaceStreamSigningKeys(ctx context.Context, store StreamSigningKeysStore, now time.Time) (*StreamSigningKeys, string, error) {
-	var kid string
-	keys, err := updateStreamSigningKeys(ctx, store, func(*StreamSigningKeys) (*StreamSigningKeys, error) {
-		fresh, err := newStreamSigningKeys(nil, now)
-		if err != nil {
-			return nil, err
+	fresh, err := newStreamSigningKeys(nil, now)
+	if err != nil {
+		return nil, "", err
+	}
+	encoded, err := fresh.marshal()
+	if err != nil {
+		return nil, "", err
+	}
+	err = store.UpdateValueAtomic(ctx, StreamSigningKeysSettingKey, func(current string) (string, error) {
+		if strings.TrimSpace(current) == "" {
+			return "", ErrNoStreamSigningKeys
 		}
-		kid = fresh.keys[0].ID
-		return fresh, nil
+		return encoded, nil
 	})
 	if err != nil {
 		return nil, "", err
 	}
-	return keys, kid, nil
+	return fresh, fresh.keys[0].ID, nil
 }
 
 // AdvanceStreamSigningKeys applies the rotation steps due at now (see

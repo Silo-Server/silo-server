@@ -329,3 +329,23 @@ func TestReplaceStreamSigningKeysDropsEveryOldKeyAtOnce(t *testing.T) {
 		}
 	}
 }
+
+// A stored set that no longer parses is not a reason to refuse the
+// emergency replacement: it is what repairs it.
+func TestReplaceStreamSigningKeysRepairsAnUnreadableSet(t *testing.T) {
+	ctx := context.Background()
+	store := &secretStore{}
+	if _, err := store.SetIfAbsent(ctx, StreamSigningKeysSettingKey, "{not a key set"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadStreamSigningKeys(ctx, store); err == nil {
+		t.Fatal("the damaged set was read")
+	}
+	_, kid, err := ReplaceStreamSigningKeys(ctx, store, signingT0)
+	if err != nil {
+		t.Fatalf("replacing an unreadable set: %v", err)
+	}
+	if signing, _, _ := mustStoredSigningKeys(t, store).Signing(); signing != kid {
+		t.Fatalf("stored signing key %q, want the new %q", signing, kid)
+	}
+}
