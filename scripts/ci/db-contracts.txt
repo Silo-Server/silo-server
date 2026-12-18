@@ -2546,4 +2546,4 @@
 
 # Metadata writes that skip the artwork pass leave stored artwork columns
 # untouched on conflict so concurrent artwork replacements are preserved.
-./internal/metadata TestPersistItemSkippingArtworkPreservesConcurrentArtworkPostgres
+./internal/metadata TestMergeAndPersistSkippingArtworkPreservesConcurrentArtworkPostgres
