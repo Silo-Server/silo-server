@@ -2740,8 +2740,13 @@ window. The implementation and its edge cases are documented in
   rows with equal counts or timestamps distinct when continuing a list.
 
   The web admin requests `include_total=true` to show the matching row range in each
-  footer. Otherwise the response omits `groups_total`, `problems_total` and
-  `refusals_total`. Summary counts and the timeline are always for the report window.
+  footer. This returns `groups_total`, `problems_total` and `refusals_total` along with
+  `groups_before`, `problems_before` and `refusals_before`. Each `*_before` counts the
+  matching rows up to and including the cursor boundary in the current read. It is zero
+  on the first page. Adding the number of returned rows gives the last displayed row
+  number even if earlier records expired. These counts are response metadata only.
+  Omit `include_total` to leave out all six counts. Summary counts and the timeline
+  always cover the report window.
 
   The response's `as_of` is the report cutoff. Each cursor carries that cutoff so later
   pages exclude newer session endings and refusal attempts. Cursors in one request must

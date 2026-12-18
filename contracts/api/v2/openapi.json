@@ -15893,6 +15893,11 @@
             },
             "type": "array"
           },
+          "groups_before": {
+            "description": "Number of matching groups preceding this page in the current report",
+            "format": "int64",
+            "type": "integer"
+          },
           "groups_page": {
             "$ref": "#/components/schemas/PageInfo"
           },
@@ -15919,6 +15924,11 @@
             },
             "type": "array"
           },
+          "problems_before": {
+            "description": "Number of matching sessions preceding this page in the current report",
+            "format": "int64",
+            "type": "integer"
+          },
           "problems_page": {
             "$ref": "#/components/schemas/PageInfo"
           },
@@ -15937,6 +15947,11 @@
               "$ref": "#/components/schemas/AdminInsightsProblemRefusal"
             },
             "type": "array"
+          },
+          "refusals_before": {
+            "description": "Number of matching refusal groups preceding this page in the current report",
+            "format": "int64",
+            "type": "integer"
           },
           "refusals_page": {
             "$ref": "#/components/schemas/PageInfo"
@@ -107497,12 +107512,12 @@
             }
           },
           {
-            "description": "Return exact matching row counts for all three lists",
+            "description": "Return exact matching row counts and counts before each page for all three lists",
             "explode": false,
             "in": "query",
             "name": "include_total",
             "schema": {
-              "description": "Return exact matching row counts for all three lists",
+              "description": "Return exact matching row counts and counts before each page for all three lists",
               "type": "boolean"
             }
           },

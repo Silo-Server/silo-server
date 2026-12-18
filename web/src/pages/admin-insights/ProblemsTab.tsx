@@ -316,6 +316,7 @@ export function ProblemsTab({
         <ProblemPagination
           pagination={page}
           total={data[`${table}_total`] ?? 0}
+          before={data[`${table}_before`] ?? 0}
           rowCount={data[table].length}
           pageInfo={data[`${table}_page`]}
           updating={query.isFetching || query.isPlaceholderData}

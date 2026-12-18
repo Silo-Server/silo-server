@@ -250,25 +250,26 @@ func (f *fakeAdminInsights) ReadAdminInsightsProblems(_ context.Context, q handl
 	out := &handlers.AdminInsightsProblems{
 		From: fixedTime().AddDate(0, 0, -29).Truncate(24 * time.Hour), To: fixedTime(), TZ: q.TZ, GroupBy: handlers.InsightsProblemsGroupClient,
 		Coverage: handlers.AdminInsightsProblemsCoverage{
-			Sessions: 1240, ReportingSessions: 1102, PicturedSessions: 1060, UnreportedSessions: 138, UnverifiedWebSessions: 3,
+			Sessions: 2, ReportingSessions: 2, PicturedSessions: 1,
 			ReportsSince: &since, RefusalsSince: fixedTime().AddDate(0, 0, -90),
 		},
 		Totals: handlers.AdminInsightsProblemsTotals{
-			Problems: 37, FailedStarts: 12, HeavyBuffering: 20, EndedBeforePicture: 21,
-			RefusedStarts: handlers.AdminInsightsProblemsRefusals{Fault: 5, NotSupported: 14, Policy: 18},
+			Problems: 2, FailedStarts: 1, HeavyBuffering: 1,
+			RefusedStarts: handlers.AdminInsightsProblemsRefusals{NotSupported: 14},
 		},
 		AsOf:              cutoff,
 		GroupsTruncated:   q.GroupsLimit == 1,
 		ProblemsTruncated: q.ProblemsLimit == 2,
 		RefusalsTruncated: q.RefusalsLimit == 1,
 		Timeline: []handlers.AdminInsightsProblemsDay{
-			{Date: "2026-01-01", FailedStarts: 11, HeavyBuffering: 19, EndedBeforePicture: 21, Fault: 5, NotSupported: 14, Policy: 18},
+			{Date: "2026-01-01", NotSupported: 14},
 			{Date: "2026-01-02", FailedStarts: 1, HeavyBuffering: 1},
 		},
 		NotSupportedReasons: []handlers.AdminInsightsNotSupportedReason{{Reason: "client_hls_unsupported", Count: 14, Clients: []string{"Silo Roku"}}},
-		Groups: []handlers.AdminInsightsProblemsGroup{{
-			Key: "Silo Apple TV", Sessions: 410, PicturedSessions: 398, FailedStarts: 3, EndedBeforePicture: 6, HeavyBuffering: 9, RefusedStarts: 5,
-		}},
+		Groups: []handlers.AdminInsightsProblemsGroup{
+			{Key: "Silo Android", Sessions: 1, PicturedSessions: 1, HeavyBuffering: 1},
+			{Key: "Silo Web", Sessions: 1, FailedStarts: 1},
+		},
 		Problems: []handlers.AdminInsightsProblemSession{
 			{
 				Kind: handlers.InsightsProblemKindHeavyBuffering, SessionID: "sess-1", StartedAt: fixedTime().Add(-9 * time.Minute), EndedAt: fixedTime().Add(-time.Minute),
@@ -290,9 +291,21 @@ func (f *fakeAdminInsights) ReadAdminInsightsProblems(_ context.Context, q handl
 			ClientName: "Silo Roku", DevicePlatform: "roku", DeviceModel: "Ultra",
 		}},
 	}
-	out.GroupsTotal = int64(len(out.Groups))
-	out.ProblemsTotal = int64(len(out.Problems))
-	out.RefusalsTotal = int64(len(out.Refusals))
+	if out.GroupsTruncated {
+		out.Groups = out.Groups[:1]
+	}
+	if q.GroupsAfter != nil {
+		out.GroupsBefore = 1
+	}
+	if q.ProblemsAfter != nil {
+		out.ProblemsBefore = 2
+	}
+	if q.RefusalsAfter != nil {
+		out.RefusalsBefore = 1
+	}
+	out.GroupsTotal = out.GroupsBefore + int64(len(out.Groups))
+	out.ProblemsTotal = out.ProblemsBefore + int64(len(out.Problems))
+	out.RefusalsTotal = out.RefusalsBefore + int64(len(out.Refusals))
 	if out.GroupsTruncated {
 		out.GroupsTotal++
 	}
@@ -481,12 +494,15 @@ func TestAdminInsightsProblemCursors(t *testing.T) {
 	const path = Prefix + "/admin/insights/problems/page?groups_limit=1&problems_limit=2&refusals_limit=1"
 	rec := do(t, h, http.MethodGet, path, "", actingRequestAdmin)
 	var got struct {
-		Groups   PageInfo `json:"groups_page"`
-		Problems PageInfo `json:"problems_page"`
-		Refusals PageInfo `json:"refusals_page"`
-		Total    *int64   `json:"groups_total"`
+		Groups         PageInfo `json:"groups_page"`
+		Problems       PageInfo `json:"problems_page"`
+		Refusals       PageInfo `json:"refusals_page"`
+		Total          *int64   `json:"groups_total"`
+		GroupsBefore   *int64   `json:"groups_before"`
+		ProblemsBefore *int64   `json:"problems_before"`
+		RefusalsBefore *int64   `json:"refusals_before"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != 200 || got.Total != nil {
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != 200 || got.Total != nil || got.GroupsBefore != nil || got.ProblemsBefore != nil || got.RefusalsBefore != nil {
 		t.Fatalf("first page status %d, totals should be opt-in: %+v %v", rec.Code, got, err)
 	}
 	for _, page := range []PageInfo{got.Groups, got.Problems, got.Refusals} {
@@ -502,10 +518,13 @@ func TestAdminInsightsProblemCursors(t *testing.T) {
 	requireProblem(t, do(t, h, http.MethodGet, path+"&groups_cursor="+g, "", bearer(otherAdminToken)), TypeInvalidCursor)
 	more := do(t, h, http.MethodGet, path+"&groups_cursor="+g+"&problems_cursor="+p+"&refusals_cursor="+r+"&include_total=true", "", actingRequestAdmin)
 	q := svc.problemsQuery
-	if more.Code != 200 || !q.AsOf.Equal(fixedTime()) || q.GroupsAfter == nil || q.GroupsAfter.Key != "Silo Apple TV" ||
+	if more.Code != 200 || !q.AsOf.Equal(fixedTime()) || q.GroupsAfter == nil || q.GroupsAfter.Key != "Silo Android" ||
 		q.ProblemsAfter == nil || q.ProblemsAfter.SessionID != "sess-2" ||
 		q.RefusalsAfter == nil || q.RefusalsAfter.ID != 73 {
 		t.Fatalf("resume: %d %+v", more.Code, q)
+	}
+	if err := json.Unmarshal(more.Body.Bytes(), &got); err != nil || got.GroupsBefore == nil || *got.GroupsBefore != 1 || got.ProblemsBefore == nil || *got.ProblemsBefore != 2 || got.RefusalsBefore == nil || *got.RefusalsBefore != 1 {
+		t.Fatalf("resume counts missing or incorrect: %s", more.Body.String())
 	}
 	// Another list's kind can change while retaining the group cursor.
 	rec = do(t, h, http.MethodGet, path+"&problem_kind=heavy_buffering&groups_cursor="+g, "", actingRequestAdmin)

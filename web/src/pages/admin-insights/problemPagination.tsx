@@ -8,12 +8,14 @@ export function ProblemPagination({
   total,
   updating,
   pageInfo,
+  before,
   rowCount,
 }: {
   pagination: ReturnType<typeof useProblemPage>;
   total: number;
   updating?: boolean;
   pageInfo: { has_more: boolean; next_cursor?: string };
+  before: number;
   rowCount: number;
 }) {
   const { page, onPageChange } = pagination;
@@ -33,7 +35,7 @@ export function ProblemPagination({
           if (!updating) pagination.onPageSizeChange(size);
         }}
         total={total}
-        cursorPage={{ hasMore: pageInfo.has_more && !!pageInfo.next_cursor, rowCount }}
+        cursorPage={{ hasMore: pageInfo.has_more && !!pageInfo.next_cursor, before, rowCount }}
         pageSizeOptions={PROBLEM_PAGE_SIZES}
         className="mt-4 flex-wrap"
       />

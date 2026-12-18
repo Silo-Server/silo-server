@@ -238,6 +238,9 @@ type AdminInsightsProblems struct {
 	NotSupportedReasons []AdminInsightsNotSupportedReason
 	GroupBy             string
 	Timeline            []AdminInsightsProblemsDay
+	GroupsBefore        int64
+	ProblemsBefore      int64
+	RefusalsBefore      int64
 	GroupsTotal         int64
 	ProblemsTotal       int64
 	RefusalsTotal       int64
@@ -482,6 +485,8 @@ session_summary AS (
 		count(*) FILTER (WHERE unverified), count(*) FILTER (WHERE failed_start),
 		count(*) FILTER (WHERE heavy_buffering), count(*) FILTER (WHERE ended_before_picture),
 		count(*) FILTER (WHERE {PROBLEM_MATCH}), (SELECT count(*) FROM group_counts),
+		count(*) FILTER (WHERE {PROBLEM_MATCH} AND NOT ({PROBLEMS_AFTER})),
+		(SELECT count(*) FROM group_counts WHERE NOT ({GROUPS_AFTER})),
 		COALESCE((SELECT json_agg(g ORDER BY g.sessions DESC, g.key) FROM group_page g), '[]'),
 		COALESCE((SELECT json_agg(d ORDER BY d.started_at DESC, d.session_id DESC) FROM details d), '[]')
 	FROM sessions
@@ -592,9 +597,9 @@ func queryInsightsProblems(ctx context.Context, tx pgx.Tx, win resolvedInsightsW
 	if err := tx.QueryRow(ctx, query, args...).Scan(
 		&c.Sessions, &c.ReportingSessions, &c.PicturedSessions, &c.UnverifiedWebSessions,
 		&totals.FailedStarts, &totals.HeavyBuffering, &totals.EndedBeforePicture,
-		&out.ProblemsTotal, &out.GroupsTotal, &out.Groups, &out.Problems,
+		&out.ProblemsTotal, &out.GroupsTotal, &out.ProblemsBefore, &out.GroupsBefore, &out.Groups, &out.Problems,
 		&totals.RefusedStarts.Fault, &totals.RefusedStarts.NotSupported, &totals.RefusedStarts.Policy,
-		&out.RefusalsTotal, &out.NotSupportedReasons, &out.Refusals, &out.Timeline,
+		&out.RefusalsTotal, &out.RefusalsBefore, &out.NotSupportedReasons, &out.Refusals, &out.Timeline,
 	); err != nil {
 		return fmt.Errorf("querying insights problems: %w", err)
 	}
@@ -668,6 +673,7 @@ refusal_summary AS (
 		COALESCE(sum(count) FILTER (WHERE kind = 'not_supported'), 0)::bigint,
 		COALESCE(sum(count) FILTER (WHERE kind = 'policy'), 0)::bigint,
 		count(*) FILTER (WHERE {REFUSAL_MATCH}),
+		count(*) FILTER (WHERE {REFUSAL_MATCH} AND NOT ({REFUSALS_AFTER})),
 		COALESCE((SELECT json_agg(u ORDER BY u.count DESC, u.reason) FROM unsupported u), '[]'),
 		COALESCE((SELECT json_agg(d ORDER BY {REFUSAL_ORDER}) FROM refusal_details d), '[]')
 	FROM grouped

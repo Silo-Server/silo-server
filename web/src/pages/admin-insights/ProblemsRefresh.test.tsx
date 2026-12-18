@@ -62,6 +62,7 @@ function openProblems({
           : "First session";
       const result = {
         ...page,
+        totals: { ...page.totals, refused_starts: { ...page.totals.refused_starts, fault: 1 } },
         problems: [{ ...page.problems[1], title }],
         groups_page: { has_more: false },
         problems_page: searchParams.has("problems_cursor")

@@ -3,24 +3,24 @@
   "to": "2026-01-02T03:04:05.678Z",
   "tz": "UTC",
   "coverage": {
-    "sessions": 1240,
-    "reporting_sessions": 1102,
-    "pictured_sessions": 1060,
-    "unreported_sessions": 138,
-    "unverified_web_sessions": 3,
+    "sessions": 2,
+    "reporting_sessions": 2,
+    "pictured_sessions": 1,
+    "unreported_sessions": 0,
+    "unverified_web_sessions": 0,
     "reports_since": "2025-12-13T03:04:05.678Z",
     "refusals_since": "2025-10-04T03:04:05.678Z"
   },
   "totals": {
-    "problems": 37,
-    "failed_starts": 12,
+    "problems": 2,
+    "failed_starts": 1,
     "refused_starts": {
-      "fault": 5,
+      "fault": 0,
       "not_supported": 14,
-      "policy": 18
+      "policy": 0
     },
-    "heavy_buffering": 20,
-    "ended_before_picture": 21
+    "heavy_buffering": 1,
+    "ended_before_picture": 0
   },
   "not_supported_reasons": [
     {
@@ -34,14 +34,24 @@
   "group_by": "client",
   "groups": [
     {
-      "key": "Silo Apple TV",
-      "sessions": 410,
-      "pictured_sessions": 398,
-      "failed_starts": 3,
-      "ended_before_picture": 6,
-      "heavy_buffering": 9,
+      "key": "Silo Android",
+      "sessions": 1,
+      "pictured_sessions": 1,
+      "failed_starts": 0,
+      "ended_before_picture": 0,
+      "heavy_buffering": 1,
       "unverified_web_sessions": 0,
-      "refused_starts": 5
+      "refused_starts": 0
+    },
+    {
+      "key": "Silo Web",
+      "sessions": 1,
+      "pictured_sessions": 0,
+      "failed_starts": 1,
+      "ended_before_picture": 0,
+      "heavy_buffering": 0,
+      "unverified_web_sessions": 0,
+      "refused_starts": 0
     }
   ],
   "groups_truncated": false,
@@ -125,12 +135,12 @@
   "timeline": [
     {
       "date": "2026-01-01",
-      "failed_starts": 11,
-      "heavy_buffering": 19,
-      "ended_before_picture": 21,
-      "fault": 5,
+      "failed_starts": 0,
+      "heavy_buffering": 0,
+      "ended_before_picture": 0,
+      "fault": 0,
       "not_supported": 14,
-      "policy": 18
+      "policy": 0
     },
     {
       "date": "2026-01-02",
@@ -145,13 +155,16 @@
   "groups_page": {
     "has_more": false
   },
-  "groups_total": 1,
+  "groups_total": 2,
+  "groups_before": 0,
   "problems_page": {
     "has_more": false
   },
   "problems_total": 2,
+  "problems_before": 0,
   "refusals_page": {
     "has_more": false
   },
-  "refusals_total": 1
+  "refusals_total": 1,
+  "refusals_before": 0
 }

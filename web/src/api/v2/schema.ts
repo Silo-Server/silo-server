@@ -23173,6 +23173,11 @@ export interface components {
       group_by: "client" | "platform" | "device" | "play_method" | "adaptation_reason";
       /** @description Groups ordered by session count, highest first */
       groups: components["schemas"]["AdminInsightsProblemsGroup"][];
+      /**
+       * Format: int64
+       * @description Number of matching groups preceding this page in the current report
+       */
+      groups_before?: number;
       groups_page: components["schemas"]["PageInfo"];
       /**
        * Format: int64
@@ -23185,6 +23190,11 @@ export interface components {
       not_supported_reasons: components["schemas"]["AdminInsightsNotSupportedReason"][];
       /** @description Sessions that failed to start, ended before a picture or buffered heavily, newest first */
       problems: components["schemas"]["AdminInsightsProblemSession"][];
+      /**
+       * Format: int64
+       * @description Number of matching sessions preceding this page in the current report
+       */
+      problems_before?: number;
       problems_page: components["schemas"]["PageInfo"];
       /**
        * Format: int64
@@ -23195,6 +23205,11 @@ export interface components {
       problems_truncated: boolean;
       /** @description Refusal groups, newest first */
       refusals: components["schemas"]["AdminInsightsProblemRefusal"][];
+      /**
+       * Format: int64
+       * @description Number of matching refusal groups preceding this page in the current report
+       */
+      refusals_before?: number;
       refusals_page: components["schemas"]["PageInfo"];
       /**
        * Format: int64
@@ -69963,7 +69978,7 @@ export interface operations {
         groups_cursor?: string;
         /** @description Page size for groups */
         groups_limit?: number;
-        /** @description Return exact matching row counts for all three lists */
+        /** @description Return exact matching row counts and counts before each page for all three lists */
         include_total?: boolean;
         /** @description Restrict to media belonging to this library */
         library_id?: string;

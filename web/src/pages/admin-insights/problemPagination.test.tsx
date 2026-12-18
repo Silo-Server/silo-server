@@ -57,17 +57,24 @@ it("walks back through the visited cursors and clears history on the first page"
   expect(result.current.page).toBe(0);
 });
 
-it("keeps the last cursor navigable when earlier rows expire", () => {
-  const { result } = renderHook(() => useProblemPage(["30d"], 10, () => {}));
-  act(() => result.current.onPageChange(1, "second"));
-  const { container, getByLabelText } = render(
-    <ProblemPagination
-      pagination={result.current}
-      total={9}
-      rowCount={3}
-      pageInfo={{ has_more: false }}
-    />,
-  );
-  expect(container).toHaveTextContent("7–9 of 9");
-  expect(getByLabelText("Previous page")).toBeEnabled();
-});
+it.each([
+  { total: 29, before: 7, rowCount: 10, next: "third", range: "8–17 of 29" },
+  { total: 9, before: 6, rowCount: 3, next: undefined, range: "7–9 of 9" },
+])(
+  "shows the current cursor range $range when earlier rows expire",
+  ({ total, before, rowCount, next, range }) => {
+    const { result } = renderHook(() => useProblemPage(["30d"], 10, () => {}));
+    act(() => result.current.onPageChange(1, "second"));
+    const { container, getByLabelText } = render(
+      <ProblemPagination
+        pagination={result.current}
+        total={total}
+        before={before}
+        rowCount={rowCount}
+        pageInfo={{ has_more: !!next, next_cursor: next }}
+      />,
+    );
+    expect(container).toHaveTextContent(range);
+    expect(getByLabelText("Previous page")).toBeEnabled();
+  },
+);

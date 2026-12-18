@@ -23,7 +23,7 @@ export interface TablePaginationProps {
   total: number;
   onPageChange: (page: number) => void;
   /** Cursor lists can move through visited pages or follow the next cursor only. */
-  cursorPage?: { hasMore: boolean; rowCount: number };
+  cursorPage?: { hasMore: boolean; before: number; rowCount: number };
   /** When provided, renders a rows-per-page selector. */
   onPageSizeChange?: (size: number) => void;
   pageSizeOptions?: number[];
@@ -56,9 +56,10 @@ export function TablePagination({
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const sequential = cursorPage !== undefined;
   const safePage = sequential ? page : Math.min(Math.max(page, 0), pageCount - 1);
-  // The final cursor may contain fewer rows after retention changes the total.
-  const to = cursorPage && !cursorPage.hasMore ? total : Math.min((safePage + 1) * pageSize, total);
-  const from = cursorPage ? Math.max(1, to - cursorPage.rowCount + 1) : safePage * pageSize + 1;
+  // Earlier rows can expire while the cursor still points to the same boundary.
+  const before = cursorPage?.before ?? safePage * pageSize;
+  const from = before + 1;
+  const to = Math.min(before + (cursorPage?.rowCount ?? pageSize), total);
   const window = sequential ? [] : pageWindow(safePage, pageCount);
   const num = (chunks: ReactNode) => (
     <span className="text-foreground font-medium tabular-nums">{chunks}</span>

@@ -34,7 +34,7 @@ type AdminInsightsProblemsInput struct {
 
 type AdminInsightsProblemsPageInput struct {
 	AdminInsightsProblemsInput
-	IncludeTotal   bool   `query:"include_total" doc:"Return exact matching row counts for all three lists"`
+	IncludeTotal   bool   `query:"include_total" doc:"Return exact matching row counts and counts before each page for all three lists"`
 	GroupsLimit    int    `query:"groups_limit" minimum:"1" maximum:"200" default:"50" doc:"Page size for groups"`
 	GroupsCursor   string `query:"groups_cursor" maxLength:"8192" doc:"Opaque continuation from groups_page.next_cursor. Combine only cursors from the same report cutoff."`
 	ProblemsLimit  int    `query:"problems_limit" minimum:"1" maximum:"100" default:"50" doc:"Page size for problems"`
@@ -142,14 +142,17 @@ type AdminInsightsProblemsDay struct {
 
 type AdminInsightsProblemsPage struct {
 	AdminInsightsProblems
-	AsOf          Instant                    `json:"as_of" doc:"UTC cutoff for the report. Each continuation cursor carries this instant."`
-	Timeline      []AdminInsightsProblemsDay `json:"timeline" doc:"Sessions and individual refused attempts per local day across the full window, oldest first. Empty dates are omitted. List filters and pagination do not affect these counts."`
-	GroupsPage    PageInfo                   `json:"groups_page"`
-	GroupsTotal   *int64                     `json:"groups_total,omitempty" doc:"Number of matching groups before pagination"`
-	ProblemsPage  PageInfo                   `json:"problems_page"`
-	ProblemsTotal *int64                     `json:"problems_total,omitempty" doc:"Number of matching sessions after problem_kind and before pagination"`
-	RefusalsPage  PageInfo                   `json:"refusals_page"`
-	RefusalsTotal *int64                     `json:"refusals_total,omitempty" doc:"Number of refusal groups after refusal_kind and before pagination"`
+	AsOf           Instant                    `json:"as_of" doc:"UTC cutoff for the report. Each continuation cursor carries this instant."`
+	Timeline       []AdminInsightsProblemsDay `json:"timeline" doc:"Sessions and individual refused attempts per local day across the full window, oldest first. Empty dates are omitted. List filters and pagination do not affect these counts."`
+	GroupsPage     PageInfo                   `json:"groups_page"`
+	GroupsTotal    *int64                     `json:"groups_total,omitempty" doc:"Number of matching groups before pagination"`
+	GroupsBefore   *int64                     `json:"groups_before,omitempty" doc:"Number of matching groups preceding this page in the current report"`
+	ProblemsPage   PageInfo                   `json:"problems_page"`
+	ProblemsTotal  *int64                     `json:"problems_total,omitempty" doc:"Number of matching sessions after problem_kind and before pagination"`
+	ProblemsBefore *int64                     `json:"problems_before,omitempty" doc:"Number of matching sessions preceding this page in the current report"`
+	RefusalsPage   PageInfo                   `json:"refusals_page"`
+	RefusalsTotal  *int64                     `json:"refusals_total,omitempty" doc:"Number of refusal groups after refusal_kind and before pagination"`
+	RefusalsBefore *int64                     `json:"refusals_before,omitempty" doc:"Number of matching refusal groups preceding this page in the current report"`
 }
 
 type AdminInsightsProblems struct {
@@ -219,6 +222,7 @@ func registerAdminInsightsProblems(reg *Registry) {
 			Timeline:              make([]AdminInsightsProblemsDay, len(res.Timeline)),
 		}
 		if in.IncludeTotal {
+			body.GroupsBefore, body.ProblemsBefore, body.RefusalsBefore = &res.GroupsBefore, &res.ProblemsBefore, &res.RefusalsBefore
 			body.GroupsTotal, body.ProblemsTotal, body.RefusalsTotal = &res.GroupsTotal, &res.ProblemsTotal, &res.RefusalsTotal
 		}
 		if res.GroupsTruncated {

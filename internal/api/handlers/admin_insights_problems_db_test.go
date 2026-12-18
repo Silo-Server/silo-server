@@ -290,7 +290,7 @@ func TestAdminInsightsProblemsClassifierDB(t *testing.T) {
 		first := f.read(t, AdminInsightsProblemsQuery{ProblemKind: tc.kind, ProblemsLimit: 1})
 		top := first.Problems[0]
 		page := f.read(t, AdminInsightsProblemsQuery{ProblemKind: tc.kind, ProblemsAfter: &InsightsProblemPosition{StartedAt: top.StartedAt, SessionID: top.SessionID}, ProblemsLimit: 1})
-		if page.ProblemsTotal != tc.total || len(page.Problems) != 1 || len(tc.ids) < 2 ||
+		if page.ProblemsBefore != 1 || page.ProblemsTotal != tc.total || len(page.Problems) != 1 || len(tc.ids) < 2 ||
 			page.Problems[0].SessionID != tc.ids[1] || !page.ProblemsTruncated || page.Totals != out.Totals ||
 			!reflect.DeepEqual(page.Timeline, out.Timeline) {
 			t.Errorf("%s page = %+v, total %d, want second of %d and unchanged summary and timeline", tc.kind, page.Problems, page.ProblemsTotal, tc.total)
@@ -364,7 +364,7 @@ func problemsGroupCap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if page.GroupsTotal != 402 || len(page.Groups) != 2 || page.Groups[0].Key != "client-200" || page.Groups[1].Key != "aaa-1" || !page.GroupsTruncated {
+	if page.GroupsBefore != 200 || page.GroupsTotal != 402 || len(page.Groups) != 2 || page.Groups[0].Key != "client-200" || page.Groups[1].Key != "aaa-1" || !page.GroupsTruncated {
 		t.Errorf("group boundary = %+v, total %d, want last session group then first refusal-only group", page.Groups, page.GroupsTotal)
 	}
 	for name, q := range map[string]AdminInsightsProblemsQuery{
@@ -383,6 +383,16 @@ func problemsGroupCap(t *testing.T) {
 				t.Errorf("refusal cap: listed=%d truncated=%v totals=%+v", len(out.Refusals), out.RefusalsTruncated, out.Totals.RefusedStarts)
 			}
 		}
+	}
+	// Three session groups leave the window, including the cursor boundary.
+	// The boundary client now sorts after the cursor as a refusal-only group.
+	if _, err := f.pool.Exec(t.Context(), `UPDATE admin_playback_history SET started_at = started_at - interval '8 days', ended_at = ended_at - interval '8 days'
+        WHERE client_name IN ('client-197', 'client-198', 'client-199')`); err != nil {
+		t.Fatal(err)
+	}
+	shifted := f.read(t, q)
+	if shifted.GroupsBefore != 197 || len(shifted.Groups) == 0 || shifted.Groups[0].Key != "client-200" {
+		t.Errorf("groups before cursor = %d, rows = %+v, want 197 before client-200", shifted.GroupsBefore, shifted.Groups)
 	}
 }
 
@@ -567,7 +577,7 @@ func problemsRefusals(t *testing.T) {
 	first := f.read(t, AdminInsightsProblemsQuery{RefusalKind: InsightsRefusalKindNotSupported, RefusalsLimit: 1})
 	top := first.Refusals[0]
 	page := f.read(t, AdminInsightsProblemsQuery{RefusalKind: InsightsRefusalKindNotSupported, RefusalsLimit: 1, RefusalsAfter: &InsightsRefusalPosition{LastAt: top.LastAt, ID: top.ID}})
-	if page.RefusalsTotal != 2 || len(page.Refusals) != 1 || page.Refusals[0].Count != 2 || page.RefusalsTruncated || page.Totals != out.Totals {
+	if page.RefusalsBefore != 1 || page.RefusalsTotal != 2 || len(page.Refusals) != 1 || page.Refusals[0].Count != 2 || page.RefusalsTruncated || page.Totals != out.Totals {
 		t.Errorf("unsupported page = %+v, total %d, want the repeated refusal and unchanged summary", page.Refusals, page.RefusalsTotal)
 	}
 	if repeated != 2 {
