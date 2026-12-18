@@ -2543,3 +2543,7 @@
 ./internal/userstore/pgstore TestPartyHistoryAndProfileRemovalDB
 ./internal/watchtogether TestPartyHistoryRemovalOrdersPendingCheckpointPG
 ./internal/watchtogether TestPendingSQLiteRemovalCannotResurfacePG
+
+# Metadata writes that skip the artwork pass leave stored artwork columns
+# untouched on conflict so concurrent artwork replacements are preserved.
+./internal/metadata TestMergeAndPersistSkippingArtworkPreservesConcurrentArtworkPostgres
