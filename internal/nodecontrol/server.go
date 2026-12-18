@@ -271,17 +271,29 @@ func (s *Server) nodeConfig(ctx context.Context, id int) (NodeConfig, error) {
 	}
 	var proxy *ProxyConfig
 	if node.Type == nodepool.NodeTypeProxy {
-		proxy = buildProxyConfig(cfg)
-		if s.opts.StreamTokenKeys != nil {
-			if proxy.StreamTokenKeys, err = proxyStreamTokenKeys(s.opts.StreamTokenKeys()); err != nil {
-				return NodeConfig{}, err
-			}
-			if proxy.StreamTokenKeys == nil {
-				return NodeConfig{}, errNoStreamTokenKeys
-			}
+		if proxy, err = s.proxyConfig(cfg); err != nil {
+			return NodeConfig{}, err
 		}
 	}
 	return buildNodeConfig(node, cfg, settings, proxy), nil
+}
+
+// proxyConfig is the proxy section of a proxy's document, with the public
+// stream token keys when this server publishes them.
+func (s *Server) proxyConfig(cfg *config.Config) (*ProxyConfig, error) {
+	proxy := buildProxyConfig(cfg)
+	if s.opts.StreamTokenKeys == nil {
+		return proxy, nil
+	}
+	keys, err := proxyStreamTokenKeys(s.opts.StreamTokenKeys())
+	if err != nil {
+		return nil, err
+	}
+	if keys == nil {
+		return nil, errNoStreamTokenKeys
+	}
+	proxy.StreamTokenKeys = keys
+	return proxy, nil
 }
 
 // nodeSourceAccess is the source access mode a node's document names: the
