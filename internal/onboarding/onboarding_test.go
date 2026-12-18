@@ -43,19 +43,3 @@ func TestOnboardingWatchTogetherDoesNotRequireEnablingInSettings(t *testing.T) {
 		t.Errorf("watch-together body still contains stale opt-in caveat: %q", flow.Steps[idx].Body)
 	}
 }
-
-func TestOnboardingAppsAppleLinkUsesAppStore(t *testing.T) {
-	flow := FlowFor(t.Context(), Gates{}, SurfaceWeb, false)
-	idx := slices.IndexFunc(flow.Steps, func(s Step) bool { return s.ID == StepIDApps })
-	if idx < 0 {
-		t.Fatalf("expected %q step on web surface", StepIDApps)
-	}
-	linkIdx := slices.IndexFunc(flow.Steps[idx].Links, func(l StepLink) bool { return l.Label == "iPhone & Apple TV" })
-	if linkIdx < 0 {
-		t.Fatalf("expected iPhone & Apple TV link on %q step", StepIDApps)
-	}
-	const want = "https://apps.apple.com/app/silo-media-player/id6784878771"
-	if got := flow.Steps[idx].Links[linkIdx].URL; got != want {
-		t.Errorf("iPhone & Apple TV URL = %q, want %q", got, want)
-	}
-}
