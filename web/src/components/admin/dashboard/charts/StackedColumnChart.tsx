@@ -157,7 +157,7 @@ export function StackedColumnChart({
         <div
           role="img"
           aria-label={ariaLabel}
-          className={cn("flex h-full items-stretch", !histogram && "gap-[2px]")}
+          className={cn("flex h-full items-stretch", histogram ? "relative" : "gap-[2px]")}
           onPointerLeave={() => setActiveIndex(null)}
         >
           {columns.map((column, index) => (
