@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event";
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { setAccessToken, setProfileId } from "@/api/client";
@@ -8,6 +9,12 @@ import {
 } from "@/pages/admin-policy/policyTestUtils";
 import page from "../../../../contracts/api/v2/fixtures/get_admin_insights_problems_page_ok.json";
 import AdminInsights from "./AdminInsights";
+
+const account = vi.hoisted(() => ({ id: 1 }));
+vi.mock("@/hooks/useAuth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/useAuth")>()),
+  useOptionalAuth: () => ({ user: account }),
+}));
 
 vi.mock("./InsightsDashboardPins", () => ({
   InsightsDashboardPinsProvider: ({ children }: { children: React.ReactNode }) => children,
@@ -86,4 +93,53 @@ it("starts a fresh read when Refresh interrupts the initial load", async () => {
   await waitFor(() => expect(reads).toHaveLength(1));
   fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
   await screen.findByText("Fresh session");
+});
+
+it("restores only the current admin's selections on a clean visit and respects explicit links", async () => {
+  const reads = openProblems({});
+  await screen.findByText("First session");
+  fireEvent.click(screen.getByRole("button", { name: "7d" }));
+  await waitFor(() => expect(reads.at(-1)?.get("range")).toBe("7d"));
+  const revisit = async (id: number, query = "") => {
+    cleanup();
+    account.id = id;
+    renderWithPolicyProviders(<AdminInsights />, ["/admin/insights?tab=problems" + query]);
+    await screen.findByText(/First session|Fresh session/);
+    return reads.at(-1)!;
+  };
+  expect((await revisit(2)).get("problem_kind")).toBeNull();
+  expect((await revisit(1, "&range=90d")).get("range")).toBe("90d");
+  const restored = await revisit(1);
+  expect(restored.get("problem_kind")).toBe("heavy_buffering");
+  expect(restored.get("range")).toBe("7d");
+  fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+  await waitFor(() => expect(reads.at(-1)?.get("range")).toBe("30d"));
+  expect((await revisit(1)).get("problem_kind")).toBeNull();
+});
+
+it("remembers a table's size but not its page and clears sizes on Reset", async () => {
+  const reads = openProblems({});
+  window.HTMLElement.prototype.scrollIntoView ??= () => {};
+  window.HTMLElement.prototype.hasPointerCapture ??= () => false;
+  const user = userEvent.setup();
+  await screen.findByText("First session");
+  const revisit = async () => {
+    cleanup();
+    renderWithPolicyProviders(<AdminInsights />, ["/admin/insights?tab=problems"]);
+    await screen.findByText(/First session|Fresh session/);
+    return reads.at(-1)!;
+  };
+  screen.getAllByRole("combobox", { name: /Rows/ })[1]!.focus();
+  await user.keyboard("{Enter}");
+  await user.click(await screen.findByRole("option", { name: "25" }));
+  await waitFor(() => expect(reads.at(-1)?.get("problems_limit")).toBe("25"));
+  await user.click(screen.getByLabelText("Next page"));
+  await screen.findByText("Older session");
+  const restored = await revisit();
+  expect(restored.get("problems_limit")).toBe("25");
+  expect(restored.get("groups_limit")).toBe("10");
+  expect(restored.get("problems_offset")).toBe("0");
+  await user.click(screen.getByRole("button", { name: "Reset" }));
+  await waitFor(() => expect(reads.at(-1)?.get("problems_limit")).toBe("10"));
+  expect((await revisit()).get("problems_limit")).toBe("10");
 });

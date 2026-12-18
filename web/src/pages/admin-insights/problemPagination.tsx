@@ -1,3 +1,4 @@
+import { PROBLEM_PAGE_SIZES } from "./useProblemPreferences";
 import { useEffect } from "react";
 import { TablePagination } from "@/components/ui/pagination";
 
@@ -27,7 +28,7 @@ export function ProblemPagination({
           if (!updating) onPageChange(next, asOf);
         }}
         total={total}
-        pageSizeOptions={[10, 25, 50, 100]}
+        pageSizeOptions={PROBLEM_PAGE_SIZES}
         className="mt-4 flex-wrap"
       />
     </fieldset>

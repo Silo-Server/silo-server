@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router";
+
 import { Info, X } from "lucide-react";
 
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -43,6 +43,7 @@ import { InsightKpiCard, InsightSectionError } from "./insightsShared";
 import { RecentProblems, RefusedStarts, TruncationNote } from "./ProblemsLists";
 import { ProblemDistribution } from "./ProblemDistribution";
 import { PROBLEM_KINDS, REFUSAL_KINDS } from "./problemTimeline";
+import type { useProblemPreferences } from "./useProblemPreferences";
 import { useProblemPage } from "./useProblemPage";
 import { ProblemPagination } from "./problemPagination";
 import { displayName, formatCount, refusalReasonLabel } from "./problemsFormat";
@@ -145,14 +146,17 @@ function parseProblemsView(params: URLSearchParams): ProblemsView {
 }
 
 export function ProblemsTab({
+  preferences,
   filters,
   refresh,
 }: {
+  preferences: ReturnType<typeof useProblemPreferences>;
   filters: InsightsFilterState;
   refresh: number;
 }) {
   const t = useT();
-  const [searchParams, setSearchParams] = useSearchParams();
+
+  const { params: searchParams, updateParams, sizes, setSize } = preferences;
   const view = useMemo(() => parseProblemsView(searchParams), [searchParams]);
   const detailTrigger = useRef<HTMLButtonElement | null>(null);
   const [openSessionId, setOpenSessionId] = useState<string | null>(null);
@@ -170,9 +174,15 @@ export function ProblemsTab({
     [filters, view],
   );
   const { problemKind, refusalKind } = view;
-  const groupsPage = useProblemPage([refresh, scope]);
-  const problemsPage = useProblemPage([refresh, scope, problemKind]);
-  const refusalsPage = useProblemPage([refresh, scope, refusalKind]);
+  const groupsPage = useProblemPage([refresh, scope], sizes.groups, (size) =>
+    setSize("groups", size),
+  );
+  const problemsPage = useProblemPage([refresh, scope, problemKind], sizes.problems, (size) =>
+    setSize("problems", size),
+  );
+  const refusalsPage = useProblemPage([refresh, scope, refusalKind], sizes.refusals, (size) =>
+    setSize("refusals", size),
+  );
   const { capability, query } = useAdminInsightsProblems(scope, {
     // All three lists share the response window until they are back on page one.
     as_of: groupsPage.asOf ?? problemsPage.asOf ?? refusalsPage.asOf,
@@ -195,15 +205,15 @@ export function ProblemsTab({
 
   const setParam = useCallback(
     (name: string, value: string | null) => {
-      const next = new URLSearchParams(searchParams);
-      if (value) {
-        next.set(name, value);
-      } else {
-        next.delete(name);
-      }
-      setSearchParams(next, { replace: true });
+      updateParams((next) => {
+        if (value) {
+          next.set(name, value);
+        } else {
+          next.delete(name);
+        }
+      });
     },
-    [searchParams, setSearchParams],
+    [updateParams],
   );
 
   const chips = [

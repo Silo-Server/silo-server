@@ -8,12 +8,11 @@ import { ProblemPagination } from "./problemPagination";
 it("resets only the narrowed table before querying and keeps its chosen page size", () => {
   const { result, rerender } = renderHook(
     (kind: string) => ({
-      problems: useProblemPage(["30d", kind]),
-      refusals: useProblemPage(["30d", "policy"]),
+      problems: useProblemPage(["30d", kind], 25, () => {}),
+      refusals: useProblemPage(["30d", "policy"], 10, () => {}),
     }),
     { initialProps: "" },
   );
-  act(() => result.current.problems.onPageSizeChange(25));
   act(() => {
     result.current.problems.onPageChange(3);
     result.current.refusals.onPageChange(2);
@@ -26,7 +25,7 @@ it("resets only the narrowed table before querying and keeps its chosen page siz
   expect(result.current.problems.offset).toBe(0);
 });
 it("returns to the last available page if rolling data shrinks after refresh", () => {
-  const { result } = renderHook(() => useProblemPage(["7d"]));
+  const { result } = renderHook(() => useProblemPage(["7d"], 10, () => {}));
   act(() => result.current.onPageChange(3));
   render(<ProblemPagination pagination={result.current} total={21} />);
   expect(result.current.offset).toBe(20);
@@ -53,9 +52,12 @@ it("renders new server problem and refusal kinds by their raw codes", () => {
 });
 
 it("retains the report cutoff only on later pages of the same scope", () => {
-  const { result, rerender } = renderHook((range: string) => useProblemPage([range]), {
-    initialProps: "7d",
-  });
+  const { result, rerender } = renderHook(
+    (range: string) => useProblemPage([range], 10, () => {}),
+    {
+      initialProps: "7d",
+    },
+  );
   const cutoff = "2026-03-30T20:16:14.564Z";
   act(() => result.current.onPageChange(1, cutoff));
   expect(result.current.asOf).toBe(cutoff);
