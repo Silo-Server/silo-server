@@ -20,9 +20,7 @@ reconstruction + a server-side session-deny marker for revocation).
 > timeout or the lack of playback progress ended it, and `404` for any other end, as progress and replan do
 > ([Playback API](../playback-api.md#revocation)). When Redis is
 > unavailable the check fails open with a rate-limited warning; lookups are
-> cached in process, for 30 seconds while the process hears the deny notices
-> of every server that writes markers and for two seconds while it does not
-> (§7, lookup cache).
+> cached in process for two seconds (§7, lookup cache).
 
 This document is the consolidated design record. It folds together four earlier
 working notes so a future engineer can see the full evolution, the options
@@ -193,7 +191,7 @@ behavior — see §7.
 | Re-resolve at reconstruct (RC) | on reconstruct; node hop ≤24h | 30 min | no | only on reconstruct |
 | Leave 24h, expire only (TR-24h) | up to 24h | 24h | no | never |
 | Short TTL + refresh + denylist (RC-async / TR item B) | ≤~5 min | ~90 s grace | **yes** | every ~3.5 min/session |
-| 24h token + session-deny marker (TR-lease — **shipped**) | stop, expiry, abort, or admin kill cuts node bytes on the next serve; passive ban = next-play / ≤24h | 24h | **no** | one cached Redis GET per session per 30s window on the serve path (2s while the process is not fed); one write and one notice per revocation event, in one round trip; one heartbeat per process every 500 ms and one subscriber count every 5 s |
+| 24h token + session-deny marker (TR-lease — **shipped**) | stop, expiry, abort, or admin kill cuts node bytes on the next serve; passive ban = next-play / ≤24h | 24h | **no** | one cached Redis GET per session per 2s window on the serve path; one write per revocation event |
 
 ---
 
@@ -328,17 +326,12 @@ the response ends short of its declared length (or without its final chunk),
 which a player reads as a network error. Its retry meets the marker.
 
 - The server that writes the marker ends its own responses in the same call.
-- It publishes a notice on the event bus channel `silo:playback:revoke`
-  ([Redis event bus](redis-event-bus.md)), in the same round trip as the
-  marker write and behind it: one pipeline, not a transaction, so a publish
-  that Redis refuses does not undo the write. Every API server and proxy
-  follows the channel and ends its responses for the ids the notice names.
-- Pub/sub does not replay. As the safety net, each process rereads the markers
-  of the ids it has open responses for every 30 seconds, in one `MGET` per 512
-  ids, so a response outlives a deny whose notice was missed by 30 seconds at
-  most. It rereads them at once when it sees that it may have missed a
-  notice, and every two seconds while it is not fed (see the lookup cache
-  below). A process with no open response reads nothing.
+- A proxy ends its responses for a denied id when its
+  [revocation sync](proxy-nodes.md#revocation-sync) reports it, within about
+  a second.
+- Another API server is not told. It refuses the session's next request once
+  its cached answer lapses (two seconds at most); a response it already has
+  open runs on until the client's next request.
 - A request that passed its entry check just before the deny landed registers
   after the cut. The registry remembers a cut for 30 seconds and ends such a
   response as it registers.
@@ -373,74 +366,19 @@ which a player reads as a network error. Its retry meets the marker.
   arrived, a check that failed when it did, and the sessions that publish
   none. A process with no such response open asks nothing, and a query that
   fails ends nothing.
-- Without Redis there is no marker and no notice: only a revoked login session
-  ends a response in flight.
+- Without Redis there is no marker: only a revoked login session ends a
+  response in flight.
 
-**Lookup cache.** Each process caches a lookup's answer per id. HLS segments
-are two seconds long by default, so a two-second cache missed on nearly every
-segment and each segment request read Redis. The deny notice removes the need
-for a short window: it replaces the cached "not denied" answer of each id it
-names the moment the deny is written, on every process that holds one. The
-window then only bounds a deny that reached a process with no notice.
+**Lookup cache.** Each process caches a lookup's answer per id for two
+seconds. That bounds Redis load to one GET per session per window, and is the
+longest a deny written on another server can lag on a process that has just
+checked the same session. HLS segments are two seconds long by default, so
+most segment requests read Redis; a GET is sub-millisecond.
 
-- **While a process is fed** it keeps an answer for 30 seconds: fifteen
-  default segments, and several of the longer segments of a keyframe-aligned
-  copy. A deny takes effect at its notice, not at the end of the window.
-- **Fed means two things**, both measured end to end.
-  - *Its own heartbeats come back.* Each process publishes a heartbeat on the
-    channel every 500 ms. The latest of its own that came back must have been
-    published within the last 1.5 seconds, by the process's own monotonic
-    clock. That covers a dead or refused subscription, a Redis it cannot
-    publish to, and a subscription that delivers late.
-  - *Every server that writes markers is publishing.* Only API servers write
-    markers, and their heartbeats say so. Every API server also subscribes to
-    `silo:playback:control`, on builds from before the notices too, and no
-    other process does. So a process counts that channel's subscribers
-    (`PUBSUB NUMSUB`, every five seconds) and is fed only while it has heard
-    a heartbeat within 1.5 seconds from at least that many writers, and from
-    at least one. That covers an API server on an older build, and one whose
-    Redis user may write keys and not publish on `silo:playback:revoke`:
-    neither's markers come with a notice or leave a gap in a sequence. A
-    count that fails, or is older than 15 seconds, counts as not fed. So does
-    a subscriber Redis still counts after its server vanished without closing
-    the connection, until Redis drops that connection.
-- **While it is not fed**, it keeps a "not denied" answer for two seconds, as
-  before the notices existed, and rereads the markers of its open responses
-  every two seconds. 1.5 seconds is under two on purpose: a process whose
-  subscription just died stops trusting the long window before any answer it
-  read just before the outage is two seconds old, so a deny it never heard
-  of still takes effect within two seconds of being written.
-- **A notice lost in a shorter gap** shows in the numbering. Notices and
-  heartbeats carry their publisher's id and a sequence number. A gap in a
-  publisher's sequence makes the follower stop answering from every "not
-  denied" answer it holds and reread the markers of its open responses at
-  once. A publish that fails still uses its number, so the publisher's next
-  heartbeat shows the gap. The number is taken before the publish and no lock
-  is held across the network, so two notices sent at once can arrive out of
-  order: that reads as a gap and costs a reread, never a missed notice.
-- **Becoming fed again** does the same, once: a notice may have been lost
-  while the process could not tell. A process that hears heartbeats and
-  stays unfed, such as one whose own heartbeats all arrive late, gives up
-  nothing more: its answers are already on the two-second window.
-- **What the 30 seconds bound**, for cached answers and open responses
-  alike, are the denies that reach a fed process with no notice and no sign:
-  - the last notice a server published before it died while the follower's
-    subscription was reconnecting;
-  - a marker from a writer that publishes nothing and is not subscribed to
-    `silo:playback:control` either (an API server whose control relay could
-    not subscribe, or a build older than that relay);
-  - a marker written by a non-publishing writer in the five seconds before
-    the next count sees it subscribed. From that count on, the two-second
-    window applies.
-- A denied answer is kept for 30 seconds in either state: nothing lifts a
-  marker before its tokens expire. A lookup that failed is kept as "not
-  denied" for two seconds in either state, so a broken Redis costs one
-  attempt per id per window.
+- A lookup that failed is kept as "not denied" for the same two seconds, so a
+  broken Redis costs one attempt per id per window.
 - The cache is swept of expired answers once it holds 1,024, and past 16,384
   it stops caching "not denied" answers for ids it does not hold.
-- While API servers on a build without notices run next to ones with them,
-  every process stays on the two-second window, as before the notices. A
-  fleet updated together is fed within a second of starting.
 
 **Fail-open on absence.** The normal case is *no* marker, which serves; a Redis
 error or a lookup past the one-second timeout also serves, with a warning logged
@@ -451,8 +389,8 @@ without Redis keeps the token TTL as its only bound.
 **Why this shape.** It keeps token-carried reconstruction's single-box and
 verify-anywhere properties and adds revocation with no client coordination (G12)
 and essentially no steady-state cost — the marker is written only on a
-session-ending event, never on a timer, and the only periodic traffic is each
-process's heartbeat on the revocation channel. It is, in effect, **TR-24 plus a single
+session-ending event, never on a timer, and nothing is published or polled in
+the steady state. It is, in effect, **TR-24 plus a single
 session-scoped kill switch**.
 
 ---
@@ -870,8 +808,9 @@ sequenceDiagram
 
 > **Status: implemented.** Both branches ship: the session-ending event writes
 > the marker and tears down the realtime lane and the producer, and every serve
-> path checks the marker: the API and proxy themselves, a transcode node through
-> the relay that forwards to it and the API's resolve when it rebuilds. User stop, session
+> path checks the marker: the API itself, a proxy through its revocation sync,
+> a transcode node through the relay that forwards to it and the API's resolve
+> when it rebuilds. User stop, session
 > expiry, and stream abort write it on the same path as an admin kill.
 
 ```mermaid
@@ -885,17 +824,16 @@ flowchart TD
         K[StreamDeny.Deny] --> WD[SET silo:streamauth:session_id = deny<br/>TTL = MaxTokenTTL 24h]
         K --> WS[realtime WS stop + producer teardown]
     end
-    subgraph Node["API, proxy, relay to a transcode node, resolve — every serve"]
+    subgraph Node["API, relay to a transcode node, resolve — every serve"]
         G[verifyToken OK] --> L{GET silo:streamauth:session_id}
-        L -- present deny --> F["no media bytes<br/>proxy: 410<br/>API, including its relays: 410, 404 or 503"]
+        L -- present deny --> F["no media bytes<br/>API, including its relays: 410, 404 or 503"]
         L -- absent / redis-err --> SV[serve bytes  fail-open]
     end
 ```
 
 Invariants:
 - No steady-state writes: the marker is set only when a session ends, never on a
-  timer. The normal serve path finds *no* key and serves. The heartbeat each
-  process publishes on the revocation channel is a pub/sub message, not a key.
+  timer. The normal serve path finds *no* key and serves.
 - Fail-open: absent key, Redis error, or a lookup past its one-second timeout →
   serve. The only hard stop is a present deny.
 - The integrated box tears the session down with the producer-kill + session
@@ -948,9 +886,9 @@ already set, and close the transcode in jellycompat's own manager. After that:
   refused earlier with `401`: `PlaybackSessionAuth` authenticates it from the
   row.
 - A progress report finds no play, answers `204`, and rebuilds nothing.
-- An in-flight progressive remux is aborted: through `WatchTransportStop` on
-  the replica that stopped the session, and through the deny notice on any
-  other.
+- An in-flight progressive remux is aborted through `WatchTransportStop` on
+  the replica that stopped the session. One that another replica serves runs
+  until its client's next request, which the deny marker refuses.
 
 Which plays this ends is decided by the row's `UpstreamPlayMethod`
 (`adminEndRetiresPlay`):
@@ -1105,9 +1043,8 @@ connections fail.
 
 ### 12.8 Hot-path cost per request
 
-A deny GET is at most one Redis round trip per session per 30s window on each
-replica that is fed with the deny notices (per ~2s window on one that is not);
-inside that window it is a map hit:
+A deny GET is at most one Redis round trip per session per ~2s window on each
+replica; inside that window it is a map hit:
 
 | request | Postgres | Redis | central CPU | reconstruct |
 |---------|----------|-------|-------------|-------------|

@@ -3208,7 +3208,8 @@ terminate, or the stop fallback above, does to it depends on the play's stream
   reports answer `204` and no longer start the session again.
 - **Direct play**: the row stays, and the stream deny marker of the play's
   upstream session ends the play. The response already being written is
-  broken off, on the API server or a proxy node, and the play's next stream
+  broken off on the API server that writes the marker or on a proxy node,
+  and the play's next stream
   request is refused with `410`, by a proxy node and by the API server alike:
   the API checks the marker before it would rebuild the session under the same
   ID. The client plays the item again by starting a new play. A client whose

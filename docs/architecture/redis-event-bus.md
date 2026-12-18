@@ -2,7 +2,7 @@
 
 The nodes of one install tell each other about changes over Redis pub/sub:
 settings, plugin and node-pool changes, revoked sessions, finished scans,
-playback notifications and revocations, live log rows and websocket events.
+playback notifications, live log rows and websocket events.
 `cache.RedisEventBus` in `internal/cache/redis.go` is the only code that
 subscribes, and publishes everything except the playback control relay's
 messages, which `cache.PublishEvent` sends with the bus's envelope and channel
@@ -11,18 +11,14 @@ and events stay in the process.
 
 ## Channels and database numbers
 
-The bus has eight channels: `silo:catalog`, `silo:admin`, `silo:playback`,
-`silo:logs`, `silo:events`, `silo:transcode-move`, `silo:playback:control` and
-`silo:playback:revoke`.
+The bus has seven channels: `silo:catalog`, `silo:admin`, `silo:playback`,
+`silo:logs`, `silo:events`, `silo:transcode-move` and `silo:playback:control`.
 Code, logs and other documents use these names. `silo:transcode-move` carries
 only the transcode move requests an API server publishes for a proxy that could
 not reach a transcode node, so subscribers that react to every `silo:playback`
 message never see them. `silo:playback:control` carries
 only the playback control relay's addressed requests and replies
-([playback control relay](playback-control-relay.md)). `silo:playback:revoke`
-carries only the stream deny notices that end a denied session's open
-responses on every node
-([restart-resilient playback](restart-resilient-playback.md)).
+([playback control relay](playback-control-relay.md)).
 
 Redis scopes keys by database number but not pub/sub. A published message
 reaches every subscriber of the channel on that server, whichever database
@@ -95,30 +91,11 @@ server to move to.
   title has left, so See All never mistakes a shortened page for the end
   of the list. Collection rows, rows containing episodes and rows for
   profiles with maturity limits expire at 15 minutes.
-- `silo:playback:revoke` tolerates a missed event by design. Each process
-  publishes a heartbeat on it every 500 ms and numbers what it publishes, so
-  a follower knows when it stopped hearing the channel or skipped a message,
-  and falls back to reading the deny markers from Redis
-  ([restart-resilient playback](restart-resilient-playback.md)). The
-  heartbeats make it the busiest channel: two small messages per process per
-  second, each delivered to every process. The server that writes a deny
-  marker publishes its notice with its own client, in the pipeline that
-  writes the marker, under the bus's channel name and envelope
-  (`cache.RedisChannel`, `cache.EventMessage`).
-- The subscriber count of `silo:playback:control` is read as the number of
-  servers that write deny markers (`PUBSUB NUMSUB`, every five seconds, by
-  every process). Only API servers may subscribe to it, and every API server
-  must. A Redis user that may not run `PUBSUB` leaves every process on the
-  two-second deny window.
 - Keep every Redis channel name under `silo:`. A Redis ACL user can be granted
   channels by pattern (`&silo:*`), and the Redis connection check refuses a
   user who is not granted every channel
   ([admin settings](../admin-settings-api.md)). A user granted the channels
-  by name has to be granted `silo:playback:revoke` too, the newest of them.
-  A node that is refused that channel still starts: it logs the refusal,
-  keeps its deny lookups on the two-second window, and rereads the markers
-  of its open responses every two seconds. An API server that is refused the
-  publish puts every node on that window, because its heartbeat is missing.
+  by name has to be granted every channel listed above.
 - A Sentinel subscription has to notice a silent master by itself. Read
   through `pubsub.Channel()`, it stays on a master that froze for as long as
   the connection stays open.

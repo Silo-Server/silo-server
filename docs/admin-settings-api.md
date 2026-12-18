@@ -537,8 +537,7 @@ after 10 seconds, even for a URL that turns the socket timeouts off.
   not have (16 or more on a Redis with the default 16 databases) fails the
   same way an unreachable host does. So does a Redis user whose ACL does not
   grant the channels (the pattern `&silo:*`; a list by name has to include
-  every channel in [Redis event bus](architecture/redis-event-bus.md), of
-  which `silo:playback:revoke` is the newest).
+  every channel in [Redis event bus](architecture/redis-event-bus.md)).
 - A failed connection answers a `422` validation problem. The detail says whether Redis refused
   the connection, refused the channels, or could not be reached, or that
   `redis.url` is not a URL the Redis clients can read (a bare `host:port` an
