@@ -100,12 +100,14 @@ func Outcome(value string) string {
 type runKey struct{}
 
 type Run struct {
-	parent     context.Context
-	category   string
-	start      time.Time
-	span       trace.Span
+	parent   context.Context
+	category string
+	start    time.Time
+	span     trace.Span
+	once     sync.Once
+
+	// unrecorded reports the dependency calls past the attempt's span budget.
 	unrecorded func() int64
-	once       sync.Once
 }
 
 // dependencySpanLimit bounds the Postgres, Redis, S3 and other dependency
