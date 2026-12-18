@@ -1339,9 +1339,10 @@ func (s *Service) doEnsureClient(ctx context.Context, installationID int) (plugi
 		installedRuntime := runtimeOf(installation)
 		installedManifest, manifestErr := LoadManifestFile(manifestPath)
 		if manifestErr != nil {
-			// The files are not here (yet): on a proxy node the row may name
-			// a release this host has not rehydrated. The running process is
-			// still trustworthy only if it is the row's version.
+			// The files are not here (yet): the row may name a release
+			// another API server installed and this host has not
+			// rehydrated. The running process is still trustworthy only if
+			// it is the row's version.
 			if installation.Version != "" && manifestVersion(cachedManifest) != installation.Version {
 				slog.WarnContext(ctx, "plugin client runs a different version than the installation; restarting", "component", "plugins",
 					"installation_id", installation.ID,
