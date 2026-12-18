@@ -1632,7 +1632,7 @@ function ConversionLine({ kind, session }: { kind: "video" | "audio"; session: A
       {mode ? (
         <span
           title={mode}
-          className="border-border text-muted-foreground max-w-full min-w-0 shrink-0 truncate rounded border px-1 text-[0.625rem] leading-4"
+          className="border-border text-muted-foreground max-w-full min-w-0 shrink-0 truncate rounded border px-1 text-[0.625rem] leading-normal"
         >
           {mode}
         </span>
@@ -1703,7 +1703,7 @@ function ActivityMethodBadge({ method }: { method: string }) {
     <span
       aria-label={t("web.admin.activity.row.methodBadge", { method: meta.label })}
       title={meta.description}
-      className={`inline-flex max-w-full min-w-0 shrink-0 rounded border px-1.5 py-0.5 text-[0.625rem] leading-none font-semibold ${meta.badgeClass}`}
+      className={`inline-flex max-w-full min-w-0 shrink-0 rounded border px-1.5 py-0.5 text-[0.625rem] leading-snug font-semibold ${meta.badgeClass}`}
     >
       <span className="truncate">{meta.label}</span>
     </span>
