@@ -64,17 +64,29 @@ than the card on its own is cut short.
 The top-right corner belongs to the watch-status indicator, and no badge is drawn there. The
 schema still accepts `top-right` because documents stored before settings revision 25 use it: a
 client draws such a badge on the `right-edge` rail and writes `right-edge` when it saves. The top
-badge row stops short of the corner so a long badge never runs under the indicator.
+row shares the top edge between top-left badges and the indicator's actual rendered width (including
+wide or localized counts), leaving a small clear gap between them instead of reserving a fixed width.
+When a watch-status indicator is present, a top-left badge tries its normal preset width, then
+tighter padding and icon gap, then horizontal condensing down to 0.8×; if it still does not fit, a
+combined format badge (`resolution_hdr`, `resolution_hdr_audio`) splits into stacked pills and a
+rating badge stacks its source above its complete score (scaling down to 0.5× rather than cutting the
+score). In the `band` preset, the top strip drops trailing marks against the remaining width and its
+scrim fades beneath both the strip and the indicator.
 
-The indicator shows a check on a watched title and the number of episodes left on a started series
-or season, and nothing on anything else. Every poster card draws it, whether or not badges are on,
-and wide cards never do. "Started" means the profile has watched at least one episode and has not
-finished; the counts come from `user_state.watched_count` and `user_state.unplayed_count`, which the
-v2 catalog sends only for a series or season the profile has not finished. By default an untouched
-show shows nothing, so a library of new shows is not covered in numbers. A profile that turns on
-`ui.card_unstarted_episode_counts` (settings revision 34; only the web reads it so far) also sees
-the episode count on a series or season it has not started (`watched_count` 0). Only those posters
-read the setting, so it costs the other cards nothing.
+The indicator shows a black check on an emerald disc (mark at 70% of the disc) on a watched title,
+or the number of episodes left on a started series or season, and nothing on anything else. Every
+poster card draws it, whether or not badges are on; wide cards draw only the watched check (never
+episode counts). Sizes are bounded from the final artwork frame and scale with text size up to 1.35×:
+on web and handheld clients, poster checks clamp to 16–20 (`11%` of width), wide checks to 18–24
+(`12.5%` of height), count pills to 20–24 tall (`14%` of width) with 11–13 text (`8.5%` of width),
+and corner insets to 5–9 (`4.5%` of the shorter side). On 1080p TV clients, checks clamp to 24–30,
+count pills to 34–40 tall with 23–26 text, and insets to 8–12. "Started" means the profile has
+watched at least one episode and has not finished; the counts come from `user_state.watched_count`
+and `user_state.unplayed_count`, which the v2 catalog sends only for a series or season the profile
+has not finished. By default an untouched show shows nothing, so a library of new shows is not
+covered in numbers. A profile that turns on `ui.card_unstarted_episode_counts` (settings revision 34;
+only the web reads it so far) also sees the episode count on a series or season it has not started
+(`watched_count` 0). Only those posters read the setting, so it costs the other cards nothing.
 
 ## Uploaded images
 
