@@ -404,6 +404,33 @@ func TestRelayDropsACredentialTheCoreNoLongerStandsBehind(t *testing.T) {
 	}
 }
 
+// A 409 on a background refresh is a move in flight, not a refusal: the
+// credential the proxy holds keeps signing.
+func TestRelayKeepsItsCredentialOnAConflictedRefresh(t *testing.T) {
+	core := newPermitCore(t)
+	relay, clock := newTestRelay(core)
+	target := hlsTarget("transport-1")
+	if _, err := relay.Prepare(t.Context(), target); err != nil {
+		t.Fatal(err)
+	}
+	held := relay.current(keyOf(target))
+	core.set(func(c *permitCore) {
+		c.err = &nodecontrol.StatusError{Status: http.StatusConflict, Reason: nodecontrol.ProxyRefusalNodeUnavailable}
+	})
+	clock.advance(16 * time.Second)
+	if _, err := relay.Prepare(t.Context(), target); err != nil {
+		t.Fatal(err)
+	}
+	waitForRelay(t, "the conflicted refresh to settle", func() bool {
+		relay.mu.Lock()
+		defer relay.mu.Unlock()
+		return core.calls.Load() == 2 && !relay.entries[keyOf(target)].refreshing
+	})
+	if relay.current(keyOf(target)) != held {
+		t.Fatal("a 409 on the refresh dropped a credential that still signs")
+	}
+}
+
 // A segment acknowledgement is signed when the segment has been delivered,
 // which can be after the relay's permit lapsed. The relay's keyring then
 // signs under a fresh permit for the same node, and the node accepts it.

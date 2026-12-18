@@ -245,9 +245,11 @@ func (r *Relay) refreshSoon(ctx context.Context, key relayKey, target proxy.Rela
 			return
 		}
 		if status := nodecontrol.Status(err); status == http.StatusForbidden || status == http.StatusNotFound ||
-			status == http.StatusConflict || status == http.StatusGone {
+			status == http.StatusGone {
 			// The core no longer stands behind the relay: the next request
-			// asks again itself and answers what the core answers.
+			// asks again itself and answers what the core answers. A 409 (a
+			// move in flight, retried) says nothing against the credential,
+			// which keeps signing until it lapses.
 			if entry.cred == old {
 				entry.cred = nil
 			}
