@@ -337,14 +337,18 @@ It discards offscreen picker pages on disconnect and reconnect because
 it may have missed a change to the viewer's library access.
 
 Done sends additions in batches of up to 200, followed by individual
-removals. If a later request fails, the picker reports the saved counts
-and lets the viewer inspect confirmed titles. It leaves unconfirmed edits
-available for retry. A batch that returns fewer additions than requested
-does not identify individual titles, so the picker refreshes favorites
-before inferring which of those changes took effect. If a response goes
-missing, the picker lists the affected titles with their status marked
-unavailable. Refresh reads current membership before Done can save
-again. A fresh read cannot tell which device made a change.
+removals. The picker keeps the viewer's edits by ID so a change in the
+ranked pages cannot drop a pending addition or removal. If a response
+goes missing or the server reports fewer additions than requested, the
+picker stops before the next write. An existing favorite and a failed
+insert both contribute zero to the count.
+
+Refresh checks those IDs against the active profile's favorites. For a
+large batch it first checks the newest favorites, then looks up each
+remaining ID through the membership endpoint, up to four at once.
+Done stays disabled until every uncertain title has a definite answer.
+Only outstanding changes need a retry. A fresh read cannot tell which
+device made a change.
 
 Discover and its section pages serve two default rows live: Highly Rated in
 Your Library (a catalog rating of at least 7.0, movies and series

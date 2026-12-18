@@ -31,6 +31,7 @@ import {
   TasteSeedSaveError,
   TASTE_SEED_PAGE_SIZE,
   tasteSeedItemsKey,
+  useCheckTasteSeedFavorites,
   useTasteSeedItems,
   useSubmitTasteSeed,
 } from "@/hooks/queries/tasteSeed";
@@ -44,6 +45,8 @@ import {
 } from "./tasteSeedRound";
 
 const MIN_PICKS = 3;
+
+type PickEdit = { item: SectionItem; picked: boolean };
 
 function subscribeToProfileChanges(notify: () => void) {
   window.addEventListener("storage", notify);
@@ -73,7 +76,7 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
   const exitPath = isReturning ? "/settings/personalize" : "/";
   const donePath = isReturning ? "/settings/personalize" : "/recommendations";
 
-  const [userToggles, setUserToggles] = useState<Map<string, boolean>>(new Map());
+  const [userToggles, setUserToggles] = useState<Map<string, PickEdit>>(new Map());
   const [browseOrder, setBrowseOrder] = useState<string[]>([]);
   const [rounds, setRounds] = useState<TasteRound[]>([]);
   const [requestingRound, setRequestingRound] = useState(false);
@@ -81,6 +84,9 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
   const heading = useRef<HTMLHeadingElement>(null);
   const readyToFocus = useRef(false);
   const submit = useSubmitTasteSeed(profile);
+  const checkFavorites = useCheckTasteSeedFavorites(profile);
+  const saveError = submit.error instanceof TasteSeedSaveError ? submit.error : null;
+  const needsRefresh = !!saveError?.unconfirmed.length;
   const {
     data,
     error,
@@ -93,9 +99,7 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
     isError,
     isPaused,
     isPending,
-  } = useTasteSeedItems(profile, !submit.isPending);
-  const saveError = submit.error instanceof TasteSeedSaveError ? submit.error : null;
-  const needsRefresh = !!saveError?.unconfirmed.length;
+  } = useTasteSeedItems(profile, !submit.isPending && !needsRefresh);
 
   // An access reset clears the query. Drop the old picks and genre hints too.
   if (!data && (browseOrder.length || round || userToggles.size || requestingRound)) {
@@ -104,6 +108,9 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
     setRequestingRound(false);
     setUserToggles(new Map());
   }
+  useEffect(() => {
+    if (!data && saveError) submit.reset();
+  }, [data, saveError, submit]);
 
   // Retain the server order in the query cache. Only IDs the grid has
   // shown belong in its order, even if a round has read further ahead.
@@ -135,9 +142,8 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
     for (const [id, item] of browsed) {
       if (item.user_state?.is_favorite && !userToggles.has(id)) picks.set(id, item);
     }
-    for (const [id, picked] of userToggles) {
-      const item = items.get(id);
-      if (picked && item) picks.set(id, item);
+    for (const [id, edit] of userToggles) {
+      if (edit.picked) picks.set(id, items.get(id) ?? edit.item);
     }
     return picks;
   }, [items, browsed, userToggles]);
@@ -266,33 +272,38 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
     return () => observer.disconnect();
   }, [browseMore, moreToBrowse, isFetching, loadFailed, round, lockPicks]);
 
-  const toggle = useCallback((contentId: string, picked: boolean) => {
-    setUserToggles((prev) => {
-      const next = new Map(prev);
-      next.delete(contentId);
-      next.set(contentId, picked);
-      return next;
-    });
-  }, []);
+  // Preserve the baseline the viewer actually edited. Later ranking
+  // changes and cards with missing user state cannot erase that intent.
+  const toggle = useCallback(
+    (contentId: string, picked: boolean) => {
+      setUserToggles((prev) => {
+        const item = prev.get(contentId)?.item ?? items.get(contentId);
+        if (!item) return prev;
+        const next = new Map(prev);
+        next.delete(contentId);
+        next.set(contentId, { item, picked });
+        return next;
+      });
+    },
+    [items],
+  );
 
   // The tour saves completion for this profile before opening the picker.
   const handleSkip = () => navigate(exitPath, { replace: true });
 
   // Read current membership before retrying. A matching favorite may
   // have come from another device, so don't count it as our own write.
-  async function refreshAfterSave() {
-    const result = await refetch();
-    if (!result.isSuccess || !profile || !isCapturedProfileAuthorityActive(profile)) return;
-    const edits = new Map(userToggles);
-    for (const page of result.data.pages) {
-      for (const item of page.items) {
-        if (edits.get(item.content_id) === Boolean(item.user_state?.is_favorite)) {
-          edits.delete(item.content_id);
-        }
-      }
-    }
-    setUserToggles(edits);
-    submit.reset();
+  function refreshAfterSave() {
+    if (!saveError || checkFavorites.isPending) return;
+    checkFavorites.mutate(saveError.unconfirmed, {
+      onSuccess(membership) {
+        setUserToggles(
+          (prev) => new Map([...prev].filter(([id, edit]) => membership.get(id) !== edit.picked)),
+        );
+        submit.reset();
+      },
+      onError: () => toast.error(t("web.item.toast.refreshFailed")),
+    });
   }
 
   const handleSubmit = useCallback(async () => {
@@ -303,9 +314,8 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
     // Save explicit changes only, even when a round loaded unseen favorites.
     const add: string[] = [];
     const remove: string[] = [];
-    for (const [id, picked] of userToggles) {
-      const item = items.get(id);
-      if (item && picked !== Boolean(item.user_state?.is_favorite)) {
+    for (const [id, { item, picked }] of userToggles) {
+      if (picked !== Boolean(item.user_state?.is_favorite)) {
         (picked ? add : remove).push(id);
       }
     }
@@ -335,7 +345,7 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
         toast.error(readableErrorText(err, t("web.home.tasteSeed.saveFailed")));
       }
     }
-  }, [selected, items, browsed, userToggles, submit, navigate, donePath, profile, t]);
+  }, [selected, browsed, userToggles, submit, navigate, donePath, profile, t]);
 
   const status = !selected.size
     ? t("web.home.tasteSeed.prompt", { count: MIN_PICKS })
@@ -402,8 +412,9 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
         <SaveProgress
           error={saveError}
           items={items}
+          edits={userToggles}
           onRefresh={refreshAfterSave}
-          refreshing={isFetching}
+          refreshing={checkFavorites.isPending}
         />
       )}
       <main className={cn("min-h-32 overflow-y-auto", round ? "flex-initial" : "flex-1")}>
@@ -571,11 +582,13 @@ const gridClasses =
 function SaveProgress({
   error,
   items,
+  edits,
   onRefresh,
   refreshing,
 }: {
   error: TasteSeedSaveError;
   items: Map<string, SectionItem>;
+  edits: Map<string, PickEdit>;
   onRefresh: () => void;
   refreshing: boolean;
 }) {
@@ -583,7 +596,7 @@ function SaveProgress({
   function group(label: string, ids: readonly string[], count = ids.length) {
     if (!count) return null;
     const summary = [label, numberText(count)].join(" · ");
-    const titles = ids.flatMap((id) => items.get(id) ?? []);
+    const titles = ids.flatMap((id) => items.get(id) ?? edits.get(id)?.item ?? []);
     if (titles.length !== count) return <p>{summary}</p>;
     return (
       <details>

@@ -172,6 +172,60 @@ function reconcileFavorites(
   };
 }
 
+// A ranked page can move or omit user state. Only the favorites service
+// can settle whether an interrupted edit still needs to be sent.
+export function useCheckTasteSeedFavorites(profile: ProfileRequestContextSnapshot | null) {
+  const client = useQueryClient();
+  return useMutation({
+    networkMode: "always",
+    retry: false,
+    mutationFn: async (ids: readonly string[]) => {
+      if (!profile || !isCapturedProfileAuthorityActive(profile)) {
+        throw new StaleApiRequestContextError();
+      }
+      const membership = new Map<string, boolean>();
+      // Newly added favorites normally fit in the newest page. Presence
+      // proves membership, but absence from this page proves nothing.
+      const concurrency = 4;
+      if (ids.length > concurrency) {
+        const page = await v2("GET /api/v2/favorites", {
+          profileContext: profile,
+          query: { limit: MAX_PICKS_PER_REQUEST },
+        });
+        const favorites = new Set(page.items.map((item) => item.content_id));
+        for (const id of ids) if (favorites.has(id)) membership.set(id, true);
+      }
+      const remaining = ids.filter((id) => !membership.has(id));
+      if (remaining.length) {
+        const capability = await v2("GET /api/v2/capabilities/personal-lists", {
+          profileContext: profile,
+        });
+        if (!capability.membership_supported) throw new TypeError("Membership unavailable");
+      }
+      for (let start = 0; start < remaining.length; start += concurrency) {
+        if (!isCapturedProfileAuthorityActive(profile)) throw new StaleApiRequestContextError();
+        await Promise.all(
+          remaining.slice(start, start + concurrency).map(async (id) => {
+            const result = await v2("GET /api/v2/favorites/{item_id}/membership", {
+              profileContext: profile,
+              path: { item_id: id },
+            });
+            if (result.item_id !== id || typeof result.is_member !== "boolean") {
+              throw new TypeError("Missing favorite membership");
+            }
+            membership.set(id, result.is_member);
+          }),
+        );
+      }
+      if (!isCapturedProfileAuthorityActive(profile)) throw new StaleApiRequestContextError();
+      client.setQueryData<InfiniteData<TasteSeedItemsPage>>(tasteSeedItemsKey(profile), (data) =>
+        reconcileFavorites(data, membership),
+      );
+      return membership;
+    },
+  });
+}
+
 /**
  * Submit additions in batches up to the API limit. Most sessions need just
  * one refresh. Then remove the favorites the viewer unselected.
@@ -182,7 +236,7 @@ function reconcileFavorites(
  * Each removal asks for a further refresh, which the delayed refetches pick up.
  * The batch endpoint needs at least one title, so a save that only removes
  * favourites skips it. A missing response leaves membership uncertain.
- * The picker refreshes those cards before allowing another save.
+ * The picker checks membership by ID before allowing another save.
  *
  * Bind every write to the profile that rendered the picks. Another tab
  * can switch the active profile before Done or between batches.
@@ -220,12 +274,14 @@ export function useSubmitTasteSeed(profileContext = captureProfileRequestContext
             timeoutMs: 30_000,
             profileContext,
           });
-          added += result.added;
-          // The server returns a count. Only a full count identifies the
-          // saved titles unambiguously. Refetch to reconcile a lower count.
-          if (result.added === batch.length) {
-            for (const id of batch) confirmed.set(id, true);
+          if (!Number.isInteger(result?.added) || result.added < 0 || result.added > batch.length) {
+            throw new TypeError("Invalid taste seed count");
           }
+          added += result.added;
+          // A short count can mean either existing favorites or skipped
+          // writes. Resolve this batch before continuing to other edits.
+          if (result.added !== batch.length) throw new TypeError("Incomplete taste seed batch");
+          for (const id of batch) confirmed.set(id, true);
         }
         // Each removal also notifies connected watch providers.
         for (const itemId of remove) {

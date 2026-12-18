@@ -213,6 +213,114 @@ it("rejects a draft if another tab switched the profile just before Done", async
   }
 });
 
+function membershipPath(input: RequestInfo | URL) {
+  return new URL(input instanceof Request ? input.url : String(input), location.href).pathname;
+}
+
+it("retries an unconfirmed pick even after it falls outside the ranked pages", async () => {
+  const batches: string[][] = [];
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    if ((input instanceof Request ? input.method : init?.method) === "POST") {
+      const body = input instanceof Request ? await input.json() : JSON.parse(String(init?.body));
+      batches.push(body.item_ids);
+      if (batches.length === 1) throw new TypeError("response lost");
+      return Response.json({ added: 1 });
+    }
+    const path = membershipPath(input);
+    if (path.endsWith("/personal-lists")) return Response.json({ membership_supported: true });
+    if (path.endsWith("/Quartz/membership"))
+      return Response.json({ item_id: "Quartz", is_member: false });
+    return Response.json({ items: batches.length ? items.slice(0, 3) : items });
+  });
+  openPicker();
+  fireEvent.click(await screen.findByText("Quartz"));
+  const done = screen.getByRole("button", { name: "Done" });
+  fireEvent.click(done);
+  const refresh = await screen.findByRole("button", { name: "Refresh" });
+  await waitFor(() => expect(refresh).toBeEnabled());
+  fireEvent.click(refresh);
+  await waitFor(() => expect(done).toBeEnabled());
+  fireEvent.click(done);
+  await screen.findByRole("heading", { name: "For You" });
+  expect(batches).toEqual([["Quartz"], ["Quartz"]]);
+});
+
+it("keeps an interrupted removal locked until membership is known", async () => {
+  let deletes = 0;
+  let checks = 0;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    if ((input instanceof Request ? input.method : init?.method) === "DELETE") {
+      if (++deletes === 1) throw new TypeError("response lost");
+      return new Response(null, { status: 204 });
+    }
+    const path = membershipPath(input);
+    if (path.endsWith("/personal-lists")) return Response.json({ membership_supported: true });
+    if (path.endsWith("/Beacon/membership")) {
+      checks++;
+      return Response.json({ item_id: "Beacon", is_member: checks === 1 ? undefined : true });
+    }
+    return Response.json({
+      items: items.map((i) => ({
+        ...i,
+        user_state: deletes && i.title === "Beacon" ? undefined : { is_favorite: true },
+      })),
+    });
+  });
+  openPicker();
+  fireEvent.click(await screen.findByText("Beacon"));
+  const done = screen.getByRole("button", { name: "Done" });
+  fireEvent.click(done);
+  const refresh = await screen.findByRole("button", { name: "Refresh" });
+  await waitFor(() => expect(refresh).toBeEnabled());
+  fireEvent.click(refresh);
+  await waitFor(() => expect(checks).toBe(1));
+  await waitFor(() => expect(refresh).toBeEnabled());
+  expect(done).toBeDisabled();
+  fireEvent.click(refresh);
+  await waitFor(() => expect(done).toBeEnabled());
+  fireEvent.click(done);
+  await screen.findByRole("heading", { name: "For You" });
+  expect(deletes).toBe(2);
+});
+
+it("checks a short addition count before removing favorites and retries only the missing title", async () => {
+  const writes: string[][] = [];
+  const choices = [...items, { ...items[3], title: "Iris", content_id: "Iris" }];
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const method = input instanceof Request ? input.method : init?.method;
+    if (method === "POST") {
+      const body = input instanceof Request ? await input.json() : JSON.parse(String(init?.body));
+      writes.push(body.item_ids);
+      return Response.json({ added: 1 });
+    }
+    if (method === "DELETE") {
+      writes.push(["remove"]);
+      return new Response(null, { status: 204 });
+    }
+    const path = membershipPath(input);
+    if (path.endsWith("/personal-lists")) return Response.json({ membership_supported: true });
+    if (path.endsWith("/membership")) {
+      const id = path.split("/").at(-2);
+      return Response.json({ item_id: id, is_member: id === "Quartz" });
+    }
+    return Response.json({ items: choices });
+  });
+  openPicker();
+  fireEvent.click(await screen.findByText("Quartz"));
+  fireEvent.click(screen.getByText("Iris"));
+  fireEvent.click(screen.getByText("Beacon"));
+  const done = screen.getByRole("button", { name: "Done" });
+  fireEvent.click(done);
+  const refresh = await screen.findByRole("button", { name: "Refresh" });
+  expect(writes).toEqual([["Quartz", "Iris"]]);
+  await waitFor(() => expect(refresh).toBeEnabled());
+  fireEvent.click(refresh);
+  await waitFor(() => expect(done).toBeEnabled());
+  fireEvent.click(done);
+  await screen.findByRole("heading", { name: "For You" });
+  expect(writes).toEqual([["Quartz", "Iris"], ["Iris"], ["remove"]]);
+});
+
 it("checks membership after losing the first save response before retrying edits", async () => {
   const writes: string[] = [];
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -222,12 +330,11 @@ it("checks membership after losing the first save response before retrying edits
       if (method === "POST") throw new TypeError("response lost");
       return new Response(null, { status: 204 });
     }
-    // The first write reached the server even though the response was lost.
-    return Response.json({
-      items: writes.length
-        ? items.map((i) => ({ ...i, user_state: { is_favorite: true } }))
-        : items,
-    });
+    const path = membershipPath(input);
+    if (path.endsWith("/personal-lists")) return Response.json({ membership_supported: true });
+    if (path.endsWith("/Quartz/membership"))
+      return Response.json({ item_id: "Quartz", is_member: true });
+    return Response.json({ items });
   });
   openPicker();
   fireEvent.click(await screen.findByText("Quartz"));
@@ -406,7 +513,7 @@ it("stops after three rounds even with more pages and keeps unseen favorites out
     const method = input instanceof Request ? input.method : init?.method;
     if (method === "POST" || method === "DELETE") {
       writes.push(method);
-      return Response.json({ added: 1 });
+      return Response.json({ added: 4 });
     }
     reads++;
     if (reads === 2) return Response.json({ title: "Unavailable" }, { status: 503 });
