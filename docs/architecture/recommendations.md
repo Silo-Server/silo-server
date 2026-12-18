@@ -275,10 +275,57 @@ puts notable titles first (a logo and at least five keywords, since most
 titles have no recorded vote count and an obscure title's rating rests on a
 handful of votes), then rating reliability (an IMDb rating below 9.6, then a
 TMDB rating below 9.5; higher scores are nearly always a few votes or a
-copied score), then that rating. Highly Rated, the picker and the quality
-prior use the same ratings. The 16 cached genres are those most accounts watched, once at
-least 2 share one, then the largest. The picker interleaves its best 600
-candidates by first genre, then continues in rank order.
+copied score), then that rating. Highly Rated and the quality prior use
+the same ratings. The 16 cached genres are those most accounts watched,
+once at least 2 share one, then the largest.
+
+Pick what you love builds a single order in groups of 30, independent of
+the client's page size. Each group reserves 10 places for the saved weekly
+TMDB list and 5 for Popular titles watched by at least 3 login accounts
+in the last 90 days. The picker uses the latest successful TMDB snapshot
+for up to 48 hours. It makes no external requests. It checks access and
+poster availability before mixing and fills all remaining places from the
+catalog. A watched title can qualify on its own merits even when only one
+account has history.
+
+Catalog picks start with Discovery's weighted TMDB rating for titles with
+at least 100 votes and an average of 6.5 or higher. Catalog rank fills
+any shortfall. The picker alternates first genres and favors a mix of
+movies, series and decades where the library allows it. Each API node
+reuses the first 600 IDs for five minutes for identical access rules.
+Later pages exclude those IDs and continue in catalog order. Every page
+checks access, match and poster availability again and loads the current
+profile's favorites and signed artwork URLs.
+
+The opening grid aims for at most three anime titles across all 30 slots.
+The server and web picker recognize the Anime genre in any position or
+Animation with Japanese as the original language. Cards include the
+original language so the browser can make the same distinction.
+
+On scroll the web picker chooses 30 cards from up to 60 eligible unseen
+titles. It sums the cosine similarity of each candidate's genres to the
+current picks, giving each title equal weight regardless of its tag count.
+Decade and media type break ties. One pick gives matches a third of the
+slots, two give them half, and three or more give them two thirds. Other
+slots follow server order, favoring a different primary genre after two
+similar cards in a row.
+
+Until a selected favorite or pick indicates an interest in anime, anime
+appears through discovery only. The browser aims for up to three per
+batch or one per optional round. It sets excess titles aside before
+ranking and can read one extra page on scroll to find alternatives.
+The limits relax when the library runs short. All unused titles remain
+available for later batches, and displayed cards stay in place.
+
+After three selections viewers can finish or try up to three optional
+rounds of 12 titles each. A smaller catalog can finish earlier. Each
+round features up to three genres from the current picks, giving priority
+to interests that have yet to lead a round. Each group of three cards
+aims to include a featured genre, a strong match across the picks and
+a discovery from another genre. The genre labels only name interests
+represented in the round. Cards stay in place as the viewer picks.
+On the final step Done replaces Next. Only Done saves explicit changes
+to favorites. Passing over a title has no effect on the profile.
 
 Discover and its section pages serve two default rows live: Highly Rated in
 Your Library (a catalog rating of at least 7.0, movies and series

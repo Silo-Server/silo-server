@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/access"
@@ -431,8 +432,26 @@ func TestTasteSeedPickerInterleavesGenresPostgres(t *testing.T) {
 		t.Fatalf("page 1 = %v, want %v", page, want)
 	}
 
-	var all []string
-	for offset := 0; ; offset += 100 {
+	// A single account's viewing must have no effect, even across profiles.
+	user, profile := newTasteTestAccount(t, pool, prefix+"viewer")
+	watch(t, pool, user, profile, movie(599), 0)
+	watch(t, pool, user, addProfile(t, pool, user, "second-"+profile), movie(599), 0)
+	if after, err := NewRepo(pool).GetTasteSeedCandidates(ctx, filter, 6, 0); err != nil || !slices.Equal(after, page) {
+		t.Fatalf("one account changed the picker to %v, %v", after, err)
+	}
+
+	// A new rating moves the first title outside the genre rounds to the
+	// front. Paging through the existing rounds must still show it once.
+	if _, err := pool.Exec(ctx, "UPDATE media_items SET tmdb_vote_count = 20000, tmdb_vote_average = 8.9 WHERE content_id = $1", movie(599)); err != nil {
+		t.Fatal(err)
+	}
+	fresh, err := NewRepo(pool).GetTasteSeedCandidates(ctx, filter, 1, 0)
+	if err != nil || !slices.Equal(fresh, []string{movie(599)}) {
+		t.Fatalf("fresh ranking starts with %v, %v, want the widely rated title", fresh, err)
+	}
+
+	all := page
+	for offset := len(page); ; offset += 100 {
 		page, err := repo.GetTasteSeedCandidates(ctx, filter, 100, offset)
 		if err != nil {
 			t.Fatal(err)
@@ -464,6 +483,99 @@ func TestTasteSeedPickerInterleavesGenresPostgres(t *testing.T) {
 			t.Fatalf("picker offered %s, a %s", id, d.Meta.Type)
 		}
 	}
+}
+
+func TestTasteSeedMixPostgres(t *testing.T) {
+	ctx := t.Context()
+	// Keep the two global feeds private to this test.
+	cfg := newEngineTestPool(t).Config()
+	cfg.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
+		_, err := conn.Exec(ctx, `
+			CREATE TEMP TABLE trending_discover_snapshots (LIKE public.trending_discover_snapshots INCLUDING ALL);
+			CREATE TEMP TABLE recommendation_cache (LIKE public.recommendation_cache INCLUDING ALL)`)
+		return err
+	}
+	cfg.MinConns, cfg.MaxConns = 0, 1
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	const prefix = "tpick-mix-"
+	cleanupRecoMediaItems(t, pool, prefix)
+	lib := newTestLibrary(t, pool, prefix+"library")
+	filter := catalog.AccessFilter{AllowedLibraryIDs: []int{lib}}
+	if _, err := pool.Exec(ctx, `
+		WITH titles AS (
+			INSERT INTO media_items (content_id, type, title, status, poster_path, genres, original_language, year, tmdb_vote_count, tmdb_vote_average)
+			SELECT $1 || i, CASE WHEN i < 32 THEN 'movie' ELSE 'series' END, 't' || i, 'matched', '/p',
+				ARRAY[CASE WHEN i < 20 THEN 'Drama' ELSE 'Genre' || i%12 END] ||
+					CASE WHEN i BETWEEN 60 AND 62 THEN ARRAY['Anime']
+					     WHEN i BETWEEN 63 AND 64 OR i BETWEEN 72 AND 76 THEN ARRAY['Animation']
+					     ELSE ARRAY[]::text[] END,
+				CASE WHEN i BETWEEN 63 AND 64 OR i BETWEEN 72 AND 76 THEN 'ja' ELSE 'en' END,
+				CASE WHEN i < 20 THEN 1995 ELSE 1960 + (i%6)*10 END,
+				CASE WHEN i < 60 THEN 10000 END, 9 - i * 0.01
+			FROM generate_series(0, 89) AS i RETURNING content_id
+		)
+		INSERT INTO media_item_libraries (content_id, media_folder_id) SELECT content_id, $2 FROM titles`, prefix, lib); err != nil {
+		t.Fatal(err)
+	}
+	hidden := seedTitle(t, pool, prefix+"hidden", "movie", 0, "poster_path = '/poster'")
+	trending := []string{hidden}
+	local := []ScoredItem{{MediaItemID: hidden, Score: 10}, {MediaItemID: prefix + "89", Score: 2}}
+	for i := range 12 {
+		trending = append(trending, fmt.Sprintf("%s%d", prefix, 60+i))
+		local = append(local, ScoredItem{MediaItemID: fmt.Sprintf("%s%d", prefix, 72+i), Score: 3})
+	}
+	if _, err := pool.Exec(ctx, "INSERT INTO trending_discover_snapshots (source,time_window,content_ids,refreshed_at) VALUES ('tmdb','week',$1,now())", trending); err != nil {
+		t.Fatal(err)
+	}
+	check := func(wantLocal int) {
+		t.Helper()
+		repo := NewRepo(pool)
+		var page []string
+		for _, size := range []int{7, 23} {
+			part, err := repo.GetTasteSeedCandidates(ctx, filter, size, len(page))
+			if err != nil {
+				t.Fatal(err)
+			}
+			page = append(page, part...)
+		}
+		var hot, popular, movies, drama, anime int
+		for _, id := range page {
+			var n int
+			if _, err := fmt.Sscanf(id, prefix+"%d", &n); err != nil || n >= 84 {
+				t.Fatalf("ineligible or below-threshold promotion %q", id)
+			}
+			if (n >= 60 && n <= 64) || (n >= 72 && n <= 76) {
+				anime++
+			}
+			switch {
+			case n >= 72:
+				popular++
+			case n >= 60:
+				hot++
+			case n < 32:
+				movies++
+				if n < 20 {
+					drama++
+				}
+			}
+		}
+		if anime > 3 {
+			t.Fatalf("the opening grid included %d anime titles across weekly and local slots despite alternatives", anime)
+		}
+		slices.Sort(page)
+		if len(slices.Compact(page)) != 30 || hot != 10 || popular != wantLocal || movies < 10 || drama > 5 {
+			t.Fatalf("got %d trending, %d local, %d movies, %d dramas, want ten trending, %d local and a varied full page", hot, popular, movies, drama, wantLocal)
+		}
+	}
+	check(0)
+	if err := NewRepo(pool).UpsertRecommendationCache(ctx, GlobalCacheUserID, GlobalCacheProfileID, RecTypePopular, "", local, cacheExpiry(time.Now())); err != nil {
+		t.Fatal(err)
+	}
+	check(5)
 }
 
 // The default rows are queried for each viewer at read time: a restricted

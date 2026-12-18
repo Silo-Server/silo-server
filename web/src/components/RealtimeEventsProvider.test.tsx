@@ -1135,6 +1135,8 @@ describe("RealtimeEventsProvider", () => {
     const homeRow = sectionKeys.homeItems("continue-watching");
     const refreshSignal = mediaSurfaceKeys.refreshSignal();
     queryClient.setQueryData(homeRow, { items: [] });
+    const picker = recKeys.tasteSeedItems();
+    queryClient.setQueryData(picker, { pages: [] });
     render(
       <QueryClientProvider client={queryClient}>
         <RealtimeEventsProvider>
@@ -1163,6 +1165,8 @@ describe("RealtimeEventsProvider", () => {
     });
     expect(queryClient.getQueryData(refreshSignal)).toBe(1);
     expect(queryClient.getQueryState(homeRow)?.isInvalidated).toBe(true);
+    // A playback tick must not restart every page of the favorites picker.
+    expect(queryClient.getQueryState(picker)?.isInvalidated).toBe(false);
   });
 
   it.each([
