@@ -2105,10 +2105,22 @@
       "value": "ข้ามสรุปเรื่อง"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "ไฟล์วิดีโอนี้ดูเหมือนจะเสียหาย โปรดลองเวอร์ชันอื่น หรือแจ้งปัญหาให้ผู้ดูแลเซิร์ฟเวอร์ทราบ"
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "ย้อนกลับ"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "ข้ามส่วนที่เสียหายของวิดีโอแล้ว"
     }
   ],
   "player.scrubber.endsAt": [
@@ -2697,7 +2709,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "เบลอภาพขนาดย่อของตอนจนกว่าคุณจะเริ่มดู เพื่อไม่ให้ภาพเปิดเผยเนื้อเรื่อง"
+      "value": "เบลอภาพขนาดย่อของตอนจนกว่าคุณจะเริ่มดู"
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2721,7 +2733,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "ภาษาสำรองที่ Silo เลือกใช้ก่อนสำหรับชื่อเรื่อง คำอธิบาย และภาพประกอบ"
+      "value": "ภาษาที่ต้องการสำหรับชื่อเรื่อง คำอธิบาย และภาพประกอบเมื่อมีให้ใช้"
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2751,7 +2763,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "แสดงอายุผู้ชมขั้นต่ำที่แนะนำจากบริการให้คำแนะนำ เช่น Common Sense Media ในหน้ารายละเอียดของรายการ"
+      "value": "แสดงอายุผู้ชมที่แนะนำในหน้าของแต่ละเรื่อง ไม่มีผลจำกัดการเล่น"
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2871,7 +2883,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "แสดงส่วนหนังสือเสียงในการนำทาง"
+      "value": "แสดงคลังหนังสือเสียงในการนำทาง"
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [

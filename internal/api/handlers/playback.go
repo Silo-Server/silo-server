@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -486,24 +485,10 @@ func (h *PlaybackHandler) CleanupOrphanedTranscodes() (int, error) {
 	return h.tm.CleanupOrphanedTranscodes()
 }
 
-// playbackThresholds reads the playback.watched_threshold and
-// playback.min_resume_threshold settings. Zero values mean "use defaults".
+// playbackThresholds reads the watched and min-resume threshold settings.
+// Zero values mean "use defaults".
 func (h *PlaybackHandler) playbackThresholds(ctx context.Context) userstore.ProgressThresholds {
-	if h.SettingsRepo == nil {
-		return userstore.ProgressThresholds{}
-	}
-	var t userstore.ProgressThresholds
-	if v, _ := h.SettingsRepo.Get(ctx, "playback.watched_threshold"); v != "" {
-		if pct, err := strconv.Atoi(v); err == nil && pct > 0 {
-			t.WatchedPct = pct
-		}
-	}
-	if v, _ := h.SettingsRepo.Get(ctx, "playback.min_resume_threshold"); v != "" {
-		if pct, err := strconv.Atoi(v); err == nil && pct > 0 {
-			t.MinResumePct = pct
-		}
-	}
-	return t
+	return userstore.ThresholdsFromSettings(ctx, h.SettingsRepo)
 }
 
 // playbackThresholdsForFile is playbackThresholds with file's end credits,

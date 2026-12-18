@@ -2105,10 +2105,22 @@
       "value": "דילוג על התקציר"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "נראה שקובץ הווידאו הזה פגום. אפשר לנסות גרסה אחרת או לדווח על הבעיה למנהל השרת."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "חזרה"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "בוצע דילוג על אזור פגום בסרטון."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2754,7 +2766,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "טשטוש התמונה הממוזערת של פרק עד שמתחילים לצפות בו, כדי שהתמונה לא תחשוף את העלילה."
+      "value": "טשטוש התמונה הממוזערת של פרק עד שמתחילים לצפות בו."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2778,7 +2790,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "השפה החלופית ש-Silo מעדיף לכותרות, לתיאורים ולתמונות."
+      "value": "השפה המועדפת לכותרות, לתיאורים ולתמונות, כשהיא זמינה."
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2808,7 +2820,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "הצגת גיל צפייה מינימלי מומלץ משירות המלצות לצפייה, כמו Common Sense Media, בדף הפריט."
+      "value": "הצגת גיל הצפייה המומלץ בדפי הפריטים. לא מגביל את ההפעלה."
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2928,7 +2940,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "הצגת האזור ”ספרי שמע” בניווט."
+      "value": "הצגת ספריות של ספרי שמע בניווט."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [

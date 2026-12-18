@@ -2105,10 +2105,22 @@
       "value": "あらすじをスキップ"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "この動画ファイルは破損しているようです。別のバージョンをお試しいただくか、サーバーの管理者に問題を報告してください。"
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "戻る"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "動画の破損した部分をスキップしました。"
     }
   ],
   "player.scrubber.endsAt": [
@@ -2705,7 +2717,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "エピソードのサムネイルを視聴を始めるまでぼかし、画像からストーリーがわからないようにします。"
+      "value": "エピソードのサムネイルを視聴を始めるまでぼかします。"
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2729,7 +2741,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "Siloがタイトル、説明、アートワークに優先して使う代替の言語です。"
+      "value": "利用できる場合に、タイトル、説明、アートワークに優先して使う言語です。"
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2759,7 +2771,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "Common Sense Mediaなどの評価サービスによる推奨最低視聴年齢を詳細画面に表示します。"
+      "value": "タイトルのページに推奨視聴年齢を表示します。再生は制限されません。"
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2879,7 +2891,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "ナビゲーションにオーディオブックのセクションを表示します。"
+      "value": "ナビゲーションにオーディオブックのライブラリを表示します。"
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [

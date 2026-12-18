@@ -2105,10 +2105,22 @@
       "value": "Preskoči povzetek"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Ta videodatoteka je videti poškodovana. Poskusite z drugo različico ali težavo sporočite skrbniku strežnika."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Nazaj"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Poškodovani razdelek videa je bil preskočen."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2796,7 +2808,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "Zamegli sličico epizode, dokler je ne začnete gledati, da slika ne izda zgodbe."
+      "value": "Zamegli sličico epizode, dokler je ne začnete gledati."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2820,7 +2832,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "Nadomestni jezik, ki ga Silo prednostno uporablja za naslove, opise in slike."
+      "value": "Prednostni jezik za naslove, opise in slike, kadar so na voljo."
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2850,7 +2862,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "V podrobnostih elementa prikaži priporočeno najnižjo starost gledalca iz svetovalne storitve, kot je Common Sense Media."
+      "value": "Na straneh naslovov prikaži priporočeno starost gledalcev. Ne omejuje predvajanja."
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2970,7 +2982,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "V navigaciji prikaži razdelek z zvočnimi knjigami."
+      "value": "V navigaciji prikaži knjižnice z zvočnimi knjigami."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [

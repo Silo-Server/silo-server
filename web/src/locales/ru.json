@@ -2121,10 +2121,22 @@
       "value": "Пропустить пересказ"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Похоже, этот видеофайл повреждён. Попробуйте другую версию или сообщите о проблеме администратору сервера."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Назад"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Пропущен повреждённый фрагмент видео."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2844,7 +2856,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "Размывать миниатюру серии, пока вы не начнёте её смотреть, чтобы изображение не раскрывало сюжет."
+      "value": "Размывать миниатюру серии, пока вы не начнёте её смотреть."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2868,7 +2880,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "Резервный язык, который Silo предпочитает для названий, описаний и обложек."
+      "value": "Предпочитаемый язык названий, описаний и обложек, если они доступны."
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2898,7 +2910,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "Показывать на странице элемента рекомендуемый минимальный возраст зрителя от рекомендательного сервиса, например Common Sense Media."
+      "value": "Показывать рекомендуемый возраст зрителей на страницах фильмов и сериалов. Не ограничивает воспроизведение."
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -3018,7 +3030,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Показывать раздел «Аудиокниги» в навигации."
+      "value": "Показывать медиатеки с аудиокнигами в навигации."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [

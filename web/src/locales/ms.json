@@ -2105,10 +2105,22 @@
       "value": "Langkau imbas kembali"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Fail video ini nampaknya rosak. Cuba versi lain atau laporkan masalah ini kepada pentadbir pelayan anda."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Kembali"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Bahagian video yang rosak telah dilangkau."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2697,7 +2709,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "Kaburkan imej kecil episod sehingga anda mula menontonnya, supaya imej itu tidak mendedahkan jalan cerita."
+      "value": "Kaburkan imej kecil episod sehingga anda mula menontonnya."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2721,7 +2733,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "Bahasa sandaran yang diutamakan Silo untuk tajuk, penerangan dan karya seni."
+      "value": "Bahasa pilihan untuk tajuk, penerangan dan karya seni apabila tersedia."
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2751,7 +2763,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "Tunjukkan umur minimum penonton yang disyorkan daripada perkhidmatan nasihat, seperti Common Sense Media, pada butiran item."
+      "value": "Tunjukkan umur penonton yang disyorkan pada halaman tajuk. Tidak menyekat main balik."
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2871,7 +2883,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Tunjukkan bahagian Buku audio dalam navigasi."
+      "value": "Tunjukkan pustaka buku audio dalam navigasi."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [

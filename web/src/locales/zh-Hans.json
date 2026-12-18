@@ -2105,10 +2105,22 @@
       "value": "跳过前情回顾"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "此视频文件似乎已损坏。请尝试其他版本，或向你的服务器管理员报告此问题。"
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "返回"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "已跳过视频中损坏的片段。"
     }
   ],
   "player.scrubber.endsAt": [
@@ -2705,7 +2717,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "在你开始观看前模糊显示该集的缩略图，以免图片剧透。"
+      "value": "在你开始观看前模糊该集的缩略图。"
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2729,7 +2741,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "Silo在标题、简介和图片上优先使用的备用语言。"
+      "value": "有可用内容时，标题、简介和图片优先使用的语言。"
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2759,7 +2771,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "在详情页显示来自Common Sense Media等评估服务的建议最低观看年龄。"
+      "value": "在详情页显示建议观看年龄。不会限制播放。"
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2879,7 +2891,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "在导航中显示有声书版块。"
+      "value": "在导航中显示有声书媒体库。"
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
