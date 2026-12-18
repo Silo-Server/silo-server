@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Link, useSearchParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { History, RefreshCw, RotateCcw } from "lucide-react";
@@ -92,6 +93,7 @@ export default function AdminInsights() {
   const { data: users = [] } = useAdminUsers();
   const { refetch: refetchSessions } = useAdminSessions();
 
+  const [problemsRefresh, setProblemsRefresh] = useState(0);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const refreshStartRef = useRef<number | null>(null);
 
@@ -173,7 +175,16 @@ export default function AdminInsights() {
         ]);
       } else {
         markAdminInsightsRefresh();
-        await queryClient.invalidateQueries({ queryKey: adminKeys.insightsRoot() });
+        if (activeTab === "problems") {
+          await queryClient.cancelQueries({ queryKey: [...adminKeys.insightsRoot(), "problems"] });
+          // Move observers off the old cutoff before invalidating. If mounting the
+          // first page already triggered a fresh read, join that request.
+          flushSync(() => setProblemsRefresh((n) => n + 1));
+        }
+        await queryClient.invalidateQueries(
+          { queryKey: adminKeys.insightsRoot() },
+          { cancelRefetch: activeTab !== "problems" },
+        );
       }
     } finally {
       const started = refreshStartRef.current;
@@ -498,7 +509,9 @@ export default function AdminInsights() {
             {activeTab === "playback" ? <PlaybackTab filters={filters} /> : null}
           </TabsContent>
           <TabsContent value="problems" className="mt-0 space-y-5">
-            {activeTab === "problems" ? <ProblemsTab filters={filters} /> : null}
+            {activeTab === "problems" ? (
+              <ProblemsTab filters={filters} refresh={problemsRefresh} />
+            ) : null}
           </TabsContent>
           <TabsContent value="titles" className="mt-0 space-y-5">
             {activeTab === "titles" ? <TitlesTab filters={filters} /> : null}

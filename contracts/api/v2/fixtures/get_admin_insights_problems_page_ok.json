@@ -1,5 +1,5 @@
 {
-  "from": "2025-12-04T03:04:05.678Z",
+  "from": "2025-12-04T00:00:00.000Z",
   "to": "2026-01-02T03:04:05.678Z",
   "tz": "UTC",
   "coverage": {
@@ -36,12 +36,12 @@
     {
       "key": "Silo Apple TV",
       "sessions": 410,
-      "pictured_sessions": 402,
+      "pictured_sessions": 398,
       "failed_starts": 3,
       "ended_before_picture": 6,
       "heavy_buffering": 9,
       "unverified_web_sessions": 0,
-      "refused_starts": 1
+      "refused_starts": 5
     }
   ],
   "groups_truncated": true,
@@ -49,7 +49,7 @@
     {
       "kind": "heavy_buffering",
       "session_id": "sess-1",
-      "started_at": "2026-01-02T02:56:05.678Z",
+      "started_at": "2026-01-02T02:55:05.678Z",
       "ended_at": "2026-01-02T03:03:05.678Z",
       "media_item_id": "ep-1",
       "media_type": "episode",
@@ -125,18 +125,18 @@
   "timeline": [
     {
       "date": "2026-01-01",
-      "failed_starts": 0,
-      "heavy_buffering": 0,
-      "ended_before_picture": 0,
+      "failed_starts": 11,
+      "heavy_buffering": 19,
+      "ended_before_picture": 21,
       "fault": 5,
       "not_supported": 14,
       "policy": 18
     },
     {
       "date": "2026-01-02",
-      "failed_starts": 12,
-      "heavy_buffering": 20,
-      "ended_before_picture": 21,
+      "failed_starts": 1,
+      "heavy_buffering": 1,
+      "ended_before_picture": 0,
       "fault": 0,
       "not_supported": 0,
       "policy": 0

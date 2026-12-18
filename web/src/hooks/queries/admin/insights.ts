@@ -405,10 +405,8 @@ export function useAdminInsightsProblems(scope: AdminInsightsProblemsQuery, page
           profileContext,
           signal,
         });
-        if (response.allowed !== true) return "denied";
-        return response.available === true && response.state === "available"
-          ? "paged"
-          : "unavailable";
+        if (response.available !== true || response.state !== "available") return "unavailable";
+        return response.allowed === true ? "paged" : "denied";
       } catch (error) {
         if (isMissingProblemsRoute(error)) return "legacy";
         throw error;

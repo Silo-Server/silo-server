@@ -139,12 +139,15 @@ describe("Problems capability negotiation", () => {
   });
   it.each([
     { allowed: false, available: true, state: "available" },
-    { allowed: true, available: true, state: "disabled" },
+    { allowed: false, available: false, state: "disabled" },
     { allowed: true, available: false, state: "available" },
   ])("does not read either endpoint without an active grant (%j)", async (document) => {
     mocks.request.mockReset().mockResolvedValue(document);
     const { result } = renderHook(() => useAdminInsightsProblems(window7d, {}), { wrapper });
     await waitFor(() => expect(result.current.capability.isSuccess).toBe(true));
+    expect(result.current.capability.data).toBe(
+      document.state === "available" && document.available ? "denied" : "unavailable",
+    );
     expect(result.current.query.fetchStatus).toBe("idle");
     expect(mocks.request).toHaveBeenCalledTimes(1);
   });

@@ -2682,9 +2682,11 @@ window. The implementation and its edge cases are documented in
   It accepts the shared window filters and `client_name`, `device_platform`, `device_model`
   (take a group row's `key`), `play_method` and `adaptation_reason` (match the plan that
   carries the evidence: the stalled plan for heavy buffering, the failed plan for a failed
-  start, any plan otherwise; refused starts are left out when either is set), and `group_by`
-  (`client`, the default, `platform`, `device`, `play_method` or `adaptation_reason`; the last
-  two count a session under each group one of its plans belongs to and show no refused starts).
+  start, any plan otherwise), and `group_by` (`client` by default, `platform`, `device`,
+  `play_method` or `adaptation_reason`). Filtering by play method or adaptation reason
+  excludes refused starts from the entire report. Grouping by either counts a session under
+  each group one of its plans belongs to and excludes refusals only from the group counts.
+  The totals, refusal list and paginated report's timeline still include them.
   Each row in `playback_plan_outcomes` combines the server's route snapshots at start and
   replan with the app's reports for that session and plan. The server keeps one row per
   refused start in `playback_start_refusals` for 90 days. Each session starts, fails to start, ends before a picture, or has no data,

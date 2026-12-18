@@ -144,7 +144,13 @@ function parseProblemsView(params: URLSearchParams): ProblemsView {
   };
 }
 
-export function ProblemsTab({ filters }: { filters: InsightsFilterState }) {
+export function ProblemsTab({
+  filters,
+  refresh,
+}: {
+  filters: InsightsFilterState;
+  refresh: number;
+}) {
   const t = useT();
   const [searchParams, setSearchParams] = useSearchParams();
   const view = useMemo(() => parseProblemsView(searchParams), [searchParams]);
@@ -164,9 +170,9 @@ export function ProblemsTab({ filters }: { filters: InsightsFilterState }) {
     [filters, view],
   );
   const { problemKind, refusalKind } = view;
-  const groupsPage = useProblemPage([scope]);
-  const problemsPage = useProblemPage([scope, problemKind]);
-  const refusalsPage = useProblemPage([scope, refusalKind]);
+  const groupsPage = useProblemPage([refresh, scope]);
+  const problemsPage = useProblemPage([refresh, scope, problemKind]);
+  const refusalsPage = useProblemPage([refresh, scope, refusalKind]);
   const { capability, query } = useAdminInsightsProblems(scope, {
     // All three lists share the response window until they are back on page one.
     as_of: groupsPage.asOf ?? problemsPage.asOf ?? refusalsPage.asOf,

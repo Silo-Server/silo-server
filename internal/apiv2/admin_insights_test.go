@@ -241,7 +241,7 @@ func (f *fakeAdminInsights) ReadAdminInsightsProblems(_ context.Context, q handl
 	season, episode := 1, 2
 	failure := "decode_error"
 	return &handlers.AdminInsightsProblems{
-		From: fixedTime().AddDate(0, 0, -29), To: fixedTime(), TZ: q.TZ, GroupBy: handlers.InsightsProblemsGroupClient,
+		From: fixedTime().AddDate(0, 0, -29).Truncate(24 * time.Hour), To: fixedTime(), TZ: q.TZ, GroupBy: handlers.InsightsProblemsGroupClient,
 		Coverage: handlers.AdminInsightsProblemsCoverage{
 			Sessions: 1240, ReportingSessions: 1102, PicturedSessions: 1060, UnreportedSessions: 138, UnverifiedWebSessions: 3,
 			ReportsSince: &since, RefusalsSince: fixedTime().AddDate(0, 0, -90),
@@ -255,16 +255,16 @@ func (f *fakeAdminInsights) ReadAdminInsightsProblems(_ context.Context, q handl
 		ProblemsTotal: 53, ProblemsTruncated: q.ProblemsLimit == 2,
 		RefusalsTotal: 3, RefusalsTruncated: q.RefusalsLimit == 1,
 		Timeline: []handlers.AdminInsightsProblemsDay{
-			{Date: "2026-01-01", Fault: 5, NotSupported: 14, Policy: 18},
-			{Date: "2026-01-02", FailedStarts: 12, HeavyBuffering: 20, EndedBeforePicture: 21},
+			{Date: "2026-01-01", FailedStarts: 11, HeavyBuffering: 19, EndedBeforePicture: 21, Fault: 5, NotSupported: 14, Policy: 18},
+			{Date: "2026-01-02", FailedStarts: 1, HeavyBuffering: 1},
 		},
 		NotSupportedReasons: []handlers.AdminInsightsNotSupportedReason{{Reason: "client_hls_unsupported", Count: 14, Clients: []string{"Silo Roku"}}},
 		Groups: []handlers.AdminInsightsProblemsGroup{{
-			Key: "Silo Apple TV", Sessions: 410, PicturedSessions: 402, FailedStarts: 3, EndedBeforePicture: 6, HeavyBuffering: 9, RefusedStarts: 1,
+			Key: "Silo Apple TV", Sessions: 410, PicturedSessions: 398, FailedStarts: 3, EndedBeforePicture: 6, HeavyBuffering: 9, RefusedStarts: 5,
 		}},
 		Problems: []handlers.AdminInsightsProblemSession{
 			{
-				Kind: handlers.InsightsProblemKindHeavyBuffering, SessionID: "sess-1", StartedAt: fixedTime().Add(-8 * time.Minute), EndedAt: fixedTime().Add(-time.Minute),
+				Kind: handlers.InsightsProblemKindHeavyBuffering, SessionID: "sess-1", StartedAt: fixedTime().Add(-9 * time.Minute), EndedAt: fixedTime().Add(-time.Minute),
 				MediaItemID: "ep-1", MediaType: "episode", Title: "Good News About Hell", SeriesTitle: "Severance", SeasonNumber: &season, EpisodeNumber: &episode,
 				UserID: 7, UserName: "alex", ProfileID: "p-main", ProfileName: "Alex", ClientName: "Silo Android", DevicePlatform: "android", DeviceModel: "Pixel 9",
 				PlayMethod: "direct", EndReason: "stopped", PlayedMs: 410_000, StallTotalMs: 52_000, StallCount: 3,
