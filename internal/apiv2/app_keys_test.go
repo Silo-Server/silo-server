@@ -64,6 +64,12 @@ func (f *fakeAppKeys) ActsAsVerifiedMainProfile(ctx context.Context, userID int,
 	return rule.ActsAsVerifiedMainProfile(ctx, userID, profileID, verify)
 }
 
+func (f *fakeAppKeys) PutPasskeyApproval(_ context.Context, _ *auth.Claims, _ appkeys.PasskeyBinding, acting auth.ActingProfile) error {
+	f.acting = acting
+	f.calls++
+	return f.err
+}
+
 func (f *fakeAppKeys) ListPendingAppKeys(context.Context, *auth.Claims) ([]*models.AppDeviceKey, error) {
 	f.calls++
 	return f.pending, f.pendingErr
@@ -208,7 +214,7 @@ func TestAppKeyCapabilityFollowsSetting(t *testing.T) {
 			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 				t.Fatal(err)
 			}
-			if !slices.Equal(body.SignatureSuites, []string{"ML-DSA-44-SHA256-KID"}) ||
+			if !slices.Equal(body.SignatureSuites, []string{"ML-DSA-44-SHA256-KID", "ML-DSA-44-PASSKEY-APPROVAL-V1"}) ||
 				!slices.Equal(body.SealedReplySuites, []string{"MLKEM768-HKDF-SHA256-AES256GCM"}) {
 				t.Fatalf("incompatible Sync v2 suites: %v, %v", body.SignatureSuites, body.SealedReplySuites)
 			}
@@ -237,6 +243,7 @@ func TestAppKeyRoutesFollowTheSwitch(t *testing.T) {
 		method, path, body string
 		headers            map[string]string
 		open               int
+		demoCloses         bool // open while the switch is off, closed in demo mode
 	}{
 		{method: http.MethodPost, path: "/auth/keys/challenge", body: `{}`},
 		{method: http.MethodPost, path: "/auth/keys/introduce", body: testEnvelope},
@@ -244,6 +251,8 @@ func TestAppKeyRoutesFollowTheSwitch(t *testing.T) {
 		{method: http.MethodPost, path: "/auth/grants/redeem", body: testEnvelope},
 		{method: http.MethodPost, path: "/auth/keys/enroll", body: `{"person_key":"` + testPersonKey + `","message":` + testEnvelope + `}`, headers: bearer(memberToken)},
 		{method: http.MethodPut, path: "/auth/keys/person", body: `{"person_key":"` + testPersonKey + `"}`, headers: bearer(memberToken)},
+		{method: http.MethodPut, path: "/auth/keys/passkey-approval", body: putApprovalBody, headers: mainProfile(memberToken)},
+		{method: http.MethodPut, path: "/auth/keys/passkey-approval", body: retireApprovalBody, headers: mainProfile(memberToken), open: http.StatusNoContent, demoCloses: true},
 		{method: http.MethodGet, path: "/auth/keys", headers: bearer(memberToken), open: http.StatusOK},
 		{method: http.MethodDelete, path: "/auth/keys/devices/0c5f1a52-7e0c-4f0e-9f43-2f1f6f0c7d11", headers: bearer(memberToken), open: http.StatusNoContent},
 		{method: http.MethodPost, path: "/auth/keys/pending/0c5f1a52-7e0c-4f0e-9f43-2f1f6f0c7d11/approve", body: `{}`, headers: mainProfile(memberToken)},
@@ -257,11 +266,14 @@ func TestAppKeyRoutesFollowTheSwitch(t *testing.T) {
 				if rec.Code != tc.open || keys.calls != 1 {
 					t.Fatalf("status = %d, calls %d: %s", rec.Code, keys.calls, rec.Body.String())
 				}
-				return
-			}
-			requireProblem(t, rec, TypeCapabilityDisabled)
-			if keys.calls != 0 {
-				t.Fatalf("service ran %d times with the switch off", keys.calls)
+				if !tc.demoCloses {
+					return
+				}
+			} else {
+				requireProblem(t, rec, TypeCapabilityDisabled)
+				if keys.calls != 0 {
+					t.Fatalf("service ran %d times with the switch off", keys.calls)
+				}
 			}
 			// A demo server's visitors share one account, so app keys are
 			// off there whatever the setting says: the same routes close,
