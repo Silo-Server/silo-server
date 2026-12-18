@@ -169,7 +169,11 @@ export default function EpisodeCarousel({
     }
     navigate(buildItemHref({ contentId: id, libraryId: episodeLinkLibraryId(row, libraryId) }), {
       replace: true,
-      state: { preserveScroll: !!selectedId },
+      state: {
+        preserveScroll: !!selectedId,
+        episodeSeriesId: seriesId,
+        episodeSeasonNumber: row.season_number,
+      },
     });
   }
   function goTarget() {
@@ -297,6 +301,7 @@ export default function EpisodeCarousel({
                   slide.node
                 ) : (
                   <EpisodeCard
+                    seriesId={seriesId}
                     episode={slide}
                     playbackEpisode={playback?.get(slide.content_id) ?? slide}
                     current={slide === selected}

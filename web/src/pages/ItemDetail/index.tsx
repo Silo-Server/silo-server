@@ -157,11 +157,12 @@ export default function ItemDetail() {
   const pickedSeason = knownSeasons?.seasons.find((season) => season.content_id === id);
   const {
     data: cachedItem,
+    isPlaceholderData: switchingEpisode,
     isLoading: loading,
     isFetching,
     error: itemError,
     refetch,
-  } = useCatalogItemDetail(pickedSeason ? seriesId : id, libraryId);
+  } = useCatalogItemDetail(pickedSeason ? seriesId : id, libraryId, state?.episodeSeriesId);
   const itemNotFound = isNotFoundProblem(itemError);
   // A 404 outranks cached detail. A refetch that finds the item gone, or out
   // of the viewer's reach, leaves the old item in the cache, and that page
@@ -288,8 +289,13 @@ export default function ItemDetail() {
         <SeriesContent
           key={`${series.content_id}:${libraryId ?? ""}`}
           item={series}
+          switchingEpisode={switchingEpisode}
           selection={
-            pickedSeason ? { type: "season", season_number: pickedSeason.season_number } : child
+            switchingEpisode && !child && typeof state?.episodeSeasonNumber === "number"
+              ? { type: "season", season_number: state.episodeSeasonNumber }
+              : pickedSeason
+                ? { type: "season", season_number: pickedSeason.season_number }
+                : child
           }
           libraryId={libraryId}
           showAdvisoryAge={showAdvisoryAge}
@@ -347,7 +353,7 @@ export default function ItemDetail() {
   return (
     <Suspense fallback={loadingFallback}>
       {content}
-      {id && <DetailShown id={id} />}
+      {id && !switchingEpisode && <DetailShown id={id} />}
     </Suspense>
   );
 }
