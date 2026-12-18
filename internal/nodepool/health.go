@@ -248,15 +248,15 @@ func checkNodeReport(ctx context.Context, n *Node) HealthReport {
 		NetworkAccess:    hr.NetworkAccess.Normalized(),
 		DrainState:       drainStateOfHealthStatus(hr.Status),
 	}
-	switch {
-	case n.Type == NodeTypeTranscode:
+	switch n.Type {
+	case NodeTypeTranscode:
 		switch {
 		case hr.NodeControlVersion < NodeControlVersion:
 			report.Healthy, report.Reason = false, UnhealthyNodeControlMissing
 		case hr.KeyRejected:
 			report.Healthy, report.Reason = false, UnhealthyKeyRejected
 		}
-	case n.Type == NodeTypeProxy:
+	case NodeTypeProxy:
 		switch {
 		case !hr.NodeKeyAuth:
 			report.Healthy, report.Reason = false, UnhealthyNodeKeyUnsupported
