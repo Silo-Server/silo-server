@@ -297386,7 +297386,7 @@
             }
           }
         ],
-        "description": "Signed, expiring download or attested-download token required despite public outer middleware. Playback tokens are refused. A token bound to another proxy is refused with 403; a bound token on a proxy that cannot confirm its own node identity gets 503. Tokens without a binding predate it and are accepted until they expire. Local files use extension-derived media and ServeContent conditions/ranges; remote artifacts use a node-bearer hop with filtered headers. Attested remote delivery must match the token fingerprint and size. Missing remote artifacts may report exact node/artifact unavailability; read interruption can truncate committed bytes. No preparation, durable transfer or automatic replay is implied.",
+        "description": "Signed, expiring download or attested-download token required despite public outer middleware: the core's Ed25519 token minted for this proxy, its media path opened with the proxy's node key. Playback tokens and shared-secret tokens are refused, and so is a token minted for another proxy (403 when its proxy binding names another one); a bound token on a proxy that cannot confirm its own node identity gets 503. Local files use extension-derived media and ServeContent conditions/ranges; remote artifacts are relayed from the transcode node under a relay permit the core issues for the token, with filtered headers. Attested remote delivery must match the token fingerprint and size. Missing remote artifacts may report exact node/artifact unavailability; read interruption can truncate committed bytes. No preparation, durable transfer or automatic replay is implied.",
         "listener": "proxy",
         "method": "GET",
         "path": "/downloads/file/{token}",
@@ -297680,7 +297680,7 @@
             }
           }
         ],
-        "description": "Signed, expiring download or attested-download token required despite public outer middleware. Playback tokens are refused. A token bound to another proxy is refused with 403; a bound token on a proxy that cannot confirm its own node identity gets 503. Tokens without a binding predate it and are accepted until they expire. Local files use extension-derived media and ServeContent conditions/ranges; remote artifacts use a node-bearer hop with filtered headers. Attested remote delivery must match the token fingerprint and size. Missing remote artifacts may report exact node/artifact unavailability; read interruption can truncate committed bytes. No preparation, durable transfer or automatic replay is implied. HEAD is a preflight and does not create active transfer tracking. The HTTP server suppresses response bytes.",
+        "description": "Signed, expiring download or attested-download token required despite public outer middleware: the core's Ed25519 token minted for this proxy, its media path opened with the proxy's node key. Playback tokens and shared-secret tokens are refused, and so is a token minted for another proxy (403 when its proxy binding names another one); a bound token on a proxy that cannot confirm its own node identity gets 503. Local files use extension-derived media and ServeContent conditions/ranges; remote artifacts are relayed from the transcode node under a relay permit the core issues for the token, with filtered headers. Attested remote delivery must match the token fingerprint and size. Missing remote artifacts may report exact node/artifact unavailability; read interruption can truncate committed bytes. No preparation, durable transfer or automatic replay is implied. HEAD is a preflight and does not create active transfer tracking. The HTTP server suppresses response bytes.",
         "listener": "proxy",
         "method": "HEAD",
         "path": "/downloads/file/{token}",
@@ -300453,7 +300453,7 @@
       {
         "parameters": [
           {
-            "description": "Bearer viewer access token; relay mints a separate node-facing playback token from the grant.",
+            "description": "Bearer viewer access token. A relay to a transcode node is signed under a relay permit the core issues for the grant's relay proof; the viewer's token never reaches the node.",
             "in": "header",
             "name": "Authorization",
             "required": true,
@@ -300629,7 +300629,7 @@
       {
         "parameters": [
           {
-            "description": "Bearer viewer access token; relay mints a separate node-facing playback token from the grant.",
+            "description": "Bearer viewer access token. A relay to a transcode node is signed under a relay permit the core issues for the grant's relay proof; the viewer's token never reaches the node.",
             "in": "header",
             "name": "Authorization",
             "required": true,
@@ -300715,7 +300715,7 @@
       {
         "parameters": [
           {
-            "description": "Bearer viewer access token; relay mints a separate node-facing playback token from the grant.",
+            "description": "Bearer viewer access token. A relay to a transcode node is signed under a relay permit the core issues for the grant's relay proof; the viewer's token never reaches the node.",
             "in": "header",
             "name": "Authorization",
             "required": true,
@@ -300864,7 +300864,7 @@
       {
         "parameters": [
           {
-            "description": "Bearer viewer access token; relay mints a separate node-facing playback token from the grant.",
+            "description": "Bearer viewer access token. A relay to a transcode node is signed under a relay permit the core issues for the grant's relay proof; the viewer's token never reaches the node.",
             "in": "header",
             "name": "Authorization",
             "required": true,
@@ -300923,7 +300923,7 @@
       {
         "parameters": [
           {
-            "description": "Bearer viewer access token; relay mints a separate node-facing playback token from the grant.",
+            "description": "Bearer viewer access token. A relay to a transcode node is signed under a relay permit the core issues for the grant's relay proof; the viewer's token never reaches the node.",
             "in": "header",
             "name": "Authorization",
             "required": true,

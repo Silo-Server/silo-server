@@ -159,9 +159,10 @@ rest, left out of every admin settings read), machine-managed (the admin
 settings routes refuse to write it), skipped by every configuration reader,
 and replaced, never restored, by a backup restore.
 
-Every API server creates the row at startup when it is missing, and
-applies the rotation steps that are due (`streamSigningKeeper` in
-`cmd/silo/stream_signing.go`). Every API server reads it at startup, every 30
+An `integrated` or `api` server creates the row at startup when it is
+missing, and applies the rotation steps that are due (`streamSigningKeeper`
+in `cmd/silo/stream_signing.go`); a `frontend` server only reads it. Every
+API server reads it at startup, every 30
 seconds and when a change is announced, and signs only with keys it read within the
 last 10 minutes. An API server from before this setting neither hides nor
 protects the row, so all API servers are upgraded together
@@ -174,8 +175,10 @@ yet; 10 minutes later an API server makes it the signing key, and the key it
 replaces stays accepted for 25 hours more, longer than any token lives.
 Nothing rotates on a schedule. When a signing key is known to have leaked,
 `silo stream-keys rotate -now` replaces every key at once: each API server
-and proxy reads the new set within about 30 seconds, every token handed out
-before stops verifying, and viewers on proxies start playback again.
+reads the new set within 30 seconds and each proxy at its next configuration
+read, 30 seconds after that at most, so within about a minute every token
+handed out before stops verifying, and viewers on proxies start playback
+again.
 
 ### Which tokens are Ed25519
 

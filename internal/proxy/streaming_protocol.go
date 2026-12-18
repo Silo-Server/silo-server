@@ -54,7 +54,7 @@ func ProtocolStreaming() []workerprotocol.Operation {
 			if grant {
 				parameter = sessionParameter
 				op.Description = "Header-only bearer access JWT, current login-session validity and a stored grant owned by the same account are required on every request. No API key, cookie or query-token fallback. Missing grant404; wrong account403; ended session410; unavailable dependencies503. The proxy asks the core (signed self/proxy/authorize) and reuses an allowed decision for 2 s, never past the token expiry; a refusal is not reused. A proxy at its bound of authorize calls answers503 with Retry-After. Committed proxy egress and recipe family remain enforced. Local authorization errors are application/json objects with error and message; downstream/local media failures retain their existing media. This does not add a profile/PIN check or native v2 alias. "
-				op.Parameters = append(op.Parameters, &huma.Param{Name: authorizationHeader, In: headerParameter, Required: true, Schema: &huma.Schema{Type: huma.TypeString}, Description: "Bearer viewer access token; relay mints a separate node-facing playback token from the grant."})
+				op.Parameters = append(op.Parameters, &huma.Param{Name: authorizationHeader, In: headerParameter, Required: true, Schema: &huma.Schema{Type: huma.TypeString}, Description: "Bearer viewer access token. A relay to a transcode node is signed under a relay permit the core issues for the grant's relay proof; the viewer's token never reaches the node."})
 			}
 			op.Parameters = append(op.Parameters, &huma.Param{Name: parameter, In: pathParameter, Required: true, Schema: &huma.Schema{Type: huma.TypeString}})
 			switch mount.kind {

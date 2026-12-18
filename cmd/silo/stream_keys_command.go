@@ -34,8 +34,8 @@ type streamKeysCommand struct {
 // the server's command line. It reads DATABASE_URL and SECRET_KEY as the
 // server does (the keys are encrypted at rest), so it runs on a host that
 // has the server's environment, against the database every API server
-// shares; the servers read the stored keys at least every 30 seconds, so
-// none needs a restart.
+// shares; the servers read the stored keys at least every 30 seconds, and
+// proxies their configuration as often, so none needs a restart.
 //
 //   - `silo stream-keys rotate` begins an ordinary rotation
 //     (auth.BeginStreamSigningRotation): the new key is published at once,
@@ -76,7 +76,7 @@ func rotateStreamKeys(ctx context.Context, store auth.StreamSigningKeysStore, cm
 		if err != nil {
 			return streamKeysError(err)
 		}
-		_, err = fmt.Fprintf(out, "Replaced every stream signing key with %s, which signs now. Tokens signed with the old keys stop working once each proxy reads the new set, within about 30 seconds; clients start playback again.\n", kid)
+		_, err = fmt.Fprintf(out, "Replaced every stream signing key with %s, which signs now. Tokens signed with the old keys stop working once each proxy reads the new set, within about a minute (each API server reads the keys every 30 seconds, and each proxy its configuration every 30 seconds); clients start playback again.\n", kid)
 		return err
 	}
 	before, err := auth.LoadStreamSigningKeys(ctx, store)
@@ -108,7 +108,7 @@ func rotateStreamKeys(ctx context.Context, store auth.StreamSigningKeysStore, cm
 func streamKeysError(err error) error {
 	switch {
 	case errors.Is(err, auth.ErrNoStreamSigningKeys):
-		return errors.New("there are no stream signing keys yet: every API server creates them when it starts, so start one first")
+		return errors.New("there are no stream signing keys yet: an integrated or api server creates them when it starts, so start one first")
 	case errors.Is(err, auth.ErrStreamSigningKeysFull):
 		return fmt.Errorf("%w; or use -now to replace every key at once", err)
 	}
