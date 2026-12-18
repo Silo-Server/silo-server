@@ -33,10 +33,9 @@ func newEdKeys(t *testing.T, kid string) edKeys {
 	return edKeys{kid: kid, private: private, set: streamtoken.KeySet{{ID: kid, Key: public}}}
 }
 
-// A proxy's document carries the public stream token keys once the
-// deployment has some and nothing before that, so a proxy that works from the
-// database keeps its revision until then; a transcode node's document never
-// carries them.
+// A proxy's document carries the public stream token keys, and a server
+// that holds none answers 503 so the proxy keeps the document it has; a
+// transcode node's document never carries them.
 func TestProxyConfigPublishesOnlyPublicKeysAndPreservesExplicitZero(t *testing.T) {
 	f := newControlFixture(t)
 	proxyKey := f.addKeyedProxy(3, "edge-3")
@@ -44,14 +43,20 @@ func TestProxyConfigPublishesOnlyPublicKeysAndPreservesExplicitZero(t *testing.T
 	var published streamtoken.KeySet
 	f.server.opts.StreamTokenKeys = func() streamtoken.KeySet { return published }
 
-	before, _ := f.config(3, proxyKey)
+	if got := f.serve(3, proxyKey, http.MethodGet, PathConfig, nil, nil); got.Code != http.StatusServiceUnavailable {
+		t.Fatalf("a proxy document without keys: %d %s, want 503", got.Code, got.Body.String())
+	}
 	nodeBefore, _ := f.config(7, nodeKey)
+
+	first := newEdKeys(t, "st1-0123456789abcdef0123456789abcdef")
+	published = first.set
+	before, _ := f.config(3, proxyKey)
 	section, err := json.Marshal(before.Proxy)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := `{"trusted_proxies":"","download":{"server_bandwidth_bps":0,"user_bandwidth_bps":0}}`; string(section) != want {
-		t.Fatalf("proxy section without keys = %s, want the section as it was before keys existed: %s", section, want)
+	if want := `{"trusted_proxies":"","download":{"server_bandwidth_bps":0,"user_bandwidth_bps":0},"stream_token_keys":`; !strings.HasPrefix(string(section), want) {
+		t.Fatalf("proxy section = %s, want it to start %s", section, want)
 	}
 
 	keys := newEdKeys(t, "st1-00112233445566778899aabbccddeeff")

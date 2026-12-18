@@ -220,6 +220,12 @@ func (s *Server) HandleConfig(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "node not found", http.StatusNotFound)
 		return
 	}
+	if errors.Is(err, errNoStreamTokenKeys) {
+		// The proxy keeps its previous document, keys included, and asks
+		// again at its next poll.
+		http.Error(w, "stream token keys unavailable", http.StatusServiceUnavailable)
+		return
+	}
 	if err != nil {
 		slog.ErrorContext(r.Context(), "build node configuration", "component", "nodecontrol", "node_id", id, "error", err)
 		http.Error(w, "node configuration unavailable", http.StatusServiceUnavailable)
@@ -239,10 +245,14 @@ func (s *Server) HandleConfig(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// errNoStreamTokenKeys reports that this server holds no stream token signing
+// keys to put in a proxy's document. A document without them would leave the
+// proxy unable to verify any token, so none is served.
+var errNoStreamTokenKeys = errors.New("no stream token keys to publish")
+
 // nodeConfig builds node id's configuration from the server settings and its
-// row's overrides, as a proxy's database watcher (internal/nodeconfig) reads
-// them. A proxy's document also carries the proxy section; a transcode node's
-// never does, so its revision is the one it had before proxies had documents.
+// row's overrides. A proxy's document also carries the proxy section, with
+// the public stream token keys; a transcode node's never does.
 func (s *Server) nodeConfig(ctx context.Context, id int) (NodeConfig, error) {
 	node, err := s.opts.Nodes.GetByID(ctx, id)
 	if err != nil {
@@ -265,6 +275,9 @@ func (s *Server) nodeConfig(ctx context.Context, id int) (NodeConfig, error) {
 		if s.opts.StreamTokenKeys != nil {
 			if proxy.StreamTokenKeys, err = proxyStreamTokenKeys(s.opts.StreamTokenKeys()); err != nil {
 				return NodeConfig{}, err
+			}
+			if proxy.StreamTokenKeys == nil {
+				return NodeConfig{}, errNoStreamTokenKeys
 			}
 		}
 	}
