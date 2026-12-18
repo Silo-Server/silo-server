@@ -1269,6 +1269,7 @@ func (h *ItemsHandler) HandleFilters2Stub(w http.ResponseWriter, r *http.Request
 		return
 	}
 	params := buildBrowseParams(h.parseItemsQuery(r))
+	params.Set(itemFiltersGenresOnlyParam, "true")
 	if languageTypes := languageFacetTypes(newCaseInsensitiveQuery(r.URL.Query()).Values("IncludeItemTypes")); languageTypes != "" {
 		params.Set("language_facet_types", languageTypes)
 	}
@@ -1877,6 +1878,7 @@ func (h *ItemsHandler) HandleGenres(w http.ResponseWriter, r *http.Request) {
 
 	query := h.parseItemsQuery(r)
 	params := urlValuesFromItemsQuery(query)
+	params.Set(itemFiltersGenresOnlyParam, "true")
 	filters, err := h.content.ListItemFilters(r.Context(), session, params)
 	if err != nil {
 		writeCompatUpstreamError(w, err)
@@ -1932,7 +1934,10 @@ func (h *ItemsHandler) HandleGenreByName(w http.ResponseWriter, r *http.Request)
 
 	// Confirm the genre exists within the caller's visible scope so the
 	// response carries the canonical casing.
-	filters, err := h.content.ListItemFilters(r.Context(), session, urlValuesFromItemsQuery(h.parseItemsQuery(r)))
+	params := urlValuesFromItemsQuery(h.parseItemsQuery(r))
+	params.Set(itemFiltersGenresOnlyParam, liveGenreLookup)
+	params.Set(genreLookupNameParam, name)
+	filters, err := h.content.ListItemFilters(r.Context(), session, params)
 	if err != nil {
 		writeCompatUpstreamError(w, err)
 		return

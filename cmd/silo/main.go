@@ -1632,6 +1632,38 @@ func main() {
 	registerShutdownWork := func(done <-chan struct{}) {
 		shutdownWork = append(shutdownWork, done)
 	}
+	// A resumed scan can finish before the router starts. Observe local
+	// publishes before starting any workers, including on servers without Redis.
+	var facetSnapshots *catalog.FacetSnapshots
+	if needsWorkers {
+		facetSnapshots = catalog.NewFacetSnapshots(pool)
+		eventBus.ObservePublishes(func(channel string, event cache.Event) {
+			if channel != cache.ChannelCatalog {
+				return
+			}
+			switch event.Type {
+			case cache.EventCatalogItemChanged:
+				facetSnapshots.ItemChanged(event.Payload)
+			case cache.EventScanComplete:
+				if libraryID, err := strconv.Atoi(event.Payload); err == nil {
+					facetSnapshots.LibraryChanged(libraryID)
+				}
+			case cache.EventMetadataUpdated:
+				// A library refresh names its library. An item refresh names a
+				// title, which may be all digits, and also publishes
+				// catalog_item_changed; library IDs fit in 32 bits.
+				if libraryID, err := strconv.ParseInt(event.Payload, 10, 32); err == nil {
+					facetSnapshots.LibraryChanged(int(libraryID))
+				}
+			}
+		})
+		done := make(chan struct{})
+		registerShutdownWork(done)
+		go func() {
+			defer close(done)
+			facetSnapshots.Run(appCtx)
+		}()
+	}
 	normalizedBootstrapRedisURL, bootstrapRedisURLErr := config.NormalizeRedisURL(bc.RedisURL)
 	redisBootstrapAvailable := normalizedBootstrapRedisURL != "" && bootstrapRedisURLErr == nil
 
@@ -1666,6 +1698,7 @@ func main() {
 		SecretCipher:                 dataCipher,
 		EventBus:                     eventBus,
 		RedisClient:                  apiRedisClient,
+		CatalogFacetSnapshots:        facetSnapshots,
 		PlaybackControlRedisClient:   playbackControlRedisClient,
 		TMDB:                         tmdbClient,
 		DownloadBandwidthRedis:       downloadBandwidthRedis,
@@ -4597,7 +4630,7 @@ func main() {
 		if deps.DB != nil {
 			compatDeps.RestoreReconstructedWatch = handlers.ReconstructedWatchRestorer(handlers.NewPGPlaybackAdminStore(deps.DB, nil))
 			compatDeps.StreamEnds = deps.StreamEnds
-			browseRepo := catalog.NewBrowseRepository(deps.DB)
+			browseRepo := catalog.NewBrowseRepository(deps.DB).WithFacetSnapshots(deps.CatalogFacetSnapshots)
 			itemRepo := catalog.NewItemRepository(deps.DB)
 			seasonRepo := catalog.NewSeasonRepository(deps.DB)
 			episodeRepo := catalog.NewEpisodeRepository(deps.DB)
@@ -4962,6 +4995,14 @@ func main() {
 			slog.Error("stream telemetry shutdown error", "error", err)
 		},
 	}}
+
+	// Requests can publish an edit after appCancel stops the recorder.
+	if facetSnapshots != nil {
+		cleanupSteps = append(cleanupSteps, shutdownCleanupStep{
+			run:    facetSnapshots.Flush,
+			logErr: func(err error) { slog.Error("facet snapshot shutdown flush failed", "error", err) },
+		})
+	}
 
 	// 2. Clean up stale sessions.
 	if sessionCleaner != nil {
