@@ -369,9 +369,12 @@ and `direct`. A missing field means `regular`.
   confirms the current host engine and the engine holds the device as a peer.
   Concurrent requests for that claim share the first request's deadline.
   A seek re-anchor and a request with no such claim do not wait. Concurrent
-  replans for one account and device share a preliminary lookup. When all
-  eight checks are busy, other devices skip the wait and plan with the path
-  available when their replan runs.
+  replans for one account and device share a preliminary lookup before
+  the confirmation wait. Each caller allows up to 100 ms for the lookup,
+  capped at half its remaining request time. A live retry can take over
+  if the first caller cancels. When this lookup times out or all eight
+  checks are busy with other devices, the replan skips the wait and uses
+  the path available when it runs.
 - After a timeout the host answers immediately for 30 seconds for the same
   device engine, registered endpoints and confirmed host endpoint. A change
   to any of these or a confirmation by the host allows another wait.

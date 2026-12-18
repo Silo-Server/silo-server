@@ -659,10 +659,14 @@ The serving host decides the class of a path, never the client.
 - A direct replan uses the existing attempt lookup to skip the preliminary
   device read for another profile, a stale plan or a completed replay.
   Concurrent replans for the same account and device share the preliminary
-  lookup. Each can cancel its own wait. A handler admits up to eight such
-  lookups at once. Other devices skip the wait and enter normal admission
-  when those slots are busy. The wait holds no replan
-  slot or session lock. Under the locks the server checks the current attempt,
+  lookup. Each caller budgets up to 100 ms for that lookup, capped at half
+  its remaining request time. If the reader cancels, a live retry can take
+  over with its remaining lookup time. A caller that runs out goes straight
+  to normal admission. A successful lookup lets each caller wait for the
+  path under its own request context. A handler admits up to eight such
+  lookups at once. Other devices skip the wait when those slots are busy.
+  Neither step holds a replan slot or session lock. Under the locks the
+  server checks the current attempt,
   including any stop on another replica, before reserving or replaying a
   decision. Planning reads the device again without waiting. Cancellation
   while queued for the session frees the slot.

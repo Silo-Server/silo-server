@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/auth"
@@ -770,5 +771,87 @@ func TestDirectReplanRetriesSharePreflight(t *testing.T) {
 		close(release)
 		<-done
 		<-done
+	})
+}
+
+// A store read that loses its caller returns no claim. A live retry can
+// still settle the path once the store answers.
+type pendingDirectLookupV3 struct {
+	directconn.DirectState
+	release chan struct{}
+}
+
+func (s pendingDirectLookupV3) PreparePathWait(ctx context.Context, user int, device string) func(context.Context) {
+	select {
+	case <-ctx.Done():
+		return nil
+	case <-s.release:
+		return s.DirectState.PreparePathWait(ctx, user, device)
+	}
+}
+
+func TestDirectReplanRetryOutlivesCanceledLookup(t *testing.T) {
+	ready := directconn.DeviceDirect{APIReady: true}
+	f := newDirectStartV3(t, &directStateV3{enrolled: true, settled: &ready}, 0)
+	synctest.Test(t, func(t *testing.T) {
+		s := pendingDirectLookupV3{f.state, make(chan struct{})}
+		f.handler.DirectState = s
+		ctx := playbackCallerSessionRequest(t.Context(), f.caller, "retry").Context()
+		owner, cancel := context.WithCancel(ctx)
+		defer cancel()
+		start := func(ctx context.Context) <-chan struct{} {
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				f.handler.awaitDirectPathV3(ctx, f.caller.UserID)
+			}()
+			synctest.Wait()
+			return done
+		}
+		first := start(owner)
+		retry := start(ctx)
+		cancel()
+		<-first
+		synctest.Wait()
+		close(s.release)
+		<-retry
+		if d, _, _ := f.state.Device(ctx, f.caller.UserID, f.caller.ConnectionDeviceID); !d.APIReady {
+			t.Error("the first caller's cancellation prevented the live retry from settling the path")
+		}
+		if len(f.handler.v3DirectPreflights) != 0 {
+			t.Error("completed requests left a preliminary lookup registered")
+		}
+	})
+}
+
+// A speculative read must leave time for the locked read and the decision.
+// Both the caller doing the read and a retry can return to normal admission.
+func TestDirectReplanSlowLookupLeavesTimeForAdmission(t *testing.T) {
+	f := newDirectStartV3(t, &directStateV3{enrolled: true}, 0)
+	synctest.Test(t, func(t *testing.T) {
+		f.handler.DirectState = pendingDirectLookupV3{f.state, make(chan struct{})}
+		ctx := playbackCallerSessionRequest(t.Context(), f.caller, "busy").Context()
+		start := time.Now()
+		done := make(chan time.Duration, 2)
+		for _, limit := range []time.Duration{time.Second, 80 * time.Millisecond} {
+			go func() {
+				request, cancel := context.WithTimeout(ctx, limit)
+				defer cancel()
+				f.handler.awaitDirectPathV3(request, f.caller.UserID)
+				if request.Err() != nil {
+					t.Errorf("preliminary lookup consumed the entire %v request deadline", limit)
+				}
+				done <- time.Since(start)
+			}()
+			synctest.Wait()
+		}
+		for range 2 {
+			if elapsed := <-done; elapsed > 100*time.Millisecond {
+				t.Errorf("stalled lookup delayed admission by %v", elapsed)
+			}
+		}
+		if len(f.handler.v3DirectPreflights) != 0 {
+			t.Error("timed out lookup still registered")
+		}
 	})
 }

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -146,6 +147,7 @@ type directDeviceV3 struct {
 type directPreflightV3 struct {
 	ready chan struct{}
 	wait  func(context.Context)
+	retry bool // the lookup lost its caller before it could give an answer
 }
 
 // joinDirectPreflightV3 bounds preliminary reads separately from replan
@@ -167,38 +169,69 @@ func (h *PlaybackHandler) joinDirectPreflightV3(key directDeviceV3) (*directPref
 	return p, true
 }
 
-// Concurrent requests for one device share the lookup but run the resulting
-// wait with independent cancellation. No store or path read holds a lock.
+// The speculative read gets at most one path polling interval. Reserve
+// at least half a short request's remaining time for normal admission.
+const directLookupBudgetV3 = 100 * time.Millisecond
+
+// Concurrent replans share a preliminary read. If its caller leaves, a
+// surviving request can take over within its original lookup budget.
 func (h *PlaybackHandler) awaitDirectPathV3(ctx context.Context, userID int) {
 	device, _ := ctx.Value(playbackConnectionDeviceContextKey{}).(string)
 	device = connectionDeviceV3(device)
 	if device == "" || userID <= 0 || h.DirectState == nil || ctx.Err() != nil {
 		return
 	}
-	key := directDeviceV3{userID, device}
-	p, first := h.joinDirectPreflightV3(key)
-	if p == nil {
-		return
+	budget := directLookupBudgetV3
+	if deadline, ok := ctx.Deadline(); ok {
+		budget = min(budget, time.Until(deadline)/2)
 	}
-	if first {
-		defer func() {
-			h.v3ReplanMu.Lock()
-			delete(h.v3DirectPreflights, key)
-			h.v3ReplanMu.Unlock()
-		}()
-		func() {
-			defer close(p.ready)
-			p.wait = h.DirectState.PreparePathWait(ctx, userID, device)
-		}()
-	} else {
+	lookup, cancel := context.WithTimeout(ctx, budget)
+	defer cancel()
+	key := directDeviceV3{userID, device}
+	for lookup.Err() == nil {
+		p, first := h.joinDirectPreflightV3(key)
+		if p == nil {
+			return
+		}
+		if first {
+			h.runDirectPreflightV3(ctx, lookup, key, p)
+			return
+		}
 		select {
+		case <-lookup.Done():
+			return
 		case <-p.ready:
-		case <-ctx.Done():
+		}
+		if !p.retry {
+			if p.wait != nil && lookup.Err() == nil {
+				p.wait(ctx)
+			}
 			return
 		}
 	}
-	if p.wait != nil {
-		p.wait(ctx)
+}
+
+// Publish a usable wait immediately. If the lookup is canceled, remove
+// its entry before waking retries so only one can take over. Neither the
+// lookup nor the path wait holds a session lock or replan slot.
+func (h *PlaybackHandler) runDirectPreflightV3(ctx, lookup context.Context, key directDeviceV3, p *directPreflightV3) {
+	defer func() {
+		h.v3ReplanMu.Lock()
+		delete(h.v3DirectPreflights, key)
+		h.v3ReplanMu.Unlock()
+		if p.wait == nil {
+			close(p.ready)
+		}
+	}()
+	wait := h.DirectState.PreparePathWait(lookup, key.userID, key.device)
+	if lookup.Err() != nil {
+		p.retry = true
+		return
+	}
+	if wait != nil {
+		p.wait = wait
+		close(p.ready)
+		wait(ctx)
 	}
 }
 
