@@ -18,9 +18,11 @@ export interface StackedColumnChartProps {
   buckets: readonly StackedColumnBucket[];
   /** Series names, in fixed entity order — index 0 sits at the baseline. */
   seriesLabels: readonly string[];
-  /** Plot height in pixels (legend and tick labels sit outside it); ignored when `fill`. */
-  height?: number;
-  maxColumnWidth?: number;
+  /** Plot height (numbers are pixels) (legend and tick labels sit outside it); ignored when `fill`. */
+  height?: number | string;
+  /** Fill each time band and include a count axis instead of narrow dashboard marks. */
+  histogram?: boolean;
+  highlightedSeries?: number;
   /**
    * Take the height of the parent instead of `height`, so the columns follow
    * the widget's row height. The marks are laid out in CSS rather than in a
@@ -55,15 +57,15 @@ function defaultFormatValue(value: number): string {
 /**
  * Baseline-anchored stacked columns for bucketed counts (playback by method).
  *
- * Segments and neighbouring columns are separated by a 2px gap in the card
- * surface rather than by outlines, only the topmost segment of a column is
- * rounded, and every column carries its own hover/focus readout.
+ * Only the topmost segment of a column is rounded. Every column carries
+ * its own hover/focus readout.
  */
 export function StackedColumnChart({
   buckets,
   seriesLabels,
   height = 160,
-  maxColumnWidth = MAX_COLUMN_WIDTH,
+  histogram = false,
+  highlightedSeries,
   fill = false,
   formatValue = defaultFormatValue,
   formatBucket = (time) => formatTime(time),
@@ -93,8 +95,14 @@ export function StackedColumnChart({
   );
 
   const max = columns.reduce((peak, column) => Math.max(peak, column.total), 0);
-  const scaleMax = max > 0 ? max : 1;
+  const scaleMax = histogram ? Math.max(4, Math.ceil(max / 4) * 4) : max || 1;
   const tickStride = Math.max(1, Math.ceil(columns.length / TARGET_TICK_LABELS));
+  const tickCount = Math.min(7, columns.length);
+  const ticks = histogram
+    ? Array.from({ length: tickCount }, (_, i) =>
+        Math.round((i * (columns.length - 1)) / Math.max(1, tickCount - 1)),
+      )
+    : columns.map((_, i) => i).filter((i) => i % tickStride === 0);
   const active = activeIndex === null ? null : (columns[activeIndex] ?? null);
   const columnRatio = (index: number) =>
     columns.length > 0 ? (index + 0.5) / columns.length : 0.5;
@@ -103,7 +111,20 @@ export function StackedColumnChart({
   // Time runs left to right in every language; the plot and its labels use physical
   // coordinates (eslint.config.js PHYSICAL_DIRECTION).
   return (
-    <div dir="ltr" className={cn("w-full", fill && "flex min-h-0 flex-1 flex-col", className)}>
+    <div
+      dir="ltr"
+      className={cn(
+        "w-full",
+        histogram && "@container/plot pe-2",
+        fill && "flex min-h-0 flex-1 flex-col",
+        className,
+      )}
+      style={
+        histogram
+          ? { paddingInlineStart: `max(2.25rem, ${formatValue(scaleMax).length + 1}ch)` }
+          : undefined
+      }
+    >
       {!hideLegend && (
         <ChartLegend
           className="mb-2.5 shrink-0"
@@ -117,10 +138,26 @@ export function StackedColumnChart({
         className={cn("relative", fill && "admin-chart-fill")}
         style={fill ? undefined : { height }}
       >
+        {histogram &&
+          [0, 0.5, 1].map((fraction) => (
+            <div
+              key={fraction}
+              aria-hidden="true"
+              className={cn(
+                "border-border/70 pointer-events-none absolute w-full border-dashed",
+                fraction > 0 && "border-t",
+              )}
+              style={{ bottom: `${fraction * 100}%` }}
+            >
+              <span className="text-muted-foreground absolute end-full me-1.5 -translate-y-1/2 text-[0.6875rem] tabular-nums">
+                {formatValue(scaleMax * fraction)}
+              </span>
+            </div>
+          ))}
         <div
           role="img"
           aria-label={ariaLabel}
-          className="flex h-full items-stretch gap-[2px]"
+          className={cn("flex h-full items-stretch", !histogram && "gap-[2px]")}
           onPointerLeave={() => setActiveIndex(null)}
         >
           {columns.map((column, index) => (
@@ -140,14 +177,24 @@ export function StackedColumnChart({
               onBlur={() => setActiveIndex(null)}
             >
               <div
-                className="flex h-full w-full flex-col-reverse justify-start gap-[2px]"
-                style={{ maxWidth: maxColumnWidth }}
+                className={cn(
+                  "flex h-full flex-col-reverse justify-start",
+                  histogram
+                    ? "w-[max(65%,calc(100%-clamp(3px,1.15cqw,18px)))] gap-px"
+                    : "w-full gap-[2px]",
+                )}
+                style={{ maxWidth: histogram ? undefined : MAX_COLUMN_WIDTH }}
               >
                 {column.segments.map((segment) =>
                   segment.value > 0 ? (
                     <div
                       key={segment.index}
-                      className={cn(segment.index === column.topIndex && "rounded-t-[4px]")}
+                      className={cn(
+                        segment.index === column.topIndex && "rounded-t-[4px]",
+                        highlightedSeries !== undefined &&
+                          highlightedSeries !== segment.index &&
+                          "opacity-45",
+                      )}
                       style={{
                         height: `${(segment.value / scaleMax) * 100}%`,
                         minHeight: MIN_SEGMENT_PX,
@@ -186,21 +233,27 @@ export function StackedColumnChart({
         ) : null}
       </div>
       <div className="text-muted-foreground relative mt-1.5 h-3.5 shrink-0 text-[0.625rem] tabular-nums">
-        {columns.map((column, index) => {
-          if (index % tickStride !== 0) {
-            return null;
-          }
+        {ticks.map((index, i) => {
+          const column = columns[index];
+          if (!column) return null;
           const ratio = columnRatio(index);
           return (
             <span
               key={column.t}
-              className="absolute whitespace-nowrap"
+              className={cn(
+                "absolute whitespace-nowrap",
+                histogram && "text-[0.625rem] @min-[460px]/plot:text-[0.6875rem]",
+                histogram &&
+                  i % 2 !== 0 &&
+                  i < ticks.length - 1 &&
+                  "hidden @min-[460px]/plot:block",
+              )}
               style={{
-                left: `${ratio * 100}%`,
+                left: histogram ? `clamp(20px, ${ratio * 100}%, 100% - 20px)` : `${ratio * 100}%`,
                 transform:
-                  ratio < 0.1
+                  !histogram && ratio < 0.1
                     ? "translateX(0)"
-                    : ratio > 0.9
+                    : !histogram && ratio > 0.9
                       ? "translateX(-100%)"
                       : "translateX(-50%)",
               }}
