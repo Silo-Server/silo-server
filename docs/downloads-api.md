@@ -923,9 +923,11 @@ HEAD /api/v2/direct-download-proxy?file_id={id}
 When it is `false`, they serve directly. `true` does not mean every request
 redirects. A proxy-aware route returns `307` to a proxy node when one is eligible for that
 file, and otherwise serves bytes directly with the same status-code contract as
-the non-proxy route. Bandwidth-limited downloads (server-wide or per-user) are
-never redirected, and neither are files no proxy node can reach or
-`/downloads/{id}/file-proxy` requests without a device header. Clients must
+the non-proxy route. Files no proxy node can reach and
+`/downloads/{id}/file-proxy` requests without a device header are never
+redirected. Bandwidth-limited downloads (server-wide or per-user) are redirected
+like any other: the proxy pays for their bytes from the same budget
+([download budget](architecture/proxy-nodes.md#download-budget)). Clients must
 follow the redirect or accept the direct response; they cannot assume either.
 
 Callers cannot supply a path or proxy URL: the server authorizes the request,
@@ -2080,10 +2082,10 @@ bucket can leave together with later ones, and a short interval can exceed
 `rate*T + burst` by the chunks concurrent transfers hold reserved. HTTP and
 socket buffering may also shift the observed arrival times of charged chunks.
 Redis time and retained balances keep API or proxy restarts from granting new
-budget. While either limit is set, newly negotiated routes keep downloads on
-the API egress path rather than proxies; a proxy token issued before a limit
-was set can still reach its proxy, which applies the limits itself. API delivery
-of worker artifacts is charged once at egress.
+budget. A proxy has no Redis: it leases bytes from these buckets through the
+API servers ([download budget](architecture/proxy-nodes.md#download-budget)),
+so a capped download served by a proxy counts against the same limits. API
+delivery of worker artifacts is charged once at egress.
 
 With Redis, each serving process reads the two bandwidth settings at most every
 5 seconds, so saved edits reach capped transfers within about 5 seconds. Without
