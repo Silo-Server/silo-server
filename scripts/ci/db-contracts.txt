@@ -2146,9 +2146,9 @@
 ./internal/nodepool TestNodeCannotDeclareAProxysURLDB
 
 # A proxy's declaration over its key never sets public_url or group, malformed
-# values included, never raises a cap, and holds no lock: one left from before
-# proxies worked from their keys is released, and an administrator can change
-# every field.
+# values included, and never raises a cap. It locks only the caps the row took;
+# a public_url or group lock left from before proxies worked from their keys is
+# released.
 ./internal/nodepool TestSignedProxyDeclarationIgnoresPublicURLDB
 ./internal/nodepool TestSignedDeclarationClearsDatabaseOriginLockDB
 ./internal/nodepool TestSignedProxyDeclarationCannotMoveGroupOrRaiseCapsDB

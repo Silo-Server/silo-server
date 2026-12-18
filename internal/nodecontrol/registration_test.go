@@ -119,7 +119,8 @@ func TestRegistrationOverTheWire(t *testing.T) {
 // by the declaring row's type, records what it accepted and writes the
 // declared values to the row. On a proxy's row it applies the signed route's
 // rules as nodepool's AdminConfigurationStore.Declare does: public_url and
-// group are dropped, a cap is only lowered, and env_managed is cleared.
+// group are dropped, a cap is only lowered, and env_managed holds the caps
+// the row took.
 type validatingNodes struct {
 	nodes    *fakeNodes
 	declared map[int]nodepool.UpdateNodeInput
@@ -145,15 +146,18 @@ func (v *validatingNodes) DeclareNode(ctx context.Context, id int, input nodepoo
 			row.Group = input.Group
 		}
 		proxy := row.Type == nodepool.NodeTypeProxy
-		if input.MaxBandwidthKbps != nil && (!proxy || !raisesCap(row.MaxBandwidthKbps, input.MaxBandwidthKbps)) {
-			row.MaxBandwidthKbps = input.MaxBandwidthKbps
-		}
+		took := []string{}
 		if input.MaxJobs != nil && (!proxy || !raisesCap(row.MaxJobs, input.MaxJobs)) {
 			row.MaxJobs = input.MaxJobs
+			took = append(took, nodepool.FieldMaxJobs)
+		}
+		if input.MaxBandwidthKbps != nil && (!proxy || !raisesCap(row.MaxBandwidthKbps, input.MaxBandwidthKbps)) {
+			row.MaxBandwidthKbps = input.MaxBandwidthKbps
+			took = append(took, nodepool.FieldMaxBandwidthKbps)
 		}
 		row.EnvManaged = input.SetFields()
 		if proxy {
-			row.EnvManaged = nil
+			row.EnvManaged = took
 		}
 	})
 	node, err = v.nodes.GetByID(ctx, id)
@@ -195,8 +199,8 @@ func TestProxyRegistrationIgnoresPublicURLAndAppliesBandwidth(t *testing.T) {
 	if declared.PublicURL != nil || declared.MaxBandwidthKbps == nil || *declared.MaxBandwidthKbps != bandwidth {
 		t.Fatalf("declared %+v, want the bandwidth cap and no public URL", declared)
 	}
-	if fmt.Sprint(result.EnvManaged) != "[]" {
-		t.Fatalf("env_managed %v, want no lock from a signed declaration", result.EnvManaged)
+	if fmt.Sprint(result.EnvManaged) != "["+nodepool.FieldMaxBandwidthKbps+"]" {
+		t.Fatalf("env_managed %v, want the bandwidth cap the row took locked and nothing else", result.EnvManaged)
 	}
 	row, _ := f.nodes.GetByID(t.Context(), 3)
 	if row.PublicURL == nil || *row.PublicURL != adminURL || row.MaxBandwidthKbps == nil || *row.MaxBandwidthKbps != bandwidth {

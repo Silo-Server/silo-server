@@ -53,14 +53,14 @@ var (
 	})
 	revocationsApplied = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "silo_proxy_revocations_applied_total",
-		Help: "What a key-only proxy's sync answers revoked, by kind: denied (a playback session or transport id), login (a login session), stale_grant (a cached grant the core replaced).",
+		Help: "What a key-only proxy's sync answers revoked, by kind: denied (a playback session or transport id), login (a login session).",
 	}, []string{"kind"})
 )
 
 // RevocationsOptions configures Revocations. Every field may be nil.
 type RevocationsOptions struct {
 	// Grants is the grant cache whose entries a sync answer drops, and
-	// whose sessions, logins and digests each reconcile lists.
+	// whose session and transport ids and logins each reconcile lists.
 	Grants *Grants
 	// Streams are the open responses a sync answer cuts, and whose ids and
 	// logins each reconcile lists. Give the proxy server the same registry
@@ -75,15 +75,13 @@ type RevocationsOptions struct {
 // for the token routes, and Run reconciles everything the proxy serves under
 // with the core every SyncEvery over the signed self/proxy/sync route:
 //
-//   - the playback session and transport ids of open responses, of cached
-//     grants, and of the tokens served in the last recentFor;
-//   - the login sessions behind open responses and cached grants;
-//   - each cached grant's digest.
+//   - the playback session and transport ids of open responses and cached
+//     grants, then of the tokens served in the last recentFor;
+//   - the login sessions behind open responses and cached grants.
 //
 // The answer is applied at once: a denied id is refused here from then on
 // and its open responses are cut; a revoked login's open responses are cut;
-// both drop their cached grants, and a stale grant drops only that entry
-// (Grants.Invalidate). The core keeps no state for it; the proxy lists what
+// both drop their cached grants (Grants.Invalidate). The core keeps no state for it; the proxy lists what
 // it serves every time.
 //
 // A token route never waits for the core: a token whose id the proxy has

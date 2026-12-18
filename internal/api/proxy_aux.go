@@ -41,7 +41,8 @@ func (d Dependencies) downloadTokenVerifier() streamtoken.Verifier {
 // buckets as every server's own transfers (SetSharedBudget with the client
 // and settings the download service uses), so proxies and API servers share
 // the server-wide and per-account budgets. Without Redis there is no budget
-// to share: the route answers 501 and each proxy paces by its own caps.
+// to share: the route answers 501, and the download service keeps capped
+// downloads on the API server (Service.proxyDeliveryAllowed).
 func (d Dependencies) proxyBudgetAuthority() nodecontrol.ProxyBudgetAuthority {
 	if d.Config == nil || d.DB == nil || d.DownloadBandwidthRedis == nil {
 		return nil

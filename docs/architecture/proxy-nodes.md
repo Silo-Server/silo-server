@@ -187,8 +187,9 @@ where the token is presented: Ed25519 for a proxy, HS256 when `node` is nil
 and this server serves the media itself. A proxy's token is never HS256; a
 failure to sign it is an error. The native URL builders and downloads then
 fall back to the API server's own route with an HS256 token, and a
-connection speed test through that proxy answers `503 dependency_unavailable`,
-since measuring the API server would measure a path playback does not use.
+connection speed test measures the API server, the path playback then uses
+(or answers `503 dependency_unavailable` when direct play is `proxy_only`,
+since playback is then refused).
 
 | Token | Format |
 |---|---|

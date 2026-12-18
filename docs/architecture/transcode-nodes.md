@@ -220,7 +220,7 @@ verifies in the other:
 | Direction | Signer, verifier | HKDF label | Canonical version |
 |---|---|---|---|
 | core → node | `nodeauth.SignTranscode`, `nodeauth.VerifySigned` | `silo/node-request-auth/v1` | `silo-node-request-v1` |
-| core → proxy | `nodeauth.SignProxy`, `nodeauth.VerifySigned` | `silo/node-request-auth/v1` | `silo-node-request-v1` |
+| core → proxy | `nodeauth.SignWith(TargetProxy)`, `nodeauth.VerifySigned` | `silo/node-request-auth/v1` | `silo-node-request-v1` |
 | node → core | `nodeauth.SignToCore`, `nodeauth.VerifyFromNode` | `silo/node-to-core-auth/v1` | `silo-node-to-core-v1` |
 
 The core signs for a proxy with the proxy's own key
@@ -340,7 +340,7 @@ its row's type (`nodepool.DeclarableFields`): a proxy declares `public_url`,
 `group`, `max_jobs` and `max_bandwidth_kbps` instead, never its name or URL,
 and each side's fields are refused with `422` on the other. Over this route a
 proxy's `public_url` and `group` are ignored, its caps apply only when they
-lower the row's, and its `env_managed` is cleared: a proxy holds no lock
+lower the row's, and only a cap the row took is locked
 ([what a proxy key allows](proxy-nodes.md#what-a-proxy-key-allows)).
 
 The table is for a node that declares something. A node that declares nothing

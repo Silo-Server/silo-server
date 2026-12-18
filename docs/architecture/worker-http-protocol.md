@@ -434,7 +434,7 @@ reconstruction or new native route is introduced.
 
 API servers and proxies sign every call to a worker's node bearer routes;
 `internal/nodeauth` implements both sides. Senders call `nodeauth.SignTranscode`
-or `nodeauth.SignProxy` just before sending, with a `nodeauth.Keyring` that
+or `nodeauth.SignWith(req, nodeauth.TargetProxy, ...)` just before sending, with a `nodeauth.Keyring` that
 supplies the input key for the target. A sender names the kind of worker from
 where it got the URL (the transcode pool, the proxy pool, a route's proxy, a
 node row's type), never by inspecting the URL. Proxies and transcode nodes both
