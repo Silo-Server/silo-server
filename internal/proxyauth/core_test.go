@@ -61,11 +61,10 @@ func TestProxyAuthorizeAnswersTheDecisionTable(t *testing.T) {
 	}
 }
 
-// An allowed answer names the login, the token's expiry, a digest of this
-// version of the grant, a relay proof scoped to the calling proxy and the
-// session.
+// An allowed answer names the login, the token's expiry, and a relay proof
+// scoped to the calling proxy and the session.
 func TestProxyAuthorizeAnswersWhatTheProxyServesAndCachesFrom(t *testing.T) {
-	core, grants := newCore()
+	core, _ := newCore()
 	before := time.Now()
 	answer := authorize(t, core, proxyauthtest.ProxyID, proxyauthtest.SessionAllowed, proxyauthtest.AccessToken(t, proxyauthtest.UserID, proxyauthtest.LoginValid))
 	if answer.UserID != proxyauthtest.UserID || answer.LoginSessionID != proxyauthtest.LoginValid {
@@ -76,15 +75,6 @@ func TestProxyAuthorizeAnswersWhatTheProxyServesAndCachesFrom(t *testing.T) {
 	}
 	if expires := time.Unix(answer.ExpiresAt, 0); expires.Before(before.Add(59*time.Minute)) || expires.After(before.Add(61*time.Minute)) {
 		t.Fatalf("expires_at = %v, want the token's hour", expires)
-	}
-	card := grants.Cards[proxyauthtest.SessionAllowed]
-	digest, err := proxyauth.GrantDigest(&card)
-	if err != nil || answer.Digest != digest || digest == "" {
-		t.Fatalf("digest = %q, want %q (%v)", answer.Digest, digest, err)
-	}
-	card.InputPath = "/media/replanned.mp4"
-	if replaced, _ := proxyauth.GrantDigest(&card); replaced == digest {
-		t.Fatal("a replaced grant has the same digest")
 	}
 	proofs := proxyauth.NewRelayProofs(func() string { return proxyauthtest.Secret })
 	claims, err := proofs.Verify(answer.RelayProof, proxyauthtest.ProxyID, proxyauthtest.SessionAllowed)

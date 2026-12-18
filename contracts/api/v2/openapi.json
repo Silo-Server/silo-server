@@ -302763,7 +302763,7 @@
           },
           "required": true
         },
-        "description": "What of the authority the calling proxy serves under no longer stands. The proxy lists the playback sessions and transports of its open responses and recent tokens, the logins of its header-authenticated responses, and the grants it has cached with their digests, at most 2,000 of each; the core answers with the ids that are denied, the logins that are revoked or gone, and the grants whose digest is no longer the session's. The request reads only and changes nothing, so any API server answers it. 413: a list over its bound. 429: the proxy exceeded its request budget on this server. 501: this server mounts the route without serving it. 503 is transient: the proxy keeps what it has and asks again.",
+        "description": "What of the authority the calling proxy serves under no longer stands. The proxy lists the playback sessions and transports of its open responses, cached grants and recent tokens, and the logins of its header-authenticated responses and cached grants, at most 2,000 of each; the core answers with the ids that are denied and the logins that are revoked or gone. The request reads only and changes nothing, so any API server answers it. 413: a list over its bound. 429: the proxy exceeded its request budget on this server. 501: this server mounts the route without serving it. 503 is transient: the proxy keeps what it has and asks again.",
         "retry_safety": "natural_idempotent",
         "listener": "api",
         "method": "POST",
@@ -304290,9 +304290,6 @@
           "allow": {
             "type": "boolean"
           },
-          "digest": {
-            "type": "string"
-          },
           "expires_at": {
             "format": "int64",
             "type": "integer"
@@ -304403,22 +304400,6 @@
         ],
         "type": "object"
       },
-      "nodecontrol_ProxyGrantDigest": {
-        "additionalProperties": false,
-        "properties": {
-          "digest": {
-            "type": "string"
-          },
-          "session_id": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "session_id",
-          "digest"
-        ],
-        "type": "object"
-      },
       "nodecontrol_ProxyGrantRefusal": {
         "additionalProperties": false,
         "properties": {
@@ -304476,12 +304457,6 @@
       "nodecontrol_ProxySyncRequest": {
         "additionalProperties": false,
         "properties": {
-          "grants": {
-            "items": {
-              "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyGrantDigest"
-            },
-            "type": "array"
-          },
           "logins": {
             "items": {
               "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyLogin"
@@ -304515,12 +304490,6 @@
           "revoked_logins": {
             "items": {
               "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyLogin"
-            },
-            "type": "array"
-          },
-          "stale_grants": {
-            "items": {
-              "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyGrantDigest"
             },
             "type": "array"
           }

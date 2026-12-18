@@ -2,10 +2,6 @@ package proxyauth
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -45,16 +41,11 @@ func (c *Core) AuthorizeProxyGrant(ctx context.Context, proxyID int, req nodecon
 		}}, nil
 	}
 	now := c.now()
-	digest, err := GrantDigest(decision.Card)
-	if err != nil {
-		return nil, err
-	}
 	answer := &nodecontrol.ProxyAuthorizeResponse{
 		Allow:          true,
 		Grant:          decision.Card,
 		UserID:         decision.UserID,
 		LoginSessionID: decision.LoginSessionID,
-		Digest:         digest,
 	}
 	if !decision.TokenExpiresAt.IsZero() {
 		answer.ExpiresAt = decision.TokenExpiresAt.Unix()
@@ -113,21 +104,4 @@ func BoundToProxy(card *playback.RecipeCard, proxyID int) *Refusal {
 		return refuse(http.StatusServiceUnavailable, CodeRoutingUnsatisfied, "The media request does not match the route bound by the playback plan")
 	}
 	return nil
-}
-
-// GrantDigest identifies one version of a grant: base64url of the first 128
-// bits of SHA-256 over the card's JSON. A replan that rewrites the grant
-// changes it, so a proxy's revocation sync can tell a cached grant the
-// core has since replaced from the current one. Both sides compute it from
-// a decoded card, never from the stored bytes.
-func GrantDigest(card *playback.RecipeCard) (string, error) {
-	if card == nil {
-		return "", errors.New("grant digest: no card")
-	}
-	data, err := json.Marshal(card)
-	if err != nil {
-		return "", fmt.Errorf("grant digest: %w", err)
-	}
-	sum := sha256.Sum256(data)
-	return base64.RawURLEncoding.EncodeToString(sum[:16]), nil
 }

@@ -270,7 +270,7 @@ and the proxy's calls in `proxy_client.go` (`nodecontrol.ProxyCore`).
 | Route | Budget | Request and answer |
 |---|---|---|
 | `authorize` | authorize | Whether the viewer who sent `access_token` may play `playback_session_id` on the calling proxy. `200` with `allow` and either the grant (a recipe card, the login's `user_id` and `login_session_id`, `expires_at`, `digest`, `relay_proof`) or a `refusal` (`status`, `code`, `message`, `retry_after`). |
-| `sync` | sync | The proxy lists the `sessions`, `transports`, `logins` and `grants` it serves under, at most 2,000 of each; the answer names the `denied` ids, the `revoked_logins` and the `stale_grants`. |
+| `sync` | sync | The proxy lists the `sessions`, `transports` and `logins` it serves under, at most 2,000 of each; the answer names the `denied` ids and the `revoked_logins`. |
 | `relay-permits` | viewer path | A credential to relay one `transport_id` or one `artifact_id` from a transcode node, for a `stream_token` or a `relay_proof`. |
 | `artifact-missing` | background | The `download_token` of a download whose origin node lost the artifact. `204`. |
 | `download-budget` | download budget | `user_id` and `bytes`; the answer gives the `bytes` reserved and `retry_after_ms`. |
@@ -315,7 +315,7 @@ so it asks the core, which decides in `proxyauth.Decide`
 The core also refuses a grant that does not egress through the calling proxy
 (`proxyauth.BoundToProxy`), so one proxy is never handed the recipe of a
 session planned through another. An allowed answer carries the grant, the
-login, the access token's expiry, a `digest` of the grant, and a
+login, the access token's expiry, and a
 `relay_proof`: an HMAC under a key derived from `auth.jwt_secret` stating the
 proxy, session, transport, login and expiry, which the proxy presents for a
 [relay permit](#relay-permits) in place of the stream token it cannot mint.
@@ -333,21 +333,22 @@ A proxy learns that authority it serves under has ended by asking the core:
 `corebackend.Revocations` (`internal/proxy/corebackend/revocations.go`)
 calls `POST self/proxy/sync` once a second and lists
 
-- the playback session and transport ids of open media responses, of cached
-  grants, and of the tokens it served in the last two minutes;
-- the login sessions behind open `/stream/v3` responses and cached grants;
-- each cached grant's session and digest.
+- the playback session and transport ids of open media responses and cached
+  grants first, then of the tokens it served in the last two minutes, so the
+  responses a revocation must cut go out in the first call on a busy proxy;
+- the login sessions behind open `/stream/v3` responses and cached grants.
+
+A cached grant is not listed for itself: it lives two seconds at most, so a
+replanned session's next request asks for the current grant soon enough.
 
 The core (`proxyauth.Sync`) keeps nothing between calls and answers from the
-deny markers, the login sessions and the grant store, read uncached: the
-`denied` ids, the `revoked_logins`, and the `stale_grants` (gone, rebound to
-another proxy, or replanned). A store that cannot be read fails the call;
-the core never answers a guessed reconcile.
+deny markers and the login sessions, read uncached: the `denied` ids and the
+`revoked_logins`. A store that cannot be read fails the call; the core never
+answers a guessed reconcile.
 
 The proxy applies an answer at once: a denied id is refused from then on
 (`410`) and its open responses are cut; a revoked login's open responses are
-cut; both drop their cached grants; a stale grant drops only that cache
-entry.
+cut; both drop their cached grants.
 
 A token route never waits for the core. A token whose session the proxy has
 not heard denied is served, and the next sync lists it, so a revoked session

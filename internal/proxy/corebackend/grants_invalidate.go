@@ -6,20 +6,17 @@ import (
 )
 
 // The invalidation side of Grants, for the proxy's revocation sync:
-// what the cache holds (Snapshot, Logins), and dropping what the core no
+// what the cache holds (IDs, Logins), and dropping what the core no
 // longer stands behind. Nothing drops the whole cache: when the core cannot
 // be reached nothing is authorized or kept either, and every entry lapses on
 // its own within GrantCacheFor.
 
 // Invalidate applies a sync answer: the denied session and transport ids,
-// the revoked logins, and the grants the core has replaced.
+// and the revoked logins.
 func (g *Grants) Invalidate(answer nodecontrol.ProxySyncResponse) {
 	g.InvalidateSessions(answer.Denied...)
 	for _, login := range answer.RevokedLogins {
 		g.InvalidateLogin(login.UserID, login.LoginSessionID)
-	}
-	for _, stale := range answer.StaleGrants {
-		g.InvalidateGrant(stale.SessionID, stale.Digest)
 	}
 }
 
@@ -53,15 +50,6 @@ func (g *Grants) InvalidateLogin(userID int, loginSessionID string) {
 	})
 }
 
-// InvalidateGrant drops the grants of playback session sessionID whose
-// digest is digest. A grant the core has replaced since is a different
-// digest and stays.
-func (g *Grants) InvalidateGrant(sessionID, digest string) {
-	g.dropWhere(func(entry *grantEntry) bool {
-		return entry.key.session == sessionID && entry.grant.Digest == digest
-	})
-}
-
 func (g *Grants) dropWhere(match func(*grantEntry) bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -72,21 +60,6 @@ func (g *Grants) dropWhere(match func(*grantEntry) bool) {
 		}
 		entry = next
 	}
-}
-
-// Snapshot lists the session and digest of every live cached grant, once
-// each, for the core to tell which it has replaced.
-func (g *Grants) Snapshot() []nodecontrol.ProxyGrantDigest {
-	var out []nodecontrol.ProxyGrantDigest
-	seen := make(map[nodecontrol.ProxyGrantDigest]struct{})
-	g.each(func(entry *grantEntry) {
-		d := nodecontrol.ProxyGrantDigest{SessionID: entry.key.session, Digest: entry.grant.Digest}
-		if _, ok := seen[d]; !ok {
-			seen[d] = struct{}{}
-			out = append(out, d)
-		}
-	})
-	return out
 }
 
 // Logins lists the login of every live cached grant, once each.

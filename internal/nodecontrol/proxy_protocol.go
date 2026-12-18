@@ -52,9 +52,6 @@ type ProxyAuthorizeResponse struct {
 	// ExpiresAt is when the access token expires, in Unix seconds. The proxy
 	// reuses the decision for two seconds, never past it.
 	ExpiresAt int64 `json:"expires_at,omitempty"`
-	// Digest identifies this version of the grant. The proxy sends it back
-	// in sync requests so the core can say when the grant was replaced.
-	Digest string `json:"digest,omitempty"`
 	// RelayProof is the core's proof that it authorized this proxy to serve
 	// the grant. The proxy presents it for a relay permit in place of a
 	// stream token. It authorizes nothing a client can use.
@@ -78,32 +75,27 @@ type ProxyLogin struct {
 	LoginSessionID string `json:"login_session_id"`
 }
 
-// ProxyGrantDigest names one version of a playback session's grant.
-type ProxyGrantDigest struct {
-	SessionID string `json:"session_id"`
-	Digest    string `json:"digest"`
-}
-
 // ProxySyncRequest lists the authority the calling proxy is serving under:
-// the playback sessions and transports of its open responses and recent
-// tokens, the logins of its grant responses, and the grants it has cached.
-// Each list holds at most MaxProxySyncEntries. The request changes nothing on
-// the core.
+// the playback sessions and transports of its open responses, cached grants
+// and recent tokens, and the logins of its grant responses. Each list holds
+// at most MaxProxySyncEntries. The request changes nothing on the core.
+//
+// A cached grant is not listed for itself: it lives at most two seconds
+// (corebackend.GrantCacheFor), so a replanned session's next request asks
+// for the current grant soon enough, and a revoked one is named by its ids
+// or its login.
 type ProxySyncRequest struct {
-	Sessions   []string           `json:"sessions,omitempty"`
-	Transports []string           `json:"transports,omitempty"`
-	Logins     []ProxyLogin       `json:"logins,omitempty"`
-	Grants     []ProxyGrantDigest `json:"grants,omitempty"`
+	Sessions   []string     `json:"sessions,omitempty"`
+	Transports []string     `json:"transports,omitempty"`
+	Logins     []ProxyLogin `json:"logins,omitempty"`
 }
 
 // ProxySyncResponse names what in a ProxySyncRequest no longer stands: the
-// session and transport ids that are denied, the logins that are revoked or
-// gone, and the grants whose digest is no longer the session's. Anything it
-// does not name still stands.
+// session and transport ids that are denied, and the logins that are
+// revoked or gone. Anything it does not name still stands.
 type ProxySyncResponse struct {
-	Denied        []string           `json:"denied,omitempty"`
-	RevokedLogins []ProxyLogin       `json:"revoked_logins,omitempty"`
-	StaleGrants   []ProxyGrantDigest `json:"stale_grants,omitempty"`
+	Denied        []string     `json:"denied,omitempty"`
+	RevokedLogins []ProxyLogin `json:"revoked_logins,omitempty"`
 }
 
 // RelayPermitRequest asks for a credential to relay one transport, or one

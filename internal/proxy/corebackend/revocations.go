@@ -181,17 +181,13 @@ func (r *Revocations) Killed(ids ...string) bool {
 func (r *Revocations) Reconcile(ctx context.Context) error {
 	sessions, transports := r.reconcileIDs()
 	logins := r.logins()
-	var grants []nodecontrol.ProxyGrantDigest
-	if r.opts.Grants != nil {
-		grants = r.opts.Grants.Snapshot()
-	}
-	if len(sessions)+len(transports)+len(logins)+len(grants) == 0 {
+	if len(sessions)+len(transports)+len(logins) == 0 {
 		r.reconciled()
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, syncDeadline)
 	defer cancel()
-	if err := r.syncAll(ctx, sessions, transports, logins, grants); err != nil {
+	if err := r.syncAll(ctx, sessions, transports, logins); err != nil {
 		return err
 	}
 	r.reconciled()
@@ -291,13 +287,12 @@ func (r *Revocations) logins() []nodecontrol.ProxyLogin {
 
 // syncAll sends the lists in batches within the route's bounds, one call at
 // a time, and applies each answer as it arrives.
-func (r *Revocations) syncAll(ctx context.Context, sessions, transports []string, logins []nodecontrol.ProxyLogin, grants []nodecontrol.ProxyGrantDigest) error {
-	for len(sessions)+len(transports)+len(logins)+len(grants) > 0 {
+func (r *Revocations) syncAll(ctx context.Context, sessions, transports []string, logins []nodecontrol.ProxyLogin) error {
+	for len(sessions)+len(transports)+len(logins) > 0 {
 		var req nodecontrol.ProxySyncRequest
 		req.Sessions, sessions = cut(sessions)
 		req.Transports, transports = cut(transports)
 		req.Logins, logins = cut(logins)
-		req.Grants, grants = cut(grants)
 		answer, err := r.core.SyncProxy(ctx, req)
 		if err != nil {
 			revocationSyncs.WithLabelValues("error").Inc()
@@ -336,7 +331,7 @@ func cut[T any](list []T) (head, rest []T) {
 // now on and their responses cut, revoked logins' responses are cut, and
 // the grant cache drops what the answer names.
 func (r *Revocations) apply(answer *nodecontrol.ProxySyncResponse) {
-	if len(answer.Denied)+len(answer.RevokedLogins)+len(answer.StaleGrants) == 0 {
+	if len(answer.Denied)+len(answer.RevokedLogins) == 0 {
 		return
 	}
 	now := r.now()
@@ -361,7 +356,6 @@ func (r *Revocations) apply(answer *nodecontrol.ProxySyncResponse) {
 	}
 	revocationsApplied.WithLabelValues("denied").Add(float64(len(answer.Denied)))
 	revocationsApplied.WithLabelValues("login").Add(float64(len(answer.RevokedLogins)))
-	revocationsApplied.WithLabelValues("stale_grant").Add(float64(len(answer.StaleGrants)))
 	if r.opts.Grants != nil {
 		r.opts.Grants.Invalidate(*answer)
 	}

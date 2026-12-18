@@ -32,7 +32,6 @@ type syncCore struct {
 	cards     map[string]playback.RecipeCard
 	denied    map[string]bool
 	revoked   map[nodecontrol.ProxyLogin]bool
-	digests   map[string]string // session -> current digest; absent = the authorize answer's
 	syncErr   error
 	requests  []nodecontrol.ProxySyncRequest
 	syncCalls atomic.Int32
@@ -51,7 +50,7 @@ type syncCore struct {
 func newSyncCore() *syncCore {
 	return &syncCore{
 		cards: map[string]playback.RecipeCard{}, denied: map[string]bool{},
-		revoked: map[nodecontrol.ProxyLogin]bool{}, digests: map[string]string{},
+		revoked: map[nodecontrol.ProxyLogin]bool{},
 	}
 }
 
@@ -78,7 +77,7 @@ func (c *syncCore) AuthorizeProxyGrant(ctx context.Context, req nodecontrol.Prox
 	}
 	return &nodecontrol.ProxyAuthorizeResponse{
 		Allow: true, Grant: &card, UserID: card.UserID, LoginSessionID: "login-" + req.AccessToken,
-		Digest: "digest-" + req.PlaybackSessionID, RelayProof: "relay",
+		RelayProof: "relay",
 	}, nil
 }
 
@@ -109,11 +108,6 @@ func (c *syncCore) SyncProxy(ctx context.Context, req nodecontrol.ProxySyncReque
 	for _, login := range req.Logins {
 		if c.revoked[login] {
 			answer.RevokedLogins = append(answer.RevokedLogins, login)
-		}
-	}
-	for _, grant := range req.Grants {
-		if current, ok := c.digests[grant.SessionID]; ok && current != grant.Digest {
-			answer.StaleGrants = append(answer.StaleGrants, grant)
 		}
 	}
 	return answer, nil
@@ -254,10 +248,8 @@ func TestRevokedLoginCutsOpenV3ResponseWithinOneSync(t *testing.T) {
 		t.Fatalf("open logins after the sync %v, want login-b's alone", remaining)
 	}
 	// Its cached grant is gone: the next request asks the core again.
-	for _, grant := range p.grants.Snapshot() {
-		if grant.SessionID == "play-a" {
-			t.Fatal("the revoked login's grant is still cached")
-		}
+	if sessions, _ := p.grants.IDs(); slices.Contains(sessions, "play-a") {
+		t.Fatal("the revoked login's grant is still cached")
 	}
 }
 
@@ -291,8 +283,8 @@ func TestEndedSessionIsKilledAndItsGrantDropped(t *testing.T) {
 	default:
 		t.Fatal("the ended session's open response was not cut")
 	}
-	if got := grants.Snapshot(); len(got) != 1 || got[0].SessionID != "play-2" {
-		t.Fatalf("cached grants %v, want play-2's alone", got)
+	if sessions, _ := grants.IDs(); !slices.Equal(sessions, []string{"play-2"}) {
+		t.Fatalf("cached grants %v, want play-2's alone", sessions)
 	}
 	if !rev.Denied("play-1", "play-1") {
 		t.Fatal("the ended session was served after the sync")
@@ -303,40 +295,6 @@ func TestEndedSessionIsKilledAndItsGrantDropped(t *testing.T) {
 	}
 	if slices.Contains(core.lastRequest().Sessions, "play-1") {
 		t.Fatal("a killed id was listed again")
-	}
-}
-
-// A grant the core replanned drops only that cached entry: the session is
-// not refused, its open responses keep serving, and the other grants stay.
-func TestStaleGrantDigestDropsOnlyThatEntry(t *testing.T) {
-	core := newSyncCore()
-	core.cards["play-1"] = proxyauthtest.Card("play-1", "/media/movie.mkv")
-	core.cards["play-2"] = proxyauthtest.Card("play-2", "/media/movie.mkv")
-	streams := playback.NewOpenStreams()
-	grants := NewGrants(core, GrantsOptions{})
-	rev := NewRevocations(core, RevocationsOptions{Grants: grants, Streams: streams})
-	for _, session := range []string{"play-1", "play-2"} {
-		if _, refusal := grants.AuthorizeGrant(t.Context(), session, "token"); refusal != nil {
-			t.Fatalf("authorize %s: %+v", session, refusal)
-		}
-	}
-	cut, release := streams.Watch(playback.OpenStream{SessionID: "play-1"})
-	defer release()
-
-	core.set(func(c *syncCore) { c.digests["play-1"] = "digest-after-the-replan" })
-	if err := rev.Reconcile(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	if got := grants.Snapshot(); len(got) != 1 || got[0].SessionID != "play-2" {
-		t.Fatalf("cached grants %v, want play-2's alone", got)
-	}
-	select {
-	case <-cut:
-		t.Fatal("a replanned grant cut the session's open response")
-	default:
-	}
-	if rev.Denied("play-1", "play-1") {
-		t.Fatal("a replanned session was refused")
 	}
 }
 

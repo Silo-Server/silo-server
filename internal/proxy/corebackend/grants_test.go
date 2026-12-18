@@ -68,7 +68,7 @@ func allow(expiresAt int64) func(nodecontrol.ProxyAuthorizeRequest) (*nodecontro
 			Allow:  true,
 			Grant:  &playback.RecipeCard{SessionID: req.PlaybackSessionID, TranscodeTransportID: "tr-" + req.PlaybackSessionID, UserID: 7, InputPath: "/media/" + req.PlaybackSessionID},
 			UserID: 7, LoginSessionID: "login-" + req.AccessToken, ExpiresAt: expiresAt,
-			Digest: "digest-" + req.PlaybackSessionID, RelayProof: "relay",
+			RelayProof: "relay",
 		}, nil
 	}
 }
@@ -110,7 +110,7 @@ func mustAllow(t *testing.T, g *Grants, session, token string) {
 		return
 	}
 	if grant.Card.SessionID != session || grant.LoginSessionID != "login-"+token || grant.UserID != 7 ||
-		grant.Digest != "digest-"+session || grant.RelayProof != "relay" {
+		grant.RelayProof != "relay" {
 		t.Errorf("grant = %+v", grant)
 	}
 }
@@ -319,8 +319,6 @@ func TestGrantCacheInvalidationDropsTheNamedEntries(t *testing.T) {
 		{"transport", func(g *Grants) { g.InvalidateSessions("tr-play-2") }, []entryKey{{"play-2", "token-a"}}},
 		{"login", func(g *Grants) { g.InvalidateLogin(7, "login-token-a") }, []entryKey{{"play-1", "token-a"}, {"play-2", "token-a"}}},
 		{"login of another user", func(g *Grants) { g.InvalidateLogin(8, "login-token-a") }, nil},
-		{"stale digest", func(g *Grants) { g.InvalidateGrant("play-3", "digest-play-3") }, []entryKey{{"play-3", "token-b"}}},
-		{"replaced digest", func(g *Grants) { g.InvalidateGrant("play-3", "an-older-digest") }, nil},
 		{"sync answer", func(g *Grants) {
 			g.Invalidate(nodecontrol.ProxySyncResponse{
 				Denied:        []string{"play-1"},
@@ -346,22 +344,22 @@ func TestGrantCacheInvalidationDropsTheNamedEntries(t *testing.T) {
 	}
 }
 
-// Snapshot and Logins list what the cache holds, once each, for the sync.
+// IDs and Logins list what the cache holds, once each, for the sync.
 func TestGrantCacheListsItsGrantsAndLogins(t *testing.T) {
 	clk := newClock()
 	core := &fakeCore{answer: allow(0)}
 	g := NewGrants(core, GrantsOptions{Now: clk.Now})
 	mustAllow(t, g, "play-1", "token-a")
 	mustAllow(t, g, "play-2", "token-a")
-	if got := len(g.Snapshot()); got != 2 {
-		t.Fatalf("snapshot = %v", g.Snapshot())
+	if sessions, transports := g.IDs(); len(sessions) != 2 || len(transports) != 2 {
+		t.Fatalf("ids = %v, %v", sessions, transports)
 	}
 	if got := g.Logins(); len(got) != 1 || got[0] != (nodecontrol.ProxyLogin{UserID: 7, LoginSessionID: "login-token-a"}) {
 		t.Fatalf("logins = %v", got)
 	}
 	clk.Advance(2 * time.Second)
-	if got := g.Snapshot(); len(got) != 0 || g.Len() != 0 {
-		t.Fatalf("expired grants listed: %v", got)
+	if sessions, _ := g.IDs(); len(sessions) != 0 || g.Len() != 0 {
+		t.Fatalf("expired grants listed: %v", sessions)
 	}
 }
 

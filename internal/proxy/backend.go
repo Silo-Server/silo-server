@@ -88,10 +88,6 @@ type AuthorizedGrant struct {
 	// watchOpenStream).
 	LoginSessionID string
 	UserID         int
-	// Digest identifies this version of the grant, for an authorizer that
-	// caches grants and reconciles them with the core. Empty from one that
-	// does not.
-	Digest string
 	// RelayProof is the core's proof that this proxy was authorized to serve
 	// the grant, which a RelayAuthority presents in place of a stream token
 	// when the recipe runs on a transcode node. Empty from an authorizer

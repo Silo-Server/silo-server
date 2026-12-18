@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strconv"
-	"sync/atomic"
 	"testing"
 
 	"github.com/alicebob/miniredis/v2"
@@ -53,26 +51,13 @@ func denyStore(t *testing.T, denied ...string) (*playback.StreamDeny, *miniredis
 	return playback.NewStreamDeny(rdb), mr
 }
 
-func digestOf(t *testing.T, card playback.RecipeCard) string {
-	t.Helper()
-	digest, err := proxyauth.GrantDigest(&card)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return digest
-}
-
 // The core answers a sync from its stores: the listed ids with a deny
-// marker, the logins no longer signed in as the account listed, and the
-// cached grants whose session's grant is gone, replanned (another digest)
-// or bound to another proxy. What still stands is not named.
+// marker, and the logins no longer signed in as the account listed. What
+// still stands is not named.
 func TestSyncAnswersWhatNoLongerStands(t *testing.T) {
 	deny, _ := denyStore(t, "ended-session", "ended-transport")
-	grants := proxyauthtest.NewGrants("/media/movie.mkv")
-	current := digestOf(t, grants.Cards[proxyauthtest.SessionAllowed])
-	other := digestOf(t, grants.Cards[proxyauthtest.SessionOtherProxy])
 	logins := &liveLogins{live: map[nodecontrol.ProxyLogin]bool{{UserID: 7, LoginSessionID: "login-a"}: true, {UserID: 9, LoginSessionID: "login-c"}: true}}
-	sync := &proxyauth.Sync{Grants: grants, Logins: logins, Deny: deny}
+	sync := &proxyauth.Sync{Logins: logins, Deny: deny}
 
 	answer, err := sync.SyncProxy(t.Context(), proxyauthtest.ProxyID, nodecontrol.ProxySyncRequest{
 		Sessions:   []string{"live-session", "ended-session", "ended-session"},
@@ -83,12 +68,6 @@ func TestSyncAnswersWhatNoLongerStands(t *testing.T) {
 			// The same session id under another account is not live.
 			{UserID: 8, LoginSessionID: "login-c"},
 			{UserID: 0, LoginSessionID: "login-b"},
-		},
-		Grants: []nodecontrol.ProxyGrantDigest{
-			{SessionID: proxyauthtest.SessionAllowed, Digest: current},
-			{SessionID: proxyauthtest.SessionAllowed, Digest: "before-the-replan"},
-			{SessionID: proxyauthtest.SessionMissing, Digest: "gone"},
-			{SessionID: proxyauthtest.SessionOtherProxy, Digest: other},
 		},
 	})
 	if err != nil {
@@ -106,14 +85,6 @@ func TestSyncAnswersWhatNoLongerStands(t *testing.T) {
 	if len(logins.calls) != 1 {
 		t.Errorf("LiveSessions called %d times (%v), want 1", len(logins.calls), logins.calls)
 	}
-	wantStale := []nodecontrol.ProxyGrantDigest{
-		{SessionID: proxyauthtest.SessionAllowed, Digest: "before-the-replan"},
-		{SessionID: proxyauthtest.SessionMissing, Digest: "gone"},
-		{SessionID: proxyauthtest.SessionOtherProxy, Digest: other},
-	}
-	if !slices.Equal(answer.StaleGrants, wantStale) {
-		t.Errorf("stale grants %v, want %v", answer.StaleGrants, wantStale)
-	}
 }
 
 // A store that cannot be read fails the whole sync, so the proxy keeps
@@ -121,9 +92,8 @@ func TestSyncAnswersWhatNoLongerStands(t *testing.T) {
 // "everything revoked".
 func TestSyncFailsWhenAStoreCannotBeRead(t *testing.T) {
 	deny, mr := denyStore(t)
-	grants := proxyauthtest.NewGrants("/media/movie.mkv")
 	logins := &liveLogins{}
-	sync := &proxyauth.Sync{Grants: grants, Logins: logins, Deny: deny}
+	sync := &proxyauth.Sync{Logins: logins, Deny: deny}
 
 	cases := map[string]struct {
 		req   nodecontrol.ProxySyncRequest
@@ -134,7 +104,6 @@ func TestSyncFailsWhenAStoreCannotBeRead(t *testing.T) {
 			req:   nodecontrol.ProxySyncRequest{Logins: []nodecontrol.ProxyLogin{{UserID: 7, LoginSessionID: "l"}}},
 			setup: func() { logins.err = errors.New("connection refused") },
 		},
-		"grant store": {req: nodecontrol.ProxySyncRequest{Grants: []nodecontrol.ProxyGrantDigest{{SessionID: proxyauthtest.SessionStoreDown, Digest: "d"}}}},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -151,37 +120,22 @@ func TestSyncFailsWhenAStoreCannotBeRead(t *testing.T) {
 	}
 }
 
-// countingGrants counts the grant reads of a sync.
-type countingGrants struct {
-	proxyauth.GrantLookup
-	reads atomic.Int32
-}
-
-func (g *countingGrants) Lookup(ctx context.Context, sessionID string) (*playback.RecipeCard, bool, error) {
-	g.reads.Add(1)
-	return g.GrantLookup.Lookup(ctx, sessionID)
-}
-
 // One sync reads a bounded amount from each store however its request is
 // shaped. A login session id listed under many accounts, which would need
 // one login query per account to tell them apart, is not asked about: each
 // of its listings is answered revoked, the live one included, and the other
-// logins still cost one query between them. Grants are read once per
-// session, and a list over its bound fails the call.
+// logins still cost one query between them, and a list over its bound fails
+// the call.
 func TestSyncReadsAreBoundedPerCall(t *testing.T) {
 	deny, _ := denyStore(t)
-	grants := &countingGrants{GrantLookup: proxyauthtest.NewGrants("/media/movie.mkv")}
 	owner := nodecontrol.ProxyLogin{UserID: 7, LoginSessionID: "shared"}
 	honest := nodecontrol.ProxyLogin{UserID: 7, LoginSessionID: "login-a"}
 	logins := &liveLogins{live: map[nodecontrol.ProxyLogin]bool{owner: true, honest: true}}
-	sync := &proxyauth.Sync{Grants: grants, Logins: logins, Deny: deny}
+	sync := &proxyauth.Sync{Logins: logins, Deny: deny}
 
 	req := nodecontrol.ProxySyncRequest{Logins: []nodecontrol.ProxyLogin{honest}}
 	for user := 1; len(req.Logins) < nodecontrol.MaxProxySyncEntries; user++ {
 		req.Logins = append(req.Logins, nodecontrol.ProxyLogin{UserID: user, LoginSessionID: "shared"})
-	}
-	for len(req.Grants) < nodecontrol.MaxProxySyncEntries {
-		req.Grants = append(req.Grants, nodecontrol.ProxyGrantDigest{SessionID: proxyauthtest.SessionAllowed, Digest: strconv.Itoa(len(req.Grants))})
 	}
 	answer, err := sync.SyncProxy(t.Context(), proxyauthtest.ProxyID, req)
 	if err != nil {
@@ -193,9 +147,6 @@ func TestSyncReadsAreBoundedPerCall(t *testing.T) {
 	if len(answer.RevokedLogins) != nodecontrol.MaxProxySyncEntries-1 || slices.Contains(answer.RevokedLogins, honest) || !slices.Contains(answer.RevokedLogins, owner) {
 		t.Fatalf("%d logins revoked (the honest one: %v, the shared id's owner: %v), want every listing of the shared id and no other",
 			len(answer.RevokedLogins), slices.Contains(answer.RevokedLogins, honest), slices.Contains(answer.RevokedLogins, owner))
-	}
-	if reads := grants.reads.Load(); reads != 1 {
-		t.Fatalf("%d grant reads for %d digests of one session, want 1", reads, len(req.Grants))
 	}
 
 	// The call fails closed past a bound, without a read.

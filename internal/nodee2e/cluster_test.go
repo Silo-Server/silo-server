@@ -521,7 +521,7 @@ func (c *cluster) newReplica() *coreReplica {
 	moves.SetTimings(nodecontrol.RelayMoveWait, 20*time.Millisecond, 0)
 	proxyOpts := nodecontrol.ProxyOptions{
 		Grants:    grants,
-		Sync:      &proxyauth.Sync{Grants: c.grantStore, Logins: c.logins, Deny: deny},
+		Sync:      &proxyauth.Sync{Logins: c.logins, Deny: deny},
 		Artifacts: nodecontrol.NewProxyArtifactMisses(c.tokens, c.artifacts),
 		Budget:    nodecontrol.NewProxyDownloadBudget(c.budget),
 		// Relay permits, built as internal/api builds them: the client's
