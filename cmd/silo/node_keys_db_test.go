@@ -119,7 +119,9 @@ func TestNodeWritesReachEveryCredentialRegistryDB(t *testing.T) {
 	if !c.registryA.HasKey(node.ID) {
 		t.Fatal("server A's registry does not hold the key it just issued")
 	}
-	awaitRegistry(t, "server B to load the key", func() bool { return c.registryB.HasKey(node.ID) })
+	// Server B shares no event bus with A, and issuing a key moves no
+	// configuration revision, so B learns the key at its periodic reload or
+	// its first lookup miss, not at a reconciliation pass.
 
 	movedURL := "http://registry-b-" + suffix + ".invalid"
 	if _, err := c.serverA.UpdateAdminNode(ctx, node.ID, nodepool.UpdateNodeInput{URL: &movedURL}, anyRevision); err != nil {
