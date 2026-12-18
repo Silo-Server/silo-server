@@ -49,7 +49,7 @@ func (t *CleanupArtworkRevisionsTask) Execute(ctx context.Context, progress task
 	stats, err := t.runner.Run(ctx)
 	progress.SetResultData(stats.JSON())
 	if err != nil {
-		if !errors.Is(err, context.Canceled) {
+		if !artworkRevisionCleanupCanceledOnly(err) {
 			slog.WarnContext(ctx, "artwork revision cleanup failed",
 				"component", "taskmanager",
 				"task", t.Key(),
@@ -68,6 +68,22 @@ func (t *CleanupArtworkRevisionsTask) Execute(ctx context.Context, progress task
 		stats.Claimed, stats.Deleted, stats.Referenced, stats.Retried,
 	))
 	return nil
+}
+
+func artworkRevisionCleanupCanceledOnly(err error) bool {
+	if joined, ok := err.(interface{ Unwrap() []error }); ok {
+		causes := joined.Unwrap()
+		for _, cause := range causes {
+			if !artworkRevisionCleanupCanceledOnly(cause) {
+				return false
+			}
+		}
+		return len(causes) > 0
+	}
+	if cause := errors.Unwrap(err); cause != nil {
+		return artworkRevisionCleanupCanceledOnly(cause)
+	}
+	return errors.Is(err, context.Canceled)
 }
 
 func artworkRevisionCleanupFailureReason(err error) string {

@@ -35,7 +35,7 @@ func (p *cleanupArtworkRevisionsProgress) SetResultData(data json.RawMessage) {
 	p.result = append(p.result[:0], data...)
 }
 
-func TestCleanupArtworkRevisionsTaskLogsSafeReasonOnPathError(t *testing.T) {
+func TestCleanupArtworkRevisionsTaskLogsSafeReasonOnPathErrorWithCancelledRetry(t *testing.T) {
 	var buf bytes.Buffer
 	prev := slog.Default()
 	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn})))
@@ -49,13 +49,13 @@ func TestCleanupArtworkRevisionsTaskLogsSafeReasonOnPathError(t *testing.T) {
 	}
 	runner := &fakeArtworkRevisionGCRunner{
 		stats: metadata.ArtworkRevisionGCStats{Claimed: 2, Retried: 2},
-		err:   pathErr,
+		err:   errors.Join(pathErr, context.Canceled),
 	}
 	progress := &cleanupArtworkRevisionsProgress{}
 
 	err := NewCleanupArtworkRevisionsTask(runner).Execute(context.Background(), progress)
-	if !errors.Is(err, pathErr) {
-		t.Fatalf("Execute error = %v, want %v", err, pathErr)
+	if !errors.Is(err, pathErr) || !errors.Is(err, context.Canceled) {
+		t.Fatalf("Execute error = %v, want path error and cancellation", err)
 	}
 	if !strings.Contains(err.Error(), "cleaning artwork revisions:") {
 		t.Fatalf("Execute error = %q, want wrapped context", err.Error())
