@@ -86,9 +86,8 @@ func CompressExcept(skip func(*http.Request) bool, types ...string) func(http.Ha
 // nothing held reaches the client and the fields describing its body are
 // removed from the header, so a recoverer outside the compressor can still
 // answer an empty 500, and net/http can abort the connection on
-// http.ErrAbortHandler. A recoverer inside the compressor cannot replace a
-// response the compressor has already decided on: as without the compressor,
-// its 500 is ignored and what the handler wrote is sent.
+// http.ErrAbortHandler. A recoverer inside the compressor needs
+// AbandonOnPanic just inside it to do the same (#5240).
 func CompressWithExclusions(skipRequest func(*http.Request) bool, skipResponse func(*http.Request, http.Header) bool, types ...string) func(http.Handler) http.Handler {
 	if len(types) == 0 {
 		types = defaultCompressibleTypes
@@ -107,6 +106,13 @@ func CompressWithExclusions(skipRequest func(*http.Request) bool, skipResponse f
 			cw := &compressWriter{ResponseWriter: w, r: r, c: c, coding: coding, identityRefused: identityRefused}
 			defer cw.release()
 			next.ServeHTTP(cw, r)
+			if cw.committedAbandon {
+				// A recoverer inside this middleware answered a panic after
+				// the encoded response had gone out (AbandonOnPanic marked
+				// it). Its status can't replace the one sent, so the
+				// connection is broken rather than the stream ended.
+				panic(http.ErrAbortHandler)
+			}
 			if !cw.decided {
 				// net/http sends 200 for a handler that wrote nothing; deciding
 				// it here gives a HEAD handler that sets only header fields the
@@ -209,9 +215,16 @@ type compressWriter struct {
 	status    int
 	header    http.Header
 	remaining int64
+	// committedAbandon is set when abandon dropped an encoded response whose
+	// status had already gone out. Later writes are dropped, and the
+	// compressor breaks the connection once the handler chain returns.
+	committedAbandon bool
 }
 
 func (w *compressWriter) WriteHeader(status int) {
+	if w.committedAbandon {
+		return
+	}
 	// Informational statuses precede the final header and decide nothing;
 	// net/http would keep the first final status.
 	if w.decided || status < http.StatusOK {
@@ -347,6 +360,9 @@ func (w *compressWriter) stream() error {
 }
 
 func (w *compressWriter) Write(p []byte) (int, error) {
+	if w.committedAbandon {
+		return len(p), nil
+	}
 	if !w.decided {
 		w.WriteHeader(http.StatusOK)
 	}
@@ -475,6 +491,68 @@ func (w *compressWriter) release() {
 	}
 	w.held, w.header = nil, nil
 	releaseHeldBody(b)
+}
+
+// AbandonOnPanic is for a recoverer mounted inside the compressor, as both
+// listeners mount theirs: mounted just inside that recoverer, it abandons the
+// compressor's response while a handler's panic unwinds, before the recoverer
+// answers it. A held response is dropped, so the recoverer's status and body
+// are written in its place. An encoded response already streaming can't be
+// replaced, so it is left without the coding's end and the compressor breaks
+// the connection once the recoverer has returned. Without this the
+// recoverer's 500 reaches a writer that has decided, which drops it as
+// net/http drops a second status, and the handler's partial body is sent as
+// finished. It does not recover the panic.
+func AbandonOnPanic(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		returned := false
+		defer func() {
+			if !returned {
+				abandonResponse(w)
+			}
+		}()
+		next.ServeHTTP(w, r)
+		returned = true
+	})
+}
+
+// abandonResponse abandons the compressor's writer found through w's Unwrap
+// chain, if there is one.
+func abandonResponse(w http.ResponseWriter) {
+	for w != nil {
+		if cw, ok := w.(*compressWriter); ok {
+			cw.abandon()
+			return
+		}
+		u, ok := w.(interface{ Unwrap() http.ResponseWriter })
+		if !ok {
+			return
+		}
+		w = u.Unwrap()
+	}
+}
+
+// abandon ends a response whose handler panicked, before a recoverer answers
+// it. A held response is dropped as release drops it, and the writer starts
+// over undecided, so the recoverer's response is negotiated like any other.
+// An encoded response whose status has gone out is marked committedAbandon
+// and its encoder dropped, so it never gets the coding's end. A response sent
+// as identity, or a HEAD response, is left alone: its status is out and its
+// body is the handler's, as without the compressor.
+func (w *compressWriter) abandon() {
+	if w.committedAbandon {
+		return
+	}
+	if w.holding() {
+		w.release()
+		w.decided, w.sniffing, w.remaining = false, false, 0
+		return
+	}
+	if w.enc != nil {
+		// Streaming, or held and then streamed: the status has gone out.
+		w.committedAbandon = true
+		w.enc = nil
+	}
 }
 
 // abandonedFields are the header fields release removes from a held response
