@@ -250,6 +250,11 @@ func (f *fakeAdminInsights) ReadAdminInsightsProblems(_ context.Context, q handl
 			Problems: 37, FailedStarts: 12, HeavyBuffering: 20, EndedBeforePicture: 21,
 			RefusedStarts: handlers.AdminInsightsProblemsRefusals{Fault: 5, NotSupported: 14, Policy: 18},
 		},
+		GroupsTotal: 1, ProblemsTotal: 53, RefusalsTotal: 3, ProblemsTruncated: q.ProblemsLimit == 2, RefusalsTruncated: q.RefusalsLimit == 1,
+		Timeline: []handlers.AdminInsightsProblemsDay{
+			{Date: "2026-01-01", Fault: 5, NotSupported: 14, Policy: 18},
+			{Date: "2026-01-02", FailedStarts: 12, HeavyBuffering: 20, EndedBeforePicture: 21},
+		},
 		NotSupportedReasons: []handlers.AdminInsightsNotSupportedReason{{Reason: "client_hls_unsupported", Count: 14, Clients: []string{"Silo Roku"}}},
 		Groups: []handlers.AdminInsightsProblemsGroup{{
 			Key: "Silo Apple TV", Sessions: 410, PicturedSessions: 402, FailedStarts: 3, EndedBeforePicture: 6, HeavyBuffering: 9, RefusedStarts: 1,
@@ -348,6 +353,13 @@ func adminInsightsFixtureCases() []fixtureCase {
 	}
 }
 
+func adminInsightsProblemsPageFixtureCases() []fixtureCase {
+	return []fixtureCase{
+		{name: "get_admin_insights_problems_capabilities_ok", operationID: "getAdminInsightsProblemsCapabilities", method: http.MethodGet, path: Prefix + "/admin/insights/problems/capabilities", headers: actingRequestAdmin, status: 200, assertHeaders: []string{"Content-Type", "Cache-Control", "ETag"}, schema: "#/components/schemas/AdminInsightsProblemsCapabilities", scenario: "The administrator can request timelines and paginated lists of playback problems."},
+		{name: "get_admin_insights_problems_page_ok", operationID: "getAdminInsightsProblemsPage", method: http.MethodGet, path: Prefix + "/admin/insights/problems/page?range=30d&tz=UTC&group_by=client&problems_limit=2&refusals_limit=1", headers: actingRequestAdmin, status: 200, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/AdminInsightsProblemsPage", scenario: "The daily timeline covers the full range while the response contains only the requested rows."},
+	}
+}
+
 func TestAdminInsightsValidationAndMonitorScope(t *testing.T) {
 	deps := pilotDeps(nil, nil)
 	svc := &fakeAdminInsights{}
@@ -375,6 +387,8 @@ func TestAdminInsightsValidationAndMonitorScope(t *testing.T) {
 		"/admin/insights/titles/series-1?range=30d",
 		"/admin/insights/library?range=30d&refresh=true",
 		"/admin/insights/problems?range=30d&refresh=true",
+		"/admin/insights/problems/capabilities",
+		"/admin/insights/problems/page?refresh=true&groups_limit=25&groups_offset=25&problems_limit=10&problems_offset=30&problem_kind=heavy_buffering&refusals_limit=50&refusals_offset=100&refusal_kind=policy",
 		"/admin/insights/ai?range=30d&refresh=true",
 		"/admin/playback-history/sess-1",
 	} {
@@ -395,6 +409,9 @@ func TestAdminInsightsValidationAndMonitorScope(t *testing.T) {
 
 	// Invalid timezone maps to 422 validation_failed; missing session detail maps to 404 not_found.
 	requireProblem(t, do(t, h, http.MethodGet, Prefix+"/admin/insights/activity?tz=Invalid/Zone", "", bearer("sa_admin")), TypeValidationFailed)
+	for _, query := range []string{"problems_limit=101", "groups_offset=-1", "refusal_kind=failed_start", "problem_kind=policy"} {
+		requireProblem(t, do(t, h, http.MethodGet, Prefix+"/admin/insights/problems/page?"+query, "", bearer("sa_admin")), TypeValidationFailed)
+	}
 	zone := requireProblem(t, do(t, h, http.MethodGet, Prefix+"/admin/insights/problems?tz=Invalid/Zone", "", bearer("sa_admin")), TypeValidationFailed)
 	if len(zone.Errors) != 1 || zone.Errors[0].Location != "query.tz" || zone.Errors[0].Code != codeInvalid {
 		t.Errorf("invalid Problems timezone: expected a query.tz field error, got %+v", zone.Errors)

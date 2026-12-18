@@ -2704,18 +2704,37 @@ window. The implementation and its edge cases are documented in
   diagnostic is counted as `unverified_web_sessions` and leaves its numbers out. Refused starts
   are `fault` (counted in `totals.problems`), `not_supported` (a route the client or file
   cannot take, counted beside it, with `not_supported_reasons` naming each reason and its
-  clients) or `policy` (a limit or setting the admin chose, shown in `refusals` only); a reason
+  clients) or `policy` (a limit or setting the admin chose, excluded from `totals.problems`); a reason
   the server does not list is a fault. A 4K transcode blocked by policy counts as
   `policy` even when its code is `no_alternate_version`. Refusals cover saved native
   start decisions. They exclude preflight errors, dependency outages returned as 503,
   and Jellyfin playback negotiation. The read excludes refusals older than 90 days
   even before cleanup runs. `totals.problems` is `failed_starts` +
   `heavy_buffering` + `refused_starts.fault`. `coverage.reports_since` is when the oldest stored
-  plan row was created. `groups` holds at most 200 rows,
-  and `problems` and `refusals` the newest 100. Each refusal group counts starts with the same
-  viewer, profile, title, reason, kind, client, platform and device model.
-  A preset range with no client, platform, device,
-  method or reason filter is cached like the other reads.
+  plan row was created. The original read returns up to 200 groups, the newest 100 sessions
+  and the newest 100 refusal groups.
+- `GET /api/v2/admin/insights/problems/capabilities` (`getAdminInsightsProblemsCapabilities`)
+  advertises the paginated read through `available`. Older servers without this endpoint
+  still support the original read when Insights advertises `problems`.
+- `GET /api/v2/admin/insights/problems/page` (`getAdminInsightsProblemsPage`) accepts the same
+  window, filters and grouping as the original read. It adds independent pagination and kind
+  filters, row totals and a `timeline` of nonempty dates in `tz`, oldest first.
+  Each day counts sessions by start date and refused attempts by refusal date. The timeline
+  counts each attempt separately, even when the table combines several into one row.
+
+  The three lists page independently. Each accepts a zero-based offset and a positive limit.
+  The default limit is also the maximum. Each `*_total` counts matching rows before pagination
+  and `*_truncated` indicates whether more rows follow the page.
+
+  | List | Offset | Limit | Default | Row filter |
+  | --- | --- | --- | --- | --- |
+  | `groups` | `groups_offset` | `groups_limit` | 200 | — |
+  | `problems` | `problems_offset` | `problems_limit` | 100 | `problem_kind` accepts `failed_start`, `heavy_buffering` or `ended_before_picture` |
+  | `refusals` | `refusals_offset` | `refusals_limit` | 100 | `refusal_kind` accepts `fault`, `not_supported` or `policy` |
+
+  Each kind filter affects only its own list and row count. The other lists, timeline,
+  coverage and summary totals retain the full scope. Each refusal group counts starts with
+  the same viewer, profile, title, reason, kind, client, platform and device model.
 
 The dashboard's Top Titles and Most active profiles widgets read `getAdminInsightsTitles` and
 `top_profiles`, so they count plays the same way as the Titles and People tabs. The older

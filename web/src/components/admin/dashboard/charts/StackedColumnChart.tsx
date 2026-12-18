@@ -20,6 +20,7 @@ export interface StackedColumnChartProps {
   seriesLabels: readonly string[];
   /** Plot height in pixels (legend and tick labels sit outside it); ignored when `fill`. */
   height?: number;
+  maxColumnWidth?: number;
   /**
    * Take the height of the parent instead of `height`, so the columns follow
    * the widget's row height. The marks are laid out in CSS rather than in a
@@ -31,6 +32,10 @@ export interface StackedColumnChartProps {
   fill?: boolean;
   formatValue?: (value: number) => string;
   formatBucket?: (t: number) => string;
+  /** A shorter axis label when the tooltip spells out a date range. */
+  formatTick?: (t: number) => string;
+  /** Skip the default key when the caller provides an interactive legend. */
+  hideLegend?: boolean;
   /** Label for the tooltip's total row; omit to hide the row. */
   totalLabel?: string;
   ariaLabel: string;
@@ -58,9 +63,12 @@ export function StackedColumnChart({
   buckets,
   seriesLabels,
   height = 160,
+  maxColumnWidth = MAX_COLUMN_WIDTH,
   fill = false,
   formatValue = defaultFormatValue,
   formatBucket = (time) => formatTime(time),
+  formatTick = formatBucket,
+  hideLegend = false,
   totalLabel,
   ariaLabel,
   className,
@@ -96,13 +104,15 @@ export function StackedColumnChart({
   // coordinates (eslint.config.js PHYSICAL_DIRECTION).
   return (
     <div dir="ltr" className={cn("w-full", fill && "flex min-h-0 flex-1 flex-col", className)}>
-      <ChartLegend
-        className="mb-2.5 shrink-0"
-        entries={seriesLabels.map((label, index) => ({
-          label,
-          color: chartSeriesColor(index),
-        }))}
-      />
+      {!hideLegend && (
+        <ChartLegend
+          className="mb-2.5 shrink-0"
+          entries={seriesLabels.map((label, index) => ({
+            label,
+            color: chartSeriesColor(index),
+          }))}
+        />
+      )}
       <div
         className={cn("relative", fill && "admin-chart-fill")}
         style={fill ? undefined : { height }}
@@ -131,7 +141,7 @@ export function StackedColumnChart({
             >
               <div
                 className="flex h-full w-full flex-col-reverse justify-start gap-[2px]"
-                style={{ maxWidth: MAX_COLUMN_WIDTH }}
+                style={{ maxWidth: maxColumnWidth }}
               >
                 {column.segments.map((segment) =>
                   segment.value > 0 ? (
@@ -195,7 +205,7 @@ export function StackedColumnChart({
                       : "translateX(-50%)",
               }}
             >
-              {formatBucket(column.t)}
+              {formatTick(column.t)}
             </span>
           );
         })}

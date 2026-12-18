@@ -83,12 +83,16 @@ var (
 // filters match the plan that carries the evidence.
 type AdminInsightsProblemsQuery struct {
 	AdminInsightsWindowQuery
-	ClientName       string
-	DevicePlatform   string
-	DeviceModel      string
-	PlayMethod       string
-	AdaptationReason string
-	GroupBy          string // client (default) | platform | device | play_method | adaptation_reason
+	ClientName                    string
+	DevicePlatform                string
+	DeviceModel                   string
+	PlayMethod                    string
+	AdaptationReason              string
+	GroupsOffset, GroupsLimit     int
+	ProblemsOffset, ProblemsLimit int
+	RefusalsOffset, RefusalsLimit int
+	ProblemKind, RefusalKind      string
+	GroupBy                       string // client (default) | platform | device | play_method | adaptation_reason
 }
 
 // AdminInsightsProblemsCoverage tells how much of the window's sessions the
@@ -192,6 +196,17 @@ type AdminInsightsNotSupportedReason struct {
 	Clients []string `json:"clients"`
 }
 
+// AdminInsightsProblemsDay counts sessions and individual refusal attempts on a local date.
+type AdminInsightsProblemsDay struct {
+	Date               string `json:"date"`
+	FailedStarts       int64  `json:"failed_starts"`
+	HeavyBuffering     int64  `json:"heavy_buffering"`
+	EndedBeforePicture int64  `json:"ended_before_picture"`
+	Fault              int64  `json:"fault"`
+	NotSupported       int64  `json:"not_supported"`
+	Policy             int64  `json:"policy"`
+}
+
 // AdminInsightsProblems is the payload for GET /api/v2/admin/insights/problems.
 type AdminInsightsProblems struct {
 	From                time.Time
@@ -201,6 +216,10 @@ type AdminInsightsProblems struct {
 	Totals              AdminInsightsProblemsTotals
 	NotSupportedReasons []AdminInsightsNotSupportedReason
 	GroupBy             string
+	Timeline            []AdminInsightsProblemsDay
+	GroupsTotal         int64
+	ProblemsTotal       int64
+	RefusalsTotal       int64
 	Groups              []AdminInsightsProblemsGroup
 	GroupsTruncated     bool
 	Problems            []AdminInsightsProblemSession
@@ -209,10 +228,11 @@ type AdminInsightsProblems struct {
 	RefusalsTruncated   bool
 }
 
-// insightsProblemsFiltered reports whether a read narrows to a client,
-// platform, device, play method or adaptation reason; such reads skip the cache.
+// Only unfiltered first pages share the preset-range cache.
 func insightsProblemsFiltered(q AdminInsightsProblemsQuery) bool {
-	return strings.TrimSpace(q.ClientName) != "" || strings.TrimSpace(q.DevicePlatform) != "" ||
+	return q.GroupsOffset != 0 || q.ProblemsOffset != 0 || q.RefusalsOffset != 0 ||
+		q.ProblemKind != "" || q.RefusalKind != "" ||
+		strings.TrimSpace(q.ClientName) != "" || strings.TrimSpace(q.DevicePlatform) != "" ||
 		strings.TrimSpace(q.DeviceModel) != "" || strings.TrimSpace(q.PlayMethod) != "" || strings.TrimSpace(q.AdaptationReason) != ""
 }
 
@@ -241,6 +261,15 @@ func queryAdminInsightsProblems(ctx context.Context, pool *pgxpool.Pool, q Admin
 	q.ClientName, q.DevicePlatform, q.DeviceModel = strings.TrimSpace(q.ClientName), strings.TrimSpace(q.DevicePlatform), strings.TrimSpace(q.DeviceModel)
 	q.PlayMethod, q.AdaptationReason = strings.ToLower(strings.TrimSpace(q.PlayMethod)), strings.TrimSpace(q.AdaptationReason)
 
+	if q.GroupsLimit <= 0 || q.GroupsLimit > insightsProblemsMaxGroups {
+		q.GroupsLimit = insightsProblemsMaxGroups
+	}
+	if q.RefusalsLimit <= 0 || q.RefusalsLimit > insightsProblemsMaxRefusals {
+		q.RefusalsLimit = insightsProblemsMaxRefusals
+	}
+	if q.ProblemsLimit <= 0 || q.ProblemsLimit > insightsProblemsMaxProblems {
+		q.ProblemsLimit = insightsProblemsMaxProblems
+	}
 	ctx, tx, done, err := beginAdminHistoryRead(ctx, pool, insightsReadWorkMem)
 	if err != nil {
 		return nil, fmt.Errorf("beginning insights problems read: %w", err)
@@ -281,15 +310,9 @@ func queryAdminInsightsProblems(ctx context.Context, pool *pgxpool.Pool, q Admin
 	}
 	out.Coverage.ReportsSince = normalizeTimePtrUTC(oldestPlan)
 
-	if err := queryInsightsProblemSessions(ctx, tx, win, q, groupBy, out); err != nil {
+	if err := queryInsightsProblems(ctx, tx, win, q, groupBy, out); err != nil {
 		return nil, err
 	}
-	if err := queryInsightsProblemRefusals(ctx, tx, win, q, groupBy, out); err != nil {
-		return nil, err
-	}
-	// Both reads fill the groups, whatever the filters; the cap applies once, here.
-	out.GroupsTruncated = len(out.Groups) > insightsProblemsMaxGroups
-	out.Groups = out.Groups[:min(len(out.Groups), insightsProblemsMaxGroups)]
 	if err := tx.Commit(ctx); err != nil {
 		return nil, fmt.Errorf("committing insights problems read: %w", err)
 	}
@@ -305,8 +328,9 @@ func queryAdminInsightsProblems(ctx context.Context, pool *pgxpool.Pool, q Admin
 // Inline routes so the detail lookup can use the (session_id, plan_id)
 // index for just the newest problems. Keep titles and viewer details out
 // of the window and group aggregates.
-const insightsProblemsSessionsTemplate = `
-WITH routes AS NOT MATERIALIZED (
+const insightsProblemsTemplate = `
+WITH {REFUSALS},
+routes AS NOT MATERIALIZED (
 	SELECT p.*,
 		CASE WHEN NOT p.route_conflict THEN p.play_method END AS method,
 		CASE WHEN NOT p.route_conflict AND p.play_method IS NOT NULL THEN COALESCE(p.adaptation_reasons, '{}') END AS reasons,
@@ -345,7 +369,7 @@ members AS (
 sessions AS (
 	{SESSIONS}
 ),
-group_counts AS (
+session_groups AS (
 	SELECT group_key AS key, count(*) AS sessions,
 		count(*) FILTER (WHERE pictured) AS pictured_sessions,
 		count(*) FILTER (WHERE unverified) AS unverified_web_sessions,
@@ -354,14 +378,24 @@ group_counts AS (
 		count(*) FILTER (WHERE ended_before_picture) AS ended_before_picture
 	FROM members
 	GROUP BY group_key
-	ORDER BY sessions DESC, key
-	LIMIT {MAX_GROUPS}
+),
+group_counts AS (
+	-- Include clients seen only in refusals after all groups with sessions.
+	SELECT key, COALESCE(s.sessions, 0) AS sessions, s.pictured_sessions,
+		s.unverified_web_sessions, s.failed_starts, s.heavy_buffering, s.ended_before_picture,
+		f.refused_starts
+	FROM session_groups s FULL JOIN faults f USING (key)
+	WHERE key IS NOT NULL
+),
+group_page AS (
+	SELECT * FROM group_counts ORDER BY sessions DESC, key
+	LIMIT {MAX_GROUPS} OFFSET {GROUPS_OFFSET}
 ),
 recent AS (
 	SELECT * FROM sessions
-	WHERE failed_start OR heavy_buffering OR ended_before_picture
+	WHERE {PROBLEM_MATCH}
 	ORDER BY started_at DESC, session_id DESC
-	LIMIT {MAX_PROBLEMS}
+	LIMIT {MAX_PROBLEMS} OFFSET {PROBLEMS_OFFSET}
 ),
 details AS (
 	SELECT CASE WHEN s.failed_start THEN 'failed_start' WHEN s.heavy_buffering THEN 'heavy_buffering'
@@ -387,13 +421,38 @@ details AS (
 	LEFT JOIN media_items mi ON mi.content_id = h.media_item_id
 	LEFT JOIN episodes ep ON ep.content_id = h.media_item_id
 	LEFT JOIN media_items sm ON sm.content_id = ep.series_id
+),
+session_days AS (
+	SELECT (started_at AT TIME ZONE {TZ})::date AS date,
+		count(*) FILTER (WHERE failed_start) AS failed_starts,
+		count(*) FILTER (WHERE heavy_buffering) AS heavy_buffering,
+		count(*) FILTER (WHERE ended_before_picture) AS ended_before_picture
+	FROM sessions
+	WHERE failed_start OR heavy_buffering OR ended_before_picture
+	GROUP BY 1
+),
+refusal_days AS (
+	SELECT (refused_at AT TIME ZONE {TZ})::date AS date,
+		count(*) FILTER (WHERE kind = 'fault') AS fault,
+		count(*) FILTER (WHERE kind = 'not_supported') AS not_supported,
+		count(*) FILTER (WHERE kind = 'policy') AS policy
+	FROM attempts
+	GROUP BY 1
+),
+timeline AS (
+	SELECT * FROM session_days FULL JOIN refusal_days USING (date)
+),
+session_summary AS (
+	SELECT count(*), count(*) FILTER (WHERE reported), count(*) FILTER (WHERE pictured),
+		count(*) FILTER (WHERE unverified), count(*) FILTER (WHERE failed_start),
+		count(*) FILTER (WHERE heavy_buffering), count(*) FILTER (WHERE ended_before_picture),
+		count(*) FILTER (WHERE {PROBLEM_MATCH}), (SELECT count(*) FROM group_counts),
+		COALESCE((SELECT json_agg(g ORDER BY g.sessions DESC, g.key) FROM group_page g), '[]'),
+		COALESCE((SELECT json_agg(d ORDER BY d.started_at DESC, d.session_id DESC) FROM details d), '[]')
+	FROM sessions
 )
-SELECT count(*), count(*) FILTER (WHERE reported), count(*) FILTER (WHERE pictured),
-	count(*) FILTER (WHERE unverified), count(*) FILTER (WHERE failed_start),
-	count(*) FILTER (WHERE heavy_buffering), count(*) FILTER (WHERE ended_before_picture),
-	COALESCE((SELECT json_agg(g ORDER BY g.sessions DESC, g.key) FROM group_counts g), '[]'),
-	COALESCE((SELECT json_agg(d ORDER BY d.started_at DESC, d.session_id DESC) FROM details d), '[]')
-FROM sessions
+SELECT *, COALESCE((SELECT json_agg(t ORDER BY t.date) FROM timeline t), '[]')
+FROM session_summary CROSS JOIN refusal_summary
 `
 
 // Only method and reason can put a session in several groups. Count those
@@ -424,7 +483,7 @@ var insightsProblemsHeavySQL = fmt.Sprintf(
 		AND p.stall_total_ms * 100 >= %d * (p.played_ms + p.stall_total_ms)`,
 	insightsHeavyMinPlayedMs, insightsHeavyMinStallMs, insightsHeavyMinStalls, insightsHeavyMinStallPercent)
 
-func insightsProblemsSessionsSQL(win resolvedInsightsWindow, q AdminInsightsProblemsQuery, groupBy string) (string, []any) {
+func insightsProblemsSQL(win resolvedInsightsWindow, q AdminInsightsProblemsQuery, groupBy string) (string, []any) {
 	whereSQL, args := buildInsightsHistoryWhere(win, q.LibraryID, q.UserID, q.ProfileID)
 	conds := []string{whereSQL, `h.end_reason IS NOT NULL AND h.end_reason <> ''`}
 	arg := func(v any) int {
@@ -453,7 +512,16 @@ func insightsProblemsSessionsSQL(win resolvedInsightsWindow, q AdminInsightsProb
 	if groupBy == InsightsProblemsGroupPlayMethod || groupBy == InsightsProblemsGroupAdaptationReason {
 		sessions = insightsDistinctSessionsSQL
 	}
+	problemMatch := "(failed_start OR heavy_buffering OR ended_before_picture)"
+	switch q.ProblemKind {
+	case InsightsProblemKindFailedStart, InsightsProblemKindHeavyBuffering, InsightsProblemKindEndedBeforePicture:
+		problemMatch = q.ProblemKind
+	}
+	refusals := insightsRefusalCTEs(win, q, groupBy, arg)
 	query := strings.NewReplacer(
+		"{REFUSALS}", refusals,
+		"{TZ}", fmt.Sprintf("$%d", arg(win.TZ)),
+		"{GROUPS_OFFSET}", fmt.Sprintf("$%d", arg(q.GroupsOffset)),
 		"{JOINS}", insightsLibraryJoinSQL(q.LibraryID),
 		"{WHERE}", strings.Join(conds, " AND "),
 		"{DEVICE_MATCH}", deviceMatch,
@@ -461,42 +529,55 @@ func insightsProblemsSessionsSQL(win resolvedInsightsWindow, q AdminInsightsProb
 		"{HEAVY}", insightsProblemsHeavySQL,
 		"{GROUP_KEY}", insightsProblemsGroupKeySQL(groupBy),
 		"{SESSIONS}", sessions,
-		"{MAX_PROBLEMS}", strconv.Itoa(insightsProblemsMaxProblems+1),
-		"{MAX_GROUPS}", strconv.Itoa(insightsProblemsMaxGroups+1),
-	).Replace(insightsProblemsSessionsTemplate)
+		"{PROBLEM_MATCH}", problemMatch,
+		"{MAX_PROBLEMS}", fmt.Sprintf("$%d", arg(q.ProblemsLimit)),
+		"{PROBLEMS_OFFSET}", fmt.Sprintf("$%d", arg(q.ProblemsOffset)),
+		"{MAX_GROUPS}", fmt.Sprintf("$%d", arg(q.GroupsLimit)),
+	).Replace(insightsProblemsTemplate)
 	return query, args
 }
 
-func queryInsightsProblemSessions(ctx context.Context, tx pgx.Tx, win resolvedInsightsWindow, q AdminInsightsProblemsQuery, groupBy string, out *AdminInsightsProblems) error {
-	query, args := insightsProblemsSessionsSQL(win, q, groupBy)
+func queryInsightsProblems(ctx context.Context, tx pgx.Tx, win resolvedInsightsWindow, q AdminInsightsProblemsQuery, groupBy string, out *AdminInsightsProblems) error {
+	query, args := insightsProblemsSQL(win, q, groupBy)
 	c, totals := &out.Coverage, &out.Totals
 	if err := tx.QueryRow(ctx, query, args...).Scan(
 		&c.Sessions, &c.ReportingSessions, &c.PicturedSessions, &c.UnverifiedWebSessions,
 		&totals.FailedStarts, &totals.HeavyBuffering, &totals.EndedBeforePicture,
-		&out.Groups, &out.Problems,
+		&out.ProblemsTotal, &out.GroupsTotal, &out.Groups, &out.Problems,
+		&totals.RefusedStarts.Fault, &totals.RefusedStarts.NotSupported, &totals.RefusedStarts.Policy,
+		&out.RefusalsTotal, &out.NotSupportedReasons, &out.Refusals, &out.Timeline,
 	); err != nil {
-		return fmt.Errorf("querying insights problems sessions: %w", err)
+		return fmt.Errorf("querying insights problems: %w", err)
 	}
 	c.UnreportedSessions = c.Sessions - c.ReportingSessions
-	out.ProblemsTruncated = len(out.Problems) > insightsProblemsMaxProblems
-	out.Problems = out.Problems[:min(len(out.Problems), insightsProblemsMaxProblems)]
+	out.RefusalsTruncated = int64(q.RefusalsOffset) < out.RefusalsTotal-int64(len(out.Refusals))
+	for i := range out.Refusals {
+		out.Refusals[i].LastAt = out.Refusals[i].LastAt.UTC()
+	}
+	out.GroupsTruncated = int64(q.GroupsOffset) < out.GroupsTotal-int64(len(out.Groups))
+	out.ProblemsTruncated = int64(q.ProblemsOffset) < out.ProblemsTotal-int64(len(out.Problems))
 	return nil
 }
 
 // Group retries once, before deriving counts, unsupported reasons and the
 // recent list. Only the recent groups need title and profile lookups.
 const insightsRefusalsTemplate = `
-WITH grouped AS (
+attempts AS (
 	SELECT r.user_id, r.profile_id, r.media_item_id, r.reason,
 		-- A disabled 4K encode and a missing alternate share a terminal reason.
-		CASE WHEN (r.reason = 'no_alternate_version' AND r.settings_dependent) OR r.reason = ANY($1::text[]) THEN 'policy'
-			WHEN r.reason = ANY($2::text[]) THEN 'not_supported' ELSE 'fault' END AS kind,
+		CASE WHEN (r.reason = 'no_alternate_version' AND r.settings_dependent) OR r.reason = ANY({POLICY}::text[]) THEN 'policy'
+			WHEN r.reason = ANY({UNSUPPORTED}::text[]) THEN 'not_supported' ELSE 'fault' END AS kind,
 		COALESCE(BTRIM(r.client_name), '') AS client_name,
 		COALESCE(BTRIM(r.device_platform), '') AS device_platform,
 		COALESCE(BTRIM(r.device_model), '') AS device_model,
-		count(*) AS count, max(r.refused_at) AS last_at
+		r.refused_at
 	FROM playback_start_refusals r {JOINS}
 	WHERE {WHERE}
+),
+grouped AS (
+	SELECT user_id, profile_id, media_item_id, reason, kind, client_name, device_platform, device_model,
+		count(*) AS count, max(refused_at) AS last_at
+	FROM attempts
 	GROUP BY 1, 2, 3, 4, 5, 6, 7, 8
 ),
 faults AS (
@@ -504,61 +585,45 @@ faults AS (
 	FROM grouped WHERE kind = 'fault'
 	GROUP BY 1
 ),
-group_faults AS (
-	-- Keep faults for all visible session groups first, then fill any
-	-- remaining slots with keys that have only refused starts.
-	SELECT * FROM faults WHERE key IS NOT NULL
-	ORDER BY (key = ANY($3::text[])) DESC, key
-	LIMIT {MAX_GROUPS}
-),
 unsupported AS (
 	SELECT reason, sum(count) AS count,
 		(array_agg(DISTINCT COALESCE(NULLIF(client_name, ''), 'Unknown') ORDER BY COALESCE(NULLIF(client_name, ''), 'Unknown')))[1:{MAX_CLIENTS}] AS clients
 	FROM grouped WHERE kind = 'not_supported'
 	GROUP BY reason
 ),
-recent AS (
-	SELECT * FROM grouped
+recent_refusals AS (
+	SELECT * FROM grouped WHERE {REFUSAL_MATCH}
 	ORDER BY last_at DESC, user_id, profile_id, media_item_id, reason, kind, client_name, device_platform, device_model
-	LIMIT {MAX_REFUSALS}
+	LIMIT {MAX_REFUSALS} OFFSET {REFUSALS_OFFSET}
 ),
-details AS (
+refusal_details AS (
 	SELECT g.*, COALESCE(CASE WHEN ep.content_id IS NOT NULL THEN 'episode' ELSE mi.type END, '') AS media_type,
 		COALESCE(ep.title, mi.title, '') AS title, COALESCE(u.username, '') AS user_name,
 		COALESCE(pn.profile_name, g.profile_id) AS profile_name
-	FROM recent g
+	FROM recent_refusals g
 	LEFT JOIN users u ON u.id = g.user_id
 	LEFT JOIN LATERAL ({PROFILE_NAME}) pn ON TRUE
 	LEFT JOIN media_items mi ON mi.content_id = g.media_item_id
 	LEFT JOIN episodes ep ON ep.content_id = g.media_item_id
+),
+refusal_summary AS (
+	SELECT COALESCE(sum(count) FILTER (WHERE kind = 'fault'), 0)::bigint,
+		COALESCE(sum(count) FILTER (WHERE kind = 'not_supported'), 0)::bigint,
+		COALESCE(sum(count) FILTER (WHERE kind = 'policy'), 0)::bigint,
+		count(*) FILTER (WHERE {REFUSAL_MATCH}),
+		COALESCE((SELECT json_agg(u ORDER BY u.count DESC, u.reason) FROM unsupported u), '[]'),
+		COALESCE((SELECT json_agg(d ORDER BY d.last_at DESC, d.user_id, d.profile_id, d.media_item_id,
+			d.reason, d.kind, d.client_name, d.device_platform, d.device_model) FROM refusal_details d), '[]')
+	FROM grouped
 )
-SELECT COALESCE(sum(count) FILTER (WHERE kind = 'fault'), 0)::bigint,
-	COALESCE(sum(count) FILTER (WHERE kind = 'not_supported'), 0)::bigint,
-	COALESCE(sum(count) FILTER (WHERE kind = 'policy'), 0)::bigint,
-	COALESCE((SELECT json_agg(f ORDER BY f.key) FROM group_faults f), '[]'),
-	COALESCE((SELECT json_agg(u ORDER BY u.count DESC, u.reason) FROM unsupported u), '[]'),
-	COALESCE((SELECT json_agg(d ORDER BY d.last_at DESC, d.user_id, d.profile_id, d.media_item_id,
-		d.reason, d.kind, d.client_name, d.device_platform, d.device_model) FROM details d), '[]')
-FROM grouped
 `
 
-func queryInsightsProblemRefusals(ctx context.Context, tx pgx.Tx, win resolvedInsightsWindow, q AdminInsightsProblemsQuery, groupBy string, out *AdminInsightsProblems) error {
+func insightsRefusalCTEs(win resolvedInsightsWindow, q AdminInsightsProblemsQuery, groupBy string, arg func(any) int) string {
+	conds := []string{fmt.Sprintf(`r.refused_at >= now() - make_interval(days => $%d)`, arg(insightsRefusalRetentionDays))}
 	// A refused start never ran a plan.
 	if q.PlayMethod != "" || q.AdaptationReason != "" {
-		return nil
+		conds = append(conds, "FALSE")
 	}
-	keys := make([]string, len(out.Groups))
-	index := make(map[string]int, len(out.Groups))
-	for i, g := range out.Groups {
-		keys[i] = g.Key
-		index[g.Key] = i
-	}
-	args := []any{insightsPolicyRefusals, insightsNotSupportedRefusals, keys}
-	arg := func(v any) int {
-		args = append(args, v)
-		return len(args)
-	}
-	conds := []string{fmt.Sprintf(`r.refused_at >= now() - make_interval(days => $%d)`, arg(insightsRefusalRetentionDays))}
 	if !win.AllTime {
 		conds = append(conds, fmt.Sprintf(`r.refused_at >= $%d`, arg(win.From)))
 	}
@@ -593,37 +658,16 @@ func queryInsightsProblemRefusals(ctx context.Context, tx pgx.Tx, win resolvedIn
 	case InsightsProblemsGroupDevice:
 		groupKey = `COALESCE(NULLIF(device_model, ''), 'Unknown')`
 	}
-	query := strings.NewReplacer(
+	return strings.NewReplacer(
+		"{POLICY}", fmt.Sprintf("$%d", arg(insightsPolicyRefusals)),
+		"{UNSUPPORTED}", fmt.Sprintf("$%d", arg(insightsNotSupportedRefusals)),
 		"{JOINS}", joins,
 		"{WHERE}", strings.Join(conds, " AND "),
 		"{GROUP_KEY}", groupKey,
 		"{PROFILE_NAME}", insightsProfileNameSQL("g"),
-		"{MAX_GROUPS}", strconv.Itoa(insightsProblemsMaxGroups+1),
 		"{MAX_CLIENTS}", strconv.Itoa(insightsProblemsMaxClients),
-		"{MAX_REFUSALS}", strconv.Itoa(insightsProblemsMaxRefusals+1),
+		"{REFUSAL_MATCH}", fmt.Sprintf("($%[1]d::text = '' OR kind = $%[1]d)", arg(q.RefusalKind)),
+		"{MAX_REFUSALS}", fmt.Sprintf("$%d", arg(q.RefusalsLimit)),
+		"{REFUSALS_OFFSET}", fmt.Sprintf("$%d", arg(q.RefusalsOffset)),
 	).Replace(insightsRefusalsTemplate)
-
-	var faults []AdminInsightsProblemsGroup
-	totals := &out.Totals.RefusedStarts
-	if err := tx.QueryRow(ctx, query, args...).Scan(
-		&totals.Fault, &totals.NotSupported, &totals.Policy,
-		&faults, &out.NotSupportedReasons, &out.Refusals,
-	); err != nil {
-		return fmt.Errorf("querying insights problems refusals: %w", err)
-	}
-	// Groups are ordered by session count, then key. Refusal-only groups
-	// have zero sessions and arrive in key order, so they always go last.
-	for _, g := range faults {
-		if i, ok := index[g.Key]; ok {
-			out.Groups[i].RefusedStarts = g.RefusedStarts
-		} else {
-			out.Groups = append(out.Groups, g)
-		}
-	}
-	out.RefusalsTruncated = len(out.Refusals) > insightsProblemsMaxRefusals
-	out.Refusals = out.Refusals[:min(len(out.Refusals), insightsProblemsMaxRefusals)]
-	for i := range out.Refusals {
-		out.Refusals[i].LastAt = out.Refusals[i].LastAt.UTC()
-	}
-	return nil
 }

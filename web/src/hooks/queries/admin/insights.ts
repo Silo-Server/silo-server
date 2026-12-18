@@ -6,7 +6,13 @@ import {
   StaleApiRequestContextError,
   type ProfileRequestContextSnapshot,
 } from "@/api/client";
-import { v2, type V2Query, type V2Result } from "@/api/v2/request";
+import {
+  v2,
+  V2ProblemError,
+  V2TransportError,
+  type V2Query,
+  type V2Result,
+} from "@/api/v2/request";
 import type { WidgetRange } from "@/components/admin/dashboard/types";
 import {
   detectBrowserTimezone,
@@ -23,6 +29,7 @@ export type AdminInsightsAI = V2Result<"GET /api/v2/admin/insights/ai">;
 export type AdminInsightsTitles = V2Result<"GET /api/v2/admin/insights/titles">;
 export type AdminInsightsTitle = V2Result<"GET /api/v2/admin/insights/titles/{content_id}">;
 export type AdminInsightsLibrary = V2Result<"GET /api/v2/admin/insights/library">;
+export type AdminInsightsProblemsPage = V2Result<"GET /api/v2/admin/insights/problems/page">;
 export type AdminInsightsProblems = V2Result<"GET /api/v2/admin/insights/problems">;
 
 export type AdminInsightsActivityQuery = V2Query<"GET /api/v2/admin/insights/activity">;
@@ -378,24 +385,50 @@ export function useAdminInsightsLibrary(
   );
 }
 
-/**
- * The key sits under the Insights root, so the page's Refresh drops it with the
- * other tabs. It has no factory in `adminKeys`, which this change does not touch.
- */
-export function useAdminInsightsProblems(
-  query: AdminInsightsProblemsQuery,
-  options: InsightTabQueryOptions = {},
-) {
-  return useAdminInsightQuery(
-    [...adminKeys.insightsRoot(), "problems", query],
-    (profileContext, signal) =>
-      v2("GET /api/v2/admin/insights/problems", {
-        query: withRefreshFlag(query),
-        profileContext,
-        signal,
-      }),
-    options,
+type ProblemsPaging = Omit<
+  V2Query<"GET /api/v2/admin/insights/problems/page">,
+  keyof AdminInsightsProblemsQuery
+>;
+
+export function useAdminInsightsProblems(scope: AdminInsightsProblemsQuery, page: ProblemsPaging) {
+  const capability = useAdminInsightQuery(
+    [...adminKeys.insightsRoot(), "problems", "capabilities"],
+    async (profileContext, signal) => {
+      try {
+        const response = await v2("GET /api/v2/admin/insights/problems/capabilities", {
+          profileContext,
+          signal,
+        });
+        return response.available === true;
+      } catch (error) {
+        if (
+          (error instanceof V2ProblemError || error instanceof V2TransportError) &&
+          error.status === 404
+        )
+          return false;
+        throw error;
+      }
+    },
+    { staleTime: 5 * 60_000 },
   );
+  const paged = capability.data === true;
+  const query = useAdminInsightQuery<AdminInsightsProblems | AdminInsightsProblemsPage>(
+    [...adminKeys.insightsRoot(), "problems", scope, paged ? page : null],
+    (profileContext, signal) =>
+      paged
+        ? v2("GET /api/v2/admin/insights/problems/page", {
+            query: withRefreshFlag({ ...scope, ...page }),
+            profileContext,
+            signal,
+          })
+        : v2("GET /api/v2/admin/insights/problems", {
+            query: withRefreshFlag(scope),
+            profileContext,
+            signal,
+          }),
+    { enabled: capability.isSuccess, keepPrevious: true },
+  );
+  return { capability, query };
 }
 
 /** Reads one movie or series. The server does not cache title detail, so it takes no refresh flag. */

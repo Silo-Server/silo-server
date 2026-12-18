@@ -41,6 +41,10 @@ import {
 } from "./insightsHelpers";
 import { InsightKpiCard, InsightSectionError } from "./insightsShared";
 import { RecentProblems, RefusedStarts, TruncationNote } from "./ProblemsLists";
+import { ProblemDistribution } from "./ProblemDistribution";
+import { PROBLEM_KINDS, REFUSAL_KINDS } from "./problemTimeline";
+import { useProblemPage } from "./useProblemPage";
+import { ProblemPagination } from "./problemPagination";
 import { displayName, formatCount, refusalReasonLabel } from "./problemsFormat";
 
 const ALL_VALUE = "all";
@@ -137,7 +141,7 @@ export function ProblemsTab({ filters }: { filters: InsightsFilterState }) {
   const detailTrigger = useRef<HTMLButtonElement | null>(null);
   const [openSessionId, setOpenSessionId] = useState<string | null>(null);
 
-  const queryParams = useMemo<AdminInsightsProblemsQuery>(
+  const scope = useMemo<AdminInsightsProblemsQuery>(
     () => ({
       ...buildInsightsWindowQueryParams(filters),
       group_by: view.groupBy,
@@ -149,7 +153,25 @@ export function ProblemsTab({ filters }: { filters: InsightsFilterState }) {
     }),
     [filters, view],
   );
-  const query = useAdminInsightsProblems(queryParams, { keepPrevious: true });
+  const problemKind = (Object.keys(PROBLEM_KINDS) as (keyof typeof PROBLEM_KINDS)[]).find(
+    (kind) => kind === searchParams.get("problem_kind"),
+  );
+  const refusalKind = (Object.keys(REFUSAL_KINDS) as (keyof typeof REFUSAL_KINDS)[]).find(
+    (kind) => kind === searchParams.get("refusal_kind"),
+  );
+  const groupsPage = useProblemPage([scope]);
+  const problemsPage = useProblemPage([scope, problemKind]);
+  const refusalsPage = useProblemPage([scope, refusalKind]);
+  const { capability, query } = useAdminInsightsProblems(scope, {
+    groups_offset: groupsPage.offset,
+    groups_limit: groupsPage.pageSize,
+    problems_offset: problemsPage.offset,
+    problems_limit: problemsPage.pageSize,
+    refusals_offset: refusalsPage.offset,
+    refusals_limit: refusalsPage.pageSize,
+    problem_kind: problemKind,
+    refusal_kind: refusalKind,
+  });
   const data = query.data;
   const problems = data?.problems ?? NO_PROBLEMS;
 
@@ -192,7 +214,7 @@ export function ProblemsTab({ filters }: { filters: InsightsFilterState }) {
     },
   ].filter((chip): chip is { param: string; label: string } => Boolean(chip));
 
-  if (query.isLoading) {
+  if (capability.isPending || query.isLoading) {
     return (
       <div className="space-y-5">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
@@ -206,18 +228,33 @@ export function ProblemsTab({ filters }: { filters: InsightsFilterState }) {
     );
   }
 
-  if (query.error || !data) {
+  if (capability.error || query.error || !data) {
     return (
       <InsightSectionError
-        error={query.error}
+        error={capability.error ?? query.error}
         onRetry={() => {
-          void query.refetch();
+          void (capability.error ? capability : query).refetch();
         }}
       />
     );
   }
 
   const { coverage, totals } = data;
+  const showTimeline = capability.data && "timeline" in data && Boolean(data.timeline);
+  const pagination = (
+    table: "groups" | "problems" | "refusals",
+    page: ReturnType<typeof useProblemPage>,
+  ) => {
+    const total = capability.data && "groups_total" in data ? data[`${table}_total`] : undefined;
+    if (total !== undefined) {
+      return (
+        <ProblemPagination pagination={page} total={total} updating={query.isPlaceholderData} />
+      );
+    }
+    return data[`${table}_truncated`] ? (
+      <TruncationNote kind={table === "groups" ? "groups" : "newest"} limit={data[table].length} />
+    ) : null;
+  };
   const refused = totals.refused_starts;
   const sessionProblems = totals.failed_starts + totals.heavy_buffering;
   const unreported = coverage.unreported_sessions;
@@ -512,22 +549,43 @@ export function ProblemsTab({ filters }: { filters: InsightsFilterState }) {
                 </TableBody>
               </Table>
             )}
-            {data.groups_truncated ? (
-              <TruncationNote kind="groups" limit={data.groups.length} />
-            ) : null}
+            {pagination("groups", groupsPage)}
           </CardContent>
         </Card>
 
         <RecentProblems
           problems={problems}
-          truncated={data.problems_truncated}
-          emptyText={emptyText}
+          controls={
+            showTimeline && (
+              <ProblemDistribution
+                data={data}
+                selected={problemKind}
+                onChange={(value) => setParam("problem_kind", value)}
+              />
+            )
+          }
+          pagination={pagination("problems", problemsPage)}
+          emptyText={showTimeline && problemKind ? t("web.search.noMatches") : emptyText}
           onOpen={(id, trigger) => {
             detailTrigger.current = trigger;
             setOpenSessionId(id);
           }}
         />
-        <RefusedStarts refusals={data.refusals} truncated={data.refusals_truncated} />
+        <RefusedStarts
+          refusals={data.refusals}
+          controls={
+            showTimeline &&
+            (refusalKind || refused.fault + refused.not_supported + refused.policy > 0) && (
+              <ProblemDistribution
+                data={data}
+                refused
+                selected={refusalKind}
+                onChange={(value) => setParam("refusal_kind", value)}
+              />
+            )
+          }
+          pagination={pagination("refusals", refusalsPage)}
+        />
 
         <SessionDetailSheet
           open={openSessionId !== null}

@@ -265,6 +265,17 @@ func TestAdminInsightsProblemsClassifierDB(t *testing.T) {
 	}
 	out := f.read(t, AdminInsightsProblemsQuery{})
 	checkProblemsGroups(t, out, cases, total)
+	var heavy []string
+	for _, row := range out.Problems {
+		if row.Kind == InsightsProblemKindHeavyBuffering {
+			heavy = append(heavy, row.SessionID)
+		}
+	}
+	page := f.read(t, AdminInsightsProblemsQuery{ProblemKind: InsightsProblemKindHeavyBuffering, ProblemsOffset: 1, ProblemsLimit: 1})
+	if page.ProblemsTotal != total.heavy || len(page.Problems) != 1 || len(heavy) < 2 ||
+		page.Problems[0].SessionID != heavy[1] || !page.ProblemsTruncated || page.Totals != out.Totals {
+		t.Errorf("heavy page = %+v, total %d, want one of %d and unchanged summary", page.Problems, page.ProblemsTotal, total.heavy)
+	}
 	if out.ProblemsTruncated {
 		t.Errorf("problems_truncated is set with %d listed, want it unset under the cap", len(out.Problems))
 	}
@@ -285,6 +296,7 @@ func TestAdminInsightsProblemsClassifierDB(t *testing.T) {
 			}
 		}
 	})
+	t.Run("daily attempts across local midnight", problemsTimeline)
 	t.Run("refused starts", problemsRefusals)
 	t.Run("problem list cut", problemsListCut)
 	t.Run("group cap", problemsGroupCap)
@@ -313,6 +325,27 @@ func problemsGroupCap(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.refuse(t, last, "source_unreadable")
+	provider, err := NewAdminInsightsProvider(t.Context(), f.pool, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer provider.Close()
+	q := AdminInsightsProblemsQuery{AdminInsightsWindowQuery: AdminInsightsWindowQuery{Range: "7d"}, GroupsLimit: 10, ProblemsLimit: 10, RefusalsLimit: 10}
+	if _, err := provider.Problems(t.Context(), q); err != nil {
+		t.Fatal(err)
+	}
+	q.GroupsLimit = 2
+	if first, err := provider.Problems(t.Context(), q); err != nil || len(first.Groups) != 2 {
+		t.Fatalf("first page did not resize: %v, error %v", first, err)
+	}
+	q.GroupsOffset = insightsProblemsMaxGroups
+	page, err := provider.Problems(t.Context(), q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.GroupsTotal != 402 || len(page.Groups) != 2 || page.Groups[0].Key != "client-200" || page.Groups[1].Key != "aaa-1" || !page.GroupsTruncated {
+		t.Errorf("group boundary = %+v, total %d, want last session group then first refusal-only group", page.Groups, page.GroupsTotal)
+	}
 	for name, q := range map[string]AdminInsightsProblemsQuery{
 		"with refused starts":    {},
 		"play method filter set": {PlayMethod: "direct"},
@@ -503,6 +536,10 @@ func problemsRefusals(t *testing.T) {
 	}; !reflect.DeepEqual(kinds, want) {
 		t.Errorf("refusal kinds = %v, want %v", kinds, want)
 	}
+	page := f.read(t, AdminInsightsProblemsQuery{RefusalKind: InsightsRefusalKindNotSupported, RefusalsLimit: 1, RefusalsOffset: 1})
+	if page.RefusalsTotal != 2 || len(page.Refusals) != 1 || page.Refusals[0].Count != 2 || page.RefusalsTruncated || page.Totals != out.Totals {
+		t.Errorf("unsupported page = %+v, total %d, want the repeated refusal and unchanged summary", page.Refusals, page.RefusalsTotal)
+	}
 	if repeated != 2 {
 		t.Errorf("a repeated refusal counts %d, want one row with count 2", repeated)
 	}
@@ -526,5 +563,30 @@ func problemsRefusals(t *testing.T) {
 	versions := f.read(t, AdminInsightsProblemsQuery{ClientName: "versions"})
 	if len(versions.Refusals) != 2 || versions.Totals.RefusedStarts != (AdminInsightsProblemsRefusals{Policy: 1, NotSupported: 1}) {
 		t.Errorf("alternate version refusals = %+v, want one policy and one unsupported", versions.Refusals)
+	}
+}
+
+func problemsTimeline(t *testing.T) {
+	f := newProblemsFixture(t)
+	f.seed(t, problemsSession{client: "tv", endReason: PlaybackEndStopped, events: func(a, s string) []playback.RouteEventRecordV3 {
+		return []playback.RouteEventRecordV3{f.event(a, s, "plan", playback.RouteEventPlanFailedV3, "player", nil)}
+	}})
+	day := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -2)
+	if _, err := f.pool.Exec(t.Context(), "UPDATE admin_playback_history SET started_at = $1", day.Add(23*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range []int{14, 23, 23} {
+		if _, err := f.pool.Exec(t.Context(), `INSERT INTO playback_start_refusals (user_id, profile_id, media_file_id, reason, client_name, refused_at)
+            VALUES ($1,'p-viewer',1,'source_unreadable','tv',$2)`, f.user, day.Add(time.Duration(h)*time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out := f.read(t, AdminInsightsProblemsQuery{AdminInsightsWindowQuery: AdminInsightsWindowQuery{TZ: "Asia/Tokyo"}, ProblemKind: InsightsProblemKindHeavyBuffering, RefusalKind: InsightsRefusalKindPolicy})
+	want := []AdminInsightsProblemsDay{
+		{Date: day.Format(time.DateOnly), Fault: 1},
+		{Date: day.AddDate(0, 0, 1).Format(time.DateOnly), Fault: 2, FailedStarts: 1},
+	}
+	if !reflect.DeepEqual(out.Timeline, want) || len(out.Refusals) != 0 || len(out.Problems) != 0 {
+		t.Errorf("timeline = %+v, want %+v despite empty filtered lists", out.Timeline, want)
 	}
 }

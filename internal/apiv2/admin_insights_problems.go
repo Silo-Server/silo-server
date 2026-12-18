@@ -30,6 +30,18 @@ type AdminInsightsProblemsInput struct {
 	Refresh          bool   `query:"refresh" default:"false" doc:"Invalidate cached insights aggregates before reading; ignored for scoped API keys"`
 }
 
+type AdminInsightsProblemsPageInput struct {
+	AdminInsightsProblemsInput
+	GroupsLimit    int    `query:"groups_limit" minimum:"1" maximum:"200" default:"200" doc:"Page size for groups"`
+	GroupsOffset   int    `query:"groups_offset" minimum:"0" doc:"Number of rows to skip in groups"`
+	ProblemsLimit  int    `query:"problems_limit" minimum:"1" maximum:"100" default:"100" doc:"Page size for problems"`
+	ProblemsOffset int    `query:"problems_offset" minimum:"0" doc:"Number of rows to skip in problems"`
+	RefusalsLimit  int    `query:"refusals_limit" minimum:"1" maximum:"100" default:"100" doc:"Page size for refusals"`
+	RefusalsOffset int    `query:"refusals_offset" minimum:"0" doc:"Number of rows to skip in refusals"`
+	ProblemKind    string `query:"problem_kind" enum:"failed_start,heavy_buffering,ended_before_picture" doc:"Filter only the problems list and problems_total"`
+	RefusalKind    string `query:"refusal_kind" enum:"fault,not_supported,policy" doc:"Filter only the refusals list and refusals_total"`
+}
+
 type AdminInsightsProblemsCoverage struct {
 	Sessions              int64           `json:"sessions" doc:"Closed sessions in scope: those whose history row has an end reason"`
 	ReportingSessions     int64           `json:"reporting_sessions" doc:"Sessions whose app reported a first frame, a failure or a playback summary"`
@@ -115,6 +127,25 @@ type AdminInsightsProblemRefusal struct {
 	DeviceModel    string  `json:"device_model"`
 }
 
+type AdminInsightsProblemsDay struct {
+	Date               string `json:"date" format:"date" doc:"Calendar date in the requested time zone"`
+	FailedStarts       int64  `json:"failed_starts"`
+	HeavyBuffering     int64  `json:"heavy_buffering"`
+	EndedBeforePicture int64  `json:"ended_before_picture"`
+	Fault              int64  `json:"fault"`
+	NotSupported       int64  `json:"not_supported"`
+	Policy             int64  `json:"policy"`
+}
+
+type AdminInsightsProblemsPage struct {
+	AdminInsightsProblems
+
+	Timeline      []AdminInsightsProblemsDay `json:"timeline" doc:"Sessions and individual refused attempts per local day across the full window, oldest first. Empty dates are omitted. List filters and pagination do not affect these counts."`
+	GroupsTotal   int64                      `json:"groups_total" doc:"Number of matching groups before pagination"`
+	ProblemsTotal int64                      `json:"problems_total" doc:"Number of matching sessions after problem_kind and before pagination, including sessions that ended before picture"`
+	RefusalsTotal int64                      `json:"refusals_total" doc:"Number of refusal groups after refusal_kind and before pagination"`
+}
+
 type AdminInsightsProblems struct {
 	From                Instant                           `json:"from"`
 	To                  Instant                           `json:"to"`
@@ -123,45 +154,97 @@ type AdminInsightsProblems struct {
 	Totals              AdminInsightsProblemsTotals       `json:"totals"`
 	NotSupportedReasons []AdminInsightsNotSupportedReason `json:"not_supported_reasons" doc:"Each not-supported refusal reason in the window, most frequent first"`
 	GroupBy             string                            `json:"group_by" enum:"client,platform,device,play_method,adaptation_reason"`
-	Groups              []AdminInsightsProblemsGroup      `json:"groups" doc:"Most sessions first, at most 200"`
-	GroupsTruncated     bool                              `json:"groups_truncated" doc:"More than 200 groups matched; groups holds the 200 with the most sessions"`
-	Problems            []AdminInsightsProblemSession     `json:"problems" doc:"The newest 100 sessions that failed to start, ended before a picture or buffered heavily, newest first"`
-	ProblemsTruncated   bool                              `json:"problems_truncated" doc:"More than 100 problems matched; problems holds the newest 100"`
-	Refusals            []AdminInsightsProblemRefusal     `json:"refusals" doc:"The newest 100 refusal groups of every kind, newest first"`
-	RefusalsTruncated   bool                              `json:"refusals_truncated" doc:"More than 100 refusal groups matched; refusals holds the newest 100"`
+	Groups              []AdminInsightsProblemsGroup      `json:"groups" doc:"Groups ordered by session count, highest first"`
+	GroupsTruncated     bool                              `json:"groups_truncated" doc:"More groups follow the returned page"`
+	Problems            []AdminInsightsProblemSession     `json:"problems" doc:"Sessions that failed to start, ended before a picture or buffered heavily, newest first"`
+	ProblemsTruncated   bool                              `json:"problems_truncated" doc:"More sessions follow the returned page"`
+	Refusals            []AdminInsightsProblemRefusal     `json:"refusals" doc:"Refusal groups, newest first"`
+	RefusalsTruncated   bool                              `json:"refusals_truncated" doc:"More refusal groups follow the returned page"`
 }
 
 type AdminInsightsProblemsOutput struct {
 	Body AdminInsightsProblems
 }
 
+type AdminInsightsProblemsPageOutput struct {
+	Body AdminInsightsProblemsPage
+}
+
+type AdminInsightsProblemsCapabilities struct {
+	Capability
+	Available bool `json:"available" doc:"The Problems page supports daily counts, independent list pagination and kind filters"`
+}
+
+type AdminInsightsProblemsCapabilitiesOutput struct {
+	Status       int
+	ETag         string `header:"ETag"`
+	CacheControl string `header:"Cache-Control"`
+	Body         AdminInsightsProblemsCapabilities
+}
+
 func registerAdminInsightsProblems(reg *Registry) {
+	capOp := Operation{
+		Operation: humaOp("GET", Prefix+"/admin/insights/problems/capabilities", "getAdminInsightsProblemsCapabilities", "admin-observability", "Discover support for the paginated Problems view and daily counts."),
+		Class:     ClassActingAdmin,
+	}
+	Register(reg, capOp, func(context.Context, *CapabilityInput) (*AdminInsightsProblemsCapabilitiesOutput, error) {
+		out := new(AdminInsightsProblemsCapabilitiesOutput)
+		out.Body.Available = reg.deps.AdminInsights != nil
+		out.Body.State = configuredCapabilityState(out.Body.Available)
+		return out, nil
+	})
 	Register(reg, insightsOp("problems", "getAdminInsightsProblems", "Read closed playback sessions that failed to start, ended before a picture or buffered heavily, and the starts the server refused, grouped by client, platform, device, play method or adaptation reason."), func(ctx context.Context, in *AdminInsightsProblemsInput) (*AdminInsightsProblemsOutput, error) {
-		if reg.deps.AdminInsights == nil {
-			return nil, unavailable("insights")
-		}
-		q, p := insightsWindowQueryOf(in.Range, in.FromDate, in.ToDate, in.TZ, in.LibraryID, in.UserID, in.ProfileID)
-		if p != nil {
-			return nil, p
-		}
-		res, err := reg.deps.AdminInsights.ReadAdminInsightsProblems(ctx, handlers.AdminInsightsProblemsQuery{
-			AdminInsightsWindowQuery: q,
-			ClientName:               strings.TrimSpace(in.ClientName), DevicePlatform: strings.TrimSpace(in.DevicePlatform),
-			DeviceModel: strings.TrimSpace(in.DeviceModel), PlayMethod: in.PlayMethod,
-			AdaptationReason: strings.TrimSpace(in.AdaptationReason), GroupBy: in.GroupBy,
-		}, cacheRefresh(ctx, in.Refresh))
-		if errors.Is(err, handlers.ErrInvalidInsightsQuery) {
-			// Only the time zone and custom window can fail after schema and scope validation.
-			if _, zoneErr := time.LoadLocation(strings.TrimSpace(q.TZ)); zoneErr != nil {
-				return nil, validationProblem("query.tz", codeInvalid, "Expected an IANA time zone.")
-			}
-			return nil, validationProblem("query.range", codeInvalid, "Invalid Insights date range.")
-		}
-		if err != nil || res == nil {
-			return nil, adminInsightsProblem(err)
+		res, err := readInsightsProblems(ctx, reg, &AdminInsightsProblemsPageInput{AdminInsightsProblemsInput: *in})
+		if err != nil {
+			return nil, err
 		}
 		return &AdminInsightsProblemsOutput{Body: adminInsightsProblemsOf(res)}, nil
 	})
+	Register(reg, insightsOp("problems/page", "getAdminInsightsProblemsPage", "Read individual pages of playback problems, groups and refused starts alongside daily counts for the full window."), func(ctx context.Context, in *AdminInsightsProblemsPageInput) (*AdminInsightsProblemsPageOutput, error) {
+		res, err := readInsightsProblems(ctx, reg, in)
+		if err != nil {
+			return nil, err
+		}
+		body := AdminInsightsProblemsPage{
+			AdminInsightsProblems: adminInsightsProblemsOf(res),
+			Timeline:              make([]AdminInsightsProblemsDay, len(res.Timeline)),
+			GroupsTotal:           res.GroupsTotal, ProblemsTotal: res.ProblemsTotal, RefusalsTotal: res.RefusalsTotal,
+		}
+		for i, day := range res.Timeline {
+			body.Timeline[i] = AdminInsightsProblemsDay(day)
+		}
+		return &AdminInsightsProblemsPageOutput{Body: body}, nil
+	})
+}
+
+func readInsightsProblems(ctx context.Context, reg *Registry, in *AdminInsightsProblemsPageInput) (*handlers.AdminInsightsProblems, error) {
+	if reg.deps.AdminInsights == nil {
+		return nil, unavailable("insights")
+	}
+	q, p := insightsWindowQueryOf(in.Range, in.FromDate, in.ToDate, in.TZ, in.LibraryID, in.UserID, in.ProfileID)
+	if p != nil {
+		return nil, p
+	}
+	res, err := reg.deps.AdminInsights.ReadAdminInsightsProblems(ctx, handlers.AdminInsightsProblemsQuery{
+		AdminInsightsWindowQuery: q,
+		ClientName:               strings.TrimSpace(in.ClientName), DevicePlatform: strings.TrimSpace(in.DevicePlatform),
+		DeviceModel: strings.TrimSpace(in.DeviceModel), PlayMethod: in.PlayMethod,
+		AdaptationReason: strings.TrimSpace(in.AdaptationReason), GroupBy: in.GroupBy,
+		GroupsLimit: in.GroupsLimit, GroupsOffset: in.GroupsOffset,
+		ProblemsLimit: in.ProblemsLimit, ProblemsOffset: in.ProblemsOffset, ProblemKind: in.ProblemKind,
+		RefusalsLimit: in.RefusalsLimit, RefusalsOffset: in.RefusalsOffset, RefusalKind: in.RefusalKind,
+	}, cacheRefresh(ctx, in.Refresh))
+	if errors.Is(err, handlers.ErrInvalidInsightsQuery) {
+		// Only the time zone and custom window can fail after schema and scope validation.
+		if _, zoneErr := time.LoadLocation(strings.TrimSpace(q.TZ)); zoneErr != nil {
+			return nil, validationProblem("query.tz", codeInvalid, "Expected an IANA time zone.")
+		}
+		return nil, validationProblem("query.range", codeInvalid, "Invalid Insights date range.")
+	}
+	if err != nil || res == nil {
+		return nil, adminInsightsProblem(err)
+	}
+	return res, nil
 }
 
 func adminInsightsProblemsOf(res *handlers.AdminInsightsProblems) AdminInsightsProblems {
