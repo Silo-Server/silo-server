@@ -29,6 +29,14 @@ type MarkerFileResolver interface {
 type ManualMarkerWriter interface {
 	UpsertMarkers(ctx context.Context, fileID int, update scanner.MarkerUpdate) (bool, error)
 	UpsertAndClearMarkers(ctx context.Context, fileID int, update scanner.MarkerUpdate, clearSegments []string) (bool, error)
+	ResetManualMarkers(ctx context.Context, fileID int, segments []string) ([]string, error)
+}
+
+// MarkerFiller fills one file's markers from the online marker providers,
+// using each provider's cached answer unless that provider is due (satisfied
+// by *markers.PopulationService).
+type MarkerFiller interface {
+	Fill(ctx context.Context, file *models.MediaFile) (*models.MediaFile, bool, error)
 }
 
 // MarkerContributor submits a file's eligible markers to enabled providers.
@@ -62,6 +70,9 @@ type MarkersHandler struct {
 	MarkerPopulation MarkerPopulationService
 	MarkerImageURLs  artworkurl.Resolver
 	ThumbnailQueuer  catalog.ChapterThumbnailQueuer
+	// Filler, when set, refills a file's kinds a reset hands back to
+	// automatic sources from the online marker providers.
+	Filler MarkerFiller
 	// Authorizer enforces per-item access on file lookups so a viewer can only
 	// edit markers for content they can actually watch. When nil (tests) the
 	// handler falls back to an unchecked lookup.
@@ -209,17 +220,23 @@ func MarkerRequestAuditContext(ctx context.Context, userAgent string) context.Co
 }
 
 func (h *MarkersHandler) reloadAndNotify(ctx context.Context, fileID int) (*models.MediaFile, error) {
-	refreshed, err := h.Files.GetByID(ctx, fileID)
-	if err != nil || refreshed == nil {
-		if err == nil {
-			err = scanner.ErrFileNotFound
-		}
+	refreshed, err := h.reloadMarkerFile(ctx, fileID)
+	if err != nil {
 		return nil, err
 	}
 	if h.Notifier != nil {
 		h.Notifier.MarkersUpdated(ctx, refreshed)
 	}
 	return refreshed, nil
+}
+
+// reloadMarkerFile reads the file again after a marker write.
+func (h *MarkersHandler) reloadMarkerFile(ctx context.Context, fileID int) (*models.MediaFile, error) {
+	file, err := h.Files.GetByID(ctx, fileID)
+	if err == nil && file == nil {
+		err = scanner.ErrFileNotFound
+	}
+	return file, err
 }
 
 // maybeContribute fires a best-effort, detached contribution run for the

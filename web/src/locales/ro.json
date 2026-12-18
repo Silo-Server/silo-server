@@ -62899,6 +62899,12 @@
       "value": "Eliminare"
     }
   ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Resetare"
+    }
+  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -128362,6 +128368,18 @@
       "value": "Nu s-au putut reseta rândurile dvs."
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Marcajele manuale au fost eliminate. Detectarea și furnizorii de marcaje le pot plasa din nou."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut reseta marcajele"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -148086,7 +148104,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Setați timpii pentru intro, recapitulare, generic și previzualizare. Folosiți m:ss sau h:mm:ss; lăsați ambele câmpuri goale pentru a elimina un marcaj. Marcajele eliminate rămân absente după detectare și rescanări până când le setați din nou."
+      "value": "Setați timpii pentru intro, recapitulare, generic și previzualizare. Folosiți m:ss sau h:mm:ss; lăsați ambele câmpuri goale pentru a elimina un marcaj. Marcajele eliminate rămân absente după detectare și rescanări până când le setați din nou sau folosiți marcajele automate."
     }
   ],
   "web.markers.dialog.endBeforeStart": [
@@ -148147,6 +148165,24 @@
       "value": "început"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Folosiți marcajele automate"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "Această acțiune elimină marcajele pe care le-ați setat sau eliminat pentru această versiune, astfel încât detectarea și furnizorii de marcaje să le poată plasa din nou."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Folosiți marcajele automate?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -148187,6 +148223,16 @@
     {
       "type": 0,
       "value": "niciunul"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Marcaj resetat la automat: "
+    },
+    {
+      "type": 1,
+      "value": "kind"
     }
   ],
   "web.markers.history.set": [

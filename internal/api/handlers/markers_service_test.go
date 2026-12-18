@@ -7,6 +7,7 @@ import (
 	"math"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -137,5 +138,108 @@ func TestMarkerServiceRejectsUnsupportedLibrariesBeforeEffects(t *testing.T) {
 				t.Fatalf("%s caused effects: writes=%d notifications=%d", kind, w.calls, n.calls)
 			}
 		}
+	}
+}
+
+type markerResetFiller struct{ files chan int }
+
+func (f *markerResetFiller) Fill(_ context.Context, file *models.MediaFile) (*models.MediaFile, bool, error) {
+	f.files <- file.ID
+	return file, false, nil
+}
+
+// A reset hands the file's manual kinds back to automatic sources, tells
+// active playback, and asks the marker providers to fill that file again,
+// and only that file; a reset that finds nothing manual tells no one and
+// fills nothing.
+func TestMarkerServiceResetFillsOnlyTheResetFile(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		reset    []string
+		wantFill bool
+	}{
+		{"manual kinds", []string{"intro"}, true},
+		{"nothing manual", []string{}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, w, n := markerServiceFixture()
+			w.resetResult = tc.reset
+			filler := &markerResetFiller{files: make(chan int, 4)}
+			h.Filler = filler
+			view, err := h.ResetMarkers(t.Context(), catalog.AccessFilter{}, 5, []string{"intro", "credits"})
+			if err != nil {
+				t.Fatalf("ResetMarkers: %v", err)
+			}
+			if view.FileID != 5 {
+				t.Fatalf("file_id=%d, want 5", view.FileID)
+			}
+			if len(w.resets) != 1 || len(w.resets[0]) != 2 {
+				t.Fatalf("resets=%v, want one reset of intro and credits", w.resets)
+			}
+			if wantNotified := map[bool]int{true: 1, false: 0}[tc.wantFill]; n.calls != wantNotified {
+				t.Fatalf("notifications=%d, want %d", n.calls, wantNotified)
+			}
+			if !tc.wantFill {
+				if len(filler.files) != 0 {
+					t.Fatalf("filled %d files, want none", len(filler.files))
+				}
+				return
+			}
+			select {
+			case got := <-filler.files:
+				if got != 5 {
+					t.Fatalf("filled file %d, want 5", got)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("reset did not fill the file")
+			}
+		})
+	}
+}
+
+// markerRacedResetWriter stands in for a reset that another reset beat to
+// the row: by the time it holds the row, nothing on it is manual.
+type markerRacedResetWriter struct {
+	markerServiceWriter
+	files map[int]*models.MediaFile
+	after *models.MediaFile
+}
+
+func (w *markerRacedResetWriter) ResetManualMarkers(_ context.Context, id int, _ []string) ([]string, error) {
+	w.files[id] = w.after
+	return nil, nil
+}
+
+// A reset that finds nothing manual answers with the markers as they are once
+// it holds the row, not as the request first read them, since a concurrent
+// reset may have handed them back in between.
+func TestMarkerServiceNoOpResetAnswersWithTheCurrentMarkers(t *testing.T) {
+	manual := models.MarkerSourceManual
+	start, end := 10.0, 20.0
+	byID := map[int]*models.MediaFile{5: {ID: 5, ContentID: "item", Duration: 100, IntroStart: &start, IntroEnd: &end, IntroMarkersSource: &manual}}
+	files := fakeMarkerFiles{byID: byID}
+	w := &markerRacedResetWriter{files: byID, after: &models.MediaFile{ID: 5, ContentID: "item", Duration: 100}}
+	n := &markerServiceNotifier{}
+	h := newTestMarkersHandler(files, w, nil, nil, n, nil)
+	h.Authorizer = &MediaFileAuthorizer{FileResolver: files, ItemAccess: stubItemAccessChecker{}}
+
+	view, err := h.ResetMarkers(t.Context(), catalog.AccessFilter{}, 5, nil)
+	if err != nil {
+		t.Fatalf("ResetMarkers: %v", err)
+	}
+	if view.Intro.Start != nil || view.Intro.Source != nil {
+		t.Fatalf("intro = %v from %v, want the cleared marker the other reset left", view.Intro.Start, view.Intro.Source)
+	}
+	if n.calls != 0 {
+		t.Fatalf("notifications=%d, want none for a reset that changed nothing", n.calls)
+	}
+}
+
+func TestMarkerServiceResetRejectsUnknownKindBeforeWriting(t *testing.T) {
+	h, w, n := markerServiceFixture()
+	_, err := h.ResetMarkers(t.Context(), catalog.AccessFilter{}, 5, []string{"intro", "unknown"})
+	requireMarkerServiceStatus(t, err, http.StatusBadRequest)
+	if len(w.resets) != 0 || n.calls != 0 {
+		t.Fatalf("rejected reset caused effects: resets=%v notifications=%d", w.resets, n.calls)
 	}
 }

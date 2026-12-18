@@ -2170,6 +2170,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		markersHandler.ThumbnailQueuer = deps.ChapterThumbnailQueuer
 		if deps.MarkerPopulation != nil {
 			markersHandler.MarkerPopulation = deps.MarkerPopulation
+			markersHandler.Filler = deps.MarkerPopulation
 		}
 		markersHandler.AuditHistory = deps.FileRepo
 		if itemRepo != nil {

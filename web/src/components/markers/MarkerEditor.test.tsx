@@ -4,13 +4,15 @@
  * plays, and loads and saves the file of the version the admin picks.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FileVersion, PlaybackVariant } from "@/api/types";
+import { getFileMarkers } from "@/api/v2/markers";
+import { itemKeys } from "@/hooks/queries/keys";
 import { installV2Recorder, v2Recorder, type RecordedCall } from "@/test/v2Recorder";
 import { MarkerEditor } from "./MarkerEditor";
 
@@ -72,6 +74,16 @@ function answerMarkers() {
     fileMarkers(call.path.split("/").pop() ?? "", 5),
   );
   v2Recorder.answer("GET /api/v2/admin/markers/files/{fileId}/history", { history: [] });
+  answerCapabilities();
+}
+
+// Every editor asks whether the server can reset markers.
+function answerCapabilities() {
+  v2Recorder.answer("GET /api/v2/markers/capabilities", {
+    state: "available",
+    allowed: true,
+    manual_reset: true,
+  });
 }
 
 function renderEditor(props: Partial<Parameters<typeof MarkerEditor>[0]> = {}) {
@@ -101,6 +113,7 @@ describe("MarkerEditor", () => {
     v2Recorder.answer("PUT /api/v2/markers/items/{item_id}", fileMarkers("2", 5));
     v2Recorder.answer("PUT /api/v2/markers/files/{file_id}", fileMarkers(fileId, 5));
     v2Recorder.answer("GET /api/v2/admin/markers/items/{id}/history", { history: [] });
+    answerCapabilities();
     renderEditor();
 
     await userEvent.clear(await screen.findByLabelText("Intro start"));
@@ -124,6 +137,7 @@ describe("MarkerEditor", () => {
       "PUT /api/v2/markers/files/{file_id}",
       () => new Promise((resolve) => (finish = resolve)),
     );
+    answerCapabilities();
     renderEditor();
 
     await userEvent.click(await screen.findByRole("button", { name: "Clear Intro" }));
@@ -232,6 +246,95 @@ describe("MarkerEditor", () => {
     expect(v2Recorder.writes()[0]?.body).toEqual({
       credits: { start_seconds: 90, end_seconds: 110 },
     });
+  });
+
+  it("keeps unsaved edits while the markers refetch in the background", async () => {
+    answerMarkers();
+    // Opens on a fresh cached read, so this opening fetches nothing yet.
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    await client.prefetchQuery({
+      queryKey: itemKeys.fileMarkers("movie", "2"),
+      queryFn: () => getFileMarkers("2"),
+    });
+    let finish: (value: unknown) => void = () => {};
+    v2Recorder.answer(
+      "GET /api/v2/markers/files/{file_id}",
+      () => new Promise((resolve) => (finish = resolve)),
+    );
+    const editor = (versions: FileVersion[]) => (
+      <QueryClientProvider client={client}>
+        <MarkerEditor itemId="movie" open onOpenChange={() => {}} versions={versions} />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(editor([hd]));
+
+    await userEvent.type(await screen.findByLabelText("Credits / Outro start"), "1:30");
+    // A catalog event refetches the item's reads, and the title page passes
+    // the refreshed versions while the markers are still loading.
+    await act(async () => {
+      void client.invalidateQueries({ queryKey: itemKeys.markers("movie") });
+    });
+    rerender(editor([{ ...hd }]));
+    expect(screen.getByLabelText("Credits / Outro start")).toHaveValue("1:30");
+    await act(async () => finish(fileMarkers("2", 60)));
+    expect(screen.getByLabelText("Credits / Outro start")).toHaveValue("1:30");
+  });
+
+  it("hands a version's manual markers back to automatic detection", async () => {
+    answerMarkers();
+    v2Recorder.answer("POST /api/v2/markers/files/{file_id}/reset", fileMarkers("2", null));
+    renderEditor({ versions: [sd, hd], defaultFileId: hd.file_id });
+
+    await userEvent.click(await screen.findByRole("button", { name: "Use automatic markers" }));
+    await userEvent.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", {
+        name: "Use automatic markers",
+      }),
+    );
+
+    await waitFor(() => expect(v2Recorder.writes()).toHaveLength(1));
+    expect(v2Recorder.writes()[0]).toMatchObject({
+      operation: "POST /api/v2/markers/files/{file_id}/reset",
+      path: expect.stringMatching(/\/2\/reset$/),
+    });
+    expect(toast.success).toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    // The provider fill after the reset places an intro at 1:30; the next opening
+    // shows it rather than the markers cached before the reset.
+    v2Recorder.answer("GET /api/v2/markers/files/{file_id}", fileMarkers("2", 90));
+    await userEvent.click(screen.getByRole("button", { name: "Reopen" }));
+    expect(await screen.findByLabelText("Intro start")).toHaveValue("1:30");
+  });
+
+  it("offers automatic markers only when a marker was set or removed by hand", async () => {
+    answerMarkers();
+    v2Recorder.answer("GET /api/v2/markers/files/{file_id}", fileMarkers("2", null));
+    renderEditor({ versions: [hd], defaultFileId: hd.file_id });
+
+    expect(await screen.findByLabelText("Intro start")).toHaveValue("");
+    expect(screen.queryByRole("button", { name: "Use automatic markers" })).toBeNull();
+  });
+
+  it.each([
+    [
+      "the server cannot reset them",
+      () => {
+        throw new Error("not found");
+      },
+    ],
+    [
+      "the server won't let this caller reset them",
+      { state: "available", allowed: false, manual_reset: true },
+    ],
+  ])("offers no automatic markers when %s", async (_, capabilities) => {
+    answerMarkers();
+    v2Recorder.answer("GET /api/v2/markers/capabilities", capabilities);
+    renderEditor({ versions: [hd], defaultFileId: hd.file_id });
+
+    expect(await screen.findByLabelText("Intro start")).toHaveValue("1:00");
+    await act(async () => {});
+    expect(screen.queryByRole("button", { name: "Use automatic markers" })).toBeNull();
   });
 
   it("starts on the part the title page resumes", async () => {

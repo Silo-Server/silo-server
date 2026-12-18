@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Loader2, Trash2 } from "lucide-react";
+import { Loader2, RotateCcw, Trash2 } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -31,8 +32,10 @@ import { type MessageKey, numberText, type Translate, useT } from "@/i18n";
 import {
   useFileMarkerHistory,
   useFileMarkers,
+  useMarkerCapabilities,
   useItemMarkerHistory,
   useItemMarkers,
+  useResetFileMarkers,
   useSetFileMarkers,
 } from "@/hooks/queries/markers";
 import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
@@ -200,8 +203,27 @@ function MarkerEditorBody({
   const itemHistory = useItemMarkerHistory(itemId, { enabled: isAdmin && !byFile, limit: 25 });
   const fileHistory = useFileMarkerHistory(fileId, { enabled: isAdmin && byFile, limit: 25 });
   const setFileMarkers = useSetFileMarkers(itemId);
-  const saving = setFileMarkers.isPending;
-  const { data, isLoading, isError } = byFile ? fileMarkers : itemMarkers;
+  const resetMarkers = useResetFileMarkers(itemId);
+  const capabilities = useMarkerCapabilities();
+  const canReset =
+    !capabilities.isError &&
+    capabilities.data?.allowed === true &&
+    capabilities.data?.manual_reset === true;
+  const saving = setFileMarkers.isPending || resetMarkers.isPending;
+  const markers = byFile ? fileMarkers : itemMarkers;
+  const { data, isError } = markers;
+  // The form pins the markers it opens with, so a stale cached read (another
+  // writer, such as the provider fill after a reset, may have moved them) waits for
+  // the read this opening starts instead of filling the fields. Once the form
+  // on screen shows, a later refetch never swaps it for the spinner, which
+  // would drop unsaved edits; switching versions starts that wait again.
+  const formKey = fileId ?? "item";
+  const [shownForm, setShownForm] = useState<number | "item" | null>(null);
+  const formShown = shownForm === formKey;
+  const isLoading =
+    markers.isLoading ||
+    (!formShown && markers.isStale && markers.isFetching && !markers.isFetchedAfterMount);
+  if (!formShown && data && !isLoading) setShownForm(formKey);
   const history = byFile ? fileHistory : itemHistory;
 
   return (
@@ -256,6 +278,12 @@ function MarkerEditorBody({
           save={(body, onSaved) =>
             setFileMarkers.mutate({ fileId: data.file_id, body }, { onSuccess: onSaved })
           }
+          // The file the form read, which an item read names too.
+          reset={
+            canReset
+              ? (onReset) => resetMarkers.mutate(data.file_id, { onSuccess: onReset })
+              : undefined
+          }
           saving={saving}
           history={isAdmin ? (history.data ?? []) : []}
           historyLoading={isAdmin && history.isLoading}
@@ -270,6 +298,7 @@ function MarkerEditorBody({
 function MarkerEditorForm({
   data,
   save,
+  reset,
   saving,
   history,
   historyLoading,
@@ -278,6 +307,8 @@ function MarkerEditorForm({
 }: {
   data: FileMarkersResponse;
   save: (body: SetMarkersRequest, onSaved: () => void) => void;
+  /** Absent when the server cannot reset markers. */
+  reset?: (onReset: () => void) => void;
   saving: boolean;
   history: MarkerEditAuditEntry[];
   historyLoading: boolean;
@@ -291,6 +322,11 @@ function MarkerEditorForm({
   const [initialMarkers] = useState(data);
   const [fields, setFields] = useState<FieldState>(() => fieldsFromResponse(initialMarkers));
   const [error, setError] = useState<string | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  // A marker set or removed by hand keeps detection and providers away from
+  // its kind until it is handed back.
+  const canReset =
+    reset != null && MARKER_KINDS.some((kind) => initialMarkers[kind].source === "manual");
 
   const setField = (kind: MarkerKind, edge: "start" | "end", value: string) => {
     setFields((prev) => ({ ...prev, [kind]: { ...prev[kind], [edge]: value } }));
@@ -379,6 +415,17 @@ function MarkerEditorForm({
       {showHistory && <MarkerHistory rows={history} isLoading={historyLoading} />}
 
       <DialogFooter>
+        {canReset && (
+          <Button
+            variant="ghost"
+            className="sm:me-auto"
+            disabled={saving}
+            onClick={() => setConfirmReset(true)}
+          >
+            <RotateCcw className="size-4" />
+            {t("web.markers.dialog.useAutomatic")}
+          </Button>
+        )}
         <Button variant="outline" onClick={onClose}>
           {t("common.cancel")}
         </Button>
@@ -387,9 +434,32 @@ function MarkerEditorForm({
           {t("web.markers.save")}
         </Button>
       </DialogFooter>
+
+      <ConfirmDialog
+        open={confirmReset}
+        onOpenChange={setConfirmReset}
+        title={t("web.markers.dialog.useAutomaticTitle")}
+        description={t("web.markers.dialog.useAutomaticDescription")}
+        confirmLabel={t("web.markers.dialog.useAutomatic")}
+        variant="destructive"
+        irreversible
+        isPending={saving}
+        onConfirm={() =>
+          reset?.(() => {
+            setConfirmReset(false);
+            onClose();
+          })
+        }
+      />
     </>
   );
 }
+
+const HISTORY_ACTION_KEYS: Record<MarkerEditAuditEntry["action"], MessageKey> = {
+  set: "web.markers.history.set",
+  clear: "web.markers.history.cleared",
+  reset: "web.markers.history.reset",
+};
 
 function MarkerHistory({ rows, isLoading }: { rows: MarkerEditAuditEntry[]; isLoading: boolean }) {
   const t = useT();
@@ -414,12 +484,9 @@ function MarkerHistory({ rows, isLoading }: { rows: MarkerEditAuditEntry[]; isLo
               </div>
               <div className="text-sm">
                 <div className="font-medium">
-                  {t(
-                    row.action === "clear"
-                      ? "web.markers.history.cleared"
-                      : "web.markers.history.set",
-                    { kind: segmentLabel(t, row.segment) },
-                  )}
+                  {t(HISTORY_ACTION_KEYS[row.action], {
+                    kind: segmentLabel(t, row.segment),
+                  })}
                 </div>
                 <div className="text-muted-foreground font-mono text-xs">
                   {t("web.markers.history.change", {

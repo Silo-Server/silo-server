@@ -56759,6 +56759,12 @@
       "value": "Cleared"
     }
   ],
+  "web.admin.markers.history.actionReset": [
+    {
+      "type": 0,
+      "value": "Reset"
+    }
+  ],
   "web.admin.markers.history.actionSet": [
     {
       "type": 0,
@@ -117697,6 +117703,18 @@
       "value": "Could not reset your rows"
     }
   ],
+  "web.common.toast.markers.reset": [
+    {
+      "type": 0,
+      "value": "Manual markers removed. Detection and marker providers can place them again."
+    }
+  ],
+  "web.common.toast.markers.resetFailed": [
+    {
+      "type": 0,
+      "value": "Failed to reset markers"
+    }
+  ],
   "web.common.toast.markers.saveFailed": [
     {
       "type": 0,
@@ -136054,7 +136072,7 @@
   "web.markers.dialog.description": [
     {
       "type": 0,
-      "value": "Set intro, recap, credits, and preview times. Use m:ss or h:mm:ss; leave both fields empty to remove a marker. Removed markers stay absent through detection and rescans until you set them again."
+      "value": "Set intro, recap, credits, and preview times. Use m:ss or h:mm:ss; leave both fields empty to remove a marker. Removed markers stay absent through detection and rescans until you set them again or use automatic markers."
     }
   ],
   "web.markers.dialog.endBeforeStart": [
@@ -136115,6 +136133,24 @@
       "value": "start"
     }
   ],
+  "web.markers.dialog.useAutomatic": [
+    {
+      "type": 0,
+      "value": "Use automatic markers"
+    }
+  ],
+  "web.markers.dialog.useAutomaticDescription": [
+    {
+      "type": 0,
+      "value": "This removes the markers you set or removed on this version, so detection and marker providers can place them again."
+    }
+  ],
+  "web.markers.dialog.useAutomaticTitle": [
+    {
+      "type": 0,
+      "value": "Use automatic markers?"
+    }
+  ],
   "web.markers.editTitle": [
     {
       "type": 0,
@@ -136155,6 +136191,20 @@
     {
       "type": 0,
       "value": "none"
+    }
+  ],
+  "web.markers.history.reset": [
+    {
+      "type": 0,
+      "value": "Reset "
+    },
+    {
+      "type": 1,
+      "value": "kind"
+    },
+    {
+      "type": 0,
+      "value": " to automatic"
     }
   ],
   "web.markers.history.set": [

@@ -1814,6 +1814,7 @@ func fixtureCases() []fixtureCase {
 	cases = append(cases, localPasswordOffFixtureCases()...)
 	cases = append(cases, adminSessionEgressFixtureCases()...)
 	cases = append(cases, adminMetadataItemsFixtureCases()...)
+	cases = append(cases, markerResetFixtureCases()...)
 	cases = append(cases, fixtureCase{name: "get_avatar_catalog_ok", operationID: "getAvatarCatalog",
 		scenario: "The avatar picker discovers ordered presets before any profile is selected.",
 		method:   http.MethodGet, path: "/api/v2/profiles/avatar-catalog", headers: bearer(memberToken),

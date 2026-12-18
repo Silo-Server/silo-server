@@ -7,8 +7,10 @@ import {
   getFileMarkers,
   getItemMarkerHistory,
   getItemMarkers,
+  resetFileMarkers,
   setFileMarkers,
 } from "@/api/v2/markers";
+import { v2 } from "@/api/v2/request";
 import { adminKeys, itemKeys } from "@/hooks/queries/keys";
 
 /** Loads the markers + provenance for a catalog item's primary file. */
@@ -60,6 +62,51 @@ export function useSetFileMarkers(itemId: string) {
     onError: (error: unknown) => {
       toast.error(
         error instanceof Error ? error.message : t("web.common.toast.markers.saveFailed"),
+      );
+    },
+  });
+}
+
+/**
+ * Reads which marker edits this server supports. The web bundle can be newer
+ * than the server answering, so callers gate newer actions on it and treat a
+ * failed read as "not supported".
+ */
+export function useMarkerCapabilities(enabled = true) {
+  return useQuery({
+    queryKey: adminKeys.markerEditCapabilities(),
+    queryFn: ({ signal }) => v2("GET /api/v2/markers/capabilities", { signal }),
+    staleTime: 30_000,
+    retry: false,
+    enabled,
+  });
+}
+
+/**
+ * Hands one file's manually set or removed markers back to automatic
+ * sources. The server then asks the marker providers to fill that file again
+ * in the background, and local detection revisits it on its schedule, so the
+ * response is only a snapshot: drop the cached reads instead of storing it,
+ * and the next read fetches whatever they placed.
+ */
+export function useResetFileMarkers(itemId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (fileId: string) => resetFileMarkers(fileId),
+    onSuccess: () => {
+      toast.success(t("web.common.toast.markers.reset"));
+      // The item prefix covers the item read and every file read under it.
+      // The editor is still open here, so refetching now would cache the same
+      // pre-fill state as fresh; mark them stale and let the next open read.
+      void queryClient.invalidateQueries({
+        queryKey: itemKeys.markers(itemId),
+        refetchType: "none",
+      });
+      invalidateItemMarkerViews(queryClient, itemId);
+    },
+    onError: (error: unknown) => {
+      toast.error(
+        error instanceof Error ? error.message : t("web.common.toast.markers.resetFailed"),
       );
     },
   });
