@@ -2565,3 +2565,7 @@
 # external ID resolution, live collection badges, and viewer access scoping.
 ./internal/overlays TestCustomOverlayCRUDAndItemsSyncDB
 ./internal/overlays TestCustomOverlayCollectionSourceDB
+
+# Replacing a profile's allowed libraries locks referenced media_folders FOR KEY
+# SHARE before deleting rows so a concurrent library delete cannot deadlock.
+./internal/userstore/pgstore TestReplaceProfileAllowedLibrariesNoDeadlockWithLibraryDelete
