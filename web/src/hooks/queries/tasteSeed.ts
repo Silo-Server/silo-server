@@ -1,9 +1,21 @@
-import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import type { QueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
+import {
+  infiniteQueryOptions,
+  useInfiniteQuery,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
+import type { InfiniteData, QueryClient } from "@tanstack/react-query";
 import { catalogItemFromV2, type CatalogCardItem } from "@/api/v2/catalog";
-import { captureProfileRequestContext } from "@/api/client";
-import { v2 } from "@/api/v2/request";
-import { recKeys, favoriteKeys } from "./keys";
+import {
+  captureProfileRequestContext,
+  isCapturedProfileAuthorityActive,
+  type ProfileRequestContextSnapshot,
+  StaleApiRequestContextError,
+} from "@/api/client";
+import { v2, V2ProblemError } from "@/api/v2/request";
+import { useRealtimeConnectionState } from "@/components/realtimeEventsContext";
+import { recKeys } from "./keys";
 import { invalidateMediaSurfaceQueries } from "./mediaSurfaceRefresh";
 import {
   PERSONAL_STATE_WRITE_TIMEOUT_MS,
@@ -17,30 +29,58 @@ export interface TasteSeedItemsPage {
   next_cursor?: string;
 }
 
-const TASTE_SEED_PAGE_SIZE = 30;
+export const TASTE_SEED_PAGE_SIZE = 30;
+const MAX_PICKS_PER_REQUEST = 200;
 
-/**
- * Fetches catalog posters for the taste-seeding picker. Blends server engagement
- * with rating reliability and recency so even a fresh server with no watch
- * history surfaces meaningful posters. Items already favorited by the profile
- * carry user_state.is_favorite=true so the UI can pre-select them.
- */
-export function useTasteSeedItems(enabled = true) {
-  return useInfiniteQuery({
-    queryKey: recKeys.tasteSeedItems(),
+// The server shares the lineup by access scope. Cards include the active
+// profile's favorites and signed artwork, so cache them per profile.
+export function tasteSeedItemsKey(profile: ProfileRequestContextSnapshot | null) {
+  return [
+    ...recKeys.tasteSeedItems(),
+    profile?.serverOrigin,
+    profile?.authContextVersion,
+    profile?.profileId,
+    profile?.profileTokenGeneration,
+  ] as const;
+}
+
+function tasteSeedOptions(profile: ProfileRequestContextSnapshot | null) {
+  return infiniteQueryOptions({
+    queryKey: tasteSeedItemsKey(profile),
     queryFn: ({ pageParam, signal }): Promise<TasteSeedItemsPage> =>
       v2("GET /api/v2/recommendations/taste-seed/items", {
-        query: { limit: TASTE_SEED_PAGE_SIZE, cursor: pageParam || undefined },
+        // Keep the initial load small. Later reads give the grid two
+        // batches to choose from without a second round trip.
+        query: {
+          limit: pageParam ? 2 * TASTE_SEED_PAGE_SIZE : TASTE_SEED_PAGE_SIZE,
+          cursor: pageParam || undefined,
+        },
         signal,
+        profileContext: profile ?? undefined,
       }).then((page) => ({
         items: page.items.map(catalogItemFromV2),
         next_cursor: page.page?.next_cursor,
       })),
     initialPageParam: "",
     getNextPageParam: (lastPage) => lastPage.next_cursor || undefined,
-    staleTime: 600_000,
-    enabled,
+    staleTime: 300_000,
   });
+}
+
+export function useTasteSeedItems(profile: ProfileRequestContextSnapshot | null, enabled: boolean) {
+  return useInfiniteQuery({ ...tasteSeedOptions(profile), enabled: enabled && !!profile });
+}
+
+// Start just the first page when the viewer reaches an invitation to pick.
+// The picker joins this read even if the viewer opens it immediately.
+export function usePrefetchTasteSeedItems(enabled = true) {
+  const client = useQueryClient();
+  const connection = useRealtimeConnectionState();
+  useEffect(() => {
+    if (!enabled || connection !== "live") return;
+    const profile = captureProfileRequestContext();
+    if (profile) void client.prefetchInfiniteQuery({ ...tasteSeedOptions(profile), pages: 1 });
+  }, [client, connection, enabled]);
 }
 
 /**
@@ -100,69 +140,196 @@ export interface TasteSeedSaveResult {
   removed: number;
 }
 
+export class TasteSeedSaveError extends Error {
+  constructor(
+    cause: unknown,
+    readonly added: number,
+    readonly removed: number,
+    readonly confirmed: ReadonlyMap<string, boolean>,
+    readonly unconfirmed: readonly string[],
+    readonly interrupted: boolean,
+    readonly unsaved: number,
+  ) {
+    super("Incomplete taste seed save", { cause });
+  }
+}
+
+// Reflect acknowledged writes even if the following refresh is slow or offline.
+function reconcileFavorites(
+  data: InfiniteData<TasteSeedItemsPage> | undefined,
+  confirmed: ReadonlyMap<string, boolean>,
+) {
+  if (!data) return;
+  return {
+    ...data,
+    pages: data.pages.map((page) => ({
+      ...page,
+      items: page.items.map((item) => {
+        const saved = confirmed.get(item.content_id);
+        if (saved === undefined) return item;
+        const state = item.user_state ?? { played: false, in_watchlist: false };
+        return { ...item, user_state: { ...state, is_favorite: saved } };
+      }),
+    })),
+  };
+}
+
+// A ranked page can move or omit user state. Read current membership
+// directly, without assuming the original write has finished.
+export function useCheckTasteSeedFavorites(profile: ProfileRequestContextSnapshot | null) {
+  const client = useQueryClient();
+  return useMutation({
+    networkMode: "always",
+    retry: false,
+    mutationFn: async (ids: readonly string[]) => {
+      if (!profile || !isCapturedProfileAuthorityActive(profile)) {
+        throw new StaleApiRequestContextError();
+      }
+      const membership = new Map<string, boolean>();
+      // Newly added favorites normally fit in the newest page. Presence
+      // proves membership, but absence from this page proves nothing.
+      const concurrency = 4;
+      if (ids.length > concurrency) {
+        const page = await v2("GET /api/v2/favorites", {
+          profileContext: profile,
+          query: { limit: MAX_PICKS_PER_REQUEST },
+        });
+        const favorites = new Set(page.items.map((item) => item.content_id));
+        for (const id of ids) if (favorites.has(id)) membership.set(id, true);
+      }
+      const remaining = ids.filter((id) => !membership.has(id));
+      if (remaining.length) {
+        const capability = await v2("GET /api/v2/capabilities/personal-lists", {
+          profileContext: profile,
+        });
+        if (!capability.membership_supported) throw new TypeError("Membership unavailable");
+      }
+      for (let start = 0; start < remaining.length; start += concurrency) {
+        if (!isCapturedProfileAuthorityActive(profile)) throw new StaleApiRequestContextError();
+        await Promise.all(
+          remaining.slice(start, start + concurrency).map(async (id) => {
+            try {
+              const result = await v2("GET /api/v2/favorites/{item_id}/membership", {
+                profileContext: profile,
+                path: { item_id: id },
+              });
+              if (result.item_id !== id || typeof result.is_member !== "boolean") {
+                throw new TypeError("Missing favorite membership");
+              }
+              membership.set(id, result.is_member);
+            } catch (error) {
+              // A title outside the catalog has no readable membership.
+              // Leave it out of the map, preserving the other answers.
+              if (!(error instanceof V2ProblemError && error.status === 404)) throw error;
+            }
+          }),
+        );
+      }
+      if (!isCapturedProfileAuthorityActive(profile)) throw new StaleApiRequestContextError();
+      client.setQueryData<InfiniteData<TasteSeedItemsPage>>(tasteSeedItemsKey(profile), (data) =>
+        reconcileFavorites(data, membership),
+      );
+      return membership;
+    },
+  });
+}
+
 /**
- * Saves the picker: submits the new picks as one batch, so the server triggers
- * a single taste-profile refresh rather than one per favourite, then removes
- * the favourites the user unselected.
+ * Submit additions in batches up to the API limit. Most sessions need just
+ * one refresh. Then remove the favorites the viewer unselected.
  *
  * The batch goes first because the server waits for its refresh before
  * answering, and only when no refresh is already queued or running for the
  * profile; a removal sent before it would queue one and cut that wait short.
  * Each removal asks for a further refresh, which the delayed refetches pick up.
  * The batch endpoint needs at least one title, so a save that only removes
- * favourites skips it. Adding and removing are both idempotent, so a save that
- * failed partway can simply be sent again.
+ * favourites skips it. A missing response leaves membership uncertain.
+ * The viewer can check membership by ID or repeat the interrupted request.
  *
- * Every request carries the profile captured when the save started, so a
- * profile switch partway through (in another tab, say) cannot send the rest of
- * the save as the newly active profile.
+ * Bind every write to the profile that rendered the picks. Another tab
+ * can switch the active profile before Done or between batches.
  */
-export function useSubmitTasteSeed() {
+export function useSubmitTasteSeed(profileContext = captureProfileRequestContext()) {
   const queryClient = useQueryClient();
   // Favourites and recommendation surfaces. The server waits for the
   // profile's refresh before answering the batch, so the rows usually already
   // reflect the picks; the delayed refetches cover a refresh that took longer
   // than that wait, and the ones the removals asked for.
-  const refreshSurfaces = async () => {
-    await queryClient.invalidateQueries({ queryKey: favoriteKeys.all });
-    await queryClient.invalidateQueries({ queryKey: recKeys.all });
-    await invalidateMediaSurfaceQueries(queryClient);
+  const refreshSurfaces = () => {
+    // Includes favorites and recommendations. Leave the picker as soon as
+    // the write completes, even if a refresh is still reading its pages.
+    void invalidateMediaSurfaceQueries(queryClient);
     bumpHomeRefreshSignal(queryClient);
     scheduleTasteSeedRefetches(queryClient);
   };
   return useMutation({
-    // Run even while the browser reports itself offline. A paused save would
-    // only capture its profile once it resumed, so a profile switch in
-    // another tab meanwhile would send these removals as that profile; this
-    // way an offline save fails at once and the page shows the error.
+    // Show offline failures immediately so the viewer can retry.
     ...personalStateMutationOptions,
     mutationFn: async ({ add, remove }: TasteSeedChanges): Promise<TasteSeedSaveResult> => {
-      const profileContext = captureProfileRequestContext() ?? undefined;
-      const added =
-        add.length > 0
-          ? (
-              await v2("POST /api/v2/recommendations/taste-seed", {
-                body: { item_ids: add },
-                profileContext,
-              })
-            ).added
-          : 0;
-      // One at a time: each removal also notifies connected watch providers,
-      // and the save stops at the first failure.
-      for (const itemId of remove) {
-        await v2("DELETE /api/v2/favorites/{item_id}", {
-          path: { item_id: itemId },
-          timeoutMs: PERSONAL_STATE_WRITE_TIMEOUT_MS,
-          profileContext,
-        });
+      if (!profileContext || !isCapturedProfileAuthorityActive(profileContext)) {
+        throw new StaleApiRequestContextError();
       }
-      return { added, removed: remove.length };
+      let added = 0;
+      let removed = 0;
+      let pending: string[] = [];
+      let answered = false;
+      const confirmed = new Map<string, boolean>();
+      try {
+        for (let i = 0; i < add.length; i += MAX_PICKS_PER_REQUEST) {
+          const batch = add.slice(i, i + MAX_PICKS_PER_REQUEST);
+          pending = batch;
+          answered = false;
+          const result = await v2("POST /api/v2/recommendations/taste-seed", {
+            body: { item_ids: batch },
+            profileContext,
+          });
+          answered = true;
+          if (!Number.isInteger(result?.added) || result.added < 0 || result.added > batch.length) {
+            throw new TypeError("Invalid taste seed count");
+          }
+          added += result.added;
+          // A short count can mean either existing favorites or skipped
+          // writes. Resolve this batch before continuing to other edits.
+          if (result.added !== batch.length) throw new TypeError("Incomplete taste seed batch");
+          for (const id of batch) confirmed.set(id, true);
+        }
+        // Each removal also notifies connected watch providers.
+        for (const itemId of remove) {
+          pending = [itemId];
+          answered = false;
+          await v2("DELETE /api/v2/favorites/{item_id}", {
+            path: { item_id: itemId },
+            timeoutMs: PERSONAL_STATE_WRITE_TIMEOUT_MS,
+            profileContext,
+          });
+          removed++;
+          confirmed.set(itemId, false);
+        }
+      } catch (cause) {
+        // A rejected request has a definite outcome. A lost or malformed
+        // response can follow a committed write, even on the first batch.
+        const unconfirmed =
+          cause instanceof V2ProblemError || cause instanceof StaleApiRequestContextError
+            ? []
+            : pending;
+        if (!added && !removed && !unconfirmed.length) throw cause;
+        queryClient.setQueryData<InfiniteData<TasteSeedItemsPage>>(
+          tasteSeedItemsKey(profileContext),
+          (data) => reconcileFavorites(data, confirmed),
+        );
+        throw new TasteSeedSaveError(
+          cause,
+          added,
+          removed,
+          confirmed,
+          unconfirmed,
+          !answered,
+          add.length + remove.length - confirmed.size - unconfirmed.length,
+        );
+      }
+      return { added, removed };
     },
-    onSuccess: refreshSurfaces,
-    // Part of the save may have landed, so refresh the same surfaces, without
-    // holding up the error.
-    onError: () => {
-      void refreshSurfaces();
-    },
+    // A partially failed save can also have changed favorites.
+    onSettled: refreshSurfaces,
   });
 }

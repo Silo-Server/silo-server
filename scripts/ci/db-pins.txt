@@ -439,3 +439,6 @@
 # setup writes do not leak into a measured interval.
 ./internal/metadata TestScanCostCounterSeesNestedWritesDB
 ./internal/historyimport TestMappingTargetsInOneRead
+
+# Custom card overlays: hot-path card badge lookup uses a composite index on custom_overlay_items.
+./internal/overlays TestCustomOverlayBadgeLookupUsesCompositeIndexDB

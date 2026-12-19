@@ -86,7 +86,7 @@ func newShutdownRig(t *testing.T) *shutdownRig {
 		lookup := func(ctx context.Context, k protocol.NodeKey) (server.PeerEntry, bool) {
 			return rig.coord.directory.Lookup(ctx, k)
 		}
-		srv := newHTTP3Server(e.(*engine.Engine), identity.HTTP3Config(), policy, lookup, nil, http.NotFoundHandler())
+		srv := newHTTP3Server(e.(*engine.Engine), identity.HTTP3Config(), policy, lookup, nil, nil, http.NotFoundHandler())
 		return gatedServer{engineServer: srv, gate: rig.drainGate}
 	}
 	rig.svc = New(t.Context(), cfg)
