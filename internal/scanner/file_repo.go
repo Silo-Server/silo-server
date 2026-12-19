@@ -36,9 +36,7 @@ var (
 	// bytes nobody is serving any more, so it must not overwrite the row and
 	// must not be pushed at live sessions.
 	ErrStaleCopySafetyScan = errors.New("copy-safety verdict superseded by a newer generation of the file")
-	// ErrFileMoved reports a link write refused because the row no longer has
-	// the path the caller read: a scan moved it, typically retitling it for
-	// rematch (see RetitleMovedFile), after the caller's snapshot was taken.
+	// ErrFileMoved reports a stale link write after the file changed paths.
 	ErrFileMoved = errors.New("media file moved since it was read")
 )
 
@@ -3948,10 +3946,26 @@ func clearContentLinksByPathPrefix(ctx context.Context, tx pgx.Tx, folderID int,
 	return cleared, nil
 }
 
-// UpdateEpisodeLink sets the episode linkage fields on a media file. Like
-// UpdateContentID it applies only while the row still has filePath, the path
-// the caller read it at, and returns ErrFileMoved otherwise: the episode was
-// chosen from that path's numbers within the series the file was linked to.
+// EpisodeLinkRoot limits a queue worker to the files whose grouping it
+// validated. A full metadata refresh uses the zero value for the series.
+type EpisodeLinkRoot struct {
+	FolderID int
+	Path     string
+}
+
+type episodeLinkRootKey struct{}
+
+func WithEpisodeLinkRoot(ctx context.Context, root EpisodeLinkRoot) context.Context {
+	return context.WithValue(ctx, episodeLinkRootKey{}, root)
+}
+
+func EpisodeLinkRootFromContext(ctx context.Context) EpisodeLinkRoot {
+	root, _ := ctx.Value(episodeLinkRootKey{}).(EpisodeLinkRoot)
+	return root
+}
+
+// UpdateEpisodeLink fills a missing link only while the file still belongs
+// to the episode's series. Only a path change needs a moved-file retry.
 func (r *FileRepository) UpdateEpisodeLink(ctx context.Context, fileID int, filePath, episodeID string, seasonNum, episodeNum int) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -3959,15 +3973,16 @@ func (r *FileRepository) UpdateEpisodeLink(ctx context.Context, fileID int, file
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
-	var folderID int
-	var oldEpisodeID *string
-	var currentPath string
+	root := EpisodeLinkRootFromContext(ctx)
+	var currentPath, currentSeries, episodeSeries string
+	var linked bool
 	if err := tx.QueryRow(ctx, `
-		SELECT media_folder_id, episode_id, file_path
-		FROM media_files
-		WHERE id = $1
-		FOR UPDATE
-	`, fileID).Scan(&folderID, &oldEpisodeID, &currentPath); err != nil {
+		SELECT mf.file_path, COALESCE(mf.content_id, ''), mf.episode_id IS NOT NULL, e.series_id
+		FROM media_files mf
+		JOIN episodes e ON e.content_id = $2
+		WHERE mf.id = $1 AND ($3::int = 0 OR (mf.media_folder_id = $3 AND mf.observed_root_path = $4))
+		FOR UPDATE OF mf
+	`, fileID, episodeID, root.FolderID, root.Path).Scan(&currentPath, &currentSeries, &linked, &episodeSeries); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -3976,11 +3991,16 @@ func (r *FileRepository) UpdateEpisodeLink(ctx context.Context, fileID int, file
 	if currentPath != filePath {
 		return ErrFileMoved
 	}
+	if linked || currentSeries != episodeSeries {
+		return nil
+	}
 
-	// The INSERT is the top-level statement: a data-modifying CTE can only be
-	// referenced by later query parts if it has a RETURNING clause, so a
-	// trailing "SELECT COUNT(*) FROM inserted" is invalid PostgreSQL and made
-	// this statement error on every call.
+	// A split locks its files, then the series, then memberships. Even a
+	// conflict that leaves the arrival unchanged locks the membership.
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR NO KEY UPDATE`, episodeSeries); err != nil {
+		return fmt.Errorf("locking series for episode link: %w", err)
+	}
+
 	if _, err := tx.Exec(ctx, `
 		WITH updated AS (
 			UPDATE media_files
@@ -3998,37 +4018,16 @@ func (r *FileRepository) UpdateEpisodeLink(ctx context.Context, fileID int, file
 		FROM updated
 		WHERE episode_id IS NOT NULL
 		  AND missing_since IS NULL
-		ON CONFLICT (episode_id, media_folder_id) DO NOTHING
+		`+catalog.KeepEarliestEpisodeArrivalSQL+`
 	`, episodeID, seasonNum, episodeNum, fileID); err != nil {
 		return fmt.Errorf("updating episode link: %w", err)
 	}
 
-	affectedEpisodeIDs := []string{episodeID}
-	if oldEpisodeID != nil && *oldEpisodeID != episodeID {
-		affectedEpisodeIDs = append(affectedEpisodeIDs, *oldEpisodeID)
-		if _, err := tx.Exec(ctx, `
-			DELETE FROM episode_libraries el
-			WHERE el.media_folder_id = $1
-			  AND el.episode_id IN `+catalog.SpanReachSQL("ARRAY[$2]::text[]")+`
-			  AND `+catalog.NoServingEpisodeFileSQL+`
-		`, folderID, *oldEpisodeID); err != nil {
-			return fmt.Errorf("deleting old episode library link: %w", err)
-		}
-	}
-
-	var affectedSeriesIDs []string
-	if err := tx.QueryRow(ctx, `
-		SELECT COALESCE(array_agg(DISTINCT series_id), ARRAY[]::text[])
-		FROM episodes
-		WHERE content_id = ANY($1::text[])
-	`, affectedEpisodeIDs).Scan(&affectedSeriesIDs); err != nil {
-		return fmt.Errorf("collecting affected episode series: %w", err)
-	}
 	spannedSeriesIDs, err := catalog.InsertSpannedEpisodeMemberships(ctx, tx, "mf.id = $1", fileID)
 	if err != nil {
 		return err
 	}
-	affectedSeriesIDs = append(affectedSeriesIDs, spannedSeriesIDs...)
+	affectedSeriesIDs := append(spannedSeriesIDs, episodeSeries)
 	if err := catalog.RecomputeSeriesEpisodeMembershipDenorms(ctx, tx, affectedSeriesIDs); err != nil {
 		return err
 	}
@@ -4039,32 +4038,48 @@ func (r *FileRepository) UpdateEpisodeLink(ctx context.Context, fileID int, file
 }
 
 // BulkLinkEpisodesBySeries links all already-numbered files for a series to
-// matching episode rows in one statement. Files that still lack persisted
+// matching episode rows in one transaction. Files that still lack persisted
 // season/episode hints remain unlinked for the slower fallback path.
 func (r *FileRepository) BulkLinkEpisodesBySeries(ctx context.Context, seriesContentID string) (int, error) {
+	root := EpisodeLinkRootFromContext(ctx)
 	var linked int
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		// Lock the candidates in id order first, the order curated rebind,
 		// rename and split lock a series' files; the UPDATE alone locks them
 		// in plan order and can deadlock with those.
-		var addedLinks bool
-		if err := tx.QueryRow(ctx, `
+		var ids []int
+		err := tx.QueryRow(ctx, `
 		WITH locked AS (
 			SELECT id FROM media_files
 			WHERE content_id = $1
+			  AND ($2::int = 0 OR (media_folder_id = $2 AND observed_root_path = $3))
 			  AND episode_id IS NULL
 			  AND missing_since IS NULL
 			  AND season_number IS NOT NULL
 			  AND episode_number IS NOT NULL
 			ORDER BY id
 			FOR UPDATE
-		),
-		updated AS (
+		)
+		SELECT ARRAY(SELECT id FROM locked)
+		FROM media_items
+		WHERE content_id = $1 AND (SELECT COUNT(*) FROM locked) > 0
+		FOR NO KEY UPDATE
+		`, seriesContentID, root.FolderID, root.Path).Scan(&ids)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+
+		// Resolve episode numbers in a fresh snapshot after any refresh
+		// holding the series lock commits. Only update files locked above.
+		var addedLinks bool
+		if len(ids) > 0 {
+			if err := tx.QueryRow(ctx, `
+		WITH updated AS (
 			UPDATE media_files mf
 			SET episode_id = e.content_id,
 				updated_at = NOW()
 			FROM episodes e
-			WHERE mf.id IN (SELECT id FROM locked)
+			WHERE mf.id = ANY($2::bigint[])
 			  AND mf.content_id = $1
 			  AND mf.episode_id IS NULL
 			  AND mf.missing_since IS NULL
@@ -4084,13 +4099,16 @@ func (r *FileRepository) BulkLinkEpisodesBySeries(ctx context.Context, seriesCon
 			       (array_agg(first_seen_scan_run_id ORDER BY created_at ASC, id ASC))[1]
 			FROM updated
 			GROUP BY episode_id, media_folder_id
-			ON CONFLICT (episode_id, media_folder_id) DO NOTHING
+			`+catalog.KeepEarliestEpisodeArrivalSQL+`
 			RETURNING episode_id
 		)
 		SELECT (SELECT COUNT(*) FROM updated), EXISTS (SELECT 1 FROM inserted)
-	`, seriesContentID).Scan(&linked, &addedLinks); err != nil {
-			return err
+	`, seriesContentID, ids).Scan(&linked, &addedLinks); err != nil {
+				return err
+			}
 		}
+		// An already-linked file in another library can span an episode
+		// just created here. This only records membership, never a file link.
 		spannedSeriesIDs, err := catalog.InsertSpannedEpisodeMemberships(ctx, tx, "mf.content_id = $1", seriesContentID)
 		if err != nil {
 			return err
@@ -4242,10 +4260,12 @@ func (r *FileRepository) FindContentIDByGroupKey(
 // episode_id. These files belong to a series but haven't been linked to a
 // specific episode yet.
 func (r *FileRepository) ListBySeriesUnlinked(ctx context.Context, seriesContentID string) ([]*models.MediaFile, error) {
+	root := EpisodeLinkRootFromContext(ctx)
 	query := `SELECT ` + fileColumns + ` FROM media_files
 		WHERE content_id = $1 AND episode_id IS NULL AND missing_since IS NULL
+		  AND ($2::int = 0 OR (media_folder_id = $2 AND observed_root_path = $3))
 		ORDER BY file_path ASC`
-	rows, err := r.pool.Query(ctx, query, seriesContentID)
+	rows, err := r.pool.Query(ctx, query, seriesContentID, root.FolderID, root.Path)
 	if err != nil {
 		return nil, fmt.Errorf("querying unlinked series files: %w", err)
 	}

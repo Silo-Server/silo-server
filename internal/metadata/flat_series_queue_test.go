@@ -34,6 +34,17 @@ func TestStaleFlatSeriesQueueDoesNotRelinkDifferentShows(t *testing.T) {
 			if queue.errors["10:/tv/Incoming"] == "" || len(queue.deleted) != 0 {
 				t.Fatalf("expected retained queue failure requiring rescan: %+v", queue)
 			}
+			if existingContentID != "" {
+				// A parked failure stays parked until a scan fixes the grouping.
+				job.RepairOnly = true
+				h.service.hooks.ensureSeriesEpisodeLinks = func(context.Context, string) error {
+					t.Fatal("repair linked episodes across different shows")
+					return nil
+				}
+				if _, err := worker.processSeriesRoot(t.Context(), job, &sync.Map{}); err != nil {
+					t.Fatal(err)
+				}
+			}
 			for _, file := range files {
 				if got := h.fileRepo.contentIDs[file.ID]; got != "" && got != existingContentID {
 					t.Fatalf("file %d was relinked to %q", file.ID, got)

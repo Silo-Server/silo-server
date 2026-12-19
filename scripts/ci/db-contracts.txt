@@ -130,6 +130,8 @@
 
 # Season and episode edits survive refreshes and seed imports; locked fields also follow a change of show.
 ./internal/catalog TestSeasonEpisodeLockedFieldsSurviveUpsertsDB
+./internal/catalog TestFallbackInsertPreservesProviderSeasonDB
+./internal/catalog TestFallbackInsertPreservesProviderEpisodeDB
 ./internal/catalog TestSeasonEpisodeEditsKeepTitleDetailsDB
 ./internal/catalogseed TestSeedCarriesSeasonEpisodeLocksDB
 ./internal/catalogseed TestImportedEpisodesAreVisibleAndMatchedDB
@@ -367,6 +369,8 @@
 # Stale membership removal locks the series before it deletes, in the order
 # curated rebind and split take them.
 ./internal/catalog TestStaleMembershipRemovalLocksSeriesFirstDB
+./internal/scanner TestEpisodeLinkLocksSeriesBeforeMembershipDB
+./internal/scanner TestPresentStateLocksSeriesBeforeMembershipDB
 
 # A subtree scan in a podcast library indexes the show folder with the podcast
 # scanner, keeps the show's content ID, and reconciles only that show, not a
@@ -2353,9 +2357,14 @@
 ./internal/metadata TestReorderedSeriesKeepsEpisodesWithoutItsProviderDB
 ./internal/metadata TestParkedPlaceholderKeepsItsFileNumbersDB
 ./internal/metadata TestCreatedEpisodeTakesItsFileInOneRefreshDB
+./internal/metadata TestRefreshReportsUnfinishedFileNumberingDB
+./internal/metadata TestRefreshWithoutFileOrderProviderDB
 ./internal/metadata TestMergeEpisodeIDPairsFollowDefaultPlacesDB
 ./internal/metadata TestSeriesShowsOtherNumberingIgnoresUnlistedRowsDB
 ./internal/metadata TestRenumberSkipsASupersededOrderDB
+./internal/metadata TestRenumberAlongsideBulkLinkDB
+./internal/metadata TestRestoreDuringEpisodeRelinkDB
+./internal/metadata TestAnchoredRepairAlongsideRenumberDB
 ./internal/metadata TestRefreshSkipsWritesAfterAnOrderSaveDB
 ./internal/metadata TestRefreshReportsAFailedRenumberDB
 ./internal/metadata TestLocalizationPassLeavesUnmovedRowsDB
@@ -2380,6 +2389,15 @@
 # A scoped series root queue sync queues the roots with an eligible file at or
 # under the scope: a file, a season directory, and a parent of two roots.
 ./internal/metadata TestSeriesRootSyncInScopeQueuesRootsUnderScopeDB
+
+# Unchanged scans repair interrupted links on split roots, before or after
+# placeholder creation. New files in a sibling season still get the quiet window.
+./internal/metadata TestSeriesRootRescanRetriesInterruptedEpisodeLinkDB
+./internal/metadata TestSeriesRootArrivalDuringRepairDB
+./internal/metadata TestSeriesRootRepairStaysInClaimedRootDB
+./internal/metadata TestSeriesRootRescanRetriesFilenameLinksDB
+./internal/metadata TestSeriesRootRescanRetriesSeasonDirectorySpecialDB
+./internal/metadata TestProcessSeriesRootRepairsSplitAfterRejectionDB
 
 # A new NFO can resolve a rejected movie. Promoting a local ID keeps
 # edits and deletions that committed after the matcher read the item.

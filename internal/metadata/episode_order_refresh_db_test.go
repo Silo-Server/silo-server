@@ -14,8 +14,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/scanner"
 )
 
 // seedEpisodeRows stores season 1 of series with one episode per TVDB ID, at
@@ -362,6 +364,147 @@ func TestParkedPlaceholderKeepsItsFileNumbersDB(t *testing.T) {
 	}
 }
 
+// Pause after the provider inserts the new episode, before the refresh
+// relinks files. The scanner can add files in that interval.
+type pauseAfterEpisodeInsert struct {
+	metadataEpisodeRepo
+	inserted chan struct{}
+	resume   chan struct{}
+}
+
+func (r *pauseAfterEpisodeInsert) BulkUpsert(ctx context.Context, series string, episodes []*models.Episode) error {
+	if err := r.metadataEpisodeRepo.BulkUpsert(ctx, series, episodes); err != nil {
+		return err
+	}
+	close(r.inserted)
+	select {
+	case <-r.resume:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func TestRefreshReportsUnfinishedFileNumberingDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	f := newIdentifyLockFixture(pool)
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	series, tvdb, _ := insertRenumberTestSeries(t, pool, 720_000_000, "Growing show")
+	folder := insertTestFolder(t, pool, "series")
+	item, err := f.items.GetByID(ctx, series)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.service.fileRepo = scanner.NewFileRepository(pool)
+	pause := &pauseAfterEpisodeInsert{f.service.episodeRepo, make(chan struct{}), make(chan struct{})}
+	f.service.episodeRepo = pause
+	ctx = withEpisodeStructure(ctx, episodeStructure{provider: "tvdb", fileNumbers: true})
+	targets := []EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 2, Title: "Second", ProviderIDs: map[string]string{"tvdb": tvdb}, ProviderSeasonNumber: 2, ProviderEpisodeNumber: 1, FileNumbered: true, FileSeasonNumber: 1, FileEpisodeNumber: 5},
+		{SeasonNumber: 1, EpisodeNumber: 3, Title: "Third", FileNumbered: true, FileSeasonNumber: 1, FileEpisodeNumber: 3}}
+	refresh := func() error {
+		_, err := f.service.mergeAndPersist(ctx, ProcessRequest{ContentID: series, Mode: ModeManualRefresh, Language: "en"}, &MetadataResult{HasMetadata: true, Title: item.Title, ProviderIDs: map[string]string{"tvdb": tvdb}}, nil, []SeasonResult{{SeasonNumber: 1}}, targets, "series")
+		return err
+	}
+	done := make(chan error, 1)
+	go func() { done <- refresh() }()
+	select {
+	case <-pause.inserted:
+	case err := <-done:
+		t.Fatalf("refresh ended before insert: %v", err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	add := func() int {
+		var id int
+		if err := pool.QueryRow(ctx, `INSERT INTO media_files(media_folder_id,file_path,file_size,content_id,season_number,episode_number) VALUES($1,$2,1,$3,1,5) RETURNING id`, folder, t.TempDir()+"/S01E05.mkv", series).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	// Hold the next file before releasing the previous attempt. Each
+	// discovery then sees one more file after it acquires the series.
+	lock := func(id int) pgx.Tx {
+		t.Helper()
+		holder, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = holder.Rollback(context.Background()) })
+		if _, err := holder.Exec(ctx, `SELECT 1 FROM media_files WHERE id=$1 FOR UPDATE`, id); err != nil {
+			t.Fatal(err)
+		}
+		return holder
+	}
+	holder := lock(add())
+	close(pause.resume)
+	for range 3 {
+		waitForRelinkWaiter(t, ctx, pool, int(holder.Conn().PgConn().PID()))
+		next := lock(add())
+		if err := holder.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		holder = next
+	}
+	if err := holder.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err == nil {
+		t.Fatal("refresh reported success without finishing the relink")
+	}
+	if ep, err := f.episodes.GetBySeriesAndFileNumber(ctx, series, 1, 3); err != nil || ep.EpisodeNumber != 3 {
+		t.Errorf("default-order episode unavailable after interrupted refresh: %v, %v", ep, err)
+	}
+	var premature int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM media_files WHERE content_id=$1 AND episode_id IS NOT NULL", series).Scan(&premature); err != nil || premature != 0 {
+		t.Fatalf("premature links after numbering failure: %d, err %v", premature, err)
+	}
+	f.service.episodeRepo = pause.metadataEpisodeRepo
+	checkScanBeforeRefreshRetry(t, ctx, f, series, folder)
+	retryFile := add()
+	if err := refresh(); err != nil {
+		t.Fatal(err)
+	}
+	var linked int
+	var retried bool
+	if err := pool.QueryRow(ctx, `SELECT count(*), bool_or(mf.id=$2) FROM media_files mf
+		JOIN episodes e ON e.content_id=mf.episode_id WHERE mf.content_id=$1 AND e.episode_number=2`,
+		series, retryFile).Scan(&linked, &retried); err != nil || linked != 5 || !retried {
+		t.Fatalf("after retry: linked %d, want 5 including new file (linked %t), err %v", linked, retried, err)
+	}
+}
+
+func checkScanBeforeRefreshRetry(t *testing.T, ctx context.Context, f *identifyLockFixture, series string, folder int) {
+	t.Helper()
+	pool := f.pool
+	// A scan between attempts must not attach the file named by the
+	// display number to the episode whose file number is five.
+	root := t.TempDir()
+	if _, err := pool.Exec(ctx, `INSERT INTO media_files(media_folder_id,file_path,file_size,content_id,season_number,episode_number,observed_root_path) VALUES($1,$2,1,$3,1,2,$4)`, folder, root+"/S01E02.mkv", series, root); err != nil {
+		t.Fatal(err)
+	}
+	if err := NewSeriesRootMatchQueueRepository(pool).SyncInScope(ctx, folder, root); err != nil {
+		t.Fatal(err)
+	}
+	var queued bool
+	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM series_root_match_queue WHERE media_folder_id=$1 AND observed_root_path=$2)`, folder, root).Scan(&queued); err != nil || queued {
+		t.Errorf("queued display number after interrupted refresh: %t, err %v", queued, err)
+	}
+	if n, err := scanner.NewFileRepository(pool).BulkLinkEpisodesBySeries(ctx, series); err != nil || n != 4 {
+		t.Fatalf("scan linked %d files, want four correctly numbered files, err %v", n, err)
+	}
+	if ep, err := f.episodes.GetBySeriesAndProviderNumber(ctx, series, 2, 1); err != nil || ep.SeasonNumber != 1 || ep.EpisodeNumber != 2 {
+		t.Fatalf("provider identity lost after interrupted refresh: %v, %v", ep, err)
+	}
+	if err := f.service.SynthesizeFallbackEpisodes(ctx, series); err != nil {
+		t.Fatal(err)
+	}
+	var attached bool
+	if err := pool.QueryRow(ctx, `SELECT episode_id IS NOT NULL FROM media_files WHERE file_path=$1`, root+"/S01E02.mkv").Scan(&attached); err != nil || attached {
+		t.Fatalf("fallback linked the reordered episode by display number: %t, err %v", attached, err)
+	}
+}
+
 // The order drops A's file (file numbers -1), and the file it held, S01E05,
 // names B, which no row holds yet. The renumber's relink finds no row at
 // S01E05 and leaves the file on A; the same refresh then creates B, so the
@@ -681,5 +824,39 @@ func TestDefaultOrderListingNeedsTheProvidersSeasonsDB(t *testing.T) {
 		if unlisted {
 			t.Errorf("%s is unlisted, want it listed while TVDB's seasons are unknown", row.label)
 		}
+	}
+}
+
+func TestRefreshWithoutFileOrderProviderDB(t *testing.T) {
+	ctx := t.Context()
+	pool := chainBuiltinTestPool(t)
+	f := newIdentifyLockFixture(pool)
+	series, tvdb, _ := insertRenumberTestSeries(t, pool, 730_000_000, "Separate file order")
+	item, err := f.items.GetByID(ctx, series)
+	if err != nil {
+		t.Fatal(err)
+	}
+	order := episodeOrderSettings{EpisodeOrderSettings: EpisodeOrderSettings{Provider: "tvdb", OrderID: "dvd", FileOrder: "tmdb"}}
+	season, number := 1, 3
+	refresh := func(failed bool) {
+		t.Helper()
+		target := EpisodeResult{SeasonNumber: 1, EpisodeNumber: 2, Title: "Second", DefaultSeasonNumber: &season, DefaultEpisodeNumber: &number, ProviderIDs: map[string]string{"tvdb": tvdb}}
+		other := providerStructure{slug: "tmdb", failed: failed, episodes: []EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 5, ProviderIDs: target.ProviderIDs}}}
+		seasons, episodes, known := applyEpisodeOrder(order, []SeasonResult{{SeasonNumber: 1}}, []EpisodeResult{target}, "tvdb", []providerStructure{other}, "en")
+		writeCtx := withEpisodeStructure(ctx, episodeStructure{provider: "tvdb", fileNumbers: known, order: order})
+		if _, err := f.service.persistSeasonsAndEpisodes(writeCtx, item, map[string]string{"tvdb": tvdb}, "en", "en", seasons, episodes, MergeReplaceUnlocked); err != nil {
+			t.Fatal(err)
+		}
+	}
+	refresh(true)
+	if ep, err := f.episodes.GetBySeriesAndFileNumber(ctx, series, 1, 2); !errors.Is(err, catalog.ErrEpisodeNotFound) {
+		t.Errorf("display number matched while file provider was down: %v, %v", ep, err)
+	}
+	if ep, err := f.episodes.GetBySeriesAndProviderNumber(ctx, series, 1, 3); err != nil || ep.EpisodeNumber != 2 {
+		t.Errorf("lost provider numbering: %v, %v", ep, err)
+	}
+	refresh(false)
+	if ep, err := f.episodes.GetBySeriesAndFileNumber(ctx, series, 1, 5); err != nil || ep.EpisodeNumber != 2 {
+		t.Fatalf("file order did not recover: %v, %v", ep, err)
 	}
 }

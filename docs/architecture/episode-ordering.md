@@ -40,6 +40,11 @@ in the Seasons chain, since episodes are fetched only for the seasons the
 Seasons chain and the files name. A full refresh then still lists the rows at
 its numbers. When a scan finds a file named for an unlisted row's numbers, it
 lists the row again so the file links to it (`relistDefaultOrderEpisodeSlot`).
+For interrupted links, the scan queue treats a library preference as default
+when it matches the first enabled TVDB or TMDB provider in the file's episode
+chain. It checks the legacy flat chain only if there are no episode entries.
+If the preference depends on a fallback chain or the first providers tie
+with different orders, the queue leaves relisting to a refresh.
 
 One provider numbers a series with an explicit order: its **structure
 provider**. A metadata refresh fetches every remote provider's seasons and
@@ -127,6 +132,14 @@ transaction, under the series row lock:
    admin customized them (locked fields, an uploaded poster, their own
    description).
 
+A refresh inserts each new episode with its file and provider numbers.
+If the refresh stops before relinking, a scan can still match the filename
+and watch history can identify the episode by its provider numbers, even
+when the display order differs. Updates to existing episodes preserve
+the file numbers assigned by the renumber transaction. If a separate
+file-order provider is unavailable, new rows keep their known provider
+numbers. Their file numbers stay at `-1` until a refresh supplies the mapping.
+
 An episode's content ID is composed from the numbers it had when its row was
 created (`episode-<anchor>-<s>-<e>`) and stays when the episode is renumbered,
 so a composed ID still names its series
@@ -160,6 +173,14 @@ where some episodes sit. The custom-seasons read therefore
 also compares the title a file name carries after its numbers with the title
 of the episode it would land on (`titled_files`, `title_matches`), for every
 file order it lists in `file_order_fits`.
+
+Refresh locks present files in ID order before locking the series. If the
+relink pass finds a restored file with an old link outside that set, it
+rolls back and retries the transaction, up to three attempts. The relink plan uses present
+files. A missing copy does not prevent an episode merge from moving its
+link and watch history to the surviving episode. Anchored identity repair also
+locks source files before the items and skips a root if it finds an unlocked
+file there.
 
 A renumber moves rows with their file links, which is right for files linked
 by air date or title and wrong for number-named files. After the moves,

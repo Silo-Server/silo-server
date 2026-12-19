@@ -176,9 +176,39 @@ func (r *EpisodeRepository) SpannedEpisodeIDs(ctx context.Context, fileID int) (
 	return ids, nil
 }
 
-// InsertSpannedEpisodeMemberships adds the missing memberships of episodes
+// KeepEarliestEpisodeArrivalSQL keeps the arrival time and
+// scan ID together when an older version links after a newer one.
+const KeepEarliestEpisodeArrivalSQL = `ON CONFLICT (episode_id, media_folder_id) DO UPDATE
+		SET first_seen_at = EXCLUDED.first_seen_at, first_seen_scan_run_id = EXCLUDED.first_seen_scan_run_id
+		WHERE episode_libraries.first_seen_at > EXCLUDED.first_seen_at`
+
+// LockMissingEpisodeMembershipSeries locks the parents of both direct and
+// spanned memberships in one order. A presence scan must restrict both
+// subsequent writes to the returned series, even if more files appear.
+func LockMissingEpisodeMembershipSeries(ctx context.Context, tx pgx.Tx, filePredicate string, args ...any) ([]string, error) {
+	var ids []string
+	err := tx.QueryRow(ctx, `
+		SELECT ARRAY(
+			SELECT content_id FROM media_items
+			WHERE content_id IN (
+				SELECT e.series_id FROM media_files mf
+				JOIN episodes e ON e.content_id = mf.episode_id
+				WHERE `+filePredicate+` AND mf.missing_since IS NULL
+				  AND NOT EXISTS (
+					SELECT 1 FROM episode_libraries el
+					WHERE el.episode_id = mf.episode_id AND el.media_folder_id = mf.media_folder_id
+				  )
+				UNION ALL
+				SELECT covered.series_id `+missingSpannedMembershipSQL(filePredicate)+`
+			)
+			ORDER BY content_id FOR NO KEY UPDATE
+		)`, args...).Scan(&ids)
+	return ids, err
+}
+
+// InsertSpannedEpisodeMemberships adds or backdates memberships of episodes
 // spanned by present multi-episode files, after each file's first episode, and
-// returns the series of the added rows. filePredicate is an SQL condition on
+// returns the series of the affected rows. filePredicate is an SQL condition on
 // media_files mf that selects the files to consider, with args as its
 // parameters from $1. Callers recompute the series' membership denorms.
 //
@@ -208,7 +238,7 @@ func InsertSpannedEpisodeMemberships(ctx context.Context, tx pgx.Tx, filePredica
 			       MIN(mf.created_at),
 			       (array_agg(mf.first_seen_scan_run_id ORDER BY mf.created_at ASC, mf.id ASC))[1]`+missingSpannedMembershipSQL(filePredicate)+`
 			GROUP BY covered.content_id, mf.media_folder_id
-			ON CONFLICT (episode_id, media_folder_id) DO NOTHING
+			`+KeepEarliestEpisodeArrivalSQL+`
 			RETURNING episode_id
 		)
 		SELECT COALESCE(array_agg(DISTINCT e.series_id), ARRAY[]::text[])
@@ -221,7 +251,7 @@ func InsertSpannedEpisodeMemberships(ctx context.Context, tx pgx.Tx, filePredica
 }
 
 // missingSpannedMembershipSQL is the FROM and WHERE clauses selecting the
-// spanned episodes of the files matching filePredicate that have no
+// spanned episodes of the files matching filePredicate that have no earlier
 // membership in the file's folder yet.
 func missingSpannedMembershipSQL(filePredicate string) string {
 	return `
@@ -231,6 +261,7 @@ func missingSpannedMembershipSQL(filePredicate string) string {
 			SELECT 1 FROM episode_libraries el
 			WHERE el.episode_id = covered.content_id
 			  AND el.media_folder_id = mf.media_folder_id
+			  AND el.first_seen_at <= mf.created_at
 		  )`
 }
 

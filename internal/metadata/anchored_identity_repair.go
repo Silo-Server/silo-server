@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -418,6 +419,12 @@ func (s *MetadataService) repairAnchoredIdentityMismatchGroup(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	// Renumber and scanner relinks lock files before the series.
+	activeSourceFiles, err := lockActiveSourceFiles(ctx, tx, candidate.SourceContentID)
+	if err != nil {
+		return false, err
+	}
+
 	items, err := lockRepairItems(ctx, tx, candidate.SourceContentID, anchor.TargetContent)
 	if err != nil {
 		return false, err
@@ -428,32 +435,30 @@ func (s *MetadataService) repairAnchoredIdentityMismatchGroup(
 		return false, nil
 	}
 
-	activeSourceFiles, err := lockActiveSourceFiles(ctx, tx, candidate.SourceContentID)
-	if err != nil {
-		return false, err
-	}
-
 	fileCapacity := 0
 	for _, groupedCandidate := range candidates {
 		fileCapacity += groupedCandidate.FileCount
 	}
 	files := make([]filesplit.File, 0, fileCapacity)
 	for _, groupedCandidate := range candidates {
-		rootFiles, lockErr := lockRepairRootFiles(
+		rootFiles, loadErr := loadRepairRootFiles(
 			ctx,
 			tx,
 			groupedCandidate.FolderID,
 			groupedCandidate.ObservedRootPath,
 		)
-		if lockErr != nil {
-			return false, lockErr
+		if loadErr != nil {
+			return false, loadErr
 		}
 		if len(rootFiles) == 0 || len(rootFiles) != groupedCandidate.FileCount {
 			return false, nil
 		}
 		for _, file := range rootFiles {
 			fileAnchor, valid := parseAnchoredGroupIdentity(file.GroupKeyVersion, file.ContentGroupKey)
-			if !valid ||
+			// A file that joined the root after discovery must not be
+			// locked under the item locks or moved without a lock.
+			_, locked := slices.BinarySearch(activeSourceFiles, file.ID)
+			if !locked || !valid ||
 				file.ContentID != groupedCandidate.SourceContentID ||
 				file.GroupKeyVersion != groupedCandidate.GroupKeyVersion ||
 				file.ContentGroupKey != groupedCandidate.ContentGroupKey ||
@@ -478,7 +483,7 @@ func (s *MetadataService) repairAnchoredIdentityMismatchGroup(
 		files = append(files, rootFiles...)
 	}
 
-	if activeSourceFiles <= len(files) {
+	if len(activeSourceFiles) <= len(files) {
 		return false, nil
 	}
 
@@ -612,32 +617,21 @@ func lockActiveSourceFiles(
 	ctx context.Context,
 	tx pgx.Tx,
 	sourceContentID string,
-) (int, error) {
+) ([]int, error) {
+	// Callers change only non-key columns. NO KEY still excludes other
+	// writers but lets playback attempts and other rows reference the files.
 	rows, err := tx.Query(ctx, `
 		SELECT id
 		FROM media_files
 		WHERE content_id = $1
 		  AND missing_since IS NULL
 		ORDER BY id
-		FOR UPDATE
+		FOR NO KEY UPDATE
 	`, sourceContentID)
 	if err != nil {
-		return 0, fmt.Errorf("locking anchored repair source files: %w", err)
+		return nil, fmt.Errorf("locking active source files: %w", err)
 	}
-	defer rows.Close()
-
-	count := 0
-	for rows.Next() {
-		var fileID int
-		if err := rows.Scan(&fileID); err != nil {
-			return 0, fmt.Errorf("scanning anchored repair source lock: %w", err)
-		}
-		count++
-	}
-	if err := rows.Err(); err != nil {
-		return 0, fmt.Errorf("iterating anchored repair source locks: %w", err)
-	}
-	return count, nil
+	return pgx.CollectRows(rows, pgx.RowTo[int])
 }
 
 func lockRepairItems(ctx context.Context, tx pgx.Tx, sourceContentID, targetContentID string) (map[string]string, error) {
@@ -667,7 +661,7 @@ func lockRepairItems(ctx context.Context, tx pgx.Tx, sourceContentID, targetCont
 	return items, rows.Err()
 }
 
-func lockRepairRootFiles(
+func loadRepairRootFiles(
 	ctx context.Context,
 	tx pgx.Tx,
 	folderID int,
@@ -692,10 +686,9 @@ func lockRepairRootFiles(
 		  AND observed_root_path = $2
 		  AND missing_since IS NULL
 		ORDER BY id ASC
-		FOR UPDATE
 	`, folderID, observedRootPath)
 	if err != nil {
-		return nil, fmt.Errorf("locking anchored repair files: %w", err)
+		return nil, fmt.Errorf("loading anchored repair files: %w", err)
 	}
 	defer rows.Close()
 

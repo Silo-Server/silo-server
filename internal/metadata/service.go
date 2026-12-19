@@ -203,6 +203,7 @@ type metadataEpisodeRepo interface {
 	ListBySeriesAndNumbers(ctx context.Context, seriesID string, seasonNumbers, episodeNumbers []int32) ([]*models.Episode, error)
 	ListBySeries(ctx context.Context, seriesID string) ([]*models.Episode, error)
 	ListBySeasonID(ctx context.Context, seasonID string) ([]*models.Episode, error)
+	InsertFallback(ctx context.Context, ep *models.Episode) error
 	Upsert(ctx context.Context, ep *models.Episode) error
 	BulkUpsert(ctx context.Context, seriesID string, episodes []*models.Episode) error
 	ResetEdits(ctx context.Context, contentID string, keepText bool) error
@@ -214,6 +215,7 @@ type metadataSeasonRepo interface {
 	GetByID(ctx context.Context, contentID string) (*models.Season, error)
 	GetBySeriesAndNumber(ctx context.Context, seriesID string, seasonNum int) (*models.Season, error)
 	ListBySeriesAndNumbers(ctx context.Context, seriesID string, seasonNumbers []int32) ([]*models.Season, error)
+	InsertFallback(ctx context.Context, s *models.Season) error
 	Upsert(ctx context.Context, s *models.Season) error
 	BulkUpsert(ctx context.Context, seasons []*models.Season) error
 	ClearBackdropsExcept(ctx context.Context, seriesID string, keep []int32) error
@@ -669,6 +671,7 @@ type chainCacheEntry struct {
 }
 
 type seriesEpisodeWork struct {
+	root scanner.EpisodeLinkRoot
 	done chan struct{}
 	err  error
 }
@@ -3967,6 +3970,10 @@ func (s *MetadataService) mergeAndPersist(
 		var created seriesChildWrites
 		if len(seasons) > 0 || len(episodes) > 0 {
 			created, childErr = s.persistSeasonsAndEpisodes(ctx, item, accumulator.ProviderIDs, canonicalLanguage, req.Language, seasons, episodes, mergeMode)
+			if childErr != nil {
+				// Leave fallback linking until the refresh completes successfully.
+				return nil, fmt.Errorf("metadata: persist seasons and episodes: %w", childErr)
+			}
 		} else if isCanonicalWrite && seasonBackdropAuthorityOf(ctx) == seasonBackdropsReidentified && !artworkLocked(item) {
 			// The corrected match has no seasons or episodes at all.
 			s.clearOmittedSeasonBackdrops(ctx, contentID, nil, nil)
@@ -3974,12 +3981,6 @@ func (s *MetadataService) mergeAndPersist(
 		if err := s.SynthesizeFallbackEpisodes(ctx, contentID); err != nil {
 			slog.WarnContext(ctx, "metadata: failed to synthesize fallback series structure", "component", "metadata",
 				"content_id", contentID, "error", err)
-		}
-		// The episodes kept their old order, or a shared child's art was not
-		// stored, so the refresh did not do what it was for: the caller
-		// records the failure (and a job fails).
-		if childErr != nil {
-			return nil, fmt.Errorf("metadata: persist seasons and episodes: %w", childErr)
 		}
 		// Only a successful write can record applied files.
 		req.sidecarMatch.storeChildRecords(ctx, item, created)
@@ -5656,8 +5657,7 @@ func (s *MetadataService) refreshSeriesChildTarget(
 		_, written, persistErr := s.persistSeasonAndEpisodeRows(persistCtx, series, providerIDs, canonicalLanguage, language, seasons, episodes, mergeMode)
 		if !written {
 			if persistErr != nil {
-				// The refresh did not write: the series' artwork lock was taken,
-				// or the lock on its episode order writes could not be.
+				// The refresh could not acquire its locks or finish numbering files.
 				return persistErr
 			}
 			continue
@@ -6803,7 +6803,8 @@ func (s *MetadataService) persistSeasonsAndEpisodes(
 
 // persistSeasonAndEpisodeRows writes provider seasons and episodes and queues
 // their images without the series-wide link and debt passes. It reports false
-// when there is no series to write to, and an error when the renumber a full
+// when there is no series to write to or file numbering failed and callers
+// must skip relinking. It returns an error when the renumber a full
 // refresh needed failed, in which case it wrote the seasons but no episodes,
 // or when it could not read whether the refresh's episode order is still the
 // series', in which case it wrote neither. The rows the write created from a
@@ -7731,6 +7732,12 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			if dbEp.Title == "" {
 				dbEp.Title = fallbackEpisodeTitle(dbEp.EpisodeNumber)
 			}
+			// A separate file-order provider can be unavailable even when
+			// the display provider supplied its own numbering. In that case
+			// a new row has no matching filename until a later refresh.
+			if structure := episodeStructureOf(ctx); renumbered && (structure.fileNumbers || structure.order.FileOrder != "") {
+				dbEp.InsertNumbers = episodeInsertNumbers(ep, structureKey)
+			}
 			return preparedEpisodeWrite{model: dbEp, provider: providerEpisode, created: existingEpisode == nil, artworkOnly: ep.artworkOnly}, true
 		}
 
@@ -7891,13 +7898,12 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			}
 		}
 		writeArtworkOnlyEpisodes(artworkEpisodes)
-		// Rows created above take their file numbers too; the renumber gave
-		// the existing rows theirs. A file whose episode is a created row
-		// stayed where the renumber's relink found it, so it relinks again.
+		// Reconcile numbering after upserts and relink files whose episodes
+		// did not exist during the first pass.
 		if renumbered && episodeStructureOf(ctx).fileNumbers {
 			if err := s.storeEpisodeFileNumbers(ctx, seriesID, episodes, created); err != nil {
-				slog.WarnContext(ctx, "metadata: storing episode file numbers failed", "component", "metadata",
-					"series_id", seriesID, "error", err)
+				// The relink did not finish. Leave the series passes for a retry.
+				return seriesChildWrites{}, false, fmt.Errorf("storing episode file numbers: %w", err)
 			}
 		}
 	}
@@ -8108,8 +8114,8 @@ func (s *MetadataService) synthesizeFallbackSeriesStructure(ctx context.Context,
 				Title:          fallbackSeasonTitle(seasonNum),
 				MetadataSource: "scanner_fallback",
 			}
-			if err := s.seasonRepo.Upsert(ctx, season); err != nil {
-				return "", fmt.Errorf("upserting fallback season: %w", err)
+			if err := s.seasonRepo.InsertFallback(ctx, season); err != nil {
+				return "", fmt.Errorf("inserting fallback season: %w", err)
 			}
 			seasonIDs[seasonNum] = season.ContentID
 			return season.ContentID, nil
@@ -8158,6 +8164,8 @@ func (s *MetadataService) synthesizeFallbackSeriesStructure(ctx context.Context,
 					}
 				}
 				continue
+			} else if !errors.Is(slotErr, catalog.ErrEpisodeNotFound) {
+				return fmt.Errorf("checking fallback episode slot: %w", slotErr)
 			}
 			seasonID, err := seasonFor(seasonNum)
 			if err != nil {
@@ -8178,8 +8186,8 @@ func (s *MetadataService) synthesizeFallbackSeriesStructure(ctx context.Context,
 				MetadataSource: "scanner_fallback",
 			}
 			s.freeTakenEpisodeIDs(ctx, []*models.Episode{episode})
-			if err := s.episodeRepo.Upsert(ctx, episode); err != nil {
-				return fmt.Errorf("upserting fallback episode: %w", err)
+			if err := s.episodeRepo.InsertFallback(ctx, episode); err != nil {
+				return fmt.Errorf("inserting fallback episode: %w", err)
 			}
 		default:
 			return fmt.Errorf("loading fallback episode: %w", err)
@@ -8350,29 +8358,35 @@ func (s *MetadataService) withSeriesEpisodeWork(ctx context.Context, seriesID st
 		return fn()
 	}
 
+	// Roots share episode rows, so serialize their writes. Only callers
+	// asking for the same files can share the result.
+	root := scanner.EpisodeLinkRootFromContext(ctx)
 	s.seriesWorkMu.Lock()
 	if s.seriesWork == nil {
 		s.seriesWork = make(map[string]*seriesEpisodeWork)
 	}
-	if work, ok := s.seriesWork[seriesID]; ok {
+	for s.seriesWork[seriesID] != nil {
+		work := s.seriesWork[seriesID]
 		s.seriesWorkMu.Unlock()
 		select {
 		case <-work.done:
-			return work.err
+			if work.root == root {
+				return work.err
+			}
 		case <-ctx.Done():
 			return ctx.Err()
 		}
+		s.seriesWorkMu.Lock()
 	}
 
-	work := &seriesEpisodeWork{done: make(chan struct{})}
+	work := &seriesEpisodeWork{root: root, done: make(chan struct{})}
 	s.seriesWork[seriesID] = work
 	s.seriesWorkMu.Unlock()
 
 	work.err = fn()
-	close(work.done)
-
 	s.seriesWorkMu.Lock()
 	delete(s.seriesWork, seriesID)
+	close(work.done)
 	s.seriesWorkMu.Unlock()
 
 	return work.err
@@ -8387,6 +8401,91 @@ func (s *MetadataService) linkSeriesFilesAndQueueStills(ctx context.Context, ser
 	err := s.linkSeriesFilesToEpisodesWithOptions(ctx, seriesID, suppressMissing)
 	s.enqueueOwnedEpisodeStills(ctx, seriesID)
 	return err
+}
+
+type filenameEpisodeLookup struct {
+	hints      map[int]episodeLinkHint
+	unseasoned unseasonedEpisodeIndex
+	byDate     map[string][]*models.Episode
+	series     *models.MediaItem
+}
+
+func (s *MetadataService) filenameEpisodeCandidates(ctx context.Context, seriesID string, files []*models.MediaFile, rootsByFolder map[int][]string) (filenameEpisodeLookup, error) {
+	hints := make(map[int]episodeLinkHint, len(files))
+	airDateSet := make(map[string]struct{})
+	needsUnseasonedLookup := false
+	for _, file := range files {
+		if file == nil {
+			continue
+		}
+		hint := parseEpisodeLinkHint(file, rootsByFolder[file.MediaFolderID]...)
+		if !hint.ok {
+			continue
+		}
+		hints[file.ID] = hint
+		if hint.airDate != "" {
+			airDateSet[hint.airDate] = struct{}{}
+		} else if !hint.seasonKnown {
+			needsUnseasonedLookup = true
+		}
+	}
+
+	var unseasonedEpisodes unseasonedEpisodeIndex
+	if needsUnseasonedLookup {
+		seriesEpisodes, err := s.episodeRepo.ListBySeries(ctx, seriesID)
+		if err != nil {
+			return filenameEpisodeLookup{}, fmt.Errorf("loading episodes for unseasoned file matching: %w", err)
+		}
+		// A series whose order an admin chose reads bare numbers through
+		// the whole order; others only where both readings agree.
+		order, err := s.seriesEpisodeOrder(ctx, seriesID)
+		if err != nil {
+			return filenameEpisodeLookup{}, err
+		}
+		if order.Override {
+			if seriesEpisodes, err = s.episodesOfCurrentNumbering(ctx, seriesID, seriesEpisodes); err != nil {
+				return filenameEpisodeLookup{}, err
+			}
+		}
+		unseasonedEpisodes = newUnseasonedEpisodeIndex(seriesEpisodes, order.Override)
+	}
+
+	episodesByAirDate := map[string][]*models.Episode{}
+	var seriesItem *models.MediaItem
+	if len(airDateSet) > 0 {
+		airDates := make([]string, 0, len(airDateSet))
+		for airDate := range airDateSet {
+			airDates = append(airDates, airDate)
+		}
+		sort.Strings(airDates)
+		var lookupErr error
+		episodesByAirDate, lookupErr = s.episodeRepo.ListBySeriesAndAirDates(ctx, seriesID, airDates)
+		if lookupErr != nil {
+			return filenameEpisodeLookup{}, fmt.Errorf("loading episodes by air date: %w", lookupErr)
+		}
+		if s.itemRepo != nil {
+			if item, itemErr := s.itemRepo.GetByID(ctx, seriesID); itemErr == nil {
+				seriesItem = item
+			} else if !errors.Is(itemErr, catalog.ErrItemNotFound) {
+				return filenameEpisodeLookup{}, fmt.Errorf("loading series for air-date episode preference: %w", itemErr)
+			}
+		}
+	}
+
+	return filenameEpisodeLookup{hints, unseasonedEpisodes, episodesByAirDate, seriesItem}, nil
+}
+
+// resolve applies the same ambiguity rules during queue discovery and linking.
+func (l filenameEpisodeLookup) resolve(file *models.MediaFile, roots []string) (*models.Episode, bool) {
+	h := l.hints[file.ID]
+	switch {
+	case h.airDate != "":
+		return selectAirDateEpisodeCandidate(l.byDate[h.airDate], l.series, h)
+	case h.ok && !h.seasonKnown:
+		return l.unseasoned.resolve(h.episodeNum, extractEpisodeMatchTitle(file.FilePath, roots...))
+	default:
+		return nil, false
+	}
 }
 
 func (s *MetadataService) linkSeriesFilesToEpisodesWithOptions(ctx context.Context, seriesID string, suppressMissing bool) error {
@@ -8415,143 +8514,100 @@ func (s *MetadataService) linkSeriesFilesToEpisodesWithOptions(ctx context.Conte
 		return err
 	}
 
-	hints := make(map[int]episodeLinkHint, len(files))
-	airDateSet := make(map[string]struct{})
-	needsUnseasonedLookup := false
+	lookup, err := s.filenameEpisodeCandidates(ctx, seriesID, files, rootsByFolder)
+	if err != nil {
+		return err
+	}
+
+	// Keep linking independent files, but leave the job retryable on failure.
+	var firstErr error
+	var unresolved []*models.MediaFile
 	for _, file := range files {
-		if file == nil {
-			continue
-		}
-		hint := parseEpisodeLinkHint(file, rootsByFolder[file.MediaFolderID]...)
-		if !hint.ok {
-			continue
-		}
-		hints[file.ID] = hint
-		if hint.airDate != "" {
-			airDateSet[hint.airDate] = struct{}{}
-		} else if !hint.seasonKnown {
-			needsUnseasonedLookup = true
-		}
-	}
-
-	var unseasonedEpisodes unseasonedEpisodeIndex
-	if needsUnseasonedLookup {
-		seriesEpisodes, err := s.episodeRepo.ListBySeries(ctx, seriesID)
-		if err != nil {
-			return fmt.Errorf("loading episodes for unseasoned file matching: %w", err)
-		}
-		// A series whose order an admin chose reads bare numbers through
-		// the whole order; others only where both readings agree.
-		order, err := s.seriesEpisodeOrder(ctx, seriesID)
-		if err != nil {
-			return err
-		}
-		if order.Override {
-			if seriesEpisodes, err = s.episodesOfCurrentNumbering(ctx, seriesID, seriesEpisodes); err != nil {
-				return err
-			}
-		}
-		unseasonedEpisodes = newUnseasonedEpisodeIndex(seriesEpisodes, order.Override)
-	}
-
-	episodesByAirDate := map[string][]*models.Episode{}
-	var seriesItem *models.MediaItem
-	if len(airDateSet) > 0 {
-		airDates := make([]string, 0, len(airDateSet))
-		for airDate := range airDateSet {
-			airDates = append(airDates, airDate)
-		}
-		sort.Strings(airDates)
-		var lookupErr error
-		episodesByAirDate, lookupErr = s.episodeRepo.ListBySeriesAndAirDates(ctx, seriesID, airDates)
-		if lookupErr != nil {
-			return fmt.Errorf("loading episodes by air date: %w", lookupErr)
-		}
-		if s.itemRepo != nil {
-			if item, itemErr := s.itemRepo.GetByID(ctx, seriesID); itemErr == nil {
-				seriesItem = item
-			} else if !errors.Is(itemErr, catalog.ErrItemNotFound) {
-				slog.WarnContext(ctx, "metadata: failed to load series item for air-date episode preference", "component", "metadata",
-					"series_id", seriesID,
-					"error", itemErr)
-			}
-		}
-	}
-
-	// Ambiguous dates are reported once per series on each pass: the same
-	// unlinked files come back every pass until their metadata or names change.
-	ambiguousFiles := 0
-	ambiguousAirDates := make(map[string]struct{})
-	var exampleAmbiguous *models.MediaFile
-	exampleAmbiguousAirDate := ""
-	for _, file := range files {
-		hint, ok := hints[file.ID]
+		hint, ok := lookup.hints[file.ID]
 		if !ok {
 			continue
 		}
 
 		var episode *models.Episode
+		var err error
 		seasonNum := hint.seasonNum
 		episodeNum := hint.episodeNum
-		if hint.airDate != "" {
-			candidates := episodesByAirDate[hint.airDate]
-			selected, ok := selectAirDateEpisodeCandidate(candidates, seriesItem, hint)
+		if hint.airDate != "" || !hint.seasonKnown {
+			selected, ok := lookup.resolve(file, rootsByFolder[file.MediaFolderID])
 			if !ok {
-				if len(candidates) > 1 {
-					ambiguousFiles++
-					ambiguousAirDates[hint.airDate] = struct{}{}
-					if exampleAmbiguous == nil {
-						exampleAmbiguous, exampleAmbiguousAirDate = file, hint.airDate
-					}
-					slog.DebugContext(ctx, "metadata: skipped ambiguous air-date episode link", "component", "metadata",
-						"series_id", seriesID,
-						"file_id", file.ID,
-						"file_path", file.FilePath,
-						"air_date", hint.airDate,
-						"matches", len(candidates))
-				}
-				continue
-			}
-			episode = selected
-			seasonNum = episode.SeasonNumber
-			episodeNum = episode.EpisodeNumber
-		} else if !hint.seasonKnown {
-			selected, ok := unseasonedEpisodes.resolve(hint.episodeNum, extractEpisodeMatchTitle(file.FilePath, rootsByFolder[file.MediaFolderID]...))
-			if !ok {
+				unresolved = append(unresolved, file)
 				continue
 			}
 			episode = selected
 			seasonNum = episode.SeasonNumber
 			episodeNum = episode.EpisodeNumber
 		} else {
-			var err error
 			episode, err = s.episodeAtFileNumber(ctx, seriesID, seasonNum, episodeNum)
-			if err != nil {
-				if suppressMissing && errors.Is(err, catalog.ErrEpisodeNotFound) {
-					continue
-				}
-				slog.WarnContext(ctx, "metadata: failed to resolve episode for file", "component", "metadata",
-					"series_id", seriesID,
-					"file_id", file.ID,
-					"file_path", file.FilePath,
-					"season", seasonNum,
-					"episode", episodeNum,
-					"error", err)
+		}
+		if err != nil {
+			missing := errors.Is(err, catalog.ErrEpisodeNotFound)
+			if missing && suppressMissing {
 				continue
 			}
+			if !missing && firstErr == nil {
+				firstErr = fmt.Errorf("resolving episode for file %d: %w", file.ID, err)
+			}
+			slog.WarnContext(ctx, "metadata: failed to resolve episode for file", "component", "metadata",
+				"series_id", seriesID,
+				"file_id", file.ID,
+				"file_path", file.FilePath,
+				"season", seasonNum,
+				"episode", episodeNum,
+				"error", err)
+			continue
 		}
 
-		err := linker.UpdateEpisodeLink(ctx, file.ID, file.FilePath, episode.ContentID, seasonNum, episodeNum)
+		err = linker.UpdateEpisodeLink(ctx, file.ID, file.FilePath, episode.ContentID, seasonNum, episodeNum)
 		if errors.Is(err, scanner.ErrFileMoved) {
 			err = s.linkMovedEpisodeFile(ctx, linker, seriesID, file, hint, episode.ContentID, seasonNum, episodeNum, rootsByFolder[file.MediaFolderID]...)
 		}
 		if err != nil {
+			if firstErr == nil {
+				firstErr = fmt.Errorf("linking file %d to episode %s: %w", file.ID, episode.ContentID, err)
+			}
 			slog.WarnContext(ctx, "metadata: failed to link file to episode", "component", "metadata",
 				"series_id", seriesID,
 				"file_id", file.ID,
 				"file_path", file.FilePath,
 				"episode_id", episode.ContentID,
 				"error", err)
+		}
+	}
+	lookup.reportAmbiguousDates(ctx, seriesID, unresolved)
+	// The caller only checks completeness on success. A partial pass
+	// can already have made placeholders visible that need metadata.
+	if firstErr != nil && ctx.Err() == nil {
+		s.refreshSeriesEpisodeMetadataState(ctx, seriesID, time.Now())
+	}
+	return firstErr
+}
+
+func (l filenameEpisodeLookup) reportAmbiguousDates(ctx context.Context, seriesID string, unresolved []*models.MediaFile) {
+	// Ambiguous dates are reported once per series on each pass: the same
+	// unlinked files come back every pass until their metadata or names change.
+	ambiguousFiles := 0
+	ambiguousAirDates := make(map[string]struct{})
+	var exampleAmbiguous *models.MediaFile
+	exampleAmbiguousAirDate := ""
+	for _, file := range unresolved {
+		hint := l.hints[file.ID]
+		if candidates := l.byDate[hint.airDate]; len(candidates) > 1 {
+			ambiguousFiles++
+			ambiguousAirDates[hint.airDate] = struct{}{}
+			if exampleAmbiguous == nil {
+				exampleAmbiguous, exampleAmbiguousAirDate = file, hint.airDate
+			}
+			slog.DebugContext(ctx, "metadata: skipped ambiguous air-date episode link", "component", "metadata",
+				"series_id", seriesID,
+				"file_id", file.ID,
+				"file_path", file.FilePath,
+				"air_date", hint.airDate,
+				"matches", len(candidates))
 		}
 	}
 	if ambiguousFiles > 0 {
@@ -8562,7 +8618,6 @@ func (s *MetadataService) linkSeriesFilesToEpisodesWithOptions(ctx context.Conte
 			"example_file_id", exampleAmbiguous.ID,
 			"example_air_date", exampleAmbiguousAirDate)
 	}
-	return nil
 }
 
 // linkMovedEpisodeFile handles an episode link refused because a scan moved
@@ -8871,6 +8926,8 @@ func (s *MetadataService) newestUnstoredFileAirDate(ctx context.Context, seriesI
 	if !ok || s.itemRepo == nil {
 		return "", nil
 	}
+	// Metadata completeness covers every root even after a scoped repair.
+	ctx = scanner.WithEpisodeLinkRoot(ctx, scanner.EpisodeLinkRoot{})
 	files, err := linker.ListBySeriesUnlinked(ctx, seriesID)
 	if err != nil {
 		return "", fmt.Errorf("listing unlinked files: %w", err)

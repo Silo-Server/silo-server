@@ -8,10 +8,12 @@ import (
 	"sort"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/scanner"
 )
 
 // ---------------------------------------------------------------------------
@@ -23,6 +25,8 @@ import (
 type fakeEpisodeRepo struct {
 	mu                 sync.Mutex
 	episodes           map[string]*models.Episode // key: "seriesID:season:episode"
+	fileNumberErr      error
+	slotErr            error
 	listByNumbersErr   error
 	bulkUpsertErr      error
 	upsertErrors       map[string]error
@@ -61,6 +65,9 @@ func (r *fakeEpisodeRepo) GetBySeriesAndNumber(_ context.Context, seriesID strin
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.getByNumberCalls++
+	if r.slotErr != nil {
+		return nil, r.slotErr
+	}
 	key := episodeKey(seriesID, season, episode)
 	if ep, ok := r.episodes[key]; ok {
 		cp := *ep
@@ -72,6 +79,9 @@ func (r *fakeEpisodeRepo) GetBySeriesAndNumber(_ context.Context, seriesID strin
 // GetBySeriesAndFileNumber matches by shown numbers: the fake keeps no file
 // numbers.
 func (r *fakeEpisodeRepo) GetBySeriesAndFileNumber(ctx context.Context, seriesID string, season, episode int) (*models.Episode, error) {
+	if r.fileNumberErr != nil {
+		return nil, r.fileNumberErr
+	}
 	return r.GetBySeriesAndNumber(ctx, seriesID, season, episode)
 }
 
@@ -172,12 +182,24 @@ func (r *fakeEpisodeRepo) ListBySeasonID(_ context.Context, seasonID string) ([]
 }
 
 func (r *fakeEpisodeRepo) Upsert(_ context.Context, ep *models.Episode) error {
+	return r.write(ep, false)
+}
+
+func (r *fakeEpisodeRepo) InsertFallback(_ context.Context, ep *models.Episode) error {
+	return r.write(ep, true)
+}
+
+func (r *fakeEpisodeRepo) write(ep *models.Episode, insertOnly bool) error {
 	r.runWriteHook()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.upserts++
 	if err := r.upsertErrors[episodeKey(ep.SeriesID, ep.SeasonNumber, ep.EpisodeNumber)]; err != nil {
 		return err
+	}
+	if existing := r.episodes[episodeKey(ep.SeriesID, ep.SeasonNumber, ep.EpisodeNumber)]; insertOnly && existing != nil {
+		ep.ContentID = existing.ContentID
+		return nil
 	}
 	r.applyUpsertLocked(ep)
 	return nil
@@ -310,11 +332,23 @@ func (r *fakeSeasonRepo) GetByID(_ context.Context, contentID string) (*models.S
 }
 
 func (r *fakeSeasonRepo) Upsert(_ context.Context, s *models.Season) error {
+	return r.write(s, false)
+}
+
+func (r *fakeSeasonRepo) InsertFallback(_ context.Context, s *models.Season) error {
+	return r.write(s, true)
+}
+
+func (r *fakeSeasonRepo) write(s *models.Season, insertOnly bool) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.upserts++
 	if err := r.upsertErrors[seasonKey(s.SeriesID, s.SeasonNumber)]; err != nil {
 		return err
+	}
+	if existing := r.seasons[seasonKey(s.SeriesID, s.SeasonNumber)]; insertOnly && existing != nil {
+		s.ContentID = existing.ContentID
+		return nil
 	}
 	r.applyUpsertLocked(s)
 	return nil
@@ -524,6 +558,7 @@ func (r *fakeEpisodeLocalizationRepo) GetByEpisodeIDs(_ context.Context, content
 // allowing the fallback synthesis to list unlinked files and link them.
 type fakeEpisodeLinkerFileRepo struct {
 	fakeFileRepo
+	linkErrors   map[int]error
 	files        map[int]*models.MediaFile // fileID -> file
 	episodeLinks map[int]string            // fileID -> episodeID
 }
@@ -546,6 +581,9 @@ func (r *fakeEpisodeLinkerFileRepo) addFile(file *models.MediaFile) {
 func (r *fakeEpisodeLinkerFileRepo) UpdateEpisodeLink(_ context.Context, fileID int, _ string, episodeID string, seasonNum, episodeNum int) error {
 	r.fakeFileRepo.mu.Lock()
 	defer r.fakeFileRepo.mu.Unlock()
+	if err := r.linkErrors[fileID]; err != nil {
+		return err
+	}
 	r.episodeLinks[fileID] = episodeID
 	if file, ok := r.files[fileID]; ok {
 		file.EpisodeID = episodeID
@@ -657,6 +695,59 @@ func mustDate(t *testing.T, value string) *time.Time {
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
+
+func TestPartialEpisodeRepairSchedulesLinkedPlaceholder(t *testing.T) {
+	h := newFallbackTestHarness()
+	ctx := t.Context()
+	const series = "series-tvdb-77075"
+	seedAirDateSeries(ctx, t, h, series)
+	debts := newFakeRefreshDebtRepo()
+	h.service.refreshDebtRepo = debts
+	addAirDateFile(h, series, 1, "/media/Daily Show/Daily Show S01E01.mkv")
+	addAirDateFile(h, series, 2, "/media/Daily Show/Daily Show S01E02.mkv")
+	failure := errors.New("episode write failed")
+	h.fileRepo.linkErrors = map[int]error{2: failure}
+	if err := h.service.ensureSeriesEpisodeLinks(ctx, series); !errors.Is(err, failure) {
+		t.Fatalf("want retryable write failure, got %v", err)
+	}
+	first := h.fileRepo.episodeLinks[1]
+	if first == "" || h.fileRepo.episodeLinks[2] != "" {
+		t.Fatalf("expected only the first episode linked, got %v", h.fileRepo.episodeLinks)
+	}
+	if debts.debts[fakeRefreshDebtKey(RefreshTargetEpisode, first)] == nil {
+		t.Fatalf("linked placeholder %s has no metadata refresh scheduled", first)
+	}
+}
+
+func TestEnsureSeriesEpisodeLinks_ReportsFailures(t *testing.T) {
+	for _, operation := range []string{"write", "lookup", "slot"} {
+		t.Run(operation, func(t *testing.T) {
+			h := newFallbackTestHarness()
+			ctx := t.Context()
+			const seriesID = "series-tvdb-77075"
+			seedAirDateSeries(ctx, t, h, seriesID, &models.Episode{ContentID: "ep-one", SeasonNumber: 1, EpisodeNumber: 1})
+			addAirDateFile(h, seriesID, 1, "/media/Daily Show/Daily Show S01E01.mkv")
+			failure := errors.New("episode " + operation + " failed")
+			before := h.episodeRepo.upserts
+			switch operation {
+			case "write":
+				h.fileRepo.linkErrors = map[int]error{1: failure}
+			case "slot":
+				h.episodeRepo.fileNumberErr = catalog.ErrEpisodeNotFound
+				h.episodeRepo.slotErr = failure
+			case "lookup":
+				h.episodeRepo.fileNumberErr = failure
+			}
+			err := h.service.ensureSeriesEpisodeLinks(ctx, seriesID)
+			if operation == "slot" && h.episodeRepo.upserts != before {
+				t.Error("failed slot lookup overwrote the provider episode")
+			}
+			if !errors.Is(err, failure) {
+				t.Fatalf("episode repair returned %v, want %v", err, failure)
+			}
+		})
+	}
+}
 
 func TestEnsureSeriesEpisodeLinks_SkipsAmbiguousAirDateMatch(t *testing.T) {
 	h := newFallbackTestHarness()
@@ -830,6 +921,36 @@ func TestFallbackEpisode_PartialProviderCoverageKeepsScannerEpisodes(t *testing.
 	if len(allEpisodes) != 3 {
 		t.Errorf("expected 3 total episodes, got %d", len(allEpisodes))
 	}
+}
+
+func TestConcurrentEpisodeRepairsRunForEachRoot(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		service := &MetadataService{}
+		started := make(chan string, 2)
+		release := make(chan struct{})
+		service.hooks.ensureSeriesEpisodeLinks = func(ctx context.Context, _ string) error {
+			started <- scanner.EpisodeLinkRootFromContext(ctx).Path
+			<-release
+			return nil
+		}
+		for _, path := range []string{"/tv/A", "/tv/B"} {
+			ctx := scanner.WithEpisodeLinkRoot(t.Context(), scanner.EpisodeLinkRoot{FolderID: 1, Path: path})
+			go func() {
+				if err := service.ensureSeriesEpisodeLinks(ctx, "series"); err != nil {
+					t.Error(err)
+				}
+			}()
+			synctest.Wait()
+		}
+		if len(started) != 1 {
+			t.Error("the two roots wrote to the same series concurrently")
+		}
+		close(release)
+		synctest.Wait()
+		if len(started) != 2 || <-started != "/tv/A" || <-started != "/tv/B" {
+			t.Error("the second root did not get its own link pass")
+		}
+	})
 }
 
 func TestEnsureSeriesEpisodeLinks_CoalescesConcurrentFallbackWork(t *testing.T) {
@@ -1007,4 +1128,30 @@ func (r *fakeEpisodeRepo) ResetEdits(_ context.Context, contentID string, keepTe
 		}
 	}
 	return fmt.Errorf("episode %s not found", contentID)
+}
+
+type failedSeriesPreference struct{ metadataItemRepo }
+
+func (failedSeriesPreference) GetByID(context.Context, string) (*models.MediaItem, error) {
+	return nil, errors.New("series preference unavailable")
+}
+
+func TestAirDateLinkRequiresSeriesPreference(t *testing.T) {
+	h := newFallbackTestHarness()
+	ctx := t.Context()
+	const series = "series-daily-failure"
+	date := mustDate(t, "2024-05-03")
+	seedAirDateSeries(ctx, t, h, series,
+		&models.Episode{ContentID: "special", SeasonNumber: 0, EpisodeNumber: 1, TvdbID: "1001", AirDate: date},
+		&models.Episode{ContentID: "regular", SeasonNumber: 1, EpisodeNumber: 1, TmdbID: "1002", AirDate: date},
+	)
+	addAirDateFile(h, series, 1, "/tv/Daily Show/Daily Show 2024-05-03.mkv")
+	h.service.itemRepo = failedSeriesPreference{h.itemRepo}
+	if err := h.service.linkSeriesFilesToEpisodesWithOptions(ctx, series, false); err == nil || h.fileRepo.episodeLinks[1] != "" {
+		t.Fatalf("want a retry without a link, got %q, %v", h.fileRepo.episodeLinks[1], err)
+	}
+	h.service.itemRepo = h.itemRepo
+	if err := h.service.linkSeriesFilesToEpisodesWithOptions(ctx, series, false); err != nil || h.fileRepo.episodeLinks[1] != "special" {
+		t.Fatalf("want the preferred special, got %q, %v", h.fileRepo.episodeLinks[1], err)
+	}
 }

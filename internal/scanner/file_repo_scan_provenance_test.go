@@ -3,6 +3,7 @@ package scanner
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"testing"
 	"time"
 
@@ -120,11 +121,44 @@ func TestFileRepositoryPreservesFirstSeenScanProvenance(t *testing.T) {
 	if bulkFile.FirstSeenScanRunID != secondRunID {
 		t.Fatalf("bulk-link candidate provenance = %q, want %q", bulkFile.FirstSeenScanRunID, secondRunID)
 	}
-	linked, err := repo.BulkLinkEpisodesBySeries(ctx, seriesID)
-	if err != nil || linked < 1 {
-		t.Fatalf("bulk link = %d, err %v", linked, err)
+	checkRootArrivalOrder(t, pool, repo, folderID, seriesID, episodeTwoID, firstRunID, secondRunID, bulkFile.ID)
+}
+
+func checkRootArrivalOrder(t *testing.T, pool *pgxpool.Pool, repo *FileRepository, folderID int, seriesID, episodeID, firstRunID, secondRunID string, fileID int) {
+	t.Helper()
+	ctx := t.Context()
+	// The root with the newer version finishes first. The older file is
+	// outside the 14-day release window even though it linked today.
+	if _, err := pool.Exec(ctx, `
+		WITH newer AS (
+			UPDATE media_files SET observed_root_path = '/new', presentation_kind = 'multi_episode',
+				multi_episode_start = 2, multi_episode_end = 3 WHERE id = $1
+		), third AS (
+			INSERT INTO episodes (content_id, series_id, season_number, episode_number, title)
+			VALUES ($5, $3, 1, 3, 'Episode Three')
+		)
+		INSERT INTO media_files (media_folder_id, content_id, observed_root_path, file_path, file_size,
+			season_number, episode_number, created_at, first_seen_scan_run_id, presentation_kind, multi_episode_start, multi_episode_end)
+		VALUES ($2, $3, '/old', '/old/' || $3 || '.S01E02.mkv', 1024, 1, 2, NOW() - interval '20 days', $4, 'multi_episode', 2, 3)`,
+		fileID, folderID, seriesID, firstRunID, episodeID+"-third"); err != nil {
+		t.Fatal(err)
 	}
-	assertEpisodeProvenance(t, ctx, pool, episodeTwoID, folderID, secondRunID)
+	for _, root := range []string{"/new", "/old"} {
+		scoped := WithEpisodeLinkRoot(ctx, EpisodeLinkRoot{FolderID: folderID, Path: root})
+		if linked, err := repo.BulkLinkEpisodesBySeries(scoped, seriesID); err != nil || linked != 1 {
+			t.Fatalf("bulk link %s = %d, err %v", root, linked, err)
+		}
+		if root == "/new" {
+			assertEpisodeProvenance(t, ctx, pool, episodeID, folderID, secondRunID)
+		}
+	}
+	assertEpisodeProvenance(t, ctx, pool, episodeID, folderID, firstRunID)
+	assertEpisodeProvenance(t, ctx, pool, episodeID+"-third", folderID, firstRunID)
+	var old bool
+	if err := pool.QueryRow(ctx, `SELECT first_seen_at < NOW() - interval '14 days'
+		FROM episode_libraries WHERE media_folder_id = $1 AND episode_id = $2`, folderID, episodeID).Scan(&old); err != nil || !old {
+		t.Fatalf("older version classified as new: %v", err)
+	}
 }
 
 func assertEpisodeProvenance(t *testing.T, ctx context.Context, pool *pgxpool.Pool, episodeID string, folderID int, want string) {
@@ -254,5 +288,150 @@ func waitForBlockedBy(t *testing.T, pool *pgxpool.Pool, holderPID int) {
 		if blocked {
 			return
 		}
+	}
+}
+
+// A split can move a different file for the same episode. While the linker
+// waits on the series, the split must be able to remove the old membership.
+func TestEpisodeLinkLocksSeriesBeforeMembershipDB(t *testing.T) {
+	pool := newScannerTestPool(t)
+	repo := NewFileRepository(pool)
+	for _, mode := range []string{"single", "bulk", "bulk after renumber"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx := t.Context()
+			suffix := strconv.FormatInt(time.Now().UnixNano(), 10)
+			folder := seedDeadRootTestFolder(t, pool, "series", "link-lock-"+suffix)
+			series, episode := seedRelinkItem(t, pool, "series", suffix)
+			file, err := repo.Upsert(ctx, models.MediaFile{
+				ContentID: series, MediaFolderID: folder,
+				FilePath: t.TempDir() + "/S01E01.mkv", FileSize: 1024,
+				SeasonNumber: 1, EpisodeNumber: 1,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := pool.Exec(ctx, `INSERT INTO episode_libraries (episode_id, media_folder_id, first_seen_at) VALUES ($1, $2, NOW())`, episode, folder); err != nil {
+				t.Fatal(err)
+			}
+			split, err := pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = split.Rollback(ctx) }()
+			if _, err := catalog.LockMetadataCurationItems(ctx, split, series); err != nil {
+				t.Fatal(err)
+			}
+			link := func(ctx context.Context) error {
+				if mode != "single" {
+					_, err := repo.BulkLinkEpisodesBySeries(ctx, series)
+					return err
+				}
+				return repo.UpdateEpisodeLink(ctx, file.ID, file.FilePath, episode, 1, 1)
+			}
+			// A scan of another root has no links to write and must not
+			// wait for the split.
+			idle, cancel := context.WithTimeout(ctx, 2*time.Second)
+			defer cancel()
+			if err := link(WithEpisodeLinkRoot(idle, EpisodeLinkRoot{FolderID: folder, Path: "/other"})); err != nil {
+				t.Fatalf("idle link while series locked: %v", err)
+			}
+
+			done := make(chan error, 1)
+			go func() { done <- link(ctx) }()
+			waitForBlockedBy(t, pool, int(split.Conn().PgConn().PID()))
+			if _, err := split.Exec(ctx, `SET LOCAL lock_timeout = '500ms'`); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := split.Exec(ctx, `DELETE FROM episode_libraries WHERE episode_id = $1`, episode); err != nil {
+				t.Fatalf("split blocked on membership: %v", err)
+			}
+			if mode == "bulk after renumber" {
+				// The series lock holder moves the old episode away and
+				// gives its slot to another episode before the scan resumes.
+				if _, err := split.Exec(ctx, `UPDATE episodes SET episode_number=2 WHERE content_id=$1`, episode); err != nil {
+					t.Fatal(err)
+				}
+				episode += "-replacement"
+				if _, err := split.Exec(ctx, `INSERT INTO episodes(content_id,series_id,season_number,episode_number) VALUES ($1,$2,1,1)`, episode, series); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := split.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+			var restored bool
+			if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM episode_libraries WHERE episode_id = $1 AND media_folder_id = $2)`, episode, folder).Scan(&restored); err != nil || !restored {
+				t.Fatalf("membership restored = %v, err %v", restored, err)
+			}
+		})
+	}
+}
+
+func TestPresentStateLocksSeriesBeforeMembershipDB(t *testing.T) {
+	ctx := t.Context()
+	pool := newScannerTestPool(t)
+	suffix := strconv.FormatInt(time.Now().UnixNano(), 10)
+	folder := seedDeadRootTestFolder(t, pool, "series", "presence-lock-"+suffix)
+	series, episode := seedRelinkItem(t, pool, "series", suffix)
+	repo := NewFileRepository(pool)
+	file, err := repo.Upsert(ctx, models.MediaFile{ContentID: series, MediaFolderID: folder, FilePath: t.TempDir() + "/S01E01.mkv", FileSize: 1024})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE media_files SET episode_id=$2 WHERE id=$1`, file.ID, episode); err != nil {
+		t.Fatal(err)
+	}
+
+	// The multi-episode file already has its first membership. Its
+	// second episode belongs to a series sorting before the direct one.
+	earlier, first := seedRelinkItem(t, pool, "series", "0"+suffix)
+	second := first + "-second"
+	if _, err := pool.Exec(ctx, `INSERT INTO episodes(content_id,series_id,season_number,episode_number) VALUES ($1,$2,1,2)`, second, earlier); err != nil {
+		t.Fatal(err)
+	}
+	span, err := repo.Upsert(ctx, models.MediaFile{ContentID: earlier, MediaFolderID: folder, FilePath: t.TempDir() + "/S01E01-E02.mkv", FileSize: 1024})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE media_files SET episode_id=$2,multi_episode_start=1,multi_episode_end=2 WHERE id=$1`, span.ID, first); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO episode_libraries(episode_id,media_folder_id,first_seen_at) VALUES($1,$2,NOW())`, first, folder); err != nil {
+		t.Fatal(err)
+	}
+
+	// A concurrent writer locks both series in content ID order.
+	matcher, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = matcher.Rollback(ctx) }()
+	if _, err := matcher.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id=$1 FOR NO KEY UPDATE`, earlier); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- (&Scanner{fileRepo: repo}).syncPresentLibraryState(ctx, folder) }()
+	waitForBlockedBy(t, pool, int(matcher.Conn().PgConn().PID()))
+	if _, err := matcher.Exec(ctx, `SET LOCAL lock_timeout='500ms'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := matcher.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id=$1 FOR NO KEY UPDATE`, series); err != nil {
+		t.Fatalf("writer blocked on later series: %v", err)
+	}
+	if _, err := matcher.Exec(ctx, `INSERT INTO episode_libraries(episode_id,media_folder_id,first_seen_at) VALUES($1,$2,NOW()) `+catalog.KeepEarliestEpisodeArrivalSQL, episode, folder); err != nil {
+		t.Fatalf("matcher blocked on membership: %v", err)
+	}
+	if err := matcher.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	var restored bool
+	if err := pool.QueryRow(ctx, `SELECT count(*)=2 FROM episode_libraries WHERE episode_id IN ($1,$3) AND media_folder_id=$2`, episode, folder, second).Scan(&restored); err != nil || !restored {
+		t.Fatalf("membership restored = %v, err %v", restored, err)
 	}
 }

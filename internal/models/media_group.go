@@ -130,6 +130,7 @@ type SeriesRootMatchJob struct {
 	ObservedFileCount int
 	LeaseToken        string
 	RerunRequested    bool
+	RepairOnly        bool // The identity match remains parked while sibling links are repaired.
 }
 
 // MovieMatchJob is a claimed movie file plus the ownership token required to

@@ -347,6 +347,31 @@ func rowIsStructureEpisode(row *models.Episode, ep EpisodeResult, structureKey s
 // noFileNumber is the file number of an episode the file order lacks.
 var noFileNumber int32 = -1
 
+// episodeNumberPair returns nil when (s, e) equals the row's own numbers or does not fit.
+func episodeNumberPair(ok bool, s, e int, own EpisodeResult) (*int32, *int32) {
+	if !ok || (s == own.SeasonNumber && e == own.EpisodeNumber) ||
+		!catalog.FitsPostgresInteger(s) || !catalog.FitsPostgresInteger(e) {
+		return nil, nil
+	}
+	a, b := int32(s), int32(e) //nolint:gosec // FitsPostgresInteger checked the range
+	return &a, &b
+}
+
+func episodeInsertNumbers(ep EpisodeResult, provider string) models.EpisodeInsertNumbers {
+	var n models.EpisodeInsertNumbers
+	if provider != "" {
+		n.Provider = &provider
+	}
+	n.ProviderSeason, n.ProviderEpisode = episodeNumberPair(ep.ProviderEpisodeNumber > 0 || ep.ProviderSeasonNumber > 0, ep.ProviderSeasonNumber, ep.ProviderEpisodeNumber, ep)
+	if !ep.FileNumbered {
+		// No filename matches this episode. NULL would match its display number.
+		n.FileSeason, n.FileEpisode = &noFileNumber, &noFileNumber
+	} else {
+		n.FileSeason, n.FileEpisode = episodeNumberPair(true, ep.FileSeasonNumber, ep.FileEpisodeNumber, ep)
+	}
+	return n
+}
+
 // writeEpisodeFileNumbers stores each target's file numbers and provider
 // numbers on the row at its numbers inside tx: NULL when they equal the row's
 // own numbers, and -1 file numbers when the file order lacks the episode.
@@ -356,30 +381,15 @@ func writeEpisodeFileNumbers(ctx context.Context, tx pgx.Tx, seriesID, structure
 	seasons, numbers := make([]int32, 0, n), make([]int32, 0, n)
 	fileSeasons, fileNumbers := make([]*int32, 0, n), make([]*int32, 0, n)
 	providerSeasons, providerNumbers := make([]*int32, 0, n), make([]*int32, 0, n)
-	// pair is nil when (s, e) equals the row's own numbers or does not fit.
-	pair := func(ok bool, s, e int, own EpisodeResult) (*int32, *int32) {
-		if !ok || (s == own.SeasonNumber && e == own.EpisodeNumber) ||
-			!catalog.FitsPostgresInteger(s) || !catalog.FitsPostgresInteger(e) {
-			return nil, nil
-		}
-		a, b := int32(s), int32(e) //nolint:gosec // FitsPostgresInteger checked the range
-		return &a, &b
-	}
 	for _, ep := range targets {
 		if !catalog.FitsPostgresInteger(ep.SeasonNumber) || !catalog.FitsPostgresInteger(ep.EpisodeNumber) {
 			continue
 		}
 		seasons = append(seasons, int32(ep.SeasonNumber))  //nolint:gosec // FitsPostgresInteger checked the range
 		numbers = append(numbers, int32(ep.EpisodeNumber)) //nolint:gosec // FitsPostgresInteger checked the range
-		fs, fe := pair(ep.FileNumbered, ep.FileSeasonNumber, ep.FileEpisodeNumber, ep)
-		if !ep.FileNumbered {
-			// The file order lacks the episode: no file name names it, and
-			// -1 matches no parsed number where NULL would mean its own.
-			fs, fe = &noFileNumber, &noFileNumber
-		}
-		fileSeasons, fileNumbers = append(fileSeasons, fs), append(fileNumbers, fe)
-		ps, pe := pair(ep.ProviderEpisodeNumber > 0 || ep.ProviderSeasonNumber > 0, ep.ProviderSeasonNumber, ep.ProviderEpisodeNumber, ep)
-		providerSeasons, providerNumbers = append(providerSeasons, ps), append(providerNumbers, pe)
+		coords := episodeInsertNumbers(ep, structureSlug)
+		fileSeasons, fileNumbers = append(fileSeasons, coords.FileSeason), append(fileNumbers, coords.FileEpisode)
+		providerSeasons, providerNumbers = append(providerSeasons, coords.ProviderSeason), append(providerNumbers, coords.ProviderEpisode)
 	}
 	if _, err := tx.Exec(ctx, `
 		UPDATE episodes e
@@ -482,20 +492,25 @@ func (s *MetadataService) storeEpisodeFileNumbers(ctx context.Context, seriesID 
 	if s.dbPool == nil {
 		return nil
 	}
-	return pgx.BeginTxFunc(ctx, s.dbPool, catalog.MetadataCurationTxOptions(ctx), func(tx pgx.Tx) error {
-		if relink {
-			if _, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, seriesID); err != nil {
-				return fmt.Errorf("lock series %s: %w", seriesID, err)
+	return retryEpisodeRelink(ctx, func() error {
+		return pgx.BeginTxFunc(ctx, s.dbPool, catalog.MetadataCurationTxOptions(ctx), func(tx pgx.Tx) error {
+			var locked []int
+			var err error
+			if relink {
+				locked, err = lockEpisodeRelinkRows(ctx, tx, seriesID)
+				if err != nil {
+					return err
+				}
 			}
-		}
-		if err := writeEpisodeFileNumbers(ctx, tx, seriesID, episodeStructureOf(ctx).provider, targets); err != nil {
+			if err := writeEpisodeFileNumbers(ctx, tx, seriesID, episodeStructureOf(ctx).provider, targets); err != nil {
+				return err
+			}
+			if !relink {
+				return nil
+			}
+			_, _, err = s.relinkSeriesFiles(ctx, tx, seriesID, locked)
 			return err
-		}
-		if !relink {
-			return nil
-		}
-		_, _, err := s.relinkSeriesFiles(ctx, tx, seriesID)
-		return err
+		})
 	})
 }
 
