@@ -5,7 +5,7 @@ import type { BrowseItem } from "@/api/types";
 import CastCarousel from "@/components/CastCarousel";
 import ItemCard from "@/components/ItemCard";
 import ItemGrid from "@/components/ItemGrid";
-import { PausedCatalogPage } from "@/components/RefreshFailedNotice";
+import { CatalogPageNotice } from "@/components/RefreshFailedNotice";
 import MediaCarousel from "@/components/MediaCarousel";
 import RequestPosterCard from "@/components/RequestPosterCard";
 import { RequestToAddSection } from "@/components/RequestToAddSection";
@@ -445,7 +445,7 @@ export default function SearchResults({
       <section aria-label={t("web.search.results.allInLibrary")} className="space-y-4">
         <SectionHeader title={t("web.search.results.allInLibrary")} />
         {catalogQuery.isPagePaused ? (
-          <PausedCatalogPage onRetry={() => void catalogQuery.refetch()} />
+          <CatalogPageNotice onRetry={() => void catalogQuery.refetch()} />
         ) : null}
         <ItemGrid
           totalItems={totalItems}

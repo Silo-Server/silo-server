@@ -7,11 +7,28 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setProfileId } from "@/api/client";
 import { createEmptyQueryDefinition } from "@/api/types";
 import { catalogKeys } from "@/hooks/queries/keys";
-import { installPolicyStorageMocks } from "@/pages/admin-policy/policyTestUtils";
+import { installPolicyStorageMocks, jsonResponse } from "@/pages/admin-policy/policyTestUtils";
 import LibraryBrowse from "./LibraryBrowse";
 
 // The filters panel reads its own options; this page test is about the grid.
 vi.mock("@/components/catalog/CatalogFiltersPanel", () => ({ default: () => null }));
+
+vi.mock("@/components/ItemGrid", () => ({
+  default: ({
+    pageSize,
+    onVisibleRangeChange,
+    totalItems,
+  }: {
+    pageSize: number;
+    onVisibleRangeChange: (start: number, end: number) => void;
+    totalItems: number;
+  }) =>
+    totalItems ? (
+      <button onClick={() => onVisibleRangeChange(pageSize, pageSize + 1)}>Next page</button>
+    ) : (
+      <span>No items found.</span>
+    ),
+}));
 
 function showLibrary(
   props: Pick<ComponentProps<typeof LibraryBrowse>, "libraryType" | "browseType"> = {
@@ -65,6 +82,47 @@ describe("library browse while offline", () => {
     fireEvent.click(tryAgain);
     expect((tryAgain as HTMLButtonElement).disabled).toBe(false);
     expect(fetchMock).not.toHaveBeenCalled();
+    client.clear();
+  });
+
+  it("keeps Try again available when a failed later page is retried offline", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async (_url, options) => {
+        const body = JSON.parse(String(options?.body ?? "{}"));
+        if (body.cursor || body.seek) throw new TypeError("disconnected");
+        return jsonResponse({
+          window_cursor: "first",
+          items: [
+            {
+              content_id: "item-1",
+              type: "series",
+              title: "Example",
+              status: "matched",
+              genres: [],
+            },
+          ],
+          total: 120,
+          total_exact: true,
+          page: { has_more: true, next_cursor: "next" },
+        });
+      }),
+    );
+    const client = showLibrary();
+    fireEvent.click(await screen.findByText("Next page"));
+    await screen.findByText("Some items couldn't be loaded.");
+    const retry = screen.getByRole("button", { name: "Try again" }) as HTMLButtonElement;
+    onlineManager.setOnline(false);
+    fireEvent.click(retry);
+    await waitFor(() =>
+      expect(
+        client
+          .getQueryCache()
+          .getAll()
+          .some((q) => q.state.fetchStatus === "paused"),
+      ).toBe(true),
+    );
+    await waitFor(() => expect(retry.disabled).toBe(false));
     client.clear();
   });
 

@@ -6,7 +6,7 @@ import { captureProfileRequestContext } from "@/api/client";
 import type { BrowseItem } from "@/api/types";
 import { isNotFoundProblem } from "@/api/v2/request";
 import ItemGrid from "@/components/ItemGrid";
-import { PausedCatalogPage } from "@/components/RefreshFailedNotice";
+import { CatalogPageNotice } from "@/components/RefreshFailedNotice";
 import { cn } from "@/lib/utils";
 import { formatLocale } from "@/lib/appLocale";
 import PageUnavailable from "@/components/PageUnavailable";
@@ -538,7 +538,7 @@ function CatalogResults({
           ) : (
             <>
               {catalogQuery.isPagePaused ? (
-                <PausedCatalogPage onRetry={() => void catalogQuery.refetch()} />
+                <CatalogPageNotice onRetry={() => void catalogQuery.refetch()} />
               ) : null}
               <ItemGrid
                 totalItems={catalogQuery.data?.totalItems ?? 0}

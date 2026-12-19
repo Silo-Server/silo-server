@@ -45,7 +45,7 @@ export default function RefreshFailedNotice({
   );
 }
 
-export function PausedCatalogPage({ onRetry }: { onRetry: () => void }) {
+export function CatalogPageNotice({ onRetry }: { onRetry: () => void }) {
   const t = useT();
   return (
     <RefreshFailedNotice
