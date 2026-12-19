@@ -37,7 +37,7 @@ func insightsTestPool(t *testing.T) *pgxpool.Pool {
 		_, _ = admin.Exec(ctx, "DROP SCHEMA "+schema+" CASCADE")
 	})
 	tables := []string{
-		"users", "media_folders", "media_items", "episodes", "media_item_libraries",
+		"users", "media_folders", "media_items", "seasons", "episodes", "media_item_libraries",
 		"media_files", "stream_nodes", "admin_playback_history", "playback_sessions_sync",
 		"dashboard_metric_samples", "dashboard_node_egress_samples",
 		"dashboard_metric_daily", "dashboard_node_egress_daily", "ai_usage_daily",
@@ -193,6 +193,7 @@ func TestAdminInsightsQueriesAndHistoryFiltersDB(t *testing.T) {
 	t.Run("bandwidth", func(t *testing.T) { assertInsightsBandwidthDB(t, h) })
 	t.Run("ai_usage_window", func(t *testing.T) { assertInsightsAIWindowDB(t, pool, h) })
 	t.Run("history_filters_and_detail", func(t *testing.T) { assertInsightsHistoryFiltersAndDetailDB(t, h, seed) })
+	t.Run("season_filter", func(t *testing.T) { assertHistorySeasonFilterDB(t) })
 	t.Run("edge_cases", func(t *testing.T) { assertInsightsEdgeCasesDB(t, pool, h) })
 }
 
@@ -314,6 +315,63 @@ func assertInsightsHistoryFiltersAndDetailDB(t *testing.T, h *AdminHandler, seed
 		detail.RoutingEgressNodeName == nil || *detail.RoutingEgressNodeName != "edge-eu-1" ||
 		!detail.IsJellyfinClient || detail.LibraryName == nil || *detail.LibraryName != "Movies" {
 		t.Fatalf("unexpected history detail: %+v, err=%v", detail, err)
+	}
+}
+
+func assertHistorySeasonFilterDB(t *testing.T) {
+	t.Helper()
+	pool := insightsTestPool(t)
+	ctx := t.Context()
+	h := &AdminHandler{pool: pool}
+
+	var userID int
+	if err := pool.QueryRow(ctx, `INSERT INTO users (username, role) VALUES ('alice', 'admin') RETURNING id`).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{
+		`INSERT INTO media_items (content_id, type, title) VALUES ('movie-1', 'movie', 'Dune'), ('series-1', 'series', 'Signal Ridge')`,
+		`INSERT INTO seasons (content_id, series_id, season_number, title) VALUES ('season-1', 'series-1', 1, 'Season 1'), ('season-2', 'series-1', 2, 'Season 2')`,
+		`INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title) VALUES ('ep-s1e1', 'series-1', 'season-1', 1, 1, 'Pilot'), ('ep-s2e1', 'series-1', 'season-2', 2, 1, 'Second Dawn')`,
+	} {
+		if _, err := pool.Exec(ctx, stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	for _, row := range []struct {
+		id        string
+		item      string
+		completed bool
+		offset    time.Duration
+	}{
+		{"sess-movie", "movie-1", true, -3 * time.Hour},
+		{"sess-s1e1", "ep-s1e1", true, -2 * time.Hour},
+		{"sess-s2e1", "ep-s2e1", false, -1 * time.Hour},
+	} {
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO admin_playback_history
+				(session_id, user_id, profile_id, profile_name, media_item_id, media_file_id, play_method, started_at, ended_at, watched_seconds, completed)
+			VALUES ($1, $2, 'p-alice', 'Alice', $3, 0, 'direct', $4, $5, 600, $6)`,
+			row.id, userID, row.item, now.Add(row.offset), now.Add(row.offset+20*time.Minute), row.completed); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	s1Page, err := h.ListAdminPlaybackHistoryPage(ctx, AdminPlaybackHistoryFilter{SeasonID: "season-1"}, nil, 10)
+	if err != nil || len(s1Page.Items) != 1 || s1Page.Items[0].SessionID != "sess-s1e1" {
+		t.Fatalf("season-1 filter = %+v, err=%v; want only sess-s1e1", s1Page.Items, err)
+	}
+	s2Page, err := h.ListAdminPlaybackHistoryPage(ctx, AdminPlaybackHistoryFilter{SeasonID: "season-2"}, nil, 10)
+	if err != nil || len(s2Page.Items) != 1 || s2Page.Items[0].SessionID != "sess-s2e1" {
+		t.Fatalf("season-2 filter = %+v, err=%v; want only sess-s2e1", s2Page.Items, err)
+	}
+	emptyPage, err := h.ListAdminPlaybackHistoryPage(ctx, AdminPlaybackHistoryFilter{SeasonID: "season-missing"}, nil, 10)
+	if err != nil || len(emptyPage.Items) != 0 {
+		t.Fatalf("missing season filter = %+v, err=%v; want empty", emptyPage.Items, err)
+	}
+	seriesPage, err := h.ListAdminPlaybackHistoryPage(ctx, AdminPlaybackHistoryFilter{SeriesID: "series-1"}, nil, 10)
+	if err != nil || len(seriesPage.Items) != 2 {
+		t.Fatalf("series filter = %+v, err=%v; want 2 episode sessions", seriesPage.Items, err)
 	}
 }
 

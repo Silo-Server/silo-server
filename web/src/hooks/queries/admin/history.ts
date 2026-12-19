@@ -24,6 +24,8 @@ export interface AdminPlaybackHistoryParams {
   mediaItemId?: string;
   /** Attempts of any episode of this series. */
   seriesId?: string;
+  /** Attempts of any episode of this season. */
+  seasonId?: string;
   completed?: "all" | "true" | "false";
   search?: string;
   playMethod?: string;
@@ -58,6 +60,7 @@ export function buildAdminPlaybackHistoryQuery(
   if (params.profileId) query.profile_id = params.profileId;
   if (params.mediaItemId) query.media_item_id = params.mediaItemId;
   if (params.seriesId) query.series_id = params.seriesId;
+  if (params.seasonId) query.season_id = params.seasonId;
   if (params.completed === "true" || params.completed === "false") {
     query.completed = params.completed;
   }

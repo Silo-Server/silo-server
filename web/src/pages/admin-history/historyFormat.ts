@@ -70,6 +70,21 @@ export function historyRowLabel(row: AdminPlaybackHistoryItem, t: Translate): st
   return detail ? `${title} · ${detail}` : title;
 }
 
+export function historySeasonFilterLabel(
+  row: AdminPlaybackHistoryItem | undefined,
+  seasonId: string,
+  t: Translate,
+): string {
+  if (!row) return seasonId;
+  const seasonLabel =
+    row.season_number == null
+      ? ""
+      : row.season_number === 0
+        ? t("web.detail.seasons.specials")
+        : t("web.detail.seasons.numbered", { season: row.season_number });
+  return [row.series_title, seasonLabel].filter(Boolean).join(" · ") || seasonId;
+}
+
 /**
  * Measured watch time, or for a play recorded before it was measured the
  * server's estimate: the end position capped at the session's length.
