@@ -1105,6 +1105,38 @@ func TestDurableCompatPlaybackStoreRetireLeavesMovedPlay(t *testing.T) {
 		}
 	})
 
+	for _, action := range []string{"stop", "hide"} {
+		t.Run(action+" after expiry evicted the old binding", func(t *testing.T) {
+			id, old, next := t.Name(), uuid.NewString(), uuid.NewString()
+			stale.Put(PlaybackSession{ID: id, CompatToken: id, UpstreamSessionID: old, UpstreamPlayMethod: "direct"})
+			t.Cleanup(func() { stale.Delete(id) })
+			if err := mover.Update(id, func(play *PlaybackSession) error {
+				play.UpstreamSessionID = next
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			stale.ExpireUpstreamSession(old)
+			stop := func(token string) error {
+				if action == "hide" {
+					return stale.HideFromRouting(id, token)
+				}
+				_, err := stale.StageTerminal(id, token, watchsync.ScrobbleEvent{PlaybackSessionID: old}, true)
+				return err
+			}
+			if err := stop("wrong owner"); !errors.Is(err, ErrSessionNotFound) {
+				t.Fatalf("wrong owner: %v", err)
+			}
+			if err := stop(id); err != nil {
+				t.Fatalf("lost %s after eviction: %v", action, err)
+			}
+			row, ok, err := mover.load(id)
+			if err != nil || !ok || !row.Terminal || row.UpstreamSessionID != next || row.TerminalAuthoritative != (action == "stop") {
+				t.Fatal("terminal action did not reach the moved play")
+			}
+		})
+	}
+
 	// The owed write is the attach itself: the row learns the upstream
 	// session first, and is then retired by it.
 	t.Run("owed attach", func(t *testing.T) {

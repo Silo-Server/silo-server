@@ -476,9 +476,29 @@ func (d *DurableCompatPlaybackStore) Delete(id string) {
 	}
 }
 
-// HideFromRouting immediately makes the local routing cache terminal. It is
-// intentionally independent of Postgres so a staging outage cannot let a
-// stopped client reconstruct a fresh upstream session.
+// hideOwnedPlayLocked marks a cached play before any database I/O. If
+// expiry evicted the old binding after stop resolution, recover the owner's
+// current play under the session mutation lock. Never cache it as routable.
+func (d *DurableCompatPlaybackStore) hideOwnedPlayLocked(id, compatToken string) error {
+	if d.mem.compatTokenForID(id) != "" {
+		return d.mem.HideFromRouting(id, compatToken)
+	}
+	if compatToken == "" {
+		return ErrSessionNotFound
+	}
+	play, ok, err := d.load(id)
+	if err != nil {
+		return err
+	}
+	if !ok || play.CompatToken != compatToken {
+		return ErrSessionNotFound
+	}
+	play.Terminal = true
+	d.mem.Put(*play)
+	return nil
+}
+
+// HideFromRouting hides a caller-owned play locally and in Postgres.
 func (d *DurableCompatPlaybackStore) HideFromRouting(id, compatToken string) error {
 	if d.pool == nil {
 		return d.mem.HideFromRouting(id, compatToken)
@@ -487,7 +507,7 @@ func (d *DurableCompatPlaybackStore) HideFromRouting(id, compatToken string) err
 	defer unlockSession()
 	d.cacheMutationMu.RLock()
 	defer d.finishCacheMutation(id, compatToken)
-	if err := d.mem.HideFromRouting(id, compatToken); err != nil {
+	if err := d.hideOwnedPlayLocked(id, compatToken); err != nil {
 		return err
 	}
 	d.clearPendingUpdates(id)
@@ -738,7 +758,7 @@ func (d *DurableCompatPlaybackStore) StageTerminal(
 	defer unlockSession()
 	d.cacheMutationMu.RLock()
 	defer d.finishCacheMutation(id, compatToken)
-	if err := d.mem.HideFromRouting(id, compatToken); err != nil {
+	if err := d.hideOwnedPlayLocked(id, compatToken); err != nil {
 		return nil, err
 	}
 	d.clearPendingUpdates(id)
