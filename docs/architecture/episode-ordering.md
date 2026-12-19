@@ -62,8 +62,9 @@ episodes and keeps them apart until the structure is chosen
    the **bridge** (`bridgeEpisodes`): a shared provider ID, then equal-size
    runs of consecutive same-day episodes, then the same numbers on the same
    day, then the gaps between matched neighbours, and last the same numbers
-   on air dates a day apart. That last pass compares the structure episode's
-   default-order numbers and pairs only in a regular season where both
+   on air dates a day apart. Both same-day passes and the day-apart pass use
+   the structure provider's default numbers when available, since a chosen
+   order can swap episodes. The last pass pairs only in a regular season where both
    providers list the same episode numbers, each once, and no stronger match
    pairs different numbers. A bridged episode keeps the structure provider's
    season and number.

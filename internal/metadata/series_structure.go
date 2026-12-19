@@ -282,9 +282,9 @@ func searchStructureProvider(providers []providerStructure, episodeChain []strin
 //
 //  1. a shared provider ID;
 //  2. an air date on which both providers list the same number of episodes,
-//     each a consecutive run within one season, paired in episode order
+//     each a consecutive run within one season, paired in default order
 //     (one each is the plain case; two each is a double bill);
-//  3. the same numbers on the same date;
+//  3. the same default-order numbers on the same date;
 //  4. a gap between two matched neighbors: when the other provider has as
 //     many unmatched regular episodes between them as the structure provider
 //     has between the episodes they matched, pair those in order. This
@@ -342,6 +342,13 @@ func bridgeEpisodes(structure []*EpisodeResult, other []EpisodeResult) map[int]*
 		if len(targets) != len(indexes) {
 			continue
 		}
+		// Only the structure provider can be in an alternate order. Sort
+		// this date's pointers without changing the order shown to viewers.
+		sort.Slice(targets, func(a, b int) bool {
+			sa, na := defaultPlace(*targets[a])
+			sb, nb := defaultPlace(*targets[b])
+			return sa < sb || (sa == sb && na < nb)
+		})
 		sort.SliceStable(indexes, func(a, b int) bool { return episodeBefore(&other[indexes[a]], &other[indexes[b]]) })
 		otherRun := make([]*EpisodeResult, len(indexes))
 		for k, i := range indexes {
@@ -357,7 +364,8 @@ func bridgeEpisodes(structure []*EpisodeResult, other []EpisodeResult) map[int]*
 
 	byNumbers := make(map[episodeResultKey]*EpisodeResult, len(structure))
 	for _, episode := range structure {
-		byNumbers[episodeResultKey{seasonNumber: episode.SeasonNumber, episodeNumber: episode.EpisodeNumber}] = episode
+		season, number := defaultPlace(*episode)
+		byNumbers[episodeResultKey{seasonNumber: season, episodeNumber: number}] = episode
 	}
 	pairSameNumbers(byNumbers, other, matched, taken, pair, func(episode, target *EpisodeResult) bool {
 		date := episodeAirDate(episode.AirDate)
@@ -492,12 +500,13 @@ func bridgeGaps(structure []*EpisodeResult, other []EpisodeResult, matched map[i
 	pairRun(order[last+1:], position[matched[order[last]]]+1, len(regular))
 }
 
-// consecutiveRun reports whether episodes, in order, are consecutive
-// episodes of one season.
+// consecutiveRun reports whether the episodes form one uninterrupted run
+// in a single season of the provider's default order.
 func consecutiveRun(episodes []*EpisodeResult) bool {
 	for k := 1; k < len(episodes); k++ {
-		if episodes[k].SeasonNumber != episodes[0].SeasonNumber ||
-			episodes[k].EpisodeNumber != episodes[k-1].EpisodeNumber+1 {
+		season, number := defaultPlace(*episodes[k])
+		prevSeason, prevNumber := defaultPlace(*episodes[k-1])
+		if season != prevSeason || number != prevNumber+1 {
 			return false
 		}
 	}
