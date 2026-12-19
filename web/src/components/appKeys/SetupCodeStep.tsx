@@ -82,15 +82,33 @@ export function SetupCodeStep({ appCode, expiresAt, onRenew, renewing }: Props) 
     const ended =
       status.data?.state === "expired" ||
       (status.error instanceof V2ProblemError && status.error.problemType === "app_code_invalid");
+    // Once the grace is over the outcome may still be unknown (a late
+    // commit, or failed reads): the person can ask once more. A code the
+    // server no longer knows can't be checked.
+    const gone =
+      status.error instanceof V2ProblemError && status.error.problemType === "app_code_invalid";
     return (
-      <SessionCodeStep
-        key={ended ? "ended" : "live"}
-        appCode={appCode}
-        expiresAt={ended ? 0 : expiresAt}
-        onRenew={onRenew}
-        renewing={renewing}
-        setup
-      />
+      <>
+        <SessionCodeStep
+          key={ended ? "ended" : "live"}
+          appCode={appCode}
+          expiresAt={ended ? 0 : expiresAt}
+          onRenew={onRenew}
+          renewing={renewing}
+          setup
+        />
+        {!polling && !gone && (
+          <Button
+            type="button"
+            variant="link"
+            className="h-auto px-0 whitespace-normal"
+            disabled={status.isFetching}
+            onClick={() => void status.refetch()}
+          >
+            {t("web.settings.setupDevice.checkAgain")}
+          </Button>
+        )}
+      </>
     );
   }
   const device = used.device?.name || t("web.settings.setupDevice.unknownDevice");

@@ -818,11 +818,14 @@ func (a *AppKeySignIn) UndoSetupAppCode(ctx context.Context, claims *Claims, han
 		if personID == nil {
 			return nil
 		}
-		// Replaced since the redeem: the recorded key is revoked and the
-		// account holds a newer live one.
+		// Replaced since the redeem: the recorded key was revoked by a
+		// replacement, which makes the new key in the same transaction, so
+		// the live key is no newer than that revocation. A key enrolled after
+		// an earlier undo revoked the recorded one (a retried undo whose
+		// first answer was lost) is newer, and is not reported.
 		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM auth_person_keys old
 				JOIN auth_person_keys live ON live.user_id = old.user_id AND live.revoked_at IS NULL AND live.id <> old.id
-				WHERE old.id = $1 AND old.user_id = $2 AND old.revoked_at IS NOT NULL)`,
+				WHERE old.id = $1 AND old.user_id = $2 AND old.revoked_at IS NOT NULL AND live.created_at <= old.revoked_at)`,
 			*personID, claims.UserID).Scan(&replaced); err != nil {
 			return fmt.Errorf("checking the redeemed person key: %w", err)
 		}

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { SessionAppCode } from "@/api/v2/appCodes";
 import { expectNoLinkCarrying } from "./codeLinkGuard.test-support";
 import { V2ProblemError } from "@/api/v2/request";
-import { SETUP_STATUS_POLL_MS, SetupCodeStep } from "./SetupCodeStep";
+import { SETUP_STATUS_GRACE_MS, SETUP_STATUS_POLL_MS, SetupCodeStep } from "./SetupCodeStep";
 
 const state = vi.hoisted(() => ({
   readAppCodeStatus: vi.fn(),
@@ -30,16 +30,11 @@ const code = {
 
 let client: QueryClient;
 
-function mount(onRenew = vi.fn()) {
+function mount(onRenew = vi.fn(), expiresAt = Date.now() + 600_000) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <SetupCodeStep
-        appCode={code}
-        expiresAt={Date.now() + 600_000}
-        onRenew={onRenew}
-        renewing={false}
-      />
+      <SetupCodeStep appCode={code} expiresAt={expiresAt} onRenew={onRenew} renewing={false} />
     </QueryClientProvider>,
   );
   return onRenew;
@@ -184,6 +179,30 @@ it("points to the device list when the setup can no longer be undone", async () 
   );
   mount();
   fireEvent.click(await screen.findByRole("button", { name: "Not you? Remove it" }));
-  expect((await screen.findByRole("alert")).textContent).toContain("can't be undone here");
+  expect((await screen.findByRole("alert")).textContent).toContain("check your account key");
   expect(screen.queryByRole("button", { name: "Not you? Remove it" })).toBeNull();
+});
+
+// Past the code's deadline and the whole grace, with every read failing, the
+// outcome is unknown: the person can check again and see a late redeem.
+it("offers to check again once the grace is over", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    state.readAppCodeStatus.mockRejectedValue(new Error("network"));
+    mount(vi.fn(), Date.now() + 1_000);
+    await vi.advanceTimersByTimeAsync(1_000 + SETUP_STATUS_GRACE_MS + SETUP_STATUS_POLL_MS);
+    const calls = state.readAppCodeStatus.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(SETUP_STATUS_POLL_MS * 3);
+    expect(state.readAppCodeStatus.mock.calls.length).toBe(calls);
+    state.readAppCodeStatus.mockResolvedValue({
+      state: "used",
+      expires_at: "2026-12-19T01:10:00Z",
+      used_at: "2026-12-19T01:10:20Z",
+      device: { id: "0c5f1a52-7e0c-4f0e-9f43-2f1f6f0c7d11", name: "Late phone", platform: "ios" },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Already scanned it? Check again" }));
+    expect(await screen.findByRole("heading", { name: "Late phone is set up" })).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -155521,6 +155521,12 @@
       "value": "Set up another device"
     }
   ],
+  "web.settings.setupDevice.checkAgain": [
+    {
+      "type": 0,
+      "value": "Already scanned it? Check again"
+    }
+  ],
   "web.settings.setupDevice.codeInstructions": [
     {
       "type": 0,
@@ -155576,7 +155582,7 @@
   "web.settings.setupDevice.undoUnavailable": [
     {
       "type": 0,
-      "value": "This setup can't be undone here anymore. Remove the device from your device list below, and if you don't recognize it, ask your server's administrator to reset your account key."
+      "value": "This setup can't be undone here anymore. Remove the device from your device list below. If you don't recognize it, check your other devices and ask your server's administrator to check your account key."
     }
   ],
   "web.settings.setupDevice.unknownDevice": [

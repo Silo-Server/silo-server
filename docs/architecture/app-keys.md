@@ -1097,9 +1097,11 @@ code without recording the keys it enrolled. The status read still answers
 `used`, with no device, and the undo refuses the code; so does a code the
 hourly cleanup has deleted. The panel then sends the person to the device
 list. Removing the device there doesn't revoke a person key that redeem
-enrolled on an account that had none, so the panel also asks the person to
-have an administrator reset the account key (`revokeAdminUserPersonKey`) if
-they don't recognize the device, and to review the account's other devices.
+enrolled on an account that had none, but without the code record the panel
+can't tell whether it did. So it asks the person, if they don't recognize the
+device, to check the account's other devices and have an administrator check
+the account key, rather than reset it: a reset (`revokeAdminUserPersonKey`)
+acts on the current key, which may be the owner's own.
 The window is the code's ten minutes during the deploy.
 
 **The app can preview it.** `POST /auth/app-codes/preview` (public,
@@ -1114,7 +1116,9 @@ A sign-in link's code is previewed as unbound, because the preview has no
 person key to choose redeem's binding from. With local password sign-in off,
 it refuses a sign-in link's code that redeem would accept with the account's
 own provider-bound person key. That refusal fails closed: the app opens
-normal sign-in without the account name. The preview reveals nothing beyond what redeeming the code
+normal sign-in without the account name. A join code has no account to name, so the preview
+refuses it although redeem accepts it; an app joining through an invitation
+redeems without a preview. The preview reveals nothing beyond what redeeming the code
 would. The status read answers a demo visitor `app_code_invalid`: demo
 visitors share one account, so a device another visitor set up isn't theirs.
 
