@@ -135,15 +135,23 @@ func hwAccelBalancesRenderDevices(hwAccel string) bool {
 // playback.hw_device is empty, or "" when the host has none.
 //
 // It is the device auto-detection verified the backend on, not whatever sorts
-// first under /dev/dri, which on a mixed-vendor host is a different GPU. With
-// nothing verified it falls back to that first render node, the one
-// appendHWAccelArgs resolves an empty value to. Nothing verified is not only the
-// cold-process case: an explicitly configured backend short-circuits
-// resolution, so a host running hw_accel=qsv with no hw_device never walks its
-// hardware.
+// first under /dev/dri, which on a mixed-vendor host is a different GPU.
+//
+// Nothing verified is not only the cold-process case: an explicitly configured
+// backend short-circuits resolution, so a host running hw_accel=qsv with no
+// hw_device walks its hardware only when something like the admin hardware
+// page asks. Until then it takes the first render node of the backend's vendor,
+// classified as the walk classifies them (Intel for QSV, any non-NVIDIA node
+// for VAAPI). That is the node the walk tries first, so a later walk confirms
+// it rather than moving the workload to another GPU (#5921). With no node of
+// that vendor it keeps the first render node, the one appendHWAccelArgs
+// resolves an empty value to.
 func defaultHWDevice(resolvedHWAccel string) string {
 	if verified := VerifiedHWDevice(resolvedHWAccel); verified != "" {
 		return verified
+	}
+	if devices := collectHWCandidates("").devicesFor(resolvedHWAccel); len(devices) > 0 {
+		return devices[0]
 	}
 	return detectRenderDevice(defaultDRIDir)
 }
