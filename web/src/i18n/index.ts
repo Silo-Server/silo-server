@@ -35,6 +35,13 @@ export {
   type RichValues,
   type TextValues,
 } from "./format";
-export { useAdminMessages, useAppLanguage, useServerText, useT, type Translate } from "./hooks";
+export {
+  useAdminMessages,
+  useAppLanguage,
+  useServerRichText,
+  useServerText,
+  useT,
+  type Translate,
+} from "./hooks";
 export { lazyWithExtraMessages } from "./lazy";
 export { AppIntlProvider } from "./provider";

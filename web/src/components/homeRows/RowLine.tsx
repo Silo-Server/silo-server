@@ -1,7 +1,9 @@
+import { Children, type ReactNode } from "react";
 import { Star, type LucideIcon } from "lucide-react";
 import { ListRow, MetaDot, type ListRowProps } from "@/components/calm/ListRow";
 import { PosterPeek } from "@/components/calm/PosterPeek";
 import type { PeekRequest } from "@/components/calm/usePeekLimiter";
+import { LineTitle } from "@/components/TitleLine";
 import { rowKindGroup } from "@/lib/homeRows/catalog";
 import { holdsCollections } from "@/lib/sectionTypes";
 import {
@@ -11,10 +13,44 @@ import {
   type DescriptionPart,
 } from "@/lib/homeRows/describe";
 import type { HomeRow, PageRef, Surface } from "@/lib/homeRows/types";
-import { useT } from "@/i18n";
+import { useServerRichText, useT } from "@/i18n";
 import { homeRowTitleKey, useHomeRowTitle } from "@/lib/sectionTitle";
+import type { MessageKey } from "@/locales/keys";
 import { GROUP_ICONS } from "./rowIcons";
 import { RowOriginBadge } from "./RowOriginBadge";
+
+/** Default server row titles that embed a library or title name inside translated words. */
+const TITLE_LINE_ARG: Partial<Record<MessageKey, string>> = {
+  "home.section.becauseYouWatchedTitle": "title",
+  "home.section.recentlyAddedIn": "library",
+  "home.section.recentlyReleasedIn": "library",
+  "home.section.recentlyReleasedEpisodesIn": "library",
+};
+
+function WrappingTitleParts({ children }: { children: ReactNode }) {
+  return Children.map(children, (part) =>
+    typeof part === "string" ? (
+      <span className="line-clamp-2 max-w-full shrink-0 overflow-hidden text-ellipsis whitespace-pre-wrap">
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  );
+}
+
+function splitEmbeddedTitle(serverEnglish: string, embeddedName: string): ReactNode | undefined {
+  if (!embeddedName || !serverEnglish.endsWith(embeddedName)) return undefined;
+  const idx = serverEnglish.length - embeddedName.length;
+  const parts: ReactNode[] = [];
+  if (idx > 0) parts.push(serverEnglish.slice(0, idx));
+  parts.push(
+    <LineTitle key="embedded" className="basis-[6em]">
+      {embeddedName}
+    </LineTitle>,
+  );
+  return parts;
+}
 
 export interface RowLineProps extends Pick<
   ListRowProps,
@@ -75,13 +111,28 @@ export function RowLine({
 }: RowLineProps) {
   const t = useT();
   const rowTitle = useHomeRowTitle();
+  const serverRichText = useServerRichText();
+  const keyed = homeRowTitleKey(row);
+  const titleArg = keyed ? TITLE_LINE_ARG[keyed.key as MessageKey] : undefined;
+  const embeddedName = titleArg ? keyed?.args?.[titleArg] : undefined;
+  let titleNode: ReactNode | undefined;
+  if (keyed && titleArg && typeof embeddedName === "string") {
+    const rich =
+      serverRichText(keyed.key, keyed.args, {
+        [titleArg]: <LineTitle className="basis-[6em]">{embeddedName}</LineTitle>,
+      }) ?? splitEmbeddedTitle(row.title, embeddedName);
+    if (rich !== undefined) {
+      titleNode = <WrappingTitleParts>{rich}</WrappingTitleParts>;
+    }
+  }
   return (
     <ListRow
       {...rest}
       id={row.id}
       title={rowTitle(row)}
+      titleNode={titleNode}
       // A name someone typed can be in either script; the server's own titles are translated.
-      titleDir={homeRowTitleKey(row) ? undefined : "auto"}
+      titleDir={keyed ? undefined : "auto"}
       collapsed={!row.shown}
       collapsedText={collapsedRowText(surface, page, pageLabel)}
       art={<PosterPeek icon={icon ?? GROUP_ICONS[rowKindGroup(row.sectionType)]} request={peek} />}
