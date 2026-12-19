@@ -712,19 +712,74 @@ func (s *Service) align(ctx context.Context, r *run) (Outcome, error) {
 		return outcome, err
 	}
 	r.report(ctx, PhaseMatching, matchingStart)
+	runtime := time.Duration(plan.Runtime * float64(time.Second))
 	alignment, err := Align(windows, cues)
-	if errors.Is(err, ErrNoSpeech) {
+	if err != nil && !errors.Is(err, ErrNoSpeech) {
+		return outcome, err
+	}
+	noSpeech := err != nil
+	if noSpeech || Decide(alignment, subj.timing, runtime) == StatusNoMatch {
+		// The planned stream may be a dub the subtitle does not follow;
+		// before reporting no_match, listen to the file's other streams.
+		other, otherOn, ok, err := s.alignOtherStreams(ctx, r, file, plan, cues, decoded)
+		if err != nil {
+			outcome.ExecutedOn = otherOn
+			return outcome, err
+		}
+		if ok {
+			alignment, noSpeech = other, false
+			outcome.ExecutedOn = otherOn
+		}
+	}
+	if noSpeech {
 		outcome.Status = string(StatusNoMatch)
 		outcome.Confidence = new(0.0)
 		return outcome, nil
 	}
-	if err != nil {
-		return outcome, err
-	}
-	outcome.Status = string(Decide(alignment, subj.timing, time.Duration(plan.Runtime*float64(time.Second))))
+	outcome.Status = string(Decide(alignment, subj.timing, runtime))
 	outcome.Confidence = &alignment.Confidence
 	outcome.Result = &alignment.Timing
 	return outcome, nil
+}
+
+// alignOtherStreams aligns the cues against the file's other audio streams,
+// in the order fallbackAudioStreams ranks them, and returns the first
+// alignment that matches. A stream the file itself can't decode is skipped.
+// Any other read failure (no node, a busy host, a canceled run, a storage
+// error loading cached speech) means the subtitle was never heard against
+// that stream, so when no stream matches, the first such error is returned,
+// with where that stream ran, and the job fails with it rather than ending
+// no_match. Each stream reports its phases and decode progress as the planned
+// stream does.
+func (s *Service) alignOtherStreams(ctx context.Context, r *run, file *models.MediaFile, used speechPlan, cues []subtitles.SubtitleCue, decoded func(done, total int)) (Alignment, string, bool, error) {
+	runtime := time.Duration(used.Runtime * float64(time.Second))
+	background := r.job.Trigger == TriggerAuto
+	var unread error
+	var unreadOn string
+	for _, stream := range fallbackAudioStreams(file.AudioTracks, r.subject.language, used.AudioStream) {
+		if err := ctx.Err(); err != nil {
+			return Alignment{}, unreadOn, false, err
+		}
+		plan, err := planSpeechStream(file, stream)
+		if err != nil {
+			break
+		}
+		r.report(ctx, PhaseAnalyzing, 0)
+		windows, _, executedOn, err := s.speechForPlan(ctx, file, plan, background, decoded)
+		if err != nil {
+			if unread == nil && failureOf(err) != FailureNoAudio {
+				unread, unreadOn = err, executedOn
+			}
+			continue
+		}
+		r.report(ctx, PhaseMatching, matchingStart)
+		alignment, err := Align(windows, cues)
+		if err != nil || Decide(alignment, r.subject.timing, runtime) == StatusNoMatch {
+			continue
+		}
+		return alignment, executedOn, true, nil
+	}
+	return Alignment{}, unreadOn, false, unread
 }
 
 // Causes failureOf tells apart.
@@ -766,6 +821,11 @@ func (s *Service) speech(ctx context.Context, file *models.MediaFile, language s
 	if err != nil {
 		return nil, plan, "", fmt.Errorf("%w: %w", errNoUsableAudio, err)
 	}
+	return s.speechForPlan(ctx, file, plan, background, decoded)
+}
+
+// speechForPlan returns the speech levels of one planned stream, as speech does.
+func (s *Service) speechForPlan(ctx context.Context, file *models.MediaFile, plan speechPlan, background bool, decoded func(done, total int)) ([]mediasample.SpeechLevels, speechPlan, string, error) {
 	plans := []speechPlan{plan}
 	if plan.CenterChannel {
 		downmix := plan
