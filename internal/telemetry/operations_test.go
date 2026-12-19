@@ -71,3 +71,32 @@ func TestDependencySpanRedactsErrors(t *testing.T) {
 		}
 	}
 }
+
+// A long job must not grow one trace without bound (#6354): past its budget a
+// dependency call records no span, and the caller's span is not exposed as if
+// it were the dependency's.
+func TestDependencySpanBudgetCapsRecordedSpans(t *testing.T) {
+	exporter := tracetest.NewInMemoryExporter()
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter))
+	previous := otel.GetTracerProvider()
+	otel.SetTracerProvider(provider)
+	t.Cleanup(func() { otel.SetTracerProvider(previous); _ = provider.Shutdown(context.Background()) })
+
+	ctx, job := provider.Tracer("test").Start(t.Context(), "work.scan")
+	ctx, unrecorded := WithDependencySpanBudget(ctx, 2)
+	for range 5 {
+		depCtx, finish := StartDependency(ctx, "postgres", "worker", "select")
+		if span := trace.SpanFromContext(depCtx); span.IsRecording() && span.SpanContext().SpanID() == job.SpanContext().SpanID() {
+			t.Fatal("an unrecorded dependency call exposed the job span as its own")
+		}
+		finish(nil)
+	}
+	job.End()
+
+	if got := unrecorded(); got != 3 {
+		t.Fatalf("unrecorded = %d, want 3", got)
+	}
+	if got := len(exporter.GetSpans()); got != 3 {
+		t.Fatalf("exported spans = %d, want the job span and 2 dependency spans", got)
+	}
+}
