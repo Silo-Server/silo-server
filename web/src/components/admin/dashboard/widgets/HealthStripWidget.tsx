@@ -17,6 +17,14 @@ import { useT } from "@/i18n";
 const POSTGRES = "Postgres";
 const REDIS = "Redis";
 
+const STRIP_CARD_CLASS = "@container/health h-full py-3";
+const STRIP_GRID_CLASS =
+  "grid min-h-0 flex-1 grid-cols-2 content-center gap-3 sm:grid-cols-3 @max-2xl/health:-my-3 @max-2xl/health:content-center-safe @max-2xl/health:overflow-y-auto @max-2xl/health:py-3 lg:min-[1024px]:@2xl/health:grid-cols-6";
+// Version and Uptime only show a detail line for dirty builds or pending
+// restarts; the four remaining cells always carry a detail line. Matching that
+// keeps the 2-column narrow skeleton aligned with the loaded row heights.
+const SKELETON_CELLS = [false, false, true, true, true, true] as const;
+
 /**
  * One-line deployment health.
  *
@@ -48,11 +56,22 @@ export function HealthStripWidget() {
   const healthyNodes = enabledNodes.filter((node) => node.healthy).length;
 
   if (statusQuery.isLoading) {
-    // Content-sized rows (narrow screens) need a minimum height. It is in rem
-    // and below the grid's fixed row (--admin-row-h in app.css), so it fits one
-    // row at any browser font size; a px minimum overflows the row when a small
-    // default font shrinks it.
-    return <Skeleton className="h-full min-h-23 rounded-2xl" />;
+    // Mirror the loaded strip's card shell and responsive cell grid so
+    // content-sized rows on narrow screens reserve the loaded height at any
+    // browser font size, and fixed rows on wide screens keep the same frame.
+    return (
+      <Card className={STRIP_CARD_CLASS} aria-busy="true">
+        <CardContent className={STRIP_GRID_CLASS}>
+          {SKELETON_CELLS.map((hasDetail, index) => (
+            <CellShell key={index}>
+              <Skeleton className="h-4 w-16 max-w-full" />
+              <Skeleton className="mt-1 h-[1.1875rem] w-20 max-w-full" />
+              {hasDetail ? <Skeleton className="mt-1 h-[0.9375rem] w-14 max-w-full" /> : null}
+            </CellShell>
+          ))}
+        </CardContent>
+      </Card>
+    );
   }
 
   if (statusQuery.error || !status) {
@@ -80,8 +99,8 @@ export function HealthStripWidget() {
     // edge. Because that second line can be out of view, a cell with a warning
     // or error moves ahead of the healthy ones there (see HealthCell), so the
     // visible line never looks healthy while a cell out of view has a warning or error.
-    <Card className="@container/health h-full py-3">
-      <CardContent className="grid min-h-0 flex-1 grid-cols-2 content-center gap-3 sm:grid-cols-3 @max-2xl/health:-my-3 @max-2xl/health:content-center-safe @max-2xl/health:overflow-y-auto @max-2xl/health:py-3 lg:min-[1024px]:@2xl/health:grid-cols-6">
+    <Card className={STRIP_CARD_CLASS}>
+      <CardContent className={STRIP_GRID_CLASS}>
         <HealthCell
           icon={Tag}
           label={t("web.admin.dashboard.widgets.healthStrip.version")}
