@@ -3494,6 +3494,13 @@ const extraParentID = `COALESCE(e.series_id, CASE WHEN NOT EXISTS (
 	           AND NOT COALESCE($4 = ANY(q.deferred_extra_paths), false)))
 ) THEN NULLIF(mf.content_id, '') END)`
 
+// The movie queue stops claiming a job beneath a root the matcher skipped as
+// a misplaced series, so that job neither keeps an owner open nor carries an
+// extra.
+const notUnderSkippedSeries = `NOT EXISTS (SELECT 1 FROM skipped_media_roots sr
+	WHERE sr.media_folder_id = mf.media_folder_id AND sr.reason = '` + models.SkippedRootSeriesInMovieLibrary + `'
+	  AND strpos(mf.file_path, sr.root_path || '/') = 1)`
+
 // A missing owner may still resolve. Distinct known owners cannot agree.
 type extraParent struct {
 	id        string
@@ -3533,11 +3540,12 @@ func findExtraParentForStem(ctx context.Context, db fileQueryer, folderID int, d
 // Rows marked missing still count: dropping them could leave a sibling as the sole
 // owner and bind the extra to the wrong item. A movie library queues each
 // movie file as it writes it, so there an unlinked file counts only while a
-// match job holds it: the matcher leaves a skipped file, such as a stray
-// episode, unlinked for good. Other libraries queue later or not at all, and
-// the stem lookup always counts unlinked files, so a new movie's own trailer
-// waits for its match. Rows at excludePaths are ignored: they are extras
-// still carrying a primary link from before they were classified.
+// match job that can still run holds it: the matcher leaves a skipped file,
+// such as a stray episode, unlinked for good. Other libraries queue later or
+// not at all, and the stem lookup always counts unlinked files, so a new
+// movie's own trailer waits for its match. Rows at excludePaths are ignored:
+// they are extras still carrying a primary link from before they were
+// classified.
 func findExtraParentForDir(ctx context.Context, db fileQueryer, folderID int, dir, extraPath string, excludePaths []string) (extraParent, error) {
 	if excludePaths == nil {
 		excludePaths = []string{}
@@ -3556,7 +3564,7 @@ func findExtraParentForDir(ctx context.Context, db fileQueryer, folderID int, di
 			  AND (mf.content_id IS NOT NULL OR mf.episode_id IS NOT NULL OR (mf.missing_since IS NULL AND (
 				NOT EXISTS (SELECT 1 FROM media_folders f WHERE f.id = $1 AND lower(trim(f.type)) IN ('movie', 'movies'))
 				OR EXISTS (SELECT 1 FROM movie_match_queue q
-					WHERE q.media_file_id = mf.id AND q.state IN ('pending', 'parked')))))
+					WHERE q.media_file_id = mf.id AND q.state IN ('pending', 'parked') AND `+notUnderSkippedSeries+`))))
 			LIMIT 3
 		)
 		SELECT `+extraParentSelection+`

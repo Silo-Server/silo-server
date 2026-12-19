@@ -520,14 +520,15 @@ func (r *MovieMatchQueueRepository) Delete(ctx context.Context, mediaFileID int,
 	return r.completeMovie(ctx, mediaFileID, leaseToken, false, false)
 }
 
-// Discard completes an intentionally skipped file without trying to attach
-// extras to a movie that the matcher deliberately did not create. Extras its
-// job carried go to whichever sibling now owns them.
+// Discard deletes an intentionally skipped file's job, even when a rerun was
+// requested, without trying to attach extras to a movie that the matcher
+// deliberately did not create. A sync queues the file again if it becomes
+// eligible. Extras the job carried go to whichever sibling now owns them.
 func (r *MovieMatchQueueRepository) Discard(ctx context.Context, mediaFileID int, leaseToken string) error {
 	return r.completeMovie(ctx, mediaFileID, leaseToken, true, true)
 }
 
-func (r *MovieMatchQueueRepository) completeMovie(ctx context.Context, mediaFileID int, leaseToken string, attached, handOff bool) error {
+func (r *MovieMatchQueueRepository) completeMovie(ctx context.Context, mediaFileID int, leaseToken string, attached, discard bool) error {
 	if err := r.requireConfigured(); err != nil {
 		return err
 	}
@@ -546,7 +547,7 @@ func (r *MovieMatchQueueRepository) completeMovie(ctx context.Context, mediaFile
 				updated_at = NOW()
 			WHERE media_file_id = $1
 			  AND lease_token = $2
-			  AND rerun_requested
+			  AND rerun_requested AND NOT $4
 			RETURNING media_folder_id, deferred_extra_paths, updated_at, lease_token, extra_former_owners
         ), attaching AS (
 			UPDATE movie_match_queue
@@ -558,13 +559,13 @@ func (r *MovieMatchQueueRepository) completeMovie(ctx context.Context, mediaFile
 		DELETE FROM movie_match_queue
 		WHERE media_file_id = $1
 		  AND lease_token = $2
-		  AND NOT rerun_requested
+		  AND (NOT rerun_requested OR $4)
 		  AND (deferred_extra_paths IS NULL OR $3)
 	        RETURNING media_folder_id, deferred_extra_paths, updated_at, lease_token, extra_former_owners
         )
         SELECT * FROM rerun UNION ALL SELECT * FROM finished UNION ALL SELECT * FROM attaching
-    `, mediaFileID, leaseToken, attached)
-	return r.finishExtras(ctx, row, mediaFileID, attached, handOff)
+    `, mediaFileID, leaseToken, attached, discard)
+	return r.finishExtras(ctx, row, mediaFileID, attached, discard)
 }
 
 func (r *MovieMatchQueueRepository) DeleteByFolder(ctx context.Context, folderID int) (int, error) {
@@ -961,7 +962,9 @@ func (r *MovieMatchQueueRepository) loadFilesByIDs(ctx context.Context, ids []in
 	for _, id := range ids {
 		file := filesByID[id]
 		if file == nil {
-			if err := r.Discard(ctx, id, leaseToken); err != nil {
+			// Attaching here would hold up the rest of the claimed batch.
+			// The next scan retries any extras this job carried.
+			if err := r.completeMovie(ctx, id, leaseToken, true, false); err != nil {
 				return nil, fmt.Errorf("deleting stale movie queue row %d: %w", id, err)
 			}
 			continue

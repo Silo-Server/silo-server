@@ -95,7 +95,7 @@ func (r *MovieMatchQueueRepository) DeferMovieExtras(ctx context.Context, folder
 // A successful match keeps its lease until the scanner acknowledges the paths.
 // Failures and requested reruns release their leases. Use the returned queue
 // state so their provisional attachment cannot acknowledge the next attempt.
-func (r *MovieMatchQueueRepository) finishExtras(ctx context.Context, row pgx.Row, fileID int, attached, handOff bool) error {
+func (r *MovieMatchQueueRepository) finishExtras(ctx context.Context, row pgx.Row, fileID int, attached, discard bool) error {
 	batch := models.MovieExtraBatch{FileID: fileID}
 	err := row.Scan(&batch.FolderID, &batch.Paths, &batch.UpdatedAt, &batch.LeaseToken, &batch.FormerOwners)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -108,8 +108,7 @@ func (r *MovieMatchQueueRepository) finishExtras(ctx context.Context, row pgx.Ro
 		return nil
 	}
 	if attached {
-		// A deleted row returns its old lease token; a kept rerun clears it.
-		if handOff && batch.LeaseToken != "" {
+		if discard {
 			r.handOffExtras(ctx, batch)
 		}
 		return nil
