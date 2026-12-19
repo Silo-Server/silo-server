@@ -650,9 +650,13 @@ The serving host decides the class of a path, never the client.
   `AwaitDevice` (`internal/directconn/settle.go`). An immediate answer takes
   one store read. After a wait, even a timeout, a fresh read checks enrollment,
   policy and the current path before choosing a route or signing a receipt.
-  If the registration confirms the current host's node and disco keys, the
-  engine holds the device as a peer and the host has yet to confirm the path,
-  it waits up to `pathSettleBudget` (750 ms). This allows one probe interval
+  The engine must hold the device as a peer. A live registration that confirms
+  the current host's node and disco keys allows the host to wait for its own
+  confirmation. On cold start, playback can beat the registration carrying
+  the device's first confirmation. A `direct_only` peer with registered
+  endpoints and no confirmations yet gets the same wait. Automatic can fall
+  back immediately in that gap. A stale host confirmation does not qualify.
+  Both cases use `pathSettleBudget` (750 ms). This allows one probe interval
   plus time for the reply and publication. The engine probes 32 peers at a
   time with a 500 ms timeout. Enough unresponsive peers can delay the next
   ping past the deadline. The host then answers with the evidence it has.
@@ -683,7 +687,8 @@ The serving host decides the class of a path, never the client.
   leaves the others running. Canceling the last one stops the poller.
   Only a full timeout starts `pathSettleBackoff` (30 s). A claim includes
   the device's node key, both disco keys and the registered endpoints.
-  Planning also includes the host endpoint the device confirms. The listener
+  Planning also includes the host endpoint when the device confirms it.
+  Its first confirmation therefore permits a fresh wait after a timeout. The listener
   uses the peer cache's endpoints and tracks its misses separately.
   A routine registration refresh preserves backoff. The key excludes the
   presence expiry, which Redis rebases on each read. Admission checks the

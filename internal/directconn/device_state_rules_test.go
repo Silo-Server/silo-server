@@ -104,7 +104,11 @@ func (s *raceBeforeWriteStore) PutDeviceReplacing(ctx context.Context, d server.
 // disco key disco sends it from endpoint, confirming the given peers.
 func (f *hostFixture) registerConfirming(principal server.Principal, disco protocol.DiscoKey, endpoint netip.AddrPort, confirms ...protocol.Confirmation) {
 	f.t.Helper()
-	body, err := json.Marshal(protocol.Registration{NodeKey: principal.NodeKey, DiscoKey: disco, Endpoints: []netip.AddrPort{endpoint}, Confirmations: confirms})
+	reg := protocol.Registration{NodeKey: principal.NodeKey, DiscoKey: disco, Confirmations: confirms}
+	if endpoint.IsValid() {
+		reg.Endpoints = []netip.AddrPort{endpoint}
+	}
+	body, err := json.Marshal(reg)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -143,55 +147,54 @@ func dropEnginePeers(e *lifecycleEngine) {
 	e.peers = nil
 }
 
-// A device's engine counts its path to the API host as direct before the host's
-// engine does: the host pings each peer only every 500 ms. A request that asks
-// for direct in between waits for the host's confirmation, and wakes when it is
-// published, but only when the device's registration confirms this host engine
-// and the engine holds the device, and for at most pathSettleBudget. Any other
-// device is answered at once, as Device answers.
-func TestAwaitDeviceWaitsOnlyForAPathTheDeviceConfirms(t *testing.T) {
+// On cold start the playback request can beat the registration carrying the
+// device's first pong. A Direct-only player cannot use a regular plan then.
+func TestAwaitDeviceWaitsForHostConfirmation(t *testing.T) {
+	const confirmAt = 190 * time.Millisecond
 	confirmsHost := func(h protocol.Confirmation) []protocol.Confirmation { return []protocol.Confirmation{h} }
+	earlierHost := func(h protocol.Confirmation) []protocol.Confirmation {
+		h.DiscoKey = protocol.DiscoKey{0xA3}
+		return []protocol.Confirmation{h}
+	}
 	for _, tc := range []struct {
-		name string
-		// confirms is what the device's registration confirms, given the API
-		// host engine's own confirmation as the device would see it.
-		confirms  func(host protocol.Confirmation) []protocol.Confirmation
-		confirmAt time.Duration // when the host confirms the device; 0 is never
-		// dropPeer makes the engine stop holding the device, as when its lease
-		// ran out there, while the store still holds it.
-		dropPeer   bool
-		wantReady  bool
-		wantWaited time.Duration
+		name, policy string
+		endpoint     netip.AddrPort
+		confirms     func(host protocol.Confirmation) []protocol.Confirmation
+		dropPeer     bool
+		wantWait     time.Duration
 	}{
-		{"the device confirms this host engine", confirmsHost, 190 * time.Millisecond, false, true, 190 * time.Millisecond},
-		{"the device confirms nothing", func(protocol.Confirmation) []protocol.Confirmation { return nil }, 190 * time.Millisecond, false, false, 0},
-		{"the device confirms an earlier host engine", func(h protocol.Confirmation) []protocol.Confirmation {
-			h.DiscoKey = protocol.DiscoKey{0xA3}
-			return []protocol.Confirmation{h}
-		}, 190 * time.Millisecond, false, false, 0},
-		{"the engine does not hold the device", confirmsHost, 190 * time.Millisecond, true, false, 0},
+		{"the device confirms this host engine", "automatic", testDeviceAddr, confirmsHost, false, confirmAt},
+		{"Automatic can fall back before the first confirmation", "automatic", testDeviceAddr, nil, false, 0},
+		{"Direct only starts before the first confirmation", "direct_only", testDeviceAddr, nil, false, confirmAt},
+		{"Direct only without endpoints", "direct_only", netip.AddrPort{}, nil, false, 0},
+		{"Direct only without a peer", "direct_only", testDeviceAddr, nil, true, 0},
+		{"the device confirms an earlier host engine", "direct_only", testDeviceAddr, earlierHost, false, 0},
+		{"the engine does not hold the device", "direct_only", testDeviceAddr, confirmsHost, true, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				f := newHostFixture(t, "enabled")
 				defer f.cleanup()
-				principal := f.enrollAndRegister(7, "tv", testNodeKey(1), "direct_only")
-				f.registerConfirming(principal, testDeviceDisco, testDeviceAddr, tc.confirms(hostConfirmation(t, f.engines[0]))...)
+				principal := f.enrollAndRegister(7, "tv", testNodeKey(1), tc.policy)
+				var confirms []protocol.Confirmation
+				if tc.confirms != nil {
+					confirms = tc.confirms(hostConfirmation(t, f.engines[0]))
+				}
+				f.registerConfirming(principal, testDeviceDisco, tc.endpoint, confirms...)
 				if tc.dropPeer {
 					dropEnginePeers(f.engines[0])
 				}
 				confirmed := make(chan struct{})
 				go func() {
 					defer close(confirmed)
-					if tc.confirmAt > 0 {
-						time.Sleep(tc.confirmAt) //nolint:forbidigo // Fake time: the host's own pong lands later.
-						confirmDevice(f, principal.NodeKey)
-					}
+					time.Sleep(confirmAt) //nolint:forbidigo // Fake time: the host's own pong lands later.
+					confirmDevice(f, principal.NodeKey)
 				}()
 				start := time.Now()
 				d, ok, err := f.svc.AwaitDevice(t.Context(), 7, "tv")
-				if waited := time.Since(start); err != nil || !ok || d.APIReady != tc.wantReady || waited != tc.wantWaited {
-					t.Errorf("AwaitDevice = %+v, ok %v, %v after %v; want API-ready %v after %v", d, ok, err, waited, tc.wantReady, tc.wantWaited)
+				wantReady := tc.wantWait == confirmAt
+				if waited := time.Since(start); err != nil || !ok || d.APIReady != wantReady || waited != tc.wantWait {
+					t.Errorf("AwaitDevice = %+v, ok %v, %v after %v; want API-ready %v after %v", d, ok, err, waited, wantReady, tc.wantWait)
 				}
 				<-confirmed
 			})
@@ -222,8 +225,10 @@ func TestAwaitDeviceDoesNotRepeatAWaitThatRanOut(t *testing.T) {
 				t.Errorf("%s: AwaitDevice waited %v, want %v", step, waited, want)
 			}
 		}
+		await(t.Context(), "before the first confirmation", pathSettleBudget)
+		await(t.Context(), "still unconfirmed", 0)
 		f.registerConfirming(principal, testDeviceDisco, testDeviceAddr, host)
-		await(t.Context(), "first wait", pathSettleBudget)
+		await(t.Context(), "the device now confirms the host", pathSettleBudget)
 		await(t.Context(), "same registration again", 0)
 		f.registerConfirming(principal, testDeviceDisco, testDeviceAddr, host)
 		await(t.Context(), "a routine re-registration of the same content", 0)

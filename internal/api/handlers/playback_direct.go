@@ -100,7 +100,7 @@ func directMediaFromContext(ctx context.Context) nodepool.DirectMedia {
 // DirectState is wired, answers ok=false and plans as a regular one. A state
 // that cannot be read answers ok=false with the error. await, for a request that
 // asks for the direct transport, lets the read wait briefly for the API host to
-// confirm a path the device already confirms (DirectState.AwaitDevice).
+// confirm the device's path (DirectState.AwaitDevice).
 func (h *PlaybackHandler) loadDirectDeviceV3(ctx context.Context, userID int, device string, await bool) (directconn.DeviceDirect, bool, error) {
 	if device == "" || userID <= 0 || h.DirectState == nil {
 		return directconn.DeviceDirect{}, false, nil
@@ -123,8 +123,8 @@ func (h *PlaybackHandler) loadDirectDeviceV3(ctx context.Context, userID int, de
 // asked for the given transport. Every native request reads it, a seek
 // included: the route rule in playback_route_v3.go needs it before any route is
 // compiled. With await, a request that asks for direct may wait briefly for the
-// API host to confirm a path the device already confirms: a start chooses its
-// transport from what it reads. A replan waits earlier, outside its locks (see
+// API host to confirm the path. A start chooses its transport from that
+// observation. A replan waits earlier, outside its locks (see
 // awaitDirectPathV3); the probe redirect reads no path and does not wait.
 func (h *PlaybackHandler) newDirectRequestV3(ctx context.Context, userID int, device, requested string, await bool) *directRequestV3 {
 	if requested != playback.MediaTransportDirectV3 {

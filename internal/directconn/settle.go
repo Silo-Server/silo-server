@@ -228,7 +228,7 @@ func (s *Service) AwaitDevice(ctx context.Context, userID int, deviceID string) 
 	if err != nil || !ok || out.APIReady {
 		return out, ok, err
 	}
-	key, expected := s.expectsPath(device)
+	key, expected := s.expectsPath(device, out.Policy)
 	if !expected || !s.awaitPath(ctx, device.Ref, key) {
 		return out, true, nil
 	}
@@ -245,7 +245,7 @@ func (s *Service) PreparePathWait(ctx context.Context, userID int, deviceID stri
 	if err != nil || !ok || out.APIReady {
 		return nil
 	}
-	key, expected := s.expectsPath(device)
+	key, expected := s.expectsPath(device, out.Policy)
 	if !expected {
 		return nil
 	}
@@ -261,15 +261,18 @@ func (s *Service) awaitPath(ctx context.Context, ref server.DeviceRef, key settl
 	})
 }
 
-// expectsPath reports whether a device's registration says it has a direct path
-// to this replica's engine: the registration confirms the engine's node key and
-// disco key, and the engine holds the device as a peer. The store gives a
-// registration only while its presence lasts. It returns the key a wait for that
-// claim is remembered under. A replica that does not run the engine expects
-// nothing; it never serves the direct path.
-func (s *Service) expectsPath(device server.Device) (settleKey, bool) {
+// expectsPath admits a bounded wait, never a route. The store only returns
+// live registrations, and the engine must already hold this peer.
+func (s *Service) expectsPath(device server.Device, policy string) (settleKey, bool) {
 	reg := device.Registration
-	if reg == nil || len(reg.Confirmations) == 0 {
+	if reg == nil {
+		return settleKey{}, false
+	}
+	// The device can request playback after its first pong but before its
+	// next registration publishes that pong. Only Direct-only devices need
+	// to wait in that gap. Automatic can use a regular plan immediately.
+	pending := len(reg.Confirmations) == 0
+	if pending && (policy != "direct_only" || len(reg.Endpoints) == 0) {
 		return settleKey{}, false
 	}
 	l := s.lifecycle
@@ -281,9 +284,15 @@ func (s *Service) expectsPath(device server.Device) (settleKey, bool) {
 	}
 	// Registration would copy endpoints and sort every peer's confirmation.
 	node, disco := e.PublicKey(), e.DiscoKey()
+	key := settleKey{device: device.NodeKey, deviceDisco: reg.DiscoKey, hostDisco: disco}
+	if pending {
+		key.claim = claimOf(reg.Endpoints, netip.AddrPort{})
+		return key, true
+	}
 	for _, c := range reg.Confirmations {
 		if c.Peer == node && c.DiscoKey == disco {
-			return settleKey{device: device.NodeKey, deviceDisco: reg.DiscoKey, hostDisco: disco, claim: claimOf(reg.Endpoints, c.Endpoint)}, true
+			key.claim = claimOf(reg.Endpoints, c.Endpoint)
+			return key, true
 		}
 	}
 	return settleKey{}, false
