@@ -141599,68 +141599,16 @@
       "value": "Dieses Profil kann keine Titel sehen oder abspielen, die eines dieser eigenen Tags tragen."
     }
   ],
-  "web.profiles.excludedTags.loadFailed": [
-    {
-      "type": 0,
-      "value": "Die eigenen Tags konnten nicht geladen werden."
-    }
-  ],
-  "web.profiles.excludedTags.noTags": [
-    {
-      "type": 0,
-      "value": "Noch hat kein Titel eigene Tags. Tags werden unter „Metadaten bearbeiten“ eines Titels im Bereich „Tags und Genres“ hinzugefügt."
-    }
-  ],
   "web.profiles.excludedTags.required": [
     {
       "type": 0,
       "value": "Wähle mindestens ein Tag."
     }
   ],
-  "web.profiles.excludedTags.search": [
-    {
-      "type": 0,
-      "value": "Tags durchsuchen"
-    }
-  ],
   "web.profiles.excludedTags.title": [
     {
       "type": 0,
       "value": "Titel mit Tags ausblenden"
-    }
-  ],
-  "web.profiles.excludedTags.titleCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 1,
-              "value": "number"
-            },
-            {
-              "type": 0,
-              "value": " Titel"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 1,
-              "value": "number"
-            },
-            {
-              "type": 0,
-              "value": " Titel"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.advisoryAgeMax": [

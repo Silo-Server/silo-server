@@ -166915,92 +166915,16 @@
       "value": "Tento profil nemůže zobrazit ani přehrát tituly, které mají některý z těchto vlastních štítků."
     }
   ],
-  "web.profiles.excludedTags.loadFailed": [
-    {
-      "type": 0,
-      "value": "Vlastní štítky se nepodařilo načíst."
-    }
-  ],
-  "web.profiles.excludedTags.noTags": [
-    {
-      "type": 0,
-      "value": "Zatím žádný titul nemá vlastní štítky. Štítky se přidávají u titulu v dialogu Upravit metadata, v části Štítky a žánry."
-    }
-  ],
   "web.profiles.excludedTags.required": [
     {
       "type": 0,
       "value": "Vyberte alespoň jeden štítek."
     }
   ],
-  "web.profiles.excludedTags.search": [
-    {
-      "type": 0,
-      "value": "Hledat štítky"
-    }
-  ],
   "web.profiles.excludedTags.title": [
     {
       "type": 0,
       "value": "Skrýt tituly se štítky"
-    }
-  ],
-  "web.profiles.excludedTags.titleCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 1,
-              "value": "number"
-            },
-            {
-              "type": 0,
-              "value": " titul"
-            }
-          ]
-        },
-        "few": {
-          "value": [
-            {
-              "type": 1,
-              "value": "number"
-            },
-            {
-              "type": 0,
-              "value": " tituly"
-            }
-          ]
-        },
-        "many": {
-          "value": [
-            {
-              "type": 1,
-              "value": "number"
-            },
-            {
-              "type": 0,
-              "value": " titulu"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 1,
-              "value": "number"
-            },
-            {
-              "type": 0,
-              "value": " titulů"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.advisoryAgeMax": [

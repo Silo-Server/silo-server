@@ -142403,68 +142403,16 @@
       "value": "Tämä profiili ei näe eikä voi toistaa nimikkeitä, joissa on jokin näistä omista tunnisteista."
     }
   ],
-  "web.profiles.excludedTags.loadFailed": [
-    {
-      "type": 0,
-      "value": "Omien tunnisteiden lataaminen epäonnistui."
-    }
-  ],
-  "web.profiles.excludedTags.noTags": [
-    {
-      "type": 0,
-      "value": "Millään nimikkeellä ei ole vielä omia tunnisteita. Tunnisteet lisätään nimikkeen kohdassa Muokkaa metatietoja, osiossa Tunnisteet ja lajityypit."
-    }
-  ],
   "web.profiles.excludedTags.required": [
     {
       "type": 0,
       "value": "Valitse vähintään yksi tunniste."
     }
   ],
-  "web.profiles.excludedTags.search": [
-    {
-      "type": 0,
-      "value": "Hae tunnisteita"
-    }
-  ],
   "web.profiles.excludedTags.title": [
     {
       "type": 0,
       "value": "Nimikkeiden piilotus tunnisteiden perusteella"
-    }
-  ],
-  "web.profiles.excludedTags.titleCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 1,
-              "value": "number"
-            },
-            {
-              "type": 0,
-              "value": " nimike"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 1,
-              "value": "number"
-            },
-            {
-              "type": 0,
-              "value": " nimikettä"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.advisoryAgeMax": [

@@ -154474,80 +154474,16 @@
       "value": "Este perfil não pode ver nem reproduzir títulos que tenham qualquer uma destas etiquetas personalizadas."
     }
   ],
-  "web.profiles.excludedTags.loadFailed": [
-    {
-      "type": 0,
-      "value": "Não foi possível carregar as etiquetas personalizadas."
-    }
-  ],
-  "web.profiles.excludedTags.noTags": [
-    {
-      "type": 0,
-      "value": "Ainda nenhum título tem etiquetas personalizadas. As etiquetas são adicionadas em Editar metadados de cada título, em Etiquetas e géneros."
-    }
-  ],
   "web.profiles.excludedTags.required": [
     {
       "type": 0,
       "value": "Escolha pelo menos uma etiqueta."
     }
   ],
-  "web.profiles.excludedTags.search": [
-    {
-      "type": 0,
-      "value": "Pesquisar etiquetas"
-    }
-  ],
   "web.profiles.excludedTags.title": [
     {
       "type": 0,
       "value": "Ocultar títulos com etiquetas"
-    }
-  ],
-  "web.profiles.excludedTags.titleCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 1,
-              "value": "number"
-            },
-            {
-              "type": 0,
-              "value": " título"
-            }
-          ]
-        },
-        "many": {
-          "value": [
-            {
-              "type": 1,
-              "value": "number"
-            },
-            {
-              "type": 0,
-              "value": " de títulos"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 1,
-              "value": "number"
-            },
-            {
-              "type": 0,
-              "value": " títulos"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.advisoryAgeMax": [

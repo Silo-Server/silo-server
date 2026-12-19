@@ -168406,92 +168406,16 @@
       "value": "Šis profilis negali matyti ar leisti kūrinių, pažymėtų bet kuria iš šių pasirinktinių žymų."
     }
   ],
-  "web.profiles.excludedTags.loadFailed": [
-    {
-      "type": 0,
-      "value": "Nepavyko įkelti pasirinktinių žymų."
-    }
-  ],
-  "web.profiles.excludedTags.noTags": [
-    {
-      "type": 0,
-      "value": "Kol kas jokie kūriniai neturi pasirinktinių žymų. Žymos pridedamos kūrinio lange „Redaguoti metaduomenis“, skiltyje „Žymos ir žanrai“."
-    }
-  ],
   "web.profiles.excludedTags.required": [
     {
       "type": 0,
       "value": "Pasirinkite bent vieną žymą."
     }
   ],
-  "web.profiles.excludedTags.search": [
-    {
-      "type": 0,
-      "value": "Ieškoti žymų"
-    }
-  ],
   "web.profiles.excludedTags.title": [
     {
       "type": 0,
       "value": "Slėpti kūrinius su žymomis"
-    }
-  ],
-  "web.profiles.excludedTags.titleCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 1,
-              "value": "number"
-            },
-            {
-              "type": 0,
-              "value": " kūrinys"
-            }
-          ]
-        },
-        "few": {
-          "value": [
-            {
-              "type": 1,
-              "value": "number"
-            },
-            {
-              "type": 0,
-              "value": " kūriniai"
-            }
-          ]
-        },
-        "many": {
-          "value": [
-            {
-              "type": 1,
-              "value": "number"
-            },
-            {
-              "type": 0,
-              "value": " kūrinio"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 1,
-              "value": "number"
-            },
-            {
-              "type": 0,
-              "value": " kūrinių"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.advisoryAgeMax": [

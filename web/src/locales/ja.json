@@ -129723,56 +129723,16 @@
       "value": "このプロフィールでは、これらのカスタムタグのいずれかが付いたタイトルを表示・再生できません。"
     }
   ],
-  "web.profiles.excludedTags.loadFailed": [
-    {
-      "type": 0,
-      "value": "カスタムタグを読み込めませんでした。"
-    }
-  ],
-  "web.profiles.excludedTags.noTags": [
-    {
-      "type": 0,
-      "value": "カスタムタグが付いたタイトルはまだありません。タグは、タイトルの「メタデータを編集」の「タグとジャンル」で追加できます。"
-    }
-  ],
   "web.profiles.excludedTags.required": [
     {
       "type": 0,
       "value": "タグを1つ以上選択してください。"
     }
   ],
-  "web.profiles.excludedTags.search": [
-    {
-      "type": 0,
-      "value": "タグを検索"
-    }
-  ],
   "web.profiles.excludedTags.title": [
     {
       "type": 0,
       "value": "タグ付きのタイトルを非表示"
-    }
-  ],
-  "web.profiles.excludedTags.titleCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 1,
-              "value": "number"
-            },
-            {
-              "type": 0,
-              "value": "作品"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.advisoryAgeMax": [

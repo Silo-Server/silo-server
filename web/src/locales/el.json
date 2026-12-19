@@ -142809,68 +142809,16 @@
       "value": "Αυτό το προφίλ δεν μπορεί να βλέπει ούτε να αναπαράγει τίτλους που φέρουν οποιαδήποτε από αυτές τις προσαρμοσμένες ετικέτες."
     }
   ],
-  "web.profiles.excludedTags.loadFailed": [
-    {
-      "type": 0,
-      "value": "Δεν ήταν δυνατή η φόρτωση των προσαρμοσμένων ετικετών."
-    }
-  ],
-  "web.profiles.excludedTags.noTags": [
-    {
-      "type": 0,
-      "value": "Κανένας τίτλος δεν έχει ακόμα προσαρμοσμένες ετικέτες. Οι ετικέτες προστίθενται στο παράθυρο «Επεξεργασία μεταδεδομένων» ενός τίτλου, στην ενότητα «Ετικέτες και είδη»."
-    }
-  ],
   "web.profiles.excludedTags.required": [
     {
       "type": 0,
       "value": "Επιλέξτε τουλάχιστον μία ετικέτα."
     }
   ],
-  "web.profiles.excludedTags.search": [
-    {
-      "type": 0,
-      "value": "Αναζήτηση ετικετών"
-    }
-  ],
   "web.profiles.excludedTags.title": [
     {
       "type": 0,
       "value": "Απόκρυψη τίτλων με ετικέτες"
-    }
-  ],
-  "web.profiles.excludedTags.titleCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 1,
-              "value": "number"
-            },
-            {
-              "type": 0,
-              "value": " τίτλος"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 1,
-              "value": "number"
-            },
-            {
-              "type": 0,
-              "value": " τίτλοι"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.advisoryAgeMax": [

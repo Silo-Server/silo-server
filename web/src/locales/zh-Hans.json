@@ -131091,56 +131091,16 @@
       "value": "此个人资料无法查看或播放带有以下任一自定义标签的作品。"
     }
   ],
-  "web.profiles.excludedTags.loadFailed": [
-    {
-      "type": 0,
-      "value": "无法加载自定义标签。"
-    }
-  ],
-  "web.profiles.excludedTags.noTags": [
-    {
-      "type": 0,
-      "value": "还没有作品带有自定义标签。可在作品的编辑元数据中的标签和类型下添加标签。"
-    }
-  ],
   "web.profiles.excludedTags.required": [
     {
       "type": 0,
       "value": "请至少选择一个标签。"
     }
   ],
-  "web.profiles.excludedTags.search": [
-    {
-      "type": 0,
-      "value": "搜索标签"
-    }
-  ],
   "web.profiles.excludedTags.title": [
     {
       "type": 0,
       "value": "隐藏带有标签的作品"
-    }
-  ],
-  "web.profiles.excludedTags.titleCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 1,
-              "value": "number"
-            },
-            {
-              "type": 0,
-              "value": "部作品"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.advisoryAgeMax": [

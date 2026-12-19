@@ -131655,56 +131655,16 @@
       "value": "โปรไฟล์นี้จะดูหรือเล่นเรื่องที่มีแท็กที่กำหนดเองแท็กใดแท็กหนึ่งต่อไปนี้ไม่ได้"
     }
   ],
-  "web.profiles.excludedTags.loadFailed": [
-    {
-      "type": 0,
-      "value": "โหลดแท็กที่กำหนดเองไม่ได้"
-    }
-  ],
-  "web.profiles.excludedTags.noTags": [
-    {
-      "type": 0,
-      "value": "ยังไม่มีเรื่องใดที่มีแท็กที่กำหนดเอง เพิ่มแท็กได้ในหน้าแก้ไขข้อมูลเมตาของเรื่อง ใต้หัวข้อแท็กและประเภท"
-    }
-  ],
   "web.profiles.excludedTags.required": [
     {
       "type": 0,
       "value": "เลือกแท็กอย่างน้อย 1 แท็ก"
     }
   ],
-  "web.profiles.excludedTags.search": [
-    {
-      "type": 0,
-      "value": "ค้นหาแท็ก"
-    }
-  ],
   "web.profiles.excludedTags.title": [
     {
       "type": 0,
       "value": "ซ่อนเรื่องที่มีแท็ก"
-    }
-  ],
-  "web.profiles.excludedTags.titleCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 1,
-              "value": "number"
-            },
-            {
-              "type": 0,
-              "value": " เรื่อง"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.advisoryAgeMax": [

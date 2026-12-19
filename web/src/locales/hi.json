@@ -141361,68 +141361,16 @@
       "value": "इस प्रोफ़ाइल में इनमें से किसी भी कस्टम टैग वाले टाइटल न दिखते हैं, न चलाए जा सकते हैं।"
     }
   ],
-  "web.profiles.excludedTags.loadFailed": [
-    {
-      "type": 0,
-      "value": "कस्टम टैग लोड नहीं किए जा सके।"
-    }
-  ],
-  "web.profiles.excludedTags.noTags": [
-    {
-      "type": 0,
-      "value": "अभी तक किसी टाइटल में कस्टम टैग नहीं हैं। टैग किसी टाइटल के “मेटाडेटा एडिट करें” में, “टैग और शैलियाँ” के अंदर जोड़े जाते हैं।"
-    }
-  ],
   "web.profiles.excludedTags.required": [
     {
       "type": 0,
       "value": "कम से कम एक टैग चुनें।"
     }
   ],
-  "web.profiles.excludedTags.search": [
-    {
-      "type": 0,
-      "value": "टैग खोजें"
-    }
-  ],
   "web.profiles.excludedTags.title": [
     {
       "type": 0,
       "value": "टैग वाले टाइटल छिपाएँ"
-    }
-  ],
-  "web.profiles.excludedTags.titleCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 1,
-              "value": "number"
-            },
-            {
-              "type": 0,
-              "value": " टाइटल"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 1,
-              "value": "number"
-            },
-            {
-              "type": 0,
-              "value": " टाइटल"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.advisoryAgeMax": [

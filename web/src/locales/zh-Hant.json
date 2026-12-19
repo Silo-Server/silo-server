@@ -131565,56 +131565,16 @@
       "value": "此個人檔案無法查看或播放帶有以下任一自訂標籤的作品。"
     }
   ],
-  "web.profiles.excludedTags.loadFailed": [
-    {
-      "type": 0,
-      "value": "無法載入自訂標籤。"
-    }
-  ],
-  "web.profiles.excludedTags.noTags": [
-    {
-      "type": 0,
-      "value": "目前還沒有作品帶有自訂標籤。你可以在作品的「編輯中繼資料」中，於「標籤與類型」下新增標籤。"
-    }
-  ],
   "web.profiles.excludedTags.required": [
     {
       "type": 0,
       "value": "請至少選擇一個標籤。"
     }
   ],
-  "web.profiles.excludedTags.search": [
-    {
-      "type": 0,
-      "value": "搜尋標籤"
-    }
-  ],
   "web.profiles.excludedTags.title": [
     {
       "type": 0,
       "value": "隱藏帶有標籤的作品"
-    }
-  ],
-  "web.profiles.excludedTags.titleCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 1,
-              "value": "number"
-            },
-            {
-              "type": 0,
-              "value": " 部作品"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.advisoryAgeMax": [
