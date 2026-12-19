@@ -70,7 +70,7 @@ type FeatureStatus struct {
 	RemoveFailedSupported bool `json:"remove_failed_supported" doc:"Whether removeFailedRequest is available: a requester can delete their own failed request that delivered nothing."`
 	// RequestOptionsSupported advertises listRequestOptions, options on
 	// createRequest and options on requests.
-	RequestOptionsSupported bool `json:"request_options_supported" doc:"Whether the server has listRequestOptions and takes options on createRequest. Whether a given title offers any depends on its download server and that server's request plugin."`
+	RequestOptionsSupported bool `json:"request_options_supported" required:"false" doc:"Whether the server has listRequestOptions and takes options on createRequest. Whether a given title offers any depends on its download server and that server's request plugin."`
 }
 type RequestFeatureStatusOutput struct {
 	Status       int

@@ -35758,7 +35758,7 @@ export interface components {
       /** @description Whether removeFailedRequest is available: a requester can delete their own failed request that delivered nothing. */
       remove_failed_supported: boolean;
       /** @description Whether the server has listRequestOptions and takes options on createRequest. Whether a given title offers any depends on its download server and that server's request plugin. */
-      request_options_supported: boolean;
+      request_options_supported?: boolean;
       requests_enabled: boolean;
       /** @description Opaque revision of this document */
       revision: string;
@@ -38196,7 +38196,7 @@ export interface components {
        */
       media_type: string;
       /** @description What the requester chose from listRequestOptions when making the request, or the approving admin from listAdminRequestOptions, in the words it was offered in; empty when nothing was chosen */
-      options: components["schemas"]["RequestOptionChoice"][];
+      options?: components["schemas"]["RequestOptionChoice"][];
       /**
        * @description active, declined, cancelled, failed
        * @example active

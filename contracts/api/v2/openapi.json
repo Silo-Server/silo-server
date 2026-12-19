@@ -47190,7 +47190,6 @@
           "watchlist_requests",
           "discover_rows_supported",
           "remove_failed_supported",
-          "request_options_supported",
           "revision",
           "state",
           "allowed"
@@ -52717,7 +52716,6 @@
           "state",
           "seasons",
           "season_progress",
-          "options",
           "source",
           "is_anime",
           "targets",
