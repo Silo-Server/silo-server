@@ -3909,6 +3909,18 @@
       "value": "Αριθμός επεισοδίων σε σειρές που δεν έχετε ξεκινήσει"
     }
   ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "Παρακάμψεις ανά προφίλ για τα προσαρμοσμένα σήματα αφισών που ορίζει ο διακομιστής."
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "Προσαρμοσμένα σήματα αφισών"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -69496,6 +69508,152 @@
       "value": "Χρώματα"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "Διαγραφή"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "Αυτό αφαιρεί την προσαρμοσμένη επικάλυψη και τις αντιστοιχίσεις σημάτων της από όλες τις κάρτες. Οι εικόνες που έχουν μεταφορτωθεί παραμένουν στη βιβλιοθήκη εικόνων."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "Διαγραφή της επικάλυψης «"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "»;"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "Διαγραφή της επικάλυψης "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "Διαχείριση των προσαρμοσμένων σημάτων αφισών που ορίζονται μέσω του API v2 με κλειδί API "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ". Βασίζονται σε συγκεκριμένες λίστες τίτλων ή σε συλλογές και συχνά συγχρονίζονται από εξωτερικά εργαλεία, όπως το Kometa."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "Δεν υπάρχουν ακόμη προσαρμοσμένες επικαλύψεις. Ορίστε τις μέσω του API v2 ή συνδέστε ένα εργαλείο επικαλύψεων τρίτου κατασκευαστή με κλειδί API admin:overlays."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η διαγραφή της προσαρμοσμένης επικάλυψης."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η ενημέρωση της προσαρμοσμένης επικάλυψης."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "Προσαρμοσμένες επικαλύψεις"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "Φόρτωση προσαρμοσμένων επικαλύψεων…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · Συγκεκριμένα στοιχεία"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "Συλλογή"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "Η συλλογή στην οποία βασιζόταν διαγράφηκε."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " τίτλος"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " τίτλοι"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -77349,13 +77507,51 @@
   "web.admin.settings.playback.watch.minResume": [
     {
       "type": 0,
-      "value": "Εμφάνιση στη «Συνέχεια παρακολούθησης» μετά το"
+      "value": "Εμφάνιση στη «Συνέχεια παρακολούθησης» μετά από"
     }
   ],
   "web.admin.settings.playback.watch.minResumeDescription": [
     {
       "type": 0,
       "value": "Η πρόοδος κάτω από αυτό το ποσοστό αγνοείται."
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Μονάδα"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "λεπτό αναπαραγωγής"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "λεπτά αναπαραγωγής"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% της διάρκειας"
     }
   ],
   "web.admin.settings.providers.clear": [
@@ -83383,7 +83579,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Εμφάνιση στη «Συνέχεια παρακολούθησης» μετά από (%)"
+      "value": "Εμφάνιση στη «Συνέχεια παρακολούθησης» μετά από"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [
@@ -101830,6 +102026,24 @@
       "value": "server"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "Η διεύθυνση αντιγράφηκε"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η αντιγραφή της διεύθυνσης. Επιλέξτε την και αντιγράψτε την χειροκίνητα."
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "Σε iPhone, iPad ή Mac, επιλέξτε «Σύνδεση με κωδικό» στο Silo. Αν βρίσκεστε στην ίδια συσκευή, επικολλήστε τη διεύθυνση του διακομιστή και τον κωδικό."
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -101840,6 +102054,12 @@
     {
       "type": 0,
       "value": "Ο κωδικός αντιγράφηκε"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "Αντιγραφή διεύθυνσης"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -101876,6 +102096,18 @@
     {
       "type": 0,
       "value": "Χειροκίνητη εισαγωγή του κωδικού"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "Εισαγάγετε τη διεύθυνση του διακομιστή και τον κωδικό στο Silo για να δημιουργήσετε τον λογαριασμό σας. Όποιος έχει αυτόν τον κωδικό μπορεί να συμμετάσχει στη θέση σας. Κρατήστε τον απόρρητο."
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "Εισαγάγετε τη διεύθυνση του διακομιστή και τον κωδικό στο Silo για να συνδεθείτε. Όποιος έχει αυτόν τον κωδικό μπορεί να συνδεθεί σε αυτόν τον λογαριασμό. Κρατήστε τον απόρρητο."
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -153417,6 +153649,12 @@
     {
       "type": 0,
       "value": "Έτος"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "Προσαρμοσμένα"
     }
   ],
   "web.settings.overlays.category.metadata.description": [

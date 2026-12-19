@@ -3909,6 +3909,18 @@
       "value": "Antal afsnit på serier, du ikke er begyndt på"
     }
   ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "Tilsidesættelser pr. profil af brugerdefinerede plakatmærker, der er defineret på serveren."
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "Brugerdefinerede plakatmærker"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -69164,6 +69176,152 @@
       "value": "Farver"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "Slet"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "Dette fjerner det brugerdefinerede overlay og dets mærketildelinger fra alle kort. Uploadede billeder forbliver i billedbiblioteket."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "Slet ”"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”?"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "Slet "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "Administrer brugerdefinerede plakatmærker, der er defineret via v2-API’et med en API-nøgle med "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", baseret på eksplicitte titellister eller samlinger og ofte holdt synkroniseret af eksterne værktøjer som Kometa."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "Ingen brugerdefinerede overlays endnu. Definer dem via v2-API’et, eller forbind et overlayværktøj fra tredjepart med en API-nøgle med admin:overlays."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke slette det brugerdefinerede overlay."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke opdatere det brugerdefinerede overlay."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "Brugerdefinerede overlays"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "Indlæser brugerdefinerede overlays…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · Eksplicitte elementer"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "Samling"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "Den underliggende samling blev slettet."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " titel"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " titler"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -77026,6 +77184,44 @@
       "value": "Fremskridt under dette ignoreres."
     }
   ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Enhed"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minut inde i afspilningen"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minutter inde i afspilningen"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% af spilletiden"
+    }
+  ],
   "web.admin.settings.providers.clear": [
     {
       "type": 0,
@@ -83003,7 +83199,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Vis i Fortsæt med at se efter (%)"
+      "value": "Vis i Fortsæt med at se efter"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [
@@ -101314,6 +101510,24 @@
       "value": "server"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "Adresse kopieret"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke kopiere adressen. Marker den, og kopier den manuelt."
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "Vælg Log ind med en kode i Silo på iPhone, iPad eller Mac. Hvis du er på samme enhed, skal du indsætte serveradressen og koden."
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -101324,6 +101538,12 @@
     {
       "type": 0,
       "value": "Koden er kopieret"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "Kopier adresse"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -101360,6 +101580,18 @@
     {
       "type": 0,
       "value": "Indtast koden manuelt"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "Indtast serveradressen og koden i Silo for at oprette din konto. Alle, der har denne kode, kan tilslutte sig i dit sted. Hold den privat."
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "Indtast serveradressen og koden i Silo for at logge ind. Alle, der har denne kode, kan logge ind på denne konto. Hold den privat."
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -152519,6 +152751,12 @@
     {
       "type": 0,
       "value": "År"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "Brugerdefinerede"
     }
   ],
   "web.settings.overlays.category.metadata.description": [
