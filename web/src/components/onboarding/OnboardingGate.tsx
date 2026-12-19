@@ -1,8 +1,7 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import {
-  useCompactOnboardingFlow,
   useOnboardingCapabilities,
   useOnboardingFlow,
   useOnboardingState,
@@ -10,6 +9,7 @@ import {
 import { captureProfileRequestContext } from "@/api/client";
 import { LocalErrorBoundary } from "@/components/LocalErrorBoundary";
 import { usePlaybackActive, useVisitPrompt } from "@/lib/onboardingPrompts";
+import { useCompactIntroduction } from "./useCompactIntroduction";
 
 // Profiles that have finished onboarding do not need the tour's UI or settings controls.
 const TourHost = lazy(() => import("./TourHost").then((module) => ({ default: module.TourHost })));
@@ -66,22 +66,32 @@ function ProfileOnboardingGate({ children }: { children: ReactNode }) {
   const showSheet = sheetSlot && !dismissed;
 
   const flow = useOnboardingFlow({ enabled: showTour });
-  const compactFlow = useCompactOnboardingFlow({ enabled: showSheet });
-  const sheet = compactFlow.data?.steps.find((step) => step.kind === "sheet");
+  // The sheet opens from a read made now (a cached flow may predate a
+  // settings change), and keeps that read until it is answered: a background
+  // refetch must not unmount it.
+  const intro = useCompactIntroduction();
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!showSheet || opened.current) return;
+    opened.current = true;
+    intro.open();
+  }, [showSheet, intro]);
 
   return (
     <>
       {children}
-      {/* A cached flow may predate a settings change; wait for the read. */}
-      {showSheet && compactFlow.data && sheet && !compactFlow.isFetching && (
+      {showSheet && intro.sheet && intro.tourId && (
         <LocalErrorBoundary>
           <Suspense fallback={null}>
             <IntroSheet
-              tourId={compactFlow.data.tour_id}
-              sheet={sheet}
+              tourId={intro.tourId}
+              sheet={intro.sheet}
               mode="first"
               tasks={capabilities.data?.tasks === true}
-              onClose={() => setDismissed(true)}
+              onClose={() => {
+                intro.close();
+                setDismissed(true);
+              }}
             />
           </Suspense>
         </LocalErrorBoundary>

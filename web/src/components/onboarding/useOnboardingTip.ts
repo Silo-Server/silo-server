@@ -1,11 +1,10 @@
-import { useState } from "react";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import {
   useOnboardingCapabilities,
   useOnboardingTasks,
   useWriteOnboardingTask,
 } from "@/hooks/queries/onboarding";
-import { useVisitPrompt } from "@/lib/onboardingPrompts";
+import { closeVisitPrompt, useVisitPrompt } from "@/lib/onboardingPrompts";
 
 /**
  * An in-context tip, remembered per profile on the web as the task
@@ -27,13 +26,13 @@ export function useOnboardingTip(name: string, eligible: boolean) {
   const supported = capabilities.data?.tasks === true;
   const tasks = useOnboardingTasks({ enabled: supported });
   const writeTask = useWriteOnboardingTask();
-  const [closed, setClosed] = useState(false);
   const retired = tasks.data?.some((task) => task.id === id && task.surface === "web") ?? true;
-  const show = useVisitPrompt(id, supported && eligible && !retired && !closed);
+  const show = useVisitPrompt(id, supported && eligible && !retired);
 
-  // A failed write leaves the tip retired for this visit only.
+  // Closed for the whole visit at once; a failed write shows it again only
+  // after a reload.
   const close = (state: "answered" | "dismissed") => {
-    setClosed(true);
+    closeVisitPrompt(id);
     writeTask.mutate({ id, state });
   };
   return { show, use: () => close("answered"), dismiss: () => close("dismissed") };

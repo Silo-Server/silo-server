@@ -91,9 +91,9 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
   const heading = useRef<HTMLHeadingElement>(null);
   const readyToFocus = useRef(false);
   const submit = useSubmitTasteSeed(profile);
-  // Read from the cache only: Home loads the capabilities, and the picker's
-  // own requests stay as they were.
-  const onboardingTasks = useOnboardingCapabilities({ enabled: false }).data?.tasks === true;
+  // Whether the server keeps onboarding tasks, read here too: the picker can
+  // be opened directly, before anything else asked.
+  const onboardingTasks = useOnboardingCapabilities().data?.tasks === true;
   const { mutate: writeOnboardingTask } = useWriteOnboardingTask();
   const saveError = submit.error instanceof TasteSeedSaveError ? submit.error : null;
   const needsRefresh = !draftCleared && !!saveError?.unconfirmed.length;
@@ -344,6 +344,11 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
       navigate(donePath, { replace: true });
     } catch (err) {
       if (err instanceof TasteSeedSaveError) {
+        // An addition confirmed before the failure is a favorite all the
+        // same: record it now, since the retry may have nothing left to add.
+        if (err.added > 0 && onboardingTasks) {
+          writeOnboardingTask({ id: "favorites", state: "answered" });
+        }
         // Retain the picks even if subsequent pages omit the saved cards.
         setBrowseOrder([...new Set([...browsed.keys(), ...selected.keys()])]);
         if (err.interrupted) lockChoices(err.unconfirmed);

@@ -739,6 +739,14 @@ done but has a `last_step` left the introduction unanswered; the web then offers
 a "Finish setting up" card on Home instead of showing the sheet again. An
 explicit Skip is done and gets no card.
 
+Start watching runs in an order that recovers from a failure at any step:
+`PUT /onboarding/tasks/playback_preferences {"state":"deferred"}` (never weaker
+than a stored answer), then progress `completed` (before any choice, so a 412
+saves nothing), then the settings writes, then `playback_preferences`
+`answered`. If a settings write or the answer fails, the task stays `deferred`
+and the "Finish setting up" card asks again on the next Home, as it does for a
+TV that deferred, unless the introduction was explicitly skipped.
+
 Demo mode refuses the progress write to every caller that is not an
 administrator, so for such a caller `GET /onboarding/state` answers `done: true`
 with its own ETag and the stored state is untouched; otherwise a TV would show

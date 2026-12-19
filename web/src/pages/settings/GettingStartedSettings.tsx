@@ -37,8 +37,22 @@ export default function GettingStartedSettings() {
   const done = state.data?.done === true;
 
   if (capabilities.isPending) return null;
+  // Only a server that answered without compact_flow lacks the page; a read
+  // that failed says nothing about it, so it gets a retry instead.
+  if (capabilities.isError) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title={t("web.settings.gettingStarted.title")}
+          subtitle={t("web.settings.gettingStarted.subtitle")}
+        />
+        <LoadFailed onRetry={() => void capabilities.refetch()} />
+      </div>
+    );
+  }
   if (!compact) return <Navigate to="/settings" replace />;
-  const loadFailed = intro.failed || flow.isError || (flow.data !== undefined && !sheet);
+  const loadFailed =
+    intro.failed || flow.isError || state.isError || (flow.data !== undefined && !sheet);
 
   return (
     <div className="space-y-6">
@@ -53,19 +67,13 @@ export default function GettingStartedSettings() {
         description={t("web.settings.gettingStarted.intro.description")}
       >
         {loadFailed ? (
-          <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
-            {t("web.onboarding.sheet.loadFailed")}
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                void flow.refetch();
-                intro.retry();
-              }}
-            >
-              {t("common.tryAgain")}
-            </Button>
-          </div>
+          <LoadFailed
+            onRetry={() => {
+              void flow.refetch();
+              if (state.isError) void state.refetch();
+              intro.retry();
+            }}
+          />
         ) : (
           <Button
             disabled={!sheet || !state.data || intro.loading}
@@ -122,6 +130,18 @@ export default function GettingStartedSettings() {
           onClose={intro.close}
         />
       ) : null}
+    </div>
+  );
+}
+
+function LoadFailed({ onRetry }: { onRetry: () => void }) {
+  const t = useT();
+  return (
+    <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
+      {t("web.onboarding.sheet.loadFailed")}
+      <Button size="sm" variant="outline" onClick={onRetry}>
+        {t("common.tryAgain")}
+      </Button>
     </div>
   );
 }

@@ -19,6 +19,10 @@ vi.mock("@/hooks/queries/onboarding", () => ({
   useOnboardingState: () => ({ data: { tour_id: "core-2026-07", done: false } }),
   useOnboardingFlow: () => ({}),
   useCompactOnboardingFlow: () => ({
+    isSuccess: true,
+    isFetching: false,
+    dataUpdatedAt: Number.MAX_SAFE_INTEGER,
+    refetch: () => undefined,
     data: {
       version: 1,
       tour_id: "core-2026-07",

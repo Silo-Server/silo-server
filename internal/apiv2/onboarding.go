@@ -334,9 +334,31 @@ func (reg *Registry) onboardingHasTitles(ctx context.Context) bool {
 	if p != nil {
 		return false
 	}
-	_, candidates, err := svc.TasteSeedItems(ctx, userID, profileID, handlers.AccessFilterFromContext(ctx, ""), 1, 0)
-	return err == nil && candidates > 0
+	// Count only titles the picker can show: hydration drops a candidate
+	// that lost its match, poster or visibility since it was ranked, so a
+	// positive candidate count alone can offer a picker with nothing in it.
+	// Read on past a page that hydration emptied, a bounded number of times.
+	filter := handlers.AccessFilterFromContext(ctx, "")
+	for page := range onboardingFavoritesPages {
+		items, candidates, err := svc.TasteSeedItems(ctx, userID, profileID, filter, onboardingFavoritesPage, page*onboardingFavoritesPage)
+		if err != nil {
+			return false
+		}
+		if len(items) > 0 {
+			return true
+		}
+		if candidates < onboardingFavoritesPage {
+			return false
+		}
+	}
+	return false
 }
+
+// The favorites check reads at most this many pages of this many candidates.
+const (
+	onboardingFavoritesPage  = 12
+	onboardingFavoritesPages = 3
+)
 
 func onboardingInstant(raw string) *Instant {
 	t, err := time.Parse(time.RFC3339Nano, raw)

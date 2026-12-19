@@ -33,15 +33,24 @@ func (s *PostgresUserStore) ListOnboardingTasks(ctx context.Context, profileID s
 // SaveOnboardingTask writes a task over a weaker stored state and returns the
 // row as stored. A scoped (tip) row that doesn't exist yet is refused with
 // ErrOnboardingTipLimit once the profile keeps tipLimit of them (0 means no
-// limit). Locking the profile row serializes a profile's task writes, so the
-// count and the insert are one step, and proves the profile still exists;
-// the table's foreign key removes the rows with the profile.
+// limit). It takes the account's preference-settings lock and then the
+// profile row, the order profile and account deletions take them. The
+// profile lock serializes a profile's task writes, so the count and the
+// insert are one step, and proves the profile still exists; the table's
+// foreign key removes the rows with the profile.
 func (s *PostgresUserStore) SaveOnboardingTask(ctx context.Context, task userstore.OnboardingTask, tipLimit int) (*userstore.OnboardingTask, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck // a no-op after Commit
+	// The account lock every profile and account deletion takes first
+	// (LockAccountForImport starts with it), before the profile row: a
+	// deletion holding the users row while its cascade waits for the profile
+	// would otherwise deadlock with this write's foreign-key check on users.
+	if err := lockPreferenceSettings(ctx, tx, s.userID); err != nil {
+		return nil, err
+	}
 	var locked int
 	err = tx.QueryRow(ctx, `SELECT 1 FROM user_profiles WHERE user_id=$1 AND id=$2 FOR NO KEY UPDATE`, s.userID, task.ProfileID).Scan(&locked)
 	if errors.Is(err, pgx.ErrNoRows) {

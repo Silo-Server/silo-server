@@ -145091,6 +145091,26 @@
       "value": "\u200F\u202EStart watching\u202C"
     }
   ],
+  "web.onboarding.sheet.subtitleLanguageHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo turns subtitles on in your subtitle language. Choose one in \u202C"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202ELanguage & Subtitles\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
   "web.onboarding.sheet.subtitles.always": [
     {
       "type": 0,

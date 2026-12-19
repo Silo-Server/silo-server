@@ -2,6 +2,7 @@ package pgstore
 
 import (
 	"context"
+	"errors"
 	"runtime"
 	"testing"
 	"time"
@@ -76,5 +77,73 @@ func TestPostgresDeleteProfileWaitsForATaskWrite(t *testing.T) {
 	var left int
 	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM user_profile_onboarding_tasks WHERE user_id=$1`, store.userID).Scan(&left); err != nil || left != 0 {
 		t.Fatalf("task rows left after the delete: %d, %v", left, err)
+	}
+}
+
+// An account deletion takes the account's locks, then deletes the users row,
+// whose cascade reaches the profile. A task write that held the profile and
+// then needed the users row (the foreign key) would deadlock against it. The
+// write takes the account lock first, so it waits for the deletion instead
+// and then finds the profile gone.
+func TestPostgresAccountDeleteWaitsForATaskWrite(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	userID := seedTestUser(t, pool, "onboarding-account-delete-race")
+	store := newStore(pool, userID)
+	if err := store.CreateProfile(ctx, userstore.Profile{ID: "kid", Name: "Kid"}); err != nil {
+		t.Fatal(err)
+	}
+
+	// The deletion, by hand, as far as the users row (MutateAdminAccountIn).
+	deleter, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer deleter.Rollback(ctx) //nolint:errcheck // a no-op after Commit
+	if err := LockAccountForImport(ctx, deleter, userID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := deleter.Exec(ctx, `SELECT 1 FROM users WHERE id=$1 FOR UPDATE`, userID); err != nil {
+		t.Fatal(err)
+	}
+	var deleterPID int
+	if err := deleter.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&deleterPID); err != nil {
+		t.Fatal(err)
+	}
+
+	written := make(chan error, 1)
+	go func() {
+		_, err := store.SaveOnboardingTask(ctx, userstore.OnboardingTask{ProfileID: "kid", TaskID: "favorites", State: "answered", UpdatedAt: "t1"}, 0)
+		written <- err
+	}()
+	// Let the write get as far as it can: until it waits on the deletion.
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		var blocked bool
+		if err := pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))`, deleterPID).Scan(&blocked); err != nil {
+			t.Fatal(err)
+		}
+		if blocked {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the task write never waited on the account deletion")
+		}
+		runtime.Gosched()
+	}
+
+	if _, err := deleter.Exec(ctx, `DELETE FROM users WHERE id=$1`, userID); err != nil {
+		t.Fatalf("deleting the account while a task write waits: %v", err)
+	}
+	if err := deleter.Commit(ctx); err != nil {
+		t.Fatalf("committing the account deletion: %v", err)
+	}
+	select {
+	case err := <-written:
+		if !errors.Is(err, userstore.ErrOnboardingProfileGone) {
+			t.Fatalf("task write after the account was deleted: %v, want ErrOnboardingProfileGone", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the task write never finished")
 	}
 }

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import type { OnboardingFlow } from "@/api/v2/onboarding";
 import { useCompactIntroduction } from "./useCompactIntroduction";
 
@@ -16,6 +16,8 @@ vi.mock("@/api/v2/onboarding", async (original) => ({
   ...(await original<typeof import("@/api/v2/onboarding")>()),
   readCompactOnboardingFlow: api.read,
 }));
+
+beforeEach(() => api.read.mockReset());
 
 const flowWith = (quality: string): OnboardingFlow =>
   ({
@@ -60,4 +62,33 @@ it("reads the sheet again on every opening", async () => {
   expect(result.current.loading).toBe(true);
   await act(async () => answer(flowWith("1080p")));
   await vi.waitFor(() => expect(result.current.sheet?.settings?.[0]?.value).toBe("1080p"));
+});
+
+// A reconnect or window focus refetches in the background; the open sheet
+// keeps the snapshot it opened with until it is closed.
+it("keeps an open sheet through a background refetch", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  api.read.mockResolvedValueOnce(flowWith("auto"));
+  const { result } = renderHook(() => useCompactIntroduction(), { wrapper });
+  act(() => result.current.open());
+  await vi.waitFor(() => expect(result.current.sheet?.settings?.[0]?.value).toBe("auto"));
+  const opened = result.current.sheet;
+
+  let answer: (flow: OnboardingFlow) => void = () => undefined;
+  api.read.mockImplementationOnce(
+    () => new Promise<OnboardingFlow>((resolve) => (answer = resolve)),
+  );
+  act(() => void client.invalidateQueries());
+  await vi.waitFor(() => expect(api.read).toHaveBeenCalledTimes(2));
+  // Let React render the fetching state.
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  });
+  expect(client.isFetching()).toBe(1);
+  expect(result.current.sheet).toBe(opened);
+  await act(async () => answer(flowWith("1080p")));
+  expect(result.current.sheet).toBe(opened);
 });

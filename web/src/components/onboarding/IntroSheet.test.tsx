@@ -10,6 +10,7 @@ const calls = vi.hoisted(() => ({
   setting: vi.fn(),
   order: [] as string[],
   authorityActive: true,
+  subtitleLanguage: "en" as string | null,
 }));
 const snapshot = vi.hoisted(() => ({ profileId: "p1", accessToken: "a", profileToken: null }));
 
@@ -24,10 +25,14 @@ vi.mock("@/api/client", async (original) => ({
 vi.mock("@/hooks/useBranding", () => ({ useBranding: () => ({ serverName: "Den" }) }));
 vi.mock("@/hooks/queries/onboarding", () => ({
   useOnboardingProgress: () => ({ mutateAsync: calls.progress }),
-  useWriteOnboardingTask: () => ({ mutate: calls.task }),
+  useWriteOnboardingTask: () => ({ mutateAsync: calls.task }),
 }));
 vi.mock("@/hooks/queries/settingValues", () => ({
   useSetSettingValue: () => ({ mutateAsync: calls.setting }),
+  useEffectiveSettings: () => ({
+    isSuccess: true,
+    data: { "playback.subtitle_language": { value: calls.subtitleLanguage } },
+  }),
 }));
 
 const sheet: OnboardingStep = {
@@ -82,6 +87,11 @@ function renderSheet(
 beforeEach(() => {
   calls.order = [];
   calls.authorityActive = true;
+  calls.subtitleLanguage = "en";
+  calls.task.mockImplementation(({ state }: { state: string }) => {
+    calls.order.push(`task:${state}`);
+    return Promise.resolve({});
+  });
   calls.progress.mockImplementation((body: { completed?: boolean }) => {
     calls.order.push(body.completed ? "complete" : "progress");
     return Promise.resolve({ done: true });
@@ -132,14 +142,73 @@ it("greets the profile, finishes, then saves its choices to the settings playbac
     last_step: "introduction",
     completed: true,
   });
-  // Progress is written before any choice, so a refused write saves nothing.
+  // The choices are first marked owed, then progress finishes before any
+  // choice is saved (a refused write saves nothing), and the answer is last.
   expect(calls.order).toEqual([
     "progress",
+    "task:deferred",
     "complete",
     "playback.preferred_quality",
     "playback.subtitle_mode",
+    "task:answered",
   ]);
-  expect(calls.task).toHaveBeenCalledWith({ id: "playback_preferences", state: "answered" });
+});
+
+for (const [step, fail] of [
+  ["a choice", "setting"],
+  ["the answer", "task:answered"],
+] as const) {
+  it(`leaves the choices owed when saving ${step} fails`, async () => {
+    if (fail === "setting") calls.setting.mockRejectedValueOnce(new Error("offline"));
+    else {
+      calls.task.mockImplementation(({ state }: { state: string }) => {
+        calls.order.push(`task:${state}`);
+        return state === "answered" ? Promise.reject(new Error("offline")) : Promise.resolve({});
+      });
+    }
+    const onClose = renderSheet("first");
+    fireEvent.click(screen.getByRole("radio", { name: "Always on" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start watching" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Your choices could not be saved.");
+    expect(onClose).not.toHaveBeenCalled();
+    // Deferred went out before the introduction finished, so Home offers
+    // "Finish setting up" next time even though progress is complete.
+    expect(calls.order.indexOf("task:deferred")).toBeLessThan(calls.order.indexOf("complete"));
+    expect(calls.order).not.toContain(fail === "setting" ? "task:answered" : "done");
+  });
+}
+
+it("locks the choices while saving and after a failure", async () => {
+  calls.setting.mockRejectedValueOnce(new Error("offline"));
+  renderSheet("resume");
+  fireEvent.click(screen.getByRole("radio", { name: "Always on" }));
+  fireEvent.click(screen.getByRole("button", { name: "Start watching" }));
+  await screen.findByRole("alert");
+  expect(screen.getByRole("radio", { name: "Off unless I turn them on" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "4K" })).toBeDisabled();
+});
+
+it("points to Language & Subtitles when the profile has no subtitle language", () => {
+  calls.subtitleLanguage = null;
+  renderSheet("resume");
+  expect(screen.getByRole("link", { name: "Language & Subtitles" })).toHaveAttribute(
+    "href",
+    "/settings/subtitle-appearance",
+  );
+  fireEvent.click(screen.getByRole("radio", { name: "Off unless I turn them on" }));
+  expect(screen.queryByRole("link", { name: "Language & Subtitles" })).not.toBeInTheDocument();
+});
+
+it("does nothing more once the session moved to another profile", async () => {
+  calls.task.mockImplementation(({ state }: { state: string }) => {
+    calls.order.push(`task:${state}`);
+    if (state === "answered") calls.authorityActive = false;
+    return Promise.resolve({});
+  });
+  const onClose = renderSheet("resume", { ...sheet, actions: [{ id: "favorites" }] });
+  fireEvent.click(screen.getByRole("button", { name: "Pick favorites" }));
+  expect(await screen.findByRole("alert")).toBeInTheDocument();
+  expect(onClose).not.toHaveBeenCalled();
 });
 
 it("saves nothing on Skip", async () => {
@@ -181,7 +250,9 @@ it("stops when the profile changes between two writes", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Start watching" }));
   expect(await screen.findByRole("alert")).toBeInTheDocument();
   expect(calls.setting).toHaveBeenCalledTimes(1);
-  expect(calls.task).not.toHaveBeenCalled();
+  // The choices stay owed: deferred went out, the answer never does.
+  expect(calls.order).toContain("task:deferred");
+  expect(calls.order).not.toContain("task:answered");
   expect(onClose).not.toHaveBeenCalled();
 });
 
@@ -203,7 +274,7 @@ it("replays without touching progress and offers favorites when the server does"
   await waitFor(() => expect(onClose).toHaveBeenCalled());
   expect(calls.progress).not.toHaveBeenCalled();
   expect(calls.setting).not.toHaveBeenCalled();
-  expect(calls.task).toHaveBeenCalledWith({ id: "playback_preferences", state: "answered" });
+  expect(calls.order).toEqual(["task:deferred", "task:answered"]);
 });
 
 it("offers no Skip when the welcome must be acknowledged", () => {

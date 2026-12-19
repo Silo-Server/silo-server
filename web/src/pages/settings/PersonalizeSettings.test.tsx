@@ -31,6 +31,7 @@ vi.mock("@/components/onboarding/TourHost", () => ({
 
 const loadedFlow = {
   isSuccess: true,
+  dataUpdatedAt: Number.MAX_SAFE_INTEGER,
   isFetching: false,
   refetch: vi.fn(),
   data: { tour_id: "core-2026-07", steps: [{ id: "introduction", kind: "sheet" }] },

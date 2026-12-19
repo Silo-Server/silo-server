@@ -138159,6 +138159,26 @@
       "value": "Start watching"
     }
   ],
+  "web.onboarding.sheet.subtitleLanguageHint": [
+    {
+      "type": 0,
+      "value": "Silo turns subtitles on in your subtitle language. Choose one in "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Language & Subtitles"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
   "web.onboarding.sheet.subtitles.always": [
     {
       "type": 0,

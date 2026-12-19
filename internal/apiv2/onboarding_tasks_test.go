@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
+	mediacatalog "github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/onboarding"
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -296,5 +297,47 @@ func TestOnboardingCompactFlowResolvesRealSettings(t *testing.T) {
 	}
 	if quality, subtitles := values(owner); quality != "1080p" || subtitles != "always" {
 		t.Errorf("without a device header: %s, %s; want the profile-wide 1080p and always", quality, subtitles)
+	}
+}
+
+// tasteSeedPages answers the favorites picker's pages by offset: how many
+// candidates the page ranked and how many survived hydration.
+type tasteSeedPages struct {
+	RecommendationService
+	pages map[int][2]int
+}
+
+func (f tasteSeedPages) TasteSeedItems(_ context.Context, _ int, _ string, _ mediacatalog.AccessFilter, _, offset int) ([]handlers.SectionItemView, int, error) {
+	page := f.pages[offset]
+	return make([]handlers.SectionItemView, page[1]), page[0], nil
+}
+
+// Pick favorites is offered only when the picker has a title to show, not
+// when ranked candidates all fell out in hydration.
+func TestOnboardingFavoritesNeedASelectableTitle(t *testing.T) {
+	on := func(context.Context) bool { return true }
+	for _, tc := range []struct {
+		name  string
+		pages map[int][2]int
+		want  bool
+	}{
+		{"a candidate that lost its poster", map[int][2]int{0: {1, 0}}, false},
+		{"a full page emptied, a later page selectable", map[int][2]int{0: {12, 0}, 12: {3, 1}}, true},
+		{"selectable on the first page", map[int][2]int{0: {5, 2}}, true},
+		{"no candidates", map[int][2]int{}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newScopedSectionStore(t, "p-owner")
+			deps := parityDeps(false)
+			deps.Onboarding = handlers.NewOnboardingHandler(scopedSectionStores{store}, onboarding.Gates{Recommendations: on}, noInvitationTour{})
+			deps.SettingValues = effectivePlaybackSettings{}
+			deps.Recommendations = tasteSeedPages{pages: tc.pages}
+			h := newTestHandler(t, deps)
+			rec := do(t, h, http.MethodGet, Prefix+"/onboarding/flow?surface=web&format=compact", "", with(bearer(memberToken), "X-Profile-Id", "p-owner"))
+			flow := decodeOnboarding[onboarding.Flow](t, rec.Code, rec.Body.Bytes())
+			if got := len(flow.Steps[0].Actions) == 1; got != tc.want {
+				t.Fatalf("favorites offered = %t, want %t (actions %+v)", got, tc.want, flow.Steps[0].Actions)
+			}
+		})
 	}
 }

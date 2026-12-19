@@ -11,13 +11,18 @@ const fixture = vi.hoisted(() => ({
   tasks: [] as Partial<OnboardingTask>[],
   write: vi.fn(),
   flow: {} as Record<string, unknown>,
+  sheetBroken: false,
 }));
 
 vi.mock("@/hooks/useCurrentProfile", () => ({
   useCurrentProfile: () => ({ profile: { id: "p1" } }),
 }));
 vi.mock("./IntroSheet", () => ({
-  IntroSheet: () => <div role="dialog" aria-label="Introduction" />,
+  IntroSheet: () => {
+    // Stands in for a sheet whose code failed to load.
+    if (fixture.sheetBroken) throw new Error("Failed to fetch dynamically imported module");
+    return <div role="dialog" aria-label="Introduction" />;
+  },
 }));
 vi.mock("@/hooks/queries/onboarding", () => ({
   useOnboardingCapabilities: () => ({ data: { compact_flow: true, tasks: true } }),
@@ -54,6 +59,12 @@ describe("finishSetupReason", () => {
       null,
     ],
     [
+      "finished on the web while the choices were still being saved",
+      { done: true, last_step: "introduction", completed_at: "2026-12-19T00:00:00Z" },
+      [task("playback_preferences", "deferred", "web")],
+      "deferred",
+    ],
+    [
       "finished on a TV that deferred preferences",
       { done: true, last_step: "" },
       [task("playback_preferences", "deferred", "tv")],
@@ -67,6 +78,7 @@ describe("finishSetupReason", () => {
 describe("FinishSetupCard", () => {
   beforeEach(() => {
     resetVisitPromptsForTest();
+    fixture.sheetBroken = false;
     fixture.flow = {};
   });
   afterEach(() => {
@@ -122,6 +134,7 @@ describe("FinishSetupCard", () => {
     fixture.flow = {
       isFetching: false,
       isSuccess: true,
+      dataUpdatedAt: Number.MAX_SAFE_INTEGER,
       data: { tour_id: "core-2026-07", steps: [{ id: "introduction", kind: "sheet" }] },
       refetch: vi.fn(),
     };
@@ -145,6 +158,7 @@ describe("FinishSetupCard", () => {
     fixture.flow = {
       isFetching: false,
       isSuccess: true,
+      dataUpdatedAt: Number.MAX_SAFE_INTEGER,
       data: { tour_id: "core-2026-07", steps: [{ id: "introduction", kind: "sheet" }] },
       refetch: vi.fn(),
     };
@@ -157,6 +171,42 @@ describe("FinishSetupCard", () => {
       screen.findByRole("dialog", { name: "Introduction" }, { timeout: 300 }),
     ).rejects.toThrow();
     expect(screen.queryByTestId("finish-setup-card")).not.toBeInTheDocument();
+  });
+
+  it("stays dismissed for the visit when it remounts before the dismissal is saved", () => {
+    fixture.state = { done: false, last_step: "introduction" };
+    fixture.tasks = [];
+    // The write never lands; the task list still shows nothing dismissed.
+    const view = renderCard();
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    view.unmount();
+    renderCard();
+    expect(screen.queryByTestId("finish-setup-card")).not.toBeInTheDocument();
+    // The dismissed card keeps the visit's slot: no other prompt takes it.
+    expect(claimVisitPrompt("tip.requests_after_empty_search")).toBe(false);
+  });
+
+  it("offers a retry when the sheet's code fails to load", async () => {
+    fixture.state = { done: false, last_step: "introduction" };
+    fixture.tasks = [];
+    fixture.flow = {
+      isFetching: false,
+      isSuccess: true,
+      dataUpdatedAt: Number.MAX_SAFE_INTEGER,
+      data: { tour_id: "core-2026-07", steps: [{ id: "introduction", kind: "sheet" }] },
+      refetch: vi.fn(),
+    };
+    fixture.sheetBroken = true;
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    renderCard();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The introduction could not be loaded.",
+    );
+    // The network is back; a retry loads the sheet.
+    fixture.sheetBroken = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("dialog", { name: "Introduction" })).toBeInTheDocument();
   });
 
   it("stays away after an explicit Skip", () => {

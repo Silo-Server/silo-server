@@ -16,6 +16,20 @@ import { setAccessToken, setProfileId } from "@/api/client";
 import type { SectionItem } from "@/api/types";
 import { useSubmitTasteSeed } from "@/hooks/queries/tasteSeed";
 import TasteSeed from "./TasteSeed";
+
+const onboarding = vi.hoisted(() => ({
+  write: vi.fn(),
+  capabilityReads: [] as ({ enabled?: boolean } | undefined)[],
+}));
+// The picker records the favorites onboarding task; the fetch stubs below
+// answer only the picker's own requests.
+vi.mock("@/hooks/queries/onboarding", () => ({
+  useOnboardingCapabilities: (options?: { enabled?: boolean }) => {
+    onboarding.capabilityReads.push(options);
+    return { data: { compact_flow: true, tasks: true } };
+  },
+  useWriteOnboardingTask: () => ({ mutate: onboarding.write }),
+}));
 import { tasteBrowseBatch, tasteRound } from "./tasteSeedRound";
 
 // Rendering several pages of real cards takes a few seconds. The paging
@@ -794,4 +808,48 @@ it("offers a varied round based on unsaved picks and carries choices through Nex
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
   await screen.findByRole("heading", { name: "For You" });
   expect(writes).toEqual([{ item_ids: ["0", "1", "2", "17"] }]);
+});
+
+it("records the favorites task once a pick is added", async () => {
+  onboarding.write.mockClear();
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const method = input instanceof Request ? input.method : init?.method;
+    if (method === "POST") return Response.json({ added: 1 });
+    return Response.json({ items });
+  });
+  openPicker();
+  fireEvent.click(await screen.findByText("Quartz"));
+  fireEvent.click(screen.getByRole("button", { name: "Done" }));
+  await screen.findByRole("heading", { name: "For You" });
+  expect(onboarding.write).toHaveBeenCalledWith({ id: "favorites", state: "answered" });
+  // Opened directly, the picker asks for the capabilities itself.
+  expect(onboarding.capabilityReads.some((options) => options?.enabled !== false)).toBe(true);
+});
+
+it("records the favorites task when an addition landed before a removal failed", async () => {
+  onboarding.write.mockClear();
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const method = input instanceof Request ? input.method : init?.method;
+    if (method === "POST") return Response.json({ added: 1 });
+    if (method === "DELETE") {
+      return Response.json(
+        {
+          type: "https://siloserver.org/docs/api/v2/problems/internal_error",
+          title: "Internal error",
+          status: 500,
+          detail: "x",
+          instance: "urn:silo:request:1",
+        },
+        { status: 500, headers: { "Content-Type": "application/problem+json" } },
+      );
+    }
+    return Response.json({ items });
+  });
+  openPicker();
+  fireEvent.click(await screen.findByText("Quartz"));
+  fireEvent.click(screen.getByText("Beacon"));
+  fireEvent.click(screen.getByRole("button", { name: "Done" }));
+  await waitFor(() =>
+    expect(onboarding.write).toHaveBeenCalledWith({ id: "favorites", state: "answered" }),
+  );
 });

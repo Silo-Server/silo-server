@@ -9,6 +9,10 @@ const fixture = vi.hoisted(() => ({
   done: false,
   primary: true,
   actions: [] as { id: string; route?: string }[],
+  capabilitiesFailed: false,
+  stateFailed: false,
+  refetchCapabilities: vi.fn(),
+  refetchState: vi.fn(),
 }));
 
 vi.mock("@/hooks/useCurrentProfile", () => ({
@@ -16,10 +20,17 @@ vi.mock("@/hooks/useCurrentProfile", () => ({
 }));
 vi.mock("@/hooks/useIsActingAdmin", () => ({ useIsActingAdmin: () => false }));
 vi.mock("@/hooks/queries/onboarding", () => ({
-  useOnboardingCapabilities: () => ({ isPending: false, data: fixture.capabilities }),
-  useOnboardingState: () => ({ data: { tour_id: "core-2026-07", done: fixture.done } }),
+  useOnboardingCapabilities: () =>
+    fixture.capabilitiesFailed
+      ? { isPending: false, isError: true, refetch: fixture.refetchCapabilities }
+      : { isPending: false, data: fixture.capabilities },
+  useOnboardingState: () =>
+    fixture.stateFailed
+      ? { isError: true, refetch: fixture.refetchState }
+      : { data: { tour_id: "core-2026-07", done: fixture.done } },
   useCompactOnboardingFlow: () => ({
     isSuccess: true,
+    dataUpdatedAt: Number.MAX_SAFE_INTEGER,
     isFetching: false,
     refetch: vi.fn(),
     data: {
@@ -42,6 +53,8 @@ afterEach(() => {
   fixture.primary = true;
   fixture.actions = [];
   fixture.capabilities = { compact_flow: true, tasks: true };
+  fixture.capabilitiesFailed = false;
+  fixture.stateFailed = false;
   fixture.sheetProps = [];
 });
 
@@ -96,4 +109,21 @@ it("lets the sheet write tasks only when the server keeps them", () => {
   renderPage();
   fireEvent.click(screen.getByRole("button", { name: "Resume introduction" }));
   expect(fixture.sheetProps.at(-1)).toEqual({ tasks: false });
+});
+
+it("offers a retry instead of leaving when the capabilities can't be read", () => {
+  fixture.capabilitiesFailed = true;
+  renderPage();
+  expect(screen.queryByRole("heading", { name: "Settings index" })).not.toBeInTheDocument();
+  expect(screen.getByRole("alert")).toHaveTextContent("The introduction could not be loaded.");
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(fixture.refetchCapabilities).toHaveBeenCalled();
+});
+
+it("offers a retry when the introduction's state can't be read", () => {
+  fixture.stateFailed = true;
+  renderPage();
+  expect(screen.getByRole("alert")).toHaveTextContent("The introduction could not be loaded.");
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(fixture.refetchState).toHaveBeenCalled();
 });

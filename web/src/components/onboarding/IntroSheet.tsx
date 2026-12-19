@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { Heart } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import {
@@ -13,7 +13,7 @@ import { useBranding } from "@/hooks/useBranding";
 import { useAuth } from "@/hooks/useAuth";
 import { useOnboardingProgress, useWriteOnboardingTask } from "@/hooks/queries/onboarding";
 import { settingValueFromString } from "@/hooks/queries/admin/users";
-import { useSetSettingValue } from "@/hooks/queries/settingValues";
+import { useEffectiveSettings, useSetSettingValue } from "@/hooks/queries/settingValues";
 import { useT, type MessageKey } from "@/i18n";
 import { SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
 import { cn } from "@/lib/utils";
@@ -86,6 +86,15 @@ export function IntroSheet({ tourId, sheet, mode, tasks, onClose, onSkip }: Intr
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const favorites = sheet.actions?.find((action) => action.id === "favorites");
+  // Without a subtitle language Silo can't tell which track "Always on" or
+  // "Only for foreign audio" should show; point to where it is chosen.
+  const subtitleLanguage = useEffectiveSettings({
+    keys: [SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE],
+    enabled: subtitleSpec !== undefined,
+  });
+  const languageValue = subtitleLanguage.data?.[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE]?.value;
+  const needsSubtitleLanguage =
+    subtitleLanguage.isSuccess && (typeof languageValue !== "string" || languageValue === "");
   const requireAck = sheet.require_ack === true;
 
   // Record that the sheet was shown, so leaving without an answer reads as
@@ -134,13 +143,29 @@ export function IntroSheet({ tourId, sheet, mode, tasks, onClose, onSkip }: Intr
     }
   }
 
+  function requireAuthority() {
+    const profileContext = authority.current;
+    if (!profileContext || !isCapturedProfileAuthorityActive(profileContext)) {
+      throw new StaleApiRequestContextError();
+    }
+  }
+
+  // Start watching, in an order a failure at any step can recover from:
+  //  1. playback_preferences deferred: never weaker than a stored answer, so
+  //     it only marks the choices as owed;
+  //  2. the introduction completed, before any choice is saved, so a refused
+  //     write (a stale validator) saves nothing;
+  //  3. the choices, to the profile the sheet was opened for;
+  //  4. playback_preferences answered.
+  // If 3 or 4 fails, the task stays deferred and Home offers "Finish setting
+  // up" next time; the sheet shows the error now.
   async function finish(route?: string) {
     if (failed) return;
     setBusy(true);
     try {
       if (seen.current && !(await seen.current)) return;
-      // Progress first: a refused write must not leave choices saved behind
-      // an introduction that still shows as unanswered.
+      requireAuthority();
+      if (tasks) await writeTask.mutateAsync({ id: "playback_preferences", state: "deferred" });
       if (mode !== "replay") {
         await progress.mutateAsync({
           tour_id: tourId,
@@ -149,8 +174,10 @@ export function IntroSheet({ tourId, sheet, mode, tasks, onClose, onSkip }: Intr
         });
       }
       await saveChoices();
-      // The answer is a convenience for other devices; the choices are saved.
-      if (tasks) writeTask.mutate({ id: "playback_preferences", state: "answered" });
+      requireAuthority();
+      if (tasks) await writeTask.mutateAsync({ id: "playback_preferences", state: "answered" });
+      // Nothing more for a profile the session has left.
+      requireAuthority();
       onClose();
       if (route) navigate(route);
     } catch {
@@ -216,7 +243,7 @@ export function IntroSheet({ tourId, sheet, mode, tasks, onClose, onSkip }: Intr
             </p>
 
             {qualitySpec ? (
-              <fieldset className="mt-5">
+              <fieldset className="mt-5" disabled={busy || failed}>
                 <legend className="mb-2 text-sm font-medium">
                   {t("web.onboarding.sheet.qualityLabel")}
                 </legend>
@@ -237,7 +264,7 @@ export function IntroSheet({ tourId, sheet, mode, tasks, onClose, onSkip }: Intr
             ) : null}
 
             {subtitleSpec ? (
-              <fieldset className="mt-5">
+              <fieldset className="mt-5" disabled={busy || failed}>
                 <legend className="mb-2 text-sm font-medium">
                   {t("web.onboarding.sheet.subtitlesLabel")}
                 </legend>
@@ -271,6 +298,20 @@ export function IntroSheet({ tourId, sheet, mode, tasks, onClose, onSkip }: Intr
                     );
                   })}
                 </div>
+                {needsSubtitleLanguage && subtitles !== "off" ? (
+                  <p className="text-muted-foreground mt-2 text-sm">
+                    {t("web.onboarding.sheet.subtitleLanguageHint", {
+                      link: (chunks) => (
+                        <Link
+                          to="/settings/subtitle-appearance"
+                          className="text-foreground underline"
+                        >
+                          {chunks}
+                        </Link>
+                      ),
+                    })}
+                  </p>
+                ) : null}
               </fieldset>
             ) : null}
 

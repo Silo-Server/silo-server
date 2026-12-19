@@ -150207,6 +150207,26 @@
       "value": "⟦Šţåŕţ ŵåţçĥîñĝ~~~~~~⟧"
     }
   ],
+  "web.onboarding.sheet.subtitleLanguageHint": [
+    {
+      "type": 0,
+      "value": "⟦Šîļö ţûŕñš šûƀţîţļéš öñ îñ ýöûŕ šûƀţîţļé ļåñĝûåĝé. Çĥööšé öñé îñ "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Ļåñĝûåĝé & Šûƀţîţļéš"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ".~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.onboarding.sheet.subtitles.always": [
     {
       "type": 0,
