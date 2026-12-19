@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -17,11 +18,16 @@ import (
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/directconn"
+	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
+	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
+	"github.com/Silo-Server/silo-server/internal/nodepool/nodepooltest"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/playback/connectionstore"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
+	"github.com/Silo-Server/silo-server/internal/tonemap"
+	"github.com/Silo-Server/silo-server/internal/transcodenode"
 )
 
 // directOnlyContextV3 is ctx carrying the direct state of an enrolled
@@ -555,6 +561,151 @@ func TestSourceRefusedRecoveryPlansUnderTheServingHostsKeyDB(t *testing.T) {
 	if got.BandwidthLimit == nil || got.BandwidthLimit.Kbps != directLimit {
 		t.Fatalf("a recovery served over the direct path carries limit %+v, want the direct key's %d kbps", got.BandwidthLimit, directLimit)
 	}
+}
+
+// A worker that refused the mount gets one start. This start then plays on
+// another executor or ends in a retryable refusal, even if it loses its proxy.
+func TestDirectStartAfterMountRefusal(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		loseProxy      bool
+		softwareStatus int
+		wantPrefix     string
+	}{
+		{"lost proxy", true, http.StatusAccepted, "/"},
+		{"healthy proxy", false, http.StatusAccepted, testLANProxyURL},
+		{"no other worker", false, 0, ""},
+		{"lost proxy and preflight rejection", true, http.StatusUnprocessableEntity, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			response := startAfterWorkerRefusal(t, tc.loseProxy, tc.softwareStatus, false, nodepool.SourceAccessLocal)
+			if tc.wantPrefix == "" {
+				if response.Terminal == nil || response.Terminal.Reason != transcodeStartFailedReasonV3 || !response.Terminal.Retryable {
+					t.Fatalf("want retryable worker refusal, got %+v", response.Terminal)
+				}
+			} else if response.PlaybackPlan == nil || !strings.HasPrefix(response.PlaybackPlan.Stream.URL, tc.wantPrefix) {
+				t.Fatalf("want prefix %q, got plan=%+v terminal=%+v", tc.wantPrefix, response.PlaybackPlan, response.Terminal)
+			}
+		})
+	}
+}
+
+// A worker reading from the core can stage a text track on the next
+// attempt after a temporary read failure. There is no other executor. Its
+// untagged 409 keeps the retry even while the core still records the worker
+// as reading its own mount, as during a source access change.
+func TestDirectStartRetriesRelayedSubtitleStaging(t *testing.T) {
+	for _, recorded := range []string{nodepool.SourceAccessCore, nodepool.SourceAccessLocal} {
+		t.Run(recorded, func(t *testing.T) {
+			response := startAfterWorkerRefusal(t, false, 0, true, recorded)
+			if response.PlaybackPlan == nil || response.PlaybackPlan.Subtitle.Mode != playback.SubtitleBurnInV3 {
+				t.Fatalf("want a playable burn-in after retry, got plan=%+v terminal=%+v", response.PlaybackPlan, response.Terminal)
+			}
+		})
+	}
+}
+
+// startAfterWorkerRefusal starts playback where the hardware worker, which
+// the core records with recordedAccess, refuses its first start: with an
+// untagged 409 for subtitleStaging, otherwise with its mount's tagged 409, or
+// 503 when it also loses the proxy.
+func startAfterWorkerRefusal(t *testing.T, loseProxy bool, softwareStatus int, subtitleStaging bool, recordedAccess string) playback.DecisionResponseV3 {
+	t.Helper()
+	f := newDirectStartV3(t, &directStateV3{enrolled: true, device: directconn.DeviceDirect{Policy: "automatic", APIReady: true, ConnectionKey: "direct:path-1", PathGeneration: 3}}, 1)
+	file := stableToneMapTransportFileV3(t)
+	video := &file.VideoTracks[0]
+	video.Width = 1920
+	video.Height = 1080
+	file.Resolution = "1080p"
+	video.VideoRange = "HDR10"
+	video.VideoRangeType = "HDR10"
+	video.DVProfile = 0
+	video.DVBLCompatID = 0
+	video.DVConfigPresent = false
+	video.DVBLCompatIDPresent = false
+	video.DVBLPresent = false
+	video.DVRPUPresent = false
+	if subtitleStaging {
+		file.SubtitleTracks = []models.SubtitleTrack{{Index: 0, Codec: "ass"}}
+		f.request.SubtitleTrackIndex = new(0)
+	}
+	f.handler.fileResolver = mapPlaybackFileResolver{files: map[int]*models.MediaFile{file.ID: file}}
+	f.handler.FileVersionFetcher = nil
+	f.request.ClientPlaybackContext.Deliveries[playback.DeliveryClassHLSV3] = playback.DeliveryCapabilityV3{Enabled: true, SupportedOnDevice: true, VideoCodecs: []string{"h264"}, AudioDecodeCodecs: []string{"aac"}}
+	f.handler.NodeKeys = nodeauthtest.SameKey("test-secret")
+	f.handler.PlaybackConfig = func() config.PlaybackConfig {
+		return config.PlaybackConfig{TranscodeEnabled: true, HWAccel: playback.HWAccelNone, Routing: config.DefaultPlaybackRoutingPolicy()}
+	}
+	f.handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{config.PlaybackTranscodeSoftwareToneMapSettingKey: "true", config.PlaybackTranscodeHardwareToneMapSettingKey: "true"}}
+	f.handler.v3RouteNodeProbe = func(context.Context, string) bool { return true }
+	registry := playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{
+		{Name: playback.TransformationVideoToH264V3, RecipeVersion: playback.TransformationVideoToH264RecipeVersionV3, Available: true},
+		{Name: playback.TransformationAudioToAACV3, RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3, Available: true},
+		{Name: playback.TransformationHDRToSDRToneMapV3, RecipeVersion: playback.TransformationHDRToSDRToneMapRecipeVersionV3, Available: true},
+	})
+	presetLocalRegistryV3(f.handler, registry.OnlyAdvertised(nil))
+	f.handler.v3ToneMapProbe = func(context.Context, string, string, string) (tonemap.Capabilities, error) { return nil, nil }
+	proxies := nodepool.NewProxyPool()
+	proxies.SetNodes([]*nodepool.Node{{ID: 41, URL: testLANProxyURL, Enabled: true, Healthy: true}})
+	var refusals atomic.Int32
+	refuse := func(w http.ResponseWriter) {
+		refusals.Add(1)
+		switch {
+		case loseProxy:
+			proxies.SetNodes(nil)
+			w.Header().Set(transcodenode.SourceErrorHeader, transcodenode.MountUnresponsiveCode)
+			w.WriteHeader(http.StatusServiceUnavailable)
+		case subtitleStaging:
+			w.WriteHeader(http.StatusConflict)
+		default:
+			w.Header().Set(transcodenode.SourceErrorHeader, transcodenode.MountMismatchCode)
+			w.WriteHeader(http.StatusConflict)
+		}
+	}
+	worker := func(hardware bool) *httptest.Server {
+		caps := tonemap.Capabilities{{Mode: tonemap.ModeSoftware, Backend: tonemap.BackendSoftware, Filter: tonemap.SoftwareFilterBT2390, SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ}}}
+		if hardware {
+			caps = append(caps, tonemap.Capability{Mode: tonemap.ModeHardware, Backend: tonemap.BackendNVENC, Filter: tonemap.HardwareFilterCUDA, SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ}})
+		}
+		node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/hw-capabilities":
+				writeJSON(w, http.StatusOK, playback.HWAccelInfo{Transformations: registry.Advertised(), ToneMapCapabilities: caps})
+			case "/transcode/start":
+				if hardware && (!subtitleStaging || refusals.Load() == 0) {
+					refuse(w)
+					return
+				}
+				if softwareStatus == http.StatusUnprocessableEntity {
+					w.Header().Set(transcodenode.ToneMapExecutionErrorHeader, transcodenode.ToneMapSourcePreflightRejectedCode)
+					w.WriteHeader(softwareStatus)
+					return
+				}
+				writeJSON(w, http.StatusAccepted, transcodenode.TranscodeStartResponse{ThrottleSeconds: playback.DefaultTranscodeThrottleSeconds, ToneMapMode: tonemap.ModeSoftware})
+			default:
+				w.WriteHeader(http.StatusNoContent)
+			}
+		}))
+		t.Cleanup(node.Close)
+		return node
+	}
+	transcodes := nodepooltest.NewTranscodePool()
+	nodes := []*nodepool.Node{{ID: 1, URL: worker(true).URL, SourceAccess: recordedAccess, Enabled: true, Healthy: true}}
+	if softwareStatus != 0 {
+		nodes = append(nodes, &nodepool.Node{ID: 2, URL: worker(false).URL, Enabled: true, Healthy: true})
+	} else {
+		proxyOnlyRoutingV3(f.handler)
+	}
+	transcodes.SetNodes(nodes)
+	f.handler.NodePlanner = nodepool.NewPlanner(proxies, transcodes)
+	response, err := f.handler.StartPlaybackV2(newAuthorizedPlaybackContext(), f.caller, f.request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if refusals.Load() != 1 {
+		t.Fatalf("mount refusals = %d, want one", refusals.Load())
+	}
+	return response
 }
 
 // A device's engine counts its path to the API host as direct before the host

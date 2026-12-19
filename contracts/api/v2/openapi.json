@@ -301990,7 +301990,18 @@
                 }
               }
             },
-            "description": "Conflict"
+            "description": "Conflict",
+            "headers": {
+              "X-Silo-Source-Error": {
+                "description": "The node's local mount does not show the approved revision. Changing the tone-map mode cannot help this start. Absent on any other 409, such as a text subtitle the node could not stage.",
+                "schema": {
+                  "enum": [
+                    "mount_mismatch"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
           },
           "410": {
             "content": {
@@ -302052,6 +302063,15 @@
                   "enum": [
                     "at_capacity",
                     "storage_full"
+                  ],
+                  "type": "string"
+                }
+              },
+              "X-Silo-Source-Error": {
+                "description": "The node could not check its local mount. Changing the tone-map mode cannot help this start.",
+                "schema": {
+                  "enum": [
+                    "mount_unresponsive"
                   ],
                   "type": "string"
                 }

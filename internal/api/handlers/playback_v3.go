@@ -435,6 +435,9 @@ type transportErrorV3 struct {
 	// definitely cannot run the recipe, so nothing was attempted there.
 	// combineTransportErrorsV3 lets an attempted route's verdict win over it.
 	executorIneligible bool
+	// nodeStartConflict marks a mount refusal from /transcode/start
+	// that changing the tone-map mode cannot resolve.
+	nodeStartConflict bool
 	// attemptPersisted marks a failure raised after the attempt record was
 	// saved, when the playback attempt ID can no longer start another route.
 	attemptPersisted bool
@@ -3252,28 +3255,45 @@ func (h *PlaybackHandler) prepareTransportWithPolicyAndExclusionsV3(
 	result playback.PlannerResultV3,
 	mode mediaAuthModeV3,
 	policy config.PlaybackRoutingPolicy,
-	initialExcludedShapes map[string]struct{},
+	initialExcludedNodes map[string]struct{},
 ) (preparedTransportV3, *transportErrorV3) {
 	timeline, timelineErr := h.prepareTransportTimelineV3(r.Context(), session, file, result)
 	if timelineErr != nil {
 		return preparedTransportV3{}, timelineErr
 	}
 	if result.Plan.Delivery != playback.DeliveryTranscodeHLSV3 && result.Plan.Delivery != playback.DeliveryRemuxHLSV3 {
-		return h.prepareIdentityTransportV3(r, session, file, result, timeline, mode, policy, initialExcludedShapes)
+		return h.prepareIdentityTransportV3(r, session, file, result, timeline, mode, policy, nil)
 	}
 	proxyAllowed := mode.proxyEgress || (!mode.headerAuth && h.JWTSecret != "")
 	excludedNodes := make(map[string]struct{})
-	excludedShapes := make(map[string]struct{}, len(initialExcludedShapes))
-	for shapeID := range initialExcludedShapes {
-		excludedShapes[shapeID] = struct{}{}
-	}
+	maps.Copy(excludedNodes, initialExcludedNodes)
+	excludedShapes := make(map[string]struct{})
+	// Only mount refusals survive the switch to software. A node that
+	// lacks hardware or failed to use it can still run the new recipe.
+	conflictingNodes := make(map[string]struct{})
 	var lastErr *transportErrorV3
+	retry := keyRetryFromContext(r.Context())
+	// Restore the pinned attempt's refusals on each top-level pass of the
+	// unkeyed rerun. The software pass inherits its exclusions below and the
+	// caller combines the two verdicts.
+	if initialExcludedNodes == nil && retry != nil && retry.unkeyed && retry.refusedFileID == file.ID {
+		maps.Copy(conflictingNodes, retry.refusedNodes)
+		maps.Copy(excludedNodes, conflictingNodes)
+		lastErr = retry.refusal
+	}
 	for attempts := 0; attempts < 32; attempts++ {
 		decision := h.resolveHLSRouteWithPolicyV3(r.Context(), session, result, policy, proxyAllowed, excludedNodes, excludedShapes)
 		if !decision.Selected() {
-			if fallback, attempted, fallbackErr := h.prepareSoftwareToneMapFallbackWithPolicyV3(r, session, file, result, mode, policy); attempted {
+			if fallback, attempted, fallbackErr := h.prepareSoftwareToneMapFallbackWithPolicyV3(r, session, file, result, mode, policy, conflictingNodes); attempted {
 				if fallbackErr == nil {
 					return fallback, nil
+				}
+				if len(conflictingNodes) > 0 && fallbackErr.routeRefusal {
+					if !retry.lost(fallbackErr) {
+						return preparedTransportV3{}, lastErr
+					}
+					retry.refusedFileID, retry.refusedNodes = file.ID, conflictingNodes
+					retry.refusal = lastErr
 				}
 				return fallback, combineTransportErrorsV3(lastErr, fallbackErr)
 			}
@@ -3356,6 +3376,9 @@ func (h *PlaybackHandler) prepareTransportWithPolicyAndExclusionsV3(
 		if releaser, ok := h.NodePlanner.(sessionReservationReleaserV3); ok {
 			releaser.ReleaseSession(session.ID)
 		}
+		if transportErr.nodeStartConflict {
+			conflictingNodes[nodeURL] = struct{}{}
+		}
 		if proxyAuthorityFailed {
 			excludedShapes[decision.Shape.ID] = struct{}{}
 		} else {
@@ -3408,13 +3431,13 @@ func canRetrySoftwareToneMapV3(result playback.PlannerResultV3) bool {
 // prepareSoftwareToneMapFallbackWithPolicyV3 re-enters route preparation with a
 // software tone-map recipe, so the retry re-derives its own timeline rather than
 // inheriting the failed attempt's.
-func (h *PlaybackHandler) prepareSoftwareToneMapFallbackWithPolicyV3(r *http.Request, session *playback.Session, file *models.MediaFile, result playback.PlannerResultV3, mode mediaAuthModeV3, policy config.PlaybackRoutingPolicy) (preparedTransportV3, bool, *transportErrorV3) {
+func (h *PlaybackHandler) prepareSoftwareToneMapFallbackWithPolicyV3(r *http.Request, session *playback.Session, file *models.MediaFile, result playback.PlannerResultV3, mode mediaAuthModeV3, policy config.PlaybackRoutingPolicy, conflictingNodes map[string]struct{}) (preparedTransportV3, bool, *transportErrorV3) {
 	if !canRetrySoftwareToneMapV3(result) {
 		return preparedTransportV3{}, false, nil
 	}
 	fallbackResult := result
 	fallbackResult.ToneMapMode = tonemap.ModeSoftware
-	fallback, fallbackErr := h.prepareTransportWithPolicyV3(r, session, file, fallbackResult, mode, policy)
+	fallback, fallbackErr := h.prepareTransportWithPolicyAndExclusionsV3(r, session, file, fallbackResult, mode, policy, conflictingNodes)
 	return fallback, true, fallbackErr
 }
 
@@ -5188,7 +5211,10 @@ func (h *PlaybackHandler) prepareRemoteTransportV3(r *http.Request, session *pla
 		"status", status,
 		"outcome", remoteOutcome,
 	)
-	if err != nil {
+	// Only the node can tell its mount refusal from a text subtitle it could
+	// not stage, and only that refusal rules it out for a software retry.
+	mountRefusal := errors.Is(err, nodesource.ErrMountMismatch) || errors.Is(err, nodesource.ErrMountUnresponsive)
+	if err != nil && !mountRefusal {
 		if req.ToneMapMode != "" && (errors.Is(err, tonemap.ErrSourceRevisionChanged) ||
 			errors.Is(err, tonemap.ErrSourcePreflightRejected) ||
 			errors.Is(err, playback.ErrToneMapSourceValidationUnavailable) ||
@@ -5204,7 +5230,13 @@ func (h *PlaybackHandler) prepareRemoteTransportV3(r *http.Request, session *pla
 	}
 	if status != http.StatusAccepted {
 		h.tm.StopRemoteTranscode(transportID, node.URL)
-		return preparedTransportV3{}, &transportErrorV3{reason: transcodeStartFailedReasonV3, message: "The selected transcode node rejected the playback transport.", retryable: true}
+		return preparedTransportV3{}, &transportErrorV3{
+			reason:            transcodeStartFailedReasonV3,
+			message:           "The selected transcode node rejected the playback transport.",
+			retryable:         true,
+			cause:             err,
+			nodeStartConflict: mountRefusal,
+		}
 	}
 	if err := transcodenode.ValidateAudioRecipeAttestation(req, nodeResp); err != nil {
 		h.tm.StopRemoteTranscode(transportID, node.URL)
