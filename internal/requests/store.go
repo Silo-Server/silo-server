@@ -12,6 +12,9 @@ type Store interface {
 	UpsertUserLimit(ctx context.Context, limit UserLimit) (*UserLimit, error)
 	CountUserRequestsSince(ctx context.Context, userID int, since time.Time) (int, error)
 	ListActiveByTMDB(ctx context.Context, mediaType MediaType, tmdbIDs []int) (map[int]*Request, error)
+	// ListRequestBlockersByTMDB includes open requests and recent completed
+	// requests still awaiting library confirmation for the missing IDs.
+	ListRequestBlockersByTMDB(ctx context.Context, mediaType MediaType, tmdbIDs, missingIDs []int) (map[int]*Request, error)
 	// ListRequestedTMDB reports which of the TMDB IDs the viewer's profile
 	// made a request under for the media type, in any outcome.
 	ListRequestedTMDB(ctx context.Context, viewer Viewer, mediaType MediaType, tmdbIDs []int) (map[int]bool, error)
@@ -31,8 +34,12 @@ type Store interface {
 	// least recently asked about first. Targets without progress are ignored.
 	ListDownloadingRequests(ctx context.Context, limit int) ([]*Request, error)
 	// ListFulfilledUnnotified returns completed requests whose fulfillment
-	// notification has not fired yet (presence-gated notify pass).
-	ListFulfilledUnnotified(ctx context.Context, limit int) ([]*Request, error)
+	// notification has not fired yet. When includeConfirmed is false it only
+	// returns recent requests still waiting on library confirmation.
+	ListFulfilledUnnotified(ctx context.Context, limit int, includeConfirmed bool) ([]*Request, error)
+	// RecordLibraryConfirmation persists observed catalog availability before
+	// attempting to notify the requester or followers.
+	RecordLibraryConfirmation(ctx context.Context, id string) error
 	// MarkFulfilledNotified stamps a request's fulfillment-notification
 	// marker so the notify pass stops considering it. Idempotent; stamped
 	// reports whether this call set it.
@@ -49,7 +56,7 @@ type Store interface {
 	SetOutcome(ctx context.Context, id string, from StateGuard, outcome Outcome, actor Viewer, message string) (*Request, error)
 	// ReopenFailed moves a failed request back to active + approved with a
 	// fresh submission budget, in one guarded write.
-	ReopenFailed(ctx context.Context, id string, actor Viewer) (*Request, error)
+	ReopenFailed(ctx context.Context, id string, actor Viewer, titleInLibrary bool) (*Request, error)
 	// DeleteFailed removes a failed request that delivered nothing, in one
 	// guarded write; otherwise it returns ErrInvalidState.
 	DeleteFailed(ctx context.Context, id string) error
@@ -168,6 +175,8 @@ type CreateRequestRecord struct {
 	SeasonDetails []SeasonDetail
 	Requester     Viewer
 	Now           time.Time
+	// TitleInLibrary allows an existing series to request additional seasons.
+	TitleInLibrary bool
 	// Quota, when non-nil, instructs the store to atomically verify the
 	// requester is below their per-user limit before inserting. The check
 	// runs inside the same transaction as the insert with a per-user

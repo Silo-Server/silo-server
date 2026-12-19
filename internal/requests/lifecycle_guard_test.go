@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
 )
 
 // lifecycleTestRepository gives each test its own schema holding copies of the
@@ -70,6 +71,255 @@ func insertLifecycleRequest(t *testing.T, repo *Repository, id string, userID, t
 		t.Fatalf("create %s: %v", id, err)
 	}
 	return req
+}
+
+func completedDownloadService(t *testing.T) (*Repository, *pgxpool.Pool, *Service, CreateRequestInput) {
+	t.Helper()
+	repo, pool := lifecycleTestRepository(t)
+	ctx := t.Context()
+	for _, table := range []string{"request_settings", "request_user_limits"} {
+		if _, err := pool.Exec(ctx, `CREATE TABLE `+table+` (LIKE public.`+table+` INCLUDING ALL)`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := repo.UpdateSettings(ctx, Settings{RequestsEnabled: true, GlobalMaxRequests: 5}); err != nil {
+		t.Fatal(err)
+	}
+	const tmdbID = 550
+	client := &fakeTMDBClient{
+		detail: &tmdb.MediaDetail{ID: tmdbID, MediaType: "movie", Title: "Scan fixture"},
+		page:   &tmdb.MediaPage{Results: []tmdb.MediaResult{{ID: tmdbID, MediaType: "movie", Title: "Scan fixture"}}},
+	}
+	svc := NewService(repo, client, &fakePresence{})
+	svc.SetUserRepository(requestUserRepo{})
+	input := CreateRequestInput{MediaType: MediaTypeMovie, TMDBID: tmdbID, Title: "Scan fixture"}
+
+	insertLifecycleRequest(t, repo, "original", 1, tmdbID, StatusDownloading)
+	var targetID int64
+	if err := pool.QueryRow(ctx, `INSERT INTO media_request_targets (request_id, quality, status)
+		VALUES ('original', '1080p', 'downloading') RETURNING id`).Scan(&targetID); err != nil {
+		t.Fatal(err)
+	}
+	completed, err := repo.UpdateTargetStatus(ctx, targetID, StatusCompleted, "", "", "", Viewer{})
+	if err != nil || completed.Status != StatusCompleted {
+		t.Fatalf("download completion = %+v, err = %v", completed, err)
+	}
+	return repo, pool, svc, input
+}
+
+func TestRequestDuringLibraryScanDatabase(t *testing.T) {
+	repo, pool, svc, input := completedDownloadService(t)
+	ctx := t.Context()
+	viewer := testViewer(2)
+	tmdbID := input.TMDBID
+	detail, err := svc.GetDetail(ctx, viewer, MediaTypeMovie, tmdbID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := svc.Search(ctx, viewer, "Scan fixture", MediaTypeMovie, 1)
+	if err != nil || len(page.Results) != 1 {
+		t.Fatalf("search = %+v, err = %v", page, err)
+	}
+	watchlist, err := svc.WatchlistRequestStates(ctx, viewer, []WatchlistTitle{{MediaType: MediaTypeMovie, TMDBID: tmdbID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := svc.CreateRequest(ctx, viewer, input)
+	used, countErr := repo.CountUserRequestsSince(ctx, viewer.UserID, time.Now().Add(-time.Hour))
+	if countErr != nil {
+		t.Fatal(countErr)
+	}
+	t.Logf("after download, before scan: detail.requestable=%t search.requestable=%t watchlist.requestable=%t create=%v quota_used=%d",
+		detail.Request.Requestable, page.Results[0].Request.Requestable, watchlist[WatchlistKey{MediaType: MediaTypeMovie, TMDBID: tmdbID}].Requestable, err, used)
+	if detail.Request.Requestable || page.Results[0].Request.Requestable ||
+		watchlist[WatchlistKey{MediaType: MediaTypeMovie, TMDBID: tmdbID}].Requestable ||
+		!errors.Is(err, ErrAlreadyRequested) || req != nil || used != 0 {
+		t.Fatal("a completed download awaiting its scan must cover the title without consuming another quota slot")
+	}
+	if detail.Request.Reason != "already_requested" || detail.Request.RequestID != "" || detail.Request.Following {
+		t.Fatalf("detail offered open-request actions for another account's completed request: %+v", detail.Request)
+	}
+	// A create that passed its service precheck earlier must still see the
+	// completion when it reaches the insert transaction.
+	if _, err := repo.CreateRequest(ctx, CreateRequestRecord{
+		ID: "duplicate", Input: input, Requester: viewer,
+	}); !errors.Is(err, ErrAlreadyRequested) {
+		t.Fatalf("repository create after completion: err = %v, want ErrAlreadyRequested", err)
+	}
+
+	svc.presence = presentMovie(tmdbID)
+	if _, err := svc.CreateRequest(ctx, viewer, input); !errors.Is(err, ErrAlreadyAvailable) {
+		t.Fatalf("request after import: err = %v, want ErrAlreadyAvailable", err)
+	}
+	// The fulfillment pass records that the scan found the movie. A later
+	// removal should allow a new request even within the cooldown.
+	notifier := &fakeNotifier{}
+	svc.SetFulfillmentNotifier(notifier)
+	svc.notifyFulfilledPending(ctx)
+	if !slices.Equal(notifier.requestIDs, []string{"original"}) {
+		t.Fatalf("fulfilled requests = %v, want original", notifier.requestIDs)
+	}
+	svc.presence = &fakePresence{}
+	detail, err = svc.GetDetail(ctx, viewer, MediaTypeMovie, tmdbID)
+	if err != nil || !detail.Request.Requestable {
+		t.Fatalf("detail after removal = %+v, err = %v, want requestable", detail, err)
+	}
+	if _, err := svc.CreateRequest(ctx, viewer, input); err != nil {
+		t.Fatalf("request after removal: %v", err)
+	}
+	t.Log("after confirmed import and removal: detail.requestable=true create=accepted")
+
+	// Even without a scan, the completed request stops covering the title
+	// at the end of the window.
+	if _, err := pool.Exec(ctx, `DELETE FROM media_requests WHERE id <> 'original'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		WITH cleared AS (
+			DELETE FROM media_request_events WHERE request_id = 'original' AND event_type = 'available_in_library'
+		)
+		UPDATE media_requests
+		SET fulfilled_notified_at = NULL, completed_at = now() - interval '24 hours' WHERE id = 'original'`); err != nil {
+		t.Fatal(err)
+	}
+	detail, err = svc.GetDetail(ctx, viewer, MediaTypeMovie, tmdbID)
+	if err != nil || !detail.Request.Requestable {
+		t.Fatalf("detail after expiry = %+v, err = %v, want requestable", detail, err)
+	}
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	for _, userID := range []int{2, 3} {
+		go func() {
+			<-start
+			_, err := svc.CreateRequest(ctx, testViewer(userID), input)
+			results <- err
+		}()
+	}
+	close(start)
+	var accepted int
+	for _, err := range []error{<-results, <-results} {
+		switch {
+		case err == nil:
+			accepted++
+		case !errors.Is(err, ErrAlreadyRequested):
+			t.Fatalf("concurrent create after expiry: %v", err)
+		}
+	}
+	if accepted != 1 {
+		t.Fatalf("concurrent creates after expiry: accepted = %d, want 1", accepted)
+	}
+	t.Log("after cooldown expiry: detail.requestable=true concurrent_creates=one accepted, one already_requested")
+}
+
+func TestRetryDuringLibraryScanDatabase(t *testing.T) {
+	repo, pool, svc, input := completedDownloadService(t)
+	ctx := t.Context()
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO media_requests (id, media_type, tmdb_id, title, status, outcome, requested_by_user_id)
+		VALUES ('failed-tier', 'movie', $1, $2, 'approved', 'failed', 2)
+	`, input.TMDBID, input.Title); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO media_request_targets (request_id, quality, status)
+		VALUES ('failed-tier', '1080p', 'completed'), ('failed-tier', '2160p', 'failed')
+	`); err != nil {
+		t.Fatal(err)
+	}
+	admin := testViewer(3)
+	admin.IsAdmin = true
+	if err := retryWhileTitleIsLocked(t, pool, svc, admin, input); !errors.Is(err, ErrAlreadyRequested) {
+		t.Fatalf("retry before scan: err = %v, want ErrAlreadyRequested", err)
+	}
+	failed, err := repo.GetRequest(ctx, "failed-tier")
+	if err != nil || failed.Outcome != OutcomeFailed {
+		t.Fatalf("request after blocked retry = %+v, err = %v, want failed", failed, err)
+	}
+	svc.presence = presentMovie(input.TMDBID)
+	retried, err := svc.Retry(ctx, admin, "failed-tier")
+	if err != nil || retried.Outcome != OutcomeActive {
+		t.Fatalf("retry of failed tier with a library copy = %+v, err = %v", retried, err)
+	}
+}
+
+func retryWhileTitleIsLocked(t *testing.T, pool *pgxpool.Pool, svc *Service, admin Viewer, input CreateRequestInput) error {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if _, err := pool.Exec(ctx, `UPDATE media_requests SET completed_at = now() - interval '25 hours' WHERE id = 'original'`); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	if err := lockRequestTitle(ctx, tx, input.MediaType, input.TMDBID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE media_requests SET completed_at = now() WHERE id = 'original'`); err != nil {
+		t.Fatal(err)
+	}
+
+	result := make(chan error, 1)
+	go func() {
+		_, err := svc.Retry(ctx, admin, "failed-tier")
+		result <- err
+	}()
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case err := <-result:
+			t.Fatalf("admin retry finished before acquiring the title lock: %v", err)
+		case <-ctx.Done():
+			t.Fatal("admin retry did not wait for the title lock")
+		case <-ticker.C:
+			var waiting bool
+			err := pool.QueryRow(ctx, `SELECT EXISTS (
+				SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+				AND $1 = ANY(pg_blocking_pids(pid))
+			)`, tx.Conn().PgConn().PID()).Scan(&waiting)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if waiting {
+				if err := tx.Commit(ctx); err != nil {
+					t.Fatal(err)
+				}
+				return <-result
+			}
+		}
+	}
+}
+
+func TestLibraryConfirmationSurvivesNotificationFailureDatabase(t *testing.T) {
+	_, pool, svc, input := completedDownloadService(t)
+	ctx := t.Context()
+	svc.presence = presentMovie(input.TMDBID)
+	svc.SetFulfillmentNotifier(&fakeNotifier{err: errors.New("dispatch failed")})
+	svc.notifyFulfilledPending(ctx)
+	svc.notifyFulfilledPending(ctx)
+
+	var confirmed int
+	var notified bool
+	err := pool.QueryRow(ctx, `
+		SELECT count(e.id), r.fulfilled_notified_at IS NOT NULL
+		FROM media_requests r LEFT JOIN media_request_events e ON e.request_id = r.id AND e.event_type = 'available_in_library'
+		WHERE r.id = 'original' GROUP BY r.fulfilled_notified_at
+	`).Scan(&confirmed, &notified)
+	if err != nil || confirmed != 1 || notified {
+		t.Fatalf("after two dispatch failures: confirmations = %d, notified = %t, err = %v", confirmed, notified, err)
+	}
+	svc.presence = &fakePresence{}
+	viewer := testViewer(2)
+	detail, err := svc.GetDetail(ctx, viewer, input.MediaType, input.TMDBID)
+	if err != nil || !detail.Request.Requestable {
+		t.Fatalf("detail after removal = %+v, err = %v, want requestable", detail, err)
+	}
+	if _, err := svc.CreateRequest(ctx, viewer, input); err != nil {
+		t.Fatalf("request after removal and dispatch failure: %v", err)
+	}
 }
 
 func TestReplaceFailedIsScopedToRequesterDatabase(t *testing.T) {

@@ -512,8 +512,8 @@ func (reg *Registry) requestViewer(ctx context.Context) (MediaRequestService, me
 	return reg.deps.Requests, viewer, p
 }
 
-// createRequest has no durable client request identity. An uncertain retry after
-// terminal completion can create and submit another request.
+// createRequest has no durable client request identity. Once an earlier
+// request stops covering the title, a retry can create and submit a new request.
 func (reg *Registry) createRequest(ctx context.Context, in *MediaRequestCreateInput) (*MediaRequestOutput, error) {
 	svc, viewer, p := reg.requestViewer(ctx)
 	if p != nil {
@@ -844,7 +844,7 @@ func requestProblem(err error) *Problem {
 	case errors.Is(err, mediarequests.ErrAlreadyAvailable):
 		return NewProblem(TypeConflict, "The media is already available in the library.")
 	case errors.Is(err, mediarequests.ErrAlreadyRequested):
-		return NewProblem(TypeConflict, "The media already has an active request.")
+		return NewProblem(TypeConflict, "The media already has a request in progress.")
 	case errors.Is(err, mediarequests.ErrNotRequested):
 		return NewProblem(TypeConflict, "The media has no active request to follow; request it instead.")
 	case errors.Is(err, mediarequests.ErrForbidden):
