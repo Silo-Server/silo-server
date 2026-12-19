@@ -6,11 +6,9 @@
 // body. The MAC key is derived from the input key with HKDF under a label
 // nothing else uses, so it cannot sign or verify any other token.
 //
-// Calls to a proxy use the shared auth.jwt_secret as the input key; it also
-// signs login, profile, and stream tokens, which is why only its HKDF-derived
-// key is used here. Calls to a transcode node use that node's own key (see
-// Keyring), so a node never holds a secret that could sign for another worker.
-// A transcode node signs its calls to the core with the same key under a
+// Calls to a proxy or a transcode node use that node's own issued key as the
+// input key (see Keyring), so a node never holds a secret that could sign for
+// another worker. A node signs its calls to the core with its own key under a
 // separate label (SignToCore, VerifyFromNode), so a request captured in one
 // direction never verifies in the other.
 //
@@ -22,7 +20,6 @@ import (
 	"crypto/hkdf"
 	"crypto/hmac"
 	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -89,38 +86,47 @@ var (
 	// ErrUnauthorized reports a missing, malformed, expired, or wrong
 	// credential.
 	ErrUnauthorized = errors.New("node auth: unauthorized")
-	// ErrNoNodeKey reports a transcode node that has no issued key. Nothing
-	// can sign for it until an administrator issues one; dispatch treats the
-	// node as unavailable. It is never a reason to fall back to the shared
-	// secret.
-	ErrNoNodeKey = errors.New("node auth: transcode node has no issued key")
+	// ErrNoNodeKey reports a node that has no issued key, or whose stored
+	// key cannot be read. Nothing can sign for it until an administrator
+	// issues one; dispatch treats the node as unavailable.
+	ErrNoNodeKey = errors.New("node auth: node has no issued key")
 	// ErrUnknownNode reports a URL that no registered stream node of the
 	// requested kind has. Nothing is signed for it: the receiver might be a
-	// transcode node the keyring has not loaded yet, which must never see a
-	// shared-secret signature.
+	// node the keyring has not loaded yet, which must never see another
+	// node's signature.
 	ErrUnknownNode = errors.New("node auth: no stream node of this kind is registered at this URL")
 )
 
-// Target is the kind of worker a request is signed for. It decides which key
-// may be used: a transcode node is only ever signed for with its own key, and
-// the shared secret only ever goes to a URL registered as a proxy.
+// Target is the kind of worker a request is signed for. It decides which
+// registered node's key may be used: a request is only ever signed with the
+// key of the node of that kind registered at the URL.
 type Target uint8
 
 const (
 	// TargetTranscode is a transcode node, signed for with its own key.
 	TargetTranscode Target = iota + 1
-	// TargetProxy is a proxy node, signed for with the shared secret.
+	// TargetProxy is a proxy node, signed for with its own key.
 	TargetProxy
 )
 
 // Keyring supplies the request-signing input key for each worker.
 type Keyring interface {
 	// KeyFor returns the request-signing input key for the worker of kind
-	// target registered at nodeURL. For TargetTranscode it is that node's own
-	// key, and a node without one yields ErrNoNodeKey; for TargetProxy it is
-	// the shared secret. A URL with no registered worker of that kind yields
-	// ErrUnknownNode.
+	// target registered at nodeURL: that node's own issued key. A node
+	// without a usable key yields ErrNoNodeKey, and a URL with no registered
+	// worker of that kind ErrUnknownNode.
 	KeyFor(target Target, nodeURL string) (string, error)
+}
+
+// RequestSigner is a Keyring that signs a request itself instead of handing
+// out an input key: a sender that holds a credential scoped to one worker and
+// one operation, and not that worker's key. SignWith gives such a keyring the
+// request and never asks it for a key, so a request it refuses goes unsigned
+// and is never signed with a key instead.
+type RequestSigner interface {
+	// SignRequest authenticates req for the worker of kind target registered
+	// at nodeURL. Call it once the URL, body and headers are final.
+	SignRequest(req *http.Request, target Target, nodeURL string) error
 }
 
 // KeyReloader is a Keyring that can reload its keys without waiting. A relay
@@ -144,19 +150,17 @@ func SignTranscode(req *http.Request, nodeURL string, keys Keyring) error {
 	return SignWith(req, TargetTranscode, nodeURL, keys)
 }
 
-// SignProxy authenticates req for the proxy registered at nodeURL with the
-// shared secret. See SignWith.
-func SignProxy(req *http.Request, nodeURL string, keys Keyring) error {
-	return SignWith(req, TargetProxy, nodeURL, keys)
-}
-
 // SignWith authenticates req for the worker of kind target registered at
 // nodeURL with the key keys returns for it (see sign). A nil keyring or an
 // empty key is ErrNoSecret, so a sender that was never given its keys fails
-// where it is.
+// where it is. A keyring that is a RequestSigner signs the request itself:
+// its answer is final, and KeyFor is not called.
 func SignWith(req *http.Request, target Target, nodeURL string, keys Keyring) error {
 	if keys == nil {
 		return ErrNoSecret
+	}
+	if signer, ok := keys.(RequestSigner); ok {
+		return signer.SignRequest(req, target, nodeURL)
 	}
 	key, err := keys.KeyFor(target, nodeURL)
 	if err != nil {
@@ -203,44 +207,11 @@ func signRequest(dir direction, req *http.Request, baseURL, secret, nodeParam st
 	return nil
 }
 
-// Verify checks that r came from a holder of the shared secret. It checks the
-// MAC before reading any body, so a caller without the secret cannot make the
-// worker buffer one. A signed body (at most maxBodyBytes) is then read to
-// check its hash and left readable for the handler.
-//
-// Verify also accepts the legacy "Bearer <secret>" credential so API servers
-// and proxies from the previous release keep working while a deployment
-// upgrades. Remove that branch in the release after the one that introduced
-// signed requests, with the tests marked for removal with it; every sender
-// already signs.
-func Verify(r *http.Request, secret string) error {
-	return verify(r, secret, time.Now())
-}
-
-func verify(r *http.Request, secret string, now time.Time) error {
-	if secret == "" {
-		return ErrNoSecret
-	}
-	scheme, params, _ := strings.Cut(r.Header.Get("Authorization"), " ")
-	switch {
-	case strings.EqualFold(scheme, Scheme):
-		return verifySigned(r, secret, params, now)
-	case strings.EqualFold(scheme, "Bearer"):
-		if subtle.ConstantTimeCompare([]byte(params), []byte(secret)) != 1 {
-			return ErrUnauthorized
-		}
-		if suppressed, ok := legacyBearerLog.allow(); ok {
-			slog.WarnContext(r.Context(), "accepted a legacy bearer credential from an older Silo API server or proxy; upgrade it, because the next release accepts only signed requests",
-				"component", "nodeauth", "remote_addr", r.RemoteAddr, "suppressed", suppressed)
-		}
-		return nil
-	}
-	return ErrUnauthorized
-}
-
-// VerifySigned is Verify without the legacy bearer: only a signed request
-// passes. A transcode node verifies with its own key this way, since no
-// sender ever had that key to send as a bearer.
+// VerifySigned checks that r was signed with secret, the receiver's own node
+// key. It checks the MAC before reading any body, so a caller without the key
+// cannot make the worker buffer one. A signed body (at most maxBodyBytes) is
+// then read to check its hash and left readable for the handler. Only a
+// signed request passes: a key sent as a bearer credential never does.
 func VerifySigned(r *http.Request, secret string) error {
 	return verifySignedAt(r, secret, time.Now())
 }
@@ -471,7 +442,7 @@ type logThrottle struct {
 
 const logInterval = 10 * time.Minute
 
-var legacyBearerLog, badSignatureLog, staleLog, badBodyLog logThrottle
+var badSignatureLog, staleLog, badBodyLog logThrottle
 
 // processStart anchors the throttles to Go's monotonic clock, which wall-clock
 // corrections do not move, so a clock fix neither silences nor re-opens them.

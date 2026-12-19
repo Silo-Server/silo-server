@@ -7,8 +7,6 @@ import (
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
-	"github.com/Silo-Server/silo-server/internal/playback"
-	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
 
 // keylessKeyring has no key for any transcode node.
@@ -19,9 +17,9 @@ func (keylessKeyring) KeyFor(nodeauth.Target, string) (string, error) {
 }
 
 // A node this proxy cannot sign for is unavailable to it: 502, not 500, and
-// no move request, even for a store-backed transport whose move the proxy
-// follows. A proxy with an empty or stale key registry signs for no node, so
-// a move would restart a healthy transcode on every hop.
+// no move is asked for, even for a store-backed transport whose move the
+// proxy follows. A credential that signs for no node would otherwise restart
+// a healthy transcode on every hop.
 func TestRelayDoesNotMoveOffANodeItCannotSignFor(t *testing.T) {
 	var hits atomic.Int32
 	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -29,18 +27,37 @@ func TestRelayDoesNotMoveOffANodeItCannotSignFor(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	t.Cleanup(node.Close)
-	store := &fakeMoveStore{
-		cards:   map[string]playback.RecipeCard{"upstream-1": {SessionID: "upstream-1", TranscodeNodeURL: node.URL, SegmentDuration: 2, TargetCodecVideo: "h264"}},
-		movedTo: "http://other-node.invalid",
+	relays := &memoryRelays{
+		prepared: PreparedRelay{NodeURL: node.URL, Keys: keylessKeyring{}},
+		moved:    &PreparedRelay{NodeURL: "http://other-node.invalid", Keys: keylessKeyring{}},
 	}
-	server := newMoveTestProxy(t, store)
-	server.SetNodeKeys(keylessKeyring{})
+	srv, _ := newMemoryProxy(memoryTokens{"hls-token": storeBackedTranscode(node.URL)})
+	srv.SetRelayAuthority(relays)
 
-	rr := relaySegment(server, &streamtoken.Claims{SessionID: "upstream-1", PlayMethod: "transcode", TranscodeNode: node.URL})
-	if rr.Code != http.StatusBadGateway || hits.Load() != 0 {
-		t.Fatalf("keyless node = %d %q (hits %d), want 502 without reaching it", rr.Code, rr.Body.String(), hits.Load())
+	got := serveMemoryProxy(srv, http.MethodGet, "/stream/transcode/hls-token/segment/seg_00019.ts", nil)
+	if got.Code != http.StatusBadGateway || hits.Load() != 0 {
+		t.Fatalf("keyless node = %d %q (hits %d), want 502 without reaching it", got.Code, got.Body.String(), hits.Load())
 	}
-	if requests := store.moveRequests(); len(requests) != 0 {
-		t.Fatalf("move requests = %+v, want none for a signing failure", requests)
+	if len(relays.dead) != 0 {
+		t.Fatalf("the authority was asked to move off %v, want no move for a signing failure", relays.dead)
+	}
+}
+
+// A transport whose token carries its whole recipe is not followed when its
+// node does not answer: a native client replans and gets a new token.
+func TestRelayDoesNotFollowATokenCarriedRecipe(t *testing.T) {
+	dead := deadNodeURL(t)
+	relays := &memoryRelays{
+		prepared: PreparedRelay{NodeURL: dead, Keys: newPermitKeys("dead-node")},
+		moved:    &PreparedRelay{NodeURL: "http://other-node.invalid", Keys: newPermitKeys("node-b")},
+	}
+	native := storeBackedTranscode(dead)
+	native.SegmentDuration, native.TargetCodec = 6, "h264"
+	srv, _ := newMemoryProxy(memoryTokens{"native-token": native})
+	srv.SetRelayAuthority(relays)
+
+	got := serveMemoryProxy(srv, http.MethodGet, "/stream/transcode/native-token/segment/seg_00019.ts", nil)
+	if got.Code != http.StatusBadGateway || len(relays.dead) != 0 {
+		t.Fatalf("native transport on a dead node = %d, moves asked %v; want 502 and none", got.Code, relays.dead)
 	}
 }

@@ -63,5 +63,8 @@ func (h *AdminHandler) RevokeAdminLoginSessions(ctx context.Context, userID int,
 	if sessionID != nil && h.DirectRevoker != nil {
 		h.DirectRevoker.RevokeSession(ctx, userID, *sessionID)
 	}
+	if sessionID != nil {
+		auth.RunSessionCleanup(ctx, userID, h.OnLoginSessionEnded)
+	}
 	return n, nil
 }

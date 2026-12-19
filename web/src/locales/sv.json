@@ -2105,10 +2105,22 @@
       "value": "Hoppa över sammanfattning"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Videofilen verkar vara skadad. Prova en annan version eller rapportera problemet till serverns administratör."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Gå tillbaka"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Hoppade över en skadad sektion av videon."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2730,7 +2742,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "Gör ett avsnitts miniatyrbild suddig tills du börjar titta på det, så att bilden inte avslöjar handlingen."
+      "value": "Gör ett avsnitts miniatyrbild suddig tills du börjar titta på det."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2754,7 +2766,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "Reservspråk som Silo föredrar för titlar, beskrivningar och bilder."
+      "value": "Önskat språk för titlar, beskrivningar och bilder när det finns."
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2784,7 +2796,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "Visa en rekommenderad lägsta ålder för tittare från en rådgivningstjänst, till exempel Common Sense Media, på objektets detaljsida."
+      "value": "Visa rekommenderad ålder för tittare på titelsidor. Begränsar inte uppspelningen."
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2904,7 +2916,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Visa sektionen Ljudböcker i navigeringen."
+      "value": "Visa ljudboksbibliotek i navigeringen."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3895,6 +3907,18 @@
     {
       "type": 0,
       "value": "Antal avsnitt på ej påbörjade serier"
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "Profilspecifika åsidosättningar av anpassade affischmärken som definieras på servern."
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "Anpassade affischmärken"
     }
   ],
   "settingsManifest.ui.custom_css.description": [
@@ -69096,6 +69120,152 @@
       "value": "Färger"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "Radera"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "Detta tar bort det anpassade överlägget och dess märkestilldelningar från alla kort. Uppladdade bilder finns kvar i bildbiblioteket."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "Radera ”"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”?"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "Radera "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "Hantera anpassade affischmärken som definieras via v2-API:et med en API-nyckel för "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", baserade på uttryckliga titellistor eller samlingar och ofta synkroniserade av externa verktyg som Kometa."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "Inga anpassade överlägg än. Definiera dem via v2-API:et eller anslut ett överläggsverktyg från tredje part med en API-nyckel för admin:overlays."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att radera det anpassade överlägget."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att uppdatera det anpassade överlägget."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "Anpassade överlägg"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "Läser in anpassade överlägg…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · Uttryckliga objekt"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "Samling"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "Den underliggande samlingen har raderats."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " titel"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " titlar"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -76958,6 +77128,44 @@
       "value": "Förlopp under detta ignoreras."
     }
   ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Enhet"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minuts uppspelning"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minuters uppspelning"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% av speltiden"
+    }
+  ],
   "web.admin.settings.providers.clear": [
     {
       "type": 0,
@@ -82943,7 +83151,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Visa i Fortsätt titta efter (%)"
+      "value": "Visa i Fortsätt titta efter"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [
@@ -101246,6 +101454,24 @@
       "value": "server"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "Adressen är kopierad"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att kopiera adressen. Markera den och kopiera den manuellt."
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "Välj Logga in med en kod i Silo på iPhone, iPad eller Mac. Om du använder samma enhet klistrar du in serveradressen och koden."
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -101256,6 +101482,12 @@
     {
       "type": 0,
       "value": "Koden har kopierats"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "Kopiera adress"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -101292,6 +101524,18 @@
     {
       "type": 0,
       "value": "Ange koden manuellt"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "Ange serveradressen och koden i Silo för att skapa ditt konto. Den som har koden kan gå med i ditt ställe. Håll den hemlig."
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "Ange serveradressen och koden i Silo för att logga in. Den som har koden kan logga in på det här kontot. Håll den hemlig."
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -152581,6 +152825,12 @@
     {
       "type": 0,
       "value": "År"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "Anpassade"
     }
   ],
   "web.settings.overlays.category.metadata.description": [

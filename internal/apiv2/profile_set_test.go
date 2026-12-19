@@ -106,6 +106,12 @@ func TestProfileSetProblems(t *testing.T) {
 // sending one, the switch closing the session form, and a stale profile
 // header refusing a signed set.
 func TestPutProfileSetAuthority(t *testing.T) {
+	keys := &profileSetKeys{}
+	sets := &fakeProfileSets{}
+	settings := &fakeSettings{}
+	deps := appKeyDeps(keys)
+	deps.ProfileSet, deps.DemoSettings = sets, settings
+	h := NewHandler(deps)
 	for _, tc := range []struct {
 		name       string
 		body       string
@@ -146,14 +152,10 @@ func TestPutProfileSetAuthority(t *testing.T) {
 			headers: map[string]string{"Authorization": "Bearer " + memberToken, profileHeader: "p-gone"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			deps := appKeyDeps(&fakeAppKeys{enabled: tc.enabled})
-			deps.AppKeys = &profileSetKeys{fakeAppKeys: &fakeAppKeys{enabled: tc.enabled}, verifyErr: tc.verifyErr, sessionErr: tc.sessionErr}
-			sets := tc.sets
-			deps.ProfileSet = &sets
-			if tc.demo {
-				deps.DemoSettings = fakeSettings{demo: true}
-			}
-			rec := do(t, NewHandler(deps), http.MethodPut, Prefix+"/profiles/set", tc.body, tc.headers)
+			*keys = profileSetKeys{fakeAppKeys: &fakeAppKeys{enabled: tc.enabled}, verifyErr: tc.verifyErr, sessionErr: tc.sessionErr}
+			*sets = tc.sets
+			settings.demo = tc.demo
+			rec := do(t, h, http.MethodPut, Prefix+"/profiles/set", tc.body, tc.headers)
 			if tc.want != (ProblemType{}) {
 				requireProblem(t, rec, tc.want)
 				if sets.calls != 0 {
@@ -180,7 +182,13 @@ func TestPutProfileSetAuthority(t *testing.T) {
 // was "required" at its own location in one form and "invalid" at the payload
 // in the other, and a member one form required being optional in the other.
 func TestProfileSetFormsValidateAlike(t *testing.T) {
-	cases := profileSetFormCases()
+	// The requests run sequentially through the same routes. Reset both
+	// services before each form so neither answer can affect the next.
+	keys := &profileSetKeys{}
+	sets := &fakeProfileSets{}
+	deps := appKeyDeps(keys)
+	deps.ProfileSet = sets
+	h := NewHandler(deps)
 
 	type answer struct {
 		Status int
@@ -204,7 +212,7 @@ func TestProfileSetFormsValidateAlike(t *testing.T) {
 		})
 		return out
 	}
-	for _, tc := range cases {
+	for _, tc := range profileSetFormCases() {
 		t.Run(tc.name, func(t *testing.T) {
 			setJSON, _ := json.Marshal(tc.set)
 			members := map[string]any{"set": tc.set}
@@ -222,13 +230,12 @@ func TestProfileSetFormsValidateAlike(t *testing.T) {
 			}
 			sessionBody, _ := json.Marshal(members)
 			send := func(body string, headers map[string]string) answer {
-				deps := appKeyDeps(&fakeAppKeys{enabled: true})
-				deps.AppKeys = &profileSetKeys{fakeAppKeys: &fakeAppKeys{enabled: true}, signed: authority}
-				deps.ProfileSet = &fakeProfileSets{}
+				*keys = profileSetKeys{fakeAppKeys: &fakeAppKeys{enabled: true}, signed: authority}
+				*sets = fakeProfileSets{}
 				if tc.stale {
-					deps.ProfileSet = &fakeProfileSets{applyErr: handlers.ErrProfileSetStale}
+					sets.applyErr = handlers.ErrProfileSetStale
 				}
-				return read(t, do(t, NewHandler(deps), http.MethodPut, Prefix+"/profiles/set", body, headers))
+				return read(t, do(t, h, http.MethodPut, Prefix+"/profiles/set", body, headers))
 			}
 			session := send(string(sessionBody), map[string]string{"Authorization": "Bearer " + memberToken, profileHeader: "p-owner"})
 			signed := send(testEnvelope, nil)

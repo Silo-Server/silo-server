@@ -1606,7 +1606,9 @@ html[data-navigation-direction]::view-transition-new(main-content) {
   .media-card {
     transition: transform var(--duration-normal) var(--ease-gentle);
   }
-  .media-card:hover {
+  /* Moving into the menu ends card hover. Keep its anchor still so the
+     menu can't flip sides and put the pointer back over the card. */
+  .media-card:is(:hover, :has(.media-card-action-trigger[data-state="open"])) {
     transform: translateY(-4px);
   }
 

@@ -8,7 +8,7 @@ same optional system and GPU samples.
 
 "Node bearer" in this document names the route inventory's `node_bearer`
 authorization class: routes that admit only API servers and proxies. Despite the
-name, those callers send a per-request signature, never the shared secret; see
+name, those callers send a per-request signature, never a secret; see
 [Authentication](#authentication).
 
 The `x-silo-worker-protocols` extension in `contracts/api/v2/openapi.json` describes
@@ -38,18 +38,6 @@ worker. They consume no request DTO and retain the existing paths:
 | `/admin/reload-config` | Empty 204 | 401, 500 | Reload configuration without tearing down sessions. A transcode node rereads it from the API. |
 | `/admin/force-reload` | Empty 204 | 401, 500 | Proxy reloads configuration; transcode node also asks the API to revoke its recipes and tears down its sessions. |
 | `/admin/reprobe-capabilities` | JSON 200: `resolved`, `capability_hash` | 401, 409, 503 | Rebuild the capability snapshot; an incomplete rebuild retains the prior published hash. |
-
-The proxy listener additionally carries the network access provider routes the
-API server fans its `/api/v2/admin/network-access/{provider}/...` operations
-out to, under the same node bearer: `GET /network-access/{provider}/status`
-(JSON, only the named provider, independent of other providers' response times), and
-`POST /network-access/{provider}/connect` / `.../disconnect` (JSON, the state
-the instance reached; 404 for a provider no enabled installation declares).
-The status responses carry `auth_url` and error text. The original
-`GET /network-access/status` also remains available to read every provider
-instance on that proxy. Connect and disconnect are `natural_idempotent`: repeating converges on connected or
-disconnected. A proxy that hosts no plugins answers plain-text 503. See
-[network-access.md](network-access.md).
 
 A transcode node opens its listener only after it has read its configuration
 from the API, and its bearer middleware answers plain-text 401 to any request
@@ -295,9 +283,26 @@ middleware still requires a valid, expiring download token; playback tokens are
 refused. This handler uses download authority, not the playback selected-egress
 check. Local files use extension-derived media, attachment filenames and
 ServeContent conditions/ranges without generating a strong ETag. Remote artifacts
-use the signed origin/artifact via a node-bearer request and forward only the
+use the signed origin/artifact via a request signed with a
+[relay permit](proxy-nodes.md#relay-permits) and forward only the
 existing representation/range headers. Attested-download tokens require a matching
 origin execution fingerprint and file size before bytes are admitted.
+
+Download tokens, and the tokens for the proxy's `/stream/bandwidth-probe/{token}`,
+carry `pxnid`: the `stream_nodes.id` of the proxy the API redirected the client
+to, the same identity routed playback binds its egress to. They are Ed25519
+tokens ([stream tokens](proxy-nodes.md#stream-tokens)) that also carry `renid`
+for the same proxy. A proxy refuses a token minted for another proxy with 401
+(its `renid` does not match) and one whose `pxnid` names another proxy with
+403, so a token seen on one proxy draws no bytes or probe capacity from a
+sibling, and refuses a bound token with 503 while it cannot confirm its own row
+id. The binding is to the `stream_nodes` row, not to a process: a restarted or
+replaced proxy process started with the row's key serves the tokens issued for
+it, and two rows that share a backend URL do not serve each other's. The API never picks a proxy without a row id, a proxy
+advertises `bandwidth_probe_v1` only once it knows its row id, and the API keys
+its preflight cache by row as well as URL. The API's download preflight is a
+`HEAD` with the same token to the same proxy, so a refusal there makes the API
+serve the bytes itself and log a warning; the proxy logs its refusals too.
 
 The relay preserves any 2xx, 304, 412 and 416 from the origin; other origin failures
 become 502, except 404 remains 404 and may report the exact missing artifact.
@@ -437,7 +442,7 @@ reconstruction or new native route is introduced.
 
 API servers and proxies sign every call to a worker's node bearer routes;
 `internal/nodeauth` implements both sides. Senders call `nodeauth.SignTranscode`
-or `nodeauth.SignProxy` just before sending, with a `nodeauth.Keyring` that
+or `nodeauth.SignWith(req, nodeauth.TargetProxy, ...)` just before sending, with a `nodeauth.Keyring` that
 supplies the input key for the target. A sender names the kind of worker from
 where it got the URL (the transcode pool, the proxy pool, a route's proxy, a
 node row's type), never by inspecting the URL. Proxies and transcode nodes both
@@ -446,25 +451,36 @@ API's capability cache keys each inventory by target and URL.
 
 - **A transcode node** is signed for with its own node key, and only with it.
   The keyring is the node credential registry (`nodepool.KeyRegistry`), which
-  API servers and proxies both load from the database. A transcode node
-  without a usable key yields `nodeauth.ErrNoNodeKey` (the same sentinel as
-  `nodepool.ErrNoNodeKey`); nothing falls back to the shared secret, and
-  placement gives such a node no work while it stays listed and
-  health-checked. The node reads its key from `SILO_NODE_KEY`, refuses to start
-  without a well-formed one, and verifies with it through
-  `nodeauth.VerifySigned`, which accepts signed requests only.
-- **A proxy** is signed for with the shared `auth.jwt_secret`, and the keyring
-  gives it out only for a URL registered as a proxy. The proxy verifies with
-  `nodeauth.Verify`.
+  the API servers load from the database. A transcode node without a usable
+  key yields `nodeauth.ErrNoNodeKey` (the same sentinel as
+  `nodepool.ErrNoNodeKey`), and placement gives such a node no work while it
+  stays listed and health-checked. The node reads its key from
+  `SILO_NODE_KEY`, refuses to start without a well-formed one, and verifies
+  with it through `nodeauth.VerifySigned`, which accepts signed requests only.
+- **A proxy** is signed for with its own node key in the same way (issued
+  like a transcode node's, by `POST /api/v2/admin/nodes/{id}/key`): a row
+  without a key, or a stored key that cannot be read, yields
+  `nodeauth.ErrNoNodeKey`. The proxy reads its key from `SILO_NODE_KEY`,
+  refuses to start without one, and verifies with it through
+  `nodeauth.VerifySigned`. See [proxy keys](proxy-nodes.md#proxy-keys).
+
+No worker holds the shared `auth.jwt_secret`, and no request to a worker is
+signed with it or carries it as a bearer.
 
 A URL with no registered worker of the requested kind yields
 `nodeauth.ErrUnknownNode`, since it might be a transcode node the registry has
 not loaded yet, and a sender without a keyring or with an empty key gets
 `nodeauth.ErrNoSecret`. In every case the request is not sent.
 
-A signed request never carries the input key. The shared secret also signs
-login, profile, and stream tokens, so a copy captured from a worker link would
-mint them. Each side instead derives a MAC key from the input key with
+A keyring can also sign a request itself (`nodeauth.RequestSigner`) instead of
+supplying a key. That is how a relay signs under a
+[relay permit](proxy-nodes.md#relay-permits), the `Silo-Relay-HMAC-SHA256`
+scheme for a proxy that holds no transcode node's key. A transcode node
+accepts that scheme on its manifest, segment, segment acknowledgement,
+progressive remux and prepared artifact routes, beside its own key's
+signature, and answers it `401` everywhere else. A proxy never accepts it.
+
+A signed request never carries the input key. Each side derives a MAC key from the input key with
 HKDF-SHA256 (no salt, info `silo/node-request-auth/v1`, 32 bytes). Nothing else
 uses that label, so the key cannot sign or verify any other token. A request
 carries:
@@ -506,8 +522,8 @@ What this requires and allows:
   worker's registered URL, but must otherwise forward the path and query
   unchanged. Headers, including `Host`, are not signed, except the source
   grant on a node-to-core request.
-- A captured signed request can be replayed until its timestamp expires: to
-  the same transcode node, or to any proxy, since proxies share the secret. Its
+- A captured signed request can be replayed until its timestamp expires, to
+  the same node only: every worker has a key of its own. Its
   method, path, query, and body cannot be altered; its other headers can. It
   reveals nothing that signs another request or token. Signing does not
   encrypt: worker links that cross untrusted networks still need TLS to keep
@@ -516,7 +532,9 @@ What this requires and allows:
 ### Node to core
 
 A transcode node also calls the API, signing with its own key
-(`nodeauth.SignToCore`, verified by `nodeauth.VerifyFromNode`). The
+(`nodeauth.SignToCore`, verified by `nodeauth.VerifyFromNode`). A proxy that
+has been issued a key can sign the same way and is admitted to the routes
+marked for both kinds below. The
 construction is the same with three differences: the HKDF label is
 `silo/node-to-core-auth/v1`, the canonical string opens with
 `silo-node-to-core-v1`, and the header carries `n=<node id>` so the API can find
@@ -532,16 +550,25 @@ limits, response compression, and the request and activity logs. Proxies do not
 serve them. The `x-silo-worker-protocols` extension lists them under listener
 `api` with authorization class `node_signed`:
 
-| Route | Purpose |
-| --- | --- |
-| `GET config` | The calling node's configuration document, with a strong `ETag`. |
-| `PUT registration` | The configuration the node declares from its environment, sent at startup; the API writes it to the node's row and locks those fields. |
-| `POST report` | Session records and stream telemetry, every second, fenced on `(boot_id, seq)`. |
-| `POST logs` | A batch of up to 100 operational log entries. |
-| `POST health-changed` | The node's drain state changed; the API publishes `node_drain_changed`. |
-| `POST revoke-recipes` | The node, in its force-reload teardown, withdraws the recipes bound to it. |
-| `POST resolve` | The recipe, playback identity and source grant of a transport the node lost or serves as a progressive remux. |
-| `POST sources/open` | Exchanges a source grant for the approved path and a renewed grant. |
+| Route | Callers | Purpose |
+| --- | --- | --- |
+| `GET config` | both | The calling node's configuration document, with a strong `ETag`. A proxy's document carries a `proxy` section beside the shared ones ([proxy nodes](proxy-nodes.md#configuration)). |
+| `PUT registration` | both | The configuration the node declares from its environment, sent at startup and again every minute while it declares anything. For a transcode node the API writes it to the node's row and locks those fields; for a proxy it applies only caps that lower the row's, ignores `public_url` and `group`, and locks nothing ([what a proxy key allows](proxy-nodes.md#what-a-proxy-key-allows)). |
+| `POST report` | both | Session records and stream telemetry, every second, fenced on `(boot_id, seq)`. |
+| `POST logs` | both | A batch of up to 100 operational log entries. |
+| `POST health-changed` | transcode | The node's drain state changed; the API publishes `node_drain_changed`. |
+| `POST revoke-recipes` | transcode | The node, in its force-reload teardown, withdraws the recipes bound to it. |
+| `POST resolve` | transcode | The recipe, playback identity and source grant of a transport the node lost or serves as a progressive remux. |
+| `POST sources/open` | transcode | Exchanges a source grant for the approved path and a renewed grant. |
+| `POST address`, `GET pairing` | transcode | The node's own address and the state of its pairing ([pairing a Mac](transcode-nodes.md#pairing-a-mac)). |
+
+`nodecontrol.RequireNode` authenticates the caller by its key and says nothing
+about its kind. The transcode routes, and the source bytes route below, also
+sit behind `nodecontrol.RequireNodeType`, which reads the caller's type from
+its row: a proxy's key gets a plain-text `403` there, and a transcode node's
+key gets the same on the routes for proxies only, under `self/proxy/`
+([proxy-only routes](proxy-nodes.md#proxy-only-routes)). A proxy without a
+key gets `401` on every route, as before.
 
 A node with core source access also reads source bytes from
 `GET /api/internal/nodes/sources` (and `HEAD`), outside `self/`: the grant in the
@@ -589,26 +616,21 @@ format, minting, renewal and the open route, and
 Release notes certify which component versions may run together
 ([release versioning](../release-versioning.md)).
 
-Transcode nodes have no rolling upgrade across the change to node keys. An
-older API server or proxy signs for a transcode node with the shared secret,
-which a current node refuses, and a current API server signs for an older node
-with its node key, which that node cannot verify. Stop the transcode nodes,
-upgrade the API servers and proxies, issue each transcode node a key (a node
-the API servers [declare](transcode-nodes.md#declared-nodes) is adopted with
-that issued key; only a new id can take a generated one), then
-start the upgraded nodes with `SILO_CORE_URL` and `SILO_NODE_KEY` (see
-[transcode nodes](transcode-nodes.md#failure-behavior)). Until a node has a key, placement
-gives it no work, and a node still running an older binary answers health
-without `node_control_version`, which the health check treats as unhealthy.
+Transcode nodes and proxies have no rolling upgrade across the change to
+node keys: a current API server signs for a worker with its node key, which
+an older worker cannot verify, and a current worker refuses anything else.
+Upgrade the API servers, the transcode nodes and the proxies together. Issue
+each worker a key (a transcode node the API servers
+[declare](transcode-nodes.md#declared-nodes) is adopted with that issued key;
+only a new id can take a generated one), then start it with `SILO_CORE_URL`
+and `SILO_NODE_KEY` (see [transcode nodes](transcode-nodes.md#failure-behavior)
+and [proxy nodes](proxy-nodes.md#upgrading-from-database-proxies)). Until a
+node has a key, placement gives it no work. A transcode node still running an
+older binary answers health without `node_control_version`, and a proxy
+still running one without `node_key_auth`; the health check treats both as
+unhealthy. A proxy's health never carries `node_control_version`.
 
-Proxies keep the shared secret. During a rolling upgrade a proxy also accepts
-the previous release's `Authorization: Bearer <secret>` from older API servers,
-compared in constant time, and logs a warning at most once every ten minutes
-when it does. Until the last older sender is upgraded, its requests still carry
-the secret, so a rolling upgrade over links without TLS exposes it for that
-window; a stop-and-replace upgrade does not. The next release removes the
-legacy bearer from `nodeauth.Verify`. Recovery from a failed upgrade is the
-release-wide backup and redeploy.
+Recovery from a failed upgrade is the release-wide backup and redeploy.
 
 ## Media paths in stream tokens
 
@@ -617,15 +639,17 @@ them: they travel in worker URLs, and anyone holding a JWT can read its claims.
 So `streamtoken.Sign` never writes the media path in the clear. It seals it
 with AES-256-GCM under a key derived from `auth.jwt_secret` with HKDF-SHA256
 (no salt, info `silo/stream-token-media-path/v1`, 32 bytes) into the `spath`
-claim, and `streamtoken.Verify` opens it back into `MediaPath`. Every API
-server and proxy that verifies tokens already holds the secret, so none needs
-new configuration. A transcode node verifies no token: it passes the token to
-the API's resolve unread.
+claim, and `streamtoken.Verify` opens it back into `MediaPath`. That is the
+token for media an API server serves itself. A transcode node verifies no
+token: it passes the token to the API's resolve unread.
 
 A token signed by an earlier release carries the path in `path` and still
-verifies, so tokens issued before an upgrade keep working on upgraded workers.
-An earlier proxy finds no `path` in a new token and fails the request, so
-proxies are upgraded no later than the API servers.
+verifies on the API servers.
+
+A proxy holds its own node key and not the secret, so it needs a token it can
+check but not mint; that format (Ed25519, path sealed for one proxy) is in
+[proxy nodes](proxy-nodes.md#stream-tokens). Every token a client presents
+to a proxy has it.
 
 A proxy names a source download by the token's `dfn` claim when the API sent
 one, which keeps the file's own name on the server for a viewer who may not
@@ -710,12 +734,17 @@ JSON `error` and `message`; media and origin failures keep their own wire bodies
 The current boundary compares account ownership, not a fresh profile/PIN proof.
 Identity dispatch selects progressive remux for the literal remux play method;
 other accepted non-transcode methods fall through to direct-file serving. Boosted
-remux grant compatibility is not established here. Grant relays mint a separate
-node-facing recipe token; viewer credentials are not forwarded to the node.
+remux grant compatibility is not established here. Grant relays send the node a
+separate short-lived token the API issues with the
+[relay permit](proxy-nodes.md#issuing-a-permit); viewer credentials are not
+forwarded to the node.
 
 Node HLS serving answers a live process-local session from the URL's transport
-id without verifying a token or reading the deny marker; the relays check the
-marker (`silo:streamauth:<session_id>`) before they forward. Missing
+id without verifying a token or reading the deny marker; the relays refuse a
+denied session before they forward. The API relay reads the marker
+(`silo:streamauth:<session_id>`); a proxy checks the ids its
+[revocation sync](proxy-nodes.md#revocation-sync) reported denied, and the API
+reads the marker again before it issues the proxy a relay permit. Missing
 process-local state is rebuilt from the API's resolution: `410` for a denied
 session or a transport this node stopped, `404` for any other refusal, `503`
 when the API cannot be asked. Manifests retain source-aligned timeline selection, relative

@@ -85,10 +85,11 @@ func TestRevokeAdminLoginSessionsEndsCompatSessionsOnlyEverywhere(t *testing.T) 
 }
 
 // An administrator ending one login session withdraws the direct-connection
-// entries that session issued, as the account's own session delete does. A
-// session of another account, an unknown session, a refused revocation and a
-// sign-out of every session (the account-wide hook withdraws those) withdraw
-// nothing here.
+// entries that session issued, as the account's own session delete does, and
+// announces the end, so the media responses the session is being sent end.
+// A session of another account, an unknown session, a refused revocation and
+// a sign-out of every session (the account-wide hook covers that one) do
+// neither here.
 func TestRevokeAdminLoginSessionWithdrawsEntriesTheSessionIssued(t *testing.T) {
 	const sessionID = "00000000-0000-0000-0000-000000000001"
 	tests := []struct {
@@ -113,6 +114,8 @@ func TestRevokeAdminLoginSessionWithdrawsEntriesTheSessionIssued(t *testing.T) {
 			h.loginSessions = fakeAdminLoginSessionStore{session: &tt.session, revokeErr: tt.revokeErr, revokes: &revokes}
 			revoker := &recordingDirectRevoker{}
 			h.DirectRevoker = revoker
+			var announced []int
+			h.OnLoginSessionEnded = func(_ context.Context, userID int) { announced = append(announced, userID) }
 
 			_, err := h.RevokeAdminLoginSessions(apimw.SetClaims(context.Background(), jwtAdminClaims()), 42, tt.sessionID)
 			if (err != nil) != tt.wantErr {
@@ -123,6 +126,9 @@ func TestRevokeAdminLoginSessionWithdrawsEntriesTheSessionIssued(t *testing.T) {
 			}
 			if !slices.Equal(revoker.sessions, tt.want) {
 				t.Fatalf("withdrawn sessions = %v, want %v", revoker.sessions, tt.want)
+			}
+			if wantAnnounced := len(tt.want) > 0; (len(announced) == 1 && announced[0] == 42) != wantAnnounced {
+				t.Fatalf("announced the end of login sessions for %v, want an announcement for account 42: %v", announced, wantAnnounced)
 			}
 		})
 	}
