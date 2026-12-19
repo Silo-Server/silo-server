@@ -5,6 +5,11 @@ ALTER TABLE user_watch_progress
     ADD COLUMN resume_at timestamptz,
     ADD COLUMN resume_session_id text;
 
+-- A row without a sample time is ordered by updated_at. A date ahead of the
+-- clock (raised past a history reset, or a webhook's date) would refuse every
+-- new sample until the clock passed it, so order those rows at the upgrade.
+UPDATE user_watch_progress SET resume_at = now() WHERE updated_at > now();
+
 -- An older server or a non-playback writer can replace a resume point without
 -- knowing about the sample columns. A hint or watched latch update leaves
 -- updated_at alone and must keep the sample.

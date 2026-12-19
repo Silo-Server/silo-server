@@ -367,6 +367,9 @@ raise `updated_at` to keep the play visible without changing that comparison.
 Writers that replace progress without supplying an ordering time invalidate the
 old sample. Those rows use `updated_at` as a fallback. SQLite compares fractional
 dates when available and keeps an existing position on a whole second tie.
+The upgrade that added the ordering time set it to the upgrade time on rows
+whose `updated_at` was ahead of the clock. Otherwise such a row would refuse
+every new sample until the clock passed its date.
 
 A delayed heartbeat or expiry that reaches the watched threshold still marks
 the item watched. A start position alone never signals completion. Explicit

@@ -1267,6 +1267,9 @@
 # Stored sidecar subtitles take the scanner's reading of their names.
 ./internal/database TestPostgresExternalSubtitleNameBackfill
 
+# Progress dated ahead of the clock before resume ordering accepts the next sample.
+./internal/database TestUpgradeOrdersFutureDatedProgressAtTheUpgrade
+
 # Stored content-rating ages take what access.Normalize resolves now.
 ./internal/database TestPostgresContentRatingAgeRederive
 

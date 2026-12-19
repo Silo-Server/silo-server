@@ -313,3 +313,36 @@ func TestLegacyHeartbeatCompletesOnlyItsOwnPosition(t *testing.T) {
 		t.Fatalf("reclassified heartbeat = %+v, %v", got, err)
 	}
 }
+
+// Progress saved before resume_at_ns existed is ordered by updated_at, which
+// can be ahead of the clock. Adding the column orders such a row at the
+// upgrade, so the next sample applies instead of waiting for that date.
+func TestUpgradeOrdersFutureDatedProgressAtTheUpgrade(t *testing.T) {
+	db, err := sql.Open("sqlite3", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = db.Close() })
+	// watch_progress as it was before the ordering columns.
+	if _, err := db.Exec(`
+		CREATE TABLE watch_progress (
+			profile_id TEXT NOT NULL, media_item_id TEXT NOT NULL,
+			position_seconds REAL NOT NULL, duration_seconds REAL NOT NULL,
+			completed BOOLEAN DEFAULT false, updated_at TEXT NOT NULL, event_at TEXT, synced_seq INTEGER,
+			last_file_id INTEGER, last_resolution TEXT, last_hdr BOOLEAN, last_codec_video TEXT, last_edition_key TEXT,
+			PRIMARY KEY (profile_id, media_item_id));
+		INSERT INTO watch_progress (profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at)
+		VALUES ('p', 'movie', 900, 3600, 0, ?)`, time.Now().UTC().Add(time.Hour).Format(time.RFC3339)); err != nil {
+		t.Fatal(err)
+	}
+	if err := InitSchema(db); err != nil {
+		t.Fatal(err)
+	}
+	store := NewSQLiteUserStore(db)
+	sample := userstore.PlaybackSample{SessionID: "session", Sequence: 1, AcceptedAt: time.Now().UTC()}
+	written, _, err := store.WriteSequencedPlaybackProgress(t.Context(), sample, "p", "movie", 300, 3600, userstore.ProgressThresholds{}, userstore.VersionHints{})
+	if err != nil || !written {
+		t.Fatalf("seek after the upgrade over a future-dated row: written=%t, %v", written, err)
+	}
+}

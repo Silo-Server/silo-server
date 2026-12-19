@@ -4,8 +4,10 @@
 package userdb
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
+	"time"
 )
 
 // Schema is the full SQLite schema for per-user databases.
@@ -799,6 +801,7 @@ func ensureWatchProgressSyncColumns(db *sql.DB) error {
 		{name: "resume_at_ns", definition: "INTEGER"},
 		{name: "resume_session_id", definition: "TEXT"},
 	}
+	addedResumeAt := false
 	for _, column := range columns {
 		var count int
 		if err := db.QueryRow(
@@ -814,6 +817,19 @@ func ensureWatchProgressSyncColumns(db *sql.DB) error {
 			fmt.Sprintf("ALTER TABLE watch_progress ADD COLUMN %s %s", column.name, column.definition),
 		); err != nil {
 			return fmt.Errorf("adding watch_progress.%s column: %w", column.name, err)
+		}
+		if column.name == "resume_at_ns" {
+			addedResumeAt = true
+		}
+	}
+	if addedResumeAt {
+		// A row without a sample time is ordered by updated_at. A date ahead of
+		// the clock would refuse every new sample until the clock passed it, so
+		// order those rows at the upgrade, as the Postgres migration does.
+		now := time.Now().UTC()
+		if _, err := db.ExecContext(context.Background(), `UPDATE watch_progress SET resume_at_ns = ? WHERE julianday(updated_at) > julianday(?)`,
+			now.UnixNano(), now.Format(time.RFC3339Nano)); err != nil {
+			return fmt.Errorf("ordering future-dated watch_progress rows: %w", err)
 		}
 	}
 
