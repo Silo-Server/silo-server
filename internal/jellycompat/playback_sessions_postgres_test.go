@@ -831,9 +831,10 @@ func TestClaimNativeSessionExpiryJudgesStalledPlaysByProgressPostgres(t *testing
 		{"no lifecycle row", 10 * time.Minute, 0, 0, "", true, false},
 		{"contact candidate, fresh contact", 0, limit + time.Minute, 2 * time.Hour, "playing", false, false},
 		{"contact candidate, recent progress elsewhere", time.Minute, time.Second, time.Second, "playing", false, false},
-		{"contact candidate, progress within save margin", 2 * time.Minute, time.Minute, time.Minute, "playing", false, false},
+		{"contact candidate, progress within save margin", 2 * time.Minute, 50 * time.Second, time.Minute, "playing", false, false},
 		{"contact candidate, progress older than margin", 3 * time.Minute, 2 * time.Minute, time.Minute, "playing", false, true},
-		{"contact candidate, contact after progress", time.Minute, 70 * time.Second, time.Minute, "playing", false, true},
+		{"contact candidate, recent pause elsewhere", 3 * time.Minute, 3 * time.Minute, 2 * time.Minute, "paused", false, false},
+		{"contact candidate, abandoned pause", 40 * time.Minute, 40 * time.Minute, 40 * time.Minute, "paused", false, true},
 		{"contact candidate, unknown progress", time.Minute, 0, time.Minute, "playing", false, true},
 		{"contact candidate, stopped", time.Minute, time.Second, time.Second, "stopped", false, true},
 		{"contact candidate, no lifecycle row", time.Minute, 0, 0, "", false, true},
@@ -1017,6 +1018,32 @@ func TestDurableCompatPlaybackStoreRetireLeavesMovedPlay(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("expiry hook after direct play moved", func(t *testing.T) {
+		id, old, next := t.Name(), uuid.NewString(), uuid.NewString()
+		session := playback.Session{ID: old, UserID: 1, ProfileID: "profile", IsJellyfinCompat: true}
+		stale.Put(PlaybackSession{ID: id, CompatToken: id, UserID: PseudoUserID(session.UserID, session.ProfileID).String(),
+			UpstreamSessionID: old, UpstreamPlayMethod: "direct"})
+		t.Cleanup(func() { stale.Delete(id) })
+		if err := mover.Update(id, func(play *PlaybackSession) error {
+			play.UpstreamSessionID = next
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		claimed, err := stale.ClaimNativeSessionExpiry(t.Context(), []playback.SessionExpiryCandidate{{Session: session, InactiveBefore: time.Now()}})
+		if err != nil || !claimed[old] {
+			t.Fatalf("old session should expire locally: %v, %v", claimed, err)
+		}
+		handler := PlaybackHandler{playbackStore: stale}
+		handler.handleExpiredSession(&session)
+		if row, ok, err := mover.load(id); err != nil || !ok || row.Terminal || row.UpstreamSessionID != next {
+			t.Fatal("expiry hook retired the moved play")
+		}
+		if play, ok := stale.Get(id); !ok || play.UpstreamSessionID != next {
+			t.Fatal("expired replica did not adopt the new binding")
+		}
+	})
 
 	// The owed write is the attach itself: the row learns the upstream
 	// session first, and is then retired by it.

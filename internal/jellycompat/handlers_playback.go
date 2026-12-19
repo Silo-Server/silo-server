@@ -1442,10 +1442,9 @@ func (h *PlaybackHandler) handleExpiredSession(session *playback.Session) {
 // for as long as the row lives, and a Static=true client that names no play
 // is matched to the same row at every new attempt.
 //
-// With a database the shared store's expiry claim has already retired the
-// row (ClaimNativeSessionExpiry), and this finds nothing. It is what does the
-// same for a store without one. It runs before the hook returns, ahead of
-// the deny the native expiry writes off the session manager's goroutine.
+// ClaimNativeSessionExpiry already retired a matching durable row. A cached
+// copy can still point here after another server moved the play, so check the
+// binding again under Update's lock. The same check protects in-memory plays.
 func (h *PlaybackHandler) retireExpiredPlay(upstreamSessionID string) {
 	if h.playbackStore == nil {
 		return
@@ -1454,7 +1453,15 @@ func (h *PlaybackHandler) retireExpiredPlay(upstreamSessionID string) {
 	if !ok {
 		return
 	}
-	if err := h.playbackStore.HideFromRouting(play.ID, play.CompatToken); err != nil && !errors.Is(err, ErrSessionNotFound) {
+	token := play.CompatToken
+	err := h.playbackStore.Update(play.ID, func(current *PlaybackSession) error {
+		if current.CompatToken != token || current.UpstreamSessionID != upstreamSessionID || current.Terminal {
+			return ErrSessionNotFound
+		}
+		current.Terminal = true
+		return nil
+	})
+	if err != nil && !errors.Is(err, ErrSessionNotFound) {
 		slog.Warn("jellycompat could not retire the play of an expired session; its next request is refused until the play expires",
 			"component", "jellycompat", "upstream_session_id", upstreamSessionID, "error", err)
 	}

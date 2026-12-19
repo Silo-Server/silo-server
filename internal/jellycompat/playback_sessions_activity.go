@@ -56,8 +56,10 @@ func (d *DurableCompatPlaybackStore) NativeSessionActivity(ctx context.Context, 
 // could time the whole batch out. Contact alone, such as a report repeating a
 // paused position, must not keep a play nobody is progressing, and one server's
 // stale copy must not end a play another is progressing. Unknown progress
-// refuses it. For idle candidates, a newer progress report on another server
-// keeps a buffered stream alive even though it made no recent media request.
+// refuses it. For idle candidates, another server may still see progress or
+// a pause. Compare those database timestamps to the database clock, allowing
+// at least the save margin between progress writes. The startup grace already
+// covers the initial progress timestamp.
 // Distinguish a missing lifecycle row from one skipped because it is locked:
 // only a missing row lets the grant timestamp decide on its own.
 func (d *DurableCompatPlaybackStore) ClaimNativeSessionExpiry(ctx context.Context, candidates []playback.SessionExpiryCandidate) (map[string]bool, error) {
@@ -82,7 +84,7 @@ func (d *DurableCompatPlaybackStore) ClaimNativeSessionExpiry(ctx context.Contex
  WHERE p.expires_at>$4 AND COALESCE((p.data->>'Terminal')::boolean,false)=false
  ORDER BY p.id FOR UPDATE OF p
  ), progress AS MATERIALIZED (
- SELECT lc.session_id,lc.started_at,`+playback.SharedProgressSQL+` AS activity
+ SELECT lc.session_id,lc.state,lc.updated_at,`+playback.SharedProgressSQL+` AS activity
  FROM locked l JOIN playback_session_lifecycle lc ON lc.session_id=l.lifecycle_id
  ORDER BY lc.session_id FOR SHARE OF lc SKIP LOCKED
  ), eligible AS (
@@ -92,14 +94,16 @@ func (d *DurableCompatPlaybackStore) ClaimNativeSessionExpiry(ctx context.Contex
    WHEN l.id IS NULL THEN true
    WHEN l.lifecycle_id IS NOT NULL AND p.session_id IS NULL THEN false
    WHEN l.by_progress THEN p.activity IS NOT NULL AND p.activity<=clock_timestamp()-make_interval(secs=>$6)
+   WHEN p.state='paused' AND p.updated_at>clock_timestamp()-make_interval(secs=>$8) THEN false
    ELSE l.contact<=l.cutoff AND (p.activity IS NULL OR
-        p.activity<=GREATEST(l.contact,p.started_at,l.cutoff-make_interval(secs=>$7)))
+        p.activity<=clock_timestamp()-GREATEST($4::timestamptz-l.cutoff,make_interval(secs=>$7)))
  END)
  ), retired AS (
  UPDATE jellycompat_playback_sessions p SET data=jsonb_set(p.data,'{Terminal}','true'::jsonb)
  FROM locked l JOIN eligible e ON e.native_id=l.native_id WHERE p.id=l.id RETURNING p.id,p.compat_token,p.data->>'UpstreamSessionID' AS native_id
  ) SELECT e.native_id,COALESCE(r.id,''),COALESCE(r.compat_token,'') FROM eligible e LEFT JOIN retired r ON r.native_id=e.native_id`, ids, owners, cutoffs, d.now(), byProgress,
-		(playback.NoProgressSessionGrace + playback.SharedProgressMargin).Seconds(), playback.SharedProgressMargin.Seconds())
+		(playback.NoProgressSessionGrace + playback.SharedProgressMargin).Seconds(),
+		playback.SharedProgressMargin.Seconds(), playback.DefaultPausedSessionGrace.Seconds())
 	if err != nil {
 		return nil, err
 	}

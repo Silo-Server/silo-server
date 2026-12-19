@@ -328,10 +328,13 @@ change, so no play can keep it from the others. For each one this server does no
 - A Jellyfin session ends through the shared compatibility expiry claim
   (`ClaimNativeSessionExpiry`), which re-checks under its lock the play's progress,
   after 31 minutes without any, or else the play row's activity. Media from a node counts.
-  For an idle copy, the claim also checks for shared progress newer than both the
-  session start and the play row's last contact. This protects buffered playback on
-  another server, with one minute of margin for its periodic saves. A locked lifecycle
-  row defers the claim. Missing, unknown or stopped progress leaves contact to decide.
+  For an idle copy, the claim checks shared progress over the idle window or one
+  minute, whichever is longer, to cover periodic saves during buffered playback.
+  A pause on another server gets the usual 30-minute grace. A locked lifecycle row
+  defers the claim. Without shared progress or a recent pause, contact decides.
+  Servers holding the same upstream session keep their local copy when the claim
+  fails. The usual stream limits still apply. When a play moves to a different
+  upstream session, the old one can expire without retiring the new binding.
 - An Audiobookshelf session ends after 24 hours without a holder.
 - An Audiobookshelf reported play ends 90 seconds after its last report. Closing its
   row is the claim, made only while no report has arrived since the cutoff, so a play
