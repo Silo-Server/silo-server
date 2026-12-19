@@ -75,7 +75,10 @@ type playbackInfoRequest struct {
 	// refuses such an account, so it is offered none, as Jellyfin offers a
 	// user without EnableVideoPlaybackTranscoding none.
 	accountTranscodingDisabled bool
-	serverBitrateCapKbps       int
+	// serverVideoTranscodingDisabled snapshots playback.transcode_enabled for
+	// this negotiation. Video-copy HLS routes remain available when it is set.
+	serverVideoTranscodingDisabled bool
+	serverBitrateCapKbps           int
 	// episode says the item is an episode, which picks its end-credits
 	// window (see PlaybackMediaSource.EndCreditsStart).
 	episode                             bool
@@ -1611,6 +1614,45 @@ func (h *PlaybackHandler) playbackRoutingPolicy() config.PlaybackRoutingPolicy {
 	return config.DefaultPlaybackRoutingPolicy()
 }
 
+// videoTranscodingEnabled reads the live server switch. A handler without a
+// config provider is a test or minimal embedding and keeps the historical
+// enabled default used by config loading.
+func (h *PlaybackHandler) videoTranscodingEnabled() bool {
+	if h.PlaybackConfig != nil {
+		return h.PlaybackConfig().TranscodeEnabled
+	}
+	if h.cfg != nil {
+		return h.cfg.Playback.TranscodeEnabled
+	}
+	return true
+}
+
+// Attaching a native session can precede the first encoder launch. Check the
+// live switch again at launch, but allow a committed encode to resume on
+// the same upstream after a seek, audio change or worker failover.
+func (h *PlaybackHandler) checkVideoEncodeStart(playSessionID, upstreamID string, source PlaybackMediaSource, remote bool) error {
+	if compatHLSCopiesVideo(source) || h.videoTranscodingEnabled() {
+		return nil
+	}
+	// Local starts already hold the lifecycle lock. A worker preparing its
+	// request can lose to a local start before it reaches this check.
+	if remote && h.tm != nil {
+		unlock := h.tm.LockSessionLifecycle(upstreamID)
+		defer unlock()
+		if h.tm.GetTranscodeSession(upstreamID) != nil {
+			return errRemoteStartAdoptedLocal
+		}
+	}
+	if h.playbackStore != nil {
+		play, ok := h.playbackStore.Get(playSessionID)
+		if ok && play.UpstreamSessionID == upstreamID && play.TranscodeStarted && play.Recipe != nil &&
+			play.Recipe.MediaFileID == source.FileID && compatRecipeTargetVideoMatchesSource(play.Recipe, source) {
+			return nil
+		}
+	}
+	return errServerVideoTranscodingDisabled
+}
+
 // compatProgressiveRemuxRouteAvailable reports whether a Jellyfin client may
 // use any progressive-remux transport admitted by the current policy. This is
 // a structural check only: temporary node capacity remains a runtime concern.
@@ -2164,6 +2206,9 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 		}
 		return result, resp.StatusCode, false, nil
 	}
+	if err := h.checkVideoEncodeStart(playSessionID, upstreamSessionID, source, true); err != nil {
+		return err
+	}
 	nodeResponse, status, cleanupRequired, err := dispatch(reqBody)
 	initialValidationErr := error(nil)
 	if isCompatToneMapExecutionError(err) {
@@ -2202,6 +2247,9 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 		reqBody.HWAccel = toneMapRecipe.hwAccel
 		if autoVideoToolboxBitrate > 0 {
 			reqBody.TargetBitrateKbps = source.TargetBitrateKbps
+		}
+		if err := h.checkVideoEncodeStart(playSessionID, upstreamSessionID, source, true); err != nil {
+			return err
 		}
 		nodeResponse, status, cleanupRequired, err = dispatch(reqBody)
 		validationErr = nil
@@ -2614,6 +2662,7 @@ func (h *PlaybackHandler) HandlePlaybackInfo(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	req.accountTranscodingDisabled = limits.TranscodingDisabled
+	req.serverVideoTranscodingDisabled = !h.videoTranscodingEnabled()
 	// PlaybackInfo is authorized by the token-derived session. Some clients
 	// retain a previous UserId in their request body while moving to the next
 	// item; that advisory value must not turn an otherwise authorized playback
@@ -3135,7 +3184,7 @@ func (h *PlaybackHandler) buildPlaybackSource(
 			Version:               version,
 			ServerBitrateCapKbps:  req.serverBitrateCapKbps,
 			StreamLocation:        req.streamLocation,
-			CanBurnSubtitle:       allowHLS && canEncodeOutput && (allow4KTranscode || !is4KResolution(version.Resolution)),
+			CanBurnSubtitle:       allowHLS && !req.serverVideoTranscodingDisabled && canEncodeOutput && (allow4KTranscode || !is4KResolution(version.Resolution)),
 			TargetBitrateKbps:     max(targetBitrateKbps, 0),
 			TargetResolution:      targetResolution,
 			TargetAudioChannels:   targetAudioChannels,

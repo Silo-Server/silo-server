@@ -690,7 +690,8 @@ func TestResumeScrobbleUpdatesReplayWithoutError(t *testing.T) {
 	f.startStream(t)
 	store := &replayingPlaybackStore{CompatPlaybackStore: f.handler.playbackStore}
 	f.handler.playbackStore = store
-	f.handler.recordCompatResumeScrobble("play-1", "upstream-started", 0, time.Now())
+	play, _ := store.Get("play-1")
+	f.handler.recordCompatResumeScrobble(play, "upstream-started", 0, time.Now())
 	f.report(t, 551, false)
 	if len(f.scrobbler.calls) != 2 || len(store.updates) != 2 {
 		t.Fatalf("scrobbles = %+v, updates = %d; want the start, its correction, a record and a clear",

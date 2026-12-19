@@ -408,6 +408,9 @@ func (d *DurableCompatPlaybackStore) Lookup(id string) (*PlaybackSession, bool, 
 		return d.mem.Lookup(id)
 	}
 	if ok && s.Terminal {
+		if d.hasPendingStopForMarker(s) {
+			return nil, false, nil
+		}
 		d.clearPendingUpdates(id)
 	} else if ok && d.hasPendingUpdates(id) {
 		if current, currentOK := d.mem.Get(id); currentOK {
@@ -811,6 +814,53 @@ func (d *DurableCompatPlaybackStore) stageTerminalDB(
 	return &session, nil
 }
 
+// A terminal marker without an event must not evict the only queued stop
+// during cache revalidation. The start itself may still be queued, so
+// compare start times only after replay on the locked row.
+func (d *DurableCompatPlaybackStore) hasPendingStopForMarker(row *PlaybackSession) bool {
+	if row.TerminalScrobbleEvent != nil || row.TranscodeStarted || row.Recipe != nil || !d.hasPendingUpdates(row.ID) {
+		return false
+	}
+	local, ok := d.mem.GetFinalizable(row.ID, row.CompatToken)
+	return ok && local.Terminal && local.TerminalScrobbleEvent != nil && local.UpstreamSessionID == row.UpstreamSessionID
+}
+
+// A failed Update can leave the stop and its terminal marker in this cache
+// alone. Before leasing the stop, replay the guarded updates on the locked
+// row. A replacement on another replica must not inherit the refusal.
+func (d *DurableCompatPlaybackStore) flushPendingStop(id, compatToken string) error {
+	pending := d.pendingUpdatesSnapshot(id)
+	if len(pending) == 0 {
+		return nil
+	}
+	cached, ok := d.mem.GetFinalizable(id, compatToken)
+	if !ok || !cached.Terminal || cached.TerminalScrobbleEvent == nil {
+		return nil
+	}
+	if d.isUnpersisted(id) {
+		if _, err := d.insertIfAbsent(cached); err != nil {
+			return err
+		}
+		d.clearUnpersisted(id)
+	}
+	_, err := d.updateDB(id, pending, func(row *PlaybackSession) error {
+		if row.CompatToken != compatToken || row.UpstreamSessionID != cached.UpstreamSessionID ||
+			!row.ResumeScrobbleSentAt.Equal(cached.ResumeScrobbleSentAt) || !row.Terminal || row.TerminalScrobbleEvent == nil {
+			return ErrSessionNotFound
+		}
+		return nil
+	})
+	var rejected *compatUpdateRejectedError
+	if errors.As(err, &rejected) {
+		d.mem.Put(*rejected.current)
+		err = rejected.err
+	} else if err != nil {
+		return err
+	}
+	d.consumePendingUpdates(id, pending[len(pending)-1].sequence)
+	return err
+}
+
 // ClaimTerminal leases one pending terminal event across processes without
 // deleting its retry state. Expired leases can be reclaimed after a crash.
 func (d *DurableCompatPlaybackStore) ClaimTerminal(id, compatToken string, claimUntil time.Time) (*PlaybackSession, error) {
@@ -822,6 +872,9 @@ func (d *DurableCompatPlaybackStore) ClaimTerminal(id, compatToken string, claim
 	d.cacheMutationMu.RLock()
 	defer d.finishCacheMutation(id, compatToken)
 
+	if err := d.flushPendingStop(id, compatToken); err != nil {
+		return nil, err
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	leaseDuration := claimUntil.Sub(d.now())
@@ -1000,7 +1053,7 @@ func (d *DurableCompatPlaybackStore) GetFinalizable(id, compatToken string) (*Pl
 		d.invalidateValidation(id, "")
 		return d.mem.GetFinalizable(id, compatToken)
 	}
-	if ok && session.Terminal {
+	if ok && session.Terminal && !d.hasPendingStopForMarker(session) {
 		d.clearPendingUpdates(id)
 	} else if ok && d.hasPendingUpdates(id) {
 		if current, currentOK := d.mem.GetFinalizable(id, compatToken); currentOK {
@@ -1086,7 +1139,15 @@ func (d *DurableCompatPlaybackStore) Update(id string, fn func(*PlaybackSession)
 		}
 	}
 	if err != nil {
-		d.appendPendingUpdate(id, d.mem.compatTokenForID(id), fn)
+		token := d.mem.compatTokenForID(id)
+		d.appendPendingUpdate(id, token, fn)
+		// A single failed write need not leave the stop in memory until
+		// delivery. Retry once before the caller frees the native slot.
+		if cached, ok := d.mem.GetFinalizable(id, token); ok && cached.Terminal && cached.TerminalScrobbleEvent != nil {
+			if retryErr := d.flushPendingStop(id, token); retryErr == nil || errors.Is(retryErr, ErrSessionNotFound) {
+				return retryErr
+			}
+		}
 		// The in-memory mutation stands (live state is correct), but the durable
 		// row was NOT updated: surface the failure so durability-sensitive callers
 		// (recipe/upstream-session writes that promise restart resilience) can roll
@@ -1798,9 +1859,8 @@ func (d *DurableCompatPlaybackStore) clearPendingUpdates(id string) {
 }
 
 // preservedSnapshotIDs keeps uncertain local creations and monotonic local
-// terminal markers from being replaced by an older active DB snapshot. A
-// durable terminal row is safe to apply because it can only advance terminal
-// event/claim state.
+// terminal markers from being replaced by an older DB snapshot. A marker
+// alone can also lag a queued stop.
 func (d *DurableCompatPlaybackStore) preservedSnapshotIDs(
 	compatToken string,
 	durable []PlaybackSession,
@@ -1812,7 +1872,7 @@ func (d *DurableCompatPlaybackStore) preservedSnapshotIDs(
 	for _, session := range durable {
 		durableIDs[session.ID] = struct{}{}
 		durableTerminal[session.ID] = session.Terminal
-		if session.Terminal {
+		if session.Terminal && !d.hasPendingStopForMarker(&session) {
 			delete(preserve, session.ID)
 			d.clearPendingUpdates(session.ID)
 		} else if _, pending := pendingIDs[session.ID]; pending {

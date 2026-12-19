@@ -3,6 +3,7 @@ package jellycompat
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
@@ -160,6 +162,23 @@ func TestEnsureTranscodeSessionAutoFinalFailureUnregisters(t *testing.T) {
 	invocations := readCompatFFmpegInvocations(t, logPath)
 	if len(invocations) != 3 || !strings.Contains(invocations[2], "libx264") {
 		t.Fatalf("invocations = %q, want full hardware, mixed, then software", invocations)
+	}
+}
+
+func TestEnsureTranscodeSessionDisabledDuringDecodeRejection(t *testing.T) {
+	ffmpegPath, logPath := writeCompatFFmpegFailingWith(t, "-hwaccel cuda", compatNVDECRejection)
+	handler, source := newAutoCompatLocalHandler(t, ffmpegPath)
+	handler.HWAccel = "nvenc"
+	handler.compatAutoTranscodePipeline = nil
+	handler.PlaybackConfig = func() config.PlaybackConfig {
+		_, err := os.Stat(logPath)
+		return config.PlaybackConfig{TranscodeEnabled: os.IsNotExist(err)}
+	}
+	defer handler.tm.CloseTranscodeSession("upstream-1", "")
+
+	_, err := handler.ensureTranscodeSession(t.Context(), "play-1", "upstream-1", source)
+	if calls := readCompatFFmpegInvocations(t, logPath); !errors.Is(err, errServerVideoTranscodingDisabled) || len(calls) != 1 {
+		t.Fatalf("start error = %v, FFmpeg invocations = %d, want disabled transcoding after one attempt", err, len(calls))
 	}
 }
 

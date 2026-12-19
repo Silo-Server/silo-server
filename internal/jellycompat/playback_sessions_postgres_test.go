@@ -1049,6 +1049,110 @@ func TestDurableCompatPlaybackStoreRetireLeavesMovedPlay(t *testing.T) {
 	})
 }
 
+// Interrupt just the write that claims the refused stream. Delivery uses
+// the live pool again and must find the stop with the terminal marker.
+type failedRefusalWrite struct {
+	*DurableCompatPlaybackStore
+	offline *pgxpool.Pool
+}
+
+func (s *failedRefusalWrite) Update(id string, fn func(*PlaybackSession) error) error {
+	pool := s.pool
+	s.pool = s.offline
+	defer func() { s.pool = pool }()
+	return s.DurableCompatPlaybackStore.Update(id, fn)
+}
+
+func TestRefusedEncodeRecoversStopDB(t *testing.T) {
+	pool := newCompatTestPool(t)
+	setup := func(t *testing.T) (*DurableCompatPlaybackStore, *PlaybackHandler, *PlaybackSession) {
+		store := NewDurableCompatPlaybackStore(pool, time.Hour, nil)
+		play := PlaybackSession{
+			ID: t.Name(), CompatToken: t.Name(), ItemID: "movie-1",
+			UpstreamSessionID: "upstream-1", UpstreamPlayMethod: "transcode", UpstreamMediaFileID: 42,
+		}
+		store.Put(play)
+		t.Cleanup(func() { store.Delete(play.ID) })
+		handler, _, _ := newRemoteTranscodeHandler(t, "", &stubRecipeNodeStore{})
+		handler.playbackStore = &failedRefusalWrite{store, newUnreachableCompatPool(t)}
+		return store, handler, &play
+	}
+	for _, scenario := range []string{"hidden", "hidden and reloaded", "restarted", "restarted with pending start", "already staged"} {
+		t.Run(scenario, func(t *testing.T) {
+			store, handler, play := setup(t)
+			other := NewDurableCompatPlaybackStore(pool, time.Hour, nil)
+			handler.WatchScrobbler = &recordingCompatWatchScrobbler{}
+			if scenario == "restarted with pending start" || scenario == "hidden and reloaded" {
+				session, err := handler.sessionMgr.GetSession(play.UpstreamSessionID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				handler.sendCompatResumeStart(t.Context(), play, session, nil)
+			}
+			if native, send := handler.claimRefusedEncode(t.Context(), play); native == nil || !send {
+				t.Fatal("refusal did not queue a stop")
+			}
+			binding, ok := other.Get(play.ID)
+			if !ok {
+				t.Fatal("missing original binding")
+			}
+			want := play.UpstreamSessionID
+			switch scenario {
+			case "restarted", "restarted with pending start":
+				want = ""
+				h := &PlaybackHandler{playbackStore: other}
+				// The second server can start later with a clock that runs behind.
+				h.recordCompatResumeScrobble(binding, play.UpstreamSessionID, 0, time.Now().Add(-time.Minute))
+			case "already staged":
+				want = "other-stop"
+				if _, err := other.StageTerminal(play.ID, play.CompatToken, watchsync.ScrobbleEvent{PlaybackSessionID: want}, true); err != nil {
+					t.Fatal(err)
+				}
+			default:
+				if err := other.HideFromRouting(play.ID, play.CompatToken); err != nil {
+					t.Fatal(err)
+				}
+				if scenario == "hidden and reloaded" {
+					store.invalidateValidation(play.ID, play.CompatToken)
+					if _, ok := store.Get(play.ID); ok {
+						t.Fatal("terminal play remained routable")
+					}
+					if err := store.loadByCompatToken(play.CompatToken); err != nil {
+						t.Fatal(err)
+					}
+					store.invalidateValidation(play.ID, play.CompatToken)
+					_, _ = store.GetFinalizable(play.ID, play.CompatToken)
+				}
+			}
+			got, err := store.ClaimTerminal(play.ID, play.CompatToken, time.Now().Add(time.Minute))
+			if want == "" {
+				row, ok, loadErr := other.load(play.ID)
+				if !errors.Is(err, ErrSessionNotFound) || loadErr != nil || !ok || row.Terminal {
+					t.Fatalf("refusal affected a later start: claim = %v, load = %v, row = %+v", err, loadErr, row)
+				}
+				return
+			}
+			if err != nil || got == nil || !got.TerminalAuthoritative || got.TerminalScrobbleEvent == nil || got.TerminalScrobbleEvent.PlaybackSessionID != want {
+				t.Fatalf("claim = %+v, %v, want stop for %q", got, err, want)
+			}
+		})
+	}
+
+	store, handler, play := setup(t)
+	scrobbler := &channelCompatWatchScrobbler{stopEvents: make(chan watchsync.ScrobbleEvent, 1)}
+	handler.WatchScrobbler = scrobbler
+	handler.teardownRefusedEncode(t.Context(), play)
+	select {
+	case event := <-scrobbler.stopEvents:
+		if event.PlaybackSessionID != play.UpstreamSessionID {
+			t.Fatalf("stop for %q, want %q", event.PlaybackSessionID, play.UpstreamSessionID)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("lost stop after the database recovered")
+	}
+	awaitTerminalCompleted(t, store, play.ID, play.CompatToken, "delivered stop remained pending")
+}
+
 // TestDurableCompatPlaybackStoreRetryAfterFailedStatement: a retirement whose
 // statement fails while the play's attach is still owed hides the copy,
 // keeps its owed writes, and reports the error. The retry replays them and
