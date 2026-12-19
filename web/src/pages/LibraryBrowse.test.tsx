@@ -111,18 +111,20 @@ describe("library browse while offline", () => {
     const client = showLibrary();
     fireEvent.click(await screen.findByText("Next page"));
     await screen.findByText("Some items couldn't be loaded.");
-    const retry = screen.getByRole("button", { name: "Try again" }) as HTMLButtonElement;
-    onlineManager.setOnline(false);
-    fireEvent.click(retry);
-    await waitFor(() =>
+    await act(async () => {
+      onlineManager.setOnline(false);
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    });
+    await waitFor(() => {
       expect(
         client
           .getQueryCache()
           .getAll()
           .some((q) => q.state.fetchStatus === "paused"),
-      ).toBe(true),
-    );
-    await waitFor(() => expect(retry.disabled).toBe(false));
+      ).toBe(true);
+      const retry = screen.getByRole("button", { name: "Try again" }) as HTMLButtonElement;
+      expect(retry.disabled).toBe(false);
+    });
     client.clear();
   });
 
