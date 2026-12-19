@@ -2785,6 +2785,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		// One policy for every media server address a user supplies.
 		localNetworkAccess := historyimport.NewLocalNetworkAccess(settingsRepo, historyRepo)
 		historyImportSvc.SetLocalNetworkAccess(localNetworkAccess)
+		historyImportSvc.SetPersonalPolicy(historyimport.NewPersonalPolicyReader(settingsRepo))
 		historyIdentity := watchstate.NewStableIdentityResolver(itemRepo, episodeRepo, providerIDRepo)
 		historyImportSvc.SetStableIdentityResolver(historyIdentity)
 		historyImportSvc.SetRatingsWriter(ratingsRepo)

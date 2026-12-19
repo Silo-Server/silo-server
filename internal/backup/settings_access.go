@@ -2,6 +2,7 @@ package backup
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"maps"
@@ -63,6 +64,11 @@ var accessSettings = func() map[string]widerFunc {
 		// Where this server's traffic and trust reach.
 		"notifications.webhooks.allow_private_destinations": on,
 		"media_servers.allow_private_destinations":          on,
+		// What people may import watch history from on their own.
+		config.HistoryImportPersonalImportsSettingKey: byRank(map[string]int64{
+			config.HistoryImportPersonalOff: 0, config.HistoryImportPersonalAdminSources: 1, config.HistoryImportPersonalOwnServers: 2,
+		}),
+		config.HistoryImportBlockedWatchProvidersSettingKey: fewerBlocked,
 		settingTrustedProxies:                               moreNetworks,
 		settingSMTPSecurity:                                 byRank(map[string]int64{smtpStartTLS: 0, smtpTLS: 0, smtpNone: 1}),
 		// What delivers notifications and mail to destinations without a
@@ -195,6 +201,37 @@ func moreJobs(restored, live string) bool {
 	default:
 		return r == 0 || r > l
 	}
+}
+
+// fewerBlocked: a blocked-provider list that grants more when it leaves out a
+// provider the live list blocks.
+func fewerBlocked(restored, live string) bool {
+	parse := func(v string) (map[string]bool, bool) {
+		normalized, err := config.NormalizeHistoryImportBlockedProviders(v)
+		if err != nil {
+			return nil, false
+		}
+		var keys []string
+		if err := json.Unmarshal([]byte(normalized), &keys); err != nil {
+			return nil, false
+		}
+		set := make(map[string]bool, len(keys))
+		for _, key := range keys {
+			set[key] = true
+		}
+		return set, true
+	}
+	r, rok := parse(restored)
+	l, lok := parse(live)
+	if !rok || !lok {
+		return true
+	}
+	for key := range l {
+		if !r[key] {
+			return true
+		}
+	}
+	return false
 }
 
 // byRank compares values by how much each grants.

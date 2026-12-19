@@ -50,6 +50,9 @@ type Service struct {
 	// localNetwork decides whether a server address a user supplied may be on
 	// this server's own network. Nil limits those addresses to the internet.
 	localNetwork *LocalNetworkAccess
+	// personalPolicy decides what people may import from on their own. Nil
+	// is the default policy, which allows everything.
+	personalPolicy *PersonalPolicyReader
 
 	// runSemaphore limits concurrent run goroutines to maxConcurrentRuns.
 	runSemaphore   chan struct{}
@@ -109,6 +112,43 @@ func (s *Service) SetLocalNetworkAccess(access *LocalNetworkAccess) {
 	}
 }
 
+// SetPersonalPolicy installs the server-wide personal import policy. Without
+// it, personal imports follow the default policy.
+func (s *Service) SetPersonalPolicy(policy *PersonalPolicyReader) {
+	if s != nil {
+		s.personalPolicy = policy
+	}
+}
+
+// PersonalPolicy returns the effective personal import policy.
+func (s *Service) PersonalPolicy(ctx context.Context) (PersonalPolicy, error) {
+	return s.personalPolicy.Read(ctx)
+}
+
+// admitPersonal checks a personal operation against the policy; adminSource
+// reports whether it reads only a source an admin set up.
+func (s *Service) admitPersonal(ctx context.Context, adminSource bool) error {
+	policy, err := s.personalPolicy.Read(ctx)
+	if err != nil {
+		return err
+	}
+	return policy.admit(adminSource)
+}
+
+// admitPersonalRun checks a personal run request against the policy. An Emby
+// request naming no single connection method is refused when personal
+// imports are off and is otherwise the validation error.
+func (s *Service) admitPersonalRun(ctx context.Context, input CreateRunInput) error {
+	adminSource, err := personalRunReadsAdminSource(input)
+	if err != nil {
+		if policyErr := s.admitPersonal(ctx, true); policyErr != nil {
+			return policyErr
+		}
+		return err
+	}
+	return s.admitPersonal(ctx, adminSource)
+}
+
 // SetSignalsChangedNotifier installs where a run reports that it changed the
 // importing profile's recommendation signals.
 func (s *Service) SetSignalsChangedNotifier(notifier SignalsChangedNotifier) {
@@ -165,6 +205,9 @@ func (s *Service) cancelRunInProcess(runID string) {
 }
 
 func (s *Service) ListUserSources(ctx context.Context) ([]Source, error) {
+	if err := s.admitPersonal(ctx, true); err != nil {
+		return nil, err
+	}
 	if err := s.repo.DeleteExpiredConnectSessions(ctx); err != nil {
 		return nil, err
 	}
@@ -172,6 +215,10 @@ func (s *Service) ListUserSources(ctx context.Context) ([]Source, error) {
 }
 
 func (s *Service) LoginConnect(ctx context.Context, userID int, input LoginConnectInput) (*ConnectSessionLoginResult, error) {
+	// Emby Connect lists the person's own servers.
+	if err := s.admitPersonal(ctx, false); err != nil {
+		return nil, err
+	}
 	if err := s.repo.DeleteExpiredConnectSessions(ctx); err != nil {
 		return nil, err
 	}
@@ -203,6 +250,10 @@ func (s *Service) LoginConnect(ctx context.Context, userID int, input LoginConne
 }
 
 func (s *Service) CreatePlexPin(ctx context.Context, userID int) (*PlexPinResponse, error) {
+	// A plex.tv sign-in lists the person's own servers.
+	if err := s.admitPersonal(ctx, false); err != nil {
+		return nil, err
+	}
 	if err := s.repo.DeleteExpiredPlexSessions(ctx); err != nil {
 		return nil, err
 	}
@@ -234,6 +285,9 @@ func (s *Service) CreatePlexPin(ctx context.Context, userID int) (*PlexPinRespon
 }
 
 func (s *Service) CheckPlexPin(ctx context.Context, userID int, sessionID string) (*PlexCheckResponse, error) {
+	if err := s.admitPersonal(ctx, false); err != nil {
+		return nil, err
+	}
 	session, err := s.repo.GetPlexSession(ctx, userID, sessionID)
 	if err != nil {
 		return nil, err
@@ -288,6 +342,11 @@ func toPlexServerPublicList(servers []PlexServer) []PlexServerPublic {
 func (s *Service) CreateRun(ctx context.Context, userID int, input CreateRunInput) (*Run, error) {
 	if input.ProfileID == "" {
 		return nil, fmt.Errorf("%w: profile_id is required", ErrInvalidInput)
+	}
+	// The policy is checked first, so a refused request never reaches the
+	// server or account it named.
+	if err := s.admitPersonalRun(ctx, input); err != nil {
+		return nil, err
 	}
 
 	exists, err := s.repo.ProfileExistsForUser(ctx, userID, input.ProfileID)
@@ -818,6 +877,9 @@ const (
 )
 
 func userFacingRunError(summary ExecutionSummary, err error) string {
+	if message, refused := PersonalPolicyMessage(err); refused {
+		return message
+	}
 	if message, refused := ServerAddressMessage(err); refused {
 		return message
 	}
@@ -885,6 +947,26 @@ func (s *Service) CreateSource(ctx context.Context, input CreateSourceInput) (*S
 		return nil, err
 	}
 	return s.repo.CreateSource(ctx, input)
+}
+
+// personalRunReadsAdminSource reports whether a personal run reads only a
+// source an admin set up, deciding as preparePersonalRun does: an Emby run in
+// the predefined connection mode, or a Plex run with source_id and neither a
+// session nor an address of its own. An Emby request naming no single
+// connection method is the validation error preparePersonalRun would return.
+func personalRunReadsAdminSource(input CreateRunInput) (bool, error) {
+	switch input.Source {
+	case SourceTypeEmby:
+		mode, err := resolveConnectionMode(input)
+		if err != nil {
+			return false, err
+		}
+		return mode == ConnectionModePredefined, nil
+	case SourceTypePlex:
+		return input.PlexSessionID == "" && input.PlexBaseURL == "" &&
+			len(plexBaseURLCandidates("", input.PlexBaseURLs, 1)) == 0 && input.SourceID > 0, nil
+	}
+	return false, nil
 }
 
 func resolveConnectionMode(input CreateRunInput) (string, error) {

@@ -198,6 +198,7 @@ type HistoryImportCapability struct {
 	PlexConnectionFallback bool `json:"plex_connection_fallback" doc:"Whether plex_base_urls is honored and the advertised connections are raced" example:"true"`
 	MaxPlexConnections     int  `json:"max_plex_connections" doc:"How many Plex addresses one run races, counting plex_base_url" example:"8"`
 	EmbyCustomServer       bool `json:"emby_custom_server" doc:"Whether emby_base_url is honored for direct Emby server sign-in" example:"true"`
+	PersonalImportPolicy   bool `json:"personal_import_policy,omitempty" doc:"Whether the server enforces an admin's personal import policy and getHistoryImportPolicy says what the caller may use; a refused request answers 403 personal_import_not_allowed" example:"true"`
 }
 
 // HistoryImportCapabilityOutput is the getHistoryImportCapability response.
@@ -355,6 +356,7 @@ func (reg *Registry) getHistoryImportCapability(_ context.Context, _ *Capability
 			PlexConnectionFallback: true,
 			MaxPlexConnections:     historyimport.MaxPlexConnectionCandidates,
 			EmbyCustomServer:       true,
+			PersonalImportPolicy:   reg.deps.HistoryImports != nil,
 		},
 	}, nil
 }
@@ -600,7 +602,12 @@ func historyImportProblem(err error) *Problem {
 		return NewProblem(TypeValidationFailed, message).
 			WithErrors(ProblemError{Location: locationBody, Code: codeInvalid, Detail: message})
 	}
+	if message, refused := historyimport.PersonalPolicyMessage(err); refused {
+		return NewProblem(TypePersonalImportNotAllowed, message)
+	}
 	switch {
+	case errors.Is(err, historyimport.ErrPersonalPolicyUnavailable):
+		return NewProblem(TypeDependencyUnavailable, "Personal imports are unavailable. No import was accepted.")
 	case errors.Is(err, historyimport.ErrPersonalAdmissionUncertain):
 		return NewProblem(TypeDependencyUnavailable, historyimport.ErrPersonalAdmissionUncertain.Error())
 	case errors.Is(err, historyimport.ErrPersonalCredentialsUnavailable):

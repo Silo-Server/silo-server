@@ -12543,6 +12543,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "personal_import_policy": {
+            "description": "getAdminHistoryImportPolicy and updateAdminHistoryImportPolicy edit what people may import from on their own.",
+            "type": "boolean"
+          },
           "played_lookback": {
             "description": "Run and bulk-run accept lookback_hours for Jellyfin sources.",
             "type": "boolean"
@@ -12737,6 +12741,83 @@
         },
         "required": [
           "token"
+        ],
+        "type": "object"
+      },
+      "AdminHistoryImportPolicy": {
+        "additionalProperties": false,
+        "properties": {
+          "blocked_watch_providers": {
+            "description": "Watch-provider keys people may not import history from, sorted; may name providers that are not installed. Empty, never null",
+            "examples": [
+              [
+                "simkl"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "personal_imports": {
+            "description": "What people may import from on their own: nothing, only sources the admin set up, or also their own Plex, Emby and Jellyfin servers (the default)",
+            "enum": [
+              "off",
+              "admin_sources",
+              "own_servers"
+            ],
+            "examples": [
+              "own_servers"
+            ],
+            "type": "string"
+          },
+          "watch_providers": {
+            "description": "Installed watch providers that can import history, with whether the policy allows each; empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/HistoryImportPolicyProvider"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "personal_imports",
+          "blocked_watch_providers",
+          "watch_providers"
+        ],
+        "type": "object"
+      },
+      "AdminHistoryImportPolicyUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "blocked_watch_providers": {
+            "description": "Watch-provider keys people may not import history from; replaces the stored list",
+            "examples": [
+              [
+                "simkl"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 64,
+            "type": "array"
+          },
+          "personal_imports": {
+            "description": "What people may import from on their own",
+            "enum": [
+              "off",
+              "admin_sources",
+              "own_servers"
+            ],
+            "examples": [
+              "admin_sources"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "personal_imports",
+          "blocked_watch_providers"
         ],
         "type": "object"
       },
@@ -47001,6 +47082,13 @@
             "format": "int64",
             "type": "integer"
           },
+          "personal_import_policy": {
+            "description": "Whether the server enforces an admin's personal import policy and getHistoryImportPolicy says what the caller may use; a refused request answers 403 personal_import_not_allowed",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
           "plex_connection_fallback": {
             "description": "Whether plex_base_urls is honored and the advertised connections are raced",
             "examples": [
@@ -47029,6 +47117,82 @@
           "emby_custom_server",
           "revision",
           "state",
+          "allowed"
+        ],
+        "type": "object"
+      },
+      "HistoryImportPolicy": {
+        "additionalProperties": false,
+        "properties": {
+          "admin_sources_allowed": {
+            "description": "Whether the caller may import from the sources an admin set up (listHistoryImportSources)",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "own_servers_allowed": {
+            "description": "Whether the caller may sign in to their own Plex, Emby or Jellyfin server or account to import from it",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "personal_imports": {
+            "description": "What people may import from on their own: nothing, only sources the admin set up, or also their own servers",
+            "enum": [
+              "off",
+              "admin_sources",
+              "own_servers"
+            ],
+            "examples": [
+              "own_servers"
+            ],
+            "type": "string"
+          },
+          "watch_providers": {
+            "description": "Installed watch providers that can import history; empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/HistoryImportPolicyProvider"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "personal_imports",
+          "admin_sources_allowed",
+          "own_servers_allowed",
+          "watch_providers"
+        ],
+        "type": "object"
+      },
+      "HistoryImportPolicyProvider": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed": {
+            "description": "Whether people may import history from this provider; an admin can block it",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "display_name": {
+            "examples": [
+              "Simkl"
+            ],
+            "type": "string"
+          },
+          "key": {
+            "description": "The provider key used by the watch-provider operations",
+            "examples": [
+              "simkl"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "display_name",
           "allowed"
         ],
         "type": "object"
@@ -103459,6 +103623,391 @@
         ],
         "x-silo-class": "acting_admin",
         "x-silo-demo-restricted": true,
+        "x-silo-retry-safety": "non_retryable",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/admin/history-imports/policy": {
+      "get": {
+        "operationId": "getAdminHistoryImportPolicy",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminHistoryImportPolicy"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Read the personal history import policy and its ETag.",
+        "tags": [
+          "admin"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-service-backed": true
+      },
+      "put": {
+        "operationId": "updateAdminHistoryImportPolicy",
+        "parameters": [
+          {
+            "description": "The resource's current ETag, or \"*\" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag.",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional second precondition, evaluated after If-Match succeeds: \"*\" or any tag matching the current representation is 412 precondition_failed with the current ETag.",
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminHistoryImportPolicyUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminHistoryImportPolicy"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Failed",
+            "headers": {
+              "ETag": {
+                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Replace the personal history import policy; requires If-Match from getAdminHistoryImportPolicy. Admin-run imports are not affected.",
+        "tags": [
+          "admin"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-demo-restricted": true,
+        "x-silo-guarded": true,
         "x-silo-retry-safety": "non_retryable",
         "x-silo-service-backed": true
       }
@@ -226819,6 +227368,154 @@
           }
         },
         "x-silo-retry-safety": "non_retryable",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/history-imports/policy": {
+      "get": {
+        "operationId": "getHistoryImportPolicy",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name a profile of the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryImportPolicy"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Say what the caller may import watch history from on their own under the server's personal import policy.",
+        "tags": [
+          "history-imports"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "refused by decision: reads the person's links to external accounts"
+          }
+        },
         "x-silo-service-backed": true
       }
     },

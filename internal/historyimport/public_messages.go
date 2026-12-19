@@ -261,7 +261,7 @@ func PublicRunError(message string) string {
 	switch message {
 	case "", ErrRunConfigurationChanged.Error(), LegacyDispatchUnavailableMessage, StaleRunInterruptedMessage,
 		ErrPersonalCredentialsUnavailable.Error(), RunErrorSourceRejected, RunErrorStoppedEarly, RunErrorNotCompleted, RunErrorSourceTooLarge,
-		PrivateAddressMessage, BlockedAddressMessage:
+		PrivateAddressMessage, BlockedAddressMessage, PersonalImportsOffMessage, PersonalSourceNotAllowedMessage:
 		return message
 	default:
 		return GenericRunError

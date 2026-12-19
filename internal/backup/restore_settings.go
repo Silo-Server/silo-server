@@ -129,6 +129,9 @@ var settingRulesByPage = []struct {
 		"ratelimit.auth.":  SettingPortable,
 		"ratelimit.ip.":    SettingPortable,
 		"media_servers.":   SettingPortable,
+		// What people may import watch history from on their own (edited
+		// on Admin > History Import).
+		"history_import.": SettingPortable,
 	}},
 	{pageLibrary, map[string]SettingClass{
 		"access.":    SettingPortable,

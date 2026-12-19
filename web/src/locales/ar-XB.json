@@ -593,6 +593,12 @@
       "value": "\u200F\u202EYou don’t have permission to do that.\u202C"
     }
   ],
+  "error.personal_import_not_allowed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour server admin doesn’t allow this import.\u202C"
+    }
+  ],
   "error.playback_session_ended": [
     {
       "type": 0,
@@ -49379,6 +49385,102 @@
     {
       "type": 0,
       "value": "\u200F\u202EWatchlists\u202C"
+    }
+  ],
+  "web.admin.historyImport.policy.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose what people can import watch history from in their own settings. Imports you run on this page aren’t affected.\u202C"
+    }
+  ],
+  "web.admin.historyImport.policy.loadFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t load personal import settings.\u202C"
+    }
+  ],
+  "web.admin.historyImport.policy.mode.adminSources": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOnly servers I set up\u202C"
+    }
+  ],
+  "web.admin.historyImport.policy.mode.adminSourcesHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe servers listed on this page.\u202C"
+    }
+  ],
+  "web.admin.historyImport.policy.mode.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPeople can import from\u202C"
+    }
+  ],
+  "web.admin.historyImport.policy.mode.off": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENothing\u202C"
+    }
+  ],
+  "web.admin.historyImport.policy.mode.offHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPersonal imports are off.\u202C"
+    }
+  ],
+  "web.admin.historyImport.policy.mode.ownServers": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAlso their own servers\u202C"
+    }
+  ],
+  "web.admin.historyImport.policy.mode.ownServersHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPeople can also sign in to their own Plex, Emby or Jellyfin server.\u202C"
+    }
+  ],
+  "web.admin.historyImport.policy.providers.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose which services people can import watch history from. Sending history to them isn’t affected.\u202C"
+    }
+  ],
+  "web.admin.historyImport.policy.providers.none": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo installed service can import watch history.\u202C"
+    }
+  ],
+  "web.admin.historyImport.policy.providers.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EConnected services\u202C"
+    }
+  ],
+  "web.admin.historyImport.policy.save": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESave\u202C"
+    }
+  ],
+  "web.admin.historyImport.policy.saveFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t save personal import settings.\u202C"
+    }
+  ],
+  "web.admin.historyImport.policy.saved": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPersonal import settings saved.\u202C"
+    }
+  ],
+  "web.admin.historyImport.policy.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPersonal imports\u202C"
     }
   ],
   "web.admin.historyImport.runs.badgeAdmin": [
@@ -156833,6 +156935,30 @@
       "value": "\u200F\u202EYour Plex authentication token\u202C"
     }
   ],
+  "web.settings.historyImport.policy.adminSourcesOnly": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour server admin allows imports only from servers they set up.\u202C"
+    }
+  ],
+  "web.settings.historyImport.policy.childProfile": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChild profiles can’t import watch history.\u202C"
+    }
+  ],
+  "web.settings.historyImport.policy.noAdminSources": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour server admin allows imports only from servers they set up, and none are set up yet.\u202C"
+    }
+  ],
+  "web.settings.historyImport.policy.off": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour server admin has turned off importing watch history.\u202C"
+    }
+  ],
   "web.settings.historyImport.processedSoFar": [
     {
       "type": 0,
@@ -164225,6 +164351,20 @@
     {
       "type": 0,
       "value": "\u202E.\u202C"
+    }
+  ],
+  "web.settings.watchProviders.importBlocked": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour server admin turned off importing from \u202C"
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "\u202E. Sending your history to it still works.\u202C"
     }
   ],
   "web.settings.watchProviders.justNow": [

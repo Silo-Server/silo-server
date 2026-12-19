@@ -27,6 +27,12 @@ func (h *HistoryImportHandler) ListImportSources(ctx context.Context) ([]history
 	return h.service.ListUserSources(ctx)
 }
 
+// PersonalPolicy is the seam behind getHistoryImportPolicy: the server-wide
+// personal import policy.
+func (h *HistoryImportHandler) PersonalPolicy(ctx context.Context) (historyimport.PersonalPolicy, error) {
+	return h.service.PersonalPolicy(ctx)
+}
+
 // LoginEmbyConnect is the seam behind POST /history-imports/emby-connect/login:
 // it exchanges Emby Connect credentials for a connect session. A failure is
 // the *APIError v1 answers with.
@@ -179,10 +185,13 @@ func historyImportAPIError(err error) *APIError {
 	if message, refused := historyimport.ServerAddressMessage(err); refused {
 		return &APIError{Status: http.StatusBadRequest, Code: policyErrorBadRequest, Message: message, cause: err}
 	}
+	if message, refused := historyimport.PersonalPolicyMessage(err); refused {
+		return &APIError{Status: http.StatusForbidden, Code: "forbidden", Message: message, cause: err}
+	}
 	switch {
 	case errors.Is(err, historyimport.ErrPersonalAdmissionUncertain):
 		return &APIError{Status: http.StatusServiceUnavailable, Code: "dependency_unavailable", Message: historyimport.ErrPersonalAdmissionUncertain.Error(), cause: err}
-	case errors.Is(err, historyimport.ErrPersonalCredentialsUnavailable):
+	case errors.Is(err, historyimport.ErrPersonalCredentialsUnavailable), errors.Is(err, historyimport.ErrPersonalPolicyUnavailable):
 		return &APIError{Status: http.StatusServiceUnavailable, Code: "dependency_unavailable", Message: "Personal imports are unavailable. No import was accepted.", cause: err}
 	case errors.Is(err, historyimport.ErrPersonalSessionChanged), errors.Is(err, historyimport.ErrRunConfigurationChanged), errors.Is(err, historyimport.ErrSourceDisabled):
 		return &APIError{Status: http.StatusConflict, Code: policyErrorConflict, Message: "The import source or login session changed. Review the configuration and authenticate again.", cause: err}

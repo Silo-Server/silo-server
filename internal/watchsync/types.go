@@ -832,6 +832,12 @@ func (f RemoteFavorite) HistoryRecord() historyimport.Record {
 	}
 }
 
+// CapabilitiesImport reports whether a provider with caps can bring anything
+// into Silo: watched state, progress, favorites, watchlist or ratings.
+func CapabilitiesImport(caps Capabilities) bool {
+	return caps.ImportWatched || caps.ImportProgress || caps.ImportFavorites || caps.ImportWatchlist || caps.ImportRatings
+}
+
 type ProviderSummary struct {
 	Key                    string                     `json:"key"`
 	DisplayName            string                     `json:"display_name"`

@@ -283,6 +283,7 @@ var householdGateExemptOperations = map[string]string{
 	"deleteWebhookConnection":              exemptAccount,
 	"enrollAppKeys":                        exemptAccount,
 	"getHistoryImportRun":                  exemptAccount,
+	"getHistoryImportPolicy":               exemptAccount,
 	"getNotificationDiscordPreferences":    exemptAccount,
 	"getOverlayConfig":                     exemptAccount,
 	"getPluginSettings":                    exemptAccount,

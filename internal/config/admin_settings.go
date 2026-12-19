@@ -74,6 +74,31 @@ const (
 	maxDashboardHiddenAttentionIDLen = 64
 )
 
+// HistoryImportPersonalImportsSettingKey decides what people may import
+// watch history from on their own (historyimport): nothing ("off"), only the
+// import sources an admin set up ("admin_sources"), or also their own Plex,
+// Emby and Jellyfin servers ("own_servers", the default). Admin-run imports
+// are not affected.
+const HistoryImportPersonalImportsSettingKey = "history_import.personal_imports"
+
+// Values of HistoryImportPersonalImportsSettingKey.
+const (
+	HistoryImportPersonalOff          = "off"
+	HistoryImportPersonalAdminSources = "admin_sources"
+	HistoryImportPersonalOwnServers   = "own_servers"
+)
+
+// HistoryImportBlockedWatchProvidersSettingKey lists, as a JSON array of
+// provider keys, the watch-provider plugins (watchsync) people may not import
+// history from. A provider left off the list is allowed, so a newly installed
+// plugin is allowed until an admin blocks it.
+const HistoryImportBlockedWatchProvidersSettingKey = "history_import.blocked_watch_providers"
+
+const (
+	maxHistoryImportBlockedProviders   = 64
+	maxHistoryImportBlockedProviderLen = 128
+)
+
 // CatalogScopeVersionsToLibrarySettingKey makes a library-scoped catalog read
 // (library_id on the v2 item, versions, and episode operations) return only
 // the files stored in that library. Off, the default, keeps every accessible
@@ -659,6 +684,9 @@ var adminSettingDefaults = map[string]string{
 	// webhook sync must be on the public internet (historyimport).
 	"media_servers.allow_private_destinations": "false",
 
+	HistoryImportPersonalImportsSettingKey:       HistoryImportPersonalOwnServers,
+	HistoryImportBlockedWatchProvidersSettingKey: "[]",
+
 	"opslog.capture_level":            "info",
 	"opslog.retention_days":           "7",
 	"opslog.cleanup_interval_minutes": "15",
@@ -1144,6 +1172,10 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 
 	case DashboardHiddenAttentionSettingKey:
 		return normalizeDashboardHiddenAttention(value)
+	case HistoryImportPersonalImportsSettingKey:
+		return normalizeAdminEnum(key, value, HistoryImportPersonalOff, HistoryImportPersonalAdminSources, HistoryImportPersonalOwnServers)
+	case HistoryImportBlockedWatchProvidersSettingKey:
+		return NormalizeHistoryImportBlockedProviders(value)
 
 	case "defaults.card_overlays", "opslog.bucket_policies", "ui.admin_theme_vars":
 		if value == "" {
@@ -1623,6 +1655,45 @@ func normalizeDashboardHiddenAttention(value string) (string, error) {
 	if len(kept) == 0 {
 		return "", nil
 	}
+	encoded, _ := json.Marshal(kept)
+	return string(encoded), nil
+}
+
+// NormalizeHistoryImportBlockedProviders canonicalizes the blocked
+// watch-provider list: a JSON array of provider keys, trimmed, without
+// duplicates and sorted, so equal lists store equal text. Empty and "[]"
+// both store "[]".
+func NormalizeHistoryImportBlockedProviders(value string) (string, error) {
+	key := HistoryImportBlockedWatchProvidersSettingKey
+	if strings.TrimSpace(value) == "" {
+		return "[]", nil
+	}
+	notStrings := fmt.Errorf("%s must be a JSON array of provider keys", key)
+	var keys []any
+	if err := json.Unmarshal([]byte(value), &keys); err != nil || keys == nil {
+		return "", notStrings
+	}
+	kept := make([]string, 0, len(keys))
+	seen := make(map[string]bool, len(keys))
+	for _, element := range keys {
+		provider, ok := element.(string)
+		if !ok {
+			return "", notStrings
+		}
+		provider = strings.TrimSpace(provider)
+		if provider == "" || seen[provider] {
+			continue
+		}
+		if len(provider) > maxHistoryImportBlockedProviderLen {
+			return "", fmt.Errorf("%s keys must be at most %d characters", key, maxHistoryImportBlockedProviderLen)
+		}
+		seen[provider] = true
+		kept = append(kept, provider)
+	}
+	if len(kept) > maxHistoryImportBlockedProviders {
+		return "", fmt.Errorf("%s may list at most %d providers", key, maxHistoryImportBlockedProviders)
+	}
+	sort.Strings(kept)
 	encoded, _ := json.Marshal(kept)
 	return string(encoded), nil
 }

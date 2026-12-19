@@ -546,7 +546,10 @@ session is valid but the access token predates a change to the account's role, s
 refreshes and retries instead of signing out.
 `direct_device_limit` and `direct_node_key_conflict` (both 409) are two more, on direct
 connection enrollment: the first tells the client to show the account's device limit, the second to
-make a new node key and enroll again. The validation code `missing` is the code of
+make a new node key and enroll again. `personal_import_not_allowed` (403) refuses a personal
+history import the server's personal import policy forbids; the client hides that kind of import
+and explains why instead of offering a retry, and `getHistoryImportPolicy` says what is allowed.
+The validation code `missing` is the code of
 `body.connection_receipt` on `reportPlaybackBandwidthProbe` when a device that holds a direct
 connection enrollment sends no receipt; it differs from `required` because account state, not the
 schema, makes the field mandatory. `invalid` at the same location means the receipt is not the

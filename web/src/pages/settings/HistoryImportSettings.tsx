@@ -8,6 +8,7 @@ import { useProfiles } from "@/hooks/queries/profiles";
 import {
   useCreateHistoryImportRun,
   useHistoryImportCapability,
+  useHistoryImportPolicy,
   useHistoryImportRun,
   useHistoryImportRuns,
   type PersonalImportRun,
@@ -51,7 +52,7 @@ import { cn } from "@/lib/utils";
 import { isActingAdmin } from "@/lib/permissions";
 import { AlertTriangle, CheckCircle2, CircleSlash2, Clock, Loader2, XCircle } from "lucide-react";
 import { formatRelativeTime as formatRelativeTimeBase } from "@/lib/date";
-import { useT, type Translate } from "@/i18n";
+import { useT, type MessageKey, type Translate } from "@/i18n";
 import { formatLocale } from "@/lib/appLocale";
 
 const STATUS_CONFIG = {
@@ -133,13 +134,49 @@ export default function HistoryImportSettings() {
     () => new Map(profiles.map((item) => [item.id, item.name])),
     [profiles],
   );
-  const { data: sources = [], isLoading: sourcesLoading } = useHistoryImportSources();
   const { data: recentRuns = [] } = useHistoryImportRuns();
   const { data: importCapability } = useHistoryImportCapability();
+  // Child profiles never import on their own. Elsewhere the server's policy
+  // decides what this page offers; a server without one allows everything.
+  const isChildProfile = profile?.is_child === true;
+  const supportsImportPolicy =
+    importCapability?.state === "available" && importCapability.personal_import_policy === true;
+  const { data: importPolicy, isLoading: policyLoading } = useHistoryImportPolicy(
+    supportsImportPolicy && !isChildProfile,
+  );
+  const adminSourcesAllowed = !isChildProfile && importPolicy?.admin_sources_allowed !== false;
+  const ownServersAllowed = adminSourcesAllowed && importPolicy?.own_servers_allowed !== false;
+  const { data: sources = [], isLoading: sourcesLoading } =
+    useHistoryImportSources(adminSourcesAllowed);
+  const embySources = useMemo(() => sources.filter((s) => s.source_type === "emby"), [sources]);
+  const plexSources = useMemo(() => sources.filter((s) => s.source_type === "plex"), [sources]);
+  // Without own servers only the admin's saved servers remain: Emby and Plex
+  // when one is set up, never Jellyfin, which has no saved-server path.
+  const offeredSourceTypes: SourceType[] = ownServersAllowed
+    ? ["emby", "plex", "jellyfin"]
+    : [
+        ...(embySources.length > 0 ? (["emby"] as const) : []),
+        ...(plexSources.length > 0 ? (["plex"] as const) : []),
+      ];
+  const policyNotice: MessageKey | null = isChildProfile
+    ? "web.settings.historyImport.policy.childProfile"
+    : !adminSourcesAllowed
+      ? "web.settings.historyImport.policy.off"
+      : ownServersAllowed
+        ? null
+        : !sourcesLoading && offeredSourceTypes.length === 0
+          ? "web.settings.historyImport.policy.noAdminSources"
+          : "web.settings.historyImport.policy.adminSourcesOnly";
+  const showNewImport =
+    !policyLoading && adminSourcesAllowed && (ownServersAllowed || offeredSourceTypes.length > 0);
 
-  const [sourceType, setSourceType] = useState<SourceType>("emby");
+  const [chosenSourceType, setSourceType] = useState<SourceType>("emby");
   const [embyMode, setEmbyMode] = useState<EmbyMode>("connect");
-  const [plexMode, setPlexMode] = useState<PlexMode>("oauth");
+  const [chosenPlexMode, setPlexMode] = useState<PlexMode>("oauth");
+  const sourceType: SourceType = offeredSourceTypes.includes(chosenSourceType)
+    ? chosenSourceType
+    : (offeredSourceTypes[0] ?? chosenSourceType);
+  const plexMode: PlexMode = ownServersAllowed ? chosenPlexMode : "saved";
   const [profileId, setProfileId] = useState(profile?.id ?? "");
   const [activeRunId, setActiveRunId] = useState<string>();
   const [startErrorScope, setStartErrorScope] = useState<string | null>(null);
@@ -198,8 +235,11 @@ export default function HistoryImportSettings() {
     : (profile?.id ?? "");
   const supportsEmbyDirect =
     importCapability?.state === "available" && importCapability?.emby_custom_server === true;
-  const effectiveEmbyMode: EmbyMode =
-    embyMode === "direct" && !supportsEmbyDirect ? "connect" : embyMode;
+  const effectiveEmbyMode: EmbyMode = !ownServersAllowed
+    ? "saved"
+    : embyMode === "direct" && !supportsEmbyDirect
+      ? "connect"
+      : embyMode;
   const currentFormScope = formScope(sourceType, effectiveEmbyMode, plexMode);
   const currentFormScopeRef = useRef(currentFormScope);
   const mountedRef = useRef(true);
@@ -220,9 +260,6 @@ export default function HistoryImportSettings() {
   const returnedPlexAuth = searchParams.get("plex_auth");
   const returnedPlexPinId = searchParams.get("plex_pin_id");
   const returnedPlexPinCode = searchParams.get("plex_pin_code");
-
-  const embySources = useMemo(() => sources.filter((s) => s.source_type === "emby"), [sources]);
-  const plexSources = useMemo(() => sources.filter((s) => s.source_type === "plex"), [sources]);
 
   const effectiveSavedSourceId = savedSourceId || String(embySources[0]?.id ?? "");
   const effectivePlexSavedSourceId = plexSavedSourceId || String(plexSources[0]?.id ?? "");
@@ -533,8 +570,10 @@ export default function HistoryImportSettings() {
           );
 
   const embyModeOptions = [
-    { value: "connect", label: t("web.settings.historyImport.mode.embyConnect") },
-    ...(supportsEmbyDirect
+    ...(ownServersAllowed
+      ? [{ value: "connect", label: t("web.settings.historyImport.mode.embyConnect") }]
+      : []),
+    ...(ownServersAllowed && supportsEmbyDirect
       ? [{ value: "direct", label: t("web.settings.historyImport.mode.serverUrl") }]
       : []),
     { value: "saved", label: t("web.settings.historyImport.savedServer") },
@@ -552,483 +591,514 @@ export default function HistoryImportSettings() {
         title={t("web.settings.historyImport.newImport.title")}
         description={t("web.settings.historyImport.newImport.description")}
       >
-        {/* Source cards */}
-        <div className="grid gap-3 sm:grid-cols-3">
-          <SourceCard
-            type="emby"
-            selected={sourceType === "emby"}
-            onClick={() => selectSourceType("emby")}
-          />
-          <SourceCard
-            type="plex"
-            selected={sourceType === "plex"}
-            onClick={() => selectSourceType("plex")}
-          />
-          <SourceCard
-            type="jellyfin"
-            selected={sourceType === "jellyfin"}
-            onClick={() => selectSourceType("jellyfin")}
-          />
-        </div>
+        {policyNotice && (
+          <p className="text-muted-foreground text-sm" data-testid="history-import-policy-notice">
+            {t(policyNotice)}
+          </p>
+        )}
+        {showNewImport && (
+          <>
+            {/* Source cards */}
+            <div
+              className={cn(
+                "grid gap-3",
+                offeredSourceTypes.length === 3
+                  ? "sm:grid-cols-3"
+                  : offeredSourceTypes.length === 2 && "sm:grid-cols-2",
+              )}
+            >
+              {offeredSourceTypes.map((type) => (
+                <SourceCard
+                  key={type}
+                  type={type}
+                  selected={sourceType === type}
+                  onClick={() => selectSourceType(type)}
+                />
+              ))}
+            </div>
 
-        {/* ── Emby config ── */}
-        {sourceType === "emby" && (
-          <div className="space-y-4">
-            <SegmentedControl
-              value={effectiveEmbyMode}
-              onChange={(v) => selectEmbyMode(v as EmbyMode)}
-              options={embyModeOptions}
-            />
-
-            {effectiveEmbyMode === "connect" ? (
+            {/* ── Emby config ── */}
+            {sourceType === "emby" && (
               <div className="space-y-4">
-                <div className="grid gap-4 md:grid-cols-2">
-                  <div className="space-y-2">
-                    <Label htmlFor={`${fieldId}-emby-connect-username`}>
-                      {t("web.settings.historyImport.emailOrUsername")}
-                    </Label>
-                    <Input
-                      id={`${fieldId}-emby-connect-username`}
-                      value={connectUsername}
-                      onChange={(e) => setConnectUsername(e.target.value)}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor={`${fieldId}-emby-connect-password`}>
-                      {t("web.settings.historyImport.password")}
-                    </Label>
-                    <Input
-                      id={`${fieldId}-emby-connect-password`}
-                      type="password"
-                      value={connectPassword}
-                      onChange={(e) => setConnectPassword(e.target.value)}
-                    />
-                  </div>
-                </div>
-                <Button
-                  onClick={() => void handleConnectLogin().catch(() => undefined)}
-                  disabled={loginMutation.isPending || !connectUsername.trim() || !connectPassword}
-                >
-                  {loginMutation.isPending
-                    ? t("web.settings.historyImport.connecting")
-                    : t("web.settings.historyImport.findServers")}
-                </Button>
-
-                {connectSession && (
-                  <div className="surface-panel-subtle space-y-3 rounded-[1.2rem] p-4">
-                    <div className="flex items-center gap-2">
-                      <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-                      <span className="text-sm font-medium">
-                        {t("web.settings.historyImport.connected")}
-                      </span>
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor={`${fieldId}-emby-connect-server`}>
-                        {t("web.settings.historyImport.server")}
-                      </Label>
-                      <Select value={connectServerId} onValueChange={setConnectServerId}>
-                        <SelectTrigger id={`${fieldId}-emby-connect-server`}>
-                          <SelectValue placeholder={t("web.settings.historyImport.chooseServer")} />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {connectSession.servers.map((server) => (
-                            <SelectItem key={server.server_id} value={server.server_id}>
-                              {server.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                )}
-              </div>
-            ) : effectiveEmbyMode === "direct" ? (
-              <div className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor={embyDirectUrlId}>
-                    {t("web.settings.historyImport.embyServerUrl")}
-                  </Label>
-                  <Input
-                    id={embyDirectUrlId}
-                    dir="ltr"
-                    aria-invalid={embyURLInvalid || undefined}
-                    value={embyServerURL}
-                    onChange={(e) => setEmbyServerURL(e.target.value)}
-                    placeholder={EMBY_URL_EXAMPLE}
+                {embyModeOptions.length > 1 && (
+                  <SegmentedControl
+                    value={effectiveEmbyMode}
+                    onChange={(v) => selectEmbyMode(v as EmbyMode)}
+                    options={embyModeOptions}
                   />
-                </div>
-                <div className="grid gap-4 md:grid-cols-2">
-                  <div className="space-y-2">
-                    <Label htmlFor={embyDirectUsernameId}>
-                      {t("web.settings.historyImport.embyUsername")}
-                    </Label>
-                    <Input
-                      id={embyDirectUsernameId}
-                      value={embyDirectUsername}
-                      onChange={(e) => setEmbyDirectUsername(e.target.value)}
-                    />
+                )}
+
+                {effectiveEmbyMode === "connect" ? (
+                  <div className="space-y-4">
+                    <div className="grid gap-4 md:grid-cols-2">
+                      <div className="space-y-2">
+                        <Label htmlFor={`${fieldId}-emby-connect-username`}>
+                          {t("web.settings.historyImport.emailOrUsername")}
+                        </Label>
+                        <Input
+                          id={`${fieldId}-emby-connect-username`}
+                          value={connectUsername}
+                          onChange={(e) => setConnectUsername(e.target.value)}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor={`${fieldId}-emby-connect-password`}>
+                          {t("web.settings.historyImport.password")}
+                        </Label>
+                        <Input
+                          id={`${fieldId}-emby-connect-password`}
+                          type="password"
+                          value={connectPassword}
+                          onChange={(e) => setConnectPassword(e.target.value)}
+                        />
+                      </div>
+                    </div>
+                    <Button
+                      onClick={() => void handleConnectLogin().catch(() => undefined)}
+                      disabled={
+                        loginMutation.isPending || !connectUsername.trim() || !connectPassword
+                      }
+                    >
+                      {loginMutation.isPending
+                        ? t("web.settings.historyImport.connecting")
+                        : t("web.settings.historyImport.findServers")}
+                    </Button>
+
+                    {connectSession && (
+                      <div className="surface-panel-subtle space-y-3 rounded-[1.2rem] p-4">
+                        <div className="flex items-center gap-2">
+                          <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                          <span className="text-sm font-medium">
+                            {t("web.settings.historyImport.connected")}
+                          </span>
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor={`${fieldId}-emby-connect-server`}>
+                            {t("web.settings.historyImport.server")}
+                          </Label>
+                          <Select value={connectServerId} onValueChange={setConnectServerId}>
+                            <SelectTrigger id={`${fieldId}-emby-connect-server`}>
+                              <SelectValue
+                                placeholder={t("web.settings.historyImport.chooseServer")}
+                              />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {connectSession.servers.map((server) => (
+                                <SelectItem key={server.server_id} value={server.server_id}>
+                                  {server.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </div>
+                    )}
                   </div>
-                  <div className="space-y-2">
-                    <Label htmlFor={embyDirectPasswordId}>
-                      {t("web.settings.historyImport.embyPassword")}
-                    </Label>
-                    <Input
-                      id={embyDirectPasswordId}
-                      type="password"
-                      placeholder={t("web.settings.historyImport.embyPasswordPlaceholder")}
-                      value={embyDirectPassword}
-                      onChange={(e) => setEmbyDirectPassword(e.target.value)}
-                    />
-                  </div>
-                </div>
-                <p className="text-muted-foreground text-xs leading-relaxed">
-                  {t("web.settings.historyImport.embyDirectHelp")}
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {sourcesLoading ? (
-                  <div className="text-muted-foreground text-sm">
-                    {t("web.settings.historyImport.loadingSavedServers")}
-                  </div>
-                ) : embySources.length === 0 ? (
-                  <EmptyNotice>{t("web.settings.historyImport.noEmbyServers")}</EmptyNotice>
-                ) : (
-                  <>
+                ) : effectiveEmbyMode === "direct" ? (
+                  <div className="space-y-4">
                     <div className="space-y-2">
-                      <Label htmlFor={`${fieldId}-emby-saved-server`}>
-                        {t("web.settings.historyImport.savedServer")}
+                      <Label htmlFor={embyDirectUrlId}>
+                        {t("web.settings.historyImport.embyServerUrl")}
                       </Label>
-                      <Select value={effectiveSavedSourceId} onValueChange={setSavedSourceId}>
-                        <SelectTrigger id={`${fieldId}-emby-saved-server`}>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {embySources.map((source) => (
-                            <SelectItem key={source.id} value={String(source.id)}>
-                              {source.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <Input
+                        id={embyDirectUrlId}
+                        dir="ltr"
+                        aria-invalid={embyURLInvalid || undefined}
+                        value={embyServerURL}
+                        onChange={(e) => setEmbyServerURL(e.target.value)}
+                        placeholder={EMBY_URL_EXAMPLE}
+                      />
                     </div>
                     <div className="grid gap-4 md:grid-cols-2">
                       <div className="space-y-2">
-                        <Label htmlFor={`${fieldId}-emby-saved-username`}>
+                        <Label htmlFor={embyDirectUsernameId}>
                           {t("web.settings.historyImport.embyUsername")}
                         </Label>
                         <Input
-                          id={`${fieldId}-emby-saved-username`}
-                          value={savedUsername}
-                          onChange={(e) => setSavedUsername(e.target.value)}
+                          id={embyDirectUsernameId}
+                          value={embyDirectUsername}
+                          onChange={(e) => setEmbyDirectUsername(e.target.value)}
                         />
                       </div>
                       <div className="space-y-2">
-                        <Label htmlFor={`${fieldId}-emby-saved-password`}>
+                        <Label htmlFor={embyDirectPasswordId}>
                           {t("web.settings.historyImport.embyPassword")}
                         </Label>
                         <Input
-                          id={`${fieldId}-emby-saved-password`}
+                          id={embyDirectPasswordId}
                           type="password"
                           placeholder={t("web.settings.historyImport.embyPasswordPlaceholder")}
-                          value={savedPassword}
-                          onChange={(e) => setSavedPassword(e.target.value)}
+                          value={embyDirectPassword}
+                          onChange={(e) => setEmbyDirectPassword(e.target.value)}
                         />
                       </div>
                     </div>
-                  </>
+                    <p className="text-muted-foreground text-xs leading-relaxed">
+                      {t("web.settings.historyImport.embyDirectHelp")}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {sourcesLoading ? (
+                      <div className="text-muted-foreground text-sm">
+                        {t("web.settings.historyImport.loadingSavedServers")}
+                      </div>
+                    ) : embySources.length === 0 ? (
+                      <EmptyNotice>{t("web.settings.historyImport.noEmbyServers")}</EmptyNotice>
+                    ) : (
+                      <>
+                        <div className="space-y-2">
+                          <Label htmlFor={`${fieldId}-emby-saved-server`}>
+                            {t("web.settings.historyImport.savedServer")}
+                          </Label>
+                          <Select value={effectiveSavedSourceId} onValueChange={setSavedSourceId}>
+                            <SelectTrigger id={`${fieldId}-emby-saved-server`}>
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {embySources.map((source) => (
+                                <SelectItem key={source.id} value={String(source.id)}>
+                                  {source.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="grid gap-4 md:grid-cols-2">
+                          <div className="space-y-2">
+                            <Label htmlFor={`${fieldId}-emby-saved-username`}>
+                              {t("web.settings.historyImport.embyUsername")}
+                            </Label>
+                            <Input
+                              id={`${fieldId}-emby-saved-username`}
+                              value={savedUsername}
+                              onChange={(e) => setSavedUsername(e.target.value)}
+                            />
+                          </div>
+                          <div className="space-y-2">
+                            <Label htmlFor={`${fieldId}-emby-saved-password`}>
+                              {t("web.settings.historyImport.embyPassword")}
+                            </Label>
+                            <Input
+                              id={`${fieldId}-emby-saved-password`}
+                              type="password"
+                              placeholder={t("web.settings.historyImport.embyPasswordPlaceholder")}
+                              value={savedPassword}
+                              onChange={(e) => setSavedPassword(e.target.value)}
+                            />
+                          </div>
+                        </div>
+                      </>
+                    )}
+                  </div>
                 )}
               </div>
             )}
-          </div>
-        )}
 
-        {/* ── Plex config ── */}
-        {sourceType === "plex" && (
-          <div className="space-y-4">
-            <SegmentedControl
-              value={plexMode}
-              onChange={(v) => selectPlexMode(v as PlexMode)}
-              options={[
-                { value: "oauth", label: t("web.settings.historyImport.mode.plexAccount") },
-                { value: "saved", label: t("web.settings.historyImport.savedServer") },
-              ]}
-            />
-
-            {plexMode === "oauth" ? (
+            {/* ── Plex config ── */}
+            {sourceType === "plex" && (
               <div className="space-y-4">
-                {plexAuthError ? (
-                  <div className="space-y-3 rounded-[1.2rem] border border-red-500/30 bg-red-500/[0.06] p-4 text-sm">
-                    <div className="flex items-center gap-2 font-medium text-red-400">
-                      <XCircle className="h-4 w-4" />
-                      {t("web.settings.historyImport.plexSignInFailed")}
-                    </div>
-                    <p className="text-red-100/80">{plexAuthError}</p>
-                    <Button onClick={handlePlexLogin} disabled={plexAuthPending} variant="outline">
-                      {plexAuthPending
-                        ? t("web.settings.historyImport.starting")
-                        : t("web.settings.historyImport.tryAgain")}
-                    </Button>
-                  </div>
-                ) : plexAuthPending ? (
-                  <div className="surface-panel-subtle flex items-center gap-3 rounded-[1.2rem] p-4">
-                    <Loader2 className="text-muted-foreground h-4 w-4 animate-spin" />
-                    <div>
-                      <div className="text-sm font-medium">
-                        {t("web.settings.historyImport.finishingPlexSignIn")}
-                      </div>
-                      <p className="text-muted-foreground text-[0.8125rem]">
-                        {t("web.settings.historyImport.plexContinue")}
-                      </p>
-                    </div>
-                  </div>
-                ) : plexServers.length === 0 ? (
-                  <Button onClick={handlePlexLogin} disabled={plexAuthPending}>
-                    {plexAuthPending
-                      ? t("web.settings.historyImport.starting")
-                      : t("web.settings.historyImport.signInWithPlex")}
-                  </Button>
-                ) : (
-                  <div className="surface-panel-subtle space-y-4 rounded-[1.2rem] p-4">
-                    <div className="flex items-center gap-2">
-                      <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-                      <span className="text-sm font-medium">
-                        {t("web.settings.historyImport.signedIn")}
-                      </span>
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor={`${fieldId}-plex-server`}>
-                        {t("web.settings.historyImport.server")}
-                      </Label>
-                      <Select
-                        value={plexServerId}
-                        onValueChange={setPlexServerId}
-                        disabled={pending}
-                      >
-                        <SelectTrigger id={`${fieldId}-plex-server`}>
-                          <SelectValue placeholder={t("web.settings.historyImport.chooseServer")} />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {plexServers.map((server) => (
-                            <SelectItem
-                              key={server.clientIdentifier}
-                              value={server.clientIdentifier}
-                            >
-                              {server.owned
-                                ? server.name
-                                : t("web.settings.historyImport.sharedServer", {
-                                    name: server.name,
-                                  })}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    {plexHome.users.length > 1 && (
-                      <div className="space-y-2">
-                        <Label htmlFor={`${fieldId}-plex-home-user`}>
-                          {t("web.settings.historyImport.plexHome.user")}
-                        </Label>
-                        <Select
-                          value={plexHomeUserId}
-                          disabled={pending}
-                          onValueChange={(value) => {
-                            setPlexHomeUserId(value);
-                            setPlexHomeUserPin("");
-                            setPlexSwitchError(null);
-                          }}
+                {ownServersAllowed && (
+                  <SegmentedControl
+                    value={plexMode}
+                    onChange={(v) => selectPlexMode(v as PlexMode)}
+                    options={[
+                      { value: "oauth", label: t("web.settings.historyImport.mode.plexAccount") },
+                      { value: "saved", label: t("web.settings.historyImport.savedServer") },
+                    ]}
+                  />
+                )}
+
+                {plexMode === "oauth" ? (
+                  <div className="space-y-4">
+                    {plexAuthError ? (
+                      <div className="space-y-3 rounded-[1.2rem] border border-red-500/30 bg-red-500/[0.06] p-4 text-sm">
+                        <div className="flex items-center gap-2 font-medium text-red-400">
+                          <XCircle className="h-4 w-4" />
+                          {t("web.settings.historyImport.plexSignInFailed")}
+                        </div>
+                        <p className="text-red-100/80">{plexAuthError}</p>
+                        <Button
+                          onClick={handlePlexLogin}
+                          disabled={plexAuthPending}
+                          variant="outline"
                         >
-                          <SelectTrigger id={`${fieldId}-plex-home-user`}>
-                            <SelectValue
-                              placeholder={t("web.settings.historyImport.plexHome.choose")}
+                          {plexAuthPending
+                            ? t("web.settings.historyImport.starting")
+                            : t("web.settings.historyImport.tryAgain")}
+                        </Button>
+                      </div>
+                    ) : plexAuthPending ? (
+                      <div className="surface-panel-subtle flex items-center gap-3 rounded-[1.2rem] p-4">
+                        <Loader2 className="text-muted-foreground h-4 w-4 animate-spin" />
+                        <div>
+                          <div className="text-sm font-medium">
+                            {t("web.settings.historyImport.finishingPlexSignIn")}
+                          </div>
+                          <p className="text-muted-foreground text-[0.8125rem]">
+                            {t("web.settings.historyImport.plexContinue")}
+                          </p>
+                        </div>
+                      </div>
+                    ) : plexServers.length === 0 ? (
+                      <Button onClick={handlePlexLogin} disabled={plexAuthPending}>
+                        {plexAuthPending
+                          ? t("web.settings.historyImport.starting")
+                          : t("web.settings.historyImport.signInWithPlex")}
+                      </Button>
+                    ) : (
+                      <div className="surface-panel-subtle space-y-4 rounded-[1.2rem] p-4">
+                        <div className="flex items-center gap-2">
+                          <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                          <span className="text-sm font-medium">
+                            {t("web.settings.historyImport.signedIn")}
+                          </span>
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor={`${fieldId}-plex-server`}>
+                            {t("web.settings.historyImport.server")}
+                          </Label>
+                          <Select
+                            value={plexServerId}
+                            onValueChange={setPlexServerId}
+                            disabled={pending}
+                          >
+                            <SelectTrigger id={`${fieldId}-plex-server`}>
+                              <SelectValue
+                                placeholder={t("web.settings.historyImport.chooseServer")}
+                              />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {plexServers.map((server) => (
+                                <SelectItem
+                                  key={server.clientIdentifier}
+                                  value={server.clientIdentifier}
+                                >
+                                  {server.owned
+                                    ? server.name
+                                    : t("web.settings.historyImport.sharedServer", {
+                                        name: server.name,
+                                      })}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        {plexHome.users.length > 1 && (
+                          <div className="space-y-2">
+                            <Label htmlFor={`${fieldId}-plex-home-user`}>
+                              {t("web.settings.historyImport.plexHome.user")}
+                            </Label>
+                            <Select
+                              value={plexHomeUserId}
+                              disabled={pending}
+                              onValueChange={(value) => {
+                                setPlexHomeUserId(value);
+                                setPlexHomeUserPin("");
+                                setPlexSwitchError(null);
+                              }}
+                            >
+                              <SelectTrigger id={`${fieldId}-plex-home-user`}>
+                                <SelectValue
+                                  placeholder={t("web.settings.historyImport.plexHome.choose")}
+                                />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {plexHome.users.map((user) => (
+                                  <SelectItem key={user.uuid} value={user.uuid}>
+                                    {plexHomeUserLabel(t, user, plexHome.accountUUID)}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            <p className="text-muted-foreground text-xs leading-relaxed">
+                              {t("web.settings.historyImport.plexHome.hint")}
+                            </p>
+                          </div>
+                        )}
+                        {selectedPlexHomeUser?.protected && (
+                          <div className="space-y-2">
+                            <Label htmlFor="plex-home-user-pin">
+                              {t("web.settings.historyImport.plexHome.pin", {
+                                name: selectedPlexHomeUser.title,
+                              })}
+                            </Label>
+                            <Input
+                              id="plex-home-user-pin"
+                              type="password"
+                              inputMode="numeric"
+                              autoComplete="off"
+                              value={plexHomeUserPin}
+                              onChange={(e) => setPlexHomeUserPin(e.target.value)}
+                              disabled={pending}
                             />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {plexHome.users.map((user) => (
-                              <SelectItem key={user.uuid} value={user.uuid}>
-                                {plexHomeUserLabel(t, user, plexHome.accountUUID)}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        <p className="text-muted-foreground text-xs leading-relaxed">
-                          {t("web.settings.historyImport.plexHome.hint")}
-                        </p>
+                          </div>
+                        )}
+                        <Button
+                          onClick={handlePlexLogin}
+                          disabled={plexAuthPending}
+                          variant="outline"
+                        >
+                          {t("web.settings.historyImport.reconnectPlex")}
+                        </Button>
                       </div>
                     )}
-                    {selectedPlexHomeUser?.protected && (
-                      <div className="space-y-2">
-                        <Label htmlFor="plex-home-user-pin">
-                          {t("web.settings.historyImport.plexHome.pin", {
-                            name: selectedPlexHomeUser.title,
-                          })}
-                        </Label>
-                        <Input
-                          id="plex-home-user-pin"
-                          type="password"
-                          inputMode="numeric"
-                          autoComplete="off"
-                          value={plexHomeUserPin}
-                          onChange={(e) => setPlexHomeUserPin(e.target.value)}
-                          disabled={pending}
-                        />
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {sourcesLoading ? (
+                      <div className="text-muted-foreground text-sm">
+                        {t("web.settings.historyImport.loadingSavedServers")}
                       </div>
+                    ) : plexSources.length === 0 ? (
+                      <EmptyNotice>{t("web.settings.historyImport.noPlexServers")}</EmptyNotice>
+                    ) : (
+                      <>
+                        <div className="space-y-2">
+                          <Label htmlFor={`${fieldId}-plex-saved-server`}>
+                            {t("web.settings.historyImport.savedServer")}
+                          </Label>
+                          <Select
+                            value={effectivePlexSavedSourceId}
+                            onValueChange={setPlexSavedSourceId}
+                          >
+                            <SelectTrigger id={`${fieldId}-plex-saved-server`}>
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {plexSources.map((source) => (
+                                <SelectItem key={source.id} value={String(source.id)}>
+                                  {source.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor={`${fieldId}-plex-token`}>
+                            {t("web.settings.historyImport.plexToken")}
+                          </Label>
+                          <Input
+                            id={`${fieldId}-plex-token`}
+                            type="password"
+                            value={plexToken}
+                            onChange={(e) => setPlexToken(e.target.value)}
+                            placeholder={t("web.settings.historyImport.plexTokenPlaceholder")}
+                          />
+                        </div>
+                      </>
                     )}
-                    <Button onClick={handlePlexLogin} disabled={plexAuthPending} variant="outline">
-                      {t("web.settings.historyImport.reconnectPlex")}
-                    </Button>
                   </div>
                 )}
               </div>
-            ) : (
+            )}
+
+            {/* ── Jellyfin config ── */}
+            {sourceType === "jellyfin" && (
               <div className="space-y-4">
-                {sourcesLoading ? (
-                  <div className="text-muted-foreground text-sm">
-                    {t("web.settings.historyImport.loadingSavedServers")}
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <Label htmlFor={`${fieldId}-jellyfin-url`}>
+                      {t("web.settings.historyImport.jellyfinServerUrl")}
+                    </Label>
+                    <Input
+                      id={`${fieldId}-jellyfin-url`}
+                      dir="ltr"
+                      value={jellyfinServerURL}
+                      onChange={(e) => setJellyfinServerURL(e.target.value)}
+                      placeholder={JELLYFIN_URL_EXAMPLE}
+                    />
                   </div>
-                ) : plexSources.length === 0 ? (
-                  <EmptyNotice>{t("web.settings.historyImport.noPlexServers")}</EmptyNotice>
-                ) : (
-                  <>
+                  <div className="grid gap-4 md:grid-cols-2">
                     <div className="space-y-2">
-                      <Label htmlFor={`${fieldId}-plex-saved-server`}>
-                        {t("web.settings.historyImport.savedServer")}
-                      </Label>
-                      <Select
-                        value={effectivePlexSavedSourceId}
-                        onValueChange={setPlexSavedSourceId}
-                      >
-                        <SelectTrigger id={`${fieldId}-plex-saved-server`}>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {plexSources.map((source) => (
-                            <SelectItem key={source.id} value={String(source.id)}>
-                              {source.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor={`${fieldId}-plex-token`}>
-                        {t("web.settings.historyImport.plexToken")}
+                      <Label htmlFor={`${fieldId}-jellyfin-username`}>
+                        {t("web.settings.historyImport.jellyfinUsername")}
                       </Label>
                       <Input
-                        id={`${fieldId}-plex-token`}
-                        type="password"
-                        value={plexToken}
-                        onChange={(e) => setPlexToken(e.target.value)}
-                        placeholder={t("web.settings.historyImport.plexTokenPlaceholder")}
+                        id={`${fieldId}-jellyfin-username`}
+                        value={jellyfinUsername}
+                        onChange={(e) => setJellyfinUsername(e.target.value)}
                       />
                     </div>
-                  </>
+                    <div className="space-y-2">
+                      <Label htmlFor={`${fieldId}-jellyfin-password`}>
+                        {t("web.settings.historyImport.jellyfinPassword")}
+                      </Label>
+                      <Input
+                        id={`${fieldId}-jellyfin-password`}
+                        type="password"
+                        value={jellyfinPassword}
+                        onChange={(e) => setJellyfinPassword(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                  <p className="text-muted-foreground text-xs leading-relaxed">
+                    {t("web.settings.historyImport.jellyfinHelp")}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* Action row */}
+            <div className="border-border/40 flex flex-col gap-4 border-t pt-4 sm:flex-row sm:items-end sm:justify-between">
+              <div className="w-full space-y-2 sm:max-w-[280px]">
+                {/* Without the choice, the label heads the note naming the profile. */}
+                <Label htmlFor={canImportForOthers ? `${fieldId}-profile` : undefined}>
+                  {t("web.settings.historyImport.importIntoProfile")}
+                </Label>
+                {canImportForOthers ? (
+                  <Select
+                    value={effectiveProfileId}
+                    onValueChange={setProfileId}
+                    disabled={pending}
+                  >
+                    <SelectTrigger id={`${fieldId}-profile`}>
+                      <SelectValue placeholder={t("web.settings.historyImport.chooseProfile")} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {profiles.map((item) => (
+                        <SelectItem key={item.id} value={item.id}>
+                          {item.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <p className="text-muted-foreground text-sm">
+                    {profile?.name
+                      ? t("web.settings.historyImport.ownProfileOnlyNamed", { name: profile.name })
+                      : t("web.settings.historyImport.ownProfileOnly")}
+                  </p>
                 )}
               </div>
-            )}
-          </div>
-        )}
-
-        {/* ── Jellyfin config ── */}
-        {sourceType === "jellyfin" && (
-          <div className="space-y-4">
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor={`${fieldId}-jellyfin-url`}>
-                  {t("web.settings.historyImport.jellyfinServerUrl")}
-                </Label>
-                <Input
-                  id={`${fieldId}-jellyfin-url`}
-                  dir="ltr"
-                  value={jellyfinServerURL}
-                  onChange={(e) => setJellyfinServerURL(e.target.value)}
-                  placeholder={JELLYFIN_URL_EXAMPLE}
-                />
-              </div>
-              <div className="grid gap-4 md:grid-cols-2">
-                <div className="space-y-2">
-                  <Label htmlFor={`${fieldId}-jellyfin-username`}>
-                    {t("web.settings.historyImport.jellyfinUsername")}
-                  </Label>
-                  <Input
-                    id={`${fieldId}-jellyfin-username`}
-                    value={jellyfinUsername}
-                    onChange={(e) => setJellyfinUsername(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor={`${fieldId}-jellyfin-password`}>
-                    {t("web.settings.historyImport.jellyfinPassword")}
-                  </Label>
-                  <Input
-                    id={`${fieldId}-jellyfin-password`}
-                    type="password"
-                    value={jellyfinPassword}
-                    onChange={(e) => setJellyfinPassword(e.target.value)}
-                  />
-                </div>
-              </div>
-              <p className="text-muted-foreground text-xs leading-relaxed">
-                {t("web.settings.historyImport.jellyfinHelp")}
-              </p>
+              <Button
+                onClick={() => void handleStartImport().catch(() => undefined)}
+                disabled={!canStart || pending}
+                className="sm:px-8"
+              >
+                {createRunMutation.isPending || plexSwitchPending
+                  ? t("web.settings.historyImport.starting")
+                  : t("web.settings.historyImport.startImport")}
+              </Button>
             </div>
-          </div>
-        )}
-
-        {/* Action row */}
-        <div className="border-border/40 flex flex-col gap-4 border-t pt-4 sm:flex-row sm:items-end sm:justify-between">
-          <div className="w-full space-y-2 sm:max-w-[280px]">
-            {/* Without the choice, the label heads the note naming the profile. */}
-            <Label htmlFor={canImportForOthers ? `${fieldId}-profile` : undefined}>
-              {t("web.settings.historyImport.importIntoProfile")}
-            </Label>
-            {canImportForOthers ? (
-              <Select value={effectiveProfileId} onValueChange={setProfileId} disabled={pending}>
-                <SelectTrigger id={`${fieldId}-profile`}>
-                  <SelectValue placeholder={t("web.settings.historyImport.chooseProfile")} />
-                </SelectTrigger>
-                <SelectContent>
-                  {profiles.map((item) => (
-                    <SelectItem key={item.id} value={item.id}>
-                      {item.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ) : (
-              <p className="text-muted-foreground text-sm">
-                {profile?.name
-                  ? t("web.settings.historyImport.ownProfileOnlyNamed", { name: profile.name })
-                  : t("web.settings.historyImport.ownProfileOnly")}
-              </p>
-            )}
-          </div>
-          <Button
-            onClick={() => void handleStartImport().catch(() => undefined)}
-            disabled={!canStart || pending}
-            className="sm:px-8"
-          >
-            {createRunMutation.isPending || plexSwitchPending
-              ? t("web.settings.historyImport.starting")
-              : t("web.settings.historyImport.startImport")}
-          </Button>
-        </div>
-        {startError && (
-          <div
-            role="alert"
-            className="flex items-start gap-2.5 rounded-[1rem] border border-red-500/30 bg-red-500/[0.06] px-3.5 py-3 text-sm"
-          >
-            <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
-            {/* The server's reason is shown as is: a profile that can't import for
+            {startError && (
+              <div
+                role="alert"
+                className="flex items-start gap-2.5 rounded-[1rem] border border-red-500/30 bg-red-500/[0.06] px-3.5 py-3 text-sm"
+              >
+                <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
+                {/* The server's reason is shown as is: a profile that can't import for
                 others only ever targets itself, so its 403 is some other refusal
                 (demo mode, say), and the cross-profile refusal already explains itself. */}
-            <span className="text-red-100/90">{startError.message}</span>
-          </div>
-        )}
-        {plexSwitchError && sourceType === "plex" && (
-          <p role="alert" className="text-destructive text-sm">
-            {plexSwitchError}
-          </p>
+                <span className="text-red-100/90">{startError.message}</span>
+              </div>
+            )}
+            {plexSwitchError && sourceType === "plex" && (
+              <p role="alert" className="text-destructive text-sm">
+                {plexSwitchError}
+              </p>
+            )}
+          </>
         )}
       </SettingsGroup>
 

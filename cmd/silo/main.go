@@ -1794,6 +1794,8 @@ func main() {
 		watchProviderRegistry = watchsync.NewRegistry()
 		watchProviderRepo = watchsync.NewPostgresRepository(deps.DB, deps.SecretCipher)
 		watchProviderService = watchsync.NewService(watchProviderRepo, watchProviderRegistry)
+		// Providers an admin blocked for personal import still export.
+		watchProviderService.SetImportPolicy(historyimport.NewPersonalPolicyReader(settingsRepo))
 		deps.WatchProviderService = watchProviderService
 		deps.WatchProviderRegistry = watchProviderRegistry
 	}

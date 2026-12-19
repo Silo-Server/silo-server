@@ -28,6 +28,7 @@ type Service struct {
 	signals        SignalsChangedNotifier
 	dropped        droppedStore
 	profileAccess  ProfileAccessFunc
+	importPolicy   ImportPolicy
 	titles         atomic.Pointer[watchlistTitlesRef]
 	locks          sync.Map
 	scrobbleQueues sync.Map
@@ -875,6 +876,12 @@ func (s *Service) executeSyncRun(ctx context.Context, conn Connection, run SyncR
 	if conn.RateLimitedUntil != nil && !conn.RateLimitedUntil.After(s.now()) {
 		conn.RateLimitedUntil = nil
 	}
+	// A provider an admin blocked for import still exports and scrobbles;
+	// only the flows that bring data into Silo are skipped.
+	importsBlocked := !s.importAllowed(ctx, conn.Provider)
+	if importsBlocked {
+		conn = withoutImports(conn)
+	}
 
 	// The first RateLimitedError stops the remaining flows: the provider
 	// rejects everything until its quota window resets, so continuing would
@@ -900,6 +907,9 @@ func (s *Service) executeSyncRun(ctx context.Context, conn Connection, run SyncR
 			return
 		}
 		conn = refreshed
+		if importsBlocked {
+			conn = withoutImports(conn)
+		}
 	}
 	afterFlow := func(label string, err error) {
 		if err != nil {

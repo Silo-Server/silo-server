@@ -593,6 +593,12 @@
       "value": "⟦Ýöû đöñ’ţ ĥåṽé þéŕɱîššîöñ ţö đö ţĥåţ.~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "error.personal_import_not_allowed": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ šéŕṽéŕ åđɱîñ đöéšñ’ţ åļļöŵ ţĥîš îɱþöŕţ.~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "error.playback_session_ended": [
     {
       "type": 0,
@@ -50991,6 +50997,102 @@
     {
       "type": 0,
       "value": "⟦Ŵåţçĥļîšţš~~~~⟧"
+    }
+  ],
+  "web.admin.historyImport.policy.description": [
+    {
+      "type": 0,
+      "value": "⟦Çĥööšé ŵĥåţ þéöþļé çåñ îɱþöŕţ ŵåţçĥ ĥîšţöŕý ƒŕöɱ îñ ţĥéîŕ öŵñ šéţţîñĝš. Îɱþöŕţš ýöû ŕûñ öñ ţĥîš þåĝé åŕéñ’ţ åƒƒéçţéđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.historyImport.policy.loadFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ ļöåđ þéŕšöñåļ îɱþöŕţ šéţţîñĝš.~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.historyImport.policy.mode.adminSources": [
+    {
+      "type": 0,
+      "value": "⟦Öñļý šéŕṽéŕš Î šéţ ûþ~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.historyImport.policy.mode.adminSourcesHint": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé šéŕṽéŕš ļîšţéđ öñ ţĥîš þåĝé.~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.historyImport.policy.mode.label": [
+    {
+      "type": 0,
+      "value": "⟦Þéöþļé çåñ îɱþöŕţ ƒŕöɱ~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.historyImport.policy.mode.off": [
+    {
+      "type": 0,
+      "value": "⟦Ñöţĥîñĝ~~~⟧"
+    }
+  ],
+  "web.admin.historyImport.policy.mode.offHint": [
+    {
+      "type": 0,
+      "value": "⟦Þéŕšöñåļ îɱþöŕţš åŕé öƒƒ.~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.historyImport.policy.mode.ownServers": [
+    {
+      "type": 0,
+      "value": "⟦Åļšö ţĥéîŕ öŵñ šéŕṽéŕš~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.historyImport.policy.mode.ownServersHint": [
+    {
+      "type": 0,
+      "value": "⟦Þéöþļé çåñ åļšö šîĝñ îñ ţö ţĥéîŕ öŵñ Þļéẋ, Éɱƀý öŕ Ĵéļļýƒîñ šéŕṽéŕ.~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.historyImport.policy.providers.description": [
+    {
+      "type": 0,
+      "value": "⟦Çĥööšé ŵĥîçĥ šéŕṽîçéš þéöþļé çåñ îɱþöŕţ ŵåţçĥ ĥîšţöŕý ƒŕöɱ. Šéñđîñĝ ĥîšţöŕý ţö ţĥéɱ îšñ’ţ åƒƒéçţéđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.historyImport.policy.providers.none": [
+    {
+      "type": 0,
+      "value": "⟦Ñö îñšţåļļéđ šéŕṽîçé çåñ îɱþöŕţ ŵåţçĥ ĥîšţöŕý.~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.historyImport.policy.providers.title": [
+    {
+      "type": 0,
+      "value": "⟦Çöññéçţéđ šéŕṽîçéš~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.historyImport.policy.save": [
+    {
+      "type": 0,
+      "value": "⟦Šåṽé~~⟧"
+    }
+  ],
+  "web.admin.historyImport.policy.saveFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ šåṽé þéŕšöñåļ îɱþöŕţ šéţţîñĝš.~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.historyImport.policy.saved": [
+    {
+      "type": 0,
+      "value": "⟦Þéŕšöñåļ îɱþöŕţ šéţţîñĝš šåṽéđ.~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.historyImport.policy.title": [
+    {
+      "type": 0,
+      "value": "⟦Þéŕšöñåļ îɱþöŕţš~~~~~~~⟧"
     }
   ],
   "web.admin.historyImport.runs.badgeAdmin": [
@@ -162333,6 +162435,30 @@
       "value": "⟦Ýöûŕ Þļéẋ åûţĥéñţîçåţîöñ ţöķéñ~~~~~~~~~~~~⟧"
     }
   ],
+  "web.settings.historyImport.policy.adminSourcesOnly": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ šéŕṽéŕ åđɱîñ åļļöŵš îɱþöŕţš öñļý ƒŕöɱ šéŕṽéŕš ţĥéý šéţ ûþ.~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.historyImport.policy.childProfile": [
+    {
+      "type": 0,
+      "value": "⟦Çĥîļđ þŕöƒîļéš çåñ’ţ îɱþöŕţ ŵåţçĥ ĥîšţöŕý.~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.historyImport.policy.noAdminSources": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ šéŕṽéŕ åđɱîñ åļļöŵš îɱþöŕţš öñļý ƒŕöɱ šéŕṽéŕš ţĥéý šéţ ûþ, åñđ ñöñé åŕé šéţ ûþ ýéţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.historyImport.policy.off": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ šéŕṽéŕ åđɱîñ ĥåš ţûŕñéđ öƒƒ îɱþöŕţîñĝ ŵåţçĥ ĥîšţöŕý.~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.settings.historyImport.processedSoFar": [
     {
       "type": 0,
@@ -169893,6 +170019,20 @@
     {
       "type": 0,
       "value": ".~~~~⟧"
+    }
+  ],
+  "web.settings.watchProviders.importBlocked": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ šéŕṽéŕ åđɱîñ ţûŕñéđ öƒƒ îɱþöŕţîñĝ ƒŕöɱ "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": ". Šéñđîñĝ ýöûŕ ĥîšţöŕý ţö îţ šţîļļ ŵöŕķš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.settings.watchProviders.justNow": [

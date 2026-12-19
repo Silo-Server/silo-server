@@ -182,6 +182,11 @@ func (s *Service) providerForClaim(ctx context.Context, run *Run, claim RunClaim
 		return nil, err
 	}
 	if claim.DispatchKind == dispatchKindPersonal {
+		// The policy is read again now, so restricting personal imports also
+		// stops runs already queued.
+		if err := s.admitPersonal(ctx, run.ConnectionMode == ConnectionModePredefined); err != nil {
+			return nil, err
+		}
 		credential, err := s.repo.readPersonalRunCredentials(ctx, claim)
 		if err != nil {
 			return nil, err

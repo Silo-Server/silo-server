@@ -212,6 +212,21 @@ All API nodes must use this admission boundary for the guarantee to hold; older
 nodes can still insert independently during a mixed-version rollout. Dispatch
 remains process-local, without durable replay or exactly-once provider effects.
 
+## Import policy
+
+An admin can block importing from a provider in the personal import policy
+(`history_import.blocked_watch_providers`, edited with
+`updateAdminHistoryImportPolicy`; see
+[Personal import policy](../admin-api.md#personal-import-policy)). Every sync
+run reads the policy when it starts. For a blocked provider the run skips the
+flows that bring data into Silo: watched history, progress, favorites,
+watchlist and ratings imports. Exports, scrobbles, list removals and dropped
+shows continue. The connection's stored preferences are not changed, so
+unblocking the provider resumes imports on the next run. A failed policy read
+skips the imports for that run. People can still connect a blocked provider.
+`getHistoryImportPolicy` lists each installed provider that can import and
+whether the policy allows it.
+
 ## Pending watches
 
 Watched imports read a provider incrementally. After a sync, the cursor is past every

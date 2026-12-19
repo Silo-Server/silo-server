@@ -35,6 +35,7 @@ import {
   type WatchProviderConnectionSetting,
   type WatchProviderSyncRun,
 } from "@/hooks/queries/watchProviders";
+import { useHistoryImportCapability, useHistoryImportPolicy } from "@/hooks/queries/history-import";
 import { Input } from "@/components/ui/input";
 import { formatRelativeTime as formatRelativeTimeBase } from "@/lib/date";
 import { SchemaForm } from "@/components/admin/plugins/SchemaForm";
@@ -445,9 +446,12 @@ function formatLastSync(
 function WatchProviderCard({
   providerKey,
   connectionSettings = [],
+  importBlocked = false,
 }: {
   providerKey: string;
   connectionSettings?: WatchProviderConnectionSetting[];
+  /** The server admin blocked importing from this provider. */
+  importBlocked?: boolean;
 }) {
   const t = useT();
   const { data: savedConnection, isLoading, isFetching } = useWatchProviderConnection(providerKey);
@@ -651,6 +655,11 @@ function WatchProviderCard({
             <StatusPill variant={statusVariant}>{statusLabel}</StatusPill>
           </div>
           <p className="text-muted-foreground mt-1 text-[0.8125rem] leading-snug">{subtitleText}</p>
+          {importBlocked && (
+            <p className="text-muted-foreground mt-1 text-[0.8125rem] leading-snug">
+              {t("web.settings.watchProviders.importBlocked", name)}
+            </p>
+          )}
         </div>
         <div className="flex shrink-0 gap-2 sm:justify-end">
           {showAuth || showAPIKey ? null : connection.connected ? (
@@ -1050,6 +1059,13 @@ function WatchProviderCard({
 export default function WatchProvidersSettings() {
   const t = useT();
   const { data, isLoading } = useWatchProviders();
+  const { data: importCapability } = useHistoryImportCapability();
+  const { data: importPolicy } = useHistoryImportPolicy(
+    importCapability?.state === "available" && importCapability.personal_import_policy === true,
+  );
+  const blockedImports = new Set(
+    importPolicy?.watch_providers.filter((p) => !p.allowed).map((p) => p.key),
+  );
 
   if (isLoading) {
     return (
@@ -1083,6 +1099,7 @@ export default function WatchProvidersSettings() {
             key={provider.key}
             providerKey={provider.key}
             connectionSettings={provider.connection_settings}
+            importBlocked={blockedImports.has(provider.key)}
           />
         ))
       )}

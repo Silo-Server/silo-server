@@ -236,6 +236,7 @@ type AdminHistoryImportCapabilitiesOutputBody struct {
 	MaxBulkMappings      int  `json:"max_bulk_mappings"`
 	PlayedLookback       bool `json:"played_lookback" doc:"Run and bulk-run accept lookback_hours for Jellyfin sources."`
 	MaxLookbackHours     int  `json:"max_lookback_hours" doc:"Largest accepted lookback_hours."`
+	PersonalImportPolicy bool `json:"personal_import_policy,omitempty" doc:"getAdminHistoryImportPolicy and updateAdminHistoryImportPolicy edit what people may import from on their own."`
 }
 
 func adminHistoryID(id ID) (int, *Problem) {
@@ -368,6 +369,7 @@ func registerAdminHistoryImports(reg *Registry) {
 		out.Body.MaxBulkMappings = 200
 		out.Body.PlayedLookback = available
 		out.Body.MaxLookbackHours = adminHistoryMaxLookbackHours
+		out.Body.PersonalImportPolicy = reg.deps.AdminSettingsWrite != nil
 		return out, nil
 	})
 	Register(reg, op(http.MethodGet, "/admin/history-import-sources/{id}", "getAdminHistoryImportSource", false), reg.getAdminHistorySource)

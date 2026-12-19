@@ -2267,6 +2267,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/admin/history-imports/policy": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read the personal history import policy and its ETag. */
+    get: operations["getAdminHistoryImportPolicy"];
+    /** Replace the personal history import policy; requires If-Match from getAdminHistoryImportPolicy. Admin-run imports are not affected. */
+    put: operations["updateAdminHistoryImportPolicy"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/history-imports/runs": {
     parameters: {
       query?: never;
@@ -11488,6 +11506,23 @@ export interface paths {
     put?: never;
     /** Start a plex.tv sign-in: a PIN the user completes in a browser and a session to poll. */
     post: operations["createPlexPin"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/history-imports/policy": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Say what the caller may import watch history from on their own under the server's personal import policy. */
+    get: operations["getHistoryImportPolicy"];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -21701,6 +21736,8 @@ export interface components {
        * @description Largest accepted lookback_hours.
        */
       max_lookback_hours: number;
+      /** @description getAdminHistoryImportPolicy and updateAdminHistoryImportPolicy edit what people may import from on their own. */
+      personal_import_policy?: boolean;
       /** @description Run and bulk-run accept lookback_hours for Jellyfin sources. */
       played_lookback: boolean;
       /** @description Opaque revision of this document */
@@ -21778,6 +21815,38 @@ export interface components {
     };
     AdminHistoryImportPlexLoginOutputBody: {
       token: string;
+    };
+    AdminHistoryImportPolicy: {
+      /**
+       * @description Watch-provider keys people may not import history from, sorted; may name providers that are not installed. Empty, never null
+       * @example [
+       *       "simkl"
+       *     ]
+       */
+      blocked_watch_providers: string[];
+      /**
+       * @description What people may import from on their own: nothing, only sources the admin set up, or also their own Plex, Emby and Jellyfin servers (the default)
+       * @example own_servers
+       * @enum {string}
+       */
+      personal_imports: "off" | "admin_sources" | "own_servers";
+      /** @description Installed watch providers that can import history, with whether the policy allows each; empty, never null */
+      watch_providers: components["schemas"]["HistoryImportPolicyProvider"][];
+    };
+    AdminHistoryImportPolicyUpdate: {
+      /**
+       * @description Watch-provider keys people may not import history from; replaces the stored list
+       * @example [
+       *       "simkl"
+       *     ]
+       */
+      blocked_watch_providers: string[];
+      /**
+       * @description What people may import from on their own
+       * @example admin_sources
+       * @enum {string}
+       */
+      personal_imports: "off" | "admin_sources" | "own_servers";
     };
     AdminHistoryImportRun: {
       /** @description False on the personal API, which has no cancellation command */
@@ -35683,6 +35752,11 @@ export interface components {
        */
       max_plex_connections: number;
       /**
+       * @description Whether the server enforces an admin's personal import policy and getHistoryImportPolicy says what the caller may use; a refused request answers 403 personal_import_not_allowed
+       * @example true
+       */
+      personal_import_policy?: boolean;
+      /**
        * @description Whether plex_base_urls is honored and the advertised connections are raced
        * @example true
        */
@@ -35694,6 +35768,40 @@ export interface components {
        * @enum {string}
        */
       state: "available" | "disabled" | "not_configured" | "unsupported";
+    };
+    HistoryImportPolicy: {
+      /**
+       * @description Whether the caller may import from the sources an admin set up (listHistoryImportSources)
+       * @example true
+       */
+      admin_sources_allowed: boolean;
+      /**
+       * @description Whether the caller may sign in to their own Plex, Emby or Jellyfin server or account to import from it
+       * @example true
+       */
+      own_servers_allowed: boolean;
+      /**
+       * @description What people may import from on their own: nothing, only sources the admin set up, or also their own servers
+       * @example own_servers
+       * @enum {string}
+       */
+      personal_imports: "off" | "admin_sources" | "own_servers";
+      /** @description Installed watch providers that can import history; empty, never null */
+      watch_providers: components["schemas"]["HistoryImportPolicyProvider"][];
+    };
+    HistoryImportPolicyProvider: {
+      /**
+       * @description Whether people may import history from this provider; an admin can block it
+       * @example true
+       */
+      allowed: boolean;
+      /** @example Simkl */
+      display_name: string;
+      /**
+       * @description The provider key used by the watch-provider operations
+       * @example simkl
+       */
+      key: string;
     };
     HistoryImportRun: {
       /** @description False on the personal API, which has no cancellation command */
@@ -67715,6 +67823,276 @@ export interface operations {
       };
       /** @description Unprocessable Entity */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminHistoryImportPolicy: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminHistoryImportPolicy"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  updateAdminHistoryImportPolicy: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The resource's current ETag, or "*" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag. */
+        "If-Match": string;
+        /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
+        "If-None-Match"?: string;
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminHistoryImportPolicyUpdate"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminHistoryImportPolicy"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Required */
+      428: {
         headers: {
           [name: string]: unknown;
         };
@@ -146689,6 +147067,112 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["PlexPin"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getHistoryImportPolicy: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HistoryImportPolicy"];
         };
       };
       /** @description Bad Request */

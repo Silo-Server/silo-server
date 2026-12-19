@@ -24,6 +24,7 @@ vi.mock("@/hooks/queries/history-import", () => ({
   useHistoryImportRuns: () => ({ data: [] }),
   useHistoryImportRun: () => ({ data: undefined, error: null, refetch: vi.fn() }),
   useHistoryImportCapability: () => ({ data: undefined }),
+  useHistoryImportPolicy: () => ({ data: undefined, isLoading: false }),
   useLoginEmbyConnect: () => idle,
   useCreateHistoryImportRun: () => idle,
 }));
