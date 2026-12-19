@@ -12,9 +12,9 @@ import (
 
 func newMetricsProxyServer(t *testing.T) *Server {
 	t.Helper()
-	w := testWatcher("proxy-metrics-secret")
+	w := testRuntime()
 	w.Config().Playback.TranscodeDir = t.TempDir()
-	return NewServer(w, nil)
+	return newSecretProxy(w, nil, "proxy-metrics-secret")
 }
 
 // newFakeSampler answers with a fixed reading so the handlers under test are

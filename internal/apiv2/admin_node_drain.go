@@ -29,7 +29,7 @@ type AdminNodeCapabilities struct {
 	Summary bool `json:"summary" doc:"Nodes can be read through GET /admin/nodes/summary, without addresses, paths or configuration overrides."`
 	// NodeKeys follows whether this server can issue keys, which needs the
 	// data cipher.
-	NodeKeys bool `json:"node_keys" doc:"Transcode nodes can be issued their own key: POST /admin/nodes/{id}/key, and key_issued on node rows."`
+	NodeKeys bool `json:"node_keys" doc:"Nodes can be issued their own key: POST /admin/nodes/{id}/key, and key_issued on node rows."`
 	// SourceAccess is always true on a server that has the column: the mode
 	// is stored configuration and needs nothing else to be set.
 	SourceAccess bool `json:"source_access" doc:"Transcode nodes can read source media through the API servers instead of a library mount: source_access on node rows and in the create and update bodies."`

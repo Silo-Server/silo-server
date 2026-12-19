@@ -7,6 +7,7 @@ import {
   downloadKeys,
   libraryKeys,
   profileKeys,
+  recKeys,
   requestKeys,
   sectionKeys,
 } from "@/hooks/queries/keys";
@@ -284,11 +285,15 @@ describe("invalidateAccessDependentState", () => {
       profileKeys.list(),
     ];
     for (const key of keys) queryClient.setQueryData(key, {});
+    const picker = [...recKeys.tasteSeedItems(), "profile-1"];
+    queryClient.setQueryData(picker, { pages: [{ items: [{ content_id: "movie-1" }] }] });
 
     invalidateAccessDependentState(queryClient, { allowDashboardRefetch: false });
     await Promise.resolve();
 
     expect(keys.filter((key) => !queryClient.getQueryState(key)?.isInvalidated)).toEqual([]);
+    // Opening a prefetched picker must not paint a title from the former scope.
+    expect(queryClient.getQueryData(picker)).toBeUndefined();
   });
 
   it("refreshes catalog lists while another list page is on its first read", async () => {

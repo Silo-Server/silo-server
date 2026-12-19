@@ -12,7 +12,6 @@ import { timeAgo } from "@/lib/timeAgo";
 import MediaItemMenu from "@/components/MediaItemMenu";
 import { homeDismissalForCard } from "@/hooks/queries/homeDismissals";
 import CardOverlays from "@/components/overlays/CardOverlays";
-import CardWatchStatus from "@/components/overlays/CardWatchStatus";
 import { overlayDataFromBrowseItem, type CardOverlayPrefs } from "@/lib/overlays";
 import { buildEpisodeCardLabels } from "@/lib/episodeCardLabels";
 import { formatDate as formatPreferredDate } from "@/lib/datetime";
@@ -311,15 +310,13 @@ export default function ItemCard({
             )}
             {/* Manga cards carry purpose-built status/count chips in both top
                 corners; generic overlays would render underneath them. */}
-            {item.status === "matched" && item.type !== "manga" && overlayPrefs && (
+            {item.status === "matched" && item.type !== "manga" && (
               <CardOverlays
-                data={overlayDataFromBrowseItem(item)}
+                data={overlayPrefs ? overlayDataFromBrowseItem(item) : null}
                 prefs={overlayPrefs}
+                userState={item.user_state}
                 hasProgressBar={listening != null}
               />
-            )}
-            {item.status === "matched" && item.type !== "manga" && (
-              <CardWatchStatus userState={item.user_state} />
             )}
             {listening && (
               <WatchProgressBar percent={(listening.position / listening.duration) * 100} />

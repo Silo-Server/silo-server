@@ -29,6 +29,13 @@ func (r *PlayableTargetResolver) resolvePostgresTargets(ctx context.Context, arg
 	// while it fits the memory PostgreSQL grants a hash node; a larger set
 	// falls back to the single-row lookup. completedSetBytesPerID is a generous
 	// estimate of what one ID costs across the array and the hash table.
+	//
+	// The single-row lookup says completed IS TRUE (the column is NOT NULL, so
+	// the rows match) because a plain completed filter matches the partial
+	// index idx_uwp_profile_completed_cursor. Its leading updated_at keeps it
+	// from seeking the episode, so a generic plan that chose it read through
+	// the profile's completed history for each walked episode: about 9 s for a
+	// synthetic card that walked 20,000 episodes, against 50 ms by primary key.
 	unwatchedSQL := fmt.Sprintf(`CASE WHEN
 			CASE WHEN scope.series_id LIKE 'series-%%' AND starts_with(episode.content_id, `+seriesEpisodePrefixSQL+` || '-')
 				AND (SELECT count(*) FROM completed_progress completed WHERE completed.completed) * %d
@@ -36,7 +43,7 @@ func (r *PlayableTargetResolver) resolvePostgresTargets(ctx context.Context, arg
 			THEN episode.content_id = ANY (SELECT unnest((SELECT array_agg(completed.media_item_id) FROM completed_progress completed WHERE completed.completed)))
 			ELSE EXISTS (
 				SELECT 1 FROM %s progress
-				WHERE progress.media_item_id = episode.content_id AND progress.completed
+				WHERE progress.media_item_id = episode.content_id AND progress.completed IS TRUE
 				-- Keep the unique-key lookup when profile statistics lag a bulk import.
 				OFFSET 0
 			) END

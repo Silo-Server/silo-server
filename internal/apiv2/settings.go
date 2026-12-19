@@ -91,6 +91,7 @@ type SettingsContractCapabilities struct {
 	SupportsAtomicShortcuts  bool     `json:"supports_atomic_shortcuts" doc:"Whether navigation shortcut list mutations are atomic" example:"true"`
 	SupportsDeviceRename     bool     `json:"supports_device_rename" doc:"Whether updateDevice can give a device a custom name, which listDevices returns as custom_name" example:"true"`
 	SupportsOverlayImages    bool     `json:"supports_overlay_images" doc:"Whether this server keeps a card overlay image library: getOverlayConfig lists it and card overlay documents may name its images" example:"true"`
+	SupportsCustomOverlays   bool     `json:"supports_custom_overlays" required:"false" doc:"Whether this server supports server-defined custom card overlays listed by getOverlayConfig and profile overrides in ui.custom_card_overlays. Servers that predate them omit this; read an absent value as false" example:"true"`
 }
 
 // SettingsContractCapabilitiesOutput is the getSettingsContractCapabilities
@@ -106,12 +107,13 @@ type SettingsContractCapabilitiesOutput struct {
 // QuickActionsEnabled are defaults for profiles that have not chosen; an
 // explicit profile setting overrides them either way.
 type OverlayConfig struct {
-	Enabled               bool           `json:"enabled" doc:"Whether card overlays are enabled server-wide" example:"true"`
-	Defaults              string         `json:"defaults,omitempty" doc:"Administrator-chosen overlay defaults document; absent when none is set" example:"{\"badges\":true}"`
-	QuickActionsEnabled   bool           `json:"quick_actions_enabled" doc:"Default for profiles that have not chosen whether cards show quick actions" example:"false"`
-	QuickActionsDefault   string         `json:"quick_actions_default" doc:"Default quick-action mode; one of the ui.card_quick_actions values in the settings contract" example:"both"`
-	Images                []OverlayImage `json:"images" doc:"Images administrators uploaded for badges, in upload order; card overlay documents name them by ref"`
-	ImageUploadsAvailable bool           `json:"image_uploads_available" doc:"Whether this server has the asset storage uploadAdminOverlayImage needs" example:"true"`
+	Enabled               bool                      `json:"enabled" doc:"Whether card overlays are enabled server-wide" example:"true"`
+	Defaults              string                    `json:"defaults,omitempty" doc:"Administrator-chosen overlay defaults document; absent when none is set" example:"{\"badges\":true}"`
+	QuickActionsEnabled   bool                      `json:"quick_actions_enabled" doc:"Default for profiles that have not chosen whether cards show quick actions" example:"false"`
+	QuickActionsDefault   string                    `json:"quick_actions_default" doc:"Default quick-action mode; one of the ui.card_quick_actions values in the settings contract" example:"both"`
+	Images                []OverlayImage            `json:"images" doc:"Images administrators uploaded for badges, in upload order; card overlay documents name them by ref"`
+	ImageUploadsAvailable bool                      `json:"image_uploads_available" doc:"Whether this server has the asset storage uploadAdminOverlayImage needs" example:"true"`
+	CustomOverlays        []CustomOverlayDefinition `json:"custom_overlays" required:"false" doc:"Server-defined custom card overlays in display order; empty, never null. Servers that predate custom overlays omit this; read an absent value as empty"`
 }
 
 // OverlayConfigOutput is the getOverlayConfig response.
@@ -484,6 +486,7 @@ func (reg *Registry) getSettingsContractCapabilities(ctx context.Context, _ *Cap
 		SupportsAtomicShortcuts:  view.SupportsAtomicShortcuts,
 		SupportsDeviceRename:     reg.deps.DeviceSettings != nil,
 		SupportsOverlayImages:    reg.deps.OverlayImages != nil,
+		SupportsCustomOverlays:   reg.deps.CustomOverlays != nil,
 	}}, nil
 }
 
@@ -493,6 +496,7 @@ func (reg *Registry) getOverlayConfig(ctx context.Context, _ *struct{}) (*Overla
 	}
 	view := reg.deps.Settings.OverlayConfig(ctx)
 	images, uploadsAvailable := reg.overlayImagesFor(ctx)
+	customOverlays := reg.customOverlayDefinitionsFor(ctx, images)
 	return &OverlayConfigOutput{
 		CacheControl: cachePrivateNoCache,
 		Body: OverlayConfig{
@@ -502,6 +506,7 @@ func (reg *Registry) getOverlayConfig(ctx context.Context, _ *struct{}) (*Overla
 			QuickActionsDefault:   view.QuickActionsDefault,
 			Images:                images,
 			ImageUploadsAvailable: uploadsAvailable,
+			CustomOverlays:        customOverlays,
 		},
 	}, nil
 }

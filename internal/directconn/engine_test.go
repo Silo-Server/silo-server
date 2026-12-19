@@ -129,6 +129,18 @@ func (e *lifecycleEngine) IsPeer(k protocol.NodeKey) bool {
 	return slices.ContainsFunc(e.peers, func(p engine.Peer) bool { return p.NodeKey == k })
 }
 
+func (e *lifecycleEngine) PublicKey() protocol.NodeKey {
+	e.stateMu.Lock()
+	defer e.stateMu.Unlock()
+	return e.reg.NodeKey
+}
+
+func (e *lifecycleEngine) DiscoKey() protocol.DiscoKey {
+	e.stateMu.Lock()
+	defer e.stateMu.Unlock()
+	return e.reg.DiscoKey
+}
+
 func (e *lifecycleEngine) Registration() (protocol.Registration, error) {
 	e.stateMu.Lock()
 	defer e.stateMu.Unlock()

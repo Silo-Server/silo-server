@@ -4,7 +4,6 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/access"
@@ -292,19 +291,7 @@ func (h *ProgressHandler) SyncProgress(ctx context.Context, userID int, profileI
 			return nil, apiError(http.StatusServiceUnavailable, "unavailable", "Catalog access is unavailable")
 		}
 	}
-	var thresholds userstore.ProgressThresholds
-	if h.SettingsRepo != nil {
-		if v, _ := h.SettingsRepo.Get(ctx, "playback.watched_threshold"); v != "" {
-			if pct, err := strconv.Atoi(v); err == nil && pct > 0 {
-				thresholds.WatchedPct = pct
-			}
-		}
-		if v, _ := h.SettingsRepo.Get(ctx, "playback.min_resume_threshold"); v != "" {
-			if pct, err := strconv.Atoi(v); err == nil && pct > 0 {
-				thresholds.MinResumePct = pct
-			}
-		}
-	}
+	thresholds := userstore.ThresholdsFromSettings(ctx, h.SettingsRepo)
 
 	results := make([]syncProgressResultItem, 0, len(updates))
 	hadSuccessfulUpdate := false

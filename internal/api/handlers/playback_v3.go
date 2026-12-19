@@ -23,6 +23,7 @@ import (
 
 	chimw "github.com/go-chi/chi/v5/middleware"
 	"github.com/google/uuid"
+	"golang.org/x/sync/semaphore"
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
@@ -138,10 +139,10 @@ const terminalReplacementRequiredV3 = "replacement_required"
 const terminalReplacementRequiredMessageV3 = "This device now takes its media over a direct connection only, so this playback decision can no longer be used. Start a new playback attempt."
 
 // v3NodeCapabilityKey names one cached node inventory: the node's canonical
-// URL and the kind of worker it was fetched from. The kind decides how the
-// fetch is signed (a proxy with the shared secret, a transcode node with its
-// own key), so it is part of the key: an inventory read from one kind never
-// answers a lookup for the other, even after a URL moves between them.
+// URL and the kind of worker it was fetched from. The kind decides which
+// node's key signs the fetch (the proxy's or the transcode node's own), so
+// it is part of the key: an inventory read from one kind never answers a
+// lookup for the other, even after a URL moves between them.
 type v3NodeCapabilityKey struct {
 	target nodeauth.Target
 	url    string
@@ -490,7 +491,7 @@ func wrapSubtitleStoreErrorV3(err error) error {
 }
 
 type v3ReplanLock struct {
-	mu   sync.Mutex
+	gate *semaphore.Weighted
 	refs int
 }
 
@@ -703,8 +704,8 @@ func (h *PlaybackHandler) lookupRemoteTransformationsV3(ctx context.Context, tar
 //
 // target is the kind of worker the caller holds nodeURL as: a proxy from the
 // proxy pool or a route's proxy, a transcode node otherwise. It is never
-// derived from the URL, since that is what decides whether the request may
-// carry the shared secret.
+// derived from the URL, since that is what decides which node's key signs the
+// request.
 func (h *PlaybackHandler) lookupRemoteCapabilitiesV3(ctx context.Context, target nodeauth.Target, nodeURL string, honorCachedFailure bool) (v3NodeCapabilityCache, error) {
 	// Canonical here and in RefreshNodeCapabilitiesV3, which are the two ways
 	// into these maps; everything below is reached from one of them and so is
@@ -2415,7 +2416,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	wave1.Add(3)
 	go func() {
 		defer wave1.Done()
-		direct = h.readDirectRequestV3(speculativeCtx, userID, req.MediaTransport)
+		direct = h.readDirectRequestV3(speculativeCtx, userID, req.MediaTransport, true)
 	}()
 	go func() {
 		defer wave1.Done()
@@ -4408,7 +4409,7 @@ func (h *PlaybackHandler) identityStreamURLV3(s *playback.Session, file *models.
 	claims := card.ToClaims()
 	claims.DVProfile = file.PrimaryDVProfile()
 	claims.AudioOnly = file.IsAudioOnly()
-	token := h.signStreamClaims(claims)
+	token := h.signStreamClaimsFor(proxyNode, claims)
 	if token == "" {
 		return h.playbackStreamURL(s), false
 	}
@@ -5898,11 +5899,9 @@ func downloadedSubtitleLabelV3(value subtitles.DownloadedSubtitle) string {
 	return value.ReleaseName + " (" + value.Provider + ")"
 }
 
-// replanPlaybackApplicationV3 is the replan application shared by the v1
-// handler and the v2 service seam: idempotent on replan_request_id + body
-// digest, serialized per session, and atomic between the durable plan and the
-// live transport. Errors are *PlaybackOperationError.
-func (h *PlaybackHandler) replanPlaybackApplicationV3(r *http.Request, sessionID string, body []byte) (playback.DecisionResponseV3, error) {
+// replanPlaybackApplicationV3 validates the request and serializes the
+// decision per session. Keep both locks through replay or transport commit.
+func (h *PlaybackHandler) replanPlaybackApplicationV3(r *http.Request, sessionID string, body []byte, mayAwaitDirect bool) (playback.DecisionResponseV3, error) {
 	userID := apimw.GetUserID(r.Context())
 	profileID := apimw.GetProfileID(r.Context())
 	if userID == 0 || profileID == "" {
@@ -5912,7 +5911,7 @@ func (h *PlaybackHandler) replanPlaybackApplicationV3(r *http.Request, sessionID
 	if err := json.Unmarshal(body, &req); err != nil {
 		return playback.DecisionResponseV3{}, playbackOperationError(http.StatusBadRequest, "bad_request", "Invalid replan request")
 	}
-	// Reject malformed identity/bounds before doing any session lookup. When
+	// Reject malformed identity/bounds before admission. When
 	// client_features is omitted, temporarily allow the only validation rule
 	// that depends on the durable start request; the authoritative merge and a
 	// second full validation happen after the attempt is loaded below.
@@ -5923,12 +5922,23 @@ func (h *PlaybackHandler) replanPlaybackApplicationV3(r *http.Request, sessionID
 	if err := preflightReq.Validate(); err != nil {
 		return playback.DecisionResponseV3{}, playbackOperationError(http.StatusBadRequest, "bad_request", "Invalid replan request")
 	}
+	// A replan that asks for direct may wait briefly for the API host to confirm
+	// a path the device already confirms. It waits here, before it takes a replan
+	// slot and the session locks, so the wait holds none of them; the read in
+	// executeReplanV3 then answers at once. A seek reanchor keeps its session's
+	// transport and does not wait.
+	if mayAwaitDirect && req.MediaTransport == playback.MediaTransportDirectV3 && req.EffectiveOperation() != playback.ReplanOperationSeekReanchorV3 {
+		h.awaitDirectPathV3(r.Context(), userID)
+	}
 	releaseSlot, err := h.acquireReplanSlotV3(r.Context())
 	if err != nil {
 		return playback.DecisionResponseV3{}, playbackOperationError(http.StatusServiceUnavailable, "replan_capacity_exhausted", "The server is replanning too many sessions; retry shortly")
 	}
 	defer releaseSlot()
-	unlockReplan := h.lockReplanV3(sessionID)
+	unlockReplan, err := h.lockReplanV3(r.Context(), sessionID)
+	if err != nil {
+		return playback.DecisionResponseV3{}, playbackOperationError(http.StatusServiceUnavailable, "replan_capacity_exhausted", "The server is replanning too many sessions; retry shortly")
+	}
 	defer unlockReplan()
 	unlockStore, err := h.PlanStoreV3.AcquireSessionLock(r.Context(), sessionID)
 	if err != nil {
@@ -5949,6 +5959,12 @@ func (h *PlaybackHandler) replanPlaybackApplicationV3(r *http.Request, sessionID
 	}
 	if err := requireAttemptAPISurfaceV3(record, nil); err != nil {
 		return playback.DecisionResponseV3{}, err
+	}
+	// A stop can land on another replica during the path wait or while this
+	// request queues. The local session can outlive that stop. Check the locked
+	// record before reserving a lease or replaying a completed decision.
+	if record.StoppedAt != nil {
+		return playback.DecisionResponseV3{}, h.stoppedAttemptError(r.Context(), sessionID, record)
 	}
 	if record.PlaybackAttemptID != req.PlaybackAttemptID {
 		return playback.DecisionResponseV3{}, playbackOperationError(http.StatusConflict, "stale_playback_plan", "The failed plan is no longer current")
@@ -5979,6 +5995,12 @@ func (h *PlaybackHandler) replanPlaybackApplicationV3(r *http.Request, sessionID
 	if _, err := h.sessionMgr.GetSession(sessionID); err != nil {
 		return playback.DecisionResponseV3{}, replanSessionNotFoundV3()
 	}
+	return h.reserveReplanV3(r, sessionID, body, record, req)
+}
+
+// reserveReplanV3 uses the original body for idempotency. A completed
+// request can replay only while its decision still matches the live attempt.
+func (h *PlaybackHandler) reserveReplanV3(r *http.Request, sessionID string, body []byte, record *playback.AttemptRecordV3, req playback.ReplanRequestV3) (playback.DecisionResponseV3, error) {
 	digestBytes := sha256.Sum256(body)
 	digest := hex.EncodeToString(digestBytes[:])
 	lease, err := h.PlanStoreV3.BeginReplan(
@@ -6012,8 +6034,14 @@ func (h *PlaybackHandler) replanPlaybackApplicationV3(r *http.Request, sessionID
 		if err := json.Unmarshal(lease.Response, &replay); err != nil {
 			return playback.DecisionResponseV3{}, playbackOperationError(http.StatusInternalServerError, "internal_error", "Failed to decode the completed replan decision")
 		}
-		return h.gateReplayV3(r.Context(), userID, replay)
+		return h.gateReplayV3(r.Context(), record.UserID, replay)
 	}
+	return h.runOwnedReplanV3(r, sessionID, record, req, lease)
+}
+
+// runOwnedReplanV3 commits the replacement or releases its lease before
+// the caller unlocks the session.
+func (h *PlaybackHandler) runOwnedReplanV3(r *http.Request, sessionID string, record *playback.AttemptRecordV3, req playback.ReplanRequestV3, lease playback.ReplanLeaseV3) (playback.DecisionResponseV3, error) {
 	leaseCompleted := false
 	defer func() {
 		if leaseCompleted {
@@ -6426,6 +6454,16 @@ func appendReplanDegradationWarningsV3(plan *playback.PlanV3, audioDegraded, sub
 	}
 }
 
+// planMayHaveRunOnDirectPathV3 reports whether the attempt served its current
+// plan over the direct path, or cannot tell because its plan attribution is
+// missing or not current.
+func planMayHaveRunOnDirectPathV3(record *playback.AttemptRecordV3) bool {
+	entries, current := playback.ReportedPlanAttribution(record.PlanAttribution, record.CurrentReplanRequestID, record.CurrentPlanID)
+	return !current || slices.ContainsFunc(entries, func(entry playback.PlanAttributionEntryV3) bool {
+		return entry.MediaTransport == playback.MediaTransportDirectV3
+	})
+}
+
 // executeReplanWithRetryV3 prepares an atomic replacement for a failed playback
 // route. When the commit of the pinned plan finds the proxy gone (see
 // planUnderKeysV3), it plans the replacement once more under no connection key.
@@ -6478,8 +6516,9 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 	}
 	seekReanchor := operation == playback.ReplanOperationSeekReanchorV3
 	// The device's direct state is read here, once, before any route is
-	// resolved, on a seek reanchor as on every other replan.
-	r = r.WithContext(h.withDirectRequestV3(r.Context(), record.UserID, req.MediaTransport))
+	// resolved, on a seek reanchor as on every other replan. The wait for a path
+	// the device confirms ran in replanPlaybackApplicationV3, outside the locks.
+	r = r.WithContext(h.withDirectRequestV3(r.Context(), record.UserID, req.MediaTransport, false))
 	if seekReanchor && record.CurrentPlan.MediaTransport == playback.MediaTransportDirectV3 {
 		// A seek replays the stream the session already plays, and a session on
 		// the direct path is attributed to the API host's connection: the seek
@@ -6750,10 +6789,21 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 	// A recovery whose node stopped answering failed on the node, not on its
 	// recipe: keep the failed plan eligible so the replacement can run the same
 	// recipe on another node instead of stepping down or running out of plans.
-	// So does a replan that leaves the direct path for the regular one: the
-	// path failed, not the recipe (docs/direct-connections-api.md, client rule 9).
-	leavesDirectPath := record.CurrentPlan.MediaTransport == playback.MediaTransportDirectV3 && req.MediaTransport != playback.MediaTransportDirectV3
-	nodeRecovery := !userIntentOperation && (len(unreachableNodes) > 0 || leavesDirectPath)
+	// So does a replan that moves the media between the direct path and the
+	// regular one: the path failed, not the recipe (Media Transport in
+	// docs/direct-connections-api.md). A move onto the direct path counts only
+	// when the API host served the failed plan over the regular path and its
+	// direct path to the device is live, so the replacement runs over that
+	// direct path or on a proxy, never on the path that failed. It counts once
+	// for a plan in an attempt: when the attempt already served the plan over
+	// the direct path, or its attribution cannot tell, the plan is excluded, so
+	// a recipe that fails on its own is not passed between the two paths at
+	// every recovery.
+	currentDirect := record.CurrentPlan.MediaTransport == playback.MediaTransportDirectV3
+	leavesDirectPath := currentDirect && req.MediaTransport != playback.MediaTransportDirectV3
+	entersDirectPath := !currentDirect && strings.HasPrefix(record.CurrentPlan.Stream.URL, "/") &&
+		directRequestFromContext(r.Context()).apiDirect() && !planMayHaveRunOnDirectPathV3(record)
+	nodeRecovery := !userIntentOperation && (len(unreachableNodes) > 0 || leavesDirectPath || entersDirectPath)
 	currentKey := playback.PlanAttemptKeyV3(record.CurrentPlan, record.NormalizedRequest.ClientPlaybackContext.Output.OutputContextID, req.LocalMutations)
 	attemptedKeys := []string(nil)
 	if !intentChange && !seekReanchor && !userIntentOperation {
@@ -7999,21 +8049,21 @@ func replanAllowsAlternateFileV3(operation playback.ReplanOperationV3) bool {
 	}
 }
 
-func (h *PlaybackHandler) lockReplanV3(sessionID string) func() {
+// A canceled request must give up its slot even while a previous replan
+// still owns the session. Count both owners and waiters until they leave.
+func (h *PlaybackHandler) lockReplanV3(ctx context.Context, sessionID string) (func(), error) {
 	h.v3ReplanMu.Lock()
 	if h.v3ReplanLocks == nil {
 		h.v3ReplanLocks = make(map[string]*v3ReplanLock)
 	}
 	entry := h.v3ReplanLocks[sessionID]
 	if entry == nil {
-		entry = &v3ReplanLock{}
+		entry = &v3ReplanLock{gate: semaphore.NewWeighted(1)}
 		h.v3ReplanLocks[sessionID] = entry
 	}
 	entry.refs++
 	h.v3ReplanMu.Unlock()
-	entry.mu.Lock()
-	return func() {
-		entry.mu.Unlock()
+	unref := func() {
 		h.v3ReplanMu.Lock()
 		entry.refs--
 		if entry.refs == 0 {
@@ -8021,6 +8071,14 @@ func (h *PlaybackHandler) lockReplanV3(sessionID string) func() {
 		}
 		h.v3ReplanMu.Unlock()
 	}
+	if err := entry.gate.Acquire(ctx, 1); err != nil {
+		unref()
+		return nil, err
+	}
+	return func() {
+		entry.gate.Release(1)
+		unref()
+	}, nil
 }
 
 // maxConcurrentReplansV3 bounds simultaneous replan executions. Each replan
@@ -8041,6 +8099,9 @@ type sessionLockCapacityAdvisorV3 interface {
 // acquireReplanSlotV3 blocks until a replan slot frees or the request context
 // is cancelled; excess replans queue here holding no DB resources at all.
 func (h *PlaybackHandler) acquireReplanSlotV3(ctx context.Context) (func(), error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	h.v3ReplanSlotsOnce.Do(func() {
 		capacity := maxConcurrentReplansV3
 		if advisor, ok := h.PlanStoreV3.(sessionLockCapacityAdvisorV3); ok {

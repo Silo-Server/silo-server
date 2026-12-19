@@ -208,6 +208,32 @@ func (c *queryCache[V]) pushFrontLocked(item *queryCacheItem[V]) {
 	c.lru.next = item
 }
 
+// IDListCache shares immutable catalog ID lists across identical queries.
+// Callers must still apply current access rules when loading the items.
+type IDListCache struct {
+	lists *queryCache[[]string]
+}
+
+// NewIDListCache limits the cache by the number of IDs held across all lists.
+func NewIDListCache(ttl time.Duration, maxIDs int) *IDListCache {
+	return &IDListCache{lists: newQueryCache(ttl, maxIDs, 4, 30*time.Second, func(ids []string) int {
+		if len(ids) == 0 {
+			// An empty catalog may still be importing its first titles.
+			return maxIDs + 1
+		}
+		return len(ids)
+	})}
+}
+
+// Get uses the SQL and all its arguments, including access predicates, as the key.
+func (c *IDListCache) Get(ctx context.Context, query string, args []any, load func(context.Context) ([]string, error)) ([]string, error) {
+	key, ok := queryCacheKey(query, args)
+	if !ok {
+		return load(ctx)
+	}
+	return c.lists.get(ctx, key, load)
+}
+
 // queryCacheKey hashes a query and its arguments. Arguments that do not
 // encode to JSON make the query uncacheable rather than risk two scopes
 // sharing a key.
