@@ -41,7 +41,7 @@ const created = () =>
     { status: 201, headers: { "Content-Type": "application/json" } },
   );
 
-const trackerStatus = () =>
+const trackerStatus = (trackerCategories: string[] = []) =>
   new Response(
     JSON.stringify({
       state: "available",
@@ -49,6 +49,7 @@ const trackerStatus = () =>
       categories: ["video", "audio"],
       comments_supported: true,
       shared_with_tracker: true,
+      tracker_categories: trackerCategories,
     }),
     { status: 200, headers: { "Content-Type": "application/json" } },
   );
@@ -200,4 +201,29 @@ it("says nothing about who can see the report while its read waits for the netwo
   } finally {
     onlineManager.setOnline(true);
   }
+});
+
+it("says the report goes to the tracker only for a category the tracker takes", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => trackerStatus(["video"])),
+  );
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <ReportProblemDialog
+          open
+          onOpenChange={() => {}}
+          target={{ kind: "movie", contentId: "m1" }}
+          categories={["video", "audio"]}
+        />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Audio" }));
+  await screen.findByRole("dialog", {
+    description: /Only you and the admins can see your report\.$/,
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Video" }));
+  screen.getByRole("dialog", { description: /to the issue tracker the admins use\.$/ });
 });
