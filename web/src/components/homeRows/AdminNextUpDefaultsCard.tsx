@@ -11,6 +11,10 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { useT } from "@/i18n";
 import { useAdminServerSettings, useUpdateServerSetting } from "@/hooks/queries/admin/settings";
+import {
+  settingsCapabilitiesSupportKey,
+  useSettingsCapabilities,
+} from "@/hooks/queries/settingValues";
 import { adminDefaultServerKey, storedAdminDefault } from "@/lib/settingsAdminDefaults";
 import { optionsFor } from "@/lib/settingsDisplay";
 import { SETTING_DEFINITIONS, SETTING_KEYS } from "@/lib/settingsContract";
@@ -37,6 +41,11 @@ export function AdminNextUpDefaultsCard() {
   const nextUpId = useId();
   const newReleasesFirstId = useId();
   const rewatchId = useId();
+  const settingsCapabilities = useSettingsCapabilities();
+  const supportsRewatchNextUp = settingsCapabilitiesSupportKey(
+    settingsCapabilities.data,
+    SETTING_KEYS.UI_NEXT_UP_REWATCH,
+  );
   const settings = useAdminServerSettings();
   const update = useUpdateServerSetting(settings.data);
 
@@ -127,26 +136,28 @@ export function AdminNextUpDefaultsCard() {
           onCheckedChange={(next) => save(NEW_RELEASES_FIRST_DEFAULT_KEY, next === true)}
         />
       </div>
-      <div className="flex items-center justify-between gap-4 py-5">
-        <div className="min-w-0 space-y-1">
-          <label htmlFor={rewatchId} className="text-sm font-semibold">
-            {settingLabel(NEXT_UP_REWATCH)}
-          </label>
-          <p
-            id={`${rewatchId}-help`}
-            className="text-muted-foreground text-[0.8125rem] leading-relaxed"
-          >
-            {settingDescription(NEXT_UP_REWATCH)}
-          </p>
+      {supportsRewatchNextUp ? (
+        <div className="flex items-center justify-between gap-4 py-5">
+          <div className="min-w-0 space-y-1">
+            <label htmlFor={rewatchId} className="text-sm font-semibold">
+              {settingLabel(NEXT_UP_REWATCH)}
+            </label>
+            <p
+              id={`${rewatchId}-help`}
+              className="text-muted-foreground text-[0.8125rem] leading-relaxed"
+            >
+              {settingDescription(NEXT_UP_REWATCH)}
+            </p>
+          </div>
+          <Switch
+            id={rewatchId}
+            aria-describedby={`${rewatchId}-help`}
+            checked={rewatch}
+            disabled={disabled}
+            onCheckedChange={(next) => save(REWATCH_DEFAULT_KEY, next === true)}
+          />
         </div>
-        <Switch
-          id={rewatchId}
-          aria-describedby={`${rewatchId}-help`}
-          checked={rewatch}
-          disabled={disabled}
-          onCheckedChange={(next) => save(REWATCH_DEFAULT_KEY, next === true)}
-        />
-      </div>
+      ) : null}
     </section>
   );
 }

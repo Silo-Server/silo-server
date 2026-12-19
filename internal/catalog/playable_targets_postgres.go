@@ -244,13 +244,18 @@ func firstPlayableEpisodeInSeasonSQL(episodeSQL, seasonSQL string) string {
 			LIMIT 1)`, seasonSQL, episodeSQL)
 }
 
+func episodeHasFileSQL(episodeCol, fileSQL string) string {
+	return fmt.Sprintf(`(EXISTS (SELECT 1 FROM media_files mf WHERE mf.episode_id = %s AND %s) OR %s)`,
+		episodeCol, fileSQL, SpanningEpisodeFileExistsSQL(episodeCol, fileSQL))
+}
+
 // rewatchPlayableEpisodeSQL selects the active rewatch successor for a
 // fully-watched series or season card, mirroring NextUpRepository's rewatch
 // rules so the detail page Play button agrees with Home Next Up.
 func rewatchPlayableEpisodeSQL(userArg, profileArg, fileSQL string) string {
-	scopeFilter := fmt.Sprintf(`AND e_other.season_number BETWEEN COALESCE(scope.season_number, -2147483648)
+	scopeFilter := `AND e_other.season_number BETWEEN COALESCE(scope.season_number, -2147483648)
 			      AND COALESCE(scope.season_number, 2147483647)
-			    AND EXISTS (SELECT 1 FROM media_files mf WHERE mf.episode_id = e_other.content_id AND %s)`, fileSQL)
+			    AND ` + episodeHasFileSQL("e_other.content_id", fileSQL)
 	eligibility := rewatchSuccessorEligibilitySQL(
 		userArg, profileArg, "next_ep.content_id", "anchor.content_id", "scope.series_id", scopeFilter,
 		"(e_other.season_number > 0 OR anchor.season_number = 0)",
@@ -268,7 +273,7 @@ func rewatchPlayableEpisodeSQL(userArg, profileArg, fileSQL string) string {
 			WHERE e_a.series_id = scope.series_id
 			  AND e_a.season_number BETWEEN COALESCE(scope.season_number, -2147483648)
 			    AND COALESCE(scope.season_number, 2147483647)
-			  AND EXISTS (SELECT 1 FROM media_files mf WHERE mf.episode_id = e_a.content_id AND %[3]s)
+			  AND %[3]s
 			  AND (
 				  scope.season_number IS NOT NULL
 				  OR e_a.season_number > 0
@@ -276,7 +281,7 @@ func rewatchPlayableEpisodeSQL(userArg, profileArg, fileSQL string) string {
 					  SELECT 1 FROM episodes e_reg
 					  WHERE e_reg.series_id = scope.series_id
 					    AND e_reg.season_number > 0
-					    AND EXISTS (SELECT 1 FROM media_files mf WHERE mf.episode_id = e_reg.content_id AND %[3]s)
+					    AND %[4]s
 				  )
 			  )
 			  AND NOT EXISTS (
@@ -291,7 +296,7 @@ func rewatchPlayableEpisodeSQL(userArg, profileArg, fileSQL string) string {
 			LIMIT 1
 		) anchor
 		CROSS JOIN LATERAL (
-			%[4]s
+			%[7]s
 		) anchor_play
 		CROSS JOIN LATERAL (
 			SELECT e2.content_id, e2.season_number, e2.episode_number
@@ -300,7 +305,7 @@ func rewatchPlayableEpisodeSQL(userArg, profileArg, fileSQL string) string {
 			  AND e2.season_number BETWEEN COALESCE(scope.season_number, -2147483648)
 			    AND COALESCE(scope.season_number, 2147483647)
 			  AND (e2.season_number, e2.episode_number) > (anchor.season_number, anchor.episode_number)
-			  AND EXISTS (SELECT 1 FROM media_files mf WHERE mf.episode_id = e2.content_id AND %[3]s)
+			  AND %[5]s
 			ORDER BY e2.season_number, e2.episode_number, e2.content_id
 			LIMIT 1
 		) next_ep
@@ -311,7 +316,7 @@ func rewatchPlayableEpisodeSQL(userArg, profileArg, fileSQL string) string {
 			    AND e_unw.season_number BETWEEN COALESCE(scope.season_number, -2147483648)
 			      AND COALESCE(scope.season_number, 2147483647)
 			    AND (scope.season_number IS NOT NULL OR e_unw.season_number > 0 OR anchor.season_number = 0)
-			    AND EXISTS (SELECT 1 FROM media_files mf WHERE mf.episode_id = e_unw.content_id AND %[3]s)
+			    AND %[6]s
 			    AND NOT EXISTS (
 				    SELECT 1 FROM user_watch_progress uwp_u
 				    WHERE uwp_u.user_id = %[1]s
@@ -327,9 +332,18 @@ func rewatchPlayableEpisodeSQL(userArg, profileArg, fileSQL string) string {
 				      )
 			    )
 		  )
-		  AND %[5]s
+		  AND %[8]s
 		ORDER BY anchor.updated_at DESC, next_ep.season_number, next_ep.episode_number, next_ep.content_id
-		LIMIT 1)`, userArg, profileArg, fileSQL, rewatchAnchorHistorySQL(userArg, profileArg, "anchor.content_id"), eligibility)
+		LIMIT 1)`,
+		userArg,
+		profileArg,
+		episodeHasFileSQL("e_a.content_id", fileSQL),
+		episodeHasFileSQL("e_reg.content_id", fileSQL),
+		episodeHasFileSQL("e2.content_id", fileSQL),
+		episodeHasFileSQL("e_unw.content_id", fileSQL),
+		rewatchAnchorHistorySQL(userArg, profileArg, "anchor.content_id"),
+		eligibility,
+	)
 }
 
 // cardScopesSQL derives one card's episode scopes from its requested row: a

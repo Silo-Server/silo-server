@@ -174,6 +174,14 @@ func TestBuildListNextUpQuery_EnableRewatching(t *testing.T) {
 	}
 
 	cutoff := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
+	resumableDefault, resumableDefaultArgs := buildListResumableFirstEpisodesQuery(
+		NextUpQuery{UserID: 7, ProfileID: "profile-1", EnableRewatching: false, DateCutoff: &cutoff},
+		[]string{"ep-1"},
+	)
+	if strings.Contains(resumableDefault, "uwp.updated_at >=") || len(resumableDefaultArgs) != 3 {
+		t.Fatalf("default resumable query without EnableRewatching must not apply DateCutoff, got args %v:\n%s", resumableDefaultArgs, resumableDefault)
+	}
+
 	resumableRewatch, resumableArgs := buildListResumableFirstEpisodesQuery(
 		NextUpQuery{UserID: 7, ProfileID: "profile-1", EnableRewatching: true, DateCutoff: &cutoff},
 		[]string{"ep-1"},
@@ -181,7 +189,23 @@ func TestBuildListNextUpQuery_EnableRewatching(t *testing.T) {
 	if !strings.Contains(resumableRewatch, "AND uwp_c.updated_at > uwp.updated_at") {
 		t.Fatalf("global resumable query with EnableRewatching must allow completed series mid-rewatch:\n%s", resumableRewatch)
 	}
+	if !strings.Contains(resumableRewatch, "hhi_c.hidden_before") {
+		t.Fatalf("resumable query with EnableRewatching must ignore hidden completions:\n%s", resumableRewatch)
+	}
 	if !strings.Contains(resumableRewatch, "AND uwp.updated_at >= $4") || len(resumableArgs) != 4 {
-		t.Fatalf("global resumable query must apply DateCutoff, got args %v:\n%s", resumableArgs, resumableRewatch)
+		t.Fatalf("global resumable query with EnableRewatching must apply DateCutoff, got args %v:\n%s", resumableArgs, resumableRewatch)
+	}
+
+	scopedRewatch, _ := buildListResumableFirstEpisodesQuery(
+		NextUpQuery{UserID: 7, ProfileID: "profile-1", SeriesID: "series-1", EnableRewatching: true},
+		[]string{"ep-1"},
+	)
+	if !strings.Contains(scopedRewatch, "AND uwp_c.updated_at > uwp.updated_at") || !strings.Contains(scopedRewatch, "hhi_c.hidden_before") {
+		t.Fatalf("series-scoped resumable query with EnableRewatching must apply recency and hidden-completion gate:\n%s", scopedRewatch)
+	}
+
+	rewatchPlayable := rewatchPlayableEpisodeSQL("$6", "$7", "mf.is_missing = false")
+	if !strings.Contains(rewatchPlayable, "mf.multi_episode_end > mf.multi_episode_start") {
+		t.Fatalf("rewatch playable-target query must support spanned multi-episode files:\n%s", rewatchPlayable)
 	}
 }

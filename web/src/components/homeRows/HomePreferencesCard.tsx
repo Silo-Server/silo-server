@@ -61,6 +61,7 @@ export function HomePreferencesCard({
   onNewReleasesFirstReset,
   rewatchNextUp,
   rewatchNextUpChosen,
+  showRewatchNextUp,
   onRewatchNextUpChange,
   onRewatchNextUpReset,
   hideWatched,
@@ -79,6 +80,8 @@ export function HomePreferencesCard({
   onNewReleasesFirstReset: () => void;
   rewatchNextUp: boolean;
   rewatchNextUpChosen: boolean;
+  /** Whether the connected server exposes ui.next_up_rewatch (manifest rev 39+). */
+  showRewatchNextUp: boolean;
   onRewatchNextUpChange: (checked: boolean) => void;
   onRewatchNextUpReset: () => void;
   hideWatched: boolean;
@@ -169,40 +172,42 @@ export function HomePreferencesCard({
           />
         </div>
       </div>
-      <div className="flex items-center justify-between gap-4 py-5">
-        <div className="min-w-0 space-y-1">
-          <label htmlFor={rewatchNextUpId} className="text-sm font-semibold">
-            {settingLabel(NEXT_UP_REWATCH)}
-          </label>
-          <p
-            id={`${rewatchNextUpId}-help`}
-            className="text-muted-foreground text-[0.8125rem] leading-relaxed"
-          >
-            {settingDescription(NEXT_UP_REWATCH)}
-          </p>
-          {loaded && !rewatchNextUpChosen ? (
-            <InheritedNote
-              value={
-                rewatchNextUp
-                  ? t("web.home.preferences.valueOn")
-                  : t("web.home.preferences.valueOff")
-              }
+      {showRewatchNextUp ? (
+        <div className="flex items-center justify-between gap-4 py-5">
+          <div className="min-w-0 space-y-1">
+            <label htmlFor={rewatchNextUpId} className="text-sm font-semibold">
+              {settingLabel(NEXT_UP_REWATCH)}
+            </label>
+            <p
+              id={`${rewatchNextUpId}-help`}
+              className="text-muted-foreground text-[0.8125rem] leading-relaxed"
+            >
+              {settingDescription(NEXT_UP_REWATCH)}
+            </p>
+            {loaded && !rewatchNextUpChosen ? (
+              <InheritedNote
+                value={
+                  rewatchNextUp
+                    ? t("web.home.preferences.valueOn")
+                    : t("web.home.preferences.valueOff")
+                }
+              />
+            ) : null}
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            {rewatchNextUpChosen ? (
+              <UseServerDefaultButton onClick={onRewatchNextUpReset} disabled={disabled} />
+            ) : null}
+            <Switch
+              id={rewatchNextUpId}
+              aria-describedby={`${rewatchNextUpId}-help`}
+              checked={rewatchNextUp}
+              disabled={disabled}
+              onCheckedChange={(next) => onRewatchNextUpChange(next === true)}
             />
-          ) : null}
+          </div>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
-          {rewatchNextUpChosen ? (
-            <UseServerDefaultButton onClick={onRewatchNextUpReset} disabled={disabled} />
-          ) : null}
-          <Switch
-            id={rewatchNextUpId}
-            aria-describedby={`${rewatchNextUpId}-help`}
-            checked={rewatchNextUp}
-            disabled={disabled}
-            onCheckedChange={(next) => onRewatchNextUpChange(next === true)}
-          />
-        </div>
-      </div>
+      ) : null}
       <div className="flex items-center justify-between gap-4 py-5">
         <div className="min-w-0 space-y-1">
           <label htmlFor={hideWatchedId} className="text-sm font-semibold">
