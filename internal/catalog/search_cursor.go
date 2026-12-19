@@ -602,9 +602,15 @@ func (r *ItemRepository) searchCandidatesExecutor(def QueryDefinition, access Ac
 	args := append([]any(nil), sourceArgs...)
 	branches := []string{}
 	for _, episode := range []bool{false, true} {
+		if episode && excludesSearchMediaType(access.ExcludedMediaTypes, "episode") {
+			continue
+		}
 		options := &searchCursorSQL{request: SearchCursorOptions{Definition: def}}
 		conditions := []string{"mi.content_id IN (" + sourceSQL + ")"}
 		index := len(args) + 1
+		if !episode && len(access.ExcludedMediaTypes) > 0 {
+			applyAccessFilter("mi", AccessFilter{ExcludedMediaTypes: access.ExcludedMediaTypes}, &conditions, &args, &index)
+		}
 		r.appendSearchCursorDefinition(options, episode, access, &conditions, &args, &index)
 		if options.err != nil {
 			return nil, QueryDefinition{}, access, options.err
