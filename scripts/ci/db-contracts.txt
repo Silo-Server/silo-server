@@ -1117,6 +1117,7 @@
 ./internal/userstore/pgstore TestPostgresMarkWatchedBatch
 ./internal/userstore/pgstore TestPostgresProgressHints
 ./internal/userstore/pgstore TestPostgresExpiryOrder
+./internal/userstore/pgstore TestPostgresMergeKeepsANewerSample
 ./internal/userstore/pgstore TestPostgresUnmarkKeepsHistory
 ./internal/userstore/pgstore TestPostgresImportedCompletionAfterSameSecondPartial
 ./internal/userstore/pgstore TestPostgresAtomicJellycompatProgress

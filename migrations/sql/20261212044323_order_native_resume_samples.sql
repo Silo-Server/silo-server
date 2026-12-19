@@ -12,7 +12,8 @@ UPDATE user_watch_progress SET resume_at = now() WHERE updated_at > now();
 
 -- An older server or a non-playback writer can replace a resume point without
 -- knowing about the sample columns. A hint or watched latch update leaves
--- updated_at alone and must keep the sample.
+-- updated_at alone and must keep the sample. So must a provider-ID merge that
+-- assigns updated_at its own value and keeps the destination's position.
 -- +goose StatementBegin
 CREATE FUNCTION clear_replaced_resume_sample() RETURNS trigger AS $$
 BEGIN
@@ -25,7 +26,9 @@ $$ LANGUAGE plpgsql;
 CREATE TRIGGER clear_replaced_resume_sample
     BEFORE UPDATE OF updated_at ON user_watch_progress
     FOR EACH ROW WHEN (OLD.resume_at IS NOT NULL AND NEW.resume_at = OLD.resume_at
-                       AND NEW.resume_session_id IS NOT DISTINCT FROM OLD.resume_session_id)
+                       AND NEW.resume_session_id IS NOT DISTINCT FROM OLD.resume_session_id
+                       AND (NEW.updated_at IS DISTINCT FROM OLD.updated_at
+                            OR NEW.position_seconds IS DISTINCT FROM OLD.position_seconds))
     EXECUTE FUNCTION clear_replaced_resume_sample();
 
 -- +goose Down
