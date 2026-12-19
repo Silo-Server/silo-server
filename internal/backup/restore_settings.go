@@ -116,8 +116,9 @@ var settingRulesByPage = []struct {
 		"policy.":          SettingPortable,
 	}},
 	{pageSignIn, map[string]SettingClass{
-		settingJWTSecret: SettingServerSpecific,
-		"auth.":          SettingPortable,
+		settingJWTSecret:         SettingServerSpecific,
+		settingStreamSigningKeys: SettingServerSpecific,
+		"auth.":                  SettingPortable,
 		// Who may sign in and how: restored only when no wider than here
 		// (SettingKindStricter).
 		"signup.":         SettingPortable,

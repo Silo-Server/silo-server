@@ -224,6 +224,10 @@ type AdminHandler struct {
 	// DirectRevoker, when set, withdraws the direct-connection entry of a login
 	// session that an administrator ends on its own.
 	DirectRevoker DirectRevoker
+	// OnLoginSessionEnded, when set, announces that login sessions of an
+	// account ended while the account stays signed in elsewhere, so every
+	// server ends the media responses those sessions are still being sent.
+	OnLoginSessionEnded func(ctx context.Context, userID int)
 	// ProfileAvatars resolves the avatar on admin profile listings the way
 	// the profile endpoints do. Nil leaves uploaded avatars without a URL.
 	// It also runs an account delete under the avatar lock when avatar storage
@@ -815,6 +819,7 @@ var sensitiveSettingKeys = serversettings.SensitiveSettingKeys
 var machineManagedSettingKeys = map[string]bool{
 	"auth.jwt_secret":                           true,
 	"audiobooks.abs.jwt_secret":                 true,
+	config.StreamSigningKeysSettingKey:          true,
 	chatgpt.CredentialsKey:                      true,
 	plugins.ProvisionRestoreHoldKey:             true,
 	config.AIProvidersSettingKey:                true,

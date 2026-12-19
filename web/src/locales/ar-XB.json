@@ -3933,6 +3933,18 @@
       "value": "\u200F\u202EEpisode counts on unstarted shows\u202C"
     }
   ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPer-profile overrides for server-defined custom poster badges.\u202C"
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECustom poster badges\u202C"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -73108,6 +73120,160 @@
       "value": "\u200F\u202EColors\u202C"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDelete\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis removes the custom overlay and its badge assignments from all cards. Uploaded images stay in the image library.\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDelete “\u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E”?\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDelete \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EManage custom poster badges defined through the v2 API with an \u202C"
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202Eadmin:overlays\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E API key, backed by explicit title lists or collections and often kept in sync by external tools such as Kometa.\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo custom overlays yet. Define them over the v2 API or connect a third-party overlay tool with an admin:overlays API key.\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFailed to delete custom overlay.\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFailed to update custom overlay.\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECustom overlays\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELoading custom overlays…\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAPI · Explicit items\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAPI · \u202C"
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECollection\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBacking collection was deleted.\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E title\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E titles\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -106544,6 +106710,24 @@
       "value": "server"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAddress copied\u202C"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t copy the address. Select it and copy it by hand.\u202C"
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOn iPhone, iPad or Mac, choose Sign In with a Code in Silo. If you’re on the same device, paste the server address and code.\u202C"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -106554,6 +106738,12 @@
     {
       "type": 0,
       "value": "\u200F\u202ECode copied\u202C"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECopy address\u202C"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -106590,6 +106780,18 @@
     {
       "type": 0,
       "value": "\u200F\u202EEnter the code manually\u202C"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEnter the server address and code in Silo to create your account. Anyone with this code can join in your place. Keep it private.\u202C"
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEnter the server address and code in Silo to sign in. Anyone with this code can sign in to this account. Keep it private.\u202C"
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -160475,6 +160677,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EYear\u202C"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECustom\u202C"
     }
   ],
   "web.settings.overlays.category.metadata.description": [

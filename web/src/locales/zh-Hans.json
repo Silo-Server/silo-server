@@ -3884,6 +3884,18 @@
       "value": "未开始剧集的集数"
     }
   ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "按个人资料覆盖服务器定义的自定义海报徽标。"
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "自定义海报徽标"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -62601,6 +62613,141 @@
       "value": "颜色"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "删除"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "这会从所有卡片中移除该自定义叠加层及其徽标分配。已上传的图片会保留在图片库中。"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "删除“"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”？"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "删除"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "管理通过v2 API使用"
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " API密钥定义的自定义海报徽标。这些徽标基于明确的作品列表或合集，通常由Kometa等外部工具保持同步。"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "还没有自定义叠加层。请通过v2 API定义，或使用admin:overlays API密钥连接第三方叠加层工具。"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "无法删除自定义叠加层。"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "无法更新自定义叠加层。"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "自定义叠加层"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "正在加载自定义叠加层……"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · 明确条目"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "合集"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "关联的合集已被删除。"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "部作品"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -70330,13 +70477,43 @@
   "web.admin.settings.playback.watch.minResume": [
     {
       "type": 0,
-      "value": "显示在继续观看中的最低进度"
+      "value": "播放超过以下进度后显示在继续观看中"
     }
   ],
   "web.admin.settings.playback.watch.minResumeDescription": [
     {
       "type": 0,
       "value": "低于此值的进度将被忽略。"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "单位"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "分钟"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "%的时长"
     }
   ],
   "web.admin.settings.providers.clear": [
@@ -76341,7 +76518,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "显示在继续观看中的进度（%）"
+      "value": "播放超过以下进度后显示在继续观看中"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [
@@ -93613,6 +93790,24 @@
       "value": "account"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "已复制地址"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "无法复制地址。请选中地址并手动复制。"
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "在iPhone、iPad或Mac上，在Silo中选择“使用代码登录”。如果你使用的是同一台设备，请粘贴服务器地址和代码。"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -93623,6 +93818,12 @@
     {
       "type": 0,
       "value": "已复制代码"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "复制地址"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -93659,6 +93860,18 @@
     {
       "type": 0,
       "value": "手动输入代码"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "在Silo中输入服务器地址和代码以创建你的账户。任何拥有此代码的人都可以代替你加入。请妥善保管。"
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "在Silo中输入服务器地址和代码以登录。任何拥有此代码的人都可以登录此账户。请妥善保管。"
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -141182,6 +141395,12 @@
     {
       "type": 0,
       "value": "年份"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "自定义"
     }
   ],
   "web.settings.overlays.category.metadata.description": [

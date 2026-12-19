@@ -49,9 +49,9 @@ func (c NetworkAccessCapabilities) capabilityState() string {
 
 // NetworkAccessHostRef identifies one process running the provider.
 type NetworkAccessHostRef struct {
-	ID   string `json:"id" doc:"api for the API server; node:<id> for a proxy node"`
-	Role string `json:"role" enum:"api,proxy"`
-	Name string `json:"name" doc:"Server name for the API host; node name for a proxy"`
+	ID   string `json:"id" doc:"api: the API server, the only host that runs network access providers"`
+	Role string `json:"role" enum:"api"`
+	Name string `json:"name" doc:"Server name of the API host"`
 }
 
 // NetworkAccessHostStatus is the provider's state on one host.
@@ -81,7 +81,7 @@ type NetworkAccessProviderInput struct {
 
 // NetworkAccessCommand selects the hosts a connect or disconnect targets.
 type NetworkAccessCommand struct {
-	Hosts []string `json:"hosts,omitempty" maxItems:"256" doc:"Host ids to act on (api, node:<id>); omitted means every host"`
+	Hosts []string `json:"hosts,omitempty" maxItems:"256" doc:"Host ids to act on (api); omitted means every host"`
 	// hostsNull records an explicit {"hosts": null}. The decoder leaves Hosts
 	// nil for null and for omission alike, and omission means every host; a
 	// null must not widen a malformed request to the whole deployment. The

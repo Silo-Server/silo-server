@@ -3909,6 +3909,18 @@
       "value": "Số tập trên phim bộ chưa xem"
     }
   ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "Tùy chọn riêng cho từng hồ sơ, ghi đè huy hiệu áp phích tùy chỉnh do máy chủ xác định."
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "Huy hiệu áp phích tùy chỉnh"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -69460,6 +69472,152 @@
       "value": "Màu sắc"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "Xóa"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "Thao tác này xóa lớp phủ tùy chỉnh và các huy hiệu đã gán của nó khỏi mọi thẻ. Hình ảnh đã tải lên vẫn nằm trong thư viện hình ảnh."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "Xóa “"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”?"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "Xóa "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "Quản lý huy hiệu áp phích tùy chỉnh được xác định qua API v2 bằng khóa API "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", dựa trên danh sách nội dung cụ thể hoặc bộ sưu tập và thường được các công cụ bên ngoài như Kometa giữ đồng bộ."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "Chưa có lớp phủ tùy chỉnh nào. Hãy xác định chúng qua API v2 hoặc kết nối công cụ lớp phủ bên thứ ba bằng khóa API admin:overlays."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Không thể xóa lớp phủ tùy chỉnh."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "Không thể cập nhật lớp phủ tùy chỉnh."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "Lớp phủ tùy chỉnh"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "Đang tải lớp phủ tùy chỉnh…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · Mục cụ thể"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "Bộ sưu tập"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "Bộ sưu tập nguồn đã bị xóa."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " nội dung"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " nội dung"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -77326,6 +77484,44 @@
       "value": "Bỏ qua tiến độ dưới mức này."
     }
   ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Đơn vị"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "phút kể từ khi bắt đầu phát"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "phút kể từ khi bắt đầu phát"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% thời lượng"
+    }
+  ],
   "web.admin.settings.providers.clear": [
     {
       "type": 0,
@@ -83355,7 +83551,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Hiển thị trong Tiếp tục xem sau khi xem (%)"
+      "value": "Hiển thị trong Tiếp tục xem sau"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [
@@ -101730,6 +101926,24 @@
       "value": "server"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "Đã sao chép địa chỉ"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "Không thể sao chép địa chỉ. Chọn địa chỉ và sao chép thủ công."
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "Trên iPhone, iPad hoặc Mac, chọn Đăng nhập bằng mã trong Silo. Nếu bạn đang dùng chính thiết bị này, hãy dán địa chỉ máy chủ và mã."
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -101740,6 +101954,12 @@
     {
       "type": 0,
       "value": "Đã sao chép mã"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "Sao chép địa chỉ"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -101776,6 +101996,18 @@
     {
       "type": 0,
       "value": "Nhập mã thủ công"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "Nhập địa chỉ máy chủ và mã trong Silo để tạo tài khoản. Bất kỳ ai có mã này đều có thể tham gia thay bạn. Hãy giữ bí mật mã này."
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "Nhập địa chỉ máy chủ và mã trong Silo để đăng nhập. Bất kỳ ai có mã này đều có thể đăng nhập vào tài khoản này. Hãy giữ bí mật mã này."
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -153103,6 +153335,12 @@
     {
       "type": 0,
       "value": "Năm"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "Tùy chỉnh"
     }
   ],
   "web.settings.overlays.category.metadata.description": [

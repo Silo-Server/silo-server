@@ -1,6 +1,6 @@
 import { compactHdrSuffix, prettyResolution } from "@/lib/mediaFormat";
 import { t } from "@/i18n";
-import type { OverlayData, OverlayDef, OverlayIconId, OverlayId } from "../types";
+import type { OverlayData, OverlayDef, OverlayIconId } from "../types";
 
 // Tech overlays — derived from the media file (codec, container, resolution,
 // audio properties). All data flows through OverlaySummary on the backend.
@@ -31,7 +31,7 @@ function videoCodecIcon(value: string | undefined): OverlayIconId | null {
 
 // Keep the audio format intact, even when its name contains spaces.
 // With no audio, resolution and dynamic range can each take a line.
-export function formatOverlayLines(id: OverlayId, data: OverlayData): string[] {
+export function formatOverlayLines(id: string, data: OverlayData): string[] {
   if (id !== "resolution_hdr" && id !== "resolution_hdr_audio") return [];
   const resolution = prettyResolution(data.resolution);
   if (id === "resolution_hdr" && !resolution) return [];

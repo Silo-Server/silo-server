@@ -1255,6 +1255,8 @@ func (s *Server) router() chi.Router {
 	// unmonitored, and the exposure is host resource counters, not media.
 	r.Method(http.MethodGet, "/metrics", promhttp.Handler())
 
+	// Everything that starts, stops, prepares, deletes, lists, measures or
+	// administers takes this node's own key and nothing else.
 	r.Group(func(r chi.Router) {
 		r.Use(s.requireBearer)
 		r.Get("/hw-capabilities", s.handleHWCapabilities)
@@ -1264,22 +1266,29 @@ func (s *Server) router() chi.Router {
 		r.Post("/media-samples/run", s.handleMediaSample) // mediasample.RemotePath
 		r.Post("/downloads/prepare", s.handleDownloadPrepare)
 		r.Get("/downloads/prepare/{artifact_id}/progress", s.handleDownloadPrepareProgress)
-		r.Head("/downloads/artifacts/{artifact_id}", observeNode(s.telemetry, http.MethodHead, "/downloads/artifacts/{artifact_id}", s.handleDownloadArtifact))
-		r.Get("/downloads/artifacts/{artifact_id}", observeNode(s.telemetry, http.MethodGet, "/downloads/artifacts/{artifact_id}", s.handleDownloadArtifact))
 		r.Delete("/downloads/artifacts/{artifact_id}", s.handleDeleteDownloadArtifact)
 		r.Get("/downloads/artifacts", s.handleListDownloadArtifacts)
 		r.Post("/transcode/start", s.handleStart)
 		r.Delete("/transcode/{session_id}", s.handleStop)
-		r.Head("/remux/{session_id}", observeNode(s.telemetry, http.MethodHead, "/remux/{session_id}", s.handleRemux))
-		r.Get("/remux/{session_id}", observeNode(s.telemetry, http.MethodGet, "/remux/{session_id}", s.handleRemux))
-		r.Get("/transcode/{session_id}/master.m3u8", observeNode(s.telemetry, http.MethodGet, "/transcode/{session_id}/master.m3u8", s.handleManifest))
-		r.Get("/transcode/{session_id}/segment/{name}", observeNode(s.telemetry, http.MethodGet, "/transcode/{session_id}/segment/{name}", s.handleSegment))
-		r.Post("/transcode/{session_id}/segment/{name}/downloaded", s.handleSegmentDownloaded)
 		r.Get("/transcode/{session_id}/output-bound", s.handleOutputBound)
 		r.Post("/admin/force-reload", s.handleForceReload)
 		r.Post("/admin/reload-config", s.handleReloadConfig)
 		r.Post("/admin/reprobe-capabilities", s.handleReprobeCapabilities)
 		r.Get("/status", s.handleStatus)
+	})
+	// The routes a proxy relays from also take a relay permit, the credential
+	// of a proxy that holds no node key. These are all of them (relayRoutes,
+	// nodeauth.RelayRouteOf): a route added here is not opened to permits by
+	// that alone, and none should be without a new permit operation.
+	r.Group(func(r chi.Router) {
+		r.Use(s.requireBearerOrRelayPermit)
+		r.Head("/downloads/artifacts/{artifact_id}", observeNode(s.telemetry, http.MethodHead, "/downloads/artifacts/{artifact_id}", s.handleDownloadArtifact))
+		r.Get("/downloads/artifacts/{artifact_id}", observeNode(s.telemetry, http.MethodGet, "/downloads/artifacts/{artifact_id}", s.handleDownloadArtifact))
+		r.Head("/remux/{session_id}", observeNode(s.telemetry, http.MethodHead, "/remux/{session_id}", s.handleRemux))
+		r.Get("/remux/{session_id}", observeNode(s.telemetry, http.MethodGet, "/remux/{session_id}", s.handleRemux))
+		r.Get("/transcode/{session_id}/master.m3u8", observeNode(s.telemetry, http.MethodGet, "/transcode/{session_id}/master.m3u8", s.handleManifest))
+		r.Get("/transcode/{session_id}/segment/{name}", observeNode(s.telemetry, http.MethodGet, "/transcode/{session_id}/segment/{name}", s.handleSegment))
+		r.Post("/transcode/{session_id}/segment/{name}/downloaded", s.handleSegmentDownloaded)
 	})
 	return r
 }
@@ -2023,12 +2032,14 @@ func writeChapterThumbnailError(w http.ResponseWriter, status int, reason string
 // requireBearer is middleware that admits only API servers and proxies: it
 // checks the request's node signature (see nodeauth) against this node's own
 // key. There is no legacy bearer and no shared secret: only a holder of this
-// node's key can sign for it. The name predates signing and is kept because
-// the route inventory classifies by it.
+// node's key can sign for it, and a relay permit is refused like any other
+// credential (requireBearerOrRelayPermit guards the routes that take one).
+// The name predates signing and is kept because the route inventory
+// classifies by it.
 func (s *Server) requireBearer(next http.Handler) http.Handler {
 	next = telemetry.TrustedHTTPHandler("worker", next)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.nodeKey == "" || nodeauth.VerifySigned(r, s.nodeKey) != nil {
+		if !s.signedByNodeKey(r) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}

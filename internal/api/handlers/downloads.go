@@ -14,6 +14,7 @@ import (
 	"time"
 
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
+	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/downloads"
 	"github.com/Silo-Server/silo-server/internal/httpstream"
@@ -57,6 +58,7 @@ type DownloadHandler struct {
 	svc              DownloadService
 	nodePlanner      nodepool.DownloadPlanner
 	jwtSecret        func() string
+	streamTokens     *auth.StreamTokens
 	proxyHTTPClient  *http.Client
 	linkIssuer       DirectDownloadLinkIssuer
 	preflightMu      sync.Mutex
@@ -88,6 +90,13 @@ func NewDownloadHandler(svc DownloadService) *DownloadHandler {
 func (h *DownloadHandler) SetProxyDelivery(planner nodepool.DownloadPlanner, jwtSecret func() string) {
 	h.nodePlanner = planner
 	h.jwtSecret = jwtSecret
+}
+
+// SetStreamTokens makes proxy download tokens follow the proxy's token format:
+// Ed25519 for a proxy that verifies it, HS256 otherwise. Without it every
+// download token is HS256.
+func (h *DownloadHandler) SetStreamTokens(tokens *auth.StreamTokens) {
+	h.streamTokens = tokens
 }
 
 // DirectDownloadLinkIssuer signs direct-download link tokens;
@@ -297,8 +306,11 @@ func (h *DownloadHandler) redirectToProxy(w http.ResponseWriter, r *http.Request
 	}
 	sessionID := fmt.Sprintf("download-%s-%d", reservationKey, time.Now().UnixNano())
 	accessPath := netaccess.PathFromContext(r.Context())
+	// The token is bound to the proxy's stream_nodes row, so a proxy with no
+	// row id is never picked: a token it could not be bound to would let any
+	// proxy serve it.
 	plan := h.nodePlanner.PlanDownloadWith(sessionID, func(node *nodepool.Node) bool {
-		return node.ClientURLFor(accessPath) != ""
+		return node.ID > 0 && node.ClientURLFor(accessPath) != ""
 	}, target.OriginNodeGroup)
 	if plan.ProxyNode == nil {
 		return false, nil
@@ -327,7 +339,9 @@ func (h *DownloadHandler) redirectToProxy(w http.ResponseWriter, r *http.Request
 		}
 		playMethod = streamtoken.PlayMethodToneMapDownload
 	}
-	token, err := streamtoken.Sign(streamtoken.Claims{
+	// pxnid binds the HS256 token to the proxy; an Ed25519 token is bound by
+	// renid as well, which the signer sets for the same proxy.
+	token, err := auth.SignStreamTokenFor(h.streamTokens, secret, plan.ProxyNode, streamtoken.Claims{
 		SessionID:                    sessionID,
 		MediaPath:                    mediaPath,
 		PlayMethod:                   playMethod,
@@ -340,10 +354,15 @@ func (h *DownloadHandler) redirectToProxy(w http.ResponseWriter, r *http.Request
 		UserID:                       userID,
 		ProfileID:                    profileID,
 		MediaFileID:                  target.MediaFileID,
-	}, secret, proxyDownloadTokenTTL)
+		ProxyNodeID:                  plan.ProxyNode.ID,
+	}, proxyDownloadTokenTTL)
 	if err != nil {
+		// No current signing keys, or no usable key for this proxy's row:
+		// this server serves the download, as when the preflight fails.
+		slog.WarnContext(r.Context(), "could not sign a proxy download token; serving the download from this server",
+			"proxy_node_id", plan.ProxyNode.ID, "error", err)
 		releaseReservation()
-		return false, fmt.Errorf("sign proxy download token: %w", err)
+		return false, nil
 	}
 	// The location is what the client downloads from, so it uses the proxy's
 	// client-facing URL for this access path. The preflight below dials the
@@ -352,7 +371,9 @@ func (h *DownloadHandler) redirectToProxy(w http.ResponseWriter, r *http.Request
 	// be unreachable from here — a tailnet origin resolves only on tailnet
 	// members, and this process need not be one. The verdict is about the
 	// proxy's ability to read the file, not about any one access path, so the
-	// cache key is the backend URL plus the target and is shared by every path.
+	// cache key is the backend URL, the proxy's row id and the target, and is
+	// shared by every path. The row id is in it because the token is bound to
+	// that row: two rows that share a backend URL answer differently.
 	tokenPath := "/downloads/file/" + url.PathEscape(token)
 	location := clientBase + tokenPath
 	targetKey := target.Path
@@ -360,7 +381,7 @@ func (h *DownloadHandler) redirectToProxy(w http.ResponseWriter, r *http.Request
 		targetKey = target.OriginNodeURL + "\x00" + target.OriginArtifactID
 	}
 	backendBase := strings.TrimRight(plan.ProxyNode.URL, "/")
-	cacheKey := backendBase + "\x00" + targetKey
+	cacheKey := backendBase + "\x00" + strconv.Itoa(plan.ProxyNode.ID) + "\x00" + targetKey
 	if !h.proxyCanServe(r.Context(), cacheKey, backendBase+tokenPath) {
 		releaseReservation()
 		return false, nil
@@ -410,7 +431,15 @@ func (h *DownloadHandler) proxyCanServe(ctx context.Context, cacheKey, probeURL 
 		reachable = resp.StatusCode >= http.StatusOK && resp.StatusCode < http.StatusMultipleChoices
 	}
 	if err == nil && !reachable {
-		slog.DebugContext(ctx, "download proxy preflight unavailable; serving locally", "component", "api", "status", resp.StatusCode)
+		// A proxy that refuses the token it was issued (403, or 503 while it
+		// cannot name itself) is misconfigured, and every download it would
+		// have served leaves through the API. The cache above spaces this to
+		// one line per proxy and target every few seconds.
+		level := slog.LevelDebug
+		if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusServiceUnavailable {
+			level = slog.LevelWarn
+		}
+		slog.Log(ctx, level, "download proxy preflight unavailable; serving locally", "component", "api", "status", resp.StatusCode)
 	}
 	h.preflightMu.Lock()
 	if h.preflightCache == nil {

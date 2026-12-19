@@ -19,9 +19,6 @@ import (
 	"golang.org/x/image/font/gofont/gomono"
 
 	"github.com/Silo-Server/silo-server/internal/clientip"
-	"github.com/Silo-Server/silo-server/internal/config"
-	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
-	"github.com/Silo-Server/silo-server/internal/nodeconfig"
 	"github.com/Silo-Server/silo-server/internal/noderouting"
 	"github.com/Silo-Server/silo-server/internal/nodesessions"
 	"github.com/Silo-Server/silo-server/internal/playback"
@@ -38,8 +35,7 @@ const socketProxyMedia = "0123456789abcdefghijklmnopqrstuvwxyz"
 // bypass all of it.
 func newSocketProxyServer(t *testing.T, secret string, resolver *clientip.Resolver) *Server {
 	t.Helper()
-	srv := NewServer(testWatcher(secret), nodesessions.NewTracker(nil, "http://proxy", "proxy", "proxy"))
-	srv.SetNodeKeys(nodeauthtest.NodeKey(secret))
+	srv := newSecretProxy(testRuntime(), nodesessions.NewReportingTracker("http://proxy", "proxy", "proxy"), secret)
 	srv.SetClientIPResolver(resolver)
 	telemetryConfig := streamtelemetry.DefaultConfig("socket-proxy")
 	telemetryConfig.Enabled = true
@@ -47,16 +43,6 @@ func newSocketProxyServer(t *testing.T, secret string, resolver *clientip.Resolv
 	srv.SetStreamTelemetry(registry)
 	t.Cleanup(func() { _ = registry.Stop(context.Background()) })
 	return srv
-}
-
-// testWatcher is a node config watcher whose config holds only the shared
-// secret; a test sets anything else through Config.
-func testWatcher(secret string) *nodeconfig.Watcher {
-	w := nodeconfig.NewWatcher(nil, nil, nil, nodeconfig.BootstrapOverrides{})
-	cfg := &config.Config{}
-	cfg.Auth.JWTSecret = secret
-	w.SetConfigForTest(cfg)
-	return w
 }
 
 // signToken signs claims for a test request, failing the test on error.

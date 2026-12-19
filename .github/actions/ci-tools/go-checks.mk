@@ -63,8 +63,11 @@ contracts:
 # Go's test cache cannot see files a test's child process reads, so these
 # packages always rerun; the grep fails when a new test starts go, git, or node
 # outside them or the packages whose subprocess inputs are immutable.
-UNCACHED := cmd/silo internal/jellycompat internal/pluginhost internal/plugins scripts/ci/sizeratchet scripts/ci/migrationcheck
+UNCACHED := internal/jellycompat internal/pluginhost internal/plugins scripts/ci/sizeratchet scripts/ci/migrationcheck
 UNCACHED_NON_APIV2 := $(filter-out cmd/silo,$(UNCACHED))
+# Shard 2 runs cmd/silo uncached beside the apiv2 packages, so shard 6
+# leaves it out.
+SHARD2_EXTRA_PKGS := cmd/silo
 # subprocess-manifest: scripts/ci/subprocess-tests.json
 # deferred: no recorded occurrence; retain UNCACHED and the subprocess guard.
 IMMUTABLE := internal/contractspec internal/debugserver
@@ -146,7 +149,7 @@ tests-shard:
 		6/6) \
 			$(MAKE) -f Makefile embed-stub && \
 			listed="$$(go list -f '{{.ImportPath}} {{.Module.Path}}' ./...)" && \
-			packages="$$(printf '%s\n' "$$listed" | awk -v excluded="$(UNCACHED) $(SHARD1_PKGS) $(APIV2_EXTRA_PKGS) $(SHARD2_PKGS) $(SHARD3_PKGS)" '\
+			packages="$$(printf '%s\n' "$$listed" | awk -v excluded="$(UNCACHED) $(SHARD1_PKGS) $(SHARD2_EXTRA_PKGS) $(APIV2_EXTRA_PKGS) $(SHARD2_PKGS) $(SHARD3_PKGS)" '\
 				BEGIN { n = split(excluded, paths, " "); for (i = 1; i <= n; i++) skip[paths[i]] = 1 } \
 				NF == 2 && !(substr($$1, length($$2) + 2) in skip) { printf "%s ", $$1 } \
 			')" && \
