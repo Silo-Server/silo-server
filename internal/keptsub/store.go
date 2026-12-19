@@ -239,7 +239,15 @@ func versionOf(path string, info os.FileInfo) sourceVersion {
 // the track ref names.
 func (t *Track) matches(v sourceVersion, ref playback.EmbeddedSubtitleRef) bool {
 	return t != nil && t.SourceSize == v.size && t.SourceModTime == v.mtime &&
-		t.ContainerTrackID == ref.ContainerTrackID && codecFamily(t.Codec) == codecFamily(ref.Codec)
+		t.namesTrack(ref.ContainerTrackID) && codecFamily(t.Codec) == codecFamily(ref.Codec)
+}
+
+// namesTrack reports whether t, kept for its stream index, is the track with
+// this container track ID. A track kept before the scanner recorded its ID
+// (the Matroska track number backfill) has none; it was demuxed by its stream
+// index from the version of the source the caller checks, so it is that track.
+func (t *Track) namesTrack(containerTrackID string) bool {
+	return t.ContainerTrackID == containerTrackID || t.ContainerTrackID == ""
 }
 
 // WholeTrack returns ref's track kept, or read whole through the source's
