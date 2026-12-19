@@ -375,38 +375,7 @@ routes AS NOT MATERIALIZED (
 		({HEAVY}) AS heavy
 	FROM playback_plan_outcomes p
 ),
-plans AS (
-	SELECT h.session_id, h.started_at, h.end_reason, h.client_name, h.device_platform,
-		r.method, r.reasons, r.failed, r.heavy,
-		min(NULLIF(BTRIM(r.device_model), '')) OVER session AS device_model,
-		bool_or(r.first_frame) OVER session AS pictured,
-		(h.measured AND h.played_seconds > 0) OR
-			COALESCE(bool_or(r.first_frame OR r.played_ms > 0) OVER session, FALSE) AS started,
-		bool_or(r.failed) OVER session AS any_failed,
-		bool_or(r.first_frame OR r.failed OR r.summaries > 0 OR r.unverified_summaries > 0) OVER session AS reported,
-		bool_or(r.unverified_summaries > 0) OVER session AS unverified
-	FROM admin_playback_history h {JOINS}
-	LEFT JOIN routes r ON r.session_id = h.session_id
-	WHERE {WHERE}
-	WINDOW session AS (PARTITION BY h.session_id)
-),
-matched AS (
-	SELECT *, {GROUP_KEY} AS group_key
-	FROM plans
-	WHERE {DEVICE_MATCH} AND {PLAN_MATCH}
-),
-members AS (
-	SELECT session_id, group_key, max(started_at) AS started_at, min(device_model) AS device_model,
-		bool_or(NOT started AND CASE WHEN any_failed THEN failed ELSE reported AND end_reason = 'aborted' END) AS failed_start,
-		bool_or(started AND heavy) AS heavy_buffering,
-		bool_or(NOT started AND reported AND NOT any_failed AND end_reason <> 'aborted') AS ended_before_picture,
-		bool_or(pictured) AS pictured, bool_or(reported) AS reported, bool_or(unverified) AS unverified
-	FROM matched
-	GROUP BY session_id, group_key
-),
-sessions AS (
-	{SESSIONS}
-),
+{SESSION_CTES},
 session_groups AS (
 	SELECT group_key AS key, count(*) AS sessions,
 		count(*) FILTER (WHERE pictured) AS pictured_sessions,
@@ -414,7 +383,7 @@ session_groups AS (
 		count(*) FILTER (WHERE failed_start) AS failed_starts,
 		count(*) FILTER (WHERE heavy_buffering) AS heavy_buffering,
 		count(*) FILTER (WHERE ended_before_picture) AS ended_before_picture
-	FROM members
+	FROM {GROUP_SOURCE}
 	GROUP BY group_key
 ),
 group_counts AS (
@@ -496,6 +465,67 @@ SELECT *, CASE WHEN {LEGACY} THEN '[]'::json
 FROM session_summary CROSS JOIN refusal_summary
 `
 
+// Session-level grouping with no plan filter aggregates each session directly
+// by h.session_id, avoiding the window sort/merge-join over both tables and
+// eliminating the duplicate members/sessions materialization.
+const insightsSessionLevelCTEs = `sessions AS (
+	SELECT session_id, {GROUP_KEY} AS group_key, started_at, device_model,
+		(NOT started AND (any_failed OR (reported AND end_reason = 'aborted'))) AS failed_start,
+		(started AND any_heavy) AS heavy_buffering,
+		(NOT started AND reported AND NOT any_failed AND end_reason <> 'aborted') AS ended_before_picture,
+		pictured, reported, unverified
+	FROM (
+		SELECT h.session_id, h.started_at, h.end_reason, h.client_name, h.device_platform,
+			min(NULLIF(BTRIM(p.device_model), '')) AS device_model,
+			COALESCE(bool_or(p.first_frame), FALSE) AS pictured,
+			((h.measured AND h.played_seconds > 0) OR COALESCE(bool_or(p.first_frame OR p.played_ms > 0), FALSE)) AS started,
+			COALESCE(bool_or(p.failed), FALSE) AS any_failed,
+			COALESCE(bool_or(p.first_frame OR p.failed OR p.summaries > 0 OR p.unverified_summaries > 0), FALSE) AS reported,
+			COALESCE(bool_or(p.unverified_summaries > 0), FALSE) AS unverified,
+			COALESCE(bool_or({HEAVY}), FALSE) AS any_heavy
+		FROM admin_playback_history h {JOINS}
+		LEFT JOIN playback_plan_outcomes p ON p.session_id = h.session_id
+		WHERE {WHERE}
+		GROUP BY h.session_id
+	) agg
+	WHERE {DEVICE_MATCH}
+)`
+
+// Plan-level grouping or filtering classifies each session over all its plans
+// before filtering or splitting rows by play method / adaptation reason.
+const insightsPlanLevelCTEs = `plans AS (
+	SELECT h.session_id, h.started_at, h.end_reason, h.client_name, h.device_platform,
+		r.method, r.reasons, r.failed, r.heavy,
+		min(NULLIF(BTRIM(r.device_model), '')) OVER session AS device_model,
+		bool_or(r.first_frame) OVER session AS pictured,
+		(h.measured AND h.played_seconds > 0) OR
+			COALESCE(bool_or(r.first_frame OR r.played_ms > 0) OVER session, FALSE) AS started,
+		bool_or(r.failed) OVER session AS any_failed,
+		bool_or(r.first_frame OR r.failed OR r.summaries > 0 OR r.unverified_summaries > 0) OVER session AS reported,
+		bool_or(r.unverified_summaries > 0) OVER session AS unverified
+	FROM admin_playback_history h {JOINS}
+	LEFT JOIN routes r ON r.session_id = h.session_id
+	WHERE {WHERE}
+	WINDOW session AS (PARTITION BY h.session_id)
+),
+matched AS (
+	SELECT *, {GROUP_KEY} AS group_key
+	FROM plans
+	WHERE {DEVICE_MATCH} AND {PLAN_MATCH}
+),
+members AS (
+	SELECT session_id, group_key, max(started_at) AS started_at, min(device_model) AS device_model,
+		bool_or(NOT started AND CASE WHEN any_failed THEN failed ELSE reported AND end_reason = 'aborted' END) AS failed_start,
+		bool_or(started AND heavy) AS heavy_buffering,
+		bool_or(NOT started AND reported AND NOT any_failed AND end_reason <> 'aborted') AS ended_before_picture,
+		bool_or(pictured) AS pictured, bool_or(reported) AS reported, bool_or(unverified) AS unverified
+	FROM matched
+	GROUP BY session_id, group_key
+),
+sessions AS (
+	{SESSIONS}
+)`
+
 // Only method and reason can put a session in several groups. Count those
 // sessions once in the totals and the recent list.
 const insightsDistinctSessionsSQL = `SELECT session_id, max(started_at) AS started_at, min(device_model) AS device_model,
@@ -552,6 +582,12 @@ func insightsProblemsSQL(win resolvedInsightsWindow, q AdminInsightsProblemsQuer
 	if q.AdaptationReason != "" {
 		planMatch = append(planMatch, fmt.Sprintf(`$%d = ANY(reasons)`, arg(q.AdaptationReason)))
 	}
+	planLevel := q.PlayMethod != "" || q.AdaptationReason != "" ||
+		groupBy == InsightsProblemsGroupPlayMethod || groupBy == InsightsProblemsGroupAdaptationReason
+	sessionCTEs, groupSource := insightsSessionLevelCTEs, "sessions"
+	if planLevel {
+		sessionCTEs, groupSource = insightsPlanLevelCTEs, "members"
+	}
 	sessions := "SELECT * FROM members"
 	if groupBy == InsightsProblemsGroupPlayMethod || groupBy == InsightsProblemsGroupAdaptationReason {
 		sessions = insightsDistinctSessionsSQL
@@ -571,8 +607,10 @@ func insightsProblemsSQL(win resolvedInsightsWindow, q AdminInsightsProblemsQuer
 		problemsAfter = fmt.Sprintf("(started_at, session_id) < ($%d, $%d)", arg(pos.StartedAt), arg(pos.SessionID))
 	}
 	refusals := insightsRefusalCTEs(win, q, groupBy, arg)
+	tmpl := strings.Replace(insightsProblemsTemplate, "{SESSION_CTES}", sessionCTEs, 1)
 	query := strings.NewReplacer(
 		"{REFUSALS}", refusals,
+		"{GROUP_SOURCE}", groupSource,
 		"{LEGACY}", strconv.FormatBool(q.Legacy),
 		"{TZ}", fmt.Sprintf("$%d", arg(win.TZ)),
 		"{GROUPS_AFTER}", groupsAfter,
@@ -587,7 +625,7 @@ func insightsProblemsSQL(win resolvedInsightsWindow, q AdminInsightsProblemsQuer
 		"{MAX_PROBLEMS}", fmt.Sprintf("$%d", arg(q.ProblemsLimit+1)),
 		"{PROBLEMS_AFTER}", problemsAfter,
 		"{MAX_GROUPS}", fmt.Sprintf("$%d", arg(q.GroupsLimit+1)),
-	).Replace(insightsProblemsTemplate)
+	).Replace(tmpl)
 	return query, args
 }
 
