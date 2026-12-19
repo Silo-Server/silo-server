@@ -330,11 +330,15 @@ change, so no play can keep it from the others. For each one this server does no
   after 31 minutes without any, or else the play row's activity. Media from a node counts.
   For an idle copy, the claim checks shared progress over the idle window or one
   minute, whichever is longer, to cover periodic saves during buffered playback.
-  A pause on another server gets the usual 30-minute grace. A locked lifecycle row
-  defers the claim. Without shared progress or a recent pause, contact decides.
+  A pause on another server gets the session manager’s default 30-minute grace.
+  After a resume the claim allows one minute for the next progress save.
+  A locked lifecycle row defers the claim. Without recent progress or a
+  state change, contact decides.
   Servers holding the same upstream session keep their local copy when the claim
   fails. The usual stream limits still apply. When a play moves to a different
   upstream session, the old one can expire without retiring the new binding.
+  During a rolling upgrade, an older replica can still retire the play from
+  the grant timestamp alone.
 - An Audiobookshelf session ends after 24 hours without a holder.
 - An Audiobookshelf reported play ends 90 seconds after its last report. Closing its
   row is the claim, made only while no report has arrived since the cutoff, so a play

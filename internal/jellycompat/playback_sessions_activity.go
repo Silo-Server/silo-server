@@ -58,8 +58,9 @@ func (d *DurableCompatPlaybackStore) NativeSessionActivity(ctx context.Context, 
 // stale copy must not end a play another is progressing. Unknown progress
 // refuses it. For idle candidates, another server may still see progress or
 // a pause. Compare those database timestamps to the database clock, allowing
-// at least the save margin between progress writes. The startup grace already
-// covers the initial progress timestamp.
+// at least the save margin between progress writes and after a resume. A
+// resume changes state before the next position can show movement. The
+// startup grace already covers the initial progress timestamp.
 // Distinguish a missing lifecycle row from one skipped because it is locked:
 // only a missing row lets the grant timestamp decide on its own.
 func (d *DurableCompatPlaybackStore) ClaimNativeSessionExpiry(ctx context.Context, candidates []playback.SessionExpiryCandidate) (map[string]bool, error) {
@@ -95,6 +96,7 @@ func (d *DurableCompatPlaybackStore) ClaimNativeSessionExpiry(ctx context.Contex
    WHEN l.lifecycle_id IS NOT NULL AND p.session_id IS NULL THEN false
    WHEN l.by_progress THEN p.activity IS NOT NULL AND p.activity<=clock_timestamp()-make_interval(secs=>$6)
    WHEN p.state='paused' AND p.updated_at>clock_timestamp()-make_interval(secs=>$8) THEN false
+   WHEN p.state='playing' AND p.updated_at>clock_timestamp()-make_interval(secs=>$7) THEN false
    ELSE l.contact<=l.cutoff AND (p.activity IS NULL OR
         p.activity<=clock_timestamp()-GREATEST($4::timestamptz-l.cutoff,make_interval(secs=>$7)))
  END)
