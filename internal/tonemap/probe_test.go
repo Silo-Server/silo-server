@@ -115,7 +115,7 @@ func TestProbePartialHardwareCapabilitiesExpire(t *testing.T) {
 	if err != nil {
 		t.Fatalf("partial probe error = %v", err)
 	}
-	if len(got) != 1 || !got.Supports(ModeSoftware, SourcePQ) || got.Supports(ModeHardware, SourcePQ) {
+	if len(got.Capabilities) != 1 || !got.Supports(ModeSoftware, SourcePQ) || got.Supports(ModeHardware, SourcePQ) {
 		t.Fatalf("partial probe = %#v, want software only", got)
 	}
 	firstCalls := calls
@@ -154,7 +154,7 @@ func TestProbeIncompleteSourceKindCapabilitiesExpire(t *testing.T) {
 	if err != nil {
 		t.Fatalf("subset probe error = %v", err)
 	}
-	if len(got) != 2 || !got.Supports(ModeSoftware, SourcePQ) || !got.Supports(ModeHardware, SourcePQ) ||
+	if len(got.Capabilities) != 2 || !got.Supports(ModeSoftware, SourcePQ) || !got.Supports(ModeHardware, SourcePQ) ||
 		got.Supports(ModeSoftware, SourceHLGBT709) || got.Supports(ModeHardware, SourceHLGBT709) {
 		t.Fatalf("subset probe = %#v, want both executors without HLG BT.709", got)
 	}
@@ -191,7 +191,7 @@ func TestProbeCommandDeadlineIsTransientAndNotCached(t *testing.T) {
 		if !errors.Is(err, context.DeadlineExceeded) {
 			t.Fatalf("probe error = %v, want context deadline", err)
 		}
-		if len(capabilities) != 0 {
+		if len(capabilities.Capabilities) != 0 {
 			t.Fatalf("timed-out probe capabilities = %#v", capabilities)
 		}
 	}
@@ -215,7 +215,7 @@ func TestProbeCacheInvalidatesWhenFFmpegBinaryChangesInPlace(t *testing.T) {
 	if err != nil {
 		t.Fatalf("first probe error = %v", err)
 	}
-	if len(got) != 1 {
+	if len(got.Capabilities) != 1 {
 		t.Fatalf("first probe = %#v", got)
 	}
 	firstCalls := calls
@@ -223,7 +223,7 @@ func TestProbeCacheInvalidatesWhenFFmpegBinaryChangesInPlace(t *testing.T) {
 	if err != nil {
 		t.Fatalf("cached probe error = %v", err)
 	}
-	if len(got) != 1 {
+	if len(got.Capabilities) != 1 {
 		t.Fatalf("cached probe = %#v", got)
 	}
 	if calls != firstCalls {
@@ -237,7 +237,7 @@ func TestProbeCacheInvalidatesWhenFFmpegBinaryChangesInPlace(t *testing.T) {
 	if err != nil {
 		t.Fatalf("probe after replacement error = %v", err)
 	}
-	if len(got) != 1 {
+	if len(got.Capabilities) != 1 {
 		t.Fatalf("probe after replacement = %#v", got)
 	}
 	if calls == firstCalls {
@@ -266,7 +266,7 @@ func TestProbeCallerCancellationDoesNotCancelSharedProbe(t *testing.T) {
 	}
 	firstCtx, cancelFirst := context.WithCancel(context.Background())
 	type probeResult struct {
-		capabilities Capabilities
+		capabilities ProbeResult
 		err          error
 	}
 	first := make(chan probeResult, 1)
@@ -506,7 +506,7 @@ func TestProbeTransientDolbyVisionSmokeFailureRetries(t *testing.T) {
 				}
 				return nil, nil
 			})
-			probe := func() Capabilities {
+			probe := func() ProbeResult {
 				t.Helper()
 				got, err := probeCached(t.Context(), "/ffmpeg-dovi-busy", BackendSoftware, "", runner, func() time.Time { return now })
 				if err != nil {
@@ -617,7 +617,7 @@ func TestProbeFallsBackFromTonemapxToHableWhenSmokeFails(t *testing.T) {
 	if err != nil {
 		t.Fatalf("probe error = %v", err)
 	}
-	if len(got) != 1 || got[0].Filter != SoftwareFilterHable {
+	if len(got.Capabilities) != 1 || got.Capabilities[0].Filter != SoftwareFilterHable {
 		t.Fatalf("capabilities = %#v, want software fallback to %q", got, SoftwareFilterHable)
 	}
 	if !got.Supports(ModeSoftware, SourcePQ) || !got.Supports(ModeSoftware, SourceHLG) || got.Supports(ModeSoftware, SourceDolbyVision) {

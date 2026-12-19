@@ -176,8 +176,40 @@ func testVAAPISharedSDR(t *testing.T, device, filters string) {
 	}
 }
 
+func testColdVulkanTimeout(t *testing.T, device, filters string) {
+	t.Helper()
+	resetProbeCache(t)
+	now := time.Unix(100, 0)
+	cold := true
+	runner := listingRunner(nil, filters, "h264_vaapi", func(args string) ([]byte, error) {
+		if !cold {
+			return nil, nil
+		}
+		if strings.Contains(args, "libplacebo=") {
+			return nil, context.DeadlineExceeded
+		}
+		return nil, errors.New("unsupported")
+	})
+	clock := func() time.Time { return now }
+	got, err := probeCached(t.Context(), "/ffmpeg", BackendVAAPI, device, runner, clock)
+	if err != nil || len(got.Capabilities) != 0 || !got.ProbePending(PolicyHardwareOnly, SourcePQ) ||
+		!got.ProbePending(PolicyHardwareOnly, SourceDolbyVision) || got.ProbePending(PolicySoftwareOnly, SourcePQ) {
+		t.Fatalf("want only pending hardware routes, got %v, %v", got, err)
+	}
+	cold = false
+	now = now.Add(probeNegativeTTL)
+	got, err = probeCached(t.Context(), "/ffmpeg", BackendVAAPI, device, runner, clock)
+	if err != nil || got.VulkanTimedOut() || !got.Supports(ModeHardware, SourcePQ) {
+		t.Fatalf("hardware did not recover on retry: %v, %v", got, err)
+	}
+}
+
 func testVulkanTimeouts(t *testing.T, device, filters string) {
 	t.Helper()
+	t.Run("no tone map route passes before the retry", func(t *testing.T) {
+		testColdVulkanTimeout(t, device, filters)
+	})
+
 	t.Run("opening PQ timeout with a complete VAAPI fallback", func(t *testing.T) {
 		resetProbeCache(t)
 		now := time.Unix(100, 0)
@@ -189,7 +221,7 @@ func testVulkanTimeouts(t *testing.T, device, filters string) {
 			}
 			return nil, nil
 		})
-		probe := func() Capabilities {
+		probe := func() ProbeResult {
 			t.Helper()
 			got, err := probeCached(t.Context(), "/ffmpeg", BackendVAAPI, device, runner, func() time.Time { return now })
 			if err != nil {
@@ -255,14 +287,14 @@ func testVulkanTimeouts(t *testing.T, device, filters string) {
 func TestProbeAvailableKeepsValidatedRoutesDuringVulkanRetry(t *testing.T) {
 	resetProbeCache(t)
 	const device = "/dev/dri/renderD999"
-	caps := Capabilities{
+	caps := ProbeResult{Capabilities: Capabilities{
 		{Mode: ModeSoftware, Backend: BackendSoftware, SourceKinds: []SourceKind{SourcePQ}},
 		{Mode: ModeHardware, Backend: BackendVAAPI, SourceKinds: []SourceKind{SourceSDRBT709}},
-	}
+	}}
 	caps.MarkVulkanTimeout(SourcePQ)
 	probeCache.Lock()
 	key := probeCacheKey(probeCache.generation, "/ffmpeg-retry", BackendVAAPI, device)
-	probeCache.entries[key] = probeCacheEntry{capabilities: caps, retryAt: time.Now(), serveUntil: time.Now().Add(time.Minute)}
+	probeCache.entries[key] = probeCacheEntry{result: caps, retryAt: time.Now(), serveUntil: time.Now().Add(time.Minute)}
 	probeCache.Unlock()
 
 	started, release := make(chan struct{}), make(chan struct{})
@@ -302,7 +334,7 @@ func TestProbeAvailableKeepsValidatedRoutesDuringVulkanRetry(t *testing.T) {
 		return time.Now()
 	}
 	got, err := probeCachedWithAccess(canceled, "/ffmpeg-retry", BackendVAAPI, device, runCommand, now, probeOptions{servePartial: true})
-	if !errors.Is(err, context.Canceled) || len(got) != 0 {
+	if !errors.Is(err, context.Canceled) || len(got.Capabilities) != 0 {
 		t.Errorf("canceled caller received a partial inventory: %v, %v", got, err)
 	}
 	close(release)

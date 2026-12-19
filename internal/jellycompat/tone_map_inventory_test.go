@@ -98,8 +98,8 @@ func TestCompatToneMapCapabilityInventoryFetchesNodesConcurrently(t *testing.T) 
 	requireCompatWorkerRouting(handler)
 	result := make(chan tonemap.Capabilities, 1)
 	go func() {
-		capabilities, _, _ := handler.compatToneMapCapabilityInventory(context.Background(), time.Second)
-		result <- capabilities
+		probe, _, _ := handler.compatToneMapCapabilityInventory(context.Background(), time.Second)
+		result <- probe.Capabilities
 	}()
 	select {
 	case <-bothStarted:
@@ -180,8 +180,8 @@ func TestHandlePlaybackInfoReturnsServiceUnavailableWhenToneMapProbeIsIncomplete
 	handler.SettingsRepo = stubSettingsReader{values: map[string]string{
 		config.PlaybackTranscodeSoftwareToneMapSettingKey: "true",
 	}}
-	handler.compatToneMapProbe = func(context.Context, string, string, string) (tonemap.Capabilities, error) {
-		return nil, context.DeadlineExceeded
+	handler.compatToneMapProbe = func(context.Context, string, string, string) (tonemap.ProbeResult, error) {
+		return tonemap.ProbeResult{}, context.DeadlineExceeded
 	}
 
 	request := httptest.NewRequest(http.MethodPost, "/Items/"+routeID+"/PlaybackInfo", strings.NewReader(`{"EnableDirectPlay":false,"EnableDirectStream":false}`))

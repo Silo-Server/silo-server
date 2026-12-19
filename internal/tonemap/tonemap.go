@@ -702,41 +702,67 @@ type Capability struct {
 	Backend     string       `json:"backend"`
 	Filter      string       `json:"filter"`
 	SourceKinds []SourceKind `json:"source_kinds"`
-	// Keep the probe status with the live result as inventories are pooled
-	// and copied. It is not a capability to advertise or persist.
-	vulkanTimeouts []SourceKind
 }
 
 // Capabilities is the validated executor inventory for one server or node.
 type Capabilities []Capability
 
-// MarkVulkanTimeout records a kind left unverified by a Vulkan deadline.
-// Only software may have passed, so retain this status with either mode.
-func (c Capabilities) MarkVulkanTimeout(kind SourceKind) {
-	if !ValidSourceKind(kind) || IsSDRSource(kind) || kind == SourcePQFullRange {
-		return
-	}
-	for i := range c {
-		if !slices.Contains(c[i].vulkanTimeouts, kind) {
-			c[i].vulkanTimeouts = append(c[i].vulkanTimeouts, kind)
-		}
+// ProbeResult keeps live retry information separate from the routes that
+// passed. A worker can have pending checks even if no route passed.
+type ProbeResult struct {
+	Capabilities
+	VulkanTimeouts
+}
+
+// VulkanTimeouts tracks only the source kinds a Vulkan deadline left
+// unverified. It travels in the live worker header, never in stored reports.
+type VulkanTimeouts struct {
+	kinds []SourceKind
+}
+
+// Clone isolates the result from changes to a pooled inventory.
+func (p *ProbeResult) Clone() ProbeResult {
+	result := *p
+	result.Capabilities = slices.Clone(p.Capabilities)
+	result.kinds = slices.Clone(p.kinds)
+	return result
+}
+
+// Merge includes a worker's validated routes and outstanding checks.
+func (p *ProbeResult) Merge(other ProbeResult) {
+	p.Capabilities = append(p.Capabilities, other.Capabilities...)
+	for _, kind := range other.kinds {
+		p.MarkVulkanTimeout(kind)
 	}
 }
 
-// VulkanTimedOut reports whether the inventory needs a short cache lifetime.
-func (c Capabilities) VulkanTimedOut() bool {
-	return slices.ContainsFunc(c, func(v Capability) bool { return len(v.vulkanTimeouts) > 0 })
+// MarkVulkanTimeout records a kind left unverified by a Vulkan deadline.
+func (v *VulkanTimeouts) MarkVulkanTimeout(kind SourceKind) {
+	if ValidSourceKind(kind) && !IsSDRSource(kind) && kind != SourcePQFullRange && !slices.Contains(v.kinds, kind) {
+		v.kinds = append(v.kinds, kind)
+	}
+}
+
+// VulkanTimedOut reports whether the probe needs an early retry.
+func (v *VulkanTimeouts) VulkanTimedOut() bool {
+	return len(v.kinds) != 0
 }
 
 // VulkanTimedOutFor includes checks skipped after an opening PQ timeout.
-func (c Capabilities) VulkanTimedOutFor(kind SourceKind) bool {
-	return slices.ContainsFunc(c, func(v Capability) bool { return slices.Contains(v.vulkanTimeouts, kind) })
+func (v *VulkanTimeouts) VulkanTimedOutFor(kind SourceKind) bool {
+	return slices.Contains(v.kinds, kind)
 }
 
 // ProbePending reports whether a missing route could become available on
 // retry. A validated route allowed by policy can be used immediately.
-func (c Capabilities) ProbePending(policy Policy, kind SourceKind) bool {
-	return policy.Allows(ModeHardware) && c.VulkanTimedOutFor(kind) && !c.SupportsPolicy(policy, kind)
+func (p *ProbeResult) ProbePending(policy Policy, kind SourceKind) bool {
+	return policy.Allows(ModeHardware) && p.VulkanTimedOutFor(kind) && !p.SupportsPolicy(policy, kind)
+}
+
+// ExecutorPending checks the exact mode frozen into an existing recipe.
+// A software route cannot satisfy a request for a pending hardware route.
+func (p *ProbeResult) ExecutorPending(mode Mode, kind SourceKind) bool {
+	return mode == ModeHardware && p.ProbePending(PolicyHardwareOnly, kind)
 }
 
 // lookup finds an executor of the requested mode that supports the source kind.

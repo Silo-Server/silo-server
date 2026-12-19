@@ -119,30 +119,37 @@ func TestValidateLocalTransportCapabilitiesV3MarksOnlyDefiniteMismatchIneligible
 		ToneMapMode: tonemap.ModeHardware, ToneMapSourceKind: tonemap.SourcePQ,
 	}
 	for name, tc := range map[string]struct {
-		probe            func(context.Context, string, string, string) (tonemap.Capabilities, error)
+		probe            func(context.Context, string, string, string) (tonemap.ProbeResult, error)
 		registryProbeErr error
 		wantIneligible   bool
 	}{
 		"executor lacks the source kind": {
-			probe: func(context.Context, string, string, string) (tonemap.Capabilities, error) {
-				return tonemap.Capabilities{{
+			probe: func(context.Context, string, string, string) (tonemap.ProbeResult, error) {
+				return tonemap.ProbeResult{Capabilities: tonemap.Capabilities{{
 					Mode: tonemap.ModeSoftware, Backend: tonemap.BackendSoftware, Filter: tonemap.SoftwareFilterBT2390,
 					SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ},
-				}}, nil
+				}}}, nil
 			},
 			wantIneligible: true,
 		},
+		"Vulkan has not finished hardware PQ": {
+			probe: func(context.Context, string, string, string) (tonemap.ProbeResult, error) {
+				var result tonemap.ProbeResult
+				result.MarkVulkanTimeout(tonemap.SourcePQ)
+				return result, nil
+			},
+		},
 		"capability probe timed out": {
-			probe: func(context.Context, string, string, string) (tonemap.Capabilities, error) {
-				return nil, context.DeadlineExceeded
+			probe: func(context.Context, string, string, string) (tonemap.ProbeResult, error) {
+				return tonemap.ProbeResult{}, context.DeadlineExceeded
 			},
 		},
 		"transformation probe timed out": {
-			probe: func(context.Context, string, string, string) (tonemap.Capabilities, error) {
-				return tonemap.Capabilities{{
+			probe: func(context.Context, string, string, string) (tonemap.ProbeResult, error) {
+				return tonemap.ProbeResult{Capabilities: tonemap.Capabilities{{
 					Mode: tonemap.ModeSoftware, Backend: tonemap.BackendSoftware, Filter: tonemap.SoftwareFilterBT2390,
 					SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ},
-				}}, nil
+				}}}, nil
 			},
 			registryProbeErr: context.DeadlineExceeded,
 		},
@@ -222,12 +229,12 @@ func TestPrepareTransportV3IneligibleLocalExecutorKeepsPreflightRejection(t *tes
 		config.PlaybackTranscodeSoftwareToneMapSettingKey: "true",
 	}}
 	var localProbes atomic.Int32
-	handler.v3ToneMapProbe = func(context.Context, string, string, string) (tonemap.Capabilities, error) {
+	handler.v3ToneMapProbe = func(context.Context, string, string, string) (tonemap.ProbeResult, error) {
 		localProbes.Add(1)
-		return tonemap.Capabilities{{
+		return tonemap.ProbeResult{Capabilities: tonemap.Capabilities{{
 			Mode: tonemap.ModeSoftware, Backend: tonemap.BackendSoftware, Filter: tonemap.SoftwareFilterBT2390,
 			SourceKinds: []tonemap.SourceKind{tonemap.SourceHLG},
-		}}, nil
+		}}}, nil
 	}
 	file := stableToneMapTransportFileV3(t)
 	result := playback.PlannerResultV3{

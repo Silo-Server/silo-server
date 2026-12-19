@@ -13,8 +13,9 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
+	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/scanner"
-	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
 
 // mediaSourceOwners resolves file ids from a fixed map, standing in for the
@@ -72,11 +73,15 @@ func TestPlaybackInfoKeepsSDRVersionWhileHDRProbeIsPending(t *testing.T) {
 		config.PlaybackTranscodeHardwareToneMapSettingKey: "true",
 		config.PlaybackTranscodeSoftwareToneMapSettingKey: "false",
 	}}
-	h.compatToneMapProbe = func(context.Context, string, string, string) (tonemap.Capabilities, error) {
-		caps := tonemap.Capabilities{{Mode: tonemap.ModeHardware, Backend: tonemap.BackendVAAPI, SourceKinds: []tonemap.SourceKind{tonemap.SourceSDRBT709}}}
-		caps.MarkVulkanTimeout(tonemap.SourcePQ)
-		return caps, nil
-	}
+	// A cold worker can time out before any tone map conversion succeeds.
+	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-Silo-Tone-Map-Probe-Timeout", "pq")
+		writeJSON(w, http.StatusOK, playback.HWAccelInfo{})
+	}))
+	defer node.Close()
+	h.NodeKeys = nodeauthtest.SameKey("secret")
+	h.NodePlanner = compatToneMapInventoryPlanner{urls: []string{node.URL}}
+	requireCompatWorkerRouting(h)
 
 	const body = `{"EnableDirectPlay":false,"EnableDirectStream":false,"AllowVideoStreamCopy":false}`
 	hdrID := h.codec.EncodeIntID(EncodedIDMediaSource, 42)

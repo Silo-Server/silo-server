@@ -786,8 +786,10 @@ func TestRelayMoveEndsOnSourceToneMapRefusal(t *testing.T) {
 			f.handler.v3NodeCapabilities = map[v3NodeCapabilityKey]v3NodeCapabilityCache{}
 		}
 		f.handler.v3NodeCapabilities[transcodeCapabilityKey(url)] = v3NodeCapabilityCache{
-			toneMapCapabilities: tonemap.Capabilities{{Mode: tonemap.ModeSoftware, Backend: "none", Filter: "tonemap", SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ}}},
-			expiresAt:           time.Now().Add(time.Hour),
+			toneMapCapabilities: tonemap.ProbeResult{Capabilities: tonemap.Capabilities{{
+				Mode: tonemap.ModeSoftware, Backend: "none", Filter: "tonemap", SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ},
+			}}},
+			expiresAt: time.Now().Add(time.Hour),
 		}
 		f.handler.v3NodeCapabilitiesMu.Unlock()
 	}

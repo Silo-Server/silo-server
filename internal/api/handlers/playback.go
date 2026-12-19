@@ -340,7 +340,7 @@ type PlaybackHandler struct {
 	v3RegistryMu         sync.Mutex
 	v3Registry           *playback.TransformationRegistryV3
 	v3RegistryProbe      func(context.Context, string, tonemap.Capabilities) (*playback.TransformationRegistryV3, error)
-	v3ToneMapProbe       func(context.Context, string, string, string) (tonemap.Capabilities, error)
+	v3ToneMapProbe       func(context.Context, string, string, string) (tonemap.ProbeResult, error)
 	v3RouteNodeProbe     func(context.Context, string) bool // nil: probeRouteNodeV3
 	v3NodeCapabilitiesMu sync.Mutex
 	v3NodeCapabilities   map[v3NodeCapabilityKey]v3NodeCapabilityCache

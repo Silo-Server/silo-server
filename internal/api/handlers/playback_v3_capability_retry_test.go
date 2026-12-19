@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/tonemap"
@@ -237,4 +238,31 @@ func TestRemoteRemuxSurvivesVulkanRetry(t *testing.T) {
 		t.Fatalf("failed Vulkan retry lost the working SDR route: %v, %v (requests %d)", caps, err, requests.Load())
 	}
 	checkRemux()
+}
+
+func TestPlanPlaybackV3RetriesPendingVulkanWithoutToneMapRoutes(t *testing.T) {
+	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-Silo-Tone-Map-Probe-Timeout", "pq")
+		writeJSON(w, http.StatusOK, playback.HWAccelInfo{Transformations: remoteHLSPlanV3().Transformations})
+	}))
+	defer node.Close()
+	h := newKeyedPlaybackHandler(nil)
+	h.NodePlanner = enumeratingNodePlannerV3{urls: []string{node.URL}}
+	policy := config.DefaultPlaybackRoutingPolicy()
+	policy.VideoTranscodeExecution = config.PlaybackExecutionWorkerOnly
+	ctx := withPlaybackRoutingPolicySnapshotV3(t.Context(), policy)
+	registry := playback.NewTransformationRegistryV3(nil)
+	presetLocalRegistryV3(h, registry)
+	file := stableToneMapTransportFileV3(t)
+	req := v3HandlerStartRequest()
+	req.ClientPlaybackContext.Deliveries[playback.DeliveryClassHLSV3] = playback.DeliveryCapabilityV3{
+		Enabled: true, SupportedOnDevice: true, VideoCodecs: []string{"h264"}, AudioDecodeCodecs: []string{"aac"},
+	}
+	result, err := h.planPlaybackWithCapabilitiesV3(ctx, playback.PlannerInputV3{
+		Request: req, RequestedFile: file, EffectiveFile: file, Registry: registry,
+		Settings: playback.PlannerSettingsV3{TranscodeEnabled: true, Allow4KTranscode: true, HardwareToneMapEnabled: true},
+	})
+	if !errors.Is(err, context.DeadlineExceeded) || !result.ToneMapDependentRefusal() {
+		t.Fatalf("pending PQ plan = %s (error %v), want a retryable refusal", playback.ExplainPlannerResultV3(result), err)
+	}
 }

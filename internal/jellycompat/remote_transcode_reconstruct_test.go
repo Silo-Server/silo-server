@@ -489,6 +489,23 @@ func TestStartRemoteToneMapReportsConfirmedExecutorAndFallback(t *testing.T) {
 	}
 }
 
+func TestRemoteToneMapSoftwareRetryIgnoresPendingVulkan(t *testing.T) {
+	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-Silo-Tone-Map-Probe-Timeout", "pq")
+		writeJSON(w, http.StatusOK, playback.HWAccelInfo{ToneMapCapabilities: tonemap.Capabilities{{
+			Mode: tonemap.ModeSoftware, Backend: tonemap.BackendSoftware, Filter: tonemap.SoftwareFilterSilo,
+			SourceKinds: []tonemap.SourceKind{tonemap.SourceHLG},
+		}}})
+	}))
+	defer node.Close()
+	h, _, _, _, source := newManifestToneMapFailoverHandler(t, node.URL, false)
+	file := h.fileResolver.(testCompatFileResolver).file
+	err := h.startRemoteTranscodeWithToneMapMode(t.Context(), "play-1", "upstream-1", source, file, 0, node.URL, tonemap.ModeSoftware, false)
+	if !errors.Is(err, errHDRTranscodeUnsupported) {
+		t.Fatalf("software retry for PQ: %v, want unsupported", err)
+	}
+}
+
 func TestStartRemoteToneMapTimeoutFallsBackToSoftwareAfterCleanup(t *testing.T) {
 	previousTimeout := compatRemoteTranscodeStartTimeout
 	compatRemoteTranscodeStartTimeout = 200 * time.Millisecond

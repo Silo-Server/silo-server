@@ -1108,7 +1108,7 @@ func ResolveToneMapExecutor(ctx context.Context, opts TranscodeOpts) (TranscodeO
 	backend := ResolveHWAccelWithFFmpegContext(ctx, opts.HWAccel, opts.FFmpegPath, opts.HWDevice)
 	bin, device := ResolveFFmpegPath(opts.FFmpegPath), ToneMapProbeDevice(opts.HWDevice, backend)
 	capabilities, err := tonemap.ProbeAvailable(ctx, bin, backend, device)
-	if err == nil && opts.ToneMapMode == tonemap.ModeHardware && capabilities.ProbePending(tonemap.PolicyHardwareOnly, opts.ToneMapSourceKind) {
+	if err == nil && capabilities.ExecutorPending(opts.ToneMapMode, opts.ToneMapSourceKind) {
 		// Only an unverified frozen route needs the retry's new result.
 		capabilities, err = tonemap.Probe(ctx, bin, backend, device)
 	}
@@ -1116,7 +1116,7 @@ func ResolveToneMapExecutor(ctx context.Context, opts TranscodeOpts) (TranscodeO
 		return opts, fmt.Errorf("%w: probe tone-map executor: %w", ErrToneMapExecutorUnavailable, err)
 	}
 	if !capabilities.Supports(opts.ToneMapMode, opts.ToneMapSourceKind) {
-		if opts.ToneMapMode == tonemap.ModeHardware && capabilities.ProbePending(tonemap.PolicyHardwareOnly, opts.ToneMapSourceKind) {
+		if capabilities.ExecutorPending(opts.ToneMapMode, opts.ToneMapSourceKind) {
 			return opts, fmt.Errorf("%w: Vulkan probe: %w", ErrToneMapExecutorUnavailable, context.DeadlineExceeded)
 		}
 		return opts, fmt.Errorf("tone-map executor is not validated")

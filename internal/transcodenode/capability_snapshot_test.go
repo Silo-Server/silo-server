@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/nodeauth"
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/tonemap"
@@ -214,6 +215,28 @@ func TestUnsettledCapabilitySnapshotBacksOff(t *testing.T) {
 	}
 }
 
+func TestHWCapabilitiesReportsPendingVulkanWithoutAnExecutor(t *testing.T) {
+	s := newProbingTestServer(t)
+	info := playback.HWAccelInfo{TransportFeatures: []string{playback.TransportFeaturePreparedTracksV1}}
+	info.CapabilityHash = playback.ComputeCapabilityHash(info)
+	info.MarkVulkanTimeout(tonemap.SourcePQ)
+	s.storeCapabilitySnapshotLocked(s.currentCapabilityKey(), info, "")
+	node := httptest.NewServer(s.Handler())
+	defer node.Close()
+
+	got, data, status, err := FetchHWCapabilitiesPayload(t.Context(), node.Client(), node.URL, nodeauth.TargetTranscode, nodeauthtest.NodeKey(testNodeKey))
+	probe := got.ToneMapProbe()
+	if err != nil || status != http.StatusOK || !slices.Contains(got.TransportFeatures, playback.TransportFeaturePreparedTracksV1) ||
+		!probe.ProbePending(tonemap.PolicyHardwareOnly, tonemap.SourcePQ) {
+		t.Fatalf("lost prepared tracks or pending PQ: %d, %v, %v", status, got, err)
+	}
+	var stored playback.HWAccelInfo
+	if err := json.Unmarshal(data, &stored); err != nil || len(stored.ToneMapCapabilities) != 0 ||
+		stored.VulkanTimedOut() || playback.ComputeCapabilityHash(got) != info.CapabilityHash {
+		t.Fatalf("pending PQ changed the stored report: %s", data)
+	}
+}
+
 // The worker must still answer a new client's first request while it retries
 // a missing Vulkan conversion, even without the scheduled refresh loop.
 func TestHWCapabilitiesServeValidatedRoutesDuringVulkanRetry(t *testing.T) {
@@ -228,7 +251,7 @@ func TestHWCapabilitiesServeValidatedRoutesDuringVulkanRetry(t *testing.T) {
 				{Mode: tonemap.ModeHardware, Backend: tonemap.BackendVAAPI, SourceKinds: []tonemap.SourceKind{tonemap.SourceSDRBT709}},
 			},
 		}
-		info.ToneMapCapabilities.MarkVulkanTimeout(tonemap.SourcePQ)
+		info.MarkVulkanTimeout(tonemap.SourcePQ)
 		s.storeCapabilitySnapshotLocked(s.currentCapabilityKey(), info, "")
 		<-time.After(unsettledCapabilitySnapshotTTL)
 

@@ -65,16 +65,16 @@ func compatHEVCNodeSupportsSource(node *nodepool.Node, source PlaybackMediaSourc
 	info, ok := compatNodeReport(node)
 	return ok && compatSupportsHEVCEncoding(info.Transformations) &&
 		(compatHLSRecipeSourceAudioChannels(source) == 0 || compatSupportsAudioBoost(info.Transformations)) &&
-		compatHEVCToneMapSupported(source, info.ToneMapCapabilities, policy)
+		compatHEVCToneMapSupported(source, info.ToneMapProbe(), policy)
 }
 
-func compatHEVCToneMapSupported(source PlaybackMediaSource, capabilities tonemap.Capabilities, policy tonemap.Policy) bool {
+func compatHEVCToneMapSupported(source PlaybackMediaSource, capabilities tonemap.ProbeResult, policy tonemap.Policy) bool {
 	if !compatVersionRequiresToneMap(source.Version) {
 		return true
 	}
 	_, err := resolveCompatToneMapRecipeWithPolicy(&models.MediaFile{
 		ID: source.FileID, HDR: source.Version.HDR, VideoTracks: source.Version.VideoTracks,
-	}, capabilities, policy)
+	}, capabilities, policy, "")
 	return err == nil
 }
 

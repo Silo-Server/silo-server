@@ -698,7 +698,7 @@ func (s *Server) cachedCapabilitySnapshot(key transcodeCapabilityKey) (playback.
 	if snap == nil || snap.key != key || (!snap.expiresAt.IsZero() && !now.Before(snap.expiresAt)) {
 		return playback.HWAccelInfo{}, false
 	}
-	if !now.Before(snap.refreshAt) && snap.info.ToneMapCapabilities.VulkanTimedOut() && s.capabilityRefreshing.CompareAndSwap(false, true) {
+	if !now.Before(snap.refreshAt) && snap.info.VulkanTimedOut() && s.capabilityRefreshing.CompareAndSwap(false, true) {
 		// The build has its own deadline and serves later clients even
 		// after the request that noticed the retry has gone away.
 		go s.runCapabilityRefresh(context.Background())
@@ -726,7 +726,7 @@ func (s *Server) storeCapabilitySnapshotLocked(key transcodeCapabilityKey, info 
 	now := time.Now()
 	snap := &cachedTranscodeCapabilitySnapshot{key: key, info: info, refreshAt: now.Add(capabilitySnapshotInterval)}
 	switch retryAt, probeRetries := tonemap.ProbeRetryAt(playback.ResolveFFmpegPath(key.ffmpegPath), info.Resolved, toneMapDevice); {
-	case info.ToneMapCapabilities.VulkanTimedOut() && configuredEncoderVerified(key.hwAccel, info):
+	case info.VulkanTimedOut() && configuredEncoderVerified(key.hwAccel, info):
 		// Retry Vulkan early without withdrawing the validated report.
 		// A failed retry must not extend the report's normal lifetime.
 		snap.expiresAt = snap.refreshAt
@@ -1823,11 +1823,12 @@ func (s *Server) buildCapabilitySnapshotLocked(ctx context.Context) (playback.HW
 	}
 	info.ProbeRequestTimeoutMillis = playback.CapabilityRequestTimeout(configuredHWAccel, hwDevice).Milliseconds()
 	toneMapDevice := playback.ToneMapProbeDevice(hwDevice, info.Resolved)
-	capabilities, err := tonemap.Probe(resolveCtx, playback.ResolveFFmpegPath(ffmpegPath), info.Resolved, toneMapDevice)
+	probe, err := tonemap.Probe(resolveCtx, playback.ResolveFFmpegPath(ffmpegPath), info.Resolved, toneMapDevice)
 	if err != nil {
 		return playback.HWAccelInfo{}, "", err
 	}
-	info.ToneMapCapabilities = capabilities
+	info.ToneMapCapabilities = probe.Capabilities
+	info.VulkanTimeouts = probe.VulkanTimeouts
 	registry, err := playback.ProbeTransformationRegistryWithToneMapV3Result(resolveCtx, ffmpegPath, info.ToneMapCapabilities)
 	if err != nil {
 		return playback.HWAccelInfo{}, "", err
@@ -1880,7 +1881,7 @@ func (s *Server) handleHWCapabilities(w http.ResponseWriter, r *http.Request) {
 
 func writeHWCapabilities(w http.ResponseWriter, r *http.Request, info playback.HWAccelInfo) {
 	for _, kind := range tonemap.AllSourceKinds() {
-		if info.ToneMapCapabilities.VulkanTimedOutFor(kind) {
+		if info.VulkanTimedOutFor(kind) {
 			w.Header().Add(toneMapProbeTimeoutHeader, string(kind))
 		}
 	}
@@ -1956,7 +1957,7 @@ func (s *Server) runCapabilityRefresh(ctx context.Context) {
 	previous := s.storedCapabilityHash()
 	info, err := s.buildCapabilitySnapshot(ctx)
 	if err != nil {
-		if snap != nil && snap.info.ToneMapCapabilities.VulkanTimedOut() {
+		if snap != nil && snap.info.VulkanTimedOut() {
 			// Back off without restoring a snapshot superseded by a rebuild.
 			next := *snap
 			next.refreshAt = time.Now().Add(unsettledCapabilitySnapshotTTL)

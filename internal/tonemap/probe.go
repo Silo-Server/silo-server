@@ -53,11 +53,11 @@ type CommandRunner func(context.Context, string, ...string) ([]byte, error)
 // retryAt schedules a new probe. Only a Vulkan timeout leaves verified
 // routes available to callers during that retry, bounded by serveUntil.
 type probeCacheEntry struct {
-	capabilities Capabilities
-	retryAt      time.Time
-	serveUntil   time.Time
-	refreshing   bool
-	refreshErr   error
+	result     ProbeResult
+	retryAt    time.Time
+	serveUntil time.Time
+	refreshing bool
+	refreshErr error
 }
 
 var probeCache = struct {
@@ -79,22 +79,22 @@ type probeOptions struct {
 
 // Probe returns the cached, smoke-tested tone-map capabilities for an FFmpeg
 // binary and hardware configuration.
-func Probe(ctx context.Context, ffmpegPath, hardwareBackend, hardwareDevice string) (Capabilities, error) {
+func Probe(ctx context.Context, ffmpegPath, hardwareBackend, hardwareDevice string) (ProbeResult, error) {
 	return probeCachedWithAccess(ctx, ffmpegPath, hardwareBackend, hardwareDevice, runCommand, time.Now, probeOptions{checkDeviceAccess: true})
 }
 
 // ProbeAvailable returns validated routes while a timed out Vulkan
 // conversion is being retried. Use Probe to build a fresh worker snapshot.
-func ProbeAvailable(ctx context.Context, ffmpegPath, hardwareBackend, hardwareDevice string) (Capabilities, error) {
+func ProbeAvailable(ctx context.Context, ffmpegPath, hardwareBackend, hardwareDevice string) (ProbeResult, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return ProbeResult{}, err
 	}
 	return probeCachedWithAccess(ctx, ffmpegPath, hardwareBackend, hardwareDevice, runCommand, time.Now, probeOptions{checkDeviceAccess: true, servePartial: true})
 }
 
 // probeCached coalesces identical probes without allowing one caller's
 // cancellation to abort the shared work needed by other playback requests.
-func probeCached(ctx context.Context, ffmpegPath, hardwareBackend, hardwareDevice string, run CommandRunner, now func() time.Time) (Capabilities, error) {
+func probeCached(ctx context.Context, ffmpegPath, hardwareBackend, hardwareDevice string, run CommandRunner, now func() time.Time) (ProbeResult, error) {
 	return probeCachedWithAccess(ctx, ffmpegPath, hardwareBackend, hardwareDevice, run, now, probeOptions{})
 }
 
@@ -104,8 +104,8 @@ func probeCachedWithAccess(
 	run CommandRunner,
 	now func() time.Time,
 	opts probeOptions,
-) (Capabilities, error) {
-	var available Capabilities
+) (ProbeResult, error) {
+	var available *ProbeResult
 	probeCache.Lock()
 	key := probeCacheKey(probeCache.generation, ffmpegPath, hardwareBackend, hardwareDevice)
 	cached, ok := probeCache.entries[key]
@@ -114,20 +114,20 @@ func probeCachedWithAccess(
 	// device identities. Don't serve a route or start a retry on its behalf.
 	if opts.servePartial && ctx.Err() != nil {
 		probeCache.Unlock()
-		return nil, ctx.Err()
+		return ProbeResult{}, ctx.Err()
 	}
 	if ok && probeCacheEntryCurrent(cached, at) {
 		probeCache.Unlock()
 		if !opts.servePartial && cached.refreshErr != nil {
-			return nil, cached.refreshErr
+			return ProbeResult{}, cached.refreshErr
 		}
-		return slices.Clone(cached.capabilities), nil
+		return cached.result.Clone(), nil
 	}
 	if opts.servePartial && at.Before(cached.serveUntil) {
-		available = slices.Clone(cached.capabilities)
+		available = &cached.result
 		if cached.refreshing {
 			probeCache.Unlock()
-			return available, nil
+			return available.Clone(), nil
 		}
 		// Only the first reader needs a background waiter. A worker
 		// building a fresh report joins the same flight below.
@@ -148,7 +148,7 @@ func probeCachedWithAccess(
 		cached, ok := probeCache.entries[key]
 		probeCache.Unlock()
 		if ok && probeCacheEntryCurrent(cached, now()) {
-			return slices.Clone(cached.capabilities), cached.refreshErr
+			return cached.result.Clone(), cached.refreshErr
 		}
 		probeCtx, cancel := context.WithTimeout(context.Background(), ProbeTotalTimeout(hardwareBackend, hardwareDevice))
 		defer cancel()
@@ -159,13 +159,13 @@ func probeCachedWithAccess(
 			return nil, err
 		}
 		logProbeResult(probeCtx, key, ffmpegPath, hardwareBackend, hardwareDevice, result, verdict)
-		entry := probeCacheEntry{capabilities: slices.Clone(result)}
+		entry := probeCacheEntry{result: result.Clone()}
 		completed := now()
 		switch {
 		case result.VulkanTimedOut():
 			entry.retryAt = completed.Add(probeNegativeTTL)
 			entry.serveUntil = completed.Add(vulkanSnapshotTTL)
-		case !CapabilitiesComplete(result, hardwareBackend):
+		case !CapabilitiesComplete(result.Capabilities, hardwareBackend):
 			entry.retryAt = completed.Add(probeNegativeTTL)
 		case dolbyVisionUnsettled:
 			entry.retryAt = completed.Add(probeUnsettledDolbyVisionTTL)
@@ -182,22 +182,22 @@ func probeCachedWithAccess(
 	}
 	if available != nil {
 		go releaseAfterProbe()
-		return available, nil
+		return available.Clone(), nil
 	}
 	select {
 	case <-ctx.Done():
 		go releaseAfterProbe()
-		return nil, ctx.Err()
+		return ProbeResult{}, ctx.Err()
 	case result := <-resultCh:
 		probesInFlight.Add(-1)
 		if result.Err != nil {
-			return nil, result.Err
+			return ProbeResult{}, result.Err
 		}
-		capabilities, ok := result.Val.(Capabilities)
+		inventory, ok := result.Val.(ProbeResult)
 		if !ok {
-			return nil, errors.New("invalid shared tone-map probe result")
+			return ProbeResult{}, errors.New("invalid shared tone-map probe result")
 		}
-		return append(Capabilities(nil), capabilities...), nil
+		return inventory.Clone(), nil
 	}
 }
 
@@ -228,7 +228,7 @@ func probeWithRunner(
 	ffmpegPath, hardwareBackend, hardwareDevice string,
 	run CommandRunner,
 	checkDeviceAccess bool,
-) (Capabilities, hardwareProbeVerdict, bool, error) {
+) (ProbeResult, hardwareProbeVerdict, bool, error) {
 	var transientErr error
 	timedOut := ""
 	dolbyVisionUnsettled := false
@@ -269,22 +269,20 @@ func probeWithRunner(
 		if timedOut == "" {
 			timedOut = "the probe as a whole"
 		}
-		return nil, hardwareProbeVerdict{filter: verdict.filter, timedOut: timedOut}, false, transientErr
+		return ProbeResult{}, hardwareProbeVerdict{filter: verdict.filter, timedOut: timedOut}, false, transientErr
 	}
+	result := ProbeResult{Capabilities: capabilities}
 	if len(vulkanTimeouts) > 0 {
-		if len(capabilities) == 0 {
-			return nil, hardwareProbeVerdict{filter: verdict.filter, timedOut: "Vulkan test conversion"}, false, context.DeadlineExceeded
-		}
 		// With a listed fallback, an opening PQ timeout skips the rest
 		// of the Vulkan checks. They need a retry too. A conversion that
 		// actually ran and was refused has a definitive answer.
 		for _, kind := range smokeKindsForFilter(HardwareFilterLibplacebo) {
 			if slices.Contains(vulkanTimeouts, kind) || !slices.Contains(vulkanTried, kind) {
-				capabilities.MarkVulkanTimeout(kind)
+				result.MarkVulkanTimeout(kind)
 			}
 		}
 	}
-	return capabilities, verdict, dolbyVisionUnsettled, nil
+	return result, verdict, dolbyVisionUnsettled, nil
 }
 
 // inventoryRunner identifies a failed conversion by its input kind without
@@ -521,8 +519,8 @@ func ProbeWithRunner(
 	ffmpegPath, hardwareBackend, hardwareDevice string,
 	run CommandRunner,
 ) Capabilities {
-	capabilities, _, _, _ := probeWithRunner(ctx, ffmpegPath, hardwareBackend, hardwareDevice, run, false)
-	return capabilities
+	result, _, _, _ := probeWithRunner(ctx, ffmpegPath, hardwareBackend, hardwareDevice, run, false)
+	return result.Capabilities
 }
 
 // hardwareProbeVerdict says why a configured hardware executor did or did not
@@ -1105,7 +1103,8 @@ var probeResultLogged sync.Map
 // logProbeResult records which tone-map executors validated. Without it an
 // operator whose GPU fails the hardware smoke sees only software transcodes,
 // or a refused HDR playback, and nothing saying why.
-func logProbeResult(ctx context.Context, cacheKey, ffmpegPath, hardwareBackend, hardwareDevice string, capabilities Capabilities, verdict hardwareProbeVerdict) {
+func logProbeResult(ctx context.Context, cacheKey, ffmpegPath, hardwareBackend, hardwareDevice string, result ProbeResult, verdict hardwareProbeVerdict) {
+	capabilities := result.Capabilities
 	backend := strings.ToLower(strings.TrimSpace(hardwareBackend))
 	device := strings.TrimSpace(hardwareDevice)
 	attrs := []any{"component", "tonemap", "ffmpeg", ffmpegPath}
@@ -1119,7 +1118,7 @@ func logProbeResult(ctx context.Context, cacheKey, ffmpegPath, hardwareBackend, 
 		attrs = append(attrs,
 			"hardware_backend", backend, "hardware_device", device,
 			"hardware_filter", verdict.filter, "hardware_kinds", joinSourceKinds(hardware.SourceKinds))
-		if capabilities.VulkanTimedOut() {
+		if result.VulkanTimedOut() {
 			attrs = append(attrs, "timed_out", "Vulkan test conversion")
 		}
 		if len(hardware.SourceKinds) == 0 {

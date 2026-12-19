@@ -151,10 +151,10 @@ func TestPrepareTransportV3UsesSoftwareDuringVulkanRetry(t *testing.T) {
 	result.Plan.Transformations = append(result.Plan.Transformations, playback.TransformationV3{
 		Name: playback.TransformationHDRToSDRToneMapV3, Executor: playback.ExecutorServerV3, RecipeVersion: result.ToneMapRecipeVersion,
 	})
-	caps := tonemap.Capabilities{{
+	caps := tonemap.ProbeResult{Capabilities: tonemap.Capabilities{{
 		Mode: tonemap.ModeSoftware, Backend: tonemap.BackendSoftware, Filter: tonemap.SoftwareFilterBT2390,
 		SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ},
-	}}
+	}}}
 	caps.MarkVulkanTimeout(tonemap.SourcePQ)
 	h.v3NodeCapabilities = map[v3NodeCapabilityKey]v3NodeCapabilityCache{
 		transcodeCapabilityKey(node.URL): {

@@ -150,7 +150,7 @@ func softwarePQToneMap() tonemap.Capabilities {
 
 // cachedToneMap is a node capability entry that stays fresh for a minute.
 func cachedToneMap(capabilities tonemap.Capabilities) remoteToneMapCapabilities {
-	return remoteToneMapCapabilities{capabilities: capabilities, expiresAt: time.Now().Add(time.Minute)}
+	return remoteToneMapCapabilities{probe: tonemap.ProbeResult{Capabilities: capabilities}, expiresAt: time.Now().Add(time.Minute)}
 }
 
 func newToneMapPreparerTest(t *testing.T, remote downloadprepare.RemotePreparer) (*NodeAwarePreparer, *recordingEncodePreparer, playback.TranscodeOpts) {
@@ -384,13 +384,13 @@ func TestNodeAwarePreparerCollectsToneMapCapabilitiesConcurrently(t *testing.T) 
 		&nodepool.Node{URL: second.URL, Enabled: true, Healthy: true},
 	)
 	type capabilityResult struct {
-		capabilities tonemap.Capabilities
-		err          error
+		probe tonemap.ProbeResult
+		err   error
 	}
 	result := make(chan capabilityResult, 1)
 	go func() {
-		capabilities, err := preparer.ToneMapCapabilities(context.Background())
-		result <- capabilityResult{capabilities: capabilities, err: err}
+		probe, err := preparer.ToneMapCapabilities(context.Background())
+		result <- capabilityResult{probe: probe, err: err}
 	}()
 	select {
 	case <-bothStarted:
@@ -403,8 +403,8 @@ func TestNodeAwarePreparerCollectsToneMapCapabilitiesConcurrently(t *testing.T) 
 	if got.err != nil {
 		t.Fatalf("capability inventory error = %v", got.err)
 	}
-	if len(got.capabilities) != 2 {
-		t.Fatalf("capabilities = %#v, want both nodes", got.capabilities)
+	if len(got.probe.Capabilities) != 2 {
+		t.Fatalf("capabilities = %#v, want both nodes", got.probe.Capabilities)
 	}
 }
 
@@ -545,7 +545,7 @@ func TestNodeAwarePreparerDoesNotCacheAnOvertakenCapabilityFetch(t *testing.T) {
 	preparer.capabilityMu.Lock()
 	entry, cached := preparer.capabilities[key]
 	preparer.capabilityMu.Unlock()
-	if cached && len(entry.capabilities) > 0 {
+	if cached && len(entry.probe.Capabilities) > 0 {
 		t.Fatalf("an overtaken fetch repopulated the cache: %+v", entry)
 	}
 	if _, err := preparer.toneMapCapabilitiesForNode(context.Background(), remote.URL); err != nil {
@@ -593,12 +593,12 @@ func TestNodeAwarePreparerDoesNotCacheAnOvertakenCapabilityFailure(t *testing.T)
 
 	// The reconfigured node is asked again rather than sitting behind a negative
 	// entry the invalidation should have outranked.
-	capabilities, err := preparer.toneMapCapabilitiesForNode(context.Background(), remote.URL)
+	probe, err := preparer.toneMapCapabilitiesForNode(context.Background(), remote.URL)
 	if err != nil {
 		t.Fatalf("second lookup: %v", err)
 	}
-	if len(capabilities) != 1 {
-		t.Fatalf("capabilities = %#v, want the reconfigured node's answer", capabilities)
+	if len(probe.Capabilities) != 1 {
+		t.Fatalf("capabilities = %#v, want the reconfigured node's answer", probe.Capabilities)
 	}
 	if hits.Load() != 2 {
 		t.Fatalf("node was asked %d times, want a second read after the invalidation", hits.Load())

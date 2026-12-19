@@ -88,7 +88,7 @@ func FetchHWCapabilitiesPayload(ctx context.Context, baseClient *http.Client, no
 	// HTTP intermediaries can combine repeated fields into a single list.
 	for _, value := range response.Header.Values(toneMapProbeTimeoutHeader) {
 		for kind := range strings.SplitSeq(value, ",") {
-			info.ToneMapCapabilities.MarkVulkanTimeout(tonemap.SourceKind(strings.TrimSpace(kind)))
+			info.MarkVulkanTimeout(tonemap.SourceKind(strings.TrimSpace(kind)))
 		}
 	}
 	return info, data, response.StatusCode, nil

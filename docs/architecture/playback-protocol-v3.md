@@ -2888,6 +2888,10 @@ separated list. It includes checks skipped after the opening PQ timeout and
 excludes conversions the driver refused. A missing route is retryable for a
 listed kind when policy allows hardware and no allowed route can play it.
 The header stays out of the stored capability report and its hash.
+Even if no tone mapping conversion passes, the worker sends this header
+and reports independently verified features such as prepared tracks and
+audio boost. It advertises HDR to SDR conversion only after a route passes.
+
 The early retry applies only to tone mapping. During a retry, playback and
 downloads can use the routes that passed, including software for a source
 whose hardware conversion timed out. A worker can serve its existing
