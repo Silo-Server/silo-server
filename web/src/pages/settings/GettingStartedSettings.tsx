@@ -1,20 +1,25 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { Link } from "react-router";
+import { Link, Navigate } from "react-router";
 import { Heart, MonitorSmartphone, Play, Sparkles } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { PageHeader } from "@/components/page/PageHeader";
 import { IntroSheet } from "@/components/onboarding/IntroSheet";
 import { Button } from "@/components/ui/button";
-import { useCompactOnboardingFlow, useOnboardingState } from "@/hooks/queries/onboarding";
+import {
+  useCompactOnboardingFlow,
+  useOnboardingCapabilities,
+  useOnboardingState,
+} from "@/hooks/queries/onboarding";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
 import { useT } from "@/i18n";
 
 /**
  * Settings → Getting started: resume or replay the introduction, and the
- * other first-run steps a profile can come back to. Listed only on servers
- * with the compact introduction (compact_flow).
+ * other first-run steps a profile can come back to. Only servers with the
+ * compact introduction (compact_flow) list it; opened directly on another
+ * server it returns to Settings. Task writes follow their own capability.
  */
 export default function GettingStartedSettings() {
   const t = useT();
@@ -22,12 +27,18 @@ export default function GettingStartedSettings() {
   const actingAdmin = useIsActingAdmin();
   // The sessions page is for whoever manages the account's sign-ins.
   const canManageSignIns = actingAdmin || profile?.is_primary === true;
-  const state = useOnboardingState();
-  const flow = useCompactOnboardingFlow();
+  const capabilities = useOnboardingCapabilities();
+  const compact = capabilities.data?.compact_flow === true;
+  const state = useOnboardingState({ enabled: compact });
+  const flow = useCompactOnboardingFlow({ enabled: compact });
   const sheet = flow.data?.steps.find((step) => step.kind === "sheet");
   const favorites = sheet?.actions?.find((action) => action.id === "favorites");
   const [open, setOpen] = useState(false);
   const done = state.data?.done === true;
+
+  if (capabilities.isPending) return null;
+  if (!compact) return <Navigate to="/settings" replace />;
+  const loadFailed = flow.isError || (flow.data !== undefined && !sheet);
 
   return (
     <div className="space-y-6">
@@ -41,11 +52,20 @@ export default function GettingStartedSettings() {
         title={t("web.settings.gettingStarted.intro.title")}
         description={t("web.settings.gettingStarted.intro.description")}
       >
-        <Button disabled={!sheet || !state.data} onClick={() => setOpen(true)}>
-          {done
-            ? t("web.settings.gettingStarted.intro.replay")
-            : t("web.settings.gettingStarted.intro.resume")}
-        </Button>
+        {loadFailed ? (
+          <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
+            {t("web.onboarding.sheet.loadFailed")}
+            <Button size="sm" variant="outline" onClick={() => void flow.refetch()}>
+              {t("common.tryAgain")}
+            </Button>
+          </div>
+        ) : (
+          <Button disabled={!sheet || !state.data} onClick={() => setOpen(true)}>
+            {done
+              ? t("web.settings.gettingStarted.intro.replay")
+              : t("web.settings.gettingStarted.intro.resume")}
+          </Button>
+        )}
       </Section>
 
       <Section
@@ -87,6 +107,7 @@ export default function GettingStartedSettings() {
           tourId={flow.data.tour_id}
           sheet={sheet}
           mode={done ? "replay" : "resume"}
+          tasks={capabilities.data?.tasks === true}
           onClose={() => setOpen(false)}
         />
       ) : null}

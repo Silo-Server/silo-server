@@ -16,7 +16,10 @@ CREATE TABLE IF NOT EXISTS user_profile_onboarding_tasks (
     updated_at TEXT NOT NULL,
     PRIMARY KEY (user_id, profile_id, task_id, scope),
     CONSTRAINT user_profile_onboarding_tasks_user_id_fkey
-        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    -- A write that races the profile's deletion can't leave a row behind.
+    CONSTRAINT user_profile_onboarding_tasks_profile_fkey
+        FOREIGN KEY (user_id, profile_id) REFERENCES user_profiles(user_id, id) ON DELETE CASCADE
 );
 
 -- +goose Down

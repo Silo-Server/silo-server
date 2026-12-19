@@ -32,20 +32,22 @@ type SheetAction struct {
 	Route string `json:"route,omitempty"`
 }
 
-// CompactProfile is what the compact flow reads from the active profile.
-type CompactProfile struct {
-	QualityPreference string
-	SubtitleMode      string
+// CompactPreferences are the profile's effective playback preferences: the
+// canonical playback.preferred_quality and playback.subtitle_mode values
+// after every scope and the administrator's defaults, empty when unknown.
+type CompactPreferences struct {
+	Quality      string
+	SubtitleMode string
 }
 
 // CompactFlowFor returns the one-step compact introduction for a surface.
 // Phone and web get the quality and subtitle choices prefilled with the
-// profile's values, the optional actions, the admin welcome message and
-// whether it must be acknowledged. TV gets the welcome message and whether
-// to mention favorites. hasTitles reports whether the profile can see any
-// title to pick as a favorite; it is consulted only when recommendations
-// are on, and a nil check means no titles.
-func CompactFlowFor(ctx context.Context, gates Gates, surface string, profile CompactProfile, hasTitles func(context.Context) bool) Flow {
+// profile's effective values, the optional actions, the admin welcome
+// message and whether it must be acknowledged. TV gets the welcome message
+// and whether to mention favorites. hasTitles reports whether the profile can
+// see any title to pick as a favorite; it is consulted only when
+// recommendations are on, and a nil check means no titles.
+func CompactFlowFor(ctx context.Context, gates Gates, surface string, prefs CompactPreferences, hasTitles func(context.Context) bool) Flow {
 	recommendations := gates.enabled(ctx, gateRecommendations)
 	sheet := Step{ID: StepIDIntroduction, Kind: KindSheet, WelcomeMessage: new("")}
 	if surface == SurfaceTV {
@@ -54,14 +56,57 @@ func CompactFlowFor(ctx context.Context, gates Gates, surface string, profile Co
 	}
 	sheet.RequireAck = new(false)
 	sheet.Settings = []SettingSpec{
-		withValue(tourSetting(StepIDPlaybackQuality), profile.QualityPreference),
-		withValue(tourSetting(stepIDSubtitles), profile.SubtitleMode),
+		withValue(qualitySetting(), prefs.Quality),
+		withValue(subtitleSetting(), prefs.SubtitleMode),
 	}
 	sheet.Actions = []SheetAction{}
 	if recommendations && hasTitles != nil && hasTitles(ctx) {
 		sheet.Actions = append(sheet.Actions, SheetAction{ID: ActionFavorites, Route: tasteSeedRoute})
 	}
 	return Flow{Version: Version, TourID: TourID, Steps: []Step{sheet}}
+}
+
+// The sheet writes the canonical settings playback reads, through
+// PUT /settings/values/{key} at profile scope. The legacy profile columns
+// the full tour writes are not what playback resolves.
+const (
+	settingPreferredQuality = "playback.preferred_quality"
+	settingSubtitleMode     = "playback.subtitle_mode"
+)
+
+// playback.preferred_quality values the sheet offers.
+const (
+	quality720p  = "720p"
+	quality1080p = "1080p"
+	quality2160p = "2160p"
+)
+
+// qualityLabels names every playback.preferred_quality value, so a stored
+// value the sheet doesn't offer still shows as itself.
+var qualityLabels = map[string]string{
+	valueAuto: "Auto", "480p": "480p", quality720p: quality720p, quality1080p: quality1080p, quality2160p: "4K", "original": "Original quality",
+}
+
+func qualitySetting() SettingSpec {
+	return SettingSpec{
+		Target:  TargetSetting,
+		Key:     settingPreferredQuality,
+		Control: "segmented",
+		Options: []SettingOption{
+			{Value: valueAuto, Label: qualityLabels[valueAuto]},
+			{Value: quality720p, Label: qualityLabels[quality720p]},
+			{Value: quality1080p, Label: qualityLabels[quality1080p]},
+			{Value: quality2160p, Label: qualityLabels[quality2160p]},
+		},
+		Default: valueAuto,
+	}
+}
+
+func subtitleSetting() SettingSpec {
+	spec := tourSetting(stepIDSubtitles)
+	spec.Target, spec.Key = TargetSetting, settingSubtitleMode
+	spec.Options = append([]SettingOption(nil), spec.Options...)
+	return spec
 }
 
 // tourSetting returns a copy of a tour step's setting so the compact sheet
@@ -75,11 +120,24 @@ func tourSetting(stepID string) SettingSpec {
 	panic("onboarding: tour has no setting step " + stepID)
 }
 
+// withValue prefills a spec. An empty value means the default; a value the
+// spec doesn't offer is added as an option, so the sheet shows the profile's
+// real choice instead of selecting nothing.
 func withValue(spec SettingSpec, value string) SettingSpec {
-	spec.Value = value
-	if spec.Value == "" {
-		spec.Value = spec.Default
+	if value == "" {
+		value = spec.Default
 	}
+	spec.Value = value
+	for _, option := range spec.Options {
+		if option.Value == value {
+			return spec
+		}
+	}
+	label := qualityLabels[value]
+	if spec.Key != settingPreferredQuality || label == "" {
+		label = value
+	}
+	spec.Options = append(append([]SettingOption(nil), spec.Options...), SettingOption{Value: value, Label: label})
 	return spec
 }
 
@@ -97,13 +155,11 @@ const (
 const MaxTipTasks = 100
 
 var (
-	tipTaskID = regexp.MustCompile(`^tip\.[a-z][a-z0-9_]{0,63}$`)
+	tipTaskID = regexp.MustCompile(`^tip\.[a-z0-9_]{1,64}$`)
 	// ErrUnknownTask is an ID that is neither a fixed task nor a well-formed tip.
 	ErrUnknownTask = errors.New("unknown onboarding task")
 	// ErrTipSurface is a tip written without a surface.
 	ErrTipSurface = errors.New("a tip needs a surface")
-	// ErrTooManyTips is a new tip for a profile that already keeps MaxTipTasks.
-	ErrTooManyTips = errors.New("too many onboarding tips")
 )
 
 // IsTip reports whether a task ID names a surface tip.

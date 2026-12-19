@@ -3,6 +3,7 @@ package onboarding
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -28,7 +29,7 @@ func sheetOf(t *testing.T, flow Flow) Step {
 // Phone and web get the playback choices with the profile's values; TV
 // gets only the welcome text and the favorites hint.
 func TestCompactFlowPerSurface(t *testing.T) {
-	profile := CompactProfile{QualityPreference: "1080p"}
+	profile := CompactPreferences{Quality: "1080p"}
 	for _, surface := range []string{SurfaceWeb, SurfacePhone} {
 		sheet := sheetOf(t, CompactFlowFor(t.Context(), compactGates(true), surface, profile, nil))
 		if sheet.WelcomeMessage == nil || *sheet.WelcomeMessage != "" || sheet.RequireAck == nil || *sheet.RequireAck {
@@ -38,8 +39,10 @@ func TestCompactFlowPerSurface(t *testing.T) {
 			t.Errorf("%s: favorites_hint is for TV only", surface)
 		}
 		if len(sheet.Settings) != 2 ||
-			sheet.Settings[0].Key != "quality_preference" || sheet.Settings[0].Value != "1080p" ||
-			sheet.Settings[1].Key != "subtitle_mode" || sheet.Settings[1].Value != valueAuto {
+			sheet.Settings[0].Key != "playback.preferred_quality" || sheet.Settings[0].Value != "1080p" ||
+			sheet.Settings[0].Target != TargetSetting ||
+			sheet.Settings[1].Key != "playback.subtitle_mode" || sheet.Settings[1].Value != valueAuto ||
+			sheet.Settings[1].Target != TargetSetting {
 			t.Errorf("%s: settings = %+v, want quality 1080p and subtitles defaulting to auto", surface, sheet.Settings)
 		}
 		if sheet.Actions == nil {
@@ -67,7 +70,7 @@ func TestCompactFlowFavoritesAction(t *testing.T) {
 	}{{true, true, true}, {true, false, false}, {false, true, false}} {
 		asked := false
 		hasTitles := func(context.Context) bool { asked = true; return tc.titles }
-		sheet := sheetOf(t, CompactFlowFor(t.Context(), compactGates(tc.recommendations), SurfaceWeb, CompactProfile{}, hasTitles))
+		sheet := sheetOf(t, CompactFlowFor(t.Context(), compactGates(tc.recommendations), SurfaceWeb, CompactPreferences{}, hasTitles))
 		got := len(sheet.Actions) == 1 && sheet.Actions[0].ID == ActionFavorites && sheet.Actions[0].Route == tasteSeedRoute
 		if got != tc.want || (len(sheet.Actions) > 0 && !got) {
 			t.Errorf("recommendations %t titles %t: actions = %+v, want favorites %t", tc.recommendations, tc.titles, sheet.Actions, tc.want)
@@ -81,7 +84,7 @@ func TestCompactFlowFavoritesAction(t *testing.T) {
 // Child profiles never get Requests or history import, whatever is on.
 func TestCompactFlowOffersChildrenNoRequestsOrHistory(t *testing.T) {
 	for _, surface := range []string{SurfaceWeb, SurfacePhone, SurfaceTV} {
-		sheet := sheetOf(t, CompactFlowFor(t.Context(), compactGates(true), surface, CompactProfile{}, func(context.Context) bool { return true }))
+		sheet := sheetOf(t, CompactFlowFor(t.Context(), compactGates(true), surface, CompactPreferences{}, func(context.Context) bool { return true }))
 		for _, action := range sheet.Actions {
 			if action.ID == ActionWatchHistory || action.ID == StepIDRequests {
 				t.Errorf("%s: compact sheet offers %q", surface, action.ID)
@@ -102,6 +105,9 @@ func TestTaskScope(t *testing.T) {
 		{"tip.requests_after_empty_search", "web", "web", nil},
 		{"tip.requests_after_empty_search", "", "", ErrTipSurface},
 		{"tip.", "web", "", ErrUnknownTask},
+		{"tip.4k_streams", "phone", "phone", nil},
+		{"tip." + strings.Repeat("a", 64), "web", "web", nil},
+		{"tip." + strings.Repeat("a", 65), "web", "", ErrUnknownTask},
 		{"tip.Upper", "web", "", ErrUnknownTask},
 		{"tip.a.b", "web", "", ErrUnknownTask},
 		{"tour", "", "", ErrUnknownTask},
@@ -111,5 +117,22 @@ func TestTaskScope(t *testing.T) {
 		if scope != tc.scope || !errors.Is(err, tc.err) {
 			t.Errorf("TaskScope(%q, %q) = %q, %v; want %q, %v", tc.id, tc.surface, scope, err, tc.scope, tc.err)
 		}
+	}
+}
+
+// A stored value the sheet doesn't offer (480p, a legacy subtitle mode) is
+// added as an option, so the sheet shows the profile's real choice.
+func TestCompactFlowShowsStoredValuesItDoesNotOffer(t *testing.T) {
+	sheet := sheetOf(t, CompactFlowFor(t.Context(), compactGates(false), SurfaceWeb, CompactPreferences{Quality: "480p", SubtitleMode: "forced_only"}, nil))
+	for i, want := range []string{"480p", "forced_only"} {
+		spec := sheet.Settings[i]
+		last := spec.Options[len(spec.Options)-1]
+		if spec.Value != want || last.Value != want {
+			t.Errorf("%s: value %q, options %+v; want %q offered", spec.Key, spec.Value, spec.Options, want)
+		}
+	}
+	// The tour's own options are untouched.
+	if tour := tourSetting(stepIDSubtitles); len(tour.Options) != 3 {
+		t.Errorf("tour subtitle options = %+v", tour.Options)
 	}
 }

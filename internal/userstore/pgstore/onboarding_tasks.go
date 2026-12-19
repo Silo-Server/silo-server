@@ -30,19 +30,53 @@ func (s *PostgresUserStore) ListOnboardingTasks(ctx context.Context, profileID s
 	})
 }
 
-func (s *PostgresUserStore) SaveOnboardingTask(ctx context.Context, task userstore.OnboardingTask) (*userstore.OnboardingTask, error) {
+// SaveOnboardingTask writes a task over a weaker stored state and returns the
+// row as stored. A scoped (tip) row that doesn't exist yet is refused with
+// ErrOnboardingTipLimit once the profile keeps tipLimit of them (0 means no
+// limit). Locking the profile row serializes a profile's task writes, so the
+// count and the insert are one step, and proves the profile still exists;
+// the table's foreign key removes the rows with the profile.
+func (s *PostgresUserStore) SaveOnboardingTask(ctx context.Context, task userstore.OnboardingTask, tipLimit int) (*userstore.OnboardingTask, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // a no-op after Commit
+	var locked int
+	err = tx.QueryRow(ctx, `SELECT 1 FROM user_profiles WHERE user_id=$1 AND id=$2 FOR NO KEY UPDATE`, s.userID, task.ProfileID).Scan(&locked)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, userstore.ErrOnboardingProfileGone
+	}
+	if err != nil {
+		return nil, err
+	}
+	if task.Scope != "" && tipLimit > 0 {
+		var stored, tips int
+		if err := tx.QueryRow(ctx,
+			`SELECT COUNT(*) FILTER (WHERE task_id=$3 AND scope=$4), COUNT(*) FROM user_profile_onboarding_tasks WHERE user_id=$1 AND profile_id=$2 AND scope<>''`,
+			s.userID, task.ProfileID, task.TaskID, task.Scope,
+		).Scan(&stored, &tips); err != nil {
+			return nil, err
+		}
+		if stored == 0 && tips >= tipLimit {
+			return nil, userstore.ErrOnboardingTipLimit
+		}
+	}
 	out := userstore.OnboardingTask{ProfileID: task.ProfileID}
 	// The conditional upsert returns no row when the stored state is at
 	// least as strong; the stored row is then the answer.
-	err := s.pool.QueryRow(ctx, saveOnboardingTaskSQL,
+	err = tx.QueryRow(ctx, saveOnboardingTaskSQL,
 		s.userID, task.ProfileID, task.TaskID, task.Scope, task.State, task.Surface, task.UpdatedAt,
 	).Scan(&out.TaskID, &out.Scope, &out.State, &out.Surface, &out.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
-		err = s.pool.QueryRow(ctx, `SELECT `+onboardingTaskColumns+` FROM user_profile_onboarding_tasks WHERE user_id=$1 AND profile_id=$2 AND task_id=$3 AND scope=$4`,
+		err = tx.QueryRow(ctx, `SELECT `+onboardingTaskColumns+` FROM user_profile_onboarding_tasks WHERE user_id=$1 AND profile_id=$2 AND task_id=$3 AND scope=$4`,
 			s.userID, task.ProfileID, task.TaskID, task.Scope,
 		).Scan(&out.TaskID, &out.Scope, &out.State, &out.Surface, &out.UpdatedAt)
 	}
 	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
 	return &out, nil

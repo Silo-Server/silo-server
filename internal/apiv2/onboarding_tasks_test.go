@@ -12,6 +12,19 @@ import (
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
+// effectivePlaybackSettings resolves every profile's quality and subtitle
+// mode as an administrator default would: 480p and always.
+type effectivePlaybackSettings struct{ SettingValuesService }
+
+func (effectivePlaybackSettings) ResolveEffectiveSettings(_ context.Context, _ int, q handlers.EffectiveSettingsQuery) ([]handlers.EffectiveSettingValueView, error) {
+	values := map[string]string{"playback.preferred_quality": `"480p"`, "playback.subtitle_mode": `"always"`}
+	var out []handlers.EffectiveSettingValueView
+	for _, key := range q.Keys {
+		out = append(out, handlers.EffectiveSettingValueView{Key: key, Value: json.RawMessage(values[key]), Source: "admin_default"})
+	}
+	return out, nil
+}
+
 // noInvitationTour is an account no invitation skipped the tour for.
 type noInvitationTour struct{}
 
@@ -27,11 +40,12 @@ func onboardingTaskHandler(t *testing.T, gates onboarding.Gates) http.Handler {
 func onboardingHandlerWithDemo(t *testing.T, gates onboarding.Gates, demo bool) http.Handler {
 	t.Helper()
 	store := newScopedSectionStore(t, "p-owner", "p-primary")
-	if err := store.CreateProfile(t.Context(), userstore.Profile{ID: "p-kid", Name: "Kid", IsChild: true, QualityPreference: "720p"}); err != nil {
+	if err := store.CreateProfile(t.Context(), userstore.Profile{ID: "p-kid", Name: "Kid", IsChild: true, QualityPreference: "4k", SubtitleMode: "off"}); err != nil {
 		t.Fatal(err)
 	}
 	deps := parityDeps(demo)
 	deps.Onboarding = handlers.NewOnboardingHandler(scopedSectionStores{store}, gates, noInvitationTour{})
+	deps.SettingValues = effectivePlaybackSettings{}
 	return newTestHandler(t, deps)
 }
 
@@ -140,8 +154,11 @@ func TestOnboardingCompactFlow(t *testing.T) {
 		t.Errorf("web sheet = %s, want welcome_message \"\", require_ack false and no favorites_hint", rec.Body.String())
 	}
 	var settings []onboarding.SettingSpec
-	if err := json.Unmarshal(sheet["settings"], &settings); err != nil || len(settings) != 2 || settings[0].Value != "720p" {
-		t.Errorf("web sheet settings = %s, want the profile's quality first", sheet["settings"])
+	// The effective canonical values, not the legacy profile columns.
+	if err := json.Unmarshal(sheet["settings"], &settings); err != nil || len(settings) != 2 ||
+		settings[0].Key != "playback.preferred_quality" || settings[0].Value != "480p" ||
+		settings[1].Key != "playback.subtitle_mode" || settings[1].Value != "always" {
+		t.Errorf("web sheet settings = %s, want the effective 480p and always", sheet["settings"])
 	}
 	var actions []onboarding.SheetAction
 	if err := json.Unmarshal(sheet["actions"], &actions); err != nil {
@@ -200,5 +217,34 @@ func TestOnboardingDemoVisitorReadsDone(t *testing.T) {
 	admin := do(t, h, http.MethodGet, Prefix+"/onboarding/state", "", with(bearer(adminToken), "X-Profile-Id", "p-owner"))
 	if state := decodeOnboarding[OnboardingState](t, admin.Code, admin.Body.Bytes()); state.Done {
 		t.Fatalf("administrator state in demo mode = %+v, want the stored (not done) state", state)
+	}
+}
+
+// skippedInvitationTour is an account whose invitation skipped the tour.
+type skippedInvitationTour struct{}
+
+func (skippedInvitationTour) SkippedTour(context.Context, int, string) (bool, error) {
+	return true, nil
+}
+
+// A demo visitor's read answers done without the first-read side effect that
+// records an invitation's skip for an untouched primary profile.
+func TestOnboardingDemoVisitorReadWritesNothing(t *testing.T) {
+	store := newScopedSectionStore(t)
+	if err := store.CreateProfile(t.Context(), userstore.Profile{ID: "p-owner", Name: "Owner", IsPrimary: true}); err != nil {
+		t.Fatal(err)
+	}
+	deps := parityDeps(true)
+	deps.Onboarding = handlers.NewOnboardingHandler(scopedSectionStores{store}, onboarding.Gates{}, skippedInvitationTour{})
+	h := newTestHandler(t, deps)
+	rec := do(t, h, http.MethodGet, Prefix+"/onboarding/state", "", with(bearer(memberToken), "X-Profile-Id", "p-owner"))
+	if state := decodeOnboarding[OnboardingState](t, rec.Code, rec.Body.Bytes()); !state.Done {
+		t.Fatalf("demo visitor state = %+v, want done", state)
+	}
+	progress, err := store.(interface {
+		ReadOnboardingProgress(context.Context, string, string) (*userstore.OnboardingProgress, error)
+	}).ReadOnboardingProgress(t.Context(), "p-owner", onboarding.TourID)
+	if err != nil || progress.Revision != 0 {
+		t.Fatalf("stored progress after a demo read = %+v, %v; want untouched", progress, err)
 	}
 }

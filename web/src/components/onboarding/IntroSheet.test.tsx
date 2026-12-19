@@ -7,7 +7,8 @@ import { IntroSheet } from "./IntroSheet";
 const calls = vi.hoisted(() => ({
   progress: vi.fn(),
   task: vi.fn(),
-  update: vi.fn(),
+  setting: vi.fn(),
+  order: [] as string[],
 }));
 
 vi.mock("@/hooks/useAuth", () => ({
@@ -18,10 +19,9 @@ vi.mock("@/hooks/queries/onboarding", () => ({
   useOnboardingProgress: () => ({ mutateAsync: calls.progress }),
   useWriteOnboardingTask: () => ({ mutate: calls.task }),
 }));
-vi.mock("@/hooks/queries/profiles", () => ({
-  useUpdateProfile: () => ({ mutateAsync: calls.update }),
+vi.mock("@/hooks/queries/settingValues", () => ({
+  useSetSettingValue: () => ({ mutateAsync: calls.setting }),
 }));
-vi.mock("./profileFieldSync", () => ({ useProfileFieldSync: () => () => () => undefined }));
 
 const sheet: OnboardingStep = {
   id: "introduction",
@@ -31,20 +31,21 @@ const sheet: OnboardingStep = {
   actions: [],
   settings: [
     {
-      target: "profile_field",
-      key: "quality_preference",
+      target: "setting",
+      key: "playback.preferred_quality",
       control: "segmented",
       default: "auto",
       value: "auto",
       options: [
         { value: "auto", label: "Auto" },
+        { value: "720p", label: "720p" },
         { value: "1080p", label: "1080p" },
-        { value: "4k", label: "4K" },
+        { value: "2160p", label: "4K" },
       ],
     },
     {
-      target: "profile_field",
-      key: "subtitle_mode",
+      target: "setting",
+      key: "playback.subtitle_mode",
       control: "select",
       default: "auto",
       value: "auto",
@@ -57,26 +58,37 @@ const sheet: OnboardingStep = {
   ],
 };
 
-function renderSheet(mode: "first" | "resume" | "replay", step: OnboardingStep = sheet) {
+function renderSheet(
+  mode: "first" | "resume" | "replay",
+  step: OnboardingStep = sheet,
+  tasks = true,
+) {
   const onClose = vi.fn();
   render(
     <MemoryRouter>
-      <IntroSheet tourId="core-2026-07" sheet={step} mode={mode} onClose={onClose} />
+      <IntroSheet tourId="core-2026-07" sheet={step} mode={mode} tasks={tasks} onClose={onClose} />
     </MemoryRouter>,
   );
   return onClose;
 }
 
 beforeEach(() => {
-  calls.progress.mockResolvedValue({ done: true });
-  calls.update.mockImplementation(({ id, body }) => Promise.resolve({ id, ...body }));
+  calls.order = [];
+  calls.progress.mockImplementation((body: { completed?: boolean }) => {
+    calls.order.push(body.completed ? "complete" : "progress");
+    return Promise.resolve({ done: true });
+  });
+  calls.setting.mockImplementation(({ key }: { key: string }) => {
+    calls.order.push(key);
+    return Promise.resolve({});
+  });
 });
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
 });
 
-it("greets the profile and saves its choices on Start watching", async () => {
+it("greets the profile, finishes, then saves its choices to the settings playback reads", async () => {
   const onClose = renderSheet("first");
   expect(screen.getByRole("dialog", { name: "Welcome to Den, Alex" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Pick favorites" })).not.toBeInTheDocument();
@@ -93,15 +105,30 @@ it("greets the profile and saves its choices on Start watching", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Start watching" }));
 
   await waitFor(() => expect(onClose).toHaveBeenCalled());
-  expect(calls.update).toHaveBeenCalledWith({
-    id: "p1",
-    body: { quality_preference: "4k", subtitle_mode: "always" },
+  expect(calls.setting).toHaveBeenCalledWith({
+    key: "playback.preferred_quality",
+    value: "2160p",
+    identity: { scope: "profile" },
   });
+  expect(calls.setting).toHaveBeenCalledWith({
+    key: "playback.subtitle_mode",
+    value: "always",
+    identity: { scope: "profile" },
+  });
+  // Nothing else, such as the bitrate, is written.
+  expect(calls.setting).toHaveBeenCalledTimes(2);
   expect(calls.progress).toHaveBeenLastCalledWith({
     tour_id: "core-2026-07",
     last_step: "introduction",
     completed: true,
   });
+  // Progress is written before any choice, so a refused write saves nothing.
+  expect(calls.order).toEqual([
+    "progress",
+    "complete",
+    "playback.preferred_quality",
+    "playback.subtitle_mode",
+  ]);
   expect(calls.task).toHaveBeenCalledWith({ id: "playback_preferences", state: "answered" });
 });
 
@@ -116,7 +143,25 @@ it("saves nothing on Skip", async () => {
     last_step: "introduction",
     skipped: true,
   });
-  expect(calls.update).not.toHaveBeenCalled();
+  expect(calls.setting).not.toHaveBeenCalled();
+  expect(calls.task).not.toHaveBeenCalled();
+});
+
+it("shows a refused first write at once and saves nothing after it", async () => {
+  calls.progress.mockRejectedValueOnce(Object.assign(new Error("stale"), { status: 412 }));
+  renderSheet("first");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Your choices could not be saved.");
+  fireEvent.click(screen.getByRole("radio", { name: "Always on" }));
+  expect(screen.getByRole("button", { name: "Start watching" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Start watching" }));
+  expect(calls.progress).toHaveBeenCalledTimes(1);
+  expect(calls.setting).not.toHaveBeenCalled();
+});
+
+it("leaves tasks alone on a server that doesn't keep them", async () => {
+  const onClose = renderSheet("resume", sheet, false);
+  fireEvent.click(screen.getByRole("button", { name: "Start watching" }));
+  await waitFor(() => expect(onClose).toHaveBeenCalled());
   expect(calls.task).not.toHaveBeenCalled();
 });
 
@@ -130,7 +175,7 @@ it("replays without touching progress and offers favorites when the server does"
 
   await waitFor(() => expect(onClose).toHaveBeenCalled());
   expect(calls.progress).not.toHaveBeenCalled();
-  expect(calls.update).not.toHaveBeenCalled();
+  expect(calls.setting).not.toHaveBeenCalled();
   expect(calls.task).toHaveBeenCalledWith({ id: "playback_preferences", state: "answered" });
 });
 

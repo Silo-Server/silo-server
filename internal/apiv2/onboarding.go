@@ -2,6 +2,7 @@ package apiv2
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -10,14 +11,16 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/onboarding"
+	"github.com/Silo-Server/silo-server/internal/settingskeys"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 type OnboardingService interface {
 	ReadOnboardingFlow(context.Context, int, string, string) (onboarding.Flow, error)
 	ReadOnboardingProgress(context.Context, int, string) (*userstore.OnboardingProgress, error)
+	PeekOnboardingProgress(ctx context.Context, userID int, profileID string) (*userstore.OnboardingProgress, error)
 	SaveOnboardingProgress(context.Context, int, string, string, bool, bool, int64) (*userstore.OnboardingProgress, error)
-	ReadCompactOnboardingFlow(ctx context.Context, userID int, profileID, surface string, hasTitles func(context.Context) bool) (onboarding.Flow, error)
+	ReadCompactOnboardingFlow(ctx context.Context, userID int, profileID, surface string, prefs onboarding.CompactPreferences, hasTitles func(context.Context) bool) (onboarding.Flow, error)
 	ListOnboardingTasks(ctx context.Context, userID int, profileID string) ([]userstore.OnboardingTask, error)
 	SaveOnboardingTask(ctx context.Context, userID int, profileID, taskID, scope, state, surface string) (*userstore.OnboardingTask, error)
 }
@@ -120,13 +123,10 @@ func registerOnboarding(reg *Registry) {
 		if reg.deps.Onboarding == nil {
 			return nil, unavailable("onboarding")
 		}
-		var flow onboarding.Flow
-		var err error
 		if in.Format == onboarding.FormatCompact {
-			flow, err = reg.deps.Onboarding.ReadCompactOnboardingFlow(ctx, claimsFrom(ctx).UserID, profileFrom(ctx), in.Surface, reg.onboardingHasTitles)
-		} else {
-			flow, err = reg.deps.Onboarding.ReadOnboardingFlow(ctx, claimsFrom(ctx).UserID, profileFrom(ctx), in.Surface)
+			return reg.compactOnboardingFlow(ctx, in.Surface)
 		}
+		flow, err := reg.deps.Onboarding.ReadOnboardingFlow(ctx, claimsFrom(ctx).UserID, profileFrom(ctx), in.Surface)
 		if err != nil {
 			return nil, serviceProblem(err)
 		}
@@ -139,16 +139,21 @@ func registerOnboarding(reg *Registry) {
 		if reg.deps.Onboarding == nil {
 			return nil, unavailable("onboarding")
 		}
-		state, err := reg.deps.Onboarding.ReadOnboardingProgress(ctx, claimsFrom(ctx).UserID, profileFrom(ctx))
-		if err != nil {
-			return nil, serviceProblem(err)
-		}
 		// Demo mode refuses the progress write to everyone it restricts, so
 		// their introduction could never finish and every launch would show
-		// it again. Their state reads as done; the stored state is untouched.
+		// it again. Their state reads as done, from a read that writes
+		// nothing (the first read may otherwise record an invitation's skip).
 		visitor, p := demoVisitor(ctx, reg.deps.DemoSettings)
 		if p != nil {
 			return nil, p
+		}
+		read := reg.deps.Onboarding.ReadOnboardingProgress
+		if visitor {
+			read = reg.deps.Onboarding.PeekOnboardingProgress
+		}
+		state, err := read(ctx, claimsFrom(ctx).UserID, profileFrom(ctx))
+		if err != nil {
+			return nil, serviceProblem(err)
 		}
 		out := onboardingStateOf(ctx, state)
 		tag := onboardingTag(ctx, state.Revision)
@@ -230,6 +235,8 @@ func registerOnboardingTasks(reg *Registry) {
 	// Repeating a write converges: the stored state only grows stronger.
 	write.RetrySafety = RetrySafetyNaturalIdempotent
 	write.DemoRestricted = true
+	// A profile deleted while the write was on its way.
+	write.Errors = []int{http.StatusNotFound}
 	Register(reg, withOrigins(write, grantedRefusedOnboarding), func(ctx context.Context, in *OnboardingTaskInput) (*OnboardingTaskOutput, error) {
 		svc := reg.deps.Onboarding
 		if svc == nil {
@@ -245,14 +252,65 @@ func registerOnboardingTasks(reg *Registry) {
 				WithErrors(ProblemError{Location: locationBody + ".surface", Code: codeRequired, Detail: "A tip needs the surface it was shown on."})
 		}
 		task, err := svc.SaveOnboardingTask(ctx, claimsFrom(ctx).UserID, profileFrom(ctx), in.ID, scope, in.Body.State, in.Body.Surface)
-		if errors.Is(err, onboarding.ErrTooManyTips) {
+		if errors.Is(err, userstore.ErrOnboardingTipLimit) {
 			return nil, NewProblem(TypeValidationFailed, "This profile already keeps the most tips it can.")
+		}
+		if errors.Is(err, userstore.ErrOnboardingProfileGone) {
+			return nil, NewProblem(TypeNotFound, "The profile no longer exists.")
 		}
 		if err != nil {
 			return nil, serviceProblem(err)
 		}
 		return &OnboardingTaskOutput{Body: onboardingTaskOf(*task)}, nil
 	})
+}
+
+// compactOnboardingFlow answers format=compact. Phone and web prefill the
+// sheet with the profile's effective preferences; a TV sheet has none.
+func (reg *Registry) compactOnboardingFlow(ctx context.Context, surface string) (*OnboardingFlowOutput, error) {
+	var prefs onboarding.CompactPreferences
+	if surface != onboarding.SurfaceTV {
+		var p *Problem
+		if prefs, p = reg.onboardingPreferences(ctx); p != nil {
+			return nil, p
+		}
+	}
+	flow, err := reg.deps.Onboarding.ReadCompactOnboardingFlow(ctx, claimsFrom(ctx).UserID, profileFrom(ctx), surface, prefs, reg.onboardingHasTitles)
+	if err != nil {
+		return nil, serviceProblem(err)
+	}
+	return &OnboardingFlowOutput{Body: flow}, nil
+}
+
+// onboardingPreferences resolves the active profile's effective quality and
+// subtitle mode, the values playback uses, with the administrator's defaults.
+// Without the settings service the sheet shows its defaults.
+func (reg *Registry) onboardingPreferences(ctx context.Context) (onboarding.CompactPreferences, *Problem) {
+	var prefs onboarding.CompactPreferences
+	if reg.deps.SettingValues == nil {
+		return prefs, nil
+	}
+	views, err := reg.deps.SettingValues.ResolveEffectiveSettings(ctx, claimsFrom(ctx).UserID, handlers.EffectiveSettingsQuery{
+		Keys:            []string{settingskeys.PlaybackPreferredQuality, settingskeys.PlaybackSubtitleMode},
+		ActiveProfileID: profileFrom(ctx),
+	})
+	if err != nil {
+		return prefs, settingValueProblem(err, nil)
+	}
+	for _, view := range views {
+		var value string
+		// A null or non-string value leaves the sheet's default.
+		if json.Unmarshal(view.Value, &value) != nil {
+			continue
+		}
+		switch view.Key {
+		case settingskeys.PlaybackPreferredQuality:
+			prefs.Quality = value
+		case settingskeys.PlaybackSubtitleMode:
+			prefs.SubtitleMode = value
+		}
+	}
+	return prefs, nil
 }
 
 // onboardingHasTitles reports whether the active profile can see a title to

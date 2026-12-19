@@ -701,10 +701,14 @@ returns the same envelope (`version`, `tour_id` `core-2026-07`) with one step of
 kind `sheet` and ID `introduction`. Without `format` the multi-step tour is
 unchanged. On `web` and `phone` the sheet carries:
 
-- `settings`: the quality ceiling (`quality_preference`) and subtitle mode
-  (`subtitle_mode`) specs from the tour, each with `value`, the profile's current
-  choice or the spec's default when unset. They write through
-  `PUT /profiles/{id}` as before.
+- `settings`: two `setting`-target specs for the canonical keys playback reads,
+  `playback.preferred_quality` (`auto`, `720p`, `1080p`, `2160p`) and
+  `playback.subtitle_mode` (`auto`, `always`, `off`). Each `value` is the
+  profile's effective value, administrator defaults included; a value the sheet
+  doesn't offer, such as `480p`, is added to that spec's options. Clients write
+  a choice with `PUT /settings/values/{key}` at profile scope, which leaves
+  `playback.max_bitrate_kbps` as it is. The legacy `quality_preference` profile
+  column isn't what playback reads, so the sheet doesn't use it.
 - `actions`: a list, possibly empty, of `{id, route?}`. `favorites` (route
   `/taste-seed`) is present only when recommendations are on and the profile can
   see a title to pick. `watch_history` is reserved for history import and is not
@@ -750,10 +754,12 @@ stored task. IDs:
 
 A state never moves backwards: `deferred` < `dismissed` < `answered`. A weaker or
 repeated write changes nothing and answers 200 with the stored task, so a retry is
-safe. An unknown ID is 422 `validation_failed` at `path.id`, a tip without
-`surface` 422 at `body.surface`, and a profile already keeping 100 tips is refused
-a new one with 422. Tasks are per profile and the write is demo-restricted. A full
-backup carries tasks with progress; a per-account restore leaves both out.
+safe. An unknown ID is 422 `validation_failed` at `path.id`, a tip without `surface`
+422 at `body.surface`, and a profile already keeping 100 tips is refused a new one
+with 422; the store counts and writes under one lock. A task for a profile deleted
+meanwhile is 404 `not_found`. Tasks are per profile and the write is
+demo-restricted. A full backup carries tasks with progress; a per-account restore
+leaves both out.
 
 The web uses two tips: `tip.requests_after_empty_search`, offered under a search
 with no results when the profile may request, and `tip.finish_setup`, written

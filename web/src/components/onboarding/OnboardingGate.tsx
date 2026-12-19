@@ -9,7 +9,7 @@ import {
 } from "@/hooks/queries/onboarding";
 import { captureProfileRequestContext } from "@/api/client";
 import { LocalErrorBoundary } from "@/components/LocalErrorBoundary";
-import { useVisitPrompt } from "@/lib/onboardingPrompts";
+import { usePlaybackActive, useVisitPrompt } from "@/lib/onboardingPrompts";
 
 // Profiles that have finished onboarding do not need the tour's UI or settings controls.
 const TourHost = lazy(() => import("./TourHost").then((module) => ({ default: module.TourHost })));
@@ -57,7 +57,9 @@ function ProfileOnboardingGate({ children }: { children: ReactNode }) {
   const notDone = enabled && !dismissed && state.data !== undefined && !state.data.done;
   const firstRun = notDone && !state.data?.last_step;
   const wantsSheet = sheetChosen || (capabilitiesKnown && compact && firstRun);
-  const showTour = capabilitiesKnown && !compact && notDone;
+  // The older tour is a modal too; it never covers a loaded player either.
+  const playing = usePlaybackActive();
+  const showTour = capabilitiesKnown && !compact && notDone && !playing;
 
   const sheetSlot = useVisitPrompt("introduction", wantsSheet && !dismissed);
   if (sheetSlot && !sheetChosen) setSheetChosen(true);
@@ -77,6 +79,7 @@ function ProfileOnboardingGate({ children }: { children: ReactNode }) {
               tourId={compactFlow.data.tour_id}
               sheet={sheet}
               mode="first"
+              tasks={capabilities.data?.tasks === true}
               onClose={() => setDismissed(true)}
             />
           </Suspense>

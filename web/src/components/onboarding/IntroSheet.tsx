@@ -7,22 +7,28 @@ import { Button } from "@/components/ui/button";
 import { useBranding } from "@/hooks/useBranding";
 import { useAuth } from "@/hooks/useAuth";
 import { useOnboardingProgress, useWriteOnboardingTask } from "@/hooks/queries/onboarding";
-import { useUpdateProfile } from "@/hooks/queries/profiles";
+import { settingValueFromString } from "@/hooks/queries/admin/users";
+import { useSetSettingValue } from "@/hooks/queries/settingValues";
 import { useT, type MessageKey } from "@/i18n";
+import { SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
 import { cn } from "@/lib/utils";
-import { useProfileFieldSync } from "./profileFieldSync";
 
 /** The step ID the web records as last_step when the sheet is shown. */
 export const INTRODUCTION_STEP = "introduction";
 
-const QUALITY_FIELD = "quality_preference";
-const SUBTITLE_FIELD = "subtitle_mode";
+const QUALITY_KEY = SETTING_KEYS.PLAYBACK_PREFERRED_QUALITY;
+const SUBTITLE_KEY = SETTING_KEYS.PLAYBACK_SUBTITLE_MODE;
 
 const SUBTITLE_LABELS: Record<string, MessageKey> = {
   auto: "web.onboarding.sheet.subtitles.auto",
   always: "web.onboarding.sheet.subtitles.always",
   off: "web.onboarding.sheet.subtitles.off",
 };
+
+/** The legacy spelling of 2160p, which the canonical setting refuses. */
+function canonicalQuality(value: string): string {
+  return value === "4k" ? "2160p" : value;
+}
 
 type SheetMode =
   /** Shown on Home to a profile that has never seen it. */
@@ -36,6 +42,8 @@ interface IntroSheetProps {
   tourId: string;
   sheet: OnboardingStep;
   mode: SheetMode;
+  /** Whether the server keeps onboarding tasks (capability `tasks`). */
+  tasks: boolean;
   onClose: () => void;
   /** Runs after Skip, so a caller can retire what offered the sheet. */
   onSkip?: () => void;
@@ -44,24 +52,26 @@ interface IntroSheetProps {
 /**
  * The compact introduction: the welcome line, the quality limit and the
  * subtitle mode on one screen, with optional actions under it. "Start
- * watching" saves the choices, finishes the introduction and answers the
- * playback_preferences task; "Skip" saves nothing. A replay writes no
- * progress, since the introduction is already done.
+ * watching" finishes the introduction, then saves the choices to the
+ * canonical settings playback reads and answers the playback_preferences
+ * task; "Skip" saves nothing. A replay writes no progress, since the
+ * introduction is already done. A progress write that fails (a stale
+ * validator, say) stops the sheet before anything is saved; only a reload
+ * continues.
  */
-export function IntroSheet({ tourId, sheet, mode, onClose, onSkip }: IntroSheetProps) {
+export function IntroSheet({ tourId, sheet, mode, tasks, onClose, onSkip }: IntroSheetProps) {
   const t = useT();
   const navigate = useNavigate();
   const { profile } = useAuth();
   const { serverName } = useBranding();
   const progress = useOnboardingProgress();
   const writeTask = useWriteOnboardingTask();
-  const updateProfile = useUpdateProfile();
-  const syncProfileField = useProfileFieldSync();
+  const setSettingValue = useSetSettingValue();
   const primaryRef = useRef<HTMLButtonElement>(null);
 
   const settings = sheet.settings ?? [];
-  const qualitySpec = settings.find((spec) => spec.key === QUALITY_FIELD);
-  const subtitleSpec = settings.find((spec) => spec.key === SUBTITLE_FIELD);
+  const qualitySpec = settings.find((spec) => spec.key === QUALITY_KEY);
+  const subtitleSpec = settings.find((spec) => spec.key === SUBTITLE_KEY);
   const initial = useRef({
     quality: qualitySpec?.value ?? "",
     subtitles: subtitleSpec?.value ?? "",
@@ -74,27 +84,48 @@ export function IntroSheet({ tourId, sheet, mode, onClose, onSkip }: IntroSheetP
   const requireAck = sheet.require_ack === true;
 
   // Record that the sheet was shown, so leaving without an answer reads as
-  // interrupted (and earns the Home card) rather than as never seen.
-  const seen = useRef<Promise<unknown> | null>(null);
+  // interrupted (and earns the Home card) rather than as never seen. A
+  // failure here means the progress writer stopped: say so now, before the
+  // person makes choices that could not be finished.
+  const seen = useRef<Promise<boolean> | null>(null);
   useEffect(() => {
     if (mode !== "first" || seen.current) return;
-    seen.current = progress
-      .mutateAsync({ tour_id: tourId, last_step: INTRODUCTION_STEP })
-      .catch(() => undefined);
+    seen.current = progress.mutateAsync({ tour_id: tourId, last_step: INTRODUCTION_STEP }).then(
+      () => true,
+      () => {
+        setFailed(true);
+        return false;
+      },
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per sheet
   }, []);
 
+  async function saveChoices() {
+    const writes: [SettingKey, string][] = [];
+    if (qualitySpec && quality !== initial.current.quality) {
+      writes.push([QUALITY_KEY, canonicalQuality(quality)]);
+    }
+    if (subtitleSpec && subtitles !== initial.current.subtitles) {
+      writes.push([SUBTITLE_KEY, subtitles]);
+    }
+    // Only the resolution changes; the bitrate settings keep their values.
+    // Each write refreshes the effective values playback reads.
+    for (const [key, value] of writes) {
+      await setSettingValue.mutateAsync({
+        key,
+        value: settingValueFromString(key, value),
+        identity: { scope: "profile" },
+      });
+    }
+  }
+
   async function finish(route?: string) {
+    if (failed) return;
     setBusy(true);
     try {
-      const body: Record<string, string> = {};
-      if (qualitySpec && quality !== initial.current.quality) body[QUALITY_FIELD] = quality;
-      if (subtitleSpec && subtitles !== initial.current.subtitles) body[SUBTITLE_FIELD] = subtitles;
-      if (profile && Object.keys(body).length > 0) {
-        const updated = await updateProfile.mutateAsync({ id: profile.id, body });
-        for (const field of Object.keys(body)) syncProfileField(field)(updated);
-      }
-      await seen.current;
+      if (seen.current && !(await seen.current)) return;
+      // Progress first: a refused write must not leave choices saved behind
+      // an introduction that still shows as unanswered.
       if (mode !== "replay") {
         await progress.mutateAsync({
           tour_id: tourId,
@@ -102,31 +133,34 @@ export function IntroSheet({ tourId, sheet, mode, onClose, onSkip }: IntroSheetP
           completed: true,
         });
       }
+      await saveChoices();
       // The answer is a convenience for other devices; the choices are saved.
-      writeTask.mutate({ id: "playback_preferences", state: "answered" });
+      if (tasks) writeTask.mutate({ id: "playback_preferences", state: "answered" });
       onClose();
       if (route) navigate(route);
     } catch {
       setFailed(true);
+    } finally {
       setBusy(false);
     }
   }
 
   async function skip() {
     if (requireAck) return;
-    if (mode === "replay") {
-      onSkip?.();
+    if (failed || mode === "replay") {
+      if (!failed) onSkip?.();
       onClose();
       return;
     }
     setBusy(true);
     try {
-      await seen.current;
+      if (seen.current && !(await seen.current)) return;
       await progress.mutateAsync({ tour_id: tourId, last_step: INTRODUCTION_STEP, skipped: true });
       onSkip?.();
       onClose();
     } catch {
       setFailed(true);
+    } finally {
       setBusy(false);
     }
   }

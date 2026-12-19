@@ -1,9 +1,11 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 import GettingStartedSettings from "./GettingStartedSettings";
 
 const fixture = vi.hoisted(() => ({
+  capabilities: { compact_flow: true, tasks: true } as Record<string, boolean>,
+  sheetProps: [] as { tasks: boolean }[],
   done: false,
   primary: true,
   actions: [] as { id: string; route?: string }[],
@@ -14,6 +16,7 @@ vi.mock("@/hooks/useCurrentProfile", () => ({
 }));
 vi.mock("@/hooks/useIsActingAdmin", () => ({ useIsActingAdmin: () => false }));
 vi.mock("@/hooks/queries/onboarding", () => ({
+  useOnboardingCapabilities: () => ({ isPending: false, data: fixture.capabilities }),
   useOnboardingState: () => ({ data: { tour_id: "core-2026-07", done: fixture.done } }),
   useCompactOnboardingFlow: () => ({
     data: {
@@ -24,7 +27,10 @@ vi.mock("@/hooks/queries/onboarding", () => ({
   }),
 }));
 vi.mock("@/components/onboarding/IntroSheet", () => ({
-  IntroSheet: ({ mode }: { mode: string }) => <div role="dialog" aria-label={`sheet ${mode}`} />,
+  IntroSheet: ({ mode, tasks }: { mode: string; tasks: boolean }) => {
+    fixture.sheetProps.push({ tasks });
+    return <div role="dialog" aria-label={`sheet ${mode}`} />;
+  },
 }));
 
 afterEach(() => {
@@ -32,12 +38,17 @@ afterEach(() => {
   fixture.done = false;
   fixture.primary = true;
   fixture.actions = [];
+  fixture.capabilities = { compact_flow: true, tasks: true };
+  fixture.sheetProps = [];
 });
 
 const renderPage = () =>
   render(
-    <MemoryRouter>
-      <GettingStartedSettings />
+    <MemoryRouter initialEntries={["/settings/getting-started"]}>
+      <Routes>
+        <Route path="/settings/getting-started" element={<GettingStartedSettings />} />
+        <Route path="/settings" element={<h1>Settings index</h1>} />
+      </Routes>
     </MemoryRouter>,
   );
 
@@ -68,4 +79,18 @@ it("replays a finished introduction and hides what the profile can't use", () =>
   expect(screen.getByRole("dialog", { name: "sheet replay" })).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "Pick favorites" })).not.toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "Open signed-in sessions" })).not.toBeInTheDocument();
+});
+
+it("returns to Settings on a server without the compact introduction", () => {
+  fixture.capabilities = { compact_flow: false, tasks: false };
+  renderPage();
+  expect(screen.getByRole("heading", { name: "Settings index" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Resume introduction" })).not.toBeInTheDocument();
+});
+
+it("lets the sheet write tasks only when the server keeps them", () => {
+  fixture.capabilities = { compact_flow: true, tasks: false };
+  renderPage();
+  fireEvent.click(screen.getByRole("button", { name: "Resume introduction" }));
+  expect(fixture.sheetProps.at(-1)).toEqual({ tasks: false });
 });

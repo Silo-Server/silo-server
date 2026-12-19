@@ -103,7 +103,7 @@ type StepLink struct {
 
 // SettingSpec describes the control a setting_choice renders and where the
 // chosen value is written. Target selects the API: profile_field goes
-// through PUT /profiles/{id}, setting through PUT /settings/{key},
+// through PATCH /profiles/{id}, setting through PUT /settings/values/{key},
 // device_setting through PUT /settings/device/{key}.
 type SettingSpec struct {
 	Target  string          `json:"target"`

@@ -42,6 +42,17 @@ func (h *OnboardingHandler) progressStore(ctx context.Context, userID int) (onbo
 	return progress, nil
 }
 
+// PeekOnboardingProgress reads the stored progress only. Unlike
+// ReadOnboardingProgress it never records an invitation's skip, so a caller
+// that must not write (a demo visitor) can read it.
+func (h *OnboardingHandler) PeekOnboardingProgress(ctx context.Context, userID int, profileID string) (*userstore.OnboardingProgress, error) {
+	store, err := h.progressStore(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	return store.ReadOnboardingProgress(ctx, profileID, onboarding.TourID)
+}
+
 func (h *OnboardingHandler) ReadOnboardingProgress(ctx context.Context, userID int, profileID string) (*userstore.OnboardingProgress, error) {
 	store, err := h.progressStore(ctx, userID)
 	if err != nil {
@@ -89,9 +100,10 @@ func (h *OnboardingHandler) SaveOnboardingProgress(ctx context.Context, userID i
 }
 
 // ReadCompactOnboardingFlow returns the one-sheet introduction for the
-// active profile, prefilled with its playback choices. hasTitles reports
-// whether the profile can see a title to pick as a favorite.
-func (h *OnboardingHandler) ReadCompactOnboardingFlow(ctx context.Context, userID int, profileID, surface string, hasTitles func(context.Context) bool) (onboarding.Flow, error) {
+// active profile, prefilled with its effective playback preferences, which
+// the caller resolves. hasTitles reports whether the profile can see a title
+// to pick as a favorite.
+func (h *OnboardingHandler) ReadCompactOnboardingFlow(ctx context.Context, userID int, profileID, surface string, prefs onboarding.CompactPreferences, hasTitles func(context.Context) bool) (onboarding.Flow, error) {
 	store, err := h.storeProvider.ForUser(ctx, userID)
 	if err != nil {
 		return onboarding.Flow{}, err
@@ -103,17 +115,14 @@ func (h *OnboardingHandler) ReadCompactOnboardingFlow(ctx context.Context, userI
 	if profile == nil {
 		return onboarding.Flow{}, apiError(http.StatusNotFound, "not_found", "Profile not found")
 	}
-	return onboarding.CompactFlowFor(ctx, h.gates, surface, onboarding.CompactProfile{
-		QualityPreference: profile.QualityPreference,
-		SubtitleMode:      profile.SubtitleMode,
-	}, hasTitles), nil
+	return onboarding.CompactFlowFor(ctx, h.gates, surface, prefs, hasTitles), nil
 }
 
 // onboardingTaskStore keeps per-profile onboarding tasks. SaveOnboardingTask
 // writes only over a weaker stored state and returns the row as stored.
 type onboardingTaskStore interface {
 	ListOnboardingTasks(ctx context.Context, profileID string) ([]userstore.OnboardingTask, error)
-	SaveOnboardingTask(ctx context.Context, task userstore.OnboardingTask) (*userstore.OnboardingTask, error)
+	SaveOnboardingTask(ctx context.Context, task userstore.OnboardingTask, tipLimit int) (*userstore.OnboardingTask, error)
 }
 
 func (h *OnboardingHandler) taskStore(ctx context.Context, userID int) (onboardingTaskStore, error) {
@@ -146,24 +155,6 @@ func (h *OnboardingHandler) SaveOnboardingTask(ctx context.Context, userID int, 
 	if err != nil {
 		return nil, err
 	}
-	if onboarding.IsTip(taskID) {
-		// Clients name their own tips, so cap how many one profile keeps.
-		// The count is advisory under concurrent writes; it only bounds growth.
-		tasks, err := store.ListOnboardingTasks(ctx, profileID)
-		if err != nil {
-			return nil, err
-		}
-		tips, known := 0, false
-		for _, task := range tasks {
-			if onboarding.IsTip(task.TaskID) {
-				tips++
-				known = known || (task.TaskID == taskID && task.Scope == scope)
-			}
-		}
-		if !known && tips >= onboarding.MaxTipTasks {
-			return nil, onboarding.ErrTooManyTips
-		}
-	}
 	return store.SaveOnboardingTask(ctx, userstore.OnboardingTask{
 		ProfileID: profileID,
 		TaskID:    taskID,
@@ -171,5 +162,7 @@ func (h *OnboardingHandler) SaveOnboardingTask(ctx context.Context, userID int, 
 		State:     state,
 		Surface:   surface,
 		UpdatedAt: time.Now().UTC().Format(time.RFC3339Nano),
-	})
+		// Clients name their own tips, so the store caps how many one
+		// profile keeps, counting and writing under one lock.
+	}, onboarding.MaxTipTasks)
 }

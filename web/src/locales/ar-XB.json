@@ -144841,6 +144841,12 @@
       "value": "\u200F\u202EChoose how Silo plays things for you. You can change this anytime in Settings.\u202C"
     }
   ],
+  "web.onboarding.sheet.loadFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe introduction could not be loaded.\u202C"
+    }
+  ],
   "web.onboarding.sheet.pickFavorites": [
     {
       "type": 0,

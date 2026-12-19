@@ -10,6 +10,7 @@ const fixture = vi.hoisted(() => ({
   state: undefined as Partial<OnboardingState> | undefined,
   tasks: [] as Partial<OnboardingTask>[],
   write: vi.fn(),
+  flow: {} as Record<string, unknown>,
 }));
 
 vi.mock("@/hooks/useCurrentProfile", () => ({
@@ -20,7 +21,7 @@ vi.mock("@/hooks/queries/onboarding", () => ({
   useOnboardingState: () => ({ data: fixture.state }),
   useOnboardingTasks: () => ({ data: fixture.tasks }),
   useWriteOnboardingTask: () => ({ mutate: fixture.write }),
-  useCompactOnboardingFlow: () => ({}),
+  useCompactOnboardingFlow: () => fixture.flow,
 }));
 
 const task = (id: string, state: OnboardingTask["state"], surface?: "web" | "tv") =>
@@ -44,6 +45,12 @@ describe("finishSetupReason", () => {
       null,
     ],
     [
+      "skipped, then a TV deferred preferences",
+      { done: true, last_step: "introduction", skipped_at: "2026-12-19T00:00:00Z" },
+      [task("playback_preferences", "deferred", "tv")],
+      null,
+    ],
+    [
       "finished on a TV that deferred preferences",
       { done: true, last_step: "" },
       [task("playback_preferences", "deferred", "tv")],
@@ -55,7 +62,10 @@ describe("finishSetupReason", () => {
 });
 
 describe("FinishSetupCard", () => {
-  beforeEach(() => resetVisitPromptsForTest());
+  beforeEach(() => {
+    resetVisitPromptsForTest();
+    fixture.flow = {};
+  });
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
@@ -76,6 +86,25 @@ describe("FinishSetupCard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(fixture.write).toHaveBeenCalledWith({ id: "tip.finish_setup", state: "dismissed" });
     expect(screen.queryByRole("heading", { name: "Finish setting up" })).not.toBeInTheDocument();
+  });
+
+  it("stays until the introduction loads, and offers a retry when it can't", () => {
+    fixture.state = { done: false, last_step: "introduction" };
+    fixture.tasks = [];
+    const refetch = vi.fn();
+    renderCard();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    // Still loading: the card waits with its button busy.
+    expect(screen.getByRole("heading", { name: "Finish setting up" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+
+    fixture.flow = { isError: true, refetch };
+    cleanup();
+    renderCard();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("The introduction could not be loaded.");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(refetch).toHaveBeenCalled();
   });
 
   it("stays away after an explicit Skip", () => {

@@ -34,6 +34,10 @@ export function FinishSetupCard() {
   const shown = useVisitPrompt("finish_setup", reason !== null && !closed);
   const flow = useCompactOnboardingFlow({ enabled: sheetOpen });
   const sheet = flow.data?.steps.find((step) => step.kind === "sheet");
+  // The card stays until the sheet can show, so a slow or failed load leaves
+  // something to wait on or retry instead of nothing at all.
+  const sheetReady = sheetOpen && flow.data !== undefined && sheet !== undefined;
+  const loadFailed = sheetOpen && !sheetReady && (flow.isError || flow.data !== undefined);
 
   // Retire whatever earned the card; a failed write shows it again next visit.
   const retire = () => {
@@ -44,7 +48,7 @@ export function FinishSetupCard() {
   if (!shown && !sheetOpen) return null;
   return (
     <>
-      {shown && !sheetOpen ? (
+      {shown && !sheetReady ? (
         <section
           aria-labelledby="finish-setup-title"
           className="page-shell"
@@ -63,9 +67,23 @@ export function FinishSetupCard() {
                   {t("web.onboarding.finishSetup.body")}
                 </p>
               </div>
-              <Button size="sm" onClick={() => setSheetOpen(true)}>
-                {t("web.onboarding.finishSetup.action")}
-              </Button>
+              {loadFailed ? (
+                <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
+                  {t("web.onboarding.sheet.loadFailed")}
+                  <Button size="sm" variant="outline" onClick={() => void flow.refetch()}>
+                    {t("common.tryAgain")}
+                  </Button>
+                </div>
+              ) : (
+                <Button
+                  size="sm"
+                  disabled={sheetOpen}
+                  aria-busy={sheetOpen}
+                  onClick={() => setSheetOpen(true)}
+                >
+                  {t("web.onboarding.finishSetup.action")}
+                </Button>
+              )}
             </div>
             <Button
               variant="ghost"
@@ -81,13 +99,14 @@ export function FinishSetupCard() {
           </div>
         </section>
       ) : null}
-      {sheetOpen && flow.data && sheet ? (
+      {sheetReady && flow.data && sheet ? (
         <LocalErrorBoundary>
           <Suspense fallback={null}>
             <IntroSheet
               tourId={flow.data.tour_id}
               sheet={sheet}
               mode={state.data?.done ? "replay" : "resume"}
+              tasks={supported}
               onSkip={retire}
               onClose={() => {
                 setSheetOpen(false);

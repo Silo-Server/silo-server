@@ -115,7 +115,34 @@ export function useOnboardingTasks(options?: { enabled?: boolean }) {
   });
 }
 
-/** Writes a task and keeps the cached list in step with what the server stored. */
+const TASK_RANK: Record<OnboardingTaskState, number> = { deferred: 1, dismissed: 2, answered: 3 };
+
+/** A tip has a row per surface; every other task has one row. */
+function sameTaskSlot(a: OnboardingTask, b: OnboardingTask): boolean {
+  return a.id === b.id && (!a.id.startsWith("tip.") || a.surface === b.surface);
+}
+
+/**
+ * Merges a stored task into the complete list, the way the server orders
+ * states: a weaker answer (one that arrived late) never replaces a stronger
+ * one.
+ */
+export function mergeOnboardingTask(
+  tasks: OnboardingTask[],
+  task: OnboardingTask,
+): OnboardingTask[] {
+  const index = tasks.findIndex((t) => sameTaskSlot(t, task));
+  if (index < 0) return [...tasks, task];
+  if (TASK_RANK[task.state] < TASK_RANK[tasks[index]!.state]) return tasks;
+  return tasks.map((t, i) => (i === index ? task : t));
+}
+
+/**
+ * Writes a task and keeps the cached list in step with what the server
+ * stored. Without a complete list in the cache (a Settings page opened
+ * directly), it invalidates instead, so the next read fetches every task
+ * rather than trusting a list of one.
+ */
 export function useWriteOnboardingTask() {
   const queryClient = useQueryClient();
   const { context, scope } = useOnboardingContext();
@@ -125,13 +152,14 @@ export function useWriteOnboardingTask() {
       return writeOnboardingTask(context, id, state);
     },
     onSuccess: (task) => {
-      queryClient.setQueryData<OnboardingTask[]>([...scope, "tasks"], (tasks) => [
-        // A tip has a row per surface; every other task has one row.
-        ...(tasks ?? []).filter(
-          (t) => !(t.id === task.id && (!t.id.startsWith("tip.") || t.surface === task.surface)),
-        ),
-        task,
-      ]);
+      const key = [...scope, "tasks"];
+      if (queryClient.getQueryData<OnboardingTask[]>(key) === undefined) {
+        void queryClient.invalidateQueries({ queryKey: key, exact: true });
+        return;
+      }
+      queryClient.setQueryData<OnboardingTask[]>(key, (tasks) =>
+        tasks ? mergeOnboardingTask(tasks, task) : tasks,
+      );
     },
   });
 }
