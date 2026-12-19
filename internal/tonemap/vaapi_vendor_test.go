@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestMain keeps probe tests from depending on the GPU of the machine that
@@ -76,6 +77,40 @@ func TestProbeToneMapsAMDVAAPIHDROnVulkan(t *testing.T) {
 		got, _ := probe(t, true)
 		if filter := got.FilterFor(ModeHardware, SourceSDRBT709); filter != HardwareFilterVAAPI {
 			t.Fatalf("hardware filter = %q, want the %q fallback", filter, HardwareFilterVAAPI)
+		}
+	})
+
+	t.Run("AMD retries Vulkan after a command timeout", func(t *testing.T) {
+		withVendor(t, amdPCIVendorID)
+		resetProbeCache(t)
+		now := time.Unix(100, 0)
+		cold := true
+		runner := listingRunner(nil, filters, "libx264 h264_vaapi", func(args string) ([]byte, error) {
+			if cold && strings.Contains(args, "libplacebo=") {
+				cold = false
+				return nil, context.DeadlineExceeded
+			}
+			return nil, nil
+		})
+		probe := func() Capabilities {
+			t.Helper()
+			got, err := probeCached(t.Context(), "/ffmpeg", BackendVAAPI, device, runner, func() time.Time { return now })
+			if err != nil {
+				t.Fatal(err)
+			}
+			return got
+		}
+		// Even a fallback that covers every standard kind must expire.
+		got := probe()
+		if !got.Supports(ModeSoftware, SourcePQ) || got.FilterFor(ModeHardware, SourceSDRBT709) != HardwareFilterVAAPI {
+			t.Fatalf("lost software or VAAPI fallback: %#v", got)
+		}
+		if retry, ok := ProbeRetryAt("/ffmpeg", BackendVAAPI, device); !ok || !retry.Equal(now.Add(probeNegativeTTL)) {
+			t.Fatalf("Vulkan retry = %v, %v, want the short probe retry", retry, ok)
+		}
+		now = now.Add(probeNegativeTTL)
+		if filter := probe().FilterFor(ModeHardware, SourcePQ); filter != HardwareFilterLibplacebo {
+			t.Fatalf("hardware filter after retry = %q, want libplacebo", filter)
 		}
 	})
 

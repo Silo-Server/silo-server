@@ -396,8 +396,10 @@ func VAAPIOpenCLInitArgs(alias, filter string, kind SourceKind) []string {
 	return []string{initHWDeviceFlag, "opencl=ocl@" + alias}
 }
 
-// vulkanDeviceAlias names the Vulkan device VAAPIToneMapDeviceArgs declares.
-const vulkanDeviceAlias = "vk"
+const (
+	vulkanDeviceAlias = "vk"
+	vulkanDeviceArg   = "vulkan=" + vulkanDeviceAlias + "@dr"
+)
 
 // VAAPIToneMapDeviceArgs declares the devices a VAAPI tone-map graph frozen
 // with filter runs kind on, and selects the one its filters use.
@@ -412,7 +414,7 @@ func VAAPIToneMapDeviceArgs(alias, device, filter string, kind SourceKind) []str
 		return []string{
 			initHWDeviceFlag, "drm=dr:" + device,
 			initHWDeviceFlag, "vaapi=" + alias + "@dr",
-			initHWDeviceFlag, "vulkan=" + vulkanDeviceAlias + "@dr",
+			initHWDeviceFlag, vulkanDeviceArg,
 			"-filter_hw_device", vulkanDeviceAlias,
 		}
 	}

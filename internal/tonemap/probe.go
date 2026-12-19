@@ -118,7 +118,7 @@ func probeCachedWithAccess(
 		logProbeResult(probeCtx, key, ffmpegPath, hardwareBackend, hardwareDevice, result, verdict)
 		entry := probeCacheEntry{capabilities: append(Capabilities(nil), result...)}
 		switch {
-		case !CapabilitiesComplete(result, hardwareBackend):
+		case verdict.vulkanTimedOut || !CapabilitiesComplete(result, hardwareBackend):
 			entry.expiresAt = now().Add(probeNegativeTTL)
 		case dolbyVisionUnsettled:
 			entry.expiresAt = now().Add(probeUnsettledDolbyVisionTTL)
@@ -151,13 +151,9 @@ func probeCachedWithAccess(
 	}
 }
 
-// probeWithRunner preserves deadline and cancellation failures from any
-// bounded FFmpeg command. Ordinary FFmpeg failures still mean the executor is
-// genuinely unsupported and produce a completed empty inventory. The Dolby
-// Vision kind is outside that inventory, so its smoke counts as a settled
-// refusal only when FFmpeg rejects the apply_dovi option; any other failure,
-// such as a busy device, is reported as unsettled so the result is retried
-// after probeUnsettledDolbyVisionTTL.
+// probeWithRunner keeps validated capabilities when a Vulkan or Dolby Vision
+// conversion hits its own deadline. Cancellation or expiry of the whole
+// probe discards the result.
 func probeWithRunner(
 	ctx context.Context,
 	ffmpegPath, hardwareBackend, hardwareDevice string,
@@ -167,6 +163,7 @@ func probeWithRunner(
 	var transientErr error
 	timedOut := ""
 	dolbyVisionUnsettled := false
+	vulkanTimedOut := false
 	trackingRunner := func(commandCtx context.Context, name string, args ...string) ([]byte, error) {
 		output, err := run(commandCtx, name, args...)
 		// The Dolby Vision smoke is optional, so while the whole probe still
@@ -183,6 +180,13 @@ func probeWithRunner(
 			commandErr = err
 		}
 		if commandErr != nil {
+			// A slow Vulkan start says nothing about software or VAAPI
+			// without Vulkan. Fail only this conversion so the other
+			// source kinds and the fallback can still be tested.
+			if errors.Is(commandErr, context.DeadlineExceeded) && ctx.Err() == nil && slices.Contains(args, vulkanDeviceArg) {
+				vulkanTimedOut = true
+				return output, commandErr
+			}
 			transientErr = errors.Join(transientErr, commandErr)
 			if timedOut == "" {
 				timedOut = probeCommandKind(args)
@@ -198,6 +202,7 @@ func probeWithRunner(
 		}
 		return nil, hardwareProbeVerdict{filter: verdict.filter, timedOut: timedOut}, false, transientErr
 	}
+	verdict.vulkanTimedOut = vulkanTimedOut
 	return capabilities, verdict, dolbyVisionUnsettled, nil
 }
 
@@ -294,8 +299,8 @@ func probeCacheEntryCurrent(entry probeCacheEntry, now time.Time) bool {
 
 // ProbeRetryAt reports when Probe will next run for these inputs instead of
 // answering from its cache, for a result it keeps only until a retry: an
-// incomplete inventory, or a Dolby Vision smoke that failed for a passing
-// reason. ok is false for a settled result or none.
+// incomplete inventory, a Vulkan timeout or a transient Dolby Vision failure.
+// ok is false for a settled result or none.
 func ProbeRetryAt(ffmpegPath, hardwareBackend, hardwareDevice string) (time.Time, bool) {
 	probeCache.Lock()
 	defer probeCache.Unlock()
@@ -307,8 +312,8 @@ func ProbeRetryAt(ffmpegPath, hardwareBackend, hardwareDevice string) (time.Time
 }
 
 // CapabilitiesComplete reports whether discovery found a reusable result for
-// every executor class it was asked to inspect: a Probe result Probe keeps
-// rather than retries after the negative-cache interval. A software capability does
+// every executor class it was asked to inspect. A complete fallback can
+// still be due for a retry (see ProbeRetryAt). A software capability does
 // not make a missing configured hardware executor permanent: temporary device
 // contention must be retried after the negative-cache interval.
 //
@@ -450,6 +455,9 @@ type hardwareProbeVerdict struct {
 	// timedOut names the first command that ran out of time when the probe
 	// did not finish.
 	timedOut string
+	// A Vulkan timeout deserves a short retry even when the fallback
+	// covers every required kind and would otherwise be cached forever.
+	vulkanTimedOut bool
 }
 
 // probeCommandKind names a probe command for the unfinished-probe log line.
@@ -993,6 +1001,9 @@ func logProbeResult(ctx context.Context, cacheKey, ffmpegPath, hardwareBackend, 
 		attrs = append(attrs,
 			"hardware_backend", backend, "hardware_device", device,
 			"hardware_filter", verdict.filter, "hardware_kinds", joinSourceKinds(hardware.SourceKinds))
+		if verdict.vulkanTimedOut {
+			attrs = append(attrs, "timed_out", "Vulkan test conversion")
+		}
 		if len(hardware.SourceKinds) == 0 {
 			switch {
 			case verdict.listed:
