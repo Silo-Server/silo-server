@@ -352,7 +352,9 @@ export default function LibraryBrowse({
   const retryBrowse = () => {
     setRetrying(true);
     void Promise.all([
-      catalogQuery.isError || !lettersRefreshFailed ? catalogQuery.refetch() : null,
+      catalogQuery.isError || catalogQuery.isPagePaused || !lettersRefreshFailed
+        ? catalogQuery.refetch()
+        : null,
       lettersRefreshFailed ? lettersQuery.refetch() : null,
     ]).finally(() => setRetrying(false));
   };
@@ -364,7 +366,7 @@ export default function LibraryBrowse({
   // viewer's place in it.
   const browseFailed =
     catalogQuery.isPaused || (catalogQuery.isError && (!pages.has(0) || totalItems === 0));
-  const browsePartlyFailed = catalogQuery.isError && !browseFailed;
+  const browsePartlyFailed = (catalogQuery.isError || catalogQuery.isPagePaused) && !browseFailed;
   let refreshFailedMessage: string | undefined;
   if (browsePartlyFailed) {
     refreshFailedMessage = catalogQuery.sourceError
@@ -450,7 +452,8 @@ export default function LibraryBrowse({
           message={refreshFailedMessage}
           error={browsePartlyFailed ? catalogQuery.error : lettersQuery.error}
           onRetry={retryBrowse}
-          retrying={retrying}
+          className={browsePartlyFailed ? "sticky top-20 z-20" : undefined}
+          retrying={retrying && !catalogQuery.isPagePaused && !lettersQuery.isPaused}
         />
       ) : null}
       {/* A failed browse is not an empty one: it must never reach the grid's

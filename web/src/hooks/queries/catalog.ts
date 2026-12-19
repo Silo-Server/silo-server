@@ -413,10 +413,10 @@ export function useCatalogWindow(
       pageIndex !== undefined &&
       pageIndex >= visibleStartPage &&
       pageIndex <= visibleEndPage &&
-      result.isError
+      (result.isError || (result.isPaused && result.data === undefined))
     );
   });
-  const remainingError = failedVisibleResults[0]?.error;
+  const remainingError = failedVisibleResults.find((result) => result.isError)?.error;
 
   const pageResults = useMemo(() => {
     const map = new Map<number, CatalogResponse>();
@@ -561,11 +561,13 @@ export function useCatalogWindow(
       effectiveSort: page0Result.data?.effective_sort,
     },
     isLoading,
-    isError: page0Result.isError || failedVisibleResults.length > 0,
+    isError: page0Result.isError || failedVisibleResults.some((result) => result.isError),
+    isPagePaused: failedVisibleResults.some((result) => result.isPaused),
     // Offline, the data library pauses the first page instead of failing it,
     // so it reports neither loading nor an error. With no page to show yet,
     // nothing is known about the result, empty or not.
-    isPaused: page0Result.isPaused && page0Result.data === undefined,
+    isPaused:
+      page0Result.isPaused && (page0Result.data === undefined || page0Result.isPlaceholderData),
     isPlaceholderData: page0Result.isPlaceholderData,
     error: page0Result.error ?? remainingError,
     // Only the first page speaks for the source itself; a later page failing

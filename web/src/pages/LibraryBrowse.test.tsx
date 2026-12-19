@@ -140,10 +140,7 @@ describe("audiobook group tabs after a failed refresh", () => {
     client.clear();
   });
 
-  // The sentinel stays in view after a later page fails. It must not fetch
-  // that page again by itself, or Try again stays disabled behind an endless
-  // retry.
-  it("waits for Try again after a later page fails", async () => {
+  function observeNextPage() {
     // Report the sentinel in view as soon as it is observed.
     vi.stubGlobal(
       "IntersectionObserver",
@@ -158,6 +155,36 @@ describe("audiobook group tabs after a failed refresh", () => {
         disconnect() {}
       },
     );
+  }
+
+  it("shows a retry for an offline next page while keeping loaded authors", async () => {
+    observeNextPage();
+    const fetchMock = vi.fn<typeof fetch>().mockRejectedValue(new TypeError("disconnected"));
+    vi.stubGlobal("fetch", fetchMock);
+    const client = showLibrary({ libraryType: "audiobook", browseType: "authors" });
+    await screen.findByText("Couldn't load these authors");
+    fetchMock.mockClear();
+    onlineManager.setOnline(false);
+    try {
+      const key = catalogKeys.audiobookGroups(7, "author", "count", "");
+      client.setQueryData(key, authorsPage({ hasMore: true }));
+      expect(await screen.findByText("Some items couldn't be loaded.")).toBeTruthy();
+      expect(screen.getByText("Ursula K. Le Guin")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      expect(fetchMock).not.toHaveBeenCalled();
+      act(() => onlineManager.setOnline(true));
+      await waitFor(() => expect(requestedCursors(fetchMock)).toEqual(["next"]));
+    } finally {
+      client.clear();
+      onlineManager.setOnline(true);
+    }
+  });
+
+  // The sentinel stays in view after a later page fails. It must not fetch
+  // that page again by itself, or Try again stays disabled behind an endless
+  // retry.
+  it("waits for Try again after a later page fails", async () => {
+    observeNextPage();
     const fetchMock = vi.fn<typeof fetch>().mockRejectedValue(new TypeError("offline"));
     vi.stubGlobal("fetch", fetchMock);
     const client = showLibrary({ libraryType: "audiobook", browseType: "authors" });

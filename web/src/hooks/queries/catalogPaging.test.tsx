@@ -114,6 +114,34 @@ describe("catalog window cursor paging", () => {
     }
   });
 
+  it("keeps loaded titles while the visible next page waits for reconnect", async () => {
+    const { requests } = catalogTransport();
+    const { wrapper } = makeClient();
+    const state = createCatalogSearchState("query", { q: "star" });
+    const { result, rerender } = renderHook(
+      ({ start }) =>
+        useCatalogWindow(state, {
+          limit: 2,
+          includeTotal: false,
+          visibleRange: [start, start + 1],
+        }),
+      { wrapper, initialProps: { start: 0 } },
+    );
+    await waitFor(() => expect(result.current.data.pages.get(0)).toHaveLength(2));
+    onlineManager.setOnline(false);
+    try {
+      rerender({ start: 2 });
+      await waitFor(() => expect(result.current.isPagePaused).toBe(true));
+      expect(result.current.data.pages.get(0)).toHaveLength(2);
+      expect(requests).toHaveLength(1);
+      act(() => onlineManager.setOnline(true));
+      await waitFor(() => expect(result.current.data.pages.get(1)).toHaveLength(2));
+      expect(result.current.isPagePaused).toBe(false);
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
   it("uses adjacent cached cursors and returns consecutive unique results", async () => {
     const { requests } = catalogTransport();
     const { wrapper } = makeClient();

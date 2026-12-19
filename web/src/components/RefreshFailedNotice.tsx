@@ -44,3 +44,15 @@ export default function RefreshFailedNotice({
     </div>
   );
 }
+
+export function PausedCatalogPage({ onRetry }: { onRetry: () => void }) {
+  const t = useT();
+  return (
+    <RefreshFailedNotice
+      className="sticky top-20 z-20"
+      message={t("web.library.browse.someItemsFailed")}
+      error={null}
+      onRetry={onRetry}
+    />
+  );
+}
