@@ -1307,10 +1307,10 @@ func scanCostLibraryBudget(kind string) scanCostBudget {
 				"skipped_media_roots": {upd: 4},
 			},
 			// other includes the removed-path sweep: three batches of two statements (folder lock, delete).
-			// legitimate: the inventory lock, its held check before cleanup and its release, which let
-			// scoped scans skip sightings while no full scan runs, and the unfinished-departure check
-			// before the trash sweep.
-			statements:  map[string]int64{"finalize": 4, "match": 12, "other": 98},
+			// legitimate: the inventory lock, its held checks before and after the deferred missing
+			// pass and its release, which let scoped scans skip sightings while no full scan runs, and
+			// the unfinished-departure check before the trash sweep.
+			statements:  map[string]int64{"finalize": 4, "match": 12, "other": 99},
 			folderReads: 4,
 		}
 	}
@@ -1325,10 +1325,10 @@ func scanCostLibraryBudget(kind string) scanCostBudget {
 			"skipped_media_roots": {upd: 1},
 		},
 		// other includes the removed-path sweep: three batches of two statements (folder lock, delete).
-		// legitimate: the inventory lock, its held check before cleanup and its release, which let
-		// scoped scans skip sightings while no full scan runs, and the unfinished-departure check
-		// before the trash sweep.
-		statements:  map[string]int64{"finalize": 4, "match": 12, "other": 98},
+		// legitimate: the inventory lock, its held checks before and after the deferred missing
+		// pass and its release, which let scoped scans skip sightings while no full scan runs, and
+		// the unfinished-departure check before the trash sweep.
+		statements:  map[string]int64{"finalize": 4, "match": 12, "other": 99},
 		folderReads: 4,
 	}
 }

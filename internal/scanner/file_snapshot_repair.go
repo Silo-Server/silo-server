@@ -24,6 +24,10 @@ func providerCheckPending(file *scanStateFile) bool {
 	return file != nil && bytes.Contains(file.IdentityJSON, []byte(`"pending_provider_check":`))
 }
 
+func departurePending(file *scanStateFile) bool {
+	return file != nil && bytes.Contains(file.IdentityJSON, []byte(`"pending_departure":`))
+}
+
 type pendingDeparture struct {
 	ScanID  string `json:"scan_id"`
 	Version int    `json:"version"`
@@ -48,21 +52,40 @@ func retryDeparture(ctx context.Context, pool *pgxpool.Pool, folder *models.Medi
 	return nil
 }
 
-// departingFiles lists the rows a cleanup may delete that still record a
-// group they left: the given rows and, with sweep, the folder's missing
-// rows. A non-zero heldBefore also includes missing rows whose move hold
-// predates it, the ones a complete inventory's sweep can delete.
-func (r *FileRepository) departingFiles(ctx context.Context, folderID int, ids []int, sweep bool, heldBefore time.Time) ([]*scanStateFile, error) {
-	var held *time.Time
-	if !heldBefore.IsZero() {
-		held = &heldBefore
+// departureCleanup describes the rows a cleanup is about to delete, with the
+// same conditions its delete applies.
+type departureCleanup struct {
+	// ids are deleted by ID. A non-zero idsBefore limits them to rows last
+	// written before it, and idsSpareHeld leaves held move sources, as the
+	// confirmed empty-root delete does.
+	ids          []int
+	idsBefore    time.Time
+	idsSpareHeld bool
+	// sweep deletes the folder's missing rows. A non-zero heldBefore also
+	// deletes held sources whose hold predates it, as a complete inventory may.
+	sweep      bool
+	heldBefore time.Time
+}
+
+func optionalTime(t time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
 	}
+	return &t
+}
+
+// departingFiles lists the rows a cleanup may delete that still record a
+// group they left.
+func (r *FileRepository) departingFiles(ctx context.Context, folderID int, c departureCleanup) ([]*scanStateFile, error) {
 	rows, err := r.pool.Query(ctx, `SELECT `+scanStateColumns+` FROM media_files
 		WHERE $3 AND media_folder_id = $1 AND missing_since IS NOT NULL AND identity_json ? 'pending_departure'
 			AND (NOT (identity_json ? 'pending_move') OR updated_at < $4::timestamptz)
 		UNION
 		SELECT `+scanStateColumns+` FROM media_files
-		WHERE id = ANY($2) AND media_folder_id = $1 AND identity_json ? 'pending_departure'`, folderID, ids, sweep, held)
+		WHERE id = ANY($2) AND media_folder_id = $1 AND identity_json ? 'pending_departure'
+			AND ($5::timestamptz IS NULL OR updated_at < $5)
+			AND NOT ($6 AND identity_json ? 'pending_move')`,
+		folderID, c.ids, c.sweep, optionalTime(c.heldBefore), optionalTime(c.idsBefore), c.idsSpareHeld)
 	if err != nil {
 		return nil, fmt.Errorf("listing unfinished departures: %w", err)
 	}
@@ -73,11 +96,11 @@ func (r *FileRepository) departingFiles(ctx context.Context, folderID int, ids [
 // before a scan deletes it. Deletion skips a row that still records one,
 // so a failed repair waits for the next scan instead of being lost. A sweep
 // leaves a held move's repair to its retry unless it may delete the source.
-func (s *Scanner) finishDepartures(ctx context.Context, folder *models.MediaFolder, ids []int, sweep bool, heldBefore time.Time) {
-	if !sweep && len(ids) == 0 {
+func (s *Scanner) finishDepartures(ctx context.Context, folder *models.MediaFolder, cleanup departureCleanup) {
+	if !cleanup.sweep && len(cleanup.ids) == 0 {
 		return
 	}
-	files, err := s.fileRepo.departingFiles(ctx, folder.ID, ids, sweep, heldBefore)
+	files, err := s.fileRepo.departingFiles(ctx, folder.ID, cleanup)
 	if err != nil {
 		slog.WarnContext(ctx, "scanner: listing unfinished departures failed", "component", "scanner", "folder_id", folder.ID, "error", err)
 		return
@@ -97,7 +120,7 @@ func (s *Scanner) finishDepartures(ctx context.Context, folder *models.MediaFold
 		if err == nil && file.MissingSince != nil {
 			err = recheckGroupSnapshot(ctx, pool, folder, file, &file.IdentityJSON)
 		}
-		if err == nil && providerCheckPending(file) {
+		if err == nil && (providerCheckPending(file) || departurePending(file)) {
 			_, err = pool.Exec(ctx, `UPDATE media_files
 				SET identity_json = identity_json - 'pending_provider_check' - 'pending_departure'
 				WHERE id = $1 AND identity_json = $2::jsonb`, file.ID, file.IdentityJSON)

@@ -2586,6 +2586,8 @@
 ./internal/scanner TestFullScanKeepsHeldMoveWhenCandidateLookupFailsDB
 ./internal/scanner TestFullScanKeepsHeldMoveWhenDestinationHashFailsDB
 ./internal/scanner TestFullScanCompletesOnOneConnectionPoolDB
+./internal/scanner TestFullScanStopsCleanupWhenInventoryLockDropsDB
+./internal/scanner TestFullScanDeletesOutsideRootRowWithUnreadableDepartureDB
 ./internal/scanner TestDelayedSubtreeConfirmationDoesNotHideDeletionDB
 ./internal/scanner TestSnapshotSweepKeepsRowsBackedByFilesDB
 

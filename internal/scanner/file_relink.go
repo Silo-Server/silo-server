@@ -104,7 +104,8 @@ type scanWriteConflicts struct {
 }
 
 func (c *scanWriteConflicts) record(err error, root string, group fileGroupAssignment) {
-	unsettled := errors.Is(err, errMoveDiscoveryFailed)
+	// A stand-in that cannot be settled hides which held move the file resumes.
+	unsettled := errors.Is(err, errMoveDiscoveryFailed) || errors.Is(err, errStandInUndecided)
 	move, failedMove := errors.AsType[*moveRecoveryError](err)
 	if !unsettled && !failedMove && !errors.Is(err, errScanIdentityChanged) && !errors.Is(err, errScanRecoveryFailed) {
 		return

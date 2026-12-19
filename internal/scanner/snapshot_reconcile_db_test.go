@@ -1823,3 +1823,57 @@ func TestFullScanCompletesOnOneConnectionPoolDB(t *testing.T) {
 	}
 	_ = scan
 }
+
+// Scoped scans skip sightings once a full scan's lock session is gone. A
+// session lost after the walk's own check must still stop the full scan
+// before anything it cannot undo, such as the trash sweep.
+func TestFullScanStopsCleanupWhenInventoryLockDropsDB(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	gone := filepath.Join(snapshotReconcileMovie(t, root, "Alpha (2020)", 1), "Alpha (2020).mkv")
+	snapshotReconcileMovie(t, root, "Keeper (2021)", 2)
+	pool, folder, scan := snapshotReconcileLibrary(t, root)
+	snapshotReconcileScan(t, scan, folder)
+	if err := os.Remove(gone); err != nil {
+		t.Fatal(err)
+	}
+	var dropped sync.Once
+	walk := WithProgressReporter(ctx, func(p ProgressUpdate) {
+		if p.Phase != "reconciling" || p.CurrentScope != "folder" {
+			return
+		}
+		dropped.Do(func() {
+			if _, err := pool.Exec(ctx, `SELECT pg_terminate_backend(pid) FROM pg_locks
+				WHERE locktype = 'advisory' AND mode = 'ShareLock' AND granted
+					AND ((classid::bigint << 32) | objid::bigint) = $1`, fullScanInventoryKey(folder.ID)); err != nil {
+				t.Error(err)
+			}
+		})
+	})
+	if _, err := NewScanner(scan.fileRepo, "", nil, 1, true, 0).ScanFolder(walk, folder); !errors.Is(err, errFullScanInventoryLost) {
+		t.Fatalf("want the scan to stop for its lost lock, got %v", err)
+	}
+	if _, err := scan.fileRepo.GetByPath(ctx, gone); err != nil {
+		t.Fatalf("trash sweep ran without the inventory lock: %v", err)
+	}
+}
+
+// A departure marker that names no group cannot be finished. It must not
+// keep a removed library path's row from being deleted.
+func TestFullScanDeletesOutsideRootRowWithUnreadableDepartureDB(t *testing.T) {
+	ctx := t.Context()
+	kept, removed := t.TempDir(), t.TempDir()
+	snapshotReconcileMovie(t, kept, "Keeper (2021)", 1)
+	stale := filepath.Join(snapshotReconcileMovie(t, removed, "Alpha (2020)", 2), "Alpha (2020).mkv")
+	pool, folder, scan := snapshotReconcileLibrary(t, kept, removed)
+	snapshotReconcileScan(t, scan, folder)
+	if _, err := pool.Exec(ctx, `UPDATE media_files SET identity_json = identity_json || '{"pending_departure":"unreadable"}'::jsonb
+		WHERE file_path = $1`, stale); err != nil {
+		t.Fatal(err)
+	}
+	snapshotReconcileSetPaths(t, pool, folder, []string{kept})
+	snapshotReconcileScan(t, scan, folder)
+	if _, err := scan.fileRepo.GetByPath(ctx, stale); !errors.Is(err, ErrFileNotFound) {
+		t.Fatalf("row outside the library survived its unreadable departure: %v", err)
+	}
+}
