@@ -91,3 +91,9 @@ func TestSQLiteScopedSectionOverrideSave(t *testing.T) {
 		}
 	})
 }
+
+// TestSQLiteOnboardingTasks runs the onboarding task conformance test against
+// the SQLite backend; the Postgres backend runs it in internal/userstore/pgstore.
+func TestSQLiteOnboardingTasks(t *testing.T) {
+	storetest.RunOnboardingTasks(t, newConformanceStore)
+}

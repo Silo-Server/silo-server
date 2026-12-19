@@ -166,6 +166,28 @@ func (s *interestTrackingStore) SaveOnboardingProgress(ctx context.Context, stat
 	return progress.SaveOnboardingProgress(ctx, state, expected)
 }
 
+// onboardingTaskStore is what the onboarding handler probes for; both
+// backing stores implement it, and the decorator intercepts none of it.
+type onboardingTaskStore interface {
+	ListOnboardingTasks(ctx context.Context, profileID string) ([]userstore.OnboardingTask, error)
+	SaveOnboardingTask(ctx context.Context, task userstore.OnboardingTask, tipLimit int) (*userstore.OnboardingTask, error)
+}
+
+func (s *interestTrackingStore) ListOnboardingTasks(ctx context.Context, profileID string) ([]userstore.OnboardingTask, error) {
+	tasks, ok := s.UserStore.(onboardingTaskStore)
+	if !ok {
+		return nil, errors.New("onboarding tasks are unavailable on the backing store")
+	}
+	return tasks.ListOnboardingTasks(ctx, profileID)
+}
+func (s *interestTrackingStore) SaveOnboardingTask(ctx context.Context, task userstore.OnboardingTask, tipLimit int) (*userstore.OnboardingTask, error) {
+	tasks, ok := s.UserStore.(onboardingTaskStore)
+	if !ok {
+		return nil, errors.New("onboarding tasks are unavailable on the backing store")
+	}
+	return tasks.SaveOnboardingTask(ctx, task, tipLimit)
+}
+
 type interestTrackingStoreWithDevices struct {
 	*interestTrackingStore
 	userstore.DeviceRegistry

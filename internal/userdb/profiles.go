@@ -362,6 +362,7 @@ func deleteProfile(ctx context.Context, db *sql.DB, id string, queueParty bool) 
 		"series_playback_preferences",
 		"library_playback_preferences",
 		"profile_onboarding",
+		"profile_onboarding_tasks",
 		"profile_section_overrides",
 		"user_devices",
 		"user_device_settings",

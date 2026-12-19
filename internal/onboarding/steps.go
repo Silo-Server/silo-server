@@ -11,7 +11,11 @@ const (
 	StepIDApps            = "apps"
 	StepIDJellyfinCompat  = "jellyfin-compat"
 	StepIDHandoffTaste    = "handoff-taste"
+	stepIDSubtitles       = "subtitles"
 )
+
+// tasteSeedRoute is the web route of the favorites picker.
+const tasteSeedRoute = "/taste-seed"
 
 // valueAuto is the shared "auto" default for playback and subtitle choices.
 const valueAuto = "auto"
@@ -45,7 +49,7 @@ var tourSteps = []Step{
 		needsInput: true,
 	},
 	{
-		ID:    "subtitles",
+		ID:    stepIDSubtitles,
 		Kind:  KindSettingChoice,
 		Title: "Subtitles: set them once, everywhere",
 		Body:  "Language and appearance follow your profile across every device. Style them under Settings → Subtitles.",
@@ -141,7 +145,7 @@ var tourSteps = []Step{
 		Kind:  KindHandoff,
 		Title: "Pick a few favorites",
 		Body:  "Choose a handful of titles you love so your recommendations aren't starting cold.",
-		Route: "/taste-seed",
+		Route: tasteSeedRoute,
 		gate:  gateRecommendations,
 	},
 }

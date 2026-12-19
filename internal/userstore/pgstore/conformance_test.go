@@ -489,3 +489,14 @@ func TestPostgresCollectionsHolding(t *testing.T) {
 		t.Fatalf("collections holding title = %v, includes another account's %s", got, c.ID)
 	}
 }
+
+// TestPostgresOnboardingTasks runs the onboarding task conformance test
+// against the Postgres backend; the SQLite backend runs it in internal/userdb.
+// Skips unless SILO_TEST_DATABASE_URL is set.
+func TestPostgresOnboardingTasks(t *testing.T) {
+	pool := testPool(t)
+	storetest.RunOnboardingTasks(t, func(t *testing.T) userstore.UserStore {
+		// Deleting the user cascades to every user-scoped table.
+		return newStore(pool, seedTestUser(t, pool, "conf-onboardingtasks"))
+	})
+}

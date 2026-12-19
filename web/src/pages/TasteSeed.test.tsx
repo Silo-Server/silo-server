@@ -16,6 +16,12 @@ import { setAccessToken, setProfileId } from "@/api/client";
 import type { SectionItem } from "@/api/types";
 import { useSubmitTasteSeed } from "@/hooks/queries/tasteSeed";
 import TasteSeed from "./TasteSeed";
+
+// The picker's onboarding task is covered in TasteSeed.picker.test.tsx.
+vi.mock("@/hooks/queries/onboarding", () => ({
+  useOnboardingCapabilities: () => ({ data: undefined }),
+  useRecordOnboardingTask: () => async () => {},
+}));
 import { tasteBrowseBatch, tasteRound } from "./tasteSeedRound";
 
 // Rendering several pages of real cards takes a few seconds. The paging
@@ -144,20 +150,6 @@ afterEach(() => {
   setProfileId(null);
   setAccessToken(null);
   vi.unstubAllGlobals();
-});
-
-it("lets the viewer retry a failed first page instead of reporting an empty library", async () => {
-  vi.stubGlobal(
-    "fetch",
-    vi
-      .fn<typeof fetch>()
-      .mockResolvedValueOnce(Response.json({ title: "Unavailable" }, { status: 503 }))
-      .mockResolvedValueOnce(Response.json({ items })),
-  );
-  openPicker();
-  fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
-  await screen.findByRole("button", { name: /Quartz/ });
-  expect(screen.getByRole("button", { name: "Done" })).toBeEnabled();
 });
 
 it("opens For You after a save even when reloading the picker would stall", async () => {

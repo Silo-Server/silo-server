@@ -512,6 +512,7 @@ var profileCascadeTables = []string{
 	"user_library_playback_preferences",
 	"user_profile_allowed_libraries",
 	"user_profile_onboarding",
+	"user_profile_onboarding_tasks",
 	"user_setting_values",
 	"user_dropped_series",
 	// Leaves titles no profile watchlists any more; the profile
@@ -605,11 +606,13 @@ func (s *PostgresUserStore) DeleteProfileAudited(ctx context.Context, id string,
 		return nil, fmt.Errorf("locking collections of profile %s: %w", id, err)
 	}
 
-	var deleted *userstore.Profile
-	if audit != nil {
-		if deleted, err = s.lockProfileForDelete(ctx, tx, id); err != nil {
-			return nil, err
-		}
+	// The profile row is locked before any of its rows are deleted, with or
+	// without an audit. A writer that locks the profile and then writes a
+	// child row (an onboarding task) would otherwise wait for a row this
+	// delete already removed while this waits for the profile it holds.
+	deleted, err := s.lockProfileForDelete(ctx, tx, id)
+	if err != nil {
+		return nil, err
 	}
 
 	collectionIDs, gone, err := deleteProfileRowsTx(ctx, tx, s.userID, id)

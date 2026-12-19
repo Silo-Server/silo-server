@@ -580,10 +580,17 @@ export function useSetSettingValue() {
       key,
       value,
       identity,
+      profileContext,
     }: {
       key: SettingKey;
       value: unknown;
       identity: SettingIdentity;
+      /**
+       * The profile authority captured when a sequence of writes began. The
+       * write goes to exactly that profile, and is refused once the account
+       * or server changed, rather than following a profile switched to since.
+       */
+      profileContext?: ProfileAuthSnapshot;
       /**
        * Whole-document editors may serialize several optimistic writes and
        * invalidate once their queue drains. Intermediate refetches would
@@ -602,6 +609,7 @@ export function useSetSettingValue() {
         path: { key },
         query: identityQuery(identity),
         body: { value },
+        profileContext,
       }),
     onSuccess: (_data, variables) => {
       if (variables.invalidateOnSettled === false) return;

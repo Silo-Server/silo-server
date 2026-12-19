@@ -12,6 +12,8 @@ import SearchBar from "@/components/SearchBar";
 import BoxSetSearchResults from "@/components/boxsets/BoxSetSearchResults";
 import CatalogFiltersPanel from "@/components/catalog/CatalogFiltersPanel";
 import SearchScopeChips from "@/components/catalog/SearchScopeChips";
+import { OnboardingTip } from "@/components/onboarding/OnboardingTip";
+import { useOnboardingTip } from "@/components/onboarding/useOnboardingTip";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useBoxSetSearch } from "@/hooks/queries/boxSets";
@@ -19,6 +21,7 @@ import { useCatalogWindow } from "@/hooks/queries/catalog";
 import { usePersonSearch } from "@/hooks/queries/personSearch";
 import { useRequestSearch } from "@/hooks/queries/useRequests";
 import { useCanRequest } from "@/hooks/useCanRequest";
+import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import { useDebounce } from "@/hooks/useDebounce";
 import { useCatalogVisibleRange } from "@/hooks/useCatalogVisibleRange";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
@@ -432,6 +435,39 @@ export default function SearchResults({
     showAllButton
   );
 
+  // Nothing in the library matched, but the person can request what they
+  // looked for: say so once. Children never see Requests.
+  const { profile } = useCurrentProfile();
+  const requestsTip = useOnboardingTip(
+    "requests_after_empty_search",
+    inOverview &&
+      libraryEmpty &&
+      !catalogQuery.isError &&
+      requestsEnabled &&
+      hasRequestResults &&
+      !requestsDeciding &&
+      profile?.is_child !== true,
+  );
+  const requestsTipCard = requestsTip.show ? (
+    <OnboardingTip
+      onDismiss={requestsTip.dismiss}
+      action={
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            requestsTip.use();
+            showView("requests");
+          }}
+        >
+          {t("web.onboarding.tips.requestsAfterEmptySearch.action")}
+        </Button>
+      }
+    >
+      {t("web.onboarding.tips.requestsAfterEmptySearch.body")}
+    </OnboardingTip>
+  ) : null;
+
   let body: ReactNode;
   if (shownView === "requests") {
     // Until discovery answers, the grid has nothing to draw.
@@ -459,6 +495,7 @@ export default function SearchResults({
       <>
         {boxSets.length > 0 ? <BoxSetSearchResults boxSets={boxSets} /> : null}
         {firstRows}
+        {requestsTipCard}
         {requestRow}
         {byRelevance ? peopleSection : null}
         {moreRows}
