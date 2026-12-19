@@ -2921,6 +2921,41 @@ func (h *PlaybackHandler) maybeStartThrottler(ctx context.Context, session *play
 	playback.StartConfiguredTranscodeThrottler(ctx, h.SettingsRepo, session)
 }
 
+type playbackVersionRowsKeyV3 struct{}
+
+type playbackVersionItemV3 struct {
+	contentID string
+	episodeID string
+}
+
+// A start's serial planning passes share one catalog snapshot per item.
+// Access, edition and part checks still use each search's source.
+func withPlaybackVersionRowsV3(ctx context.Context) context.Context {
+	return context.WithValue(ctx, playbackVersionRowsKeyV3{}, make(map[playbackVersionItemV3][]*models.MediaFile))
+}
+
+func (h *PlaybackHandler) playbackVersionRowsV3(ctx context.Context, source *models.MediaFile) ([]*models.MediaFile, error) {
+	rows, _ := ctx.Value(playbackVersionRowsKeyV3{}).(map[playbackVersionItemV3][]*models.MediaFile)
+	key := playbackVersionItemV3{episodeID: source.EpisodeID}
+	var files []*models.MediaFile
+	var err error
+	if key.episodeID == "" {
+		key.contentID = source.ContentID
+	}
+	if files, ok := rows[key]; ok {
+		return files, nil
+	}
+	if key.episodeID != "" {
+		files, err = h.FileVersionFetcher.GetByEpisodeID(ctx, key.episodeID)
+	} else {
+		files, err = h.FileVersionFetcher.GetByContentID(ctx, key.contentID)
+	}
+	if err == nil && rows != nil {
+		rows[key] = files
+	}
+	return files, err
+}
+
 // findAlternateFiles returns every compatible edition/version candidate in
 // fallback order. Non-4K versions come first because they can escape a
 // disabled-4K-transcode terminal; within each class SDR comes first, then
@@ -2935,16 +2970,10 @@ func (h *PlaybackHandler) maybeStartThrottler(ctx context.Context, session *play
 // library a sibling version lives in or how high its resolution is.
 func (h *PlaybackHandler) findAlternateFiles(ctx context.Context, source *models.MediaFile, filter catalog.AccessFilter) ([]*models.MediaFile, error) {
 	if h.FileVersionFetcher == nil {
-		return nil, fmt.Errorf("file version fetcher not configured")
+		return nil, errors.New("file version fetcher not configured")
 	}
 
-	var files []*models.MediaFile
-	var err error
-	if source.EpisodeID != "" {
-		files, err = h.FileVersionFetcher.GetByEpisodeID(ctx, source.EpisodeID)
-	} else {
-		files, err = h.FileVersionFetcher.GetByContentID(ctx, source.ContentID)
-	}
+	files, err := h.playbackVersionRowsV3(ctx, source)
 	if err != nil {
 		return nil, err
 	}
