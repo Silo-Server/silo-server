@@ -487,6 +487,11 @@ func (h *PlaybackHandler) selectMediaHostV3(r *http.Request, mode mediaAuthModeV
 type keyRetryV3 struct {
 	pinned  bool
 	unkeyed bool
+	// A lost proxy can change the route, but the same source is still
+	// unavailable on workers that refused it during the pinned commit.
+	refusedFileID int
+	refusedNodes  map[string]struct{}
+	refusal       *transportErrorV3
 	// direct is the device's direct state the first run read; the second run
 	// uses the same snapshot without another wait or lookup.
 	direct *directRequestV3
