@@ -23,6 +23,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/bandwidthprobe"
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
@@ -389,6 +390,9 @@ type PlaybackHandler struct {
 	ScopeResolver  ScopeResolver
 	NodePlanner    nodepool.SessionPlanner
 	JWTSecret      string
+	// StreamTokens mints proxy stream tokens in the format the proxy
+	// verifies; nil keeps every token HS256 under JWTSecret.
+	StreamTokens *auth.StreamTokens
 	// NodeKeys signs calls to transcode nodes with each node's own key.
 	NodeKeys nodeauth.Keyring
 	// SourceGrants grants a transcode node the source of each start; nil
@@ -437,6 +441,9 @@ type PlaybackHandler struct {
 	// server-authoritative store instead (see internal/noderecipe). Optional
 	// (nil disables it — integrated/no-node deployments need no handoff).
 	RecipeNodeStore recipeNodePutter
+	// OpenStreams is the registry a direct-play or progressive response joins
+	// so that a deny of its upstream session ends it mid-write. Nil ends none.
+	OpenStreams *playback.OpenStreams
 	// StreamDeny is the playback deny marker store every relay to a transcode
 	// node checks before it signs the request. Nil denies nothing.
 	StreamDeny         *playback.StreamDeny
@@ -1413,11 +1420,44 @@ var (
 )
 
 func (h *PlaybackHandler) handleExpiredSession(session *playback.Session) {
-	if h == nil || h.tm == nil || session == nil {
+	if h == nil || session == nil {
+		return
+	}
+	h.retireExpiredPlay(session.ID)
+	if h.tm == nil {
 		return
 	}
 	sessionCopy := *session
 	go h.tm.CloseTranscodeSession(sessionCopy.ID, sessionCopy.TranscodeNodeURL)
+}
+
+// retireExpiredPlay hides the play still attached to an upstream session
+// that expired, so the client's next request finds no play and starts a new
+// one under a new upstream session.
+//
+// The expiry also denies the upstream session, and the stream paths refuse a
+// play whose upstream session is denied. That refusal is for a play an
+// administrator ended, which keeps its row on purpose. An expired play must
+// not inherit it: a client that was only silent for a while would be refused
+// for as long as the row lives, and a Static=true client that names no play
+// is matched to the same row at every new attempt.
+//
+// With a database the shared store's expiry claim has already retired the
+// row (ClaimNativeSessionExpiry), and this finds nothing. It is what does the
+// same for a store without one. It runs before the hook returns, ahead of
+// the deny the native expiry writes off the session manager's goroutine.
+func (h *PlaybackHandler) retireExpiredPlay(upstreamSessionID string) {
+	if h.playbackStore == nil {
+		return
+	}
+	play, ok := h.playbackStore.FindByUpstreamSessionID(upstreamSessionID)
+	if !ok {
+		return
+	}
+	if err := h.playbackStore.HideFromRouting(play.ID, play.CompatToken); err != nil && !errors.Is(err, ErrSessionNotFound) {
+		slog.Warn("jellycompat could not retire the play of an expired session; its next request is refused until the play expires",
+			"component", "jellycompat", "upstream_session_id", upstreamSessionID, "error", err)
+	}
 }
 
 // endUpstreamSessionAsAdmin ends the play attached to an upstream session an
@@ -1717,7 +1757,7 @@ func (h *PlaybackHandler) buildProxyRedirectURL(
 	if !createdAt.IsZero() {
 		claims.OriginalStartedAtUnixNano = createdAt.UnixNano()
 	}
-	token, err := streamtoken.Sign(claims, h.JWTSecret, 24*time.Hour)
+	token, err := auth.SignStreamTokenFor(h.StreamTokens, h.JWTSecret, proxyNode, claims, 24*time.Hour)
 	if err != nil {
 		return "", err
 	}

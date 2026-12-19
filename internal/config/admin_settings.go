@@ -194,6 +194,12 @@ const DefaultJellyfinCompatAddressStreamGrantEnabled = false
 // edited through the administrator settings API.
 const ArtworkStorageReconcileCheckpointKey = "s3.public_storage_reconcile_checkpoint"
 
+// StreamSigningKeysSettingKey holds the core's Ed25519 stream token keys,
+// private halves included (internal/auth). It is machine-managed and
+// encrypted, and no configuration reader loads it: only the API servers'
+// token service reads it, by name.
+const StreamSigningKeysSettingKey = "auth.stream_signing_keys"
+
 // StorageTransitionTargetKey holds the machine-managed staged transition and
 // its post-restart recovery status.
 const StorageTransitionTargetKey = "storage.transition.target"
