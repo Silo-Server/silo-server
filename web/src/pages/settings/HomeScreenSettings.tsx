@@ -1,3 +1,4 @@
+import { StaleApiRequestContextError } from "@/api/client";
 import type { ActionMenuItem } from "@/components/calm/ActionMenu";
 import type { PageMoreMenuItem } from "@/components/calm/PageMoreMenu";
 import { AddRowDialog } from "@/components/homeRows/addRow/AddRowDialog";
@@ -263,16 +264,20 @@ export default function HomeScreenSettings() {
   ];
 
   function handleNextUpModeChange(mode: string) {
-    nextUpWriter
-      .save(SETTING_KEYS.UI_NEXT_UP_MODE, mode)
-      .catch(() => toast.error(t("web.settings.homeScreen.saveFailed")));
+    nextUpWriter.save(SETTING_KEYS.UI_NEXT_UP_MODE, mode).catch((error: unknown) => {
+      if (!(error instanceof StaleApiRequestContextError)) {
+        toast.error(t("web.settings.homeScreen.saveFailed"));
+      }
+    });
   }
 
   function resetToServerDefault(key: SettingKey) {
     // Deletes the profile row so the setting inherits the server default again.
-    nextUpWriter
-      .reset(key)
-      .catch(() => toast.error(t("web.settings.homeScreen.resetPreferenceFailed")));
+    nextUpWriter.reset(key).catch((error: unknown) => {
+      if (!(error instanceof StaleApiRequestContextError)) {
+        toast.error(t("web.settings.homeScreen.resetPreferenceFailed"));
+      }
+    });
   }
 
   function handleNewReleasesFirstChange(enabled: boolean) {

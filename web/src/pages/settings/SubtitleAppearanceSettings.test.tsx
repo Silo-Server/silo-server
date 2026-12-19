@@ -1,9 +1,11 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { toast } from "sonner";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setAccessToken, setProfileId } from "@/api/client";
 import type { V2Result } from "@/api/v2/request";
 import { createHarness, fakeSettingsServer } from "@/hooks/queries/settingsServer.test-support";
 import { SETTING_KEYS } from "@/lib/settingsContract";
+import { storage } from "@/utils/storage";
 import SubtitleAppearanceSettings from "./SubtitleAppearanceSettings";
 
 const v2Mock = vi.hoisted(() => vi.fn());
@@ -185,4 +187,56 @@ it.each([
   const note = screen.queryByText(/saved only on this device/);
   if (override) expect(note).toBeInTheDocument();
   else expect(note).not.toBeInTheDocument();
+});
+
+it("stops clearing a device override and avoids an error toast when switching profiles mid-save", async () => {
+  const forcedKey = SETTING_KEYS.PLAYBACK_SHOW_FORCED_SUBTITLES;
+  const toastError = vi.spyOn(toast, "error").mockImplementation(() => 0);
+  const writes: string[] = [];
+  serveCustomizedSubtitles(32);
+  const server = v2Mock.getMockImplementation()!;
+  v2Mock.mockImplementation(async (operation, options) => {
+    if (operation === "GET /api/v2/settings/values/effective") {
+      const effective: V2Result<"GET /api/v2/settings/values/effective"> = await server(
+        operation,
+        options,
+      );
+      if (options.query.keys.includes(forcedKey)) {
+        effective.items.push({
+          key: forcedKey,
+          // Distinct from the unloaded fallback (true), so the test can wait
+          // until the effective read with source: "profile_device" has landed.
+          value: false,
+          source: "profile_device",
+          constrained: false,
+          definition_revision: 32,
+        });
+      }
+      return effective;
+    }
+    if (options?.path?.key === forcedKey && /^(PUT|DELETE) /.test(operation)) {
+      const method = operation.split(" ")[0];
+      writes.push(`${method} ${storage.get(storage.KEYS.PROFILE_ID)}`);
+      if (method === "PUT") setProfileId("profile-2");
+      return;
+    }
+    return server(operation, options);
+  });
+
+  try {
+    const { wrapper } = createHarness();
+    render(<SubtitleAppearanceSettings />, { wrapper });
+    const forcedSwitch = await screen.findByRole("switch", { name: "Show forced subtitles" });
+    await waitFor(() => expect(forcedSwitch).not.toBeChecked());
+    expect(forcedSwitch).toBeEnabled();
+
+    fireEvent.click(forcedSwitch);
+
+    await waitFor(() => expect(writes).toEqual(["PUT profile-1"]));
+    await waitFor(() => expect(forcedSwitch).toBeEnabled());
+    expect(writes).toEqual(["PUT profile-1"]);
+    expect(toastError).not.toHaveBeenCalled();
+  } finally {
+    toastError.mockRestore();
+  }
 });

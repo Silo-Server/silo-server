@@ -1,10 +1,7 @@
 import { useIsMutating, useMutation } from "@tanstack/react-query";
+import { captureProfileAuthorityGuard } from "@/hooks/queries/profileDefaults";
 import { toastSettingWriteError } from "@/hooks/queries/settingWriteOffline";
-import {
-  captureProfileRequestContext,
-  isCapturedProfileAuthorityActive,
-  StaleApiRequestContextError,
-} from "@/api/client";
+import { StaleApiRequestContextError } from "@/api/client";
 import { useT } from "@/i18n";
 import type { SettingKey } from "@/lib/settingsContract";
 import { nextUpPickerWrites } from "./nextUpPicker";
@@ -46,13 +43,7 @@ export function useNextUpChoice(
   });
   // A profile switch can happen between the two writes or before an override clear.
   const choose = (choice: string | null) => {
-    const profile = captureProfileRequestContext();
-    const assertActive = () => {
-      if (!profile || !isCapturedProfileAuthorityActive(profile)) {
-        throw new StaleApiRequestContextError();
-      }
-    };
-    mutate({ choice, assertActive });
+    mutate({ choice, assertActive: captureProfileAuthorityGuard() });
   };
   return { saving, choose };
 }
