@@ -158,7 +158,7 @@ func (h *PlaybackHandler) joinDirectPreflightV3(key directDeviceV3) (*directPref
 	if p := h.v3DirectPreflights[key]; p != nil {
 		return p, false
 	}
-	if len(h.v3DirectPreflights) >= maxConcurrentReplansV3 {
+	if h.v3DirectLookups >= maxConcurrentReplansV3 {
 		return nil, false
 	}
 	if h.v3DirectPreflights == nil {
@@ -166,6 +166,7 @@ func (h *PlaybackHandler) joinDirectPreflightV3(key directDeviceV3) (*directPref
 	}
 	p := &directPreflightV3{ready: make(chan struct{})}
 	h.v3DirectPreflights[key] = p
+	h.v3DirectLookups++
 	return p, true
 }
 
@@ -211,6 +212,17 @@ func (h *PlaybackHandler) awaitDirectPathV3(ctx context.Context, userID int) {
 	}
 }
 
+// Release the read slot as soon as the store answers. Keep the preflight
+// registered during the path wait so retries can share the answer.
+func (h *PlaybackHandler) prepareDirectPathWaitV3(lookup context.Context, key directDeviceV3) func(context.Context) {
+	defer func() {
+		h.v3ReplanMu.Lock()
+		h.v3DirectLookups--
+		h.v3ReplanMu.Unlock()
+	}()
+	return h.DirectState.PreparePathWait(lookup, key.userID, key.device)
+}
+
 // Publish a usable wait immediately. If the lookup is canceled, remove
 // its entry before waking retries so only one can take over. Neither the
 // lookup nor the path wait holds a session lock or replan slot.
@@ -223,7 +235,7 @@ func (h *PlaybackHandler) runDirectPreflightV3(ctx, lookup context.Context, key 
 			close(p.ready)
 		}
 	}()
-	wait := h.DirectState.PreparePathWait(lookup, key.userID, key.device)
+	wait := h.prepareDirectPathWaitV3(lookup, key)
 	if lookup.Err() != nil {
 		p.retry = true
 		return

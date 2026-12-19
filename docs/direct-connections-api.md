@@ -375,9 +375,9 @@ and `direct`. A missing field means `regular`.
 - Concurrent replans for one account and device share a preliminary lookup before
   the confirmation wait. Each caller allows up to 100 ms for the lookup,
   capped at half its remaining request time. A live retry can take over
-  if the first caller cancels. When this lookup times out or all eight
-  checks are busy with other devices, the replan skips the wait and uses
-  the path available when it runs.
+  if the first caller cancels. Waiting for confirmation frees the lookup
+  slot. If the lookup times out or all eight slots are busy reading other
+  devices, the replan skips the wait and uses the path available when it runs.
 - After a timeout the host answers immediately for 30 seconds for the same
   device engine, registered endpoints and confirmed host endpoint, if any. A change
   to any of these or a confirmation by the host allows another wait.

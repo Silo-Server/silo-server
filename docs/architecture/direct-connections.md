@@ -667,8 +667,9 @@ The serving host decides the class of a path, never the client.
   its remaining request time. If the reader cancels, a live retry can take
   over with its remaining lookup time. A caller that runs out goes straight
   to normal admission. A successful lookup lets each caller wait for the
-  path under its own request context. A handler admits up to eight such
-  lookups at once. Other devices skip the wait when those slots are busy.
+  path under its own request context. A handler admits up to eight lookups
+  at once. The lookup slot is free during the path wait, while retries can
+  still share the result. Other devices skip the wait if all slots are busy.
   Neither step holds a replan slot or session lock. Under the locks the
   server checks the current attempt,
   including any stop on another replica, before reserving or replaying a

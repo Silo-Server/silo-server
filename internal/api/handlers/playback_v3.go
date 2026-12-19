@@ -5922,11 +5922,9 @@ func (h *PlaybackHandler) replanPlaybackApplicationV3(r *http.Request, sessionID
 	if err := preflightReq.Validate(); err != nil {
 		return playback.DecisionResponseV3{}, playbackOperationError(http.StatusBadRequest, "bad_request", "Invalid replan request")
 	}
-	// A replan that asks for direct may wait briefly for the API host to confirm
-	// a path the device already confirms. It waits here, before it takes a replan
-	// slot and the session locks, so the wait holds none of them; the read in
-	// executeReplanV3 then answers at once. A seek reanchor keeps its session's
-	// transport and does not wait.
+	// Wait for the API host to confirm the direct path before taking a replan
+	// slot and the session locks. A seek reanchor keeps the session's transport
+	// and does not wait.
 	if mayAwaitDirect && req.MediaTransport == playback.MediaTransportDirectV3 && req.EffectiveOperation() != playback.ReplanOperationSeekReanchorV3 {
 		h.awaitDirectPathV3(r.Context(), userID)
 	}
@@ -6516,8 +6514,8 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 	}
 	seekReanchor := operation == playback.ReplanOperationSeekReanchorV3
 	// The device's direct state is read here, once, before any route is
-	// resolved, on a seek reanchor as on every other replan. The wait for a path
-	// the device confirms ran in replanPlaybackApplicationV3, outside the locks.
+	// resolved, on a seek reanchor as on every other replan. Any path wait
+	// ran in replanPlaybackApplicationV3, outside the locks.
 	r = r.WithContext(h.withDirectRequestV3(r.Context(), record.UserID, req.MediaTransport, false))
 	if seekReanchor && record.CurrentPlan.MediaTransport == playback.MediaTransportDirectV3 {
 		// A seek replays the stream the session already plays, and a session on

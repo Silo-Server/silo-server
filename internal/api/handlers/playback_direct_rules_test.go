@@ -745,6 +745,46 @@ func TestDirectReplanBoundsPreflightReads(t *testing.T) {
 	})
 }
 
+type waitingDirectPathV3 struct {
+	directconn.DirectState
+	lookups, waits int
+	release        chan struct{}
+}
+
+func (s *waitingDirectPathV3) PreparePathWait(context.Context, int, string) func(context.Context) {
+	s.lookups++
+	return func(context.Context) {
+		s.waits++
+		<-s.release
+	}
+}
+
+// A path confirmation can take much longer than the lookup. A new device
+// still gets a lookup, and a retry can reuse the first device's answer.
+func TestDirectReplanPathWaitReleasesLookupCapacity(t *testing.T) {
+	f := newDirectStartV3(t, &directStateV3{enrolled: true}, 0)
+	synctest.Test(t, func(t *testing.T) {
+		s := &waitingDirectPathV3{DirectState: f.state, release: make(chan struct{})}
+		defer close(s.release)
+		f.handler.DirectState = s
+		start := func(i int) {
+			caller := f.caller
+			caller.ConnectionDeviceID = fmt.Sprintf("tv-%d", i)
+			ctx := playbackCallerSessionRequest(t.Context(), caller, "waiting").Context()
+			go f.handler.awaitDirectPathV3(ctx, caller.UserID)
+			synctest.Wait() // Each caller reaches its path wait before the next starts.
+		}
+		for i := range maxConcurrentReplansV3 {
+			start(i)
+		}
+		start(maxConcurrentReplansV3)
+		start(0)
+		if s.lookups != maxConcurrentReplansV3+1 || s.waits != maxConcurrentReplansV3+2 {
+			t.Errorf("got %d lookups and %d path waits, want one lookup per device and one wait per caller", s.lookups, s.waits)
+		}
+	})
+}
+
 // Identical retries can both pass the initial attempt check. Only one needs
 // to read the device to find out whether the host expects a path.
 func TestDirectReplanRetriesSharePreflight(t *testing.T) {
