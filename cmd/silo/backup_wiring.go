@@ -199,12 +199,12 @@ var (
 	backupScheduleRetryLimit = 10 * time.Minute
 )
 
+const backupScheduleSyncInterval = 10 * time.Minute
+
 // syncBackupSchedule keeps the backup task's daily trigger on backup.time:
 // now, on another server's settings write (the admin event), and on this
-// server's config reloads. A failed sync, such as one that could not read
-// backup.time, is retried until one succeeds, so a database error at startup
-// cannot leave the task without its trigger, or on a stale one, until the
-// next settings change.
+// server's config reloads. Periodic syncs catch missed events. Failed syncs
+// retry with backoff so a temporary read error cannot leave the trigger stale.
 func syncBackupSchedule(ctx context.Context, svc *backup.Service, mgr backup.ScheduleManager, bus cache.EventBus, watcher *nodeconfig.Watcher) {
 	request := keepSynced(ctx, func() error {
 		err := svc.SyncSchedule(context.WithoutCancel(ctx), mgr)
@@ -212,7 +212,7 @@ func syncBackupSchedule(ctx context.Context, svc *backup.Service, mgr backup.Sch
 			slog.WarnContext(ctx, "updating the backup schedule failed; will retry", "component", "backup", "error", err)
 		}
 		return err
-	}, backupScheduleRetry, backupScheduleRetryLimit)
+	}, backupScheduleRetry, backupScheduleRetryLimit, backupScheduleSyncInterval)
 	if bus != nil {
 		_ = bus.Subscribe(ctx, cache.ChannelAdmin, func(event cache.Event) {
 			if event.Type == cache.EventSettingsChanged {
@@ -227,26 +227,29 @@ func syncBackupSchedule(ctx context.Context, svc *backup.Service, mgr backup.Sch
 
 // keepSynced runs sync now, then in a goroutine on each call of the returned
 // request, one sync at a time; requests made during a sync coalesce into one
-// more. After a failure it runs sync again once the delay has passed, which
+// more. After a success it waits up to interval. After a failure the wait
 // starts at first and doubles up to limit, until a sync succeeds or ctx ends.
-func keepSynced(ctx context.Context, sync func() error, first, limit time.Duration) (request func()) {
+func keepSynced(ctx context.Context, sync func() error, first, limit, interval time.Duration) (request func()) {
 	requests := make(chan struct{}, 1)
 	failed := sync() != nil
 	go func() {
-		var delay time.Duration
+		var backoff time.Duration
 		for {
-			var retry <-chan time.Time
+			wait := interval
 			if failed {
-				delay = min(max(2*delay, first), limit)
-				retry = time.After(delay)
+				backoff = min(max(2*backoff, first), limit)
+				wait = backoff
 			} else {
-				delay = 0
+				backoff = 0
 			}
 			select {
 			case <-ctx.Done():
 				return
 			case <-requests:
-			case <-retry:
+			case <-time.After(wait):
+			}
+			if ctx.Err() != nil {
+				return
 			}
 			failed = sync() != nil
 		}
