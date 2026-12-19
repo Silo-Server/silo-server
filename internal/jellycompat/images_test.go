@@ -110,14 +110,18 @@ func (r fakeImageItemRepo) EnsureAccessible(context.Context, string, catalog.Acc
 }
 
 type fakeImageFolderRepo struct {
+	err    error
 	folder *models.MediaFolder
 }
 
-func (r fakeImageFolderRepo) GetByID(_ context.Context, id int) (*models.MediaFolder, error) {
-	if r.folder != nil && r.folder.ID == id {
-		return r.folder, nil
+func (r fakeImageFolderRepo) GetPosterPath(_ context.Context, id int) (string, error) {
+	if r.err != nil {
+		return "", r.err
 	}
-	return nil, catalog.ErrFolderNotFound
+	if r.folder != nil && r.folder.ID == id {
+		return r.folder.PosterPath, nil
+	}
+	return "", catalog.ErrFolderNotFound
 }
 
 // fakeLibraryArtwork resolves every key to one URL, as the artwork resolver
