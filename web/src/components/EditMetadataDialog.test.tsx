@@ -135,4 +135,54 @@ describe("EditMetadataPanel", () => {
     expect(screen.queryByRole("button", { name: "Save Changes" })).not.toBeInTheDocument();
     expect(v2Recorder.writes()).toHaveLength(0);
   });
+
+  it("leaves out custom tags when the detail carries none for this viewer", () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <EditMetadataPanel item={movie} sectionRequest={{ section: "tags" }} />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByLabelText("Genres")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Custom tags")).not.toBeInTheDocument();
+    expect(v2Recorder.callsOf("GET /api/v2/catalog/custom-tags")).toHaveLength(0);
+  });
+
+  it("saves custom tags in stored form with no lock, offering the tags already in use", async () => {
+    const curated = { ...movie, custom_tags: [] };
+    v2Recorder.answer("GET /api/v2/catalog/custom-tags", {
+      items: [
+        { tag: "gore", title_count: 3 },
+        { tag: "late night", title_count: 1 },
+      ],
+    });
+    v2Recorder.answer("PATCH /api/v2/admin/items/{id}/metadata", curated);
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <EditMetadataPanel item={curated} sectionRequest={{ section: "tags" }} />
+      </QueryClientProvider>,
+    );
+    const field = screen.getByLabelText("Custom tags");
+    fireEvent.focus(field);
+    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual([
+      "gore",
+      "late night",
+    ]);
+    // Picking a suggestion adds it; typed text is added with Enter.
+    fireEvent.change(field, { target: { value: "GO" } });
+    fireEvent.click(screen.getByRole("option", { name: "gore" }));
+    fireEvent.change(field, { target: { value: " Comfort   Food " } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    fireEvent.change(field, { target: { value: "comfort food" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("button", { name: "Save Changes" }));
+
+    await vi.waitFor(() =>
+      expect(v2Recorder.callsOf("PATCH /api/v2/admin/items/{id}/metadata")).toHaveLength(1),
+    );
+    expect(v2Recorder.callsOf("PATCH /api/v2/admin/items/{id}/metadata")[0]?.body).toEqual({
+      custom_tags: ["gore", "comfort food"],
+    });
+  });
 });

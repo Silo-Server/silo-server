@@ -1192,6 +1192,10 @@ household untouched. Ask the person to choose which profiles to include.
 | `settings` | object | Settings-contract keys stored per profile, each to its value; `{}` for none. |
 | `settings_reset` | array | Optional. Up to 256 keys whose profile value is removed. A key in both `settings` and `settings_reset` is 422. |
 
+A profile's `excluded_tags` are not in the set. Custom tags label one server's
+catalog, so a set that carried them would hide nothing on another server; a
+household manager sets them on each server.
+
 Every member in the table is required in every item, except
 `settings_reset`: an item that leaves one out is 422 at that member, with code
 `required`. A set is the whole truth about a profile, and a missing limit must
