@@ -1035,7 +1035,7 @@ The Set up a phone or tablet panel (Settings → Signed-in sessions, and the Sil
 app section of Settings → Account; the planned Welcome page after signup will
 use it too) issues a session code with `{"purpose": "setup"}`. It is the same
 code as Open in Silo: one use, ten minutes, bound to the issuing session, and it
-signs the app in to the existing account without creating one. Three things are
+signs the app in to the existing account without creating one. Four things are
 different.
 
 **It may travel in a link.** Onboarding decision D1 lets a code that lives on a
@@ -1052,9 +1052,12 @@ receive that link:
 The code never goes in `silo://` links, which any app can claim, in the server's
 own URLs, or in emails. The scan code stays the QR the computer shows.
 `link_allowed` is true only for a setup code on an account that isn't an
-administrator's. An administrator asking for a setup code gets an ordinary
-session code (no `purpose`) with its handle: shown only as the scan code and
-the code to type, and redeemable as Open in Silo's is. A setup code issued
+administrator's. While the server enrolls app keys, an administrator asking for
+a setup code gets an ordinary session code (no `purpose`) with its handle:
+shown only as the scan code and the code to type, and redeemable as Open in
+Silo's is. Without enrollment there is no such code to give, so the request is
+403 `permission_denied`, and the panel tells the administrator to sign in on
+the device. A setup code issued
 before the account became an administrator's is refused at redeem and
 preview with `app_code_invalid`, as a sign-in link's code is.
 
@@ -1072,14 +1075,17 @@ path) gets no Play link either.
 (`auth_app_codes.handle`), returned as `id`. `GET /auth/app-codes/{id}` answers
 `pending`, `used` or `expired` to the login session that issued it and to no
 other caller. The redeem records the device key it enrolled
-(`redeemed_device_key_id`, with no reference constraint), so the panel can say
-"Alex's iPhone is set up" and offer that key's revoke. The hourly cleanup
+(`redeemed_device_key_id`, with no reference constraint), or the login session
+a sign-in with the code opened (`redeemed_session_id`, below), so the panel can
+say "Alex's iPhone is set up" and offer to remove it. The hourly cleanup
 deletes the row after expiry, as before. The read then answers
 `app_code_invalid`, which the panel treats as expired.
 
 **Its session can undo it.** "Not you? Remove it" (`POST
-/auth/app-codes/{id}/undo`, the issuing session only) revokes the device key
-the redeem enrolled and ends its sessions. When the account had no person key,
+/auth/app-codes/{id}/undo`, the issuing session only) ends the login session a
+sign-in with the code opened, as signing it out from the session list would.
+For an app-key redeem it revokes the device key the redeem enrolled and ends
+its sessions. When the account had no person key,
 the redeem enrolled the scanner's (`redeemed_person_key_id`), which could
 vouch for further devices; the undo revokes that person key too, with every
 device key it vouched for. A person key the account already held is never
@@ -1129,8 +1135,69 @@ own provider-bound person key. That refusal fails closed: the app opens
 normal sign-in without the account name. A join code has no account to name, so the preview
 refuses it although redeem accepts it; an app joining through an invitation
 redeems without a preview. The preview reveals nothing beyond what redeeming the code
-would. The status read answers a demo visitor `app_code_invalid`: demo
+would. While the server doesn't enroll app keys (or the app key switch is off),
+only a setup code previews, since it is the only code an app can then redeem;
+every other code is `app_code_invalid`. A setup code's preview applies the
+sign-in policy without reading the app key switch, as its sign-in does. The status read answers a demo visitor `app_code_invalid`: demo
 visitors share one account, so a device another visitor set up isn't theirs.
+
+### Signing in with a setup code
+
+**It works without Silo Sync.** A Silo app with no app keys trades a setup code
+for an ordinary login session: `POST /auth/app-codes/sign-in`
+(`signInWithAppCode`, public, `key_sign_in` budget, the sign-in device
+headers) with `{"code"}` answers the token pair a password login answers. This
+is how the Apple and Android apps offer one-tap "Continue as Alex" from the App
+Clip, the Play referrer and setup links. It is permanent, and separate from
+Silo Sync: it reads neither new enrollment (`SILO_SYNC_ENABLED`) nor the
+`auth.app_key_sign_in` switch, enrolls no key and signs nothing. Setup codes
+themselves (issue, preview, status, undo) don't depend on either, so
+`setup_codes` and `setup_code_sign_in` in the app key capability are true on
+every server that serves them, except in demo mode, where every visitor shares
+one account. `app_codes` keeps meaning that app-key redeem and Open in Silo
+codes are available. An app that holds app keys redeems with `redeemAppCode`
+while `app_codes` is true and signs in with the code otherwise; with neither
+flag it opens normal sign-in with the server filled in.
+
+Only a live setup code is taken. It is spent once, in the transaction that
+opens the session. Like a setup code's app-key redeem it never signs in an
+administrator. It also refuses a disabled account, an account that must change
+a temporary password first (the session couldn't change it), a code whose
+issuing session ended or moved to another provider identity, and one the
+sign-in policy now refuses (local password sign-in off for a password
+session's code, or a provider refusing the identity). Every refusal is 404
+`app_code_invalid`, as the preview answers, and rolls back, so the code stays
+good for its ten minutes. Open in Silo, sign-in link and join codes are
+refused: those enroll keys, and a join creates an account.
+
+The session continues the issuing session's provider identity
+(`identity_id`, `provider_since`), as a key a session code enrolls would, so a
+provider re-check can end it and its lifetime stops at the provider limit. It
+records the device the app reported (`X-Silo-Device-*`, else the User-Agent as
+the name), and `auth_sessions.opened_via` is `setup_code`. The code's row
+records it in `redeemed_session_id`, which the status read returns as
+`session: {id, device_name, platform}` while it is live. Audited as
+`user.app_code_redeemed` with `app_code_kind` `session`, `app_code_purpose`
+`setup` and `app_code_redeem` `session`; the undo as
+`user.app_code_setup_undone` with the ended `ended_login_session_id`.
+
+**Its session leaves nothing behind.** The code may have traveled in a link,
+and "Not you? Remove it" only ends the session. So a `setup_code` session may
+not do anything that would outlive it ([Sessions that can't manage
+keys](#sessions-that-cant-manage-keys)): issue app or setup codes, list or
+manage app keys and waiting devices, approve a device sign-in (now or in
+advance), create an API key, link a sign-in provider account or change the
+password. Among the account's sessions it sees and ends only itself, as a
+device sign-in's session does. Browsing, playback, profiles and settings work
+as in any session. `getAppKeySessionAccess` answers `sign_in_again` for it
+when a fresh sign-in would pass.
+
+A replica of the previous release, during a rolling deploy, doesn't know
+`setup_code`. It reads such a session's origin as an unknown one: it keeps the
+key refusals, but may let it issue a credential, approve a device sign-in or
+see the other sessions. The window is the deploy, and only for a session
+opened by this release. Rolling the migration back revokes every `setup_code`
+session, for the same reason; the app signs in again.
 
 ### Accounts with no password
 
@@ -1565,7 +1632,7 @@ knew or set the account's password before the promotion still knows it.
 `list` (`ActionReadKeys`), `manage` (`ActionManageKeys`), `approve` (manage,
 and the request acts as the verified main profile) and `sign_in_again`. The
 last is true only for a session refused for how it was opened (device sign-in,
-or no record of how) whose account has another way into a browser: a local
+a setup code, or no record of how) whose account has another way into a browser: a local
 password the server accepts for it, or a sign-in provider account. A person
 with neither only ever gets a browser session by device sign-in, so "sign in
 again" would be a dead end; the page says to manage devices in the Silo app
@@ -1580,7 +1647,7 @@ someone who knows that password.
 
 The operations on keys check how the calling session was opened
 (`auth_sessions.opened_via`, written at every session creation: `password`,
-`provider`, `device_login`, `app_key`, `impersonation` or `demo`). It is the only
+`provider`, `device_login`, `app_key`, `impersonation`, `demo` or `setup_code`). It is the only
 record these rules read. The older `auth_sessions.via_device_sign_in` flag,
 which a server of the previous release writes on its own, settles only
 whether a session sees and ends just itself ([Sessions limited to
@@ -1607,11 +1674,14 @@ action per kind of change:
   not refuse the administrator's new phone. A session with no record, older
   than the column, is refused the same way.
 - `ActionApproveDeviceSignIn` (approving a device sign-in that is waiting now)
-  refuses only the grant-enrolled app's session. A demo session may approve,
-  and the device collects a demo session ([Demo sessions](#demo-sessions)).
+  refuses the grant-enrolled app's session and a setup code's. A demo session
+  may approve, and the device collects a demo session ([Demo
+  sessions](#demo-sessions)).
 - A demo session (`opened_via` `demo`) is refused every other action,
-  `ActionIssueCredential` included, which no other recorded kind is: see
-  [Demo sessions](#demo-sessions).
+  `ActionIssueCredential` included: see [Demo sessions](#demo-sessions).
+- A setup code's session (`opened_via` `setup_code`) is refused every action,
+  `ActionApproveDeviceSignIn` and `ActionIssueCredential` included: see
+  [Signing in with a setup code](#signing-in-with-a-setup-code).
 - Keeping the app off the person's other devices is not a `SessionAction`:
   those checks need only whether another app's key opened the session, which
   the authentication lookup puts on the claims (`Claims.IsGrantedApp`), and

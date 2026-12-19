@@ -156,6 +156,9 @@ var signInRowWriters = map[string]string{
 	// revokeIdentityKeysTx; the other two take the account's identities
 	// themselves.
 	"internal/auth/app_key_repository.go:endDeviceKeySessions": identitiesFirst,
+	// "Not you? Remove it" for a code traded for a session: under the
+	// account lock, it takes the account's identities, then the session.
+	"internal/auth/app_code.go:endSetupCodeSessionTx":          identitiesFirst,
 	"internal/auth/app_key_repository.go:revokeAccountKeysTx":  identitiesFirst,
 	"internal/auth/app_key_repository.go:revokeIdentityKeysTx": identitiesFirst,
 	// Promotion: under the account lock, after revokeAccountKeysTx has taken

@@ -48,7 +48,10 @@ type SessionDeviceKey struct {
 //
 // Otherwise openedVia, the stored auth_sessions.opened_via, the record of
 // how the session was opened, decides whenever it is recorded: limited when
-// it is models.SessionOpenedDeviceLogin or models.SessionOpenedDemo. A demo
+// it is models.SessionOpenedDeviceLogin, models.SessionOpenedSetupCode or
+// models.SessionOpenedDemo. A setup code's session is limited because its
+// code may have traveled in a link: whoever redeemed it must not see or end
+// the person's other sessions. A demo
 // session is limited because a visitor holds it, as demo mode limits a demo
 // visitor: whether demo mode is on or off, and also when a device collected
 // it after a demo session approved the device (its via_device_sign_in is
@@ -78,7 +81,7 @@ func LimitedToItself(openedVia string, viaDeviceSignIn *bool, devicePlatform str
 	case models.SessionOpenedDemo:
 		return true
 	default:
-		return openedVia == models.SessionOpenedDeviceLogin
+		return openedVia == models.SessionOpenedDeviceLogin || openedVia == models.SessionOpenedSetupCode
 	}
 	if viaDeviceSignIn != nil {
 		return *viaDeviceSignIn

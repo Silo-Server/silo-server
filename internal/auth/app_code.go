@@ -124,6 +124,16 @@ type AppCodeStatus struct {
 	UsedAt    *time.Time
 	// Device is the device key the redeem enrolled, while it exists.
 	Device *AppCodeDevice
+	// Session is the login session a setup code was traded for
+	// (SignInWithSetupCode), while it is live.
+	Session *AppCodeSession
+}
+
+// AppCodeSession names the login session a setup code opened.
+type AppCodeSession struct {
+	ID         string
+	DeviceName string
+	Platform   string
 }
 
 // AppCodeDevice names the device a redeemed code enrolled.
@@ -274,17 +284,23 @@ func reservedByAnotherCode(ctx context.Context, tx pgx.Tx, name string) (bool, e
 }
 
 // IssueSessionAppCode issues an app code for the claims' own account, so the
-// Silo app on another device can enroll its keys ("Open in Silo"). Only a
-// session that may manage keys issues one (ActionManageKeys), acting as the
-// household's main profile; acting is checked again under the account lock.
-// The code records the session and its provider binding: the keys it
-// enrolls take that binding, and a code whose session has ended by the time
-// it is redeemed no longer works.
+// Silo app on another device can enroll its keys ("Open in Silo") or, for
+// purpose setup, sign in (SignInWithSetupCode). Only a session that may
+// manage keys issues one (ActionManageKeys), acting as the household's main
+// profile; acting is checked again under the account lock. The code records
+// the session and its provider binding: the keys it enrolls and the session
+// it opens take that binding, and a code whose session has ended by the time
+// it is redeemed no longer works. An Open in Silo code needs app key
+// enrollment and the auth.app_key_sign_in switch; a setup code needs
+// neither, since it can always be traded for a session. An administrator's
+// account asking for a setup code gets an Open in Silo code instead while
+// this server enrolls app keys, and ErrSetupCodeAdministrator otherwise.
 func (a *AppKeySignIn) IssueSessionAppCode(ctx context.Context, claims *Claims, acting ActingProfile, purpose string) (IssuedAppCode, error) {
 	if purpose != "" && purpose != AppCodePurposeSetup {
 		return IssuedAppCode{}, fmt.Errorf("unknown app code purpose %q", purpose)
 	}
-	if !a.AppKeyEnrollmentEnabled() {
+	enroll := a.AppKeyEnrollmentEnabled()
+	if purpose != AppCodePurposeSetup && !enroll {
 		return IssuedAppCode{}, ErrAppKeySignInDisabled
 	}
 	if err := SessionAllows(ctx, a.pool, claims, ActionManageKeys); err != nil {
@@ -305,9 +321,24 @@ func (a *AppKeySignIn) IssueSessionAppCode(ctx context.Context, claims *Claims, 
 		if err := recheckActingProfile(ctx, tx, user.ID, acting); err != nil {
 			return err
 		}
+		// A setup code may go in a link a verified Silo app receives; an
+		// administrator's account gets an ordinary session code instead,
+		// shown only as the scan code and the code to type, and redeemable
+		// with app keys. Without enrollment there is no such code to give.
+		if purpose == AppCodePurposeSetup && user.Role == models.RoleAdmin {
+			if !enroll {
+				return ErrSetupCodeAdministrator
+			}
+			purpose = ""
+		}
 		// A password session can survive a policy change. Apply the same
-		// provider and local sign-in rules here as at redemption.
-		if _, err := lockChain(ctx, tx, user, binding); err != nil {
+		// provider and local sign-in rules here as at redemption; only an
+		// Open in Silo code reads the app key switch.
+		lock := lockChain
+		if purpose == AppCodePurposeSetup {
+			lock = lockSignInChain
+		}
+		if _, err := lock(ctx, tx, user, binding); err != nil {
 			return sessionIdentityGone(err)
 		}
 		code, hash, err := newAppCode()
@@ -315,12 +346,6 @@ func (a *AppKeySignIn) IssueSessionAppCode(ctx context.Context, claims *Claims, 
 			return err
 		}
 		handle := uuid.NewString()
-		// A setup code may go in a link a verified Silo app receives; an
-		// administrator's account gets an ordinary session code instead,
-		// shown only as the scan code and the code to type, and redeemable.
-		if purpose == AppCodePurposeSetup && user.Role == models.RoleAdmin {
-			purpose = ""
-		}
 		if err := tx.QueryRow(ctx, `INSERT INTO auth_app_codes (code_hash, kind, user_id, session_id, identity_id, provider_bound, expires_at, handle, purpose)
 			VALUES ($1, $2, $3, $4, $5, $6, clock_timestamp() + make_interval(secs => $7), $8, NULLIF($9, '')) RETURNING expires_at`,
 			hash, appCodeKindSession, user.ID, claims.SessionID, binding.IdentityID, binding.ProviderBound,
@@ -656,7 +681,8 @@ func (a *AppKeySignIn) SessionKeyAccess(ctx context.Context, claims *Claims) (Se
 
 // ReadSessionAppCode reports the state of a session code the claims' own
 // login session issued, by its handle: pending, used (with the device the
-// redeem enrolled, while that key exists) or expired. Another session's
+// redeem enrolled, while that key exists, or the login session a setup code
+// was traded for, while it is live) or expired. Another session's
 // code, an unknown handle and a row the retention step has deleted are all
 // ErrAppCodeInvalid, so a handle tells nobody else anything.
 func (a *AppKeySignIn) ReadSessionAppCode(ctx context.Context, claims *Claims, handle string) (AppCodeStatus, error) {
@@ -666,14 +692,16 @@ func (a *AppKeySignIn) ReadSessionAppCode(ctx context.Context, claims *Claims, h
 	}
 	var out AppCodeStatus
 	var expired bool
-	var deviceID, deviceName, devicePlatform *string
+	var deviceID, deviceName, devicePlatform, sessionID, sessionName, sessionPlatform *string
 	err = a.pool.QueryRow(ctx, `SELECT c.expires_at, c.redeemed_at, c.expires_at <= clock_timestamp(),
-			d.id::text, d.name, d.platform
+			d.id::text, d.name, d.platform, s.id, s.device_name, s.device_platform
 		FROM auth_app_codes c
 		LEFT JOIN auth_device_keys d ON d.id = c.redeemed_device_key_id AND d.user_id = c.user_id
+		LEFT JOIN auth_sessions s ON s.id = c.redeemed_session_id AND s.user_id = c.user_id
+			AND s.revoked_at IS NULL AND s.expires_at > clock_timestamp()
 		WHERE c.handle = $1 AND c.kind = $2 AND c.user_id = $3 AND c.session_id = $4`,
 		id, appCodeKindSession, claims.UserID, claims.SessionID).Scan(
-		&out.ExpiresAt, &out.UsedAt, &expired, &deviceID, &deviceName, &devicePlatform)
+		&out.ExpiresAt, &out.UsedAt, &expired, &deviceID, &deviceName, &devicePlatform, &sessionID, &sessionName, &sessionPlatform)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return AppCodeStatus{}, ErrAppCodeInvalid
 	}
@@ -685,6 +713,9 @@ func (a *AppKeySignIn) ReadSessionAppCode(ctx context.Context, claims *Claims, h
 		out.State = AppCodeStateUsed
 		if deviceID != nil {
 			out.Device = &AppCodeDevice{ID: *deviceID, Name: derefString(deviceName), Platform: derefString(devicePlatform)}
+		}
+		if sessionID != nil {
+			out.Session = &AppCodeSession{ID: *sessionID, DeviceName: derefString(sessionName), Platform: derefString(sessionPlatform)}
 		}
 	case expired:
 		out.State = AppCodeStateExpired
@@ -699,8 +730,10 @@ func (a *AppKeySignIn) ReadSessionAppCode(ctx context.Context, claims *Claims, h
 // it redeems. A join code has no account yet, and an unknown, used or
 // expired code, are ErrAppCodeInvalid, as redeem answers; so is a setup or
 // sign-in link code whose account is an administrator's, which redeem
-// refuses.
-func (a *AppKeySignIn) PreviewAppCode(ctx context.Context, code string) (AppCodePreview, error) {
+// refuses. setupOnly answers only a setup code, as a server that doesn't
+// enroll app keys does: every other code is ErrAppCodeInvalid there, since
+// only a setup code can be redeemed (SignInWithSetupCode).
+func (a *AppKeySignIn) PreviewAppCode(ctx context.Context, code string, setupOnly bool) (AppCodePreview, error) {
 	hash, ok := appCodeHash(code)
 	if !ok {
 		return AppCodePreview{}, ErrAppCodeInvalid
@@ -723,8 +756,9 @@ func (a *AppKeySignIn) PreviewAppCode(ctx context.Context, code string) (AppCode
 	if err != nil {
 		return AppCodePreview{}, fmt.Errorf("previewing app code: %w", err)
 	}
-	linked := kind == appCodeKindSignInLink || derefString(purpose) == AppCodePurposeSetup
-	if !enabled || (linked && role == models.RoleAdmin) {
+	setup := kind == appCodeKindSession && derefString(purpose) == AppCodePurposeSetup
+	linked := kind == appCodeKindSignInLink || setup
+	if !enabled || (linked && role == models.RoleAdmin) || (setupOnly && !setup) {
 		return AppCodePreview{}, ErrAppCodeInvalid
 	}
 	// The preview names the account no sooner than a redeem would sign the
@@ -744,15 +778,16 @@ func (a *AppKeySignIn) PreviewAppCode(ctx context.Context, code string) (AppCode
 			return AppCodePreview{}, err
 		}
 	}
-	if err := a.previewSignInPolicy(ctx, userID, binding); err != nil {
+	if err := a.previewSignInPolicy(ctx, userID, binding, setup); err != nil {
 		return AppCodePreview{}, err
 	}
 	return out, nil
 }
 
 // UndoSetupAppCode is "Not you? Remove it" on the panel that showed a
-// session code: from the login session that issued it, it revokes the
-// device key the redeem enrolled and ends its sessions. When that redeem
+// session code: from the login session that issued it, it ends the login
+// session a setup code was traded for (SignInWithSetupCode), or revokes the
+// device key an app-key redeem enrolled and ends its sessions. When that redeem
 // enrolled the account's person key (the account had none), it also revokes
 // that person key and every device key it vouched for, so whoever scanned
 // the code keeps no way to add devices. A person key the account held
@@ -780,18 +815,41 @@ func (a *AppKeySignIn) UndoSetupAppCode(ctx context.Context, claims *Claims, han
 		if _, err := lockUser(ctx, tx, claims.UserID); err != nil {
 			return err
 		}
-		var deviceID, personID *string
+		var deviceID, personID, sessionID *string
 		var created bool
 		var undoneAt *time.Time
-		err := tx.QueryRow(ctx, `SELECT redeemed_device_key_id::text, redeemed_person_key_id::text, redeemed_person_key_created, undone_at
+		err := tx.QueryRow(ctx, `SELECT redeemed_device_key_id::text, redeemed_person_key_id::text, redeemed_person_key_created, undone_at,
+				redeemed_session_id
 			FROM auth_app_codes
 			WHERE handle = $1 AND kind = $2 AND user_id = $3 AND session_id = $4 AND redeemed_at IS NOT NULL FOR UPDATE`,
-			id, appCodeKindSession, claims.UserID, claims.SessionID).Scan(&deviceID, &personID, &created, &undoneAt)
-		if errors.Is(err, pgx.ErrNoRows) || (err == nil && deviceID == nil) {
+			id, appCodeKindSession, claims.UserID, claims.SessionID).Scan(&deviceID, &personID, &created, &undoneAt, &sessionID)
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && deviceID == nil && sessionID == nil) {
 			return ErrAppCodeInvalid
 		}
 		if err != nil {
 			return fmt.Errorf("reading the redeemed code: %w", err)
+		}
+		if sessionID != nil {
+			// A setup code traded for a session (SignInWithSetupCode)
+			// enrolled no key: the undo ends that session, as signing it out
+			// from the session list would, and records it only when it was
+			// still live.
+			endedSession, err := endSetupCodeSessionTx(ctx, tx, claims.UserID, *sessionID)
+			if err != nil {
+				return err
+			}
+			ended = append(ended, endedSession...)
+			if _, err := tx.Exec(ctx, `UPDATE auth_app_codes SET undone_at = COALESCE(undone_at, now())
+				WHERE handle = $1`, id); err != nil {
+				return fmt.Errorf("recording the undo: %w", err)
+			}
+			if len(endedSession) == 0 {
+				return nil
+			}
+			audit, err = auditmutation.RecordMutation(ctx, tx, auditmutation.ActionAppCodeSetupUndone, auditmutation.TargetUser,
+				strconv.Itoa(claims.UserID), http.StatusOK,
+				auditmutation.Changes(map[string]any{auditFieldEndedLoginSession: endedSession[0]}, nil))
+			return err
 		}
 		// Only keys still live are revoked and recorded: a retried undo
 		// records no revocation it didn't make.
@@ -858,12 +916,35 @@ func (a *AppKeySignIn) UndoSetupAppCode(ctx context.Context, claims *Claims, han
 	return replaced, nil
 }
 
+// endSetupCodeSessionTx ends the login session a setup code opened, in tx,
+// which holds the account row lock, taking the provider identities before
+// the session as every path that ends sessions does. It answers the session
+// when it was live, and nothing for one already ended or expired.
+func endSetupCodeSessionTx(ctx context.Context, tx pgx.Tx, userID int, sessionID string) ([]string, error) {
+	if err := lockIdentitiesBeforeSessions(ctx, tx, userID, false); err != nil {
+		return nil, err
+	}
+	if err := lockSessionsInOrder(ctx, tx, `s.id = $1 AND s.user_id = $2 AND s.revoked_at IS NULL`, sessionID, userID); err != nil {
+		return nil, err
+	}
+	var ended []string
+	if err := tx.QueryRow(ctx, `WITH ended AS (
+			UPDATE auth_sessions SET revoked_at = NOW()
+			WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > NOW() RETURNING id
+		)
+		SELECT COALESCE(array_agg(id), '{}') FROM ended`, sessionID, userID).Scan(&ended); err != nil {
+		return nil, fmt.Errorf("ending the setup code's session: %w", err)
+	}
+	return ended, nil
+}
+
 // previewSignInPolicy runs the sign-in policy a redeem applies (the provider
 // identity's expiry, then lockChain's local password or provider check under
 // the account lock) in a transaction it always rolls back, so a preview
 // changes nothing. A refusal is ErrAppCodeInvalid, as the redeem's refusal
-// reads to the app, which then opens normal sign-in.
-func (a *AppKeySignIn) previewSignInPolicy(ctx context.Context, userID int, binding KeyBinding) error {
+// reads to the app, which then opens normal sign-in. A setup code's policy
+// is lockSignInChain's, which doesn't read the app key switch.
+func (a *AppKeySignIn) previewSignInPolicy(ctx context.Context, userID int, binding KeyBinding, setup bool) error {
 	if _, err := a.service.keyProviderExpiry(ctx, userID, binding); err != nil {
 		return ErrAppCodeInvalid
 	}
@@ -876,7 +957,11 @@ func (a *AppKeySignIn) previewSignInPolicy(ctx context.Context, userID int, bind
 	if err != nil {
 		return ErrAppCodeInvalid
 	}
-	if _, err := lockChain(ctx, tx, user, binding); err != nil {
+	lock := lockChain
+	if setup {
+		lock = lockSignInChain
+	}
+	if _, err := lock(ctx, tx, user, binding); err != nil {
 		return ErrAppCodeInvalid
 	}
 	return nil

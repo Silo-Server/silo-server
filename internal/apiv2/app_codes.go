@@ -37,10 +37,18 @@ type AppCodeStatusInput struct {
 
 // AppCodeStatus is a session code as its issuing session reads it.
 type AppCodeStatus struct {
-	State     string         `json:"state" enum:"pending,used,expired" doc:"pending: not redeemed and still good. used: redeemed. expired: its ten minutes passed unredeemed" example:"used"`
-	ExpiresAt Instant        `json:"expires_at" doc:"When the code stops working"`
-	UsedAt    *Instant       `json:"used_at,omitempty" doc:"When the code was redeemed"`
-	Device    *AppCodeDevice `json:"device,omitempty" doc:"The device the redeem enrolled, while its key exists; revoke it with revokeAppDeviceKey"`
+	State     string          `json:"state" enum:"pending,used,expired" doc:"pending: not redeemed and still good. used: redeemed. expired: its ten minutes passed unredeemed" example:"used"`
+	ExpiresAt Instant         `json:"expires_at" doc:"When the code stops working"`
+	UsedAt    *Instant        `json:"used_at,omitempty" doc:"When the code was redeemed"`
+	Device    *AppCodeDevice  `json:"device,omitempty" doc:"The device the redeem enrolled, while its key exists; revoke it with revokeAppDeviceKey"`
+	Session   *AppCodeSession `json:"session,omitempty" doc:"The login session signInWithAppCode opened with the code, while it is live; end it with undoAppCodeSetup or deleteSession"`
+}
+
+// AppCodeSession names the login session a setup code was traded for.
+type AppCodeSession struct {
+	ID         string `json:"id" doc:"The login session's id, as listSessions names it" example:"4b0f8f7e-9b7e-4f4f-9c55-1c8a3c1f2a10"`
+	DeviceName string `json:"device_name" doc:"The device name the app sent in X-Silo-Device-Name, else its User-Agent" example:"Alex's iPhone"`
+	Platform   string `json:"platform" doc:"The platform the app sent in X-Silo-Device-Platform; may be empty" example:"ios"`
 }
 
 // AppCodeDevice names the device a redeemed code enrolled.
@@ -152,7 +160,7 @@ func registerAppCodes(reg *Registry) {
 
 	session := humaOp(http.MethodPost, Prefix+"/auth/app-codes", "createAppCode", "app-keys",
 		"Issue an app code that lets the Silo app enroll its keys on the signed-in account.")
-	session.Description = "Send an empty JSON object for the Open in Silo action on a server's site, or {\"purpose\":\"setup\"} for the Set up a phone or tablet panel (setup_codes in getAppKeyCapability; see the purpose member). Open in Silo: the app redeems the code (redeemAppCode) to enroll a person key and its device key on this account, which take this session's provider identity. A code whose session has ended by then no longer works. With local passwords off, a session without a provider binding gets 403 local_login_disabled unless the account is a break-glass administrator. Sign in through the provider before requesting a code. Only the account's own login session issues one: an API key, an administrator acting as the account, a remote-playback session, and a session opened by device sign-in or by another app's key are 403 permission_denied. A session opened before this server recorded how sessions open is refused the same way; signing in again clears that (getAppKeySessionAccess says whether it would). Works with local password sign-in off from a session the server's sign-in provider opened; that is how a person gets the app on such a server. The redeem doesn't check the main profile's PIN again: the code was issued to the verified main profile and ends with the session that issued it. 409 capability_disabled while new enrollment or app key sign-in is off." + appCodeLifeNote + serverAddressNote + mainProfileRule
+	session.Description = "Send an empty JSON object for the Open in Silo action on a server's site, or {\"purpose\":\"setup\"} for the Set up a phone or tablet panel (setup_codes in getAppKeyCapability; see the purpose member). Open in Silo: the app redeems the code (redeemAppCode) to enroll a person key and its device key on this account, which take this session's provider identity. A code whose session has ended by then no longer works. With local passwords off, a session without a provider binding gets 403 local_login_disabled unless the account is a break-glass administrator. Sign in through the provider before requesting a code. Only the account's own login session issues one: an API key, an administrator acting as the account, a remote-playback session, and a session opened by device sign-in or by another app's key are 403 permission_denied. A session opened before this server recorded how sessions open is refused the same way; signing in again clears that (getAppKeySessionAccess says whether it would). Works with local password sign-in off from a session the server's sign-in provider opened; that is how a person gets the app on such a server. The redeem doesn't check the main profile's PIN again: the code was issued to the verified main profile and ends with the session that issued it. An Open in Silo code (no purpose) is 409 capability_disabled while new enrollment or app key sign-in is off (app_codes in getAppKeyCapability). A setup code reads neither: it is issued whenever setup_codes is true, also on a server that doesn't enroll app keys, where the app trades it for a login session (signInWithAppCode). There, an administrator's account asking for one is 403 permission_denied, since a setup code never signs in an administrator; while app keys enroll, it gets an Open in Silo code instead (link_allowed false). In demo mode a setup code is 409 capability_disabled." + appCodeLifeNote + serverAddressNote + mainProfileRule
 	session.Errors = []int{http.StatusForbidden, http.StatusConflict, http.StatusTooManyRequests}
 	sessionOp := mainProfileOnly(Operation{Operation: session, RetrySafety: RetrySafetyNonRetryable, ServiceBacked: true, Audited: true,
 		RateLimitBucket: bucketKeySignIn, MaxBodyBytes: 1 << 10})
@@ -173,26 +181,35 @@ func registerAppCodes(reg *Registry) {
 
 	status := humaOp(http.MethodGet, Prefix+"/auth/app-codes/{id}", "getAppCodeStatus", "app-keys",
 		"Read whether an app code this session issued has been used.")
-	status.Description = "The Set up a phone or tablet panel polls this while it shows a code, to say which device used it. Only the login session that issued the code reads it; any other caller, an unknown id, and a code the hourly cleanup has deleted after its expiry are 404 app_code_invalid. state is pending, used or expired; a used code names the device its redeem enrolled while that key exists. Answers while auth.app_key_sign_in is off. In demo mode a caller that is not an administrator gets 404 app_code_invalid. The response is no-store."
+	status.Description = "The Set up a phone or tablet panel polls this while it shows a code, to say which device used it. Only the login session that issued the code reads it; any other caller, an unknown id, and a code the hourly cleanup has deleted after its expiry are 404 app_code_invalid. state is pending, used or expired; a used code names the device its redeem enrolled while that key exists (device), or the login session signInWithAppCode opened while it is live (session). Answers while auth.app_key_sign_in is off and while app keys don't enroll. In demo mode a caller that is not an administrator gets 404 app_code_invalid. The response is no-store."
 	status.Errors = []int{http.StatusNotFound}
 	Register(reg, Operation{Operation: status, Class: ClassAuthenticated, ServiceBacked: true, Origins: grantedRefusedSignIn}, reg.getAppCodeStatus)
 
 	undo := humaOp(http.MethodPost, Prefix+"/auth/app-codes/{id}/undo", "undoAppCodeSetup", "app-keys",
 		"Remove what a used app code set up: \"Not you? Remove it\".")
-	undo.Description = "No body. From the login session that issued the code (getAppCodeStatus answers it used), it revokes the device key the redeem enrolled and ends that device's sessions. When the redeem also enrolled the account's person key (the account had none), it revokes that person key and every device key it vouched for, so whoever scanned the code keeps no way to add devices; a person key the account already held is never touched. person_key_replaced is true when the account's live person key is no longer the one the device enrolled under (whether the setup made it or the account held it), because something replaced it since; that newer key is left alone, since the undo can't tell whether the owner or whoever scanned the code made it. A key enrolled after an earlier undo doesn't count. Repeating it changes nothing. Audited on the account as user.app_code_setup_undone with the revoked device key IDs and person key ID (before) and person_key_replaced (after), never key material. The same session rule as revokeAppDeviceKey: an API key, an administrator acting as the account and a session that may not manage keys are 403 permission_denied. Any other session's code, an unknown id, a code nobody redeemed and one the hourly cleanup has deleted are 404 app_code_invalid; revoke the device from listAppKeys instead. Refused in demo mode for a caller who is not an administrator."
+	undo.Description = "No body. From the login session that issued the code (getAppCodeStatus answers it used): for a code traded for a login session (signInWithAppCode), it ends that session, as deleteSession would, and person_key_replaced is false. Otherwise it revokes the device key the redeem enrolled and ends that device's sessions. When the redeem also enrolled the account's person key (the account had none), it revokes that person key and every device key it vouched for, so whoever scanned the code keeps no way to add devices; a person key the account already held is never touched. person_key_replaced is true when the account's live person key is no longer the one the device enrolled under (whether the setup made it or the account held it), because something replaced it since; that newer key is left alone, since the undo can't tell whether the owner or whoever scanned the code made it. A key enrolled after an earlier undo doesn't count. Repeating it changes nothing. Audited on the account as user.app_code_setup_undone with the revoked device key IDs and person key ID, or the ended login session ID (before), and person_key_replaced (after), never key material. The same session rule as revokeAppDeviceKey: an API key, an administrator acting as the account and a session that may not manage keys are 403 permission_denied. Any other session's code, an unknown id, a code nobody redeemed and one the hourly cleanup has deleted are 404 app_code_invalid; revoke the device from listAppKeys instead. Refused in demo mode for a caller who is not an administrator."
 	undo.Errors = []int{http.StatusForbidden, http.StatusNotFound}
 	Register(reg, Operation{Operation: undo, RetrySafety: RetrySafetyNaturalIdempotent, Class: ClassAuthenticated, ServiceBacked: true, Audited: true,
 		DemoRestricted: true, MaxBodyBytes: 1 << 10, Origins: grantedRefusedSignIn}, reg.undoAppCodeSetup)
 
 	preview := humaOp(http.MethodPost, Prefix+"/auth/app-codes/preview", "previewAppCode", "app-keys",
 		"Say which account an app code signs in to, without using it.")
-	preview.Description = "So the app can offer \"Continue as <name>\" before it redeems a code from a setup link, an install referrer or a scan code. The code stays good. A session or sign-in link code answers its account's name. Otherwise the answer is 404 app_code_invalid, which means only that there is no name to show: an unknown, used or expired code, a disabled account, a session code whose issuing session ended, a setup or sign-in link code whose account is an administrator's, a code the current sign-in policy refuses, and a join code. Most of these redeemAppCode refuses too, but not all. A join code has no account to name yet, and redeemAppCode accepts it: an app joining through an invitation redeems without a preview. The policy check can be stricter than redeem's for a sign-in link's code: with local password sign-in off it refuses one that redeem would accept with the account's own provider-bound person key, which the preview can't see. So on a 404, an app that holds a sign-in code and no person key opens normal sign-in with the server filled in; an app that holds a person key, or a join code, may still redeem. 409 capability_disabled while new enrollment or app key sign-in is off. Spends the per-address key_sign_in rate-limit budget. The response is no-store."
+	preview.Description = "So the app can offer \"Continue as <name>\" before it redeems a code from a setup link, an install referrer or a scan code. The code stays good. A session or sign-in link code answers its account's name. Otherwise the answer is 404 app_code_invalid, which means only that there is no name to show: an unknown, used or expired code, a disabled account, a session code whose issuing session ended, a setup or sign-in link code whose account is an administrator's, a code the current sign-in policy refuses, and a join code. Most of these redeemAppCode refuses too, but not all. A join code has no account to name yet, and redeemAppCode accepts it: an app joining through an invitation redeems without a preview. The policy check can be stricter than redeem's for a sign-in link's code: with local password sign-in off it refuses one that redeem would accept with the account's own provider-bound person key, which the preview can't see. So on a 404, an app that holds a sign-in code and no person key opens normal sign-in with the server filled in; an app that holds a person key, or a join code, may still redeem. While new enrollment or app key sign-in is off only a setup code previews, the one code signInWithAppCode then redeems; every other code is 404 app_code_invalid. A setup code previews under the same rules signInWithAppCode applies. 409 capability_disabled in demo mode. Spends the per-address key_sign_in rate-limit budget. The response is no-store."
 	preview.Errors = []int{http.StatusNotFound, http.StatusConflict, http.StatusUnprocessableEntity, http.StatusTooManyRequests}
 	previewOp := Operation{Operation: preview, RetrySafety: RetrySafetyNonRetryable, Class: ClassPublic, ServiceBacked: true,
 		RateLimitBucket: bucketKeySignIn, MaxBodyBytes: 1 << 10}
 	Register(reg, previewOp, reg.previewAppCode)
 
+	codeSignIn := humaOp(http.MethodPost, Prefix+"/auth/app-codes/sign-in", "signInWithAppCode", "app-keys",
+		"Trade a setup code for a login session.")
+	codeSignIn.Description = "For a Silo app that holds a setup code (createAppCode with purpose setup) from a setup link, an install referrer or a scan code, and no app keys: it signs the app in to the code's account and answers the token pair a password login answers (login). setup_code_sign_in in getAppKeyCapability says the server offers it; it needs neither app key enrollment nor the auth.app_key_sign_in switch. An app that holds app keys redeems with redeemAppCode instead while app_codes is true. Send the X-Silo-Device-* headers as for login: the session records them, and the panel that showed the code names the device by them. The session continues the provider identity of the session that issued the code and ends when that identity's provider ends it. It is limited as a device sign-in's session is: it sees and ends only itself among the account's sessions (listSessions, deleteSession), and it may not issue app codes, list or manage app keys, approve a device sign-in, create an API key, link a sign-in provider account or change the password. The code works once. Every refusal is 404 app_code_invalid, as previewAppCode answers: an unknown, used or expired code, a code that is not a setup code (an Open in Silo, sign-in link or join code), an administrator's or disabled account, an account that must change a temporary password first, a code whose issuing session ended or changed identity, and one the current sign-in policy refuses (local password sign-in off for a password session's code, or the provider refusing the identity). A refusal leaves the code good for its ten minutes. On a 404 the app opens normal sign-in with the server filled in. \"Not you? Remove it\" on the panel that showed the code (undoAppCodeSetup) ends the session. 409 capability_disabled in demo mode. Spends the per-address key_sign_in rate-limit budget, which previewAppCode and redeemAppCode share. Audited on the account as user.app_code_redeemed with app_code_redeem session. The response is no-store."
+	codeSignIn.Errors = []int{http.StatusNotFound, http.StatusConflict, http.StatusUnprocessableEntity, http.StatusTooManyRequests}
+	codeSignInOp := Operation{Operation: codeSignIn, RetrySafety: RetrySafetyNonRetryable, Class: ClassPublic, ServiceBacked: true, Audited: true,
+		RateLimitBucket: bucketKeySignIn, MaxBodyBytes: 1 << 10}
+	Register(reg, codeSignInOp, reg.signInWithAppCode)
+
 	declareRetryAfter(reg, "Seconds to wait before asking again.", sessionOp)
+	declareRetryAfter(reg, "Seconds to wait before asking again.", codeSignInOp)
 	declareRetryAfter(reg, "Seconds to wait before asking again.", previewOp)
 	declareRetryAfter(reg, "Seconds to wait before asking again, on a fresh challenge.", redeemOp)
 }
@@ -219,7 +236,16 @@ func (reg *Registry) createAppCode(ctx context.Context, in *SessionAppCodeInput)
 	if p := rejectNonNullableNulls(in.RawBody, nil); p != nil {
 		return nil, p
 	}
-	svc, err := reg.appKeysOn(ctx)
+	setup := in.Body.Purpose == auth.AppCodePurposeSetup
+	var svc AppKeyService
+	var err error
+	if setup {
+		// A setup code needs neither enrollment nor the app key switch: it
+		// can always be traded for a session (signInWithAppCode).
+		svc, err = reg.setupCodesOn(ctx)
+	} else {
+		svc, err = reg.appKeysOn(ctx)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -227,7 +253,7 @@ func (reg *Registry) createAppCode(ctx context.Context, in *SessionAppCodeInput)
 	if err != nil {
 		return nil, err
 	}
-	if !svc.AppKeyEnrollmentEnabled() {
+	if !setup && !svc.AppKeyEnrollmentEnabled() {
 		return nil, CapabilityProblem(StateDisabled, "app key enrollment")
 	}
 	issued, err := svc.IssueSessionAppCode(ctx, claimsFrom(ctx), acting, in.Body.Purpose)
@@ -269,6 +295,9 @@ func (reg *Registry) getAppCodeStatus(ctx context.Context, in *AppCodeStatusInpu
 	if d := got.Device; d != nil {
 		out.Device = &AppCodeDevice{ID: d.ID, Name: d.Name, Platform: d.Platform}
 	}
+	if session := got.Session; session != nil {
+		out.Session = &AppCodeSession{ID: session.ID, DeviceName: session.DeviceName, Platform: session.Platform}
+	}
 	return &AppCodeStatusOutput{Body: out}, nil
 }
 
@@ -298,11 +327,17 @@ func (reg *Registry) previewAppCode(ctx context.Context, in *PreviewAppCodeInput
 	if p := rejectNonNullableNulls(in.RawBody, nil); p != nil {
 		return nil, p
 	}
-	svc, err := reg.appKeyEnrollment(ctx)
+	svc, err := reg.setupCodesOn(ctx)
 	if err != nil {
 		return nil, err
 	}
-	got, err := svc.PreviewAppCode(ctx, in.Body.Code)
+	// While app keys enroll every code previews; otherwise only a setup
+	// code, the one code that can then be redeemed (signInWithAppCode).
+	keys, err := reg.appKeySwitch(ctx, svc)
+	if err != nil {
+		return nil, serviceProblem(err)
+	}
+	got, err := svc.PreviewAppCode(ctx, in.Body.Code, !keys || !svc.AppKeyEnrollmentEnabled())
 	if err != nil {
 		return nil, appKeyProblem(err)
 	}
@@ -310,6 +345,56 @@ func (reg *Registry) previewAppCode(ctx context.Context, in *PreviewAppCodeInput
 		AccountName: got.AccountName, ExpiresIn: max(int(time.Until(got.ExpiresAt)/time.Second), 1),
 	}}, nil
 }
+
+// SignInWithAppCodeInput is a setup code an app trades for a login session.
+type SignInWithAppCodeInput struct {
+	SignInDeviceHeaders
+	RawBody []byte
+	Body    struct {
+		Code string `json:"code" minLength:"1" maxLength:"64" doc:"The setup code from a setup link, install referrer or scan code" example:"8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA"`
+	}
+}
+
+func (reg *Registry) signInWithAppCode(ctx context.Context, in *SignInWithAppCodeInput) (*LoginOutput, error) {
+	if p := rejectNonNullableNulls(in.RawBody, nil); p != nil {
+		return nil, p
+	}
+	svc, err := reg.setupCodesOn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	signIn := auth.SetupCodeSignIn{Code: in.Body.Code, IP: clientip.FromContext(ctx)}
+	if r := requestFrom(ctx); r != nil {
+		signIn.DeviceName = r.UserAgent()
+	}
+	view, err := svc.SignInWithSetupCode(withClientDevice(ctx), signIn)
+	if err != nil {
+		return nil, appKeyProblem(err)
+	}
+	return &LoginOutput{Body: tokenPairFromView(view)}, nil
+}
+
+// setupCodesOn answers the service for the setup code operations, which
+// read neither app key enrollment nor the auth.app_key_sign_in switch: not
+// configured without the service, and capability_disabled in demo mode,
+// where every visitor shares one account.
+func (reg *Registry) setupCodesOn(ctx context.Context) (AppKeyService, error) {
+	svc, err := reg.appKeysWired()
+	if err != nil {
+		return nil, err
+	}
+	demo, err := demoMode(ctx, reg.deps.DemoSettings)
+	if err != nil {
+		return nil, serviceProblem(err)
+	}
+	if demo {
+		return nil, CapabilityProblem(StateDisabled, setupCodeDomain)
+	}
+	return svc, nil
+}
+
+// setupCodeDomain names setup codes in their capability problems.
+const setupCodeDomain = "setup codes"
 
 func (reg *Registry) redeemAppCode(ctx context.Context, in *RedeemAppCodeInput) (*SealedReplyOutput, error) {
 	if p := rejectNonNullableNulls(in.RawBody, nil); p != nil {

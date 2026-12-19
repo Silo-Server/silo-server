@@ -58,6 +58,11 @@ type fakeAppKeys struct {
 	// previewAppCode.
 	appCodeStatus  auth.AppCodeStatus
 	appCodePreview auth.AppCodePreview
+	// previewSetupOnly is the last previewAppCode's scope; setupSignIn is
+	// the last signInWithAppCode's input, answered with setupSignInView.
+	previewSetupOnly bool
+	setupSignIn      auth.SetupCodeSignIn
+	setupSignInView  handlers.TokenPairView
 }
 
 const testAppCodeHandle = "6f1c2b9e-3d4a-4f5b-8c7d-9e0f1a2b3c4d"
@@ -170,12 +175,25 @@ func (f *fakeAppKeys) UndoSetupAppCode(context.Context, *auth.Claims, string) (b
 	return false, f.appCodeErr
 }
 
-func (f *fakeAppKeys) PreviewAppCode(context.Context, string) (auth.AppCodePreview, error) {
+func (f *fakeAppKeys) PreviewAppCode(_ context.Context, _ string, setupOnly bool) (auth.AppCodePreview, error) {
 	f.calls++
+	f.previewSetupOnly = setupOnly
 	if f.appCodeErr != nil {
 		return auth.AppCodePreview{}, f.appCodeErr
 	}
 	return f.appCodePreview, nil
+}
+
+func (f *fakeAppKeys) SignInWithSetupCode(ctx context.Context, in auth.SetupCodeSignIn) (handlers.TokenPairView, error) {
+	f.calls++
+	f.setupSignIn = in
+	if device := auth.ClientDeviceFromContext(ctx); device.Name != "" {
+		f.setupSignIn.DeviceName = device.Name
+	}
+	if f.appCodeErr != nil {
+		return handlers.TokenPairView{}, f.appCodeErr
+	}
+	return f.setupSignInView, nil
 }
 
 func (f *fakeAppKeys) RedeemAppCode(context.Context, auth.KeyRedeemRequest) (*handlers.AppKeyAnswer, error) {

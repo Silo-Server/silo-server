@@ -215,8 +215,23 @@ func (h *AuthHandler) ReadSessionAppCode(ctx context.Context, claims *auth.Claim
 }
 
 // PreviewAppCode answers who a live code signs in as, without spending it.
-func (h *AuthHandler) PreviewAppCode(ctx context.Context, code string) (auth.AppCodePreview, error) {
-	return h.appKeys.PreviewAppCode(ctx, code)
+func (h *AuthHandler) PreviewAppCode(ctx context.Context, code string, setupOnly bool) (auth.AppCodePreview, error) {
+	return h.appKeys.PreviewAppCode(ctx, code, setupOnly)
+}
+
+// SignInWithSetupCode trades a setup code for a login session and answers
+// it as a password sign-in does. A refusal is the auth error unchanged.
+func (h *AuthHandler) SignInWithSetupCode(ctx context.Context, in auth.SetupCodeSignIn) (TokenPairView, error) {
+	pair, err := h.appKeys.SignInWithSetupCode(ctx, in)
+	if err != nil {
+		return TokenPairView{}, err
+	}
+	return TokenPairView{
+		AccessToken:  pair.AccessToken,
+		RefreshToken: pair.RefreshToken,
+		ExpiresIn:    pair.ExpiresIn,
+		User:         buildUserResponse(pair.User, effectiveAccountPolicy(ctx, pair.User, h.accessGroups), nil, nil),
+	}, nil
 }
 
 // UndoSetupAppCode revokes what a redeemed session code enrolled.

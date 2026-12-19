@@ -137,6 +137,9 @@ func ReadSessionOrigin(ctx context.Context, db rowQuerier, claims *Claims) (Sess
 // demo session too (DeviceLoginService.Approve). The refusal follows from the
 // recorded kind alone, never from the demo setting, so it holds while demo
 // mode is on, after it is turned off, and when the setting cannot be read.
+// A session a setup code opened (models.SessionOpenedSetupCode) may do none
+// of them: whoever held the code from a link could otherwise keep access
+// after the person ends the session from the panel that showed it.
 // ActionManageKeys and ActionReadKeys also refuse a session opened by device
 // sign-in (a TV or shared device holds it, not the person's own app), and
 // one with no record of how it was opened: only a session the person opened
@@ -149,6 +152,12 @@ func (o SessionOrigin) Allows(action SessionAction) bool {
 	}
 	if o.OpenedVia == models.SessionOpenedDemo {
 		return action == ActionApproveDeviceSignIn
+	}
+	if o.OpenedVia == models.SessionOpenedSetupCode {
+		// Its code may have traveled in a link: everything that leaves
+		// access behind once "Not you? Remove it" ends the session is
+		// refused, a device sign-in it would approve included.
+		return false
 	}
 	if action == ActionApproveDeviceSignIn || action == ActionIssueCredential {
 		// These predate the record of how sessions are opened: every
@@ -223,7 +232,7 @@ type SessionKeyAccess struct {
 	// Manage: ActionManageKeys.
 	Manage bool
 	// SignInAgain: the session is refused for how it was opened (a device
-	// sign-in, or no record of how), and a fresh sign-in in the same
+	// sign-in, a setup code, or no record of how), and a fresh sign-in in the same
 	// browser would pass: the account has a local password the server
 	// accepts, or a usable sign-in provider account. A person with neither only
 	// ever gets a browser session by device sign-in, so offering it would be
@@ -253,7 +262,8 @@ func ReadSessionKeyAccess(ctx context.Context, db plugins.SignInQuerier, claims 
 		// Another app, which knows no way in that a fresh sign-in would
 		// accept, or a demo visitor, who presented no credential.
 		return out, nil
-	case origin.OpenedVia != "" && origin.OpenedVia != models.SessionOpenedDeviceLogin:
+	case origin.OpenedVia != "" && origin.OpenedVia != models.SessionOpenedDeviceLogin &&
+		origin.OpenedVia != models.SessionOpenedSetupCode:
 		return out, nil
 	}
 	out.SignInAgain, err = accountHasOtherSignIn(ctx, db, claims.UserID)

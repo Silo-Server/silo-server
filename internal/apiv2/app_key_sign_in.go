@@ -564,6 +564,7 @@ var appKeyProblems = []struct {
 	// The administrator's row and the key's own come first: errors.Is
 	// matches each to ErrSessionNotAllowed too.
 	{auth.ErrActingAsAccount, TypePermissionDenied, handlers.ActingAsAccountDetail},
+	{auth.ErrSetupCodeAdministrator, TypePermissionDenied, "A setup code never signs in an administrator's account; sign in on the device instead."},
 	{auth.ErrKeyDecidesItself, TypePermissionDenied, "A key can't approve or refuse itself; use another signed-in device."},
 	{auth.ErrSessionNotAllowed, TypePermissionDenied, handlers.SessionNotAllowedDetail},
 	{auth.ErrSessionRevoked, TypeSessionExpired, "The login session is no longer valid."},

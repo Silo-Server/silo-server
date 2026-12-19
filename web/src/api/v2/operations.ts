@@ -977,6 +977,7 @@ export const v2Operations = {
   "POST /api/v2/auth/app-codes": "createAppCode",
   "POST /api/v2/auth/app-codes/preview": "previewAppCode",
   "POST /api/v2/auth/app-codes/redeem": "redeemAppCode",
+  "POST /api/v2/auth/app-codes/sign-in": "signInWithAppCode",
   "POST /api/v2/auth/app-codes/{id}/undo": "undoAppCodeSetup",
   "POST /api/v2/auth/demo": "demoLogin",
   "POST /api/v2/auth/device/approve": "approveDeviceLogin",

@@ -38,8 +38,11 @@ type AppKeyService interface {
 	// that issued it (getAppCodeStatus).
 	ReadSessionAppCode(ctx context.Context, claims *auth.Claims, handle string) (auth.AppCodeStatus, error)
 	// PreviewAppCode answers who a live code signs in as, without spending
-	// it (previewAppCode).
-	PreviewAppCode(ctx context.Context, code string) (auth.AppCodePreview, error)
+	// it (previewAppCode); setupOnly answers only a setup code.
+	PreviewAppCode(ctx context.Context, code string, setupOnly bool) (auth.AppCodePreview, error)
+	// SignInWithSetupCode trades a setup code for a login session
+	// (signInWithAppCode).
+	SignInWithSetupCode(context.Context, auth.SetupCodeSignIn) (handlers.TokenPairView, error)
 	// UndoSetupAppCode revokes what a redeemed session code enrolled
 	// (undoAppCodeSetup).
 	UndoSetupAppCode(ctx context.Context, claims *auth.Claims, handle string) (bool, error)
@@ -146,9 +149,10 @@ type AppKeyCapability struct {
 	Introduce         bool     `json:"introduce" doc:"Whether a person key can introduce a new device key and open its first session" example:"true"`
 	SignIn            bool     `json:"sign_in" doc:"Whether an enrolled device key can open a login session" example:"true"`
 	Enroll            bool     `json:"enroll" doc:"Whether a signed-in account can enroll a person key and a device key" example:"true"`
-	AppCodes          bool     `json:"app_codes" doc:"Whether this server issues and redeems one-time app codes" example:"false"`
+	AppCodes          bool     `json:"app_codes" doc:"Whether this server enrolls app keys with one-time app codes: redeemAppCode, the app-key redeem, and Open in Silo codes (createAppCode with no purpose) are available. Setup codes and signInWithAppCode don't depend on it; setup_codes and setup_code_sign_in report them" example:"false"`
 	Grants            bool     `json:"grants" doc:"Whether another app can enroll its own key with a grant signed by the person key" example:"false"`
-	SetupCodes        bool     `json:"setup_codes,omitempty" doc:"Present and true when createAppCode takes purpose setup, answers id, link_allowed and setup for it, and getAppCodeStatus and previewAppCode are served: the Set up a phone or tablet panel and its setup links. Follows app_codes; absent means false, as on a server from before setup codes" example:"true"`
+	SetupCodes        bool     `json:"setup_codes,omitempty" doc:"Present and true when createAppCode takes purpose setup, answers id, link_allowed and setup for it, and getAppCodeStatus, undoAppCodeSetup and previewAppCode are served: the Set up a phone or tablet panel and its setup links. It doesn't depend on app key enrollment or the auth.app_key_sign_in switch; it is false in demo mode. Absent means false, as on a server from before setup codes" example:"true"`
+	SetupCodeSignIn   bool     `json:"setup_code_sign_in,omitempty" doc:"Present and true when signInWithAppCode trades a setup code for a login session, so an app with no app keys can offer \"Continue as <name>\". It doesn't depend on app key enrollment or the auth.app_key_sign_in switch; it is false in demo mode. An app that holds app keys redeems with redeemAppCode while app_codes is true and uses signInWithAppCode otherwise; with neither flag it opens normal sign-in with the server filled in. Absent means false, as on a server from before it" example:"true"`
 	SignInLinks       bool     `json:"sign_in_links" doc:"Whether an administrator can make single-use sign-in links on this server (createAdminUserSignInLink, redeemSignInLink): the server has a public URL to build them on. Whether one can be made for a given account is that account's too: it must pass password sign-in's server-and-account-state rule (a break-glass account always; any other while the server-wide switch is on and no network sign-in provider refuses it), the admin account view's local_password_allowed; otherwise the refusal is 409 provider_sign_in_required (the switch off) or 403 not_permitted (a network provider's refusal)" example:"true"`
 	ProfileSet        bool     `json:"profile_set" doc:"Whether the account's profile set is available. Check profile_set_v2 before writing" example:"false"`
 	ProfileSetV2      bool     `json:"profile_set_v2" doc:"Supports explicit profile selection, consent, detachment and deletion" example:"true"`
@@ -167,7 +171,7 @@ type AppKeyCapabilityOutput struct {
 func registerAppKeys(reg *Registry) {
 	op := humaOp(http.MethodGet, Prefix+"/auth/keys/capability", "getAppKeyCapability", "app-keys",
 		"Describe app key sign-in support.")
-	op.Description = "Public, so an app can ask before it signs in. state is available while the auth.app_key_sign_in server setting is on and disabled while it is off; it is always disabled on a server in demo mode, where every visitor shares one account. Check both state and the operation flag. New setup requires the server to allow enrollment. It can report enroll, app_codes and grants as false while existing devices can still sign in and recover."
+	op.Description = "Public, so an app can ask before it signs in. state is available while the auth.app_key_sign_in server setting is on and disabled while it is off; it is always disabled on a server in demo mode, where every visitor shares one account. Check both state and the operation flag. New setup requires the server to allow enrollment. It can report enroll, app_codes and grants as false while existing devices can still sign in and recover. setup_codes and setup_code_sign_in follow neither state nor enrollment: a server whose app keys don't enroll, or whose switch is off, still issues setup codes and signs an app in with one (signInWithAppCode)."
 	Register(reg, Operation{Operation: op, Class: ClassPublic, ServiceBacked: true}, reg.getAppKeyCapability)
 	registerAppKeySignIn(reg)
 	registerAppKeyManagement(reg)
@@ -197,6 +201,13 @@ func (reg *Registry) getAppKeyCapability(ctx context.Context, _ *CapabilityInput
 		signInLinks = caps.Links
 	}
 	enroll := reg.deps.AppKeys != nil && reg.deps.AppKeys.AppKeyEnrollmentEnabled()
+	// Setup codes need neither enrollment nor the switch, only the service,
+	// and never a demo server's shared account.
+	demo, err := demoMode(ctx, reg.deps.DemoSettings)
+	if err != nil {
+		return nil, serviceProblem(err)
+	}
+	setupCodes := reg.deps.AppKeys != nil && !demo
 	profiles := reg.deps.ProfileSet != nil && reg.deps.ProfileSet.ProfileSetSupported()
 	return &AppKeyCapabilityOutput{
 		Body: AppKeyCapability{
@@ -207,7 +218,8 @@ func (reg *Registry) getAppKeyCapability(ctx context.Context, _ *CapabilityInput
 			SignIn:            true,
 			Enroll:            enroll,
 			AppCodes:          enroll,
-			SetupCodes:        enroll,
+			SetupCodes:        setupCodes,
+			SetupCodeSignIn:   setupCodes,
 			Grants:            enroll,
 			SignInLinks:       signInLinks,
 			ProfileSet:        profiles,

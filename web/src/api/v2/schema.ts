@@ -8449,7 +8449,7 @@ export interface paths {
     put?: never;
     /**
      * Issue an app code that lets the Silo app enroll its keys on the signed-in account.
-     * @description Send an empty JSON object for the Open in Silo action on a server's site, or {"purpose":"setup"} for the Set up a phone or tablet panel (setup_codes in getAppKeyCapability; see the purpose member). Open in Silo: the app redeems the code (redeemAppCode) to enroll a person key and its device key on this account, which take this session's provider identity. A code whose session has ended by then no longer works. With local passwords off, a session without a provider binding gets 403 local_login_disabled unless the account is a break-glass administrator. Sign in through the provider before requesting a code. Only the account's own login session issues one: an API key, an administrator acting as the account, a remote-playback session, and a session opened by device sign-in or by another app's key are 403 permission_denied. A session opened before this server recorded how sessions open is refused the same way; signing in again clears that (getAppKeySessionAccess says whether it would). Works with local password sign-in off from a session the server's sign-in provider opened; that is how a person gets the app on such a server. The redeem doesn't check the main profile's PIN again: the code was issued to the verified main profile and ends with the session that issued it. 409 capability_disabled while new enrollment or app key sign-in is off. The code lives ten minutes and works once. The response is no-store. server_address is where the app should connect, not proof of which server answers there: the redeem's signed server_id and the origin rule are. It creates lasting access to the shared account, so only the household's main profile may call it: X-Profile-Id must name the account's primary profile, with X-Profile-Token when that profile is PIN-protected (without it the request is 403 profile_verification_required); naming any other profile of the account is 403 main_profile_required, and an X-Profile-Id that names no profile of the account is 404 not_found. A request without X-Profile-Id is accepted only from an administrator account that has at most one profile, neither PIN-protected nor access-restricted; an administrator account with several profiles, or a PIN, names its main profile like any other account. Otherwise it is 403 main_profile_required. On this operation 403 permission_denied means the session itself may not do this, whatever profile it names. The operation checks the profile again once it holds the account: if the profile's PIN changed, it stopped being the main profile, or it was being written at that moment, the answer is 403 profile_verification_required with nothing changed. What helps depends on which: a profile that was being written passes when the request is made again; after a PIN change the old X-Profile-Token no longer passes, so the caller verifies the PIN again (verifyProfilePIN) for a new token first; a profile that is no longer the main one can't succeed (403 main_profile_required). When the request is made again, an operation whose body carries a signed envelope (enrollAppKeys) needs a new challenge and a newly signed envelope, since the first challenge is spent; every other operation is sent as it was.
+     * @description Send an empty JSON object for the Open in Silo action on a server's site, or {"purpose":"setup"} for the Set up a phone or tablet panel (setup_codes in getAppKeyCapability; see the purpose member). Open in Silo: the app redeems the code (redeemAppCode) to enroll a person key and its device key on this account, which take this session's provider identity. A code whose session has ended by then no longer works. With local passwords off, a session without a provider binding gets 403 local_login_disabled unless the account is a break-glass administrator. Sign in through the provider before requesting a code. Only the account's own login session issues one: an API key, an administrator acting as the account, a remote-playback session, and a session opened by device sign-in or by another app's key are 403 permission_denied. A session opened before this server recorded how sessions open is refused the same way; signing in again clears that (getAppKeySessionAccess says whether it would). Works with local password sign-in off from a session the server's sign-in provider opened; that is how a person gets the app on such a server. The redeem doesn't check the main profile's PIN again: the code was issued to the verified main profile and ends with the session that issued it. An Open in Silo code (no purpose) is 409 capability_disabled while new enrollment or app key sign-in is off (app_codes in getAppKeyCapability). A setup code reads neither: it is issued whenever setup_codes is true, also on a server that doesn't enroll app keys, where the app trades it for a login session (signInWithAppCode). There, an administrator's account asking for one is 403 permission_denied, since a setup code never signs in an administrator; while app keys enroll, it gets an Open in Silo code instead (link_allowed false). In demo mode a setup code is 409 capability_disabled. The code lives ten minutes and works once. The response is no-store. server_address is where the app should connect, not proof of which server answers there: the redeem's signed server_id and the origin rule are. It creates lasting access to the shared account, so only the household's main profile may call it: X-Profile-Id must name the account's primary profile, with X-Profile-Token when that profile is PIN-protected (without it the request is 403 profile_verification_required); naming any other profile of the account is 403 main_profile_required, and an X-Profile-Id that names no profile of the account is 404 not_found. A request without X-Profile-Id is accepted only from an administrator account that has at most one profile, neither PIN-protected nor access-restricted; an administrator account with several profiles, or a PIN, names its main profile like any other account. Otherwise it is 403 main_profile_required. On this operation 403 permission_denied means the session itself may not do this, whatever profile it names. The operation checks the profile again once it holds the account: if the profile's PIN changed, it stopped being the main profile, or it was being written at that moment, the answer is 403 profile_verification_required with nothing changed. What helps depends on which: a profile that was being written passes when the request is made again; after a PIN change the old X-Profile-Token no longer passes, so the caller verifies the PIN again (verifyProfilePIN) for a new token first; a profile that is no longer the main one can't succeed (403 main_profile_required). When the request is made again, an operation whose body carries a signed envelope (enrollAppKeys) needs a new challenge and a newly signed envelope, since the first challenge is spent; every other operation is sent as it was.
      */
     post: operations["createAppCode"];
     delete?: never;
@@ -8467,7 +8467,7 @@ export interface paths {
     };
     /**
      * Read whether an app code this session issued has been used.
-     * @description The Set up a phone or tablet panel polls this while it shows a code, to say which device used it. Only the login session that issued the code reads it; any other caller, an unknown id, and a code the hourly cleanup has deleted after its expiry are 404 app_code_invalid. state is pending, used or expired; a used code names the device its redeem enrolled while that key exists. Answers while auth.app_key_sign_in is off. In demo mode a caller that is not an administrator gets 404 app_code_invalid. The response is no-store.
+     * @description The Set up a phone or tablet panel polls this while it shows a code, to say which device used it. Only the login session that issued the code reads it; any other caller, an unknown id, and a code the hourly cleanup has deleted after its expiry are 404 app_code_invalid. state is pending, used or expired; a used code names the device its redeem enrolled while that key exists (device), or the login session signInWithAppCode opened while it is live (session). Answers while auth.app_key_sign_in is off and while app keys don't enroll. In demo mode a caller that is not an administrator gets 404 app_code_invalid. The response is no-store.
      */
     get: operations["getAppCodeStatus"];
     put?: never;
@@ -8489,7 +8489,7 @@ export interface paths {
     put?: never;
     /**
      * Remove what a used app code set up: "Not you? Remove it".
-     * @description No body. From the login session that issued the code (getAppCodeStatus answers it used), it revokes the device key the redeem enrolled and ends that device's sessions. When the redeem also enrolled the account's person key (the account had none), it revokes that person key and every device key it vouched for, so whoever scanned the code keeps no way to add devices; a person key the account already held is never touched. person_key_replaced is true when the account's live person key is no longer the one the device enrolled under (whether the setup made it or the account held it), because something replaced it since; that newer key is left alone, since the undo can't tell whether the owner or whoever scanned the code made it. A key enrolled after an earlier undo doesn't count. Repeating it changes nothing. Audited on the account as user.app_code_setup_undone with the revoked device key IDs and person key ID (before) and person_key_replaced (after), never key material. The same session rule as revokeAppDeviceKey: an API key, an administrator acting as the account and a session that may not manage keys are 403 permission_denied. Any other session's code, an unknown id, a code nobody redeemed and one the hourly cleanup has deleted are 404 app_code_invalid; revoke the device from listAppKeys instead. Refused in demo mode for a caller who is not an administrator.
+     * @description No body. From the login session that issued the code (getAppCodeStatus answers it used): for a code traded for a login session (signInWithAppCode), it ends that session, as deleteSession would, and person_key_replaced is false. Otherwise it revokes the device key the redeem enrolled and ends that device's sessions. When the redeem also enrolled the account's person key (the account had none), it revokes that person key and every device key it vouched for, so whoever scanned the code keeps no way to add devices; a person key the account already held is never touched. person_key_replaced is true when the account's live person key is no longer the one the device enrolled under (whether the setup made it or the account held it), because something replaced it since; that newer key is left alone, since the undo can't tell whether the owner or whoever scanned the code made it. A key enrolled after an earlier undo doesn't count. Repeating it changes nothing. Audited on the account as user.app_code_setup_undone with the revoked device key IDs and person key ID, or the ended login session ID (before), and person_key_replaced (after), never key material. The same session rule as revokeAppDeviceKey: an API key, an administrator acting as the account and a session that may not manage keys are 403 permission_denied. Any other session's code, an unknown id, a code nobody redeemed and one the hourly cleanup has deleted are 404 app_code_invalid; revoke the device from listAppKeys instead. Refused in demo mode for a caller who is not an administrator.
      */
     post: operations["undoAppCodeSetup"];
     delete?: never;
@@ -8509,7 +8509,7 @@ export interface paths {
     put?: never;
     /**
      * Say which account an app code signs in to, without using it.
-     * @description So the app can offer "Continue as <name>" before it redeems a code from a setup link, an install referrer or a scan code. The code stays good. A session or sign-in link code answers its account's name. Otherwise the answer is 404 app_code_invalid, which means only that there is no name to show: an unknown, used or expired code, a disabled account, a session code whose issuing session ended, a setup or sign-in link code whose account is an administrator's, a code the current sign-in policy refuses, and a join code. Most of these redeemAppCode refuses too, but not all. A join code has no account to name yet, and redeemAppCode accepts it: an app joining through an invitation redeems without a preview. The policy check can be stricter than redeem's for a sign-in link's code: with local password sign-in off it refuses one that redeem would accept with the account's own provider-bound person key, which the preview can't see. So on a 404, an app that holds a sign-in code and no person key opens normal sign-in with the server filled in; an app that holds a person key, or a join code, may still redeem. 409 capability_disabled while new enrollment or app key sign-in is off. Spends the per-address key_sign_in rate-limit budget. The response is no-store.
+     * @description So the app can offer "Continue as <name>" before it redeems a code from a setup link, an install referrer or a scan code. The code stays good. A session or sign-in link code answers its account's name. Otherwise the answer is 404 app_code_invalid, which means only that there is no name to show: an unknown, used or expired code, a disabled account, a session code whose issuing session ended, a setup or sign-in link code whose account is an administrator's, a code the current sign-in policy refuses, and a join code. Most of these redeemAppCode refuses too, but not all. A join code has no account to name yet, and redeemAppCode accepts it: an app joining through an invitation redeems without a preview. The policy check can be stricter than redeem's for a sign-in link's code: with local password sign-in off it refuses one that redeem would accept with the account's own provider-bound person key, which the preview can't see. So on a 404, an app that holds a sign-in code and no person key opens normal sign-in with the server filled in; an app that holds a person key, or a join code, may still redeem. While new enrollment or app key sign-in is off only a setup code previews, the one code signInWithAppCode then redeems; every other code is 404 app_code_invalid. A setup code previews under the same rules signInWithAppCode applies. 409 capability_disabled in demo mode. Spends the per-address key_sign_in rate-limit budget. The response is no-store.
      */
     post: operations["previewAppCode"];
     delete?: never;
@@ -8532,6 +8532,26 @@ export interface paths {
      * @description message is a redeem envelope signed with the private half of person_key (its kid must be person_key's ID), with device_sig; the app code is in its payload. The server checks enrollment again at redemption and returns 409 capability_disabled if setup has closed. A join code creates the invited account, with no password and the invitation's access, enrolls both keys and marks the invitation accepted, in one transaction. A session code enrolls the device key on the account that issued it, with that session's provider identity: person_key is enrolled when the account has none. When the account already has a different person key, the redeem keeps it: the device key is enrolled under the account's person key, nothing is revoked, devices waiting for approval stay waiting, and person_key is not stored (it only proves the device signed the envelope). A person who has lost every other device then replaces the account's person key from the new session with replacePersonKey as the main profile. A sign-in link's code (redeemSignInLink) enrolls a new or replacing person key and its device unbound to any provider (the account's own person key sent again keeps its provider binding, and its device takes it), and its person_key replaces a different one the account holds (person_key replaced), which is revoked with the devices it introduced that wait for approval; devices already enrolled keep their keys. Keys from a code start active, also on an administrator's account from a session or join code; a sign-in link's code is refused for an administrator's account. 404 app_code_invalid: the code is unknown, used or expired, its invitation was revoked, replaced or accepted since, the session that issued it ended, or it is a sign-in link's code or a setup code (createAppCode with purpose setup) and the account is an administrator's. 409 conflict has two causes, told apart by errors[0].code: duplicate (at body.message.payload) means the reserved name or email was taken since, and the person gets a new code from the page with another name; key_enrolled means a public key is already enrolled on this server, at body.person_key for the person key or body.message.payload for the device key, and the app makes that key again and redeems the same code on a new challenge. Every refusal after the code is looked up rolls the code back, so it stays good for its ten minutes; the challenge is spent once the signature verifies. 409 provider_sign_in_required: a join code while local password sign-in is off. A malformed payload field is 422 at body.message.payload. Spends the per-address key_sign_in rate-limit budget. A body over 32 KiB is 413 payload_too_large. The response is a sealed reply: the answer encrypted to the payload's reply_key, salted with its challenge, so only the device that signed can read it. Its plaintext is {status: signed_in, device_id, account_id, tokens, person_key_id, username, person_key, local_route}, where tokens is the login token pair and local_route the pinned local route as getServerConnections gives it (left out when the listener has no TLS identity); person_key_id is the key ID (kid) of the account's live person key as the session opens, or null when the account has none: none was enrolled, it was revoked, or it is bound to a sign-in provider identity that is gone from the account (the key list leaves such a key out too). A device that knows a newer person key than the one named, or gets null, learns that this server holds an older person key or none. The member is absent only from a server that does not report it, and from the answers that never carry it: approval_required, and every answer to another app's key enrolled through a grant; username is the account's name, and person_key one of: enrolled (the request's person key is the account's person key, now or already), kept (the account kept a different person key, named by person_key_id; the request's key is not stored) or replaced (a sign-in link's code brought a different key, and the account's old person key was revoked). A client tells whether the account holds the key it sent by comparing person_key_id with the ID of that key, not by person_key. person_key says how the account came to hold its key (enrolled, kept, replaced); a client that does not know a value still has its answer from the ID. Refusals are not sealed: 401 signature_invalid (bad signature, unknown or revoked key, wrong purpose or server_id, outside iat and exp), 401 challenge_invalid (unknown, used or expired challenge), 403 origin_mismatch (a signed origin this server knows is wrong for the address the request arrived on), 422 validation_failed (the envelope or a payload field is malformed), 409 capability_disabled while auth.app_key_sign_in is off, and 429 rate_limited. A key enrolled through the server's sign-in provider can also get 409 provider_sign_in_required (the person signs in with the provider once, then the key works again), 503 provider_unavailable (try again later) or 403 not_permitted (the provider refused the person).
      */
     post: operations["redeemAppCode"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/auth/app-codes/sign-in": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Trade a setup code for a login session.
+     * @description For a Silo app that holds a setup code (createAppCode with purpose setup) from a setup link, an install referrer or a scan code, and no app keys: it signs the app in to the code's account and answers the token pair a password login answers (login). setup_code_sign_in in getAppKeyCapability says the server offers it; it needs neither app key enrollment nor the auth.app_key_sign_in switch. An app that holds app keys redeems with redeemAppCode instead while app_codes is true. Send the X-Silo-Device-* headers as for login: the session records them, and the panel that showed the code names the device by them. The session continues the provider identity of the session that issued the code and ends when that identity's provider ends it. It is limited as a device sign-in's session is: it sees and ends only itself among the account's sessions (listSessions, deleteSession), and it may not issue app codes, list or manage app keys, approve a device sign-in, create an API key, link a sign-in provider account or change the password. The code works once. Every refusal is 404 app_code_invalid, as previewAppCode answers: an unknown, used or expired code, a code that is not a setup code (an Open in Silo, sign-in link or join code), an administrator's or disabled account, an account that must change a temporary password first, a code whose issuing session ended or changed identity, and one the current sign-in policy refuses (local password sign-in off for a password session's code, or the provider refusing the identity). A refusal leaves the code good for its ten minutes. On a 404 the app opens normal sign-in with the server filled in. "Not you? Remove it" on the panel that showed the code (undoAppCodeSetup) ends the session. 409 capability_disabled in demo mode. Spends the per-address key_sign_in rate-limit budget, which previewAppCode and redeemAppCode share. Audited on the account as user.app_code_redeemed with app_code_redeem session. The response is no-store.
+     */
+    post: operations["signInWithAppCode"];
     delete?: never;
     options?: never;
     head?: never;
@@ -8869,7 +8889,7 @@ export interface paths {
     };
     /**
      * Describe app key sign-in support.
-     * @description Public, so an app can ask before it signs in. state is available while the auth.app_key_sign_in server setting is on and disabled while it is off; it is always disabled on a server in demo mode, where every visitor shares one account. Check both state and the operation flag. New setup requires the server to allow enrollment. It can report enroll, app_codes and grants as false while existing devices can still sign in and recover.
+     * @description Public, so an app can ask before it signs in. state is available while the auth.app_key_sign_in server setting is on and disabled while it is off; it is always disabled on a server in demo mode, where every visitor shares one account. Check both state and the operation flag. New setup requires the server to allow enrollment. It can report enroll, app_codes and grants as false while existing devices can still sign in and recover. setup_codes and setup_code_sign_in follow neither state nor enrollment: a server whose app keys don't enroll, or whose switch is off, still issues setup codes and signs an app in with one (signInWithAppCode).
      */
     get: operations["getAppKeyCapability"];
     put?: never;
@@ -30617,6 +30637,23 @@ export interface components {
        */
       expires_in: number;
     };
+    AppCodeSession: {
+      /**
+       * @description The device name the app sent in X-Silo-Device-Name, else its User-Agent
+       * @example Alex's iPhone
+       */
+      device_name: string;
+      /**
+       * @description The login session's id, as listSessions names it
+       * @example 4b0f8f7e-9b7e-4f4f-9c55-1c8a3c1f2a10
+       */
+      id: string;
+      /**
+       * @description The platform the app sent in X-Silo-Device-Platform; may be empty
+       * @example ios
+       */
+      platform: string;
+    };
     AppCodeStatus: {
       /** @description The device the redeem enrolled, while its key exists; revoke it with revokeAppDeviceKey */
       device?: components["schemas"]["AppCodeDevice"];
@@ -30625,6 +30662,8 @@ export interface components {
        * @description When the code stops working
        */
       expires_at: string;
+      /** @description The login session signInWithAppCode opened with the code, while it is live; end it with undoAppCodeSetup or deleteSession */
+      session?: components["schemas"]["AppCodeSession"];
       /**
        * @description pending: not redeemed and still good. used: redeemed. expired: its ten minutes passed unredeemed
        * @example used
@@ -30709,7 +30748,7 @@ export interface components {
       /** @description Whether the current principal may use the capability */
       allowed?: boolean;
       /**
-       * @description Whether this server issues and redeems one-time app codes
+       * @description Whether this server enrolls app keys with one-time app codes: redeemAppCode, the app-key redeem, and Open in Silo codes (createAppCode with no purpose) are available. Setup codes and signInWithAppCode don't depend on it; setup_codes and setup_code_sign_in report them
        * @example false
        */
       app_codes: boolean;
@@ -30759,7 +30798,12 @@ export interface components {
        */
       server_id: string;
       /**
-       * @description Present and true when createAppCode takes purpose setup, answers id, link_allowed and setup for it, and getAppCodeStatus and previewAppCode are served: the Set up a phone or tablet panel and its setup links. Follows app_codes; absent means false, as on a server from before setup codes
+       * @description Present and true when signInWithAppCode trades a setup code for a login session, so an app with no app keys can offer "Continue as <name>". It doesn't depend on app key enrollment or the auth.app_key_sign_in switch; it is false in demo mode. An app that holds app keys redeems with redeemAppCode while app_codes is true and uses signInWithAppCode otherwise; with neither flag it opens normal sign-in with the server filled in. Absent means false, as on a server from before it
+       * @example true
+       */
+      setup_code_sign_in?: boolean;
+      /**
+       * @description Present and true when createAppCode takes purpose setup, answers id, link_allowed and setup for it, and getAppCodeStatus, undoAppCodeSetup and previewAppCode are served: the Set up a phone or tablet panel and its setup links. It doesn't depend on app key enrollment or the auth.app_key_sign_in switch; it is false in demo mode. Absent means false, as on a server from before setup codes
        * @example true
        */
       setup_codes?: boolean;
@@ -44434,6 +44478,13 @@ export interface components {
     SignInRiskOutputBody: {
       /** @description Every account the change leaves at risk, in username order. Not paged: it holds only accounts whose way in would be their keys alone, or would be gone */
       items: components["schemas"]["AccountAtRisk"][];
+    };
+    SignInWithAppCodeInputBody: {
+      /**
+       * @description The setup code from a setup link, install referrer or scan code
+       * @example 8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA
+       */
+      code: string;
     };
     SignupInputBody: {
       /**
@@ -123746,6 +123797,140 @@ export interface operations {
       503: {
         headers: {
           /** @description Seconds to wait before asking again, on a fresh challenge. */
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  signInWithAppCode: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description The client's stable device identifier, recorded on the login session this sign-in opens */
+        "X-Silo-Device-Id"?: string;
+        /** @description Optional device name recorded on the login session (first 120 characters) */
+        "X-Silo-Device-Name"?: string;
+        /** @description Optional platform recorded on the login session (first 40 characters) */
+        "X-Silo-Device-Platform"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SignInWithAppCodeInputBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TokenPair"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          /** @description Seconds to wait before asking again. */
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          /** @description Seconds to wait before asking again. */
           "Retry-After"?: string;
           [name: string]: unknown;
         };
