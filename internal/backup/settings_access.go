@@ -29,9 +29,10 @@ import (
 var accessSettings = func() map[string]widerFunc {
 	m := map[string]widerFunc{
 		// Who may sign in, and how.
-		settingLocalPasswordLogin:        on,
-		"auth.email_auto_match":          on,
-		config.AuthUserAPIKeysSettingKey: on,
+		settingLocalPasswordLogin:         on,
+		"auth.email_auto_match":           on,
+		config.AuthUserAPIKeysSettingKey:  on,
+		config.AuthAppKeySignInSettingKey: on,
 		// What a new password must contain: a weaker policy grants more.
 		config.AuthPasswordMinLengthSettingKey:        shorterPasswordMinimum,
 		config.AuthPasswordRequireUppercaseSettingKey: off,

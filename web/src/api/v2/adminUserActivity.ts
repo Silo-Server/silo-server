@@ -32,6 +32,7 @@ export interface AdminUserDeviceRow {
 }
 export interface AdminUserProfileActivity {
   id: string;
+  sync_id: string | null;
   name: string;
   /** Where to fetch the profile's avatar; empty when there is none to fetch. */
   avatar_url: string;
@@ -241,6 +242,7 @@ function profileActivityOf(value: unknown): AdminUserProfileActivity {
     id: id(row, "id", what),
     name: text(row, "name", what),
     avatar_url: optionalText(row, "avatar_url", what),
+    sync_id: nullableText(row, "sync_id", what),
     has_pin: row.has_pin === true,
     is_primary: row.is_primary === true,
     is_child: row.is_child === true,

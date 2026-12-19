@@ -37,9 +37,8 @@ var (
 	// bytes nobody is serving any more, so it must not overwrite the row and
 	// must not be pushed at live sessions.
 	ErrStaleCopySafetyScan = errors.New("copy-safety verdict superseded by a newer generation of the file")
-	// ErrFileMoved reports a link write refused because the row no longer has
-	// the path the caller read: a scan moved it, typically retitling it for
-	// rematch (see RetitleMovedFile), after the caller's snapshot was taken.
+	// ErrFileMoved reports a stale link write after a scan moved the file
+	// or converted it from a primary file to an extra.
 	ErrFileMoved = errors.New("media file moved since it was read")
 )
 
@@ -3556,78 +3555,95 @@ func (r *FileRepository) GetByExtraID(ctx context.Context, extraID string) ([]*m
 	return scanMediaFiles(rows)
 }
 
-// FindParentContentIDForStem finds the owning content id of a primary file in
-// dir whose filename stem matches exactly ("Movie A" matches "Movie A.mkv").
-// Used to bind suffix-classified extras ("Movie A-trailer.mkv") in flat
-// multi-item directories.
-func (r *FileRepository) FindParentContentIDForStem(ctx context.Context, folderID int, dir, stem string) (string, error) {
-	pattern := pathscope.EscapeLike(filepath.Join(dir, stem)) + ".%"
-	var parentID *string
-	err := r.pool.QueryRow(ctx, `
-		SELECT COALESCE(e.series_id, mf.content_id)
-		FROM media_files mf
-		LEFT JOIN episodes e ON e.content_id = mf.episode_id
-		WHERE mf.media_folder_id = $1
-		  AND mf.file_path LIKE $2 ESCAPE '\'
-		  AND mf.extra_id IS NULL
-		  AND (mf.content_id IS NOT NULL OR mf.episode_id IS NOT NULL)
-		ORDER BY mf.id ASC
-		LIMIT 1`, folderID, pattern).Scan(&parentID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", nil
-	}
-	if err != nil {
-		return "", fmt.Errorf("finding parent by stem: %w", err)
-	}
-	if parentID == nil {
-		return "", nil
-	}
-	return *parentID, nil
+// An unmatched movie can display an extra once its queue row retains that
+// path for a possible rebind. A pending skeleton must wait for matching.
+const extraParentID = `COALESCE(e.series_id, CASE WHEN NOT EXISTS (
+	SELECT 1 FROM movie_match_queue q JOIN media_items mi ON mi.content_id = mf.content_id
+	WHERE q.media_file_id = mf.id AND q.state IN ('pending', 'parked')
+	  AND (lower(trim(mi.status)) = 'pending'
+	       OR (lower(trim(mi.status)) IN ('unmatched', 'ambiguous')
+	           AND NOT COALESCE($4 = ANY(q.deferred_extra_paths), false)))
+) THEN NULLIF(mf.content_id, '') END)`
+
+// The movie queue stops claiming a job beneath a root the matcher skipped as
+// a misplaced series, so that job neither keeps an owner open nor carries an
+// extra.
+const notUnderSkippedSeries = `NOT EXISTS (SELECT 1 FROM skipped_media_roots sr
+	WHERE sr.media_folder_id = mf.media_folder_id AND sr.reason = '` + models.SkippedRootSeriesInMovieLibrary + `'
+	  AND strpos(mf.file_path, sr.root_path || '/') = 1)`
+
+// A missing owner may still resolve. Distinct known owners cannot agree.
+type extraParent struct {
+	id        string
+	ambiguous bool
 }
 
-// FindUnambiguousParentContentIDForDir returns the single content id owning
-// the primary files under dir, or "" when the directory holds no matched
-// content or more than one distinct item (ambiguous — caller defers). Rows
-// marked missing still count: dropping them could leave a sibling as the sole
-// owner and bind the extra to the wrong item. Rows at excludePaths are
-// ignored: they are extras still carrying a primary link from before they
-// were classified.
-func (r *FileRepository) FindUnambiguousParentContentIDForDir(ctx context.Context, folderID int, dir string, excludePaths []string) (string, error) {
+const extraParentSelection = `CASE WHEN count(owner) = count(*) AND min(owner) = max(owner) THEN min(owner) ELSE '' END,
+		       COALESCE(min(owner) <> max(owner), false)`
+
+// Prefer an exact filename stem to dotted variants such as Movie.1080p.mkv.
+// Within the winning group every primary must agree, including pending files.
+func findExtraParentForStem(ctx context.Context, db fileQueryer, folderID int, dir, stem, extraPath string, excludePaths []string) (*extraParent, error) {
+	base := filepath.Join(dir, stem)
+	var parent extraParent
+	err := db.QueryRow(ctx, `
+		WITH candidates AS (
+			SELECT `+extraParentID+` AS owner,
+			       substr(mf.file_path, length($3::text) + 2) AS suffix
+			FROM media_files mf LEFT JOIN episodes e ON e.content_id = mf.episode_id
+			WHERE mf.media_folder_id = $1 AND mf.file_path LIKE $2 ESCAPE '\'
+			  AND mf.extra_id IS NULL AND mf.file_path <> ALL($5::text[])
+			  AND (mf.missing_since IS NULL OR mf.content_id IS NOT NULL OR mf.episode_id IS NOT NULL)
+		)
+		SELECT `+extraParentSelection+`
+		FROM candidates WHERE strpos(suffix, '/') = 0
+		GROUP BY strpos(suffix, '.') = 0
+		ORDER BY (strpos(suffix, '.') = 0) DESC LIMIT 1`, folderID, pathscope.EscapeLike(base)+".%", base, extraPath, stemExclusions(excludePaths, base)).Scan(&parent.id, &parent.ambiguous)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("finding parent by stem: %w", err)
+	}
+	return &parent, nil
+}
+
+// Rows marked missing still count: dropping them could leave a sibling as the sole
+// owner and bind the extra to the wrong item. A movie library queues each
+// movie file as it writes it, so there an unlinked file counts only while a
+// match job that can still run holds it: the matcher leaves a skipped file,
+// such as a stray episode, unlinked for good. Other libraries queue later or
+// not at all, and the stem lookup always counts unlinked files, so a new
+// movie's own trailer waits for its match. Rows at excludePaths are ignored:
+// they are extras still carrying a primary link from before they were
+// classified.
+func findExtraParentForDir(ctx context.Context, db fileQueryer, folderID int, dir, extraPath string, excludePaths []string) (extraParent, error) {
 	if excludePaths == nil {
 		excludePaths = []string{}
 	}
-	rows, err := r.pool.Query(ctx, `
-		SELECT DISTINCT COALESCE(e.series_id, mf.content_id) AS parent_id
-		FROM media_files mf
-		LEFT JOIN episodes e ON e.content_id = mf.episode_id
-		WHERE mf.media_folder_id = $1
-		  AND mf.file_path LIKE $2 ESCAPE '\'
-		  AND mf.file_path <> ALL($3::text[])
-		  AND mf.extra_id IS NULL
-		  AND (mf.content_id IS NOT NULL OR mf.episode_id IS NOT NULL)
-		LIMIT 2`, folderID, pathPrefixLike(dir), excludePaths)
+	// Three distinct rows suffice for two known owners plus a possible NULL.
+	var parent extraParent
+	err := db.QueryRow(ctx, `
+		WITH candidates AS (
+			SELECT DISTINCT `+extraParentID+` AS owner
+			FROM media_files mf
+			LEFT JOIN episodes e ON e.content_id = mf.episode_id
+			WHERE mf.media_folder_id = $1
+			  AND mf.file_path LIKE $2 ESCAPE '\'
+			  AND mf.file_path <> ALL($3::text[])
+			  AND mf.extra_id IS NULL
+			  AND (mf.content_id IS NOT NULL OR mf.episode_id IS NOT NULL OR (mf.missing_since IS NULL AND (
+				NOT EXISTS (SELECT 1 FROM media_folders f WHERE f.id = $1 AND lower(trim(f.type)) IN ('movie', 'movies'))
+				OR EXISTS (SELECT 1 FROM movie_match_queue q
+					WHERE q.media_file_id = mf.id AND q.state IN ('pending', 'parked') AND `+notUnderSkippedSeries+`))))
+			LIMIT 3
+		)
+		SELECT `+extraParentSelection+`
+		FROM candidates`, folderID, pathPrefixLike(dir), excludePaths, extraPath).Scan(&parent.id, &parent.ambiguous)
 	if err != nil {
-		return "", fmt.Errorf("finding parent by dir: %w", err)
+		return extraParent{}, fmt.Errorf("finding parent by dir: %w", err)
 	}
-	defer rows.Close()
-
-	parents := make([]string, 0, 2)
-	for rows.Next() {
-		var parentID *string
-		if err := rows.Scan(&parentID); err != nil {
-			return "", fmt.Errorf("scanning parent id: %w", err)
-		}
-		if parentID != nil && *parentID != "" {
-			parents = append(parents, *parentID)
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return "", fmt.Errorf("iterating parent ids: %w", err)
-	}
-	if len(parents) != 1 {
-		return "", nil
-	}
-	return parents[0], nil
+	return parent, nil
 }
 
 // ListByContentIDs returns media files grouped by content ID for the given
@@ -3769,15 +3785,12 @@ func (r *FileRepository) listServedEpisodeFiles(
 	return grouped, nil
 }
 
-// UpdateContentID sets the content_id on a media file, linking it to a matched
-// media item. The matcher calls it with the path it read the file at, and the
-// write applies only while the row still has that path: a scan that moved the
-// row to another title meanwhile (RetitleMovedFile) cleared its links for a
-// rematch, and a decision made from the old path must not link it back. A
-// refused write returns ErrFileMoved; a missing row returns ErrFileNotFound.
+// UpdateContentID links a primary file to its matched item. If the scanner
+// moved the file or converted it to an extra after the matcher read it,
+// the stale write returns ErrFileMoved. A missing row returns ErrFileNotFound.
 func (r *FileRepository) UpdateContentID(ctx context.Context, fileID int, filePath, contentID string) error {
 	tag, err := r.pool.Exec(ctx,
-		"UPDATE media_files SET content_id = $1, updated_at = NOW() WHERE id = $2 AND file_path = $3",
+		"UPDATE media_files SET content_id = $1, updated_at = NOW() WHERE id = $2 AND file_path = $3 AND extra_id IS NULL",
 		contentID, fileID, filePath)
 	if err != nil {
 		return err
@@ -3804,7 +3817,7 @@ func (r *FileRepository) UnlinkContentID(ctx context.Context, fileID int, conten
 }
 
 // unwrittenFileError explains a path-fenced write that matched no row:
-// ErrFileNotFound when the row is gone, ErrFileMoved when it has another path.
+// ErrFileNotFound when the row is gone, ErrFileMoved for a stale match.
 func (r *FileRepository) unwrittenFileError(ctx context.Context, fileID int) error {
 	var exists bool
 	if err := r.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_files WHERE id = $1)`, fileID).Scan(&exists); err != nil {

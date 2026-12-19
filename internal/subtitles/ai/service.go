@@ -325,8 +325,48 @@ func (s *Service) dispatch(job Job, textConfig *llm.Config) {
 		}
 		s.run(ctx, &job)
 	}, func(ctx context.Context) {
-		_ = s.repo.FailJob(ctx, job.ID, JobStatusCancelled, storedCancelledBeforeStart)
+		s.stopBeforeStart(ctx, &job, context.Canceled)
 	})
+}
+
+// The runner either aborted in the queue or failed to confirm admission.
+// No provider ran, even if the database applied the start and lost its reply.
+func (s *Service) stopBeforeStart(ctx context.Context, job *Job, err error) {
+	if !errors.Is(err, jobrunner.ErrJobTerminal) {
+		status, message := JobStatusFailed, storedAdmissionFailed
+		if errors.Is(err, context.Canceled) || errors.Is(ctx.Err(), context.Canceled) {
+			status, message = JobStatusCancelled, storedCancelledBeforeStart
+		} else {
+			s.logger.WarnContext(ctx, "failed to start subtitle ai job", "job", job.ID, "error", err)
+		}
+		if dbErr := s.recordStoppedJob(context.WithoutCancel(ctx), job.ID, status, message); dbErr != nil {
+			s.logger.WarnContext(ctx, "failed to record subtitle ai job outcome", "job", job.ID, "error", dbErr)
+		}
+	}
+	s.notifyStoppedJob(ctx, job)
+}
+
+// Retry a failed cleanup write within the original five-second budget.
+// FailJob updates only active rows, so a retry preserves a cancellation or
+// a committed write whose reply was lost.
+func (s *Service) recordStoppedJob(ctx context.Context, id int64, status JobStatus, message string) error {
+	finishCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	for range 2 {
+		attemptCtx, stop := context.WithTimeout(finishCtx, time.Second)
+		err := s.repo.FailJob(attemptCtx, id, status, message)
+		stop()
+		if err == nil {
+			return nil
+		}
+		select {
+		case <-finishCtx.Done():
+			return err
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+	// Leave the remaining time for a slow database.
+	return s.repo.FailJob(finishCtx, id, status, message)
 }
 
 func (s *Service) run(ctx context.Context, job *Job) {
@@ -340,12 +380,19 @@ func (s *Service) run(ctx context.Context, job *Job) {
 		}
 	}()
 
+	// Another server may have canceled the job while it waited for a slot.
+	// Require the guarded transition to running before starting any work.
+	message := "Loading subtitle"
+	if job.Kind.IsTranscribe() {
+		message = "Preparing audio"
+	}
+	if err := s.repo.UpdateProgress(ctx, job.ID, JobStatusRunning, 0, message); err != nil {
+		s.stopBeforeStart(ctx, job, err)
+		return
+	}
 	if job.Kind.IsTranscribe() {
 		s.runTranscribe(ctx, job)
 		return
-	}
-	if err := s.repo.UpdateProgress(ctx, job.ID, JobStatusRunning, 0, "Loading subtitle"); err != nil {
-		s.logger.WarnContext(ctx, "failed to mark subtitle ai job running", "job", job.ID, "error", err)
 	}
 
 	if s.sourceChanged(ctx, job) {
@@ -408,10 +455,6 @@ func (s *Service) run(ctx context.Context, job *Job) {
 // too. The transcript doubles as a cache: a later translation to another
 // language can use it as a plain text source without re-running ASR.
 func (s *Service) runTranscribe(ctx context.Context, job *Job) {
-	if err := s.repo.UpdateProgress(ctx, job.ID, JobStatusRunning, 0, "Preparing audio"); err != nil {
-		s.logger.WarnContext(ctx, "failed to mark subtitle ai job running", "job", job.ID, "error", err)
-	}
-
 	file, err := s.files.GetByID(ctx, job.MediaFileID)
 	if err != nil {
 		s.finishWithError(ctx, job, fmt.Errorf("load media file: %w", err))
@@ -525,7 +568,7 @@ func (s *Service) runTranscribe(ctx context.Context, job *Job) {
 		Data:        SerializeSRT(transcriptCues),
 	})
 	if err != nil {
-		s.finishWithError(ctx, job, fmt.Errorf("store transcribed subtitle: %w", err))
+		s.finishWithErrorNotify(ctx, job, fmt.Errorf("store transcribed subtitle: %w", err), !liveTranslate.failedNotified)
 		return
 	}
 	if s.notifierFor(job) != nil {
@@ -659,15 +702,41 @@ func transcribedReleaseName(lang string) string {
 	return fmt.Sprintf("%s (AI transcribed)", name)
 }
 
+// Only report the durable outcome. Another server may have won the race
+// to cancel a queued job or a job about to publish live subtitles.
+func (s *Service) notifyStoppedJob(ctx context.Context, job *Job) {
+	notifier := s.notifierFor(job)
+	if job.SessionID == "" || notifier == nil {
+		return
+	}
+	finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+	defer cancel()
+	finished, err := s.repo.GetJob(finishCtx, job.ID)
+	if err != nil || finished == nil {
+		return
+	}
+	var message string
+	switch {
+	case finished.Status == JobStatusCancelled:
+		message = failureCancelled
+	case finished.Status == JobStatusFailed && finished.ErrorMessage == storedAdmissionFailed:
+		message = failureGeneric
+	default:
+		return
+	}
+	notifier.TranslationFailed(finishCtx, job.SessionID, job.MediaFileID, job.ID, liveTrackKey(job.ID), message)
+}
+
 func (s *Service) finishWithError(ctx context.Context, job *Job, err error) {
 	s.finishWithErrorNotify(ctx, job, err, true)
 }
 
 func (s *Service) finishWithErrorNotify(ctx context.Context, job *Job, err error, notify bool) {
-	// Another terminal transition may already own the outcome. An uncertain
-	// commit can have completed successfully, so neither a failure write nor
-	// a definitive notification is justified until that state is reconciled.
+	// Never replace an existing or uncertain publication outcome.
 	if errors.Is(err, subtitles.ErrAIJobInactive) || errors.Is(err, subtitles.ErrAIPublicationUncertain) {
+		if notify {
+			s.notifyStoppedJob(ctx, job)
+		}
 		return
 	}
 	// The job keeps a viewer-facing reason; the raw error, which can carry

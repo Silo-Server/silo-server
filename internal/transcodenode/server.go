@@ -95,26 +95,30 @@ type TranscodeStartRequest struct {
 	KeyframePlaylist           bool                   `json:"keyframe_playlist,omitempty"`
 	// KeyframePlanResume asks a resume to serve the keyframe plan an
 	// earlier start of its session served (see playback.TranscodeOpts).
-	KeyframePlanResume     bool    `json:"keyframe_plan_resume,omitempty"`
-	SeekSeconds            float64 `json:"seek_seconds"`
-	StreamOriginSeconds    float64 `json:"stream_origin_seconds,omitempty"`
-	CopySeekAnchorResolved bool    `json:"copy_seek_anchor_resolved,omitempty"`
-	StartSegmentNumber     int     `json:"start_segment_number"`
-	TargetResolution       string  `json:"target_resolution"`
-	TargetCodecVideo       string  `json:"target_codec_video"`
-	TargetCodecAudio       string  `json:"target_codec_audio"`
-	CopyAudioCodec         string  `json:"copy_audio_codec,omitempty"`
-	TargetAudioChannels    int     `json:"target_audio_channels,omitempty"`
-	TargetAudioBitrateKbps int     `json:"target_audio_bitrate_kbps,omitempty"`
-	TargetBitrateKbps      int     `json:"target_bitrate_kbps"`
-	SegmentDuration        int     `json:"segment_duration"`
-	HWAccel                string  `json:"hw_accel"`
-	TranscodePreset        string  `json:"transcode_preset,omitempty"`
-	AudioTrackIndex        int     `json:"audio_track_index"`
-	RequireAudioTrack      bool    `json:"require_audio_track,omitempty"`
-	SubtitleTrackIndex     int     `json:"subtitle_track_index"`
-	SubtitleBurnIn         bool    `json:"subtitle_burn_in"`
-	SubtitleCodec          string  `json:"subtitle_codec,omitempty"`
+	KeyframePlanResume bool `json:"keyframe_plan_resume,omitempty"`
+	// KeyframePlanTimeline gives a planned session moved here the timeline
+	// its earlier node's runs used (see playback.TranscodeOpts). Older nodes
+	// ignore it, and their first run sets the timeline as before.
+	KeyframePlanTimeline   *float64 `json:"keyframe_plan_timeline,omitempty"`
+	SeekSeconds            float64  `json:"seek_seconds"`
+	StreamOriginSeconds    float64  `json:"stream_origin_seconds,omitempty"`
+	CopySeekAnchorResolved bool     `json:"copy_seek_anchor_resolved,omitempty"`
+	StartSegmentNumber     int      `json:"start_segment_number"`
+	TargetResolution       string   `json:"target_resolution"`
+	TargetCodecVideo       string   `json:"target_codec_video"`
+	TargetCodecAudio       string   `json:"target_codec_audio"`
+	CopyAudioCodec         string   `json:"copy_audio_codec,omitempty"`
+	TargetAudioChannels    int      `json:"target_audio_channels,omitempty"`
+	TargetAudioBitrateKbps int      `json:"target_audio_bitrate_kbps,omitempty"`
+	TargetBitrateKbps      int      `json:"target_bitrate_kbps"`
+	SegmentDuration        int      `json:"segment_duration"`
+	HWAccel                string   `json:"hw_accel"`
+	TranscodePreset        string   `json:"transcode_preset,omitempty"`
+	AudioTrackIndex        int      `json:"audio_track_index"`
+	RequireAudioTrack      bool     `json:"require_audio_track,omitempty"`
+	SubtitleTrackIndex     int      `json:"subtitle_track_index"`
+	SubtitleBurnIn         bool     `json:"subtitle_burn_in"`
+	SubtitleCodec          string   `json:"subtitle_codec,omitempty"`
 	// SubtitleRendition asks the executor to emit the selected text track as
 	// the playlist's WebVTT subtitle rendition. Only nodes advertising
 	// playback.HLSSubtitleRenditionTransportFeatureV3 for the video target
@@ -185,6 +189,14 @@ type TranscodeStartResponse struct {
 	// its recipe must record so a rebuild serves it again. Older nodes omit
 	// it; they never plan a resume.
 	KeyframePlanResume bool `json:"keyframe_plan_resume,omitempty"`
+	// KeyframePlanTimeline reports a planned session's timeline once its
+	// first run has set it, which a ready start has. The API records it so a
+	// move to another node keeps it. Older nodes omit it.
+	KeyframePlanTimeline *float64 `json:"keyframe_plan_timeline,omitempty"`
+	// KeyframePlanSeconds is how long a planned session's playlist runs. The
+	// API publishes a planned resume's seek window to its end. Older nodes
+	// omit it, and the resume keeps an open window.
+	KeyframePlanSeconds float64 `json:"keyframe_plan_seconds,omitempty"`
 	// SubtitleRendition attests that the executor emits the requested subtitle
 	// rendition. Older nodes omit it and are rejected before the plan
 	// promises a rendition their playlist does not carry; nodes that predate
@@ -1243,6 +1255,8 @@ func (s *Server) router() chi.Router {
 	// unmonitored, and the exposure is host resource counters, not media.
 	r.Method(http.MethodGet, "/metrics", promhttp.Handler())
 
+	// Everything that starts, stops, prepares, deletes, lists, measures or
+	// administers takes this node's own key and nothing else.
 	r.Group(func(r chi.Router) {
 		r.Use(s.requireBearer)
 		r.Get("/hw-capabilities", s.handleHWCapabilities)
@@ -1252,22 +1266,29 @@ func (s *Server) router() chi.Router {
 		r.Post("/media-samples/run", s.handleMediaSample) // mediasample.RemotePath
 		r.Post("/downloads/prepare", s.handleDownloadPrepare)
 		r.Get("/downloads/prepare/{artifact_id}/progress", s.handleDownloadPrepareProgress)
-		r.Head("/downloads/artifacts/{artifact_id}", observeNode(s.telemetry, http.MethodHead, "/downloads/artifacts/{artifact_id}", s.handleDownloadArtifact))
-		r.Get("/downloads/artifacts/{artifact_id}", observeNode(s.telemetry, http.MethodGet, "/downloads/artifacts/{artifact_id}", s.handleDownloadArtifact))
 		r.Delete("/downloads/artifacts/{artifact_id}", s.handleDeleteDownloadArtifact)
 		r.Get("/downloads/artifacts", s.handleListDownloadArtifacts)
 		r.Post("/transcode/start", s.handleStart)
 		r.Delete("/transcode/{session_id}", s.handleStop)
-		r.Head("/remux/{session_id}", observeNode(s.telemetry, http.MethodHead, "/remux/{session_id}", s.handleRemux))
-		r.Get("/remux/{session_id}", observeNode(s.telemetry, http.MethodGet, "/remux/{session_id}", s.handleRemux))
-		r.Get("/transcode/{session_id}/master.m3u8", observeNode(s.telemetry, http.MethodGet, "/transcode/{session_id}/master.m3u8", s.handleManifest))
-		r.Get("/transcode/{session_id}/segment/{name}", observeNode(s.telemetry, http.MethodGet, "/transcode/{session_id}/segment/{name}", s.handleSegment))
-		r.Post("/transcode/{session_id}/segment/{name}/downloaded", s.handleSegmentDownloaded)
 		r.Get("/transcode/{session_id}/output-bound", s.handleOutputBound)
 		r.Post("/admin/force-reload", s.handleForceReload)
 		r.Post("/admin/reload-config", s.handleReloadConfig)
 		r.Post("/admin/reprobe-capabilities", s.handleReprobeCapabilities)
 		r.Get("/status", s.handleStatus)
+	})
+	// The routes a proxy relays from also take a relay permit, the credential
+	// of a proxy that holds no node key. These are all of them (relayRoutes,
+	// nodeauth.RelayRouteOf): a route added here is not opened to permits by
+	// that alone, and none should be without a new permit operation.
+	r.Group(func(r chi.Router) {
+		r.Use(s.requireBearerOrRelayPermit)
+		r.Head("/downloads/artifacts/{artifact_id}", observeNode(s.telemetry, http.MethodHead, "/downloads/artifacts/{artifact_id}", s.handleDownloadArtifact))
+		r.Get("/downloads/artifacts/{artifact_id}", observeNode(s.telemetry, http.MethodGet, "/downloads/artifacts/{artifact_id}", s.handleDownloadArtifact))
+		r.Head("/remux/{session_id}", observeNode(s.telemetry, http.MethodHead, "/remux/{session_id}", s.handleRemux))
+		r.Get("/remux/{session_id}", observeNode(s.telemetry, http.MethodGet, "/remux/{session_id}", s.handleRemux))
+		r.Get("/transcode/{session_id}/master.m3u8", observeNode(s.telemetry, http.MethodGet, "/transcode/{session_id}/master.m3u8", s.handleManifest))
+		r.Get("/transcode/{session_id}/segment/{name}", observeNode(s.telemetry, http.MethodGet, "/transcode/{session_id}/segment/{name}", s.handleSegment))
+		r.Post("/transcode/{session_id}/segment/{name}/downloaded", s.handleSegmentDownloaded)
 	})
 	return r
 }
@@ -2011,12 +2032,14 @@ func writeChapterThumbnailError(w http.ResponseWriter, status int, reason string
 // requireBearer is middleware that admits only API servers and proxies: it
 // checks the request's node signature (see nodeauth) against this node's own
 // key. There is no legacy bearer and no shared secret: only a holder of this
-// node's key can sign for it. The name predates signing and is kept because
-// the route inventory classifies by it.
+// node's key can sign for it, and a relay permit is refused like any other
+// credential (requireBearerOrRelayPermit guards the routes that take one).
+// The name predates signing and is kept because the route inventory
+// classifies by it.
 func (s *Server) requireBearer(next http.Handler) http.Handler {
 	next = telemetry.TrustedHTTPHandler("worker", next)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.nodeKey == "" || nodeauth.VerifySigned(r, s.nodeKey) != nil {
+		if !s.signedByNodeKey(r) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -2099,6 +2122,9 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 	// and seeks; until then every return closes it.
 	source, err := s.openStartSource(r.Context(), req)
 	if err != nil {
+		if code := startSourceErrorCode(err); code != "" {
+			w.Header().Set(SourceErrorHeader, code)
+		}
 		status, message := sourceFailure(r.Context(), err)
 		http.Error(w, message, status)
 		return
@@ -2164,6 +2190,7 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 		CopyVideoMPEGTS:            req.CopyVideoMPEGTS,
 		KeyframePlaylist:           req.KeyframePlaylist,
 		KeyframePlanResume:         req.KeyframePlanResume,
+		KeyframePlanTimeline:       req.KeyframePlanTimeline,
 		SeekSeconds:                req.SeekSeconds,
 		StreamOriginSeconds:        req.StreamOriginSeconds,
 		CopySeekAnchorResolved:     req.CopySeekAnchorResolved,
@@ -2272,6 +2299,12 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 	} else {
 		session, err = playback.StartTranscode(r.Context(), opts)
 	}
+	if errors.Is(err, playback.ErrKeyframePlanChanged) || errors.Is(err, playback.ErrKeyframePlanUnavailable) {
+		unlock()
+		// The API can still try another node that has the original plan.
+		writeReconstructFailure(w, err)
+		return
+	}
 	if errors.Is(err, playback.ErrRelayedSubtitleBurnIn) {
 		unlock()
 		// This node reads the source through the core and cannot burn this
@@ -2369,6 +2402,8 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 		KeyframePlaylist:      session.Opts().KeyframePlaylist,
 		KeyframePlanned:       session.Opts().KeyframePlanned,
 		KeyframePlanResume:    session.Opts().KeyframePlanResume,
+		KeyframePlanTimeline:  session.KeyframePlanTimeline(),
+		KeyframePlanSeconds:   session.KeyframePlanSeconds(),
 		SubtitleRendition:     session.HasSubtitleRendition(),
 		CopyVideoMPEGTS:       session.Opts().CopyVideoMPEGTS,
 		CopyAudioCodec:        session.Opts().CopyAudioCodec,

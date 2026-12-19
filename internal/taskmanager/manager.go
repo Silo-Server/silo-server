@@ -35,6 +35,7 @@ type TaskManager struct {
 	triggerRepo    TriggerRepository
 	historyRepo    ExecutionRepository
 	triggerFactory TriggerFactory
+	quietMode      bool
 	logger         *slog.Logger
 	observers      []Observer
 	libraryTypes   LibraryTypesFunc
@@ -191,6 +192,20 @@ func (m *TaskManager) removeRetiredWorker(w *taskWorker) {
 	if m.tasks[key] == w && w.state == TaskStateIdle {
 		delete(m.tasks, key)
 	}
+}
+
+// SetQuietMode defers scheduled maintenance in disposable sandboxes.
+// Set it before registering tasks. Saved schedules and manual runs remain available.
+func (m *TaskManager) SetQuietMode(enabled bool) {
+	m.quietMode = enabled
+}
+
+func (m *TaskManager) schedules(task Task) bool {
+	if !m.quietMode {
+		return true
+	}
+	essential, ok := task.(interface{ KeepScheduledInQuietMode() bool })
+	return ok && essential.KeepScheduledInQuietMode()
 }
 
 // Start loads triggers from the repository and begins all scheduling loops.

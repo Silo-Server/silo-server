@@ -1,5 +1,6 @@
 {
   "id": "p-owner",
+  "sync_id": null,
   "name": "Laura",
   "avatar": "preset:farm-cow",
   "avatar_url": "/profile-avatars/farm-cow.png",

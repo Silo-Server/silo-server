@@ -91,6 +91,7 @@ export function catalogItemFromV2(item: CatalogItemV2): CatalogCardItem {
     last_air_date: item.last_air_date,
     overlay_summary: item.overlay_summary,
     availability: item.availability,
+    custom_overlays: item.custom_overlays,
     sort_metrics: item.sort_metrics,
     badges: item.badges,
     user_state: item.user_state,

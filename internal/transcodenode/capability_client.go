@@ -20,8 +20,8 @@ const maxHWCapabilitiesResponseBytes = 1 << 20
 // FetchHWCapabilities performs the authenticated capability request to the
 // worker of kind target at nodeURL with redirect refusal and a bounded
 // response. Proxies serve the same route, so the caller names the kind it
-// holds the URL as: the keyring signs a proxy with the shared secret and a
-// transcode node with its own key, and refuses a kind not registered there.
+// holds the URL as: the keyring signs with that node's own key, and refuses
+// a kind not registered there.
 // The supplied client is shallow-cloned so its transport, timeout, and cookie
 // jar remain available without mutating its redirect policy.
 func FetchHWCapabilities(ctx context.Context, baseClient *http.Client, nodeURL string, target nodeauth.Target, keys nodeauth.Keyring) (playback.HWAccelInfo, int, error) {

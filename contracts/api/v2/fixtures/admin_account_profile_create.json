@@ -1,5 +1,6 @@
 {
   "id": "p-new",
+  "sync_id": null,
   "name": "Guest",
   "avatar": "preset:farm-cow",
   "avatar_url": "/profile-avatars/farm-cow.png",

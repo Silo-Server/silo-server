@@ -194,6 +194,11 @@ var renderedCodings = httpstream.Codings()
 func (h *frontendHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	path := r.URL.Path
+	if path == "/" && r.Method == http.MethodHead {
+		if report := r.Header.Get("X-Silo-Asset-Failure"); report != "" {
+			h.logAssetFailure(report)
+		}
+	}
 	if isPrecompressedSidecarPath(path) {
 		// Sidecars are implementation details selected through content
 		// negotiation. Serving them directly exposes the compressed bytes without

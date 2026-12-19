@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
+	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/clientip"
 )
 
@@ -269,7 +270,7 @@ func TestPollDeviceLogin(t *testing.T) {
 	if rec.Code != 200 || rec.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}
-	want := `{"status":"approved","poll_after":5,"opened":false,"tokens":{"access_token":"acc","refresh_token":"ref","expires_in":3600,"user":{"id":"1","username":"laura","email":"laura@example.test","role":"user","permissions":[],"download_allowed":true,"password_change_required":false}},"profile_id":"","profile_token":"","temporary":false}` + "\n"
+	want := `{"status":"approved","poll_after":5,"opened":false,"tokens":{"access_token":"acc","refresh_token":"ref","expires_in":3600,"user":{"id":"1","username":"laura","email":"laura@example.test","role":"user","permissions":[],"download_allowed":true,"password_change_required":false},"account_created_at":"2025-03-14T09:26:53.589793Z"},"profile_id":"","profile_token":"","temporary":false}` + "\n"
 	if rec.Body.String() != want {
 		t.Fatalf("body = %s", rec.Body.String())
 	}
@@ -372,6 +373,96 @@ func TestDecideDeviceLogin(t *testing.T) {
 		requireProblem(t, do(t, h, http.MethodPost, "/api/v2/auth/device/approve", `{"token":"br-pending"}`, hdr), TypePermissionDenied)
 		requireProblem(t, do(t, h, http.MethodPost, "/api/v2/auth/device/deny", `{"token":"br-pending"}`, hdr), TypePermissionDenied)
 		requireProblem(t, do(t, h, http.MethodPost, "/api/v2/auth/device/approve-handoff", `{"token":"br-remote"}`, with(hdr, "X-Profile-Id", "p-owner")), TypePermissionDenied)
+	}
+}
+
+// TestDevicePreapprovalOperations: approving in advance, listing and
+// revoking act for the account holder, so each refuses an API key, a session
+// an administrator opened as the account, and a remote-playback handoff
+// (the middleware stops the handoff before the operation; the operation
+// refuses the others). A pre-approved request whose code spent its
+// wrong-secret budget polls as 429 with Retry-After.
+func TestDevicePreapprovalOperations(t *testing.T) {
+	h := newTestHandler(t, pilotDeps(nil, nil))
+	create := `{"device_name":"Living room TV","device_platform":"tvos","binding":"` + fakeBinding + `"}`
+	ops := []struct{ method, path, body string }{
+		{http.MethodPost, "/api/v2/auth/device/preapprove", create},
+		{http.MethodGet, "/api/v2/auth/device/preapprovals", ""},
+		{http.MethodDelete, "/api/v2/auth/device/preapprovals/" + fakePreapprovalID, ""},
+	}
+	for _, caller := range []struct {
+		name string
+		hdr  map[string]string
+	}{
+		{"api key", with(bearer(apiKeyToken), "X-Profile-Id", "p-primary")},
+		{"admin acting as the account", bearer(impersonatedToken)},
+		{"remote-playback session", bearer(remotePlaybackToken)},
+	} {
+		for _, op := range ops {
+			t.Run(caller.name+" "+op.method+" "+op.path, func(t *testing.T) {
+				requireProblem(t, do(t, h, op.method, op.path, op.body, caller.hdr), TypePermissionDenied)
+			})
+		}
+	}
+	// Approving in advance is lasting access to the shared account, so it
+	// takes the household's main profile, verified when it has a PIN, as
+	// enrolling a key does. Listing and revoking keep no profile rule.
+	for _, caller := range []struct {
+		name string
+		hdr  map[string]string
+		want ProblemType
+	}{
+		{"no profile named", bearer(memberToken), TypeMainProfileRequired},
+		{"secondary profile", with(bearer(householdToken), "X-Profile-Id", "p-kid"), TypeMainProfileRequired},
+		{"main profile with a PIN, unverified", with(bearer(householdToken), "X-Profile-Id", "p-primary-locked"), TypeProfileVerificationRequired},
+	} {
+		t.Run(caller.name, func(t *testing.T) {
+			requireProblem(t, do(t, h, http.MethodPost, "/api/v2/auth/device/preapprove", create, caller.hdr), caller.want)
+		})
+	}
+	// A session that may not approve in advance is told so whatever profile
+	// it names, not sent to switch profile first.
+	held := pilotDeps(nil, nil)
+	devices := fixtureDevices()
+	devices.manageErr = auth.ErrSessionNotAllowed
+	held.Devices = devices
+	requireProblem(t, do(t, newTestHandler(t, held), http.MethodPost, "/api/v2/auth/device/preapprove", create, with(bearer(householdToken), "X-Profile-Id", "p-kid")), TypePermissionDenied)
+	// A demo server's visitors share one account: none leaves a 30-day
+	// sign-in on it, and the capability says so.
+	demoDeps := pilotDeps(nil, nil)
+	demoDeps.DemoSettings = fakeSettings{demo: true}
+	demo := newTestHandler(t, demoDeps)
+	requireProblem(t, do(t, demo, http.MethodPost, "/api/v2/auth/device/preapprove", create, mainProfile(memberToken)), TypePermissionDenied)
+	if rec := do(t, demo, http.MethodGet, "/api/v2/auth/device/capability", "", nil); rec.Code != http.StatusOK || !contains(rec.Body.String(), `"preapprove":false`) {
+		t.Fatalf("demo capability: %d %s", rec.Code, rec.Body.String())
+	}
+	// The route hands the operation the profile it checked, and a profile
+	// that changed before the operation locked the account is verified again.
+	changed := `{"device_name":"` + fakePreapprovalChangedName + `","binding":"` + fakeBinding + `"}`
+	requireProblem(t, do(t, h, http.MethodPost, "/api/v2/auth/device/preapprove", changed, mainProfile(memberToken)), TypeProfileVerificationRequired)
+	// The account's own session as the main profile: created, listed, revoked.
+	rec := do(t, h, http.MethodPost, "/api/v2/auth/device/preapprove", create, mainProfile(memberToken))
+	if rec.Code != http.StatusCreated || !contains(rec.Body.String(), `"device_code":"dev-preapproved"`) {
+		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	}
+	rec = do(t, h, http.MethodGet, "/api/v2/auth/device/preapprovals", "", bearer(memberToken))
+	if rec.Code != http.StatusOK || contains(rec.Body.String(), "device_code") || !contains(rec.Body.String(), `"binding":"`+fakeBinding+`"`) {
+		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	}
+	if rec := do(t, h, http.MethodDelete, "/api/v2/auth/device/preapprovals/"+fakePreapprovalID, "", bearer(memberToken)); rec.Code != http.StatusNoContent {
+		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	}
+	// Over the per-account cap.
+	requireProblem(t, do(t, h, http.MethodPost, "/api/v2/auth/device/preapprove",
+		`{"device_name":"`+fakePreapprovalLimitName+`","binding":"`+fakeBinding+`"}`, mainProfile(memberToken)), TypeConflict)
+	// No binding, no pre-approval.
+	p := requireProblem(t, do(t, h, http.MethodPost, "/api/v2/auth/device/preapprove", `{"device_name":"TV"}`, mainProfile(memberToken)), TypeValidationFailed)
+	if len(p.Errors) != 1 || p.Errors[0].Location != "body.binding" {
+		t.Fatalf("errors = %+v", p.Errors)
+	}
+	rec = do(t, h, http.MethodPost, "/api/v2/auth/device/poll", `{"device_code":"dev-locked","binding_secret":"BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"}`, nil)
+	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") == "" {
+		t.Fatalf("%d %v %s", rec.Code, rec.Header(), rec.Body.String())
 	}
 }
 

@@ -9,7 +9,7 @@
 package settingskeys
 
 // Revision is the manifest revision these bindings were generated from.
-const Revision = 34
+const Revision = 38
 
 // Setting keys, one constant per definition.
 const (
@@ -137,6 +137,8 @@ const (
 	UiCardQuickActionsEnabled = "ui.card_quick_actions_enabled"
 	// Episode counts on unstarted shows
 	UiCardUnstartedEpisodeCounts = "ui.card_unstarted_episode_counts"
+	// Custom poster badges
+	UiCustomCardOverlays = "ui.custom_card_overlays"
 	// Custom CSS
 	UiCustomCss = "ui.custom_css"
 	// Custom theme variables
@@ -232,6 +234,7 @@ var Remote = []string{
 	UiCardQuickActions,
 	UiCardQuickActionsEnabled,
 	UiCardUnstartedEpisodeCounts,
+	UiCustomCardOverlays,
 	UiCustomCss,
 	UiCustomThemeVars,
 	UiDateFormat,
@@ -276,4 +279,16 @@ var Deprecated = []string{
 	UiCustomCss,
 	UiCustomThemeVars,
 	UiTheme,
+}
+
+// ServerLocal lists keys whose value names something on one server: a
+// library, section, collection or uploaded image. A client must not carry such
+// a value from one server to another.
+var ServerLocal = []string{
+	NavShortcuts,
+	UiCardOverlays,
+	UiCustomCardOverlays,
+	UiDisabledLibraryIds,
+	UiLibraryOrder,
+	UiSidebarPins,
 }

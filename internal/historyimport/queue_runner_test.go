@@ -193,6 +193,9 @@ func TestQueueRecoversExpiredCancellation(t *testing.T) {
 func TestQueueConfigurationChangesAndStaleWorkAreNotReplayed(t *testing.T) {
 	repo := queueRunnerRepository(t)
 	ctx := t.Context()
+	if _, err := repo.pool.Exec(ctx, `INSERT INTO user_profiles VALUES(1,'other')`); err != nil {
+		t.Fatal(err)
+	}
 	for _, mutation := range []string{
 		`UPDATE history_import_sources SET revision=revision+1 WHERE id=1`,
 		`UPDATE history_import_user_mappings SET revision=revision+1,silo_profile_id='other' WHERE id=1`,

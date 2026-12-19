@@ -3738,6 +3738,8 @@ func (s *MetadataService) mergeAndPersist(
 		contentType,
 		itemWriteSteps{
 			sidecar:            sidecarRecord,
+			movieFileID:        req.movieFileID,
+			fieldsOnly:         req.writesFieldsOnly(),
 			identityChosen:     req.Mode == ModeIdentify,
 			clearLocalizations: clearLocalizations,
 			clearChildEdits:    replacesShow,
@@ -3951,7 +3953,7 @@ func (s *MetadataService) mergeAndPersist(
 	if req.Mode == ModeInitialMatch && req.FolderID != "" {
 		folderID := 0
 		fmt.Sscanf(req.FolderID, "%d", &folderID)
-		if err := s.upsertLibraryMembershipIfMatched(ctx, contentID, item.Status, folderID); err != nil {
+		if err := s.upsertLibraryMembershipIfMatched(ctx, contentID, item.Status, folderID, req.movieFileID); err != nil {
 			s.logLibraryMembershipError("ensuring matched library membership", contentID, folderID, err)
 		}
 	}
@@ -4024,6 +4026,8 @@ func (s *MetadataService) clearUnlistedCredits(ctx context.Context, contentID st
 // providers no longer list, a reset, an identity correction or a book's
 // Identify dropping its work ids, and the work ids the providers' answers claim.
 type itemWriteSteps struct {
+	movieFileID int
+	fieldsOnly  bool
 	// sidecar, when set, stores the sidecar record of the files an initial match
 	// read, in the transaction that moves the item to matched, when the row was
 	// absent or a skeleton (writeItemWithMatchRecord).
@@ -4188,8 +4192,22 @@ func (s *MetadataService) persistItemAndProviderIDsOnceTx(
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
+	if err := guardMovieMatch(ctx, tx, steps.movieFileID); err != nil {
+		return err
+	}
 	if err := catalog.GuardMetadataCurationItems(ctx, tx, item.ContentID); err != nil {
 		return err
+	}
+	// A conversion to an extra may have removed the movie since the merge
+	// read it. Hold the existing row through the fields-only upsert.
+	if steps.fieldsOnly {
+		tag, err := tx.Exec(ctx, "SELECT 1 FROM media_items WHERE content_id=$1 FOR UPDATE", item.ContentID)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return catalog.ErrItemNotFound
+		}
 	}
 	// A Reset to Provider drops the stored locks before the upsert, whose
 	// artwork columns read them, and commits or fails with the reset's values.
@@ -9748,6 +9766,13 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 	))
 	defer unlockDedup()
 
+	// A scan can convert this file to a trailer between the link and
+	// membership writes, including when another library owns the movie.
+	var movieFileID int
+	if res.Type == matchContentTypeMovie {
+		movieFileID = file.ID
+	}
+
 	// Dedup 1: confirmed content-group ownership always wins, including for
 	// movies. Provisional claims are intentionally ignored.
 	if contentGroupKey != "" && s.groupClaimRepo != nil && !splitPinned {
@@ -9778,7 +9803,7 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 				if linkErr := s.fileRepo.UpdateContentID(ctx, file.ID, file.FilePath, existing.ContentID); linkErr != nil {
 					return nil, fmt.Errorf("linking file to confirmed root item: %w", linkErr)
 				}
-				if err := s.upsertLibraryMembership(ctx, existing.ContentID, folderID); err != nil {
+				if err := s.upsertLibraryMembership(ctx, existing.ContentID, folderID, movieFileID); err != nil {
 					s.logLibraryMembershipError("upserting confirmed root membership", existing.ContentID, folderID, err)
 				}
 				res.ContentID = existing.ContentID
@@ -9799,7 +9824,7 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 			if linkErr := s.fileRepo.UpdateContentID(ctx, file.ID, file.FilePath, existingContentID); linkErr != nil {
 				return nil, fmt.Errorf("linking file to existing root item: %w", linkErr)
 			}
-			if err := s.upsertLibraryMembership(ctx, existingContentID, folderID); err != nil {
+			if err := s.upsertLibraryMembership(ctx, existingContentID, folderID, movieFileID); err != nil {
 				s.logLibraryMembershipError("upserting existing root item membership", existingContentID, folderID, err)
 			}
 			res.ContentID = existingContentID
@@ -9822,7 +9847,7 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 			if linkErr := s.fileRepo.UpdateContentID(ctx, file.ID, file.FilePath, existingContentID); linkErr != nil {
 				return nil, fmt.Errorf("linking file to existing group item: %w", linkErr)
 			}
-			if err := s.upsertLibraryMembership(ctx, existingContentID, folderID); err != nil {
+			if err := s.upsertLibraryMembership(ctx, existingContentID, folderID, movieFileID); err != nil {
 				s.logLibraryMembershipError("upserting existing group item membership", existingContentID, folderID, err)
 			}
 			res.ContentID = existingContentID
@@ -9870,7 +9895,7 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 				if linkErr := s.fileRepo.UpdateContentID(ctx, file.ID, file.FilePath, existing.ContentID); linkErr != nil {
 					return nil, fmt.Errorf("linking file to existing item: %w", linkErr)
 				}
-				if err := s.upsertLibraryMembership(ctx, existing.ContentID, folderID); err != nil {
+				if err := s.upsertLibraryMembership(ctx, existing.ContentID, folderID, movieFileID); err != nil {
 					s.logLibraryMembershipError("upserting existing external-id membership", existing.ContentID, folderID, err)
 				}
 			}
@@ -9940,7 +9965,7 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 			if linkErr := s.fileRepo.UpdateContentID(ctx, file.ID, file.FilePath, contentID); linkErr != nil {
 				return nil, fmt.Errorf("linking file to existing group item: %w", linkErr)
 			}
-			if err := s.upsertLibraryMembership(ctx, contentID, folderID); err != nil {
+			if err := s.upsertLibraryMembership(ctx, contentID, folderID, movieFileID); err != nil {
 				s.logLibraryMembershipError("upserting existing group item membership", contentID, folderID, err)
 			}
 			res.ContentID = contentID
@@ -9974,7 +9999,7 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 		}
 		return nil, errors.Join(fmt.Errorf("validating skeleton folder before membership: %w", err), unlinkErr)
 	}
-	if err := s.upsertLibraryMembership(ctx, contentID, folderID); err != nil {
+	if err := s.upsertLibraryMembership(ctx, contentID, folderID, movieFileID); err != nil {
 		unlinkErr := s.unlinkSkeletonFile(ctx, file.ID, contentID)
 		if cleanupErr := s.deleteCreatedSkeleton(ctx, contentID); cleanupErr != nil {
 			slog.WarnContext(ctx, "metadata: failed to clean up membershipless skeleton", "component", "metadata",
@@ -10207,9 +10232,12 @@ func (s *MetadataService) updateItemStatus(ctx context.Context, contentID, statu
 // upsertLibraryMembership creates a library membership for the given item
 // regardless of status. Pending and unmatched items are now visible in library
 // browse results so users can see and manually match them.
-func (s *MetadataService) upsertLibraryMembership(ctx context.Context, contentID string, folderID int) error {
+func (s *MetadataService) upsertLibraryMembership(ctx context.Context, contentID string, folderID, movieFileID int) error {
 	if s == nil || s.libraryRepo == nil || folderID <= 0 || contentID == "" {
 		return nil
+	}
+	if repo, ok := s.libraryRepo.(*catalog.LibraryItemRepository); ok && movieFileID != 0 {
+		return repo.UpsertForMovieFile(ctx, contentID, folderID, movieFileID)
 	}
 	return s.libraryRepo.Upsert(ctx, contentID, folderID, time.Now())
 }
@@ -10218,15 +10246,11 @@ func (s *MetadataService) upsertLibraryMembership(ctx context.Context, contentID
 // item's status is "matched". This is kept for the mergeAndPersist flow where
 // the item was just enriched and is known to be matched; the caller passes the
 // status it stored rather than reading the row back.
-func (s *MetadataService) upsertLibraryMembershipIfMatched(ctx context.Context, contentID, status string, folderID int) error {
-	if s == nil || s.libraryRepo == nil || folderID <= 0 || contentID == "" {
-		return nil
-	}
+func (s *MetadataService) upsertLibraryMembershipIfMatched(ctx context.Context, contentID, status string, folderID, movieFileID int) error {
 	if status != "matched" {
 		return nil
 	}
-
-	return s.libraryRepo.Upsert(ctx, contentID, folderID, time.Now())
+	return s.upsertLibraryMembership(ctx, contentID, folderID, movieFileID)
 }
 
 func (s *MetadataService) logLibraryMembershipError(action, contentID string, folderID int, err error) {
@@ -11892,6 +11916,94 @@ func primaryProviderID(ids map[string]string) string {
 		return keys[0]
 	}
 	return "unknown"
+}
+
+// ImageProviderIDs builds an artwork lookup for a title or the series that
+// owns a season or episode. Identify can replace a show without changing its
+// content ID, so read all IDs from one snapshot, including the title fields.
+// A failed read or changed child returns nil. A title with no eligible IDs
+// returns an empty map.
+func (s *MetadataService) ImageProviderIDs(ctx context.Context, item *models.MediaItem, season *models.Season, episode *models.Episode) map[string]string {
+	if s.dbPool != nil {
+		ids, err := s.readImageProviderIDs(ctx, item.ContentID, item.Type, season, episode)
+		if err == nil {
+			return ids
+		}
+		slog.WarnContext(ctx, "metadata: load artwork provider IDs failed", "content_id", item.ContentID, "error", err)
+	}
+	// A title field can contain a rejected ID. Leave local art available
+	// without sending unverified IDs to providers.
+	return nil
+}
+
+func (s *MetadataService) readImageProviderIDs(ctx context.Context, contentID, itemType string, season *models.Season, episode *models.Episode) (map[string]string, error) {
+	query := `
+		SELECT i.tmdb_id, i.tvdb_id, i.imdb_id,
+			COALESCE(id.provider, ''), COALESCE(id.provider_id, ''), COALESCE(id.rejected, false)
+		FROM media_items i
+		LEFT JOIN LATERAL (
+			SELECT provider, provider_id, false AS rejected
+			FROM media_item_provider_ids WHERE content_id = i.content_id AND item_type = i.type
+			UNION ALL
+			SELECT provider, provider_id, true FROM stale_media_ids WHERE content_id = i.content_id
+		) id ON true
+		WHERE i.content_id = $1 AND i.type = $2`
+	args := []any{contentID, itemType}
+	// The picker resolved the child earlier. Check that its provider inputs
+	// still belong to this show in the same snapshot as the series IDs.
+	if season != nil {
+		query += ` AND EXISTS (
+			SELECT 1 FROM seasons WHERE content_id = $3 AND series_id = i.content_id AND season_number = $4)`
+		args = append(args, season.ContentID, season.SeasonNumber)
+	} else if episode != nil {
+		query += ` AND EXISTS (
+			SELECT 1 FROM episodes WHERE content_id = $3 AND series_id = i.content_id
+			AND season_number = $4 AND episode_number = $5
+			AND provider_season_number IS NOT DISTINCT FROM $6 AND provider_episode_number IS NOT DISTINCT FROM $7
+			AND tmdb_id = $8 AND tvdb_id = $9 AND imdb_id = $10)`
+		args = append(args, episode.ContentID, episode.SeasonNumber, episode.EpisodeNumber,
+			episode.ProviderSeasonNumber, episode.ProviderEpisodeNumber, episode.TmdbID, episode.TvdbID, episode.ImdbID)
+	}
+	rows, err := s.dbPool.Query(ctx, query+` ORDER BY lower(id.provider), id.provider_id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	item := &models.MediaItem{Type: itemType}
+	var durable []*models.MediaItemProviderID
+	stale := make(providerIDValueSet)
+	for rows.Next() {
+		var provider, value string
+		var rejected bool
+		if err := rows.Scan(&item.TmdbID, &item.TvdbID, &item.ImdbID, &provider, &value, &rejected); err != nil {
+			return nil, err
+		}
+		if rejected {
+			stale.add(provider, value)
+		} else if provider != "" {
+			durable = append(durable, &models.MediaItemProviderID{ItemType: itemType, Provider: provider, ProviderID: value})
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	// The left join returns one row even for a title without stored IDs.
+	if rows.CommandTag().RowsAffected() == 0 {
+		return nil, pgx.ErrNoRows
+	}
+	return imageProviderIDs(item, durable, stale), nil
+}
+
+func imageProviderIDs(item *models.MediaItem, rows []*models.MediaItemProviderID, stale providerIDValueSet) map[string]string {
+	ids := catalog.ExternalProviderIDs(item.Type, rows)
+	suppressProviderIDValues(ids, stale)
+	// A refresh can record a rejection without clearing the corresponding column.
+	for key, value := range storedIdentityProviderIDs(item) {
+		if id := strings.TrimSpace(value); id != "" && !stale.has(key, id) {
+			ids[key] = id
+		}
+	}
+	return ids
 }
 
 // FetchItemImages queries all enabled ImageProviders for available images.

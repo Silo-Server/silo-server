@@ -96,17 +96,12 @@ for its live status, with a ten-second timeout per host:
 }
 ```
 
-- `host.id` is `api` for the API server and `node:<id>` for a proxy node; it
-  is also the instance-state scope the plugin's node keys are stored under.
-  The API host comes first, then every enabled proxy node in id order. Proxy
-  rows are read over the node's backend URL with
-  [signed worker requests](architecture/worker-http-protocol.md#authentication)
-  (`GET /network-access/{provider}/status` on the proxy listener) with the same
-  ten-second timeout; a proxy that cannot be reached, refuses the request,
-  runs a build without the routes, or has not resolved its `stream_nodes`
-  row yet answers `unavailable` with the reason in `error`. Transcode nodes
-  are never listed. Each request reads only the named provider, so another
-  provider's timeout cannot hide its status.
+- `host.id` is `api` for the API server; it is also the instance-state scope
+  the plugin's node keys are stored under. The API host is the only host:
+  proxy and transcode nodes run no provider
+  ([network access](architecture/network-access.md#proxy-nodes)) and are never
+  listed. Each request reads only the named provider, so another provider's
+  timeout cannot hide its status.
 - `state` is one of the plugin's states `disconnected`,
   `awaiting_authorization`, `connecting`, `connected`, `error`, or the
   server-side `unavailable`: the plugin process is not running on that host
@@ -152,23 +147,14 @@ Both are naturally idempotent: repeating connect converges on one connected
 instance per host, repeating disconnect on disconnected. An unknown provider
 is `404 not_found`.
 
-Proxy hosts are commanded over the signed worker routes
-`POST /network-access/{provider}/connect` and
-`POST /network-access/{provider}/disconnect` on the proxy listener, each
-bounded by the same ten seconds; the proxy answers the state its own
-instance reached. A proxy's overlay origin then reaches stream URL selection
-through the node's health report (`GET /api/v1/health`, which the core polls) on the
-next sweep (see
-`network_access` in [docs/admin-api.md](admin-api.md)).
-
 ## Related surfaces
 
 - Plugin process state (resident supervisor, restart counts, last error) is
   on each installation's `runtime` in the
   [plugin installation API](admin-api.md) and on the Plugins page.
-- Proxy nodes report their provider status through the node health check;
-  `GET /api/v2/admin/nodes` carries it as `network_access` (see
-  [admin-api.md](admin-api.md)).
+- A client on a provider's overlay is never sent to a proxy: the API server
+  serves its media (see
+  [proxy origins by access path](admin-api.md#proxy-origins-by-access-path)).
 - The web client's Settings → Network Access page is built on these three
   operations. jellycompat has no equivalent: Jellyfin clients reach the
   Jellyfin listener through the same overlay origin the provider exposes for

@@ -789,6 +789,10 @@ func (s *Service) CreateRequest(ctx context.Context, viewer Viewer, input Create
 	}
 	tvdbLookupFailed := s.enrichExternalIDs(ctx, &normalized)
 
+	// A stale card must not restore a provider ID that an administrator removed.
+	if normalized.CatalogSeason != nil {
+		ctx = withoutPresenceBackfill(ctx)
+	}
 	matches, err := s.lookupPresence(ctx, normalized.MediaType, []PresenceCandidate{createPresenceCandidate(normalized)})
 	if err != nil {
 		return nil, err
@@ -1211,6 +1215,12 @@ func (s *Service) ownedRequest(ctx context.Context, viewer Viewer, id string) (*
 	}
 	if err := s.ensureViewerMayManage(ctx, viewer, req); err != nil {
 		return nil, err
+	}
+	// The account may manage its household's requests. A connected app
+	// may withdraw only a request this installation made as this profile.
+	if viewer.GrantedAppKeyID != "" && (req.GrantedAppKeyID != viewer.GrantedAppKeyID ||
+		req.RequestedByProfileID != viewer.ProfileID || req.RequestedByUserID != viewer.UserID) {
+		return nil, ErrForbidden
 	}
 	return req, nil
 }

@@ -20,6 +20,7 @@ import {
   useAdminInsightsCapabilities,
 } from "@/hooks/queries/admin/insights";
 import { useAdminLibraries } from "@/hooks/queries/admin/libraries";
+import { refreshSubtitleJobs } from "@/hooks/queries/admin/subtitleJobs";
 import { useAdminSessions } from "@/hooks/queries/admin/stats";
 import { useAdminUsers } from "@/hooks/queries/admin/users";
 import { adminKeys } from "@/hooks/queries/keys";
@@ -33,6 +34,7 @@ import { BandwidthTab } from "./BandwidthTab";
 import { DevicesTab } from "./DevicesTab";
 import { InsightsDashboardPinsProvider } from "./InsightsDashboardPins";
 import { LibraryTab } from "./LibraryTab";
+import { SubtitleJobs } from "./SubtitleJobs";
 import { LiveActivityTab } from "./LiveActivityTab";
 import { PeopleTab } from "./PeopleTab";
 import { PlaybackTab } from "./PlaybackTab";
@@ -105,6 +107,7 @@ export default function AdminInsights() {
   const handleTabChange = useCallback(
     (value: string) => {
       updateParams((next) => {
+        if (next.get("view") === "subtitle-jobs") next.delete("view");
         if (value === DEFAULT_INSIGHTS_TAB) {
           next.delete("tab");
         } else {
@@ -163,7 +166,11 @@ export default function AdminInsights() {
     setIsRefreshing(true);
     try {
       if (activeTab === "activity") {
-        await Promise.all([refetchSessions(), capabilitiesFailed && refetchCapabilities()]);
+        await Promise.all([
+          refetchSessions(),
+          refreshSubtitleJobs(queryClient),
+          capabilitiesFailed && refetchCapabilities(),
+        ]);
       } else {
         markAdminInsightsRefresh();
         await queryClient.invalidateQueries({ queryKey: adminKeys.insightsRoot() });
@@ -481,7 +488,10 @@ export default function AdminInsights() {
             {checkingProblems ? (
               <Skeleton className="h-64 rounded-2xl" aria-busy="true" />
             ) : activeTab === "activity" ? (
-              <LiveActivityTab />
+              <>
+                <SubtitleJobs />
+                <LiveActivityTab />
+              </>
             ) : null}
           </TabsContent>
           <TabsContent value="playback" className="mt-0 space-y-5">

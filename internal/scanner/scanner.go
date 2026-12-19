@@ -229,8 +229,9 @@ func (s *Scanner) SetLiteraryWorkLinker(linker LiteraryWorkLinker) {
 }
 
 // MovieQueueSyncer synchronizes pending movie-file match queue state from the
-// scanner's persisted file rows.
+// scanner's persisted file rows and hands unresolved extras to pending matches.
 type MovieQueueSyncer interface {
+	DeferMovieExtras(ctx context.Context, folderID int, assignPaths func([]string) map[string][]string) (map[string]bool, error)
 	SyncForFolder(ctx context.Context, folderID int) error
 	SyncInScope(ctx context.Context, folderID int, scopePath string) error
 }
@@ -1462,11 +1463,8 @@ func (s *Scanner) scanPaths(
 		return result, ctx.Err()
 	}
 
-	extraStats := s.processExtraFiles(ctx, folder, extraCandidates, existingByPath, result.Sidecars)
-	result.New += extraStats.New
-	result.Updated += extraStats.Updated
-	result.Unchanged += extraStats.Unchanged
-	result.Errors += extraStats.Errors
+	extraStats := s.processExtraFiles(ctx, folder, extraCandidates, existingByPath, result.Sidecars, nil)
+	extraStats.addTo(result)
 
 	if err := s.syncPresentPathState(ctx, folder.ID, reconcileRoots[0]); err != nil {
 		return nil, fmt.Errorf("syncing present library state for folder %d: %w", folder.ID, err)
@@ -2266,7 +2264,7 @@ func (s *Scanner) scanScope(
 	result.Errors = int(run.errorCount.Load())
 	reportProgress(ctx, run.progress("reconciling", "Reconciling scan state"))
 
-	if err := s.processScopeExtras(ctx, folder, extraCandidates, result.Sidecars, result); err != nil {
+	if err := s.processScopeExtras(ctx, folder, extraCandidates, result, nil); err != nil {
 		return nil, err
 	}
 
@@ -2379,6 +2377,7 @@ func mergeScanResult(dst *ScanResult, src *ScanResult) {
 	if dst == nil || src == nil {
 		return
 	}
+	dst.deferredExtras = append(dst.deferredExtras, src.deferredExtras...)
 	dst.New += src.New
 	dst.Updated += src.Updated
 	dst.Unchanged += src.Unchanged
@@ -3172,8 +3171,14 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 	// A local extra (Trailers/ dir, -trailer suffix, ...) bypasses identity
 	// inference and matching entirely.
 	if candidate, isExtra := newWatchExtrasClassifier(folder.Type, folder.Paths).classify(cleanFile); isExtra {
-		stats := s.processExtraFiles(ctx, folder, []extraCandidate{candidate}, existingByPath, nil)
-		if stats.Errors > 0 {
+		stats := s.processExtraFiles(ctx, folder, []extraCandidate{candidate}, existingByPath, nil, nil)
+		// File scans have no later folder drain to hand off a pending owner.
+		var result ScanResult
+		stats.addTo(&result)
+		if err := s.RetryDeferredExtras(ctx, folder, &result); err != nil {
+			return err
+		}
+		if result.Errors > 0 {
 			return fmt.Errorf("processing extra file %s failed", cleanFile)
 		}
 		// The Upsert above already nulled this row's content/episode links as

@@ -98,6 +98,7 @@ func writePlaybackArgsRecordingFFmpegV3(t *testing.T, argsPath string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "fake-ffmpeg.sh")
 	script := "#!/bin/sh\n" +
+		"case \" $* \" in *\" -filters \"*) exit 0 ;; esac\n" +
 		"printf '%s\\n' \"$@\" > \"" + argsPath + "\"\n" +
 		"last=\"\"\n" +
 		"for arg in \"$@\"; do last=\"$arg\"; done\n" +

@@ -20,6 +20,11 @@ import (
 // every serve path that loads or reconstructs a session. Redis is not on the
 // critical path: a lookup that fails or times out is treated as "not denied",
 // with a rate-limited warning, so an unreachable Redis never blocks serving.
+//
+// The marker answers the next request. A response that is already being
+// written is ended through OpenStreams: at once on the server that writes the
+// marker, and on every other API server by WatchOpen, which rereads the
+// markers of its open responses every streamDenyOpenRecheck.
 const (
 	streamDenyKeyPrefix = "silo:streamauth:"
 	streamDenyValue     = "deny"
@@ -27,6 +32,12 @@ const (
 	// on each replica; it is also the longest a revocation can lag on a
 	// replica that has just checked the same session.
 	streamDenyCacheTTL = 2 * time.Second
+	// streamDenyOpenRecheck is how often WatchOpen rereads the markers of
+	// the open responses: the longest one outlives a deny another server
+	// wrote.
+	streamDenyOpenRecheck = 2 * time.Second
+	// streamDenyRecheckBatch bounds one MGET of a recheck or LookupMany.
+	streamDenyRecheckBatch = 512
 	// streamDenyLookupTimeout keeps a slow Redis from stalling a segment
 	// request; a lookup past it fails open like any other Redis error.
 	streamDenyLookupTimeout = time.Second
@@ -34,12 +45,17 @@ const (
 	// streamDenyCacheSweepAt is the cache size past which expired entries are
 	// swept on insert (at most once per cache window).
 	streamDenyCacheSweepAt = 1024
+	// streamDenyCacheMax is the cache size past which a "not denied" answer
+	// for a session it does not hold is not cached. Those sessions read Redis
+	// on every request until the sweep makes room.
+	streamDenyCacheMax = 16384
 )
 
 // streamDenyClient is the slice of the go-redis client the marker needs.
 type streamDenyClient interface {
 	Set(ctx context.Context, key string, value any, expiration time.Duration) *redis.StatusCmd
 	Get(ctx context.Context, key string) *redis.StringCmd
+	MGet(ctx context.Context, keys ...string) *redis.SliceCmd
 }
 
 // StreamDeny writes and checks session-deny markers. A nil *StreamDeny is a
@@ -54,6 +70,8 @@ type StreamDeny struct {
 	cache     map[string]streamDenyEntry
 	nextSweep time.Time
 	lastWarn  time.Time
+	// streams are the open responses a deny ends; nil until SetOpenStreams.
+	streams *OpenStreams
 }
 
 type streamDenyEntry struct {
@@ -74,6 +92,18 @@ func newStreamDeny(client streamDenyClient, now func() time.Time) *StreamDeny {
 	return &StreamDeny{client: client, now: now, cache: make(map[string]streamDenyEntry)}
 }
 
+// SetOpenStreams installs the open responses a deny ends, here and through
+// WatchOpen. Call it during construction, before the store serves requests.
+// A nil registry, the default, ends none.
+func (d *StreamDeny) SetOpenStreams(streams *OpenStreams) {
+	if d == nil {
+		return
+	}
+	d.mu.Lock()
+	d.streams = streams
+	d.mu.Unlock()
+}
+
 // StreamDenyKey is the Redis key that marks one session denied.
 func StreamDenyKey(sessionID string) string {
 	return streamDenyKeyPrefix + sessionID
@@ -83,16 +113,17 @@ func StreamDenyKey(sessionID string) string {
 // first so this replica refuses the session immediately even if the Redis
 // write fails; the write failure is logged and otherwise ignored, because the
 // session is already stopped and nothing useful can be done with the error.
+// It also ends the responses this process is still writing for the session;
+// the other API servers end theirs at their next WatchOpen pass.
 func (d *StreamDeny) Deny(ctx context.Context, sessionID string) {
 	if d == nil || sessionID == "" {
 		return
 	}
 	d.remember(sessionID, true)
-	if err := d.client.Set(ctx, StreamDenyKey(sessionID), streamDenyValue, MaxTokenTTL).Err(); err != nil {
-		if d.shouldWarn() {
-			d.logger().WarnContext(ctx, "stream deny marker write failed; session may keep serving until its tokens expire",
-				"component", "playback", "session", sessionID, "playback_session_id", sessionID, "error", err)
-		}
+	d.cutOpen(ctx, d.openStreams(), sessionID, streamDenySignalLocal)
+	if err := d.client.Set(ctx, StreamDenyKey(sessionID), streamDenyValue, MaxTokenTTL).Err(); err != nil && d.shouldWarn() {
+		d.logger().WarnContext(ctx, "stream deny marker write failed; session may keep serving until its tokens expire",
+			"component", "playback", "session", sessionID, "playback_session_id", sessionID, "error", err)
 	}
 }
 
@@ -153,6 +184,38 @@ func (d *StreamDeny) Lookup(ctx context.Context, sessionID string) (bool, error)
 	}
 }
 
+// LookupMany is Lookup for many ids at once, in batched reads: it returns
+// the ids that carry a marker, in the order given. An error means some
+// markers could not be read, and then no id is reported. A nil store
+// reports none.
+func (d *StreamDeny) LookupMany(ctx context.Context, ids []string) ([]string, error) {
+	if d == nil {
+		return nil, nil
+	}
+	var denied []string
+	for len(ids) > 0 {
+		batch := ids[:min(len(ids), streamDenyRecheckBatch)]
+		ids = ids[len(batch):]
+		keys := make([]string, len(batch))
+		for i, id := range batch {
+			keys[i] = StreamDenyKey(id)
+		}
+		lookupCtx, cancel := context.WithTimeout(ctx, streamDenyLookupTimeout)
+		values, err := d.client.MGet(lookupCtx, keys...).Result()
+		cancel()
+		if err != nil {
+			return nil, err
+		}
+		for i, value := range values {
+			if value != nil && i < len(batch) && batch[i] != "" {
+				d.remember(batch[i], true)
+				denied = append(denied, batch[i])
+			}
+		}
+	}
+	return denied, nil
+}
+
 func (d *StreamDeny) cached(sessionID string) (denied, ok bool) {
 	now := d.now()
 	d.mu.Lock()
@@ -172,6 +235,11 @@ func (d *StreamDeny) remember(sessionID string, denied bool) {
 	now := d.now()
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if held, holds := d.cache[sessionID]; !denied && holds && held.denied && now.Before(held.expires) {
+		// A deny landed while the lookup that found no marker was in
+		// flight. The lookup is the older answer.
+		return
+	}
 	if len(d.cache) >= streamDenyCacheSweepAt && !now.Before(d.nextSweep) {
 		for id, entry := range d.cache {
 			if !now.Before(entry.expires) {
@@ -179,6 +247,9 @@ func (d *StreamDeny) remember(sessionID string, denied bool) {
 			}
 		}
 		d.nextSweep = now.Add(streamDenyCacheTTL)
+	}
+	if _, holds := d.cache[sessionID]; len(d.cache) >= streamDenyCacheMax && !denied && !holds {
+		return
 	}
 	d.cache[sessionID] = streamDenyEntry{denied: denied, expires: now.Add(streamDenyCacheTTL)}
 }

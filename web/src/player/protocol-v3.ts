@@ -337,6 +337,7 @@ export interface ClientPlaybackContextV3 {
 // ---------------------------------------------------------------------------
 
 export interface StartRequestV3 {
+  watch_party_preparation?: { room_id: string; transition_id: string };
   protocol_version: number;
   client_features: string[];
   file_id: number;

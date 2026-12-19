@@ -31,3 +31,13 @@ The default stays `auto` because Intel's
 lists platforms that only Media SDK supports. Every QSV command still initializes
 hardware through `tonemap.QSVInitDeviceArgs`; the build argument changes which
 runtime library is present, not how devices are opened or assigned.
+
+## Override the OpenCL packages
+
+Both Dockerfiles check every downloaded Intel package against
+`scripts/intel-opencl.sha256` before installation. If you override an Intel
+package version or compiler build, pass
+`--build-arg INTEL_OPENCL_CHECKSUMS=path/to/checksums.sha256` as well.
+Use a file in the build context with a verified SHA-256 digest and the exact
+filename for each of the seven packages, in `sha256sum` format. An omitted
+package or a different filename fails the build.

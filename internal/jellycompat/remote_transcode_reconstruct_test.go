@@ -169,9 +169,11 @@ func (m *lockedCompatSessionManager) UpdateProgress(string, float64, bool) error
 func (m *lockedCompatSessionManager) UpdateAudioTrack(string, int, playback.PlayMethod) error {
 	return nil
 }
-func (m *lockedCompatSessionManager) StopSession(string) error    { return nil }
-func (m *lockedCompatSessionManager) BeginTransport(string) error { return nil }
-func (m *lockedCompatSessionManager) EndTransport(string) error   { return nil }
+func (m *lockedCompatSessionManager) StopSession(string) error                      { return nil }
+func (m *lockedCompatSessionManager) BeginTransport(string) error                   { return nil }
+func (m *lockedCompatSessionManager) EndTransport(string) error                     { return nil }
+func (m *lockedCompatSessionManager) TouchPlayback(string, int)                     {}
+func (m *lockedCompatSessionManager) TouchPosition(string, playback.PositionReport) {}
 
 func (m *lockedCompatSessionManager) GetSession(string) (*playback.Session, error) {
 	m.mu.Lock()
