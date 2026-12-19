@@ -18,6 +18,12 @@ func TestAnotherVersionMayPlayCoversSubtitleForcedRefusals(t *testing.T) {
 			t.Fatalf("terminal %q must allow an alternate-version retry", reason)
 		}
 	}
+	if !terminalPlannerResultV3(TerminalAudioConversionUnsupportedV3, "", true).AnotherVersionMayPlay() {
+		t.Fatal("a retryable audio conversion refusal (missing encoder) must allow an alternate-version retry")
+	}
+	if terminalPlannerResultV3(TerminalAudioConversionUnsupportedV3, "", false).AnotherVersionMayPlay() {
+		t.Fatal("a non-retryable audio conversion refusal (undecodable track) must not trigger an alternate-version retry")
+	}
 	if terminalPlannerResultV3("client_hls_unsupported", "", false).AnotherVersionMayPlay() {
 		t.Fatal("a client-route refusal must not trigger an alternate-version retry")
 	}

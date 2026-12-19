@@ -145,6 +145,36 @@ func TestStartV3AudioTranscodingOffPlaysAnotherVersion(t *testing.T) {
 			t.Fatalf("start = plan %+v terminal %+v; want terminal %s", refused.PlaybackPlan, refused.Terminal, playback.AdmissionReasonAudioTranscodingDisabled)
 		}
 	})
+	t.Run("missing AAC toolchain passes over the version that needs audio conversion", func(t *testing.T) {
+		handler := audioLimitsHandlerV3(noConversion, surround, surround, plain)
+		presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{
+			{Name: playback.TransformationAudioToAACV3, RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3, Available: false},
+		}))
+		req := v3HandlerStartRequest()
+		req.FileID = surround.ID
+		played, err := handler.startPlaybackV2ForTest(t, req)
+		if err != nil {
+			t.Fatalf("start playback: %v", err)
+		}
+		if played.PlaybackPlan == nil || played.PlaybackPlan.EffectiveMediaFileID != plain.ID || played.PlaybackPlan.Delivery != playback.DeliveryOriginalHTTPV3 {
+			t.Fatalf("start = plan %+v terminal %+v; want version %d as it is", played.PlaybackPlan, played.Terminal, plain.ID)
+		}
+	})
+	t.Run("missing AAC toolchain keeps diagnostic when no alternative plays", func(t *testing.T) {
+		handler := audioLimitsHandlerV3(noConversion, surround, surround)
+		presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{
+			{Name: playback.TransformationAudioToAACV3, RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3, Available: false},
+		}))
+		req := v3HandlerStartRequest()
+		req.FileID = surround.ID
+		refused, err := handler.startPlaybackV2ForTest(t, req)
+		if err != nil {
+			t.Fatalf("start playback: %v", err)
+		}
+		if refused.Terminal == nil || refused.Terminal.Reason != playback.TerminalAudioConversionUnsupportedV3 || !refused.Terminal.Retryable {
+			t.Fatalf("start = plan %+v terminal %+v; want retryable terminal %s", refused.PlaybackPlan, refused.Terminal, playback.TerminalAudioConversionUnsupportedV3)
+		}
+	})
 
 	t.Run("a different part is not another version", func(t *testing.T) {
 		first, second := *surround, *plain

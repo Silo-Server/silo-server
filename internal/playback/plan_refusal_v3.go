@@ -37,6 +37,12 @@ func settingsRefusalV3(reason, message string) PlannerResultV3 {
 // audio_transcoding_disabled belongs here for the same reason: the viewer's
 // account may not convert audio, and a version whose audio the device plays
 // as it is still plays.
+//
+// audio_conversion_unsupported belongs here only when Retryable is true, which
+// means no executor offers the required audio conversion toolchain (such as
+// AAC). A version whose audio the device plays as it is still plays. When
+// Retryable is false, the selected track cannot be decoded by FFmpeg, so it is
+// excluded here.
 func (result PlannerResultV3) AnotherVersionMayPlay() bool {
 	if result.Terminal == nil {
 		return false
@@ -46,6 +52,8 @@ func (result PlannerResultV3) AnotherVersionMayPlay() bool {
 		TerminalBitratePolicyUnavailableV3, TerminalSourceUnreadableV3, TerminalTranscodingDisabledV3,
 		TerminalAudioTranscodingDisabledV3:
 		return true
+	case TerminalAudioConversionUnsupportedV3:
+		return result.Terminal.Retryable
 	default:
 		return false
 	}
