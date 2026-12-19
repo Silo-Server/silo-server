@@ -167,6 +167,41 @@ func TestUnreachableNodeThatAnswersARecheckReturnsAtOnce(t *testing.T) {
 	}
 }
 
+func TestHealthyRecheckRejectedByANewerMarkIsRetried(t *testing.T) {
+	asked, answer := make(chan struct{}), make(chan struct{})
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) == 1 {
+			close(asked)
+			select {
+			case <-answer:
+			case <-r.Context().Done():
+				return
+			}
+		}
+		_ = json.NewEncoder(w).Encode(healthResponse{Status: "ok", NodeControlVersion: NodeControlVersion})
+	}))
+	t.Cleanup(server.Close)
+	f := newUnreachableFixture(t, server.URL)
+
+	if !f.planner.MarkTranscodeNodeUnreachable(server.URL) {
+		t.Fatal("first mark did not flip the healthy node")
+	}
+	<-asked
+	if f.pool.MarkUnreachable(server.URL) {
+		t.Fatal("second mark reported an already unhealthy node as newly marked")
+	}
+	close(answer)
+	f.checker.rechecks.Wait()
+
+	if !f.planner.TranscodeNodeHealthy(server.URL) {
+		t.Fatal("node stayed out after a newer recheck answered")
+	}
+	if got := calls.Load(); got != 2 {
+		t.Fatalf("health requests = %d, want the rejected check and one newer recheck", got)
+	}
+}
+
 func TestUnreachableNodeStaysOutUntilAHealthCheckSucceeds(t *testing.T) {
 	nodeURL, calls := flakyHealthNode(t, unreachableRecheckAttempts)
 	f := newUnreachableFixture(t, nodeURL)
@@ -302,6 +337,25 @@ func TestUnreachableMarkSurvivesPoolReload(t *testing.T) {
 	pool.SetNodes(row())
 	if !planner.TranscodeNodeHealthy("http://node:8080") {
 		t.Fatal("the mark outlived the node leaving the pool")
+	}
+}
+
+func TestNodeAddedAtUnreachableEndpointInheritsMark(t *testing.T) {
+	const nodeURL = "http://node:8080"
+	pool := newKeyedTranscodePool()
+	pool.SetNodes([]*Node{{ID: 1, URL: nodeURL, Type: NodeTypeTranscode, Enabled: true, Healthy: true}})
+	if !pool.MarkUnreachable(nodeURL) {
+		t.Fatal("mark did not flip the healthy node")
+	}
+
+	pool.SetNodes([]*Node{
+		{ID: 1, URL: nodeURL, Type: NodeTypeTranscode, Enabled: true, Healthy: true},
+		{ID: 2, URL: nodeURL + "/", Type: NodeTypeTranscode, Enabled: true, Healthy: true},
+	})
+	for _, n := range pool.Nodes() {
+		if n.Healthy {
+			t.Fatalf("node %d at the marked endpoint became healthy before a fresh check", n.ID)
+		}
 	}
 }
 
