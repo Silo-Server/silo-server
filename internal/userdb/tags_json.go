@@ -7,8 +7,7 @@ import (
 )
 
 // tagsJSON stores a tag list in a TEXT column as a JSON array: it binds
-// *tags as one, never null, and scans one back into *tags (nil for an empty
-// array).
+// *tags as one, never null, and scans one back into *tags.
 type tagsJSON struct{ tags *[]string }
 
 func (t tagsJSON) Value() (driver.Value, error) {
@@ -22,9 +21,6 @@ func (t tagsJSON) Value() (driver.Value, error) {
 func (t tagsJSON) Scan(src any) error {
 	var raw []byte
 	switch v := src.(type) {
-	case nil:
-		*t.tags = nil
-		return nil
 	case string:
 		raw = []byte(v)
 	case []byte:
@@ -32,13 +28,8 @@ func (t tagsJSON) Scan(src any) error {
 	default:
 		return fmt.Errorf("scanning tags: unsupported type %T", src)
 	}
-	var tags []string
-	if err := json.Unmarshal(raw, &tags); err != nil {
+	if err := json.Unmarshal(raw, t.tags); err != nil {
 		return fmt.Errorf("scanning tags: %w", err)
 	}
-	if len(tags) == 0 {
-		tags = nil
-	}
-	*t.tags = tags
 	return nil
 }

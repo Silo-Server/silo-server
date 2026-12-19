@@ -602,7 +602,6 @@ func TestProfileRequestsAllowed(t *testing.T) {
 
 // excluded_tags always renders as an array; on update omitted leaves the
 // tags alone, an array replaces them, [] clears them, and null is rejected.
-// listProfiles reports the capability.
 func TestProfileExcludedTags(t *testing.T) {
 	view := fixtureProfileView()
 	view.ExcludedTags = []string{"Gore"}
@@ -633,12 +632,5 @@ func TestProfileExcludedTags(t *testing.T) {
 	rec = do(t, h, http.MethodPost, "/api/v2/profiles", `{"name":"Kid","excluded_tags":["Gore"]}`, with(auth, "X-Profile-Id", "p-owner"))
 	if rec.Code != 201 || !slices.Equal(profiles.lastCreate.Request.ExcludedTags, []string{"Gore"}) {
 		t.Fatalf("create: %d %s", rec.Code, rec.Body.String())
-	}
-
-	view.ExcludedTags = nil
-	profiles.view = view
-	rec = do(t, h, http.MethodGet, "/api/v2/profiles", "", auth)
-	if !strings.Contains(rec.Body.String(), `"excluded_tags":[],`) || !strings.Contains(rec.Body.String(), `"excluded_tags_supported":true`) {
-		t.Fatalf("list: %s", rec.Body.String())
 	}
 }

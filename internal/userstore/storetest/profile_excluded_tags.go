@@ -49,7 +49,7 @@ func RunProfileExcludedTags(t *testing.T, newStore func(*testing.T) userstore.Us
 		if err := store.UpdateProfile(ctx, kid, userstore.UpdateProfileInput{ExcludedTags: &tags}); err != nil {
 			t.Fatal(err)
 		}
-		if got := tagsOf(kid); !slices.Equal(got, want) && (len(got) != 0 || len(want) != 0) {
+		if got := tagsOf(kid); !slices.Equal(got, want) {
 			t.Fatalf("excluded tags after update to %v = %v", want, got)
 		}
 	}

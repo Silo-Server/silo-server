@@ -88,8 +88,7 @@ func intersectMaturityLimits(viewer, owner access.MaturityLimits) access.Maturit
 	out.RequireAdvisoryAge = viewer.HidesUnadvised() || owner.HidesUnadvised()
 	out.AllowedTitleIDs = intersectAllowedTitles(viewer, owner)
 	// Either side's excluded tags hide a title.
-	out.ExcludedTags = access.DistinctTags(append(slices.Clone(viewer.ExcludedTags), owner.ExcludedTags...))
-	return out
+	return out.WithExcludedTags(slices.Concat(viewer.ExcludedTags, owner.ExcludedTags))
 }
 
 // intersectAllowedTitles returns the allowed titles for the intersected

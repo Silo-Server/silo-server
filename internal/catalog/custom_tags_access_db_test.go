@@ -17,8 +17,9 @@ import (
 )
 
 // A profile's excluded custom tags hide every movie and series carrying one
-// of them, matched without regard to case, and every episode of a hidden
-// series. A title allowance lifts the rating limits only, never a tag.
+// of them, and every episode of a hidden series. Both sides are normalized
+// before SQL sees them, so the predicate matches exactly. A title allowance
+// lifts the rating limits only, never a tag.
 func TestExcludedCustomTagsHideTitlesPostgres(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -52,9 +53,9 @@ func TestExcludedCustomTagsHideTitlesPostgres(t *testing.T) {
 		name, kind string
 		tags       []string
 	}{
-		{"gory-movie", "movie", []string{"Gore", "Late night"}},
+		{"gory-movie", "movie", []string{"gore", "late night"}},
 		{"plain-movie", "movie", []string{}},
-		{"other-tag-movie", "movie", []string{"Comfort"}},
+		{"other-tag-movie", "movie", []string{"comfort"}},
 		{"gory-series", "series", []string{"gore"}},
 		{"plain-series", "series", nil},
 	} {
@@ -92,11 +93,11 @@ func TestExcludedCustomTagsHideTitlesPostgres(t *testing.T) {
 		want   []string
 	}{
 		{"no tags", access.MaturityLimits{}, unrestricted},
-		{"case-insensitive tag", access.MaturityLimits{ExcludedTags: []string{"GORE"}}, withoutGore},
-		{"tag no title carries", access.MaturityLimits{ExcludedTags: []string{"Absent"}}, unrestricted},
-		{"two tags", access.MaturityLimits{ExcludedTags: []string{"gore", "comfort"}}, []string{"plain-movie", "plain-series", "plain-series-e1"}},
-		{"with a rating ceiling", access.MaturityLimits{MaxContentRating: "PG-13", ExcludedTags: []string{"Gore"}}, withoutGore},
-		{"allowance does not lift a tag", access.MaturityLimits{MaxContentRating: "G", ExcludedTags: []string{"Gore"}}.WithAllowedTitles([]string{id("gory-movie"), id("plain-movie")}), []string{"plain-movie"}},
+		{"another spelling", access.MaturityLimits{}.WithExcludedTags([]string{" GORE "}), withoutGore},
+		{"tag no title carries", access.MaturityLimits{}.WithExcludedTags([]string{"absent"}), unrestricted},
+		{"two tags", access.MaturityLimits{}.WithExcludedTags([]string{"gore", "comfort"}), []string{"plain-movie", "plain-series", "plain-series-e1"}},
+		{"with a rating ceiling", access.MaturityLimits{MaxContentRating: "PG-13"}.WithExcludedTags([]string{"gore"}), withoutGore},
+		{"allowance does not lift a tag", access.MaturityLimits{MaxContentRating: "G"}.WithExcludedTags([]string{"gore"}).WithAllowedTitles([]string{id("gory-movie"), id("plain-movie")}), []string{"plain-movie"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := visible(tc.limits); !slices.Equal(got, tc.want) {
@@ -105,43 +106,11 @@ func TestExcludedCustomTagsHideTitlesPostgres(t *testing.T) {
 		})
 	}
 
-	checkTaggedItemListing(t, pool, prefix)
 	checkCustomTagList(t, pool, library)
 }
 
-// checkTaggedItemListing: every catalog read applies the limits through
-// ApplyMaturityLimits over a media_items alias; an item listing is the
-// plainest of them.
-func checkTaggedItemListing(t *testing.T, pool *pgxpool.Pool, prefix string) {
-	t.Helper()
-	ctx := t.Context()
-	conditions := []string{"mi.content_id LIKE $1"}
-	args := []any{prefix + "%"}
-	argIdx := 2
-	ApplyMaturityLimits("mi", AccessFilter{MaturityLimits: access.MaturityLimits{ExcludedTags: []string{" gore "}}}, &conditions, &args, &argIdx)
-	rows, err := pool.Query(ctx, "SELECT mi.content_id FROM media_items mi WHERE "+strings.Join(conditions, " AND ")+" ORDER BY 1", args...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var listed []string
-	for rows.Next() {
-		var contentID string
-		if err := rows.Scan(&contentID); err != nil {
-			t.Fatal(err)
-		}
-		listed = append(listed, strings.TrimPrefix(contentID, prefix+"-"))
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
-	}
-	if want := []string{"other-tag-movie", "plain-movie", "plain-series"}; !slices.Equal(listed, want) {
-		t.Fatalf("listed = %v, want %v", listed, want)
-	}
-
-}
-
 // checkCustomTagList: the tag list counts the titles the viewer can see under
-// each tag, one entry per tag whatever its spelling, most used first.
+// each tag, most used first.
 func checkCustomTagList(t *testing.T, pool *pgxpool.Pool, library int) {
 	t.Helper()
 	ctx := t.Context()
@@ -149,11 +118,11 @@ func checkCustomTagList(t *testing.T, pool *pgxpool.Pool, library int) {
 	for _, tc := range []struct {
 		name   string
 		filter AccessFilter
-		want   []CustomTagCount
+		want   []FacetValue
 	}{
-		{"every title", AccessFilter{AllowedLibraryIDs: []int{library}}, []CustomTagCount{{"Gore", 2}, {"Comfort", 1}, {"Late night", 1}}},
-		{"hidden titles do not count", AccessFilter{AllowedLibraryIDs: []int{library}, MaturityLimits: access.MaturityLimits{ExcludedTags: []string{"comfort"}}}, []CustomTagCount{{"Gore", 2}, {"Late night", 1}}},
-		{"another library", AccessFilter{AllowedLibraryIDs: []int{library + 1_000_000}}, []CustomTagCount{}},
+		{"every title", AccessFilter{AllowedLibraryIDs: []int{library}}, []FacetValue{{"gore", 2}, {"comfort", 1}, {"late night", 1}}},
+		{"hidden titles do not count", AccessFilter{AllowedLibraryIDs: []int{library}, MaturityLimits: access.MaturityLimits{ExcludedTags: []string{"comfort"}}}, []FacetValue{{"gore", 2}, {"late night", 1}}},
+		{"another library", AccessFilter{AllowedLibraryIDs: []int{library + 1_000_000}}, []FacetValue{}},
 	} {
 		t.Run("list "+tc.name, func(t *testing.T) {
 			got, err := repo.ListCustomTags(ctx, tc.filter)
@@ -192,7 +161,7 @@ func TestCustomTagsSurviveMetadataRefreshPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	details := NewDetailService(repo, NewEpisodeRepository(pool), NewSeasonRepository(pool), NewPersonRepository(pool), noFileVersions{})
-	tags := []string{"Gore", "Late night"}
+	tags := []string{"gore", "late night"}
 	if err := details.UpdateMediaItemMetadata(ctx, contentID, &MetadataUpdate{CustomTags: &tags}); err != nil {
 		t.Fatal(err)
 	}

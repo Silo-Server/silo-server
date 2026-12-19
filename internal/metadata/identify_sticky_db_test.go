@@ -34,7 +34,7 @@ func TestCanonicalizeKeepsIdentityChoicePostgres(t *testing.T) {
 	suffix := uuid.NewString()
 	source, canonical := "identity-choice-source-"+suffix, "identity-choice-canonical-"+suffix
 	if _, err := tx.Exec(ctx, `INSERT INTO media_items (content_id, type, title, status, identity_chosen_at, custom_tags)
-		VALUES ($1, 'movie', 'Source', 'matched', NOW(), ARRAY['gore', 'Late night']), ($2, 'movie', 'Canonical', 'matched', NULL, ARRAY['Gore'])`, source, canonical); err != nil {
+		VALUES ($1, 'movie', 'Source', 'matched', NOW(), ARRAY['late night', 'gore']), ($2, 'movie', 'Canonical', 'matched', NULL, ARRAY['gore'])`, source, canonical); err != nil {
 		t.Fatalf("seed items: %v", err)
 	}
 	ran := false
@@ -61,7 +61,7 @@ func TestCanonicalizeKeepsIdentityChoicePostgres(t *testing.T) {
 	if err := tx.QueryRow(ctx, `SELECT custom_tags FROM media_items WHERE content_id = $1`, canonical).Scan(&tags); err != nil {
 		t.Fatalf("read canonical tags: %v", err)
 	}
-	if want := []string{"Gore", "Late night"}; !slices.Equal(tags, want) {
+	if want := []string{"gore", "late night"}; !slices.Equal(tags, want) {
 		t.Errorf("canonical custom tags = %v, want %v", tags, want)
 	}
 }

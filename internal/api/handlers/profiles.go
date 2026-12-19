@@ -333,8 +333,8 @@ func (h *ProfileHandler) householdProfileLimit(ctx context.Context, userID int) 
 // (access.NormalizeTags), refusing a list past the tag bounds as an error on
 // field.
 func normalizeTagsField(field string, tags []string) ([]string, *APIError) {
-	normalized, ok := access.NormalizeTags(tags)
-	if !ok {
+	normalized := access.NormalizeTags(tags)
+	if !access.TagsWithinBounds(normalized) {
 		return nil, fieldError(field, fmt.Sprintf(
 			"%s holds at most %d tags of at most %d characters", field, access.MaxCustomTags, access.MaxCustomTagLength))
 	}

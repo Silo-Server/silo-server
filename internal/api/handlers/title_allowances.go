@@ -466,7 +466,7 @@ func (h *TitleAllowanceHandler) stateFor(ctx context.Context, userID int, profil
 	}
 	if len(scope.ExcludedTags) > 0 {
 		tagged := filter
-		tagged.MaturityLimits = access.MaturityLimits{}.WithExcludedTags(scope.ExcludedTags)
+		tagged.MaturityLimits = access.MaturityLimits{ExcludedTags: scope.ExcludedTags}
 		if ok, err := visible(tagged); err != nil || !ok {
 			return AllowanceStateHiddenByTag, err
 		}

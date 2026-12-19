@@ -1793,23 +1793,26 @@ metadata provider writes them, so a refresh, Reset to Provider, and a rematch
 to another provider id keep them; merging two items keeps the tags of both.
 
 - Write them with `custom_tags` on `updateAdminItemMetadata` (an array; an empty
-  array clears them). Each tag is trimmed with inner whitespace collapsed, and
-  tags that differ only in case are kept once, in the first spelling. At most 50
-  tags of at most 64 characters each. Seasons, episodes and other item types
+  array clears them). Each tag is stored trimmed, with inner whitespace
+  collapsed, in lowercase, and once, so `Gore` and ` GORE ` are the tag `gore`.
+  At most 50 tags of at most 64 characters each. Seasons, episodes and other item types
   have none. `getAdminCatalogCapabilities` reports `custom_tags` when the server
   accepts the member.
-- The item detail carries `custom_tags` only for a viewer who curates metadata
-  (`ViewerCurates`), as it does other curator-only fields; it is absent when
-  the item has none.
+- The item detail of a movie or series carries `custom_tags` only for a viewer
+  who curates metadata, as it does other curator-only fields, and then always,
+  as an empty array when the item has none. A client offers the tags for
+  editing only when the member is present, so a save never replaces tags it
+  could not read.
 - `listCatalogCustomTags` (`GET /api/v2/catalog/custom-tags`) returns the tags
-  on the movies and series the active profile can see, one entry per tag
-  whatever its spelling, each with `title_count`, most used first, and at most
-  the 1,000 most used. It feeds the metadata editor's suggestions and the
-  profile editor's tag picker.
+  on the movies and series the active profile can see, each with
+  `title_count`, most used first, and at most the 1,000 most used. It feeds the
+  suggestions in the metadata editor and in the profile editor's tag field,
+  which also takes a typed tag no visible title carries.
 
 A household manager can hide every title carrying any of a profile's
 `excluded_tags` (an array on the v2 profile operations, with the same bounds).
-Tags match without regard to case. A series' tags hide its seasons and
+They are stored like a title's tags, so they match without regard to case,
+and the database's locale plays no part. A series' tags hide its seasons and
 episodes. The limit applies everywhere the content-rating ceiling does, through
 `catalog.ApplyMaturityLimits`, and a title allowance never lifts it: an
 allowance lifts only the rating and advisory-age limits. Only a household

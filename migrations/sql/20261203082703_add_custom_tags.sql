@@ -4,8 +4,9 @@
 -- Custom tags are free-text labels a metadata curator puts on a movie or
 -- series. No metadata provider writes them, so a refresh never changes them.
 -- A profile's excluded_tags hide every title carrying one of those tags (and
--- every season and episode of such a series); tags match without regard to
--- case.
+-- every season and episode of such a series). Both columns hold tags as the
+-- server normalizes them (trimmed, inner whitespace collapsed, lowercase), so
+-- they match exactly and the database's locale never folds case.
 --
 -- Constant defaults are catalog-only changes and rewrite no row, so existing
 -- titles carry no tags and existing profiles exclude none.

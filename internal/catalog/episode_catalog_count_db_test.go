@@ -350,7 +350,7 @@ func seedEpisodeCountLibrary(t *testing.T, pool *pgxpool.Pool) episodeCountLibra
 		}
 	}
 	// Only bravo carries the tag, so excluding it hides bravo's episodes.
-	if _, err := pool.Exec(ctx, `UPDATE media_items SET custom_tags=ARRAY['Gore'] WHERE content_id=$1`, bravo); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE media_items SET custom_tags=ARRAY['gore'] WHERE content_id=$1`, bravo); err != nil {
 		t.Fatal(err)
 	}
 	id := func(title string) string { return prefix + "-" + title }

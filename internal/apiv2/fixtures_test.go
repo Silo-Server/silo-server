@@ -2640,7 +2640,7 @@ func (f *fixtureAdminCollectionJobs) GetByID(ctx context.Context, id string) (*m
 // reports custom tags as available.
 type fakeCatalogCustomTags struct{}
 
-func (fakeCatalogCustomTags) ListCustomTags(context.Context, catalogsvc.AccessFilter) ([]catalogsvc.CustomTagCount, error) {
+func (fakeCatalogCustomTags) ListCustomTags(context.Context, catalogsvc.AccessFilter) ([]catalogsvc.FacetValue, error) {
 	return nil, nil
 }
 

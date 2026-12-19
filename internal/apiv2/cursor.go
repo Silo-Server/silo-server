@@ -109,7 +109,7 @@ func scopeDigest(scope access.Scope) string {
 	}
 	// Same rule: excluding a tag changes which rows a page holds.
 	if len(scope.ExcludedTags) > 0 {
-		parts = append(parts, "excludedtags="+fmt.Sprintf("%q", access.TagKeys(scope.ExcludedTags)))
+		parts = append(parts, "excludedtags="+fmt.Sprintf("%q", scope.ExcludedTags))
 	}
 	canonical := strings.Join(parts, "\x00")
 	sum := sha256.Sum256([]byte(canonical))

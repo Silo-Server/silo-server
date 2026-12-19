@@ -134,7 +134,7 @@ func TestProfileComparisonCoversEveryField(t *testing.T) {
 	// Each protection, lifted, widens the account.
 	quality, age := "1080p", 12
 	strict := profileLimits{pin: true, child: true, ceiling: "PG", advisoryAge: &age, requireAdvisoryAge: true, requestsBlocked: true,
-		excludedTags: []string{"Gore"}, restricted: true, libraries: []int{1}, quality: quality}
+		excludedTags: []string{"gore"}, restricted: true, libraries: []int{1}, quality: quality}
 	profileWidenings := map[string]func(*profileLimits){
 		"pin":                          func(p *profileLimits) { p.pin = false },
 		"primary":                      func(p *profileLimits) { p.primary = true },
@@ -158,10 +158,6 @@ func TestProfileComparisonCoversEveryField(t *testing.T) {
 		"collectionTitles":     func(p *profileLimits) { p.collectionTitles = []string{"movie-r"} },
 		"evaluatedSmartTitles": func(p *profileLimits) { p.evaluatedSmartTitles = []string{"server-smart:movie-r"} },
 		"smartEvalFailed":      func(p *profileLimits) { p.smartEvalFailed = true },
-	}
-	// Excluding the same tags in another spelling is not looser.
-	if respelled := strict; func() bool { respelled.excludedTags = []string{" gore "}; return respelled.looserThan(strict) }() {
-		t.Error("looserThan counts a respelled excluded tag as lifted")
 	}
 	for _, f := range reflect.VisibleFields(reflect.TypeFor[profileLimits]()) {
 		widen, ok := profileWidenings[f.Name]

@@ -41,7 +41,7 @@ func TestViewerResolverParityWithLegacyResolver(t *testing.T) {
 		wantMaxAdvisoryAge int
 		// wantRequireAdvisory pins the strict flag the same way.
 		wantRequireAdvisory bool
-		// wantExcludedTags pins the excluded tags, as TagKeys, the same way.
+		// wantExcludedTags pins the excluded tags, normalized and sorted, the same way.
 		wantExcludedTags []string
 	}{
 		{
@@ -53,7 +53,7 @@ func TestViewerResolverParityWithLegacyResolver(t *testing.T) {
 			},
 			input:            access.ResolveInput{UserID: 1, SessionID: "sess-1", ProfileID: "prof-1"},
 			wantNilAllowed:   true,
-			wantExcludedTags: []string{"Gore", "Late night"},
+			wantExcludedTags: []string{"gore", "late night"},
 		},
 		{
 			// Hidden libraries are profile-scoped, so a request without a

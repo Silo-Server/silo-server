@@ -24243,9 +24243,9 @@ export interface components {
       /** @description Country codes, ISO 3166-1 alpha-2 by convention (US); stored as sent; null clears */
       countries?: string[] | null;
       /**
-       * @description Replaces a movie's or series' custom tags: free-text labels no metadata provider writes, so a refresh keeps them. A profile's excluded_tags hide every title carrying one of its tags. Each tag is trimmed with inner whitespace collapsed, and tags that differ only in case are kept once, in the first spelling. At most 50 tags of at most 64 characters; an empty array clears them. getAdminCatalogCapabilities reports custom_tags when this member is accepted
+       * @description Replaces a movie's or series' custom tags: free-text labels no metadata provider writes, so a refresh keeps them. A profile's excluded_tags hide every title carrying one of its tags. Each tag is stored trimmed, with inner whitespace collapsed, in lowercase, and once. At most 50 tags of at most 64 characters; an empty array clears them. getAdminCatalogCapabilities reports custom_tags when this member is accepted
        * @example [
-       *       "Gore"
+       *       "gore"
        *     ]
        */
       custom_tags?: string[] | null;
@@ -31485,8 +31485,8 @@ export interface components {
     };
     CatalogCustomTag: {
       /**
-       * @description The tag in its most used spelling; tags that differ only in case are one tag
-       * @example Gore
+       * @description The tag, normalized as stored: trimmed, inner whitespace collapsed, lowercase
+       * @example gore
        */
       tag: string;
       /**
@@ -31864,7 +31864,7 @@ export interface components {
       crew: components["schemas"]["CrewCredit"][];
       /** @description Server-defined custom badges matching this card; definitions live in getOverlayConfig */
       custom_overlays?: components["schemas"]["CatalogItemCustomOverlay"][];
-      /** @description A movie's or series' custom tags, the free-text labels set through updateAdminItemMetadata. Returned only to a viewer who curates the item's metadata; omitted for everyone else and when the item has none */
+      /** @description A movie's or series' custom tags, the labels set through updateAdminItemMetadata, normalized as stored. Present, empty when the item has none, for a viewer who curates the item's metadata; omitted for everyone else and on other item types. An editor offers the tags for editing only when this is present */
       custom_tags?: string[];
       /**
        * Format: uri-reference
@@ -41362,9 +41362,9 @@ export interface components {
        */
       created_at: string;
       /**
-       * @description Custom tags the profile may not see: a movie or series carrying any of them is hidden from it, with its seasons and episodes, whatever its rating and whatever title allowances say. Matched without regard to case. Each tag is trimmed, and tags that differ only in case are kept once. Set by the household manager; empty means none
+       * @description Custom tags the profile may not see: a movie or series carrying any of them is hidden from it, with its seasons and episodes, whatever its rating and whatever title allowances say. Each tag is stored trimmed, with inner whitespace collapsed, in lowercase, and once, so tags match without regard to case. Set by the household manager; empty means none
        * @example [
-       *       "Gore"
+       *       "gore"
        *     ]
        */
       excluded_tags: string[];
@@ -41529,9 +41529,9 @@ export interface components {
        */
       avatar?: string;
       /**
-       * @description Custom tags the profile may not see: a movie or series carrying any of them is hidden from it, with its seasons and episodes, whatever its rating and whatever title allowances say. Matched without regard to case. Each tag is trimmed, and tags that differ only in case are kept once. Set by the household manager. At most 50 tags of at most 64 characters; omitted means none
+       * @description Custom tags the profile may not see: a movie or series carrying any of them is hidden from it, with its seasons and episodes, whatever its rating and whatever title allowances say. Each tag is stored trimmed, with inner whitespace collapsed, in lowercase, and once, so tags match without regard to case. Set by the household manager. At most 50 tags of at most 64 characters; omitted means none
        * @example [
-       *       "Gore"
+       *       "gore"
        *     ]
        */
       excluded_tags?: string[];
@@ -42193,9 +42193,9 @@ export interface components {
        */
       avatar?: string | null;
       /**
-       * @description Replaces the excluded tags. Custom tags the profile may not see: a movie or series carrying any of them is hidden from it, with its seasons and episodes, whatever its rating and whatever title allowances say. Matched without regard to case. Each tag is trimmed, and tags that differ only in case are kept once. Set by the household manager. At most 50 tags of at most 64 characters; an empty array clears them
+       * @description Replaces the excluded tags. Custom tags the profile may not see: a movie or series carrying any of them is hidden from it, with its seasons and episodes, whatever its rating and whatever title allowances say. Each tag is stored trimmed, with inner whitespace collapsed, in lowercase, and once, so tags match without regard to case. Set by the household manager. At most 50 tags of at most 64 characters; an empty array clears them
        * @example [
-       *       "Gore"
+       *       "gore"
        *     ]
        */
       excluded_tags?: string[];

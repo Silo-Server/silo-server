@@ -479,7 +479,7 @@ func (p profileLimits) looserThan(live profileLimits) bool {
 	}
 	// A tag live excludes and the restored profile does not shows the
 	// titles carrying it.
-	if hasOther(access.TagKeys(live.excludedTags), access.TagKeys(p.excludedTags)) {
+	if hasOther(live.excludedTags, p.excludedTags) {
 		return true
 	}
 	return hasOther(p.allowedTitles, live.allowedTitles) || hasOther(p.directTitles, live.directTitles) ||

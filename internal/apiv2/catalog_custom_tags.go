@@ -12,12 +12,12 @@ import (
 // CatalogCustomTagService lists the custom tags on the titles a viewer can
 // see. *catalog.ItemRepository implements it.
 type CatalogCustomTagService interface {
-	ListCustomTags(context.Context, catalogpkg.AccessFilter) ([]catalogpkg.CustomTagCount, error)
+	ListCustomTags(context.Context, catalogpkg.AccessFilter) ([]catalogpkg.FacetValue, error)
 }
 
 // CatalogCustomTag is one custom tag and how many titles carry it.
 type CatalogCustomTag struct {
-	Tag        string `json:"tag" doc:"The tag in its most used spelling; tags that differ only in case are one tag" example:"Gore"`
+	Tag        string `json:"tag" doc:"The tag, normalized as stored: trimmed, inner whitespace collapsed, lowercase" example:"gore"`
 	TitleCount int    `json:"title_count" doc:"How many movies and series the caller can see that carry the tag" example:"11"`
 }
 
@@ -54,7 +54,7 @@ func (reg *Registry) listCatalogCustomTags(ctx context.Context, _ *struct{}) (*C
 	}
 	items := make([]CatalogCustomTag, len(tags))
 	for i, tag := range tags {
-		items[i] = CatalogCustomTag{Tag: tag.Tag, TitleCount: tag.TitleCount}
+		items[i] = CatalogCustomTag{Tag: tag.Value, TitleCount: tag.Count}
 	}
 	return &CatalogCustomTagCollectionOutput{Body: NewCollection(items)}, nil
 }

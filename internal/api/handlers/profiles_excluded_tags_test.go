@@ -39,12 +39,12 @@ func TestProfileExcludedTags(t *testing.T) {
 		return p.ExcludedTags
 	}
 
-	// The manager (profile-1, the primary) sets them; spellings of one tag
-	// collapse to the first, and blanks drop.
+	// The manager (profile-1, the primary) sets them; they are stored
+	// trimmed, collapsed and lowercase, once each, and blanks drop.
 	if err := update("profile-1", []string{" gore ", "Late   night", "GORE", " "}); err != nil {
 		t.Fatal(err)
 	}
-	if got := stored("kid"); !slices.Equal(got, []string{"gore", "Late night"}) {
+	if got := stored("kid"); !slices.Equal(got, []string{"gore", "late night"}) {
 		t.Fatalf("stored excluded tags = %v", got)
 	}
 	if !slices.Equal(n.profiles, []string{"kid"}) {
@@ -69,7 +69,7 @@ func TestProfileExcludedTags(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := stored(created.ID); !slices.Equal(got, []string{"Gore"}) {
+	if got := stored(created.ID); !slices.Equal(got, []string{"gore"}) {
 		t.Fatalf("created excluded tags = %v", got)
 	}
 }

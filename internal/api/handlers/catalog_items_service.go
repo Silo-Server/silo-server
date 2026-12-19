@@ -301,7 +301,8 @@ func (h *CatalogResourceHandler) ItemDetail(ctx context.Context, v ItemViewer, i
 	}
 	// A curator's Edit Metadata form starts from these tags and saves the
 	// whole list, so a detail that silently left them out would let the
-	// next save erase them.
+	// next save erase them. A viewer the curation lookup refused gets none
+	// and no tag field.
 	if curates {
 		if err := h.items.detailSvc.AttachCustomTags(ctx, detail); err != nil {
 			slog.ErrorContext(ctx, "catalog: reading custom tags failed", "component", "api", "content_id", detail.ContentID, "error", err)

@@ -155,7 +155,7 @@ func (r libraryItemRepo) EnsureAccessible(ctx context.Context, id string, filter
 		return catalog.ErrItemNotFound
 	}
 	for _, tag := range r.tags[id] {
-		if slices.Contains(access.TagKeys(filter.ExcludedTags), access.TagKey(tag)) {
+		if slices.Contains(filter.ExcludedTags, tag) {
 			return catalog.ErrItemNotFound
 		}
 	}
@@ -196,7 +196,7 @@ func TestTitleAllowanceAuthority(t *testing.T) {
 			"episode:r-1x1": {ContentID: "episode:r-1x1", Type: "episode", ContentRating: "R"},
 		}},
 		library: map[string]int{"movie:r": 1, "movie:pg": 1, "movie:other": 2, "movie:gore": 1, "episode:r-1x1": 1},
-		tags:    map[string][]string{"movie:gore": {"Gore"}},
+		tags:    map[string][]string{"movie:gore": {"gore"}},
 	}
 	h := NewTitleAllowanceHandler(
 		NewPersonalDataHandler(testUserStoreProvider{store: base}, repo),

@@ -118,8 +118,8 @@ func TestIntersectAccessMaturityLimits(t *testing.T) {
 		{
 			"either side's excluded tags apply",
 			access.MaturityLimits{ExcludedTags: []string{"gore"}},
-			access.MaturityLimits{ExcludedTags: []string{"Late night", "Gore"}},
-			access.MaturityLimits{ExcludedTags: []string{"gore", "Late night"}},
+			access.MaturityLimits{ExcludedTags: []string{"late night", "gore"}},
+			access.MaturityLimits{ExcludedTags: []string{"gore", "late night"}},
 		},
 		{
 			"an owner excluding only tags keeps the viewer's allowances",

@@ -786,14 +786,10 @@ func mergeStepArgs(sql, sourceID, canonicalID string) []any {
 }
 
 // mergedCustomTagsSQL is the custom tags of the rows dest and src together:
-// dest's first, then src's that dest has in no spelling. A merge keeps both
-// rows' tags so a tag that hides the title from a profile survives it.
-const mergedCustomTagsSQL = `ARRAY(
-			        SELECT tag FROM (
-			            SELECT DISTINCT ON (lower(tag)) tag, ord
-			            FROM unnest(dest.custom_tags || src.custom_tags) WITH ORDINALITY AS t(tag, ord)
-			            ORDER BY lower(tag), ord
-			        ) merged ORDER BY ord)`
+// dest's, then src's that dest lacks. Tags are stored normalized, so they
+// compare exactly. A merge keeps both rows' tags so a tag that hides the
+// title from a profile survives it.
+const mergedCustomTagsSQL = `dest.custom_tags || ARRAY(SELECT unnest(src.custom_tags) EXCEPT SELECT unnest(dest.custom_tags))`
 
 var mediaItemMergeSteps = []mediaItemMergeStep{
 	// A provider ID is unique per (provider, provider_id, item_type), so the

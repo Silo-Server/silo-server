@@ -247,9 +247,9 @@ type ItemDetail struct {
 	Studios          []string     `json:"studios"`
 	Networks         []string     `json:"networks"`
 	Countries        []string     `json:"countries,omitempty"`
-	// CustomTags are the movie's or series' custom tags. Only a viewer who
-	// curates the item's metadata gets them (AttachCustomTags), and /api/v1
-	// never does (json:"-").
+	// CustomTags are the movie's or series' custom tags, non-nil once
+	// AttachCustomTags loaded them for a viewer who curates the item's
+	// metadata and nil otherwise. /api/v1 never carries them (json:"-").
 	CustomTags   []string `json:"-"`
 	LockedFields []int    `json:"locked_fields,omitempty"`
 	FirstAirDate *string  `json:"first_air_date,omitempty"`
@@ -5683,6 +5683,6 @@ func (s *DetailService) AttachCustomTags(ctx context.Context, detail *ItemDetail
 	if err != nil {
 		return err
 	}
-	detail.CustomTags = tags
+	detail.CustomTags = nonNilStringSlice(tags)
 	return nil
 }

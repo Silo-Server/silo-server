@@ -66,11 +66,10 @@ func (f AccessFilter) WriteAccessScopeCacheKey(b *strings.Builder) {
 	b.WriteString("|allowedtitles=")
 	b.WriteString(hashOptionalStringsKey(f.AllowedTitleIDs))
 
-	// Keyed as TagKeys, the form the predicate binds, so spellings of one
-	// tag share an entry. Each is quoted: a tag is free text and may hold
-	// the separators the other members rely on.
+	// The normalized, sorted tags the predicate binds. Each is quoted: a tag
+	// is free text and may hold the separators the other members rely on.
 	b.WriteString("|excludedtags=")
-	for _, tag := range access.TagKeys(f.ExcludedTags) {
+	for _, tag := range f.ExcludedTags {
 		b.WriteString(strconv.Quote(tag))
 	}
 

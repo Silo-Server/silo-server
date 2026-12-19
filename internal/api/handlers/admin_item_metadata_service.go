@@ -141,11 +141,6 @@ func (h *AdminHandler) UpdateCatalogItemMetadata(ctx context.Context, contentID 
 			slog.ErrorContext(ctx, "admin: update item metadata failed", "component", "api", "content_id", contentID, "error", err)
 			return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to update metadata")
 		}
-		// The catalog already refused custom tags on a season or episode, so
-		// this ID names nothing.
-		if upd.CustomTags != nil {
-			return nil, apiError(http.StatusNotFound, "not_found", "Item not found")
-		}
 		if err := h.DetailSvc.UpdateSeasonMetadata(ctx, contentID, &upd); err != nil {
 			if !errors.Is(err, catalog.ErrSeasonNotFound) {
 				slog.ErrorContext(ctx, "admin: update season metadata failed", "component", "api", "content_id", contentID, "error", err)
