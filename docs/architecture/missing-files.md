@@ -315,8 +315,11 @@ one must finish. They need no migration.
   destination can be anywhere. A full scan without protected roots can retire
   a held source whose hold predates its inventory: the walk saw every file and
   none resumed the move. A move that failed after finding its source protects
-  that path for the rest of the walk. A file whose candidate lookup failed
-  never found its source, so that walk keeps every held source.
+  that path for the rest of the walk. A file whose candidate lookup failed,
+  or whose hash could not be read, never found its source: it waits for a
+  later scan instead of taking a new row, and that walk keeps every held
+  source. A move that keeps its group records no departure, so the relink
+  repairs the location it left.
 - **`pending_departure`** records the group a file left when a single-file
   scan or relink wrote its new group key but could not finish the old
   group's snapshot repair. **`pending_provider_check`** records that the new
@@ -331,7 +334,10 @@ A full video scan defers its missing pass until every root is walked, so a
 file restored meanwhile needs a newer sighting than the scan's inventory time.
 The full scan holds a shared advisory lock for its library
 (`FileRepository.holdFullScanInventory`) from before it reads that time until
-its last cleanup. A subtree or single-file scan writes an unchanged file's
+its last cleanup, on a session outside the query pool so that a
+one-connection pool keeps its connection. If that session dropped, the scan
+stops before cleanup and leaves it to the next scan. A subtree or
+single-file scan writes an unchanged file's
 sighting (`ConfirmPresent`) only while some full scan holds the lock, and
 otherwise only checks that the row is still present. Rewriting every
 unchanged row on each subtree scan would update every index on `media_files`.
