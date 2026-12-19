@@ -453,7 +453,7 @@ export default function AppearanceSettings() {
         ) : null}
 
         {supportsCustomOverlays ? (
-          <FieldGroup label={t("web.settings.value.custom")}>
+          <FieldGroup label={t("web.admin.settings.appearance.customOverlays.group")}>
             <CustomOverlaysManager />
           </FieldGroup>
         ) : null}

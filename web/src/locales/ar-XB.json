@@ -73194,6 +73194,12 @@
       "value": "\u200F\u202EFailed to update custom overlay.\u202C"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECustom overlays\u202C"
+    }
+  ],
   "web.admin.settings.appearance.customOverlays.loading": [
     {
       "type": 0,
@@ -160391,6 +160397,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EYear\u202C"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECustom\u202C"
     }
   ],
   "web.settings.overlays.category.metadata.description": [

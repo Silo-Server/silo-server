@@ -69338,6 +69338,12 @@
       "value": "Failed to update custom overlay."
     }
   ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "Custom overlays"
+    }
+  ],
   "web.admin.settings.appearance.customOverlays.loading": [
     {
       "type": 0,
@@ -152903,6 +152909,12 @@
     {
       "type": 0,
       "value": "Year"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "Custom"
     }
   ],
   "web.settings.overlays.category.metadata.description": [

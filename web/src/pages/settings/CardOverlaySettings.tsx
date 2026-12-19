@@ -549,7 +549,9 @@ export function CardOverlaySettings({ onShortcutsPicked }: { onShortcutsPicked?:
               {supportsCustomOverlays && customOverlays.length > 0 ? (
                 <AccordionItem value="custom" className="border-border/50">
                   <AccordionTrigger className="items-center hover:no-underline">
-                    <span className="flex-1">{t("web.settings.value.custom")}</span>
+                    <span className="flex-1">
+                      {t("web.settings.overlays.category.custom.title")}
+                    </span>
                     <span className="text-muted-foreground text-xs font-normal tabular-nums">
                       {countLabel(
                         customOverlays.filter(

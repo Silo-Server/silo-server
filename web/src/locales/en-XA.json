@@ -75586,6 +75586,12 @@
       "value": "⟦Ƒåîļéđ ţö ûþđåţé çûšţöɱ öṽéŕļåý.~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "⟦Çûšţöɱ öṽéŕļåýš~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.appearance.customOverlays.loading": [
     {
       "type": 0,
@@ -166003,6 +166009,12 @@
     {
       "type": 0,
       "value": "⟦Ýéåŕ~~⟧"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "⟦Çûšţöɱ~~~⟧"
     }
   ],
   "web.settings.overlays.category.metadata.description": [
