@@ -1334,6 +1334,12 @@ func (f *Fetcher) FetchEpisodesByContentIDs(ctx context.Context, contentIDs []st
 	return f.fetchEpisodeTargetsByContentIDs(ctx, contentIDs, nil, nil, filter)
 }
 
+// FetchPresentEpisodesByContentIDs resolves Watch Tonight picks only when a
+// file serving the episode is still present in a library the viewer can use.
+func (f *Fetcher) FetchPresentEpisodesByContentIDs(ctx context.Context, contentIDs []string, filter catalog.AccessFilter) ([]*models.MediaItem, map[string]SectionItemMeta, error) {
+	return f.fetchPresentEpisodeTargets(ctx, contentIDs, nil, nil, filter)
+}
+
 // userAgnosticSectionFetch is the signature shared by every fetch helper whose
 // membership is identical for all profiles with the same access scope: no
 // userID, no profileID. The signature is the enforcement mechanism for the

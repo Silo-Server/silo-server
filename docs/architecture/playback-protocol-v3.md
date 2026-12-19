@@ -1027,9 +1027,12 @@ return a proxy origin instead of a relative path:
 
 Those URLs still carry no credential of any kind — no `st`, no token path
 segment, no query parameter. The proxy is told what to serve out of band, and
-authenticates the caller itself: it validates the same access token against the
-same live login session the API checks, so revoking a session stops proxy
-playback immediately, exactly as it stops API playback. A server with no proxy
+has the API authenticate the caller: the API validates the same access token
+against the same live login session it checks for itself, so revoking a
+session stops proxy playback as it stops API playback. A proxy may reuse an
+allowed answer for up to two seconds, and learns of revocations about once a
+second, so there the stop can lag by that much
+([proxy nodes](proxy-nodes.md#grant-authorization)). A server with no proxy
 pool, or one that cannot record the handoff, simply keeps the attempt on the API
 origin — the URLs above are an addition a plan may make, never one a client may
 assume. The escalation described just above therefore applies only when no proxy
@@ -1912,7 +1915,11 @@ HDR, 4K, or transcode-policy reason — deselecting the subtitle restores playba
 
 *Subtitle policy:* `subtitle_burn_in_source_unsupported`,
 `subtitle_codec_unsupported`, `subtitle_track_invalid`,
-`subtitle_track_unavailable`, `subtitle_unavailable_in_version`.
+`subtitle_track_unavailable`. Version fallback passes over a version when the
+selected subtitle is invalid, or when the downloaded subtitles of that version
+or of the file the selection comes from can't be listed. Earlier servers refused such a version with `subtitle_unavailable_in_version`,
+which clients still handle. A version without an equivalent subtitle still
+plays with subtitles off (§6).
 
 *Transport and session:* `internal_error`, `session_expired`,
 `subtitle_artifact_unavailable`, `capacity_unavailable`,
@@ -2481,7 +2488,10 @@ When a planner terminal permits media-version fallback, start and replan order
 same-edition candidates with non-4K versions first, then continue through the
 remaining candidates until one produces a plan. A refused lower-resolution
 candidate therefore does not hide a later 4K version that can direct-play or
-remux without video encoding.
+remux without video encoding. If no alternate plays, start and replan report
+the refusal and retryability of the file that triggered the alternate search.
+On a replan this can be the mounted version. If the planner tries that file
+again without a lower version, the final attempt determines the refusal.
 
 Playback uses the same edition alias groups as the native catalog. It checks
 the viewer's live, authorized file inventory and stored durations before
@@ -2507,7 +2517,10 @@ rung. `auto` returns to the 4K version unless a bandwidth estimate, cap or
 device limit needs a lower quality; that reduction also comes from the lower
 version, transcoded to fit, rather than the 4K source at original quality.
 When no version can play the reduction, the 4K version plans as though it had
-no lower version. The menu stays the same while the lower version plays. It
+no lower version. If that final attempt fails, its refusal replaces the
+`no_alternate_version` refusal that sent playback to the lower version.
+
+The menu stays the same while the lower version plays. It
 needs HLS and transcoding enabled on the server; otherwise the menu stays as
 it was. With transcoding off, for the server or the viewer's account, a source
 that needs a transcode is refused with `transcoding_disabled`, and the

@@ -20,6 +20,9 @@ vi.mock("@/hooks/useAuth", () => ({
   useAuth: () => ({ profile: { id: "profile" } }),
 }));
 vi.mock("@/hooks/queries/onboarding", () => ({
+  // A server without the compact introduction keeps the multi-step tour.
+  useOnboardingCapabilities: () => ({ data: { compact_flow: false } }),
+  useCompactOnboardingFlow: () => ({}),
   useOnboardingState: () => ({ data: { tour_id: "tour", done: false } }),
   useOnboardingFlow: () => ({
     data: {

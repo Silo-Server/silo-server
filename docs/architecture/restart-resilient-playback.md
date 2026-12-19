@@ -20,7 +20,7 @@ reconstruction + a server-side session-deny marker for revocation).
 > timeout or the lack of playback progress ended it, and `404` for any other end, as progress and replan do
 > ([Playback API](../playback-api.md#revocation)). When Redis is
 > unavailable the check fails open with a rate-limited warning; lookups are
-> cached in process for about two seconds.
+> cached in process for two seconds (§7, lookup cache).
 
 This document is the consolidated design record. It folds together four earlier
 working notes so a future engineer can see the full evolution, the options
@@ -150,11 +150,14 @@ the §8 design note.)
 | G14 | Cleanup correctness (never wipe a live session's segment dir) |
 
 A note on G9 (observability): the *live* "who is streaming now" view does **not**
-depend on the descriptor strategy. A proxy calls the Redis-backed node-session
-tracker (`internal/nodesessions/tracker.go`) on every serve, and a transcode node
-keeps the same records in memory and reports them to the API every second
+depend on the descriptor strategy. A proxy calls its node-session tracker
+(`internal/nodesessions/tracker.go`) on every serve, a transcode node keeps the
+same records, and both report them to the API every second
 ([transcode nodes](transcode-nodes.md#reports)), tied to actual byte-serving (so a non-cooperative client or replayed token still shows
-up) and surviving a central restart. G9 scores only the *durable, identity-rich*
+up) and surviving a central restart. Neither makes a request wait on the
+report: a serve changes the node's own count at once, and the next report
+carries it. The first report that no longer lists a session makes the API
+delete its record. G9 scores only the *durable, identity-rich*
 (who + what + recipe) slice on top of that.
 
 ---
@@ -275,9 +278,11 @@ a periodic re-check of every stream. Every event that ends a session — a user
 stop, session expiry, a stream abort, and an admin stop or terminate
 — writes `silo:streamauth:<session_id> = deny` with a TTL equal to the stream
 token lifetime (`playback.MaxTokenTTL`, 24h). The API reads it before it serves
-or reconstructs a session, and a proxy reads it (a Redis GET, sub-ms, cached in
-process for about two seconds) before serving any bytes, answering `410` with no
-media bytes on a hit. A transcode node reads no Redis: every relay that signs a
+or reconstructs a session (a Redis GET, sub-ms, cached in process; see the
+lookup cache below). A proxy reads no Redis: it reconciles the sessions it
+serves with the API about once a second
+([revocation sync](proxy-nodes.md#revocation-sync)) and answers `410` with no
+media bytes for a denied one. A transcode node reads no Redis either: every relay that signs a
 request to it checks the marker first, and the API's resolve checks it before
 the node rebuilds a session ([transcode nodes](transcode-nodes.md#relays)). The
 token routes on the proxy and transcode node send a plain-text body; the proxy's media-grant
@@ -297,7 +302,8 @@ Why this would be sufficient, and what it deliberately does *not* do:
 - **The only thing needing a hard node-side cut** is the *explicit, session-scoped
   admin kill* of a *non-cooperative* client holding a valid token on a
   node-served direct/remux stream (no producer to kill). That is exactly what the
-  session-deny marker covers.
+  session-deny marker covers, for the next request and, as described below,
+  for the response already in flight.
 - **Not covered (accepted limitation):** a *passive* ban or *partial* access
   change (lost one library, lowered rating) does NOT hard-revoke an
   already-running, non-cooperative node stream. It is enforced at next play and
@@ -306,6 +312,75 @@ Why this would be sufficient, and what it deliberately does *not* do:
   DB load for a rare case) or per-content deny enumeration; both were judged not
   worth the machinery for a self-hosted server. A user-scoped deny was rejected
   too: it over-blocks content the viewer still legitimately has access to.
+  The periodic check of login sessions below is not that re-resolver: it is
+  one query per process every 30 seconds, asks only whether a login session
+  is still signed in, and resolves no access.
+
+**Responses already in flight.** The marker is read when a request arrives. A
+direct-play response can be one request for the rest of the file, and a
+progressive remux always is, so neither meets the marker again. Each process
+that serves media therefore keeps a registry of the responses it is still
+writing (`playback.OpenStreams`), keyed by playback session and transport id.
+A deny ends the registered responses of its id: the write is interrupted, and
+the response ends short of its declared length (or without its final chunk),
+which a player reads as a network error. Its retry meets the marker.
+
+- The server that writes the marker ends its own responses in the same call.
+- A proxy ends its responses for a denied id when its
+  [revocation sync](proxy-nodes.md#revocation-sync) reports it, within about
+  a second.
+- Every other API server rereads the markers of the ids it has open
+  responses for every two seconds, in one `MGET` per 512 ids, and ends the
+  denied ones, so its responses outlive a deny by about two seconds. A process
+  with no open response reads nothing. Its next request for the session is
+  refused once its cached answer lapses (two seconds at most).
+- A request that passed its entry check just before the deny landed registers
+  after the cut. The registry remembers a cut for 30 seconds and ends such a
+  response as it registers.
+- A response relayed from a transcode node is registered by the relay, which
+  is where the client's connection ends. The proxy registers its direct-play
+  and progressive remux responses and every body it relays; the API registers
+  its native and Jellyfin-compatible direct-play and progressive remux
+  responses. HLS segments served by the API are short and are refused at
+  their next request.
+- A response that a login session's own credential authorized is also
+  registered under that login session. That is the native API stream route
+  when the request carries an access token, and the proxy's `/stream/v3`
+  routes. No other response is: one a stream token or a signed stream
+  reference authorized (the proxy's token routes, a Cast receiver), one an
+  API key authorized, and every Jellyfin-compatible response, whose
+  credential is a Jellyfin session and not a login session. When login sessions of an account
+  end, an event on `silo:admin` makes each process check the login sessions
+  behind that account's open responses again and end the responses of those
+  that are gone. A session that stays signed in keeps its streams. The event
+  is `user_sessions_revoked` when the account is signed out (everywhere, or
+  everywhere but the session that changed the password) and
+  `login_sessions_ended` when single sessions end: a sign-out, a session the
+  account or an administrator ends, the end of a View as user, an ownership
+  transfer. The second event exists because the first also empties the
+  account's cached Jellyfin-compatible sessions and the cached Insights tabs.
+  A login session that only expires, or that an app key change ends,
+  publishes neither.
+- As the safety net under those events, each process also asks every 30
+  seconds, in one query, whether the login sessions behind its open responses
+  are still signed in (not revoked, not expired, and the account's own), and
+  ends the responses of those that are not. That covers an event that never
+  arrived, a check that failed when it did, and the sessions that publish
+  none. A process with no such response open asks nothing, and a query that
+  fails ends nothing.
+- Without Redis there is no marker: only a revoked login session ends a
+  response in flight.
+
+**Lookup cache.** Each process caches a lookup's answer per id for two
+seconds. That bounds Redis load to one GET per session per window, and is the
+longest a deny written on another server can lag on a process that has just
+checked the same session. HLS segments are two seconds long by default, so
+most segment requests read Redis; a GET is sub-millisecond.
+
+- A lookup that failed is kept as "not denied" for the same two seconds, so a
+  broken Redis costs one attempt per id per window.
+- The cache is swept of expired answers once it holds 1,024, and past 16,384
+  it stops caching "not denied" answers for ids it does not hold.
 
 **Fail-open on absence.** The normal case is *no* marker, which serves; a Redis
 error or a lookup past the one-second timeout also serves, with a warning logged
@@ -316,7 +391,9 @@ without Redis keeps the token TTL as its only bound.
 **Why this shape.** It keeps token-carried reconstruction's single-box and
 verify-anywhere properties and adds revocation with no client coordination (G12)
 and essentially no steady-state cost — the marker is written only on a
-session-ending event, never on a timer. It is, in effect, **TR-24 plus a single
+session-ending event, never on a timer, and the only periodic read is each API
+server's two-second recheck of the markers behind its open responses, which
+reads nothing while none is open. It is, in effect, **TR-24 plus a single
 session-scoped kill switch**.
 
 ---
@@ -422,7 +499,7 @@ evolution:
   `SessionManager` + reconstruct single-flight are per-process and the descriptor
   carries no owning-node id, so without sticky affinity two front-ends can run
   divergent ffmpeg. **Disposition: deferred (owner-identity claim).** Supported
-  topology is dedicated `--mode=transcode` nodes (routed via `tnode`, no
+  topology is dedicated `MODE=transcode` nodes (routed via `tnode`, no
   split-brain) + single-box / LB-session-affinity integrated transcode. The
   caveat is documented, not silently assumed.
 - **24h node-path token is unrevocable (P-2). Fixed.** The session-deny marker
@@ -678,11 +755,11 @@ sequenceDiagram
     loop manifest + segments
         C->>N: GET /stream/transcode/TOKEN/...
         N->>N: verifyToken(TOKEN)
-        N->>R: GET silo:streamauth:{sid}   (deny marker, ~2s cached)
+        N->>R: GET silo:streamauth:{sid}   (deny marker, cached)
         alt deny
             N-->>C: 410 (no media bytes)
         else allow / absent
-            N->>R: Track silo:sessions:{node}:{sid}  (uid, mfid from claims)
+            N--)R: Track silo:sessions:{node}:{sid}  (uid, mfid from claims; queued, not awaited)
             N->>T: proxy /transcode/{sid}/...
             T-->>N: bytes
             N-->>C: bytes
@@ -690,11 +767,11 @@ sequenceDiagram
     end
 ```
 
-The proxy copies `uid`/`mfid` from the verified token into the Redis tracker —
+The proxy copies `uid`/`mfid` from the verified token into its session tracker —
 that is what enriches the live admin "active streams" view (who/what per node).
-The transcode node holds no Redis: it keeps its sessions in memory, filed under
-the playback identity its start request named, and reports them to the API
-every second, which stores them under `silo:sessions:n<id>:`.
+Neither node holds Redis: each keeps its sessions in memory (a transcode node
+filed under the playback identity its start request named) and reports them to
+the API every second, which stores them under `silo:sessions:n<id>:`.
 
 ### 12.5 Restart → reconstruct (native transcode)
 
@@ -734,8 +811,9 @@ sequenceDiagram
 
 > **Status: implemented.** Both branches ship: the session-ending event writes
 > the marker and tears down the realtime lane and the producer, and every serve
-> path checks the marker: the API and proxy themselves, a transcode node through
-> the relay that forwards to it and the API's resolve when it rebuilds. User stop, session
+> path checks the marker: the API itself, a proxy through its revocation sync,
+> a transcode node through the relay that forwards to it and the API's resolve
+> when it rebuilds. User stop, session
 > expiry, and stream abort write it on the same path as an admin kill.
 
 ```mermaid
@@ -749,9 +827,9 @@ flowchart TD
         K[StreamDeny.Deny] --> WD[SET silo:streamauth:session_id = deny<br/>TTL = MaxTokenTTL 24h]
         K --> WS[realtime WS stop + producer teardown]
     end
-    subgraph Node["API, proxy, relay to a transcode node, resolve — every serve"]
+    subgraph Node["API, relay to a transcode node, resolve — every serve"]
         G[verifyToken OK] --> L{GET silo:streamauth:session_id}
-        L -- present deny --> F["no media bytes<br/>proxy: 410<br/>API, including its relays: 410, 404 or 503"]
+        L -- present deny --> F["no media bytes<br/>API, including its relays: 410, 404 or 503"]
         L -- absent / redis-err --> SV[serve bytes  fail-open]
     end
 ```
@@ -764,6 +842,8 @@ Invariants:
 - The integrated box tears the session down with the producer-kill + session
   removal; the marker is what additionally stops a still-valid token from
   reconstructing it, there and on every other replica.
+- A deny also ends the direct-play and progressive responses already being
+  written for the session, on every API server and proxy (§7).
 - Not covered here (by design): a *passive* ban / partial access change of an
   in-flight non-cooperative node stream — enforced at next play, bounded by the
   ≤24h token (§7).
@@ -796,8 +876,9 @@ node checks the deny marker on that path too.
 #### Administrator end
 
 The compat serve paths on the API reconstruct from the row, not from a token, so
-the deny marker does not gate them, and a Jellyfin play has no attempt row to
-stop. An administrator's terminate, or the stop fallback, therefore ends a play
+the deny marker gates them only where they check it themselves (the relays to a
+transcode node, and the direct-play and progressive remux path below), and a
+Jellyfin play has no attempt row to stop. An administrator's terminate, or the stop fallback, therefore ends a play
 whose stream the server produces through the row. Before it stops the native
 session, the admin end path (`endSessionAsAdmin`) has jellycompat set the
 play's row `Terminal`, the state the client's own stop and the expiry claim
@@ -808,19 +889,38 @@ already set, and close the transcode in jellycompat's own manager. After that:
   refused earlier with `401`: `PlaybackSessionAuth` authenticates it from the
   row.
 - A progress report finds no play, answers `204`, and rebuilds nothing.
-- On the replica that stopped the session, an in-flight progressive remux is
-  aborted through `WatchTransportStop`.
+- An in-flight progressive remux is aborted through `WatchTransportStop` on
+  the replica that stopped the session. One that another replica serves is
+  ended by that replica's two-second recheck of the deny marker.
 
 Which plays this ends is decided by the row's `UpstreamPlayMethod`
 (`adminEndRetiresPlay`):
 
 - `transcode` and `remux` are retired.
-- `direct` is left as it was. The play's next request rebuilds the session
-  under the same ID, which a proxy node refuses on the deny marker. Retiring
-  the row would let a `Static=true` client start a new play under a new
-  session ID that no marker covers. On API egress a direct play is therefore
-  not ended by an administrator, and an in-flight direct-play response has no
-  abort on either surface.
+- `direct` keeps its row, and the deny marker of its upstream session ends
+  it. Retiring the row would let a `Static=true` client start a new play
+  under a new session ID that no marker covers. The deny ends the direct-play
+  response in flight on either surface (§7, responses already in flight).
+  The play's next request would rebuild the session under the same ID: a
+  proxy node refuses it on the marker, and so does the API's own
+  direct-play and progressive remux path (`HandleVideoStream`), which checks
+  the marker before it reuses the play's upstream session and answers `410`.
+  Without that check the API would serve the request, register the response
+  and cut it again, for as long as the marker lives.
+- Only an administrator's end leaves a routable play on a denied upstream
+  session. An upstream session that *expires* is denied too, but its play
+  was ended by nobody: the client was silent for a while. The expiry retires
+  the play, so the refusal above never meets it. With a database the shared
+  store's expiry claim retires the row in the transaction that lets the
+  session expire (`ClaimNativeSessionExpiry`); the handler's expiry hook does
+  the same for a store without one (`retireExpiredPlay`). The next request
+  then finds no play: a `Static=true` request starts a new one, and a request
+  that names the retired play answers `404`, on which the client negotiates
+  again. Left routable, an expired play would be refused at every attempt,
+  because a `Static=true` request that names no play is matched to the same
+  row again.
+- A request that switches play method or version starts a new upstream
+  session, as before.
 - The method is the row's current one. A play that switched method is judged
   by the stream it serves now; a switch already stopped the old upstream
   session and attached a new one, so an end for the old ID finds no row.
@@ -905,20 +1005,20 @@ working (`internal/jellycompat/transcode_failover.go`):
   ordinary compat reconstruction from `PlaybackSession.Recipe`.
 - **API egress.** The API relay that hit the dead node runs the move and serves
   the same request from the new executor.
-- **Proxy egress.** The proxy holds no session state and cannot plan, so when it
-  cannot reach the node for a transport whose token carries no recipe, it
+- **Proxy egress.** The proxy holds no session state, no Redis and cannot plan,
+  so when it cannot reach the node for a transport whose token carries no
+  recipe, it asks the API for a new [relay permit](proxy-nodes.md#issuing-a-permit)
+  naming the nodes it could not reach (`failed_nodes`). The API that answers
   publishes `transcode_move_requested` (`noderecipe.MoveRequest`) on
-  `silo:transcode-move`, polls the record until it names another node (bounded
-  at 8 seconds per request), and relays there. The request lists the nodes the
-  same relay request already could not reach, which the move leaves out too. The API process that owns the session
+  `silo:transcode-move`, follows the record until it names another node
+  (bounded at 7 seconds), and answers a permit for that node; the move leaves
+  out every listed node. The API process that owns the session
   (`FindByUpstreamSessionID` is process-local) runs the move; other processes
-  ignore the request. For every such transport the proxy reads the record on
-  the first request it sees and relays to the node the record names, then
-  re-reads it every 5 seconds, so later moves are followed too, and a proxy that
-  starts after a move never relays to the old node once it answers again. A
-  read that fails keeps the node it last found. Native
-  tokens carry their recipe; the proxy does not follow them, because native
-  clients replan.
+  ignore the request. For every such transport the proxy asks for a fresh
+  permit every 5 seconds, and the API names the node the record names then, so
+  later moves are followed too and a proxy that starts after a move never
+  relays to the old node once it answers again. Native tokens carry their
+  recipe; the proxy does not follow them, because native clients replan.
 - **Old node.** Central asks the dead node to release the transport in the
   background (a stop with `fence=0`), in case it is only unreachable from the
   relay (for example, a split between the proxy and the node). A release leaves

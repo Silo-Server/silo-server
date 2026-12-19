@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 
 import { userApiKeysEnabled } from "@/api/v2/personalApiKeys";
+import { useOnboardingCapabilities } from "@/hooks/queries/onboarding";
 import { usePersonalApiKeyScopes, usePersonalApiKeys } from "@/hooks/queries/personalApiKeys";
 import { useRequestFeatureStatus } from "@/hooks/queries/useRequests";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
@@ -23,6 +24,8 @@ export function useUserSettingsGroups(): UserSettingsNavGroup[] {
     Boolean(profile) && !scopes.isPending && scopes.data?.available !== false && !userKeysEnabled,
   );
   const holdsKeys = (keys.data?.pages[0]?.items.length ?? 0) > 0;
+  const compactOnboarding =
+    useOnboardingCapabilities({ enabled: Boolean(profile) }).data?.compact_flow === true;
   // The labels are translated when built, so a language change rebuilds them.
   const language = useAppLanguage();
 
@@ -32,8 +35,9 @@ export function useUserSettingsGroups(): UserSettingsNavGroup[] {
         canManageProfiles,
         requestsEnabled,
         apiKeys: { userKeysEnabled, holdsKeys },
+        compactOnboarding,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `language` changes what t() returns inside.
-    [canManageProfiles, requestsEnabled, userKeysEnabled, holdsKeys, language],
+    [canManageProfiles, requestsEnabled, userKeysEnabled, holdsKeys, compactOnboarding, language],
   );
 }

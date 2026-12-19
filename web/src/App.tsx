@@ -200,6 +200,9 @@ const TitlePagesSettings = lazyWithExtraMessages(
 const PersonalizeSettings = lazyWithExtraMessages(
   () => import("@/pages/settings/PersonalizeSettings"),
 );
+const GettingStartedSettings = lazyWithExtraMessages(
+  () => import("@/pages/settings/GettingStartedSettings"),
+);
 const ConnectAppsSettings = lazyWithExtraMessages(
   () => import("@/pages/settings/ConnectAppsSettings"),
 );
@@ -756,6 +759,7 @@ function AppRoutes() {
                   />
                   <Route path="title-pages" element={<TitlePagesSettings />} />
                   <Route path="personalize" element={<PersonalizeSettings />} />
+                  <Route path="getting-started" element={<GettingStartedSettings />} />
                   <Route path="requests" element={<RequestsSettings />} />
                   <Route path="devices" element={<DeviceSettings />} />
                   <Route path="notifications" element={<NotificationsSettings />} />

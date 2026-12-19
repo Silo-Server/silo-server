@@ -901,6 +901,17 @@ Each section response reads current committed file metadata. Badge summaries hav
 no result cache: a subsequent request sees file updates, removals, and library
 moves. Clients must fetch again to update their existing cards.
 
+Movie and series cards, and `getCatalogItem` for a movie or series, carry
+`custom_overlays` when a server-defined custom overlay matches the title: each
+entry has the overlay `id` (`custom:<slug>`) and, where the overlay supplies
+them, a per-title `value` and `rank`. The definitions that say how to draw them
+come from `getOverlayConfig` (see [settings-api.md](settings-api.md)).
+Episodes, seasons and books never carry the field. It covers only titles the
+card list already shows the viewer, and a profile does not get badges from a
+collection it cannot open. A failed lookup
+leaves the field absent rather than failing the card list, so an absent field
+means no custom badges, never an error.
+
 Recently added TV groups a show's new episodes by arrival time. An episode
 first seen within 2 hours of the show's previous arrival joins that arrival's
 group, so a chain of imports stays one group even when it spans longer than 2
@@ -983,9 +994,10 @@ answers `403` otherwise.
 
 - `GET /api/v2/catalog/items/{id}/title-allowances` lists every other profile
   on the account with its `state` for the movie or series: `within_limits`,
-  `allowed`, `allowed_by_collection`, `above_limit` (can be allowed), or
-  `no_library_access`. An episode or season answers `422` with the field code
-  `not_a_title`.
+  `allowed`, `allowed_by_collection`, `above_limit` (can be allowed),
+  `no_library_access`, or `hidden_by_tag` (the title carries a custom tag the
+  profile excludes, which no allowance lifts). An episode or season answers
+  `422` with the field code `not_a_title`.
 - `PUT` and `DELETE /api/v2/profiles/{id}/allowed-titles/{item_id}` add and
   remove one allowance; both answer `204` and repeat safely. `PUT` refuses with
   `422 validation_failed` and one field error whose `code` names the reason:
@@ -1773,6 +1785,46 @@ household manager can also keep a profile out of requests and request
 discovery with `requests_allowed` (boolean, default `true`); see
 [media requests](architecture/media-requests.md#who-can-request). Detect it with
 `requests_allowed_supported` on the `listProfiles` response.
+
+### Custom tags
+
+Custom tags are free-text labels an admin puts on a movie or series. No
+metadata provider writes them, so a refresh, Reset to Provider, and a rematch
+to another provider id keep them; merging two items keeps the tags of both.
+
+- Write them with `custom_tags` on `updateAdminItemMetadata` (an array; an empty
+  array clears them). Each tag is stored trimmed, with inner whitespace
+  collapsed, case-folded (Unicode full case folding, so lowercase) and in NFC,
+  and once, so `Gore` and ` GORE ` are the tag `gore`. Only the server's form
+  counts: a client may lowercase a tag as a preview, and the fold gives the
+  same tag either way, but it shows what the server returns once saved.
+  At most 50 tags of at most 64 characters each. Seasons, episodes and other item types
+  have none. `getAdminCatalogCapabilities` reports `custom_tags` when the server
+  accepts the member.
+- The item detail of a movie or series carries `custom_tags` only for a viewer
+  who curates metadata, as it does other curator-only fields, and then always,
+  as an empty array when the item has none. A client offers the tags for
+  editing only when the member is present, so a save never replaces tags it
+  could not read.
+- `listCatalogCustomTags` (`GET /api/v2/catalog/custom-tags`) returns the tags
+  on the movies and series the active profile can see, each with
+  `title_count`, most used first, and at most the 1,000 most used. It feeds the
+  suggestions in the metadata editor and in the profile editor's tag field,
+  which also takes a typed tag no visible title carries.
+
+A household manager can hide every title carrying any of a profile's
+`excluded_tags` (an array on the v2 profile operations, with the same bounds).
+They are stored like a title's tags, so they match without regard to case,
+and the database's locale plays no part. A series' tags hide its seasons and
+episodes. The limit applies everywhere the content-rating ceiling does, through
+`catalog.ApplyMaturityLimits`, and a title allowance never lifts it: an
+allowance lifts only the rating and advisory-age limits. Only a household
+manager can set or clear the field, and changing it bumps the account's access
+policy revision. Media-request discovery and the TMDB watchlist cannot apply
+it, because their titles come from TMDB and carry no tags; opening the library
+item they link to answers `404` for a hidden title. Detect support with
+`excluded_tags_supported` on the `listProfiles` response, and do not send the
+member to a server that does not report it.
 
 ## Ratings on title pages
 

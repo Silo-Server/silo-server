@@ -3939,6 +3939,18 @@
       "value": "\u200F\u202EEpisode counts on unstarted shows\u202C"
     }
   ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPer-profile overrides for server-defined custom poster badges.\u202C"
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECustom poster badges\u202C"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -73210,6 +73222,160 @@
       "value": "\u200F\u202EColors\u202C"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDelete\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis removes the custom overlay and its badge assignments from all cards. Uploaded images stay in the image library.\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDelete “\u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E”?\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDelete \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EManage custom poster badges defined through the v2 API with an \u202C"
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202Eadmin:overlays\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E API key, backed by explicit title lists or collections and often kept in sync by external tools such as Kometa.\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo custom overlays yet. Define them over the v2 API or connect a third-party overlay tool with an admin:overlays API key.\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFailed to delete custom overlay.\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFailed to update custom overlay.\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECustom overlays\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELoading custom overlays…\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAPI · Explicit items\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAPI · \u202C"
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECollection\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBacking collection was deleted.\u202C"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E title\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E titles\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -106646,6 +106812,24 @@
       "value": "server"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAddress copied\u202C"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t copy the address. Select it and copy it by hand.\u202C"
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOn iPhone, iPad or Mac, choose Sign In with a Code in Silo. If you’re on the same device, paste the server address and code.\u202C"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -106656,6 +106840,12 @@
     {
       "type": 0,
       "value": "\u200F\u202ECode copied\u202C"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECopy address\u202C"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -106692,6 +106882,18 @@
     {
       "type": 0,
       "value": "\u200F\u202EEnter the code manually\u202C"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEnter the server address and code in Silo to create your account. Anyone with this code can join in your place. Keep it private.\u202C"
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEnter the server address and code in Silo to sign in. Anyone with this code can sign in to this account. Keep it private.\u202C"
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -139445,6 +139647,12 @@
       "value": "\u200F\u202EAdd country...\u202C"
     }
   ],
+  "web.item.editMetadata.addCustomTag": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAdd tag...\u202C"
+    }
+  ],
   "web.item.editMetadata.addGenre": [
     {
       "type": 0,
@@ -139491,6 +139699,18 @@
     {
       "type": 0,
       "value": "\u200F\u202ECountries\u202C"
+    }
+  ],
+  "web.item.editMetadata.customTags": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECustom tags\u202C"
+    }
+  ],
+  "web.item.editMetadata.customTagsHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour own labels. A metadata refresh never changes them, and a profile can hide the titles that carry them.\u202C"
     }
   ],
   "web.item.editMetadata.episodeNumber": [
@@ -144859,6 +145079,30 @@
       "value": "\u200F\u202EA title on your watchlist has arrived in the library.\u202C"
     }
   ],
+  "web.onboarding.finishSetup.action": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EContinue\u202C"
+    }
+  ],
+  "web.onboarding.finishSetup.body": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose your quality and subtitles once, and they follow you to every screen.\u202C"
+    }
+  ],
+  "web.onboarding.finishSetup.dismiss": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDismiss\u202C"
+    }
+  ],
+  "web.onboarding.finishSetup.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFinish setting up\u202C"
+    }
+  ],
   "web.onboarding.gate.progressFailed": [
     {
       "type": 0,
@@ -144905,6 +145149,176 @@
     {
       "type": 0,
       "value": "\u200F\u202EWho's watching?\u202C"
+    }
+  ],
+  "web.onboarding.sheet.deviceOverride": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis device keeps its own setting. Change it in \u202C"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202EYour Devices\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
+  "web.onboarding.sheet.favorites": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFavorites shape what Silo suggests.\u202C"
+    }
+  ],
+  "web.onboarding.sheet.intro": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose how Silo plays things for you. You can change this anytime in Settings.\u202C"
+    }
+  ],
+  "web.onboarding.sheet.loadFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe introduction could not be loaded.\u202C"
+    }
+  ],
+  "web.onboarding.sheet.pickFavorites": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPick favorites\u202C"
+    }
+  ],
+  "web.onboarding.sheet.qualityAuto": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAuto\u202C"
+    }
+  ],
+  "web.onboarding.sheet.qualityLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EQuality limit\u202C"
+    }
+  ],
+  "web.onboarding.sheet.reload": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EReload\u202C"
+    }
+  ],
+  "web.onboarding.sheet.saveFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour choices could not be saved.\u202C"
+    }
+  ],
+  "web.onboarding.sheet.skip": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESkip\u202C"
+    }
+  ],
+  "web.onboarding.sheet.start": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EStart watching\u202C"
+    }
+  ],
+  "web.onboarding.sheet.subtitleLanguageHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo turns subtitles on in your subtitle language. Choose one in \u202C"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202ELanguage & Subtitles\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
+  "web.onboarding.sheet.subtitles.always": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAlways on\u202C"
+    }
+  ],
+  "web.onboarding.sheet.subtitles.auto": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOnly for foreign audio\u202C"
+    }
+  ],
+  "web.onboarding.sheet.subtitles.off": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOff unless I turn them on\u202C"
+    }
+  ],
+  "web.onboarding.sheet.subtitlesLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESubtitles\u202C"
+    }
+  ],
+  "web.onboarding.sheet.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWelcome to \u202C"
+    },
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": "\u202E, \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.onboarding.sheet.titleNoName": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWelcome to \u202C"
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
+  "web.onboarding.tips.dismiss": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDismiss tip\u202C"
+    }
+  ],
+  "web.onboarding.tips.requestsAfterEmptySearch.action": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShow what I can request\u202C"
+    }
+  ],
+  "web.onboarding.tips.requestsAfterEmptySearch.body": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENot on this server yet? Request it, and you will hear when it is added.\u202C"
     }
   ],
   "web.onboarding.tour.finish": [
@@ -148365,6 +148779,12 @@
       "value": "\u200F\u202EFailed to allow the collection's titles\u202C"
     }
   ],
+  "web.profiles.allowances.hiddenByTag": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHidden by a tag\u202C"
+    }
+  ],
   "web.profiles.allowances.noLibraryAccess": [
     {
       "type": 0,
@@ -149159,6 +149579,24 @@
       "value": "\u200F\u202EConfigure private S3 avatar storage to enable uploaded profile avatars.\u202C"
     }
   ],
+  "web.profiles.excludedTags.hint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis profile can't see or play titles that carry any of these custom tags.\u202C"
+    }
+  ],
+  "web.profiles.excludedTags.required": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose at least one tag.\u202C"
+    }
+  ],
+  "web.profiles.excludedTags.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHide titles with tags\u202C"
+    }
+  ],
   "web.profiles.helpers.access.advisoryAgeMax": [
     {
       "type": 0,
@@ -149197,6 +149635,48 @@
     {
       "type": 0,
       "value": "\u200F\u202EAny quality\u202C"
+    }
+  ],
+  "web.profiles.helpers.access.hiddenTags": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EHides \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E tag\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EHides \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E tags\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.libraries": [
@@ -156505,6 +156985,90 @@
       }
     }
   ],
+  "web.settings.gettingStarted.device.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESign in on a phone, tablet or TV, and see where you are signed in.\u202C"
+    }
+  ],
+  "web.settings.gettingStarted.device.open": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOpen signed-in sessions\u202C"
+    }
+  ],
+  "web.settings.gettingStarted.device.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESet up another device\u202C"
+    }
+  ],
+  "web.settings.gettingStarted.favorites.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPick a few titles you love so suggestions start from your taste.\u202C"
+    }
+  ],
+  "web.settings.gettingStarted.favorites.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFavorites\u202C"
+    }
+  ],
+  "web.settings.gettingStarted.intro.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe welcome, quality limit and subtitles, on one screen.\u202C"
+    }
+  ],
+  "web.settings.gettingStarted.intro.replay": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShow introduction again\u202C"
+    }
+  ],
+  "web.settings.gettingStarted.intro.resume": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EResume introduction\u202C"
+    }
+  ],
+  "web.settings.gettingStarted.intro.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIntroduction\u202C"
+    }
+  ],
+  "web.settings.gettingStarted.playback.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EQuality, subtitles and the rest of how Silo plays things.\u202C"
+    }
+  ],
+  "web.settings.gettingStarted.playback.open": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOpen playback settings\u202C"
+    }
+  ],
+  "web.settings.gettingStarted.playback.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPlayback preferences\u202C"
+    }
+  ],
+  "web.settings.gettingStarted.subtitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFinish the introduction, or change what you chose.\u202C"
+    }
+  ],
+  "web.settings.gettingStarted.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EGetting started\u202C"
+    }
+  ],
   "web.settings.historyImport.chooseProfile": [
     {
       "type": 0,
@@ -158227,6 +158791,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EOverride playback, subtitles, and episode behavior on one device, and choose the profile this browser opens.\u202C"
+    }
+  ],
+  "web.settings.nav.gettingStarted.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIntroduction, playback preferences, favorites and other devices.\u202C"
     }
   ],
   "web.settings.nav.group.account": [
@@ -160357,6 +160927,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EYear\u202C"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECustom\u202C"
     }
   ],
   "web.settings.overlays.category.metadata.description": [

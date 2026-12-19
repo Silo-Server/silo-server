@@ -166,6 +166,28 @@ func (s *interestTrackingStore) SaveOnboardingProgress(ctx context.Context, stat
 	return progress.SaveOnboardingProgress(ctx, state, expected)
 }
 
+// onboardingTaskStore is what the onboarding handler probes for; both
+// backing stores implement it, and the decorator intercepts none of it.
+type onboardingTaskStore interface {
+	ListOnboardingTasks(ctx context.Context, profileID string) ([]userstore.OnboardingTask, error)
+	SaveOnboardingTask(ctx context.Context, task userstore.OnboardingTask, tipLimit int) (*userstore.OnboardingTask, error)
+}
+
+func (s *interestTrackingStore) ListOnboardingTasks(ctx context.Context, profileID string) ([]userstore.OnboardingTask, error) {
+	tasks, ok := s.UserStore.(onboardingTaskStore)
+	if !ok {
+		return nil, errors.New("onboarding tasks are unavailable on the backing store")
+	}
+	return tasks.ListOnboardingTasks(ctx, profileID)
+}
+func (s *interestTrackingStore) SaveOnboardingTask(ctx context.Context, task userstore.OnboardingTask, tipLimit int) (*userstore.OnboardingTask, error) {
+	tasks, ok := s.UserStore.(onboardingTaskStore)
+	if !ok {
+		return nil, errors.New("onboarding tasks are unavailable on the backing store")
+	}
+	return tasks.SaveOnboardingTask(ctx, task, tipLimit)
+}
+
 type interestTrackingStoreWithDevices struct {
 	*interestTrackingStore
 	userstore.DeviceRegistry
@@ -420,11 +442,11 @@ func (s *interestTrackingStore) UpdateProgress(ctx context.Context, profileID, m
 var _ userstore.SequencedPlaybackProgressWriter = (*interestTrackingStore)(nil)
 
 func (s *interestTrackingStore) WriteSequencedPlaybackProgress(
-	ctx context.Context, sessionID string, sequence int64, profileID, mediaItemID string,
+	ctx context.Context, sample userstore.PlaybackSample, profileID, mediaItemID string,
 	position, duration float64, thresholds userstore.ProgressThresholds, hints userstore.VersionHints,
 ) (written, completed bool, err error) {
 	before := s.currentProgressState(ctx, profileID, mediaItemID)
-	written, completed, err = userstore.WritePlaybackProgress(ctx, s.UserStore, sessionID, sequence, profileID, mediaItemID, position, duration, thresholds, hints)
+	written, completed, err = userstore.WritePlaybackProgress(ctx, s.UserStore, sample, profileID, mediaItemID, position, duration, thresholds, hints)
 	if written {
 		s.queueOnTransition(profileID, mediaItemID, before, progressStateFromValues(position, duration, thresholds), time.Now())
 	}

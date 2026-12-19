@@ -27,6 +27,7 @@ import {
 } from "@/api/client";
 import type { SectionItem } from "@/api/types";
 import { readableErrorText } from "@/api/v2/request";
+import { useOnboardingCapabilities, useRecordOnboardingTask } from "@/hooks/queries/onboarding";
 import {
   TasteSeedSaveError,
   TASTE_SEED_PAGE_SIZE,
@@ -90,6 +91,10 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
   const heading = useRef<HTMLHeadingElement>(null);
   const readyToFocus = useRef(false);
   const submit = useSubmitTasteSeed(profile);
+  // The picker can be opened directly: read the onboarding capabilities here
+  // too. Recording the favorites task awaits them if they are still loading.
+  useOnboardingCapabilities();
+  const recordTask = useRecordOnboardingTask();
   const saveError = submit.error instanceof TasteSeedSaveError ? submit.error : null;
   const needsRefresh = !draftCleared && !!saveError?.unconfirmed.length;
   const {
@@ -329,12 +334,17 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
       if (result.added > 0 || result.removed === 0) {
         toast.success(t("web.home.tasteSeed.added", { count: result.added }));
       }
+      // Picking favorites answers the introduction's favorites task.
+      if (result.added > 0) void recordTask("favorites", "answered");
       if (result.removed > 0) {
         toast.success(t("web.common.toast.favorites.removed"));
       }
       navigate(donePath, { replace: true });
     } catch (err) {
       if (err instanceof TasteSeedSaveError) {
+        // An addition confirmed before the failure is a favorite all the
+        // same: record it now, since the retry may have nothing left to add.
+        if (err.added > 0) void recordTask("favorites", "answered");
         // Retain the picks even if subsequent pages omit the saved cards.
         setBrowseOrder([...new Set([...browsed.keys(), ...selected.keys()])]);
         if (err.interrupted) lockChoices(err.unconfirmed);
@@ -343,7 +353,18 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
         toast.error(readableErrorText(err, t("web.home.tasteSeed.saveFailed")));
       }
     }
-  }, [selected, browsed, userToggles, submit, navigate, donePath, profile, t, lockChoices]);
+  }, [
+    selected,
+    browsed,
+    userToggles,
+    submit,
+    navigate,
+    donePath,
+    profile,
+    t,
+    lockChoices,
+    recordTask,
+  ]);
 
   const status = !selected.size
     ? t("web.home.tasteSeed.prompt", { count: MIN_PICKS })
