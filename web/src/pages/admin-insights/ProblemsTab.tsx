@@ -184,7 +184,7 @@ export function ProblemsTab({
   const refusalsPage = useProblemPage([refresh, scope, refusalKind], sizes.refusals, (size) =>
     setSize("refusals", size),
   );
-  const { capabilities, paged, query } = useAdminInsightsProblems(scope, {
+  const { query } = useAdminInsightsProblems(scope, {
     include_total: true,
     groups_cursor: groupsPage.cursor,
     groups_limit: groupsPage.pageSize,
@@ -254,7 +254,7 @@ export function ProblemsTab({
     },
   ].filter((chip): chip is { param: string; label: string } => Boolean(chip));
 
-  if ((paged === undefined && capabilities.isPending) || query.isLoading) {
+  if (query.isLoading) {
     return (
       <div className="space-y-5">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
@@ -268,9 +268,8 @@ export function ProblemsTab({
     );
   }
 
-  if (paged === undefined || query.error || !data) {
-    const failed = paged === undefined ? capabilities : query;
-    return <InsightSectionError error={failed.error} onRetry={() => void failed.refetch()} />;
+  if (query.error || !data) {
+    return <InsightSectionError error={query.error} onRetry={() => void query.refetch()} />;
   }
 
   const { coverage, totals } = data;

@@ -397,10 +397,11 @@ type ProblemsPaging = Omit<
 >;
 
 export function useAdminInsightsProblems(scope: AdminInsightsProblemsQuery, page: ProblemsPaging) {
-  const capabilities = useAdminInsightsCapabilities();
-  // A failed background refetch keeps the last document, so a loaded tab keeps
+  // The Insights page shows this tab only once it has the capability document,
+  // and a failed background refetch keeps the last one, so a loaded tab keeps
   // its reads. Servers without the member serve only the original read.
-  const paged = capabilities.data ? capabilities.data.problems_page === true : undefined;
+  const { data: capabilities } = useAdminInsightsCapabilities();
+  const paged = capabilities ? capabilities.problems_page === true : undefined;
   const query = useAdminInsightQuery<AdminInsightsProblems | AdminInsightsProblemsPage>(
     [...adminKeys.insightsRoot(), "problems", scope, paged ? page : null],
     async (profileContext, signal) => {
@@ -424,7 +425,7 @@ export function useAdminInsightsProblems(scope: AdminInsightsProblemsQuery, page
     },
     { enabled: paged !== undefined, keepPrevious: true },
   );
-  return { capabilities, paged, query };
+  return { paged, query };
 }
 
 /** Reads one movie or series. The server does not cache title detail, so it takes no refresh flag. */
