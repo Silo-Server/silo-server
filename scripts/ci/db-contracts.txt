@@ -2560,3 +2560,8 @@
 
 # Open media responses end when the login session behind them is revoked or expires.
 ./internal/auth TestLiveSessionsDB
+
+# Custom card overlays: CRUD/ETag isolation, diff-only explicit item sync,
+# external ID resolution, live collection badges, and viewer access scoping.
+./internal/overlays TestCustomOverlayCRUDAndItemsSyncDB
+./internal/overlays TestCustomOverlayCollectionSourceDB

@@ -187,6 +187,7 @@ type Dependencies struct {
 	S3Private         *s3client.Client              // private internal bucket client (may be nil)
 	BrandingService   *branding.Service             // white-label branding (nil when DB unavailable)
 	OverlayImages     *overlays.ImageLibrary        // card overlay image library (nil when DB unavailable)
+	CustomOverlays    *overlays.CustomStore         // custom card overlays (nil when DB unavailable)
 	EmailBrand        *mail.BrandLoader             // server branding for outgoing email (nil sends Silo's default)
 	FolderRepo        *catalog.FolderRepository     // media folder repository (may be nil)
 	FileRepo          *scanner.FileRepository       // media file repository (may be nil)
@@ -3054,6 +3055,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 	}
 	if deps.OverlayImages != nil {
 		v2deps.OverlayImages = deps.OverlayImages
+	}
+	if deps.CustomOverlays != nil {
+		v2deps.CustomOverlays = deps.CustomOverlays
 	}
 
 	if inviteCodeRepo != nil {

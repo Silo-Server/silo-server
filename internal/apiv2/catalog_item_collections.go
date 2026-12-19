@@ -67,5 +67,6 @@ func (reg *Registry) listCatalogItemCollections(ctx context.Context, in *Catalog
 	for _, item := range view.Preview {
 		preview = append(preview, catalogItemOfListing(item, sel))
 	}
+	reg.attachCustomOverlays(ctx, viewer.Access, catalogItemPtrs(preview)...)
 	return &CatalogItemCollectionsOutput{Body: CatalogItemCollections{Items: items, PreviewItems: preview}}, nil
 }

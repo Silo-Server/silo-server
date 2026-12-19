@@ -3958,6 +3958,18 @@
       "value": "Epizožu skaits neiesāktiem seriāliem"
     }
   ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "Profilam specifiski servera definēto pielāgoto plakātu nozīmīšu iestatījumi."
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "Pielāgotās plakātu nozīmītes"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -77661,6 +77673,167 @@
       "value": "Krāsas"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "Dzēst"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "Tiks noņemts pielāgotais pārklājums un tā nozīmīšu piešķīrumi no visām kartītēm. Augšupielādētie attēli paliek attēlu bibliotēkā."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "Vai dzēst pārklājumu „"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”?"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "Dzēst pārklājumu „"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "Pārvaldiet pielāgotās plakātu nozīmītes, kas definētas, izmantojot v2 API ar "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " API atslēgu, balstītas uz konkrētiem nosaukumu sarakstiem vai kolekcijām un bieži sinhronizētas ar ārējiem rīkiem, piemēram, Kometa."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "Pielāgotu pārklājumu vēl nav. Definējiet tos, izmantojot v2 API, vai pievienojiet trešās puses pārklājumu rīku ar admin:overlays API atslēgu."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās dzēst pielāgoto pārklājumu."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās atjaunināt pielāgoto pārklājumu."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "Pielāgotie pārklājumi"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "Notiek pielāgoto pārklājumu ielāde…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · Konkrēti vienumi"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "Kolekcija"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "Pamatā esošā kolekcija ir izdzēsta."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " nosaukumi"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " nosaukums"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " nosaukumi"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -85694,13 +85867,59 @@
   "web.admin.settings.playback.watch.minResume": [
     {
       "type": 0,
-      "value": "Rādīt sadaļā „Turpināt skatīties” pēc"
+      "value": "Rādīt rindā „Turpināt skatīties” pēc"
     }
   ],
   "web.admin.settings.playback.watch.minResumeDescription": [
     {
       "type": 0,
       "value": "Progress zem šīs vērtības tiek ignorēts."
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Mērvienība"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "atskaņošanas minūtēm"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "atskaņošanas minūtes"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "atskaņošanas minūtēm"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% no kopējā ilguma"
     }
   ],
   "web.admin.settings.providers.clear": [
@@ -91783,7 +92002,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Rādīt rindā „Turpināt skatīties” pēc (%)"
+      "value": "Rādīt rindā „Turpināt skatīties” pēc"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [
@@ -111505,6 +111724,24 @@
       "value": "server"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "Adrese nokopēta"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās nokopēt adresi. Atlasiet to un nokopējiet manuāli."
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "iPhone, iPad vai Mac ierīcē Silo lietotnē izvēlieties „Pierakstīties ar kodu”. Ja izmantojat to pašu ierīci, ielīmējiet servera adresi un kodu."
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -111515,6 +111752,12 @@
     {
       "type": 0,
       "value": "Kods nokopēts"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "Kopēt adresi"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -111551,6 +111794,18 @@
     {
       "type": 0,
       "value": "Ievadīt kodu manuāli"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "Lai izveidotu savu kontu, ievadiet servera adresi un kodu Silo lietotnē. Ikviens, kuram ir šis kods, var pievienoties jūsu vietā. Neizpaudiet to."
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "Lai pierakstītos, ievadiet servera adresi un kodu Silo lietotnē. Ikviens, kuram ir šis kods, var pierakstīties šajā kontā. Neizpaudiet to."
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -167675,6 +167930,12 @@
     {
       "type": 0,
       "value": "Gads"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "Pielāgotās"
     }
   ],
   "web.settings.overlays.category.metadata.description": [
