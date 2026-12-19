@@ -3859,11 +3859,12 @@ separate. There is no revision precondition or replay identity. Reload and recon
 uncertain persistence before another explicit submission.
 
 debounce_seconds is the window in which autoscan drops repeat reports of a path.
-A report is dropped only when the same reported path in the same library was
-claimed within the window and still looks as it did at that claim: still missing,
-or a regular file with the same size and the same modification time to the
-microsecond. A deleted file, or one whose size or modification time changed,
-queues a scan. A same-size replacement that keeps the modification time is
+Autoscan drops a repeat only after it has queued a scan for the same path in
+the same library. If a node stops before queuing the scan, another node can
+process the repeat after a short wait. Two reports match if both observe a
+missing path or both observe a regular file with the same size and modification
+time to the microsecond. A deleted file, or one whose size or modification
+time changed, queues a scan. A same-size replacement that keeps the modification time is
 dropped too, as is a rewrite that keeps the size and the modification time
 within the microsecond, or that a network mount's attribute cache hides.
 Reports of existing directories are never dropped. Repeats do not extend the

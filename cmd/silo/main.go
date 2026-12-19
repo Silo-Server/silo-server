@@ -1450,6 +1450,13 @@ func main() {
 	} else if apiRedisClient != nil {
 		defer func() { _ = cache.CloseRedisClient(apiRedisClient) }()
 	}
+	autoscanSuppressor, suppressorErr := autoscan.NewRedisSuppressor(cfg.Redis)
+	if suppressorErr != nil {
+		slog.Warn("autoscan: Redis debounce disabled", "error", suppressorErr)
+	} else {
+		defer func() { _ = autoscanSuppressor.Close() }()
+	}
+
 	// Download bandwidth accounting bounds each budget call with a deadline,
 	// which only a deadline-enabled client honors through Sentinel discovery.
 	var downloadBandwidthRedis *redis.Client
@@ -1560,6 +1567,7 @@ func main() {
 		SecretCipher:                 dataCipher,
 		EventBus:                     eventBus,
 		RedisClient:                  apiRedisClient,
+		AutoscanSuppressor:           autoscanSuppressor,
 		PlaybackControlRedisClient:   playbackControlRedisClient,
 		TMDB:                         tmdbClient,
 		DownloadBandwidthRedis:       downloadBandwidthRedis,
@@ -3968,7 +3976,7 @@ func main() {
 				mediarequests.NewRepository(deps.DB, deps.SecretCipher),
 				deps.FolderRepo,
 				deps.LibraryScanQueue,
-				deps.RedisClient,
+				deps.AutoscanSuppressor,
 			)
 			// The poll task's default interval seeds the schedule from the stored
 			// settings (DefaultPollIntervalSeconds); per-cycle gating still runs
