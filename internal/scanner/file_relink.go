@@ -115,8 +115,7 @@ type scanWriteConflicts struct {
 }
 
 func (c *scanWriteConflicts) record(err error, root string, group fileGroupAssignment) {
-	// A stand-in that cannot be settled hides which held move the file resumes.
-	unsettled := errors.Is(err, errMoveDiscoveryFailed) || errors.Is(err, errStandInUndecided)
+	unsettled := errors.Is(err, errMoveDiscoveryFailed)
 	move, failedMove := errors.AsType[*moveRecoveryError](err)
 	if !unsettled && !failedMove && !errors.Is(err, errScanIdentityChanged) && !errors.Is(err, errScanRecoveryFailed) {
 		return
@@ -205,9 +204,20 @@ func (l *leftLocations) add(root string) {
 	l.mu.Unlock()
 }
 
+func (s *Scanner) repairLeftLocations(ctx context.Context, left *leftLocations, folderID int) {
+	if s.fileRepo != nil {
+		left.repair(ctx, s.fileRepo.Pool(), folderID)
+	}
+}
+
 // repair runs after the scan's missing pass, when the files on record show
 // what each location still holds.
 func (l *leftLocations) repair(ctx context.Context, pool *pgxpool.Pool, folderID int) {
+	// A canceled scan still committed its relinks.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+	defer cancel()
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	for root := range l.roots {
 		if err := repairLeftLocation(ctx, pool, folderID, root); err != nil {
 			slog.WarnContext(ctx, "scanner: repairing a location moved files left failed", "component", "scanner",
@@ -261,7 +271,10 @@ func (s *Scanner) relinkMovedFile(
 			return false, nil
 		}
 		held, err := s.fileRepo.heldMoveMatches(ctx, folder.ID, fileSize, normalizeFileModifiedAt(fileModifiedAt))
-		if err != nil || held {
+		if err != nil {
+			return false, fmt.Errorf("%w: no hash for %s: checking held moves: %w", errMoveDiscoveryFailed, filePath, err)
+		}
+		if held {
 			return false, fmt.Errorf("%w: no hash for %s", errMoveDiscoveryFailed, filePath)
 		}
 		return false, nil
@@ -311,7 +324,14 @@ func (s *Scanner) reclaimStandIn(
 	}
 	fileHash := s.gatherHints(filePath).FileHash
 	if fileHash == "" {
-		return false, fmt.Errorf("hashing %s for its stand-in: %w", filePath, errStandInUndecided)
+		// Only the row the stand-in stands for could take this path. Keep it
+		// for the retry; if it cannot be read, keep every held source.
+		undecided := fmt.Errorf("hashing %s for its stand-in: %w", filePath, errStandInUndecided)
+		row, err := s.fileRepo.GetByID(ctx, standInFor)
+		if err != nil {
+			return false, fmt.Errorf("%w: %w", errMoveDiscoveryFailed, undecided)
+		}
+		return false, &moveRecoveryError{source: row.FilePath, err: undecided}
 	}
 	claim := &standInClaim{row: standIn, forFileID: standInFor}
 	// A match can link the row between the candidate read and the reclaim's
@@ -434,7 +454,8 @@ func (s *Scanner) tryRelinkMovedFile(
 		case fileStillThere:
 			return false, nil
 		case fileStateUnknown:
-			return false, errStandInUndecided
+			// Keep the row the stand-in stands for until a scan can decide.
+			return false, &moveRecoveryError{source: picked.file.FilePath, err: errStandInUndecided}
 		}
 	} else {
 		var ok bool

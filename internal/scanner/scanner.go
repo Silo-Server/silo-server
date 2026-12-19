@@ -1161,6 +1161,9 @@ func (s *Scanner) scanPaths(
 
 	ctx = withScopedScan(ctx, false)
 	ctx, leftLocations := withLeftLocations(ctx)
+	// Relinks commit as they happen, so repair the folders they left on
+	// every exit, after the missing pass on success.
+	defer s.repairLeftLocations(ctx, leftLocations, folder.ID)
 
 	result := &ScanResult{}
 
@@ -1501,7 +1504,6 @@ func (s *Scanner) scanPaths(
 	if err := repairConflictedLocations(ctx, s.fileRepo.Pool(), folder.ID, conflicts.locations); err != nil {
 		return nil, fmt.Errorf("repairing conflicted locations: %w", err)
 	}
-	leftLocations.repair(ctx, s.fileRepo.Pool(), folder.ID)
 
 	// Reconcile only the content this subtree's files link to, now or before
 	// processing. Present-state repair above was scoped the same way.
@@ -1697,6 +1699,7 @@ func (s *Scanner) scanFolderByRoots(
 	// Scoped scans record sightings only while this lock shows a full scan
 	// that could miss a restored file. Take it before the inventory time.
 	ctx, leftLocations := withLeftLocations(ctx)
+	defer s.repairLeftLocations(ctx, leftLocations, folder.ID)
 	inventory, err := s.fileRepo.holdFullScanInventory(ctx, folder.ID)
 	if err != nil {
 		return nil, err
@@ -1960,16 +1963,10 @@ func (s *Scanner) scanFolderByRoots(
 		CurrentScope: "folder",
 	})
 	s.markMissingExcludingProtected(ctx, folder.ID, pendingMissing, nil, protectedScanRoots, inventoryAt, result)
-	// A missing mark is undone by the next sighting. Nothing after this is,
-	// so the lock must still have covered the whole missing pass.
-	if err := s.checkFullScanInventory(ctx, inventory); err != nil {
-		return result, err
-	}
 	// Every missing pass has run, including the one deferred across roots.
 	if err := repairConflictedLocations(ctx, s.fileRepo.Pool(), folder.ID, conflictedLocations); err != nil {
 		return nil, fmt.Errorf("repairing conflicted locations for folder %d: %w", folder.ID, err)
 	}
-	leftLocations.repair(ctx, s.fileRepo.Pool(), folder.ID)
 	if err := s.syncPresentLibraryState(ctx, folder.ID); err != nil {
 		return nil, fmt.Errorf("syncing present library state for folder %d: %w", folder.ID, err)
 	}
@@ -1981,6 +1978,11 @@ func (s *Scanner) scanFolderByRoots(
 	// deleted once they pass the removal grace — by the very scan that
 	// noticed the outage.
 	protectedRoots := protectedScanRoots
+	// A missing mark is undone by the next sighting. The deletes below are
+	// not, so the lock must still have covered the whole missing pass.
+	if err := s.checkFullScanInventory(ctx, inventory); err != nil {
+		return result, err
+	}
 	removedMemberships, deletedItems, orphanedImageDirs, err := s.reconcileLibraryMemberships(ctx, folder.ID, false, protectedRoots, s.libraryRepo.WithScanInventory(inventoryAt, deletedContentIDs))
 	if err != nil {
 		return nil, fmt.Errorf("reconciling library membership for folder %d: %w", folder.ID, err)
