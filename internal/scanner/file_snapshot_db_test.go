@@ -402,6 +402,68 @@ func TestScanPreservesConcurrentSplitDB(t *testing.T) {
 	}
 }
 
+// One version was deleted and the survivor corrected while a directory
+// scan probed it. The rejected write must not leave the deleted version
+// counted at the location after the scan marks it missing.
+func TestScanRepairsConflictedLocationAfterMissingPassDB(t *testing.T) {
+	for _, mode := range []string{"subtree", "folder"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx := t.Context()
+			root := t.TempDir()
+			dir := filepath.Join(root, "Harbor (2025)")
+			survivor := filepath.Join(dir, "Harbor (2025) - 1080p.mkv")
+			removed := filepath.Join(dir, "Harbor (2025) - 720p.mkv")
+			writeRelinkTestMedia(t, survivor, 1)
+			writeRelinkTestMedia(t, removed, 2)
+			pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
+			snapshotReconcileScan(t, scan, folder)
+			if err := os.Remove(removed); err != nil {
+				t.Fatal(err)
+			}
+			stamp := time.Now().Add(-time.Hour)
+			if err := os.Chtimes(survivor, stamp, stamp); err != nil {
+				t.Fatal(err)
+			}
+			other := NewScanner(NewFileRepository(pool), "", nil, 1, false, time.Hour)
+			var once sync.Once
+			scan.markerFetcher = func(ctx context.Context, _ string) *IntroCreditsMarkers {
+				once.Do(func() {
+					if err := NewMediaIdentityOverrideRepository(pool).Upsert(ctx, models.MediaIdentityOverride{
+						MediaFolderID: folder.ID, Scope: "file", FilePath: survivor, ForcedTitle: "Other", ForcedTmdbID: "999",
+					}); err != nil {
+						t.Errorf("concurrent correction: %v", err)
+					} else if err := other.ScanFile(ctx, survivor, folder); err != nil {
+						t.Errorf("concurrent file scan: %v", err)
+					}
+				})
+				return nil
+			}
+			var result *ScanResult
+			var err error
+			if mode == "folder" {
+				result, err = scan.ScanFolder(ctx, folder)
+			} else {
+				result, err = scan.ScanSubtree(ctx, folder, root)
+			}
+			if err != nil || result.Errors != 1 {
+				t.Fatalf("want one stale write: %+v, %v", result, err)
+			}
+			current, err := NewFileRepository(pool).GetByPath(ctx, survivor)
+			if err != nil {
+				t.Fatal(err)
+			}
+			location, err := NewObservedLocationRepository(pool).Get(ctx, folder.ID, dir)
+			if err != nil || location == nil {
+				t.Fatalf("read location: %+v, %v", location, err)
+			}
+			if location.ContentGroupCount != 1 || location.PrimaryContentGroupKey != current.ContentGroupKey {
+				t.Errorf("want the corrected survivor as the only group, got %d groups with primary %q (survivor %q)",
+					location.ContentGroupCount, location.PrimaryContentGroupKey, current.ContentGroupKey)
+			}
+		})
+	}
+}
+
 func TestScanFileOverlappingGroupChangeDB(t *testing.T) {
 	ctx := t.Context()
 	root := t.TempDir()

@@ -1481,13 +1481,17 @@ func (s *Scanner) scanPaths(
 	if pruneUnseen && len(conflicts.locations) == 0 {
 		pruneScope = reconcileRoots[0]
 	}
-	if err := s.reconcileScannedGroups(ctx, folder.ID, reconcileRoots[0], pruneScope, groupInference, conflicts.locations); err != nil {
+	if err := s.reconcileScannedGroups(ctx, folder.ID, reconcileRoots[0], pruneScope, groupInference); err != nil {
 		return nil, fmt.Errorf("reconciling scanned groups: %w", err)
 	}
 
 	// protectedRoots was resolved above, before any reconciliation ran.
 	existingPresence := scanPresenceOf(existingFiles)
 	s.markMissingExcludingProtected(ctx, folder.ID, existingPresence, seenPaths, protectedRoots, time.Time{}, result)
+	// Count a conflicted location from the files left once vanished rows are missing.
+	if err := repairConflictedLocations(ctx, s.fileRepo.Pool(), folder.ID, conflicts.locations); err != nil {
+		return nil, fmt.Errorf("repairing conflicted locations: %w", err)
+	}
 
 	// Reconcile only the content this subtree's files link to, now or before
 	// processing. Present-state repair above was scoped the same way.
@@ -1674,6 +1678,7 @@ func (s *Scanner) scanFolderByRoots(
 	// as an offline root's do.
 	unreadablePaths := make([]string, 0)
 	var moveSources []string
+	conflictedLocations := make(map[string]bool)
 	var staleSnapshots bool
 	var pendingMissing []scanPresence
 	inventoryAt, err := s.scanInventoryTime(ctx)
@@ -1705,6 +1710,7 @@ func (s *Scanner) scanFolderByRoots(
 		}
 		totalExisting += scope.existingCount
 		staleSnapshots = staleSnapshots || len(scope.conflictedLocations) > 0
+		maps.Copy(conflictedLocations, scope.conflictedLocations)
 		mergeScanResult(result, scope.result)
 
 		if ctx.Err() != nil {
@@ -1913,6 +1919,10 @@ func (s *Scanner) scanFolderByRoots(
 		CurrentScope: "folder",
 	})
 	s.markMissingExcludingProtected(ctx, folder.ID, pendingMissing, nil, protectedScanRoots, inventoryAt, result)
+	// Every missing pass has run, including the one deferred across roots.
+	if err := repairConflictedLocations(ctx, s.fileRepo.Pool(), folder.ID, conflictedLocations); err != nil {
+		return nil, fmt.Errorf("repairing conflicted locations for folder %d: %w", folder.ID, err)
+	}
 	if err := s.syncPresentLibraryState(ctx, folder.ID); err != nil {
 		return nil, fmt.Errorf("syncing present library state for folder %d: %w", folder.ID, err)
 	}
@@ -2329,7 +2339,7 @@ func (s *Scanner) applyScopedScan(
 	if pruneUnseen {
 		pruneScope = scope.reconcileRoots[0]
 	}
-	if err := s.reconcileScannedGroups(ctx, folder.ID, "", pruneScope, scope.groupInference, scope.conflictedLocations); err != nil {
+	if err := s.reconcileScannedGroups(ctx, folder.ID, "", pruneScope, scope.groupInference); err != nil {
 		return fmt.Errorf("reconciling scanned groups for scope %q: %w", scope.reconcileRoots[0], err)
 	}
 
@@ -4448,7 +4458,6 @@ func (s *Scanner) reconcileScannedGroups(
 	writeScope string,
 	pruneScope string,
 	groups groupInferenceResult,
-	conflictedLocations map[string]bool,
 ) error {
 	if s == nil {
 		return nil
@@ -4473,9 +4482,6 @@ func (s *Scanner) reconcileScannedGroups(
 		if err := s.groupLocationRepo.Reconcile(ctx, folderID, groupLocations, pruneScope); err != nil {
 			return err
 		}
-	}
-	if len(conflictedLocations) > 0 {
-		return repairConflictedLocations(ctx, s.fileRepo.Pool(), folderID, conflictedLocations)
 	}
 	return nil
 }

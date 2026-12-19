@@ -342,8 +342,12 @@ func (s *providerSupport) observe(stored, id, forced string) string {
 }
 
 // A sibling correction can commit after another scan split this location.
-// Use the files now on record, never the incomplete directory tally.
+// Use the files now on record, never the incomplete directory tally. Run it
+// after the missing pass, so a version deleted from disk no longer counts.
 func repairConflictedLocations(ctx context.Context, pool *pgxpool.Pool, folderID int, locations map[string]bool) error {
+	if len(locations) == 0 {
+		return nil
+	}
 	batch := &pgx.Batch{}
 	for _, table := range []string{scannedGroupSnapshot.name, observedLocationSnapshot.name, groupLocationSnapshot.name} {
 		batch.Queue(snapshotFolderLockSQL(table), snapshotFolderLockArg(folderID))

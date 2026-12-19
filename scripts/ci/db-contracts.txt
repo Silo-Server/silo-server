@@ -2568,6 +2568,7 @@
 ./internal/scanner TestScanFileRetriesInterruptedRenameDB
 ./internal/scanner TestScanFileSeedsMissingCountsDB
 ./internal/scanner TestScanFileFirstCorrectionKeepsSampleTitleDB
+./internal/scanner TestScanRepairsConflictedLocationAfterMissingPassDB
 ./internal/scanner TestCompleteRescanPrunesUnseenSnapshotsDB
 ./internal/scanner TestFullScanWritesRootPromotedAboveLibraryFolderDB
 ./internal/scanner TestFullScanWritesPromotedGroupRowsDB
