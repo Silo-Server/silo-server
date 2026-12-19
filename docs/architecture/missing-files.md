@@ -304,7 +304,10 @@ all reach the relink through the scanner's per-file step.
 
 A single-file scan cannot see a file's siblings, so it never replaces a
 group's or location's stored file count or usable sample. It seeds a missing
-row from the files on record and repairs the locations it touched. Three keys
+row from the files on record and repairs the locations it touched. A location
+the last directory scan stored as split keeps its stored group count while it
+still holds two groups; one that splits or stops being split is counted from
+the files on record. Three keys
 in a file row's `identity_json` record work that one scan started and a later
 one must finish. They need no migration.
 
