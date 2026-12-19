@@ -192,6 +192,7 @@ vi.mock("hls.js", () => ({
       MANIFEST_LOAD_TIMEOUT: "manifestLoadTimeOut",
       MANIFEST_PARSING_ERROR: "manifestParsingError",
       FRAG_LOAD_ERROR: "fragLoadError",
+      BUFFER_SEEK_OVER_HOLE: "bufferSeekOverHole",
     };
     static isSupported = () => hlsJS.supported;
 
@@ -1674,6 +1675,47 @@ describe("VideoPlayer lost connection", () => {
 
     expect(onConnectionLost).toHaveBeenCalledExactlyOnceWith(expect.any(Number), false);
     expect(onPlanFailure).not.toHaveBeenCalled();
+  });
+
+  it("follows playback when hls.js skips a gap at the requested seek", async () => {
+    hlsJS.supported = true;
+    vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("");
+    const plan = fixturePlanV3({
+      timeline: { ...fixturePlanV3().timeline, timeline_offset_seconds: 100 },
+    });
+    const { container } = renderPlayer({ plan });
+    await waitFor(() => expect(hlsJS.latest).not.toBeNull());
+    const video = container.querySelector("video")!;
+    markReady(video);
+    const skipHole = (start: number, end: number, len: number, nextStart: number) => {
+      video.currentTime = nextStart + 0.1;
+      hlsJS.latest!.emit("error", {
+        type: "mediaError",
+        details: "bufferSeekOverHole",
+        fatal: false,
+        bufferInfo: { start, end, len, nextStart },
+      });
+      fireEvent.seeked(video);
+    };
+
+    act(() => controls.current!.onSeek(112));
+    act(() => skipHole(4, 4, 0, 6));
+    expect(controls.current!.currentTime).toBe(112);
+
+    act(() => skipHole(12, 12, 0, 14));
+    expect(controls.current!.currentTime).toBeCloseTo(114.1);
+
+    // The next seek lands just inside a buffered range. The gap skip
+    // and seeked event can both arrive before the next render.
+    act(() => {
+      controls.current!.onSeek(112.18);
+      skipHole(0, 12.2, 0.02, 14);
+    });
+    video.currentTime = 20;
+    fireFrameTimeUpdate(video);
+    expect(controls.current!.currentTime).toBe(120);
+    act(() => controls.current!.onSkip!.back());
+    expect(video.currentTime).toBe(10);
   });
 
   it("loads the manifest again after a fatal manifest error, then reports the route failed", async () => {
