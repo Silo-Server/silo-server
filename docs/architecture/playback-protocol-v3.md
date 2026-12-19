@@ -1916,8 +1916,8 @@ HDR, 4K, or transcode-policy reason — deselecting the subtitle restores playba
 *Subtitle policy:* `subtitle_burn_in_source_unsupported`,
 `subtitle_codec_unsupported`, `subtitle_track_invalid`,
 `subtitle_track_unavailable`. Version fallback passes over a version when the
-selected subtitle is invalid or its downloaded subtitles can't be listed.
-Earlier servers refused such a version with `subtitle_unavailable_in_version`,
+selected subtitle is invalid, or when the downloaded subtitles of that version
+or of the file the selection comes from can't be listed. Earlier servers refused such a version with `subtitle_unavailable_in_version`,
 which clients still handle. A version without an equivalent subtitle still
 plays with subtitles off (§6).
 
