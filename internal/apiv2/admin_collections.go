@@ -133,7 +133,7 @@ type AdminCollectionCapabilityOutputBody struct {
 	ItemReorder         bool                       `json:"item_reorder"`
 	TemplateSummaries   bool                       `json:"template_summaries" doc:"listAdminCollectionTemplateBundles returns each bundle's templates" example:"true"`
 	MDBListSearch       bool                       `json:"mdblist_search" doc:"searchMDBListLists and listTopMDBListLists return lists; false when the server has no MDBList API key" example:"true"`
-	MDBListLinkCheck    bool                       `json:"mdblist_link_check" doc:"checkAdminMDBListLink reports whether an MDBList link syncs only with an MDBList API key the server lacks" example:"true"`
+	MDBListLinkCheck    bool                       `json:"mdblist_link_check" required:"false" doc:"checkAdminMDBListLink reports whether an MDBList link syncs only with an MDBList API key the server lacks. Servers that predate it omit this; read an absent value as false" example:"true"`
 	MDBListAccountLists bool                       `json:"mdblist_account_lists" doc:"listAdminMDBListLists returns the lists of the account that owns the server's MDBList API key, and server collections sync that account's private lists; false when the server has no MDBList API key" example:"true"`
 	ScheduleTimeZone    CollectionScheduleTimeZone `json:"schedule_time_zone"`
 	SectionReferences   bool                       `json:"section_references" doc:"listAdminCollectionSections lists the rows that show a collection, and listAdminCollections items carry home_row_count and row_count" example:"true"`

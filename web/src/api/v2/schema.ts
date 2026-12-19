@@ -19687,10 +19687,10 @@ export interface components {
        */
       mdblist_account_lists: boolean;
       /**
-       * @description checkAdminMDBListLink reports whether an MDBList link syncs only with an MDBList API key the server lacks
+       * @description checkAdminMDBListLink reports whether an MDBList link syncs only with an MDBList API key the server lacks. Servers that predate it omit this; read an absent value as false
        * @example true
        */
-      mdblist_link_check: boolean;
+      mdblist_link_check?: boolean;
       /**
        * @description searchMDBListLists and listTopMDBListLists return lists; false when the server has no MDBList API key
        * @example true

@@ -420,7 +420,8 @@ the public feed follows.
   with a key the server lacks. With a key it answers `false` without a request; without one it
   reads one entry of the list's public feed. A link that is not an MDBList list page is
   `malformed_request`; a feed that can't be read is `dependency_unavailable`.
-  `mdblist_link_check` in `getAdminCollectionCapabilities` reports the operation.
+  `mdblist_link_check` in `getAdminCollectionCapabilities` reports the operation; servers that
+  predate it omit the member, so read an absent value as false.
 - **After a sync.** An admin collection's `last_sync_reason` is `mdblist_api_key_required`
   when its last sync read nothing for want of that key. For an empty feed the sync answers a
   `warning` run whose `reason` carries the same code, and keeps the members a key synced

@@ -7481,7 +7481,7 @@
             "type": "boolean"
           },
           "mdblist_link_check": {
-            "description": "checkAdminMDBListLink reports whether an MDBList link syncs only with an MDBList API key the server lacks",
+            "description": "checkAdminMDBListLink reports whether an MDBList link syncs only with an MDBList API key the server lacks. Servers that predate it omit this; read an absent value as false",
             "examples": [
               true
             ],
@@ -7534,7 +7534,6 @@
           "item_reorder",
           "template_summaries",
           "mdblist_search",
-          "mdblist_link_check",
           "mdblist_account_lists",
           "schedule_time_zone",
           "section_references",
