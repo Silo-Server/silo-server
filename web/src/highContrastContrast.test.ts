@@ -30,15 +30,46 @@ function themeBlock(theme: string): string {
   return body;
 }
 
+function rootBlocks(): string {
+  return [...css.matchAll(/:root \{([\s\S]*?)\n {2}\}/g)].map((m) => m[1] ?? "").join("\n");
+}
+
 function token(body: string, name: string): string {
-  const match = new RegExp(String.raw`^\s*--${name}:\s*([^;]+);`, "m").exec(body);
-  const value = match?.[1];
+  const pattern = new RegExp(String.raw`^\s*--${name}:\s*([^;]+);`, "m");
+  const value = pattern.exec(body)?.[1] ?? pattern.exec(rootBlocks())?.[1];
   if (value === undefined) throw new Error(`no --${name}`);
   return value.trim();
 }
 
-function rgb(hex: string): [number, number, number] {
-  const h = hex.replace("#", "");
+function oklchToRgb(expr: string): [number, number, number] {
+  const match = /^oklch\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*\)$/.exec(expr);
+  if (!match?.[1] || !match[2] || !match[3]) {
+    throw new Error(`unsupported color literal: ${expr}`);
+  }
+  const L = Number(match[1]);
+  const C = Number(match[2]);
+  const h = (Number(match[3]) * Math.PI) / 180;
+  const a = C * Math.cos(h);
+  const b = C * Math.sin(h);
+  const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+  const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+  const s_ = L - 0.0894841775 * a - 1.291485548 * b;
+  const l = l_ ** 3;
+  const m = m_ ** 3;
+  const s = s_ ** 3;
+  const r = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
+  const g = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
+  const bl = -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s;
+  const comp = (x: number) => {
+    const c = Math.max(0, Math.min(1, x));
+    return c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055;
+  };
+  return [Math.round(comp(r) * 255), Math.round(comp(g) * 255), Math.round(comp(bl) * 255)];
+}
+
+function rgb(color: string): [number, number, number] {
+  if (color.startsWith("oklch(")) return oklchToRgb(color);
+  const h = color.replace("#", "");
   return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
 }
 
@@ -114,12 +145,23 @@ describe.each(THEMES)("high contrast on %s", (theme) => {
     },
   );
 
-  // Red text sits on panels high contrast lightens; --surface-raised is the lightest.
-  it("keeps red text readable on the lightest surface", () => {
-    expect(
-      contrast(highContrastColor(body, "destructive"), highContrastColor(body, "surface-raised")),
-    ).toBeGreaterThanOrEqual(AA_TEXT);
-  });
+  // Status text sits on panels high contrast lightens; --surface-raised is the lightest.
+  // Status labels also sit on 10% and 15% self-tints over --surface-hover and --surface-raised.
+  it.each(["destructive", "success", "warning", "info"] as const)(
+    "keeps %s text readable on raised/hovered surfaces and %s-label readable on 10%/15% tints",
+    (status) => {
+      const color = highContrastColor(body, status);
+      const label = highContrastColor(body, `${status}-label`);
+      const surfaceRaised = highContrastColor(body, "surface-raised");
+      const surfaceHover = highContrastColor(body, "surface-hover");
+      expect(contrast(color, surfaceRaised)).toBeGreaterThanOrEqual(AA_TEXT);
+      expect(contrast(color, surfaceHover)).toBeGreaterThanOrEqual(AA_TEXT);
+      expect(contrast(label, mix(10, surfaceHover, color))).toBeGreaterThanOrEqual(AA_TEXT);
+      expect(contrast(label, mix(15, surfaceHover, color))).toBeGreaterThanOrEqual(AA_TEXT);
+      expect(contrast(label, mix(10, surfaceRaised, color))).toBeGreaterThanOrEqual(AA_TEXT);
+      expect(contrast(label, mix(15, surfaceRaised, color))).toBeGreaterThanOrEqual(AA_TEXT);
+    },
+  );
 
   it("does not make borders less visible than they already were", () => {
     const base = token(body, "border-base");

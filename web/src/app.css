@@ -586,11 +586,11 @@ html[data-navigation-direction]::view-transition-new(main-content) {
      themes may override these if needed.
      ───────────────────────────────────────────────────────── */
   :root {
-    --success: oklch(0.75 0.18 145);
+    --success-base: oklch(0.75 0.18 145);
     --success-foreground: oklch(0.98 0.01 145);
-    --warning: oklch(0.8 0.15 85);
+    --warning-base: oklch(0.8 0.15 85);
     --warning-foreground: oklch(0.98 0.01 85);
-    --info: oklch(0.7 0.15 250);
+    --info-base: oklch(0.7 0.15 250);
     --info-foreground: oklch(0.98 0.01 250);
 
     /* Small status-coloured labels on a 10% tint of their own colour, such
@@ -606,7 +606,7 @@ html[data-navigation-direction]::view-transition-new(main-content) {
   }
 
   /* ── Contrast-adjustable tokens ─────────────────────────────
-     These eight tokens are the ones high contrast mode lightens.
+     These eleven tokens are the ones high contrast mode lightens.
      Themes define the literal under `--<token>-base`; the semantic
      token is an alias. The indirection is required, not stylistic:
      a custom property whose value references itself is a dependency
@@ -627,6 +627,9 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     --surface-raised: var(--surface-raised-base);
     --accent: var(--accent-base);
     --destructive: var(--destructive-base);
+    --success: var(--success-base);
+    --warning: var(--warning-base);
+    --info: var(--info-base);
   }
 
   /* ── Midnight Cinema ────────────────────────────────────── */
@@ -869,20 +872,20 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     --surface-hover: color-mix(in srgb, var(--contrast-boost) 16%, var(--surface-hover-base));
     --surface-raised: color-mix(in srgb, var(--contrast-boost) 20%, var(--surface-raised-base));
     --accent: color-mix(in srgb, var(--contrast-boost) 14%, var(--accent-base));
-    /* Red text, icons and borders can sit on any surface above, so red
-       mixes far enough to keep 4.5:1 on the lightest, --surface-raised
-       (4.77:1). A red tint on --surface-raised drops red text to about
-       4:1; no red text sits there. */
+    /* Status text, icons and borders can sit on any surface above, so each
+       mixes just far enough to keep 4.5:1 on the lightest, --surface-raised
+       (destructive 4.78:1, success 4.59:1, warning 4.62:1, info 4.53:1).
+       Status labels mix further from --<status>-base so they also hold 4.5:1
+       on 10% and 15% self-tints over --surface-hover and --surface-raised
+       (r15: destructive 4.77:1, success 4.58:1, warning 4.57:1, info 4.68:1). */
     --destructive: color-mix(in srgb, var(--contrast-boost) 65%, var(--destructive-base));
-    /* Status labels: success, warning and info each mix just far enough to
-       keep 5:1 on a hovered row (--surface-hover), the lightest surface
-       under one, so each keeps as much of its colour as it can. Red's tint
-       comes from the lightened --destructive above, so its label is that
-       red, at 4.75:1 on the tint over a hovered row. */
-    --success-label: color-mix(in srgb, var(--contrast-boost) 40%, var(--success));
-    --warning-label: color-mix(in srgb, var(--contrast-boost) 35%, var(--warning));
-    --info-label: color-mix(in srgb, var(--contrast-boost) 50%, var(--info));
-    --destructive-label: var(--destructive);
+    --success: color-mix(in srgb, var(--contrast-boost) 30%, var(--success-base));
+    --warning: color-mix(in srgb, var(--contrast-boost) 20%, var(--warning-base));
+    --info: color-mix(in srgb, var(--contrast-boost) 45%, var(--info-base));
+    --success-label: color-mix(in srgb, var(--contrast-boost) 65%, var(--success-base));
+    --warning-label: color-mix(in srgb, var(--contrast-boost) 60%, var(--warning-base));
+    --info-label: color-mix(in srgb, var(--contrast-boost) 75%, var(--info-base));
+    --destructive-label: color-mix(in srgb, var(--contrast-boost) 85%, var(--destructive-base));
     --ambient-glow-opacity: 0.04;
   }
   html[data-high-contrast="true"] .surface-panel-subtle,
