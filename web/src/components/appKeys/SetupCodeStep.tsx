@@ -86,7 +86,7 @@ export function SetupCodeStep({ appCode, expiresAt, onRenew, renewing }: Props) 
       <SessionCodeStep
         key={ended ? "ended" : "live"}
         appCode={appCode}
-        expiresAt={ended ? Date.now() : expiresAt}
+        expiresAt={ended ? 0 : expiresAt}
         onRenew={onRenew}
         renewing={renewing}
         setup
