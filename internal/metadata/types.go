@@ -121,6 +121,10 @@ type ProcessRequest struct {
 	// fallback is the fallback-language text processInternal fetched for the
 	// gaps its providers left; mergeAndPersist applies it to a base-row write.
 	fallback *fallbackText
+	// sidecarMatch holds the local sidecar files an initial match is reading,
+	// stamped before and after its reads; nil records nothing. See
+	// local_sidecar_match.go.
+	sidecarMatch *matchSidecars
 }
 
 // writesFieldsOnly reports whether the request merges provider fields into an
@@ -167,6 +171,8 @@ type MatchDecision struct {
 	// sidecar (NFO) the server could not read rather than by a provider, so
 	// the queue's message points at the share instead of a provider outage.
 	localSidecarUnreadable bool
+	// Local evidence from the search that produced this movie decision.
+	localMovieDigest string
 }
 
 type MatchDecisionCandidate struct {
@@ -211,6 +217,8 @@ const (
 	MatchRejectionBelowFloor MatchRejection = "below_floor"
 	// The best candidate's year is more than two years from the parsed year.
 	MatchRejectionYearMismatch MatchRejection = "year_mismatch"
+	// A movie candidate's runtime contradicts the file's duration.
+	MatchRejectionRuntimeMismatch MatchRejection = "runtime_mismatch"
 	// A single candidate that nothing corroborates scored below the
 	// lone-candidate bar.
 	MatchRejectionLoneCandidate MatchRejection = "lone_candidate"
@@ -236,6 +244,7 @@ type MatchHints struct {
 	SeasonNum                 int
 	EpisodeNum                int
 	HintSource                string // "xattr", "nfo", "folder", "filename"
+	DurationSeconds           int64  // Probed duration of the representative media file in seconds, or 0 when unknown.
 	FilePath                  string // Absolute path to media file (legacy local-provider field)
 	RepresentativeFilePath    string
 	ObservedRootPath          string
@@ -628,6 +637,11 @@ type SeasonResult struct {
 	// customPoster is an admin's uploaded poster for an arranged season
 	// (applyCustomLayout); it replaces the provider's poster on the row.
 	customPoster *CustomSeasonPoster
+	// artworkOnly marks a result that carries the poster the libraries offer and
+	// nothing else (a reconcile's, or a child the files no longer answer for):
+	// persisting writes the poster of the stored season it names, when two
+	// libraries share the season, and no other column but updated_at.
+	artworkOnly bool
 }
 
 // EpisodeResult carries episode data from a provider.
@@ -671,4 +685,6 @@ type EpisodeResult struct {
 	// titleLocal marks a title from the library's own files, which stands
 	// even when it looks like a numbered stand-in.
 	titleLocal bool
+	// artworkOnly is SeasonResult.artworkOnly for an episode's still.
+	artworkOnly bool
 }

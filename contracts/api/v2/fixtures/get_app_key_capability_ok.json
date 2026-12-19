@@ -1,0 +1,20 @@
+{
+  "revision": "7cb232f51b73bd0efba8603a78af9c017375c8cfc36ef29985bff5a2b1e47e6a",
+  "state": "available",
+  "protocol": "silo-sync-v2",
+  "server_id": "3f2a9d5e-6b1c-4c7e-9a0d-2f4b8c1e7a35",
+  "introduce": true,
+  "sign_in": true,
+  "enroll": true,
+  "app_codes": true,
+  "grants": true,
+  "sign_in_links": true,
+  "profile_set": true,
+  "profile_set_v2": true,
+  "signature_suites": [
+    "ML-DSA-44-SHA256-KID"
+  ],
+  "sealed_reply_suites": [
+    "MLKEM768-HKDF-SHA256-AES256GCM"
+  ]
+}

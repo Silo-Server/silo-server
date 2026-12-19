@@ -7,24 +7,6 @@ import (
 	"time"
 )
 
-// restartPauseSink holds a restart at its "ffmpeg process restart" event: the
-// restart has registered its flight and stopped the previous generation, and
-// has not started FFmpeg yet.
-type restartPauseSink struct {
-	entered chan struct{}
-	release chan struct{}
-}
-
-func (*restartPauseSink) WriteLine(context.Context, string, FFmpegLogAttrs, string) {}
-
-func (p *restartPauseSink) WriteEvent(_ context.Context, _ string, _ FFmpegLogAttrs, message string) {
-	if message != "ffmpeg process restart" {
-		return
-	}
-	close(p.entered)
-	<-p.release
-}
-
 // newRunningFakeSession returns a session running a stand-in FFmpeg that
 // lives until killed. The binary sits outside the output directory, which
 // Close removes.

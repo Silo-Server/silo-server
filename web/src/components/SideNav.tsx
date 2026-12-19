@@ -5,10 +5,21 @@ import { useEffect, useId, useRef, type MouseEvent, type ReactNode } from "react
 import { useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { motionScrollBehavior } from "@/hooks/usePrefersReducedMotion";
+import { useIntentPrefetch } from "@/hooks/useIntentPrefetch";
 
 // Shared building blocks for the grouped vertical navigation rails used by the
 // admin sidebar and the user settings sidebar. Keeping the markup here means
 // active states, spacing, and section headers stay consistent across both.
+
+const NO_INTENT = () => Promise.resolve();
+
+/**
+ * Runs `onIntent` when the pointer settles on, or a press lands on, a link to
+ * `href` (`useIntentPrefetch`), so Save-Data and 2G skip the speculative part.
+ */
+function useNavIntent(href: string | undefined, onIntent: (() => Promise<unknown>) | undefined) {
+  return useIntentPrefetch(href && onIntent ? href : null, onIntent ?? NO_INTENT, "intent");
+}
 
 interface SideNavSectionProps {
   label: string;
@@ -48,8 +59,8 @@ interface SideNavItemProps {
   external?: boolean;
   /** Without href, the item renders as a <button>. */
   onClick?: (event: MouseEvent<HTMLElement>) => void;
-  /** Hover or focus: the reader is likely to open this, so warm what it needs. */
-  onIntent?: () => void;
+  /** The reader is likely to open this, so warm what it needs (see `useNavIntent`). */
+  onIntent?: () => Promise<unknown>;
 }
 
 export function SideNavItem({
@@ -62,6 +73,7 @@ export function SideNavItem({
   onClick,
   onIntent,
 }: SideNavItemProps) {
+  const intent = useNavIntent(href, onIntent);
   const className = cn(
     "relative flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-start text-[0.8125rem] font-medium transition-colors duration-150",
     active
@@ -104,8 +116,7 @@ export function SideNavItem({
           <Link
             to={href}
             onClick={onClick}
-            onPointerEnter={onIntent}
-            onFocus={onIntent}
+            {...intent}
             aria-current={ariaCurrent}
             className={className}
           >
@@ -204,7 +215,8 @@ interface SideNavSubItemProps {
   /** See `SideNavItem`. */
   external?: boolean;
   onClick?: (event: MouseEvent<HTMLElement>) => void;
-  onIntent?: () => void;
+  /** See `SideNavItem`. */
+  onIntent?: () => Promise<unknown>;
 }
 
 /** One page under a `SideNavTopic`: no icon, indented under its heading. */
@@ -217,6 +229,7 @@ export function SideNavSubItem({
   onClick,
   onIntent,
 }: SideNavSubItemProps) {
+  const intent = useNavIntent(href, onIntent);
   const className = cn(
     "relative flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start text-[0.78125rem] transition-colors duration-150",
     active
@@ -253,8 +266,7 @@ export function SideNavSubItem({
         <Link
           to={href}
           onClick={onClick}
-          onPointerEnter={onIntent}
-          onFocus={onIntent}
+          {...intent}
           aria-current={ariaCurrent}
           className={className}
         >

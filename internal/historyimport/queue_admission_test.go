@@ -80,7 +80,7 @@ func queueTestPoolBeforePersonalMigration(t *testing.T, seedDuplicates bool) *pg
  mapping_id integer REFERENCES history_import_user_mappings(id) ON DELETE SET NULL,
  fetched integer NOT NULL DEFAULT 0,matched integer NOT NULL DEFAULT 0,unmatched integer NOT NULL DEFAULT 0,
  progress_updated integer NOT NULL DEFAULT 0,history_created integer NOT NULL DEFAULT 0,
- watchlist_added integer NOT NULL DEFAULT 0,favorites_imported integer NOT NULL DEFAULT 0,skipped integer NOT NULL DEFAULT 0,
+ watchlist_added integer NOT NULL DEFAULT 0,favorites_imported integer NOT NULL DEFAULT 0,ratings_imported integer NOT NULL DEFAULT 0,skipped integer NOT NULL DEFAULT 0,
  warnings jsonb NOT NULL DEFAULT '[]',unmatched_samples jsonb NOT NULL DEFAULT '[]',error_message text,
  created_at timestamptz NOT NULL DEFAULT now(),started_at timestamptz,completed_at timestamptz,last_heartbeat_at timestamptz
  )`)

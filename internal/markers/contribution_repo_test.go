@@ -347,6 +347,23 @@ func TestContributionStoreCandidatesApplyEachProvidersRules(t *testing.T) {
 	if got, want := candidates(needsTMDB, strictTVDB), []int{fileIDs[0]}; !slices.Equal(got, want) {
 		t.Fatalf("candidates after a TMDB ID was added = %v, want %v", got, want)
 	}
+
+	// A stale chapter and a copy with no record of its source are unsafe
+	// even for a provider that accepts low confidence. A recap that ends
+	// after the intro is not a leading recap.
+	fixture.exec(t, `
+		UPDATE media_files SET intro_start = 100, intro_end = 180,
+			intro_markers_algorithm = 'chapter:silence:v2',
+			chapters = '[{"title":" 02 - Recap ","start_seconds":10,"end_seconds":300},{"title":"Scene","start_seconds":90}]'
+		WHERE id = $1`, fileIDs[0])
+	fixture.exec(t, `UPDATE media_files SET intro_markers_algorithm = 'episode-version-copy:v1' WHERE id = $1`, fileIDs[1])
+	if got := candidates(needsTMDB); len(got) != 0 {
+		t.Fatalf("unverified chapter candidates = %v, want none", got)
+	}
+	fixture.exec(t, `UPDATE media_files SET chapters = '[{"title":"Recap","start_seconds":10,"end_seconds":120}]' WHERE id = $1`, fileIDs[0])
+	if got, want := candidates(needsTMDB), []int{fileIDs[0]}; !slices.Equal(got, want) {
+		t.Fatalf("chapter without preceding recap = %v, want %v", got, want)
+	}
 }
 
 // A provider that supports amend is offered a file again when its marker's

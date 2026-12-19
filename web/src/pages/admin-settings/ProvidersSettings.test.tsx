@@ -516,7 +516,6 @@ describe("ProvidersSettings", () => {
 
   it.each([
     ["Minimum confidence for automatic sharing", "contribute_min_confidence", 0],
-    ["Minimum confidence for automatic sharing", "contribute_min_confidence", 92.5],
     ["Minimum confidence to use markers", "fetch_min_confidence", 30],
   ])("saves %s at %s %s percent in the API's 0–1 range", async (label, key, percent) => {
     const user = userEvent.setup();

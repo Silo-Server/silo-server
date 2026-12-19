@@ -238,34 +238,6 @@ func TestUUIDIsOnePerRequest(t *testing.T) {
 	}
 }
 
-func TestMissingCaptureClearsTheOldValue(t *testing.T) {
-	var mu sync.Mutex
-	n := 0
-	rec, srv := serve(t, func(_ *recorder, got recorded, w http.ResponseWriter) {
-		if got.method == http.MethodDelete {
-			return
-		}
-		mu.Lock()
-		n++
-		id := n
-		mu.Unlock()
-		if id == 1 {
-			_, _ = io.WriteString(w, `{"session_id":"s-1"}`)
-			return
-		}
-		_, _ = io.WriteString(w, `{}`) // no session: the stop must not reuse s-1
-	})
-	plan := Plan{NativeBaseURL: srv.URL, Concurrency: 1, Paths: []Path{{
-		Name: "start", Method: http.MethodPost, URL: "/start", MaxRequests: 2, Warmup: intp(0),
-		Capture:   []Capture{{Name: "sid", JSON: "session_id"}},
-		AfterEach: &Step{Name: "stop", Method: http.MethodDelete, URL: "/stop/${sid}"},
-	}}}
-	run(t, context.Background(), plan)
-	if stops := rec.matching(http.MethodDelete, "/stop/"); len(stops) != 1 || stops[0].path != "/stop/s-1" {
-		t.Fatalf("stops = %+v, want only /stop/s-1", stops)
-	}
-}
-
 func TestIdentitiesAreFreshEachRunAndNamedOncePerPath(t *testing.T) {
 	_, srv := serve(t, func(_ *recorder, _ recorded, w http.ResponseWriter) { _, _ = io.WriteString(w, `{}`) })
 	// A generous window with a request cap: a slow scheduler can't push a

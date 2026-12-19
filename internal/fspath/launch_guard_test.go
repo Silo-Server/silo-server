@@ -29,6 +29,8 @@ var launchesOutsideFspath = map[string]string{
 	"internal/jellycompat/web_component.go:commandOutput":                                    "the web client installer's git and npm",
 	"internal/jellycompat/web_component.go:webInstallCommandRunner":                          "the web client installer's git and npm",
 	"internal/nodeinstall/launchd_darwin.go:launchctl":                                       "launchctl on the user's own LaunchAgent",
+	"cmd/silo/transcode_node_host.go:keepMacAwake":                                           "caffeinate, which keeps a Mac node awake",
+	"internal/nodeinstall/ffmpeg_darwin.go:checkSiloFFmpeg":                                  "ffmpeg -filters on the Silo FFmpeg just unpacked, to test it runs",
 	"internal/nodemetrics/nvidia.go:<package scope>":                                         "nvidia-smi",
 	"internal/playback/gpudetect.go:runFFmpegProbe":                                          "FFmpeg on lavfi test sources",
 	"internal/playback/gpudetect.go:runNVIDIASMIQuery":                                       "nvidia-smi",
@@ -43,6 +45,9 @@ var launchesOutsideFspath = map[string]string{
 	"internal/playback/transformations_v3.go:probeSurroundBitstreamRecipeV3":                 "FFmpeg on a lavfi anullsrc input",
 	"internal/pluginhost/host.go:Start":                                                      "a plugin binary",
 	"internal/plugins/installer.go:loadManifestFromBinary":                                   "a plugin binary's manifest command",
+	"internal/scanbench/live_metrics.go:runPSQL":                                             "docker exec psql for benchmark database queries",
+	"internal/scanbench/live_metrics.go:resolveContainer":                                    "docker inspect for the benchmark container ID and PID",
+	"internal/scanbench/report.go:detectGitState":                                            "git rev-parse and git status for report metadata",
 }
 
 // Every process launch outside internal/fspath and internal/procgroup is one

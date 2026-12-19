@@ -1,16 +1,20 @@
 package jellycompat
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +22,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/klauspost/compress/zstd"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
@@ -1056,5 +1061,74 @@ func TestHLSRoutesAnswer503WhenPlaySessionStoreUnavailable(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestWriteCompatManifestCompressesWithExplicitContentLength(t *testing.T) {
+	playSession := &PlaybackSession{ID: "ps-1", RouteItemID: "itm-1"}
+	source := PlaybackMediaSource{
+		ID:      "ms-1",
+		Version: catalog.FileVersion{Duration: 600, Bitrate: 10000, VideoTracks: []models.VideoTrack{{Codec: "h264", Width: 1920, Height: 1080}}},
+	}
+	for _, tc := range []struct {
+		name    string
+		accept  string
+		wantEnc string
+	}{
+		{name: "zstd", accept: "gzip, deflate, br, zstd", wantEnc: "zstd"},
+		{name: "gzip", accept: "gzip", wantEnc: "gzip"},
+		{name: "identity", accept: "identity", wantEnc: ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/Videos/itm-1/hls/ps-1/stream.m3u8", nil)
+			req.Header.Set("Accept-Encoding", tc.accept)
+			rec := httptest.NewRecorder()
+
+			writeCompatManifest(rec, req, nil, playSession, source, 3)
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200", rec.Code)
+			}
+			if got := rec.Header().Get("Content-Encoding"); got != tc.wantEnc {
+				t.Fatalf("Content-Encoding = %q, want %q", got, tc.wantEnc)
+			}
+			if got := rec.Header().Get("Content-Length"); got != strconv.Itoa(rec.Body.Len()) {
+				t.Fatalf("Content-Length = %q, want %d", got, rec.Body.Len())
+			}
+			if got := rec.Header().Get("Vary"); got != "Accept-Encoding" {
+				t.Fatalf("Vary = %q, want Accept-Encoding", got)
+			}
+			if got := rec.Header().Get("Cache-Control"); !strings.Contains(got, "no-transform") {
+				t.Fatalf("Cache-Control = %q, want no-transform", got)
+			}
+			var plain []byte
+			switch tc.wantEnc {
+			case "":
+				plain = rec.Body.Bytes()
+			case "gzip":
+				zr, err := gzip.NewReader(bytes.NewReader(rec.Body.Bytes()))
+				if err != nil {
+					t.Fatalf("gzip.NewReader: %v", err)
+				}
+				plain, err = io.ReadAll(zr)
+				_ = zr.Close()
+				if err != nil {
+					t.Fatalf("gunzip: %v", err)
+				}
+			case "zstd":
+				zr, err := zstd.NewReader(bytes.NewReader(rec.Body.Bytes()))
+				if err != nil {
+					t.Fatalf("zstd.NewReader: %v", err)
+				}
+				plain, err = io.ReadAll(zr)
+				zr.Close()
+				if err != nil {
+					t.Fatalf("unzstd: %v", err)
+				}
+			}
+			if !strings.Contains(string(plain), "/Videos/itm-1/hls/ps-1/seg_00000.") {
+				t.Fatalf("decoded manifest missing rewritten segment URI:\n%s", string(plain[:min(len(plain), 300)]))
+			}
+		})
 	}
 }

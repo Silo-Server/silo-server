@@ -466,6 +466,8 @@ export default function LibraryBrowse({
         />
       ) : (
         <div
+          // The library header reserves the same 3.5rem for the two-column
+          // rail at the end of its tab strip (app.css, .library-marquee-header).
           className={
             reservesLetterBar ? (letterBarColumns === 1 ? "pe-6 sm:pe-9" : "pe-14") : undefined
           }

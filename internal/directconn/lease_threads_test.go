@@ -16,7 +16,7 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/darthShadow/shunpike/engine"
-	"github.com/darthShadow/shunpike/engine/n4"
+	"github.com/darthShadow/shunpike/engine/peerhttp3"
 	"github.com/redis/go-redis/v9"
 
 	"github.com/Silo-Server/silo-server/internal/cache"
@@ -146,7 +146,7 @@ func newThreadRig(t *testing.T, o rigOptions) *threadRig {
 	cfg.recheckInterval = -1
 	cfg.RequireRedis = o.requireOnly
 	cfg.newEngine = r.newEngine
-	cfg.newServer = func(engineHandle, n4.Policy) engineServer {
+	cfg.newServer = func(engineHandle, peerhttp3.Policy) engineServer {
 		return &rigServer{rig: r, stopped: make(chan struct{})}
 	}
 	if o.redis {

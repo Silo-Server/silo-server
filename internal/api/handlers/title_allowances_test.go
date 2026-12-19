@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -21,9 +23,10 @@ var _ titleAllowanceStore = (*pgstore.TitleAllowances)(nil)
 
 // memoryAllowances is an in-memory titleAllowanceStore for one account.
 type memoryAllowances struct {
-	titles     map[string]bool // profileID + "/" + contentID
-	candidates []string        // what UnallowedCollectionTitles pages through
-	copied     []string        // what AllowTitles was asked to allow
+	titles            map[string]bool // profileID + "/" + contentID
+	serverCollections map[string]bool // profileID + "/" + collectionID
+	candidates        []string        // what UnallowedCollectionTitles pages through
+	copied            []string        // what AllowTitles was asked to allow
 }
 
 func (s *memoryAllowances) ListTitleAllowances(_ context.Context, _ int, profileID string, _ *userstore.ListKey, limit int) ([]userstore.TitleAllowance, error) {
@@ -58,6 +61,40 @@ func (s *memoryAllowances) ListCollectionAllowances(context.Context, int, string
 }
 
 func (s *memoryAllowances) SetCollectionAllowance(context.Context, userstore.AllowanceManager, string, string, bool) (bool, error) {
+	return true, nil
+}
+
+func (s *memoryAllowances) ListServerCollectionAllowances(_ context.Context, _ int, profileID string) ([]userstore.CollectionAllowance, error) {
+	var out []userstore.CollectionAllowance
+	for key, ok := range s.serverCollections {
+		if !ok {
+			continue
+		}
+		if id, cut := strings.CutPrefix(key, profileID+"/"); cut {
+			out = append(out, userstore.CollectionAllowance{CollectionID: id, Live: true})
+		}
+	}
+	return out, nil
+}
+
+func (s *memoryAllowances) SetServerCollectionAllowance(ctx context.Context, _ userstore.AllowanceManager, profileID, collectionID string, allowed bool, onAllow func(context.Context, pgx.Tx) error) (bool, error) {
+	if s.serverCollections == nil {
+		s.serverCollections = map[string]bool{}
+	}
+	key := profileID + "/" + collectionID
+	if s.serverCollections[key] == allowed {
+		return false, nil
+	}
+	if !allowed {
+		delete(s.serverCollections, key)
+		return true, nil
+	}
+	if onAllow != nil {
+		if err := onAllow(ctx, nil); err != nil {
+			return false, err
+		}
+	}
+	s.serverCollections[key] = true
 	return true, nil
 }
 
@@ -472,5 +509,180 @@ func TestAllowCollectionTitlesKeepsToTheOwnersAccess(t *testing.T) {
 	added, err := h.AllowCollectionTitles(ctx, actor, "kid", collection.ID)
 	if err != nil || added != 1 || !slices.Equal(store.copied, []string{"movie:shared"}) {
 		t.Fatalf("AllowCollectionTitles = %d, %v; copied %v; want only movie:shared", added, err, store.copied)
+	}
+}
+
+type memoryServerCollections map[string]*models.LibraryCollection
+
+func (m memoryServerCollections) GetByID(_ context.Context, id string) (*models.LibraryCollection, error) {
+	if id == "srv-error" {
+		return nil, errors.New("storage failure")
+	}
+	c, ok := m[id]
+	if !ok {
+		return nil, catalog.ErrLibraryCollectionNotFound
+	}
+	return c, nil
+}
+
+type recordingSmartMemberRefresher struct {
+	refreshed []string
+	failID    string
+}
+
+func (r *recordingSmartMemberRefresher) RefreshSmartMembersInTx(_ context.Context, _ pgx.Tx, collectionID string) error {
+	if collectionID == r.failID {
+		return errors.New("smart refresh failed")
+	}
+	r.refreshed = append(r.refreshed, collectionID)
+	return nil
+}
+
+// TestServerCollectionAllowanceAuthority checks who may allow which server
+// collections live: any household primary profile (not only server admins) can
+// allow visible stored, synced, and smart server collections in libraries the
+// account can access (ignoring sidebar-hidden libraries), while hidden or
+// out-of-scope collections, unlimited targets, and non-primary callers are
+// refused. Smart server collections validate their query and trigger
+// materialized-member refresh at allow time; removals always succeed.
+func TestServerCollectionAllowanceAuthority(t *testing.T) {
+	ctx := context.Background()
+	base := newHouseholdTestStore(t)
+	for _, p := range []userstore.Profile{
+		{ID: "parent", Name: "Parent"},
+		{ID: "kid", Name: "Kid", MaxContentRating: "PG"},
+		{ID: "teen", Name: "Teen"},
+	} {
+		if err := base.CreateProfile(ctx, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	repo := multiLibraryRepo{
+		markItemRepo: markItemRepo{items: map[string]*models.MediaItem{
+			"movie:smart-1":   {ContentID: "movie:smart-1", Type: "movie"},
+			"series:smart-2":  {ContentID: "series:smart-2", Type: "series"},
+			"audiobook:other": {ContentID: "audiobook:other", Type: "audiobook"},
+		}},
+		libraries: map[string][]int{"movie:smart-1": {1}, "series:smart-2": {1}, "audiobook:other": {1}},
+	}
+	serverColls := memoryServerCollections{
+		"srv-manual":  {ID: "srv-manual", Title: "Manual", CollectionType: "manual", Visibility: "visible", LibraryIDs: []int{1}},
+		"srv-mdblist": {ID: "srv-mdblist", Title: "MDBList", CollectionType: "mdblist", Visibility: "visible", LibraryIDs: []int{1}},
+		"srv-smart": {
+			ID: "srv-smart", Title: "Smart", CollectionType: "smart", Visibility: "visible", LibraryIDs: []int{1},
+			QueryDefinition: []byte(`{"match":"all","groups":[{"match":"all","rules":[{"field":"content_rating","op":"is","value":"R"}]}]}`),
+		},
+		"srv-smart-legacy": {
+			ID: "srv-smart-legacy", Title: "Legacy Smart", CollectionType: "smart", Visibility: "visible", LibraryIDs: []int{1},
+			QueryDefinition: []byte(`{"filter_type":"movie","filter_library_id":1}`),
+		},
+		"srv-smart-personalized": {
+			ID: "srv-smart-personalized", Title: "Personalized", CollectionType: "smart", Visibility: "visible", LibraryIDs: []int{1},
+			QueryDefinition: []byte(`{"match":"all","groups":[{"match":"all","rules":[{"field":"watched","op":"is","value":"true"}]}]}`),
+		},
+		"srv-hidden":  {ID: "srv-hidden", Title: "Hidden", CollectionType: "manual", Visibility: "hidden", LibraryIDs: []int{1}},
+		"srv-outside": {ID: "srv-outside", Title: "Outside", CollectionType: "manual", Visibility: "visible", LibraryIDs: []int{2}},
+	}
+	store := &memoryAllowances{titles: map[string]bool{}}
+	baseHandler := NewTitleAllowanceHandler(
+		NewPersonalDataHandler(testUserStoreProvider{store: base}, repo),
+		libraryScopes{libraries: map[string][]int{"": {1}, "kid": {1}}},
+		store,
+	)
+	refresher := &recordingSmartMemberRefresher{}
+	h := baseHandler.WithServerCollections(serverColls).WithSmartMemberRefresher(refresher)
+
+	// Sidebar-hidden libraries (DisabledLibraryIDs) on the acting profile must
+	// not block allowing an account-accessible server collection.
+	parent := AllowanceActor{
+		UserID: 1, ActiveProfileID: "parent",
+		VerifyProfile: func(*userstore.Profile) error { return nil },
+		Viewer:        PersonalListViewer{Access: catalog.AccessFilter{AllowedLibraryIDs: []int{1}, DisabledLibraryIDs: []int{1}}},
+	}
+	teen := AllowanceActor{UserID: 1, ActiveProfileID: "teen"}
+
+	for _, tc := range []struct {
+		name    string
+		actor   AllowanceActor
+		profile string
+		id      string
+		want    int
+	}{
+		{"non-primary", teen, "kid", "srv-manual", http.StatusForbidden},
+		{"unlimited profile", parent, "teen", "srv-manual", http.StatusUnprocessableEntity},
+		{"storage error", parent, "kid", "srv-error", http.StatusInternalServerError},
+		{"missing", parent, "kid", "srv-missing", http.StatusNotFound},
+		{"hidden", parent, "kid", "srv-hidden", http.StatusNotFound},
+		{"outside scope", parent, "kid", "srv-outside", http.StatusNotFound},
+		{"personalized smart", parent, "kid", "srv-smart-personalized", http.StatusUnprocessableEntity},
+	} {
+		if got := allowanceStatus(h.SetServerCollectionAllowance(ctx, tc.actor, tc.profile, tc.id, true)); got != tc.want {
+			t.Fatalf("%s allow = %d, want %d", tc.name, got, tc.want)
+		}
+	}
+
+	for _, id := range []string{"srv-manual", "srv-mdblist", "srv-smart", "srv-smart-legacy"} {
+		if err := h.SetServerCollectionAllowance(ctx, parent, "kid", id, true); err != nil {
+			t.Fatalf("allowing %s: %v", id, err)
+		}
+		if !store.serverCollections["kid/"+id] {
+			t.Fatalf("%s was not recorded in store", id)
+		}
+	}
+	// Every allow installs the in-tx hook when a refresher is wired so a
+	// concurrent stored -> smart conversion before commit still materializes.
+	if want := []string{"srv-manual", "srv-mdblist", "srv-smart", "srv-smart-legacy"}; !slices.Equal(refresher.refreshed, want) {
+		t.Fatalf("refreshed collections = %v, want %v", refresher.refreshed, want)
+	}
+
+	// Removing works even on a hidden collection or an unlimited target profile.
+	if err := h.SetServerCollectionAllowance(ctx, parent, "teen", "srv-hidden", false); err != nil {
+		t.Fatalf("removing hidden collection from unlimited profile: %v", err)
+	}
+	if err := h.SetServerCollectionAllowance(ctx, parent, "kid", "srv-manual", false); err != nil {
+		t.Fatalf("removing srv-manual: %v", err)
+	}
+	if store.serverCollections["kid/srv-manual"] {
+		t.Fatal("srv-manual still present after removal")
+	}
+}
+
+func TestServerCollectionsSupportedRequiresRepository(t *testing.T) {
+	ctx := context.Background()
+	h := NewTitleAllowanceHandler(NewPersonalDataHandler(testUserStoreProvider{}, libraryItemRepo{}), libraryScopes{}, &memoryAllowances{})
+	if h.ServerCollectionsSupported(ctx, 1) {
+		t.Fatal("ServerCollectionsSupported = true before WithServerCollections")
+	}
+	h.WithServerCollections(memoryServerCollections{})
+	if !h.ServerCollectionsSupported(ctx, 1) {
+		t.Fatal("ServerCollectionsSupported = false after WithServerCollections")
+	}
+}
+
+func TestSmartServerCollectionAllowanceRollsBackOnRefreshFailure(t *testing.T) {
+	ctx := context.Background()
+	base := newHouseholdTestStore(t)
+	for _, p := range []userstore.Profile{{ID: "parent", Name: "Parent"}, {ID: "kid", Name: "Kid", MaxContentRating: "PG"}} {
+		if err := base.CreateProfile(ctx, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	store := &memoryAllowances{titles: map[string]bool{}}
+	h := NewTitleAllowanceHandler(
+		NewPersonalDataHandler(testUserStoreProvider{store: base}, libraryItemRepo{}),
+		libraryScopes{libraries: map[string][]int{"": {1}, "kid": {1}}},
+		store,
+	).WithServerCollections(memoryServerCollections{
+		"srv-smart-fail": {
+			ID: "srv-smart-fail", Title: "Smart Fail", CollectionType: "smart", Visibility: "visible", LibraryIDs: []int{1},
+			QueryDefinition: []byte(`{"match":"all","groups":[]}`),
+		},
+	}).WithSmartMemberRefresher(&recordingSmartMemberRefresher{failID: "srv-smart-fail"})
+	parent := AllowanceActor{UserID: 1, ActiveProfileID: "parent", VerifyProfile: func(*userstore.Profile) error { return nil }}
+	if got := allowanceStatus(h.SetServerCollectionAllowance(ctx, parent, "kid", "srv-smart-fail", true)); got != http.StatusInternalServerError {
+		t.Fatalf("failed smart refresh status = %d, want 500", got)
+	}
+	if store.serverCollections["kid/srv-smart-fail"] {
+		t.Fatal("allowance persisted after in-tx smart refresh failed")
 	}
 }

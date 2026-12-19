@@ -3,6 +3,7 @@ package abs
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
@@ -225,6 +226,15 @@ var (
 	// ErrCallerSignedOut: the request's own sign-in was revoked while it ran.
 	ErrCallerSignedOut = errors.New("the request's sign-in was revoked")
 )
+
+// RetryLaterError is a change Silo could not make now but may make soon, such
+// as an account delete that found the account's avatar lock held. Seconds is
+// the delay to ask the client to wait.
+type RetryLaterError struct{ Seconds int }
+
+func (e RetryLaterError) Error() string {
+	return fmt.Sprintf("try again in %d seconds", e.Seconds)
+}
 
 // AccountInputError is a change Silo refuses for its input, such as a
 // password the policy rejects; the text is the reason.

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/google/uuid"
@@ -506,16 +507,18 @@ func (stalledRealtimePlanStore) GetAttempt(ctx context.Context, _ string) (*play
 // the reader well before the default command deadline, so the next command's
 // result is not held back into its fallback stop.
 func TestRealtimeConfirmationReadReleasesReaderBeforeCommandDeadline(t *testing.T) {
-	f := newPlaybackServiceFixture(t)
-	f.handler.PlanStoreV3 = stalledRealtimePlanStore{PlanStoreV3: f.handler.PlanStoreV3}
-	f.handler.rememberRealtimeCommand("cmd-stalled-pause", f.session.ID, playback.CommandPause)
-	started := time.Now()
-	if err := f.handler.handleRealtimeClientMessage(f.session.ID, realtimeResultMessage(t, f.session.ID, "cmd-stalled-pause", playback.RealtimeResultStatusCompleted)); err != nil {
-		t.Fatal(err)
-	}
-	if elapsed := time.Since(started); elapsed >= defaultPlaybackControlDeadline {
-		t.Fatalf("reader held for %v, want under the %v command deadline", elapsed, defaultPlaybackControlDeadline)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		f := newPlaybackServiceFixture(t)
+		f.handler.PlanStoreV3 = stalledRealtimePlanStore{PlanStoreV3: f.handler.PlanStoreV3}
+		f.handler.rememberRealtimeCommand("cmd-stalled-pause", f.session.ID, playback.CommandPause)
+		started := time.Now()
+		if err := f.handler.handleRealtimeClientMessage(f.session.ID, realtimeResultMessage(t, f.session.ID, "cmd-stalled-pause", playback.RealtimeResultStatusCompleted)); err != nil {
+			t.Fatal(err)
+		}
+		if elapsed := time.Since(started); elapsed >= defaultPlaybackControlDeadline {
+			t.Fatalf("reader held for %v, want under the %v command deadline", elapsed, defaultPlaybackControlDeadline)
+		}
+	})
 }
 
 // competingLeaseStore reports another replica's finalization claim, held

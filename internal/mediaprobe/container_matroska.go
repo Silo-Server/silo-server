@@ -1,0 +1,555 @@
+package mediaprobe
+
+import (
+	"context"
+	"encoding/binary"
+	"hash/crc32"
+	"io"
+	"math"
+	"time"
+
+	"github.com/Silo-Server/silo-server/internal/matroska"
+)
+
+type mkvProbeFile struct {
+	r                        io.ReaderAt
+	start                    int64
+	clusterStart, clusterEnd int64
+	opening                  byteSpan
+	elements                 map[uint64]byteSpan
+	tickSeconds              float64
+	tracks                   []mkvProbeTrack
+	scratch                  [matroska.MaxHeaderLen]byte
+}
+
+type mkvProbeTrack struct {
+	entry        matroska.TrackEntry
+	video, audio []byte
+	dolby        []byte
+	seekPreRoll  uint64
+	tags         map[string]string
+	start, end   float64
+	first        byteSpan
+	hasTail      bool
+}
+
+type mkvCue struct {
+	time uint64
+	pos  matroska.CueTrackPosition
+}
+
+// ProbeMatroska uses the seek index and verifies the blocks it points to.
+// When tailSeek is present, only verify reachability at that timestamp.
+func ProbeMatroska(source io.ReaderAt, size int64, tailSeconds float64, tailSeek *float64) (*ContainerProbe, bool) {
+	res := probeMatroskaResult(context.Background(), source, size, tailSeconds, tailSeek)
+	return res.Probe, res.Whole
+}
+
+func probeMatroskaResult(ctx context.Context, source io.ReaderAt, size int64, tailSeconds float64, tailSeek *float64) ContainerProbeResult {
+	r := newProbeReader(source, size)
+	defer r.release()
+	f, ok := readMKVProbeFile(r, size)
+	if !ok {
+		return ContainerProbeResult{}
+	}
+	p := ContainerProbe{Tags: make(map[string]string), Start: math.Inf(1)}
+	if !f.readInfo(&p) || !f.readTracks() {
+		return ContainerProbeResult{}
+	}
+	seek := p.Duration - tailSeconds
+	if tailSeek != nil {
+		seek = *tailSeek
+	}
+	wantFull := tailSeek == nil && f.canFullProbe()
+	verifiedEnd, ok := f.confirmTail(ctx, seek, wantFull)
+	if !ok {
+		return ContainerProbeResult{}
+	}
+	result := ContainerProbeResult{Whole: true, VerifiedFrom: seek, VerifiedEnd: verifiedEnd}
+	if !wantFull {
+		return result
+	}
+	for _, t := range f.tracks {
+		if t.entry.Type != matroska.TrackTypeSubtitle && t.first.end != 0 {
+			p.Start = min(p.Start, t.start)
+		}
+	}
+	result.Probe = f.fullProbe(&p)
+	return result
+}
+
+// canFullProbe checks track headers upfront so files that require FFprobe
+// (attachments, unsupported audio/video/subtitle codecs, encoded subtitle
+// headers) skip opening-cluster reads while still verifying the tail.
+func (f *mkvProbeFile) canFullProbe() bool {
+	if f.elements[matroska.IDAttachments].size() != 0 {
+		return false
+	}
+	hasVideo := false
+	for _, t := range f.tracks {
+		switch t.entry.Type {
+		case matroska.TrackTypeVideo:
+			if t.entry.CodecID != "V_MPEG4/ISO/AVC" && t.entry.CodecID != "V_MPEGH/ISO/HEVC" {
+				return false
+			}
+			hasVideo = true
+		case matroska.TrackTypeAudio:
+			switch t.entry.CodecID {
+			case "A_AAC", "A_AC3", "A_EAC3", "A_OPUS", "A_FLAC":
+			default:
+				return false
+			}
+		case matroska.TrackTypeSubtitle:
+			if t.entry.CodecID != "S_TEXT/UTF8" || len(t.entry.CodecPrivate) != 0 || len(t.entry.Encodings) != 0 {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return hasVideo
+}
+
+func (f *mkvProbeFile) confirmTail(ctx context.Context, seek float64, readOpening bool) (float64, bool) {
+	var video uint64
+	for _, t := range f.tracks {
+		if t.entry.Type == matroska.TrackTypeVideo {
+			video = t.entry.Number
+			break
+		}
+	}
+	if video == 0 {
+		return 0, false
+	}
+	cues, ok := f.readCues(video, seek)
+	if !ok {
+		return 0, false
+	}
+	first := f.start + cues[0].pos.ClusterPosition
+	// We read every block through the end. FFprobe only needs the keyframe
+	// interval through one second past the seek point. Above 6 MiB (about
+	// five seconds at 10 Mb/s), let it handle the file before reading any
+	// clusters. Count the whole indexed span, including block headers.
+	const maxMatroskaTailSpan = 6 << 20
+	if f.clusterEnd-first > maxMatroskaTailSpan {
+		return 0, false
+	}
+	// Collect stream starts and the opening codec packets. When the seek
+	// starts here too, the tail walk can do both jobs in one pass.
+	if readOpening && first != f.clusterStart && !f.readCluster(ctx, f.opening, nil, true, nil) {
+		return 0, false
+	}
+	// A seek starts at the keyframe at or before its timestamp, which can
+	// be several seconds before it. Check the actual blocks through the end.
+	var tailBuf [32 << 10]byte
+	for at, count := first, 0; at < f.clusterEnd; count++ {
+		if count == 64 || len(cues) > 0 && f.start+cues[0].pos.ClusterPosition < at {
+			return 0, false
+		}
+		id, body, ok := f.readSpan(at, f.clusterEnd)
+		if !ok {
+			return 0, false
+		}
+		switch id {
+		case matroska.IDCluster:
+			n := 0
+			for n < len(cues) && f.start+cues[n].pos.ClusterPosition == at {
+				n++
+			}
+			needFirst := readOpening && at == f.clusterStart
+			if !f.readCluster(ctx, body, cues[:n], needFirst, tailBuf[:]) {
+				return 0, false
+			}
+			cues = cues[n:]
+		case matroska.IDVoid:
+		default:
+			return 0, false
+		}
+		at = body.end
+	}
+	if len(cues) != 0 {
+		return 0, false
+	}
+	verifiedEnd := math.Inf(1)
+	for _, t := range f.tracks {
+		if t.entry.Type != matroska.TrackTypeSubtitle {
+			if !t.hasTail || t.end < seek {
+				return 0, false
+			}
+			verifiedEnd = min(verifiedEnd, t.end)
+		}
+	}
+	if math.IsInf(verifiedEnd, 1) {
+		return 0, false
+	}
+	return verifiedEnd, true
+}
+
+func (f *mkvProbeFile) fullProbe(p *ContainerProbe) *ContainerProbe {
+	if math.IsInf(p.Start, 1) || !f.readTags(p) || !f.readChapters(p) || f.elements[matroska.IDAttachments].size() != 0 {
+		return nil
+	}
+	for i, t := range f.tracks {
+		if t.entry.Type != matroska.TrackTypeSubtitle && (t.first.end == 0 || t.end < p.Duration-0.25 || t.end > p.Duration+0.25) {
+			return nil
+		}
+		s, ok := f.stream(t)
+		if !ok {
+			return nil
+		}
+		s.Index = i
+		p.Streams = append(p.Streams, s)
+		p.MatroskaTracks = append(p.MatroskaTracks, MatroskaTrack{
+			Number: t.entry.Number, Type: t.entry.Type, CodecID: t.entry.CodecID, LanguageBCP47: t.entry.LanguageBCP47,
+		})
+	}
+	return p
+}
+
+func readMKVProbeFile(r io.ReaderAt, size int64) (mkvProbeFile, bool) {
+	f := mkvProbeFile{r: r, elements: make(map[uint64]byteSpan)}
+	id, header, ok := f.readSpan(0, size)
+	if !ok || id != matroska.IDEBML || header.size() > maxEBMLHeaderSize {
+		return f, false
+	}
+	data, err := matroska.ReadElementData(r, header.start, header.size(), maxEBMLHeaderSize)
+	var docType string
+	if err != nil || !matroska.ChildrenComplete(data, func(id uint64, d []byte) {
+		if id == matroska.IDDocType {
+			docType = string(d)
+		}
+	}) || docType != "matroska" && docType != "webm" {
+		return f, false
+	}
+	id, seg, ok := f.readSpan(header.end, size)
+	if !ok || id != matroska.IDSegment || seg.end != size {
+		return f, false
+	}
+	f.start = seg.start
+	ok = f.indexElements(seg)
+	return f, ok
+}
+
+func (f *mkvProbeFile) indexElements(seg byteSpan) bool {
+	// Bound the prefix and suffix walks independently of the number of
+	// clusters. SeekHead supplies the metadata layout around the cluster run.
+	const maxMetadataElements = 128
+	for at, count := seg.start, 0; at < seg.end && count < maxMetadataElements; count++ {
+		id, body, ok := f.readSpan(at, seg.end)
+		if !ok {
+			return false
+		}
+		if id == matroska.IDCluster {
+			f.clusterStart, f.opening = at, body
+			break
+		}
+		if !f.indexElement(id, body) {
+			return false
+		}
+		at = body.end
+	}
+	if f.opening.size() <= 0 {
+		return false
+	}
+	positions, ok := f.readSeekHead(seg)
+	if !ok {
+		return false
+	}
+	for id := range f.elements {
+		if id != matroska.IDSeekHead && positions[id] == 0 {
+			return false
+		}
+	}
+	f.clusterEnd = seg.end
+	var secondarySeekHead int64
+	for wantID, at := range positions {
+		if wantID == matroska.IDSeekHead {
+			if at < f.opening.end {
+				return false
+			}
+			secondarySeekHead = at
+			f.clusterEnd = min(f.clusterEnd, at)
+			continue
+		}
+		if span := f.elements[wantID]; span.end != 0 {
+			id, body, ok := f.readSpan(at, f.clusterStart)
+			if !ok || id != wantID || body != span {
+				return false
+			}
+			continue
+		}
+		if at < f.opening.end {
+			return false
+		}
+		f.clusterEnd = min(f.clusterEnd, at)
+	}
+	// Accept a single run of clusters with metadata before and after it.
+	// Walk the suffix to verify element boundaries and catch unindexed
+	// metadata there, including attachments.
+	return f.indexSuffixElements(seg, positions, secondarySeekHead, maxMetadataElements)
+}
+
+func (f *mkvProbeFile) indexSuffixElements(seg byteSpan, positions map[uint64]int64, secondarySeekHead int64, maxElements int) bool {
+	at := f.clusterEnd
+	seenSecondarySeekHead := false
+	for count := 0; at < seg.end && count < maxElements; count++ {
+		id, body, ok := f.readSpan(at, seg.end)
+		if !ok {
+			return false
+		}
+		if id == matroska.IDSeekHead && secondarySeekHead == at && !seenSecondarySeekHead {
+			seenSecondarySeekHead = true
+			at = body.end
+			continue
+		}
+		if id != matroska.IDVoid && positions[id] != at || !f.indexElement(id, body) {
+			return false
+		}
+		at = body.end
+	}
+	if secondarySeekHead != 0 && !seenSecondarySeekHead {
+		return false
+	}
+	for id := range positions {
+		if id != matroska.IDSeekHead && f.elements[id].end == 0 {
+			return false
+		}
+	}
+	return at == seg.end && f.elements[matroska.IDCues].size() > 0
+}
+
+func (f *mkvProbeFile) indexElement(id uint64, body byteSpan) bool {
+	switch id {
+	case matroska.IDSeekHead, matroska.IDInfo, matroska.IDTracks, matroska.IDTags, matroska.IDChapters, matroska.IDCues, matroska.IDAttachments:
+		if body.size() <= 0 || f.elements[id].end != 0 {
+			return false
+		}
+		f.elements[id] = body
+		return true
+	default:
+		return id == matroska.IDVoid
+	}
+}
+
+func (f *mkvProbeFile) readSeekHead(seg byteSpan) (map[uint64]int64, bool) {
+	data, ok := f.metadata(matroska.IDSeekHead, maxSeekHeadSize)
+	if !ok {
+		return nil, false
+	}
+	segmentSize := uint64(seg.size()) //nolint:gosec // The segment extent was validated by readSpan.
+	positions := make(map[uint64]int64)
+	ok = walkMKVValues(data, func(id uint64, d []byte) bool {
+		if id != matroska.IDSeek {
+			return id == matroska.IDVoid
+		}
+		var target uint64
+		var position int64 = -1
+		if !walkMKVValues(d, func(id uint64, v []byte) bool {
+			switch id {
+			case matroska.IDSeekID:
+				if target != 0 || len(v) != 4 {
+					return false
+				}
+				target = matroska.Uint(v)
+				return target != 0
+			case matroska.IDSeekPosition:
+				value := matroska.Uint(v)
+				if position >= 0 || len(v) == 0 || len(v) > 8 || value >= segmentSize {
+					return false
+				}
+				position = seg.start + int64(value) //nolint:gosec // value fits within the segment.
+				return true
+			default:
+				return false
+			}
+		}) || position < 0 || positions[target] != 0 {
+			return false
+		}
+		switch target {
+		case matroska.IDSeekHead, matroska.IDInfo, matroska.IDTracks, matroska.IDTags, matroska.IDChapters, matroska.IDCues, matroska.IDAttachments:
+			positions[target] = position
+			return true
+		default:
+			return false
+		}
+	})
+	return positions, ok
+}
+
+func (f *mkvProbeFile) readSpan(at, end int64) (uint64, byteSpan, bool) {
+	n := min(end-at, int64(len(f.scratch)))
+	if n <= 0 || !readAt(f.r, f.scratch[:n], at) {
+		return 0, byteSpan{}, false
+	}
+	id, size, header, ok := matroska.ParseElementHeader(f.scratch[:n])
+	if !ok || size < 0 || size > end-at-int64(header) {
+		return 0, byteSpan{}, false
+	}
+	body := at + int64(header)
+	return id, byteSpan{body, body + size}, true
+}
+
+func (f *mkvProbeFile) metadata(id uint64, limit int64) ([]byte, bool) {
+	span := f.elements[id]
+	if span.end == 0 {
+		return nil, false
+	}
+	data, err := matroska.ReadElementData(f.r, span.start, span.size(), limit)
+	if err != nil {
+		return nil, false
+	}
+	// Tag editors can leave a stale checksum after changing Tags in place.
+	// Check the framing and parse the tag data itself, as FFprobe does.
+	if len(data) > 0 && data[0] == matroska.IDCRC32 {
+		if len(data) < 6 || data[1] != 0x84 ||
+			id != matroska.IDTags && binary.LittleEndian.Uint32(data[2:6]) != crc32.ChecksumIEEE(data[6:]) {
+			return nil, false
+		}
+		data = data[6:]
+	}
+	return data, true
+}
+
+func (f *mkvProbeFile) readInfo(p *ContainerProbe) bool {
+	data, ok := f.metadata(matroska.IDInfo, 64<<10)
+	if !ok {
+		return false
+	}
+	scale := uint64(matroska.DefaultTimestampScale)
+	var duration float64
+	ok = walkMKVValues(data, func(id uint64, data []byte) bool {
+		switch id {
+		case matroska.IDTimestampScale:
+			scale = matroska.Uint(data)
+			return scale >= 1000 && scale <= 1e9
+		case matroska.IDDuration:
+			duration = matroska.Float(data)
+		case 0x7BA9: // Title
+			return setMKVTag(p.Tags, "title", data)
+		case matroska.IDMuxingApp:
+			return setMKVTag(p.Tags, "encoder", data)
+		case 0x4461: // DateUTC, nanoseconds since 2001-01-01
+			if len(data) != 8 {
+				return false
+			}
+			us := matroska.Int(data)/1000 + 978307200000000
+			p.Tags["creation_time"] = time.UnixMicro(us).UTC().Format("2006-01-02T15:04:05.000000Z")
+		case matroska.IDWritingApp, 0x73A4, matroska.IDVoid:
+		default:
+			return false
+		}
+		return true
+	})
+	f.tickSeconds = float64(scale) / 1e9
+	p.Duration = math.Trunc(duration*float64(scale)*1000/1e6) / 1e6
+	return ok && validTimeline(p.Duration)
+}
+
+func walkMKVValues(data []byte, visit func(uint64, []byte) bool) bool {
+	ok := true
+	return matroska.ChildrenComplete(data, func(id uint64, b []byte) {
+		if ok {
+			ok = visit(id, b)
+		}
+	}) && ok
+}
+
+func (f *mkvProbeFile) readTracks() bool {
+	data, ok := f.metadata(matroska.IDTracks, 1<<20)
+	if !ok {
+		return false
+	}
+	numbers := make(map[uint64]bool)
+	uids := make(map[uint64]bool)
+	return walkMKVValues(data, func(id uint64, data []byte) bool {
+		if id == matroska.IDVoid {
+			return true
+		}
+		if id != matroska.IDTrackEntry || len(f.tracks) == maxProbeTracks {
+			return false
+		}
+		e := matroska.ParseTrackEntry(data)
+		// Subtitle tracks commonly carry zlib ContentEncodings (PGS/VobSub/ASS);
+		// tail verification ignores subtitles and fullProbe rejects encoded subtitles.
+		if e.UID == 0 || e.Number == 0 || e.Number >= 1<<28 || uids[e.UID] || numbers[e.Number] ||
+			!e.Enabled || e.TimestampScale != 1 || e.CodecDelay > 1e9 ||
+			(e.Type != matroska.TrackTypeSubtitle && len(e.Encodings) != 0) {
+			return false
+		}
+		t := mkvProbeTrack{entry: e}
+		if !walkMKVValues(data, func(id uint64, d []byte) bool {
+			switch id {
+			case 0xE0:
+				t.video = d
+			case 0xE1:
+				t.audio = d
+			case 0x41E4: // BlockAdditionMapping
+				if t.dolby != nil {
+					return false
+				}
+				t.dolby = d
+			case 0x56BB: // SeekPreRoll
+				t.seekPreRoll = matroska.Uint(d)
+				return len(d) > 0 && len(d) <= 8
+			case 0x55EE: // MaxBlockAdditionID
+				return len(d) > 0 && len(d) <= 8
+			case 0x6D80: // ContentEncodings (already verified empty for non-subtitle tracks above)
+				return e.Type == matroska.TrackTypeSubtitle
+			case matroska.IDTrackNumber, matroska.IDTrackUID, matroska.IDTrackType, matroska.IDName,
+				matroska.IDCodecID, matroska.IDCodecPrivate, matroska.IDLanguage, matroska.IDLanguageBCP47,
+				matroska.IDDefaultDuration, matroska.IDFlagEnabled, matroska.IDFlagDefault,
+				matroska.IDFlagForced, matroska.IDFlagHearingImpaired, matroska.IDFlagLacing,
+				matroska.IDCodecDelay, matroska.IDTrackTimestampScale, matroska.IDVoid,
+				0x6DE7, 0x6DF8, // MinCache, MaxCache (informational playback cache hints)
+				0x55AC, 0x55AD, 0x55AE, 0x55AF: // Visual impaired, text descriptions, original, commentary.
+			default:
+				return false
+			}
+			return true
+		}) {
+			return false
+		}
+		switch e.Type {
+		case matroska.TrackTypeVideo, matroska.TrackTypeAudio, matroska.TrackTypeSubtitle:
+		default:
+			return false
+		}
+		uids[e.UID], numbers[e.Number] = true, true
+		f.tracks = append(f.tracks, t)
+		return true
+	}) && len(f.tracks) > 0
+}
+
+func (f *mkvProbeFile) readCues(video uint64, seek float64) ([]mkvCue, bool) {
+	data, ok := f.metadata(matroska.IDCues, maxProbeIndex)
+	if !ok {
+		return nil, false
+	}
+	var last mkvCue
+	var tail []mkvCue
+	valid := true
+	ok = matroska.WalkCuePoints(data, func(t uint64, hasTime bool, p matroska.CueTrackPosition) {
+		if !valid || p.Track != video {
+			return
+		}
+		timestamp := float64(t) * f.tickSeconds
+		if !hasTime || p.ClusterPosition < f.clusterStart-f.start || p.ClusterPosition >= f.clusterEnd-f.start ||
+			p.ClusterPosition > f.clusterStart-f.start && p.ClusterPosition < f.opening.end-f.start ||
+			p.RelativePosition < 0 || p.CodecState != 0 || p.HasReference || timestamp > 1_000_000 ||
+			last.pos.Track != 0 && (t <= last.time || p.ClusterPosition < last.pos.ClusterPosition ||
+				p.ClusterPosition == last.pos.ClusterPosition && p.RelativePosition <= last.pos.RelativePosition) {
+			valid = false
+			return
+		}
+		last = mkvCue{t, p}
+		if timestamp <= seek {
+			tail = tail[:0]
+		}
+		if len(tail) == 8192 {
+			valid = false
+			return
+		}
+		tail = append(tail, last)
+	})
+	return tail, ok && valid && len(tail) > 0
+}

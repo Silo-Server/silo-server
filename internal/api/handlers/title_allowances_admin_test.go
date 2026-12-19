@@ -45,7 +45,11 @@ func TestAccountAdminAllowancesJudgeTheAccount(t *testing.T) {
 		NewPersonalDataHandler(testUserStoreProvider{store: base}, repo),
 		libraryScopes{libraries: map[string][]int{"": {1, 2}, "kid": {1}}},
 		store,
-	)
+	).WithServerCollections(memoryServerCollections{
+		"srv-in":      {ID: "srv-in", Title: "In", CollectionType: "manual", Visibility: "visible", LibraryIDs: []int{2}},
+		"srv-outside": {ID: "srv-outside", Title: "Outside", CollectionType: "manual", Visibility: "visible", LibraryIDs: []int{3}},
+		"srv-hidden":  {ID: "srv-hidden", Title: "Hidden", CollectionType: "manual", Visibility: "hidden", LibraryIDs: []int{1}},
+	})
 	household := AllowanceActor{UserID: 1, ActiveProfileID: "parent", VerifyProfile: func(*userstore.Profile) error { return nil },
 		Viewer: PersonalListViewer{Access: catalog.AccessFilter{AllowedLibraryIDs: []int{1, 2}}}}
 	// No acting profile, no verifier, and a viewer that sees everything:
@@ -80,6 +84,14 @@ func TestAccountAdminAllowancesJudgeTheAccount(t *testing.T) {
 	}
 	if got := allowanceStatus(h.SetCollectionAllowance(ctx, admin, "kid", byTeen.ID, true)); got != 422 {
 		t.Fatalf("allowing another profile's collection = %d, want 422 collection_not_live", got)
+	}
+	if err := h.SetServerCollectionAllowance(ctx, admin, "kid", "srv-in", true); err != nil || !store.serverCollections["kid/srv-in"] {
+		t.Fatalf("admin allow visible server collection = %v; store %v", err, store.serverCollections)
+	}
+	for _, id := range []string{"srv-outside", "srv-hidden"} {
+		if got := allowanceStatus(h.SetServerCollectionAllowance(ctx, admin, "kid", id, true)); got != 404 {
+			t.Fatalf("admin allow %s = %d, want 404", id, got)
+		}
 	}
 }
 

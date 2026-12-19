@@ -110,23 +110,24 @@ func TestRunFallbackDecidesWhetherToMoveOn(t *testing.T) {
 }
 
 func TestRunImageRefusesDisallowedSoftwareToneMap(t *testing.T) {
-	var loads atomic.Int32
 	fake := &fakeImage{}
 	tests := []struct {
-		name     string
-		accel    string
-		device   string
-		source   tonemap.SourceKind
-		hardware bool
-		intel    bool
+		name      string
+		accel     string
+		device    string
+		source    tonemap.SourceKind
+		hardware  bool
+		intel     bool
+		wantLoads int32
 	}{
-		{name: "software unclassified", accel: "none"},
-		{name: "videotoolbox dv5", accel: "videotoolbox", source: tonemap.SourceDolbyVision, hardware: true},
-		{name: "non-intel vaapi pq", accel: "vaapi", device: "/dev/dri/renderD128", source: tonemap.SourcePQ, hardware: true, intel: false},
-		{name: "nvenc full range pq", accel: "nvenc", source: tonemap.SourcePQFullRange, hardware: true},
+		{name: "software unclassified", accel: "none", wantLoads: 0},
+		{name: "non-intel vaapi pq", accel: "vaapi", device: "/dev/dri/renderD128", source: tonemap.SourcePQ, hardware: true, intel: false, wantLoads: 0},
+		{name: "videotoolbox dv5 without silo_tonemap_vt", accel: "videotoolbox", source: tonemap.SourceDolbyVision, hardware: true, wantLoads: 1},
+		{name: "nvenc full range pq without silo_tonemap_cuda", accel: "nvenc", source: tonemap.SourcePQFullRange, hardware: true, wantLoads: 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			var loads atomic.Int32
 			runner := Runner{
 				HWAccel:      tt.accel,
 				HWDevice:     tt.device,
@@ -139,10 +140,105 @@ func TestRunImageRefusesDisallowedSoftwareToneMap(t *testing.T) {
 			if Classify(err) != ReasonUnsupported || !errors.Is(err, ErrToneMapUnsupported) || !strings.Contains(err.Error(), "software HDR tone mapping is disabled") {
 				t.Fatalf("error %v, want ErrToneMapUnsupported (software HDR tone mapping is disabled)", err)
 			}
+			if loads.Load() != tt.wantLoads {
+				t.Fatalf("capability loads = %d, want %d", loads.Load(), tt.wantLoads)
+			}
 		})
 	}
-	if len(fake.calls) != 0 || loads.Load() != 0 {
-		t.Fatalf("%d processes and %d capability loads, want none", len(fake.calls), loads.Load())
+	if len(fake.calls) != 0 {
+		t.Fatalf("%d processes, want none", len(fake.calls))
+	}
+}
+
+func TestRunImageUsesSiloFFmpegToneMapFilters(t *testing.T) {
+	cases := []imageToneMapCase{
+		{
+			name:        "nvenc full range pq uses silo_tonemap_cuda",
+			accel:       "nvenc",
+			filters:     []string{"silo_tonemap_cuda", "tonemap_cuda", "scale_cuda", "hwdownload"},
+			toneMap:     &ToneMap{AllowSoftware: false, Source: tonemap.SourcePQFullRange},
+			width:       300,
+			wantDecoder: "hardware:nvenc",
+			wantGraphParts: []string{
+				"silo_tonemap_cuda=tonemap=bt2390:format=nv12:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=0",
+				"scale_cuda=w=min(iw\\,1200):h=-2:interp_algo=bilinear:format=nv12",
+				"hwdownload,format=nv12",
+			},
+		},
+		{
+			name:        "qsv full range pq uses silo_tonemap_opencl",
+			accel:       "qsv",
+			device:      "/dev/dri/renderD128",
+			intel:       true,
+			filters:     []string{"silo_tonemap_opencl", "tonemap_opencl", "hwmap", "scale_vaapi", "hwdownload"},
+			toneMap:     &ToneMap{AllowSoftware: false, Source: tonemap.SourcePQFullRange},
+			width:       300,
+			wantDecoder: "hardware:qsv",
+			wantGraphParts: []string{
+				"scale_vaapi=w=min(iw\\,1200):h=-2:format=p010",
+				"hwmap=derive_device=opencl:mode=read",
+				"silo_tonemap_opencl=tonemap=bt2390:format=nv12:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=0",
+			},
+		},
+		{
+			name:        "videotoolbox dv5 uses silo_tonemap_vt with direct nv12 download",
+			accel:       "videotoolbox",
+			filters:     []string{"silo_tonemap_vt", "scale_vt", "hwdownload"},
+			toneMap:     &ToneMap{AllowSoftware: false, Source: tonemap.SourceDolbyVision},
+			bitDepth:    10,
+			wantDecoder: "hardware:videotoolbox",
+			wantGraphParts: []string{
+				"silo_tonemap_vt=tonemap=bt2390:format=nv12:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=1",
+				"hwdownload,format=nv12",
+			},
+		},
+		{
+			name:        "software unclassified prefers silo_tonemap",
+			accel:       "none",
+			filters:     []string{"silo_tonemap", "tonemapx", "zscale", "tonemap"},
+			toneMap:     &ToneMap{AllowSoftware: true},
+			wantDecoder: "software",
+			wantGraphParts: []string{
+				"silo_tonemap=tonemap=bt2390:format=yuv420p:p=bt709:t=bt709:m=bt709:r=tv",
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var loads atomic.Int32
+			fake := &fakeImage{}
+			runner := Runner{
+				HWAccel:      tc.accel,
+				HWDevice:     tc.device,
+				Exec:         fake.exec,
+				Capabilities: listingCapabilities(&loads, nil, tc.filters...),
+				IsIntelVAAPI: func(string) bool { return tc.intel },
+			}
+			attempt := Attempt{Hardware: tc.accel != "none"}
+			req := Request{
+				Input:         "/media/hdr.mkv",
+				At:            &At{Seconds: 10},
+				VideoBitDepth: tc.bitDepth,
+				Images:        &ImageOutput{Width: tc.width, ToneMap: tc.toneMap},
+				Attempts:      []Attempt{attempt},
+			}
+			res, err := runner.Run(t.Context(), req)
+			if err != nil {
+				t.Fatalf("Run() error = %v", err)
+			}
+			if res.Decoder != tc.wantDecoder {
+				t.Fatalf("Decoder = %q, want %q", res.Decoder, tc.wantDecoder)
+			}
+			if len(fake.calls) != 1 {
+				t.Fatalf("calls = %d, want 1", len(fake.calls))
+			}
+			joined := strings.Join(fake.calls[0], " ")
+			for _, part := range tc.wantGraphParts {
+				if !strings.Contains(joined, part) {
+					t.Fatalf("args missing %q:\n%s", part, joined)
+				}
+			}
+		})
 	}
 }
 
@@ -250,7 +346,7 @@ func TestRunImageCUDAHardwareToneMap(t *testing.T) {
 			toneMap:        &ToneMap{AllowSoftware: false, Source: tonemap.SourcePQ},
 			width:          300,
 			wantDecoder:    "hardware:nvenc",
-			wantGraphParts: []string{"setparams=range=tv:color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,tonemap_cuda=tonemap=bt2390:format=nv12:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=0,scale_cuda=w=min(iw\\,1200):h=-2:interp_algo=bilinear:format=nv12,hwdownload,format=nv12"},
+			wantGraphParts: []string{"setparams=range=tv:color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,tonemap_cuda=tonemap=bt2390:peak=100:format=nv12:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=0,scale_cuda=w=min(iw\\,1200):h=-2:interp_algo=bilinear:format=nv12,hwdownload,format=nv12"},
 			forbidParts:    []string{"tonemapx", "tonemap_vaapi", "procamp_vaapi", "DOVI_RPU_BUFFER"},
 		},
 		{
@@ -259,7 +355,7 @@ func TestRunImageCUDAHardwareToneMap(t *testing.T) {
 			filters:        jellyfinAll,
 			toneMap:        &ToneMap{AllowSoftware: false, Source: tonemap.SourceDolbyVision},
 			wantDecoder:    "hardware:nvenc",
-			wantGraphParts: []string{"tonemap_cuda=tonemap=bt2390:format=nv12:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=1,hwdownload,format=nv12"},
+			wantGraphParts: []string{"tonemap_cuda=tonemap=bt2390:peak=100:format=nv12:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=1,hwdownload,format=nv12"},
 			forbidParts:    []string{"scale_cuda"},
 		},
 		{
@@ -300,7 +396,7 @@ func TestRunImageCUDAHardwareToneMap(t *testing.T) {
 			filters:        jellyfinAll,
 			toneMap:        &ToneMap{AllowSoftware: false},
 			wantDecoder:    "hardware:nvenc",
-			wantGraphParts: []string{"setparams=range=tv:color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,tonemap_cuda=tonemap=bt2390:format=nv12:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=0,hwdownload,format=nv12"},
+			wantGraphParts: []string{"setparams=range=tv:color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,tonemap_cuda=tonemap=bt2390:peak=100:format=nv12:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=0,hwdownload,format=nv12"},
 		},
 	})
 }
@@ -374,7 +470,7 @@ func TestRunImageVAAPIQSVAndVideoToolboxToneMap(t *testing.T) {
 			toneMap:        &ToneMap{AllowSoftware: true, Source: tonemap.SourceDolbyVision},
 			wantDecoder:    "hardware:videotoolbox",
 			wantArgs:       []string{"-hwaccel", "videotoolbox"},
-			wantGraphParts: []string{"tonemapx=tonemap=bt2390:peak=100:apply_dovi=1"},
+			wantGraphParts: []string{"tonemapx=tonemap=bt2390:peak=100:p=bt709:t=bt709:m=bt709:r=tv:format=yuv420p:apply_dovi=1"},
 			forbidParts:    []string{"scale_vt", "videotoolbox_vld"},
 		},
 		{

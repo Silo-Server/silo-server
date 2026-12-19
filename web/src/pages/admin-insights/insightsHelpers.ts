@@ -10,6 +10,7 @@ import type { MessageKey } from "@/locales/keys";
 export const INSIGHTS_TABS = [
   "activity",
   "playback",
+  "problems",
   "titles",
   "library",
   "people",

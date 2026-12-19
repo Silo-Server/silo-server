@@ -290,13 +290,3 @@ func TestServiceExportWatchedUsesCredentialsRotatedDuringTheDrain(t *testing.T) 
 		t.Fatalf("saved connection token = %q (ok=%v, err=%v), want rotated", saved.AccessToken, ok, err)
 	}
 }
-
-// countingHistoryLister records the queries it receives.
-type countingHistoryLister struct {
-	queries []userstore.CompletedHistoryQuery
-}
-
-func (l *countingHistoryLister) ListCompletedHistory(_ context.Context, query userstore.CompletedHistoryQuery) ([]userstore.WatchHistoryEntry, error) {
-	l.queries = append(l.queries, query)
-	return nil, nil
-}

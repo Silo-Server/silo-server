@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -106,7 +105,6 @@ func seedBoxSetPageCollection(t *testing.T) (*ItemsHandler, string) {
 		userData:     &mockUserDataService{},
 		codec:        codec,
 		mapper:       newMapper(codec, &config.Config{}),
-		images:       NewImageCache(time.Hour, time.Now),
 		collections:  collections,
 		browseRepo:   browse,
 		accessFilter: viewer,
@@ -388,7 +386,6 @@ func newOrderHandler(pool *pgxpool.Pool, repo *catalog.LibraryCollectionReposito
 		userData:      &mockUserDataService{},
 		codec:         codec,
 		mapper:        newMapper(codec, &config.Config{}),
-		images:        NewImageCache(time.Hour, time.Now),
 		collections:   repo,
 		browseRepo:    browse,
 		accessFilter:  viewer,

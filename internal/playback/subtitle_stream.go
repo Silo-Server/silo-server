@@ -276,9 +276,12 @@ func streamExtractArgs(opts StreamExtractOpts) []string {
 	// A cached .sup input has no container magic worth probing and exactly
 	// one stream: force the demuxer and remap to the sole stream ordinal.
 	trackIndex := opts.TrackIndex
-	if opts.InputIsExtractedSup {
-		args = append(args, "-f", "sup")
+	switch {
+	case opts.InputIsExtractedSup:
+		args = append(args, ffmpegProtocolWhitelistArg, ffmpegProtocolFile, ffmpegFormatWhitelistArg, "sup", "-f", "sup")
 		trackIndex = 0
+	case !fspath.IsRelayed(opts.InputPath):
+		args = append(args, localMediaInputRestrictions()...)
 	}
 	args = append(args,
 		"-i", opts.InputPath,

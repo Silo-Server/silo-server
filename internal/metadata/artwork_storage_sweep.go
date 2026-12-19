@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/artworkkey"
@@ -88,6 +89,7 @@ type ArtworkStorageSweepStats struct {
 	Referenced       int    `json:"referenced"`
 	TooNew           int    `json:"too_new"`
 	LeftToGC         int    `json:"left_to_gc"`
+	Held             int    `json:"held"`
 	Unparsable       int    `json:"unparsable"`
 	Deleted          int    `json:"deleted"`
 	Pages            int    `json:"pages"`
@@ -264,6 +266,12 @@ func (s *ArtworkStorageSweeper) scheduledOriginals(ctx context.Context, paths []
 //     have no source to fetch again. No core image source caches there (a
 //     plugin slug or an admin-chosen provider ID could, unvalidated), and the
 //     sweep leaves them to their own cleanup.
+//   - Library posters are uploads too, with no source to fetch again, and the
+//     sweep leaves them to the revision GC as it does collection uploads. The
+//     GC keeps a replaced or cleared versioned poster until its deadline, so
+//     links already handed out keep working, and deletes an uploaded poster no
+//     row names any longer. A poster a restore wrote, which has no GC row, stays
+//     when nothing names it.
 //
 // Only lowercase names qualify, as every core and plugin-scheme prefix is. A
 // local backend on a case-insensitive filesystem lists Mediux/ and mediux/ as
@@ -277,7 +285,8 @@ func ArtworkSweepablePrefix(prefix string) bool {
 	}
 	return !blobstore.Unserved(segment) &&
 		segment != blobstore.CollectionImageNamespace &&
-		segment != blobstore.UserCollectionImageNamespace
+		segment != blobstore.UserCollectionImageNamespace &&
+		prefix != artworkkey.LibraryPosterPrefix
 }
 
 // Prefixes returns the sweepable top-level prefixes, each with its trailing
@@ -483,8 +492,9 @@ func (s *ArtworkStorageSweeper) SweepPrefix(ctx context.Context, prefix, token s
 		}
 
 		if len(doomed) > 0 {
-			deleted, delErr := s.store.Delete(ctx, doomed)
+			requested, deleted, delErr := s.deleteUnlessRecached(ctx, doomed, doomedOriginals)
 			stats.Deleted += deleted
+			stats.Held += len(doomed) - len(requested)
 			if delErr != nil {
 				// Move the cursor past this page anyway. The objects stay
 				// unreferenced, so the next pass over this prefix retries them;
@@ -494,12 +504,12 @@ func (s *ArtworkStorageSweeper) SweepPrefix(ctx context.Context, prefix, token s
 				stats.PrefixDone = next == ""
 				return stats, fmt.Errorf("artwork storage sweep: delete: %w", delErr)
 			}
-			if deleted != len(doomed) {
+			if deleted != len(requested) {
 				// A short count means per-object failures. The objects stay
 				// unreferenced, so the next pass over this prefix retries
 				// them; there is nothing to repair and nothing is lost.
 				slog.WarnContext(ctx, "artwork storage sweep: partial delete",
-					"component", "metadata", "prefix", prefix, "requested", len(doomed), "deleted", deleted)
+					"component", "metadata", "prefix", prefix, "requested", len(requested), "deleted", deleted)
 			}
 		}
 
@@ -510,4 +520,84 @@ func (s *ArtworkStorageSweeper) SweepPrefix(ctx context.Context, prefix, token s
 		}
 	}
 	return stats, nil
+}
+
+// deleteUnlessRecached deletes the doomed objects (keys[i] belongs to the
+// revision originals[i]) under the same row locks as the revision GC, sparing
+// any revision the image cache is caching again. It returns the keys it asked
+// storage to delete.
+//
+// The cache registers a revision with the tracker, finds its content-addressed
+// objects already stored, skips the upload, and publishes the path. Deleting
+// after that check leaves the catalog pointing at missing artwork. So each
+// revision's candidate row is held for the delete: a placeholder row for an
+// untracked revision, a row lock for a tracked one. A tracker upsert arriving
+// meanwhile waits until the objects are gone, and the cache then uploads them
+// again. A row the tracker touched within the age floor means a cache pass may
+// be about to publish the path, and a row locked elsewhere is the GC's to
+// collect; their objects stay for a later pass or the GC. (Inserting the
+// placeholders waits for an upsert already in flight, so its row then shows
+// as recently touched.)
+//
+// The transaction always rolls back: it only holds locks, and rolling back
+// drops the placeholders.
+func (s *ArtworkStorageSweeper) deleteUnlessRecached(ctx context.Context, keys, originals []string) ([]string, int, error) {
+	if s.pool == nil {
+		deleted, err := s.store.Delete(ctx, keys)
+		return keys, deleted, err
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, 0, fmt.Errorf("begin: %w", err)
+	}
+	defer func() {
+		// Bounded like the GC's tombstone commit, so a broken connection
+		// cannot hold the revisions after the sweep has given up.
+		rollbackCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		_ = tx.Rollback(rollbackCtx)
+	}()
+
+	rows, err := tx.Query(ctx, `
+		INSERT INTO artwork_revision_gc_candidates (original_path, object_keys, not_before)
+		SELECT p, ARRAY[p], now() FROM unnest($1::text[]) AS p
+		ON CONFLICT (original_path) DO NOTHING
+		RETURNING original_path`, originals)
+	if err != nil {
+		return nil, 0, fmt.Errorf("hold untracked revisions: %w", err)
+	}
+	placeholders, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, 0, fmt.Errorf("hold untracked revisions: %w", err)
+	}
+	// The placeholders were inserted at now(), so this never returns them. A
+	// revision still inside the GC's grace period stays too.
+	rows, err = tx.Query(ctx, `
+		SELECT original_path FROM artwork_revision_gc_candidates
+		WHERE original_path = ANY($1) AND updated_at < now() - make_interval(secs => $2)
+			AND not_before <= now()
+		FOR UPDATE SKIP LOCKED`, originals, artworkSweepMinAge.Seconds())
+	if err != nil {
+		return nil, 0, fmt.Errorf("lock revisions: %w", err)
+	}
+	locked, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, 0, fmt.Errorf("lock revisions: %w", err)
+	}
+	held := make(map[string]struct{}, len(placeholders)+len(locked))
+	for _, p := range append(placeholders, locked...) {
+		held[p] = struct{}{}
+	}
+
+	deletable := make([]string, 0, len(keys))
+	for i, key := range keys {
+		if _, ok := held[originals[i]]; ok {
+			deletable = append(deletable, key)
+		}
+	}
+	if len(deletable) == 0 {
+		return nil, 0, nil
+	}
+	deleted, err := s.store.Delete(ctx, deletable)
+	return deletable, deleted, err
 }

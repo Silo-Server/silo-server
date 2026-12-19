@@ -188,3 +188,76 @@ describe("paused playback timeout", () => {
     );
   });
 });
+
+describe("transcode preset", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    save.mockReset();
+    save.mockResolvedValue({ values: {} });
+    settings.current = { "playback.transcode_preset": "balanced" };
+  });
+
+  it("defaults to Balanced and saves a selected preset", async () => {
+    render(page);
+    const select = screen.getByRole("combobox", { name: "Transcode preset" });
+    expect(select).toHaveTextContent("Balanced");
+
+    await userEvent.click(select);
+    await userEvent.click(screen.getByRole("option", { name: "Quality" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(save).toHaveBeenCalledWith({ "playback.transcode_preset": "quality" });
+  });
+});
+
+describe("Continue Watching threshold", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    save.mockReset();
+    save.mockResolvedValue({ values: {} });
+    settings.current = {
+      "playback.min_resume_threshold": "5",
+      "playback.min_resume_unit": "percent",
+      "playback.min_resume_minutes": "1",
+    };
+  });
+
+  // Each unit keeps its own number, so switching to minutes shows the saved
+  // minutes rather than reading the percentage as minutes.
+  it("switches to a fixed time into playback and saves the minutes", async () => {
+    render(page);
+    const field = screen.getByRole("spinbutton", { name: "Show in Continue Watching after" });
+    expect(field).toHaveValue(5);
+
+    await userEvent.click(screen.getByRole("combobox", { name: "Unit" }));
+    await userEvent.click(screen.getByRole("option", { name: "minute into playback" }));
+    expect(field).toHaveValue(1);
+
+    await userEvent.clear(field);
+    await userEvent.type(field, "2");
+    expect(screen.getByRole("combobox", { name: "Unit" })).toHaveTextContent(
+      "minutes into playback",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(save).toHaveBeenCalledWith({
+      "playback.min_resume_unit": "minutes",
+      "playback.min_resume_minutes": "2",
+    });
+  });
+
+  // The percentage box is hidden once minutes is picked, so a number typed
+  // there before switching is dropped rather than saved unseen.
+  it("drops an unsaved percentage when switching to minutes", async () => {
+    render(page);
+    const field = screen.getByRole("spinbutton", { name: "Show in Continue Watching after" });
+    await userEvent.clear(field);
+    await userEvent.type(field, "150");
+
+    await userEvent.click(screen.getByRole("combobox", { name: "Unit" }));
+    await userEvent.click(screen.getByRole("option", { name: "minute into playback" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(save).toHaveBeenCalledWith({ "playback.min_resume_unit": "minutes" });
+  });
+});

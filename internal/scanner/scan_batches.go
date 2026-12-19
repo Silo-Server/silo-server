@@ -2,12 +2,18 @@ package scanner
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -71,6 +77,8 @@ func (s *Scanner) newScopeRun(
 	if err != nil {
 		return nil, fmt.Errorf("loading group overrides: %w", err)
 	}
+	subtitleCache := newExternalSubtitleDirCache(folder.Type)
+	subtitleCache.walk = scanWalkListings(ctx)
 	return &scopeRun{
 		folder:         folder,
 		scope:          firstScope(reconcileRoots),
@@ -78,7 +86,7 @@ func (s *Scanner) newScopeRun(
 		roots:          newScanRootInference(folder.Type, folder.ID, rootOverrides, folder.Paths...),
 		groups:         newScanGroupInference(folder.Type, folder.ID, identityOverrides),
 		groupOverrides: groupOverrides,
-		subtitleCache:  newExternalSubtitleDirCache(folder.Type),
+		subtitleCache:  subtitleCache,
 	}, nil
 }
 
@@ -109,6 +117,9 @@ func (run *scopeRun) progress(phase, message string) ProgressUpdate {
 // walk order and a batch at a time. Each batch's scan state is read just
 // before its files are processed and dropped once they are done.
 func (s *Scanner) processPrimaryPaths(ctx context.Context, run *scopeRun, primaryPaths []string) error {
+	ctx, stopWrites := s.batchScanWrites(ctx)
+	defer stopWrites()
+	ctx, flushSeries := s.batchSeriesQueue(ctx, run.folder, run.scope)
 	var wg sync.WaitGroup
 	jobs := make(chan scanJob, s.workerCount())
 	for range s.workerCount() {
@@ -152,7 +163,132 @@ func (s *Scanner) processPrimaryPaths(ctx context.Context, run *scopeRun, primar
 	close(jobs)
 	wg.Wait()
 	stopProgress()
-	return loadErr
+	return errors.Join(loadErr, flushSeries())
+}
+
+type seriesQueueBatchKey struct{}
+
+// batchSeriesQueue lets one scope sync its series queue from the rows the
+// workers committed. Each series fingerprint then sees the whole inventory
+// for the scope, with a single queue write per root even for season packs.
+func (s *Scanner) batchSeriesQueue(ctx context.Context, folder *models.MediaFolder, scope string) (context.Context, func() error) {
+	if s.seriesQueueSyncer == nil || !librarykind.IsTV(folder.Type) || scope == "" {
+		return ctx, func() error { return nil }
+	}
+	dirty := new(atomic.Bool)
+	return context.WithValue(ctx, seriesQueueBatchKey{}, dirty), func() error {
+		if !dirty.Load() {
+			return nil
+		}
+		// A canceled scan can still have committed file rows. Publish their
+		// work so it can be picked up without another filesystem event.
+		queueCtx := ctx
+		if ctx.Err() != nil {
+			var cancel context.CancelFunc
+			queueCtx, cancel = context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer cancel()
+		}
+		if err := s.seriesQueueSyncer.SyncInScope(queueCtx, folder.ID, scope); err != nil {
+			return fmt.Errorf("syncing queued series roots in scope %q: %w", scope, err)
+		}
+		return nil
+	}
+}
+
+type scanWritesKey struct{}
+
+type scanFileWrite struct {
+	path string
+	args []any
+	done chan scanWriteResult
+}
+
+type scanWriteResult struct {
+	file *models.MediaFile
+	err  error
+}
+
+// batchScanWrites combines writes that are ready together while scanner
+// workers probe other files. It never waits for a batch to fill.
+func (s *Scanner) batchScanWrites(ctx context.Context) (context.Context, func()) {
+	limit := min(s.workerCount(), 32)
+	if limit < 2 {
+		return ctx, func() {}
+	}
+	requests := make(chan scanFileWrite, limit)
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		batch := make([]scanFileWrite, 0, limit)
+		queries := make(map[int]string)
+		for first := range requests {
+			batch = append(batch[:0], first)
+			for len(batch) < limit && len(requests) > 0 {
+				batch = append(batch, <-requests)
+			}
+			slices.SortFunc(batch, func(a, b scanFileWrite) int { return strings.Compare(a.path, b.path) })
+			s.writeScanBatch(ctx, batch, queries)
+			clear(batch)
+		}
+	}()
+	return context.WithValue(ctx, scanWritesKey{}, requests), func() {
+		close(requests)
+		<-stopped
+	}
+}
+
+func (s *Scanner) writeScanBatch(ctx context.Context, batch []scanFileWrite, queries map[int]string) {
+	fields := len(batch[0].args)
+	query := queries[len(batch)]
+	if query == "" {
+		query = scanFileUpsertSQL(len(batch), fields)
+		queries[len(batch)] = query
+	}
+	args := make([]any, 0, len(batch)*fields)
+	for _, request := range batch {
+		args = append(args, request.args...)
+	}
+	files, err := s.fileRepo.upsertScannedFiles(ctx, query, args)
+	if _, rejected := errors.AsType[*pgconn.PgError](err); len(batch) > 1 && rejected && ctx.Err() == nil {
+		// Postgres rejected the entire statement. Retry one file at a time
+		// so a stale row or duplicate path cannot discard unrelated files.
+		for _, request := range batch {
+			s.writeScanBatch(ctx, []scanFileWrite{request}, queries)
+		}
+		return
+	}
+	for _, request := range batch {
+		request.done <- scannedWriteResult(files, request.path, err)
+	}
+}
+
+func scannedWriteResult(files map[string]*models.MediaFile, path string, err error) scanWriteResult {
+	file := files[path]
+	if err == nil && file == nil {
+		err = ErrFileNotFound
+	}
+	return scanWriteResult{file: file, err: err}
+}
+
+func (s *Scanner) upsertScannedFile(ctx context.Context, file models.MediaFile) (*models.MediaFile, error) {
+	args, err := fileUpsertArgs(ctx, file)
+	if err != nil {
+		return nil, err
+	}
+	requests, ok := ctx.Value(scanWritesKey{}).(chan scanFileWrite)
+	if !ok {
+		files, err := s.fileRepo.upsertScannedFiles(ctx, scanFileUpsertSQL(1, len(args)), args)
+		result := scannedWriteResult(files, file.FilePath, err)
+		return result.file, result.err
+	}
+	request := scanFileWrite{path: file.FilePath, args: args, done: make(chan scanWriteResult, 1)}
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case requests <- request:
+		result := <-request.done
+		return result.file, result.err
+	}
 }
 
 // loadScanBatch infers the roots and groups of one batch of files, adding them

@@ -238,7 +238,10 @@ func (s *TranscodeSession) subtitleSegmentSource(segNum int) (file string, ready
 	sampledLive := s.liveSubtitleFileLocked()
 	s.mu.Unlock()
 	liveHead, liveOK := s.liveProducedHead()
-	prefetch := (!liveOK || segNum > liveHead+maxSequentialMissingSegments+1) && s.videoPrefetchWaits(segNum)
+	prefetch := false
+	if !liveOK || segNum > liveHead+maxSequentialMissingSegments+1 {
+		prefetch, _ = s.videoPrefetchWaits(segNum)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.liveSubtitleFileLocked() != sampledLive {
@@ -956,6 +959,13 @@ func validCopyHLSVideoRange(opts TranscodeOpts) bool {
 // query, keeping every other parameter byte-for-byte.
 func splitSubtitleRenditionQuery(rawQuery string) (rendition, rest string) {
 	return splitQueryParam(rawQuery, SubtitleRenditionQueryParam)
+}
+
+// WithoutQueryParam removes parameter key from a raw query, keeping every
+// other parameter byte-for-byte.
+func WithoutQueryParam(rawQuery, key string) string {
+	_, rest := splitQueryParam(rawQuery, key)
+	return rest
 }
 
 // splitQueryParam removes parameter key from a raw query, keeping every other

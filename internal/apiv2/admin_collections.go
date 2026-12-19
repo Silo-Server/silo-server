@@ -9,6 +9,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	catalogsvc "github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/collectionutil"
+	"github.com/Silo-Server/silo-server/internal/httpetag"
 	"github.com/Silo-Server/silo-server/internal/mdblist"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -399,7 +400,7 @@ func (reg *Registry) reorderAdminCollections(ctx context.Context, in *AdminColle
 		if readErr != nil {
 			return nil, readErr
 		}
-		tag, _ := ParseEntityTag(now.ETag)
+		tag, _ := httpetag.Parse(now.ETag)
 		return nil, StaleVersionProblem(tag)
 	}
 	if e != nil {
@@ -435,7 +436,7 @@ func (reg *Registry) reorderAdminCollectionItems(ctx context.Context, in *AdminC
 		if readErr != nil {
 			return nil, readErr
 		}
-		tag, _ := ParseEntityTag(now.ETag)
+		tag, _ := httpetag.Parse(now.ETag)
 		return nil, StaleVersionProblem(tag)
 	}
 	if e != nil {

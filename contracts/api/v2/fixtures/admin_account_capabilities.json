@@ -1,5 +1,5 @@
 {
-  "revision": "9bbced9baa09b5ad44e2d02f5cb46f8c4418591acddb996fedc5a18865ecac44",
+  "revision": "4c5aaeae6e24e5b89ecc4b49ab282f3e6f32c871e0549c388baaf6ed072ffcb6",
   "state": "available",
   "allowed": true,
   "available": true,
@@ -34,5 +34,10 @@
   "profile_section_validation": true,
   "profile_avatar_writes": true,
   "title_allowances": false,
-  "home_dismissals": false
+  "server_collection_allowances": false,
+  "home_dismissals": false,
+  "sign_in_links": true,
+  "sign_in_link_email": true,
+  "app_keys": true,
+  "profile_set_edits": true
 }

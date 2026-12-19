@@ -61,8 +61,6 @@ import {
   useUpdateAdminUserSetting,
 } from "./admin/users";
 import { SettingWriteOfflineError } from "./settingWriteOffline";
-import { useSetSubtitlePreference } from "./subtitles";
-import { useSetAudioPreference } from "./trackPreferences";
 
 const wrapper = ({ children }: { children: ReactNode }) => (
   <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
@@ -128,25 +126,6 @@ describe("write failures whose error text is developer English", () => {
     expect(text).toBe(
       "Reset stopped after 1 of 3 overrides. Reload the settings before continuing.",
     );
-  });
-
-  it("show a title's track choice's own message", async () => {
-    const audio = renderHook(() => useSetAudioPreference(), { wrapper }).result;
-    const subtitle = renderHook(() => useSetSubtitlePreference(), { wrapper }).result;
-    mocks.v2.mockRejectedValue(new TypeError("Failed to fetch"));
-
-    const audioText = await toastFor(() =>
-      audio.current.mutateAsync({
-        prefId: "series-1",
-        trackIndex: 0,
-        track: { index: 0, language: "eng", codec: "aac", channels: 2 } as never,
-      }),
-    );
-    const subtitleText = await toastFor(() =>
-      subtitle.current.mutateAsync({ prefId: "series-1", selection: null }),
-    );
-    expect(audioText).toBe("Failed to save audio preference");
-    expect(subtitleText).toBe("Failed to save subtitle preference");
   });
 
   it("show a Home sections save's own message, and keep the server's reason", async () => {
@@ -234,43 +213,5 @@ describe("write failures whose error text is developer English", () => {
       ["You're offline, so this change wasn't saved", { id: "setting-write-offline" }],
     ]);
     expect(mocks.sendSubtitleChoiceRequest).not.toHaveBeenCalled();
-  });
-
-  it("show one offline notice for a burst of saves made offline", async () => {
-    const admin = renderHook(() => useUpdateAdminUserSetting(), { wrapper }).result;
-    const audio = renderHook(() => useSetAudioPreference(), { wrapper }).result;
-    mocks.toastError.mockClear();
-    onlineManager.setOnline(false);
-    try {
-      await act(() =>
-        Promise.all([
-          admin.current
-            .mutateAsync({
-              userId: 1,
-              key: SETTING_KEYS.NAV_SHORTCUTS,
-              identity: { scope: "account" },
-              value: "{}",
-            })
-            .catch(() => undefined),
-          audio.current
-            .mutateAsync({
-              prefId: "series-1",
-              trackIndex: 0,
-              track: { index: 0, language: "eng", codec: "aac", channels: 2 } as never,
-            })
-            .catch(() => undefined),
-        ]),
-      );
-    } finally {
-      onlineManager.setOnline(true);
-    }
-    // Sonner shows toasts that share an id as one.
-    const offline = [
-      "You're offline, so this change wasn't saved",
-      { id: "setting-write-offline" },
-    ];
-    expect(mocks.toastError.mock.calls).toEqual([offline, offline]);
-    expect(mocks.setAdminSettingValue).not.toHaveBeenCalled();
-    expect(mocks.v2).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,5 @@
 {
-  "revision": "b46645c263efc9882f456387c554d55bf21f07ba734e4940d83fe6880ce3c1e2",
+  "revision": "4eac72ce21bf036a31682cbb921dbe84cb0f658520c88a05cdcd68ba0808d80b",
   "state": "available",
   "allowed": true,
   "people_media_scope": true,
@@ -8,6 +8,7 @@
   "video_with_episodes_scope": true,
   "extended_query_rules": true,
   "show_title_rules": true,
+  "keyword_rules": true,
   "letter_index": true,
   "item_collections": true,
   "provider": "meilisearch",

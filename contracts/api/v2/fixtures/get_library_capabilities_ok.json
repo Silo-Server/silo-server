@@ -1,9 +1,10 @@
 {
-  "revision": "b93cfec12436fabad75570e9dcc9d71f4618c24d986a436ac1d36db6f53acc52",
+  "revision": "7d52f8e632afcb9c653c0e75ebe796066c8c1413ca577beaaea31f74bc56d200",
   "state": "available",
   "allowed": true,
   "realtime_monitoring": true,
   "trickplay": true,
+  "trickplay_sidecars": true,
   "trickplay_supported": false,
   "ignore_unmatched": true,
   "box_sets": true,

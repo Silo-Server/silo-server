@@ -14,7 +14,7 @@ Jellyfin-compatible surface has no matching operation.
 | `registerDirectConnectionPeer` | POST `/api/v2/direct-connections/registration` | enrollment ticket | `204` |
 | `getDirectConnectionNetmap` | GET `/api/v2/direct-connections/netmap` | enrollment ticket | `200` netmap |
 | `connectDirectConnectionSignal` | GET `/api/v2/direct-connections/signal` | enrollment ticket | `101` WebSocket |
-| `listAdminDirectConnectionPeers` | GET `/api/v2/admin/direct-connections/peers` | acting administrator | `200` peer list |
+| `listAdminDirectConnectionPeers` | GET `/api/v2/admin/direct-connections/peers` | acting administrator | `200` peer page |
 | `getAdminDirectConnectionsStatus`, `getAdminDirectConnectionsCapabilities` | GET `/api/v2/admin/direct-connections/status` and `/capabilities` | acting administrator | `200` |
 
 The playback operations `startPlayback`, `replanPlayback`,
@@ -141,15 +141,23 @@ A client withdraws on sign-out.
 The server also withdraws an enrollment on its own, so the ticket stops working
 and the signaling stream closes. It does so when the profile that enrolled the device
 forgets it in the account's device settings, when a login session ends by
-sign-out or revocation (including an administrator revoking that one session),
-for every entry that session last enrolled or renewed, whatever device ID it named,
+sign-out or revocation (including an administrator revoking that one session)
+or because the app key that opened it was revoked (the person or an
+administrator removing the device key, unlinking the sign-in identity the key is
+bound to, the key's first use after its sign-in provider was uninstalled, or an
+ownership transfer revoking the new Owner's keys) or because the app key switch
+went off (the settings write or restore that turns `auth.app_key_sign_in` off or
+demo mode on, which ends every session a key opened, or the renewal of such a
+session that the switch-off missed), for every entry that session
+last enrolled or renewed, whatever device ID it named,
 and when a profile is deleted, for every enrollment whose entry records that
 profile. Other profiles' enrollments stay, a device last enrolled by another
 profile included, and so does an entry that another login session has renewed
 since.
 
 It withdraws every enrollment of an account when an administrator disables it,
-resets its password, signs it out everywhere, or deletes it, when the account
+promotes it to administrator, resets its password, signs it out everywhere, or
+deletes it, when the account
 owner resets the password, or when a sign-in provider check revokes the account's
 sessions. A password change that signs out the account's other sessions
 withdraws every enrollment except one that the changing session itself last
@@ -241,9 +249,27 @@ the next pass, and ticket expiry stays the backstop. The
 
 `GET /api/v2/admin/direct-connections/peers` (`listAdminDirectConnectionPeers`)
 lists the devices that have a direct path to the API host now. It requires the
-acting administrator; no other caller sees an endpoint. The response is `{items}`,
-ordered by `user_id` and then `device_id`, with no pagination because the list
-is bounded by the host's peer cache. Each item has:
+acting administrator; no other caller sees an endpoint. The response is
+`{items, page, total, engine_running}`, ordered by `user_id` and then
+`device_id`. The query takes:
+
+| Parameter | Meaning |
+|---|---|
+| `limit` | Page size; default 50, maximum 200. |
+| `cursor` | The `page.next_cursor` of the previous page. A cursor is bound to the acting administrator, the active profile, `q` and `limit`; a malformed, tampered or other-query cursor answers `400` with the invalid-cursor type. |
+| `q` | At most 200 characters, trimmed. A device matches when `q` is a case-insensitive substring of its account's username, its name or its device ID. Empty after trimming means no search. |
+
+`page` is the shared page state: `next_cursor` is present only when more rows
+follow, and `has_more` says the same. `total` is the number of devices that match
+`q` (all of them without `q`), counted when the page is read; it is not a snapshot
+of the page, so a device that connects between two page reads can shift the rows.
+`engine_running` is `true` when the replica that answered runs the engine with
+its coordination service attached, and `false` when it does not. Every page
+carries it: the first page, a continuation and a search. The flag and the list
+come from one engine: if that engine stops while the list is read, the page is
+empty and the flag is `false`.
+A client that read the whole list before now gets the first 50 rows unless it
+pages. Each item has:
 
 | Field | Meaning |
 |---|---|
@@ -257,10 +283,27 @@ is bounded by the host's peer cache. Each item has:
 | `connected_at` | When the device's path last became direct. |
 
 The list shows the answering replica's view: it holds the devices that have a
-direct path to the engine on that replica. It is empty while that engine is off,
-and a replica that does not run the engine always returns an empty list, which
-means only that. The item has no rate field. A missing service answers `503
+direct path to the engine on that replica. A replica that does not run the engine
+(the engine is off, another replica holds it, or it has no coordination service)
+answers every read, first page and continuation and search alike, with no
+items, a `total` of 0, no cursor and
+`engine_running: false`. That says nothing about the devices on the other
+replicas, so a client that has rows keeps them and keeps its cursor, and reads
+again. An empty page with `engine_running: true` is the engine's own answer: no
+device past the cursor, or matching the search, has a direct path to that engine
+now, and the list ends there. Right after an engine starts on a replica, devices
+appear as they reconnect, so a page read in that window can be empty before they
+do. The item has no rate field. A missing service answers `503
 dependency_unavailable`.
+
+A page without `q` reads the names of the accounts on that page only, and a name
+read never fails it. When the read fails, the page has empty names. When the read is
+incomplete, because an account's name or its device names could not be read, the
+page keeps the names it did read and leaves the others empty. A search reads the
+names of every account in the list, since a name can match, and answers `503
+dependency_unavailable` when there is no name service, when the read fails, or
+when the read is incomplete; an account that does not exist is a missing name, not
+a failure.
 
 ## Problem Codes
 
@@ -297,7 +340,12 @@ Error codes under `422`:
 
 A media request that reaches the direct path while the server cannot tie the
 peer to an enrolled device is answered `421` with a plain-text body, before any
-router sees it. A client reads `421` as "the path is not ready".
+router sees it. A client reads `421` as "the path is not ready". A request from
+an enrolled peer that arrives before the API host has direct evidence of its own
+(see [Media Transport](#media-transport)) first waits up to 750 ms for it. When
+that wait runs out, the same peer's requests that still find no direct evidence
+get `421` at once for 30 seconds, unless the peer registers another engine or
+other endpoints, or the API host confirms it.
 
 ## Media Transport
 
@@ -315,13 +363,45 @@ and `direct`. A missing field means `regular`.
   for it, the device is not enrolled, direct connections are off, the path is not
   live, or a media proxy serves the media. A reused session transport and a seek
   re-anchor keep the session's value.
+- The API host pings each device every 500 ms. A device can receive its own
+  direct pong first. When a start or replan asks for `direct`, the host waits
+  up to 750 ms for its own confirmation if the device's registration already
+  confirms the current host engine and the engine holds the device as a peer.
+  Concurrent requests for that claim share the first request's deadline.
+  A seek re-anchor and a request with no such claim do not wait. Concurrent
+  replans for one account and device share a preliminary lookup before
+  the confirmation wait. Each caller allows up to 100 ms for the lookup,
+  capped at half its remaining request time. A live retry can take over
+  if the first caller cancels. When this lookup times out or all eight
+  checks are busy with other devices, the replan skips the wait and uses
+  the path available when it runs.
+- After a timeout the host answers immediately for 30 seconds for the same
+  device engine, registered endpoints and confirmed host endpoint. A change
+  to any of these or a confirmation by the host allows another wait.
+  If enough devices fail to answer pings, one probe round can exceed the
+  wait. The server then chooses the transport using its current evidence.
 - When the plan says `direct`, the client sends the requests it would send to its
   saved base URL, and only those, through the engine to the API host.
+- A failure recovery (`failure_recovery` or `seek_failure_recovery`) that moves
+  the media from one path to the other is a path failure, not a recipe failure.
+  The failed plan's recipe stays eligible, even when the request lists its key as
+  attempted. A recovery moves the media when it asks for `regular` after a
+  `direct` plan (rule 9), or when it asks for `direct` after a `regular` plan the
+  API host served and the API host's direct path to the device is live when the
+  recovery arrives, for example after a client loses its local route. A recovery
+  that asks for `direct` while the path is not live, or after a plan a media proxy
+  served, may be served on the path that failed, so the failed recipe is excluded
+  as after any other failure. A plan moves onto the direct path this way once
+  in an attempt: when the attempt already served it over the direct path, under
+  any path generation, or the server cannot tell, its recipe is excluded, so a
+  recipe that fails on its own is not passed between the two paths at every
+  recovery.
 
 A device enrolled with `connection_path` `direct_only` never gets a proxy origin
-from start, replan, seek or the probe redirect: the API host serves its media. The
-planner reads the device's enrollment once per request. When it cannot read it, the
-planner treats the device as `direct_only`. When the operator sets `proxy_only`
+from start, replan, seek or the probe redirect. The API host serves its media.
+The planner uses the enrollment in effect after any path wait, including a
+change to `direct_only` made during the wait. When it cannot read the enrollment,
+the planner treats the device as `direct_only`. When the operator sets `proxy_only`
 egress for every delivery, a `direct_only` device has no legal route for any media
 and the start or replan ends in the final `routing_policy_unsatisfied`; a start or
 replan whose enrollment cannot be read answers `503` `dependency_unavailable` with
@@ -353,7 +433,11 @@ connection class. It is valid for 2 minutes.
   device also holds a live direct path. It sends class `direct` for a request over
   the direct path only when the peer is the enrolled device of the same account and the
   API host's path to it is live and confirmed, and still the path the request
-  arrived on. Otherwise it sends none.
+  arrived on. It rechecks enrollment after waiting and issues no receipt if
+  the device has withdrawn. The listener and receipt check share
+  one 750 ms wait budget for the direct probe. If the remaining time runs
+  out, the probe can still send bytes without a receipt. The probe redirect
+  itself does not wait.
 - A media proxy sends class `regular` for a probe token that names a device. A
   proxy serves an enrolled device's probe only when it advertises
   `connection_receipt_v1` and knows its own node ID; otherwise the redirect is
@@ -413,8 +497,8 @@ follows the wire rule.
    with subprotocol `derp`. The client applies `ack_decimation` and
    `receive_window_mib` to new direct connections after each refetch. First-party
    engine: pass the base URL as `coordclient.Options.BaseURL` and return the
-   ticket from `Options.Headers`; start `n4.Policy` from `n4.DefaultClientPolicy()`
-   and set `ACKDecimation` and, in bytes, `StreamWindow`; `InitialStreamWindow`
+   ticket from `Options.Headers`; start `peerhttp3.Policy` from `peerhttp3.DefaultClientPolicy()`
+   and set `ACKDecimation` and, in bytes, `MaxStreamReceiveWindow`; `InitialStreamReceiveWindow`
    keeps the default of 4 MiB, and the module derives the connection windows
    from the stream windows.
 4. Media transport: send `media_transport=direct` on start, replan and the probe
@@ -429,8 +513,14 @@ follows the wire rule.
    `/api/v2/stream/abc`. Logical URLs stay on the saved base URL.
 5. Direct only: a `direct_only` client accepts a `regular` plan only on a URL its
    active local route covers. Otherwise it stops and tells the user, with a
-   one-tap switch to Automatic. A failure of a `direct_only` client does not
-   lower its learned bandwidth limit.
+   one-tap switch to Automatic. The rule covers the plan's subtitles and fonts as
+   well as its stream: the client fetches a `regular` plan's
+   `subtitle.inventory[].url`, `subtitle.inventory[].font_bundle_url` and
+   `subtitle.artifact.url` over the same local route, and does not move them
+   back to the saved address when the local route goes away. The server makes
+   those URLs relative in every plan, like a `direct_only` device's `stream.url`,
+   so the local route that covers the stream covers them too. A failure of a
+   `direct_only` client does not lower its learned bandwidth limit.
    When a start replay or a replan replay answers the terminal
    `replacement_required`, the client shows no error. After a replan replay it
    stops that session (`stopPlayback`) and starts a new attempt with a fresh ID;
@@ -448,13 +538,14 @@ follows the wire rule.
    ready. An `automatic` client replans with `media_transport=regular`. A
    `direct_only` client stops as in rule 5. The client learns no bandwidth
    limit from it. The server treats that replan as a path failure, not a recipe
-   failure, so the plan that was playing stays eligible on the regular path.
+   failure, so the plan that was playing stays eligible on the regular path (see
+   [Media Transport](#media-transport)).
 
 ## Protocol Revision
 
 `protocol_revision` names one version of the direct protocol between a client
 engine and the server. The shunpike module owns the value: `coordination/protocol`
-exports the string constant `ProtocolRevision`, and the server publishes it
+exports the string constant `Revision`, and the server publishes it
 unchanged. It is `"1"` today. It covers:
 
 - the registration and netmap JSON shapes, limits and decoder rules in the module's
@@ -514,6 +605,25 @@ identify the replica.
 Generated [OpenAPI](../contracts/api/v2/openapi.json) defines the exact schemas
 and additive feature, state, and reason vocabularies.
 
+A host can also carry `endpoint_candidates`, `{items}` with one `{endpoint, source}`
+per address the engine registers, in the engine's order and capped at 64 entries.
+`endpoint` is `host:port`. `source` is `announced` (an entry of the announced
+endpoints setting), `stun`, `port_mapping`, `stun_local_port`, `local` or
+`unknown`; a client treats a value it does not know as `unknown`. The field is
+present only while `enabled` is true, the replica that answers holds the running
+engine with a valid lease, and that engine has reported a list. Otherwise it is
+absent, which says nothing about the other replicas. After direct connections turn
+on it appears once a check has completed and the engine has reported. After they
+turn off it disappears as soon as the replica applies the setting and stops its
+engine, and `enabled` turns false when the next check completes, up to 15 seconds
+later, so a read in between can show `enabled: true` without the field. The replica
+applies a saved setting when it receives the settings-change event, and rereads the
+settings within a minute if it missed the event; a read before then still shows the
+state from before the save. An address shows under
+the first source that found it, so an announced entry equal to another source's
+address shows under that source. When an address changes, the old and the new can
+both show for about five minutes.
+
 The administrator setting `direct_connections.announced_endpoints` lists the
 `host:port` entries the server announces to devices beside the endpoints it
 discovers. It is empty by default. An entry is an IP literal or a DNS name with a
@@ -539,6 +649,17 @@ discovery and port mapping are off and `port_mapping` is `off` with reason
 `admin_off`. Probe errors and timeouts produce `degraded/probe_failed`
 for the affected observations. A probe that sends and gets no STUN reply in either
 family leaves `nat_mapping`, `ipv4`, and `ipv6` at `off/probe_failed`.
+On the replica that runs the engine, once the engine has STUN results and the
+probe's `nat_mapping` row is `on` or `degraded/mapping_varies`, the row describes
+the engine's own UDP port instead of the probe's. It is `degraded/mapping_varies`
+when the engine's STUN servers saw its IPv4 mapping change by destination (the
+engine then registers a `stun_local_port` candidate) or saw more than one public
+endpoint in a family, and `on` otherwise. The engine keeps that candidate for
+about five minutes after it last sees it, so the row can stay degraded that long
+after the mapping stops varying. `detail` lists the engine's STUN endpoints. The
+probe sends from a port of its own, which a router can map differently from the
+engine's port. Without engine results, or when the probe reached no verdict, the
+row keeps the probe's evidence.
 Otherwise the `ipv4` and `ipv6` rows follow the probe's evidence for their family.
 A reply in the family makes the row `on`, with the address. A family the probe did
 not send in, where the host has no address, is `off/not_available`. A family the

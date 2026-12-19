@@ -14,19 +14,19 @@ import (
 )
 
 type fakeAdminItemMetadata struct {
-	calls, userID int
-	id            string
-	mode          adminjob.ItemRefreshMode
-	update        handlers.UpdateItemMetadataRequest
-	clear         []string
+	calls, userID, libraryID int
+	id                       string
+	mode                     adminjob.ItemRefreshMode
+	update                   handlers.UpdateItemMetadataRequest
+	clear                    []string
 	// resolveErr fails the refresh's resolve; queued counts queued jobs.
 	resolveErr error
 	queued     int
 }
 
-func (f *fakeAdminItemMetadata) ResolveItemMetadataRefresh(_ context.Context, id string, mode adminjob.ItemRefreshMode) (*adminjob.ItemRefreshRequest, error) {
+func (f *fakeAdminItemMetadata) ResolveItemMetadataRefresh(_ context.Context, id string, libraryID int, mode adminjob.ItemRefreshMode) (*adminjob.ItemRefreshRequest, error) {
 	f.calls++
-	f.id, f.mode = id, mode
+	f.id, f.libraryID, f.mode = id, libraryID, mode
 	if f.resolveErr != nil {
 		return nil, f.resolveErr
 	}
@@ -64,5 +64,22 @@ func TestRefreshAdminItemMetadataRefusesReorderedChildReset(t *testing.T) {
 	}
 	if items.queued != 0 {
 		t.Fatalf("a refused reset queued %d jobs", items.queued)
+	}
+}
+
+func TestCompleteRefreshLibraryScope(t *testing.T) {
+	deps := fixtureDeps()
+	items := &fakeAdminItemMetadata{}
+	deps.AdminItemMetadata = items
+	h := newTestHandler(t, deps)
+	path := Prefix + "/admin/items/item-1/refresh-metadata"
+	rec := do(t, h, http.MethodPost, path, `{"mode":"complete","library_id":"17"}`, bearer(memberToken))
+	if rec.Code != http.StatusAccepted || items.libraryID != 17 || items.mode != adminjob.ItemRefreshModeComplete {
+		t.Fatalf("complete refresh: status %d, library %d, mode %q", rec.Code, items.libraryID, items.mode)
+	}
+	rec = do(t, h, http.MethodPost, path, `{"mode":"complete","library_id":"0"}`, bearer(memberToken))
+	requireProblem(t, rec, TypeValidationFailed)
+	if items.queued != 1 {
+		t.Fatalf("invalid library queued a refresh")
 	}
 }

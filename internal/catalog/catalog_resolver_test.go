@@ -63,6 +63,32 @@ func TestValidateCatalogQueryRequest_RejectsPersonalizedSortWithoutProfileScoped
 	}
 }
 
+// /catalog/query and the personal sources, such as the watchlist, take a
+// keyword rule, and refuse one with no keyword.
+func TestValidateCatalogRequestsTakeKeywordRules(t *testing.T) {
+	rule := func(value any) QueryDefinition {
+		return QueryDefinition{Match: "all", Groups: []QueryGroup{{Match: "all", Rules: []QueryRule{{Field: "keyword", Op: "is", Value: value}}}}}
+	}
+	validate := map[string]func(CatalogRequest) error{
+		"query": func(req CatalogRequest) error {
+			req.Source = CatalogSourceQuery
+			return validateCatalogQueryRequest(req, true)
+		},
+		"watchlist": func(req CatalogRequest) error {
+			req.Source = CatalogSourceWatchlist
+			return validateCatalogPersonalRequest(req, true)
+		},
+	}
+	for source, check := range validate {
+		if err := check(CatalogRequest{Query: rule("anime")}); err != nil {
+			t.Errorf("%s: keyword rule refused: %v", source, err)
+		}
+		if err := check(CatalogRequest{Query: rule("  ")}); err == nil {
+			t.Errorf("%s: blank keyword accepted", source)
+		}
+	}
+}
+
 type recordingFacetFetcher struct {
 	mu               sync.Mutex
 	peopleKinds      []models.PersonKind
@@ -131,4 +157,27 @@ type fakeSearchProvider struct {
 func (f *fakeSearchProvider) Search(_ context.Context, req CatalogSearchRequest) (*CatalogSearchResult, error) {
 	f.requests = append(f.requests, req)
 	return f.result, nil
+}
+
+// TestFilterCatalogNamePrefixHashMatchesLetterIndex checks the in-memory
+// filter files # the way the letter index does: digits, symbols, other
+// scripts, and an empty title, but not accented Latin initials, which fold to
+// their letter.
+func TestFilterCatalogNamePrefixHashMatchesLetterIndex(t *testing.T) {
+	items := []*models.MediaItem{
+		{Title: "1923"},
+		{Title: "#Alive"},
+		{Title: "Ωmega"},
+		{Title: "The Hobbit", SortTitle: "Hobbit, The"},
+		{Title: "Élite"},
+		{Title: "Alpha"},
+		{Title: ""},
+	}
+	var got []string
+	for _, item := range filterCatalogNamePrefix(items, "#") {
+		got = append(got, item.Title)
+	}
+	if want := []string{"1923", "#Alive", "Ωmega", ""}; !slices.Equal(got, want) {
+		t.Fatalf("name prefix # kept %q, want %q", got, want)
+	}
 }

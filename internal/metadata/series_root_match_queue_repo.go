@@ -512,6 +512,20 @@ func (r *SeriesRootMatchQueueRepository) Claim(ctx context.Context, limit int) (
 	return jobs, nil
 }
 
+// A season scan covers its parent show through the files in that season.
+// Use the same scope when making the first attempt due and when claiming it.
+const seriesRootInScopeSQL = `(
+	q.observed_root_path = $2 OR q.observed_root_path LIKE $3 ESCAPE '\' OR
+	EXISTS (
+		SELECT 1
+		FROM media_files mf
+		WHERE mf.media_folder_id = q.media_folder_id
+		  AND mf.observed_root_path = q.observed_root_path
+		  AND mf.missing_since IS NULL AND mf.extra_id IS NULL
+		  AND (mf.file_path = $2 OR mf.file_path LIKE $3 ESCAPE '\')
+	)
+)`
+
 func (r *SeriesRootMatchQueueRepository) ClaimByFolderAndPathPrefix(
 	ctx context.Context,
 	folderID int,
@@ -546,17 +560,7 @@ func (r *SeriesRootMatchQueueRepository) ClaimByFolderAndPathPrefix(
 			  AND q.available_at <= NOW()
 			  AND folders.enabled = true
 			  AND lower(trim(folders.type)) IN ('series', 'tv', 'show', 'tvshows', 'mixed')
-			  AND (
-				q.observed_root_path = $2 OR q.observed_root_path LIKE $3 ESCAPE '\' OR
-				EXISTS (
-					SELECT 1
-					FROM media_files mf
-					WHERE mf.media_folder_id = q.media_folder_id
-					  AND mf.observed_root_path = q.observed_root_path
-					  AND mf.missing_since IS NULL AND mf.extra_id IS NULL
-					  AND (mf.file_path = $2 OR mf.file_path LIKE $3 ESCAPE '\')
-				)
-			  )
+			  AND `+seriesRootInScopeSQL+`
 			  AND EXISTS (
 				SELECT 1
 				FROM media_files mf
@@ -774,6 +778,41 @@ func (r *SeriesRootMatchQueueRepository) RetryNowByFolder(ctx context.Context, f
 	`, folderID)
 	if err != nil {
 		return 0, fmt.Errorf("retrying series root queue now: %w", err)
+	}
+	return int(tag.RowsAffected()), nil
+}
+
+// FlushQuietWindow makes the first attempt at a root due now instead of when
+// its quiet window ends. A scan that has finished listing its scope will queue
+// no more files for these roots, so the wait that coalesces a burst of file
+// events has no more to gain. Only rows never attempted and not leased move: a
+// row backed off after a failure keeps its backoff. An empty pathPrefix flushes
+// the whole folder. It returns the number of rows made due.
+func (r *SeriesRootMatchQueueRepository) FlushQuietWindow(ctx context.Context, folderID int, pathPrefix string) (int, error) {
+	if err := r.requireConfigured(); err != nil {
+		return 0, err
+	}
+	if err := requirePositiveSeriesQueueID("folder id", folderID); err != nil {
+		return 0, err
+	}
+	scopeExact, scopeLike := "", ""
+	if strings.TrimSpace(pathPrefix) != "" {
+		scopeExact = filepath.Clean(pathPrefix)
+		scopeLike = pathPrefixLike(scopeExact)
+	}
+	tag, err := r.pool.Exec(ctx, `
+		UPDATE series_root_match_queue q
+		SET available_at = LEAST(q.available_at, NOW()),
+			updated_at = NOW()
+		WHERE q.media_folder_id = $1
+		  AND q.state = 'pending'
+		  AND q.attempt_count = 0
+		  AND q.lease_token = ''
+		  AND q.available_at > NOW()
+		  AND ($2 = '' OR `+seriesRootInScopeSQL+`)
+	`, folderID, scopeExact, scopeLike)
+	if err != nil {
+		return 0, fmt.Errorf("flushing series root queue quiet window: %w", err)
 	}
 	return int(tag.RowsAffected()), nil
 }

@@ -32,6 +32,30 @@ type nativeEndClaim struct {
 	earlierStopID string
 }
 
+// sharedPlanStore is a plan store every API server shares, with the progress
+// each of them saves.
+type sharedPlanStore interface {
+	playback.PlanStoreV3
+	playback.SharedProgressStore
+}
+
+// UseSharedPlanStore makes store the handler's plan store, and the one that
+// decides whether a play this server sees as stalled ends on every server.
+func (h *PlaybackHandler) UseSharedPlanStore(store sharedPlanStore) {
+	h.PlanStoreV3 = store
+	if manager, ok := h.sessionMgr.(sharedProgressUser); ok {
+		manager.SetSharedProgress(store, stalledStopID)
+	}
+}
+
+type sharedProgressUser interface {
+	SetSharedProgress(store playback.SharedProgressStore, stopID func(sessionID string) string)
+}
+
+// The session manager is probed at run time; without this, a renamed method
+// would leave each server ending plays from its own copy without a sign.
+var _ sharedProgressUser = (*playback.SessionManager)(nil)
+
 // claimNativeEnd denies the session's tokens everywhere, stops its attempt
 // row under stopID, and claims the finalization of whichever stop won the
 // row, so a winner that died before finishing is taken over here.
@@ -120,11 +144,10 @@ func (c nativeEndClaim) leased() bool {
 	return c.store != nil
 }
 
-// ownEnd reports whether the claim finalizes the end its caller made, as
-// opposed to an earlier stop that won the row and never finished, which the
-// caller must finish with that stop's own writers (FinishOtherEnd).
+// ownEnd sends an interrupted stop or unplayed preparation through
+// finishStop, so even an expiry or abort skips the unplayed session's writers.
 func (c nativeEndClaim) ownEnd(stopID string) bool {
-	return c.store == nil || c.receipt.StopID == stopID
+	return !c.receipt.Unplayed && (c.store == nil || c.receipt.StopID == stopID)
 }
 
 // FinishOtherEnd finalizes the earlier stop a claim took over, from the
@@ -142,6 +165,9 @@ func (h *PlaybackHandler) FinishOtherEnd(ctx context.Context, claim nativeEndCla
 // applyAccepted moves a session snapshot to the final sample its attempt
 // accepted, which can be newer than the snapshot.
 func (c nativeEndClaim) applyAccepted(session *playback.Session) {
+	if c.store != nil {
+		session.PreparingParty = c.receipt.Unplayed
+	}
 	if c.store != nil && c.receipt.Accepted != nil {
 		session.Position, session.IsPaused = c.receipt.Accepted.Position, c.receipt.Accepted.IsPaused
 	}

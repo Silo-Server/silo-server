@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"mime"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
+	"github.com/Silo-Server/silo-server/internal/mediacontainer"
 	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
 
@@ -112,7 +114,7 @@ func TestQSVToneMapBitmapSubtitlesCompositeOnOpenCL(t *testing.T) {
 		return args[slices.Index(args, "-filter_complex")+1]
 	}
 
-	wantPGS := "[0:v:0]" + tonemap.IntelOpenCLToneMapFilter(tonemap.SourcePQ, 1080) + ",split=3[bsmain][bsref1][bsref2];" +
+	wantPGS := "[0:v:0]" + tonemap.IntelOpenCLToneMapFilter(tonemap.HardwareFilterOpenCL, tonemap.SourcePQ, 1080) + ",split=3[bsmain][bsref1][bsref2];" +
 		gpuPGSFitSubgraph(0, openCLBitmapSubtitleUploadFilter) +
 		"[bsmain][sub]overlay_opencl=eof_action=pass," +
 		tonemap.IntelOpenCLReturnFilter() + "," + tonemap.QSVInteropFilter() + "," + tonemap.HDRMetadataRemovalFilter() + "[vout]"
@@ -120,7 +122,7 @@ func TestQSVToneMapBitmapSubtitlesCompositeOnOpenCL(t *testing.T) {
 		t.Fatalf("QSV HDR PGS bitmap burn-in graph:\n got %s\nwant %s", got, wantPGS)
 	}
 
-	wantVobSub := "[0:v:0]" + tonemap.IntelOpenCLToneMapFilter(tonemap.SourcePQ, 0) + "[vmain];" +
+	wantVobSub := "[0:v:0]" + tonemap.IntelOpenCLToneMapFilter(tonemap.HardwareFilterOpenCL, tonemap.SourcePQ, 0) + "[vmain];" +
 		"[0:s:0]scale=out_color_matrix=bt709:out_range=tv,format=yuva420p,hwupload=derive_device=opencl[sub];" +
 		"[vmain][sub]overlay_opencl=eof_action=pass,scale_opencl=w=-2:h=1080," +
 		tonemap.IntelOpenCLReturnFilter() + "," + tonemap.QSVInteropFilter() + "," + tonemap.HDRMetadataRemovalFilter() + "[vout]"
@@ -521,13 +523,13 @@ func withSubtitle(opts TranscodeOpts, codec string) TranscodeOpts {
 	return opts
 }
 
-var mixedStageWant = []string{"-vf bwdif=mode=send_frame:deint=interlaced,format=nv12,hwupload,scale_cuda=w=-2:h=720:format=nv12", "-c:v h264_nvenc"}
+var mixedStageWant = []string{"-vf bwdif=mode=send_frame:deint=interlaced,format=nv12,hwupload,scale_cuda=w=-2:h=720:interp_algo=lanczos:format=nv12", "-c:v h264_nvenc"}
 
 // Mixed stages decode on the CPU, upload with the device-aware hwupload
 // (hwupload_cuda ignores -filter_hw_device), and let FFmpeg autorotate.
 var mixedStageForbid = []string{"-hwaccel cuda", "-hwaccel_device", "hwupload_cuda", "-noautorotate"}
 
-var fullHardwareNVENC = []string{"-c:v h264_nvenc", "-hwaccel cuda -hwaccel_output_format cuda -noautorotate -hwaccel_device 1 ", "-vf bwdif_cuda=mode=send_frame:deint=interlaced,scale_cuda=w=-2:h=720:format=nv12"}
+var fullHardwareNVENC = []string{"-c:v h264_nvenc", "-hwaccel cuda -hwaccel_output_format cuda -noautorotate -hwaccel_device 1 -threads 1 ", "-vf bwdif_cuda=mode=send_frame:deint=interlaced,scale_cuda=w=-2:h=720:interp_algo=lanczos:format=nv12"}
 
 func textBurnInDepth(name, hwAccel string, bitDepth int, wantVF string) ffmpegArgsTokenCase {
 	return ffmpegArgsTokenCase{
@@ -583,27 +585,25 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 			InputPath: "/media/movie.mkv", OutputDir: "/tmp/out", SessionID: "session-1", TargetCodecVideo: "h264", TargetCodecAudio: "aac",
 			SegmentDuration: 2, HWAccel: "qsv", FastStart: true, TargetResolution: "1080p", TargetBitrateKbps: 2000,
 		},
-		want:   []string{"-preset veryfast"},
+		want:   []string{"-preset medium"},
 		forbid: []string{"-preset superfast"},
 	},
 	{
-		name: "software H.264 fresh start skips the restart tuning",
+		name: "software H.264 fresh start uses balanced preset without sliced-threads penalty",
 		opts: TranscodeOpts{
 			InputPath: "/media/movie.mkv", OutputDir: "/tmp/out", SessionID: "session-start", TargetCodecVideo: "h264", TargetCodecAudio: "aac",
 			SegmentDuration: 2, HWAccel: HWAccelNone, FastStart: true, TargetResolution: "1080p", TargetBitrateKbps: 6000,
 		},
-		want:   []string{"-c:v libx264 -preset superfast -crf 23", "-level 4.1 -x264-params sync-lookahead=0:rc-lookahead=0:sliced-threads=1 -maxrate 6000k"},
-		forbid: []string{"mbtree=1:rc-lookahead=10"},
+		want:   []string{"-c:v libx264 -preset faster -crf 22", "-level 4.1 -x264-params open-gop=0:mbtree=1:rc-lookahead=15:trellis=1:aq-mode=2:aq-strength=0.8:deblock=-1,-1 -maxrate 6000k"},
+		forbid: []string{"sliced-threads=1", "rc-lookahead=0"},
 	},
 	{
-		// The player waits on a seek restart as on a fresh start, so software
-		// H.264 stays fast, with the macroblock tree for bit efficiency.
-		name: "software H.264 seek restart uses the restart x264 tuning",
+		name: "software H.264 seek restart keeps balanced x264 tuning",
 		opts: TranscodeOpts{
 			InputPath: "/media/movie.mkv", OutputDir: "/tmp/out", SessionID: "session-seek", TargetCodecVideo: "h264", TargetCodecAudio: "aac",
 			SegmentDuration: 2, HWAccel: HWAccelNone, SeekSeconds: 300, StartSegmentNumber: 150, TargetResolution: "1080p", TargetBitrateKbps: 6000,
 		},
-		want:   []string{"-c:v libx264 -preset superfast -crf 23", "-level 4.1 -x264-params mbtree=1:rc-lookahead=10 -maxrate 6000k"},
+		want:   []string{"-c:v libx264 -preset faster -crf 22", "-level 4.1 -x264-params open-gop=0:mbtree=1:rc-lookahead=15:trellis=1:aq-mode=2:aq-strength=0.8:deblock=-1,-1 -maxrate 6000k"},
 		forbid: []string{"-preset veryfast"},
 	},
 	{
@@ -1012,19 +1012,130 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 		forbid: []string{"-filter_complex ", "overlay"},
 	},
 	{
-		name:  "tone map orders text subtitles after color conversion",
-		opts:  withSubtitle(toneMapSubtitleBase, "subrip"),
-		order: []string{"tonemapx=tonemap=bt2390", "scale=-2:1080", "subtitles="},
+		name:   "tone map orders text subtitles after pre-scaled software color conversion",
+		opts:   withSubtitle(toneMapSubtitleBase, "subrip"),
+		order:  []string{"zscale=w=-2:h=1080:f=bilinear", "tonemapx=tonemap=bt2390:peak=100:p=bt709:t=bt709:m=bt709:r=tv:format=yuv420p", "sidedata=mode=delete", "subtitles="},
+		forbid: []string{"scale=-2:1080", "zscale=p=bt709"},
 	},
 	{
-		name:  "tone map orders bitmap subtitles after color conversion",
-		opts:  withSubtitle(toneMapSubtitleBase, "hdmv_pgs_subtitle"),
-		want:  []string{"scale=-2:1080[vmain];" + pgsComposite(0) + "[vout]"},
-		order: []string{"tonemapx=tonemap=bt2390", "scale=-2:1080", "split[bsmain][bsref]"},
+		name:   "tone map orders fitted bitmap subtitles after pre-scaled software color conversion",
+		opts:   withSubtitle(toneMapSubtitleBase, "hdmv_pgs_subtitle"),
+		want:   []string{"[vmain];" + pgsComposite(0) + "[vout]"},
+		order:  []string{"zscale=w=-2:h=1080:f=bilinear", "tonemapx=tonemap=bt2390:peak=100:p=bt709:t=bt709:m=bt709:r=tv:format=yuv420p", "split[bsmain][bsref]"},
+		forbid: []string{"scale=-2:1080", "zscale=p=bt709"},
 	},
 	{
-		// VideoToolbox SDR decode outputs software frames, so CPU bwdif and
-		// scale apply directly without a roundtrip, and no x264 preset is used.
+		name: "tone map software Dolby Vision keeps full resolution ahead of RPU before text subtitles",
+		opts: func() TranscodeOpts {
+			opts := withSubtitle(toneMapSubtitleBase, "subrip")
+			opts.ToneMapSourceKind = tonemap.SourceDolbyVision
+			return opts
+		}(),
+		order:  []string{"tonemapx=tonemap=bt2390:peak=100:p=bt709:t=bt709:m=bt709:r=tv:format=yuv420p:apply_dovi=1", "scale=-2:1080", "subtitles="},
+		forbid: []string{"zscale=w=-2:h=1080"},
+	},
+	{
+		name: "tone map software unfitted bitmap subtitle scales after overlay",
+		opts: withSubtitle(toneMapSubtitleBase, "dvd_subtitle"),
+		order: []string{
+			"tonemapx=tonemap=bt2390:peak=100:p=bt709:t=bt709:m=bt709:r=tv:format=yuv420p",
+			"[vmain][0:s:0]overlay=eof_action=pass,scale=-2:1080[vout]",
+		},
+		forbid: []string{"zscale=w=-2:h=1080"},
+	},
+	{
+		name: "tone map NVENC text subtitles scale on CUDA before hwdownload",
+		opts: TranscodeOpts{
+			InputPath: "/media/hdr.mkv", OutputDir: "/tmp/out", SessionID: "session-hdr-srt-nvenc",
+			SourceVideoCodec: "hevc", SourceVideoProfile: "Main 10", SourceVideoBitDepth: 10,
+			TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2, TargetResolution: "720p",
+			HWAccel:       transcodeHWNVENC,
+			ToneMapPolicy: tonemap.PolicyHardwareOnly, ToneMapMode: tonemap.ModeHardware,
+			ToneMapSourceKind: tonemap.SourcePQ, ToneMapFilter: tonemap.HardwareFilterCUDA,
+			ToneMapRecipeVersion: TransformationHDRToSDRToneMapRecipeVersionV3,
+			SubtitleTrackIndex:   0, SubtitleBurnIn: true, SubtitleCodec: "subrip",
+		},
+		order:  []string{"tonemap_cuda=tonemap=bt2390:peak=100:format=nv12:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=0", "scale_cuda=w=-2:h=720:format=nv12", "hwdownload,format=nv12", "subtitles=", "format=nv12,hwupload_cuda", "sidedata=mode=delete"},
+		forbid: []string{"scale=-2:720"},
+	},
+	{
+		name: "tone map NVENC unscaled text subtitles omit extra scale_cuda before hwdownload",
+		opts: TranscodeOpts{
+			InputPath: "/media/hdr.mkv", OutputDir: "/tmp/out", SessionID: "session-hdr-srt-nvenc-unscaled",
+			SourceVideoCodec: "hevc", SourceVideoProfile: "Main 10", SourceVideoBitDepth: 10,
+			TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2,
+			HWAccel:       transcodeHWNVENC,
+			ToneMapPolicy: tonemap.PolicyHardwareOnly, ToneMapMode: tonemap.ModeHardware,
+			ToneMapSourceKind: tonemap.SourcePQ, ToneMapFilter: tonemap.HardwareFilterCUDA,
+			ToneMapRecipeVersion: TransformationHDRToSDRToneMapRecipeVersionV3,
+			SubtitleTrackIndex:   0, SubtitleBurnIn: true, SubtitleCodec: "subrip",
+		},
+		order:  []string{"tonemap_cuda=tonemap=bt2390:peak=100:format=nv12:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=0,hwdownload,format=nv12,subtitles=", "format=nv12,hwupload_cuda", "sidedata=mode=delete"},
+		forbid: []string{"scale_cuda"},
+	},
+	{
+		name: "tone map QSV text subtitles scale before OpenCL and hwdownload",
+		opts: TranscodeOpts{
+			InputPath: "/media/hdr.mkv", OutputDir: "/tmp/out", SessionID: "session-hdr-srt-qsv",
+			SourceVideoCodec: "hevc", SourceVideoProfile: "Main 10", SourceVideoBitDepth: 10,
+			TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2, TargetResolution: "720p",
+			HWAccel: transcodeHWQSV, HWDevice: "/dev/dri/renderD128",
+			ToneMapPolicy: tonemap.PolicyHardwareOnly, ToneMapMode: tonemap.ModeHardware,
+			ToneMapSourceKind: tonemap.SourcePQ, ToneMapFilter: tonemap.HardwareFilterOpenCL,
+			ToneMapRecipeVersion: TransformationHDRToSDRToneMapRecipeVersionV3,
+			SubtitleTrackIndex:   0, SubtitleBurnIn: true, SubtitleCodec: "subrip",
+		},
+		order:  []string{"scale_vaapi=w=-2:h=720:format=p010", "tonemap_opencl=", "hwdownload,format=nv12,subtitles=", "format=nv12,hwupload,hwmap=derive_device=qsv:mode=read+write,format=qsv", "sidedata=mode=delete"},
+		forbid: []string{"scale=-2:720"},
+	},
+	{
+		name: "tone map QSV Dolby Vision text subtitles scale on OpenCL after RPU reshaping and before hwdownload",
+		opts: TranscodeOpts{
+			InputPath: "/media/dv.mkv", OutputDir: "/tmp/out", SessionID: "session-dv-srt-qsv",
+			SourceVideoCodec: "hevc", SourceVideoProfile: "Main 10", SourceVideoBitDepth: 10,
+			TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2, TargetResolution: "720p",
+			HWAccel: transcodeHWQSV, HWDevice: "/dev/dri/renderD128",
+			ToneMapPolicy: tonemap.PolicyHardwareOnly, ToneMapMode: tonemap.ModeHardware,
+			ToneMapSourceKind: tonemap.SourceDolbyVision, ToneMapFilter: tonemap.HardwareFilterOpenCL,
+			ToneMapRecipeVersion: TransformationHDRToSDRToneMapRecipeVersionV3,
+			SubtitleTrackIndex:   0, SubtitleBurnIn: true, SubtitleCodec: "subrip",
+		},
+		order:  []string{"scale_vaapi=format=p010", "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:apply_dovi=1", "scale_opencl=w=-2:h=720", "hwmap=derive_device=vaapi:mode=write:reverse=1:extra_hw_frames=16,format=vaapi", "hwdownload,format=nv12,subtitles=", "format=nv12,hwupload,hwmap=derive_device=qsv:mode=read+write,format=qsv", "sidedata=mode=delete"},
+		forbid: []string{"scale_vaapi=w=-2:h=720", "scale=-2:720"},
+	},
+	{
+		name: "tone map VAAPI OpenCL Dolby Vision text subtitles scale on OpenCL after RPU reshaping and before hwdownload",
+		opts: TranscodeOpts{
+			InputPath: "/media/dv.mkv", OutputDir: "/tmp/out", SessionID: "session-dv-srt-vaapi-opencl",
+			SourceVideoCodec: "hevc", SourceVideoProfile: "Main 10", SourceVideoBitDepth: 10,
+			TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2, TargetResolution: "720p",
+			HWAccel: transcodeHWVAAPI, HWDevice: "/dev/dri/renderD128",
+			ToneMapPolicy: tonemap.PolicyHardwareOnly, ToneMapMode: tonemap.ModeHardware,
+			ToneMapSourceKind: tonemap.SourceDolbyVision, ToneMapFilter: tonemap.HardwareFilterOpenCL,
+			ToneMapRecipeVersion: TransformationHDRToSDRToneMapRecipeVersionV3,
+			SubtitleTrackIndex:   0, SubtitleBurnIn: true, SubtitleCodec: "subrip",
+		},
+		order:  []string{"scale_vaapi=format=p010", "tonemap_opencl=format=nv12:p=bt709:t=bt709:m=bt709:tonemap=bt2390:peak=100:desat=0:apply_dovi=1", "scale_opencl=w=-2:h=720", "hwmap=derive_device=vaapi:mode=write:reverse=1:extra_hw_frames=16,format=vaapi", "hwdownload,format=nv12,subtitles=", "format=nv12,hwupload", "sidedata=mode=delete"},
+		forbid: []string{"scale_vaapi=w=-2:h=720", "scale=-2:720"},
+	},
+	{
+		name: "tone map VAAPI non-OpenCL text subtitles scale on VAAPI before hwdownload",
+		opts: TranscodeOpts{
+			InputPath: "/media/hdr.mkv", OutputDir: "/tmp/out", SessionID: "session-hdr-srt-vaapi",
+			SourceVideoCodec: "hevc", SourceVideoProfile: "Main 10", SourceVideoBitDepth: 10,
+			TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2, TargetResolution: "720p",
+			HWAccel: transcodeHWVAAPI, HWDevice: "/dev/dri/renderD128",
+			ToneMapPolicy: tonemap.PolicyHardwareOnly, ToneMapMode: tonemap.ModeHardware,
+			ToneMapSourceKind: tonemap.SourcePQ, ToneMapFilter: tonemap.HardwareFilterVAAPI,
+			ToneMapRecipeVersion: TransformationHDRToSDRToneMapRecipeVersionV3,
+			SubtitleTrackIndex:   0, SubtitleBurnIn: true, SubtitleCodec: "subrip",
+		},
+		order:  []string{"tonemap_vaapi=", "scale_vaapi=w=-2:h=720:format=nv12", "hwdownload,format=nv12,subtitles=", "format=nv12,hwupload", "sidedata=mode=delete"},
+		forbid: []string{"scale=-2:720"},
+	},
+	{
+		// Interlaced/unprobed VideoToolbox SDR decode outputs software frames, so
+		// CPU bwdif and scale apply directly without a roundtrip, and no x264 preset is used.
 		name: "VideoToolbox H.264 uses software filters",
 		opts: TranscodeOpts{
 			InputPath: "/media/movie.mkv", OutputDir: "/tmp/out", SessionID: "session-vt", SourceVideoCodec: "h264",
@@ -1032,10 +1143,10 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 		},
 		videoToolbox: true,
 		want: []string{
-			"-hwaccel videotoolbox", "-c:v h264_videotoolbox", "-pix_fmt yuv420p", "-vf bwdif=mode=send_frame:deint=interlaced,scale=-2:720",
-			"-b:v 2000k -maxrate 2000k -bufsize 4000k", "-g 60 -keyint_min 60",
+			"-hwaccel videotoolbox", "-c:v h264_videotoolbox", "-pix_fmt yuv420p", "-vf bwdif=mode=send_frame:deint=interlaced,scale=-2:720:flags=lanczos",
+			"-b:v 2000k -maxrate 2000k -bufsize 4000k -bf 2", "-g 72 -keyint_min 72",
 		},
-		forbid: []string{"-hwaccel_output_format", "-preset"},
+		forbid: []string{"-hwaccel_output_format", "-preset", "-spatial_aq"},
 	},
 	{
 		name: "VideoToolbox Hi10P decodes in software",
@@ -1055,7 +1166,8 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 			SourceVideoBitDepth: 10, TargetCodecVideo: "hevc", TargetCodecAudio: "copy", SegmentDuration: 2, HWAccel: "videotoolbox", TargetResolution: "1080p",
 		},
 		videoToolbox: true,
-		want:         []string{"-c:v hevc_videotoolbox", "-pix_fmt yuv420p -profile:v main", "-b:v 6000k -maxrate 6000k -bufsize 12000k"},
+		want:         []string{"-c:v hevc_videotoolbox", "-pix_fmt yuv420p -profile:v main", "-b:v 6000k -qmin -1 -qmax -1 -bf 2"},
+		forbid:       []string{"-maxrate", "-spatial_aq"},
 	},
 	{
 		name: "VideoToolbox HEVC hardware tone map keeps NV12",
@@ -1305,7 +1417,7 @@ func TestNVENCBitmapBurnInFallsBackToCPUWhenOverlayCUDAUnavailable(t *testing.T)
 	}
 	hdrJoined := strings.Join(buildFFmpegArgs(hdrOpts), " ")
 	wantHDR := "-filter_complex [0:v:0]" + tonemap.SourceParameters(tonemap.SourcePQ) + "," +
-		tonemap.CUDAFilter(tonemap.SourcePQ) + ",hwdownload,format=nv12,scale=-2:1080[vmain];" +
+		tonemap.CUDAFilter(tonemap.SourcePQ) + ",scale_cuda=w=-2:h=1080:format=nv12,hwdownload,format=nv12[vmain];" +
 		pgsComposite(0) + ",format=nv12,hwupload_cuda," + tonemap.HDRMetadataRemovalFilter() + "[vout]"
 	if !strings.Contains(hdrJoined, wantHDR) {
 		t.Fatalf("NVENC HDR fallback missing CPU roundtrip %q:\n%s", wantHDR, hdrJoined)
@@ -1440,8 +1552,8 @@ func TestQSVLiveStartupFlagsOmittedForPreparedEncode(t *testing.T) {
 		codec string
 		want  []string
 	}{
-		{codec: transcodeCodecH264, want: []string{"-c:v h264_qsv", "-async_depth 1", "-bf 0", "-look_ahead 0"}},
-		{codec: transcodeCodecHEVC, want: []string{"-c:v hevc_qsv", "-async_depth 1", "-bf 0"}},
+		{codec: transcodeCodecH264, want: []string{"-c:v h264_qsv", "-async_depth 2", "-bf 3", "-mbbrc 1"}},
+		{codec: transcodeCodecHEVC, want: []string{"-c:v hevc_qsv", "-low_power 1", "-async_depth 2", "-mbbrc 1", "-extbrc 1", "-gpb 0"}},
 	} {
 		t.Run(tc.codec, func(t *testing.T) {
 			live := strings.Join(buildFFmpegArgs(TranscodeOpts{
@@ -1454,18 +1566,154 @@ func TestQSVLiveStartupFlagsOmittedForPreparedEncode(t *testing.T) {
 					t.Fatalf("live QSV args missing %q:\n%s", token, live)
 				}
 			}
-			if tc.codec == transcodeCodecHEVC && strings.Contains(live, "-look_ahead") {
-				t.Fatalf("hevc_qsv does not accept -look_ahead:\n%s", live)
+			for _, forbid := range []string{"-async_depth 1", "-bf 0", "-look_ahead 0"} {
+				if strings.Contains(live, forbid) {
+					t.Fatalf("live QSV args must not emit legacy %q:\n%s", forbid, live)
+				}
 			}
 
 			prepared := strings.Join(appendVideoArgs(nil, TranscodeOpts{
 				TargetCodecVideo: tc.codec, HWAccel: transcodeHWQSV, preparedFileEncode: true,
 			}), " ")
-			for _, forbid := range []string{"-async_depth", "-bf 0", "-look_ahead"} {
+			for _, forbid := range []string{"-async_depth", "-bf 0", "-look_ahead", "-mbbrc"} {
 				if strings.Contains(prepared, forbid) {
 					t.Fatalf("prepared-file QSV encode unexpectedly included %q:\n%s", forbid, prepared)
 				}
 			}
 		})
+	}
+}
+
+// Local FFmpeg callers must emit -protocol_whitelist and -format_whitelist
+// before local inputs (and inside local ffconcat lists), and the libass
+// subtitle burn-in fallback must refuse a DASH manifest disguised as media.
+func TestLocalFFmpegCallersEmitFormatWhitelist(t *testing.T) {
+	wl := strings.Join(mediacontainer.Demuxers(), ",")
+	wantLocalGuard := "-protocol_whitelist file -format_whitelist " + wl + " -i /media/movie.mkv"
+
+	t.Run("buildFFmpegArgs transcode and burn-in", func(t *testing.T) {
+		for _, burnIn := range []bool{false, true} {
+			args := strings.Join(buildFFmpegArgs(TranscodeOpts{
+				InputPath: "/media/movie.mkv", OutputDir: t.TempDir(),
+				SourceVideoCodec: "h264", TargetCodecVideo: "h264", TargetCodecAudio: "aac",
+				SubtitleBurnIn: burnIn, SubtitleTrackIndex: 0, SubtitleCodec: "subrip",
+			}), " ")
+			if !strings.Contains(args, wantLocalGuard) {
+				t.Fatalf("buildFFmpegArgs(burnIn=%t) missing %q:\n%s", burnIn, wantLocalGuard, args)
+			}
+		}
+	})
+
+	t.Run("buildPrepareFileArgs", func(t *testing.T) {
+		args := strings.Join(buildPrepareFileArgs(TranscodeOpts{
+			InputPath: "/media/movie.mkv", SourceVideoCodec: "h264",
+			TargetCodecVideo: "copy", TargetCodecAudio: "aac",
+		}, "/tmp/out.mp4"), " ")
+		if !strings.Contains(args, wantLocalGuard) {
+			t.Fatalf("buildPrepareFileArgs() missing %q:\n%s", wantLocalGuard, args)
+		}
+	})
+
+	t.Run("buildRemuxArgs and primer concat list", func(t *testing.T) {
+		primer := &remuxIDRPrimer{fileURL: "'file:/media/movie.mkv'", firstPTS: 0, anchorPTS: 10, anchorSeconds: 10}
+		args := strings.Join(buildRemuxArgsWithLeadingPictureDropV3(
+			"/media/movie.mkv", "mp4", 10, false, 0, 0, false, false, 2, 2, 128, true, "aac", primer,
+		), " ")
+		if !strings.Contains(args, "-protocol_whitelist file,pipe -format_whitelist concat -f concat -safe 0 -i pipe:0") {
+			t.Fatalf("remux primer args missing concat format_whitelist:\n%s", args)
+		}
+		if !strings.Contains(args, wantLocalGuard) {
+			t.Fatalf("remux args missing %q:\n%s", wantLocalGuard, args)
+		}
+		list := primer.concatList()
+		if !strings.Contains(list, "option protocol_whitelist file\noption format_whitelist "+wl+"\n") {
+			t.Fatalf("remux primer concat list missing entry whitelist:\n%s", list)
+		}
+	})
+
+	t.Run("audiobook HLS concat args and list", func(t *testing.T) {
+		dir := t.TempDir()
+		opts := TranscodeOpts{
+			OutputDir: dir, TargetCodecAudio: "aac", SegmentDuration: 6,
+			AudiobookFiles: []AudiobookFile{{Path: "/media/part1.mp3", Duration: 10}},
+		}
+		args := strings.Join(buildAudiobookHLSArgs(opts), " ")
+		if !strings.Contains(args, "-protocol_whitelist file -format_whitelist concat -f concat -safe 0 -i ") {
+			t.Fatalf("buildAudiobookHLSArgs() missing concat format_whitelist:\n%s", args)
+		}
+		if err := writeAudiobookConcatList(opts); err != nil {
+			t.Fatal(err)
+		}
+		list, err := os.ReadFile(filepath.Join(dir, audiobookConcatListName))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(list), "option protocol_whitelist file\noption format_whitelist "+wl+"\n") {
+			t.Fatalf("audiobook concat list missing entry whitelist:\n%s", list)
+		}
+	})
+
+	t.Run("streamExtractArgs local media and extracted sup", func(t *testing.T) {
+		mediaArgs := strings.Join(streamExtractArgs(StreamExtractOpts{
+			InputPath: "/media/movie.mkv", SourceCodec: "subrip",
+		}), " ")
+		if !strings.Contains(mediaArgs, wantLocalGuard) {
+			t.Fatalf("streamExtractArgs(media) missing %q:\n%s", wantLocalGuard, mediaArgs)
+		}
+		supArgs := strings.Join(streamExtractArgs(StreamExtractOpts{
+			InputPath: "/cache/track.sup", SourceCodec: "hdmv_pgs_subtitle", InputIsExtractedSup: true,
+		}), " ")
+		if !strings.Contains(supArgs, "-protocol_whitelist file -format_whitelist sup -f sup -i /cache/track.sup") {
+			t.Fatalf("streamExtractArgs(sup) missing sup whitelist:\n%s", supArgs)
+		}
+	})
+}
+
+// The libass subtitle burn-in fallback opens subtitle-source.media outside
+// FFmpeg's -format_whitelist, so prepareSubtitleFilterInput must refuse a DASH
+// manifest disguised as a media file before leaving an alias behind.
+func TestPrepareSubtitleFilterInputRefusesDisguisedDASHManifest(t *testing.T) {
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("ffmpeg unavailable")
+	}
+	dir := t.TempDir()
+	secretSRT := filepath.Join(dir, "secret.srt")
+	if err := os.WriteFile(secretSRT, []byte("1\n00:00:00,000 --> 00:00:05,000\nSECRET_BURNIN_TOKEN\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	secretMP4 := filepath.Join(dir, "secret.mp4")
+	if out, err := exec.CommandContext(t.Context(), ffmpeg, "-v", "error", "-y",
+		"-i", secretSRT, "-c:s", "mov_text", secretMP4).CombinedOutput(); err != nil {
+		t.Fatalf("mux target mp4: %v: %s", err, out)
+	}
+	mpd := fmt.Sprintf(`<?xml version="1.0" encoding="utf-8"?>
+<MPD xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+     xmlns="urn:mpeg:dash:schema:mpd:2011"
+     profiles="urn:mpeg:dash:profile:isoff-on-demand:2011"
+     type="static" mediaPresentationDuration="PT5S" minBufferTime="PT1S">
+  <Period>
+    <AdaptationSet mimeType="application/mp4" contentType="text">
+      <Representation id="1" bandwidth="1000">
+        <BaseURL>file://%s</BaseURL>
+      </Representation>
+    </AdaptationSet>
+  </Period>
+</MPD>
+`, secretMP4)
+	disguised := filepath.Join(dir, "disguised.mkv")
+	if err := os.WriteFile(disguised, []byte(mpd), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	outDir := t.TempDir()
+	opts := TranscodeOpts{
+		InputPath: disguised, OutputDir: outDir, FFmpegPath: ffmpeg,
+		SubtitleBurnIn: true, SubtitleTrackIndex: 0, SubtitleCodec: "subrip",
+	}
+	if err := prepareSubtitleFilterInput(t.Context(), &opts); err == nil {
+		t.Fatalf("prepareSubtitleFilterInput() accepted disguised DASH manifest (alias=%q)", opts.subtitleFilterInputPath)
+	}
+	if _, err := os.Lstat(filepath.Join(outDir, subtitleFilterAliasName)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("subtitle filter alias was left behind after refusal (%v)", err)
 	}
 }

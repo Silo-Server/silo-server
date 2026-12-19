@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -59,7 +60,18 @@ func (f *searchSyncFake) handle(t *testing.T) http.HandlerFunc {
 				_, _ = w.Write([]byte(`{"message":"index unavailable","code":"internal"}`))
 				return
 			}
-			body, err := io.ReadAll(r.Body)
+			var reader io.Reader = r.Body
+			if strings.EqualFold(r.Header.Get("Content-Encoding"), "gzip") {
+				gz, gzErr := gzip.NewReader(r.Body)
+				if gzErr != nil {
+					t.Errorf("opening gzip documents: %v", gzErr)
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				defer func() { _ = gz.Close() }()
+				reader = gz
+			}
+			body, err := io.ReadAll(reader)
 			if err != nil {
 				t.Errorf("reading documents: %v", err)
 			}

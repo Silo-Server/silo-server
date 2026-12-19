@@ -133,6 +133,10 @@ type Fetcher struct {
 	// it. Nil skips promotion.
 	WatchlistPromoter catalog.WatchlistPromoter
 
+	// RequestedTitles lists the requested titles the request rows show. Nil
+	// renders those rows empty.
+	RequestedTitles RequestedTitlesReader
+
 	// AdminDefaults supplies the administrator's defaults for the Next Up
 	// settings when a request carries no resolved access scope (the node's
 	// shared *config.AdminDefaults). Nil uses the contract defaults.
@@ -433,7 +437,7 @@ func (f *Fetcher) fetchOne(ctx context.Context, resolved ResolvedSection, librar
 	var total int
 	if f.isCacheableSectionType(resolved) {
 		// User-agnostic rows share one process-global entry per access scope.
-		// getOrRefresh returns a defensive slice copy, so reordering or
+		// getOrRefreshChecked returns a defensive slice copy, so reordering or
 		// truncating result.Items below (or in a caller) cannot corrupt the
 		// cached entry; the pointed-to *MediaItem must not be mutated in place
 		// (see cloneMediaItems). The per-user overlay still runs fresh in
@@ -443,9 +447,12 @@ func (f *Fetcher) fetchOne(ctx context.Context, resolved ResolvedSection, librar
 		if err != nil {
 			return SectionWithItems{}, err
 		}
-		items, total, err = getOrRefresh(ctx, key, f.now(), resolvedListEmptyTTL(resolved.SectionType), func(loadCtx context.Context) ([]*models.MediaItem, int, error) {
+		// Some row queries take their library list separately from the filter.
+		// Use the same scope for the membership check and the rebuild.
+		libraryIDs = effectiveFetchLibraryIDs(libraryIDs, filter)
+		items, total, err = getOrRefreshChecked(ctx, key, f.now(), resolvedListEmptyTTL(resolved.SectionType), resolvedListStaleBound(resolved.SectionType, filter), func(loadCtx context.Context) ([]*models.MediaItem, int, error) {
 			return f.fetchSection(loadCtx, resolved, libraryID, libraryIDs, userID, profileID, filter)
-		})
+		}, f.staleListLibraryAccessCheck(resolved, libraryID, libraryIDs, filter))
 	} else {
 		items, total, err = f.fetchSection(ctx, resolved, libraryID, libraryIDs, userID, profileID, filter)
 	}
@@ -833,7 +840,7 @@ func (f *Fetcher) fetchContinueProgressItems(ctx context.Context, store userstor
 		return nil, nil, err
 	}
 
-	episodeItems, episodeMeta, err := f.fetchEpisodeTargetsByContentIDs(ctx, contentIDs, libraryID, libraryIDs, filter)
+	episodeItems, episodeMeta, err := f.fetchPresentEpisodeTargets(ctx, contentIDs, libraryID, libraryIDs, filter)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1417,6 +1424,8 @@ func (f *Fetcher) fetchSection(ctx context.Context, s ResolvedSection, libraryID
 		return f.fetchProfileActivityFeed(ctx, s, libraryID, libraryIDs, userID, profileID, filter)
 	case SectionWatchlist, SectionFavorites:
 		return f.fetchPersonalListSection(ctx, s, libraryID, libraryIDs, userID, profileID, filter)
+	case SectionRequestedByYou, SectionRecentlyRequested:
+		return f.fetchRequestedSection(ctx, s, libraryID, libraryIDs, userID, profileID, filter)
 	default:
 		return nil, 0, fmt.Errorf("unsupported section type: %s", s.SectionType)
 	}
@@ -1685,6 +1694,40 @@ func WithoutWatchlistPromotion(ctx context.Context) context.Context {
 func watchlistPromotionAllowed(ctx context.Context) bool {
 	skip, _ := ctx.Value(skipWatchlistPromotionKey{}).(bool)
 	return !skip
+}
+
+// RequestedTitlesReader lists the library content IDs of requested titles
+// that are available, newest request first: the ones profileID made on
+// account userID, or every account's when both are empty.
+type RequestedTitlesReader interface {
+	AvailableRequestedContentIDs(ctx context.Context, userID int, profileID string) ([]string, error)
+}
+
+// fetchRequestedSection resolves the request rows: Your Requests from the
+// viewing profile's requests, Recently Requested from every account's. The
+// viewer's access applies before the row's limit, so a title the viewer
+// cannot open never takes a card.
+func (f *Fetcher) fetchRequestedSection(ctx context.Context, s ResolvedSection, libraryID *int, libraryIDs []int, userID int, profileID string, filter catalog.AccessFilter) ([]*models.MediaItem, int, error) {
+	if f.RequestedTitles == nil {
+		return []*models.MediaItem{}, 0, nil
+	}
+	requesterID, requesterProfile := 0, ""
+	if s.SectionType == SectionRequestedByYou {
+		if userID <= 0 || profileID == "" {
+			return []*models.MediaItem{}, 0, nil
+		}
+		requesterID, requesterProfile = userID, profileID
+	}
+	contentIDs, err := f.RequestedTitles.AvailableRequestedContentIDs(ctx, requesterID, requesterProfile)
+	if err != nil {
+		return nil, 0, fmt.Errorf("listing requested titles for %s section: %w", s.SectionType, err)
+	}
+	items, err := f.fetchItemsInListOrder(ctx, contentIDs, 0, libraryID, libraryIDs, filter)
+	if err != nil {
+		return nil, 0, err
+	}
+	items, total := limitUserCollectionSectionItems(items, s.ItemLimit)
+	return items, total, nil
 }
 
 // fetchPersonalListSection resolves watchlist and favorites sections from the
@@ -3207,30 +3250,76 @@ func episodeAirDate(airDate *time.Time) *string {
 }
 
 func (f *Fetcher) fetchEpisodeTargetsByContentIDs(ctx context.Context, contentIDs []string, libraryID *int, libraryIDs []int, filter catalog.AccessFilter) ([]*models.MediaItem, map[string]SectionItemMeta, error) {
+	return f.fetchEpisodeTargets(ctx, contentIDs, libraryID, libraryIDs, filter, false)
+}
+
+// fetchPresentEpisodeTargets is fetchEpisodeTargetsByContentIDs for cards that
+// resume playback: it also leaves out episodes with no present file in the
+// row's libraries.
+func (f *Fetcher) fetchPresentEpisodeTargets(ctx context.Context, contentIDs []string, libraryID *int, libraryIDs []int, filter catalog.AccessFilter) ([]*models.MediaItem, map[string]SectionItemMeta, error) {
+	return f.fetchEpisodeTargets(ctx, contentIDs, libraryID, libraryIDs, filter, true)
+}
+
+// episodeTargetConditions builds the WHERE conditions and arguments of an
+// episode-target read of contentIDs, which it binds as $1. ok is false when the
+// library scope allows nothing.
+func episodeTargetConditions(contentIDs []string, libraryID *int, libraryIDs []int, filter catalog.AccessFilter, requirePresentFile bool) (conditions []string, args []any, ok bool) {
+	// One array parameter for every list size, as fetchItemsByContentIDsFiltered.
+	conditions = []string{"e.content_id = ANY($1::text[])"}
+	args = []any{contentIDs}
+	argIdx := 2
+	if !applyEpisodeTargetLibraryAccess(filter, libraryID, libraryIDs, &conditions, &args, &argIdx) {
+		return nil, nil, false
+	}
+
+	catalog.ApplySectionAccessFilter("si", filter, &conditions, &args, &argIdx)
+	bind := func(value any) int {
+		args = append(args, value)
+		return len(args)
+	}
+	fileFilter := filter
+	if requirePresentFile {
+		// The section's libraries, but only those the viewer may open: a row
+		// configured with a library the viewer can't see must not count its file.
+		fileFilter = collectionRailQueryAccess(filter, libraryID, libraryIDs)
+		fileFilter.AllowedLibraryIDs = narrowLibraryScope(fileFilter.AllowedLibraryIDs, filter.AllowedLibraryIDs)
+		conditions = append(conditions, episodeHasPresentFileInLibrariesSQL(fileFilter, bind))
+	}
+	// An episode with no version within the viewer's playback-quality ceiling
+	// cannot start, so it makes no card.
+	if playable := catalog.EpisodePlayableUnderCeilingSQL("e.content_id", fileFilter, bind); playable != "" {
+		conditions = append(conditions, playable)
+	}
+	return conditions, args, true
+}
+
+// episodeHasPresentFileInLibrariesSQL requires episode e to belong to a library filter
+// allows, with a present file, linked or spanning, serving it there. A scan
+// keeps an episode whose last file is deleted but drops that membership; a
+// playback that finds the file gone only marks it missing, so the membership
+// stays until the next scan and the file check covers the gap. The check runs
+// only for memberships in scope, against their own folder.
+func episodeHasPresentFileInLibrariesSQL(filter catalog.AccessFilter, bind func(any) int) string {
+	conditions := []string{"el.episode_id = e.content_id", "NOT (" + catalog.NoServingEpisodeFileSQL + ")"}
+	if filter.AllowedLibraryIDs != nil {
+		conditions = append(conditions, fmt.Sprintf("el.media_folder_id = ANY($%d)", bind(filter.AllowedLibraryIDs)))
+	}
+	if len(filter.DisabledLibraryIDs) > 0 {
+		conditions = append(conditions, fmt.Sprintf("NOT (el.media_folder_id = ANY($%d))", bind(filter.DisabledLibraryIDs)))
+	}
+	return "EXISTS (SELECT 1 FROM episode_libraries el WHERE " + strings.Join(conditions, " AND ") + ")"
+}
+
+func (f *Fetcher) fetchEpisodeTargets(ctx context.Context, contentIDs []string, libraryID *int, libraryIDs []int, filter catalog.AccessFilter, requirePresentFile bool) ([]*models.MediaItem, map[string]SectionItemMeta, error) {
 	if len(contentIDs) == 0 {
 		return []*models.MediaItem{}, map[string]SectionItemMeta{}, nil
 	}
 
-	// One array parameter for every list size, as fetchItemsByContentIDsFiltered.
-	conditions := []string{"e.content_id = ANY($1::text[])"}
-	args := []any{contentIDs}
-	argIdx := 2
-
-	fromClause := "episodes e JOIN media_items si ON e.series_id = si.content_id LEFT JOIN seasons s ON s.content_id = e.season_id"
-	if !applyEpisodeTargetLibraryAccess(filter, libraryID, libraryIDs, &conditions, &args, &argIdx) {
+	conditions, args, ok := episodeTargetConditions(contentIDs, libraryID, libraryIDs, filter, requirePresentFile)
+	if !ok {
 		return []*models.MediaItem{}, map[string]SectionItemMeta{}, nil
 	}
-
-	catalog.ApplySectionAccessFilter("si", filter, &conditions, &args, &argIdx)
-	// An episode with no version within the viewer's playback-quality ceiling
-	// cannot start, so it makes no card.
-	if playable := catalog.EpisodePlayableUnderCeilingSQL("e.content_id", filter, func(value any) int {
-		args = append(args, value)
-		argIdx = len(args) + 1
-		return len(args)
-	}); playable != "" {
-		conditions = append(conditions, playable)
-	}
+	fromClause := "episodes e JOIN media_items si ON e.series_id = si.content_id LEFT JOIN seasons s ON s.content_id = e.season_id"
 
 	query := fmt.Sprintf(`
 		SELECT
@@ -3272,7 +3361,12 @@ func (f *Fetcher) fetchEpisodeTargetsByContentIDs(ctx context.Context, contentID
 		return nil, nil, err
 	}
 	defer rows.Close()
+	return scanEpisodeTargets(rows)
+}
 
+// scanEpisodeTargets reads the rows of fetchEpisodeTargets' query into episode
+// cards and their section metadata.
+func scanEpisodeTargets(rows pgx.Rows) ([]*models.MediaItem, map[string]SectionItemMeta, error) {
 	items := []*models.MediaItem{}
 	itemMeta := map[string]SectionItemMeta{}
 	for rows.Next() {

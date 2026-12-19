@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
@@ -9,14 +10,21 @@ import AISettings from "./AISettings";
 
 stubRadixDom();
 
-const { settings, capabilitiesFailed, settingsLoad } = vi.hoisted(() => ({
-  settings: { current: {} as Record<string, string> },
-  capabilitiesFailed: { current: false },
-  settingsLoad: {
-    state: "loaded" as "loaded" | "failed" | "notStarted",
-    refetch: (() => {}) as () => void,
-  },
-}));
+const { settings, capabilitiesFailed, settingsLoad, providersLoad, chatGPTStatus } = vi.hoisted(
+  () => ({
+    settings: { current: {} as Record<string, string> },
+    chatGPTStatus: { current: undefined as unknown },
+    capabilitiesFailed: { current: false },
+    settingsLoad: {
+      state: "loaded" as "loaded" | "failed" | "notStarted",
+      refetch: (() => {}) as () => void,
+    },
+    providersLoad: {
+      state: "loaded" as "loaded" | "failed" | "paused",
+      refetch: (() => {}) as () => void,
+    },
+  }),
+);
 
 vi.mock("@/hooks/queries/admin/settings", () => ({
   useAdminServerSettings: () => {
@@ -32,16 +40,24 @@ vi.mock("@/hooks/queries/admin/settings", () => ({
   useCheckAdminSettingsConnection: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 vi.mock("@/hooks/queries/admin/aiProviders", () => ({
-  useAIProviders: () => ({
-    data: {
-      providers: [
-        { id: "oa", name: "OpenAI", type: "openai", capabilities: ["chat"] },
-        { id: "other", name: "Other", type: "anthropic", capabilities: ["chat"] },
-      ],
-      types: [],
-    },
-    isLoading: false,
-  }),
+  useAIProviders: () => {
+    if (providersLoad.state === "failed")
+      return { data: undefined, isLoading: false, isError: true, refetch: providersLoad.refetch };
+    // A retry with no list yet, paused offline: pending but not loading.
+    if (providersLoad.state === "paused")
+      return { data: undefined, isPending: true, isLoading: false, isError: false };
+    return {
+      data: {
+        providers: [
+          { id: "oa", name: "OpenAI", type: "openai", capabilities: ["chat"] },
+          { id: "other", name: "Other", type: "anthropic", capabilities: ["chat"] },
+        ],
+        types: [],
+      },
+      isPending: false,
+      isLoading: false,
+    };
+  },
   useRefreshAIProviders: () => vi.fn(),
   useAIProviderModels: () => ({ data: { models: [] } }),
   useAIProviderCreatePending: () => false,
@@ -59,11 +75,13 @@ vi.mock("@/hooks/queries/admin/chatgpt", () => ({
           isSuccess: true,
           isFetching: false,
         },
-  useChatGPTStatus: () => ({ data: undefined }),
+  useChatGPTStatus: () => ({ data: chatGPTStatus.current }),
   useChatGPTModels: () => ({ data: undefined }),
 }));
 vi.mock("@/hooks/useRestartKeys", () => ({ useRestartKeys: () => ({ has: () => false }) }));
-vi.mock("./AIProviders", () => ({ AIProvidersList: () => null }));
+vi.mock("./AIProviders", () => ({
+  AIProvidersList: ({ leading }: { leading?: ReactNode }) => leading ?? null,
+}));
 vi.mock("./ChatGPTConnection", () => ({ ChatGPTConnection: () => null }));
 
 const page = (
@@ -154,12 +172,78 @@ describe("AI text model edits stay where the admin can see them", () => {
   });
 });
 
+describe("The ChatGPT plan in the provider list", () => {
+  const account = (overrides: Record<string, unknown> = {}) => ({
+    client_id: "client",
+    email: "admin@example.com",
+    connected: true,
+    needs_login: false,
+    ...overrides,
+  });
+  const status = (accounts: unknown[], active = "client") => ({
+    accounts,
+    active_client_id: active,
+    attempt_id: "",
+    login_pending: false,
+    login_result: "idle",
+  });
+
+  beforeEach(() => {
+    settings.current = { "ai.auth_mode": "api_key", "ai.text_provider_id": "oa" };
+  });
+  afterEach(() => {
+    chatGPTStatus.current = undefined;
+  });
+
+  it("is not listed when it was never set up", () => {
+    render(page);
+    expect(screen.queryByText("ChatGPT plan")).not.toBeInTheDocument();
+  });
+
+  it("is not listed after its account signs out", () => {
+    // Signing out keeps the account in the list but clears the active one.
+    chatGPTStatus.current = status([account({ connected: false, needs_login: true })], "");
+    render(page);
+    expect(screen.queryByText("ChatGPT plan")).not.toBeInTheDocument();
+  });
+
+  it("is listed while its account is signed in", () => {
+    chatGPTStatus.current = status([account()]);
+    render(page);
+    expect(screen.getByText("ChatGPT plan")).toBeInTheDocument();
+  });
+
+  it("is listed while an account is signed in but none is active", () => {
+    // Signing out the active account, or a failed activation, leaves no active
+    // account while another one keeps its sign-in.
+    chatGPTStatus.current = status([account()], "");
+    render(page);
+    expect(screen.getByText("ChatGPT plan")).toBeInTheDocument();
+    expect(screen.getByText(/admin@example\.com/)).toBeInTheDocument();
+  });
+
+  it("is listed while its account's plan is rejected", () => {
+    chatGPTStatus.current = status([account({ connected: false, plan_ineligible: true })]);
+    render(page);
+    expect(screen.getByText(/admin@example\.com/)).toBeInTheDocument();
+  });
+
+  it("is listed while it serves text", () => {
+    settings.current = { "ai.auth_mode": "chatgpt" };
+    render(page);
+    expect(screen.getAllByText("ChatGPT plan").length).toBeGreaterThan(0);
+  });
+});
+
 describe("AI settings that have not loaded", () => {
   beforeEach(() => {
     settingsLoad.refetch = vi.fn();
+    providersLoad.refetch = vi.fn();
+    settings.current = { "ai.auth_mode": "api_key", "ai.text_provider_id": "oa" };
   });
   afterEach(() => {
     settingsLoad.state = "loaded";
+    providersLoad.state = "loaded";
   });
 
   it("shows a load error with Retry and no form", async () => {
@@ -174,8 +258,24 @@ describe("AI settings that have not loaded", () => {
     expect(settingsLoad.refetch).toHaveBeenCalledOnce();
   });
 
-  it("holds the skeleton, not the form, before the request starts", () => {
-    settingsLoad.state = "notStarted";
+  it("shows a load error with Retry, not a removed provider, when the provider list fails", async () => {
+    providersLoad.state = "failed";
+    render(page);
+
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    expect(screen.queryByText("Removed provider")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(providersLoad.refetch).toHaveBeenCalledOnce();
+    expect(settingsLoad.refetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the settings request starts", () => (settingsLoad.state = "notStarted")],
+    ["a provider list retry runs offline", () => (providersLoad.state = "paused")],
+  ])("holds the skeleton, not the form, before %s", (_, arrange) => {
+    arrange();
     render(page);
 
     expect(screen.getByRole("status")).toBeInTheDocument();

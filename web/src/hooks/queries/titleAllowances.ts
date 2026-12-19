@@ -16,7 +16,7 @@ import { t } from "@/i18n";
 /**
  * Title allowances: the household's primary profile lets a limited profile
  * watch specific movies and series above its rating or advisory-age limit,
- * one by one or through a personal collection.
+ * one by one or through a personal or server collection.
  */
 
 export const titleAllowanceKeys = {
@@ -25,6 +25,8 @@ export const titleAllowanceKeys = {
   item: (itemId: string) => ["titleAllowances", "item", itemId] as const,
   titles: (profileId: string) => ["titleAllowances", "titles", profileId] as const,
   collections: (profileId: string) => ["titleAllowances", "collections", profileId] as const,
+  serverCollections: (profileId: string) =>
+    ["titleAllowances", "serverCollections", profileId] as const,
 };
 
 export type TitleAllowanceProfile =
@@ -32,18 +34,42 @@ export type TitleAllowanceProfile =
 export type AllowedCollection =
   V2Result<"GET /api/v2/profiles/{id}/allowed-collections">["items"][number];
 
-/** Whether the server keeps allowances for this account. */
-export function useTitleAllowancesAvailable(enabled = true): boolean {
-  const { data } = useQuery({
+export function useTitleAllowanceCapabilityQuery(enabled = true) {
+  return useQuery({
     queryKey: titleAllowanceKeys.capability(),
     queryFn: async ({ signal }) => {
       const capability = await v2("GET /api/v2/capabilities/title-allowances", { signal });
-      return capability.state === "available";
+      return {
+        available: capability.state === "available",
+        serverCollections:
+          capability.state === "available" && capability.server_collections === true,
+      };
     },
     staleTime: 5 * 60 * 1000,
     enabled,
   });
-  return enabled && data === true;
+}
+
+/** Whether the server keeps allowances for this account. */
+export function useTitleAllowancesAvailable(enabled = true): boolean {
+  const { data } = useTitleAllowanceCapabilityQuery(enabled);
+  return enabled && data?.available === true;
+}
+
+/** Whether the server lets a household allow server collections live. */
+export function useServerCollectionAllowancesAvailable(enabled = true): boolean {
+  const { data } = useTitleAllowanceCapabilityQuery(enabled);
+  return enabled && data?.serverCollections === true;
+}
+
+function useHasManageableLimitedProfiles(enabled = true): boolean {
+  const { profile } = useCurrentProfile();
+  const { data: profiles } = useProfiles({ enabled: enabled && profile?.is_primary === true });
+  return (
+    enabled &&
+    profile?.is_primary === true &&
+    profiles.some((other) => other.id !== profile.id && profileHasMaturityLimit(other))
+  );
 }
 
 /**
@@ -52,13 +78,13 @@ export function useTitleAllowancesAvailable(enabled = true): boolean {
  * exception to, and the server keeps allowances. The capability is read only
  * once the first two hold, so other households send no extra request.
  */
-export function useCanManageTitleAllowances(): boolean {
-  const { profile } = useCurrentProfile();
-  const { data: profiles } = useProfiles({ enabled: profile?.is_primary === true });
-  const relevant =
-    profile?.is_primary === true &&
-    profiles.some((other) => other.id !== profile.id && profileHasMaturityLimit(other));
-  return useTitleAllowancesAvailable(relevant);
+export function useCanManageTitleAllowances(enabled = true): boolean {
+  return useTitleAllowancesAvailable(useHasManageableLimitedProfiles(enabled));
+}
+
+/** Whether the acting profile can allow visible server collections for limited profiles. */
+export function useCanManageServerCollectionAllowances(enabled = true): boolean {
+  return useServerCollectionAllowancesAvailable(useHasManageableLimitedProfiles(enabled));
 }
 
 /** True when a profile has a rating or advisory-age limit an allowance can lift. */
@@ -172,6 +198,21 @@ export function useAllowedCollections(profileId: string, enabled: boolean) {
   });
 }
 
+/** A profile's allowed server collections, newest first. */
+export function useAllowedServerCollections(profileId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: titleAllowanceKeys.serverCollections(profileId),
+    queryFn: async ({ signal }) => {
+      const result = await v2("GET /api/v2/profiles/{id}/allowed-server-collections", {
+        path: { id: profileId },
+        signal,
+      });
+      return result.items;
+    },
+    enabled: enabled && profileId !== "",
+  });
+}
+
 /**
  * Refreshes what an allowance change for profileId can affect. Its title list
  * starts over at the first page: refetching an infinite list reads every
@@ -236,6 +277,35 @@ export function useSetCollectionAllowance() {
             path: { id: profileId, collection_id: collectionId },
           })
         : v2("DELETE /api/v2/profiles/{id}/allowed-collections/{collection_id}", {
+            path: { id: profileId, collection_id: collectionId },
+          }),
+    onError: (err) => {
+      toast.error(errorMessage(err, t("web.profiles.allowances.setCollectionFailed")));
+    },
+    onSettled: (_data, _err, { profileId }) => {
+      refreshAllowances(queryClient, profileId);
+    },
+  });
+}
+
+/** Allows or stops allowing a server collection, live, for a profile. */
+export function useSetServerCollectionAllowance() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      profileId,
+      collectionId,
+      allowed,
+    }: {
+      profileId: string;
+      collectionId: string;
+      allowed: boolean;
+    }) =>
+      allowed
+        ? v2("PUT /api/v2/profiles/{id}/allowed-server-collections/{collection_id}", {
+            path: { id: profileId, collection_id: collectionId },
+          })
+        : v2("DELETE /api/v2/profiles/{id}/allowed-server-collections/{collection_id}", {
             path: { id: profileId, collection_id: collectionId },
           }),
     onError: (err) => {

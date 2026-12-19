@@ -84,7 +84,11 @@ The server reads and decodes a poster before it writes anything. `uploadCollecti
   decode; and a `source_url` or `poster_source_url` with no http(s) host, an answer other than
   `200`, or more than 10 MiB.
 - `503 dependency_unavailable` with `Retry-After` when the server is too busy to decode another
-  image. The poster may be fine; send the request again.
+  image, and, for `uploadCollectionPoster`, when the revision collector holds the path the
+  poster would be stored at (a new collection's path is never held); `Retry-After: 30` in both
+  cases. The poster may be fine; send the request again. `updateCollection` refuses
+  `poster_source_url` with `422 validation_failed`, so it never answers this 503; a poster
+  changes through `uploadCollectionPoster`.
 - `500 internal_error` for any other failure, such as a source that could not be reached, a
   source address the server refuses (above), or a storage error. The answer carries no detail;
   the server logs the cause, except for a refused address, which is not logged. For a source it

@@ -26,6 +26,8 @@ type JobRepository interface {
 	// transcription work are excluded, so server-side faults don't lock the
 	// user out; jobs that burned ASR compute count even if they later failed.
 	CountTranscribeJobsByUserSince(ctx context.Context, userID int, since time.Time) (int, error)
+	// UpdateProgress returns jobrunner.ErrJobTerminal if the job has ended
+	// or no longer exists. The worker's first update admits it to run.
 	UpdateProgress(ctx context.Context, id int64, status JobStatus, progress float64, message string) error
 	CompleteJob(ctx context.Context, id int64, subtitleID int) error
 	FailJob(ctx context.Context, id int64, status JobStatus, message string) error

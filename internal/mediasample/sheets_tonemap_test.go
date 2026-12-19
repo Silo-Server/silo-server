@@ -16,7 +16,6 @@ import (
 // and a stock FFmpeg list.
 var (
 	jellyfinFilters = []string{"zscale", "sidedata", "tonemapx", "tonemap"}
-	stockFilters    = []string{"zscale", "sidedata", "tonemap"}
 )
 
 func hdrSheetsRequest(source tonemap.SourceKind, attempts ...Attempt) Request {

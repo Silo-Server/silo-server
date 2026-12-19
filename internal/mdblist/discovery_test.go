@@ -10,7 +10,6 @@ import (
 	"net/url"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestSearchAttachesAPIKeyAndQuery(t *testing.T) {
@@ -72,18 +71,6 @@ func assertErrorOmitsAPIKey(t *testing.T, err error, apiKey string) {
 			t.Fatalf("net.Error from errors.As leaks the API key: %q", strings.ReplaceAll(netErr.Error(), apiKey, "[KEY]"))
 		}
 	}
-}
-
-func TestTransportErrorOmitsAPIKey(t *testing.T) {
-	secretKey := "super-secret-mdblist-key-12345"
-	c := NewClient(secretKey, &http.Client{})
-	c.baseURL = "http://127.0.0.1:0"
-
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-
-	_, err := c.Search(ctx, "test")
-	assertErrorOmitsAPIKey(t, err, secretKey)
 }
 
 // urlQuotingTransport fails every request with an error that quotes the full

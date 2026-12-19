@@ -39,7 +39,7 @@ var hardwareDeinterlaceGraphCases = []hardwareDeinterlaceGraphCase{
 			HWAccel: transcodeHWNVENC, TargetResolution: "720p",
 		},
 		hwFilter: cudaBWDIFDeinterlaceFilter,
-		want:     []string{"-vf bwdif_cuda=mode=send_frame:deint=interlaced,scale_cuda=w=-2:h=720:format=nv12"},
+		want:     []string{"-vf bwdif_cuda=mode=send_frame:deint=interlaced,scale_cuda=w=-2:h=720:interp_algo=lanczos:format=nv12"},
 		forbid:   []string{"hwdownload", "bwdif=mode="},
 	},
 	{
@@ -61,7 +61,7 @@ var hardwareDeinterlaceGraphCases = []hardwareDeinterlaceGraphCase{
 			HWAccel: transcodeHWNVENC, TargetResolution: "720p",
 		},
 		hwFilter: cudaYADIFDeinterlaceFilter,
-		want:     []string{"-vf yadif_cuda=mode=send_frame:deint=interlaced,scale_cuda=w=-2:h=720:format=nv12"},
+		want:     []string{"-vf yadif_cuda=mode=send_frame:deint=interlaced,scale_cuda=w=-2:h=720:interp_algo=lanczos:format=nv12"},
 		forbid:   []string{"bwdif_cuda", "hwdownload"},
 	},
 	{
@@ -72,7 +72,7 @@ var hardwareDeinterlaceGraphCases = []hardwareDeinterlaceGraphCase{
 			HWAccel: transcodeHWNVENC, TargetResolution: "720p",
 		},
 		hwFilter: "",
-		want:     []string{"-vf scale_cuda=w=-2:h=720:format=nv12"},
+		want:     []string{"-vf scale_cuda=w=-2:h=720:interp_algo=lanczos:format=nv12"},
 		forbid:   []string{"bwdif_cuda", "yadif_cuda", "bwdif=mode=", "hwdownload"},
 	},
 	{
@@ -133,7 +133,7 @@ var hardwareDeinterlaceGraphCases = []hardwareDeinterlaceGraphCase{
 			HWAccel: transcodeHWQSV,
 		},
 		hwFilter: vaapiDeinterlaceFilter,
-		want:     []string{"-vf deinterlace_vaapi=rate=frame:auto=1,scale_vaapi=format=nv12,hwmap=derive_device=qsv,format=qsv"},
+		want:     []string{"-vf deinterlace_vaapi=rate=frame:auto=1,scale_vaapi=format=nv12:mode=hq:extra_hw_frames=24,hwmap=derive_device=qsv,format=qsv"},
 		forbid:   []string{"hwdownload", "bwdif"},
 	},
 	{
@@ -144,7 +144,7 @@ var hardwareDeinterlaceGraphCases = []hardwareDeinterlaceGraphCase{
 			HWAccel: transcodeHWQSV, TargetResolution: "720p",
 		},
 		hwFilter: "",
-		want:     []string{"-vf scale_vaapi=w=-2:h=720:format=nv12,hwmap=derive_device=qsv,format=qsv"},
+		want:     []string{"-vf scale_vaapi=w=-2:h=720:format=nv12:mode=hq:extra_hw_frames=24,hwmap=derive_device=qsv,format=qsv"},
 		forbid:   []string{"deinterlace_vaapi", "bwdif", "hwdownload"},
 	},
 	{
@@ -155,19 +155,19 @@ var hardwareDeinterlaceGraphCases = []hardwareDeinterlaceGraphCase{
 			HWAccel: transcodeHWQSV, TargetResolution: "720p",
 		},
 		hwFilter: vaapiDeinterlaceFilter,
-		want:     []string{"-vf scale_vaapi=w=-2:h=720:format=nv12,hwmap=derive_device=qsv,format=qsv"},
+		want:     []string{"-vf vpp_qsv=w=trunc(oh*a/2+0.5)*2:h=720:format=nv12:scale_mode=ve:async_depth=2"},
 		forbid:   []string{"deinterlace_vaapi", "bwdif", "hwdownload"},
 	},
 	{
-		name: "NVENC keeps bwdif_cuda on a progressive source",
+		name: "NVENC skips bwdif_cuda on a progressive source",
 		opts: TranscodeOpts{
 			InputPath: "/media/1080p.mkv", OutputDir: "/tmp/out", SessionID: "s-nvenc-progressive",
 			SourceVideoCodec: "h264", SourceVideoProgressive: true, TargetCodecVideo: "h264", TargetCodecAudio: "aac",
 			HWAccel: transcodeHWNVENC, TargetResolution: "720p",
 		},
 		hwFilter: cudaBWDIFDeinterlaceFilter,
-		want:     []string{"-vf bwdif_cuda=mode=send_frame:deint=interlaced,scale_cuda=w=-2:h=720:format=nv12"},
-		forbid:   []string{"hwdownload"},
+		want:     []string{"-vf scale_cuda=w=-2:h=720:interp_algo=lanczos:format=nv12"},
+		forbid:   []string{"bwdif_cuda", "hwdownload"},
 	},
 	{
 		name: "VAAPI bitmap burn-in omits deinterlace_vaapi cleanly when unsupported",

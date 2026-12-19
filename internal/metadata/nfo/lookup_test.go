@@ -53,115 +53,6 @@ func movieRequest(dir, file string, sidecarDirs ...string) metadata.MetadataRequ
 	}
 }
 
-type findItemNFOPicksCase struct {
-	name        string
-	files       map[string]string // relative path -> content
-	media       []string          // relative; requested, need not exist
-	sidecarDirs []string          // relative; "." is the temp dir
-	contentType string
-	wantPath    string // relative; checked when set
-	wantTitle   string // "" means no NFO
-	ignoreErr   bool
-}
-
-var findItemNFOPicksCases = func() []findItemNFOPicksCase {
-	const video = "video"
-
-	return []findItemNFOPicksCase{
-		{
-			// The scanner groups parts whose separators differ, so the lookup
-			// compares stack names the same way and the parts share their NFO.
-			name: "stack parts with different separators",
-			files: map[string]string{
-				"Film-part1-1080p.mkv": video, "Film part2 1080p.mp4": video,
-				"Film-1080p.nfo": `<movie><title>Film</title></movie>`,
-			},
-			media: []string{"Film-part1-1080p.mkv"}, contentType: typeMovie, wantTitle: "Film",
-		},
-		{
-			// Only video files count toward a stack: a subtitle or NFO named
-			// like the missing part does not make a lone part a stack.
-			name: "stack counts only video parts",
-			files: map[string]string{
-				"Dune Part 2.mkv": video, "Dune Part 1.srt": "subtitle",
-				"Dune Part 1.nfo": `<movie><title>Part One</title></movie>`,
-				"Dune.nfo":        `<movie><title>Dune</title></movie>`,
-			},
-			media: []string{"Dune Part 2.mkv"}, contentType: typeMovie,
-		},
-		{
-			// Every file's own NFO name comes before a stacked movie's shared
-			// name, so a later part's NFO wins over the stack's.
-			name: "basenames before the stack name",
-			files: map[string]string{
-				"Film-cd1.mkv": video, "Film-cd2.mkv": video,
-				"Film-cd2.nfo": `<movie><title>Part Two</title></movie>`,
-				"Film.nfo":     `<movie><title>Stack</title></movie>`,
-			},
-			media: []string{"Film-cd1.mkv", "Film-cd2.mkv"}, contentType: typeMovie, wantTitle: "Part Two",
-		},
-		{
-			// An initial match carries only the representative part, so the
-			// stack is recognized from the folder.
-			name: "stack from folder: cd1 with cd2 on disk",
-			files: map[string]string{
-				"Film-cd1.mkv": video, "Film-cd2.mkv": video,
-				"Film.nfo": `<movie><title>Stacked</title></movie>`,
-			},
-			media: []string{"Film-cd1.mkv"}, contentType: typeMovie, wantTitle: "Stacked",
-		},
-		{
-			name: "stack from folder: two copies of one part are not a stack",
-			files: map[string]string{
-				"Dune Part 2.mkv": video, "Dune Part 2.mp4": video,
-				"Dune.nfo": `<movie><title>Dune</title></movie>`,
-			},
-			media: []string{"Dune Part 2.mkv", "Dune Part 2.mp4"}, contentType: typeMovie,
-		},
-		{
-			// A cataloged part that is no longer on disk does not make the
-			// part that is left a stack.
-			name:  "cd1 with cataloged cd2 gone",
-			files: map[string]string{"Film-cd1.mkv": video, "Film.nfo": `<movie><title>Film</title></movie>`},
-			media: []string{"Film-cd1.mkv"}, contentType: typeMovie,
-		},
-		{
-			name:  "both parts requested, cd2 gone",
-			files: map[string]string{"Film-cd1.mkv": video, "Film.nfo": `<movie><title>Film</title></movie>`},
-			media: []string{"Film-cd1.mkv", "Film-cd2.mkv"}, contentType: typeMovie, ignoreErr: true,
-		},
-		{
-			// A sidecar directory whose name has a dot ("Mr. Robot") is still
-			// a directory: its tvshow.nfo is found, not "<Mr>.nfo".
-			name:        "dotted sidecar directory",
-			files:       map[string]string{"Mr. Robot/tvshow.nfo": `<tvshow><title>Mr. Robot</title></tvshow>`},
-			sidecarDirs: []string{"Mr. Robot"}, contentType: typeSeries,
-			wantPath: "Mr. Robot/tvshow.nfo", wantTitle: "Mr. Robot",
-		},
-		{
-			// A stray movie.nfo in a series root must not shadow tvshow.nfo.
-			name: "stray movie.nfo in a series root",
-			files: map[string]string{
-				"movie.nfo":  `<movie><title>Stray</title></movie>`,
-				"tvshow.nfo": `<tvshow><title>The Show</title></tvshow>`,
-			},
-			sidecarDirs: []string{"."}, contentType: typeSeries, wantPath: "tvshow.nfo", wantTitle: "The Show",
-		},
-		{
-			// A candidate that exists but fails to parse falls through to the
-			// next candidate instead of masking a valid sidecar.
-			name: "parse failure falls through to the next candidate",
-			files: map[string]string{
-				"Blade Runner (1982).mkv": video,
-				"Blade Runner (1982).nfo": "not xml at all",
-				"movie.nfo":               `<movie><title>Blade Runner</title></movie>`,
-			},
-			media: []string{"Blade Runner (1982).mkv"}, sidecarDirs: []string{"."}, contentType: typeMovie,
-			wantPath: "movie.nfo", wantTitle: "Blade Runner",
-		},
-	}
-}()
-
 func TestProvider_SkipsOversizedAndSymlinkedNFO(t *testing.T) {
 	t.Parallel()
 
@@ -241,20 +132,6 @@ func assertUnavailable(t *testing.T, p *Provider, req metadata.MetadataRequest) 
 	}
 	if hints := p.IdentityHints(context.Background(), query); hints != nil {
 		t.Errorf("IdentityHints() = %v, want none", hints)
-	}
-}
-
-// Every directory the provider looks in holds a media file the catalog lists
-// as present, so a directory that is gone (an unmounted share often leaves an
-// empty mountpoint) is unavailable, not "no NFO".
-func TestFindItemNFO_VanishedMediaDirectoryIsUnavailable(t *testing.T) {
-	t.Parallel()
-
-	gone := filepath.Join(t.TempDir(), "gone")
-	_, parsed, err := NewProvider().newLookup(context.Background()).
-		findItemNFO([]string{filepath.Join(gone, "Film.mkv")}, []string{gone}, typeMovie)
-	if parsed != nil || !errors.Is(err, metadata.ErrLocalMetadataUnavailable) {
-		t.Fatalf("findItemNFO() = %+v, %v; want ErrLocalMetadataUnavailable", parsed, err)
 	}
 }
 

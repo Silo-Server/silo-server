@@ -111,8 +111,8 @@ func TestRemoteTransportSurvivesWhileNodeDeliversMedia(t *testing.T) {
 	manager := NewSessionManager(0, 0)
 	session := startAbandonedRemoteSession(t, manager)
 	delivered := time.Now().Add(-10 * time.Second)
-	manager.SetDeliveryActivityReader(func(_ context.Context, sessions []Session) (map[string]time.Time, error) {
-		return map[string]time.Time{sessions[0].ID: delivered}, nil
+	manager.SetDeliveryActivityReader(func(_ context.Context, sessions []Session) (map[string]NodeDelivery, error) {
+		return map[string]NodeDelivery{sessions[0].ID: {Contact: delivered}}, nil
 	})
 
 	if expired := manager.CleanInactive(DefaultActiveSessionGrace, DefaultPausedSessionGrace); len(expired) != 0 {
@@ -132,7 +132,7 @@ func TestRemoteTransportSurvivesWhileNodeDeliversMedia(t *testing.T) {
 func TestRemoteTransportDeliveryLookupFailureDoesNotProtect(t *testing.T) {
 	manager := NewSessionManager(0, 0)
 	startAbandonedRemoteSession(t, manager)
-	manager.SetDeliveryActivityReader(func(context.Context, []Session) (map[string]time.Time, error) {
+	manager.SetDeliveryActivityReader(func(context.Context, []Session) (map[string]NodeDelivery, error) {
 		return nil, errors.New("redis unavailable")
 	})
 
@@ -153,8 +153,8 @@ func TestDeliveryRefreshesRemoteSessionsBeforeTheyLookIdle(t *testing.T) {
 	}
 	backdatePlaybackTestSession(manager, session.ID, remoteTransportIdleGrace/2)
 	delivered := time.Now().Add(-5 * time.Second)
-	manager.SetDeliveryActivityReader(func(_ context.Context, sessions []Session) (map[string]time.Time, error) {
-		return map[string]time.Time{session.ID: delivered}, nil
+	manager.SetDeliveryActivityReader(func(_ context.Context, sessions []Session) (map[string]NodeDelivery, error) {
+		return map[string]NodeDelivery{session.ID: {Contact: delivered}}, nil
 	})
 
 	if expired := manager.CleanInactive(DefaultActiveSessionGrace, DefaultPausedSessionGrace); len(expired) != 0 {

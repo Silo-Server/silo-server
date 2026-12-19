@@ -23,6 +23,7 @@ import {
 } from "./player-fetch";
 import { playerV2Origin } from "./player-v2";
 import type { DecisionResponseV3, ReplanRequestV3, StartRequestV3 } from "./protocol-v3";
+import { planSummariesSettled } from "./route-events-v2";
 import { registerSessionMutations } from "./session-mutations";
 
 export type PlaybackCapabilitiesV2 = components["schemas"]["PlaybackCapabilities"];
@@ -131,7 +132,9 @@ function pause(ms: number, signal?: AbortSignal): Promise<void> {
  * Starts playback through `POST /api/v2/playback/start` and registers the
  * session for sequenced progress and stop. Throws PlayerFetchError for a
  * refused start (4xx, including `installation_changed`) and a plain Error
- * when capabilities rule out v2 playback.
+ * when capabilities rule out v2 playback. The start goes out once the plan
+ * summaries already sent are answered, for at most PLAN_SUMMARY_WAIT_MS, so
+ * the server plans with the ending plan's recovery evidence.
  */
 export async function startPlaybackV2(
   config: PlayerConfig,
@@ -143,6 +146,7 @@ export async function startPlaybackV2(
   // A start that fails or returns no plan loads no media, so speed tests need
   // not wait for it.
   try {
+    await planSummariesSettled();
     const decision = await requestPlaybackStartV2(config, body, options);
     if (!decision.playback_plan) endStart();
     return decision;

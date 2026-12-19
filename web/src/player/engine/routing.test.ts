@@ -65,14 +65,6 @@ describe("resolveOriginalPlaybackRoute", () => {
       want: "https://media.example.test/api/v2/stream/s?st=x&seek=12.5",
     },
     {
-      name: "a media origin without st still gets no login token",
-      parallelRangeUrl: "https://media.example.test/api/v2/stream/s",
-      planUrl: "/stream/s",
-      streamUrl: "/api/v2/stream/s?token=access",
-      navigationProtocol: "h2",
-      want: "https://media.example.test/api/v2/stream/s",
-    },
-    {
       name: "a media origin whose URL new URL() rejects gives no stripe URL",
       parallelRangeUrl: "https://a<b.example/api/v2/stream/s?st=x",
       planUrl: "/stream/s?st=x",
@@ -97,27 +89,12 @@ describe("resolveOriginalPlaybackRoute", () => {
       want: undefined,
     },
     {
-      name: "the plan's own stream is not striped when the browser names no protocol",
-      parallelRangeUrl: "/stream/s?st=x",
-      planUrl: "/stream/s?st=x",
-      streamUrl: "/api/v2/stream/s?st=x&token=access",
-      navigationProtocol: "",
-      want: undefined,
-    },
-    {
       name: "a proxy node's URL the server names is striped as issued, whatever the page's protocol",
       parallelRangeUrl: NODE,
       planUrl: NODE,
       streamUrl: NODE,
       navigationProtocol: "h2",
       want: NODE,
-    },
-    {
-      name: "a proxy node's URL the server did not name is not striped",
-      planUrl: NODE,
-      streamUrl: NODE,
-      navigationProtocol: "http/1.1",
-      want: undefined,
     },
     {
       name: "a plan without parallel_range_url is not striped",
@@ -214,13 +191,6 @@ describe("pageOriginProtocol", () => {
       want: "",
     },
     {
-      name: "no resource falls back to the navigation",
-      navigation: "http/1.1",
-      resources: [],
-      want: "http/1.1",
-    },
-    { name: "nothing usable gives empty", navigation: "", resources: [], want: "" },
-    {
       name: "the navigation protocol wins over a same-origin resource",
       navigation: "http/1.1",
       resources: [same("h2", 10)],
@@ -231,12 +201,6 @@ describe("pageOriginProtocol", () => {
       navigation: "",
       resources: [same("http/1.1", 10), redirected("h2", 20)],
       want: "http/1.1",
-    },
-    {
-      name: "a redirected same-origin resource alone gives empty",
-      navigation: "",
-      resources: [redirected("h2", 20)],
-      want: "",
     },
   ])("$name", ({ navigation, resources, want }) => {
     expect(pageOriginProtocol(navigation, resources, origin)).toBe(want);

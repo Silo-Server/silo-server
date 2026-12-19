@@ -113,6 +113,7 @@ func newWatchExtrasClassifier(folderType string, libraryRoots []string) *extrasC
 // scene numbered S01E05 never becomes a second version of the real episode.
 func (c *extrasClassifier) classify(path string) (extraCandidate, bool) {
 	candidate := extraCandidate{Path: path}
+	var pathContext *naming.PathContext
 
 	dir := filepath.Dir(path)
 	for depth := 0; depth < extrasDirAncestorDepth; depth++ {
@@ -142,7 +143,8 @@ func (c *extrasClassifier) classify(path string) (extraCandidate, bool) {
 		// folders (Kids/Shorts/Season 01/Shorts S01E01.mkv) is a show of its
 		// own. Without an episode code, a season-like folder inside a show's
 		// extras (Trailers/S01/Preview.mkv) holds extras.
-		if ctx := c.pathContext(path); ctx != nil && ctx.HasEpisodePattern && ctx.HasSeasonStructure && cleanRoot(ctx) == candidate.SupplementalDir {
+		pathContext = c.pathContext(path)
+		if pathContext.HasEpisodePattern && pathContext.HasSeasonStructure && cleanRoot(pathContext) == candidate.SupplementalDir {
 			return extraCandidate{}, false
 		}
 	}
@@ -152,12 +154,13 @@ func (c *extrasClassifier) classify(path string) (extraCandidate, bool) {
 	// marked only by its suffix also needs a season, from its name (S01E05,
 	// 1x05) or its season folder: the 03 in "Season 03 Recap-trailer.mp4"
 	// beside the season folders is a bare number, not an episode.
-	if !librarykind.IsMovie(c.folderType) && c.keepsEpisodeToken(candidate) {
-		if hints := naming.ParseFilename(path, c.folderType, c.libraryRoots...); hints != nil &&
-			hints.Type == "series" && hints.EpisodeNum > 0 {
-			if candidate.SupplementalDir != "" || hints.SeasonKnown {
-				return extraCandidate{}, false
-			}
+	if !librarykind.IsMovie(c.folderType) && keepsEpisodeToken(candidate, pathContext) {
+		if pathContext == nil {
+			pathContext = c.pathContext(path)
+		}
+		if pathContext.Type == seriesBaseType && pathContext.EpisodeNum > 0 &&
+			(candidate.SupplementalDir != "" || pathContext.SeasonKnown) {
+			return extraCandidate{}, false
 		}
 	}
 
@@ -168,7 +171,7 @@ func (c *extrasClassifier) classify(path string) (extraCandidate, bool) {
 // name still makes it an episode: only its filename suffix marked it, or it
 // sits under an Extras/ folder that its show folder holds directly (the file's
 // series root is the folder holding Extras/).
-func (c *extrasClassifier) keepsEpisodeToken(candidate extraCandidate) bool {
+func keepsEpisodeToken(candidate extraCandidate, pathContext *naming.PathContext) bool {
 	if candidate.SupplementalDir == "" {
 		return true
 	}
@@ -178,7 +181,7 @@ func (c *extrasClassifier) keepsEpisodeToken(candidate extraCandidate) bool {
 		return false
 	}
 	owner := firstNonSupplementalAncestor(candidate.SupplementalDir)
-	return owner == filepath.Dir(candidate.SupplementalDir) && cleanRoot(c.pathContext(candidate.Path)) == owner
+	return owner == filepath.Dir(candidate.SupplementalDir) && cleanRoot(pathContext) == owner
 }
 
 // pathContext is naming's reading of file in this library.

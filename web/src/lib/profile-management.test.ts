@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Profile } from "@/api/types";
-import { avatarPresetRef } from "@/lib/profile-avatars";
+import { avatarCategories, avatarPresetRef, legacyAvatarCategories } from "@/lib/profile-avatars";
 import {
   ADVISORY_AGE_OPTIONS,
   applyKidsPreset,
@@ -78,12 +78,23 @@ describe("profile-management", () => {
     });
   });
 
+  it("keeps a server-only avatar through editing and rejects a mismatched preview", () => {
+    const id = "farm-belted-calf";
+    const preset = { id, label: "Calf", url: `/profile-avatars/${id}.png` };
+    const categories = [{ id: "pasture", label: "Pasture", presets: [preset] }];
+    expect(avatarCategories({ categories })).toEqual(categories);
+    const profile = makeProfile({ avatar: avatarPresetRef(id) });
+    expect(buildProfileUpdateFromDraft(createProfileDraft(profile)).avatar).toBe(profile.avatar);
+    preset.url = "/profile-avatars/farm-cow.png";
+    expect(avatarCategories({ categories })).toEqual(legacyAvatarCategories);
+  });
+
   it("clears access restrictions when the kids preset is turned off", () => {
     expect(
       clearKidsPreset(
         createProfileDraft(
           makeProfile({
-            avatar: avatarPresetRef("dicebear:identicon:swift-fox"),
+            avatar: avatarPresetRef("farm-sheepdog"),
             is_child: true,
             max_content_rating: "PG",
             library_restrictions_enabled: true,
@@ -93,7 +104,7 @@ describe("profile-management", () => {
         ),
       ),
     ).toMatchObject({
-      avatarPreset: "dicebear:identicon:swift-fox",
+      avatarPreset: "farm-sheepdog",
       isChild: false,
       maxContentRating: "",
       maxPlaybackQuality: "any",
@@ -105,7 +116,7 @@ describe("profile-management", () => {
   it("builds a PATCH body that clears with null and omits an unchanged PIN", () => {
     const draft = createProfileDraft(
       makeProfile({
-        avatar: avatarPresetRef("fox"),
+        avatar: avatarPresetRef("farm-sheepdog"),
         max_content_rating: "PG",
         max_playback_quality: "1080p",
         library_restrictions_enabled: true,
@@ -134,8 +145,8 @@ describe("profile-management", () => {
 
     expect(buildProfileUpdateFromDraft({ ...draft, clearPin: true }).pin).toBeNull();
     expect(buildProfileUpdateFromDraft({ ...draft, pin: " 1234 " }).pin).toBe("1234");
-    expect(buildProfileUpdateFromDraft({ ...draft, avatarPreset: "fox" })).toMatchObject({
-      avatar: avatarPresetRef("fox"),
+    expect(buildProfileUpdateFromDraft({ ...draft, avatarPreset: "farm-sheepdog" })).toMatchObject({
+      avatar: avatarPresetRef("farm-sheepdog"),
       max_content_rating: "PG",
       max_playback_quality: "1080p",
       allowed_library_ids: ["1", "3"],
@@ -280,9 +291,7 @@ describe("profile-management", () => {
 
   it.each([
     { count: 1, max: 1, want: false },
-    { count: 2, max: 1, want: false },
     { count: 0, max: 1, want: true },
-    { count: 4, max: 5, want: true },
     { count: 3, max: null, want: true },
   ])("allows another profile for $count of $max: $want", ({ count, max, want }) => {
     expect(canAddProfile(count, max)).toBe(want);

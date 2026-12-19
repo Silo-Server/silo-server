@@ -139,3 +139,56 @@ func TestSocketRejectsMissingToken(t *testing.T) {
 		t.Fatal(rec.Code)
 	}
 }
+
+// TestSessionsNowPlayingItemMatchesJellyfin: a session's NowPlayingItem
+// carries the fields Jellyfin's SessionManager.GetItemInfo keeps, without
+// People or media sources, and the streams of the playing version alone.
+func TestSessionsNowPlayingItemMatchesJellyfin(t *testing.T) {
+	now := time.Now()
+	store := NewPlaybackSessionStore(time.Hour, func() time.Time { return now })
+	store.Put(PlaybackSession{ID: "play-1", CompatToken: "caller", UpstreamSessionID: "native-1", ItemID: "movie-1"})
+	native := &playback.Session{ID: "native-1", UserID: 1, ProfileID: "profile-1", MediaFileID: 78, PlayMethod: playback.PlayDirect, LastActivityAt: now}
+	detail := richTestDetail("movie-1", "movie", "Sample Film")
+	other := detail.Versions[0]
+	other.FileID = 78
+	other.SubtitleTracks = nil
+	other.Container = "mp4"
+	other.Duration = detail.Versions[0].Duration + 600
+	detail.Versions = append(detail.Versions, other)
+	h := &PlaybackHandler{
+		playbackStore: store,
+		sessionMgr:    &testCompatSessionManager{sessions: map[string]*playback.Session{"native-1": native}},
+		codec:         NewResourceIDCodec(),
+		cfg:           &config.Config{},
+		content:       &stubContentService{detail: &detail},
+	}
+	session := &Session{Token: "caller", StreamAppUserID: 1, ProfileID: "profile-1", PseudoUserID: uuid.New()}
+	rec := httptest.NewRecorder()
+	h.HandleSessions(rec, viewerRequest(http.MethodGet, "/Sessions", "", "", "", session))
+	var result []struct{ NowPlayingItem map[string]any }
+	if err := json.Unmarshal(rec.Body.Bytes(), &result); err != nil || len(result) != 1 || result[0].NowPlayingItem == nil {
+		t.Fatalf("status=%d err=%v body=%s", rec.Code, err, rec.Body.String())
+	}
+	item := result[0].NowPlayingItem
+	for _, key := range []string{"Overview", "Genres", "ProviderIds", "Path", "Chapters", "Studios"} {
+		if _, ok := item[key]; !ok {
+			t.Errorf("NowPlayingItem missing %s", key)
+		}
+	}
+	for _, key := range []string{"People", "MediaSources", "SortName", "CanDownload", "MediaSourceCount"} {
+		if _, ok := item[key]; ok {
+			t.Errorf("NowPlayingItem has %s", key)
+		}
+	}
+	// Every first-version field describes the version playing, not the
+	// item's first version.
+	if item["Container"] != "mp4" {
+		t.Errorf("Container = %v, want the playing version's mp4", item["Container"])
+	}
+	if want := float64(secondsToTicks(float64(other.Duration))); item["RunTimeTicks"] != want {
+		t.Errorf("RunTimeTicks = %v, want the playing version's %v", item["RunTimeTicks"], want)
+	}
+	if streams, _ := item["MediaStreams"].([]any); len(streams) != 2 {
+		t.Errorf("MediaStreams = %v, want the playing version's video and audio streams", item["MediaStreams"])
+	}
+}

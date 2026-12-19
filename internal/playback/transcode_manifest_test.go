@@ -52,19 +52,6 @@ func TestStartupSegmentRequirementScopesFastHardwareWindowsToFreshGenerations(t 
 	}
 }
 
-// copyFragmentManifest is a copy-mode fMP4 playlist whose variable-length
-// fragments start at media sequence 9.
-const copyFragmentManifest = "#EXTM3U\n" +
-	"#EXT-X-VERSION:7\n" +
-	"#EXT-X-TARGETDURATION:3\n" +
-	"#EXT-X-MEDIA-SEQUENCE:9\n" +
-	"#EXT-X-INDEPENDENT-SEGMENTS\n" +
-	"#EXT-X-MAP:URI=\"init.mp4\"\n" +
-	"#EXTINF:2.669000,\n" +
-	"seg_00009.m4s\n" +
-	"#EXTINF:1.669000,\n" +
-	"seg_00010.m4s\n"
-
 // copyFragmentTimelineManifest has three variable-length copy fragments from
 // media sequence 9.
 const copyFragmentTimelineManifest = "#EXTM3U\n" +
@@ -792,8 +779,8 @@ var segmentRecoveryDecisionCases = []struct {
 	running, restarting  bool
 	lastRequestedSegment int
 	startSegment         int
-	// requestFrontier and waiting are the requests before this one: the
-	// highest segment asked for, and those still waiting.
+	// requestFrontier is the highest segment previously requested. waiting
+	// lists registered requests, including the current one for duplicate checks.
 	requestFrontier int
 	waiting         []int
 	// restartStart is where the restart under way starts FFmpeg.
@@ -825,6 +812,60 @@ var segmentRecoveryDecisionCases = []struct {
 		running: true, startSegment: 0, request: 0,
 		wantWait: true, wantReason: "startup_manifest_not_ready",
 		check: waitsWithoutRestart,
+	},
+	{
+		name:    "restarts for a forward seek when the first segment is stale and rate is unknown",
+		setup:   producedRun(41, 41, 7*time.Second, 6*time.Second),
+		running: true, startSegment: 41, requestFrontier: 41, request: 44,
+		wantReason: "request_beyond_produced_window",
+	},
+	{
+		name:    "restarts for a distant seek even with another seek waiting after a restart",
+		setup:   producedRun(900, 900, 2*time.Second, 7*time.Second),
+		running: true, startSegment: 900, requestFrontier: 950, waiting: []int{950}, request: 951,
+		wantReason: "request_beyond_produced_window",
+	},
+	{
+		name:    "protects a waiting request when a slow encoder is 3 segments behind",
+		setup:   producedRun(48, 52, 10*time.Second, 6*time.Second),
+		running: true, startSegment: 48, requestFrontier: 52, waiting: []int{53}, request: 55,
+		wantWait: true, wantReason: "parallel_prefetch", check: waitsWithoutRestart,
+	},
+	{
+		name:    "protects a waiting request when a slow encoder is 2 segments behind",
+		setup:   producedRun(48, 52, 10*time.Second, 6*time.Second),
+		running: true, startSegment: 48, requestFrontier: 52, waiting: []int{53}, request: 54,
+		wantWait: true, wantReason: "near_produced_head", check: waitsWithoutRestart,
+	},
+	{
+		name:    "restarts for a two-segment seek beyond a slow encoder's reach",
+		setup:   producedRun(48, 52, 10*time.Second, 6*time.Second),
+		running: true, startSegment: 48, requestFrontier: 52, request: 54,
+		wantReason: "produced_output_stale",
+	},
+	{
+		name:    "waits for a duplicate during a sudden slow segment",
+		setup:   producedRun(0, 4, 2*time.Second, 6*time.Second),
+		running: true, waiting: []int{5, 5}, request: 5,
+		wantWait: true, wantReason: "near_produced_head", check: waitsWithoutRestart,
+	},
+	{
+		name:    "waits for the second segment before a production rate is known",
+		setup:   producedRun(41, 41, 7*time.Second, 6*time.Second),
+		running: true, startSegment: 41, waiting: []int{42}, request: 42,
+		wantWait: true, wantReason: "near_produced_head", check: waitsWithoutRestart,
+	},
+	{
+		name:    "waits for a repeated request while a slow encode keeps pace",
+		setup:   producedRun(0, 3, 7*time.Second, 6*time.Second),
+		running: true, waiting: []int{4}, request: 4,
+		wantWait: true, wantReason: "near_produced_head", check: waitsWithoutRestart,
+	},
+	{
+		name:    "restarts a slow encode after a full wait without output",
+		setup:   producedRun(0, 3, 7*time.Second, 13*time.Second),
+		running: true, waiting: []int{4}, request: 4,
+		wantReason: "produced_output_stale",
 	},
 	{
 		name: "restarts when produced output is stale",
@@ -961,6 +1002,26 @@ func TestSegmentRecoveryDecision(t *testing.T) {
 				tt.check(t, decision)
 			}
 		})
+	}
+}
+
+// A backward seek keeps the previous playlist until the new run writes
+// its first segment. A retry at the old position needs a seek back there.
+func TestSegmentRecoveryAfterBackwardSeek(t *testing.T) {
+	s := encodedFakeFFmpegSession(t)
+	now := time.Now()
+	producedRun(96, 100, 2*time.Second, 7*time.Second)(t, s.outputDir, now)
+	old := now.Add(-7 * time.Second)
+	if err := os.Chtimes(filepath.Join(s.outputDir, "stream.m3u8"), old, old); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.awaitSegment(101))
+	if err := s.Restart(t.Context(), 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.awaitSegment(101))
+	if d := s.SegmentRecoveryDecision(101, time.Now()); d.Wait || !d.RestartOnTimeout {
+		t.Fatalf("retry at the previous position would wait for the new run: %+v", d)
 	}
 }
 
@@ -1246,30 +1307,6 @@ func writeSegmentFile(t *testing.T, dir string, name string, data []byte, modTim
 	}
 	if err := os.Chtimes(filepath.Join(dir, name), modTime, modTime); err != nil {
 		t.Fatalf("chtimes segment %s: %v", name, err)
-	}
-}
-
-// BenchmarkSegmentProgress reads progress from a playlist whose segments are
-// all still on disk: 3,600 entries is a two-hour title at the default segment
-// length, and 50,000 is the playlist cap FFmpeg is started with.
-func BenchmarkSegmentProgress(b *testing.B) {
-	for _, entries := range []int{3_600, maxSyntheticManifestSegments} {
-		b.Run(strconv.Itoa(entries), func(b *testing.B) {
-			dir := b.TempDir()
-			writeManifestRange(b, dir, 0, entries-1, ".ts")
-			for n := range entries {
-				if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("seg_%05d.ts", n)), []byte("x"), 0o644); err != nil {
-					b.Fatal(err)
-				}
-			}
-			session := &TranscodeSession{outputDir: dir, running: true, opts: TranscodeOpts{TargetCodecVideo: "h264", SegmentDuration: 2}}
-			b.ReportAllocs()
-			for b.Loop() {
-				if progress := session.SegmentProgress(time.Now()); progress.ProducedHead != entries-1 {
-					b.Fatalf("ProducedHead = %d, want %d", progress.ProducedHead, entries-1)
-				}
-			}
-		})
 	}
 }
 

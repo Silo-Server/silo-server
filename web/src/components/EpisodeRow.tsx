@@ -44,6 +44,7 @@ export default function EpisodeRow({ episode, rating, watched, progress }: Episo
   return (
     <ViewTransitionLink
       to={`/item/${episode.content_id}`}
+      itemType="episode"
       className={`group hover:bg-accent/60 flex items-center gap-4 rounded-lg px-3.5 py-3 transition-colors duration-150 ${
         hasProgress ? "bg-accent/5" : ""
       }`}
@@ -72,14 +73,13 @@ export default function EpisodeRow({ episode, rating, watched, progress }: Episo
             <Play className="size-6" />
           </div>
         )}
-        {overlayPrefs && (
-          <CardOverlays
-            data={overlayDataFromEpisodeListItem(episode)}
-            prefs={overlayPrefs}
-            variant="wide"
-            hasProgressBar={hasProgress}
-          />
-        )}
+        <CardOverlays
+          data={overlayPrefs ? overlayDataFromEpisodeListItem(episode) : null}
+          prefs={overlayPrefs}
+          userState={watchedState ? { played: true } : undefined}
+          variant="wide"
+          hasProgressBar={hasProgress}
+        />
         {hasProgress && <WatchProgressBar percent={derivedProgress} />}
       </div>
 
@@ -87,19 +87,6 @@ export default function EpisodeRow({ episode, rating, watched, progress }: Episo
       <div className="min-w-0 flex-1">
         <div className="mb-0.5 flex items-center gap-2">
           <span className="text-foreground truncate text-sm font-semibold">{title}</span>
-          {watchedState && (
-            <svg
-              className="text-success size-3.5 shrink-0"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="3"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <polyline points="20 6 9 17 4 12" />
-            </svg>
-          )}
         </div>
         <div className="text-muted-foreground flex flex-wrap items-center text-xs">
           <EpisodeRangeBadge episode={episode} className="me-2" />

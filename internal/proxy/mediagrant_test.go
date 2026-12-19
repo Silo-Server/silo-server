@@ -3,74 +3,46 @@ package proxy
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/Silo-Server/silo-server/internal/auth"
-	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/noderouting"
 	"github.com/Silo-Server/silo-server/internal/nodesessions"
 	"github.com/Silo-Server/silo-server/internal/playback"
-	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
 
 const grantTestSecret = "media-grant-proxy-secret"
 
-type stubGrantStore struct {
-	cards map[string]playback.RecipeCard
-}
+// grantViewerToken is the access token the fixture's authorizer accepts.
+const grantViewerToken = "viewer-access-token"
 
-func (s stubGrantStore) Get(_ context.Context, sessionID string) (*playback.RecipeCard, bool) {
-	card, ok := s.cards[sessionID]
+// cardGrants authorizes grantViewerToken for the playback sessions it holds a
+// recipe for, as user 7 on login-1. Everything about the token and the
+// session is the core's decision (proxyauth.Decide, tested there); these
+// tests are about what the proxy does with a grant.
+type cardGrants map[string]playback.RecipeCard
+
+func (g cardGrants) AuthorizeGrant(_ context.Context, sessionID, accessToken string) (*AuthorizedGrant, *GrantRefusal) {
+	if accessToken != grantViewerToken {
+		return nil, &GrantRefusal{Status: http.StatusUnauthorized, Code: "unauthorized", Message: "Invalid or expired token"}
+	}
+	card, ok := g[sessionID]
 	if !ok {
-		return nil, false
+		return nil, &GrantRefusal{Status: http.StatusNotFound, Code: "playback_session_not_found", Message: "Playback session not found"}
 	}
-	return &card, true
-}
-
-type stubLoginSessions struct {
-	valid map[string]bool
-	// remote maps a remote-playback login session to its bound profile.
-	remote map[string]string
-}
-
-// loginStoreDown is a login session whose check fails in the store, as when
-// Postgres is unreachable.
-const loginStoreDown = "login-store-down"
-
-func (s stubLoginSessions) ActiveSession(_ context.Context, sessionID string, _ int) (auth.SessionAuthority, bool, error) {
-	if sessionID == loginStoreDown {
-		return auth.SessionAuthority{}, false, errors.New("dial tcp: connection refused")
-	}
-	if profile, ok := s.remote[sessionID]; ok {
-		return auth.SessionAuthority{Role: models.RoleUser, Purpose: models.SessionPurposeRemotePlayback, BoundProfileID: profile}, true, nil
-	}
-	return auth.SessionAuthority{Role: models.RoleUser, Purpose: models.SessionPurposeAccount}, s.valid[sessionID], nil
+	return &AuthorizedGrant{Card: card, UserID: 7, LoginSessionID: "login-1", RelayProof: "relay-proof:" + sessionID}, nil
 }
 
 func newGrantProxyServer(t *testing.T, cards map[string]playback.RecipeCard) *Server {
 	t.Helper()
-	srv := NewServer(testWatcher(grantTestSecret), nodesessions.NewTracker(nil, "http://proxy-1", "proxy-1", "proxy"))
-	srv.SetNodeKeys(nodeauthtest.NodeKey(grantTestSecret))
-	srv.SetMediaGrantAuthority(stubGrantStore{cards: cards}, stubLoginSessions{valid: map[string]bool{"login-1": true},
-		remote: map[string]string{"handoff-own": "profile-1", "handoff-other": "profile-2"}})
+	srv := newSecretProxy(testRuntime(), nodesessions.NewReportingTracker("http://proxy-1", "proxy-1", "proxy"), grantTestSecret)
+	srv.SetGrantAuthorizer(cardGrants(cards))
 	return srv
-}
-
-func grantAccessToken(t *testing.T, userID int, loginSessionID string) string {
-	t.Helper()
-	token, err := auth.NewJWTService(grantTestSecret, time.Hour, time.Hour).GenerateAccessToken(userID, "user", loginSessionID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return token
 }
 
 func grantRequest(t *testing.T, srv *Server, method, path, bearer string) *httptest.ResponseRecorder {
@@ -93,62 +65,12 @@ func writeGrantMedia(t *testing.T, body string) string {
 	return path
 }
 
-// The grant says what to serve; the caller's own access token says whether they
-// may have it. Every way of failing the second question must refuse before any
-// media byte is written.
-func TestProxyGrantRoutesRefuseUnauthenticatedAndUnauthorizedCallers(t *testing.T) {
-	path := writeGrantMedia(t, "0123456789")
-	cards := map[string]playback.RecipeCard{
-		"session-1": {SessionID: "session-1", UserID: 7, ProfileID: "profile-1", MediaFileID: 42, PlayMethod: playback.PlayDirect, InputPath: path},
-	}
-	srv := newGrantProxyServer(t, cards)
-
-	for _, test := range []struct {
-		name       string
-		path       string
-		bearer     string
-		wantStatus int
-		wantError  string
-	}{
-		{name: "no bearer", path: "/stream/v3/session-1", wantStatus: http.StatusUnauthorized, wantError: "unauthorized"},
-		{name: "token signed by another secret", path: "/stream/v3/session-1", bearer: foreignAccessToken(t), wantStatus: http.StatusUnauthorized, wantError: "unauthorized"},
-		{name: "revoked login session", path: "/stream/v3/session-1", bearer: grantAccessToken(t, 7, "login-revoked"), wantStatus: http.StatusUnauthorized, wantError: "unauthorized"},
-		// A session that could not be checked is not a revoked one: the
-		// client must retry, not sign out.
-		{name: "login session store down", path: "/stream/v3/session-1", bearer: grantAccessToken(t, 7, loginStoreDown), wantStatus: http.StatusServiceUnavailable, wantError: "service_unavailable"},
-		{name: "another user's session", path: "/stream/v3/session-1", bearer: grantAccessToken(t, 8, "login-1"), wantStatus: http.StatusForbidden, wantError: "forbidden"},
-		{name: "no grant", path: "/stream/v3/session-missing", bearer: grantAccessToken(t, 7, "login-1"), wantStatus: http.StatusNotFound, wantError: "playback_session_not_found"},
-		// A remote-playback handoff plays only its bound profile's sessions.
-		{name: "handoff bound to another profile", path: "/stream/v3/session-1", bearer: grantAccessToken(t, 7, "handoff-other"), wantStatus: http.StatusForbidden, wantError: "forbidden"},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			rr := grantRequest(t, srv, http.MethodGet, test.path, test.bearer)
-			if rr.Code != test.wantStatus {
-				t.Fatalf("status = %d, want %d (body %s)", rr.Code, test.wantStatus, rr.Body.String())
-			}
-			var body grantErrorResponse
-			if err := json.Unmarshal(rr.Body.Bytes(), &body); err != nil {
-				t.Fatalf("error body %q is not the API's error shape: %v", rr.Body.String(), err)
-			}
-			if body.Error != test.wantError {
-				t.Fatalf("error code = %q, want %q", body.Error, test.wantError)
-			}
-			if wantRetry := test.wantStatus == http.StatusServiceUnavailable; (rr.Header().Get("Retry-After") != "") != wantRetry {
-				t.Fatalf("Retry-After = %q, want present=%v", rr.Header().Get("Retry-After"), wantRetry)
-			}
-			if rr.Body.Len() > 0 && rr.Body.String()[0] == '0' {
-				t.Fatal("refused request received media bytes")
-			}
-		})
-	}
-
-}
-
 // An API key is a machine credential, not a viewer: it is refused here rather
 // than validated, so scope enforcement stays on the API.
 func TestProxyGrantRoutesRefuseAPIKeys(t *testing.T) {
 	srv := newGrantProxyServer(t, map[string]playback.RecipeCard{})
-	rr := grantRequest(t, srv, http.MethodGet, "/stream/v3/session-1", "sa_"+grantAccessToken(t, 7, "login-1"))
+	srv.SetGrantAuthorizer(&memoryGrants{grant: directGrant("/media/movie.mkv", 0)})
+	rr := grantRequest(t, srv, http.MethodGet, "/stream/v3/session-1", "sa_"+grantViewerToken)
 	if rr.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want 401 (body %s)", rr.Code, rr.Body.String())
 	}
@@ -180,7 +102,7 @@ func TestProxyGrantRoutesEnforceCommittedProxyEgress(t *testing.T) {
 		api.SessionID: api, partial.SessionID: partial, proxy.SessionID: proxy, legacy.SessionID: legacy,
 	})
 	srv.nodeRowID = func() (int, bool) { return 11, true }
-	bearer := grantAccessToken(t, 7, "login-1")
+	const bearer = grantViewerToken
 
 	for _, test := range []struct {
 		sessionID  string
@@ -227,9 +149,10 @@ func TestProxyGrantRoutesEnforceCommittedProxyEgress(t *testing.T) {
 	}
 }
 
-// A transcode grant is relayed to the node exactly like the token route, with
-// the node-facing token minted here — never handed to the client.
-func TestProxyGrantTranscodeRelaysToTheNodeWithAProxyMintedToken(t *testing.T) {
+// A transcode grant is relayed to the node exactly like the token route,
+// under the grant's relay proof and with the node-facing token the relay
+// authority names, which is never handed to the client.
+func TestProxyGrantTranscodeRelaysToTheNodeWithTheAuthoritysToken(t *testing.T) {
 	var forwarded, relayPath string
 	var signed bool
 	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -255,7 +178,7 @@ func TestProxyGrantTranscodeRelaysToTheNodeWithAProxyMintedToken(t *testing.T) {
 		},
 	})
 
-	rr := grantRequest(t, srv, http.MethodGet, "/stream/v3/session-hls/master.m3u8", grantAccessToken(t, 7, "login-1"))
+	rr := grantRequest(t, srv, http.MethodGet, "/stream/v3/session-hls/master.m3u8", grantViewerToken)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rr.Code, rr.Body.String())
 	}
@@ -263,14 +186,10 @@ func TestProxyGrantTranscodeRelaysToTheNodeWithAProxyMintedToken(t *testing.T) {
 		t.Fatalf("relay path = %q, want the plan-scoped transport manifest", relayPath)
 	}
 	if !signed {
-		t.Fatal("node request was not signed with the shared secret")
+		t.Fatal("node request was not signed with the relay's credential")
 	}
-	claims, err := streamtoken.Verify(forwarded, grantTestSecret)
-	if err != nil {
-		t.Fatalf("verify forwarded stream token: %v", err)
-	}
-	if claims.SessionID != "session-hls" || claims.MediaPath != "/media/movie.mkv" {
-		t.Fatalf("forwarded claims = %#v, want the granted recipe", claims)
+	if forwarded != "relay-proof:session-hls" {
+		t.Fatalf("the node was handed %q, want the token the relay authority named for the grant", forwarded)
 	}
 	// The manifest's segment URIs stay relative, so they resolve back into this
 	// same credential-free family rather than a token route.
@@ -278,7 +197,7 @@ func TestProxyGrantTranscodeRelaysToTheNodeWithAProxyMintedToken(t *testing.T) {
 		t.Fatalf("manifest body = %q, want the node's relative segment URIs", body)
 	}
 
-	segment := grantRequest(t, srv, http.MethodGet, "/stream/v3/session-hls/segment/seg_00001.m4s", grantAccessToken(t, 7, "login-1"))
+	segment := grantRequest(t, srv, http.MethodGet, "/stream/v3/session-hls/segment/seg_00001.m4s", grantViewerToken)
 	if segment.Code != http.StatusOK {
 		t.Fatalf("segment status = %d, body = %s", segment.Code, segment.Body.String())
 	}
@@ -308,7 +227,7 @@ func TestProxyGrantTranscodeRefusesASupersededTransport(t *testing.T) {
 		"/stream/v3/session-hls/master.m3u8?" + playback.TransportQueryParam + "=plan-a",
 		"/stream/v3/session-hls/segment/seg_00072.m4s?" + playback.TransportQueryParam + "=plan-a",
 	} {
-		rr := grantRequest(t, srv, http.MethodGet, path, grantAccessToken(t, 7, "login-1"))
+		rr := grantRequest(t, srv, http.MethodGet, path, grantViewerToken)
 		if rr.Code != http.StatusNotFound || !strings.Contains(rr.Body.String(), "playback_transport_superseded") {
 			t.Fatalf("%s: status = %d, body = %s, want 404 playback_transport_superseded", path, rr.Code, rr.Body.String())
 		}
@@ -316,7 +235,7 @@ func TestProxyGrantTranscodeRefusesASupersededTransport(t *testing.T) {
 			t.Fatalf("%s: a superseded transport's request reached the node", path)
 		}
 	}
-	current := grantRequest(t, srv, http.MethodGet, "/stream/v3/session-hls/master.m3u8?"+playback.TransportQueryParam+"=plan-b", grantAccessToken(t, 7, "login-1"))
+	current := grantRequest(t, srv, http.MethodGet, "/stream/v3/session-hls/master.m3u8?"+playback.TransportQueryParam+"=plan-b", grantViewerToken)
 	if current.Code != http.StatusOK || !relayed {
 		t.Fatalf("current transport: status = %d, relayed = %v, body = %s", current.Code, relayed, current.Body.String())
 	}
@@ -326,7 +245,7 @@ func TestProxyGrantTranscodeRefusesASupersededTransport(t *testing.T) {
 	direct := newGrantProxyServer(t, map[string]playback.RecipeCard{
 		"session-hls": {SessionID: "session-hls", UserID: 7, ProfileID: "profile-1", MediaFileID: 42, PlayMethod: playback.PlayDirect, InputPath: "/media/movie.mkv"},
 	})
-	rr := grantRequest(t, direct, http.MethodGet, "/stream/v3/session-hls/segment/seg_00072.m4s?"+playback.TransportQueryParam+"=plan-b", grantAccessToken(t, 7, "login-1"))
+	rr := grantRequest(t, direct, http.MethodGet, "/stream/v3/session-hls/segment/seg_00072.m4s?"+playback.TransportQueryParam+"=plan-b", grantViewerToken)
 	if rr.Code != http.StatusNotFound || !strings.Contains(rr.Body.String(), "playback_transport_superseded") {
 		t.Fatalf("after a move to direct play: status = %d, body = %s, want 404 playback_transport_superseded", rr.Code, rr.Body.String())
 	}
@@ -338,29 +257,8 @@ func TestProxyGrantIdentityRefusesATranscodeGrant(t *testing.T) {
 	srv := newGrantProxyServer(t, map[string]playback.RecipeCard{
 		"session-hls": {SessionID: "session-hls", UserID: 7, PlayMethod: playback.PlayTranscode, TranscodeNodeURL: "http://node-1"},
 	})
-	rr := grantRequest(t, srv, http.MethodGet, "/stream/v3/session-hls", grantAccessToken(t, 7, "login-1"))
+	rr := grantRequest(t, srv, http.MethodGet, "/stream/v3/session-hls", grantViewerToken)
 	if rr.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want 503 (body %s)", rr.Code, rr.Body.String())
-	}
-}
-
-func foreignAccessToken(t *testing.T) string {
-	t.Helper()
-	token, err := auth.NewJWTService("a-different-secret", time.Hour, time.Hour).GenerateAccessToken(7, "user", "login-1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return token
-}
-
-// A remote-playback handoff streams its own profile's playback session.
-func TestProxyGrantServesAHandoffItsBoundProfile(t *testing.T) {
-	path := writeGrantMedia(t, "0123456789")
-	srv := newGrantProxyServer(t, map[string]playback.RecipeCard{
-		"session-1": {SessionID: "session-1", UserID: 7, ProfileID: "profile-1", MediaFileID: 42, PlayMethod: playback.PlayDirect, InputPath: path},
-	})
-	rr := grantRequest(t, srv, http.MethodGet, "/stream/v3/session-1", grantAccessToken(t, 7, "handoff-own"))
-	if rr.Code != http.StatusOK || rr.Body.String() != "0123456789" {
-		t.Fatalf("status = %d, body %q", rr.Code, rr.Body.String())
 	}
 }

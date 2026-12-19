@@ -162,6 +162,21 @@ func TestMatchQueueGroupOverrideWakesBackedOffRows(t *testing.T) {
 		check(t, "movie_match_queue", "media_file_id = $1", []any{fileID}, folderID, "movie-group",
 			func() error { return movies.EnqueueMovieFile(ctx, fileID) },
 			func() error { _, err := movies.WakeForChangedInputs(ctx); return err })
+		for _, change := range []string{"duration=5400", "presentation_kind='multipart_movie'"} {
+			if _, err := pool.Exec(ctx, `UPDATE movie_match_queue SET state='parked', parked_at=NOW() WHERE media_file_id=$1`, fileID); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := pool.Exec(ctx, `UPDATE media_files SET `+change+` WHERE id=$1`, fileID); err != nil {
+				t.Fatal(err)
+			}
+			if err := movies.EnqueueMovieFile(ctx, fileID); err != nil {
+				t.Fatal(err)
+			}
+			var state string
+			if err := pool.QueryRow(ctx, `SELECT state FROM movie_match_queue WHERE media_file_id=$1`, fileID).Scan(&state); err != nil || state != "pending" {
+				t.Fatalf("after %s expected pending, got %q, %v", change, state, err)
+			}
+		}
 	})
 
 	t.Run("series", func(t *testing.T) {

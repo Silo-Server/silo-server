@@ -8,6 +8,8 @@ import (
 	"slices"
 	"testing"
 
+	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
+	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
 )
@@ -315,6 +317,42 @@ func TestAuthEndpointHandlerAdmissionDoesNotLiftAddressBudget(t *testing.T) {
 	}
 	if !slices.Equal(codes, []int{http.StatusAccepted, http.StatusTooManyRequests}) {
 		t.Fatalf("codes = %v, want the per-address budget to refuse the second request", codes)
+	}
+}
+
+// Admission is for public callers. An authenticated request over the
+// endpoint budget is refused without running the check, which may read a
+// body that the route behind authentication reads from another copy of the
+// request.
+func TestAuthEndpointHandlerNeverAdmitsAuthenticatedRequests(t *testing.T) {
+	mw := newAuthLimitMiddleware(t)
+	checked := 0
+	mw.AdmitOverEndpointBudget("autoscan_webhook", func(*http.Request) bool { checked++; return true })
+	handler := mw.AuthEndpointHandler("autoscan_webhook")(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusAccepted)
+	}))
+	ip := fmt.Sprintf("%s.%d.%d", randomClientNet(), rand.IntN(256), 1+rand.IntN(254))
+	send := func(signedIn bool) int {
+		req := httptest.NewRequest(http.MethodPost, "/api/v2/autoscan/webhooks/t", nil)
+		ctx := clientip.SetContext(req.Context(), ip)
+		if signedIn {
+			ctx = apimw.SetClaims(ctx, &auth.Claims{UserID: 7})
+		}
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req.WithContext(ctx))
+		return rec.Code
+	}
+	// Spend the budget until a public request needs the check to get in.
+	for checked == 0 {
+		if code := send(false); code != http.StatusAccepted {
+			t.Fatalf("public request: status %d, want accepted or admitted", code)
+		}
+	}
+	if code := send(true); code != http.StatusTooManyRequests || checked != 1 {
+		t.Fatalf("signed-in request over the budget: status %d after %d checks, want 429 without a check", code, checked)
+	}
+	if code := send(false); code != http.StatusAccepted || checked != 2 {
+		t.Fatalf("public request over the budget: status %d after %d checks, want admitted", code, checked)
 	}
 }
 

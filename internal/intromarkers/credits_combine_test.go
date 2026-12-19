@@ -30,16 +30,6 @@ func parseKeyframes(spec string) ([]creditsKeyframe, error) {
 	return out, nil
 }
 
-// creditsCase is one validated file from testdata/credits_cases.txt.
-type creditsCase struct {
-	name      string
-	movie     bool
-	candidate Candidate
-	window    float64
-	evidence  creditsEvidence
-	want      *Segment
-}
-
 func TestClassifyElevatedMonochromeSlate(t *testing.T) {
 	slate := stats(0, 95, 95, [5]float32{12, 21, 23, 21, 210}, [4]float32{0, 0.1, 0, 1})
 	noisyDark := stats(0, 90, 92, [5]float32{14, 21, 25, 32, 210}, [4]float32{0, 1.0, 2, 12})

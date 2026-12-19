@@ -1,7 +1,9 @@
 package backup
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"path"
 	"slices"
@@ -9,10 +11,14 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"golang.org/x/image/webp"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/backup/userdata"
+	"github.com/Silo-Server/silo-server/internal/imageutil"
+	"github.com/Silo-Server/silo-server/internal/profileedits"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
@@ -121,6 +127,8 @@ func lockPlanned(ctx context.Context, tx pgx.Tx, plan accountPlan) (bool, error)
 // changed (password, role, permissions, group, login and owner flags, PIN,
 // and access stay); only missing profiles are added and chosen data merged.
 func (a *applier) applyAccount(ctx context.Context, tx pgx.Tx, sel UserSelection) (applied, error) {
+	// A restore is not an edit made on this server.
+	ctx = profileedits.WithoutRecording(ctx)
 	item := ReportItem{Kind: KindAccount, Label: sel.Account}
 	ref, ok := a.rs.user(sel.Account)
 	if !ok {
@@ -141,8 +149,17 @@ func (a *applier) applyAccount(ctx context.Context, tx pgx.Tx, sel UserSelection
 	if locked, err := lockPlanned(ctx, tx, plan); err != nil {
 		return applied{}, err
 	} else if locked {
+		originalID := plan.localID
 		if plan, err = planner.plan(ctx, doc); err != nil {
 			return applied{}, err
+		}
+		// A delete can win the account locks while this restore waits.
+		// Report it as a deletion during restore even if replanning now
+		// finds a different match or offers to create a new account.
+		if originalID != 0 && plan.localID != originalID {
+			if err := lockRestoreAccountRow(ctx, tx, originalID); err != nil {
+				return applied{}, err
+			}
 		}
 	}
 	item.Label = plan.item.Label
@@ -390,7 +407,7 @@ func (r *accountRestore) resolveProfile(ctx context.Context, ps ProfileSelection
 		return nil, nil
 	}
 	if pp.localID == "" {
-		created, err := r.a.createProfile(ctx, r.tx, r.doc, *r.plan, pp, rp)
+		created, err := r.a.createProfile(ctx, r.tx, r.doc, *r.plan, pp, rp, !r.report.Created)
 		if err != nil || !created {
 			return nil, err
 		}
@@ -529,14 +546,33 @@ func restoredAccount(a AccountEntry, plan accountPlan) auth.RestoredAccount {
 		AccessGroupID: plan.groupID}
 }
 
+func lockRestoreAccountRow(ctx context.Context, tx pgx.Tx, id int) error {
+	var one int
+	if err := tx.QueryRow(ctx, `SELECT 1 FROM users WHERE id = $1 FOR KEY SHARE`, id).Scan(&one); errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("account %d was deleted during the restore: %w", id, err)
+	} else if err != nil {
+		return fmt.Errorf("locking account %d: %w", id, err)
+	}
+	return nil
+}
+
 // createProfile adds a missing profile with the backup's name, avatar, PIN
 // hash, and access fields, its allowed libraries mapped (entries with no
 // library here dropped, the restriction flag kept). It reports false when
-// the account's profile limit here leaves no room.
-func (a *applier) createProfile(ctx context.Context, tx pgx.Tx, doc *UserDocument, plan accountPlan, pp *profilePlan, rp *ReportProfile) (bool, error) {
+// the account's profile limit here leaves no room. An account that existed
+// before the restore (existing) is read FOR KEY SHARE first, before any avatar
+// file is written: an account delete holds that row FOR UPDATE, so either the
+// delete waits for this transaction's commit, or the account is gone and the
+// restore writes nothing. A new account is this transaction's own.
+func (a *applier) createProfile(ctx context.Context, tx pgx.Tx, doc *UserDocument, plan accountPlan, pp *profilePlan, rp *ReportProfile, existing bool) (bool, error) {
 	count, err := pgstore.LockProfilesInTx(ctx, tx, plan.localID)
 	if err != nil {
 		return false, err
+	}
+	if existing {
+		if err := lockRestoreAccountRow(ctx, tx, plan.localID); err != nil {
+			return false, err
+		}
 	}
 	if plan.profileLimit > 0 && count >= plan.profileLimit {
 		rp.Outcome, rp.Reason = OutcomeLeftOut, ReasonProfileLimit
@@ -576,10 +612,24 @@ func (a *applier) createProfile(ctx context.Context, tx pgx.Tx, doc *UserDocumen
 	return true, nil
 }
 
+// avatarMissingNote is the note on a profile whose uploaded avatar the backup
+// lacks or carries damaged.
+const avatarMissingNote = "Its avatar was missing from the backup."
+
+// avatarDisplayVariant is the variant name of a versioned avatar's display
+// file, w256.webp; the original is artworkkey.OriginalVariant.
+const avatarDisplayVariant = "w256"
+
+// maxAvatarDisplayBytes is the most a display file may be: the bound the
+// Jellyfin route reads (jellycompat maxUserAvatarBytes).
+const maxAvatarDisplayBytes = 2 << 20
+
 // restoreAvatar copies an uploaded avatar under the new profile's key
 // before the row that references it, and returns the avatar to store. An
 // uploaded avatar the backup lacks is dropped; a preset or https avatar is
-// kept as it is.
+// kept as it is. A version folder keeps its name and both its files, after
+// every check an upload's output meets (restoreVersionedAvatar); any other
+// uploaded avatar is copied flat.
 func (a *applier) restoreAvatar(ctx context.Context, avatar string, userID int, profileID string, rp *ReportProfile) (string, error) {
 	key := avatarBlob(avatar)
 	switch {
@@ -588,14 +638,82 @@ func (a *applier) restoreAvatar(ctx context.Context, avatar string, userID int, 
 	case key == "":
 		return avatar, nil
 	case !a.rs.HasBlob(key):
-		rp.Notes = append(rp.Notes, "Its avatar was missing from the backup.")
+		rp.Notes = append(rp.Notes, avatarMissingNote)
 		return "", nil
+	}
+	if parts, ok := artworkkey.ParseAvatarKey(key); ok && parts.Revision != "" {
+		return a.restoreVersionedAvatar(ctx, key, parts, userID, profileID, rp)
 	}
 	to := fmt.Sprintf("profile-avatars/%d/%s/%s", userID, profileID, path.Base(key))
 	if err := a.writeBlobFamily(ctx, storeOperational, key, to); err != nil {
 		return "", err
 	}
 	return uploadedAvatarPrefix + to, nil
+}
+
+// restoreVersionedAvatar restores an avatar the backup names by a version
+// folder (key, parsed as parts): both files, under the same folder name in the
+// new profile's prefix. Nothing is written until every check has passed. A
+// file the upload path would refuse fails the item (checkRestoredBlob, as a
+// legacy avatar's does); a pair that is not what an upload produces, or whose
+// folder is not its hash, drops the avatar with the usual note, so a
+// tampered file never takes a week-long cache entry under a hash name.
+func (a *applier) restoreVersionedAvatar(ctx context.Context, key string, parts artworkkey.AvatarKeyParts, userID int, profileID string, rp *ReportProfile) (string, error) {
+	store, err := a.blobStore(storeOperational)
+	if err != nil {
+		return "", err
+	}
+	// The original first, as an upload writes them.
+	variants := [2]string{artworkkey.OriginalVariant, avatarDisplayVariant}
+	var from, to [2]string
+	for i, variant := range variants {
+		from[i] = path.Dir(key) + "/" + variant + ".webp"
+		to[i] = artworkkey.AvatarKey(userID, profileID, parts.Revision, variant)
+		if !a.rs.HasBlob(from[i]) {
+			rp.Notes = append(rp.Notes, avatarMissingNote)
+			return "", nil
+		}
+	}
+	var data [2][]byte
+	for i := range variants {
+		if data[i], err = a.readBlob(from[i], to[i]); err != nil {
+			return "", err
+		}
+		if err := checkRestoredBlob(to[i], data[i]); err != nil {
+			return "", err
+		}
+	}
+	if parts.Variant != artworkkey.OriginalVariant || !isUploadedAvatarPair(parts.Revision, data[0], data[1]) {
+		rp.Notes = append(rp.Notes, avatarMissingNote)
+		return "", nil
+	}
+	for i := range variants {
+		if err := createBlob(ctx, store, to[i], data[i]); err != nil {
+			return "", err
+		}
+	}
+	return uploadedAvatarPrefix + to[0], nil
+}
+
+// isUploadedAvatarPair reports whether original and display are what an
+// avatar upload makes, and revision is their hash: both WebP, the display
+// file 256 px square and within maxAvatarDisplayBytes, and
+// imageutil.VariantResult.Revision of the two equal to the folder name.
+func isUploadedAvatarPair(revision string, original, display []byte) bool {
+	if len(display) > maxAvatarDisplayBytes {
+		return false
+	}
+	if config, err := webp.DecodeConfig(bytes.NewReader(display)); err != nil || config.Width != 256 || config.Height != 256 {
+		return false
+	}
+	if _, err := webp.DecodeConfig(bytes.NewReader(original)); err != nil {
+		return false
+	}
+	pair := &imageutil.VariantResult{Ext: ".webp", Variants: []imageutil.Variant{
+		{Key: artworkkey.OriginalVariant, Data: original},
+		{Key: avatarDisplayVariant, Data: display},
+	}}
+	return pair.Revision() == revision
 }
 
 // writeBlobFamily writes a carried original and the variants the archive

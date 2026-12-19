@@ -223,23 +223,6 @@ func TestEnrichWithProvidersRetriesProviderErrorBeforeAuthorMismatch(t *testing.
 	}
 }
 
-type fakeProviderIDOwner struct {
-	ownerByID map[string]string // provider_id -> owning content id
-	err       error
-}
-
-func (f *fakeProviderIDOwner) FindContentIDByProviderIDs(_ context.Context, ids map[string]string, _ string, exclude string) (string, error) {
-	if f.err != nil {
-		return "", f.err
-	}
-	for _, v := range ids {
-		if owner, ok := f.ownerByID[v]; ok && owner != exclude {
-			return owner, nil
-		}
-	}
-	return "", nil
-}
-
 func TestMergeEbookAuthorCreditsPreservesOtherPeopleKinds(t *testing.T) {
 	existing := []models.ItemPerson{
 		{Person: models.Person{ID: 10, Name: "Old Author"}, Kind: models.PersonKindAuthor, SortOrder: 0},

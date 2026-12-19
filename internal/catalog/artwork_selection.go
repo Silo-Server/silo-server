@@ -10,10 +10,15 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/artworkkey"
 )
 
 const (
-	defaultArtworkGCGracePeriod = 24 * time.Hour
+	// defaultArtworkGCGracePeriod is how long displaced artwork waits before the
+	// collector may delete it: every link issued before the replacement has
+	// expired by then.
+	defaultArtworkGCGracePeriod = artworkkey.ReplacedRetention
 	artworkTargetSeason         = "season"
 	artworkTargetEpisode        = "episode"
 	artworkImagePoster          = "poster"

@@ -3,6 +3,7 @@ package directconn
 import (
 	"errors"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -93,6 +94,20 @@ func wantRow(t *testing.T, step string, got Feature, state, reason, detail strin
 	}
 }
 
+// wantCandidates checks the status's endpoint candidates against a literal
+// list; a nil want means the status shows none.
+func wantCandidates(t *testing.T, step string, f *lifecycleFixture, want []EndpointCandidate) {
+	t.Helper()
+	status, err := f.svc.Status(t.Context(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := status.EndpointCandidates
+	if (got == nil) != (want == nil) || !slices.Equal(got, want) {
+		t.Fatalf("%s: endpoint candidates = %+v (nil %t), want %+v (nil %t)", step, got, got == nil, want, want == nil)
+	}
+}
+
 // lastReachabilityLog is the state field of the latest logged reachability row.
 func lastReachabilityLog(t *testing.T, logs string) string {
 	t.Helper()
@@ -123,6 +138,7 @@ func TestReachabilityRow(t *testing.T) {
 			defer f.cleanup()
 			f.apply()
 			wantRow(t, "direct off", reachabilityRow(t, f, false), "off", "disabled", "", time.Time{})
+			wantCandidates(t, "direct off", f, nil)
 		})
 	})
 	t.Run("no engine here", func(t *testing.T) {
@@ -131,6 +147,7 @@ func TestReachabilityRow(t *testing.T) {
 			defer f.cleanup()
 			f.apply() // the fresh grant holds the engine off
 			wantRow(t, "no current engine", reachabilityRow(t, f, false), "unknown", "not_measured", "", time.Time{})
+			wantCandidates(t, "no current engine", f, nil)
 		})
 	})
 	t.Run("sample, boundary and restart", func(t *testing.T) {
@@ -143,6 +160,18 @@ func TestReachabilityRow(t *testing.T) {
 			eng.setObserved(stun, nil)
 			synctest.Wait()
 			wantRow(t, "no outside sample", reachabilityRow(t, f, false), "unknown", "not_measured", stunDetail, time.Time{})
+			wantCandidates(t, "before the engine's first list", f, nil)
+			eng.setEndpoints([]engine.Endpoint{
+				{Addr: netip.MustParseAddrPort("198.51.100.7:51820"), Source: engine.SourceAdvertised},
+				{Addr: netip.MustParseAddrPort("203.0.113.5:41641"), Source: engine.SourceSTUN},
+				{Addr: netip.MustParseAddrPort("[2001:db8::9]:41641"), Source: engine.EndpointSource(99)},
+			})
+			synctest.Wait()
+			wantCandidates(t, "after the engine's list", f, []EndpointCandidate{
+				{Endpoint: "198.51.100.7:51820", Source: "announced"},
+				{Endpoint: "203.0.113.5:41641", Source: "stun"},
+				{Endpoint: "[2001:db8::9]:41641", Source: "unknown"},
+			})
 			at := time.Now()
 			eng.setObserved(stun, []engine.LiveConfirmation{liveAt("192.0.2.200:5000", at)})
 			synctest.Wait()
@@ -163,6 +192,10 @@ func TestReachabilityRow(t *testing.T) {
 				t.Fatalf("engines = %d, want a restart", len(f.engines))
 			}
 			wantRow(t, "after a restart", reachabilityRow(t, f, false), "unknown", "not_measured", "", time.Time{})
+			wantCandidates(t, "after a restart", f, nil)
+			f.engines[1].setEndpoints([]engine.Endpoint{{Addr: netip.MustParseAddrPort("192.0.2.44:41641"), Source: engine.SourceLocal}})
+			synctest.Wait()
+			wantCandidates(t, "the new engine's list", f, []EndpointCandidate{{Endpoint: "192.0.2.44:41641", Source: "local"}})
 		})
 	})
 	t.Run("a closed grant fence", func(t *testing.T) {
@@ -176,6 +209,9 @@ func TestReachabilityRow(t *testing.T) {
 			f.engines[0].setObserved(stun, []engine.LiveConfirmation{liveAt("192.0.2.200:5000", at)})
 			synctest.Wait()
 			wantRow(t, "grant open", reachabilityRow(t, f, false), "on", "", stunDetail, at)
+			f.engines[0].setEndpoints([]engine.Endpoint{{Addr: netip.MustParseAddrPort("203.0.113.5:41641"), Source: engine.SourceSTUN}})
+			synctest.Wait()
+			wantCandidates(t, "grant open", f, []EndpointCandidate{{Endpoint: "203.0.113.5:41641", Source: "stun"}})
 			// A new grant ends the engine's: the fence closes before the lifecycle
 			// has torn the engine down.
 			m := f.svc.replica
@@ -183,6 +219,7 @@ func TestReachabilityRow(t *testing.T) {
 			m.grant++
 			m.mu.Unlock()
 			wantRow(t, "grant changed", reachabilityRow(t, f, false), "unknown", "not_measured", "", time.Time{})
+			wantCandidates(t, "grant changed", f, nil)
 		})
 	})
 	t.Run("the check's log shows the projected row", func(t *testing.T) {

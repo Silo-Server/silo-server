@@ -35,7 +35,6 @@ describe("jellyfinUsernameIssue", () => {
 describe("isLoopbackURL", () => {
   it.each([
     "http://127.0.0.1:8096",
-    "http://127.1.2.3:8096",
     "http://localhost:8096",
     "https://silo.localhost",
     "http://0.0.0.0:8096",

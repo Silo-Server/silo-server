@@ -2,29 +2,34 @@ package catalog
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"testing"
 	"time"
 )
 
-// The title, decade, runtime, rating, newest-episode and "not in the last"
-// rules run against PostgreSQL: LIKE wildcards in a title match literally, a
-// fractional bound compares against an integer column, a title without the
-// date matches neither relative operator, and a show's last watched date is
-// its most recently watched episode.
+// The title, decade, runtime, rating, newest-episode, keyword and "not in the
+// last" rules run against PostgreSQL: LIKE wildcards in a title match
+// literally, a fractional bound compares against an integer column, a title
+// without the date matches neither relative operator, a show's last watched
+// date is its most recently watched episode, and a keyword matches whole and
+// ignoring case. The subtitle language and Dolby Vision rules list the titles
+// whose files carry them: a sidecar subtitle counts whatever its case, a
+// sidecar list that is not an array counts as none, and a rule group holds
+// both on one file.
 func TestRuleFieldsFilterCatalogDB(t *testing.T) {
 	pool := newBatchEquivTestPool(t)
 	ctx := context.Background()
 	prefix := fmt.Sprintf("rule-fields-%d", time.Now().UnixNano())
 
-	var movies, shows, userID int
+	var movies, shows, tracks, userID int
 	for _, lib := range []struct {
-		id   *int
-		kind string
-	}{{&movies, "movies"}, {&shows, "tv"}} {
+		id         *int
+		kind, name string
+	}{{&movies, "movies", "movies"}, {&shows, "tv", "tv"}, {&tracks, "movies", "tracks"}} {
 		if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ($1, $2, true) RETURNING id`,
-			lib.kind, prefix+"-"+lib.kind).Scan(lib.id); err != nil {
+			lib.kind, prefix+"-"+lib.name).Scan(lib.id); err != nil {
 			t.Fatalf("seed folder: %v", err)
 		}
 	}
@@ -36,7 +41,7 @@ func TestRuleFieldsFilterCatalogDB(t *testing.T) {
 	t.Cleanup(func() {
 		batchEquivExec(t, pool, `DELETE FROM media_items WHERE content_id LIKE $1`, prefix+"%")
 		batchEquivExec(t, pool, `DELETE FROM users WHERE id = $1`, userID)
-		batchEquivExec(t, pool, `DELETE FROM media_folders WHERE id = ANY($1)`, []int{movies, shows})
+		batchEquivExec(t, pool, `DELETE FROM media_folders WHERE id = ANY($1)`, []int{movies, shows, tracks})
 	})
 
 	recent := time.Now().UTC().AddDate(0, 0, -10).Format("2006-01-02")
@@ -52,6 +57,11 @@ func TestRuleFieldsFilterCatalogDB(t *testing.T) {
 			($1, 'series', 'Fresh Show', '{}', '2020-13-45', NOW() - INTERVAL '2 days', CURRENT_DATE - 2, CURRENT_DATE - 2),
 			($2, 'series', 'Stale Show', '{}', '2019-05-01', NOW() - INTERVAL '400 days', CURRENT_DATE - 1, CURRENT_DATE - 400)`,
 		id("fresh"), id("stale"))
+	// Keywords keep the spelling their source wrote: metadata's "Space Opera",
+	// a Sonarr tag's "anime" in an NFO.
+	batchEquivExec(t, pool, `UPDATE media_items SET keywords = $2 WHERE content_id = $1`, id("empire"), []string{"Space Opera", "sequel"})
+	batchEquivExec(t, pool, `UPDATE media_items SET keywords = $2 WHERE content_id = $1`, id("wolf"), []string{"werewolf"})
+	batchEquivExec(t, pool, `UPDATE media_items SET keywords = $2 WHERE content_id = $1`, id("fresh"), []string{"anime"})
 	for _, movie := range []string{"empire", "wolf", "undated"} {
 		batchEquivExec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, id(movie), movies)
 	}
@@ -69,6 +79,42 @@ func TestRuleFieldsFilterCatalogDB(t *testing.T) {
 		($1 || '-unfinished', $2, $3, $5, NOW() - INTERVAL '1 day', FALSE),
 		($1 || '-unfinished-movie', $2, $3, $6, NOW() - INTERVAL '1 day', FALSE)`,
 		prefix, userID, profile, id("fresh")+"-e1", id("stale")+"-e1", id("wolf"))
+
+	// Five titles in a library of their own, so the rows above keep their
+	// results, with files that carry a Telugu subtitle and Dolby Vision in each
+	// way a rule can meet them: a sidecar tagged "TE", an embedded track, no
+	// subtitle with a sidecar list that is an object, Dolby Vision and the
+	// subtitle on two files, and both on one file.
+	dolbyVision := `[{"dolby_vision":"Profile 8.1"}]`
+	// Catalog imports can contain a language too large for one GIN entry.
+	// Use varied text so PostgreSQL can't compress it down to a short key.
+	var longLanguage string
+	if err := pool.QueryRow(ctx, `SELECT string_agg(md5(i::text), '') FROM generate_series(1, 300) i`).Scan(&longLanguage); err != nil {
+		t.Fatal(err)
+	}
+	orNull := func(s string) any {
+		if s == "" {
+			return nil
+		}
+		return s
+	}
+	for _, title := range []string{"sidecar", "embedded", "plain", "split", "same"} {
+		batchEquivExec(t, pool, `INSERT INTO media_items (content_id, type, title, genres) VALUES ($1, 'movie', $2, '{}')`, id(title), "Tracks "+title)
+		batchEquivExec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, id(title), tracks)
+	}
+	for _, file := range []struct{ title, name, sidecars, embedded, video string }{
+		{"sidecar", "sidecar", `[{"path":"a.te.srt","language":"TE","format":"srt"}]`, "", ""},
+		{"embedded", "embedded", "", `[{"language":"te"}]`, ""},
+		{"plain", "plain", `{}`, "", ""},
+		{"split", "dolby-vision", "", "", dolbyVision},
+		{"split", "subtitled", `[{"path":"b.te.srt","language":"te","format":"srt"}]`, "", ""},
+		{"same", "both", fmt.Sprintf(`[{"path":"c.te.srt","language":"te","format":"srt"},{"language":"%s"}]`, longLanguage), "", dolbyVision},
+	} {
+		batchEquivExec(t, pool, `
+			INSERT INTO media_files (content_id, media_folder_id, file_path, external_subtitles, subtitle_tracks, video_tracks)
+			VALUES ($1, $2, $3, $4::text::jsonb, $5::text::jsonb, $6::text::jsonb)`,
+			id(file.title), tracks, "/"+prefix+"/"+file.title+"-"+file.name+".mkv", orNull(file.sidecars), orNull(file.embedded), orNull(file.video))
+	}
 
 	executor := &QueryExecutor{Pool: pool}
 	viewer := AccessFilter{UserID: userID, ProfileID: profile}
@@ -115,6 +161,10 @@ func TestRuleFieldsFilterCatalogDB(t *testing.T) {
 		{"show title wildcard is literal", "episode", QueryRule{Field: "show_title", Op: "contains", Value: "%"}, []string{}},
 		{"movies have no show title", "movie", QueryRule{Field: "show_title", Op: "is_not", Value: "Fresh Show"}, []string{}},
 		{"shows have no parent show title", "series", QueryRule{Field: "show_title", Op: "contains", Value: "Show"}, []string{}},
+		{"keyword is, ignoring case", "movie", QueryRule{Field: "keyword", Op: "is", Value: " space opera "}, []string{"empire"}},
+		{"keyword is not, titles with no keywords too", "movie", QueryRule{Field: "keyword", Op: "is_not", Value: "WEREWOLF"}, []string{"empire", "undated"}},
+		{"keyword matches whole keywords", "movie", QueryRule{Field: "keyword", Op: "is", Value: "space"}, []string{}},
+		{"episodes take their show's keywords", "episode", QueryRule{Field: "keyword", Op: "is", Value: "Anime"}, []string{"fresh-e1"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -143,6 +193,76 @@ func TestRuleFieldsFilterCatalogDB(t *testing.T) {
 				t.Fatalf("got %v (total %d), want %v", got, total, want)
 			}
 		})
+	}
+
+	// Dolby Vision is "some file of the title has it", and "false" is "some file
+	// does not": the split title has both a Dolby Vision file and a plain one.
+	// Two rules in one group must hold on the same file, so the split title,
+	// whose Dolby Vision and Telugu subtitle sit on two files, does not match.
+	trackRules := []struct {
+		name  string
+		rules []QueryRule
+		want  []string
+	}{
+		// A sidecar tagged "TE", an embedded track and a sidecar on one of two
+		// files all count.
+		{"subtitle is te", []QueryRule{{Field: "subtitle_language", Op: "is", Value: "te"}}, []string{"sidecar", "embedded", "split", "same"}},
+		{"oversized language", []QueryRule{{Field: "subtitle_language", Op: "is", Value: longLanguage}}, []string{"same"}},
+		// The plain title's sidecar list is an object, which counts as no sidecars.
+		{"subtitle is not te", []QueryRule{{Field: "subtitle_language", Op: "is_not", Value: "te"}}, []string{"plain"}},
+		{"dolby vision on", []QueryRule{{Field: "dolby_vision", Op: "is", Value: true}}, []string{"split", "same"}},
+		{"dolby vision off", []QueryRule{{Field: "dolby_vision", Op: "is", Value: false}}, []string{"sidecar", "embedded", "plain", "split"}},
+		{"dolby vision and subtitle on one file", []QueryRule{{Field: "dolby_vision", Op: "is", Value: true}, {Field: "subtitle_language", Op: "is", Value: "te"}}, []string{"same"}},
+	}
+	// The inline form (a restore reading a schema without the migration's
+	// functions) lists the same titles.
+	inlineExecutor := &QueryExecutor{Pool: pool, InlineRulePredicates: true}
+	var collections []PersonalCollectionDefinition
+	for _, tt := range trackRules {
+		def := ApplySmartCollectionItemLimit(QueryDefinition{
+			MediaScope: "movie",
+			LibraryIDs: []int{tracks},
+			Match:      "all",
+			Groups:     []QueryGroup{{Match: "all", Rules: tt.rules}},
+			Sort:       QuerySort{Field: "title", Order: "asc"},
+		}.Normalize())
+		raw, err := json.Marshal(def)
+		if err != nil {
+			t.Fatal(err)
+		}
+		collections = append(collections, PersonalCollectionDefinition{ID: tt.name, CollectionType: "smart", QueryDefinition: string(raw)})
+		for _, run := range []struct {
+			suffix   string
+			executor *QueryExecutor
+		}{{"", executor}, {" inline", inlineExecutor}} {
+			t.Run(tt.name+run.suffix, func(t *testing.T) {
+				items, total, err := run.executor.Preview(ctx, def, viewer, 50)
+				if err != nil {
+					t.Fatalf("Preview: %v", err)
+				}
+				got := contentIDs(items)
+				want := make([]string, len(tt.want))
+				for i, name := range tt.want {
+					want[i] = id(name)
+				}
+				slices.Sort(got)
+				slices.Sort(want)
+				if !slices.Equal(got, want) || total != len(want) {
+					t.Fatalf("got %v (total %d), want %v", got, total, want)
+				}
+			})
+		}
+	}
+
+	// Preview can infer totals from a short page. The list executes batched counts.
+	counts, err := CountPersonalCollections(ctx, pool, userID, collections, viewer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range trackRules {
+		if got := counts[tt.name]; got != len(tt.want) {
+			t.Errorf("%s: list count %d, want %d", tt.name, got, len(tt.want))
+		}
 	}
 
 	t.Run("show title combines with watched and episode-title exclusions", func(t *testing.T) {

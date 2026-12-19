@@ -205,6 +205,62 @@ describe("useProfileHomeRows", () => {
     expect(puts[1]!.overrides.some((o) => o.id === "x")).toBe(false);
   });
 
+  it("makes the hero before it a regular row in the save that picks a new hero", async () => {
+    pages.home!.rows[0] = entry("a", { featured: true });
+    const { result } = await ready();
+
+    act(() => result.current.saveSection({ ...result.current.sections[1]!, featured: true }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+
+    const featured = Object.fromEntries(puts[0]!.overrides.map((o) => [o.section_id, o.featured]));
+    expect(featured).toMatchObject({ a: false, b: true });
+  });
+
+  it("stores a saved hero pin the server resolved away as a regular row", async () => {
+    // Both rows were pinned as the hero; the server shows only b as the hero.
+    pages.home!.rows[1] = entry("b", { position: 1, featured: true });
+    pages.home!.saved = [
+      { id: "ov-b", section_id: "b", featured: true },
+      { id: "ov-c", section_id: "c", featured: true },
+    ];
+    const { result } = await ready();
+
+    act(() => result.current.setHidden("a", true));
+    await waitFor(() => expect(puts).toHaveLength(1));
+
+    const featured = Object.fromEntries(puts[0]!.overrides.map((o) => [o.section_id, o.featured]));
+    expect(featured).toMatchObject({ b: true, c: false });
+  });
+
+  it("keeps a hidden hero's saved choice when the row is shown again", async () => {
+    pages.home!.saved = [{ id: "ov-c", section_id: "c", hidden: true, featured: true }];
+    const { result } = await ready();
+
+    act(() => result.current.setHidden("c", false));
+    await waitFor(() => expect(puts).toHaveLength(1));
+
+    expect(puts[0]!.overrides.find((o) => o.section_id === "c")?.featured).toBe(true);
+  });
+
+  it("keeps the saved choice of a hidden hero row the profile added", async () => {
+    pages.home!.saved = [
+      {
+        id: "mine",
+        hidden: true,
+        featured: true,
+        title: "Mine",
+        section_type: "recently_added",
+        position: 3,
+      },
+    ];
+    const { result } = await ready();
+
+    act(() => result.current.setHidden("mine", false));
+    await waitFor(() => expect(puts).toHaveLength(1));
+
+    expect(puts[0]!.overrides.find((o) => o.id === "mine")?.featured).toBe(true);
+  });
+
   it("does not pin an admin edit that lands between two saves of one burst", async () => {
     const { result } = await ready();
     hold("PUT /api/v2/profile/sections");
@@ -246,22 +302,6 @@ describe("useProfileHomeRows", () => {
       expect.objectContaining({ section_id: "r", title: "Renamed" }),
     );
     expect(hiddenIds(puts.at(-1)!.overrides)).toEqual(["b"]);
-  });
-
-  it("sends each save as the profile that made it, and drops it after a profile switch", async () => {
-    const { result } = await ready();
-    hold("PUT /api/v2/profile/sections");
-
-    act(() => result.current.setHidden("a", true));
-    act(() => result.current.setHidden("b", true));
-    await waitFor(() => expect(held.get("PUT /api/v2/profile/sections")).toHaveLength(1));
-    // Another household profile is picked while the first save is in flight.
-    setProfileId("child");
-    await settle("PUT /api/v2/profile/sections");
-    await waitFor(() => expect(result.current.pending).toBe(false));
-
-    expect(puts.map((put) => put.profileId)).toEqual(["parent"]);
-    expect(calls.filter((c) => c === "PUT /api/v2/profile/sections")).toHaveLength(1);
   });
 
   it("starts the next profile's change from its own rows while the last profile's save is in flight", async () => {

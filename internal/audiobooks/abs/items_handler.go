@@ -103,13 +103,13 @@ func (h *Handler) handleItem(w http.ResponseWriter, r *http.Request) {
 	// unless expanded=1, and reads include only for the expanded form.
 	q := r.URL.Query()
 	if q.Get("expanded") != "1" {
-		writeJSON(w, http.StatusOK, oldLibraryItemJSON(result))
+		writeJSONTagged(w, r, oldLibraryItemJSON(result))
 		return
 	}
 	include := q.Get("include")
 	withShare := includeHas(include, "share") && h.isActingAdmin(r.Context(), a)
 	if !includeHas(include, "progress") && !includeHas(include, "rssfeed") && !withShare {
-		writeJSON(w, http.StatusOK, result)
+		writeJSONTagged(w, r, result)
 		return
 	}
 	out := libraryItemToWireMap(result)
@@ -123,7 +123,7 @@ func (h *Handler) handleItem(w http.ResponseWriter, r *http.Request) {
 	if withShare {
 		out["mediaItemShare"] = h.itemShareJSON(r.Context(), contentID)
 	}
-	writeJSON(w, http.StatusOK, out)
+	writeJSONTagged(w, r, out)
 }
 
 // itemProgress is the caller's progress row for an item in the ABS shape, or
@@ -220,7 +220,7 @@ func (h *Handler) handleItemsInProgress(w http.ResponseWriter, r *http.Request) 
 	}
 
 	if h.deps.ProgressStore == nil {
-		writeJSON(w, http.StatusOK, map[string]any{"libraryItems": []any{}})
+		writeJSONTagged(w, r, map[string]any{"libraryItems": []any{}})
 		return
 	}
 
@@ -262,7 +262,7 @@ func (h *Handler) handleItemsInProgress(w http.ResponseWriter, r *http.Request) 
 		wire["progressLastUpdate"] = p.UpdatedAt.UnixMilli()
 		items = append(items, wire)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"libraryItems": items})
+	writeJSONTagged(w, r, map[string]any{"libraryItems": items})
 }
 
 // minifiedItemToWireMap reuses the json tags on MinifiedLibraryItem so a

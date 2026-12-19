@@ -96,26 +96,32 @@ func TestRecentTVListNewestReadsRecentArrivalsOnly(t *testing.T) {
 		t.Skip("SILO_TEST_DATABASE_URL is not set")
 	}
 	ctx := t.Context()
-	pool, err := pgxpool.New(ctx, dsn)
+	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
-		t.Fatalf("connect test database: %v", err)
+		t.Fatal(err)
+	}
+	cfg.MaxConns = 1
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
 
-	prefix := fmt.Sprintf("recent-tv-history-%d", time.Now().UnixNano())
-	var folder int
-	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('series', $1, true) RETURNING id`, prefix).Scan(&folder); err != nil {
+	// Keep the catalog indexes but skip unrelated write triggers for the bulk import.
+	if _, err := pool.Exec(ctx, `
+		CREATE TEMP TABLE media_items (LIKE public.media_items INCLUDING ALL);
+		CREATE TEMP TABLE media_item_libraries (LIKE public.media_item_libraries INCLUDING ALL);
+		CREATE TEMP TABLE episodes (LIKE public.episodes INCLUDING ALL);
+		CREATE TEMP TABLE episode_libraries (LIKE public.episode_libraries INCLUDING ALL);
+		CREATE TEMP TABLE media_files (LIKE public.media_files INCLUDING ALL);
+	`); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		ctx := context.Background()
-		_, _ = pool.Exec(ctx, `DELETE FROM media_items WHERE content_id LIKE $1`, prefix+"%")
-		_, _ = pool.Exec(ctx, `DELETE FROM media_folders WHERE id = $1`, folder)
-	})
+	const folder = 1
 	now := time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC)
 	seed := func(name string, arrivals []time.Time) {
 		t.Helper()
-		seedRecentTVShow(t, pool, folder, prefix+"-"+name, arrivals)
+		seedRecentTVShow(t, pool, folder, name, arrivals)
 	}
 	every := func(count int, last time.Time, step time.Duration) []time.Time {
 		times := make([]time.Time, count)
@@ -192,6 +198,37 @@ func TestRecentTVListNewestReadsRecentArrivalsOnly(t *testing.T) {
 	}
 	if grouped := events.Children[0].Rows; grouped > 100 {
 		t.Fatalf("the window grouped %.0f arrivals, want at most 100: it should not read the daily show's history\n%s", grouped, raw)
+	}
+
+	// A 20-card row grows from 5,376 arrivals past the 8,192-row budget.
+	// One import can fill the smaller window, or span every cutoff if its
+	// episodes share a timestamp. Both should leave room for older cards.
+	for _, bulk := range []struct {
+		name     string
+		arrivals []time.Time
+	}{
+		{"staggered", every(7000, now.Add(3*time.Hour), time.Second)},
+		{"tied", every(8400, now.Add(6*time.Hour), 0)},
+	} {
+		seed(bulk.name, bulk.arrivals)
+		q := RecentTVQuery{LibraryIDs: []int{folder}, Limit: 20}
+		got, found, err := repo.listNewestBounded(ctx, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !found {
+			t.Errorf("%s import forced a full library query despite enough distinct cards", bulk.name)
+			continue
+		}
+		q.Limit++
+		q.UniqueTargets, q.SkipTotal = true, true
+		want, _, _, err := repo.List(ctx, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s import window = %+v, want %+v", bulk.name, got, want)
+		}
 	}
 }
 
