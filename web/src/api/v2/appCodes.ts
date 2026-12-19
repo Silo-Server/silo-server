@@ -75,15 +75,34 @@ export async function createInvitationAppCode(
   return checked("createInvitationAppCode", result) as JoinAppCode;
 }
 
-/** An app code for the signed-in account ("Open in Silo"). */
-export async function createSessionAppCode(pinPrompt?: AbortSignal): Promise<SessionAppCode> {
+/**
+ * An app code for the signed-in account: "Open in Silo", or with `setup` the
+ * Set up a phone or tablet panel's code, whose `id` its status read takes.
+ * This page still shows either only as a scan code and text to type.
+ */
+export async function createSessionAppCode(
+  pinPrompt?: AbortSignal,
+  purpose?: "setup",
+): Promise<SessionAppCode> {
   // Bound to the profile active when the person asked: only the household's
   // main profile may make one.
   const profileContext = captureProfileRequestContext();
+  const body = purpose ? { purpose } : {};
   const result = profileContext
-    ? await v2("POST /api/v2/auth/app-codes", { body: {}, profileContext, pinPrompt })
-    : await v2("POST /api/v2/auth/app-codes", { body: {} });
+    ? await v2("POST /api/v2/auth/app-codes", { body, profileContext, pinPrompt })
+    : await v2("POST /api/v2/auth/app-codes", { body });
   return checked("createAppCode", result) as SessionAppCode;
+}
+
+/** Whether a code this session issued has been used, and by which device. */
+export type AppCodeStatus = V2Result<"GET /api/v2/auth/app-codes/{id}">;
+
+export async function readAppCodeStatus(id: string, signal?: AbortSignal): Promise<AppCodeStatus> {
+  return v2("GET /api/v2/auth/app-codes/{id}", {
+    path: { id },
+    signal,
+    retryAuthentication: false,
+  });
 }
 
 /** What a redeemed sign-in link hands its holder. */

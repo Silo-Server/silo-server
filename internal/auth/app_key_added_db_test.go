@@ -146,7 +146,7 @@ func keyGrantingCases(env *keyEnv, devices *DeviceLoginService) []keyAddingCase 
 		{"issue an app code", auditmutation.ActionAppCodeIssued, "/api/v2/auth/app-codes", func(t *testing.T, label string) added {
 			user := env.localAccount(t, label, models.RoleUser)
 			reqCtx := env.addedCtx(t, "/api/v2/auth/app-codes", &user.ID)
-			issued, err := env.signIn.IssueSessionAppCode(reqCtx, env.loginSession(t, user, models.SessionOpenedPassword, nil), ActingProfile{})
+			issued, err := env.signIn.IssueSessionAppCode(reqCtx, env.loginSession(t, user, models.SessionOpenedPassword, nil), ActingProfile{}, "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -156,7 +156,7 @@ func keyGrantingCases(env *keyEnv, devices *DeviceLoginService) []keyAddingCase 
 		}},
 		{"redeem an app code", auditmutation.ActionAppCodeRedeemed, "/api/v2/auth/app-codes/redeem", func(t *testing.T, label string) added {
 			user := env.localAccount(t, label, models.RoleUser)
-			issued, err := env.signIn.IssueSessionAppCode(t.Context(), env.loginSession(t, user, models.SessionOpenedPassword, nil), ActingProfile{})
+			issued, err := env.signIn.IssueSessionAppCode(t.Context(), env.loginSession(t, user, models.SessionOpenedPassword, nil), ActingProfile{}, "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -275,7 +275,7 @@ func TestKeyAddingRefusalsLeaveNoAuditDB(t *testing.T) {
 	env.enroll(t, user)
 
 	issuing := env.loginSession(t, user, models.SessionOpenedPassword, nil)
-	issued, err := env.signIn.IssueSessionAppCode(ctx, issuing, ActingProfile{})
+	issued, err := env.signIn.IssueSessionAppCode(ctx, issuing, ActingProfile{}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

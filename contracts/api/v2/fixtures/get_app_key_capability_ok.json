@@ -1,5 +1,5 @@
 {
-  "revision": "7cb232f51b73bd0efba8603a78af9c017375c8cfc36ef29985bff5a2b1e47e6a",
+  "revision": "fb2a02033a13063277f0d98bdc25776722c4175d6f355c5b32ee2e2a1d0203c1",
   "state": "available",
   "protocol": "silo-sync-v2",
   "server_id": "3f2a9d5e-6b1c-4c7e-9a0d-2f4b8c1e7a35",
@@ -8,6 +8,7 @@
   "enroll": true,
   "app_codes": true,
   "grants": true,
+  "setup_codes": true,
   "sign_in_links": true,
   "profile_set": true,
   "profile_set_v2": true,

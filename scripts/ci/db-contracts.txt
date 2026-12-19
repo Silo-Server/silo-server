@@ -521,6 +521,9 @@
 ./internal/auth TestRedeemSessionAppCodeDB
 ./internal/auth TestRedeemAppCodeKeyEnrolledDB
 ./internal/auth TestAppCodeCleanupSkipsHeldRowsDB
+./internal/auth TestSetupAppCodeDB
+./internal/auth TestPreviewAppCodeAfterSignOutDB
+./internal/auth TestUndoSetupAppCodeDB
 ./internal/auth TestRedeemSignInLinkDB
 ./internal/auth TestRedeemSignInLinkConcurrentDB
 ./internal/auth TestRedeemSignInLinkAdministratorDB

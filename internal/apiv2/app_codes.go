@@ -16,10 +16,62 @@ import (
 
 // AppCode is an app code as a server's web page hands it to the Silo app.
 type AppCode struct {
-	Code          string `json:"code" doc:"The app code: base64url of 32 random bytes. Good for one redeemAppCode within expires_in seconds" example:"8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA"`
-	ExpiresIn     int    `json:"expires_in" doc:"Seconds the code stays good: ten minutes, or less when the invitation expires sooner" example:"600"`
-	ServerAddress string `json:"server_address" doc:"The server address the app connects to, which a page shows with the code or puts in the link: server.public_url when the request arrived on that address (so a path prefix survives), otherwise the address the request arrived on" example:"https://media.example.com"`
-	LinkAllowed   bool   `json:"link_allowed" doc:"Whether a page may put this code in a link (the join link). True only for a join code whose redeem creates an account with no administrative power. When false, show the server address and the code as text to type or copy in the app, and never build a link, a scannable link or anything a device could open from them: a link can be received by an app other than Silo, which would redeem the code first. A scan code (text with no scheme, drawn as a QR code for the Silo app's scanner; any QR reader can read it; see docs/architecture/app-keys.md) is not such a link. Always false for createAppCode" example:"true"`
+	Code          string      `json:"code" doc:"The app code: base64url of 32 random bytes. Good for one redeemAppCode within expires_in seconds" example:"8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA"`
+	ExpiresIn     int         `json:"expires_in" doc:"Seconds the code stays good: ten minutes, or less when the invitation expires sooner" example:"600"`
+	ServerAddress string      `json:"server_address" doc:"The server address the app connects to, which a page shows with the code or puts in the link: server.public_url when the request arrived on that address (so a path prefix survives), otherwise the address the request arrived on" example:"https://media.example.com"`
+	ID            string      `json:"id,omitempty" doc:"A session code's handle for getAppCodeStatus, which its issuing session reads to learn when the code is used. Not the code; it redeems nothing. Absent for a join code" example:"6f1c2b9e-3d4a-4f5b-8c7d-9e0f1a2b3c4d"`
+	Setup         *SetupLinks `json:"setup,omitempty" doc:"The setup links for a code issued with purpose setup, present only when link_allowed is true"`
+	LinkAllowed   bool        `json:"link_allowed" doc:"Whether a page may put this code in a link (the join link, or for purpose setup the links in setup). True for a join code whose redeem creates an account with no administrative power, and for a setup code (purpose setup) on an account that is not an administrator's. When false, show the server address and the code as text to type or copy in the app, and never build a link, a scannable link or anything a device could open from them: a link can be received by an app other than Silo, which would redeem the code first. A scan code (text with no scheme, drawn as a QR code for the Silo app's scanner; any QR reader can read it; see docs/architecture/app-keys.md) is not such a link. False for createAppCode without purpose setup" example:"true"`
+}
+
+// SetupLinks are the links a setup code may travel in (docs/architecture/app-keys.md, Setup codes).
+type SetupLinks struct {
+	SchemeLink   string `json:"scheme_link" doc:"silo://connect?server=<server address>: opens an installed Silo app with this server filled in. It never carries the code, since any app can claim a custom scheme" example:"silo://connect?server=https%3A%2F%2Fmedia.example.com"`
+	PlayStoreURL string `json:"play_store_url,omitempty" doc:"The Silo listing on Google Play with an install referrer carrying v=1, the server address and this code (url-encoded v=1&server=<server address>&code=<code>, under 1 KB), which Play hands only to the installed Silo app on its first launch. Google Play sees the referrer, so it is present only when server_address is a public address; for a private one (an IP address in a private, loopback, link-local or shared range, a single-label name, or a name under local, lan, home.arpa, internal or ts.net) it is absent and the person installs Silo, then reopens the link" example:"https://play.google.com/store/apps/details?id=org.siloserver.silo&referrer=code%3D8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA%26server%3Dhttps%253A%252F%252Fmedia.example.com%26v%3D1"`
+}
+
+// AppCodeStatusInput names a session code by its handle.
+type AppCodeStatusInput struct {
+	ID string `path:"id" format:"uuid" doc:"The code's id from createAppCode" example:"6f1c2b9e-3d4a-4f5b-8c7d-9e0f1a2b3c4d"`
+}
+
+// AppCodeStatus is a session code as its issuing session reads it.
+type AppCodeStatus struct {
+	State     string         `json:"state" enum:"pending,used,expired" doc:"pending: not redeemed and still good. used: redeemed. expired: its ten minutes passed unredeemed" example:"used"`
+	ExpiresAt Instant        `json:"expires_at" doc:"When the code stops working"`
+	UsedAt    *Instant       `json:"used_at,omitempty" doc:"When the code was redeemed"`
+	Device    *AppCodeDevice `json:"device,omitempty" doc:"The device the redeem enrolled, while its key exists; revoke it with revokeAppDeviceKey"`
+}
+
+// AppCodeDevice names the device a redeemed code enrolled.
+type AppCodeDevice struct {
+	ID       string `json:"id" doc:"The device key's id, as listAppKeys names it" example:"0c5f1a52-7e0c-4f0e-9f43-2f1f6f0c7d11"`
+	Name     string `json:"name" doc:"The device name the app sent" example:"Alex's iPhone"`
+	Platform string `json:"platform" doc:"The platform the app sent; may be empty" example:"ios"`
+}
+
+// AppCodeStatusOutput is the getAppCodeStatus response.
+type AppCodeStatusOutput struct {
+	Body AppCodeStatus
+}
+
+// PreviewAppCodeInput is the code an app is about to redeem.
+type PreviewAppCodeInput struct {
+	RawBody []byte
+	Body    struct {
+		Code string `json:"code" minLength:"1" maxLength:"64" doc:"The app code from a setup link, install referrer or scan code" example:"8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA"`
+	}
+}
+
+// AppCodePreview is who a live code signs in as.
+type AppCodePreview struct {
+	AccountName string `json:"account_name" doc:"The account's name, for \"Continue as <name>\"" example:"alex"`
+	ExpiresIn   int    `json:"expires_in" doc:"Seconds the code stays good" example:"412"`
+}
+
+// AppCodePreviewOutput is the previewAppCode response.
+type AppCodePreviewOutput struct {
+	Body AppCodePreview
 }
 
 // AppCodeOutput is the response of both operations that issue an app code.
@@ -41,7 +93,9 @@ type InvitationAppCodeInput struct {
 // SessionAppCodeInput is the createAppCode request: an empty JSON object.
 type SessionAppCodeInput struct {
 	RawBody []byte
-	Body    struct{}
+	Body    struct {
+		Purpose string `json:"purpose,omitempty" enum:"setup" doc:"setup: a code for the Set up a phone or tablet panel, which may travel in the setup links the response carries (link_allowed, setup) unless the account is an administrator's. Omit it for an Open in Silo code shown as text to type"`
+	}
 }
 
 // RedeemAppCodeInput is the body of redeemAppCode: the person key being
@@ -98,7 +152,7 @@ func registerAppCodes(reg *Registry) {
 
 	session := humaOp(http.MethodPost, Prefix+"/auth/app-codes", "createAppCode", "app-keys",
 		"Issue an app code that lets the Silo app enroll its keys on the signed-in account.")
-	session.Description = "Send an empty JSON object. The Open in Silo action on a server's site: the app redeems the code (redeemAppCode) to enroll a person key and its device key on this account, which take this session's provider identity. A code whose session has ended by then no longer works. With local passwords off, a session without a provider binding gets 403 local_login_disabled unless the account is a break-glass administrator. Sign in through the provider before requesting a code. Only the account's own login session issues one: an API key, an administrator acting as the account, a remote-playback session, and a session opened by device sign-in or by another app's key are 403 permission_denied. A session opened before this server recorded how sessions open is refused the same way; signing in again clears that (getAppKeySessionAccess says whether it would). Works with local password sign-in off from a session the server's sign-in provider opened; that is how a person gets the app on such a server. The redeem doesn't check the main profile's PIN again: the code was issued to the verified main profile and ends with the session that issued it. 409 capability_disabled while new enrollment or app key sign-in is off." + appCodeLifeNote + serverAddressNote + mainProfileRule
+	session.Description = "Send an empty JSON object for the Open in Silo action on a server's site, or {\"purpose\":\"setup\"} for the Set up a phone or tablet panel (setup_codes in getAppKeyCapability; see the purpose member). Open in Silo: the app redeems the code (redeemAppCode) to enroll a person key and its device key on this account, which take this session's provider identity. A code whose session has ended by then no longer works. With local passwords off, a session without a provider binding gets 403 local_login_disabled unless the account is a break-glass administrator. Sign in through the provider before requesting a code. Only the account's own login session issues one: an API key, an administrator acting as the account, a remote-playback session, and a session opened by device sign-in or by another app's key are 403 permission_denied. A session opened before this server recorded how sessions open is refused the same way; signing in again clears that (getAppKeySessionAccess says whether it would). Works with local password sign-in off from a session the server's sign-in provider opened; that is how a person gets the app on such a server. The redeem doesn't check the main profile's PIN again: the code was issued to the verified main profile and ends with the session that issued it. 409 capability_disabled while new enrollment or app key sign-in is off." + appCodeLifeNote + serverAddressNote + mainProfileRule
 	session.Errors = []int{http.StatusForbidden, http.StatusConflict, http.StatusTooManyRequests}
 	sessionOp := mainProfileOnly(Operation{Operation: session, RetrySafety: RetrySafetyNonRetryable, ServiceBacked: true, Audited: true,
 		RateLimitBucket: bucketKeySignIn, MaxBodyBytes: 1 << 10})
@@ -117,7 +171,30 @@ func registerAppCodes(reg *Registry) {
 	sessionAccess.Description = "So a page can tell, before it asks, whether this session may list or manage keys, and whether signing in again would help. Answers while auth.app_key_sign_in is off; read getAppKeyCapability for the switch. approve follows the X-Profile-Id the request declares. In demo mode a caller that is not an administrator gets list true (the lists answer it empty) and manage, approve and sign_in_again false, for every login session however it was opened; an API key, an administrator acting as the account and another app's session get their usual answer (every member false), a remote-playback session is refused 403 permission_denied before the route runs, and for any other non-administrator caller a server whose every read of whether demo mode is on has failed since it started answers 500 internal_error (once a read has succeeded, a failed read answers from the last value)."
 	Register(reg, Operation{Operation: sessionAccess, Class: ClassProfileScoped, ProfileOptional: true, ServiceBacked: true, Origins: grantedOwnSession}, reg.getAppKeySessionAccess)
 
+	status := humaOp(http.MethodGet, Prefix+"/auth/app-codes/{id}", "getAppCodeStatus", "app-keys",
+		"Read whether an app code this session issued has been used.")
+	status.Description = "The Set up a phone or tablet panel polls this while it shows a code, to say which device used it. Only the login session that issued the code reads it; any other caller, an unknown id, and a code the hourly cleanup has deleted after its expiry are 404 app_code_invalid. state is pending, used or expired; a used code names the device its redeem enrolled while that key exists. Answers while auth.app_key_sign_in is off. In demo mode a caller that is not an administrator gets 404 app_code_invalid. The response is no-store."
+	status.Errors = []int{http.StatusNotFound}
+	Register(reg, Operation{Operation: status, Class: ClassAuthenticated, ServiceBacked: true, Origins: grantedRefusedSignIn}, reg.getAppCodeStatus)
+
+	undo := humaOp(http.MethodPost, Prefix+"/auth/app-codes/{id}/undo", "undoAppCodeSetup", "app-keys",
+		"Remove what a used app code set up: \"Not you? Remove it\".")
+	undo.Description = "No body. From the login session that issued the code (getAppCodeStatus answers it used), it revokes the device key the redeem enrolled and ends that device's sessions. When the redeem also enrolled the account's person key (the account had none), it revokes that person key and every device key it vouched for, so whoever scanned the code keeps no way to add devices; a person key the account already held is never touched. Repeating it changes nothing. The same session rule as revokeAppDeviceKey: an API key, an administrator acting as the account and a session that may not manage keys are 403 permission_denied. Any other session's code, an unknown id, a code nobody redeemed and one the hourly cleanup has deleted are 404 app_code_invalid; revoke the device from listAppKeys instead. Refused in demo mode for a caller who is not an administrator."
+	undo.DefaultStatus = http.StatusNoContent
+	undo.Errors = []int{http.StatusForbidden, http.StatusNotFound}
+	Register(reg, Operation{Operation: undo, RetrySafety: RetrySafetyNaturalIdempotent, Class: ClassAuthenticated, ServiceBacked: true, Audited: true,
+		DemoRestricted: true, MaxBodyBytes: 1 << 10, Origins: grantedRefusedSignIn}, reg.undoAppCodeSetup)
+
+	preview := humaOp(http.MethodPost, Prefix+"/auth/app-codes/preview", "previewAppCode", "app-keys",
+		"Say which account an app code signs in to, without using it.")
+	preview.Description = "So the app can offer \"Continue as <name>\" before it redeems a code from a setup link, an install referrer or a scan code. The code stays good. A session or sign-in link code answers its account's name. An unknown, used or expired code, a join code (no account exists yet), a disabled account, and a setup or sign-in link code whose account is an administrator's are 404 app_code_invalid, as redeemAppCode would answer; the app then opens normal sign-in with the server filled in. 409 capability_disabled while new enrollment or app key sign-in is off. Spends the per-address key_sign_in rate-limit budget. The response is no-store."
+	preview.Errors = []int{http.StatusNotFound, http.StatusConflict, http.StatusUnprocessableEntity, http.StatusTooManyRequests}
+	previewOp := Operation{Operation: preview, RetrySafety: RetrySafetyNonRetryable, Class: ClassPublic, ServiceBacked: true,
+		RateLimitBucket: bucketKeySignIn, MaxBodyBytes: 1 << 10}
+	Register(reg, previewOp, reg.previewAppCode)
+
 	declareRetryAfter(reg, "Seconds to wait before asking again.", sessionOp)
+	declareRetryAfter(reg, "Seconds to wait before asking again.", previewOp)
 	declareRetryAfter(reg, "Seconds to wait before asking again, on a fresh challenge.", redeemOp)
 }
 
@@ -154,11 +231,74 @@ func (reg *Registry) createAppCode(ctx context.Context, in *SessionAppCodeInput)
 	if !svc.AppKeyEnrollmentEnabled() {
 		return nil, CapabilityProblem(StateDisabled, "app key enrollment")
 	}
-	issued, err := svc.IssueSessionAppCode(ctx, claimsFrom(ctx), acting)
+	issued, err := svc.IssueSessionAppCode(ctx, claimsFrom(ctx), acting, in.Body.Purpose)
 	if err != nil {
 		return nil, appKeyProblem(err)
 	}
-	return reg.appCodeAnswer(ctx, issued)
+	out, err := reg.appCodeAnswer(ctx, issued)
+	if err != nil {
+		return nil, err
+	}
+	out.Body.ID = issued.Handle
+	if issued.LinkAllowed {
+		out.Body.Setup = setupLinksFor(out.Body.ServerAddress, issued.Code)
+	}
+	return out, nil
+}
+
+func (reg *Registry) getAppCodeStatus(ctx context.Context, in *AppCodeStatusInput) (*AppCodeStatusOutput, error) {
+	svc, err := reg.appKeysWired()
+	if err != nil {
+		return nil, err
+	}
+	// Demo visitors share one account: whatever a code set up belongs to
+	// another visitor. A session that issued a code before demo mode came
+	// on reads the same answer as an unknown code.
+	if visitor, p := demoVisitorOwnSession(ctx, reg.deps.DemoSettings); p != nil {
+		return nil, p
+	} else if visitor {
+		return nil, appKeyProblem(auth.ErrAppCodeInvalid)
+	}
+	got, err := svc.ReadSessionAppCode(ctx, claimsFrom(ctx), in.ID)
+	if err != nil {
+		return nil, appKeyProblem(err)
+	}
+	out := AppCodeStatus{State: got.State, ExpiresAt: NewInstant(got.ExpiresAt)}
+	if got.UsedAt != nil {
+		out.UsedAt = new(NewInstant(*got.UsedAt))
+	}
+	if d := got.Device; d != nil {
+		out.Device = &AppCodeDevice{ID: d.ID, Name: d.Name, Platform: d.Platform}
+	}
+	return &AppCodeStatusOutput{Body: out}, nil
+}
+
+func (reg *Registry) undoAppCodeSetup(ctx context.Context, in *AppCodeStatusInput) (*struct{}, error) {
+	svc, err := reg.appKeysWired()
+	if err != nil {
+		return nil, err
+	}
+	if err := svc.UndoSetupAppCode(ctx, claimsFrom(ctx), in.ID); err != nil {
+		return nil, appKeyProblem(err)
+	}
+	return nil, nil
+}
+
+func (reg *Registry) previewAppCode(ctx context.Context, in *PreviewAppCodeInput) (*AppCodePreviewOutput, error) {
+	if p := rejectNonNullableNulls(in.RawBody, nil); p != nil {
+		return nil, p
+	}
+	svc, err := reg.appKeyEnrollment(ctx)
+	if err != nil {
+		return nil, err
+	}
+	got, err := svc.PreviewAppCode(ctx, in.Body.Code)
+	if err != nil {
+		return nil, appKeyProblem(err)
+	}
+	return &AppCodePreviewOutput{Body: AppCodePreview{
+		AccountName: got.AccountName, ExpiresIn: max(int(time.Until(got.ExpiresAt)/time.Second), 1),
+	}}, nil
 }
 
 func (reg *Registry) redeemAppCode(ctx context.Context, in *RedeemAppCodeInput) (*SealedReplyOutput, error) {

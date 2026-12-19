@@ -392,6 +392,9 @@ var demoVisitorDeviceReads = map[string]string{
 // devices.
 var demoNoDeviceRows = map[string]string{
 	"getAppKeySessionAccess": "four booleans about the caller's own session",
+	// A code issued before demo mode came on: the read answers a demo
+	// visitor app_code_invalid (TestDemoVisitorAppCodeStatus).
+	"getAppCodeStatus": "answers a demo visitor app_code_invalid, as for an unknown code",
 }
 
 // TestDemoVisitorReadsNoDeviceRows: demo visitors share one account, so its
@@ -448,5 +451,24 @@ func TestDemoVisitorReadsNoDeviceRows(t *testing.T) {
 		if !reached {
 			t.Errorf("%s: the administrator's answer holds none of the seeded rows: %s", id, admin.Body.String())
 		}
+	}
+}
+
+// A session that issued a setup code before demo mode came on reads no
+// device another demo visitor set up: the answer is an unknown code's.
+func TestDemoVisitorAppCodeStatus(t *testing.T) {
+	used := fixedTime()
+	keys := &fakeAppKeys{enabled: true, appCodeStatus: auth.AppCodeStatus{State: auth.AppCodeStateUsed, ExpiresAt: fixedTime(), UsedAt: &used,
+		Device: &auth.AppCodeDevice{ID: "0c5f1a52-7e0c-4f0e-9f43-2f1f6f0c7d11", Name: "Seeded phone"}}}
+	deps := appKeyDeps(keys)
+	deps.DemoSettings = fakeSettings{demo: true}
+	h := NewHandler(deps)
+	path := Prefix + "/auth/app-codes/" + testAppCodeHandle
+	requireProblem(t, do(t, h, http.MethodGet, path, "", bearer(memberToken)), TypeAppCodeInvalid)
+	if keys.calls != 0 {
+		t.Fatal("the service was asked for a demo visitor")
+	}
+	if rec := do(t, h, http.MethodGet, path, "", bearer(adminToken)); rec.Code != http.StatusOK {
+		t.Fatalf("administrator: %d %s", rec.Code, rec.Body)
 	}
 }

@@ -155309,6 +155309,94 @@
       "value": "Signed-in sessions"
     }
   ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "Show a setup code"
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "Set up another device"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "In the Silo app, choose Scan setup code and point your camera here. Only scan it with your own phone or tablet."
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "Scan this with your phone or tablet"
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "Show a code, then scan it with the Silo app on your phone or tablet. It signs in as you, with no password."
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "Not you? Remove it"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't remove it. Try again from your device list."
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " was removed and signed out."
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "Set up a phone or tablet"
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "Your phone or tablet"
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 0,
+      "value": "Used by "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " just now."
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " is set up"
+    }
+  ],
   "web.settings.sidebar.backToApp": [
     {
       "type": 0,

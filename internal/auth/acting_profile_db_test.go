@@ -50,7 +50,7 @@ func TestKeyOperationsRecheckActingProfileDB(t *testing.T) {
 			return env.signIn.ApprovePendingKey(ctx, claims, waiting, acting)
 		}},
 		{"issue an app code", func(acting ActingProfile) error {
-			_, err := env.signIn.IssueSessionAppCode(ctx, claims, acting)
+			_, err := env.signIn.IssueSessionAppCode(ctx, claims, acting, "")
 			return err
 		}},
 		// A new person key refuses the devices the old one introduced, so

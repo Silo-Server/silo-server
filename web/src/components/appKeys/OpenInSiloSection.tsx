@@ -6,6 +6,7 @@ import { createSessionAppCode, type SessionAppCode } from "@/api/v2/appCodes";
 import { V2ProblemError } from "@/api/v2/request";
 import { CurrentAccountOnServer } from "./AccountOnServer";
 import { SessionCodeStep } from "@/components/appKeys/AppCodeStep";
+import { SetupCodeStep } from "@/components/appKeys/SetupCodeStep";
 import { SignInAgainNotice } from "@/components/appKeys/SignInAgainNotice";
 import { ProfilePinDialog } from "@/components/profiles/ProfilePinDialog";
 import { Button } from "@/components/ui/button";
@@ -27,10 +28,14 @@ export function OpenInSiloSection({ showDevicesLink = false }: { showDevicesLink
   const capability = useAppKeyCapability();
   // Unmount issued codes and pending PIN prompts when setup closes or the login changes.
   if (!user || isImpersonating || !appCodesAvailable(capability)) return null;
+  // A server that serves setup codes gets the Set up a phone or tablet
+  // panel: the same code, plus a status read that says which device used it.
+  const setup = capability.data?.setup_codes === true;
   return (
     <AccountCode
-      key={JSON.stringify([user.id, profile?.id])}
+      key={JSON.stringify([user.id, profile?.id, setup])}
       showDevicesLink={showDevicesLink}
+      setup={setup}
       onDisabled={() => capability.refetch()}
     />
   );
@@ -38,9 +43,11 @@ export function OpenInSiloSection({ showDevicesLink = false }: { showDevicesLink
 
 function AccountCode({
   showDevicesLink,
+  setup,
   onDisabled,
 }: {
   showDevicesLink: boolean;
+  setup: boolean;
   onDisabled: () => Promise<unknown>;
 }) {
   const t = useT();
@@ -69,7 +76,7 @@ function AccountCode({
     try {
       const prompt = profile ? new AbortController() : null;
       pinPrompt.current = prompt;
-      const appCode = await createSessionAppCode(prompt?.signal);
+      const appCode = await createSessionAppCode(prompt?.signal, setup ? "setup" : undefined);
       setIssued({ appCode, expiresAt: Date.now() + appCode.expires_in * 1000 });
     } catch (error) {
       if (!(error instanceof V2ProblemError)) setFailed(t("web.auth.appCode.failed"));
@@ -115,6 +122,15 @@ function AccountCode({
     );
   } else if (!access.data.manage || denied) {
     body = <SignInAgainNotice signInAgain={access.data.sign_in_again} preserveSession />;
+  } else if (issued && setup && issued.appCode.id) {
+    body = (
+      <SetupCodeStep
+        key={issued.appCode.id}
+        {...issued}
+        onRenew={() => void issue()}
+        renewing={pending}
+      />
+    );
   } else if (issued) {
     body = <SessionCodeStep {...issued} onRenew={() => void issue()} renewing={pending} />;
   } else {
@@ -125,7 +141,7 @@ function AccountCode({
         onClick={() => void issue()}
         disabled={pending}
       >
-        {t("web.settings.openInSilo.action")}
+        {t(setup ? "web.settings.setupDevice.action" : "web.settings.openInSilo.action")}
       </Button>
     );
   }
@@ -140,11 +156,15 @@ function AccountCode({
       }
     >
       <h2 id="open-in-silo-title" className="text-lg font-semibold">
-        {t("web.settings.openInSilo.title")}
+        {t(setup ? "web.settings.setupDevice.title" : "web.settings.openInSilo.title")}
       </h2>
       <CurrentAccountOnServer />
       {!issued && (
-        <p className="text-muted-foreground text-sm">{t("web.settings.openInSilo.description")}</p>
+        <p className="text-muted-foreground text-sm">
+          {t(
+            setup ? "web.settings.setupDevice.description" : "web.settings.openInSilo.description",
+          )}
+        </p>
       )}
       {showDevicesLink ? (
         <div className="flex flex-wrap items-center gap-3">

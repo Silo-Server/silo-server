@@ -120,7 +120,7 @@ func TestAppKeySwitchOffEndsKeySessionsDB(t *testing.T) {
 	if _, _, err := env.signIn.IssueChallenge(ctx); !errors.Is(err, ErrAppKeySignInDisabled) {
 		t.Errorf("challenge while off: %v", err)
 	}
-	if _, err := env.signIn.IssueSessionAppCode(ctx, password, ActingProfile{}); !errors.Is(err, ErrAppKeySignInDisabled) {
+	if _, err := env.signIn.IssueSessionAppCode(ctx, password, ActingProfile{}, ""); !errors.Is(err, ErrAppKeySignInDisabled) {
 		t.Errorf("session code while off: %v", err)
 	}
 	if err := env.signIn.ApprovePendingKey(ctx, adminPassword, pending, ActingProfile{}); !errors.Is(err, ErrAppKeySignInDisabled) {

@@ -168521,6 +168521,102 @@
       "value": "⟦Šîĝñéđ-îñ šéššîöñš~~~~~~~~⟧"
     }
   ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "⟦Šĥöŵ å šéţûþ çöđé~~~~~~~⟧"
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "⟦Šéţ ûþ åñöţĥéŕ đéṽîçé~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "⟦Îñ ţĥé Šîļö åþþ, çĥööšé Šçåñ šéţûþ çöđé åñđ þöîñţ ýöûŕ çåɱéŕå ĥéŕé. Öñļý šçåñ îţ ŵîţĥ ýöûŕ öŵñ þĥöñé öŕ ţåƀļéţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "⟦Šçåñ ţĥîš ŵîţĥ ýöûŕ þĥöñé öŕ ţåƀļéţ~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "⟦Šĥöŵ å çöđé, ţĥéñ šçåñ îţ ŵîţĥ ţĥé Šîļö åþþ öñ ýöûŕ þĥöñé öŕ ţåƀļéţ. Îţ šîĝñš îñ åš ýöû, ŵîţĥ ñö þåššŵöŕđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "⟦Ñöţ ýöû? Ŕéɱöṽé îţ~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ'ţ ŕéɱöṽé îţ. Ţŕý åĝåîñ ƒŕöɱ ýöûŕ đéṽîçé ļîšţ.~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " ŵåš ŕéɱöṽéđ åñđ šîĝñéđ öûţ.~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "⟦Šéţ ûþ å þĥöñé öŕ ţåƀļéţ~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ þĥöñé öŕ ţåƀļéţ~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 0,
+      "value": "⟦Ûšéđ ƀý "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " ĵûšţ ñöŵ.~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " îš šéţ ûþ~~~~⟧"
+    }
+  ],
   "web.settings.sidebar.backToApp": [
     {
       "type": 0,

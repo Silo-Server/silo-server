@@ -8374,9 +8374,69 @@ export interface paths {
     put?: never;
     /**
      * Issue an app code that lets the Silo app enroll its keys on the signed-in account.
-     * @description Send an empty JSON object. The Open in Silo action on a server's site: the app redeems the code (redeemAppCode) to enroll a person key and its device key on this account, which take this session's provider identity. A code whose session has ended by then no longer works. With local passwords off, a session without a provider binding gets 403 local_login_disabled unless the account is a break-glass administrator. Sign in through the provider before requesting a code. Only the account's own login session issues one: an API key, an administrator acting as the account, a remote-playback session, and a session opened by device sign-in or by another app's key are 403 permission_denied. A session opened before this server recorded how sessions open is refused the same way; signing in again clears that (getAppKeySessionAccess says whether it would). Works with local password sign-in off from a session the server's sign-in provider opened; that is how a person gets the app on such a server. The redeem doesn't check the main profile's PIN again: the code was issued to the verified main profile and ends with the session that issued it. 409 capability_disabled while new enrollment or app key sign-in is off. The code lives ten minutes and works once. The response is no-store. server_address is where the app should connect, not proof of which server answers there: the redeem's signed server_id and the origin rule are. It creates lasting access to the shared account, so only the household's main profile may call it: X-Profile-Id must name the account's primary profile, with X-Profile-Token when that profile is PIN-protected (without it the request is 403 profile_verification_required); naming any other profile of the account is 403 main_profile_required, and an X-Profile-Id that names no profile of the account is 404 not_found. A request without X-Profile-Id is accepted only from an administrator account that has at most one profile, neither PIN-protected nor access-restricted; an administrator account with several profiles, or a PIN, names its main profile like any other account. Otherwise it is 403 main_profile_required. On this operation 403 permission_denied means the session itself may not do this, whatever profile it names. The operation checks the profile again once it holds the account: if the profile's PIN changed, it stopped being the main profile, or it was being written at that moment, the answer is 403 profile_verification_required with nothing changed. What helps depends on which: a profile that was being written passes when the request is made again; after a PIN change the old X-Profile-Token no longer passes, so the caller verifies the PIN again (verifyProfilePIN) for a new token first; a profile that is no longer the main one can't succeed (403 main_profile_required). When the request is made again, an operation whose body carries a signed envelope (enrollAppKeys) needs a new challenge and a newly signed envelope, since the first challenge is spent; every other operation is sent as it was.
+     * @description Send an empty JSON object for the Open in Silo action on a server's site, or {"purpose":"setup"} for the Set up a phone or tablet panel (setup_codes in getAppKeyCapability; see the purpose member). Open in Silo: the app redeems the code (redeemAppCode) to enroll a person key and its device key on this account, which take this session's provider identity. A code whose session has ended by then no longer works. With local passwords off, a session without a provider binding gets 403 local_login_disabled unless the account is a break-glass administrator. Sign in through the provider before requesting a code. Only the account's own login session issues one: an API key, an administrator acting as the account, a remote-playback session, and a session opened by device sign-in or by another app's key are 403 permission_denied. A session opened before this server recorded how sessions open is refused the same way; signing in again clears that (getAppKeySessionAccess says whether it would). Works with local password sign-in off from a session the server's sign-in provider opened; that is how a person gets the app on such a server. The redeem doesn't check the main profile's PIN again: the code was issued to the verified main profile and ends with the session that issued it. 409 capability_disabled while new enrollment or app key sign-in is off. The code lives ten minutes and works once. The response is no-store. server_address is where the app should connect, not proof of which server answers there: the redeem's signed server_id and the origin rule are. It creates lasting access to the shared account, so only the household's main profile may call it: X-Profile-Id must name the account's primary profile, with X-Profile-Token when that profile is PIN-protected (without it the request is 403 profile_verification_required); naming any other profile of the account is 403 main_profile_required, and an X-Profile-Id that names no profile of the account is 404 not_found. A request without X-Profile-Id is accepted only from an administrator account that has at most one profile, neither PIN-protected nor access-restricted; an administrator account with several profiles, or a PIN, names its main profile like any other account. Otherwise it is 403 main_profile_required. On this operation 403 permission_denied means the session itself may not do this, whatever profile it names. The operation checks the profile again once it holds the account: if the profile's PIN changed, it stopped being the main profile, or it was being written at that moment, the answer is 403 profile_verification_required with nothing changed. What helps depends on which: a profile that was being written passes when the request is made again; after a PIN change the old X-Profile-Token no longer passes, so the caller verifies the PIN again (verifyProfilePIN) for a new token first; a profile that is no longer the main one can't succeed (403 main_profile_required). When the request is made again, an operation whose body carries a signed envelope (enrollAppKeys) needs a new challenge and a newly signed envelope, since the first challenge is spent; every other operation is sent as it was.
      */
     post: operations["createAppCode"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/auth/app-codes/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read whether an app code this session issued has been used.
+     * @description The Set up a phone or tablet panel polls this while it shows a code, to say which device used it. Only the login session that issued the code reads it; any other caller, an unknown id, and a code the hourly cleanup has deleted after its expiry are 404 app_code_invalid. state is pending, used or expired; a used code names the device its redeem enrolled while that key exists. Answers while auth.app_key_sign_in is off. In demo mode a caller that is not an administrator gets 404 app_code_invalid. The response is no-store.
+     */
+    get: operations["getAppCodeStatus"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/auth/app-codes/{id}/undo": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Remove what a used app code set up: "Not you? Remove it".
+     * @description No body. From the login session that issued the code (getAppCodeStatus answers it used), it revokes the device key the redeem enrolled and ends that device's sessions. When the redeem also enrolled the account's person key (the account had none), it revokes that person key and every device key it vouched for, so whoever scanned the code keeps no way to add devices; a person key the account already held is never touched. Repeating it changes nothing. The same session rule as revokeAppDeviceKey: an API key, an administrator acting as the account and a session that may not manage keys are 403 permission_denied. Any other session's code, an unknown id, a code nobody redeemed and one the hourly cleanup has deleted are 404 app_code_invalid; revoke the device from listAppKeys instead. Refused in demo mode for a caller who is not an administrator.
+     */
+    post: operations["undoAppCodeSetup"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/auth/app-codes/preview": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Say which account an app code signs in to, without using it.
+     * @description So the app can offer "Continue as <name>" before it redeems a code from a setup link, an install referrer or a scan code. The code stays good. A session or sign-in link code answers its account's name. An unknown, used or expired code, a join code (no account exists yet), a disabled account, and a setup or sign-in link code whose account is an administrator's are 404 app_code_invalid, as redeemAppCode would answer; the app then opens normal sign-in with the server filled in. 409 capability_disabled while new enrollment or app key sign-in is off. Spends the per-address key_sign_in rate-limit budget. The response is no-store.
+     */
+    post: operations["previewAppCode"];
     delete?: never;
     options?: never;
     head?: never;
@@ -30176,7 +30236,12 @@ export interface components {
        */
       expires_in: number;
       /**
-       * @description Whether a page may put this code in a link (the join link). True only for a join code whose redeem creates an account with no administrative power. When false, show the server address and the code as text to type or copy in the app, and never build a link, a scannable link or anything a device could open from them: a link can be received by an app other than Silo, which would redeem the code first. A scan code (text with no scheme, drawn as a QR code for the Silo app's scanner; any QR reader can read it; see docs/architecture/app-keys.md) is not such a link. Always false for createAppCode
+       * @description A session code's handle for getAppCodeStatus, which its issuing session reads to learn when the code is used. Not the code; it redeems nothing. Absent for a join code
+       * @example 6f1c2b9e-3d4a-4f5b-8c7d-9e0f1a2b3c4d
+       */
+      id?: string;
+      /**
+       * @description Whether a page may put this code in a link (the join link, or for purpose setup the links in setup). True for a join code whose redeem creates an account with no administrative power, and for a setup code (purpose setup) on an account that is not an administrator's. When false, show the server address and the code as text to type or copy in the app, and never build a link, a scannable link or anything a device could open from them: a link can be received by an app other than Silo, which would redeem the code first. A scan code (text with no scheme, drawn as a QR code for the Silo app's scanner; any QR reader can read it; see docs/architecture/app-keys.md) is not such a link. False for createAppCode without purpose setup
        * @example true
        */
       link_allowed: boolean;
@@ -30185,6 +30250,58 @@ export interface components {
        * @example https://media.example.com
        */
       server_address: string;
+      /** @description The setup links for a code issued with purpose setup, present only when link_allowed is true */
+      setup?: components["schemas"]["SetupLinks"];
+    };
+    AppCodeDevice: {
+      /**
+       * @description The device key's id, as listAppKeys names it
+       * @example 0c5f1a52-7e0c-4f0e-9f43-2f1f6f0c7d11
+       */
+      id: string;
+      /**
+       * @description The device name the app sent
+       * @example Alex's iPhone
+       */
+      name: string;
+      /**
+       * @description The platform the app sent; may be empty
+       * @example ios
+       */
+      platform: string;
+    };
+    AppCodePreview: {
+      /**
+       * @description The account's name, for "Continue as <name>"
+       * @example alex
+       */
+      account_name: string;
+      /**
+       * Format: int64
+       * @description Seconds the code stays good
+       * @example 412
+       */
+      expires_in: number;
+    };
+    AppCodeStatus: {
+      /** @description The device the redeem enrolled, while its key exists; revoke it with revokeAppDeviceKey */
+      device?: components["schemas"]["AppCodeDevice"];
+      /**
+       * Format: date-time
+       * @description When the code stops working
+       */
+      expires_at: string;
+      /**
+       * @description pending: not redeemed and still good. used: redeemed. expired: its ten minutes passed unredeemed
+       * @example used
+       * @enum {string}
+       */
+      state: "pending" | "used" | "expired";
+      /**
+       * Format: date-time
+       * @description When the code was redeemed
+       */
+      used_at?: string;
     };
     AppDeviceKey: {
       /**
@@ -30300,6 +30417,11 @@ export interface components {
        * @example 3f2a9d5e-6b1c-4c7e-9a0d-2f4b8c1e7a35
        */
       server_id: string;
+      /**
+       * @description Whether createAppCode takes purpose setup, answers id, link_allowed and setup for it, and getAppCodeStatus and previewAppCode are served: the Set up a phone or tablet panel and its setup links. Follows app_codes
+       * @example true
+       */
+      setup_codes: boolean;
       /**
        * @description Whether an enrolled device key can open a login session
        * @example true
@@ -40830,6 +40952,13 @@ export interface components {
        */
       device_platform?: string;
     };
+    PreviewAppCodeInputBody: {
+      /**
+       * @description The app code from a setup link, install referrer or scan code
+       * @example 8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA
+       */
+      code: string;
+    };
     Problem: {
       /**
        * @description Safe occurrence-specific explanation; not for control flow
@@ -43447,7 +43576,13 @@ export interface components {
        */
       url?: string;
     };
-    SessionAppCodeInputBody: Record<string, never>;
+    SessionAppCodeInputBody: {
+      /**
+       * @description setup: a code for the Set up a phone or tablet panel, which may travel in the setup links the response carries (link_allowed, setup) unless the account is an administrator's. Omit it for an Open in Silo code shown as text to type
+       * @enum {string}
+       */
+      purpose?: "setup";
+    };
     SettingConstraint: {
       /**
        * @description How the policy narrows the value; one of the settings contract's constraint kinds
@@ -43657,6 +43792,18 @@ export interface components {
     SettingValueWrite: {
       /** @description The value to store; validated and normalized against the key's value_schema */
       value: unknown;
+    };
+    SetupLinks: {
+      /**
+       * @description The Silo listing on Google Play with an install referrer carrying v=1, the server address and this code (url-encoded v=1&server=<server address>&code=<code>, under 1 KB), which Play hands only to the installed Silo app on its first launch. Google Play sees the referrer, so it is present only when server_address is a public address; for a private one (an IP address in a private, loopback, link-local or shared range, a single-label name, or a name under local, lan, home.arpa, internal or ts.net) it is absent and the person installs Silo, then reopens the link
+       * @example https://play.google.com/store/apps/details?id=org.siloserver.silo&referrer=code%3D8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA%26server%3Dhttps%253A%252F%252Fmedia.example.com%26v%3D1
+       */
+      play_store_url?: string;
+      /**
+       * @description silo://connect?server=<server address>: opens an installed Silo app with this server filled in. It never carries the code, since any app can claim a custom scheme
+       * @example silo://connect?server=https%3A%2F%2Fmedia.example.com
+       */
+      scheme_link: string;
     };
     SetupServerInputBody: {
       /**
@@ -121052,6 +121199,339 @@ export interface operations {
       };
       /** @description Forbidden */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          /** @description Seconds to wait before asking again. */
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          /** @description Seconds to wait before asking again. */
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAppCodeStatus: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The code's id from createAppCode */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AppCodeStatus"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  undoAppCodeSetup: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The code's id from createAppCode */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  previewAppCode: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PreviewAppCodeInputBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AppCodePreview"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
         headers: {
           [name: string]: unknown;
         };

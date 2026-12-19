@@ -173,7 +173,7 @@ func TestRevokedPersonKeyIsNeverTakenAgainDB(t *testing.T) {
 		if !errors.Is(err, ErrAppKeyAlreadyEnrolled) {
 			t.Fatalf("enroll on account %d: %v", account.ID, err)
 		}
-		issued, err := env.signIn.IssueSessionAppCode(ctx, env.loginSession(t, account, models.SessionOpenedPassword, nil), ActingProfile{})
+		issued, err := env.signIn.IssueSessionAppCode(ctx, env.loginSession(t, account, models.SessionOpenedPassword, nil), ActingProfile{}, "")
 		if err != nil {
 			t.Fatal(err)
 		}

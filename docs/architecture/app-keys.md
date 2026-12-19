@@ -1029,6 +1029,69 @@ two redemptions of one code, on any API processes, exactly one succeeds.
 **Retention.** The hourly step that clears challenges deletes codes past their
 expiry, spent or not. Codes are left out of backups.
 
+### Setup codes
+
+The Set up a phone or tablet panel (Settings → Your Devices, and the Welcome page
+after signup) issues a session code with `{"purpose": "setup"}`. It is the same
+code as Open in Silo: one use, ten minutes, bound to the issuing session, and it
+signs the app in to the existing account without creating one. Three things are
+different.
+
+**It may travel in a link.** Onboarding decision D1 lets a code that lives on a
+screen for minutes ride in a setup link, provided only a verified Silo app can
+receive that link:
+
+- the Google Play install referrer (url-encoded `v=1&server=<address>&code=<code>`;
+  `v` tells it from Play's own `utm_*` referrers), which Play hands only to the installed Silo
+  package on its first launch;
+- an HTTPS link on a Silo-owned domain that the Silo apps claim as a
+  Universal Link, App Link or App Clip invocation. That domain isn't chosen yet,
+  so the server doesn't build this link. A self-hosted server works without it.
+
+The code never goes in `silo://` links, which any app can claim, in the server's
+own URLs, or in emails. The scan code stays the QR the computer shows.
+`link_allowed` is true only for a setup code on an account that isn't an
+administrator's. An administrator asking for a setup code gets an ordinary
+session code (no `purpose`) with its handle: shown only as the scan code and
+the code to type, and redeemable as Open in Silo's is. A setup code issued
+before the account became an administrator's is refused at redeem and
+preview with `app_code_invalid`, as a sign-in link's code is.
+
+Google Play sees the referrer. The server therefore adds the Play link only
+when the server address looks public: not an IP literal in a private,
+loopback, link-local, shared (100.64.0.0/10) or unspecified range, not a
+single-label name, and not under `local`, `lan`, `home.arpa`, `internal`,
+`localhost` or `ts.net` (D2's default, `addressIsPublic` in
+`internal/apiv2/setup_links.go`). For a private address the person installs
+Silo and reopens the link, so the address stays on the phone.
+
+**Its session sees when it's used.** Every session code gets a random handle
+(`auth_app_codes.handle`), returned as `id`. `GET /auth/app-codes/{id}` answers
+`pending`, `used` or `expired` to the login session that issued it and to no
+other caller. The redeem records the device key it enrolled
+(`redeemed_device_key_id`, with no reference constraint), so the panel can say
+"Alex's iPhone is set up" and offer that key's revoke. The hourly cleanup
+deletes the row after expiry, as before. The read then answers
+`app_code_invalid`, which the panel treats as expired.
+
+**Its session can undo it.** "Not you? Remove it" (`POST
+/auth/app-codes/{id}/undo`, the issuing session only) revokes the device key
+the redeem enrolled and ends its sessions. When the account had no person key,
+the redeem enrolled the scanner's (`redeemed_person_key_id`), which could
+vouch for further devices; the undo revokes that person key too, with every
+device key it vouched for. A person key the account already held is never
+touched: a person who scanned someone else's code into their own app only
+added a device under the account's key.
+
+**The app can preview it.** `POST /auth/app-codes/preview` (public,
+`key_sign_in` budget) answers the account name for a live session or sign-in
+link code without spending it, so the app can offer "Continue as Alex" before
+redeeming. It answers `app_code_invalid` where redeem would refuse the code,
+including a session code whose issuing session has ended or moved to another
+provider identity. The preview reveals nothing beyond what redeeming the code
+would. The status read answers a demo visitor `app_code_invalid`: demo
+visitors share one account, so a device another visitor set up isn't theirs.
+
 ### Accounts with no password
 
 A join creates an account with no password: `password_hash` NULL and

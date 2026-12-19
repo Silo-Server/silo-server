@@ -1,0 +1,121 @@
+package apiv2
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Silo-Server/silo-server/internal/auth"
+)
+
+// A setup code answers its handle and setup links; the scheme link never
+// carries the code, and an administrator's account gets no links at all.
+func TestCreateSetupAppCode(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		body      string
+		admin     bool
+		wantLinks bool
+	}{
+		{"open in silo", `{}`, false, false},
+		{"setup", `{"purpose":"setup"}`, false, true},
+		{"setup on an administrator's account", `{"purpose":"setup"}`, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			keys := &fakeAppKeys{enabled: true, adminAccount: tc.admin}
+			h := NewHandler(appKeyDeps(keys))
+			rec := do(t, h, http.MethodPost, Prefix+"/auth/app-codes", tc.body, mainProfile(memberToken))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status %d: %s", rec.Code, rec.Body)
+			}
+			var got AppCode
+			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+				t.Fatal(err)
+			}
+			if got.ID != testAppCodeHandle {
+				t.Errorf("id = %q", got.ID)
+			}
+			if got.LinkAllowed != tc.wantLinks || (got.Setup != nil) != tc.wantLinks {
+				t.Fatalf("link_allowed = %v, setup = %+v", got.LinkAllowed, got.Setup)
+			}
+			if !tc.wantLinks {
+				return
+			}
+			if strings.Contains(got.Setup.SchemeLink, testAppCode) || !strings.HasPrefix(got.Setup.SchemeLink, "silo://connect?server=") {
+				t.Errorf("scheme link = %q", got.Setup.SchemeLink)
+			}
+		})
+	}
+	keys := &fakeAppKeys{enabled: true}
+	rec := do(t, NewHandler(appKeyDeps(keys)), http.MethodPost, Prefix+"/auth/app-codes", `{"purpose":"other"}`, mainProfile(memberToken))
+	requireProblem(t, rec, TypeValidationFailed)
+	if keys.calls != 0 {
+		t.Fatalf("an unknown purpose reached the service")
+	}
+}
+
+func TestAppCodeStatusAndPreview(t *testing.T) {
+	used := time.Now().Add(-time.Minute)
+	keys := &fakeAppKeys{enabled: true,
+		appCodeStatus: auth.AppCodeStatus{State: auth.AppCodeStateUsed, ExpiresAt: time.Now().Add(time.Minute), UsedAt: &used,
+			Device: &auth.AppCodeDevice{ID: "0c5f1a52-7e0c-4f0e-9f43-2f1f6f0c7d11", Name: "Alex's iPhone", Platform: "ios"}},
+		appCodePreview: auth.AppCodePreview{AccountName: "alex", ExpiresAt: time.Now().Add(5 * time.Minute)},
+	}
+	h := NewHandler(appKeyDeps(keys))
+	rec := do(t, h, http.MethodGet, Prefix+"/auth/app-codes/"+testAppCodeHandle, "", map[string]string{"Authorization": "Bearer " + memberToken})
+	var status AppCodeStatus
+	if err := json.Unmarshal(rec.Body.Bytes(), &status); err != nil || rec.Code != 200 || status.State != "used" || status.UsedAt == nil ||
+		status.Device == nil || status.Device.Name != "Alex's iPhone" {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body)
+	}
+	rec = do(t, h, http.MethodPost, Prefix+"/auth/app-codes/preview", `{"code":"`+testAppCode+`"}`, nil)
+	var preview AppCodePreview
+	if err := json.Unmarshal(rec.Body.Bytes(), &preview); err != nil || rec.Code != 200 || preview.AccountName != "alex" || preview.ExpiresIn < 290 {
+		t.Fatalf("preview %d: %s", rec.Code, rec.Body)
+	}
+	keys.appCodeErr = auth.ErrAppCodeInvalid
+	requireProblem(t, do(t, h, http.MethodPost, Prefix+"/auth/app-codes/preview", `{"code":"`+testAppCode+`"}`, nil), TypeAppCodeInvalid)
+	requireProblem(t, do(t, h, http.MethodGet, Prefix+"/auth/app-codes/"+testAppCodeHandle, "", map[string]string{"Authorization": "Bearer " + memberToken}), TypeAppCodeInvalid)
+}
+
+// D2: Google Play sees the install referrer, so the code goes in it only for
+// a public server address.
+func TestSetupLinksKeepPrivateAddressesOutOfPlay(t *testing.T) {
+	for addr, public := range map[string]bool{
+		"https://media.example.com":           true,
+		"https://media.example.com:8443/silo": true,
+		"https://203.0.113.7":                 true,
+		"http://192.168.1.20:8096":            false,
+		"http://10.0.0.5":                     false,
+		"http://100.101.102.103":              false,
+		"http://[fd12:3456::1]:8096":          false,
+		"http://[fe80::1]":                    false,
+		"http://127.0.0.1:8096":               false,
+		"http://localhost:8096":               false,
+		"http://silo:8096":                    false,
+		"http://silo.local:8096":              false,
+		"https://box.tail1234.ts.net":         false,
+		"https://silo.home.arpa":              false,
+		"https://silo.lan":                    false,
+	} {
+		links := setupLinksFor(addr, testAppCode)
+		if got := links.PlayStoreURL != ""; got != public {
+			t.Errorf("%s: play link = %q, want public %v", addr, links.PlayStoreURL, public)
+			continue
+		}
+		if !public {
+			continue
+		}
+		u, err := url.Parse(links.PlayStoreURL)
+		if err != nil || u.Query().Get("id") != androidPackage {
+			t.Fatalf("%s: play url %q", addr, links.PlayStoreURL)
+		}
+		ref, err := url.ParseQuery(u.Query().Get("referrer"))
+		if err != nil || ref.Get("v") != "1" || ref.Get("server") != addr || ref.Get("code") != testAppCode || len(u.Query().Get("referrer")) > 1024 {
+			t.Errorf("%s: referrer = %v", addr, ref)
+		}
+	}
+}

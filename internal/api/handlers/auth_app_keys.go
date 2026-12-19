@@ -65,8 +65,8 @@ func (h *AuthHandler) EnrollAppKeys(ctx context.Context, req auth.KeyEnrollReque
 }
 
 // IssueSessionAppCode issues an app code for the caller's own account.
-func (h *AuthHandler) IssueSessionAppCode(ctx context.Context, claims *auth.Claims, acting auth.ActingProfile) (auth.IssuedAppCode, error) {
-	return h.appKeys.IssueSessionAppCode(ctx, claims, acting)
+func (h *AuthHandler) IssueSessionAppCode(ctx context.Context, claims *auth.Claims, acting auth.ActingProfile, purpose string) (auth.IssuedAppCode, error) {
+	return h.appKeys.IssueSessionAppCode(ctx, claims, acting, purpose)
 }
 
 // RedeemAppCode enrolls the keys of a signed redeem with its app code.
@@ -206,4 +206,20 @@ func (h *AuthHandler) SessionMayManageKeys(ctx context.Context, claims *auth.Cla
 		return nil
 	}
 	return h.appKeys.SessionMayManageKeys(ctx, claims)
+}
+
+// ReadSessionAppCode reports a session code's state to the session that
+// issued it.
+func (h *AuthHandler) ReadSessionAppCode(ctx context.Context, claims *auth.Claims, handle string) (auth.AppCodeStatus, error) {
+	return h.appKeys.ReadSessionAppCode(ctx, claims, handle)
+}
+
+// PreviewAppCode answers who a live code signs in as, without spending it.
+func (h *AuthHandler) PreviewAppCode(ctx context.Context, code string) (auth.AppCodePreview, error) {
+	return h.appKeys.PreviewAppCode(ctx, code)
+}
+
+// UndoSetupAppCode revokes what a redeemed session code enrolled.
+func (h *AuthHandler) UndoSetupAppCode(ctx context.Context, claims *auth.Claims, handle string) error {
+	return h.appKeys.UndoSetupAppCode(ctx, claims, handle)
 }

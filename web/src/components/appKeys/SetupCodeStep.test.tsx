@@ -1,0 +1,127 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { SessionAppCode } from "@/api/v2/appCodes";
+import { expectNoLinkCarrying } from "./codeLinkGuard.test-support";
+import { SETUP_STATUS_POLL_MS, SetupCodeStep } from "./SetupCodeStep";
+
+const state = vi.hoisted(() => ({
+  readAppCodeStatus: vi.fn(),
+  v2: vi.fn(),
+}));
+vi.mock("@/api/v2/appCodes", () => ({ readAppCodeStatus: state.readAppCodeStatus }));
+vi.mock("@/api/v2/request", async (original) => ({
+  ...(await original<typeof import("@/api/v2/request")>()),
+  v2: state.v2,
+}));
+vi.mock("react-qr-code", async () =>
+  (await import("@/components/appKeys/codeLinkGuard.test-support")).qrCodeMock(),
+);
+
+const code = {
+  code: "2t5oNw5THx0tyCc3SnhX0kz2PYJup7MIdr0Mmx9ps0o",
+  expires_in: 600,
+  server_address: "https://media.example.com",
+  link_allowed: true,
+  id: "6f1c2b9e-3d4a-4f5b-8c7d-9e0f1a2b3c4d",
+} as unknown as SessionAppCode;
+
+let client: QueryClient;
+
+function mount(onRenew = vi.fn()) {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <SetupCodeStep
+        appCode={code}
+        expiresAt={Date.now() + 600_000}
+        onRenew={onRenew}
+        renewing={false}
+      />
+    </QueryClientProvider>,
+  );
+  return onRenew;
+}
+
+beforeEach(() => {
+  state.readAppCodeStatus.mockReset();
+  state.v2.mockReset();
+});
+afterEach(() => {
+  cleanup();
+});
+
+// The panel shows the scan code (never a link) until the Silo app redeems it.
+it("shows the scan code while the code is unused", async () => {
+  state.readAppCodeStatus.mockResolvedValue({
+    state: "pending",
+    expires_at: "2026-12-19T01:10:00Z",
+  });
+  mount();
+  expect(
+    await screen.findByRole("heading", { name: "Scan this with your phone or tablet" }),
+  ).toBeTruthy();
+  expect(state.readAppCodeStatus).toHaveBeenCalledWith(code.id, expect.anything());
+  expectNoLinkCarrying(document.body, code.code);
+});
+
+// Once used, the panel names the device and lets a person who didn't scan
+// it remove that device's key.
+it("names the device that used the code and removes it on Not you", async () => {
+  state.readAppCodeStatus.mockResolvedValue({
+    state: "used",
+    expires_at: "2026-12-19T01:10:00Z",
+    used_at: "2026-12-19T01:02:00Z",
+    device: { id: "0c5f1a52-7e0c-4f0e-9f43-2f1f6f0c7d11", name: "Alex's iPhone", platform: "ios" },
+  });
+  state.v2.mockResolvedValue(undefined);
+  const onRenew = mount();
+  const invalidate = vi.spyOn(client, "invalidateQueries");
+  expect(await screen.findByRole("heading", { name: "Alex's iPhone is set up" })).toBeTruthy();
+  // The device list below picks up the new device without a manual refresh.
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: ["own-app-keys"] });
+  expect(screen.getByText("Used by Alex's iPhone just now.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Not you? Remove it" }));
+  await waitFor(() =>
+    expect(state.v2).toHaveBeenCalledWith("POST /api/v2/auth/app-codes/{id}/undo", {
+      path: { id: code.id },
+      retryAuthentication: false,
+    }),
+  );
+  expect(
+    await screen.findByRole("heading", { name: "Alex's iPhone was removed and signed out." }),
+  ).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Set up another device" }));
+  expect(onRenew).toHaveBeenCalledTimes(1);
+});
+
+// A failed first read must not stop the panel from noticing the redeem.
+it("keeps polling after a failed read", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    state.readAppCodeStatus.mockRejectedValueOnce(new Error("network")).mockResolvedValue({
+      state: "used",
+      expires_at: "2026-12-19T01:10:00Z",
+      used_at: "2026-12-19T01:02:00Z",
+      device: { id: "0c5f1a52-7e0c-4f0e-9f43-2f1f6f0c7d11", name: "Pixel", platform: "android" },
+    });
+    mount();
+    await waitFor(() => expect(state.readAppCodeStatus).toHaveBeenCalledTimes(1));
+    await vi.advanceTimersByTimeAsync(SETUP_STATUS_POLL_MS + 100);
+    expect(await screen.findByRole("heading", { name: "Pixel is set up" })).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+// The server's "expired" ends the code at once, even before the local clock does.
+it("shows the expired step when the server says so", async () => {
+  state.readAppCodeStatus.mockResolvedValue({
+    state: "expired",
+    expires_at: "2026-12-19T01:10:00Z",
+  });
+  const onRenew = mount();
+  fireEvent.click(await screen.findByRole("button", { name: "Get a new code" }));
+  expect(onRenew).toHaveBeenCalledTimes(1);
+});

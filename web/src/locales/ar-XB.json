@@ -162861,6 +162861,102 @@
       "value": "\u200F\u202ESigned-in sessions\u202C"
     }
   ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShow a setup code\u202C"
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESet up another device\u202C"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIn the Silo app, choose Scan setup code and point your camera here. Only scan it with your own phone or tablet.\u202C"
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EScan this with your phone or tablet\u202C"
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShow a code, then scan it with the Silo app on your phone or tablet. It signs in as you, with no password.\u202C"
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENot you? Remove it\u202C"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn't remove it. Try again from your device list.\u202C"
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "\u202E was removed and signed out.\u202C"
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESet up a phone or tablet\u202C"
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour phone or tablet\u202C"
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUsed by \u202C"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "\u202E just now.\u202C"
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "\u202E is set up\u202C"
+    }
+  ],
   "web.settings.sidebar.backToApp": [
     {
       "type": 0,

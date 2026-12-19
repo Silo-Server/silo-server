@@ -20,6 +20,7 @@ import (
 const (
 	auditFieldDeviceKeyStatus    = "device_key_status"
 	auditFieldAppCodeKind        = "app_code_kind"
+	auditFieldAppCodePurpose     = "app_code_purpose"
 	auditFieldExpiresAt          = "expires_at"
 	auditFieldDeviceName         = "device_name"
 	auditFieldDeviceLoginRequest = "device_login_request_id"
