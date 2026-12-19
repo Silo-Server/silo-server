@@ -102,6 +102,10 @@ type EffectiveSettingsQuery struct {
 	LibraryIDs      []int
 	SeriesIDs       []string
 	VerifyProfile   func(profile *userstore.Profile) error
+	// ProfileOnly resolves without a device on purpose: device-aware keys
+	// answer the profile-wide value instead of refusing the query. For a
+	// caller that writes at profile scope and names no device.
+	ProfileOnly bool
 }
 
 // settingMutationResult is a completed write: the stored row, and for an
@@ -815,7 +819,7 @@ func (h *SettingValuesHandler) resolveEffective(
 	// the effective value — a plausible wrong answer. Fail closed instead:
 	// the write path already requires the header for device overrides. An
 	// administrator who names no device is asking for exactly that fallback.
-	if rc.DeviceID == "" && !viewer.admin {
+	if rc.DeviceID == "" && !viewer.admin && !q.ProfileOnly {
 		for _, key := range keys {
 			if def, ok := h.contract.Lookup(key); ok &&
 				def.AllowsScope(settingscontract.ScopeProfileDevice) {

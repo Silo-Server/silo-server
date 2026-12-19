@@ -16,6 +16,9 @@ const fixture = vi.hoisted(() => ({
 vi.mock("@/hooks/useCurrentProfile", () => ({
   useCurrentProfile: () => ({ profile: { id: "p1" } }),
 }));
+vi.mock("./IntroSheet", () => ({
+  IntroSheet: () => <div role="dialog" aria-label="Introduction" />,
+}));
 vi.mock("@/hooks/queries/onboarding", () => ({
   useOnboardingCapabilities: () => ({ data: { compact_flow: true, tasks: true } }),
   useOnboardingState: () => ({ data: fixture.state }),
@@ -92,19 +95,68 @@ describe("FinishSetupCard", () => {
     fixture.state = { done: false, last_step: "introduction" };
     fixture.tasks = [];
     const refetch = vi.fn();
-    renderCard();
+    fixture.flow = { isFetching: true, refetch };
+    const view = renderCard();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     // Still loading: the card waits with its button busy.
     expect(screen.getByRole("heading", { name: "Finish setting up" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
 
-    fixture.flow = { isError: true, refetch };
-    cleanup();
-    renderCard();
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fixture.flow = { isFetching: false, isError: true, refetch };
+    view.rerender(
+      <MemoryRouter>
+        <FinishSetupCard />
+      </MemoryRouter>,
+    );
     expect(screen.getByRole("alert")).toHaveTextContent("The introduction could not be loaded.");
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(refetch).toHaveBeenCalled();
+  });
+
+  it("opens the sheet once it loads", async () => {
+    fixture.state = { done: false, last_step: "introduction" };
+    fixture.tasks = [];
+    fixture.flow = { isFetching: true, refetch: vi.fn() };
+    const view = renderCard();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fixture.flow = {
+      isFetching: false,
+      isSuccess: true,
+      data: { tour_id: "core-2026-07", steps: [{ id: "introduction", kind: "sheet" }] },
+      refetch: vi.fn(),
+    };
+    view.rerender(
+      <MemoryRouter>
+        <FinishSetupCard />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole("dialog", { name: "Introduction" })).toBeInTheDocument();
+  });
+
+  it("doesn't open the sheet after being dismissed while it loads", async () => {
+    fixture.state = { done: false, last_step: "introduction" };
+    fixture.tasks = [];
+    fixture.flow = { isFetching: true, refetch: vi.fn() };
+    const view = renderCard();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+
+    // The read answers after the dismissal.
+    fixture.flow = {
+      isFetching: false,
+      isSuccess: true,
+      data: { tour_id: "core-2026-07", steps: [{ id: "introduction", kind: "sheet" }] },
+      refetch: vi.fn(),
+    };
+    view.rerender(
+      <MemoryRouter>
+        <FinishSetupCard />
+      </MemoryRouter>,
+    );
+    await expect(
+      screen.findByRole("dialog", { name: "Introduction" }, { timeout: 300 }),
+    ).rejects.toThrow();
+    expect(screen.queryByTestId("finish-setup-card")).not.toBeInTheDocument();
   });
 
   it("stays away after an explicit Skip", () => {

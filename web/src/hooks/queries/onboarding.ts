@@ -98,7 +98,9 @@ export function useCompactOnboardingFlow(options?: { enabled?: boolean }) {
       return readCompactOnboardingFlow(context);
     },
     enabled: !!context && (options?.enabled ?? true),
-    staleTime: 5 * 60 * 1000,
+    // The sheet shows the profile's current choices, which settings writes
+    // anywhere can change: never serve a cached copy as fresh.
+    staleTime: 0,
   });
 }
 
@@ -141,7 +143,8 @@ export function mergeOnboardingTask(
  * Writes a task and keeps the cached list in step with what the server
  * stored. Without a complete list in the cache (a Settings page opened
  * directly), it invalidates instead, so the next read fetches every task
- * rather than trusting a list of one.
+ * rather than trusting a list of one. A list read already on its way is
+ * cancelled and read again, so its older answer can't replace the write.
  */
 export function useWriteOnboardingTask() {
   const queryClient = useQueryClient();
@@ -151,15 +154,16 @@ export function useWriteOnboardingTask() {
       if (!context) throw new StaleApiRequestContextError();
       return writeOnboardingTask(context, id, state);
     },
-    onSuccess: (task) => {
+    onSuccess: async (task) => {
       const key = [...scope, "tasks"];
-      if (queryClient.getQueryData<OnboardingTask[]>(key) === undefined) {
-        void queryClient.invalidateQueries({ queryKey: key, exact: true });
-        return;
-      }
-      queryClient.setQueryData<OnboardingTask[]>(key, (tasks) =>
-        tasks ? mergeOnboardingTask(tasks, task) : tasks,
-      );
+      // A list read that left before this write could answer after it with
+      // the older state: cancel it, merge into what the cache holds, and
+      // read the whole list again, which now includes the write.
+      const inFlight = queryClient.isFetching({ queryKey: key, exact: true }) > 0;
+      await queryClient.cancelQueries({ queryKey: key, exact: true });
+      const tasks = queryClient.getQueryData<OnboardingTask[]>(key);
+      if (tasks) queryClient.setQueryData(key, mergeOnboardingTask(tasks, task));
+      if (!tasks || inFlight) void queryClient.invalidateQueries({ queryKey: key, exact: true });
     },
   });
 }

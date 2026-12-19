@@ -2,6 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { Heart } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
+import {
+  captureProfileRequestContext,
+  isCapturedProfileAuthorityActive,
+  StaleApiRequestContextError,
+} from "@/api/client";
 import type { OnboardingStep } from "@/api/v2/onboarding";
 import { Button } from "@/components/ui/button";
 import { useBranding } from "@/hooks/useBranding";
@@ -100,7 +105,13 @@ export function IntroSheet({ tourId, sheet, mode, tasks, onClose, onSkip }: Intr
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per sheet
   }, []);
 
+  // The profile the sheet was opened for. Every write below goes to it, and
+  // the sequence stops if the session has moved to another profile.
+  const authority = useRef(captureProfileRequestContext());
+
   async function saveChoices() {
+    const profileContext = authority.current;
+    if (!profileContext) throw new StaleApiRequestContextError();
     const writes: [SettingKey, string][] = [];
     if (qualitySpec && quality !== initial.current.quality) {
       writes.push([QUALITY_KEY, canonicalQuality(quality)]);
@@ -111,10 +122,14 @@ export function IntroSheet({ tourId, sheet, mode, tasks, onClose, onSkip }: Intr
     // Only the resolution changes; the bitrate settings keep their values.
     // Each write refreshes the effective values playback reads.
     for (const [key, value] of writes) {
+      if (!isCapturedProfileAuthorityActive(profileContext)) {
+        throw new StaleApiRequestContextError();
+      }
       await setSettingValue.mutateAsync({
         key,
         value: settingValueFromString(key, value),
         identity: { scope: "profile" },
+        profileContext,
       });
     }
   }

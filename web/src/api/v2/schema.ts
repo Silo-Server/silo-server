@@ -39108,7 +39108,7 @@ export interface components {
        */
       id: string;
       /**
-       * @description answered and dismissed are final; deferred asks again on another surface
+       * @description deferred asks again on another surface; dismissed stops asking but can still become answered; answered never changes
        * @example deferred
        * @enum {string}
        */
@@ -162036,6 +162036,12 @@ export interface operations {
         "X-Profile-Id": string;
         /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
         "X-Profile-Token"?: string;
+        /** @description The client's stable device identifier. With format=compact the sheet shows the values that apply on this device; absent, the profile-wide values */
+        "X-Silo-Device-Id"?: string;
+        /** @description Optional display name recorded on the device registry */
+        "X-Silo-Device-Name"?: string;
+        /** @description Optional platform recorded on the device registry */
+        "X-Silo-Device-Platform"?: string;
       };
       path?: never;
       cookie?: never;

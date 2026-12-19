@@ -5,13 +5,13 @@ import { PageHeader } from "@/components/page/PageHeader";
 import { Button } from "@/components/ui/button";
 import { useFavorites } from "@/hooks/queries/favorites";
 import {
-  useCompactOnboardingFlow,
   useOnboardingCapabilities,
   useOnboardingFlow,
   useOnboardingState,
 } from "@/hooks/queries/onboarding";
 import { usePrefetchTasteSeedItems } from "@/hooks/queries/tasteSeed";
 import { IntroSheet } from "@/components/onboarding/IntroSheet";
+import { useCompactIntroduction } from "@/components/onboarding/useCompactIntroduction";
 import { TourHost } from "@/components/onboarding/TourHost";
 import { NotInterestedList } from "@/components/settings/NotInterestedList";
 import { useT } from "@/i18n";
@@ -29,12 +29,24 @@ export default function PersonalizeSettings() {
   const [replaying, setReplaying] = useState(false);
   // A server with the compact introduction replays that sheet; an older one
   // the multi-step tour. Fetch lazily: a flow loads only when asked for.
+  // Until the capabilities answer, the button waits: a click must not pick
+  // the tour on a server that has the sheet. A failed read means an older
+  // server, which keeps the tour.
   const capabilities = useOnboardingCapabilities();
+  const capabilitiesKnown = capabilities.data !== undefined || capabilities.isError;
   const compact = capabilities.data?.compact_flow === true;
   const flow = useOnboardingFlow({ enabled: replaying && !compact });
-  const compactFlow = useCompactOnboardingFlow({ enabled: replaying && compact });
+  const intro = useCompactIntroduction();
   const state = useOnboardingState({ enabled: replaying && compact });
-  const sheet = compactFlow.data?.steps.find((step) => step.kind === "sheet");
+  const compactFailed = replaying && compact && (intro.failed || state.isError);
+  const startReplay = () => {
+    setReplaying(true);
+    if (compact) intro.open();
+  };
+  const stopReplay = () => {
+    setReplaying(false);
+    intro.close();
+  };
 
   return (
     <div className="space-y-6">
@@ -81,23 +93,44 @@ export default function PersonalizeSettings() {
                 {t("web.settings.personalize.tourDescription")}
               </p>
             </div>
-            <Button variant="outline" onClick={() => setReplaying(true)}>
-              {t("web.settings.personalize.startTour")}
-            </Button>
+            {compactFailed ? (
+              <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
+                {t("web.onboarding.sheet.loadFailed")}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    intro.retry();
+                    if (state.isError) void state.refetch();
+                  }}
+                >
+                  {t("common.tryAgain")}
+                </Button>
+              </div>
+            ) : (
+              <Button
+                variant="outline"
+                disabled={!capabilitiesKnown || (replaying && compact)}
+                aria-busy={replaying && compact && intro.loading}
+                onClick={startReplay}
+              >
+                {t("web.settings.personalize.startTour")}
+              </Button>
+            )}
           </div>
         </div>
       </div>
 
       {replaying && !compact && flow.data && flow.data.steps.length > 0 && (
-        <TourHost flow={flow.data} onDone={() => setReplaying(false)} />
+        <TourHost flow={flow.data} onDone={stopReplay} />
       )}
-      {replaying && compact && compactFlow.data && sheet && state.data && (
+      {replaying && compact && intro.sheet && intro.tourId && state.data && (
         <IntroSheet
-          tourId={compactFlow.data.tour_id}
-          sheet={sheet}
+          tourId={intro.tourId}
+          sheet={intro.sheet}
           mode={state.data.done ? "replay" : "resume"}
           tasks={capabilities.data?.tasks === true}
-          onClose={() => setReplaying(false)}
+          onClose={stopReplay}
         />
       )}
 

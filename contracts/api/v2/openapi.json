@@ -55061,7 +55061,7 @@
             "type": "string"
           },
           "state": {
-            "description": "answered and dismissed are final; deferred asks again on another surface",
+            "description": "deferred asks again on another surface; dismissed stops asking but can still become answered; answered never changes",
             "enum": [
               "answered",
               "dismissed",
@@ -250147,6 +250147,45 @@
               "enum": [
                 "compact"
               ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The client's stable device identifier. With format=compact the sheet shows the values that apply on this device; absent, the profile-wide values",
+            "in": "header",
+            "name": "X-Silo-Device-Id",
+            "schema": {
+              "description": "The client's stable device identifier. With format=compact the sheet shows the values that apply on this device; absent, the profile-wide values",
+              "examples": [
+                "iphone-1"
+              ],
+              "maxLength": 128,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional display name recorded on the device registry",
+            "in": "header",
+            "name": "X-Silo-Device-Name",
+            "schema": {
+              "description": "Optional display name recorded on the device registry",
+              "examples": [
+                "Living room"
+              ],
+              "maxLength": 120,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional platform recorded on the device registry",
+            "in": "header",
+            "name": "X-Silo-Device-Platform",
+            "schema": {
+              "description": "Optional platform recorded on the device registry",
+              "examples": [
+                "iOS"
+              ],
+              "maxLength": 40,
               "type": "string"
             }
           }

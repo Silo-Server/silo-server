@@ -19,6 +19,9 @@ vi.mock("@/hooks/queries/onboarding", () => ({
   useOnboardingCapabilities: () => ({ isPending: false, data: fixture.capabilities }),
   useOnboardingState: () => ({ data: { tour_id: "core-2026-07", done: fixture.done } }),
   useCompactOnboardingFlow: () => ({
+    isSuccess: true,
+    isFetching: false,
+    refetch: vi.fn(),
     data: {
       version: 1,
       tour_id: "core-2026-07",

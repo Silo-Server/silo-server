@@ -27,6 +27,10 @@ type OnboardingService interface {
 type OnboardingFlowInput struct {
 	Surface string `query:"surface" default:"web" enum:"web,phone,tv"`
 	Format  string `query:"format" enum:"compact" doc:"compact returns the one-sheet introduction (a single sheet step) instead of the multi-step tour. Check compact_flow on GET /onboarding/capabilities first."`
+	// The device prefills the compact sheet with the values that play on it.
+	DeviceID       string `header:"X-Silo-Device-Id" maxLength:"128" doc:"The client's stable device identifier. With format=compact the sheet shows the values that apply on this device; absent, the profile-wide values" example:"iphone-1"`
+	DeviceName     string `header:"X-Silo-Device-Name" maxLength:"120" doc:"Optional display name recorded on the device registry" example:"Living room"`
+	DevicePlatform string `header:"X-Silo-Device-Platform" maxLength:"40" doc:"Optional platform recorded on the device registry" example:"iOS"`
 }
 type OnboardingFlowOutput struct{ Body onboarding.Flow }
 type OnboardingState struct {
@@ -76,7 +80,7 @@ type OnboardingCapabilitiesOutputBody struct {
 // dismissed or deferred. A task without an entry has not been asked.
 type OnboardingTask struct {
 	ID        string  `json:"id" doc:"playback_preferences, favorites, watch_history, get_app, or tip.<name> for a surface tip" example:"playback_preferences"`
-	State     string  `json:"state" enum:"answered,dismissed,deferred" doc:"answered and dismissed are final; deferred asks again on another surface" example:"deferred"`
+	State     string  `json:"state" enum:"answered,dismissed,deferred" doc:"deferred asks again on another surface; dismissed stops asking but can still become answered; answered never changes" example:"deferred"`
 	Surface   string  `json:"surface,omitempty" enum:"web,phone,tv" doc:"Where the stored state was written; always present on a tip, which is kept per surface" example:"tv"`
 	UpdatedAt Instant `json:"updated_at" doc:"When the stored state was written"`
 }
@@ -124,7 +128,7 @@ func registerOnboarding(reg *Registry) {
 			return nil, unavailable("onboarding")
 		}
 		if in.Format == onboarding.FormatCompact {
-			return reg.compactOnboardingFlow(ctx, in.Surface)
+			return reg.compactOnboardingFlow(ctx, in)
 		}
 		flow, err := reg.deps.Onboarding.ReadOnboardingFlow(ctx, claimsFrom(ctx).UserID, profileFrom(ctx), in.Surface)
 		if err != nil {
@@ -267,15 +271,16 @@ func registerOnboardingTasks(reg *Registry) {
 
 // compactOnboardingFlow answers format=compact. Phone and web prefill the
 // sheet with the profile's effective preferences; a TV sheet has none.
-func (reg *Registry) compactOnboardingFlow(ctx context.Context, surface string) (*OnboardingFlowOutput, error) {
+func (reg *Registry) compactOnboardingFlow(ctx context.Context, in *OnboardingFlowInput) (*OnboardingFlowOutput, error) {
 	var prefs onboarding.CompactPreferences
-	if surface != onboarding.SurfaceTV {
+	if in.Surface != onboarding.SurfaceTV {
 		var p *Problem
-		if prefs, p = reg.onboardingPreferences(ctx); p != nil {
+		device := handlers.NewDeviceMetadata(in.DeviceID, in.DeviceName, in.DevicePlatform)
+		if prefs, p = reg.onboardingPreferences(ctx, device); p != nil {
 			return nil, p
 		}
 	}
-	flow, err := reg.deps.Onboarding.ReadCompactOnboardingFlow(ctx, claimsFrom(ctx).UserID, profileFrom(ctx), surface, prefs, reg.onboardingHasTitles)
+	flow, err := reg.deps.Onboarding.ReadCompactOnboardingFlow(ctx, claimsFrom(ctx).UserID, profileFrom(ctx), in.Surface, prefs, reg.onboardingHasTitles)
 	if err != nil {
 		return nil, serviceProblem(err)
 	}
@@ -284,8 +289,11 @@ func (reg *Registry) compactOnboardingFlow(ctx context.Context, surface string) 
 
 // onboardingPreferences resolves the active profile's effective quality and
 // subtitle mode, the values playback uses, with the administrator's defaults.
-// Without the settings service the sheet shows its defaults.
-func (reg *Registry) onboardingPreferences(ctx context.Context) (onboarding.CompactPreferences, *Problem) {
+// A request that names its device gets the values that apply on it; one that
+// doesn't gets the profile-wide values the sheet writes, rather than the
+// error a device-aware read without a device answers. Without the settings
+// service the sheet shows its defaults.
+func (reg *Registry) onboardingPreferences(ctx context.Context, device handlers.DeviceMetadata) (onboarding.CompactPreferences, *Problem) {
 	var prefs onboarding.CompactPreferences
 	if reg.deps.SettingValues == nil {
 		return prefs, nil
@@ -293,6 +301,8 @@ func (reg *Registry) onboardingPreferences(ctx context.Context) (onboarding.Comp
 	views, err := reg.deps.SettingValues.ResolveEffectiveSettings(ctx, claimsFrom(ctx).UserID, handlers.EffectiveSettingsQuery{
 		Keys:            []string{settingskeys.PlaybackPreferredQuality, settingskeys.PlaybackSubtitleMode},
 		ActiveProfileID: profileFrom(ctx),
+		Device:          device,
+		ProfileOnly:     device.DeviceID == "",
 	})
 	if err != nil {
 		return prefs, settingValueProblem(err, nil)

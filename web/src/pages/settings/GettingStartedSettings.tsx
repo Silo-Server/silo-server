@@ -1,10 +1,10 @@
-import { useState } from "react";
 import type { ReactNode } from "react";
 import { Link, Navigate } from "react-router";
 import { Heart, MonitorSmartphone, Play, Sparkles } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { PageHeader } from "@/components/page/PageHeader";
 import { IntroSheet } from "@/components/onboarding/IntroSheet";
+import { useCompactIntroduction } from "@/components/onboarding/useCompactIntroduction";
 import { Button } from "@/components/ui/button";
 import {
   useCompactOnboardingFlow,
@@ -33,12 +33,12 @@ export default function GettingStartedSettings() {
   const flow = useCompactOnboardingFlow({ enabled: compact });
   const sheet = flow.data?.steps.find((step) => step.kind === "sheet");
   const favorites = sheet?.actions?.find((action) => action.id === "favorites");
-  const [open, setOpen] = useState(false);
+  const intro = useCompactIntroduction();
   const done = state.data?.done === true;
 
   if (capabilities.isPending) return null;
   if (!compact) return <Navigate to="/settings" replace />;
-  const loadFailed = flow.isError || (flow.data !== undefined && !sheet);
+  const loadFailed = intro.failed || flow.isError || (flow.data !== undefined && !sheet);
 
   return (
     <div className="space-y-6">
@@ -55,12 +55,23 @@ export default function GettingStartedSettings() {
         {loadFailed ? (
           <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
             {t("web.onboarding.sheet.loadFailed")}
-            <Button size="sm" variant="outline" onClick={() => void flow.refetch()}>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                void flow.refetch();
+                intro.retry();
+              }}
+            >
               {t("common.tryAgain")}
             </Button>
           </div>
         ) : (
-          <Button disabled={!sheet || !state.data} onClick={() => setOpen(true)}>
+          <Button
+            disabled={!sheet || !state.data || intro.loading}
+            aria-busy={intro.loading}
+            onClick={intro.open}
+          >
             {done
               ? t("web.settings.gettingStarted.intro.replay")
               : t("web.settings.gettingStarted.intro.resume")}
@@ -102,13 +113,13 @@ export default function GettingStartedSettings() {
         </Section>
       ) : null}
 
-      {open && sheet && flow.data ? (
+      {intro.sheet && intro.tourId ? (
         <IntroSheet
-          tourId={flow.data.tour_id}
-          sheet={sheet}
+          tourId={intro.tourId}
+          sheet={intro.sheet}
           mode={done ? "replay" : "resume"}
           tasks={capabilities.data?.tasks === true}
-          onClose={() => setOpen(false)}
+          onClose={intro.close}
         />
       ) : null}
     </div>

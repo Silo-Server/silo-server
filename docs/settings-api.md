@@ -705,7 +705,10 @@ unchanged. On `web` and `phone` the sheet carries:
   `playback.preferred_quality` (`auto`, `720p`, `1080p`, `2160p`) and
   `playback.subtitle_mode` (`auto`, `always`, `off`). Each `value` is the
   profile's effective value, administrator defaults included; a value the sheet
-  doesn't offer, such as `480p`, is added to that spec's options. Clients write
+  doesn't offer, such as `480p`, is added to that spec's options. A request
+  that sends `X-Silo-Device-Id` gets the values that apply on that device,
+  device overrides included; one without it gets the profile-wide values,
+  never an error for the missing device. Clients write
   a choice with `PUT /settings/values/{key}` at profile scope, which leaves
   `playback.max_bitrate_kbps` as it is. The legacy `quality_preference` profile
   column isn't what playback reads, so the sheet doesn't use it.
@@ -722,7 +725,7 @@ recommendations are on so the TV mentions that favorites shape suggestions.
 Clients take the server name from branding and the profile name from the session.
 
 The sheet finishes with the existing progress write: Start watching sends
-`{tour_id, completed: true}`, Skip sends `{skipped: true}`, and TV Back counts as
+`{tour_id, completed: true}`, Skip sends `{tour_id, skipped: true}`, and TV Back counts as
 Start watching. `GET /onboarding/state` `done` stays the profile's single
 "introduction finished or skipped" flag for every surface. The web writes
 `last_step: "introduction"` when it shows the sheet, so a profile that is not
@@ -752,7 +755,9 @@ stored task. IDs:
 | `get_app` | Getting a native app. |
 | `tip.<name>` | A surface tip; `<name>` is lowercase letters, digits and underscores, at most 64 characters. `surface` is required, and the tip is kept per surface. |
 
-A state never moves backwards: `deferred` < `dismissed` < `answered`. A weaker or
+A state never moves backwards: `deferred` < `dismissed` < `answered`. Only
+`answered` is final; a dismissed task still becomes `answered` when the
+profile answers it later. A weaker or
 repeated write changes nothing and answers 200 with the stored task, so a retry is
 safe. An unknown ID is 422 `validation_failed` at `path.id`, a tip without `surface`
 422 at `body.surface`, and a profile already keeping 100 tips is refused a new one

@@ -2,7 +2,6 @@ import { lazy, Suspense, useState } from "react";
 import { Sparkles, X } from "lucide-react";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import {
-  useCompactOnboardingFlow,
   useOnboardingCapabilities,
   useOnboardingState,
   useOnboardingTasks,
@@ -13,6 +12,7 @@ import { LocalErrorBoundary } from "@/components/LocalErrorBoundary";
 import { useT } from "@/i18n";
 import { useVisitPrompt } from "@/lib/onboardingPrompts";
 import { FINISH_SETUP_TIP, finishSetupReason } from "./finishSetup";
+import { useCompactIntroduction } from "./useCompactIntroduction";
 
 const IntroSheet = lazy(() =>
   import("./IntroSheet").then((module) => ({ default: module.IntroSheet })),
@@ -28,16 +28,13 @@ export function FinishSetupCard() {
   const tasks = useOnboardingTasks({ enabled: supported });
   const writeTask = useWriteOnboardingTask();
   const [closed, setClosed] = useState(false);
-  const [sheetOpen, setSheetOpen] = useState(false);
+  const intro = useCompactIntroduction();
 
   const reason = supported ? finishSetupReason(state.data, tasks.data) : null;
   const shown = useVisitPrompt("finish_setup", reason !== null && !closed);
-  const flow = useCompactOnboardingFlow({ enabled: sheetOpen });
-  const sheet = flow.data?.steps.find((step) => step.kind === "sheet");
   // The card stays until the sheet can show, so a slow or failed load leaves
   // something to wait on or retry instead of nothing at all.
-  const sheetReady = sheetOpen && flow.data !== undefined && sheet !== undefined;
-  const loadFailed = sheetOpen && !sheetReady && (flow.isError || flow.data !== undefined);
+  const sheetReady = intro.sheet !== undefined;
 
   // Retire whatever earned the card; a failed write shows it again next visit.
   const retire = () => {
@@ -45,7 +42,7 @@ export function FinishSetupCard() {
     if (reason === "deferred") writeTask.mutate({ id: "playback_preferences", state: "dismissed" });
   };
 
-  if (!shown && !sheetOpen) return null;
+  if (!shown && !sheetReady) return null;
   return (
     <>
       {shown && !sheetReady ? (
@@ -67,19 +64,19 @@ export function FinishSetupCard() {
                   {t("web.onboarding.finishSetup.body")}
                 </p>
               </div>
-              {loadFailed ? (
+              {intro.failed ? (
                 <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
                   {t("web.onboarding.sheet.loadFailed")}
-                  <Button size="sm" variant="outline" onClick={() => void flow.refetch()}>
+                  <Button size="sm" variant="outline" onClick={intro.retry}>
                     {t("common.tryAgain")}
                   </Button>
                 </div>
               ) : (
                 <Button
                   size="sm"
-                  disabled={sheetOpen}
-                  aria-busy={sheetOpen}
-                  onClick={() => setSheetOpen(true)}
+                  disabled={intro.loading}
+                  aria-busy={intro.loading}
+                  onClick={intro.open}
                 >
                   {t("web.onboarding.finishSetup.action")}
                 </Button>
@@ -90,6 +87,8 @@ export function FinishSetupCard() {
               size="icon"
               aria-label={t("web.onboarding.finishSetup.dismiss")}
               onClick={() => {
+                // Withdraw a pending open too, so the sheet can't follow later.
+                intro.close();
                 setClosed(true);
                 retire();
               }}
@@ -99,17 +98,17 @@ export function FinishSetupCard() {
           </div>
         </section>
       ) : null}
-      {sheetReady && flow.data && sheet ? (
+      {intro.sheet && intro.tourId ? (
         <LocalErrorBoundary>
           <Suspense fallback={null}>
             <IntroSheet
-              tourId={flow.data.tour_id}
-              sheet={sheet}
+              tourId={intro.tourId}
+              sheet={intro.sheet}
               mode={state.data?.done ? "replay" : "resume"}
               tasks={supported}
               onSkip={retire}
               onClose={() => {
-                setSheetOpen(false);
+                intro.close();
                 setClosed(true);
               }}
             />

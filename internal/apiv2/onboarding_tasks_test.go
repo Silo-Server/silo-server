@@ -9,6 +9,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/onboarding"
+	"github.com/Silo-Server/silo-server/internal/settingscontract"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -246,5 +247,47 @@ func TestOnboardingDemoVisitorReadWritesNothing(t *testing.T) {
 	}).ReadOnboardingProgress(t.Context(), "p-owner", onboarding.TourID)
 	if err != nil || progress.Revision != 0 {
 		t.Fatalf("stored progress after a demo read = %+v, %v; want untouched", progress, err)
+	}
+}
+
+// The compact flow prefills the sheet through the real settings resolution:
+// the values that play on the requesting device when it names itself, and
+// the profile-wide values when it doesn't. Device-aware keys must not turn
+// either request into an error.
+func TestOnboardingCompactFlowResolvesRealSettings(t *testing.T) {
+	store := newScopedSectionStore(t, "p-owner")
+	contract, err := settingscontract.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps := parityDeps(false)
+	deps.Onboarding = handlers.NewOnboardingHandler(scopedSectionStores{store}, onboarding.Gates{}, noInvitationTour{})
+	deps.SettingValues = handlers.NewSettingValuesHandler(scopedSectionStores{store}, contract)
+	h := newTestHandler(t, deps)
+	owner := with(bearer(memberToken), "X-Profile-Id", "p-owner")
+	device := with(owner, "X-Silo-Device-Id", "laptop-1")
+	write := func(headers map[string]string, scope, key, value string) {
+		t.Helper()
+		rec := do(t, h, http.MethodPut, Prefix+"/settings/values/"+key+"?scope="+scope, `{"value":`+value+`}`, headers)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("write %s at %s: %d %s", key, scope, rec.Code, rec.Body.String())
+		}
+	}
+	write(owner, "profile", "playback.preferred_quality", `"1080p"`)
+	write(owner, "profile", "playback.subtitle_mode", `"always"`)
+	write(device, "profile_device", "playback.preferred_quality", `"720p"`)
+
+	values := func(headers map[string]string) (string, string) {
+		t.Helper()
+		rec := do(t, h, http.MethodGet, Prefix+"/onboarding/flow?surface=web&format=compact", "", headers)
+		flow := decodeOnboarding[onboarding.Flow](t, rec.Code, rec.Body.Bytes())
+		settings := flow.Steps[0].Settings
+		return settings[0].Value, settings[1].Value
+	}
+	if quality, subtitles := values(device); quality != "720p" || subtitles != "always" {
+		t.Errorf("with the device header: %s, %s; want this device's 720p and always", quality, subtitles)
+	}
+	if quality, subtitles := values(owner); quality != "1080p" || subtitles != "always" {
+		t.Errorf("without a device header: %s, %s; want the profile-wide 1080p and always", quality, subtitles)
 	}
 }

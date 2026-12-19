@@ -72,7 +72,8 @@ function ProfileOnboardingGate({ children }: { children: ReactNode }) {
   return (
     <>
       {children}
-      {showSheet && compactFlow.data && sheet && (
+      {/* A cached flow may predate a settings change; wait for the read. */}
+      {showSheet && compactFlow.data && sheet && !compactFlow.isFetching && (
         <LocalErrorBoundary>
           <Suspense fallback={null}>
             <IntroSheet
