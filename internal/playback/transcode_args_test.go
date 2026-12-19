@@ -136,6 +136,11 @@ func TestVAAPIToneMapsHDROnVulkan(t *testing.T) {
 		}
 	}
 
+	if dolbyVision := argsFor(tonemap.SourceDolbyVision, false, ""); !strings.Contains(dolbyVision, ",scale_vaapi=format=p010,") ||
+		!strings.Contains(dolbyVision, "libplacebo=w=round(iw*1080/ih/2)*2:h=1080:") {
+		t.Fatalf("Dolby Vision graph scales before the RPU is applied: %s", dolbyVision)
+	}
+
 	sdr := argsFor(tonemap.SourceSDRBT2020, false, "")
 	if strings.Contains(sdr, "vulkan") || strings.Contains(sdr, tonemap.HardwareFilterLibplacebo) || !strings.Contains(sdr, "-filter_hw_device hw") {
 		t.Fatalf("SDR base layer graph reaches Vulkan: %s", sdr)

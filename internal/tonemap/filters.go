@@ -210,15 +210,21 @@ func VulkanDownloadFilter(kind SourceKind, height int) string {
 // (hwmap=derive_device=vulkan) fails on AMD (#6177). Peak detection stays off so
 // the source peak comes from the frame's mastering, light level, or RPU
 // metadata, as it does in the silo_tonemap filters.
+//
+// Scaling on VAAPI first is the faster order, but SourceDolbyVision stays at
+// source resolution until libplacebo has applied the RPU and scales there, as
+// the silo_tonemap filters do.
 func vulkanToneMapFilter(kind SourceKind, height int) string {
-	size := ""
-	if height > 0 {
-		size = "w=-2:h=" + strconv.Itoa(height) + ":"
+	vaapiSize, vulkanSize := "", ""
+	if height > 0 && kind == SourceDolbyVision {
+		vulkanSize = "w=round(iw*" + strconv.Itoa(height) + "/ih/2)*2:h=" + strconv.Itoa(height) + ":"
+	} else if height > 0 {
+		vaapiSize = "w=-2:h=" + strconv.Itoa(height) + ":"
 	}
 	return SourceParameters(kind) +
-		",scale_vaapi=" + size + "format=p010" +
+		",scale_vaapi=" + vaapiSize + "format=p010" +
 		",hwmap=derive_device=drm,format=drm_prime" +
-		"," + HardwareFilterLibplacebo + "=format=" + pixelFormatNV12 + ":tonemapping=bt.2390:peak_detect=0" +
+		"," + HardwareFilterLibplacebo + "=" + vulkanSize + "format=" + pixelFormatNV12 + ":tonemapping=bt.2390:peak_detect=0" +
 		":color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv" + vulkanDolbyVisionOption(kind)
 }
 

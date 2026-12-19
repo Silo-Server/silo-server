@@ -2867,12 +2867,13 @@ AMD GPU (PCI vendor `0x1002`), the VAAPI executor tone maps HDR with
 `libplacebo` on the GPU's Vulkan device: AMD's VAAPI driver refuses HDR input
 to `tonemap_vaapi`. The frames are scaled on VAAPI, imported into `libplacebo`
 as DRM PRIME frames, and returned to VAAPI as limited-range NV12 for the
-encoder. The driver has no `overlay_vaapi`, so subtitle burn-in downloads the
-tone-mapped frames and composites on the CPU. A host without a Vulkan driver
-for the GPU fails the `libplacebo` smoke and falls back to `tonemap_vaapi`,
-which converts SDR bases only. Every other list keeps `tonemap_vaapi`, as does
-a device whose vendor can't be read. The executor's advertised filter names the
-choice.
+encoder. A `dolby_vision` source is scaled by `libplacebo` instead, after it
+applies the RPU. The driver has no `overlay_vaapi`, so subtitle burn-in
+downloads the tone-mapped frames and composites on the CPU. A host without a
+Vulkan driver for the GPU fails the `libplacebo` smoke and falls back to
+`tonemap_vaapi`, which converts SDR bases only. Every other list keeps
+`tonemap_vaapi`, as does a device whose vendor can't be read. The executor's
+advertised filter names the choice.
 Dolby Vision compatibility IDs `1` through `6` resolve to their declared
 standards-compatible base layer: `1` and `6` are PQ, `2` is BT.709 SDR, `3` is
 legacy BT.709-gamut HLG, `4` is BT.2100 HLG, and `5` is BT.2020 SDR.

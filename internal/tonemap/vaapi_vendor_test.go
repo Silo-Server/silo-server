@@ -23,7 +23,7 @@ func TestMain(m *testing.M) {
 // for another vendor.
 func TestProbeToneMapsAMDVAAPIHDROnVulkan(t *testing.T) {
 	const device = "/dev/dri/renderD999"
-	const filters = " .S. zscale V->V\n .S. tonemapx V->V\n .S. sidedata V->V\n .S. hwmap V->V\n .S. hwdownload V->V\n" +
+	const filters = " .S. zscale V->V\n .S. tonemapx V->V\n .S. sidedata V->V\n .S. hwmap V->V\n .S. hwupload V->V\n .S. hwdownload V->V\n" +
 		" .S. scale_vaapi V->V\n .S. tonemap_vaapi V->V\n ... libplacebo N->V\n"
 	withVendor := func(t *testing.T, vendor string) {
 		t.Helper()

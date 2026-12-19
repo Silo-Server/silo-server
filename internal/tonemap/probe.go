@@ -855,8 +855,8 @@ func hardwareProbeAvailable(backend, filter string, filters, encoders []byte) bo
 			return intelOpenCLFiltersListed(filter, filters) && hasToken(encoders, "h264_vaapi")
 		}
 		if IsVulkanFilter(filter) {
-			return FilterListingHas(filters, filter) && FilterListingHas(filters, "hwmap") && FilterListingHas(filters, "hwdownload") &&
-				FilterListingHas(filters, "scale_vaapi") && hasToken(encoders, "h264_vaapi")
+			return FilterListingHas(filters, filter) && FilterListingHas(filters, "hwmap") && FilterListingHas(filters, "hwupload") &&
+				FilterListingHas(filters, "hwdownload") && FilterListingHas(filters, "scale_vaapi") && hasToken(encoders, "h264_vaapi")
 		}
 		return FilterListingHas(filters, HardwareFilterVAAPI) && FilterListingHas(filters, "scale_vaapi") && hasToken(encoders, "h264_vaapi")
 	case BackendNVENC:
