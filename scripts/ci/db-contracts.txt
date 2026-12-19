@@ -277,6 +277,7 @@
 
 # Scan membership reconciliation retries a transaction Postgres aborts as a deadlock victim.
 ./internal/catalog TestFolderMembershipReconciliationRetriesDeadlockDB
+./internal/catalog TestFolderMembershipPreservesPendingMovesDB
 
 # A subtree scan of a title folder deleted under a reachable library root
 # marks its files missing and removes the title from the library.
@@ -1504,6 +1505,7 @@
 ./internal/policy TestSystemAnnouncesAChangeLoadedByALaterReload
 ./internal/database/pglock TestReleaseAlsoUnlocksOnlyThatKey
 ./internal/database/pglock TestHeldIsFalseAfterTheSessionDies
+./internal/database/pglock TestSharedSessionsExcludeOnlyExclusiveHolders
 ./internal/recommendations TestTasteProfileJobStopsWhenItsLockSessionDiesPostgres
 ./internal/recommendations TestRefreshClearsATasteProfileWithNoPositiveSignalPostgres
 ./internal/recommendations TestRefreshPurgesAProfileDeletedWhileItWritesPostgres
@@ -2553,6 +2555,32 @@
 ./internal/scanner TestSnapshotReconcileWaitsForConcurrentPruneDB
 ./internal/scanner TestRescanRewritesChangedSnapshotsDB
 ./internal/scanner TestPartialWalkKeepsUnseenSnapshotsDB
+./internal/scanner TestScanFileKeepsSharedSnapshotsDB
+./internal/scanner TestScanFileRefreshesGroupOverrideDB
+./internal/scanner TestScanFileSurfacesConflictingTitleDB
+./internal/scanner TestScanFileChangesGroupDB
+./internal/scanner TestScanFileAmbiguityTargetsCurrentGroupDB
+./internal/scanner TestScanFileRetiresEmptyConflictDB
+./internal/scanner TestScanFileOverlappingGroupChangeDB
+./internal/scanner TestScanPreservesConcurrentSplitDB
+./internal/scanner TestScanNestedLibrariesDB
+./internal/scanner TestScanPreservesConcurrentImportDB
+./internal/scanner TestScanFileRetiresReplacedConflictDB
+./internal/scanner TestScanFileRepairsSplitSampleDB
+./internal/scanner TestScanFileRefreshesReplacementDB
+./internal/scanner TestScanFileRepairsResolvedSampleDB
+./internal/scanner TestScanFileCombinesFileCorrectionsDB
+./internal/scanner TestScanFileKeepsSupportedProviderIDsDB
+./internal/scanner TestScanFileRetriesInterruptedGroupChangeDB
+./internal/scanner TestScanFileRetriesInterruptedRenameDB
+./internal/scanner TestScanFileSeedsMissingCountsDB
+./internal/scanner TestScanFileFirstCorrectionKeepsSampleTitleDB
+./internal/scanner TestScanRepairsConflictedLocationAfterMissingPassDB
+./internal/scanner TestSubtreeScanFinishesDepartureBeforeDeletingMissingFileDB
+./internal/scanner TestIdleSubtreeRescanLeavesUnchangedRowsDB
+./internal/scanner TestScanFileMoveRepairsLeftLocationDB
+./internal/scanner TestScanFileRepairsLinkedGroupSampleFolderDB
+./internal/scanner TestScanFileKeepsSplitRootCountsUntilItStopsSplitDB
 ./internal/scanner TestCompleteRescanPrunesUnseenSnapshotsDB
 ./internal/scanner TestFullScanWritesRootPromotedAboveLibraryFolderDB
 ./internal/scanner TestFullScanWritesPromotedGroupRowsDB
@@ -2560,6 +2588,15 @@
 ./internal/scanner TestSnapshotUpsertStampsOneTimePerStatementDB
 ./internal/scanner TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB
 ./internal/scanner TestFullScanReportsOfflineNestedRootsDB
+./internal/scanner TestFullScanCountsUnseenFilesOnceWhenOneRootDropsDB
+./internal/scanner TestFullScanPreservesCatalogItemForRenewedMoveDB
+./internal/scanner TestFullScanKeepsHeldMoveWhenCandidateLookupFailsDB
+./internal/scanner TestFullScanKeepsHeldMoveWhenDestinationHashFailsDB
+./internal/scanner TestFullScanCompletesOnOneConnectionPoolDB
+./internal/scanner TestFullScanStopsCleanupWhenInventoryLockDropsDB
+./internal/scanner TestFullScanDeletesOutsideRootRowWithUnreadableDepartureDB
+./internal/scanner TestFullScanIndexesUnreadableFileWithoutHeldMoveDB
+./internal/scanner TestDelayedSubtreeConfirmationDoesNotHideDeletionDB
 ./internal/scanner TestSnapshotSweepKeepsRowsBackedByFilesDB
 
 # A scan-warning clear writes only when it changes a column, and a library scan
