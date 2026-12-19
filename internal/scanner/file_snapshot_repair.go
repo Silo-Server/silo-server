@@ -112,7 +112,9 @@ func seedFileSnapshots(ctx context.Context, pool *pgxpool.Pool, folder *models.M
 
 	// A relink moves the row before the old path can report a departure.
 	// A tag missing from the new name may have lost its only source.
-	queueProviderCheck(batch, folder, g, recheck)
+	// The upsert applies an incoming correction to the whole group, so the
+	// first one must also read the sibling that supplies the other fields.
+	queueProviderCheck(batch, folder, g, recheck || g.OverrideSource == overrideSourceManual)
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		if err := tx.SendBatch(ctx, batch).Close(); err != nil {
 			return err

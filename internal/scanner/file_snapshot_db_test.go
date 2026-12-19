@@ -898,6 +898,40 @@ func TestScanFileCombinesFileCorrectionsDB(t *testing.T) {
 	}
 }
 
+// The first correction of a non-sample version must not replace the
+// sample's title. The stored group has no manual source yet, and the
+// correction repeats the group's provider ID. The versions sit in
+// separate folders, so each file carries its own title.
+func TestScanFileFirstCorrectionKeepsSampleTitleDB(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	sample := filepath.Join(root, "Harbor (2025) {tmdb-123}", "Harbor (2025).mp4")
+	sibling := filepath.Join(root, "Haven (2025) {tmdb-123}", "Haven (2025).mkv")
+	writeRelinkTestMedia(t, sample, 1)
+	writeRelinkTestMedia(t, sibling, 2)
+	pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
+	snapshotReconcileScan(t, scan, folder)
+	before := fileScanGroups(t, pool, folder.ID)
+	if len(before) != 1 || before[0].BaseTitle != "Harbor" || before[0].SampleFilePath != sample {
+		t.Fatalf("want one Harbor group sampled from the first version, got %+v", before)
+	}
+	if err := NewMediaIdentityOverrideRepository(pool).Upsert(ctx, models.MediaIdentityOverride{
+		MediaFolderID: folder.ID, Scope: "file", FilePath: sibling, ForcedTmdbID: "123", ForcedYear: 2021,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for attempt := 1; attempt <= 2; attempt++ {
+		if err := scan.ScanFile(ctx, sibling, folder); err != nil {
+			t.Fatal(err)
+		}
+		g := fileScanGroups(t, pool, folder.ID)[0]
+		if g.BaseTitle != "Harbor" || g.BaseYear != 2021 || g.SampleFilePath != sample {
+			t.Errorf("scan %d: got %q (%d) sampled from %s, want Harbor (2021) from the first version",
+				attempt, g.BaseTitle, g.BaseYear, filepath.Base(g.SampleFilePath))
+		}
+	}
+}
+
 func TestScanFileKeepsSupportedProviderIDsDB(t *testing.T) {
 	ctx := t.Context()
 	root := t.TempDir()
