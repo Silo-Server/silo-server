@@ -286,9 +286,6 @@ each page of unheld sessions in one query.
 - If an end cannot stop its attempt but still records the play as stopped, a copy still
   in contact elsewhere stays until that contact stops or the attempt expires. That
   predates these rules.
-- A Jellyfin candidate whose contact stopped is judged by `UpdatedAt` on the play row.
-  Reports and segments rarely write it, so after a play moves to another server, the old
-  server's copy can still retire it. That predates these rules.
 - A server from before these rules saves no progress time, so while servers of both
   versions run, a newer server can end a play only the older one is serving. An older
   server's sweep can also save contact as progress. That delays an idle play's end, but
@@ -331,6 +328,10 @@ change, so no play can keep it from the others. For each one this server does no
 - A Jellyfin session ends through the shared compatibility expiry claim
   (`ClaimNativeSessionExpiry`), which re-checks under its lock the play's progress,
   after 31 minutes without any, or else the play row's activity. Media from a node counts.
+  For an idle copy, the claim also checks for shared progress newer than both the
+  session start and the play row's last contact. This protects buffered playback on
+  another server, with one minute of margin for its periodic saves. A locked lifecycle
+  row defers the claim. Missing, unknown or stopped progress leaves contact to decide.
 - An Audiobookshelf session ends after 24 hours without a holder.
 - An Audiobookshelf reported play ends 90 seconds after its last report. Closing its
   row is the claim, made only while no report has arrived since the cutoff, so a play

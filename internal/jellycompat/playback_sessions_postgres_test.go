@@ -800,11 +800,8 @@ func TestDurableCompatPlaybackStoreRetiresUpstreamSessionAcrossReplicas(t *testi
 // A play offered because its playback stalled is judged by the progress every
 // server saves on its lifecycle row, so a client repeating a paused position no
 // longer keeps it and one server's stale copy cannot end a play another is
-// progressing. Unknown progress keeps it. A play offered because its contact
-// stopped is judged by UpdatedAt alone. Reports and segments rarely write
-// UpdatedAt, so that comparison can retire a play another server has just
-// progressed; "contact candidate, stale contact" records that limit, not a rule
-// to keep. An ID that is not a UUID must not fail the batch.
+// progressing. A contact candidate may have an old grant timestamp while
+// another server accepts progress reports for an already buffered stream.
 func TestClaimNativeSessionExpiryJudgesStalledPlaysByProgressPostgres(t *testing.T) {
 	pool := newCompatTestPool(t)
 	ctx := context.Background()
@@ -833,7 +830,13 @@ func TestClaimNativeSessionExpiryJudgesStalledPlaysByProgressPostgres(t *testing
 		{"unknown progress", 10 * time.Minute, 0, 2 * time.Hour, "playing", true, false},
 		{"no lifecycle row", 10 * time.Minute, 0, 0, "", true, false},
 		{"contact candidate, fresh contact", 0, limit + time.Minute, 2 * time.Hour, "playing", false, false},
-		{"contact candidate, stale contact", time.Minute, time.Second, time.Second, "playing", false, true},
+		{"contact candidate, recent progress elsewhere", time.Minute, time.Second, time.Second, "playing", false, false},
+		{"contact candidate, progress within save margin", 2 * time.Minute, time.Minute, time.Minute, "playing", false, false},
+		{"contact candidate, progress older than margin", 3 * time.Minute, 2 * time.Minute, time.Minute, "playing", false, true},
+		{"contact candidate, contact after progress", time.Minute, 70 * time.Second, time.Minute, "playing", false, true},
+		{"contact candidate, unknown progress", time.Minute, 0, time.Minute, "playing", false, true},
+		{"contact candidate, stopped", time.Minute, time.Second, time.Second, "stopped", false, true},
+		{"contact candidate, no lifecycle row", time.Minute, 0, 0, "", false, true},
 	}
 	candidates := make([]playback.SessionExpiryCandidate, 0, len(cases)+1)
 	for _, c := range cases {
@@ -845,9 +848,10 @@ func TestClaimNativeSessionExpiryJudgesStalledPlaysByProgressPostgres(t *testing
 		t.Cleanup(func() { store.Delete(id) })
 		if c.state != "" {
 			if _, err := pool.Exec(ctx, `INSERT INTO playback_session_lifecycle
-				(session_id, frontend, state, seq, user_id, profile_id, media_file_id, requested_media_file_id, started_at, updated_at, activity_at)
+				(session_id, frontend, state, seq, user_id, profile_id, media_file_id, requested_media_file_id, started_at, updated_at, activity_at, end_reason)
 				VALUES ($1, 'jellyfin', $2, nextval('playback_session_lifecycle_seq'), $3, 'profile', 1, 1, NOW() - interval '3 hours',
-					NOW() - make_interval(secs => $4), CASE WHEN $5::float8 > 0 THEN NOW() - make_interval(secs => $5) END)`,
+					NOW() - make_interval(secs => $4), CASE WHEN $5::float8 > 0 THEN NOW() - make_interval(secs => $5) END,
+					CASE WHEN $2='stopped' THEN 'stopped' END)`,
 				id, c.state, account, c.resumeAge.Seconds(), c.progressAge.Seconds()); err != nil {
 				t.Fatal(err)
 			}
@@ -913,6 +917,12 @@ func TestStalledClaimSkipsALockedProgressRowPostgres(t *testing.T) {
 	claimed, err := store.ClaimNativeSessionExpiry(ctx, []playback.SessionExpiryCandidate{busy, idle})
 	if err != nil || claimed[busy.ID] || !claimed[idle.ID] {
 		t.Fatalf("claimed = %v, %v; want only %s", claimed, err, idle.ID)
+	}
+	busy.ByProgress = false
+	busy.InactiveBefore = time.Now()
+	claimed, err = store.ClaimNativeSessionExpiry(ctx, []playback.SessionExpiryCandidate{busy})
+	if err != nil || claimed[busy.ID] {
+		t.Fatalf("idle claim with locked progress = %v, %v; want no claim", claimed, err)
 	}
 }
 
