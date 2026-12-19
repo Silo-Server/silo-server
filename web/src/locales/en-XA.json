@@ -168737,6 +168737,120 @@
       "value": "⟦Šîĝñéđ-îñ šéššîöñš~~~~~~~~⟧"
     }
   ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "⟦Šĥöŵ å šéţûþ çöđé~~~~~~~⟧"
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "⟦Šéţ ûþ åñöţĥéŕ đéṽîçé~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.setupDevice.checkAgain": [
+    {
+      "type": 0,
+      "value": "⟦Åļŕéåđý šçåññéđ îţ? Çĥéçķ åĝåîñ~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "⟦Šçåñ ţĥîš çöđé ŵîţĥ ţĥé Šîļö åþþ öñ ýöûŕ þĥöñé öŕ ţåƀļéţ. Öñļý šçåñ îţ ŵîţĥ ýöûŕ öŵñ đéṽîçé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "⟦Šçåñ ţĥîš ŵîţĥ ýöûŕ þĥöñé öŕ ţåƀļéţ~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "⟦Šĥöŵ å çöđé, ţĥéñ šçåñ îţ ŵîţĥ ţĥé Šîļö åþþ öñ ýöûŕ þĥöñé öŕ ţåƀļéţ. Îţ šîĝñš îñ åš ýöû, ŵîţĥ ñö þåššŵöŕđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.setupDevice.keyReplaced": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ åççöûñţ ķéý çĥåñĝéđ åƒţéŕ ţĥåţ đéṽîçé šîĝñéđ îñ. Ŕéɱöṽé åñý đéṽîçéš ýöû đöñ'ţ ŕéçöĝñîžé ƀéļöŵ, åñđ åšķ ýöûŕ šéŕṽéŕ'š åđɱîñîšţŕåţöŕ ţö ŕéšéţ ýöûŕ åççöûñţ ķéý.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "⟦Ñöţ ýöû? Ŕéɱöṽé îţ~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ'ţ ŕéɱöṽé îţ. Ţŕý åĝåîñ.~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " ŵåš ŕéɱöṽéđ åñđ šîĝñéđ öûţ.~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "⟦Šéţ ûþ å þĥöñé öŕ ţåƀļéţ~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.setupDevice.undoUnavailable": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš šéţûþ çåñ'ţ ƀé ûñđöñé ĥéŕé åñýɱöŕé. Ŕéɱöṽé ţĥé đéṽîçé ƒŕöɱ ýöûŕ đéṽîçé ļîšţ ƀéļöŵ. Îƒ ýöû đöñ'ţ ŕéçöĝñîžé îţ, çĥéçķ ýöûŕ öţĥéŕ đéṽîçéš åñđ åšķ ýöûŕ šéŕṽéŕ'š åđɱîñîšţŕåţöŕ ţö çĥéçķ ýöûŕ åççöûñţ ķéý.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ þĥöñé öŕ ţåƀļéţ~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 0,
+      "value": "⟦Ûšéđ ƀý "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": ".~~~~⟧"
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " îš šéţ ûþ~~~~⟧"
+    }
+  ],
   "web.settings.sidebar.backToApp": [
     {
       "type": 0,

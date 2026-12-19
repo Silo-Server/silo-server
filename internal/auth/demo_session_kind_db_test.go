@@ -75,7 +75,7 @@ func lastingAccessOps(t *testing.T, env *keyEnv, devices *DeviceLoginService, us
 		}},
 		{"read or send the profile set", func(ctx context.Context, c *Claims) error { return env.signIn.SessionMayManageKeys(ctx, c) }},
 		{"make an app code", func(ctx context.Context, c *Claims) error {
-			_, err := env.signIn.IssueSessionAppCode(ctx, c, ActingProfile{})
+			_, err := env.signIn.IssueSessionAppCode(ctx, c, ActingProfile{}, "")
 			return err
 		}},
 		{"approve a device sign-in in advance", func(ctx context.Context, c *Claims) error {

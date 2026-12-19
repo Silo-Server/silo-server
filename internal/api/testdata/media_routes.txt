@@ -677,7 +677,10 @@ DELETE /api/v2/audio-prefs/{series_id}	non-media
 GET /api/v2/audio-prefs/{series_id}	non-media
 PUT /api/v2/audio-prefs/{series_id}	non-media
 POST /api/v2/auth/app-codes	non-media
+POST /api/v2/auth/app-codes/preview	non-media
 POST /api/v2/auth/app-codes/redeem	non-media
+GET /api/v2/auth/app-codes/{id}	non-media
+POST /api/v2/auth/app-codes/{id}/undo	non-media
 POST /api/v2/auth/demo	non-media
 GET /api/v2/auth/demo/capability	non-media
 GET /api/v2/auth/device	non-media
@@ -1938,7 +1941,10 @@ DELETE /api/v2/audio-prefs/{series_id}	non-media
 GET /api/v2/audio-prefs/{series_id}	non-media
 PUT /api/v2/audio-prefs/{series_id}	non-media
 POST /api/v2/auth/app-codes	non-media
+POST /api/v2/auth/app-codes/preview	non-media
 POST /api/v2/auth/app-codes/redeem	non-media
+GET /api/v2/auth/app-codes/{id}	non-media
+POST /api/v2/auth/app-codes/{id}/undo	non-media
 POST /api/v2/auth/demo	non-media
 GET /api/v2/auth/demo/capability	non-media
 GET /api/v2/auth/device	non-media

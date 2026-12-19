@@ -3,12 +3,16 @@ package auth
 import (
 	"context"
 	"errors"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/Silo-Server/silo-server/internal/appkeys"
+	"github.com/Silo-Server/silo-server/internal/auditmutation"
+	"github.com/Silo-Server/silo-server/internal/auditmutation/audittest"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -90,7 +94,7 @@ func (e *keyEnv) grantSession(t *testing.T, user *models.User) *Claims {
 // issueAppCode issues a session app code from claims, acting as no profile.
 func (e *keyEnv) issueAppCode(t *testing.T, claims *Claims) string {
 	t.Helper()
-	issued, err := e.signIn.IssueSessionAppCode(t.Context(), claims, ActingProfile{})
+	issued, err := e.signIn.IssueSessionAppCode(t.Context(), claims, ActingProfile{}, "")
 	if err != nil {
 		t.Fatalf("issue: %v", err)
 	}
@@ -256,7 +260,7 @@ func redeemCodeTakesProviderBinding(t *testing.T, env *keyEnv) {
 	local := env.localAccount(t, "appcode-existing", models.RoleUser)
 	password := env.loginSession(t, local, models.SessionOpenedPassword, nil)
 	env.setSetting(t, config.AuthLocalPasswordLoginSettingKey, "false")
-	if _, err := env.signIn.IssueSessionAppCode(t.Context(), password, ActingProfile{}); !errors.Is(err, ErrLocalLoginDisabled) {
+	if _, err := env.signIn.IssueSessionAppCode(t.Context(), password, ActingProfile{}, ""); !errors.Is(err, ErrLocalLoginDisabled) {
 		t.Errorf("issuing a code from an existing password session: %v", err)
 	}
 	code := env.issueAppCode(t, env.loginSession(t, env.user, models.SessionOpenedProvider, &env.identityID))
@@ -334,7 +338,7 @@ func TestIssueSessionAppCodeRefusalsDB(t *testing.T) {
 		{"remote-playback session", &remotePlayback, ErrSessionNotAllowed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := env.signIn.IssueSessionAppCode(t.Context(), tc.claims, ActingProfile{})
+			_, err := env.signIn.IssueSessionAppCode(t.Context(), tc.claims, ActingProfile{}, "")
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("err = %v, want %v", err, tc.want)
 			}
@@ -455,7 +459,7 @@ func TestRedeemAppCodeKeyEnrolledDB(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			user := env.localAccount(t, "appcodekey-"+tc.member, models.RoleUser)
-			issued, err := env.signIn.IssueSessionAppCode(ctx, env.loginSession(t, user, models.SessionOpenedPassword, nil), ActingProfile{})
+			issued, err := env.signIn.IssueSessionAppCode(ctx, env.loginSession(t, user, models.SessionOpenedPassword, nil), ActingProfile{}, "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -513,4 +517,332 @@ func TestAppCodeCleanupSkipsHeldRowsDB(t *testing.T) {
 	if !heldLeft || otherLeft {
 		t.Fatalf("held row left %v (want true), other expired row left %v (want false)", heldLeft, otherLeft)
 	}
+}
+
+// A setup code tells only its issuing session when it was used and by which
+// device, previews its account without being spent, and never opens an
+// administrator's account, since it may have traveled in a link.
+func TestSetupAppCodeDB(t *testing.T) {
+	env := newKeyEnv(t, "setupcode")
+	ctx := t.Context()
+
+	user := env.localAccount(t, "setup-alex", models.RoleUser)
+	issuing := env.loginSession(t, user, models.SessionOpenedPassword, nil)
+	issued, err := env.signIn.IssueSessionAppCode(ctx, issuing, ActingProfile{}, AppCodePurposeSetup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !issued.LinkAllowed || issued.Handle == "" {
+		t.Fatalf("issued = %+v, want a link-allowed code with a handle", issued)
+	}
+	status, err := env.signIn.ReadSessionAppCode(ctx, issuing, issued.Handle)
+	if err != nil || status.State != AppCodeStatePending {
+		t.Fatalf("before redeem: %+v, %v", status, err)
+	}
+	other := env.loginSession(t, user, models.SessionOpenedPassword, nil)
+	if _, err := env.signIn.ReadSessionAppCode(ctx, other, issued.Handle); !errors.Is(err, ErrAppCodeInvalid) {
+		t.Fatalf("another session read the status: %v", err)
+	}
+	preview, err := env.signIn.PreviewAppCode(ctx, issued.Code)
+	if err != nil || preview.AccountName != user.Username {
+		t.Fatalf("preview = %+v, %v", preview, err)
+	}
+	_, device, err := env.redeemCode(t, newTestKey(t), issued.Code)
+	if err != nil {
+		t.Fatalf("redeem after preview: %v", err)
+	}
+	status, err = env.signIn.ReadSessionAppCode(ctx, issuing, issued.Handle)
+	if err != nil || status.State != AppCodeStateUsed || status.UsedAt == nil || status.Device == nil ||
+		status.Device.ID != env.deviceKeyRow(t, device).ID {
+		t.Fatalf("after redeem: %+v, %v", status, err)
+	}
+	if _, err := env.signIn.PreviewAppCode(ctx, issued.Code); !errors.Is(err, ErrAppCodeInvalid) {
+		t.Fatalf("preview of a used code: %v", err)
+	}
+
+	// Expired, unredeemed.
+	stale, err := env.signIn.IssueSessionAppCode(ctx, issuing, ActingProfile{}, AppCodePurposeSetup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.pool.Exec(ctx, `UPDATE auth_app_codes SET expires_at = now() - interval '1 second' WHERE handle = $1`, stale.Handle); err != nil {
+		t.Fatal(err)
+	}
+	if status, err := env.signIn.ReadSessionAppCode(ctx, issuing, stale.Handle); err != nil || status.State != AppCodeStateExpired {
+		t.Fatalf("expired: %+v, %v", status, err)
+	}
+
+	// An administrator gets no link, but the code itself still works from
+	// the scan code; a setup code issued before the account became an
+	// administrator's no longer redeems or previews.
+	admin := env.localAccount(t, "setup-admin", models.RoleAdmin)
+	adminCode, err := env.signIn.IssueSessionAppCode(ctx, env.loginSession(t, admin, models.SessionOpenedPassword, nil), ActingProfile{}, AppCodePurposeSetup)
+	if err != nil || adminCode.LinkAllowed || adminCode.Handle == "" {
+		t.Fatalf("admin setup code = %+v, %v", adminCode, err)
+	}
+	if _, err := env.signIn.PreviewAppCode(ctx, adminCode.Code); err != nil {
+		t.Fatalf("preview of an administrator's scan-only code: %v", err)
+	}
+	if _, _, err := env.redeemCode(t, newTestKey(t), adminCode.Code); err != nil {
+		t.Fatalf("redeem of an administrator's scan-only code: %v", err)
+	}
+	promoted := env.localAccount(t, "setup-promoted", models.RoleUser)
+	early, err := env.signIn.IssueSessionAppCode(ctx, env.loginSession(t, promoted, models.SessionOpenedPassword, nil), ActingProfile{}, AppCodePurposeSetup)
+	if err != nil || !early.LinkAllowed {
+		t.Fatalf("early = %+v, %v", early, err)
+	}
+	if _, err := env.pool.Exec(ctx, `UPDATE users SET role = $1 WHERE id = $2`, models.RoleAdmin, promoted.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.signIn.PreviewAppCode(ctx, early.Code); !errors.Is(err, ErrAppCodeInvalid) {
+		t.Fatalf("preview for a promoted account: %v", err)
+	}
+	if _, _, err := env.redeemCode(t, newTestKey(t), early.Code); !errors.Is(err, ErrAppCodeInvalid) {
+		t.Fatalf("redeem for a promoted account: %v", err)
+	}
+}
+
+// A session code's preview names its account no longer than a redeem would
+// work: once the issuing session ends, the preview refuses it too.
+func TestPreviewAppCodeAfterSignOutDB(t *testing.T) {
+	env := newKeyEnv(t, "setupsignout")
+	ctx := t.Context()
+	user := env.localAccount(t, "setup-signout", models.RoleUser)
+	issuing := env.loginSession(t, user, models.SessionOpenedPassword, nil)
+	issued, err := env.signIn.IssueSessionAppCode(ctx, issuing, ActingProfile{}, AppCodePurposeSetup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.pool.Exec(ctx, `UPDATE auth_sessions SET revoked_at = now() WHERE id = $1`, issuing.SessionID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.signIn.PreviewAppCode(ctx, issued.Code); !errors.Is(err, ErrAppCodeInvalid) {
+		t.Fatalf("preview after sign-out: %v", err)
+	}
+}
+
+// A password session's code previews only while the server still allows
+// password sign-in, as its redeem would: turned off after issue, the preview
+// refuses it too.
+func TestPreviewAppCodeAfterLocalPasswordsOffDB(t *testing.T) {
+	env := newKeyEnv(t, "setuppolicy")
+	ctx := t.Context()
+	t.Cleanup(saveSettings(t, env.pool, config.AuthLocalPasswordLoginSettingKey))
+	user := env.localAccount(t, "setup-policy", models.RoleUser)
+	issued, err := env.signIn.IssueSessionAppCode(ctx, env.loginSession(t, user, models.SessionOpenedPassword, nil), ActingProfile{}, AppCodePurposeSetup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.signIn.PreviewAppCode(ctx, issued.Code); err != nil {
+		t.Fatalf("preview while password sign-in is on: %v", err)
+	}
+	env.setSetting(t, config.AuthLocalPasswordLoginSettingKey, "false")
+	if _, err := env.signIn.PreviewAppCode(ctx, issued.Code); !errors.Is(err, ErrAppCodeInvalid) {
+		t.Fatalf("preview with password sign-in off: %v", err)
+	}
+	if _, _, err := env.redeemCode(t, newTestKey(t), issued.Code); err == nil {
+		t.Fatal("redeem with password sign-in off succeeded; the preview's refusal must match it")
+	}
+}
+
+// "Not you? Remove it": on an account that had no person key, the redeem
+// enrolled the scanner's person key, so the undo revokes it with every device
+// it vouched for. On an account that already had one, the undo revokes only
+// the device and keeps the account's key. A key that replaced the scanner's
+// before the undo is reported and left alone; one enrolled after an earlier
+// undo is neither.
+func TestUndoSetupAppCodeDB(t *testing.T) {
+	env := newKeyEnv(t, "setupundo")
+	for _, tc := range []struct {
+		name string
+		run  func(*testing.T, *keyEnv)
+	}{
+		{"an account with no person key", undoRevokesScannerPersonKey},
+		{"an account that held a person key", undoKeepsAccountPersonKey},
+		{"the scanner's key was replaced", undoReportsReplacedPersonKey},
+		{"a retried undo after a fresh key", undoRetryIgnoresLaterKey},
+		{"replaced twice", undoReportsSuccessiveReplacements},
+		{"an account's own key replaced", undoReportsReplacedAccountKey},
+		{"the undo is audited", undoIsAudited},
+	} {
+		t.Run(tc.name, func(t *testing.T) { tc.run(t, env) })
+	}
+}
+
+// setupRedeemed issues a setup code from a new password session on account
+// and redeems it with a new person key, returning the session, the code and
+// what the redeem enrolled.
+func setupRedeemed(t *testing.T, env *keyEnv, account *models.User) (*Claims, IssuedAppCode, *KeySignInResult, testKey, testKey) {
+	t.Helper()
+	issuing := env.loginSession(t, account, models.SessionOpenedPassword, nil)
+	issued, err := env.signIn.IssueSessionAppCode(t.Context(), issuing, ActingProfile{}, AppCodePurposeSetup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scanner := newTestKey(t)
+	result, device, err := env.redeemCode(t, scanner, issued.Code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return issuing, issued, result, scanner, device
+}
+
+func personKeyIDRevoked(t *testing.T, env *keyEnv, keyID string) bool {
+	t.Helper()
+	var revoked bool
+	if err := env.pool.QueryRow(t.Context(), `SELECT revoked_at IS NOT NULL FROM auth_person_keys WHERE key_id = $1`, keyID).Scan(&revoked); err != nil {
+		t.Fatal(err)
+	}
+	return revoked
+}
+
+func undoRevokesScannerPersonKey(t *testing.T, env *keyEnv) {
+	ctx := t.Context()
+	account := env.localAccount(t, "setup-undo-fresh", models.RoleUser)
+	issuing := env.loginSession(t, account, models.SessionOpenedPassword, nil)
+	issued, err := env.signIn.IssueSessionAppCode(ctx, issuing, ActingProfile{}, AppCodePurposeSetup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.signIn.UndoSetupAppCode(ctx, issuing, issued.Handle); !errors.Is(err, ErrAppCodeInvalid) {
+		t.Fatalf("undo before redeem: %v", err)
+	}
+	scanner := newTestKey(t)
+	result, device, err := env.redeemCode(t, scanner, issued.Code)
+	if err != nil || result.PersonKeyStatus != PersonKeyEnrolled {
+		t.Fatalf("redeem: %+v, %v", result, err)
+	}
+	other := env.loginSession(t, account, models.SessionOpenedPassword, nil)
+	if _, err := env.signIn.UndoSetupAppCode(ctx, other, issued.Handle); !errors.Is(err, ErrAppCodeInvalid) {
+		t.Fatalf("another session's undo: %v", err)
+	}
+	if replaced, err := env.signIn.UndoSetupAppCode(ctx, issuing, issued.Handle); err != nil || replaced {
+		t.Fatalf("undo: replaced %v, %v", replaced, err)
+	}
+	if key := env.deviceKeyRow(t, device); key.RevokedAt == nil {
+		t.Fatalf("the scanned device keeps its key: %+v", key)
+	}
+	if !personKeyIDRevoked(t, env, scanner.pub.KeyID()) {
+		t.Fatal("the person key the redeem enrolled is still live")
+	}
+	if _, err := env.signIn.UndoSetupAppCode(ctx, issuing, issued.Handle); err != nil {
+		t.Fatalf("repeated undo: %v", err)
+	}
+}
+
+func undoKeepsAccountPersonKey(t *testing.T, env *keyEnv) {
+	held := env.localAccount(t, "setup-undo-held", models.RoleUser)
+	accountPerson, _, _ := env.enroll(t, held)
+	issuing, issued, result, _, device := setupRedeemed(t, env, held)
+	if result.PersonKeyStatus != PersonKeyKept {
+		t.Fatalf("redeem on an account with a person key: %+v", result)
+	}
+	if _, err := env.signIn.UndoSetupAppCode(t.Context(), issuing, issued.Handle); err != nil {
+		t.Fatalf("undo: %v", err)
+	}
+	if key := env.deviceKeyRow(t, device); key.RevokedAt == nil {
+		t.Fatalf("the scanned device keeps its key: %+v", key)
+	}
+	if personKeyIDRevoked(t, env, accountPerson.pub.KeyID()) {
+		t.Fatal("the undo revoked the person key the account already held")
+	}
+}
+
+// The undo can't tell who made a key that replaced the scanner's, so it
+// reports the replacement and leaves that key alone.
+func undoReportsReplacedPersonKey(t *testing.T, env *keyEnv) {
+	ctx := t.Context()
+	swapped := env.localAccount(t, "setup-undo-swapped", models.RoleUser)
+	issuing, issued, _, _, _ := setupRedeemed(t, env, swapped)
+	newer := newTestKey(t)
+	if err := env.signIn.ReplacePersonKey(ctx, env.loginSession(t, swapped, models.SessionOpenedPassword, nil), newer.pub, ActingProfile{}); err != nil {
+		t.Fatalf("replace the person key: %v", err)
+	}
+	if replaced, err := env.signIn.UndoSetupAppCode(ctx, issuing, issued.Handle); err != nil || !replaced {
+		t.Fatalf("undo after replacement: replaced %v, %v", replaced, err)
+	}
+	if personKeyIDRevoked(t, env, newer.pub.KeyID()) {
+		t.Fatal("the undo revoked a person key made after the setup")
+	}
+}
+
+// A retried undo whose first answer was lost: a key the owner enrolled after
+// the first undo is not a replacement of the scanner's.
+func undoRetryIgnoresLaterKey(t *testing.T, env *keyEnv) {
+	ctx := t.Context()
+	retried := env.localAccount(t, "setup-undo-retried", models.RoleUser)
+	issuing, issued, _, _, _ := setupRedeemed(t, env, retried)
+	if replaced, err := env.signIn.UndoSetupAppCode(ctx, issuing, issued.Handle); err != nil || replaced {
+		t.Fatalf("first undo: replaced %v, %v", replaced, err)
+	}
+	ownerKey := newTestKey(t)
+	if err := env.signIn.ReplacePersonKey(ctx, env.loginSession(t, retried, models.SessionOpenedPassword, nil), ownerKey.pub, ActingProfile{}); err != nil {
+		t.Fatalf("enroll a fresh person key: %v", err)
+	}
+	if replaced, err := env.signIn.UndoSetupAppCode(ctx, issuing, issued.Handle); err != nil || replaced {
+		t.Fatalf("retried undo after a fresh key: replaced %v, %v", replaced, err)
+	}
+}
+
+// Replaced twice (A by B, then B by C): C is newer than A's revocation, and
+// is still a replacement.
+func undoReportsSuccessiveReplacements(t *testing.T, env *keyEnv) {
+	ctx := t.Context()
+	account := env.localAccount(t, "setup-undo-twice", models.RoleUser)
+	issuing, issued, _, _, _ := setupRedeemed(t, env, account)
+	for range 2 {
+		if err := env.signIn.ReplacePersonKey(ctx, env.loginSession(t, account, models.SessionOpenedPassword, nil), newTestKey(t).pub, ActingProfile{}); err != nil {
+			t.Fatalf("replace the person key: %v", err)
+		}
+	}
+	if replaced, err := env.signIn.UndoSetupAppCode(ctx, issuing, issued.Handle); err != nil || !replaced {
+		t.Fatalf("undo after two replacements: replaced %v, %v", replaced, err)
+	}
+}
+
+// On an account that already held a person key, the redeem made none, but
+// the scanner's session could still replace the account's key before the
+// undo: that is reported too.
+func undoReportsReplacedAccountKey(t *testing.T, env *keyEnv) {
+	ctx := t.Context()
+	held := env.localAccount(t, "setup-undo-held-swapped", models.RoleUser)
+	env.enroll(t, held)
+	issuing, issued, result, _, _ := setupRedeemed(t, env, held)
+	if result.PersonKeyStatus != PersonKeyKept {
+		t.Fatalf("redeem: %+v", result)
+	}
+	if err := env.signIn.ReplacePersonKey(ctx, env.loginSession(t, held, models.SessionOpenedPassword, nil), newTestKey(t).pub, ActingProfile{}); err != nil {
+		t.Fatalf("replace the account's person key: %v", err)
+	}
+	if replaced, err := env.signIn.UndoSetupAppCode(ctx, issuing, issued.Handle); err != nil || !replaced {
+		t.Fatalf("undo after the account key was replaced: replaced %v, %v", replaced, err)
+	}
+}
+
+// The undo revokes keys, so an opted-in request records one row naming
+// what it revoked, never key material.
+func undoIsAudited(t *testing.T, env *keyEnv) {
+	account := env.localAccount(t, "setup-undo-audited", models.RoleUser)
+	issuing, issued, _, scanner, device := setupRedeemed(t, env, account)
+	reqCtx := env.addedCtx(t, "/api/v2/auth/app-codes/{id}/undo", &account.ID)
+	if _, err := env.signIn.UndoSetupAppCode(reqCtx, issuing, issued.Handle); err != nil {
+		t.Fatalf("undo: %v", err)
+	}
+	row := audittest.One(t, env.pool, auditmutation.ActionAppCodeSetupUndone, auditmutation.TargetUser, strconv.Itoa(account.ID))
+	if got := audittest.Value(row.Change(t, auditFieldRevokedDeviceKeys).Before); !strings.Contains(got, env.deviceKeyRow(t, device).ID) {
+		t.Fatalf("revoked devices = %s", got)
+	}
+	var personID string
+	if err := env.pool.QueryRow(t.Context(), `SELECT id::text FROM auth_person_keys WHERE key_id = $1`, scanner.pub.KeyID()).Scan(&personID); err != nil {
+		t.Fatal(err)
+	}
+	if got := audittest.Value(row.Change(t, auditFieldRevokedPersonKey).Before); got != `"`+personID+`"` {
+		t.Fatalf("revoked person key = %s, want %s", got, personID)
+	}
+	// A retry revokes nothing more, so it records nothing more.
+	retryCtx := env.addedCtx(t, "/api/v2/auth/app-codes/{id}/undo", &account.ID)
+	if _, err := env.signIn.UndoSetupAppCode(retryCtx, issuing, issued.Handle); err != nil {
+		t.Fatalf("retried undo: %v", err)
+	}
+	audittest.One(t, env.pool, auditmutation.ActionAppCodeSetupUndone, auditmutation.TargetUser, strconv.Itoa(account.ID))
 }
