@@ -682,7 +682,7 @@ func (e *Executor) scan(ctx context.Context, folder *models.MediaFolder, mode sc
 		if err != nil {
 			return nil, nil, fmt.Errorf("scan folder: %w", err)
 		}
-		return cleanRoots(folder.Paths), result, nil
+		return onlineScopes(cleanRoots(folder.Paths), result), result, nil
 	case scopeModeSubtree:
 		result, err := e.scanner.ScanSubtree(ctx, folder, scopePath)
 		if err != nil {
