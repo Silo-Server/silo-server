@@ -58,11 +58,34 @@ var (
 	peakRSS = promauto.NewHistogramVec(prometheus.HistogramOpts{Name: "silo_subprocess_peak_rss_bytes", Help: "Distribution of maximum resident bytes reported by individual completed child processes. Peaks are not current memory and must not be summed as concurrent usage.", Buckets: prometheus.ExponentialBuckets(1<<20, 4, 8)}, []string{workloadLabel})
 )
 
+// StartWatermark holds the parent process's memory high-water mark captured
+// immediately after a child process has started. Carrying it to completion
+// prevents subsequent parent memory growth from suppressing a measurable child
+// peak on Linux.
+type StartWatermark struct {
+	captured  bool
+	hwmKiB    int64
+	available bool
+}
+
+// CaptureStartWatermark snapshots the parent process's high-water mark for a
+// child that has just started. Call it immediately after cmd.Start returns nil.
+// On non-Linux platforms it is a no-op.
+func CaptureStartWatermark() StartWatermark {
+	return captureStartWatermark()
+}
+
 // Record consumes a completed process state exactly once, after the existing
 // owner has called Wait/Run/Output. A nil state records a failure to start and
 // never invents CPU or memory measurements. The context error distinguishes
 // owner cancellation from an unsuccessful exit.
 func Record(workload Workload, state *os.ProcessState, waitErr, contextErr error) {
+	RecordWithStartWatermark(workload, state, waitErr, contextErr, CaptureStartWatermark())
+}
+
+// RecordWithStartWatermark behaves like Record but compares Linux child peak
+// RSS against a parent watermark captured right after Start.
+func RecordWithStartWatermark(workload Workload, state *os.ProcessState, waitErr, contextErr error, start StartWatermark) {
 	label := workload.label()
 	outcome := "success"
 	switch {
@@ -80,7 +103,10 @@ func Record(workload Workload, state *os.ProcessState, waitErr, contextErr error
 	}
 	cpu.WithLabelValues(label, "user").Add(state.UserTime().Seconds())
 	cpu.WithLabelValues(label, "system").Add(state.SystemTime().Seconds())
-	if rss, ok := maximumRSS(state); ok {
+	if !start.captured {
+		start = CaptureStartWatermark()
+	}
+	if rss, ok := maximumRSSWithStart(state, start); ok {
 		peakRSS.WithLabelValues(label).Observe(rss)
 	}
 }

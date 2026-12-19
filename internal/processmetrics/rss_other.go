@@ -4,4 +4,6 @@ package processmetrics
 
 import "os"
 
-func maximumRSS(*os.ProcessState) (float64, bool) { return 0, false }
+func captureStartWatermark() StartWatermark { return StartWatermark{captured: true} }
+
+func maximumRSSWithStart(*os.ProcessState, StartWatermark) (float64, bool) { return 0, false }

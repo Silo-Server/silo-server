@@ -60,16 +60,17 @@ type ExecFunc func(ctx context.Context, name string, args []string, stdin io.Rea
 // execFFmpeg runs a real process and returns its exited state (nil when it
 // never started). Background processes start at lowered priority where the
 // platform supports it (see startBackground).
-func execFFmpeg(ctx context.Context, background bool, name string, args []string, stdin io.Reader, stdout, stderr io.Writer) (*os.ProcessState, error) {
+func execFFmpeg(ctx context.Context, background bool, name string, args []string, stdin io.Reader, stdout, stderr io.Writer) (*os.ProcessState, processmetrics.StartWatermark, error) {
 	cmd := fspath.CommandContext(ctx, name, args...)
 	cmd.Stdin = stdin
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	if err := startCommand(cmd, background); err != nil {
-		return nil, err
+		return nil, processmetrics.StartWatermark{}, err
 	}
+	startWatermark := processmetrics.CaptureStartWatermark()
 	err := cmd.Wait()
-	return cmd.ProcessState, err
+	return cmd.ProcessState, startWatermark, err
 }
 
 // startCommand starts cmd, at background priority when background is set.
@@ -586,12 +587,13 @@ func (a attemptRun) exec(req Request, args []string, stdinBytes []byte, stdoutWr
 	stderr, waitStderr := router.start()
 
 	var state *os.ProcessState
+	var startWatermark processmetrics.StartWatermark
 	var err error
 	replaced := a.runner.Exec != nil
 	if replaced {
 		err = a.runner.Exec(a.attemptCtx, a.runner.FFmpegPath, args, stdin, stdoutWriter, stderr)
 	} else {
-		state, err = execFFmpeg(a.attemptCtx, req.Background, a.runner.FFmpegPath, args, stdin, stdoutWriter, stderr)
+		state, startWatermark, err = execFFmpeg(a.attemptCtx, req.Background, a.runner.FFmpegPath, args, stdin, stdoutWriter, stderr)
 	}
 	_ = stderr.Close()
 	waitStderr()
@@ -600,7 +602,7 @@ func (a attemptRun) exec(req Request, args []string, stdinBytes []byte, stdoutWr
 		if workload == processmetrics.Transcode {
 			workload = processmetrics.Analysis
 		}
-		processmetrics.Record(workload, state, err, a.attemptCtx.Err())
+		processmetrics.RecordWithStartWatermark(workload, state, err, a.attemptCtx.Err(), startWatermark)
 		if err == nil && state != nil && !state.Success() {
 			err = fmt.Errorf("ffmpeg %s", state)
 		}
