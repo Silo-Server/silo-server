@@ -1188,8 +1188,9 @@ the undo as `user.app_code_setup_undone` with the ended
 `ended_login_session_id`. Never the code or its hash. The sign-in doesn't
 trust the request's address for the account's password guesses, as a
 password or key sign-in does: whoever held the code may not be the owner, and
-the undo couldn't take that back. A refresh of the session trusts its address
-as every refresh does. The undo announces the session's end after it
+the undo couldn't take that back. Nor do the session's refreshes, unlike
+every other session's: its holder typed no password in it to lose, and a
+redeemer of a leaked code keeps nothing past the undo. The undo announces the session's end after it
 commits, as signing out does, so every server stops the media that session
 is still being sent.
 

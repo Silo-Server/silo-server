@@ -1453,12 +1453,15 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string) (*TokenPair,
 	if err == nil {
 		pair.User, pair.GrantedApp = user, grantedApp
 	}
-	if err == nil && session.ImpersonatorUserID == nil && !session.IsRemotePlayback() {
+	if err == nil && session.ImpersonatorUserID == nil && !session.IsRemotePlayback() &&
+		session.OpenedVia != models.SessionOpenedSetupCode {
 		// A device that keeps its session refreshed shows where the account
 		// signs in from, so a new device there is not locked out with
 		// strangers while someone else spends the name's attempt budget. An
 		// impersonating administrator and a device handed one playback
-		// session are elsewhere.
+		// session are elsewhere. So is a session a setup code opened: its
+		// code may have traveled in a link, and "Not you? Remove it" couldn't
+		// take the trust back; its holder typed no password there to lose.
 		s.trustSignInSource(ctx, user)
 	}
 	return pair, err

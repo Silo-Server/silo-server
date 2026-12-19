@@ -341,10 +341,11 @@ func (r *recordingAttempts) count() int {
 	return r.trusted
 }
 
-// A setup code's sign-in doesn't trust the redeemer's address for the
-// account's password guesses: the undo couldn't take that back. Refreshing
-// the session trusts its address as every refresh does. After the undo the
-// session's refresh token is refused.
+// Neither a setup code's sign-in nor its session's refreshes trust the
+// address for the account's password guesses: the code may have traveled in
+// a link, and the undo couldn't take that trust back. A password session's
+// refresh still trusts its address. After the undo the session's refresh
+// token is refused.
 func TestSetupCodeSignInTrustAndRefreshDB(t *testing.T) {
 	env := newSetupCodeEnv(t, "setuptrust")
 	ctx := t.Context()
@@ -365,9 +366,22 @@ func TestSetupCodeSignInTrustAndRefreshDB(t *testing.T) {
 	if err != nil {
 		t.Fatalf("refresh: %v", err)
 	}
-	if n := attempts.count(); n != 1 {
-		t.Fatalf("the refresh trusted %d sources, want 1", n)
+	if n := attempts.count(); n != 0 {
+		t.Fatalf("the setup code session's refresh trusted %d sources", n)
 	}
+
+	// Contrast: the issuing password session's refresh trusts its address.
+	passwordRefresh, err := env.jwt.GenerateRefreshToken(user.ID, user.Role, issuing.SessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.svc.Refresh(ctx, passwordRefresh); err != nil {
+		t.Fatalf("password session refresh: %v", err)
+	}
+	if n := attempts.count(); n != 1 {
+		t.Fatalf("the password session's refresh trusted %d sources, want 1", n)
+	}
+
 	if _, _, err := env.signIn.UndoSetupAppCode(ctx, issuing, issued.Handle); err != nil {
 		t.Fatal(err)
 	}

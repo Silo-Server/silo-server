@@ -30,7 +30,7 @@ func IsSessionNotFound(err error) bool {
 }
 
 // sessionColumns is the list of columns returned by all session SELECT queries.
-const sessionColumns = `id, user_id, device_name, COALESCE(device_id, '') AS device_id, COALESCE(device_platform, '') AS device_platform, COALESCE(host(ip_address), '') AS ip_address, created_at, expires_at, revoked_at, impersonator_user_id, impersonation_started_at, identity_id, provider_since, last_seen_at, purpose, COALESCE(bound_profile_id, '') AS bound_profile_id, absolute_expires_at, device_key_id::text AS device_key_id, COALESCE(verified_login_binding, '') AS verified_login_binding`
+const sessionColumns = `id, user_id, device_name, COALESCE(device_id, '') AS device_id, COALESCE(device_platform, '') AS device_platform, COALESCE(host(ip_address), '') AS ip_address, created_at, expires_at, revoked_at, impersonator_user_id, impersonation_started_at, identity_id, provider_since, last_seen_at, purpose, COALESCE(bound_profile_id, '') AS bound_profile_id, absolute_expires_at, device_key_id::text AS device_key_id, COALESCE(verified_login_binding, '') AS verified_login_binding, COALESCE(opened_via, '') AS opened_via`
 
 // SessionRepository provides CRUD operations for the auth_sessions table.
 type SessionRepository struct {
@@ -65,6 +65,7 @@ func scanSession(row pgx.Row) (*models.AuthSession, error) {
 		&s.AbsoluteExpiresAt,
 		&s.DeviceKeyID,
 		&s.VerifiedLoginBinding,
+		&s.OpenedVia,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -100,6 +101,7 @@ func scanSessions(rows pgx.Rows) ([]*models.AuthSession, error) {
 			&s.AbsoluteExpiresAt,
 			&s.DeviceKeyID,
 			&s.VerifiedLoginBinding,
+			&s.OpenedVia,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("scanning session row: %w", err)
