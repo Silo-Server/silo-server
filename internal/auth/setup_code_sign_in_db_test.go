@@ -1,11 +1,17 @@
 package auth
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/auditmutation"
 	"github.com/Silo-Server/silo-server/internal/auditmutation/audittest"
@@ -119,9 +125,9 @@ func TestUndoSetupCodeSignInDB(t *testing.T) {
 		t.Fatalf("sign in: %v", err)
 	}
 	undoCtx := env.addedCtx(t, "/api/v2/auth/app-codes/{id}/undo", &user.ID)
-	replaced, err := env.signIn.UndoSetupAppCode(undoCtx, issuing, issued.Handle)
-	if err != nil || replaced {
-		t.Fatalf("undo = %v, %v", replaced, err)
+	replaced, ended, err := env.signIn.UndoSetupAppCode(undoCtx, issuing, issued.Handle)
+	if err != nil || replaced || len(ended) != 1 || ended[0] != pair.SessionID {
+		t.Fatalf("undo = %v, ended %v, %v; want the code's session %s ended", replaced, ended, err, pair.SessionID)
 	}
 	if live, err := env.svc.LoginSessionActive(ctx, pair.SessionID); err != nil || live {
 		t.Fatalf("the code's session is live after the undo: %v, %v", live, err)
@@ -137,7 +143,7 @@ func TestUndoSetupCodeSignInDB(t *testing.T) {
 		t.Fatalf("ended session = %s, want %s", got, pair.SessionID)
 	}
 	// A repeat ends nothing more, so it records nothing more.
-	if _, err := env.signIn.UndoSetupAppCode(env.addedCtx(t, "/api/v2/auth/app-codes/{id}/undo", &user.ID), issuing, issued.Handle); err != nil {
+	if _, _, err := env.signIn.UndoSetupAppCode(env.addedCtx(t, "/api/v2/auth/app-codes/{id}/undo", &user.ID), issuing, issued.Handle); err != nil {
 		t.Fatalf("a repeated undo: %v", err)
 	}
 	audittest.One(t, env.pool, auditmutation.ActionAppCodeSetupUndone, auditmutation.TargetUser, strconv.Itoa(user.ID))
@@ -308,5 +314,224 @@ func TestSetupCodeSessionIsLimitedDB(t *testing.T) {
 	access, err := ReadSessionKeyAccess(ctx, env.pool, claims)
 	if err != nil || access.List || access.Manage || !access.SignInAgain {
 		t.Errorf("key access = %+v, %v", access, err)
+	}
+}
+
+// recordingAttempts counts the addresses a sign-in trusts for the account's
+// password guesses.
+type recordingAttempts struct {
+	mu      sync.Mutex
+	trusted int
+}
+
+func (r *recordingAttempts) Reserve(context.Context, string, string, string) (SignInLane, time.Duration, bool) {
+	return SignInLane(0), 0, true
+}
+func (r *recordingAttempts) Reset(context.Context, string, string, SignInLane) {}
+func (r *recordingAttempts) Trust(context.Context, []string, string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.trusted++
+}
+func (r *recordingAttempts) Known(context.Context, string, string) bool { return false }
+
+func (r *recordingAttempts) count() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.trusted
+}
+
+// A setup code's sign-in doesn't trust the redeemer's address for the
+// account's password guesses: the undo couldn't take that back. Refreshing
+// the session trusts its address as every refresh does. After the undo the
+// session's refresh token is refused.
+func TestSetupCodeSignInTrustAndRefreshDB(t *testing.T) {
+	env := newSetupCodeEnv(t, "setuptrust")
+	ctx := t.Context()
+	attempts := &recordingAttempts{}
+	env.svc.SetSignInAttempts(attempts)
+	t.Cleanup(func() { env.svc.SetSignInAttempts(nil) })
+	user := env.localAccount(t, "setuptrust-alex", models.RoleUser)
+	issuing := env.loginSession(t, user, models.SessionOpenedPassword, nil)
+	issued := env.issueSetupCode(t, issuing)
+	pair, err := env.signInWithCode(t, issued.Code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := attempts.count(); n != 0 {
+		t.Fatalf("the sign-in trusted %d sources", n)
+	}
+	refreshed, err := env.svc.Refresh(ctx, pair.RefreshToken)
+	if err != nil {
+		t.Fatalf("refresh: %v", err)
+	}
+	if n := attempts.count(); n != 1 {
+		t.Fatalf("the refresh trusted %d sources, want 1", n)
+	}
+	if _, _, err := env.signIn.UndoSetupAppCode(ctx, issuing, issued.Handle); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.svc.Refresh(ctx, refreshed.RefreshToken); !errors.Is(err, ErrSessionRevoked) {
+		t.Fatalf("refresh after the undo: %v", err)
+	}
+}
+
+// Of two sign-ins with one code at once, exactly one gets a session.
+func TestSetupCodeSignInConcurrentDB(t *testing.T) {
+	env := newSetupCodeEnv(t, "setupconcurrent")
+	user := env.localAccount(t, "setupconcurrent-alex", models.RoleUser)
+	issued := env.issueSetupCode(t, env.loginSession(t, user, models.SessionOpenedPassword, nil))
+	errs := make([]error, 2)
+	var wg sync.WaitGroup
+	for i := range errs {
+		wg.Go(func() { _, errs[i] = env.signInWithCode(t, issued.Code) })
+	}
+	wg.Wait()
+	ok, refused := 0, 0
+	for _, err := range errs {
+		switch {
+		case err == nil:
+			ok++
+		case errors.Is(err, ErrAppCodeInvalid):
+			refused++
+		default:
+			t.Fatalf("unexpected error: %v", err)
+		}
+	}
+	if ok != 1 || refused != 1 {
+		t.Fatalf("%d signed in, %d refused; want one of each", ok, refused)
+	}
+	var sessions int
+	if err := env.pool.QueryRow(t.Context(), `SELECT count(*) FROM auth_sessions WHERE user_id = $1 AND opened_via = $2`,
+		user.ID, models.SessionOpenedSetupCode).Scan(&sessions); err != nil || sessions != 1 {
+		t.Fatalf("setup code sessions = %d, %v", sessions, err)
+	}
+}
+
+// A provider session's code stops working when the issuing session moves
+// to another identity, and while a provider re-check refuses the identity.
+func TestSetupCodeSignInFollowsTheProviderDB(t *testing.T) {
+	env := newSetupCodeEnv(t, "setupproviderrefuse")
+	t.Run("the issuing session moved off the identity", func(t *testing.T) {
+		issuing := env.loginSession(t, env.user, models.SessionOpenedProvider, &env.identityID)
+		issued := env.issueSetupCode(t, issuing)
+		env.exec(t, `UPDATE auth_sessions SET identity_id = NULL, provider_since = NULL WHERE id = $1`, issuing.SessionID)
+		if _, err := env.signInWithCode(t, issued.Code); !errors.Is(err, ErrAppCodeInvalid) {
+			t.Fatalf("err = %v", err)
+		}
+	})
+	t.Run("a re-check refused the identity", func(t *testing.T) {
+		issued := env.issueSetupCode(t, env.loginSession(t, env.user, models.SessionOpenedProvider, &env.identityID))
+		env.exec(t, `UPDATE plugin_auth_identities SET last_check_status = $2 WHERE id = $1`, env.identityID, CheckStatusNotPermitted)
+		t.Cleanup(func() {
+			_, _ = env.pool.Exec(context.WithoutCancel(t.Context()), `UPDATE plugin_auth_identities SET last_check_status = $2 WHERE id = $1`,
+				env.identityID, CheckStatusActive)
+		})
+		if _, err := env.signIn.PreviewAppCode(t.Context(), issued.Code, true); !errors.Is(err, ErrAppCodeInvalid) {
+			t.Fatalf("preview: %v", err)
+		}
+		if _, err := env.signInWithCode(t, issued.Code); !errors.Is(err, ErrAppCodeInvalid) {
+			t.Fatalf("err = %v", err)
+		}
+	})
+}
+
+// "Continue as" never offers what the sign-in will refuse: with setupOnly,
+// as a server without app key enrollment previews, an Open in Silo or
+// sign-in link code has no name to show, and neither has a setup code whose
+// account must change a temporary password first.
+func TestPreviewSetupOnlyDB(t *testing.T) {
+	synced := newKeyEnv(t, "setuppreviewsync")
+	synced.setSettingRestored(t, config.AuthAppKeySignInSettingKey, "true")
+	ctx := t.Context()
+	open := synced.issueAppCode(t, synced.loginSession(t, synced.localAccount(t, "setuppreview-open", models.RoleUser), models.SessionOpenedPassword, nil))
+	link := synced.linkCode(t, synced.localAccount(t, "setuppreview-link", models.RoleUser))
+	if link.AppCode == nil {
+		t.Fatalf("no sign-in link code: %+v", link)
+	}
+	for name, code := range map[string]string{"Open in Silo": open, "sign-in link": link.AppCode.Code} {
+		if _, err := synced.signIn.PreviewAppCode(ctx, code, false); err != nil {
+			t.Fatalf("%s, every code: %v", name, err)
+		}
+		if _, err := synced.signIn.PreviewAppCode(ctx, code, true); !errors.Is(err, ErrAppCodeInvalid) {
+			t.Fatalf("%s, setup only: %v", name, err)
+		}
+	}
+	user := synced.localAccount(t, "setuppreview-temp", models.RoleUser)
+	issued := synced.issueSetupCode(t, synced.loginSession(t, user, models.SessionOpenedPassword, nil))
+	synced.exec(t, `UPDATE users SET password_change_required = true WHERE id = $1`, user.ID)
+	if _, err := synced.signIn.PreviewAppCode(ctx, issued.Code, true); !errors.Is(err, ErrAppCodeInvalid) {
+		t.Fatalf("preview with a temporary password: %v", err)
+	}
+}
+
+// Only the session that issued a code undoes it, also when an app traded it
+// for a session; the session it opened stays live.
+func TestUndoSetupCodeSignInFromAnotherSessionDB(t *testing.T) {
+	env := newSetupCodeEnv(t, "setupundoother")
+	user := env.localAccount(t, "setupundoother-alex", models.RoleUser)
+	issued := env.issueSetupCode(t, env.loginSession(t, user, models.SessionOpenedPassword, nil))
+	pair, err := env.signInWithCode(t, issued.Code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := env.loginSession(t, user, models.SessionOpenedPassword, nil)
+	if _, _, err := env.signIn.UndoSetupAppCode(t.Context(), other, issued.Handle); !errors.Is(err, ErrAppCodeInvalid) {
+		t.Fatalf("another session's undo: %v", err)
+	}
+	if live, err := env.svc.LoginSessionActive(t.Context(), pair.SessionID); err != nil || !live {
+		t.Fatalf("another session's undo ended the code's session: %v, %v", live, err)
+	}
+}
+
+// A join code creates an account, so the sign-in refuses it.
+func TestSetupCodeSignInRefusesJoinCodeDB(t *testing.T) {
+	env := newSetupCodeEnv(t, "setupjoin")
+	ctx := t.Context()
+	admin := env.localAccount(t, "setupjoin-admin", models.RoleAdmin)
+	var invitationID int64
+	if err := env.pool.QueryRow(ctx, `INSERT INTO invitations (token_hash, invited_by, expires_at)
+		VALUES ($1, $2, now() + interval '1 day') RETURNING id`, uuid.NewString(), admin.ID).Scan(&invitationID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = env.pool.Exec(context.WithoutCancel(t.Context()), `DELETE FROM invitations WHERE id = $1`, invitationID)
+	})
+	// Issuing a join code reads the app key switch; the sign-in doesn't.
+	env.setSettingRestored(t, config.AuthAppKeySignInSettingKey, "true")
+	var issued IssuedAppCode
+	if err := pgx.BeginFunc(ctx, env.pool, func(tx pgx.Tx) error {
+		var err error
+		issued, err = IssueJoinAppCodeTx(ctx, tx, JoinAppCode{InvitationID: invitationID, Username: env.name("setupjoin-new"),
+			InvitationExpiresAt: time.Now().Add(time.Hour)})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.signInWithCode(t, issued.Code); !errors.Is(err, ErrAppCodeInvalid) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+// The sign-in is audited on the account with the session it opened, the
+// counterpart of the undo's ended session, and never the code or its hash.
+func TestSetupCodeSignInAuditDB(t *testing.T) {
+	env := newSetupCodeEnv(t, "setupaudit")
+	user := env.localAccount(t, "setupaudit-alex", models.RoleUser)
+	issued := env.issueSetupCode(t, env.loginSession(t, user, models.SessionOpenedPassword, nil))
+	ctx := env.addedCtx(t, "/api/v2/auth/app-codes/sign-in", nil)
+	pair, err := env.signIn.SignInWithSetupCode(ctx, SetupCodeSignIn{Code: issued.Code, IP: "203.0.113.9"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := audittest.One(t, env.pool, auditmutation.ActionAppCodeRedeemed, auditmutation.TargetUser, strconv.Itoa(user.ID))
+	if got := audittest.Value(row.Change(t, auditFieldLoginSession).After); got != `"`+pair.SessionID+`"` {
+		t.Fatalf("login session = %s, want %s", got, pair.SessionID)
+	}
+	if got := audittest.Value(row.Change(t, auditFieldAppCodeRedeem).After); got != `"session"` {
+		t.Fatalf("redeem = %s", got)
+	}
+	if strings.Contains(row.Raw, issued.Code) {
+		t.Fatalf("the audit row carries the code: %s", row.Raw)
 	}
 }

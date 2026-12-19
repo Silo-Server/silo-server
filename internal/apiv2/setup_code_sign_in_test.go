@@ -55,23 +55,34 @@ func TestSignInWithAppCode(t *testing.T) {
 	body := `{"code":"` + testAppCode + `"}`
 	rec := do(t, h, http.MethodPost, Prefix+"/auth/app-codes/sign-in", body, map[string]string{
 		"X-Silo-Device-Id": "8d2f6a4e-3c1b-4e5f-9a7d-0b1c2d3e4f50", "X-Silo-Device-Name": "Alex's iPhone", "X-Silo-Device-Platform": "ios",
+		"User-Agent": "Silo/1.0 (iPhone)",
 	})
 	var pair TokenPair
 	if err := json.Unmarshal(rec.Body.Bytes(), &pair); err != nil || rec.Code != http.StatusOK ||
 		pair.AccessToken != "access" || pair.RefreshToken != "refresh" || pair.User.Username != "alex" {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}
-	if keys.setupSignIn.Code != testAppCode || keys.setupSignIn.DeviceName != "Alex's iPhone" {
+	// The headers reach the service on the context the session is opened
+	// under; the name the request carries is its User-Agent, the fallback a
+	// password sign-in records.
+	if keys.setupSignIn.Code != testAppCode || keys.setupSignIn.DeviceName != "Silo/1.0 (iPhone)" {
 		t.Fatalf("service got %+v", keys.setupSignIn)
+	}
+	if want := (auth.ClientDevice{ID: "8d2f6a4e-3c1b-4e5f-9a7d-0b1c2d3e4f50", Name: "Alex's iPhone", Platform: "ios"}); keys.setupSignInDevice != want {
+		t.Fatalf("device = %+v, want %+v", keys.setupSignInDevice, want)
 	}
 
 	keys.appCodeErr = auth.ErrAppCodeInvalid
 	requireProblem(t, do(t, h, http.MethodPost, Prefix+"/auth/app-codes/sign-in", body, nil), TypeAppCodeInvalid)
 
+	// A demo server's visitors share one account: neither a setup code nor
+	// its sign-in is served there, and the service never runs.
 	demo := &fakeAppKeys{enabled: true}
 	deps := appKeyDeps(demo)
 	deps.DemoSettings = fakeSettings{demo: true}
-	requireProblem(t, do(t, NewHandler(deps), http.MethodPost, Prefix+"/auth/app-codes/sign-in", body, nil), TypeCapabilityDisabled)
+	demoHandler := NewHandler(deps)
+	requireProblem(t, do(t, demoHandler, http.MethodPost, Prefix+"/auth/app-codes/sign-in", body, nil), TypeCapabilityDisabled)
+	requireProblem(t, do(t, demoHandler, http.MethodPost, Prefix+"/auth/app-codes", `{"purpose":"setup"}`, mainProfile(memberToken)), TypeCapabilityDisabled)
 	if demo.calls != 0 {
 		t.Fatalf("demo mode reached the service")
 	}

@@ -63,6 +63,9 @@ type fakeAppKeys struct {
 	previewSetupOnly bool
 	setupSignIn      auth.SetupCodeSignIn
 	setupSignInView  handlers.TokenPairView
+	// setupSignInDevice is the device the last signInWithAppCode's context
+	// carried from its X-Silo-Device-* headers.
+	setupSignInDevice auth.ClientDevice
 }
 
 const testAppCodeHandle = "6f1c2b9e-3d4a-4f5b-8c7d-9e0f1a2b3c4d"
@@ -187,9 +190,7 @@ func (f *fakeAppKeys) PreviewAppCode(_ context.Context, _ string, setupOnly bool
 func (f *fakeAppKeys) SignInWithSetupCode(ctx context.Context, in auth.SetupCodeSignIn) (handlers.TokenPairView, error) {
 	f.calls++
 	f.setupSignIn = in
-	if device := auth.ClientDeviceFromContext(ctx); device.Name != "" {
-		f.setupSignIn.DeviceName = device.Name
-	}
+	f.setupSignInDevice = auth.ClientDeviceFromContext(ctx)
 	if f.appCodeErr != nil {
 		return handlers.TokenPairView{}, f.appCodeErr
 	}

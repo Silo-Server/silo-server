@@ -742,14 +742,14 @@ func (a *AppKeySignIn) PreviewAppCode(ctx context.Context, code string, setupOnl
 	var kind, role string
 	var purpose, sessionID *string
 	var identityID *int64
-	var providerBound, enabled bool
+	var providerBound, enabled, passwordChange bool
 	var userID int
 	err := a.pool.QueryRow(ctx, `SELECT c.kind, c.purpose, c.expires_at, c.session_id, c.identity_id, c.provider_bound,
-			u.id, u.username, u.role, u.enabled
+			u.id, u.username, u.role, u.enabled, u.password_change_required
 		FROM auth_app_codes c JOIN users u ON u.id = c.user_id
 		WHERE c.code_hash = $1 AND c.redeemed_at IS NULL AND c.expires_at > clock_timestamp()
 			AND c.kind IN ($2, $3)`, hash, appCodeKindSession, appCodeKindSignInLink).Scan(
-		&kind, &purpose, &out.ExpiresAt, &sessionID, &identityID, &providerBound, &userID, &out.AccountName, &role, &enabled)
+		&kind, &purpose, &out.ExpiresAt, &sessionID, &identityID, &providerBound, &userID, &out.AccountName, &role, &enabled, &passwordChange)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return AppCodePreview{}, ErrAppCodeInvalid
 	}
@@ -758,7 +758,10 @@ func (a *AppKeySignIn) PreviewAppCode(ctx context.Context, code string, setupOnl
 	}
 	setup := kind == appCodeKindSession && derefString(purpose) == AppCodePurposeSetup
 	linked := kind == appCodeKindSignInLink || setup
-	if !enabled || (linked && role == models.RoleAdmin) || (setupOnly && !setup) {
+	// A setup code's sign-in refuses an account that must change a
+	// temporary password first (SignInWithSetupCode), so its preview never
+	// offers "Continue as" for one.
+	if !enabled || (linked && role == models.RoleAdmin) || (setupOnly && !setup) || (setup && passwordChange) {
 		return AppCodePreview{}, ErrAppCodeInvalid
 	}
 	// The preview names the account no sooner than a redeem would sign the
@@ -796,20 +799,20 @@ func (a *AppKeySignIn) PreviewAppCode(ctx context.Context, code string, setupOnl
 // session): the undo can't tell whether the account's owner or whoever
 // scanned the code made the new key, so it leaves that key alone and the
 // panel tells the person to review their devices and ask an administrator to
-// reset the account key. An unknown handle, another session's code and an unredeemed code are
-// ErrAppCodeInvalid.
-func (a *AppKeySignIn) UndoSetupAppCode(ctx context.Context, claims *Claims, handle string) (replaced bool, err error) {
+// reset the account key. It answers the login sessions it ended, so the
+// caller can announce each end after the commit. An unknown handle, another
+// session's code and an unredeemed code are ErrAppCodeInvalid.
+func (a *AppKeySignIn) UndoSetupAppCode(ctx context.Context, claims *Claims, handle string) (replaced bool, ended []string, err error) {
 	if !claims.IsOwnLoginSession() {
-		return false, NotOwnSessionError(claims)
+		return false, nil, NotOwnSessionError(claims)
 	}
 	if _, err := allowedSessionOrigin(ctx, a.pool, claims, ActionManageKeys); err != nil {
-		return false, err
+		return false, nil, err
 	}
 	id, err := uuid.Parse(handle)
 	if err != nil {
-		return false, ErrAppCodeInvalid
+		return false, nil, ErrAppCodeInvalid
 	}
-	var ended []string
 	var audit *auditmutation.Entry
 	err = a.inTx(ctx, func(tx pgx.Tx) error {
 		if _, err := lockUser(ctx, tx, claims.UserID); err != nil {
@@ -891,11 +894,11 @@ func (a *AppKeySignIn) UndoSetupAppCode(ctx context.Context, claims *Claims, han
 		return err
 	})
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
 	auditmutation.CommitMutation(ctx, audit)
 	withdrawEndedSessions(ctx, a.withdrawer, claims.UserID, ended)
-	return replaced, nil
+	return replaced, ended, nil
 }
 
 // undoSetupCodeSessionTx undoes a setup code traded for a session

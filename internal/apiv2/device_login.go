@@ -243,6 +243,10 @@ const (
 // deviceDecisionSessionRule describes who may decide a pairing request.
 const deviceDecisionSessionRule = "Only a signed-in login session decides: an API key or an impersonation session is 403 permission_denied, because an approval gives the device a login session of the account."
 
+// deviceApprovalOriginRule is how an approval reads the approving session's
+// origin (auth.ActionApproveDeviceSignIn).
+const deviceApprovalOriginRule = " A session another app opened with its key, and a session a setup code opened (signInWithAppCode), are 403 permission_denied as well: the device's session would outlive revoking that app's key or \"Not you? Remove it\" on the setup code. A handoff to a TV from such a session is refused the same way; the person signs in on the phone normally, or approves from another device."
+
 // deviceDecisionClaims admits only a login session to a device decision
 // (handlers.deviceDecisionSessionError has the reasons).
 func deviceDecisionClaims(ctx context.Context) (*auth.Claims, *Problem) {
@@ -271,7 +275,7 @@ func registerDeviceLogin(reg *Registry) {
 	}, reg.getDeviceLogin)
 	approve := humaOp(http.MethodPost, Prefix+"/auth/device/approve", "approveDeviceLogin", "device-login",
 		"Approve a pairing request as the caller's account.")
-	approve.Description = deviceDecisionSessionRule
+	approve.Description = deviceDecisionSessionRule + deviceApprovalOriginRule
 	approve.Errors = []int{http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusGone}
 	// The decisions take a user code too, so they spend the lookup's
 	// guessing budget rather than only the generic authenticated limiter.
@@ -282,7 +286,7 @@ func registerDeviceLogin(reg *Registry) {
 	}, reg.approveDeviceLogin)
 	handoff := humaOp(http.MethodPost, Prefix+"/auth/device/approve-handoff", "approveDeviceHandoff", "device-login",
 		"Approve a pairing request for the caller's verified profile: a remote-playback handoff or a Jellyfin Quick Connect request.")
-	handoff.Description = deviceDecisionSessionRule
+	handoff.Description = deviceDecisionSessionRule + deviceApprovalOriginRule
 	handoff.Errors = []int{http.StatusForbidden, http.StatusConflict, http.StatusGone}
 	Register(reg, Operation{
 		Operation: handoff, RetrySafety: RetrySafetyDomainIdentity,

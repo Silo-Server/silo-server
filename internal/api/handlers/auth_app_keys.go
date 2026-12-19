@@ -234,7 +234,17 @@ func (h *AuthHandler) SignInWithSetupCode(ctx context.Context, in auth.SetupCode
 	}, nil
 }
 
-// UndoSetupAppCode revokes what a redeemed session code enrolled.
+// UndoSetupAppCode revokes what a redeemed session code enrolled, or ends
+// the session a setup code was traded for. Each login session it ended is
+// announced after the commit, as signing a session out announces it, so
+// every server stops the media that session is still being sent.
 func (h *AuthHandler) UndoSetupAppCode(ctx context.Context, claims *auth.Claims, handle string) (bool, error) {
-	return h.appKeys.UndoSetupAppCode(ctx, claims, handle)
+	replaced, ended, err := h.appKeys.UndoSetupAppCode(ctx, claims, handle)
+	if err != nil {
+		return false, err
+	}
+	for _, sessionID := range ended {
+		h.sessionEnded(ctx, claims.UserID, sessionID)
+	}
+	return replaced, nil
 }

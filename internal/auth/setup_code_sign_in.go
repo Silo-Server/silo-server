@@ -184,6 +184,7 @@ func (a *AppKeySignIn) SignInWithSetupCode(ctx context.Context, in SetupCodeSign
 			auditFieldAppCodeKind:    appCodeKindSession,
 			auditFieldAppCodePurpose: AppCodePurposeSetup,
 			auditFieldAppCodeRedeem:  setupCodeRedeemSession,
+			auditFieldLoginSession:   session.ID,
 		})
 		return err
 	})
@@ -191,6 +192,9 @@ func (a *AppKeySignIn) SignInWithSetupCode(ctx context.Context, in SetupCodeSign
 		return nil, err
 	}
 	auditmutation.CommitMutation(ctx, audit)
-	a.service.trustSignInSource(ctx, pair.User)
+	// The request's address is not trusted for the account's password
+	// guesses (trustSignInSource): whoever held the code may not be the
+	// account's owner, and the undo couldn't take that trust back. The
+	// owner's own refreshes of this session trust it as any refresh does.
 	return pair, nil
 }

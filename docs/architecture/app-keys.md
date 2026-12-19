@@ -1167,7 +1167,12 @@ issuing session ended or moved to another provider identity, and one the
 sign-in policy now refuses (local password sign-in off for a password
 session's code, or a provider refusing the identity). Every refusal is 404
 `app_code_invalid`, as the preview answers, and rolls back, so the code stays
-good for its ten minutes. Open in Silo, sign-in link and join codes are
+good for its ten minutes. A failure to ask the sign-in provider about the
+identity (`ErrProviderCheckIncomplete`) or to read the sign-in state
+(`ErrSessionCheckUnavailable`) is not a refusal: it stays 503
+`dependency_unavailable`, the code stays good, and the app may try again. The
+preview refuses an account that must change a temporary password too, so
+"Continue as" never offers a sign-in that will be refused. Open in Silo, sign-in link and join codes are
 refused: those enroll keys, and a join creates an account.
 
 The session continues the issuing session's provider identity
@@ -1178,8 +1183,15 @@ the name), and `auth_sessions.opened_via` is `setup_code`. The code's row
 records it in `redeemed_session_id`, which the status read returns as
 `session: {id, device_name, platform}` while it is live. Audited as
 `user.app_code_redeemed` with `app_code_kind` `session`, `app_code_purpose`
-`setup` and `app_code_redeem` `session`; the undo as
-`user.app_code_setup_undone` with the ended `ended_login_session_id`.
+`setup`, `app_code_redeem` `session` and the new session's `login_session_id`;
+the undo as `user.app_code_setup_undone` with the ended
+`ended_login_session_id`. Never the code or its hash. The sign-in doesn't
+trust the request's address for the account's password guesses, as a
+password or key sign-in does: whoever held the code may not be the owner, and
+the undo couldn't take that back. A refresh of the session trusts its address
+as every refresh does. The undo announces the session's end after it
+commits, as signing out does, so every server stops the media that session
+is still being sent.
 
 **Its session leaves nothing behind.** The code may have traveled in a link,
 and "Not you? Remove it" only ends the session. So a `setup_code` session may
@@ -1188,16 +1200,23 @@ keys](#sessions-that-cant-manage-keys)): issue app or setup codes, list or
 manage app keys and waiting devices, approve a device sign-in (now or in
 advance), create an API key, link a sign-in provider account or change the
 password. Among the account's sessions it sees and ends only itself, as a
-device sign-in's session does. Browsing, playback, profiles and settings work
+device sign-in's session does. That includes a handoff to a TV
+(`approveDeviceHandoff`) and approving a TV's sign-in code
+(`approveDeviceLogin`): both are 403 `permission_denied`, because the TV's
+session would outlive "Not you? Remove it". On such a phone the person
+approves the TV from another device, or signs the phone in normally first. Browsing, playback, profiles and settings work
 as in any session. `getAppKeySessionAccess` answers `sign_in_again` for it
 when a fresh sign-in would pass.
 
-A replica of the previous release, during a rolling deploy, doesn't know
-`setup_code`. It reads such a session's origin as an unknown one: it keeps the
-key refusals, but may let it issue a credential, approve a device sign-in or
-see the other sessions. The window is the deploy, and only for a session
-opened by this release. Rolling the migration back revokes every `setup_code`
-session, for the same reason; the app signs in again.
+A server that doesn't know `setup_code` must refuse such a session
+everything, or it would let it issue a credential, approve a device sign-in or
+see the other sessions, during a rolling deploy or after a rollback. So the
+session redeem ships only in a release after the one that ships the
+fail-closed session origin change (#6475), which makes every server refuse a
+session whose `opened_via` it doesn't know. The previous release a rolling
+deploy runs beside then already refuses `setup_code` sessions. Rolling the
+migration back revokes every `setup_code` session as well, so a build from
+before #6475 never meets one; the app signs in again.
 
 ### Accounts with no password
 
