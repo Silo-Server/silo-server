@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { flushSync } from "react-dom";
+import { Link } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { History, RefreshCw, RotateCcw } from "lucide-react";
 
@@ -39,6 +40,7 @@ import { LiveActivityTab } from "./LiveActivityTab";
 import { PeopleTab } from "./PeopleTab";
 import { PlaybackTab } from "./PlaybackTab";
 import { PersonDetailSheet } from "./PersonDetailSheet";
+import { useProblemPreferences } from "./useProblemPreferences";
 import { ProblemsTab } from "./ProblemsTab";
 import { TitleDetailSheet } from "./TitleDetailSheet";
 import { TitlesTab } from "./TitlesTab";
@@ -70,7 +72,8 @@ const RANGE_LABELS: Record<InsightsRange, MessageKey> = {
 export default function AdminInsights() {
   const t = useT();
   const queryClient = useQueryClient();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const preferences = useProblemPreferences();
+  const { params: searchParams, updateParams, reset, hasPreferences } = preferences;
   const browserTz = useMemo(() => detectBrowserTimezone(), []);
   const filters = useMemo(
     () => parseInsightsUrlState(searchParams, browserTz),
@@ -92,17 +95,9 @@ export default function AdminInsights() {
   const { data: users = [] } = useAdminUsers();
   const { refetch: refetchSessions } = useAdminSessions();
 
+  const [problemsRefresh, setProblemsRefresh] = useState(0);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const refreshStartRef = useRef<number | null>(null);
-
-  const updateParams = useCallback(
-    (mutate: (next: URLSearchParams) => void) => {
-      const next = new URLSearchParams(searchParams);
-      mutate(next);
-      setSearchParams(next, { replace: true });
-    },
-    [searchParams, setSearchParams],
-  );
 
   const handleTabChange = useCallback(
     (value: string) => {
@@ -158,8 +153,8 @@ export default function AdminInsights() {
     if (filters.tab !== DEFAULT_INSIGHTS_TAB) {
       next.set("tab", filters.tab);
     }
-    setSearchParams(next, { replace: true });
-  }, [filters.tab, setSearchParams]);
+    reset(next);
+  }, [filters.tab, reset]);
 
   const handleRefresh = useCallback(async () => {
     refreshStartRef.current = Date.now();
@@ -173,7 +168,16 @@ export default function AdminInsights() {
         ]);
       } else {
         markAdminInsightsRefresh();
-        await queryClient.invalidateQueries({ queryKey: adminKeys.insightsRoot() });
+        if (activeTab === "problems") {
+          await queryClient.cancelQueries({ queryKey: [...adminKeys.insightsRoot(), "problems"] });
+          // Move observers off the old cutoff before invalidating. If mounting the
+          // first page already triggered a fresh read, join that request.
+          flushSync(() => setProblemsRefresh((n) => n + 1));
+        }
+        await queryClient.invalidateQueries(
+          { queryKey: adminKeys.insightsRoot() },
+          { cancelRefetch: activeTab !== "problems" },
+        );
       }
     } finally {
       const started = refreshStartRef.current;
@@ -201,7 +205,8 @@ export default function AdminInsights() {
   const isLiveTab = activeTab === "activity";
   const hasNonDefaultFilters =
     !isLiveTab &&
-    (filters.range !== "30d" ||
+    ((activeTab === "problems" && hasPreferences) ||
+      filters.range !== "30d" ||
       filters.tz !== browserTz ||
       filters.libraryId !== undefined ||
       filters.userId !== undefined);
@@ -498,7 +503,9 @@ export default function AdminInsights() {
             {activeTab === "playback" ? <PlaybackTab filters={filters} /> : null}
           </TabsContent>
           <TabsContent value="problems" className="mt-0 space-y-5">
-            {activeTab === "problems" ? <ProblemsTab filters={filters} /> : null}
+            {activeTab === "problems" ? (
+              <ProblemsTab preferences={preferences} filters={filters} refresh={problemsRefresh} />
+            ) : null}
           </TabsContent>
           <TabsContent value="titles" className="mt-0 space-y-5">
             {activeTab === "titles" ? <TitlesTab filters={filters} /> : null}
