@@ -25,6 +25,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/notifications"
 	"github.com/Silo-Server/silo-server/internal/scanbatch"
 	"github.com/Silo-Server/silo-server/internal/scanner"
 	"github.com/Silo-Server/silo-server/internal/scanqueue"
@@ -352,6 +353,265 @@ func TestItemRefreshWithholdsScanCompleteWhenMetadataFails(t *testing.T) {
 		if event.Type == cache.EventScanComplete {
 			t.Fatalf("events = %#v, want no scan_complete before metadata succeeds", eventBus.events)
 		}
+	}
+}
+
+func TestItemRefreshInvalidatesCachesAndPublishesOnMetadataFailure(t *testing.T) {
+	t.Parallel()
+
+	baseErr := errors.New("metadata failed")
+	cases := []struct {
+		name        string
+		refreshErr  error
+		wantIDs     []string
+		wantMovedID string
+	}{
+		{
+			name:       "unmoved failure",
+			refreshErr: baseErr,
+			wantIDs:    []string{"movie-1"},
+		},
+		{
+			name:        "moved failure",
+			refreshErr:  &metadata.MovedContentError{ContentID: "movie-moved", Err: baseErr},
+			wantIDs:     []string{"movie-1", "movie-moved"},
+			wantMovedID: "movie-moved",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			eventBus := &libraryRefreshTestEventBus{}
+			scanRuns := &itemRefreshTestScanRuns{}
+			cacher := &itemRefreshTestArtworkCacher{}
+			executor := newItemRefreshTestExecutor(&itemRefreshTestIngester{}, scanRuns, &itemRefreshTestRefresher{err: tc.refreshErr}, eventBus)
+			executor.SetArtworkCacher(cacher)
+			var evicted []string
+			executor.evictRails = func(contentIDs ...string) {
+				evicted = append(evicted, contentIDs...)
+			}
+
+			_, err := executor.Execute(context.Background(), ItemRefreshRequest{
+				RequestedContentID: "movie-1",
+				RefreshContentID:   "movie-1",
+				ScanFolderID:       3,
+				ScanPath:           "/media/movie",
+			}, nil)
+			if !errors.Is(err, baseErr) {
+				t.Fatalf("Execute() error = %v, want %v", err, baseErr)
+			}
+			if got := metadata.MovedContentID(err); got != tc.wantMovedID {
+				t.Fatalf("MovedContentID(err) = %q, want %q", got, tc.wantMovedID)
+			}
+			if cacher.called {
+				t.Fatalf("artwork cacher called on failed metadata refresh, want skipped")
+			}
+			if strings.Join(evicted, ",") != strings.Join(tc.wantIDs, ",") {
+				t.Fatalf("evicted rails = %v, want %v", evicted, tc.wantIDs)
+			}
+			var metadataUpdated, catalogChanged []string
+			for _, event := range eventBus.events {
+				switch event.Type {
+				case cache.EventScanComplete:
+					t.Fatalf("events = %#v, want no scan_complete on failed metadata refresh", eventBus.events)
+				case cache.EventMetadataUpdated:
+					metadataUpdated = append(metadataUpdated, event.Payload)
+				case cache.EventCatalogItemChanged:
+					catalogChanged = append(catalogChanged, event.Payload)
+				}
+			}
+			if strings.Join(metadataUpdated, ",") != strings.Join(tc.wantIDs, ",") {
+				t.Fatalf("EventMetadataUpdated = %v, want %v", metadataUpdated, tc.wantIDs)
+			}
+			if strings.Join(catalogChanged, ",") != strings.Join(tc.wantIDs, ",") {
+				t.Fatalf("EventCatalogItemChanged = %v, want %v", catalogChanged, tc.wantIDs)
+			}
+		})
+	}
+}
+
+type itemRefreshRelayEventBus struct {
+	events       []cache.Event
+	canceledErrs int
+	missingDeadl int
+}
+
+func (b *itemRefreshRelayEventBus) Publish(ctx context.Context, _ string, event cache.Event) error {
+	if err := ctx.Err(); err != nil {
+		b.canceledErrs++
+		return err
+	}
+	if _, ok := ctx.Deadline(); !ok {
+		b.missingDeadl++
+	}
+	b.events = append(b.events, event)
+	return nil
+}
+
+func (b *itemRefreshRelayEventBus) Subscribe(context.Context, string, cache.EventHandler) error {
+	return nil
+}
+
+func (b *itemRefreshRelayEventBus) Close() error {
+	return nil
+}
+
+type itemRefreshCancelingRefresher struct {
+	itemRefreshTestRefresher
+	cancel context.CancelFunc
+}
+
+func (r *itemRefreshCancelingRefresher) RebuildItemForLibrary(ctx context.Context, contentID string, folderID int) error {
+	r.rebuilt = true
+	if r.cancel != nil {
+		r.cancel()
+	}
+	return r.RefreshTargetForLibrary(ctx, "item", contentID, folderID)
+}
+
+func TestItemRefreshCompleteRelinkAndMoveFailurePublishesAllIDsWithDetachedContext(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	eventBus := &itemRefreshRelayEventBus{}
+	relayBus := &itemRefreshRelayEventBus{}
+	hub := notifications.NewHub("test-node", relayBus)
+	sub, unsub := hub.Subscribe()
+	defer unsub()
+
+	fileRepo := &itemRefreshTestFileRepo{
+		filesByPath: []*models.MediaFile{{ContentID: "movie-b", FilePath: "/media/movie/file.mkv"}},
+	}
+	refresher := &itemRefreshCancelingRefresher{
+		itemRefreshTestRefresher: itemRefreshTestRefresher{
+			err: &metadata.MovedContentError{ContentID: "movie-c", Err: context.Canceled},
+		},
+		cancel: cancel,
+	}
+	cacher := &itemRefreshTestArtworkCacher{}
+	executor := NewItemRefreshExecutor(
+		&itemRefreshTestFolderRepo{folder: &models.MediaFolder{ID: 3, Enabled: true}},
+		fileRepo,
+		&itemRefreshTestRootClaimRepo{},
+		&itemRefreshTestGroupClaimRepo{},
+		newItemRefreshTestSkippedRootRepo(),
+		nil,
+		nil,
+		&itemRefreshTestIngester{},
+		&itemRefreshTestScanRuns{},
+		refresher,
+		eventBus,
+		hub,
+	)
+	executor.SetArtworkCacher(cacher)
+	var evicted []string
+	executor.evictRails = func(contentIDs ...string) {
+		evicted = append(evicted, contentIDs...)
+	}
+
+	_, err := executor.Execute(ctx, ItemRefreshRequest{
+		RequestedContentID: "movie-a",
+		RequestedType:      "movie",
+		RefreshTargetType:  "item",
+		RefreshContentID:   "movie-a",
+		ScanFolderID:       3,
+		ScanPath:           "/media/movie",
+		Mode:               ItemRefreshModeComplete,
+	}, nil)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Execute() error = %v, want context.Canceled", err)
+	}
+	if got := metadata.MovedContentID(err); got != "movie-c" {
+		t.Fatalf("MovedContentID(err) = %q, want movie-c", got)
+	}
+	if cacher.called {
+		t.Fatalf("artwork cacher called on failed metadata refresh, want skipped")
+	}
+
+	wantIDs := []string{"movie-b", "movie-a", "movie-c"}
+	if !slices.Equal(evicted, wantIDs) {
+		t.Fatalf("evicted rails = %v, want %v", evicted, wantIDs)
+	}
+	assertFailedRefreshBusEvents(t, eventBus, wantIDs)
+	assertFailedRefreshRelayAndHubEvents(t, relayBus, sub, wantIDs)
+}
+
+func assertFailedRefreshBusEvents(t *testing.T, eventBus *itemRefreshRelayEventBus, wantIDs []string) {
+	t.Helper()
+	if eventBus.canceledErrs != 0 || eventBus.missingDeadl != 0 {
+		t.Fatalf("eventBus context checks: canceled=%d missingDeadline=%d, want 0/0", eventBus.canceledErrs, eventBus.missingDeadl)
+	}
+	var metadataUpdated, catalogChanged []string
+	for _, event := range eventBus.events {
+		switch event.Type {
+		case cache.EventScanComplete:
+			t.Fatalf("events = %#v, want no scan_complete on failed metadata refresh", eventBus.events)
+		case cache.EventMetadataUpdated:
+			metadataUpdated = append(metadataUpdated, event.Payload)
+		case cache.EventCatalogItemChanged:
+			catalogChanged = append(catalogChanged, event.Payload)
+		}
+	}
+	if !slices.Equal(metadataUpdated, wantIDs) {
+		t.Fatalf("EventMetadataUpdated = %v, want %v", metadataUpdated, wantIDs)
+	}
+	if !slices.Equal(catalogChanged, wantIDs) {
+		t.Fatalf("EventCatalogItemChanged = %v, want %v", catalogChanged, wantIDs)
+	}
+}
+
+func assertFailedRefreshRelayAndHubEvents(t *testing.T, relayBus *itemRefreshRelayEventBus, sub <-chan notifications.Envelope, wantIDs []string) {
+	t.Helper()
+	if relayBus.canceledErrs != 0 || relayBus.missingDeadl != 0 {
+		t.Fatalf("relayBus context checks: canceled=%d missingDeadline=%d, want 0/0", relayBus.canceledErrs, relayBus.missingDeadl)
+	}
+	var relayCatalogChanged, relayMetadataUpdated []string
+	for _, event := range relayBus.events {
+		var env events.Envelope
+		if err := json.Unmarshal([]byte(event.Payload), &env); err != nil {
+			t.Fatalf("unmarshal relay envelope %q: %v", event.Payload, err)
+		}
+		var payload struct {
+			ContentID string `json:"content_id"`
+		}
+		_ = json.Unmarshal(env.Data, &payload)
+		switch notifications.Type(env.Event) {
+		case notifications.TypeCatalogItemChanged:
+			relayCatalogChanged = append(relayCatalogChanged, payload.ContentID)
+		case notifications.TypeMetadataUpdated:
+			relayMetadataUpdated = append(relayMetadataUpdated, payload.ContentID)
+		}
+	}
+	if !slices.Equal(relayCatalogChanged, wantIDs) {
+		t.Fatalf("relay TypeCatalogItemChanged = %v, want %v", relayCatalogChanged, wantIDs)
+	}
+	if !slices.Equal(relayMetadataUpdated, wantIDs) {
+		t.Fatalf("relay TypeMetadataUpdated = %v, want %v", relayMetadataUpdated, wantIDs)
+	}
+
+	var subCatalogChanged, subMetadataUpdated []string
+	for len(subCatalogChanged) < len(wantIDs) || len(subMetadataUpdated) < len(wantIDs) {
+		select {
+		case env := <-sub:
+			switch env.Type {
+			case notifications.TypeCatalogItemChanged:
+				subCatalogChanged = append(subCatalogChanged, env.ContentID)
+			case notifications.TypeMetadataUpdated:
+				subMetadataUpdated = append(subMetadataUpdated, env.ContentID)
+			}
+		case <-time.After(time.Second):
+			t.Fatalf("timed out waiting for realtime events, got catalog=%v metadata=%v, want %v", subCatalogChanged, subMetadataUpdated, wantIDs)
+		}
+	}
+	if !slices.Equal(subCatalogChanged, wantIDs) {
+		t.Fatalf("local hub TypeCatalogItemChanged = %v, want %v", subCatalogChanged, wantIDs)
+	}
+	if !slices.Equal(subMetadataUpdated, wantIDs) {
+		t.Fatalf("local hub TypeMetadataUpdated = %v, want %v", subMetadataUpdated, wantIDs)
 	}
 }
 
