@@ -41504,7 +41504,7 @@ export interface components {
        */
       name: string;
       /**
-       * @description PIN, 1 to 72 bytes
+       * @description PIN, exactly four ASCII digits (0-9)
        * @example 1234
        */
       pin?: string;
@@ -41607,7 +41607,7 @@ export interface components {
     };
     ProfilePINCheck: {
       /**
-       * @description The PIN to check
+       * @description The PIN to check. New PINs are four ASCII digits; a PIN of another form set before that rule is still checked
        * @example 1234
        */
       pin: string;
@@ -42161,7 +42161,7 @@ export interface components {
        */
       name?: string;
       /**
-       * @description New PIN, 1 to 72 bytes; null removes the PIN. An empty string is rejected, not a clear
+       * @description New PIN, exactly four ASCII digits (0-9); null removes the PIN. An empty string is rejected, not a clear
        * @example 1234
        */
       pin?: string | null;
