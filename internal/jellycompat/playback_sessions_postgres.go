@@ -381,6 +381,10 @@ func (d *DurableCompatPlaybackStore) Get(id string) (*PlaybackSession, bool) {
 // stand in for the row, so a PlaySessionId grant can answer a retryable error
 // instead of treating an unreadable session as absent.
 func (d *DurableCompatPlaybackStore) Lookup(id string) (*PlaybackSession, bool, error) {
+	return d.lookup(id, true)
+}
+
+func (d *DurableCompatPlaybackStore) lookup(id string, retryEviction bool) (*PlaybackSession, bool, error) {
 	if d.pool == nil {
 		return d.mem.Lookup(id)
 	}
@@ -396,17 +400,24 @@ func (d *DurableCompatPlaybackStore) Lookup(id string) (*PlaybackSession, bool, 
 	generation := d.idGenerationSnapshot(id)
 	s, ok, err := d.load(id)
 	if err != nil {
-		if cachedOK {
-			return cached, true, nil
+		if current, found := d.mem.Get(id); found {
+			return current, true, nil
 		}
 		return nil, false, err
 	}
 	d.cacheMutationMu.Lock()
-	defer d.cacheMutationMu.Unlock()
 	if generation != d.idGenerationSnapshot(id) {
 		d.invalidateValidation(id, "")
+		// Expiry can evict the old binding while this read sees the new one.
+		// Read again once without the cache lock. A local stop marker wins.
+		if retryEviction && d.evictedBinding(id, cached, s) {
+			d.cacheMutationMu.Unlock()
+			return d.lookup(id, false)
+		}
+		defer d.cacheMutationMu.Unlock()
 		return d.mem.Lookup(id)
 	}
+	defer d.cacheMutationMu.Unlock()
 	if ok && s.Terminal {
 		d.clearPendingUpdates(id)
 	} else if ok && d.hasPendingUpdates(id) {
@@ -436,6 +447,11 @@ func (d *DurableCompatPlaybackStore) Lookup(id string) (*PlaybackSession, bool, 
 	d.mem.Put(*s)
 	d.bumpCacheGenerations(id, s.CompatToken)
 	return d.mem.Lookup(id)
+}
+
+func (d *DurableCompatPlaybackStore) evictedBinding(id string, cached, loaded *PlaybackSession) bool {
+	return cached != nil && loaded != nil && !loaded.Terminal && loaded.CompatToken == cached.CompatToken &&
+		loaded.UpstreamSessionID != cached.UpstreamSessionID && d.mem.compatTokenForID(id) == ""
 }
 
 // Delete removes the session from both the cache and Postgres.

@@ -14,6 +14,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/watchsync"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -1046,6 +1047,61 @@ func TestDurableCompatPlaybackStoreRetireLeavesMovedPlay(t *testing.T) {
 		}
 		if play, ok := stale.Get(id); !ok || play.UpstreamSessionID != next {
 			t.Fatal("expired replica did not adopt the new binding")
+		}
+	})
+
+	t.Run("lookup during expiry of the old binding", func(t *testing.T) {
+		id, old, next := t.Name(), uuid.NewString(), uuid.NewString()
+		stale.Put(PlaybackSession{ID: id, CompatToken: id, UpstreamSessionID: old, UpstreamPlayMethod: "direct"})
+		t.Cleanup(func() { stale.Delete(id) })
+		if err := mover.Update(id, func(play *PlaybackSession) error {
+			play.UpstreamSessionID = next
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		// Expire the copy after Lookup took its generation snapshot but before
+		// its query reads the row on the new upstream.
+		cfg := pool.Config()
+		cfg.PrepareConn = func(context.Context, *pgx.Conn) (bool, error) {
+			stale.ExpireUpstreamSession(old)
+			return true, nil
+		}
+		reader, err := pgxpool.NewWithConfig(t.Context(), cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer reader.Close()
+		stale.invalidateValidation(id, id)
+		stale.pool = reader
+		play, ok, err := stale.Lookup(id)
+		stale.pool = pool
+		if err != nil || !ok || play.UpstreamSessionID != next {
+			t.Fatalf("lookup lost a moved play during eviction: %v, %v", ok, err)
+		}
+	})
+
+	t.Run("expired attach cannot replay", func(t *testing.T) {
+		id, old, current := t.Name(), uuid.NewString(), uuid.NewString()
+		stale.Put(PlaybackSession{ID: id, CompatToken: id, UpstreamSessionID: current, UpstreamPlayMethod: "direct"})
+		t.Cleanup(func() { stale.Delete(id) })
+		attach := func(play *PlaybackSession) error {
+			if play.UpstreamSessionID != current {
+				return ErrSessionNotFound
+			}
+			play.UpstreamSessionID = old
+			return nil
+		}
+		if err := stale.mem.Update(id, attach); err != nil {
+			t.Fatal(err)
+		}
+		stale.appendPendingUpdate(id, id, attach)
+		stale.ExpireUpstreamSession(old)
+		if err := stale.Update(id, func(*PlaybackSession) error { return nil }); err != nil {
+			t.Fatal(err)
+		}
+		if row, ok, err := mover.load(id); err != nil || !ok || row.UpstreamSessionID != current {
+			t.Fatal("an owed attach restored the expired upstream")
 		}
 	})
 

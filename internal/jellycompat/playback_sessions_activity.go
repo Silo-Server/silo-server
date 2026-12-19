@@ -171,6 +171,8 @@ func (d *DurableCompatPlaybackStore) ExpireUpstreamSession(upstreamSessionID str
 		return
 	}
 	d.invalidateValidation(play.ID, play.CompatToken)
+	// An owed attach must not put this expired binding back on the row.
+	d.clearPendingUpdates(play.ID)
 	if d.isUnpersisted(play.ID) {
 		_ = d.mem.HideFromRouting(play.ID, play.CompatToken)
 		return
