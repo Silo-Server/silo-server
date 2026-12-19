@@ -374,6 +374,7 @@ type PlaybackHandler struct {
 	v3ReplanSlotsOnce       sync.Once
 	v3ReplanSlots           chan struct{}
 	v3DirectPreflights      map[directDeviceV3]*directPreflightV3
+	v3DirectLookups         int // active preliminary reads, guarded by v3ReplanMu
 	v3EventRateMu           sync.Mutex
 	v3EventRates            map[string]v3EventRate
 	// pausedTimeoutSetting caches the paused-session timeout the lifecycle
