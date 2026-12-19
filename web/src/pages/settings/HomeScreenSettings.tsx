@@ -45,6 +45,7 @@ const HOME_PREFERENCE_KEYS = [
   SETTING_KEYS.HOME_HIDE_WATCHED_ITEMS,
   SETTING_KEYS.UI_NEXT_UP_MODE,
   SETTING_KEYS.UI_NEXT_UP_NEW_RELEASES_FIRST,
+  SETTING_KEYS.UI_NEXT_UP_REWATCH,
 ] as const;
 
 /**
@@ -99,6 +100,7 @@ export default function HomeScreenSettings() {
     homePreferences.data?.[SETTING_KEYS.HOME_HIDE_WATCHED_ITEMS]?.value === true;
   const newReleasesFirst =
     homePreferences.data?.[SETTING_KEYS.UI_NEXT_UP_NEW_RELEASES_FIRST]?.value === true;
+  const rewatchNextUp = homePreferences.data?.[SETTING_KEYS.UI_NEXT_UP_REWATCH]?.value === true;
   // Next up is device-overridable, so it saves through the writer that also
   // clears a device row shadowing the profile's choice.
   const nextUpWriter = useProfileDefaultWriter(homePreferences.data);
@@ -286,6 +288,17 @@ export default function HomeScreenSettings() {
     );
   }
 
+  function handleRewatchNextUpChange(enabled: boolean) {
+    saveHomePreference.mutate(
+      {
+        key: SETTING_KEYS.UI_NEXT_UP_REWATCH,
+        value: enabled,
+        identity: PROFILE_SCOPE,
+      },
+      { onError: () => toast.error(t("web.settings.homeScreen.saveFailed")) },
+    );
+  }
+
   function handleHideWatchedItemsChange(enabled: boolean) {
     saveHomePreference.mutate(
       { key: SETTING_KEYS.HOME_HIDE_WATCHED_ITEMS, value: enabled, identity: PROFILE_SCOPE },
@@ -338,6 +351,12 @@ export default function HomeScreenSettings() {
         onNewReleasesFirstReset={() =>
           resetToServerDefault(SETTING_KEYS.UI_NEXT_UP_NEW_RELEASES_FIRST)
         }
+        rewatchNextUp={rewatchNextUp}
+        rewatchNextUpChosen={
+          homePreferences.data?.[SETTING_KEYS.UI_NEXT_UP_REWATCH]?.source === "profile"
+        }
+        onRewatchNextUpChange={handleRewatchNextUpChange}
+        onRewatchNextUpReset={() => resetToServerDefault(SETTING_KEYS.UI_NEXT_UP_REWATCH)}
         hideWatched={hideWatchedItems}
         onHideWatchedChange={handleHideWatchedItemsChange}
         loaded={homePreferences.data !== undefined}

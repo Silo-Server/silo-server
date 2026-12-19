@@ -127,8 +127,8 @@ source `default`: clients that only know the contract default keep treating it
 as inherited, and an explicit value at any scope, including one equal to the
 default, still wins. A stored administrator default the schema no longer
 accepts, or one that cannot be read, falls back to `default_value` rather than
-failing the read. `ui.title_art`, `ui.next_up_mode` and
-`ui.next_up_new_releases_first` declare it.
+failing the read. `ui.title_art`, `ui.next_up_mode`,
+`ui.next_up_new_releases_first` and `ui.next_up_rewatch` declare it.
 
 Only resolvers built with `WithAdminDefaults` read administrator defaults. Each
 node builds one `config.AdminDefaults` in `cmd/silo` and passes it to every

@@ -717,3 +717,80 @@ func (c *writeCountingConn) Write(b []byte) (int, error) {
 	c.writes.Add(1)
 	return c.Conn.Write(b)
 }
+
+func TestPlayableTargetsRewatchPostgres(t *testing.T) {
+	ctx := t.Context()
+	f := newNextUpSpecialsFixture(t)
+	series := f.prefix + "-series"
+	ep1 := series + "-s01e01"
+	ep2 := series + "-s01e02"
+	ep3 := series + "-s01e03"
+	seasonID := series + "-S01"
+
+	f.exec(t, `INSERT INTO media_items (content_id,type,title) VALUES ($1,'series',$1)`, series)
+	for n, id := range []string{ep1, ep2, ep3} {
+		f.exec(t, `INSERT INTO episodes (content_id,series_id,season_number,episode_number,title) VALUES ($1,$2,1,$3,$1)`, id, series, n+1)
+		f.exec(t, `INSERT INTO media_files (episode_id,media_folder_id,file_path) VALUES ($1,$2,$3)`, id, f.folder, "/"+id)
+	}
+
+	base := time.Date(2026, 2, 1, 12, 0, 0, 0, time.UTC)
+	for i, id := range []string{ep1, ep2, ep3} {
+		at := base.Add(time.Duration(i) * time.Hour)
+		f.exec(t, `INSERT INTO user_watch_progress (user_id,profile_id,media_item_id,position_seconds,completed,updated_at) VALUES ($1,$2,$3,0,true,$4)`,
+			f.userID, f.profileID, id, at)
+		f.exec(t, `INSERT INTO user_watch_history (id,user_id,profile_id,media_item_id,watched_at,duration_seconds,completed,source) VALUES ($1,$2,$3,$4,$5,1800,true,'playback')`,
+			fmt.Sprintf("%s-init-%d", f.prefix, i), f.userID, f.profileID, id, at)
+	}
+
+	progressStore, err := pgstore.NewPostgresProvider(f.pool).ForUser(ctx, f.userID)
+	if err != nil {
+		t.Fatalf("create progress store: %v", err)
+	}
+	resolver := NewPlayableTargetResolver(f.pool)
+	seasonNum := 1
+	seriesInput := PlayableTargetInput{ContentID: series, Type: "series"}
+	seasonInput := PlayableTargetInput{ContentID: seasonID, Type: "season", SeriesID: series, SeasonNumber: &seasonNum}
+
+	resolve := func(enableRewatching bool) (string, string) {
+		t.Helper()
+		targets, err := resolver.Resolve(ctx, PlayableTargetQuery{
+			UserID:           f.userID,
+			ProfileID:        f.profileID,
+			Access:           AccessFilter{AllowedLibraryIDs: []int{f.folder}},
+			Items:            []PlayableTargetInput{seriesInput, seasonInput},
+			ProgressStore:    progressStore,
+			EnableRewatching: enableRewatching,
+		})
+		if err != nil {
+			t.Fatalf("resolve (rewatch=%v): %v", enableRewatching, err)
+		}
+		return targets[seriesInput.Key()], targets[seasonInput.Key()]
+	}
+
+	// Simulate ClearResumePosition on E1 without a rewatch completion -> still falls back to E1.
+	f.exec(t, `UPDATE user_watch_progress SET updated_at = $4 WHERE user_id=$1 AND profile_id=$2 AND media_item_id=$3`,
+		f.userID, f.profileID, ep1, base.Add(24*time.Hour))
+	if gotSeries, gotSeason := resolve(true); gotSeries != ep1 || gotSeason != ep1 {
+		t.Fatalf("after ClearResumePosition: series=%q season=%q, want %q", gotSeries, gotSeason, ep1)
+	}
+
+	// Real playback rewatch of E1 -> EnableRewatching=false stays E1; EnableRewatching=true advances to E2.
+	rewatchAt := base.Add(48 * time.Hour)
+	f.exec(t, `UPDATE user_watch_progress SET updated_at = $4, position_seconds = 0 WHERE user_id=$1 AND profile_id=$2 AND media_item_id=$3`,
+		f.userID, f.profileID, ep1, rewatchAt)
+	f.exec(t, `INSERT INTO user_watch_history (id,user_id,profile_id,media_item_id,watched_at,duration_seconds,completed,source) VALUES ($1,$2,$3,$4,$5,1800,true,'playback')`,
+		f.prefix+"-rewatch-1", f.userID, f.profileID, ep1, rewatchAt)
+	if gotSeries, gotSeason := resolve(false); gotSeries != ep1 || gotSeason != ep1 {
+		t.Fatalf("EnableRewatching=false: series=%q season=%q, want %q", gotSeries, gotSeason, ep1)
+	}
+	if gotSeries, gotSeason := resolve(true); gotSeries != ep2 || gotSeason != ep2 {
+		t.Fatalf("EnableRewatching=true after E1 rewatch: series=%q season=%q, want %q", gotSeries, gotSeason, ep2)
+	}
+
+	// Mid-episode rewatch of E2 -> EnableRewatching=true resumes E2.
+	f.exec(t, `UPDATE user_watch_progress SET position_seconds = 300, updated_at = $4 WHERE user_id=$1 AND profile_id=$2 AND media_item_id=$3`,
+		f.userID, f.profileID, ep2, rewatchAt.Add(10*time.Minute))
+	if gotSeries, gotSeason := resolve(true); gotSeries != ep2 || gotSeason != ep2 {
+		t.Fatalf("mid-rewatch E2: series=%q season=%q, want %q", gotSeries, gotSeason, ep2)
+	}
+}

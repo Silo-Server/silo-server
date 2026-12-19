@@ -9,6 +9,7 @@ import {
   adminKeys,
   catalogKeys,
   deviceKeys,
+  itemKeys,
   libraryKeys,
   mediaSurfaceKeys,
   sectionKeys,
@@ -101,13 +102,16 @@ describe("typed setting mutations", () => {
   it.each([
     [SETTING_KEYS.UI_NEXT_UP_MODE, "separate"],
     [SETTING_KEYS.UI_NEXT_UP_NEW_RELEASES_FIRST, true],
+    [SETTING_KEYS.UI_NEXT_UP_REWATCH, true],
   ])("refreshes Home and library rows when %s changes", async (key, value) => {
     v2Mock.mockResolvedValueOnce({});
     const { queryClient, wrapper } = createHarness();
     const homeKey = sectionKeys.homeItems("continue-watching");
     const libraryLayout = sectionKeys.libraryLayout(7);
+    const detailKey = itemKeys.detail("series-1");
     queryClient.setQueryData(homeKey, { section: { items: [] } });
     queryClient.setQueryData(libraryLayout, { sections: [] });
+    queryClient.setQueryData(detailKey, { content_id: "series-1" });
     queryClient.setQueryData(mediaSurfaceKeys.refreshSignal(), 0);
     const { result } = renderHook(() => useSetSettingValue(), { wrapper });
     await act(async () => {
@@ -115,6 +119,9 @@ describe("typed setting mutations", () => {
     });
     expect(queryClient.getQueryState(homeKey)?.isInvalidated).toBe(true);
     expect(queryClient.getQueryState(libraryLayout)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(detailKey)?.isInvalidated).toBe(
+      key === SETTING_KEYS.UI_NEXT_UP_REWATCH,
+    );
     expect(queryClient.getQueryData(mediaSurfaceKeys.refreshSignal())).toBe(1);
   });
 

@@ -374,6 +374,7 @@ const USER_SETTINGS_GROUPS: UserSettingsNavGroupSource[] = [
           "rows",
           "continue watching",
           "next up",
+          "rewatch",
           "library pages",
           "hero banner",
         ],

@@ -9,7 +9,7 @@
  */
 
 export const SETTINGS_API_VERSION = 1;
-export const SETTINGS_REVISION = 38;
+export const SETTINGS_REVISION = 39;
 
 export interface SettingSuggestedOption {
   value: string;
@@ -337,6 +337,8 @@ export const SETTING_KEYS = {
   UI_NEXT_UP_MODE: "ui.next_up_mode",
   /** Show new episodes first */
   UI_NEXT_UP_NEW_RELEASES_FIRST: "ui.next_up_new_releases_first",
+  /** Show rewatches in Next Up */
+  UI_NEXT_UP_REWATCH: "ui.next_up_rewatch",
   /** Remember library view */
   UI_REMEMBER_LIBRARY_PAGE_STATE: "ui.remember_library_page_state",
   /** Pinned sidebar items */
@@ -1719,6 +1721,23 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     label: "Show new episodes first",
     description:
       "Move a show you've caught up on to the front of Continue Watching and Next Up when a new episode or season arrives.",
+    category: "navigation",
+    control: "switch",
+  },
+  "ui.next_up_rewatch": {
+    key: "ui.next_up_rewatch",
+    type: "boolean",
+    nullable: false,
+    persistence: "remote",
+    introducedIn: 39,
+    scopes: ["profile"],
+    scopeIntroducedIn: [39],
+    resolutionOrder: ["profile", "default"],
+    defaultValue: false,
+    adminDefault: true,
+    label: "Show rewatches in Next Up",
+    description:
+      "Keep advancing episodes in Continue Watching and Next Up when you rewatch a completed show.",
     category: "navigation",
     control: "switch",
   },

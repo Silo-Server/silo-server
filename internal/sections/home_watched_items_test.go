@@ -40,3 +40,9 @@ func TestHideWatchedItemsFromHomeIsProfileScoped(t *testing.T) {
 		t.Error("HideWatchedItemsFromHome leaked to profile-2")
 	}
 }
+
+func TestPreserveWatchedItemsOnHomeExemptsNextUp(t *testing.T) {
+	if !PreserveWatchedItemsOnHome(SectionNextUp) {
+		t.Error("PreserveWatchedItemsOnHome(SectionNextUp) = false, want true so rewatched episodes stay visible")
+	}
+}

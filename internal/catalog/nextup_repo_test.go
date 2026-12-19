@@ -145,3 +145,37 @@ func TestBuildListNextUpQuery_DroppedSeriesExcludedFromEveryWalkStep(t *testing.
 		t.Fatalf("global resumable query must exclude drops, got args %v:\n%s", resumableArgs, resumable)
 	}
 }
+
+func TestBuildListNextUpQuery_EnableRewatching(t *testing.T) {
+	t.Parallel()
+
+	defaultQuery, _ := buildListNextUpQuery(NextUpQuery{UserID: 7, ProfileID: "profile-1"}, 20, nil)
+	if strings.Contains(defaultQuery, "FROM user_watch_history h") {
+		t.Fatalf("default query without EnableRewatching must not inspect watch history:\n%s", defaultQuery)
+	}
+	if !strings.Contains(defaultQuery, "uwp_ip.updated_at >= CASE") {
+		t.Fatalf("in-progress exclusion must use >= so a mid-episode rewatch does not advance Next Up:\n%s", defaultQuery)
+	}
+
+	rewatchQuery, _ := buildListNextUpQuery(NextUpQuery{UserID: 7, ProfileID: "profile-1", EnableRewatching: true}, 20, nil)
+	for _, fragment := range []string{
+		"0 AS tier",
+		"1 AS tier",
+		"FROM user_watch_history h",
+		"h.source = 'playback'",
+		"es.anchor_position_seconds = 0",
+		"ORDER BY candidate.tier, candidate.season_number, candidate.episode_number",
+	} {
+		if !strings.Contains(rewatchQuery, fragment) {
+			t.Fatalf("rewatch query missing %q:\n%s", fragment, rewatchQuery)
+		}
+	}
+
+	resumableRewatch, _ := buildListResumableFirstEpisodesQuery(
+		NextUpQuery{UserID: 7, ProfileID: "profile-1", EnableRewatching: true},
+		[]string{"ep-1"},
+	)
+	if !strings.Contains(resumableRewatch, "AND uwp_c.updated_at > uwp.updated_at") {
+		t.Fatalf("global resumable query with EnableRewatching must allow completed series mid-rewatch:\n%s", resumableRewatch)
+	}
+}

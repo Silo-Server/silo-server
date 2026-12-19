@@ -55,12 +55,13 @@ func HideWatchedItemsFromHome(ctx context.Context, store userstore.UserStore, pr
 // PreserveWatchedItemsOnHome identifies sections whose meaning depends on
 // watched history. Featured sections are handled separately because Featured
 // is section configuration rather than a section type. Continue Watching (and
-// its listening and reading variants, which share the type) is exempt: a
-// rewatch keeps Completed set while its resume position is active, and hiding
-// it would drop the one card the viewer is resuming.
+// its listening and reading variants, which share the type) and Next Up are
+// exempt: a rewatch keeps Completed set while its resume position or rewatch
+// progression is active, and hiding watched items would drop the card the
+// viewer is continuing.
 func PreserveWatchedItemsOnHome(sectionType SectionType) bool {
 	switch sectionType {
-	case SectionMostWatched, SectionProfileActivityFeed, SectionForgottenFavorites, SectionContinueWatching,
+	case SectionMostWatched, SectionProfileActivityFeed, SectionForgottenFavorites, SectionContinueWatching, SectionNextUp,
 		// A row of collections has no titles to hide.
 		SectionCollectionPosters:
 		return true

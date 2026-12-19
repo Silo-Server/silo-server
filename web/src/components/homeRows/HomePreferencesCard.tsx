@@ -12,9 +12,11 @@ import { Switch } from "@/components/ui/switch";
 import { useT } from "@/i18n";
 import { optionsFor } from "@/lib/settingsDisplay";
 import { SETTING_DEFINITIONS, SETTING_KEYS } from "@/lib/settingsContract";
+import { settingDescription, settingLabel } from "@/lib/settingsText";
 import { nextUpModeLabel } from "./nextUpModeLabel";
 
 const NEXT_UP_MODES = optionsFor(SETTING_DEFINITIONS[SETTING_KEYS.UI_NEXT_UP_MODE]);
+const NEXT_UP_REWATCH = SETTING_DEFINITIONS[SETTING_KEYS.UI_NEXT_UP_REWATCH];
 
 /**
  * Under a setting the profile has not chosen: the value it inherits. The
@@ -57,6 +59,10 @@ export function HomePreferencesCard({
   newReleasesFirstChosen,
   onNewReleasesFirstChange,
   onNewReleasesFirstReset,
+  rewatchNextUp,
+  rewatchNextUpChosen,
+  onRewatchNextUpChange,
+  onRewatchNextUpReset,
   hideWatched,
   onHideWatchedChange,
   loaded,
@@ -71,6 +77,10 @@ export function HomePreferencesCard({
   newReleasesFirstChosen: boolean;
   onNewReleasesFirstChange: (checked: boolean) => void;
   onNewReleasesFirstReset: () => void;
+  rewatchNextUp: boolean;
+  rewatchNextUpChosen: boolean;
+  onRewatchNextUpChange: (checked: boolean) => void;
+  onRewatchNextUpReset: () => void;
   hideWatched: boolean;
   onHideWatchedChange: (checked: boolean) => void;
   /** Whether the effective values arrived; until then nothing claims a source. */
@@ -80,6 +90,7 @@ export function HomePreferencesCard({
   const t = useT();
   const nextUpId = useId();
   const newReleasesFirstId = useId();
+  const rewatchNextUpId = useId();
   const hideWatchedId = useId();
   const nextUpModeOption = NEXT_UP_MODES.find((mode) => mode.value === nextUpMode);
 
@@ -155,6 +166,40 @@ export function HomePreferencesCard({
             checked={newReleasesFirst}
             disabled={disabled}
             onCheckedChange={(next) => onNewReleasesFirstChange(next === true)}
+          />
+        </div>
+      </div>
+      <div className="flex items-center justify-between gap-4 py-5">
+        <div className="min-w-0 space-y-1">
+          <label htmlFor={rewatchNextUpId} className="text-sm font-semibold">
+            {settingLabel(NEXT_UP_REWATCH)}
+          </label>
+          <p
+            id={`${rewatchNextUpId}-help`}
+            className="text-muted-foreground text-[0.8125rem] leading-relaxed"
+          >
+            {settingDescription(NEXT_UP_REWATCH)}
+          </p>
+          {loaded && !rewatchNextUpChosen ? (
+            <InheritedNote
+              value={
+                rewatchNextUp
+                  ? t("web.home.preferences.valueOn")
+                  : t("web.home.preferences.valueOff")
+              }
+            />
+          ) : null}
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          {rewatchNextUpChosen ? (
+            <UseServerDefaultButton onClick={onRewatchNextUpReset} disabled={disabled} />
+          ) : null}
+          <Switch
+            id={rewatchNextUpId}
+            aria-describedby={`${rewatchNextUpId}-help`}
+            checked={rewatchNextUp}
+            disabled={disabled}
+            onCheckedChange={(next) => onRewatchNextUpChange(next === true)}
           />
         </div>
       </div>

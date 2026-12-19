@@ -373,6 +373,7 @@ func (r *ViewerResolver) ResolveFacts(ctx context.Context, input access.ResolveI
 		MetadataLanguageOverrides:  preferences.MetadataLanguageOverrides,
 		NextUpMode:                 preferences.NextUpMode,
 		NextUpNewReleasesFirst:     preferences.NextUpNewReleasesFirst,
+		NextUpRewatch:              preferences.NextUpRewatch,
 		HideWatchedItemsOnHome:     preferences.HideWatchedItemsOnHome,
 		CardAvailability:           preferences.CardAvailability,
 		PreferencesDegraded:        preferences.Degraded,

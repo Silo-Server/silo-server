@@ -65,12 +65,13 @@ func (in PlayableTargetInput) Key() string {
 // PlayableTargetQuery scopes direct-play target resolution to the acting
 // profile and, when supplied, the libraries represented by the surface.
 type PlayableTargetQuery struct {
-	UserID        int
-	ProfileID     string
-	LibraryIDs    []int
-	Access        AccessFilter
-	Items         []PlayableTargetInput
-	ProgressStore PlayableTargetProgressStore
+	UserID           int
+	ProfileID        string
+	LibraryIDs       []int
+	Access           AccessFilter
+	Items            []PlayableTargetInput
+	ProgressStore    PlayableTargetProgressStore
+	EnableRewatching bool
 }
 
 // PlayableTargetProgressStore is the backend-neutral progress capability used
@@ -207,8 +208,9 @@ func (r *PlayableTargetResolver) ResolveTargets(ctx context.Context, q PlayableT
 	// Other stores retain the backend-neutral candidate path below.
 	if store, ok := q.ProgressStore.(userstore.CatalogProgressRelationStore); ok &&
 		(slices.Contains(types, playableTypeSeries) || slices.Contains(types, playableTypeSeason)) {
-		if progress, progressArgs, ok := store.CatalogProgressRelation(r.pool, q.UserID, q.ProfileID, len(args)+1); ok {
-			return r.resolvePostgresTargets(ctx, append(args, progressArgs...), fileConditions, keysByOrd, progress)
+		userArg, profileArg := len(args)+1, len(args)+2
+		if progress, progressArgs, ok := store.CatalogProgressRelation(r.pool, q.UserID, q.ProfileID, userArg); ok {
+			return r.resolvePostgresTargets(ctx, append(args, progressArgs...), fileConditions, keysByOrd, progress, q.EnableRewatching, userArg, profileArg)
 		}
 	}
 
@@ -369,7 +371,7 @@ func (r *PlayableTargetResolver) ResolveTargets(ctx context.Context, q PlayableT
 	}
 	for key, targetCandidates := range candidates {
 		if len(targetCandidates) > 0 {
-			id := preferredPlayableTarget(targetCandidates, progress)
+			id := preferredPlayableTarget(targetCandidates, progress, q.EnableRewatching)
 			result[key] = PlayableTarget{ContentID: id, SeasonNumber: seasons[id]}
 		}
 	}
@@ -420,11 +422,11 @@ func listPlayableTargetProgress(
 	return progress, nil
 }
 
-func preferredPlayableTarget(candidates []string, progress map[string]userstore.WatchProgress) string {
+func preferredPlayableTarget(candidates []string, progress map[string]userstore.WatchProgress, enableRewatching bool) string {
 	best := candidates[0]
-	bestRank := playableProgressRank(progress, best)
+	bestRank := playableProgressRank(progress, best, enableRewatching)
 	for _, candidate := range candidates[1:] {
-		rank := playableProgressRank(progress, candidate)
+		rank := playableProgressRank(progress, candidate, enableRewatching)
 		if rank < bestRank || (rank == 0 && bestRank == 0 && progressUpdatedAfter(progress[candidate].UpdatedAt, progress[best].UpdatedAt)) {
 			best = candidate
 			bestRank = rank
@@ -433,9 +435,9 @@ func preferredPlayableTarget(candidates []string, progress map[string]userstore.
 	return best
 }
 
-func playableProgressRank(progress map[string]userstore.WatchProgress, contentID string) int {
+func playableProgressRank(progress map[string]userstore.WatchProgress, contentID string, enableRewatching bool) int {
 	entry, ok := progress[contentID]
-	if ok && entry.PositionSeconds > 0 && !entry.Completed {
+	if ok && entry.PositionSeconds > 0 && (!entry.Completed || enableRewatching) {
 		return 0
 	}
 	if !ok || !entry.Completed {

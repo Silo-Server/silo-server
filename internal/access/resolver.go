@@ -181,6 +181,7 @@ func (r *Resolver) Resolve(ctx context.Context, input ResolveInput) (Scope, erro
 		scope.MetadataLanguageOverrides = preferences.MetadataLanguageOverrides
 		scope.NextUpMode = preferences.NextUpMode
 		scope.NextUpNewReleasesFirst = preferences.NextUpNewReleasesFirst
+		scope.NextUpRewatch = preferences.NextUpRewatch
 		scope.HideWatchedItemsOnHome = preferences.HideWatchedItemsOnHome
 		scope.CardAvailability = preferences.CardAvailability
 		scope.AllowedLibraryIDs, scope.LibrariesRestricted = ProfileLibraries(effective.LibraryIDs, profile)

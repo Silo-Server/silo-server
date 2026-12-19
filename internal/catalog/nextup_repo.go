@@ -23,7 +23,7 @@ type NextUpQuery struct {
 	AccessFilter     AccessFilter
 	Limit            int
 	EnableResumable  bool       // include in-progress episodes
-	EnableRewatching bool       // accepted but deferred (no-op)
+	EnableRewatching bool       // include the next episode of a completed series after a rewatch completion
 	DateCutoff       *time.Time // only series with activity after this date
 	// RankByRelease orders results by ActivityAt, so a series whose next
 	// episode was released after the profile finished the previous one moves
@@ -517,12 +517,14 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 		resultWhere = "\n\t\tWHERE " + strings.Join(resultConditions, "\n\t\t  AND ")
 	}
 
-	// When resumable items are disabled, suppress next-up only if the series has
-	// newer in-progress activity than the most recent completed episode. Older
-	// partial watches should not block the user's current progression. Once the
-	// anchor has moved off a special, a regular episode is measured against the
-	// regular completion the anchor moved to instead (any time, before the
-	// first one).
+	// When resumable items are disabled, suppress next-up if the series has
+	// in-progress activity as recent as or newer than the most recent completed
+	// episode. Comparing >= also catches an active rewatch of the anchor row
+	// itself (completed = TRUE with position_seconds > 0), so separate Next Up
+	// does not jump ahead to the following episode mid-watch. Older partial
+	// watches still do not block the user's current progression. Once the anchor
+	// has moved off a special, a regular episode is measured against the regular
+	// completion the anchor moved to instead (any time, before the first one).
 	inProgressExclusion := ""
 	if !q.EnableResumable {
 		inProgressExclusion = `
@@ -537,7 +539,7 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 				  AND uwp_ip.profile_id = $2
 				  AND uwp_ip.position_seconds > 0
 				  AND e_ip.series_id = a.series_id
-				  AND uwp_ip.updated_at > CASE WHEN a.moved AND e_ip.season_number > 0 THEN a.anchored_at ELSE a.updated_at END
+				  AND uwp_ip.updated_at >= CASE WHEN a.moved AND e_ip.season_number > 0 THEN a.anchored_at ELSE a.updated_at END
 			)
 		)`
 	}
@@ -559,12 +561,16 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 	// nor advance the cursor.
 	var completedEpisodesCTE string
 	if q.SeriesID != "" {
+		extraCols := ""
+		if q.EnableRewatching {
+			extraCols = ",\n\t\t\t\tuwp.media_item_id,\n\t\t\t\tuwp.position_seconds"
+		}
 		completedEpisodesCTE = fmt.Sprintf(`completed_episodes AS (
 			SELECT DISTINCT ON (e.series_id)
 				e.series_id,
 				e.season_number,
 				e.episode_number,
-				uwp.updated_at
+				uwp.updated_at%s
 			FROM user_watch_progress uwp
 			JOIN episodes e ON e.content_id = uwp.media_item_id
 			WHERE uwp.user_id = $1
@@ -581,7 +587,7 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 			  %s
 			  %s
 			ORDER BY e.series_id, uwp.updated_at DESC, e.season_number DESC, e.episode_number DESC
-		)`, seriesFilter, dateCutoffFilter)
+		)`, extraCols, seriesFilter, dateCutoffFilter)
 	} else {
 		// Picking the series and picking which of its episodes to anchor on are
 		// two different orderings, so they are two different steps.
@@ -601,8 +607,16 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 		// Pinning updated_at rather than re-sorting keeps this an index probe,
 		// and both rows carry the same updated_at, so cursor order and the
 		// reported CompletedAt are unchanged by the split.
-		anchorLateral := `JOIN LATERAL (
-				SELECT e_a.season_number, e_a.episode_number
+		anchorSelect := "e_a.season_number, e_a.episode_number"
+		walkAnchorCols := ""
+		completedExtraCols := ""
+		if q.EnableRewatching {
+			anchorSelect = "e_a.season_number, e_a.episode_number, e_a.content_id AS anchor_media_item_id, uwp_a.position_seconds AS anchor_position_seconds"
+			walkAnchorCols = "\n\t\t\t\t\tanchor.anchor_media_item_id,\n\t\t\t\t\tanchor.anchor_position_seconds,"
+			completedExtraCols = ", anchor_media_item_id AS media_item_id, anchor_position_seconds AS position_seconds"
+		}
+		anchorLateral := fmt.Sprintf(`JOIN LATERAL (
+				SELECT %s
 				FROM episodes e_a
 				JOIN user_watch_progress uwp_a
 				  ON uwp_a.media_item_id = e_a.content_id
@@ -621,14 +635,14 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 				  )
 				ORDER BY e_a.season_number DESC, e_a.episode_number DESC
 				LIMIT 1
-			) anchor ON TRUE`
+			) anchor ON TRUE`, anchorSelect)
 
 		completedEpisodesCTE = fmt.Sprintf(`RECURSIVE walk AS (
 			(
 				SELECT
 					pick.series_id,
 					anchor.season_number,
-					anchor.episode_number,
+					anchor.episode_number,%s
 					pick.updated_at,
 					pick.media_item_id,
 					%s AS seen,
@@ -659,7 +673,7 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 			SELECT
 				pick.series_id,
 				anchor.season_number,
-				anchor.episode_number,
+				anchor.episode_number,%s
 				pick.updated_at,
 				pick.media_item_id,
 				w.seen || pick.series_id,
@@ -690,11 +704,14 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 			WHERE w.n < %d
 		),
 		completed_episodes AS (
-			SELECT series_id, season_number, episode_number, updated_at
+			SELECT series_id, season_number, episode_number, updated_at%s
 			FROM walk
-		)`, seedSeen, cursorFilter, dateCutoffFilter+droppedFilter, anchorLateral,
-			dateCutoffFilter+droppedFilter, anchorLateral, nextUpAnchorMaxSeries)
+		)`, walkAnchorCols, seedSeen, cursorFilter, dateCutoffFilter+droppedFilter, anchorLateral,
+			walkAnchorCols, dateCutoffFilter+droppedFilter, anchorLateral, nextUpAnchorMaxSeries, completedExtraCols)
 	}
+
+	anchorsCTE := nextUpAnchorsSQL(q.EnableRewatching)
+	successorLateral := nextUpSuccessorLateralSQL(q.EnableRewatching)
 
 	if q.SeriesID != "" {
 		query := fmt.Sprintf(`
@@ -709,25 +726,10 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 			%s
 		FROM %s es
 		JOIN media_items si ON si.content_id = es.series_id
-		JOIN LATERAL (
-			SELECT e2.content_id, e2.series_id, e2.season_number, e2.episode_number
-			FROM episodes e2
-			WHERE e2.series_id = es.series_id
-			  AND (e2.season_number, e2.episode_number) > (es.season_number, es.episode_number)
-			  AND EXISTS (SELECT 1 FROM media_files mf WHERE mf.episode_id = e2.content_id AND mf.missing_since IS NULL)
-			  AND NOT EXISTS (
-				  SELECT 1 FROM user_watch_progress uwp2
-				  WHERE uwp2.user_id = $1
-				    AND uwp2.profile_id = $2
-				    AND uwp2.media_item_id = e2.content_id
-				    AND (uwp2.completed = TRUE OR uwp2.position_seconds > 0)
-			  )
-			ORDER BY e2.season_number, e2.episode_number
-			LIMIT 1
-		) next_ep ON true
+		%s
 		%s%s
 		ORDER BY es.updated_at DESC
-		LIMIT $3`, completedEpisodesCTE, nextUpAnchorsCTE, inProgressExclusion, activityExpr, sourceTable, releaseLateral, resultWhere)
+		LIMIT $3`, completedEpisodesCTE, anchorsCTE, inProgressExclusion, activityExpr, sourceTable, successorLateral, releaseLateral, resultWhere)
 		return query, args
 	}
 
@@ -742,25 +744,10 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 			%s AS activity_at
 		FROM %s es
 		JOIN media_items si ON si.content_id = es.series_id
-		JOIN LATERAL (
-			SELECT e2.content_id, e2.series_id, e2.season_number, e2.episode_number
-			FROM episodes e2
-			WHERE e2.series_id = es.series_id
-			  AND (e2.season_number, e2.episode_number) > (es.season_number, es.episode_number)
-			  AND EXISTS (SELECT 1 FROM media_files mf WHERE mf.episode_id = e2.content_id AND mf.missing_since IS NULL)
-			  AND NOT EXISTS (
-				  SELECT 1 FROM user_watch_progress uwp2
-				  WHERE uwp2.user_id = $1
-				    AND uwp2.profile_id = $2
-				    AND uwp2.media_item_id = e2.content_id
-				    AND (uwp2.completed = TRUE OR uwp2.position_seconds > 0)
-			  )
-			ORDER BY e2.season_number, e2.episode_number
-			LIMIT 1
-		) next_ep ON true
+		%s
 		%s%s
 		ORDER BY es.updated_at DESC
-		LIMIT $3`, activityExpr, sourceTable, releaseLateral, resultWhere)
+		LIMIT $3`, activityExpr, sourceTable, successorLateral, releaseLateral, resultWhere)
 
 	query := fmt.Sprintf(`
 		WITH %s%s%s
@@ -787,7 +774,7 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 		LEFT JOIN (
 			%s
 		) r ON true
-		ORDER BY r.completed_at DESC NULLS LAST`, completedEpisodesCTE, nextUpAnchorsCTE, inProgressExclusion, resultQuery)
+		ORDER BY r.completed_at DESC NULLS LAST`, completedEpisodesCTE, anchorsCTE, inProgressExclusion, resultQuery)
 
 	return query, args
 }
@@ -825,6 +812,21 @@ func buildListResumableFirstEpisodesQuery(q NextUpQuery, inProgressIDs []string)
 		  )`
 	if q.SeriesID != "" {
 		completedSeriesGate = ""
+	} else if q.EnableRewatching {
+		// With rewatching enabled, a completed series that is mid-rewatch has
+		// no completed-next row from buildListNextUpQuery (because the anchor
+		// itself has position_seconds > 0). Allow its newest in-progress episode
+		// when no other episode in the series was completed more recently.
+		completedSeriesGate = `
+		  AND NOT EXISTS (
+			  SELECT 1 FROM user_watch_progress uwp_c
+			  JOIN episodes e_c ON e_c.content_id = uwp_c.media_item_id
+			  WHERE uwp_c.user_id = $1
+			    AND uwp_c.profile_id = $2
+			    AND uwp_c.completed = TRUE
+			    AND e_c.series_id = e.series_id
+			    AND uwp_c.updated_at > uwp.updated_at
+		  )`
 	}
 	if q.SeriesID == "" && len(q.droppedSeriesIDs) > 0 {
 		args = append(args, q.droppedSeriesIDs)

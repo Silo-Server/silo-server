@@ -116,6 +116,7 @@ func newViewerBatchFixture(t *testing.T, ctx context.Context) *viewerBatchFixtur
 		settingskeys.CatalogMetadataLanguageOverrides: `{"no":"x-silo-original"}`,
 		settingskeys.UiNextUpMode:                     `"separate"`,
 		settingskeys.UiNextUpNewReleasesFirst:         `true`,
+		settingskeys.UiNextUpRewatch:                  `true`,
 		settingskeys.HomeHideWatchedItems:             `true`,
 	})
 	f.locked = f.seedProfile(t, ctx, f.admin, userstore.Profile{
@@ -209,7 +210,7 @@ func viewerBatchCases(t *testing.T, f *viewerBatchFixture) []viewerBatchCase {
 	return []viewerBatchCase{
 		{name: "admin without a profile", input: input(f.admin, "")},
 		{name: "profile preferences", input: input(f.admin, "open-"+f.suffix), valid: func(s access.Scope) bool {
-			return s.NextUpMode == "separate" && s.NextUpNewReleasesFirst && s.HideWatchedItemsOnHome &&
+			return s.NextUpMode == "separate" && s.NextUpNewReleasesFirst && s.NextUpRewatch && s.HideWatchedItemsOnHome &&
 				s.PreferredMetadataLanguage == "de" && reflect.DeepEqual(s.DisabledLibraryIDs, []int{libs[2]})
 		}},
 		{name: "content access only", input: contentOnly, valid: func(s access.Scope) bool { return s.DisabledLibraryIDs == nil }},
