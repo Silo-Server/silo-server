@@ -27,6 +27,13 @@
 ./internal/catalog TestCatalogVideoAddedCursorPagesDB
 ./internal/catalog TestListResolutionsOrdersHighestFirstDB
 ./internal/catalog TestLibraryCollectionDrawsFromItsRulesLibrariesDB
+./internal/catalog TestLibraryCollectionHidesViewersWatchedTitlesDB
+./internal/catalog TestLibraryCollectionCountsHideViewersWatchedTitlesDB
+./internal/catalog TestCappedLibraryCollectionHidesAfterPickingMembersDB
+./internal/catalog TestEpisodeLibraryCollectionHidesWatchedEpisodesDB
+./internal/catalog TestHideWatchedCollectionKeepsItsCardWhenItsCountFailsDB
+./internal/catalog TestHideWatchedSmartCollectionPagesKeepTheirDateAddedOrderDB
+./internal/catalog TestHideWatchedSmartCollectionKeepsTheViewersSourceOrderDB
 ./internal/catalog TestLibraryCollectionReplaceItemsWritesOnlyTheDifferenceDB
 ./internal/catalog TestLibraryCollectionReplaceItemsRacesMemberDeleteDB
 ./internal/catalog TestLibraryCollectionNamesDB
@@ -2259,6 +2266,13 @@
 # reporting oldest queued age only for due rows (next_attempt_at <= NOW()).
 ./internal/workmetrics TestQueueSamplerImagesReportsDueQueuedAgeDB
 ./internal/workmetrics TestQueueSamplerLeavesProfileSetWakesOutDB
+./internal/sections TestHideWatchedCollectionRowsArePerProfileDB
+./internal/sections TestHideWatchedSmartRowKeepsItsDateAddedOrderDB
+./internal/api/handlers TestLibraryCollectionItemsPageReadsPastWatchedMembersDB
+./internal/jellycompat TestBoxSetCountIgnoresHideWatchedDB
+./internal/api/handlers TestHideWatchedCollectionCardCountsTheProfileDB
+./internal/api/handlers TestHideWatchedSmartItemsPageKeepsLibraryDateAddedDB
+
 # A session opened by device sign-in is recorded as such and sees and ends only itself.
 ./internal/auth TestSessionsRecordDeviceSignInDB
 ./internal/auth TestDeviceSignInMigrationMarksKeptRequestsDB
