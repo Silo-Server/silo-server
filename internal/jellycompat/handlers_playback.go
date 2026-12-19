@@ -70,12 +70,13 @@ const (
 )
 
 type playbackInfoRequest struct {
-	// accountTranscodingDisabled is the account's transcode_allowed=false.
-	// Every HLS route starts its session as a transcode, which admission
-	// refuses such an account, so it is offered none, as Jellyfin offers a
-	// user without EnableVideoPlaybackTranscoding none.
-	accountTranscodingDisabled bool
-	serverBitrateCapKbps       int
+	// accountTranscodingDisabled refuses video encodes but still allows an HLS
+	// copy of the video. accountAudioTranscodingDisabled also refuses audio
+	// conversion; like admission (transcodingDisabledError), it applies only
+	// while video transcoding is off too.
+	accountTranscodingDisabled      bool
+	accountAudioTranscodingDisabled bool
+	serverBitrateCapKbps            int
 	// episode says the item is an episode, which picks its end-credits
 	// window (see PlaybackMediaSource.EndCreditsStart).
 	episode                             bool
@@ -288,13 +289,8 @@ func (h *PlaybackHandler) recordNodeRoutingAssignment(ctx context.Context, playS
 	return nil
 }
 
-// recordTranscodeStreamDetails mirrors the encode decisions of a started
-// transcode onto the upstream session. StartSession only records the transport
-// method (play_method "transcode", transcodeAudio false), so without this an
-// audio-only re-encode — video copied — syncs to session sync and the admin
-// activity views as a full video transcode, and the admin views show the
-// source's resolution and bitrate instead of the encode's target. Shared by the
-// local (ensureTranscodeSession) and remote (startRemoteTranscode) paths.
+// recordTranscodeStreamDetails publishes the actual HLS output after a local
+// or remote start, including the codecs and any video encode targets.
 func (h *PlaybackHandler) recordTranscodeStreamDetails(ctx context.Context, upstreamSessionID string, opts playback.TranscodeOpts) {
 	h.recordOutputFormat(upstreamSessionID, playback.HLSOutputContainer(opts), playback.OutputProtocolHLS)
 	setter, ok := h.sessionMgr.(transcodeStreamDetailsSetter)
@@ -2614,6 +2610,7 @@ func (h *PlaybackHandler) HandlePlaybackInfo(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	req.accountTranscodingDisabled = limits.TranscodingDisabled
+	req.accountAudioTranscodingDisabled = limits.TranscodingDisabled && limits.AudioTranscodingDisabled
 	// PlaybackInfo is authorized by the token-derived session. Some clients
 	// retain a previous UserId in their request body while moving to the next
 	// item; that advisory value must not turn an otherwise authorized playback
@@ -3122,7 +3119,7 @@ func (h *PlaybackHandler) buildPlaybackSource(
 
 	// The bitrate ceiling and video encode target are the same for every
 	// audio candidate. A 4K encode restriction still permits a video copy.
-	allowHLS := boolDefault(req.EnableTranscoding, true) && !req.accountTranscodingDisabled &&
+	allowHLS := boolDefault(req.EnableTranscoding, true) &&
 		(maxBitrate <= 0 || targetBitrateKbps >= compatMinEncodeKbps)
 	planner := audioRoutePlanner{
 		handler:               h,
@@ -3135,7 +3132,7 @@ func (h *PlaybackHandler) buildPlaybackSource(
 			Version:               version,
 			ServerBitrateCapKbps:  req.serverBitrateCapKbps,
 			StreamLocation:        req.streamLocation,
-			CanBurnSubtitle:       allowHLS && canEncodeOutput && (allow4KTranscode || !is4KResolution(version.Resolution)),
+			CanBurnSubtitle:       allowHLS && !req.accountTranscodingDisabled && canEncodeOutput && (allow4KTranscode || !is4KResolution(version.Resolution)),
 			TargetBitrateKbps:     max(targetBitrateKbps, 0),
 			TargetResolution:      targetResolution,
 			TargetAudioChannels:   targetAudioChannels,
@@ -3235,7 +3232,7 @@ func (p *audioRoutePlanner) planHLSRemux(source *PlaybackMediaSource, canCopyAud
 	}
 	// A retry with DirectStream off still allows copying the video, but
 	// re-encoding AAC within the channel target would repeat the failure.
-	if p.req.serverBitrateCapKbps != 0 {
+	if p.req.accountAudioTranscodingDisabled || p.req.serverBitrateCapKbps != 0 {
 		return
 	}
 	audio := compatAudioTrack(version, index)
@@ -3730,12 +3727,13 @@ func (planner *audioRoutePlanner) planAudioFallback(defaultIdx *int) (PlaybackMe
 	}
 	defaultTrackIdx := *defaultIdx - len(version.VideoTracks)
 	defaultTrack := version.AudioTracks[defaultTrackIdx]
+	allowConversion := planner.allowHLS && !planner.req.accountTranscodingDisabled
 	if !planner.profile.needsPassthroughFallback(defaultTrack.Codec) {
-		if planner.allowHLS {
+		if allowConversion {
 			return PlaybackMediaSource{}, false
 		}
 		source := planner.plan(defaultIdx)
-		if source.SupportsDirectPlay || source.SupportsDirectStream {
+		if source.SupportsDirectPlay || source.SupportsDirectStream || source.HLSRemux {
 			return source, true
 		}
 	}
@@ -3749,7 +3747,7 @@ func (planner *audioRoutePlanner) planAudioFallback(defaultIdx *int) (PlaybackMe
 		sameLanguage := strings.EqualFold(strings.TrimSpace(track.Language), strings.TrimSpace(defaultTrack.Language)) ||
 			mediatrack.LangMatch(track.Language, defaultTrack.Language)
 		// A saved commentary or description always keeps its language.
-		if !sameLanguage && (!planner.allowHLS || !mediatrack.IsMainAudioTrack(defaultTrack)) {
+		if !sameLanguage && (!allowConversion || !mediatrack.IsMainAudioTrack(defaultTrack)) {
 			continue
 		}
 		if planner.profile.needsPassthroughFallback(track.Codec) {
