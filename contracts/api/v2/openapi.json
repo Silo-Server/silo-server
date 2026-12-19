@@ -14524,6 +14524,10 @@
             "description": "The Problems read (getAdminInsightsProblems) is served",
             "type": "boolean"
           },
+          "problems_page": {
+            "description": "The paginated Problems read (getAdminInsightsProblemsPage) is served, with daily counts, independent list pagination and kind filters",
+            "type": "boolean"
+          },
           "profile_filter": {
             "description": "Activity, Devices, Titles and title detail accept profile_id together with user_id",
             "type": "boolean"
@@ -14556,6 +14560,7 @@
           "breakdowns",
           "ai_usage",
           "problems",
+          "problems_page",
           "revision",
           "state",
           "allowed"
@@ -16014,14 +16019,14 @@
             "type": "string"
           },
           "groups": {
-            "description": "Groups ordered by session count, highest first",
+            "description": "Most sessions first, at most 200",
             "items": {
               "$ref": "#/components/schemas/AdminInsightsProblemsGroup"
             },
             "type": "array"
           },
           "groups_truncated": {
-            "description": "More groups follow the returned page",
+            "description": "More than 200 groups matched; groups holds the 200 with the most sessions",
             "type": "boolean"
           },
           "not_supported_reasons": {
@@ -16032,25 +16037,25 @@
             "type": "array"
           },
           "problems": {
-            "description": "Sessions that failed to start, ended before a picture or buffered heavily, newest first",
+            "description": "The newest 100 sessions that failed to start, ended before a picture or buffered heavily, newest first",
             "items": {
               "$ref": "#/components/schemas/AdminInsightsProblemSession"
             },
             "type": "array"
           },
           "problems_truncated": {
-            "description": "More sessions follow the returned page",
+            "description": "More than 100 problems matched; problems holds the newest 100",
             "type": "boolean"
           },
           "refusals": {
-            "description": "Refusal groups, newest first",
+            "description": "The newest 100 refusal groups of every kind, newest first",
             "items": {
               "$ref": "#/components/schemas/AdminInsightsProblemRefusal"
             },
             "type": "array"
           },
           "refusals_truncated": {
-            "description": "More refusal groups follow the returned page",
+            "description": "More than 100 refusal groups matched; refusals holds the newest 100",
             "type": "boolean"
           },
           "to": {
@@ -16068,53 +16073,19 @@
           }
         },
         "required": [
+          "groups",
+          "groups_truncated",
+          "problems",
+          "problems_truncated",
+          "refusals",
+          "refusals_truncated",
           "from",
           "to",
           "tz",
           "coverage",
           "totals",
           "not_supported_reasons",
-          "group_by",
-          "groups",
-          "groups_truncated",
-          "problems",
-          "problems_truncated",
-          "refusals",
-          "refusals_truncated"
-        ],
-        "type": "object"
-      },
-      "AdminInsightsProblemsCapabilities": {
-        "additionalProperties": false,
-        "properties": {
-          "allowed": {
-            "description": "Whether the current principal may use the capability",
-            "type": "boolean"
-          },
-          "available": {
-            "description": "The Problems page supports daily counts, independent list pagination and kind filters",
-            "type": "boolean"
-          },
-          "revision": {
-            "description": "Opaque revision of this document",
-            "type": "string"
-          },
-          "state": {
-            "description": "Support and configuration state, not health",
-            "enum": [
-              "available",
-              "disabled",
-              "not_configured",
-              "unsupported"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "available",
-          "revision",
-          "state",
-          "allowed"
+          "group_by"
         ],
         "type": "object"
       },
@@ -16299,7 +16270,7 @@
             "type": "string"
           },
           "groups": {
-            "description": "Groups ordered by session count, highest first",
+            "description": "This page of groups, most sessions first",
             "items": {
               "$ref": "#/components/schemas/AdminInsightsProblemsGroup"
             },
@@ -16318,10 +16289,6 @@
             "format": "int64",
             "type": "integer"
           },
-          "groups_truncated": {
-            "description": "More groups follow the returned page",
-            "type": "boolean"
-          },
           "not_supported_reasons": {
             "description": "Each not-supported refusal reason in the window, most frequent first",
             "items": {
@@ -16330,7 +16297,7 @@
             "type": "array"
           },
           "problems": {
-            "description": "Sessions that failed to start, ended before a picture or buffered heavily, newest first",
+            "description": "This page of sessions that failed to start, ended before a picture or buffered heavily, newest first",
             "items": {
               "$ref": "#/components/schemas/AdminInsightsProblemSession"
             },
@@ -16349,12 +16316,8 @@
             "format": "int64",
             "type": "integer"
           },
-          "problems_truncated": {
-            "description": "More sessions follow the returned page",
-            "type": "boolean"
-          },
           "refusals": {
-            "description": "Refusal groups, newest first",
+            "description": "This page of refusal groups, newest first",
             "items": {
               "$ref": "#/components/schemas/AdminInsightsProblemRefusal"
             },
@@ -16372,10 +16335,6 @@
             "description": "Number of refusal groups after refusal_kind and before pagination",
             "format": "int64",
             "type": "integer"
-          },
-          "refusals_truncated": {
-            "description": "More refusal groups follow the returned page",
-            "type": "boolean"
           },
           "timeline": {
             "description": "Sessions and individual refused attempts per local day across the full window, oldest first. Empty dates are omitted. List filters and pagination do not affect these counts.",
@@ -16401,8 +16360,11 @@
         "required": [
           "as_of",
           "timeline",
+          "groups",
           "groups_page",
+          "problems",
           "problems_page",
+          "refusals",
           "refusals_page",
           "from",
           "to",
@@ -16410,13 +16372,7 @@
           "coverage",
           "totals",
           "not_supported_reasons",
-          "group_by",
-          "groups",
-          "groups_truncated",
-          "problems",
-          "problems_truncated",
-          "refusals",
-          "refusals_truncated"
+          "group_by"
         ],
         "type": "object"
       },
@@ -108043,205 +107999,6 @@
         ],
         "x-silo-class": "acting_admin",
         "x-silo-service-backed": true
-      }
-    },
-    "/api/v2/admin/insights/problems/capabilities": {
-      "get": {
-        "operationId": "getAdminInsightsProblemsCapabilities",
-        "parameters": [
-          {
-            "description": "Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed.",
-            "in": "header",
-            "name": "If-Match",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
-            "in": "header",
-            "name": "X-Profile-Id",
-            "schema": {
-              "examples": [
-                "1"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
-            "in": "header",
-            "name": "X-Profile-Token",
-            "schema": {
-              "examples": [
-                "pvt_5f3a9c1e7b2d4e8fa0c6"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "If-None-Match",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminInsightsProblemsCapabilities"
-                }
-              }
-            },
-            "description": "OK",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "ETag": {
-                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "304": {
-            "description": "The representation named by If-None-Match is current; no body.",
-            "headers": {
-              "ETag": {
-                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "400": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Bad Request"
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "406": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Not Acceptable"
-          },
-          "412": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Precondition Failed",
-            "headers": {
-              "ETag": {
-                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          },
-          "429": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
-          "500": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "summary": "Discover support for the paginated Problems view and daily counts.",
-        "tags": [
-          "admin-observability"
-        ],
-        "x-silo-class": "acting_admin",
-        "x-silo-conditional": true
       }
     },
     "/api/v2/admin/insights/problems/page": {

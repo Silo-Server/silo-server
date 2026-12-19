@@ -140,22 +140,8 @@ type AdminInsightsProblemsDay struct {
 	Policy             int64  `json:"policy"`
 }
 
-type AdminInsightsProblemsPage struct {
-	AdminInsightsProblems
-	AsOf           Instant                    `json:"as_of" doc:"UTC cutoff for the report. Each continuation cursor carries this instant."`
-	Timeline       []AdminInsightsProblemsDay `json:"timeline" doc:"Sessions and individual refused attempts per local day across the full window, oldest first. Empty dates are omitted. List filters and pagination do not affect these counts."`
-	GroupsPage     PageInfo                   `json:"groups_page"`
-	GroupsTotal    *int64                     `json:"groups_total,omitempty" doc:"Number of matching groups before pagination"`
-	GroupsBefore   *int64                     `json:"groups_before,omitempty" doc:"Number of matching groups preceding this page in the current report"`
-	ProblemsPage   PageInfo                   `json:"problems_page"`
-	ProblemsTotal  *int64                     `json:"problems_total,omitempty" doc:"Number of matching sessions after problem_kind and before pagination"`
-	ProblemsBefore *int64                     `json:"problems_before,omitempty" doc:"Number of matching sessions preceding this page in the current report"`
-	RefusalsPage   PageInfo                   `json:"refusals_page"`
-	RefusalsTotal  *int64                     `json:"refusals_total,omitempty" doc:"Number of refusal groups after refusal_kind and before pagination"`
-	RefusalsBefore *int64                     `json:"refusals_before,omitempty" doc:"Number of matching refusal groups preceding this page in the current report"`
-}
-
-type AdminInsightsProblems struct {
+// AdminInsightsProblemsSummary is what both Problems reads report for the whole window.
+type AdminInsightsProblemsSummary struct {
 	From                Instant                           `json:"from"`
 	To                  Instant                           `json:"to"`
 	TZ                  string                            `json:"tz"`
@@ -163,12 +149,34 @@ type AdminInsightsProblems struct {
 	Totals              AdminInsightsProblemsTotals       `json:"totals"`
 	NotSupportedReasons []AdminInsightsNotSupportedReason `json:"not_supported_reasons" doc:"Each not-supported refusal reason in the window, most frequent first"`
 	GroupBy             string                            `json:"group_by" enum:"client,platform,device,play_method,adaptation_reason"`
-	Groups              []AdminInsightsProblemsGroup      `json:"groups" doc:"Groups ordered by session count, highest first"`
-	GroupsTruncated     bool                              `json:"groups_truncated" doc:"More groups follow the returned page"`
-	Problems            []AdminInsightsProblemSession     `json:"problems" doc:"Sessions that failed to start, ended before a picture or buffered heavily, newest first"`
-	ProblemsTruncated   bool                              `json:"problems_truncated" doc:"More sessions follow the returned page"`
-	Refusals            []AdminInsightsProblemRefusal     `json:"refusals" doc:"Refusal groups, newest first"`
-	RefusalsTruncated   bool                              `json:"refusals_truncated" doc:"More refusal groups follow the returned page"`
+}
+
+type AdminInsightsProblemsPage struct {
+	AdminInsightsProblemsSummary
+	AsOf           Instant                       `json:"as_of" doc:"UTC cutoff for the report. Each continuation cursor carries this instant."`
+	Timeline       []AdminInsightsProblemsDay    `json:"timeline" doc:"Sessions and individual refused attempts per local day across the full window, oldest first. Empty dates are omitted. List filters and pagination do not affect these counts."`
+	Groups         []AdminInsightsProblemsGroup  `json:"groups" doc:"This page of groups, most sessions first"`
+	GroupsPage     PageInfo                      `json:"groups_page"`
+	GroupsTotal    *int64                        `json:"groups_total,omitempty" doc:"Number of matching groups before pagination"`
+	GroupsBefore   *int64                        `json:"groups_before,omitempty" doc:"Number of matching groups preceding this page in the current report"`
+	Problems       []AdminInsightsProblemSession `json:"problems" doc:"This page of sessions that failed to start, ended before a picture or buffered heavily, newest first"`
+	ProblemsPage   PageInfo                      `json:"problems_page"`
+	ProblemsTotal  *int64                        `json:"problems_total,omitempty" doc:"Number of matching sessions after problem_kind and before pagination"`
+	ProblemsBefore *int64                        `json:"problems_before,omitempty" doc:"Number of matching sessions preceding this page in the current report"`
+	Refusals       []AdminInsightsProblemRefusal `json:"refusals" doc:"This page of refusal groups, newest first"`
+	RefusalsPage   PageInfo                      `json:"refusals_page"`
+	RefusalsTotal  *int64                        `json:"refusals_total,omitempty" doc:"Number of refusal groups after refusal_kind and before pagination"`
+	RefusalsBefore *int64                        `json:"refusals_before,omitempty" doc:"Number of matching refusal groups preceding this page in the current report"`
+}
+
+type AdminInsightsProblems struct {
+	AdminInsightsProblemsSummary
+	Groups            []AdminInsightsProblemsGroup  `json:"groups" doc:"Most sessions first, at most 200"`
+	GroupsTruncated   bool                          `json:"groups_truncated" doc:"More than 200 groups matched; groups holds the 200 with the most sessions"`
+	Problems          []AdminInsightsProblemSession `json:"problems" doc:"The newest 100 sessions that failed to start, ended before a picture or buffered heavily, newest first"`
+	ProblemsTruncated bool                          `json:"problems_truncated" doc:"More than 100 problems matched; problems holds the newest 100"`
+	Refusals          []AdminInsightsProblemRefusal `json:"refusals" doc:"The newest 100 refusal groups of every kind, newest first"`
+	RefusalsTruncated bool                          `json:"refusals_truncated" doc:"More than 100 refusal groups matched; refusals holds the newest 100"`
 }
 
 type AdminInsightsProblemsOutput struct {
@@ -179,29 +187,7 @@ type AdminInsightsProblemsPageOutput struct {
 	Body AdminInsightsProblemsPage
 }
 
-type AdminInsightsProblemsCapabilities struct {
-	Capability
-	Available bool `json:"available" doc:"The Problems page supports daily counts, independent list pagination and kind filters"`
-}
-
-type AdminInsightsProblemsCapabilitiesOutput struct {
-	Status       int
-	ETag         string `header:"ETag"`
-	CacheControl string `header:"Cache-Control"`
-	Body         AdminInsightsProblemsCapabilities
-}
-
 func registerAdminInsightsProblems(reg *Registry) {
-	capOp := Operation{
-		Operation: humaOp("GET", Prefix+"/admin/insights/problems/capabilities", "getAdminInsightsProblemsCapabilities", "admin-observability", "Discover support for the paginated Problems view and daily counts."),
-		Class:     ClassActingAdmin,
-	}
-	Register(reg, capOp, func(context.Context, *CapabilityInput) (*AdminInsightsProblemsCapabilitiesOutput, error) {
-		out := new(AdminInsightsProblemsCapabilitiesOutput)
-		out.Body.Available = reg.deps.AdminInsights != nil
-		out.Body.State = configuredCapabilityState(out.Body.Available)
-		return out, nil
-	})
 	Register(reg, insightsOp("problems", "getAdminInsightsProblems", "Read closed playback sessions that failed to start, ended before a picture or buffered heavily, and the starts the server refused, grouped by client, platform, device, play method or adaptation reason."), func(ctx context.Context, in *AdminInsightsProblemsInput) (*AdminInsightsProblemsOutput, error) {
 		res, err := readInsightsProblems(ctx, reg, &AdminInsightsProblemsPageInput{AdminInsightsProblemsInput: *in}, nil)
 		if err != nil {
@@ -216,10 +202,14 @@ func registerAdminInsightsProblems(reg *Registry) {
 		if err != nil {
 			return nil, err
 		}
+		lists := adminInsightsProblemsOf(res)
 		body := AdminInsightsProblemsPage{
-			AdminInsightsProblems: adminInsightsProblemsOf(res),
-			AsOf:                  NewInstant(res.AsOf),
-			Timeline:              make([]AdminInsightsProblemsDay, len(res.Timeline)),
+			AdminInsightsProblemsSummary: lists.AdminInsightsProblemsSummary,
+			AsOf:                         NewInstant(res.AsOf),
+			Timeline:                     make([]AdminInsightsProblemsDay, len(res.Timeline)),
+			Groups:                       lists.Groups,
+			Problems:                     lists.Problems,
+			Refusals:                     lists.Refusals,
 		}
 		if in.IncludeTotal {
 			body.GroupsBefore, body.ProblemsBefore, body.RefusalsBefore = &res.GroupsBefore, &res.ProblemsBefore, &res.RefusalsBefore
@@ -344,7 +334,9 @@ func readInsightsProblems(ctx context.Context, reg *Registry, in *AdminInsightsP
 	if p != nil {
 		return nil, p
 	}
-	if strings.TrimSpace(q.TZ) == "Local" {
+	// The paged read buckets days in PostgreSQL, which has no Local zone. The
+	// original read resolves its window in Go only, so it keeps accepting Local.
+	if pages != nil && strings.TrimSpace(q.TZ) == "Local" {
 		return nil, validationProblem("query.tz", codeInvalid, "Expected an IANA time zone.")
 	}
 	query := handlers.AdminInsightsProblemsQuery{
@@ -378,26 +370,28 @@ func readInsightsProblems(ctx context.Context, reg *Registry, in *AdminInsightsP
 
 func adminInsightsProblemsOf(res *handlers.AdminInsightsProblems) AdminInsightsProblems {
 	body := AdminInsightsProblems{
-		From: NewInstant(res.From), To: NewInstant(res.To), TZ: res.TZ,
-		Coverage: AdminInsightsProblemsCoverage{
-			Sessions: res.Coverage.Sessions, ReportingSessions: res.Coverage.ReportingSessions,
-			PicturedSessions: res.Coverage.PicturedSessions, UnreportedSessions: res.Coverage.UnreportedSessions,
-			UnverifiedWebSessions: res.Coverage.UnverifiedWebSessions,
-			ReportsSince:          destinationInstant(res.Coverage.ReportsSince), RefusalsSince: NewInstant(res.Coverage.RefusalsSince),
+		AdminInsightsProblemsSummary: AdminInsightsProblemsSummary{
+			From: NewInstant(res.From), To: NewInstant(res.To), TZ: res.TZ,
+			Coverage: AdminInsightsProblemsCoverage{
+				Sessions: res.Coverage.Sessions, ReportingSessions: res.Coverage.ReportingSessions,
+				PicturedSessions: res.Coverage.PicturedSessions, UnreportedSessions: res.Coverage.UnreportedSessions,
+				UnverifiedWebSessions: res.Coverage.UnverifiedWebSessions,
+				ReportsSince:          destinationInstant(res.Coverage.ReportsSince), RefusalsSince: NewInstant(res.Coverage.RefusalsSince),
+			},
+			Totals: AdminInsightsProblemsTotals{
+				Problems: res.Totals.Problems, FailedStarts: res.Totals.FailedStarts, HeavyBuffering: res.Totals.HeavyBuffering,
+				EndedBeforePicture: res.Totals.EndedBeforePicture,
+				RefusedStarts:      AdminInsightsProblemsRefusedStarts(res.Totals.RefusedStarts),
+			},
+			NotSupportedReasons: make([]AdminInsightsNotSupportedReason, 0, len(res.NotSupportedReasons)),
+			GroupBy:             res.GroupBy,
 		},
-		Totals: AdminInsightsProblemsTotals{
-			Problems: res.Totals.Problems, FailedStarts: res.Totals.FailedStarts, HeavyBuffering: res.Totals.HeavyBuffering,
-			EndedBeforePicture: res.Totals.EndedBeforePicture,
-			RefusedStarts:      AdminInsightsProblemsRefusedStarts(res.Totals.RefusedStarts),
-		},
-		NotSupportedReasons: make([]AdminInsightsNotSupportedReason, 0, len(res.NotSupportedReasons)),
-		GroupBy:             res.GroupBy,
-		Groups:              make([]AdminInsightsProblemsGroup, 0, len(res.Groups)),
-		GroupsTruncated:     res.GroupsTruncated,
-		Problems:            make([]AdminInsightsProblemSession, 0, len(res.Problems)),
-		ProblemsTruncated:   res.ProblemsTruncated,
-		Refusals:            make([]AdminInsightsProblemRefusal, 0, len(res.Refusals)),
-		RefusalsTruncated:   res.RefusalsTruncated,
+		Groups:            make([]AdminInsightsProblemsGroup, 0, len(res.Groups)),
+		GroupsTruncated:   res.GroupsTruncated,
+		Problems:          make([]AdminInsightsProblemSession, 0, len(res.Problems)),
+		ProblemsTruncated: res.ProblemsTruncated,
+		Refusals:          make([]AdminInsightsProblemRefusal, 0, len(res.Refusals)),
+		RefusalsTruncated: res.RefusalsTruncated,
 	}
 	for _, r := range res.NotSupportedReasons {
 		clients := r.Clients

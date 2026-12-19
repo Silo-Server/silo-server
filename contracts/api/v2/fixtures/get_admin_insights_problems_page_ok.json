@@ -32,6 +32,27 @@
     }
   ],
   "group_by": "client",
+  "as_of": "2026-01-02T03:04:05.678Z",
+  "timeline": [
+    {
+      "date": "2026-01-01",
+      "failed_starts": 0,
+      "heavy_buffering": 0,
+      "ended_before_picture": 0,
+      "fault": 0,
+      "not_supported": 14,
+      "policy": 0
+    },
+    {
+      "date": "2026-01-02",
+      "failed_starts": 1,
+      "heavy_buffering": 1,
+      "ended_before_picture": 0,
+      "fault": 0,
+      "not_supported": 0,
+      "policy": 0
+    }
+  ],
   "groups": [
     {
       "key": "Silo Android",
@@ -54,7 +75,11 @@
       "refused_starts": 0
     }
   ],
-  "groups_truncated": false,
+  "groups_page": {
+    "has_more": false
+  },
+  "groups_total": 2,
+  "groups_before": 0,
   "problems": [
     {
       "kind": "heavy_buffering",
@@ -111,7 +136,11 @@
       "failure_classification": "decode_error"
     }
   ],
-  "problems_truncated": false,
+  "problems_page": {
+    "has_more": false
+  },
+  "problems_total": 2,
+  "problems_before": 0,
   "refusals": [
     {
       "reason": "client_hls_unsupported",
@@ -130,38 +159,6 @@
       "device_model": "Ultra"
     }
   ],
-  "refusals_truncated": false,
-  "as_of": "2026-01-02T03:04:05.678Z",
-  "timeline": [
-    {
-      "date": "2026-01-01",
-      "failed_starts": 0,
-      "heavy_buffering": 0,
-      "ended_before_picture": 0,
-      "fault": 0,
-      "not_supported": 14,
-      "policy": 0
-    },
-    {
-      "date": "2026-01-02",
-      "failed_starts": 1,
-      "heavy_buffering": 1,
-      "ended_before_picture": 0,
-      "fault": 0,
-      "not_supported": 0,
-      "policy": 0
-    }
-  ],
-  "groups_page": {
-    "has_more": false
-  },
-  "groups_total": 2,
-  "groups_before": 0,
-  "problems_page": {
-    "has_more": false
-  },
-  "problems_total": 2,
-  "problems_before": 0,
   "refusals_page": {
     "has_more": false
   },

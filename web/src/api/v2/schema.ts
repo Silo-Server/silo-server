@@ -2506,23 +2506,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/v2/admin/insights/problems/capabilities": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Discover support for the paginated Problems view and daily counts. */
-    get: operations["getAdminInsightsProblemsCapabilities"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   "/api/v2/admin/insights/problems/page": {
     parameters: {
       query?: never;
@@ -22653,6 +22636,8 @@ export interface components {
       node_egress_daily: boolean;
       /** @description The Problems read (getAdminInsightsProblems) is served */
       problems: boolean;
+      /** @description The paginated Problems read (getAdminInsightsProblemsPage) is served, with daily counts, independent list pagination and kind filters */
+      problems_page: boolean;
       /** @description Activity, Devices, Titles and title detail accept profile_id together with user_id */
       profile_filter: boolean;
       /** @description Opaque revision of this document */
@@ -23179,19 +23164,19 @@ export interface components {
       from: string;
       /** @enum {string} */
       group_by: "client" | "platform" | "device" | "play_method" | "adaptation_reason";
-      /** @description Groups ordered by session count, highest first */
+      /** @description Most sessions first, at most 200 */
       groups: components["schemas"]["AdminInsightsProblemsGroup"][];
-      /** @description More groups follow the returned page */
+      /** @description More than 200 groups matched; groups holds the 200 with the most sessions */
       groups_truncated: boolean;
       /** @description Each not-supported refusal reason in the window, most frequent first */
       not_supported_reasons: components["schemas"]["AdminInsightsNotSupportedReason"][];
-      /** @description Sessions that failed to start, ended before a picture or buffered heavily, newest first */
+      /** @description The newest 100 sessions that failed to start, ended before a picture or buffered heavily, newest first */
       problems: components["schemas"]["AdminInsightsProblemSession"][];
-      /** @description More sessions follow the returned page */
+      /** @description More than 100 problems matched; problems holds the newest 100 */
       problems_truncated: boolean;
-      /** @description Refusal groups, newest first */
+      /** @description The newest 100 refusal groups of every kind, newest first */
       refusals: components["schemas"]["AdminInsightsProblemRefusal"][];
-      /** @description More refusal groups follow the returned page */
+      /** @description More than 100 refusal groups matched; refusals holds the newest 100 */
       refusals_truncated: boolean;
       /**
        * Format: date-time
@@ -23200,19 +23185,6 @@ export interface components {
       to: string;
       totals: components["schemas"]["AdminInsightsProblemsTotals"];
       tz: string;
-    };
-    AdminInsightsProblemsCapabilities: {
-      /** @description Whether the current principal may use the capability */
-      allowed: boolean;
-      /** @description The Problems page supports daily counts, independent list pagination and kind filters */
-      available: boolean;
-      /** @description Opaque revision of this document */
-      revision: string;
-      /**
-       * @description Support and configuration state, not health
-       * @enum {string}
-       */
-      state: "available" | "disabled" | "not_configured" | "unsupported";
     };
     AdminInsightsProblemsCoverage: {
       /**
@@ -23365,7 +23337,7 @@ export interface components {
       from: string;
       /** @enum {string} */
       group_by: "client" | "platform" | "device" | "play_method" | "adaptation_reason";
-      /** @description Groups ordered by session count, highest first */
+      /** @description This page of groups, most sessions first */
       groups: components["schemas"]["AdminInsightsProblemsGroup"][];
       /**
        * Format: int64
@@ -23378,11 +23350,9 @@ export interface components {
        * @description Number of matching groups before pagination
        */
       groups_total?: number;
-      /** @description More groups follow the returned page */
-      groups_truncated: boolean;
       /** @description Each not-supported refusal reason in the window, most frequent first */
       not_supported_reasons: components["schemas"]["AdminInsightsNotSupportedReason"][];
-      /** @description Sessions that failed to start, ended before a picture or buffered heavily, newest first */
+      /** @description This page of sessions that failed to start, ended before a picture or buffered heavily, newest first */
       problems: components["schemas"]["AdminInsightsProblemSession"][];
       /**
        * Format: int64
@@ -23395,9 +23365,7 @@ export interface components {
        * @description Number of matching sessions after problem_kind and before pagination
        */
       problems_total?: number;
-      /** @description More sessions follow the returned page */
-      problems_truncated: boolean;
-      /** @description Refusal groups, newest first */
+      /** @description This page of refusal groups, newest first */
       refusals: components["schemas"]["AdminInsightsProblemRefusal"][];
       /**
        * Format: int64
@@ -23410,8 +23378,6 @@ export interface components {
        * @description Number of refusal groups after refusal_kind and before pagination
        */
       refusals_total?: number;
-      /** @description More refusal groups follow the returned page */
-      refusals_truncated: boolean;
       /** @description Sessions and individual refused attempts per local day across the full window, oldest first. Empty dates are omitted. List filters and pagination do not affect these counts. */
       timeline: components["schemas"]["AdminInsightsProblemsDay"][];
       /**
@@ -70183,138 +70149,6 @@ export interface operations {
       /** @description Not Acceptable */
       406: {
         headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unprocessable Entity */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Too Many Requests */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Internal Server Error */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Service Unavailable */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-    };
-  };
-  getAdminInsightsProblemsCapabilities: {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
-        "If-Match"?: string;
-        "If-None-Match"?: string;
-        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
-        "X-Profile-Id"?: string;
-        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
-        "X-Profile-Token"?: string;
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          "Cache-Control"?: string;
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
-          ETag?: string;
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdminInsightsProblemsCapabilities"];
-        };
-      };
-      /** @description The representation named by If-None-Match is current; no body. */
-      304: {
-        headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
-          ETag?: string;
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not Acceptable */
-      406: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Precondition Failed */
-      412: {
-        headers: {
-          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
-          ETag?: string;
           [name: string]: unknown;
         };
         content: {

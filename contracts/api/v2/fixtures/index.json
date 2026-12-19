@@ -7247,7 +7247,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"0cb57a927dcd96beb564644fbd8af7ac7683afaca90c8f90e1c6ae320ed3f8cd\""
+        "ETag": "W/\"9f817210bec50b9161c44e040213a2e21d93d500b611a2cc2ef6ee744f94f1cb\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminInsightsCapabilities",
@@ -7315,28 +7315,6 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminInsightsPeople",
       "body_file": "get_admin_insights_people_ok.json"
-    },
-    {
-      "name": "get_admin_insights_problems_capabilities_ok",
-      "operation_id": "getAdminInsightsProblemsCapabilities",
-      "scenario": "The administrator can request timelines and paginated lists of playback problems.",
-      "request": {
-        "method": "GET",
-        "path": "/api/v2/admin/insights/problems/capabilities",
-        "headers": {
-          "Authorization": "Bearer tok-admin",
-          "X-Profile-Id": "p-primary"
-        }
-      },
-      "expected_status": 200,
-      "response_headers": {
-        "Cache-Control": "private, no-cache",
-        "Content-Type": "application/json",
-        "ETag": "W/\"d97e9c9b2d1c3abeb4708a2071e3523cddd928744a3d8d5caa4343e6739b6578\""
-      },
-      "response_media_type": "application/json",
-      "schema": "#/components/schemas/AdminInsightsProblemsCapabilities",
-      "body_file": "get_admin_insights_problems_capabilities_ok.json"
     },
     {
       "name": "get_admin_insights_problems_ok",

@@ -120,11 +120,10 @@ describe("Insights tab queries keep the previous result while a new key loads", 
 
 describe("Problems capability negotiation", () => {
   afterEach(cleanup);
-  it("keeps paging and kind filters off the legacy route after a missing capability", async () => {
+  it("keeps paging and kind filters off the legacy route on a server without the paged read", async () => {
     mocks.request.mockImplementation(
       async (route: string, { query }: { query?: Record<string, unknown> }) => {
-        if (route.endsWith("/capabilities"))
-          throw new V2TransportError(route, 404, "unknown route");
+        if (route.endsWith("/capabilities")) return { problems: true };
         if (!route.endsWith("/problems") || query?.problem_kind || query?.problems_limit)
           throw Error("unsupported query");
         return { problems: [{ session_id: "legacy" }] };
@@ -136,26 +135,12 @@ describe("Problems capability negotiation", () => {
       { wrapper },
     );
     await waitFor(() => expect(result.current.query.data?.problems[0]?.session_id).toBe("legacy"));
-  });
-  it.each([
-    { allowed: false, available: true, state: "available" },
-    { allowed: false, available: false, state: "disabled" },
-    { allowed: true, available: false, state: "available" },
-  ])("does not read either endpoint without an active grant (%j)", async (document) => {
-    mocks.request.mockReset().mockResolvedValue(document);
-    const { result } = renderHook(() => useAdminInsightsProblems(window7d, {}), { wrapper });
-    await waitFor(() => expect(result.current.capability.isSuccess).toBe(true));
-    expect(result.current.capability.data).toBe(
-      document.state === "available" && document.available ? "denied" : "unavailable",
-    );
-    expect(result.current.query.fetchStatus).toBe("idle");
-    expect(mocks.request).toHaveBeenCalledTimes(1);
+    expect(result.current.paged).toBe(false);
   });
   it("drops paging parameters and controls when an older node serves the page request", async () => {
     mocks.request.mockImplementation(
       async (route: string, { query }: { query?: Record<string, unknown> }) => {
-        if (route.endsWith("/capabilities"))
-          return { allowed: true, available: true, state: "available" };
+        if (route.endsWith("/capabilities")) return { problems: true, problems_page: true };
         if (route.endsWith("/page")) throw new V2TransportError(route, 404, "unknown route");
         if (query?.problems_cursor || query?.problem_kind) throw Error("unsupported query");
         return { problems: [{ session_id: "legacy" }] };

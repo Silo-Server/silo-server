@@ -184,7 +184,7 @@ export function ProblemsTab({
   const refusalsPage = useProblemPage([refresh, scope, refusalKind], sizes.refusals, (size) =>
     setSize("refusals", size),
   );
-  const { capability, query } = useAdminInsightsProblems(scope, {
+  const { capabilities, paged, query } = useAdminInsightsProblems(scope, {
     include_total: true,
     groups_cursor: groupsPage.cursor,
     groups_limit: groupsPage.pageSize,
@@ -196,7 +196,7 @@ export function ProblemsTab({
     refusal_kind: refusalKind,
   });
   const data = query.data;
-  const showTimeline = capability.data === "paged" && !!data && "timeline" in data;
+  const showTimeline = !!data && "timeline" in data;
   // The router can commit the new filter after the click's local state updates.
   // Wait for that filter and its rows before measuring the destination.
   const pendingJump = useRef<ProblemsView["problemKind"] | ProblemsView["refusalKind"]>(undefined);
@@ -254,7 +254,7 @@ export function ProblemsTab({
     },
   ].filter((chip): chip is { param: string; label: string } => Boolean(chip));
 
-  if (capability.isPending || query.isLoading) {
+  if ((paged === undefined && capabilities.isPending) || query.isLoading) {
     return (
       <div className="space-y-5">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
@@ -268,32 +268,9 @@ export function ProblemsTab({
     );
   }
 
-  if (capability.data === "denied" || capability.data === "unavailable") {
-    return (
-      <InsightSectionError
-        error={
-          new Error(
-            t(
-              capability.data === "denied"
-                ? "error.permission_denied"
-                : "error.dependency_unavailable",
-            ),
-          )
-        }
-        onRetry={() => void capability.refetch()}
-      />
-    );
-  }
-
-  if (capability.error || query.error || !data) {
-    return (
-      <InsightSectionError
-        error={capability.error ?? query.error}
-        onRetry={() => {
-          void (capability.error ? capability : query).refetch();
-        }}
-      />
-    );
+  if (paged === undefined || query.error || !data) {
+    const failed = paged === undefined ? capabilities : query;
+    return <InsightSectionError error={failed.error} onRetry={() => void failed.refetch()} />;
   }
 
   const { coverage, totals } = data;
@@ -311,7 +288,7 @@ export function ProblemsTab({
     table: "groups" | "problems" | "refusals",
     page: ReturnType<typeof useProblemPage>,
   ) => {
-    if (capability.data === "paged" && "groups_page" in data) {
+    if ("groups_page" in data) {
       return (
         <ProblemPagination
           pagination={page}

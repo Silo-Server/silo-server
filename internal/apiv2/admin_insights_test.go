@@ -392,7 +392,6 @@ func adminInsightsFixtureCases() []fixtureCase {
 
 func adminInsightsProblemsPageFixtureCases() []fixtureCase {
 	return []fixtureCase{
-		{name: "get_admin_insights_problems_capabilities_ok", operationID: "getAdminInsightsProblemsCapabilities", method: http.MethodGet, path: Prefix + "/admin/insights/problems/capabilities", headers: actingRequestAdmin, status: 200, assertHeaders: []string{"Content-Type", "Cache-Control", "ETag"}, schema: "#/components/schemas/AdminInsightsProblemsCapabilities", scenario: "The administrator can request timelines and paginated lists of playback problems."},
 		{name: "get_admin_insights_problems_page_ok", operationID: "getAdminInsightsProblemsPage", method: http.MethodGet, path: Prefix + "/admin/insights/problems/page?range=30d&tz=UTC&group_by=client&include_total=true", headers: actingRequestAdmin, status: 200, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/AdminInsightsProblemsPage", scenario: "The report includes exact list totals and all three lists have reached their final page."},
 	}
 }
@@ -424,7 +423,6 @@ func TestAdminInsightsValidationAndMonitorScope(t *testing.T) {
 		"/admin/insights/titles/series-1?range=30d",
 		"/admin/insights/library?range=30d&refresh=true",
 		"/admin/insights/problems?range=30d&refresh=true",
-		"/admin/insights/problems/capabilities",
 		"/admin/insights/problems/page?refresh=true&groups_limit=25&problems_limit=10&problem_kind=problems&refusals_limit=50&refusal_kind=policy",
 		"/admin/insights/ai?range=30d&refresh=true",
 		"/admin/playback-history/sess-1",
@@ -449,8 +447,10 @@ func TestAdminInsightsValidationAndMonitorScope(t *testing.T) {
 	for _, query := range []string{"refusals_limit=0", "problems_limit=101", "groups_limit=-1", "refusal_kind=failed_start", "problem_kind=policy"} {
 		requireProblem(t, do(t, h, http.MethodGet, Prefix+"/admin/insights/problems/page?"+query, "", bearer("sa_admin")), TypeValidationFailed)
 	}
-	for _, path := range []string{"/admin/insights/problems", "/admin/insights/problems/page"} {
-		requireProblem(t, do(t, h, http.MethodGet, Prefix+path+"?tz=Local", "", bearer("sa_admin")), TypeValidationFailed)
+	// Only the paged read buckets days in PostgreSQL, which has no Local zone.
+	requireProblem(t, do(t, h, http.MethodGet, Prefix+"/admin/insights/problems/page?tz=Local", "", bearer("sa_admin")), TypeValidationFailed)
+	if rec := do(t, h, http.MethodGet, Prefix+"/admin/insights/problems?tz=Local", "", bearer("sa_admin")); rec.Code != http.StatusOK {
+		t.Fatalf("original Problems read with tz=Local: status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 	zone := requireProblem(t, do(t, h, http.MethodGet, Prefix+"/admin/insights/problems?tz=Invalid/Zone", "", bearer("sa_admin")), TypeValidationFailed)
 	if len(zone.Errors) != 1 || zone.Errors[0].Location != "query.tz" || zone.Errors[0].Code != codeInvalid {
@@ -471,7 +471,7 @@ func TestAdminInsightsValidationAndMonitorScope(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &caps); err != nil {
 		t.Fatal(err)
 	}
-	if !caps.Available || !caps.NodeEgressDaily || !caps.Problems {
+	if !caps.Available || !caps.NodeEgressDaily || !caps.Problems || !caps.ProblemsPage {
 		t.Fatalf("unexpected capabilities: %+v", caps)
 	}
 

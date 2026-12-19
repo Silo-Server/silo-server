@@ -397,24 +397,10 @@ type ProblemsPaging = Omit<
 >;
 
 export function useAdminInsightsProblems(scope: AdminInsightsProblemsQuery, page: ProblemsPaging) {
-  const capability = useAdminInsightQuery(
-    [...adminKeys.insightsRoot(), "problems", "capabilities"],
-    async (profileContext, signal) => {
-      try {
-        const response = await v2("GET /api/v2/admin/insights/problems/capabilities", {
-          profileContext,
-          signal,
-        });
-        if (response.available !== true || response.state !== "available") return "unavailable";
-        return response.allowed === true ? "paged" : "denied";
-      } catch (error) {
-        if (isMissingProblemsRoute(error)) return "legacy";
-        throw error;
-      }
-    },
-    { staleTime: 5 * 60_000 },
-  );
-  const paged = capability.data === "paged";
+  const capabilities = useAdminInsightsCapabilities();
+  // A failed background refetch keeps the last document, so a loaded tab keeps
+  // its reads. Servers without the member serve only the original read.
+  const paged = capabilities.data ? capabilities.data.problems_page === true : undefined;
   const query = useAdminInsightQuery<AdminInsightsProblems | AdminInsightsProblemsPage>(
     [...adminKeys.insightsRoot(), "problems", scope, paged ? page : null],
     async (profileContext, signal) => {
@@ -436,12 +422,9 @@ export function useAdminInsightsProblems(scope: AdminInsightsProblemsQuery, page
         signal,
       });
     },
-    {
-      enabled: capability.isSuccess && (paged || capability.data === "legacy"),
-      keepPrevious: true,
-    },
+    { enabled: paged !== undefined, keepPrevious: true },
   );
-  return { capability, query };
+  return { capabilities, paged, query };
 }
 
 /** Reads one movie or series. The server does not cache title detail, so it takes no refresh flag. */

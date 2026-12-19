@@ -2583,7 +2583,8 @@ window. The implementation and its edge cases are documented in
   whether Insights and its long-term per-node egress archive are configured (`available`,
   `node_egress_daily`), the Titles reads (`titles`), the `profile_id` filter
   (`profile_filter`), the Library read (`library`), the breakdown fields listed below
-  (`breakdowns`), the AI usage read (`ai_usage`), and the Problems read (`problems`).
+  (`breakdowns`), the AI usage read (`ai_usage`), the Problems read (`problems`) and the
+  paginated Problems read (`problems_page`).
 - `GET /api/v2/admin/insights/activity` (`getAdminInsightsActivity`) accepts optional
   `library_id`, `user_id` and `profile_id` filters and returns window totals (`plays`,
   `sessions`, completion and play-method counts over plays), auto-bucketed local-timezone
@@ -2714,12 +2715,11 @@ window. The implementation and its edge cases are documented in
   `heavy_buffering` + `refused_starts.fault`. `coverage.reports_since` is when the oldest stored
   plan row was created. The original read returns up to 200 groups, the newest 100 sessions
   and the newest 100 refusal groups.
-- `GET /api/v2/admin/insights/problems/capabilities` (`getAdminInsightsProblemsCapabilities`)
-  advertises the paginated read through `available`. Older servers without this endpoint
-  still support the original read when Insights advertises `problems`.
 - `GET /api/v2/admin/insights/problems/page` (`getAdminInsightsProblemsPage`) accepts the same
   window, filters and grouping as the original read. It adds independent pagination and kind
-  filters, row totals and a `timeline` of nonempty dates in `tz`, oldest first.
+  filters, row totals and a `timeline` of nonempty dates in `tz`, oldest first. The
+  Insights capability document advertises it as `problems_page`; servers without that
+  member serve only the original read.
   Each day counts sessions by start date and refused attempts by refusal date. The timeline
   counts each attempt separately, even when the table combines several into one row.
 
@@ -2750,8 +2750,9 @@ window. The implementation and its edge cases are documented in
   The response's `as_of` is the report cutoff. Each cursor carries that cutoff so later
   pages exclude newer session endings and refusal attempts. Cursors in one request must
   share a cutoff. Omit all three to start a new report. Late reports, corrections and
-  retention can still change rows and counts. Both Problems reads require an IANA zone
-  for `tz` and reject the server-local alias `Local` with `422`.
+  retention can still change rows and counts. This read requires an IANA zone for `tz`
+  and rejects the server-local alias `Local` with `422`, because PostgreSQL buckets its
+  timeline. The original read still accepts `Local`.
 
   Cursors are bound to the caller, list, report filters, grouping, sort, list size and
   that list's kind filter. Changing a list's size or kind resets only that list.

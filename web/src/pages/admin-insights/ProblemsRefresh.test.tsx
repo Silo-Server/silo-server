@@ -23,8 +23,11 @@ vi.mock("./InsightsDashboardPins", () => ({
 afterEach(() => {
   cleanup();
   account.id = 1;
+  capabilities.down = false;
   vi.unstubAllGlobals();
 });
+
+const capabilities = { down: false };
 
 function openProblems({
   expireRefusals = false,
@@ -45,9 +48,10 @@ function openProblems({
   const reads: URLSearchParams[] = [];
   vi.stubGlobal("fetch", async (raw: string) => {
     const { pathname, searchParams } = new URL(raw, "http://silo.test");
-    if (pathname.endsWith("/insights/capabilities")) return jsonResponse({ problems: true });
-    if (pathname.endsWith("/problems/capabilities"))
-      return jsonResponse({ available: true, allowed: true, state: "available" });
+    if (pathname.endsWith("/capabilities") && capabilities.down)
+      return new Response(null, { status: 503 });
+    if (pathname.endsWith("/insights/capabilities"))
+      return jsonResponse({ problems: true, problems_page: true });
     if (pathname.endsWith("/problems/page")) {
       reads.push(searchParams);
       if (fallback && reads.length > 1) return new Response(null, { status: 404 });
@@ -122,6 +126,14 @@ it("refreshes the cached first page without a cutoff when a later page is open",
         q.get("problem_kind"),
       ]),
   ).toEqual([["true", null, null, "heavy_buffering"]]);
+});
+
+it("keeps reading the report when the capability check fails during Refresh", async () => {
+  openProblems({});
+  await screen.findByText("First session");
+  capabilities.down = true;
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  await screen.findByText("Fresh session");
 });
 
 it("starts a fresh read when Refresh interrupts the initial load", async () => {
