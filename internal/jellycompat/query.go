@@ -25,6 +25,8 @@ type itemsQuery struct {
 	parentCollectionID     string
 	specificIDs            []string
 	specificCollectionIDs  []string
+	hasIDs                 bool
+	specificView           bool // Ids names the synthetic Collections view
 	itemTypes              []string
 	genreName              string
 	genres                 []string
@@ -40,7 +42,7 @@ type itemsQuery struct {
 	isNotFolder            bool   // Filters=IsNotFolder or IsFolder=false: leaf items only
 	includesOnlyLeafTypes  bool   // IncludeItemTypes names Episode and no Series or Season
 	includesEpisode        bool   // IncludeItemTypes names Episode
-	hasItemTypeFilter      bool   // true when IncludeItemTypes or ExcludeItemTypes was present in the request
+	hasItemTypeFilter      bool   // true for an explicit IncludeItemTypes or ExcludeItemTypes
 	wantsBoxSets           bool   // true when IncludeItemTypes contains BoxSet
 	wantsViews             bool   // true when IncludeItemTypes contains CollectionFolder
 	sortExplicit           bool   // true when SortBy was present in the request
@@ -133,16 +135,24 @@ func parseItemsQuery(r *http.Request, codec *ResourceIDCodec) itemsQuery {
 		}
 	}
 
-	// Every repeated Ids value counts, as in idsRequestCollectionsView.
+	result.isNotFolder = hasFilter(strings.Join(q.Values("Filters"), ","), "IsNotFolder") || strings.EqualFold(strings.TrimSpace(q.Get("IsFolder")), "false")
+	// Every repeated Ids value counts.
 	if ids := splitCommaValues(q.Values("Ids")); len(ids) > 0 {
+		result.hasIDs = true
 		keepsRouting := false
 		for _, raw := range ids {
 			if decoded, err := decodeItemID(codec, raw); err == nil && decoded != "" {
 				result.specificIDs = append(result.specificIDs, decoded)
+			} else if result.parentCollectionID != "" {
+				// A collection holds no views, BoxSets, or seasons.
+				continue
 			} else if collectionID, collErr := codec.DecodeStringID(EncodedIDCollection, raw); collErr == nil && collectionID != "" {
 				result.specificCollectionIDs = append(result.specificCollectionIDs, collectionID)
-			} else if _, libErr := codec.DecodeIntID(EncodedIDLibrary, raw); libErr == nil || isCollectionsViewID(raw) {
-				// A library or Collections view ID is routed as it was
+			} else if isCollectionsViewID(raw) {
+				result.specificView = true
+				keepsRouting = true
+			} else if _, libErr := codec.DecodeIntID(EncodedIDLibrary, raw); libErr == nil {
+				// A library ID is routed as it was
 				// before unmatched Ids returned empty.
 				keepsRouting = true
 			} else if seasonID, seasonErr := codec.DecodeStringID(EncodedIDSeason, raw); seasonErr == nil && seasonID != "" {
@@ -215,6 +225,11 @@ func parseItemsQuery(r *http.Request, codec *ResourceIDCodec) itemsQuery {
 	rawExcludedItemTypes := q.Values("ExcludeItemTypes")
 	result.hasItemTypeFilter = hasNonEmptyValues(rawItemTypes) || hasNonEmptyValues(rawExcludedItemTypes)
 	result.itemTypes = effectiveItemTypes(rawItemTypes, rawExcludedItemTypes)
+	// Excluding only non-media types such as BoxSet leaves all named videos eligible.
+	if len(result.specificIDs) > 0 && !hasNonEmptyValues(rawItemTypes) && hasNonEmptyValues(rawExcludedItemTypes) &&
+		len(mapIncludeItemTypes(rawExcludedItemTypes)) == 0 {
+		result.itemTypes = compatVideoTypeList
+	}
 	result.wantsBoxSets = includeItemTypesContain(rawItemTypes, "boxset")
 	result.wantsViews = includeItemTypesContain(rawItemTypes, "collectionfolder")
 	includedTypes := mapIncludeItemTypes(rawItemTypes)
@@ -238,7 +253,6 @@ func parseItemsQuery(r *http.Request, codec *ResourceIDCodec) itemsQuery {
 	result.hasRootFilter = hasAnyNonEmptyParam(q, jellyfinRootFilterParams)
 	result.isFavorite = hasFilter(q.Get("Filters"), "IsFavorite") || parseBool(q.Get("IsFavorite"), false)
 	result.isResumable = hasFilter(q.Get("Filters"), "IsResumable")
-	result.isNotFolder = hasFilter(q.Get("Filters"), "IsNotFolder") || strings.EqualFold(strings.TrimSpace(q.Get("IsFolder")), "false")
 
 	if hasFilter(q.Get("Filters"), "IsPlayed") {
 		result.isPlayed = new(true)

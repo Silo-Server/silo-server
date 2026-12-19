@@ -169,8 +169,11 @@ func TestNonRecursiveMixedBrowseFollowsJellyfinScope(t *testing.T) {
 		wantIDs      []string
 		wantEpisodes bool
 	}{
+		{"library excludes folders and movies", "IsFolder=false&ExcludeItemTypes=Movie", true, nil, false},
+		{"library leaf filter excludes movies", "Filters=IsNotFolder&ExcludeItemTypes=Movie", true, nil, false},
 		{"library exclude only", "ExcludeItemTypes=Season", true, []string{"movie-1", "movie-2"}, false},
 		{"library include", "IncludeItemTypes=Movie,Episode", true, []string{"movie-1", "movie-2", "ep-1", "ep-2", "ep-3"}, true},
+		{"root views are folders", "IsFolder=false", false, nil, false},
 		{"user root exclude only", "ExcludeItemTypes=Season", false, []string{"movie-1", "movie-2", "ep-1", "ep-2", "ep-3"}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -248,6 +251,30 @@ func TestFavoritesAndIdsWithEpisodeAndOtherTypesIncludeEpisodes(t *testing.T) {
 		{"IncludeItemTypes=Series,Episode&Recursive=true", []string{"ep-1"}, "collection-series", nil},
 		// A leaf lookup keeps no member series, as the leaf listing replaces
 		// it with its episodes (#5670); other lookups keep it.
+		{"Filters=IsNotFolder&Recursive=true", []string{"series", "movie-1"}, "collection-mixed", []string{"movie-1"}},
+		{"Recursive=true", []string{"movie-2", "movie-1"}, "collection-1", []string{"movie-1"}},
+		{"Recursive=true", []string{"collection-1", "movie-2", "movie-1"}, "collection-mixed", []string{"movie-1"}},
+		{"IsFolder=false&Recursive=true", []string{"collection-1", "series", "movie-2", "movie-1", "ep-1"}, "collection-mixed", []string{"movie-1", "ep-1"}},
+		{"IsFolder=false", nil, "series", nil},
+		{"Filters=IsNotFolder", []string{"collection-1"}, "", nil},
+		{"IsFolder=false", []string{"season-2"}, "", nil},
+		{"Filters=IsUnplayed&Filters=IsNotFolder", []string{"series", "movie-1"}, "", []string{"movie-1"}},
+		{"Filters=IsNotFolder&Filters=IsUnplayed", []string{"series", "movie-1"}, "", []string{"movie-1"}},
+		{"ExcludeItemTypes=BoxSet", []string{"season-1"}, "", nil},
+		{"ExcludeItemTypes=BoxSet&Limit=0", []string{"library"}, "", nil},
+		{"ExcludeItemTypes=BoxSet", []string{"movie-1"}, "", []string{"movie-1"}},
+		{"ExcludeItemTypes=BoxSet&SortBy=SortName", []string{"movie-1"}, "", []string{"movie-1"}},
+		{"ExcludeItemTypes=BoxSet&Recursive=true", []string{"movie-1", "movie-2"}, "collection-1", []string{"movie-1"}},
+		{"ExcludeItemTypes=BoxSet&IsFolder=false", []string{"movie-1"}, "", []string{"movie-1"}},
+		{"IncludeItemTypes=BoxSet", []string{"collection-1", "movie-1"}, "collection-mixed", nil},
+		{"MediaTypes=Audio&SortBy=SortName&Limit=0", []string{"collection-1", "movie-1"}, "collection-mixed", nil},
+		{"MediaTypes=Audio&IsFolder=false", []string{"movie-1"}, "", nil},
+		{"MediaTypes=Audio&Filters=IsNotFolder&Limit=0", []string{"movie-1"}, "", nil},
+		{"IsFolder=false", []string{"series", "movie-1"}, "", []string{"movie-1"}},
+		{"IsFolder=false&IncludeItemTypes=Series", []string{"series"}, "", nil},
+		{"Filters=IsNotFolder&IncludeItemTypes=BoxSet", nil, "", nil},
+		{"IsFolder=false&IncludeItemTypes=BoxSet,Movie&ParentId=" + collectionsViewID, nil, "", nil},
+		{"IsFolder=false&Ids=" + collectionsViewID, []string{"series", "movie-1", "movie-2"}, "collection-1", []string{"movie-1"}},
 		{"Filters=IsNotFolder&Recursive=true&SortBy=SortName", []string{"series", "movie-1"}, "collection-mixed", []string{"movie-1"}},
 		{"IsFolder=false&Recursive=true&SortBy=SortName", []string{"series"}, "collection-mixed", nil},
 		{"IncludeItemTypes=Series,Episode&Filters=IsNotFolder&Recursive=true", []string{"series", "ep-1"}, "collection-mixed", []string{"ep-1"}},
@@ -279,7 +306,17 @@ func TestFavoritesAndIdsWithEpisodeAndOtherTypesIncludeEpisodes(t *testing.T) {
 			if len(tc.ids) > 0 {
 				encoded := make([]string, len(tc.ids))
 				for i, id := range tc.ids {
-					encoded[i] = h.codec.EncodeStringID(EncodedIDItem, id)
+					if id == "library" {
+						encoded[i] = h.codec.EncodeIntID(EncodedIDLibrary, 1)
+						continue
+					}
+					kind := EncodedIDItem
+					if strings.HasPrefix(id, "collection") {
+						kind = EncodedIDCollection
+					} else if strings.HasPrefix(id, "season") {
+						kind = EncodedIDSeason
+					}
+					encoded[i] = h.codec.EncodeStringID(kind, id)
 				}
 				path += "&Ids=" + strings.Join(encoded, ",")
 			}

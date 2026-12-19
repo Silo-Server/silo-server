@@ -310,20 +310,35 @@ narrow both parts the same way, so `Ids` with a type filter that names
 `Episode` returns the named episodes. A series or season `ParentId` keeps
 such a lookup to its own episodes, as in Jellyfin, and a collection
 `ParentId` keeps it to the collection's members, the episodes of an
-episode-scoped smart collection included. A recursive lookup that also
-filters or sorts and asks for the collection's playable leaves (an
+episode-scoped smart collection included. This also applies to unsorted
+lookups and lists that name another collection or the Collections view.
+`Filters=IsNotFolder` and `IsFolder=false` exclude series, seasons, BoxSets,
+and library views before paging and counting on `/Items`. They preserve
+collection order and the membership limit of a smart collection. A bare
+`IsFolder=false` at the user root leaves no library views. As with other
+`Filters` values, `Filters=IsNotFolder` at the root searches the catalog.
+A recursive browse with either folder filter can list episodes without
+an explicit type. A non-recursive library browse still needs an explicit
+`IncludeItemTypes` naming `Episode` to return episodes.
+
+For a lookup by `Ids`, excluding only `BoxSet` or `Folder` leaves named
+movies, series and episodes eligible. Other filters still apply. For
+example, `MediaTypes=Audio&IsFolder=false` returns no named videos and
+counts none toward `TotalRecordCount`, even with `Limit=0`.
+
+A recursive lookup that asks for the collection's playable leaves (an
 `IncludeItemTypes` that names `Episode` but no `Series` or `Season`, or
 `Filters=IsNotFolder` or `IsFolder=false`) keeps only the members that listing
 returns: movies and episodes, and, when it allows `Episode`, the episodes of
 member series in place of the series. It leaves out other members, such as
-series. An `Ids` lookup that neither filters nor sorts does not apply a
-collection `ParentId` yet (#5771). A catalog, search, or user-state filter
+series. A catalog, search, or user-state filter
 keeps it to the direct members, as it does the listing. Without
 `IncludeItemTypes` or `ExcludeItemTypes`,
 a favorites request at the user root or a recursive one under a library
 `ParentId`, and an `Ids` lookup that also filters or sorts, ask for every type,
 as in Jellyfin, so they return favorite or named episodes the same way. A
-browse without a type filter, favorites or `Ids` still lists no episodes.
+catalog browse without a type filter, folder filter, favorites or `Ids`
+still lists no episodes.
 
 `/Shows/{id}/Episodes` accepts numeric `Season`, `SeasonId`, `StartItemId`,
 `StartIndex`, and `Limit`. As in Jellyfin 12.1, an explicit `SeasonId` selects
@@ -336,9 +351,10 @@ When `Limit` is omitted, episode listings on this route and series/season
 requested page size, subject to the 1,000-row cap; `Limit=0` requests only the
 count. Longer lists still require paging using `TotalRecordCount` and
 `StartIndex`. An `/Items?Ids=` request without `Limit` returns every named
-item the viewer can see, as in Jellyfin. When it names no collection and also
-filters, searches, or sorts, that list is capped at 1,000 rows. Other `/Items`
-browsing retains the 24-row default.
+item the viewer can see, as in Jellyfin. Filtered, searched, or sorted lookups are
+capped at 1,000 rows when only media IDs remain. Collection and view IDs
+discarded by a collection parent or a folder exclusion do not bypass this cap.
+Other `/Items` browsing retains the 24-row default.
 
 `/Items?ParentId={boxSetId}` lists a collection's members (movies, series, and
 the episodes of episode-scoped smart collections) in the order the native API

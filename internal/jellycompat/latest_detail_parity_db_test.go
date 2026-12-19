@@ -475,6 +475,11 @@ func normalizeJSON(t *testing.T, raw []byte) []byte {
 // cross-library page.
 func TestLatestMatchesDetailRenderingDB(t *testing.T) {
 	f := newLatestParityFixture(t, 6, 3, 4)
+	t.Run("folder exclusion keeps grouped TV series", func(t *testing.T) {
+		got, _, _ := f.serveLatest(t, f.latestRequest(latestInfuseFields, f.tvLib, url.Values{"IsFolder": {"false"}}))
+		want, _, _ := f.serveLatest(t, f.latestRequest(latestInfuseFields, f.tvLib, nil))
+		assertSameLatestJSON(t, "TV library", got, want)
+	})
 	for _, tc := range []struct {
 		name    string
 		fields  string
