@@ -54,6 +54,21 @@ func (r *FileRepository) holdMoveSource(ctx context.Context, moved *scanStateFil
 	return nil
 }
 
+// heldMoveSources lists the paths of the folder's rows that a move holds.
+// It runs only after a walk lost track of a move, so it reads them directly.
+func (r *FileRepository) heldMoveSources(ctx context.Context, folderID int) ([]string, error) {
+	rows, err := r.pool.Query(ctx, `SELECT file_path FROM media_files
+		WHERE media_folder_id = $1 AND identity_json ? 'pending_move'`, folderID)
+	if err != nil {
+		return nil, fmt.Errorf("listing held move sources: %w", err)
+	}
+	paths, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("listing held move sources: %w", err)
+	}
+	return paths, nil
+}
+
 // A failed repair or relink leaves the selected row at its old path. The walk
 // only saw the destination, so cleanup must spare the source for retry.
 type moveRecoveryError struct {
@@ -68,6 +83,10 @@ func (e *moveRecoveryError) Unwrap() error { return e.err }
 
 var errScanRecoveryFailed = errors.New("pending file repair failed")
 
+// errMoveDiscoveryFailed reports a relink that failed before it knew its
+// source. The walk cannot tell which held move the file would have resumed.
+var errMoveDiscoveryFailed = errors.New("looking up the moved file's source failed")
+
 // A failed repair, rejected identity write or failed move invalidates the
 // tallies that counted that file. Keep unrelated roots and groups eligible.
 type scanWriteConflicts struct {
@@ -75,9 +94,18 @@ type scanWriteConflicts struct {
 	moveSources              []string
 	rejectedPaths            []string
 	roots, locations, groups map[string]bool
+	// movesUnsettled reports a relink that failed before it found its
+	// source, so this walk cannot show that any held move was abandoned.
+	movesUnsettled bool
 }
 
 func (c *scanWriteConflicts) record(err error, root string, group fileGroupAssignment) {
+	if errors.Is(err, errMoveDiscoveryFailed) {
+		c.mu.Lock()
+		c.movesUnsettled = true
+		c.mu.Unlock()
+		return
+	}
 	move, failedMove := errors.AsType[*moveRecoveryError](err)
 	if !failedMove && !errors.Is(err, errScanIdentityChanged) && !errors.Is(err, errScanRecoveryFailed) {
 		return
@@ -276,7 +304,7 @@ func (s *Scanner) tryRelinkMovedFile(
 ) (bool, error) {
 	candidates, err := s.fileRepo.MovedFileCandidates(ctx, folder.ID, filePath, fileSize, fileHash)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("%w: %w", errMoveDiscoveryFailed, err)
 	}
 	isStandIn := func(candidate *scanStateFile) bool { return standIn != nil && candidate.ID == standIn.row.ID }
 	if slices.ContainsFunc(candidates, func(candidate *scanStateFile) bool {
@@ -292,14 +320,14 @@ func (s *Scanner) tryRelinkMovedFile(
 	// A row whose file has no video is never relinked; the file is probed at
 	// its new path like a new one.
 	if candidates, err = s.dropNoVideoCandidates(ctx, folder, candidates); err != nil {
-		return false, err
+		return false, fmt.Errorf("%w: %w", errMoveDiscoveryFailed, err)
 	}
 	if len(candidates) == 0 {
 		return false, nil
 	}
 	configuredPaths, err := s.configuredFolderPaths(ctx, folder)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("%w: %w", errMoveDiscoveryFailed, err)
 	}
 	newIdentity := pathMatchIdentityOf(filePath, folder.Type, assignment.LibraryRootPath)
 	same := make([]movedFileCandidate, 0, len(candidates))

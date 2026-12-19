@@ -1606,6 +1606,7 @@ type scopedScan struct {
 	// pruning, which would otherwise prune against a partial inventory.
 	walkFailures        []string
 	failedMoveSources   []string
+	movesUnsettled      bool
 	conflictedLocations map[string]bool
 	deletedContentIDs   []string
 }
@@ -1678,6 +1679,7 @@ func (s *Scanner) scanFolderByRoots(
 	// as an offline root's do.
 	unreadablePaths := make([]string, 0)
 	var moveSources []string
+	movesUnsettled := false
 	conflictedLocations := make(map[string]bool)
 	var staleSnapshots bool
 	var pendingMissing []scanPresence
@@ -1739,6 +1741,7 @@ func (s *Scanner) scanFolderByRoots(
 			// A move can cross roots. Protect its old path in later scopes
 			// and in the final trash sweep without reporting a walk failure.
 			moveSources = append(moveSources, scope.failedMoveSources...)
+			movesUnsettled = movesUnsettled || scope.movesUnsettled
 			scopeProtected = append(scopeProtected, moveSources...)
 			if !cleanupArmed {
 				scopeProtected = append(scopeProtected, suspectRoots...)
@@ -1892,6 +1895,15 @@ func (s *Scanner) scanFolderByRoots(
 	// discovers protection must land here, or the trash sweep will delete rows
 	// this scan never verified.
 	protectedScanRoots := append(append([]string(nil), unreachableRoots...), suspectRoots...)
+	if movesUnsettled {
+		// A file whose source lookup failed may resume any held move.
+		// Spare them all, as for a move that failed after finding its source.
+		held, err := s.fileRepo.heldMoveSources(ctx, folder.ID)
+		if err != nil {
+			return nil, err
+		}
+		moveSources = append(moveSources, held...)
+	}
 	protectedScanRoots = append(protectedScanRoots, moveSources...)
 	for _, unreadable := range unreadablePaths {
 		protectedScanRoots = appendUniquePath(protectedScanRoots, unreadable)
@@ -2289,6 +2301,7 @@ func (s *Scanner) scanScope(
 		result:              result,
 		walkFailures:        walkFailures,
 		failedMoveSources:   run.conflicts.moveSources,
+		movesUnsettled:      run.conflicts.movesUnsettled,
 		conflictedLocations: run.conflicts.locations,
 	}, nil
 }

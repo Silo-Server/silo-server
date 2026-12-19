@@ -2578,6 +2578,7 @@
 ./internal/scanner TestFullScanReportsOfflineNestedRootsDB
 ./internal/scanner TestFullScanCountsUnseenFilesOnceWhenOneRootDropsDB
 ./internal/scanner TestFullScanPreservesCatalogItemForRenewedMoveDB
+./internal/scanner TestFullScanKeepsHeldMoveWhenCandidateLookupFailsDB
 ./internal/scanner TestDelayedSubtreeConfirmationDoesNotHideDeletionDB
 ./internal/scanner TestSnapshotSweepKeepsRowsBackedByFilesDB
 
