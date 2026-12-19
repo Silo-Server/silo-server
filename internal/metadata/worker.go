@@ -286,33 +286,34 @@ func (w *MatchWorker) processFileWithFolderCache(ctx context.Context, file *mode
 
 	req := w.buildProcessRequestForGroup(ctx, file, skeleton, nil, folder.paths...)
 	result, err := w.service.Process(ctx, req)
+	contentID := resultContentID(result, skeleton.ContentID)
 	if err != nil {
 		slog.WarnContext(ctx, "metadata: enrichment failed", "component", "metadata",
 			"file_id", file.ID, "path", file.FilePath, "error", err)
-		w.logStatusUpdateFailure(ctx, skeleton.ContentID, "unmatched", "content_id", skeleton.ContentID, "file_id", file.ID, "path", file.FilePath)
+		w.logStatusUpdateFailure(ctx, contentID, "unmatched", "content_id", contentID, "file_id", file.ID, "path", file.FilePath)
 		// For series items, synthesize fallback episode structure so episodes
 		// are visible even when no provider match was found.
 		if skeleton.Type == "series" {
-			if fbErr := w.service.SynthesizeFallbackEpisodes(ctx, skeleton.ContentID); fbErr != nil {
+			if fbErr := w.service.SynthesizeFallbackEpisodes(ctx, contentID); fbErr != nil {
 				slog.WarnContext(ctx, "metadata: fallback episode synthesis failed after enrichment error", "component", "metadata",
-					"content_id", skeleton.ContentID, "error", fbErr)
+					"content_id", contentID, "error", fbErr)
 			}
 		}
 		return
 	}
 
 	if result != nil && !result.Updated {
-		w.logStatusUpdateFailure(ctx, skeleton.ContentID, "unmatched", "content_id", skeleton.ContentID, "file_id", file.ID, "path", file.FilePath)
+		w.logStatusUpdateFailure(ctx, contentID, "unmatched", "content_id", contentID, "file_id", file.ID, "path", file.FilePath)
 		// Same fallback synthesis for series when no provider data was returned.
 		if skeleton.Type == "series" {
-			if fbErr := w.service.SynthesizeFallbackEpisodes(ctx, skeleton.ContentID); fbErr != nil {
+			if fbErr := w.service.SynthesizeFallbackEpisodes(ctx, contentID); fbErr != nil {
 				slog.WarnContext(ctx, "metadata: fallback episode synthesis failed for unmatched series", "component", "metadata",
-					"content_id", skeleton.ContentID, "error", fbErr)
+					"content_id", contentID, "error", fbErr)
 			}
 		}
 		return
 	}
-	w.publishCatalogItemChanged(ctx, file.MediaFolderID, resultContentID(result, skeleton.ContentID), "metadata_updated")
+	w.publishCatalogItemChanged(ctx, file.MediaFolderID, contentID, "metadata_updated")
 }
 
 func (w *MatchWorker) buildProcessRequestForGroup(ctx context.Context, representative *models.MediaFile, skeleton *skeletonResult, preloadedGroupFiles []*models.MediaFile, libraryRoots ...string) ProcessRequest {
@@ -892,6 +893,7 @@ func (w *MatchWorker) processQueuedMovieFile(ctx context.Context, job models.Mov
 	if skeleton.IsNew || reusedLinkedItem {
 		req := w.buildProcessRequestForGroup(ctx, file, skeleton, nil, folder.paths...)
 		result, processErr := w.service.Process(ctx, req)
+		contentID := resultContentID(result, skeleton.ContentID)
 		if processErr != nil {
 			queueErr := truncateSeriesQueueError(processErr.Error())
 			if updateErr := w.movieClaimer.UpdateError(ctx, file.ID, job.LeaseToken, queueErr); updateErr != nil {
@@ -906,7 +908,7 @@ func (w *MatchWorker) processQueuedMovieFile(ctx context.Context, job models.Mov
 				"path", file.FilePath,
 				"error", processErr,
 			)
-			w.logStatusUpdateFailure(ctx, skeleton.ContentID, "unmatched", "content_id", skeleton.ContentID, "file_id", file.ID, "path", file.FilePath)
+			w.logStatusUpdateFailure(ctx, contentID, "unmatched", "content_id", contentID, "file_id", file.ID, "path", file.FilePath)
 			return false
 		} else if result != nil && !result.Updated && !result.Pinned {
 			if updateErr := w.updateMovieFailure(ctx, file.ID, job.LeaseToken, result.Decision); updateErr != nil {
@@ -916,12 +918,12 @@ func (w *MatchWorker) processQueuedMovieFile(ctx context.Context, job models.Mov
 					"error", updateErr,
 				)
 			}
-			w.logStatusUpdateFailure(ctx, skeleton.ContentID, "unmatched", "content_id", skeleton.ContentID, "file_id", file.ID, "path", file.FilePath)
+			w.logStatusUpdateFailure(ctx, contentID, "unmatched", "content_id", contentID, "file_id", file.ID, "path", file.FilePath)
 			return false
 		} else if result == nil || !result.Pinned {
 			// A pinned result is an item an admin left unmatched: nothing
 			// matched or changed, and the job is complete.
-			w.publishCatalogItemChanged(ctx, file.MediaFolderID, resultContentID(result, skeleton.ContentID), "metadata_updated")
+			w.publishCatalogItemChanged(ctx, file.MediaFolderID, contentID, "metadata_updated")
 		}
 	}
 
@@ -1377,6 +1379,7 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 				}
 				req := w.buildProcessRequestForGroup(ctx, representative, skeleton, groupFiles, folder.paths...)
 				result, processErr := w.service.Process(ctx, req)
+				contentID := resultContentID(result, skeleton.ContentID)
 				if processErr != nil {
 					queueErr := truncateSeriesQueueError(processErr.Error())
 					if updateErr := w.seriesClaimer.UpdateError(ctx, job.MediaFolderID, job.ObservedRootPath, job.LeaseToken, queueErr); updateErr != nil {
@@ -1386,33 +1389,33 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 						"file_id", representative.ID,
 						"path", representative.FilePath,
 						"error", processErr)
-					w.logStatusUpdateFailure(ctx, skeleton.ContentID, "unmatched",
-						"content_id", skeleton.ContentID,
+					w.logStatusUpdateFailure(ctx, contentID, "unmatched",
+						"content_id", contentID,
 						"file_id", representative.ID,
 						"path", representative.FilePath)
-					if fbErr := w.service.SynthesizeFallbackEpisodes(ctx, skeleton.ContentID); fbErr != nil {
+					if fbErr := w.service.SynthesizeFallbackEpisodes(ctx, contentID); fbErr != nil {
 						slog.WarnContext(ctx, "metadata: fallback episode synthesis failed after series root enrichment error", "component", "metadata",
-							"content_id", skeleton.ContentID, "error", fbErr)
+							"content_id", contentID, "error", fbErr)
 					}
 					return 0, nil
 				}
 				if result != nil && result.Pinned {
-					w.synthesizePinnedSeriesEpisodes(ctx, skeleton.ContentID)
+					w.synthesizePinnedSeriesEpisodes(ctx, contentID)
 				} else if result != nil && !result.Updated {
 					if updateErr := w.updateSeriesFailure(ctx, job.MediaFolderID, job.ObservedRootPath, job.LeaseToken, result.Decision); updateErr != nil {
 						return 0, updateErr
 					}
-					w.logStatusUpdateFailure(ctx, skeleton.ContentID, "unmatched",
-						"content_id", skeleton.ContentID,
+					w.logStatusUpdateFailure(ctx, contentID, "unmatched",
+						"content_id", contentID,
 						"file_id", representative.ID,
 						"path", representative.FilePath)
-					if fbErr := w.service.SynthesizeFallbackEpisodes(ctx, skeleton.ContentID); fbErr != nil {
+					if fbErr := w.service.SynthesizeFallbackEpisodes(ctx, contentID); fbErr != nil {
 						slog.WarnContext(ctx, "metadata: fallback episode synthesis failed for unmatched series root", "component", "metadata",
-							"content_id", skeleton.ContentID, "error", fbErr)
+							"content_id", contentID, "error", fbErr)
 					}
 					return 0, nil
 				} else {
-					w.publishCatalogItemChanged(ctx, job.MediaFolderID, resultContentID(result, skeleton.ContentID), "metadata_updated")
+					w.publishCatalogItemChanged(ctx, job.MediaFolderID, contentID, "metadata_updated")
 				}
 			}
 			if err := w.service.ensureSeriesEpisodeLinks(ctx, representative.ContentID); err != nil {
@@ -1493,6 +1496,7 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 	if needsInitialMatch && skeleton.ItemStatus != "ambiguous" {
 		req := w.buildProcessRequestForGroup(ctx, representative, skeleton, groupFiles, folder.paths...)
 		result, processErr := w.service.Process(ctx, req)
+		contentID := resultContentID(result, skeleton.ContentID)
 		if processErr != nil {
 			queueErr := truncateSeriesQueueError(processErr.Error())
 			if updateErr := w.seriesClaimer.UpdateError(ctx, job.MediaFolderID, job.ObservedRootPath, job.LeaseToken, queueErr); updateErr != nil {
@@ -1502,42 +1506,42 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 				"file_id", representative.ID,
 				"path", representative.FilePath,
 				"error", processErr)
-			w.logStatusUpdateFailure(ctx, skeleton.ContentID, "unmatched",
-				"content_id", skeleton.ContentID,
+			w.logStatusUpdateFailure(ctx, contentID, "unmatched",
+				"content_id", contentID,
 				"file_id", representative.ID,
 				"path", representative.FilePath,
 				"folder_id", job.MediaFolderID,
 				"observed_root_path", job.ObservedRootPath,
 			)
-			if fbErr := w.service.SynthesizeFallbackEpisodes(ctx, skeleton.ContentID); fbErr != nil {
+			if fbErr := w.service.SynthesizeFallbackEpisodes(ctx, contentID); fbErr != nil {
 				slog.WarnContext(ctx, "metadata: fallback episode synthesis failed after enrichment error", "component", "metadata",
-					"content_id", skeleton.ContentID,
+					"content_id", contentID,
 					"error", fbErr,
 				)
 			}
 			return 0, nil
 		} else if result != nil && result.Pinned {
-			w.synthesizePinnedSeriesEpisodes(ctx, skeleton.ContentID)
+			w.synthesizePinnedSeriesEpisodes(ctx, contentID)
 		} else if result != nil && !result.Updated {
 			if updateErr := w.updateSeriesFailure(ctx, job.MediaFolderID, job.ObservedRootPath, job.LeaseToken, result.Decision); updateErr != nil {
 				return 0, updateErr
 			}
-			w.logStatusUpdateFailure(ctx, skeleton.ContentID, "unmatched",
-				"content_id", skeleton.ContentID,
+			w.logStatusUpdateFailure(ctx, contentID, "unmatched",
+				"content_id", contentID,
 				"file_id", representative.ID,
 				"path", representative.FilePath,
 				"folder_id", job.MediaFolderID,
 				"observed_root_path", job.ObservedRootPath,
 			)
-			if fbErr := w.service.SynthesizeFallbackEpisodes(ctx, skeleton.ContentID); fbErr != nil {
+			if fbErr := w.service.SynthesizeFallbackEpisodes(ctx, contentID); fbErr != nil {
 				slog.WarnContext(ctx, "metadata: fallback episode synthesis failed for unmatched series", "component", "metadata",
-					"content_id", skeleton.ContentID,
+					"content_id", contentID,
 					"error", fbErr,
 				)
 			}
 			return 0, nil
 		} else {
-			w.publishCatalogItemChanged(ctx, job.MediaFolderID, resultContentID(result, skeleton.ContentID), "metadata_updated")
+			w.publishCatalogItemChanged(ctx, job.MediaFolderID, contentID, "metadata_updated")
 		}
 	}
 
@@ -1979,10 +1983,11 @@ func (w *MatchWorker) RetryUnmatchedItemsByFolderAndPathPrefix(ctx context.Conte
 			FolderID:  formatFolderID(folderID),
 			Mode:      ModeScheduledRefresh,
 		})
+		effectiveContentID := resultContentID(result, contentID)
 		unresolved := processErr != nil || result == nil || !result.Updated
-		if unresolved && w.retryItemGone(ctx, contentID, processErr) {
+		if unresolved && w.retryItemGone(ctx, effectiveContentID, processErr) {
 			slog.DebugContext(ctx, "metadata: scoped retry skipped item resolved since listing", "component", "metadata",
-				"content_id", contentID,
+				"content_id", effectiveContentID,
 				"folder_id", folderID,
 				"path_prefix", pathPrefix)
 			continue
@@ -1991,7 +1996,7 @@ func (w *MatchWorker) RetryUnmatchedItemsByFolderAndPathPrefix(ctx context.Conte
 		if processErr != nil {
 			stillUnmatched++
 			slog.WarnContext(ctx, "metadata: scoped retry failed", "component", "metadata",
-				"content_id", contentID,
+				"content_id", effectiveContentID,
 				"folder_id", folderID,
 				"path_prefix", pathPrefix,
 				"error", processErr)
@@ -2001,7 +2006,7 @@ func (w *MatchWorker) RetryUnmatchedItemsByFolderAndPathPrefix(ctx context.Conte
 			stillUnmatched++
 			continue
 		}
-		w.publishCatalogItemChanged(ctx, folderID, resultContentID(result, contentID), "metadata_updated")
+		w.publishCatalogItemChanged(ctx, folderID, effectiveContentID, "metadata_updated")
 	}
 
 	if repaired, repairErr := w.service.repairMatchedDuplicateProviderOwnersByFolderAndPathPrefix(ctx, folderID, pathPrefix); repairErr != nil {
