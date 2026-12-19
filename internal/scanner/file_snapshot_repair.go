@@ -476,25 +476,48 @@ func queueSnapshotRepair(batch *pgx.Batch, folderID int, current models.ScannedM
 // Another scan may have committed file changes without updating locations.
 // Old links survive retries, and the sample itself can predate those links.
 //
-// A flat library keeps thousands of groups at one root, so only recheck all
-// of them when the root splits, stops being split or has no location yet.
+// A flat library keeps thousands of groups at one root, so a root that was
+// and still is split keeps its stored counts, and only a root that splits,
+// stops being split or has no location yet rechecks all of its groups.
 // Otherwise no group sampled there gains or loses an alternative root. The
 // named groups and the group the scanned file samples (a retry after its
 // write committed) cover a sample that left, and groups that link the root
 // but sample elsewhere carry that other root's repair. A stale sample an
 // interrupted walk left elsewhere at the root waits for a directory scan.
-const fileSnapshotRepairSQL = `WITH here AS MATERIALIZED (
+const fileSnapshotRepairSQL = `WITH stored AS MATERIALIZED (
+	SELECT content_group_count, observed_file_count, sample_file_path, location_type
+	FROM observed_media_locations WHERE media_folder_id = $1 AND observed_root_path = $2
+), steady AS MATERIALIZED (
+	-- A root the last directory scan stored as split that still holds two
+	-- groups keeps its stored counts, as single-file scans keep file counts.
+	-- Counting a flat library's root exactly costs a sort of every file there.
+	SELECT NOT $7::bool AND EXISTS (SELECT 1 FROM stored WHERE content_group_count > 1) AND EXISTS (
+		SELECT 1 FROM (
+			SELECT group_key_version, content_group_key FROM media_files
+			WHERE media_folder_id = $1 AND observed_root_path = $2 AND missing_since IS NULL
+			LIMIT 1
+		) first JOIN media_files other ON other.media_folder_id = $1 AND other.observed_root_path = $2
+			AND other.missing_since IS NULL
+			AND (other.group_key_version, other.content_group_key) <> (first.group_key_version, first.content_group_key)
+	) AS kept
+), here AS MATERIALIZED (
+	SELECT content_group_count::bigint AS groups, 0 AS version, ''::text AS key,
+		observed_file_count::bigint AS files, sample_file_path AS sample, location_type
+	FROM stored WHERE (SELECT kept FROM steady)
+	UNION ALL
 	-- Group first: a hash aggregate on two columns is far cheaper than
 	-- count(DISTINCT) over row values at a root with thousands of groups.
-	SELECT count(*) AS groups, min(group_key_version) AS version, min(content_group_key) AS key,
-		COALESCE(sum(files), 0) AS files, min(sample) AS sample, min(location_type) AS location_type
-	FROM (
-		SELECT group_key_version, content_group_key, count(*) AS files,
-			min(file_path) AS sample, min(base_type) AS location_type
-		FROM media_files WHERE media_folder_id = $1 AND observed_root_path = $2
-			AND missing_since IS NULL
-		GROUP BY group_key_version, content_group_key
-	) per_group
+	SELECT * FROM (
+		SELECT count(*) AS groups, min(group_key_version) AS version, min(content_group_key) AS key,
+			COALESCE(sum(files), 0) AS files, min(sample) AS sample, min(location_type) AS location_type
+		FROM (
+			SELECT group_key_version, content_group_key, count(*) AS files,
+				min(file_path) AS sample, min(base_type) AS location_type
+			FROM media_files WHERE media_folder_id = $1 AND observed_root_path = $2
+				AND missing_since IS NULL
+			GROUP BY group_key_version, content_group_key
+		) per_group
+	) exact WHERE NOT (SELECT kept FROM steady)
 ), reshaped AS MATERIALIZED (
 	SELECT $7::bool OR NOT EXISTS (
 		SELECT 1 FROM observed_media_locations l CROSS JOIN here h

@@ -559,6 +559,53 @@ func TestScanFileRepairsLinkedGroupSampleFolderDB(t *testing.T) {
 	}
 }
 
+// A flat library keeps every title at its root. A file scan there must not
+// recount the whole root while it stays split, which sorts every file, but
+// must count it again once only one title is left.
+func TestScanFileKeepsSplitRootCountsUntilItStopsSplitDB(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	titles := []string{"Alpha (2020).mkv", "Bravo (2021).mkv", "Charlie (2022).mkv"}
+	for i, title := range titles {
+		writeRelinkTestMedia(t, filepath.Join(root, title), byte(i+1))
+	}
+	pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
+	snapshotReconcileScan(t, scan, folder)
+	locations := NewObservedLocationRepository(pool)
+	if before, err := locations.Get(ctx, folder.ID, root); err != nil || before == nil || before.ContentGroupCount != 3 {
+		t.Fatalf("want three titles at the root: %+v, %v", before, err)
+	}
+	// A stored count the last directory scan wrote stays while the root is split.
+	if _, err := pool.Exec(ctx, `UPDATE observed_media_locations SET content_group_count = 7
+		WHERE media_folder_id = $1 AND observed_root_path = $2`, folder.ID, root); err != nil {
+		t.Fatal(err)
+	}
+	if err := scan.ScanFile(ctx, filepath.Join(root, titles[0]), folder); err != nil {
+		t.Fatal(err)
+	}
+	if kept, err := locations.Get(ctx, folder.ID, root); err != nil || kept == nil || kept.ContentGroupCount != 7 || kept.PrimaryContentGroupKey != "" {
+		t.Errorf("file scan recounted a root that stayed split: %+v, %v", kept, err)
+	}
+	for _, title := range titles[1:] {
+		if err := os.Remove(filepath.Join(root, title)); err != nil {
+			t.Fatal(err)
+		}
+		if err := scan.ScanFile(ctx, filepath.Join(root, title), folder); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := scan.ScanFile(ctx, filepath.Join(root, titles[0]), folder); err != nil {
+		t.Fatal(err)
+	}
+	last, err := scan.fileRepo.GetByPath(ctx, filepath.Join(root, titles[0]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if one, err := locations.Get(ctx, folder.ID, root); err != nil || one == nil || one.ContentGroupCount != 1 || one.PrimaryContentGroupKey != last.ContentGroupKey {
+		t.Errorf("want the remaining title counted as the root's only group: %+v, %v", one, err)
+	}
+}
+
 func TestScanFileOverlappingGroupChangeDB(t *testing.T) {
 	ctx := t.Context()
 	root := t.TempDir()

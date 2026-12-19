@@ -2574,6 +2574,7 @@
 ./internal/scanner TestIdleSubtreeRescanLeavesUnchangedRowsDB
 ./internal/scanner TestScanFileMoveRepairsLeftLocationDB
 ./internal/scanner TestScanFileRepairsLinkedGroupSampleFolderDB
+./internal/scanner TestScanFileKeepsSplitRootCountsUntilItStopsSplitDB
 ./internal/scanner TestCompleteRescanPrunesUnseenSnapshotsDB
 ./internal/scanner TestFullScanWritesRootPromotedAboveLibraryFolderDB
 ./internal/scanner TestFullScanWritesPromotedGroupRowsDB
