@@ -90,11 +90,12 @@ func (h *PlaybackHandler) PlaybackProbeRedirect(ctx context.Context, user int, s
 		// Playback then falls back to this server too (buildProxyManifestURL,
 		// identityStreamURLV3), so this server is the path to measure, unless
 		// the policy keeps direct play on proxies and playback is refused.
-		if h.playbackRoutingPolicyForContextV3(ctx).DirectPlayEgress == config.PlaybackEgressProxyOnly {
-			slog.WarnContext(ctx, "could not sign a proxy connection speed test token", "proxy_node_id", decision.Plan.ProxyNode.ID, "error", err)
+		proxyOnly := h.playbackRoutingPolicyForContextV3(ctx).DirectPlayEgress == config.PlaybackEgressProxyOnly
+		slog.WarnContext(ctx, "could not sign a proxy connection speed test token", "proxy_node_id", decision.Plan.ProxyNode.ID,
+			"measuring_this_server", !proxyOnly, "error", err)
+		if proxyOnly {
 			return "", playbackOperationError(http.StatusServiceUnavailable, "dependency_unavailable", "The selected media proxy cannot be used for a connection speed test right now")
 		}
-		slog.WarnContext(ctx, "could not sign a proxy connection speed test token; measuring this server", "proxy_node_id", decision.Plan.ProxyNode.ID, "error", err)
 		return "", nil
 	}
 	return fmt.Sprintf("%s/stream/bandwidth-probe/%s?size=%d", decision.Plan.ProxyNode.MediaURLFor(path, direct), token, size), nil

@@ -2695,9 +2695,8 @@ func (h *PlaybackHandler) buildProxyManifestURL(card playback.RecipeCard, proxyN
 	if base == "" || requireMediaAuth {
 		return h.apiManifestURL(card, requireMediaAuth, queryToken)
 	}
-	proxyCard := card
-	proxyCard.RoutingEgressNodeID = proxyNode.ID
-	token := h.signSessionTokenFor(proxyNode, proxyCard, requireMediaAuth)
+	card.RoutingEgressNodeID = proxyNode.ID
+	token := h.signSessionTokenFor(proxyNode, card, requireMediaAuth)
 	if token == "" {
 		return h.apiManifestURL(card, requireMediaAuth, queryToken)
 	}
