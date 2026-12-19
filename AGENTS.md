@@ -63,9 +63,9 @@ shared behavior.
 
 ## Cross-client parity
 
-For behavior users notice, check Apple, Android, Roku and Web. Track gaps
-[when the PR opens](CONTRIBUTING.md#cross-client-parity). If the manual becomes inaccurate,
-[open or update its issue](CONTRIBUTING.md#update-the-user-manual).
+For behavior users notice, check Apple, Android, Roku and Web. Record gaps
+[in the PR](CONTRIBUTING.md#cross-client-parity). If the manual becomes inaccurate,
+[describe the correction in the PR](CONTRIBUTING.md#update-the-user-manual).
 
 ## Translations
 
@@ -90,7 +90,9 @@ to issue and PR titles and bodies, including updates.
 
 ## Pull requests
 
-For a feature, check [issue requirements](CONTRIBUTING.md#before-you-start) before
+For bug fixes, proceed without asking to open an issue. Link an existing
+report when relevant. Apply submission rules to the pull request author.
+For a feature, check [eligibility and issue requirements](CONTRIBUTING.md#contributor-eligibility) before
 implementation. Check for competing work in issue comments and linked PRs.
 Open a PR only at the developer’s request or through an authorized workflow. Follow
 [submission](CONTRIBUTING.md#open-the-pull-request) and the

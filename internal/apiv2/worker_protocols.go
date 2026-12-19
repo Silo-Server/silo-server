@@ -55,7 +55,6 @@ func describeWorkerProtocols() workerProtocolRegistry {
 	operations = append(operations, proxy.ProtocolBandwidthProbe())
 	operations = append(operations, proxy.ProtocolStreaming()...)
 	operations = append(operations, transcodenode.ProtocolStreaming()...)
-	operations = append(operations, proxy.ProtocolNetworkAccess(schemas)...)
 	operations = append(operations, nodecontrol.Protocol(schemas)...)
 	return workerProtocolRegistry{Operations: operations, Schemas: schemas.Map()}
 }

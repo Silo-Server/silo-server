@@ -15,6 +15,14 @@ func discordManagement(profiles []userstore.Profile) *handlers.DiscordNotificati
 }
 
 func TestDiscordV2HouseholdAdmission(t *testing.T) {
+	channels := new(fakeNotificationChannels)
+	links := new(fakeNotificationDiscordLinks)
+	manager := discordManagement(nil)
+	deps := pilotDeps(nil, nil)
+	deps.NotificationChannels = channels
+	deps.NotificationDiscordLinks = links
+	deps.NotificationDiscordManagement = manager
+	h := NewHandler(deps)
 	unrestricted := []userstore.Profile{{ID: "p-primary", IsPrimary: true}, {ID: "p-owner"}}
 	restricted := []userstore.Profile{{ID: "p-primary", IsPrimary: true}, {ID: "p-owner", MaxContentRating: "PG"}}
 	locked := []userstore.Profile{{ID: "p-primary-locked", IsPrimary: true, PINHash: "synthetic-hash"}, {ID: "p-owner"}}
@@ -38,13 +46,7 @@ func TestDiscordV2HouseholdAdmission(t *testing.T) {
 		{"profileless locked admin", locked, bearer(adminToken), TypePermissionDenied},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			channels := new(fakeNotificationChannels)
-			links := new(fakeNotificationDiscordLinks)
-			deps := pilotDeps(nil, nil)
-			deps.NotificationChannels = channels
-			deps.NotificationDiscordLinks = links
-			deps.NotificationDiscordManagement = discordManagement(tc.profiles)
-			h := NewHandler(deps)
+			manager.Stores = householdStores{profiles: tc.profiles}
 			for _, op := range []struct {
 				method, path, body string
 				status             int

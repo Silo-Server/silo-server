@@ -406,6 +406,11 @@ func (reg *Registry) listNotificationSeries(ctx context.Context, cursors *Cursor
 			items = append(items, notificationSeriesOf(s, catalogItemOfListing(cards[i], sel)))
 		}
 	}
+	ptrs := make([]*CatalogItem, len(items))
+	for i := range items {
+		ptrs[i] = &items[i].Item
+	}
+	reg.attachCustomOverlaysFromContext(ctx, ptrs...)
 	return &NotificationSeriesOutput{Body: NotificationSeriesCollection{Collection: Paginated(items, next)}}, nil
 }
 

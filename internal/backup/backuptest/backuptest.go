@@ -13,6 +13,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -22,18 +23,27 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/database"
+	"github.com/Silo-Server/silo-server/internal/database/pgurl"
 	"github.com/Silo-Server/silo-server/migrations"
 )
 
-// The template is migrated once per test binary and copied for each test.
+const (
+	dbpinsTemplateURLEnv = "DBPINS_TEST_TEMPLATE_URL"
+	dbpinsRunEnv         = "DBPINS_TEST_RUN"
+)
+
+// The template is migrated once per test binary (or copied from the run's
+// already-migrated dbpins template) and copied for each test.
 var (
-	templateOnce sync.Once
-	templateName string
-	errTemplate  error
+	templateOnce   sync.Once
+	templateName   string
+	errTemplate    error
+	templateCopyMu sync.Mutex
 )
 
 // Database creates a migrated database for the test alone, on the server
@@ -55,7 +65,10 @@ func Database(t testing.TB) (*pgxpool.Pool, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := adminExec(t.Context(), dsn, "CREATE DATABASE "+ident(name)+" TEMPLATE "+ident(templateName)); err != nil {
+	templateCopyMu.Lock()
+	err = createDatabaseFromTemplate(t.Context(), dsn, name, templateName)
+	templateCopyMu.Unlock()
+	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -91,11 +104,17 @@ func Main(m *testing.M, cleanups ...func()) {
 }
 
 // createTemplate creates a database and runs the repository's migrations into
-// it as `silo --migrate-only` does. No connection stays open on it, so it can
-// be copied.
+// it as `silo --migrate-only` does. Under dbpins, it copies the run's already-
+// migrated template database instead of re-running every migration. No
+// connection stays open on it, so it can be copied.
 func createTemplate(dsn string) (name string, err error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
+	if tmplURL, run := os.Getenv(dbpinsTemplateURLEnv), os.Getenv(dbpinsRunEnv); tmplURL != "" && run != "" {
+		if cloned, ok, cloneErr := cloneDBPinsTemplate(ctx, dsn, tmplURL, run); ok {
+			return cloned, cloneErr
+		}
+	}
 	if name, err = uniqueName("silo_backuptest_template_"); err != nil {
 		return "", err
 	}
@@ -122,6 +141,84 @@ func createTemplate(dsn string) (name string, err error) {
 	return name, nil
 }
 
+func cloneDBPinsTemplate(ctx context.Context, dsn, tmplURL, run string) (string, bool, error) {
+	maintURL, tmplDB, ok := resolveDBPinsTemplate(dsn, tmplURL)
+	if !ok {
+		return "", false, nil
+	}
+	name, err := uniqueName("dbpins_" + run + "_bt_")
+	if err != nil {
+		return "", true, err
+	}
+	if err := createDatabaseFromTemplate(ctx, maintURL, name, tmplDB); err != nil {
+		return "", true, err
+	}
+	return name, true, nil
+}
+
+func resolveDBPinsTemplate(dsn, tmplURL string) (maintURL, tmplDB string, ok bool) {
+	dsnCfg, err := pgconn.ParseConfig(dsn)
+	if err != nil {
+		return "", "", false
+	}
+	tmplCfg, err := pgconn.ParseConfig(tmplURL)
+	if err != nil || tmplCfg.Database == "" || tmplCfg.Database == "postgres" {
+		return "", "", false
+	}
+	if normalizeLoopback(dsnCfg.Host) != normalizeLoopback(tmplCfg.Host) || dsnCfg.Port != tmplCfg.Port {
+		return "", "", false
+	}
+	maint, err := withDatabase(tmplURL, "postgres")
+	if err != nil {
+		return "", "", false
+	}
+	return maint, tmplCfg.Database, true
+}
+
+func normalizeLoopback(host string) string {
+	switch host {
+	case "localhost", "127.0.0.1", "::1":
+		return "localhost"
+	default:
+		return host
+	}
+}
+
+// createDatabaseFromTemplate serializes concurrent CREATE DATABASE ... TEMPLATE
+// calls on the same template across processes with a session advisory lock, and
+// still retries briefly on PostgreSQL SQLSTATE 55006 (object_in_use) if another
+// session briefly touches the template.
+func createDatabaseFromTemplate(ctx context.Context, adminDSN, name, template string) error {
+	conn, err := pgx.Connect(ctx, adminDSN)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close(context.Background()) }()
+	if _, err := conn.Exec(ctx, "SELECT pg_advisory_lock(hashtext($1)::bigint)", template); err != nil {
+		return err
+	}
+	sql := "CREATE DATABASE " + ident(name) + " TEMPLATE " + ident(template)
+	const maxAttempts = 40
+	for attempt := range maxAttempts {
+		_, err := conn.Exec(ctx, sql)
+		if err == nil {
+			return nil
+		}
+		var pgErr *pgconn.PgError
+		if !errors.As(err, &pgErr) || pgErr.Code != "55006" || attempt == maxAttempts-1 {
+			return err
+		}
+		timer := time.NewTimer(50 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
+	return nil
+}
+
 // dropDatabase drops a database, terminating the connections still open on it.
 func dropDatabase(dsn, name string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
@@ -141,7 +238,8 @@ func adminExec(ctx context.Context, dsn, sql string) error {
 	return err
 }
 
-// withDatabase is dsn naming another database on the same server.
+// withDatabase is dsn naming another database on the same server, dropping any
+// dbname or database query parameter that would override the URL path.
 func withDatabase(dsn, name string) (string, error) {
 	if !strings.Contains(dsn, "://") {
 		return dsn + " dbname=" + name, nil
@@ -150,8 +248,11 @@ func withDatabase(dsn, name string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("parsing SILO_TEST_DATABASE_URL: %w", err)
 	}
-	u.Path = "/" + name
-	u.RawPath = ""
+	query := pgurl.Query(u)
+	query.Del("dbname")
+	query.Del("database")
+	u.RawQuery = pgurl.Encode(query)
+	u.Path, u.RawPath = "/"+name, ""
 	return u.String(), nil
 }
 

@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/recommendations"
@@ -157,6 +158,47 @@ func TestRecentlyAddedItemsKeepsTheViewersLibrariesDB(t *testing.T) {
 	}
 	if got := read(2); !slices.Equal(got, want[:2]) {
 		t.Fatalf("recently added with limit 2 = %v, want %v", got, want[:2])
+	}
+}
+
+func TestTasteSeedRechecksCachedTitlesDB(t *testing.T) {
+	pool := matchTestPool(t)
+	ctx := t.Context()
+	prefix := fmt.Sprintf("picker-%d-", time.Now().UnixNano())
+	library := insertTestLibrary(t, pool, prefix)
+	ids := []string{prefix + "visible", prefix + "restricted", prefix + "unmatched", prefix + "no-poster"}
+	if _, err := pool.Exec(ctx, `
+		WITH titles AS (
+			INSERT INTO media_items (content_id, type, title, status, poster_path, content_rating_age)
+			SELECT id, 'movie', id, 'matched', '/poster', 0 FROM unnest($1::text[]) AS id
+			RETURNING content_id
+		)
+		INSERT INTO media_item_libraries (content_id, media_folder_id)
+		SELECT content_id, $2 FROM titles`, ids, library); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), "DELETE FROM media_items WHERE content_id = ANY($1)", ids)
+	})
+	h := NewRecommendationsHandler(nil, nil, nil, nil, recommendations.NewRepo(pool), true)
+	h.Fetcher = sections.NewFetcher(pool)
+	filter := catalog.AccessFilter{AllowedLibraryIDs: []int{library}, MaturityLimits: access.MaturityLimits{MaxContentRating: "PG"}}
+	if cards, _, err := h.TasteSeedItems(ctx, 7, "viewer", filter, 4, 0); err != nil || len(cards) != 4 {
+		t.Fatalf("initial page has %d cards, %v", len(cards), err)
+	}
+
+	// A metadata refresh can change eligibility while the ranking is cached.
+	if _, err := pool.Exec(ctx, `
+		UPDATE media_items SET
+			content_rating_age = CASE WHEN content_id = $1 THEN 18 ELSE 0 END,
+			status = CASE WHEN content_id = $2 THEN 'unmatched' ELSE 'matched' END,
+			poster_path = CASE WHEN content_id = $3 THEN '' ELSE '/poster' END
+		WHERE content_id = ANY($4)`, ids[1], ids[2], ids[3], ids); err != nil {
+		t.Fatal(err)
+	}
+	cards, candidates, err := h.TasteSeedItems(ctx, 7, "viewer", filter, 4, 0)
+	if err != nil || len(cards) != 1 || cards[0].ContentID != ids[0] || candidates != 4 {
+		t.Fatalf("got %d cards and %d candidates, %v, want only the visible card and a cursor past all four", len(cards), candidates, err)
 	}
 }
 

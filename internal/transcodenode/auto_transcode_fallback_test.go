@@ -29,6 +29,7 @@ func writeNodeFFmpegFailingWith(t *testing.T, failPattern, stderr string) (ffmpe
 	ffmpegPath = filepath.Join(dir, "fake-ffmpeg.sh")
 	logPath = filepath.Join(dir, "invocations.log")
 	script := "#!/bin/sh\n" +
+		"case \" $* \" in *\" -filters \"*) exit 0 ;; esac\n" +
 		"last=\"\"\n" +
 		"for arg in \"$@\"; do last=\"$arg\"; done\n" +
 		"case \"$last\" in *.m3u8) printf '%s\\n' \"$*\" >> \"" + logPath + "\" ;; esac\n" +

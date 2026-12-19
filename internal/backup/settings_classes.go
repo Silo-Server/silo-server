@@ -40,7 +40,7 @@ const (
 var serverSpecificSettings = append(strings.Fields(`
 	server.identity_id server.public_url server.local_url server.web_media_url
 	database. redis. userdb. storage. artwork. s3. backup. setup.
-	auth.jwt_secret audiobooks.abs.jwt_secret
+	auth.jwt_secret auth.stream_signing_keys audiobooks.abs.jwt_secret
 	ratelimit.
 	catalog.search.provider catalog.search.meilisearch.url catalog.search.meilisearch.api_key
 	catalog.search.meilisearch.index
