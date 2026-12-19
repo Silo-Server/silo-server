@@ -274,7 +274,9 @@ func rewatchPlayableEpisodeSQL(userArg, profileArg, fileSQL string) string {
 				  OR e_a.season_number > 0
 				  OR NOT EXISTS (
 					  SELECT 1 FROM episodes e_reg
-					  WHERE e_reg.series_id = scope.series_id AND e_reg.season_number > 0
+					  WHERE e_reg.series_id = scope.series_id
+					    AND e_reg.season_number > 0
+					    AND EXISTS (SELECT 1 FROM media_files mf WHERE mf.episode_id = e_reg.content_id AND %[3]s)
 				  )
 			  )
 			  AND NOT EXISTS (

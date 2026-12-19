@@ -712,14 +712,17 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 	}
 
 	anchorsCTE := nextUpAnchorsSQL(q.EnableRewatching)
+	tier0PlayableSQL := ""
 	unwatchedPlayableSQL := ""
 	if q.EnableRewatching {
-		unwatchedPlayableSQL = episodePlayableSQL("e_unw.content_id", q.AccessFilter, func(value any) int {
+		addArg := func(value any) int {
 			args = append(args, value)
 			return len(args)
-		})
+		}
+		tier0PlayableSQL = episodePlayableSQL("e2.content_id", q.AccessFilter, addArg)
+		unwatchedPlayableSQL = episodePlayableSQL("e_unw.content_id", q.AccessFilter, addArg)
 	}
-	successorLateral := nextUpSuccessorLateralSQL(q.EnableRewatching, unwatchedPlayableSQL)
+	successorLateral := nextUpSuccessorLateralSQL(q.EnableRewatching, tier0PlayableSQL, unwatchedPlayableSQL)
 
 	if q.SeriesID != "" {
 		query := fmt.Sprintf(`

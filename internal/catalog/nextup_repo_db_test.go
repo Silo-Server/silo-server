@@ -696,4 +696,24 @@ func assertQualityCappedRewatch(t *testing.T, ctx context.Context, f nextUpSpeci
 	if len(capped) != 1 || capped[0].ContentID != wantCapped {
 		t.Errorf("quality-capped rewatch = %+v, want %s", capped, wantCapped)
 	}
+
+	// Trailing inaccessible episode (E3 exceeds quality ceiling) must not shadow valid rewatch E2 after replaying E1.
+	sTrail := f.prefix + "-quality-trail"
+	s.seedEpisodes(t, sTrail, nextUpTestEpisode{1, 1, false}, nextUpTestEpisode{1, 2, false}, nextUpTestEpisode{1, 3, false})
+	f.exec(t, `UPDATE media_files SET resolution = '1080p' WHERE episode_id IN ($1, $2)`, s.epID(sTrail, 1, 1), s.epID(sTrail, 1, 2))
+	f.exec(t, `UPDATE media_files SET resolution = '2160p' WHERE episode_id = $1`, s.epID(sTrail, 1, 3))
+	s.complete(t, s.epID(sTrail, 1, 1), "playback", base)
+	s.complete(t, s.epID(sTrail, 1, 2), "playback", base.Add(time.Hour))
+	s.complete(t, s.epID(sTrail, 1, 1), "playback", base.Add(24*time.Hour))
+	trailed, err := repo.ListNextUp(ctx, NextUpQuery{
+		UserID: f.userID, ProfileID: f.profileID, SeriesID: sTrail, Limit: 5,
+		EnableRewatching: true, AccessFilter: AccessFilter{MaxPlaybackQuality: "1080p"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantTrailed := s.epID(sTrail, 1, 2)
+	if len(trailed) != 1 || trailed[0].ContentID != wantTrailed {
+		t.Errorf("trailing quality-capped rewatch = %+v, want %s", trailed, wantTrailed)
+	}
 }

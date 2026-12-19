@@ -823,4 +823,31 @@ func TestPlayableTargetsRewatchPostgres(t *testing.T) {
 	resolveBoth(true, "anchor E2 file missing with prior E1 rewatch", ep3, ep3)
 	f.exec(t, `DELETE FROM user_watch_history WHERE id = $1`, f.prefix+"-rewatch-1")
 	resolveBoth(true, "anchor E2 file missing without prior E1 rewatch", sp1, ep1)
+	assertSpecialsOnlyFallbackRewatch(t, f, series, sp1, ep1, ep3, base, resolveBoth)
+}
+
+func assertSpecialsOnlyFallbackRewatch(
+	t *testing.T,
+	f nextUpSpecialsFixture,
+	series, sp1, ep1, ep3 string,
+	base time.Time,
+	resolveBoth func(enableRewatching bool, label, wantSeries, wantSeason string),
+) {
+	t.Helper()
+	// All regular episodes lose files while two specials remain playable and S00E01 is rewatched -> both paths advance to S00E02.
+	sp2 := series + "-s00e02"
+	f.exec(t, `INSERT INTO episodes (content_id,series_id,season_number,episode_number,title) VALUES ($1,$2,0,2,$1)`, sp2, series)
+	f.exec(t, `INSERT INTO media_files (episode_id,media_folder_id,file_path) VALUES ($1,$2,$3)`, sp2, f.folder, "/"+sp2)
+	f.exec(t, `UPDATE media_files SET missing_since = NOW() WHERE episode_id IN ($1, $2)`, ep1, ep3)
+	for i, sp := range []string{sp1, sp2} {
+		at := base.Add(time.Duration(i) * time.Hour)
+		f.exec(t, `INSERT INTO user_watch_progress (user_id,profile_id,media_item_id,position_seconds,completed,updated_at) VALUES ($1,$2,$3,0,true,$4)`, f.userID, f.profileID, sp, at)
+		f.exec(t, `INSERT INTO user_watch_history (id,user_id,profile_id,media_item_id,watched_at,duration_seconds,completed,source) VALUES ($1,$2,$3,$4,$5,1800,true,'playback')`,
+			fmt.Sprintf("%s-sp-init-%d", f.prefix, i), f.userID, f.profileID, sp, at)
+	}
+	spRewatchAt := base.Add(72 * time.Hour)
+	f.exec(t, `UPDATE user_watch_progress SET updated_at = $4 WHERE user_id=$1 AND profile_id=$2 AND media_item_id=$3`, f.userID, f.profileID, sp1, spRewatchAt)
+	f.exec(t, `INSERT INTO user_watch_history (id,user_id,profile_id,media_item_id,watched_at,duration_seconds,completed,source) VALUES ($1,$2,$3,$4,$5,1800,true,'playback')`,
+		f.prefix+"-sp-rewatch-1", f.userID, f.profileID, sp1, spRewatchAt)
+	resolveBoth(true, "only specials playable after regular files missing", sp2, "")
 }

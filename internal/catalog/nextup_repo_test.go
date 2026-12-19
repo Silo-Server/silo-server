@@ -159,7 +159,7 @@ func TestBuildListNextUpQuery_EnableRewatching(t *testing.T) {
 
 	rewatchQuery, _ := buildListNextUpQuery(NextUpQuery{UserID: 7, ProfileID: "profile-1", EnableRewatching: true}, 20, nil)
 	for _, fragment := range []string{
-		"0 AS tier",
+		"THEN 0 ELSE 2 END AS tier",
 		"1 AS tier",
 		"FROM user_watch_history h",
 		"h.source IN ('playback', 'manual', 'jellycompat')",
