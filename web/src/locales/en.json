@@ -155599,6 +155599,12 @@
       "value": "Show a setup code"
     }
   ],
+  "web.settings.setupDevice.adminSignIn": [
+    {
+      "type": 0,
+      "value": "Setup codes can’t sign in an administrator’s account. Sign in to the Silo app on your phone or tablet instead."
+    }
+  ],
   "web.settings.setupDevice.another": [
     {
       "type": 0,

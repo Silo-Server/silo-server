@@ -16,26 +16,33 @@ import { useT } from "@/i18n";
 
 /**
  * "Open in Silo" in a person's own settings: an app code for this account, so
- * the Silo app on a phone or tablet enrolls its keys without a password.
- * Hidden where app keys or app codes are off, and for an administrator
- * acting as the account; a session that can't make a code because of how it
- * was opened gets SignInAgainNotice instead. Only the household's main
+ * the Silo app on a phone or tablet enrolls its keys without a password. A
+ * server that serves setup codes gets the Set up a phone or tablet panel
+ * instead, which works without app key enrollment: the app trades the code
+ * for a session. Hidden where neither is available, and for an
+ * administrator acting as the account; a session that can't make a code
+ * because of how it was opened gets SignInAgainNotice instead. Only the household's main
  * profile makes a code: a PIN it hasn't proven is asked for, as Your Data
  * asks for it, and the request repeated.
  */
 export function OpenInSiloSection({ showDevicesLink = false }: { showDevicesLink?: boolean }) {
   const { user, profile, isImpersonating } = useAuth();
   const capability = useAppKeyCapability();
-  // Unmount issued codes and pending PIN prompts when setup closes or the login changes.
-  if (!user || isImpersonating || !appCodesAvailable(capability)) return null;
   // A server that serves setup codes gets the Set up a phone or tablet
   // panel: the same code, plus a status read that says which device used it.
-  const setup = capability.data?.setup_codes === true;
+  // Setup codes don't depend on app key enrollment or the app key switch.
+  const setup = !capability.isError && capability.data?.setup_codes === true;
+  // Unmount issued codes and pending PIN prompts when setup closes or the login changes.
+  if (!user || isImpersonating || !(setup || appCodesAvailable(capability))) return null;
+  // Without app key enrollment a setup code is the only code there is, and
+  // it never signs in an administrator.
+  const adminWithoutCode = setup && user.role === "admin" && !appCodesAvailable(capability);
   return (
     <AccountCode
       key={JSON.stringify([user.id, profile?.id, setup])}
       showDevicesLink={showDevicesLink}
       setup={setup}
+      adminWithoutCode={adminWithoutCode}
       onDisabled={() => capability.refetch()}
     />
   );
@@ -44,10 +51,12 @@ export function OpenInSiloSection({ showDevicesLink = false }: { showDevicesLink
 function AccountCode({
   showDevicesLink,
   setup,
+  adminWithoutCode,
   onDisabled,
 }: {
   showDevicesLink: boolean;
   setup: boolean;
+  adminWithoutCode: boolean;
   onDisabled: () => Promise<unknown>;
 }) {
   const t = useT();
@@ -120,6 +129,8 @@ function AccountCode({
         </Button>
       </div>
     );
+  } else if (adminWithoutCode) {
+    body = <p className="text-sm">{t("web.settings.setupDevice.adminSignIn")}</p>;
   } else if (!access.data.manage || denied) {
     body = <SignInAgainNotice signInAgain={access.data.sign_in_again} preserveSession />;
   } else if (issued && setup && issued.appCode.id) {
@@ -159,7 +170,7 @@ function AccountCode({
         {t(setup ? "web.settings.setupDevice.title" : "web.settings.openInSilo.title")}
       </h2>
       <CurrentAccountOnServer />
-      {!issued && (
+      {!issued && !adminWithoutCode && (
         <p className="text-muted-foreground text-sm">
           {t(
             setup ? "web.settings.setupDevice.description" : "web.settings.openInSilo.description",

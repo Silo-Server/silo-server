@@ -206,3 +206,31 @@ it("offers to check again once the grace is over", async () => {
     vi.useRealTimers();
   }
 });
+
+// An app without app keys trades the code for a session: the panel names
+// that session's device, and Not you signs it out through the same undo.
+it("names the session a sign-in with the code opened and signs it out on Not you", async () => {
+  state.readAppCodeStatus.mockResolvedValue({
+    state: "used",
+    expires_at: "2026-12-19T01:10:00Z",
+    used_at: "2026-12-19T01:02:00Z",
+    session: {
+      id: "4b0f8f7e-9b7e-4f4f-9c55-1c8a3c1f2a10",
+      device_name: "Alex's Pixel",
+      platform: "android",
+    },
+  });
+  state.v2.mockResolvedValue({ person_key_replaced: false });
+  mount();
+  expect(await screen.findByRole("heading", { name: "Alex's Pixel is set up" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Not you? Remove it" }));
+  await waitFor(() =>
+    expect(state.v2).toHaveBeenCalledWith("POST /api/v2/auth/app-codes/{id}/undo", {
+      path: { id: code.id },
+      retryAuthentication: false,
+    }),
+  );
+  expect(
+    await screen.findByRole("heading", { name: "Alex's Pixel was removed and signed out." }),
+  ).toBeTruthy();
+});

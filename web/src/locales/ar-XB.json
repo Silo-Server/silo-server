@@ -163159,6 +163159,12 @@
       "value": "\u200F\u202EShow a setup code\u202C"
     }
   ],
+  "web.settings.setupDevice.adminSignIn": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESetup codes can’t sign in an administrator’s account. Sign in to the Silo app on your phone or tablet instead.\u202C"
+    }
+  ],
   "web.settings.setupDevice.another": [
     {
       "type": 0,

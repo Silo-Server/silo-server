@@ -26,8 +26,8 @@ type Props = {
 
 /**
  * The Set up a phone or tablet panel's code: the scan code while it is good,
- * then, once the Silo app redeems it, which device it set up, with "Not you?
- * Remove it" for a code someone else scanned. The status read answers only
+ * then, once the Silo app redeems it or signs in with it, which device it set
+ * up, with "Not you? Remove it" for a code someone else scanned. The status read answers only
  * the session that issued the code. Polling stops once the code is used, or a
  * short grace after its deadline, so a code never refreshes itself on an
  * unattended screen.
@@ -61,7 +61,8 @@ export function SetupCodeStep({ appCode, expiresAt, onRenew, renewing }: Props) 
     void client.invalidateQueries({ queryKey: ["own-app-keys"] });
     void client.invalidateQueries({ queryKey: ["login-sessions"] });
   }, [used, client]);
-  // Undo revokes the device, and the person key the redeem enrolled when
+  // Undo signs out the session the code was traded for or, for an app-key
+  // redeem, revokes the device and the person key the redeem enrolled when
   // the account had none, so whoever scanned it can add no other device.
   const remove = useMutation({
     retry: false,
@@ -111,7 +112,10 @@ export function SetupCodeStep({ appCode, expiresAt, onRenew, renewing }: Props) 
       </>
     );
   }
-  const device = used.device?.name || t("web.settings.setupDevice.unknownDevice");
+  // An app without app keys traded the code for a session: the server names
+  // that session instead of a device key, and the undo signs it out.
+  const device =
+    used.device?.name || used.session?.device_name || t("web.settings.setupDevice.unknownDevice");
   // The code was cleaned up (or redeemed by a replica that recorded nothing):
   // retrying can't help, the device list can.
   const undoUnavailable =
