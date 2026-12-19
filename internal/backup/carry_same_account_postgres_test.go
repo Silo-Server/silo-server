@@ -171,6 +171,7 @@ func TestFullRestoreCarriesCredentialsOnlyOntoTheSameAccountDB(t *testing.T) {
 		{name: "newest live account deleted", deleteNewest: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			ctx := t.Context()
 			server := newSameAccountServer(t, tools)
 			var installation int64
@@ -282,6 +283,7 @@ func TestFullRestoreKeepsTheLiveAccountIDSequenceDB(t *testing.T) {
 		{name: "the same backup restored twice", again: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			server := newSameAccountServer(t, tools)
 			empty := server.backup(t)
 			var used int
@@ -351,6 +353,7 @@ func TestFullRestoreLeavingOutCredentialsKeepsTheLiveAccountIDSequenceDB(t *test
 		{name: "the same backup restored twice", again: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			server := newSameAccountServer(t, tools)
 			var kept int
 			server.with(t, func(pool *pgxpool.Pool) { kept = createAccount(t, pool, "kept") })

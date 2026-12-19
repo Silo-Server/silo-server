@@ -76,6 +76,9 @@ var installationRowLockers = map[string]string{
 	// Provider selection uses FOR SHARE NOWAIT, outside the settings write path.
 	"internal/metadata/identify_choice.go:SeriesProviderExclusiveTx": beforeSettings,
 	"internal/metadata/identify_choice.go:defaultSeriesProvidersTx":  beforeSettings,
+	// CreateRequest takes installation rows in ID order with FOR SHARE NOWAIT
+	// and never takes the server settings lock.
+	"internal/requests/repository.go:lockSeasonOrderSources": beforeSettings,
 	// Every row, share: the switch-off write (LockSwitchWrite), a restore
 	// that could turn the switch off (LockPluginInstallationsShared) and a
 	// renewal that ends a key session (endKeySessionIfSwitchOff), each

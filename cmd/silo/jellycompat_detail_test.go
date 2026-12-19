@@ -11,8 +11,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Silo-Server/silo-server/internal/api"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/jellycompat"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
 	"github.com/Silo-Server/silo-server/internal/settingskeys"
@@ -88,9 +88,14 @@ func TestCompatDetailServiceResolvesViewerSubtitleDefaultsPostgres(t *testing.T)
 		FilePath:       "/media/movie.mkv",
 		SubtitleTracks: []models.SubtitleTrack{{Index: 2, Language: "en", Codec: "subrip"}},
 	}}
-	svc := newCompatDetailService(&api.Dependencies{DB: pool},
-		catalog.NewItemRepository(pool), catalog.NewEpisodeRepository(pool), catalog.NewSeasonRepository(pool), catalog.NewPersonRepository(pool),
-		files, compatDetailUserStores{store: store})
+	svc := newCompatDetailService(&jellycompat.Dependencies{
+		DB:                pool,
+		ItemRepo:          catalog.NewItemRepository(pool),
+		EpisodeRepo:       catalog.NewEpisodeRepository(pool),
+		SeasonRepo:        catalog.NewSeasonRepository(pool),
+		PersonRepo:        catalog.NewPersonRepository(pool),
+		UserStoreProvider: compatDetailUserStores{store: store},
+	}, files, nil, nil, nil, nil)
 
 	detail, err := svc.GetItemDetail(t.Context(), contentID, catalog.AccessFilter{UserID: 1, ProfileID: "profile-1"})
 	if err != nil {

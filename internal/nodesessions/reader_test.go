@@ -33,6 +33,22 @@ func (h *cmdCountHook) ProcessPipelineHook(next redis.ProcessPipelineHook) redis
 	return next
 }
 
+// readerNodeID is the node whose reported sessions the tests store.
+const readerNodeID = 1
+
+// storeSessions writes count session records as the core does from a node's
+// report.
+func storeSessions(t *testing.T, rdb *redis.Client, count int) {
+	t.Helper()
+	sessions := make([]SessionInfo, count)
+	for i := range sessions {
+		sessions[i] = SessionInfo{SessionID: "sess-" + strconv.Itoa(i), Type: "direct_play", StartedAt: time.Now().UTC().Format(time.RFC3339)}
+	}
+	if err := IngestNodeSessions(t.Context(), rdb, readerNodeID, "http://proxy-1:8080", "proxy-1", sessions, time.Now().Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestListAllUsesBatchedMGetAndPreservesSemantics(t *testing.T) {
 	mr := miniredis.RunT(t)
 	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
@@ -41,19 +57,10 @@ func TestListAllUsesBatchedMGetAndPreservesSemantics(t *testing.T) {
 	rdb.AddHook(hook)
 
 	ctx := t.Context()
-	tr := NewTracker(rdb, "http://proxy-1:8080", "proxy-1", "proxy")
 	const count = 40
-	for i := range count {
-		tr.Track(ctx, SessionInfo{
-			SessionID: "sess-" + strconv.Itoa(i),
-			NodeURL:   "http://proxy-1:8080",
-			NodeName:  "proxy-1",
-			Type:      "direct_play",
-			StartedAt: time.Now().UTC().Format(time.RFC3339),
-		})
-	}
+	storeSessions(t, rdb, count)
 	// One undecodable record under the session prefix.
-	rdb.Set(ctx, keyPrefix+tr.NodeHash()+":corrupt", "{not-json", time.Minute)
+	rdb.Set(ctx, nodeKeyPrefix(readerNodeID)+"corrupt", "{not-json", time.Minute)
 
 	res, err := ListAll(ctx, rdb, 100)
 	if err != nil {
@@ -87,11 +94,8 @@ func TestListAllFallsBackToGetWhenMGetFails(t *testing.T) {
 	t.Cleanup(func() { _ = rdb.Close() })
 	ctx := t.Context()
 
-	tr := NewTracker(rdb, "http://proxy-1:8080", "proxy-1", "proxy")
-	for i := range 5 {
-		tr.Track(ctx, SessionInfo{SessionID: "sess-" + strconv.Itoa(i), NodeURL: "http://proxy-1:8080", NodeName: "proxy-1", Type: "direct_play"})
-	}
-	unreadable := keyPrefix + tr.NodeHash() + ":sess-0"
+	storeSessions(t, rdb, 5)
+	unreadable := nodeKeyPrefix(readerNodeID) + "sess-0"
 	rdb.AddHook(&failingReadHook{key: unreadable})
 
 	res, err := ListAll(ctx, rdb, 100)
@@ -109,10 +113,7 @@ func TestListAllFallbackReadsStopAtLimitAndCancellation(t *testing.T) {
 	mr := miniredis.RunT(t)
 	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { _ = rdb.Close() })
-	tr := NewTracker(rdb, "http://proxy-1:8080", "proxy-1", "proxy")
-	for i := range 50 {
-		tr.Track(t.Context(), SessionInfo{SessionID: "sess-" + strconv.Itoa(i), NodeURL: "http://proxy-1:8080", NodeName: "proxy-1", Type: "direct_play"})
-	}
+	storeSessions(t, rdb, 50)
 	hook := &failingReadHook{}
 	rdb.AddHook(hook)
 

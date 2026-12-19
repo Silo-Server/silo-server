@@ -53,9 +53,14 @@ dev-frontend:
 dev-backend:
 	SILO_SHUTDOWN_DELAY=$${SILO_SHUTDOWN_DELAY:-0} go run ./cmd/silo/
 
-# Run a proxy node (stateless stream proxy, no DB required)
+# Run a proxy node against a running main server. Like a transcode node it
+# holds no database, Redis or shared secret: it needs only SILO_CORE_URL and
+# SILO_NODE_KEY (the key the admin nodes page issued for the proxy). PORT
+# defaults to 8082 so it does not collide with dev-backend or dev-transcode.
 dev-proxy:
-	go run ./cmd/silo/ --mode=proxy
+	@test -n "$$SILO_CORE_URL" || { echo 'dev-proxy: set SILO_CORE_URL to the main server URL, e.g. http://localhost:8080' >&2; exit 1; }
+	@test -n "$$SILO_NODE_KEY$$SILO_NODE_KEY_FILE" || { echo 'dev-proxy: set SILO_NODE_KEY (or SILO_NODE_KEY_FILE) to the key issued for this proxy on the admin nodes page' >&2; exit 1; }
+	MODE=proxy PORT=$${PORT:-8082} go run ./cmd/silo/
 
 # Run a transcode node against a running main server. It holds no database,
 # Redis or shared secret: it needs only SILO_CORE_URL (the main server's URL)
@@ -134,9 +139,12 @@ test-go: embed-stub
 # DATABASE_URL=<url> SECRET_KEY=<32+ chars> go run ./cmd/silo/ --migrate-only.
 DB_PINS := scripts/ci/db-pins.txt
 DB_CONTRACTS := scripts/ci/db-contracts.txt
+# Older branches ignore CI_DB_PINS_SHARD and run the full list when the
+# reusable workflow on main requests more shards than their runner supports.
+DB_PINS_SHARD ?= $(or $(CI_DB_PINS_SHARD),all)
 test-db-pins: embed-stub
 	SILO_SUBTITLE_STORAGE_TEST_DATABASE_URL="$${SILO_SUBTITLE_STORAGE_TEST_DATABASE_URL:-$$SILO_TEST_DATABASE_URL}" \
-		go run ./scripts/ci/dbpins -list $(DB_PINS) -list $(DB_CONTRACTS)
+		go run ./scripts/ci/dbpins -list $(DB_PINS) -list $(DB_CONTRACTS) -shard "$(DB_PINS_SHARD)"
 
 .PHONY: test-db-contracts
 # Existing database boundary tests own assertions retired from unit tests.
@@ -411,7 +419,10 @@ verify-migrations: migrate-validate
 		go run ./scripts/ci/migrationcheck -base "$$base"
 
 # Use the same Prometheus release locally and in CI.
-PROMTOOL ?= docker run --rm --pull=never --entrypoint promtool -v "$(CURDIR)/deploy/observability:/rules:ro" -w /rules prom/prometheus:v3.5.0
+PROMETHEUS_IMAGE := quay.io/prometheus/prometheus:v3.13.7@sha256:4a0b8fb7c444afe57543df55000d0c3b56d396a91fbca5d13beacb84d2876e8d
+PROMTOOL ?= docker run --rm --pull=missing --network none --read-only --tmpfs /tmp \
+	--user 65534:65534 --cap-drop ALL --security-opt no-new-privileges \
+	-v "$(CURDIR)/deploy/observability:/rules:ro" -w /rules --entrypoint promtool $(PROMETHEUS_IMAGE)
 verify-prometheus-rules:
 	$(PROMTOOL) test rules silo.rules.test.yml
 

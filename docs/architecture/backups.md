@@ -703,6 +703,23 @@ place: it skips only the carried tables the schema does not have (printing
 them; the live rows of those tables are not carried) and writes only the
 columns it has.
 
+### Sync v2 and earlier backups
+
+Manifest verification checks the restored schema before credential carry.
+A restore onto the same deployment can therefore have a v1 migration
+history and v2 keys. When the restore carries a 32-byte commitment for
+a matching account, `prepareSigningCommitments` retires legacy keys and
+replaces the old length checks in the carry transaction. The v2 startup migration can run
+again because the constraints keep their names. The previous release
+cannot use those commitments. `--accept-lost-credentials` does not
+disable the carry for a verified backup of the same deployment.
+
+[Separate mode](#separate-mode) carries no live credentials and omits the
+backup's app keys, revocation history and sessions. Accounts, roles and
+passwords revert to their state at backup time. The
+[user manual](https://siloserver.org/docs/backup-restore) covers recovery
+with the previous release and the credentials that must be replaced.
+
 ## Restore set
 
 `restore-set.tar` duplicates a small part of the database as versioned JSON
@@ -947,7 +964,8 @@ grouped by the admin page that edits each key: a key or prefix with its class.
 - **server-specific**: never offered: the server's identity and URLs, storage
   identities, locations and credentials (`artwork.*`, `s3.*`, `storage.*`),
   the search provider and its endpoint, key, and index, `database.*`,
-  `redis.*`, `userdb.*`, `ratelimit.*`, `auth.jwt_secret`, push relay and web
+  `redis.*`, `userdb.*`, `ratelimit.*`, `auth.jwt_secret`,
+  `auth.stream_signing_keys`, push relay and web
   push keys, AI provider registry and bindings, local paths and hardware
   (`playback.ffmpeg_path`, `playback.transcode_dir`, `playback.hw_*`),
   `backup.*`, and state the server writes for itself under an admin prefix:
@@ -2267,11 +2285,14 @@ Sensitive settings (`serversettings.SensitiveSettingKeys`) are classified the sa
 way in `internal/backup/settings_secrets.go`. The signing keys Silo
 generates for the tokens it issues (`auth.jwt_secret`, which signs sessions,
 download and artwork links, backup object links, OAuth state, and cursors,
-and `audiobooks.abs.jwt_secret`) are replaced on every restore, swap or
-separate, before the lost-settings pass: a fresh random value written
+`audiobooks.abs.jwt_secret`, and `auth.stream_signing_keys`, the Ed25519
+keys of the stream tokens a key-based proxy verifies) are replaced on every
+restore, swap or
+separate, before the lost-settings pass: a fresh random value (for the
+stream signing keys, a fresh key set) written
 encrypted with this server's `SECRET_KEY`, bound to its key name as the
 settings store writes it, or, without a key, deleted so the server generates
-one when it starts. A key leaked and rotated after the backup therefore
+one when it next needs it. A key leaked and rotated after the backup therefore
 never signs again; every session ends with a restore anyway. The other
 sensitive settings are credentials for other services and are restored.
 `TestSensitiveSettingsAreClassified` fails on a sensitive setting in

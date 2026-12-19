@@ -1,5 +1,6 @@
 import { usePartyUpgrades } from "@/components/watchtogether/usePartyUpgrades";
 import { captureRoomCreationDraft } from "@/api/v2/watchTogetherCreate";
+import { getSeasonDisplayTitle, seasonDisplayName } from "@/lib/seasonLabels";
 import { episodeAirDateLabel, episodeSubtitle } from "@/lib/episodeCardLabels";
 import { updateRoomPolicy } from "@/api/v2/watchTogetherPolicy";
 import { stageRoomItem } from "@/api/v2/watchTogetherStage";
@@ -121,9 +122,7 @@ function EpisodeChooser({
                 : "bg-surface-raised text-muted-foreground hover:text-foreground"
             }`}
           >
-            {s.is_specials
-              ? t("web.watchTogether.common.specials")
-              : t("web.watchTogether.common.season", { number: s.season_number })}
+            {getSeasonDisplayTitle(s)}
           </button>
         ))}
       </div>
@@ -234,6 +233,10 @@ export function StartPartySheet({
       ? decodeThumbhash(item.poster_thumbhash)
       : "";
   const posterUrl = target?.poster_url ?? item.poster_url;
+  const seasonLabel =
+    item.type === "season" && item.season_number != null
+      ? seasonDisplayName(item.is_specials ? 0 : item.season_number)
+      : undefined;
 
   const create = useCallback(async () => {
     const draft = captureRoomCreationDraft(mode);
@@ -372,7 +375,9 @@ export function StartPartySheet({
             ) : null}
           </div>
           <div className="min-w-0">
-            <div className="truncate font-semibold">{item.title}</div>
+            <div className="truncate font-semibold">
+              {item.type === "season" ? item.series_title || seasonLabel : item.title}
+            </div>
             <div className="text-muted-foreground truncate text-xs">
               {item.type === "series"
                 ? item.season_count
@@ -382,7 +387,7 @@ export function StartPartySheet({
                     })
                   : t("web.watchTogether.common.series")
                 : item.type === "season"
-                  ? item.title
+                  ? item.series_title && seasonLabel
                   : item.year
                     ? String(item.year)
                     : ""}

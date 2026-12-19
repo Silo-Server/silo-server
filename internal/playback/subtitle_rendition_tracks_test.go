@@ -534,8 +534,9 @@ func loadWaiters(c *renditionCueCache, key renditionCueKey) int {
 // keptsub's Window does.
 type keptWindowsV3 struct {
 	EmbeddedSubtitleSource
-	dir, ffmpeg string
-	windows     atomic.Int32
+	dir     string
+	start   time.Duration
+	windows atomic.Int32
 }
 
 func (k *keptWindowsV3) Window(ctx context.Context, path string, ref EmbeddedSubtitleRef, from, to time.Duration) (*SubtitlePacketInput, error) {
@@ -549,21 +550,17 @@ func (k *keptWindowsV3) Window(ctx context.Context, path string, ref EmbeddedSub
 			return nil, err
 		}
 	}
-	start, err := SubtitleSourceStartTime(ctx, k.ffmpeg, path)
-	if err != nil {
-		return nil, err
-	}
 	idx, err := embeddedsub.ReadIndex(ctx, kept)
 	if err != nil {
 		return nil, err
 	}
 	track := &idx.Tracks[0]
-	res, err := embeddedsub.ReadPackets(ctx, kept, idx, track.Number, from+start, to+start, embeddedsub.ReadOptions{})
+	res, err := embeddedsub.ReadPackets(ctx, kept, idx, track.Number, from+k.start, to+k.start, embeddedsub.ReadOptions{})
 	if err != nil {
 		return nil, err
 	}
 	k.windows.Add(1)
-	return &SubtitlePacketInput{Index: idx, Track: track, Packets: res.Packets, SourceStartTime: start}, nil
+	return &SubtitlePacketInput{Index: idx, Track: track, Packets: res.Packets, SourceStartTime: k.start}, nil
 }
 
 // keepTrackV3 writes track number of path, read whole through its index, as a
@@ -609,6 +606,11 @@ func TestOnDemandSegmentsReadFromKeptTracksMatchTheSource(t *testing.T) {
 	})
 	for _, src := range []struct{ name, path string }{{"zero", base}, {"video-after-subtitles", shifted}} {
 		numbers := subtitleTrackNumbers(t, src.path)
+		// Like keptsub, keep the source's start time for every window of its tracks.
+		start, err := SubtitleSourceStartTime(ctx, ffmpeg, src.path)
+		if err != nil {
+			t.Fatal(err)
+		}
 		for _, video := range []string{transcodeCodecH264, "copy"} {
 			t.Run(src.name+"/"+video, func(t *testing.T) {
 				opts := TranscodeOpts{
@@ -643,7 +645,7 @@ func TestOnDemandSegmentsReadFromKeptTracksMatchTheSource(t *testing.T) {
 					return got
 				}
 				direct := segments(nil)
-				kept := &keptWindowsV3{dir: t.TempDir(), ffmpeg: ffmpeg}
+				kept := &keptWindowsV3{dir: t.TempDir(), start: start}
 				fromKept := segments(kept)
 				if kept.windows.Load() == 0 {
 					t.Fatal("no window was read from the kept track")

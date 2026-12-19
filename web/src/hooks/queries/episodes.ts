@@ -1,5 +1,4 @@
 import {
-  useCatalogItemEpisodes,
   useCatalogSeasonDetail,
   useCatalogSeasonEpisodes,
   useCatalogSeriesSeasons,
@@ -18,10 +17,6 @@ export function useSeasonEpisodes(
   libraryId?: number,
 ) {
   return useCatalogSeasonEpisodes(seriesId, seasonNum, libraryId);
-}
-
-export function useItemEpisodes(itemId: string | undefined, libraryId?: number) {
-  return useCatalogItemEpisodes(itemId, libraryId);
 }
 
 export function useSeasonDetail(

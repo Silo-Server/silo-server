@@ -1,14 +1,7 @@
 name: Trusted Linux CI
 
-# Runner-group policy allows this file only at refs/heads/main.
-# The host controller checks live membership and creates a runner for this run.
 on:
   workflow_call:
-    inputs:
-      self_hosted:
-        type: boolean
-        required: false
-        default: false
 
 permissions:
   contents: read
@@ -26,40 +19,53 @@ env:
 
 jobs:
   prune-go-caches:
-    name: Prune old Go caches
-    if: ${{ !inputs.self_hosted && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule' }}
+    name: Prune old CI caches
+    if: ${{ github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule' }}
     runs-on: ubuntu-24.04
     permissions:
       actions: write
       contents: read
     steps:
-      - name: Keep the newest cache for each Go job and the shared modules
+      # Make room for the next push before it starts saving. Once the cache
+      # budget is full GitHub can refuse every write, including replacements.
+      - name: Keep the latest cache for each build and analysis tool
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          # Paginate so pruning covers every cache on this ref, even above the CLI's default list limit.
-          gh api --paginate -X GET "repos/$GH_REPO/actions/caches" \
+          # Docker waits for CI success. Cache API errors should only cost
+          # cache hits. Never choose entries to delete from a partial list.
+          if ! gh api --paginate -X GET "repos/$GH_REPO/actions/caches" \
             -f ref="$GITHUB_REF" -f per_page=100 \
-            --jq '.actions_caches[] | {id, key, ref, createdAt: .created_at}' > "$RUNNER_TEMP/go-caches.json"
+            --jq '.actions_caches[] | {id, key, ref, createdAt: .created_at}' > "$RUNNER_TEMP/go-caches.json"; then
+            echo "::warning::Could not list all CI caches. Skipping cleanup."
+            exit 0
+          fi
           cache_ids="$(jq -sr --arg ref "$GITHUB_REF" '
-            map(select(.ref == $ref) | . + {
-              prefix: (.key | capture("^(?<prefix>go-(lint|vet|test|integration|db-pins|db-auth|mod)-)").prefix)
-            })
+            map(select(.ref == $ref)) |
+            # Retire the old per-job caches, including the unsplit DB job, old
+            # combined go-vet and go-lint caches, and old libvips deb cache.
+            (.[] | select(.key | test("^go-(lint|router|contracts|govulncheck|vet|db-pins(-[12])?|db-auth)-Linux-|^libvips-dev-")) | .id),
+            (map(. + {prefix: (.key | capture(
+              "^(?<prefix>go-(test|test-apiv2|vet-darwin|integration|mod)-Linux-|" +
+              "go-toolchain-Linux-|libvips-overlay-|web-locales-|" +
+              "golangci-(lint-binary|lint-[0-9]+-cache|lint-cache|router-cache)-Linux-|web-checks-Linux-|darwin-node-go-)"
+            ).prefix)})
             | group_by(.prefix)[]
             | sort_by(.createdAt, .id) | reverse
-            | .[1:][] | .id
+            | .[1:][] | .id)
           ' "$RUNNER_TEMP/go-caches.json")"
           while IFS= read -r cache_id; do
             [ -n "$cache_id" ] || continue
-            echo "Deleting Go cache: $cache_id"
-            gh cache delete "$cache_id"
+            echo "Deleting CI cache: $cache_id"
+            if ! gh cache delete "$cache_id"; then
+              echo "::warning::Could not delete CI cache $cache_id."
+            fi
           done <<< "$cache_ids"
 
-  # Selection runs on a hosted runner and uses trusted tools from main, even
-  # when a PR checks out an older or modified copy of those tools. Every
-  # private-runner job waits for it, so it does nothing else.
+  # Select jobs with the tools from main even when a PR changes them.
+  # The Go and web jobs wait for this step.
   #
   # The tools come from a sparse checkout of this workflow's own commit on
   # main rather than `uses: Silo-Server/silo-server/...@main`, which downloads
@@ -105,8 +111,7 @@ jobs:
         with:
           operation: plan
 
-  # These gate every run but do not feed job selection, so they run beside
-  # it instead of delaying the private-runner jobs.
+  # Repository checks run alongside job selection on every run.
   repo-checks:
     name: Repository checks
     runs-on: ubuntu-24.04
@@ -121,14 +126,58 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        # Every job except Go skips web/assets-source (230 MB of PNG files that
-        # only the internal/collections/templates tests read).
+        # Skip binary image directories (web/assets-source 220 MB, web/public/images 31 MB)
+        # and restore web/src/locales (148 MB) from cache by its exact git tree hash so
+        # git grep checks (bidi, local-paths) still scan every locale file without paying
+        # 28s of lazy promisor blob fetches on every run.
         with:
           fetch-depth: 0
           filter: blob:none
           sparse-checkout: |
             /*
             !/web/assets-source/
+            !/web/src/locales/
+            !/web/public/images/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Read web locales tree hash
+        id: locales-tree
+        shell: bash
+        run: echo "hash=$(git rev-parse HEAD:web/src/locales)" >> "$GITHUB_OUTPUT"
+      - name: Restore cached web locales
+        id: web-locales
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: web/src/locales
+          key: web-locales-${{ steps.locales-tree.outputs.hash }}
+      - name: Materialize web locales for git grep checks
+        shell: bash
+        env:
+          CACHE_HIT: ${{ steps.web-locales.outputs.cache-hit }}
+        run: |
+          if [[ "$CACHE_HIT" == true ]]; then
+            # Clear skip-worktree so git grep scans the restored locale files.
+            git ls-files -z -- web/src/locales | xargs -0 git update-index --no-skip-worktree --
+          else
+            printf '/web/src/locales/\n' >> .git/info/sparse-checkout
+            git read-tree -mu HEAD
+          fi
+      # Linux checks out two paths that differ only in case without
+      # complaint; macOS and Windows builds then fail. Like the selection
+      # tools, the checker comes from this workflow's commit on main, so a
+      # branch cannot skip it by deleting or editing its own copy, and a
+      # branch cut before the checker existed is checked too. A change to the
+      # checker gates later runs once it merges; its tests run in Go test.
+      # After the PR checkout, which would otherwise clean it away.
+      - name: Check out the case-collision checker from main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Silo-Server/silo-server
+          ref: ${{ job.workflow_sha || 'refs/heads/main' }}
+          path: .ci-tools
+          fetch-depth: 1
+          sparse-checkout: |
+            /scripts/ci/casecollisions/
           sparse-checkout-cone-mode: false
           persist-credentials: false
       # GitHub release downloads sometimes return 504s for a stretch while the
@@ -154,21 +203,42 @@ jobs:
           tar -xzf "$archives/actionlint.tar.gz" actionlint
           tar -xJf "$archives/shellcheck.tar.xz" --strip-components=1 "shellcheck-v${SHELLCHECK_VERSION}/shellcheck"
           echo "$RUNNER_TEMP/workflow-tools" >> "$GITHUB_PATH"
-      - name: Test CI helper changes
+      - name: Read Go series for cached toolchain
+        id: go-series
+        shell: bash
         run: |
-          if [ -f .github/actions/ci-tools/test_select_jobs.py ]; then
-            python3 .github/actions/ci-tools/test_select_jobs.py
-          fi
-          if [ -f scripts/test_lint_changed.py ]; then
-            python3 scripts/test_lint_changed.py
-          fi
-          if [ -f scripts/ci/test_content_mtimes.py ]; then
-            python3 scripts/ci/test_content_mtimes.py
-          fi
-      - name: Check workflows and shell
-        run: make verify-actionlint verify-shellcheck
-      - name: Test image packaging scripts
-        run: sh scripts/tests/intel-qsv-runtime.sh
+          series=$(awk '$1 == "go" { split($2, a, "."); print a[1] "." a[2]; exit }' go.mod)
+          echo "series=$series" >> "$GITHUB_OUTPUT"
+      - name: Restore the cached Go toolchain
+        id: go-toolchain
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/go-toolchain-cache
+          key: go-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ steps.go-series.outputs.series }}.999
+          restore-keys: |
+            go-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ steps.go-series.outputs.series }}.
+      - name: Stage the cached Go toolchain
+        if: steps.go-toolchain.outputs.cache-matched-key != ''
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TOOL_CACHE/go"
+          for dir in "$RUNNER_TEMP/go-toolchain-cache"/*; do
+            [ -d "$dir" ] || continue
+            ver=$(basename "$dir")
+            if [ ! -e "$RUNNER_TOOL_CACHE/go/$ver" ]; then
+              mv "$dir" "$RUNNER_TOOL_CACHE/go/$ver"
+            fi
+          done
+      # The checker uses only the standard library, so it needs a toolchain
+      # but no module cache. The version comes from the checkout's go.mod so
+      # that a branch raising the Go version still gets a toolchain: setup-go
+      # turns toolchain switching off, and a range pinned here would come from
+      # main.
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
       - name: Check action SHA pins
         shell: bash
         run: |
@@ -194,76 +264,71 @@ jobs:
             failed=1
           done <<< "$references"
           exit "$failed"
-      # - name: Audit workflow security with zizmor
-      #   run: zizmor .github/workflows .github/actions
-      # Declined: broad workflow security/hygiene; the action SHA gate remains active.
-      # - name: Lint Python with Ruff
-      #   run: ruff check .
-      # Declined: Python tooling is outside the selected checks.
-      # - name: Scan secrets
-      #   run: gitleaks detect
-      # Declined: secret scanning is outside the selected checks.
-      # - name: Check PR body sections
-      #   run: node scripts/ci/pr-body-check.mjs
-      # Not measured; needs a prototype. Prior sample: 72/100 lacked Evidence.
-      # - name: Check backtick documentation paths
-      #   run: make verify-backtick-paths
-      # Not measured; needs a prototype. Prior sample: 19 unresolved, about half false positives.
-      - name: Verify no local paths leaked into committed docs
-        run: make verify-local-paths
-      # Linux checks out two paths that differ only in case without
-      # complaint; macOS and Windows builds then fail. Like the selection
-      # tools, the checker comes from this workflow's commit on main, so a
-      # branch cannot skip it by deleting or editing its own copy, and a
-      # branch cut before the checker existed is checked too. A change to the
-      # checker gates later runs once it merges; its tests run in Go test.
-      # After the PR checkout, which would otherwise clean it away.
-      - name: Check out the case-collision checker from main
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: Silo-Server/silo-server
-          ref: ${{ job.workflow_sha || 'refs/heads/main' }}
-          path: .ci-tools
-          fetch-depth: 1
-          sparse-checkout: |
-            /scripts/ci/casecollisions/
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-      # The checker uses only the standard library, so it needs a toolchain
-      # but no module cache. The version comes from the checkout's go.mod so
-      # that a branch raising the Go version still gets a toolchain: setup-go
-      # turns toolchain switching off, and a range pinned here would come from
-      # main.
-      - name: Set up Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: go.mod
-          cache: false
-      # Equivalent to make verify-case-collisions with main's checker. It
-      # lists the files tracked in the PR checkout; .ci-tools is untracked.
-      - name: Verify no tracked paths collide ignoring case
+      # Run independent repository checks concurrently so checkout + checks
+      # complete well inside the target wall-clock budget. Every group's output
+      # and exit status is collected and surfaced on failure.
+      - name: Run repository checks in parallel
+        shell: bash
+        env:
+          BASE_REF: origin/${{ github.base_ref || github.event.repository.default_branch }}
         run: |
-          go build -o "$RUNNER_TEMP/casecollisions" ./.ci-tools/scripts/ci/casecollisions
-          "$RUNNER_TEMP/casecollisions"
-
-      # A pull request checks out its merge with the target's current tip,
-      # and the payload's base.sha can be older than that tip, which would
-      # count the target's newer commits as the PR's. The make targets take
-      # the merge base with the freshly fetched target branch instead, as the
-      # contract checks do.
-      - name: Verify file line limits and bidi controls
-        shell: bash
-        env:
-          BASE_REF: origin/${{ github.base_ref || github.event.repository.default_branch }}
-        run: make verify-size-ratchet verify-bidi
-      - name: Verify migrations
-        shell: bash
-        env:
-          BASE_REF: origin/${{ github.base_ref || github.event.repository.default_branch }}
-        run: make verify-migrations
+          set -euo pipefail
+          logs="$RUNNER_TEMP/repo-checks"
+          mkdir -p "$logs"
+          names=()
+          pids=()
+          launch() {
+            local name=$1
+            shift
+            names+=("$name")
+            "$@" > "$logs/$name.log" 2>&1 &
+            pids+=("$!")
+          }
+          # shellcheck disable=SC2016
+          launch helpers bash -euo pipefail -c '
+            pids=()
+            for suite in .github/actions/ci-tools/test_select_jobs.py scripts/test_lint_changed.py scripts/ci/test_content_mtimes.py; do
+              if [ -f "$suite" ]; then
+                python3 "$suite" &
+                pids+=("$!")
+              fi
+            done
+            failed=0
+            for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
+            exit "$failed"
+          '
+          launch actionlint-shellcheck make verify-actionlint verify-shellcheck
+          launch packaging sh scripts/tests/intel-qsv-runtime.sh
+          launch local-paths make verify-local-paths
+          # shellcheck disable=SC2016
+          launch case-collisions bash -euo pipefail -c '
+            go build -o "$RUNNER_TEMP/casecollisions" ./.ci-tools/scripts/ci/casecollisions
+            "$RUNNER_TEMP/casecollisions"
+          '
+          launch size-ratchet make verify-size-ratchet
+          launch bidi make verify-bidi
+          launch migrations make verify-migrations
+          failed=0
+          for i in "${!pids[@]}"; do
+            if ! wait "${pids[$i]}"; then
+              echo "::error::Repository check failed: ${names[$i]}"
+              cat "$logs/${names[$i]}.log"
+              failed=1
+            else
+              echo "PASS: ${names[$i]}"
+            fi
+          done
+          exit "$failed"
+      # A Prometheus download failure must not prevent the other checks above,
+      # and running Docker image pull after the CPU-heavy checks avoids slowing
+      # down the parallel Python and Go checks.
       - name: Verify Prometheus rule tests
+        shell: bash
         run: |
-          docker pull prom/prometheus:v3.5.0
+          # Treat the tool's diagnostics as text, including failed rule cases.
+          marker=$(cat /proc/sys/kernel/random/uuid)
+          printf '::stop-commands::%s\n' "$marker"
+          trap 'printf "\n::%s::\n" "$marker"' EXIT
           make verify-prometheus-rules
       # - name: Check migration lock risk with squawk
       #   run: squawk migrations/sql/*.sql
@@ -288,91 +353,127 @@ jobs:
   # is cold. On one runner, lint, contracts, and tests compiling at once
   # exhausted it, so each job runs on its own runner and runs its own steps
   # one after the other.
+  #
+  # Only lint, vet (including Darwin), test and integration (-race) save
+  # compiled packages. Other jobs restore the matching cache and build any
+  # missing packages locally. The two linters keep separate analysis results.
   go-lint:
-    name: Go lint
+    name: Go ${{ matrix.check }}
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [lint-1, lint-2, lint-3, lint-4, lint-5, router]
     # timeout-minutes: 30 # Declined: do not add job timeouts.
     # runs-on: ubuntu-24.04-arm # Declined: retain the existing Go runner architecture.
     needs: select
     if: ${{ !cancelled() && (needs.select.result != 'success' || needs.select.outputs.go != 'false') }}
-    runs-on: ${{ inputs.self_hosted && (github.repository == 'Silo-Server/silo-server' && ((github.event_name == 'pull_request' && contains(fromJSON(vars.SILO_CI_MEMBERS || '[]'), github.event.pull_request.user.login)) || (github.event_name != 'pull_request' && contains(fromJSON('["refs/heads/main","refs/heads/apiv2"]'), github.ref)))) && fromJSON(format('["self-hosted","linux","x64","silo-linux","silo-run-{0}-{1}","silo-job-go-lint"]', github.run_id, github.run_attempt)) || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     steps:
       # github.com/h2non/bimg binds libvips through cgo and pkg-config, so
-      # nothing under ./... compiles without the headers. The Dockerfile
-      # installs the same package in its build stage. The install needs
-      # nothing from the repository, so it starts before checkout and runs in
-      # the background; the setup-go action waits for it. The other Go jobs
-      # reuse these steps through their anchors.
+      # nothing under ./... compiles without the headers. On a cache hit, the
+      # pre-built filesystem overlay extracts in <1s without running apt/dpkg
+      # or competing with Go cache extraction for disk I/O. On a cache miss,
+      # apt-get installs libvips-dev in the background and builds the overlay
+      # for default-branch pushes to cache.
       - &libvips-cache-key
         name: Read the libvips cache key
-        if: runner.environment == 'github-hosted'
         id: libvips-cache-key
         shell: bash
-        run: echo "key=libvips-dev-${ImageOS:?}-${ImageVersion:?}-${RUNNER_ARCH}" >> "$GITHUB_OUTPUT"
+        run: echo "key=libvips-overlay-${ImageOS:?}-${ImageVersion:?}-${RUNNER_ARCH}" >> "$GITHUB_OUTPUT"
 
       - &libvips-restore
-        name: Restore the libvips packages
-        if: runner.environment == 'github-hosted'
+        name: Restore the libvips overlay
         id: libvips-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ runner.temp }}/libvips-debs/*.deb
+          path: ${{ runner.temp }}/libvips-overlay/overlay.tar.zst
           key: ${{ steps.libvips-cache-key.outputs.key }}
 
       - &libvips-install
         name: Install libvips
         shell: bash
+        env:
+          BUILD_OVERLAY: ${{ github.job == 'go-test' && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule' && '1' || '0' }}
         run: |
           : > "$RUNNER_TEMP/libvips.log"
-          # The disposable private runner image already includes these headers.
           if pkg-config --exists vips; then
             echo 0 > "$RUNNER_TEMP/libvips.status"
             exit 0
           fi
-          # Each log line carries its epoch time, so the log shows which part of
-          # the install takes the time. The status is written only after the
-          # last line is in the log. Nothing reaches the step's own output: the
-          # runner holds a step open for 5 s while a background process can
-          # still write to it.
+          # Extract the cached overlay (or fall back to apt-get) in the
+          # background while checkout and Go setup proceed; setup-go waits for
+          # libvips.status.
           (
             set +e
             (
-              set -e
-              # libvips and its dependencies use the runner's official Ubuntu sources.
+              set -euo pipefail
+              overlay="$RUNNER_TEMP/libvips-overlay/overlay.tar.zst"
+              if [ -s "$overlay" ]; then
+                t0=$EPOCHREALTIME
+                if sudo tar --zstd --keep-directory-symlink -xf "$overlay" -C / && sudo ldconfig && pkg-config --cflags --libs vips >/dev/null 2>&1; then
+                  printf 'libvips overlay extracted in %.2fs\n' "$(python3 -c "print($EPOCHREALTIME - $t0)")"
+                  exit 0
+                fi
+                echo "libvips overlay extraction failed; falling back to apt-get"
+              fi
               test -f /etc/apt/sources.list.d/ubuntu.sources
               apt_options=(
                 -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources
                 -o Dir::Etc::sourceparts=-
               )
-              if [ "$RUNNER_ENVIRONMENT" = github-hosted ]; then
-                mkdir -p "$RUNNER_TEMP/libvips-debs"
-                apt_options+=(-o "Dir::Cache::archives=$RUNNER_TEMP/libvips-debs")
-                # The restore has no fallback keys, so packages are present only
-                # when they were saved on this runner image. apt then installs
-                # them as local files without updating its package lists; if it
-                # cannot, the update and install below run as usual.
-                debs=("$RUNNER_TEMP"/libvips-debs/*.deb)
-                if [ -e "${debs[0]}" ]; then
-                  echo "apt-get install cached"
-                  if sudo apt-get "${apt_options[@]}" install -y --no-install-recommends --no-download "${debs[@]}"; then
-                    exit 0
-                  fi
-                fi
+              if [ "$BUILD_OVERLAY" = 1 ]; then
+                dpkg-query -W -f='${Package}\t${Version}\n' | sort -u > "$RUNNER_TEMP/libvips-before.txt"
+                touch "$RUNNER_TEMP/libvips.stamp"
+                sleep 1
               fi
               echo "apt-get update"
               sudo apt-get "${apt_options[@]}" update
               echo "apt-get install"
-              sudo apt-get "${apt_options[@]}" install -y --no-install-recommends libvips-dev
+              sudo env DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1 \
+                apt-get "${apt_options[@]}" -o Dpkg::Options::=--force-unsafe-io \
+                install -y --no-install-recommends libvips-dev
+              if [ "$BUILD_OVERLAY" = 1 ]; then
+                dpkg-query -W -f='${Package}\t${Version}\n' | sort -u > "$RUNNER_TEMP/libvips-after.txt"
+                comm -13 "$RUNNER_TEMP/libvips-before.txt" "$RUNNER_TEMP/libvips-after.txt" | cut -f1 | sort -u > "$RUNNER_TEMP/libvips-new.txt"
+                python3 - <<'PY'
+          import os, subprocess
+          temp = os.environ["RUNNER_TEMP"]
+          stamp_ctime = os.stat(os.path.join(temp, "libvips.stamp")).st_ctime
+          pkgs = [l.strip() for l in open(os.path.join(temp, "libvips-new.txt")) if l.strip()]
+          paths = set()
+          skip = ("/usr/share/doc/", "/usr/share/man/", "/usr/share/locale/", "/usr/share/info/", "/var/")
+          if pkgs:
+              for line in subprocess.check_output(["dpkg", "-L", *pkgs], text=True).splitlines():
+                  if line and not line.startswith(skip) and (line.startswith("/usr/") or line.startswith("/etc/")):
+                      if os.path.islink(line) or os.path.isfile(line):
+                          paths.add(line)
+          for root in ("/etc/alternatives", "/usr/lib/x86_64-linux-gnu/pkgconfig", "/usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0", "/etc/ImageMagick-6"):
+              if not os.path.exists(root):
+                  continue
+              for dp, _, fns in os.walk(root):
+                  for fn in fns:
+                      p = os.path.join(dp, fn)
+                      try:
+                          if os.lstat(p).st_ctime >= stamp_ctime:
+                              paths.add(p)
+                      except OSError:
+                          pass
+          with open(os.path.join(temp, "libvips-overlay.files"), "wb") as f:
+              for p in sorted(paths):
+                  f.write(p.lstrip("/").encode() + b"\0")
+          PY
+                mkdir -p "$RUNNER_TEMP/libvips-overlay"
+                sudo tar --null --no-recursion -C / -T "$RUNNER_TEMP/libvips-overlay.files" -cf - \
+                  | zstd -T0 -3 -q -o "$RUNNER_TEMP/libvips-overlay/overlay.tar.zst"
+              fi
             ) 2>&1 | while IFS= read -r line; do printf '%s %s\n' "$EPOCHREALTIME" "$line"; done > "$RUNNER_TEMP/libvips.log"
             echo "${PIPESTATUS[0]}" > "$RUNNER_TEMP/libvips.status"
           ) > /dev/null 2>&1 &
 
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: &go-history-checkout
-          # golangci-lint and the contract diff need the merge base, but not
-          # frontend image or locale blobs (~390 MB). blob:none keeps full
-          # commit and tree history while downloading only checked-out files.
-          fetch-depth: 0
+        with:
+          fetch-depth: ${{ matrix.check == 'router' && '1' || '0' }}
           filter: blob:none
           sparse-checkout: |
             /*
@@ -402,108 +503,195 @@ jobs:
         uses: ./.github/actions/setup-go
         id: setup-go
         with:
-          cache-name: lint
+          cache-name: ${{ matrix.check == 'lint-1' && 'test-apiv2' || 'test' }}
+          fallback-cache-name: ${{ matrix.check == 'lint-1' && 'test' || '' }}
+          read-only: 'true'
+          use-tmpfs: 'true'
+          limit-lint-memory: ${{ matrix.check == 'lint-1' && 'apiv2-gcflags' || 'false' }}
 
-      - &libvips-save
-        name: Save the libvips packages
-        if: runner.environment == 'github-hosted' && github.event_name != 'pull_request' && steps.libvips-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/libvips-debs/*.deb
-          key: ${{ steps.libvips-cache.outputs.cache-primary-key }}
+      # The checkout can carry an older setup action than this workflow.
+      # Read the active toolchain here so both lint jobs always key on it.
+      - name: Read the Go version for golangci-lint
+        id: lint-go
+        run: |
+          version="$(go env GOVERSION)"
+          echo "version=${version:?}" >> "$GITHUB_OUTPUT"
 
-      # Built from source (see GOLANGCI_LINT_VERSION) but only once per
-      # version: the binary is cached, and so is the analysis cache that lets
-      # a run over an unchanged package skip the type-check and the linters.
-      # Without the second cache both lint steps below analyzed all of ./...
-      # from scratch on every run, which was most of the old job's time.
       - name: Restore the golangci-lint binary
-        if: runner.environment == 'github-hosted'
-        id: golangci-lint-binary
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/go/bin/golangci-lint
-          key: golangci-lint-binary-${{ runner.os }}-${{ env.GOLANGCI_LINT_VERSION }}-${{ hashFiles('go.mod') }}
+          key: golangci-lint-binary-${{ runner.os }}-${{ env.GOLANGCI_LINT_VERSION }}-${{ steps.lint-go.outputs.version }}
 
-      - name: Install golangci-lint
-        if: steps.golangci-lint-binary.outputs.cache-hit != 'true'
+      - name: Verify or install golangci-lint
+        env:
+          LINT_GO_VERSION: ${{ steps.lint-go.outputs.version }}
         run: |
           binary="$(go env GOPATH)/bin/golangci-lint"
           if [ -x "$binary" ] && go version -m "$binary" | awk \
-            -v version="$GOLANGCI_LINT_VERSION" -v toolchain="$(go env GOVERSION)" '
+            -v version="$GOLANGCI_LINT_VERSION" -v toolchain="$LINT_GO_VERSION" '
               NR == 1 { built_with = ($NF == toolchain) }
               $1 == "mod" && $2 == "github.com/golangci/golangci-lint/v2" {
                 correct_module = ($3 == version)
               }
               END { exit !(built_with && correct_module) }
             '; then
-            echo "Using golangci-lint ${GOLANGCI_LINT_VERSION} built with $(go env GOVERSION)"
+            echo "Using golangci-lint ${GOLANGCI_LINT_VERSION} built with ${LINT_GO_VERSION}"
           else
             go install "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${GOLANGCI_LINT_VERSION}"
           fi
 
       - name: Restore the golangci-lint analysis cache
-        if: runner.environment == 'github-hosted' && github.event_name == 'pull_request'
+        if: ${{ !(github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule') }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/golangci-lint
-          key: golangci-lint-cache-${{ runner.os }}-${{ env.GOLANGCI_LINT_VERSION }}-${{ github.sha }}
+          key: golangci-${{ matrix.check }}-cache-${{ runner.os }}-${{ env.GOLANGCI_LINT_VERSION }}-${{ github.sha }}
           restore-keys: |
-            golangci-lint-cache-${{ runner.os }}-${{ env.GOLANGCI_LINT_VERSION }}-
+            golangci-${{ matrix.check }}-cache-${{ runner.os }}-${{ env.GOLANGCI_LINT_VERSION }}-
+            ${{ matrix.check != 'router' && format('golangci-lint-cache-{0}-{1}-', runner.os, env.GOLANGCI_LINT_VERSION) || '' }}
 
       - name: Restore and save the golangci-lint analysis cache
-        if: runner.environment == 'github-hosted' && github.event_name != 'pull_request'
+        if: ${{ github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule' }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/golangci-lint
-          key: golangci-lint-cache-${{ runner.os }}-${{ env.GOLANGCI_LINT_VERSION }}-${{ github.sha }}
+          key: golangci-${{ matrix.check }}-cache-${{ runner.os }}-${{ env.GOLANGCI_LINT_VERSION }}-${{ github.sha }}
           restore-keys: |
-            golangci-lint-cache-${{ runner.os }}-${{ env.GOLANGCI_LINT_VERSION }}-
+            golangci-${{ matrix.check }}-cache-${{ runner.os }}-${{ env.GOLANGCI_LINT_VERSION }}-
+            ${{ matrix.check != 'router' && format('golangci-lint-cache-{0}-{1}-', runner.os, env.GOLANGCI_LINT_VERSION) || '' }}
 
       - name: Normalize tracked source mtimes
         run: python3 .ci-tools/scripts/ci/content_mtimes.py
 
-      - name: Check Go module tidiness without rewriting
-        run: go mod tidy -diff
-      - name: Check fork pins against shunpike
-        run: make verify-fork-pins
+      - name: Check Go module tidiness, fork pins, and gofmt
+        if: matrix.check == 'router'
+        shell: bash
+        run: |
+          set -euo pipefail
+          go mod tidy -diff &
+          tidy_pid=$!
+          make verify-fork-pins &
+          fork_pid=$!
+          (
+            unformatted="$(gofmt -l .)"
+            if [ -n "$unformatted" ]; then
+              echo "::error::gofmt is required on:"
+              echo "$unformatted"
+              exit 1
+            fi
+          ) &
+          gofmt_pid=$!
+          failed=0
+          wait "$tidy_pid" || failed=1
+          wait "$fork_pid" || failed=1
+          wait "$gofmt_pid" || failed=1
+          exit "$failed"
       # - name: Check dependency edges with depaware
       #   run: depaware ./...
       # Not measured; needs a prototype with reviewed edge allowances.
 
       - name: Run Go lint
+        if: matrix.check != 'router'
         shell: bash
         env:
+          # Collect garbage less often during analysis. The 10 GiB soft
+          # limit applies to each Go process.
+          GOGC: '200'
+          GOMEMLIMIT: '10GiB'
           LINT_BASE_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event_name == 'push' && github.event.before || format('origin/{0}', github.event.repository.default_branch) }}
           LINT_BASE_MODE: ${{ github.event_name == 'pull_request' && 'pr-merge' || github.event_name == 'push' && 'revision' || 'merge-base' }}
           LINT_CHANGED_TARGET_REF: ${{ format('origin/{0}', github.event.repository.default_branch) }}
           LINT_CHANGED_FULL_TREE: ${{ (github.event_name == 'schedule' || github.repository == 'Silo-Server/silo-server' && github.ref_name == 'main') && '1' || '0' }}
+          LINT_SHARD: ${{ matrix.check == 'lint-1' && '1/5' || matrix.check == 'lint-2' && '2/5' || matrix.check == 'lint-3' && '3/5' || matrix.check == 'lint-4' && '4/5' || '5/5' }}
+          LINT_CHECK_GOFMT: '0'
         run: make -f .ci-tools/.github/actions/ci-tools/go-checks.mk --keep-going lint
 
-      - name: Save the Go cache
-        if: success() && runner.environment == 'github-hosted' && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule'
-        uses: ./.github/actions/save-go-cache
-        with:
-          job-status: ${{ job.status }}
-          cache-key: ${{ steps.setup-go.outputs.cache-key }}
+      - name: Check router recovery across the entire tree
+        if: matrix.check == 'router'
+        run: make lint-router-recovery
 
-  # Whole-tree go vet and the contract checks run beside Go lint rather than
-  # after it: golangci-lint (changed lines, then router recovery) and go vet
-  # each took about half of the old combined job, and over 15 minutes when a
-  # pull request changed go.mod and every cache missed.
+  # Only push and scheduled validation on main include the vulnerability scan.
   go-vet:
-    name: Go vet and contracts
+    name: Go ${{ matrix.check }}
+    strategy:
+      fail-fast: false
+      matrix:
+        check: >-
+          ${{ fromJSON((github.event_name == 'schedule' || (github.event_name == 'push' && github.ref_name == 'main'))
+            && '["vet-1","vet-2","vet-3","vet-4","vet-darwin","contracts","govulncheck"]' || '["vet-1","vet-2","vet-3","vet-4","vet-darwin","contracts"]') }}
     needs: select
     if: ${{ !cancelled() && (needs.select.result != 'success' || needs.select.outputs.go != 'false') }}
-    runs-on: ${{ inputs.self_hosted && (github.repository == 'Silo-Server/silo-server' && ((github.event_name == 'pull_request' && contains(fromJSON(vars.SILO_CI_MEMBERS || '[]'), github.event.pull_request.user.login)) || (github.event_name != 'pull_request' && contains(fromJSON('["refs/heads/main","refs/heads/apiv2"]'), github.ref)))) && fromJSON(format('["self-hosted","linux","x64","silo-linux","silo-run-{0}-{1}","silo-job-go-vet"]', github.run_id, github.run_attempt)) || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     steps:
-      - *libvips-cache-key
-      - *libvips-restore
-      - *libvips-install
+      - name: Read the libvips cache key
+        if: matrix.check != 'vet-darwin'
+        id: libvips-cache-key
+        shell: bash
+        run: echo "key=libvips-overlay-${ImageOS:?}-${ImageVersion:?}-${RUNNER_ARCH}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the libvips overlay
+        if: matrix.check != 'vet-darwin'
+        id: libvips-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/libvips-overlay/overlay.tar.zst
+          key: ${{ steps.libvips-cache-key.outputs.key }}
+
+      - name: Install libvips
+        if: matrix.check != 'vet-darwin'
+        shell: bash
+        run: |
+          : > "$RUNNER_TEMP/libvips.log"
+          if pkg-config --exists vips; then
+            echo 0 > "$RUNNER_TEMP/libvips.status"
+            exit 0
+          fi
+          (
+            set +e
+            (
+              set -euo pipefail
+              overlay="$RUNNER_TEMP/libvips-overlay/overlay.tar.zst"
+              if [ -s "$overlay" ]; then
+                t0=$EPOCHREALTIME
+                if sudo tar --zstd --keep-directory-symlink -xf "$overlay" -C / && sudo ldconfig && pkg-config --cflags --libs vips >/dev/null 2>&1; then
+                  printf 'libvips overlay extracted in %.2fs\n' "$(python3 -c "print($EPOCHREALTIME - $t0)")"
+                  exit 0
+                fi
+                echo "libvips overlay extraction failed; falling back to apt-get"
+              fi
+              test -f /etc/apt/sources.list.d/ubuntu.sources
+              apt_options=(
+                -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources
+                -o Dir::Etc::sourceparts=-
+              )
+              sudo apt-get "${apt_options[@]}" update
+              sudo env DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1 \
+                apt-get "${apt_options[@]}" -o Dpkg::Options::=--force-unsafe-io \
+                install -y --no-install-recommends libvips-dev
+            ) 2>&1 | while IFS= read -r line; do printf '%s %s\n' "$EPOCHREALTIME" "$line"; done > "$RUNNER_TEMP/libvips.log"
+            echo "${PIPESTATUS[0]}" > "$RUNNER_TEMP/libvips.status"
+          ) > /dev/null 2>&1 &
+
+      - name: Skip libvips for Darwin cross-build
+        if: matrix.check == 'vet-darwin'
+        shell: bash
+        run: |
+          : > "$RUNNER_TEMP/libvips.log"
+          echo 0 > "$RUNNER_TEMP/libvips.status"
 
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: *go-history-checkout
+        with:
+          fetch-depth: ${{ matrix.check == 'contracts' && '0' || '1' }}
+          filter: blob:none
+          sparse-checkout: |
+            /*
+            !/web/assets-source/
+            !/web/src/locales/
+            !/web/public/images/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
 
       # After the PR checkout, which would otherwise clean it away, and
       # before any PR code runs.
@@ -525,49 +713,79 @@ jobs:
         uses: ./.github/actions/setup-go
         id: setup-go
         with:
-          cache-name: vet
-
-      - *libvips-save
+          cache-name: ${{ matrix.check == 'vet-darwin' && 'vet-darwin' || matrix.check == 'vet-1' && 'test-apiv2' || 'test' }}
+          fallback-cache-name: ${{ matrix.check == 'vet-darwin' && 'vet' || matrix.check == 'vet-1' && 'test' || '' }}
+          read-only: ${{ matrix.check != 'vet-darwin' }}
+          use-tmpfs: 'true'
+          limit-lint-memory: ${{ matrix.check == 'vet-1' && 'apiv2-gcflags' || 'false' }}
 
       - name: Normalize tracked source mtimes
         run: python3 .ci-tools/scripts/ci/content_mtimes.py
 
       - name: Scan reachable Go vulnerabilities
-        if: github.event_name == 'schedule' || (github.event_name == 'push' && github.ref_name == 'main')
+        if: matrix.check == 'govulncheck'
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@v1.8.0
           govulncheck -scan=symbol -show=verbose ./...
 
-      - name: Run go vet and contract checks
+      - name: Run go vet (Linux shard)
+        if: matrix.check == 'vet-1' || matrix.check == 'vet-2' || matrix.check == 'vet-3' || matrix.check == 'vet-4'
+        env:
+          VET_SHARD: ${{ matrix.check == 'vet-1' && '1/4' || matrix.check == 'vet-2' && '2/4' || matrix.check == 'vet-3' && '3/4' || '4/4' }}
+        run: make -f .ci-tools/.github/actions/ci-tools/go-checks.mk --keep-going vet-linux
+
+      - name: Run go vet and node build (Darwin)
+        if: matrix.check == 'vet-darwin'
+        run: make -f .ci-tools/.github/actions/ci-tools/go-checks.mk --keep-going vet-darwin
+
+      - name: Check generated artifacts and API compatibility
+        if: matrix.check == 'contracts'
         shell: bash
         env:
           CONTRACT_BASE_REF: ${{ github.base_ref || github.event.repository.default_branch }}
-        run: make -f .ci-tools/.github/actions/ci-tools/go-checks.mk --keep-going vet contracts
+        run: make -f .ci-tools/.github/actions/ci-tools/go-checks.mk --keep-going contracts
 
       - name: Save the Go cache
-        if: success() && runner.environment == 'github-hosted' && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule'
+        if: success() && matrix.check == 'vet-darwin' && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule'
         uses: ./.github/actions/save-go-cache
         with:
           job-status: ${{ job.status }}
           cache-key: ${{ steps.setup-go.outputs.cache-key }}
 
   go-test:
-    name: Go test
+    name: Go test (${{ matrix.shard }}/${{ strategy.job-total }})
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
     # Combining lint and tests is disabled until cold/warm analyzer coverage,
     # seeded findings and wall/runner-time measurements show equivalent gates.
     needs: select
     if: ${{ !cancelled() && (needs.select.result != 'success' || needs.select.outputs.go != 'false') }}
-    runs-on: ${{ inputs.self_hosted && (github.repository == 'Silo-Server/silo-server' && ((github.event_name == 'pull_request' && contains(fromJSON(vars.SILO_CI_MEMBERS || '[]'), github.event.pull_request.user.login)) || (github.event_name != 'pull_request' && contains(fromJSON('["refs/heads/main","refs/heads/apiv2"]'), github.ref)))) && fromJSON(format('["self-hosted","linux","x64","silo-linux","silo-run-{0}-{1}","silo-job-go-test"]', github.run_id, github.run_attempt)) || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     steps:
       - *libvips-cache-key
       - *libvips-restore
       - *libvips-install
 
-      - name: Checkout
+      - name: Checkout (lightweight)
+        if: matrix.shard != 6
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Go tests need collection-template image paths, not the ~130 MB of
-          # web translation catalogs.
+          filter: blob:none
+          sparse-checkout: |
+            /*
+            !/web/assets-source/
+            !/web/src/locales/
+            !/web/public/images/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Checkout (with collection-template assets)
+        if: matrix.shard == 6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Only shard 6 (internal/collections/templates) reads collection-template artwork.
           filter: blob:limit=1m
           sparse-checkout: |
             /*
@@ -587,6 +805,7 @@ jobs:
           sparse-checkout: |
             /.github/actions/ci-tools/
             /scripts/ci/content_mtimes.py
+            /scripts/ci/parpkg/
             /scripts/lint-changed.sh
           sparse-checkout-cone-mode: false
           persist-credentials: false
@@ -595,11 +814,18 @@ jobs:
         uses: ./.github/actions/setup-go
         id: setup-go
         with:
-          cache-name: test
-          # cache-mode: readonly # Disabled: caller/callee writer behavior for
-          # PRs, forks, pushes and schedules needs a hosted trial and actionlint compatibility.
+          cache-name: ${{ (matrix.shard == 1 || matrix.shard == 2) && 'test-apiv2' || 'test' }}
+          fallback-cache-name: ${{ (matrix.shard == 1 || matrix.shard == 2) && 'test' || '' }}
+          read-only: ${{ matrix.shard != 1 && matrix.shard != 6 }}
+          use-tmpfs: 'true'
+          limit-lint-memory: ${{ (matrix.shard == 1 || matrix.shard == 2) && 'apiv2-gcflags' || 'false' }}
 
-      - *libvips-save
+      - name: Save the libvips overlay
+        if: matrix.shard == 6 && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && steps.libvips-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/libvips-overlay/overlay.tar.zst
+          key: ${{ steps.libvips-cache.outputs.cache-primary-key }}
 
       - name: Normalize tracked source mtimes
         run: python3 .ci-tools/scripts/ci/content_mtimes.py
@@ -608,55 +834,148 @@ jobs:
         shell: bash
         env:
           TEST_GOFLAGS: ${{ github.event_name == 'schedule' && '-shuffle=on -count=2 -v' || '' }}
+          TEST_SHARD: ${{ matrix.shard }}/6
           # TEST_GOFLAGS: '-vet=off' # Disabled: analyzer parity and cold/warm cost are unmeasured.
           # apiv2 fixture reduction/sharding: deferred: cause unverified.
         run: |
           if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
-            echo "Shuffle: count=2 packages=./... toolchain=$(go env GOVERSION) runner=$RUNNER_OS/$RUNNER_ARCH"
+            echo "Shuffle: count=2 shard=$TEST_SHARD toolchain=$(go env GOVERSION) runner=$RUNNER_OS/$RUNNER_ARCH"
             # go test prints each seed; -v keeps it in the run log for replay.
           fi
-          make -f .ci-tools/.github/actions/ci-tools/go-checks.mk tests
+          make -f .ci-tools/.github/actions/ci-tools/go-checks.mk tests-shard
+
+      # Warm compiled apiv2-importing packages into go-test-apiv2 before
+      # save-go-cache prunes untouched entries.
+      - name: Warm shared apiv2 Go test build cache
+        if: ${{ success() && matrix.shard == 1 && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule' }}
+        run: |
+          go test -exec=true \
+            ./cmd/silo ./internal/api ./cmd/apiv2-contract-diff \
+            ./cmd/apiv2-openapi ./internal/contractspec ./internal/plugins/eventcontract
+
+      # Warm compiled test packages from shards 3-5 into the shared go-test
+      # cache before save-go-cache prunes untouched entries. -exec=true compiles
+      # packages without writing test-result cache entries.
+      - name: Warm shared Go test build cache
+        if: ${{ success() && matrix.shard == 6 && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule' }}
+        run: |
+          go test -exec=true \
+            ./internal/api/handlers ./internal/playback ./internal/transcodenode \
+            ./internal/auth ./internal/jellycompat ./internal/pluginhost \
+            ./internal/plugins ./scripts/ci/sizeratchet ./scripts/ci/migrationcheck
 
       - name: Save the Go cache
-        if: ${{ !cancelled() && runner.environment == 'github-hosted' && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule' }}
+        if: ${{ !cancelled() && (matrix.shard == 1 || matrix.shard == 6) && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule' }}
         uses: ./.github/actions/save-go-cache
         with:
           job-status: ${{ job.status }}
           cache-key: ${{ steps.setup-go.outputs.cache-key }}
-          module-cache-key: ${{ steps.setup-go.outputs.module-cache-key }}
+          module-cache-key: ${{ matrix.shard == 6 && steps.setup-go.outputs.module-cache-key || '' }}
           module-cache-hit: ${{ steps.setup-go.outputs.module-cache-hit }}
+          toolchain-cache-key: ${{ matrix.shard == 6 && steps.setup-go.outputs.toolchain-cache-key || '' }}
+          toolchain-cache-hit: ${{ steps.setup-go.outputs.toolchain-cache-hit }}
+          go-semver: ${{ matrix.shard == 6 && steps.setup-go.outputs.go-semver || '' }}
 
       # Scheduled executions refresh modules under the existing policy, while
       # the composite action never prunes or saves compiled entries on schedule.
       - name: Save the shared module cache on schedule
-        if: ${{ !cancelled() && runner.environment == 'github-hosted' && github.ref_name == github.event.repository.default_branch && github.event_name == 'schedule' }}
+        if: ${{ !cancelled() && matrix.shard == 6 && github.ref_name == github.event.repository.default_branch && github.event_name == 'schedule' }}
         uses: ./.github/actions/save-go-cache
         with:
           job-status: ${{ job.status }}
           cache-key: ${{ steps.setup-go.outputs.cache-key }}
           module-cache-key: ${{ steps.setup-go.outputs.module-cache-key }}
           module-cache-hit: ${{ steps.setup-go.outputs.module-cache-hit }}
+          toolchain-cache-key: ${{ steps.setup-go.outputs.toolchain-cache-key }}
+          toolchain-cache-hit: ${{ steps.setup-go.outputs.toolchain-cache-hit }}
+          go-semver: ${{ steps.setup-go.outputs.go-semver }}
 
   go-integration:
-    name: Go integration
+    name: Go integration (${{ matrix.group }})
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [pg17, pg18]
     needs: select
     if: ${{ !cancelled() && (needs.select.result != 'success' || needs.select.outputs.go != 'false') }}
-    runs-on: ${{ inputs.self_hosted && (github.repository == 'Silo-Server/silo-server' && ((github.event_name == 'pull_request' && contains(fromJSON(vars.SILO_CI_MEMBERS || '[]'), github.event.pull_request.user.login)) || (github.event_name != 'pull_request' && contains(fromJSON('["refs/heads/main","refs/heads/apiv2"]'), github.ref)))) && fromJSON(format('["self-hosted","linux","x64","silo-linux","silo-run-{0}-{1}","silo-job-go-integration"]', github.run_id, github.run_attempt)) || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     env:
       SILO_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5433/silo_test?sslmode=disable
+      PG_MODE: ${{ matrix.group }}
     steps:
       - *libvips-cache-key
       - *libvips-restore
       - *libvips-install
 
-      # Each start writes to a log, not to the step's output, so the runner
-      # does not hold the step open for 5 s while docker pulls. The wait step
-      # prints the log if the database never becomes ready.
-      - name: Start Postgres
-        run: docker run -d --rm --cidfile "$RUNNER_TEMP/pg" -p 5432:5432 --tmpfs /var/lib/postgresql/data -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=watch_party postgres:17-alpine > "$RUNNER_TEMP/pg.log" 2>&1 &
+      - &start-postgres
+        name: Start Postgres
+        shell: bash
+        env:
+          BACKUP_CLIENT: ${{ github.job == 'go-db-pins' }}
+        run: |
+          (
+            set +e
+            (
+              set -euo pipefail
+              # Unpack signed PGDG packages without taking the apt lock from libvips.
+              pg=$(mktemp -d /tmp/silo-pgdg.XXXXXXXX)
+              mkdir -p "$pg/lists/partial" "$pg/cache"
+              cd "$pg"
+              curl -fsSL --retry 3 -o pgdg.asc https://apt.postgresql.org/pub/repos/apt/ACCC4CF8.asc
+              echo '0144068502a1eddd2a0280ede10ef607d1ec592ce819940991203941564e8e76  pgdg.asc' | sha256sum -c -
+              echo "deb [signed-by=$pg/pgdg.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main" > pgdg.list
+              options=(-o "Dir::Etc::sourcelist=$pg/pgdg.list" -o Dir::Etc::sourceparts=-
+                       -o "Dir::State::lists=$pg/lists" -o "Dir::Cache=$pg/cache" -o Acquire::Retries=3)
+              apt-get "${options[@]}" update
+              if [[ "$PG_MODE" == pg17 ]]; then
+                packages=(postgresql-17 postgresql-client-17 libpq5)
+              else
+                packages=(postgresql-18 postgresql-client-18 postgresql-18-pgvector libpq5)
+              fi
+              apt-get "${options[@]}" download "${packages[@]}"
+              if [[ "$PG_MODE" != pg17 ]]; then
+                # The hosted Ubuntu image lacks PostgreSQL 18's liburing dependency.
+                curl -fsSL --retry 3 -o liburing.deb https://archive.ubuntu.com/ubuntu/pool/main/libu/liburing/liburing2_2.5-1build1_amd64.deb
+                echo 'c2aef62accee92a06263c3ad4ef46132c13e409b54296c44792a20491830a7b0  liburing.deb' | sha256sum -c -
+              fi
+              # Only the backup client and its library run as the job user.
+              # Never add the server or extension directory to the job's paths.
+              if [[ "$BACKUP_CLIENT" == true ]]; then
+                dpkg-deb -x postgresql-client-18_*.deb "$RUNNER_TEMP/pg-client"
+                dpkg-deb -x libpq5_*.deb "$RUNNER_TEMP/pg-client"
+              fi
 
-      - name: Start pgvector Postgres
-        run: docker run -d --rm --cidfile "$RUNNER_TEMP/pgvector" -p 5433:5432 --tmpfs /var/lib/postgresql -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=silo_test pgvector/pgvector:pg18 > "$RUNNER_TEMP/pgvector.log" 2>&1 &
+              # Let a separate account read the archives and own the clusters.
+              # It gets no runner environment or write access to the checkout.
+              chmod 755 "$pg"
+              sudo useradd --system --no-create-home --shell /usr/sbin/nologin silo-pg
+              # The hosted tool cache is world writable. Deny this account
+              # access to it and to the runner's workspace and job files.
+              sudo setfacl -m u:silo-pg:--- "$RUNNER_TOOL_CACHE" "$HOME"
+              sudo -u silo-pg env -i PATH=/usr/bin:/bin PG_MODE="$PG_MODE" bash -euo pipefail <<'POSTGRES'
+                dist=$(mktemp -d)
+                for deb in ./*.deb; do dpkg-deb -x "$deb" "$dist"; done
+                export LD_LIBRARY_PATH="$dist/usr/lib/x86_64-linux-gnu"
+                data=$(mktemp -d /dev/shm/silo-pg.XXXXXXXX)
+                start_cluster() {
+                  local bin="$dist/usr/lib/postgresql/$1/bin" dir="$data/$1"
+                  "$bin/initdb" -D "$dir" --username=postgres --auth-local=trust --auth-host=scram-sha-256 \
+                    --pwfile=<(echo postgres) --locale=en_US.UTF-8 -E UTF8 --no-sync
+                  "$bin/pg_ctl" -D "$dir" -o "-h 127.0.0.1 -p $2 -k $data" -l "$dir/server.log" -w start || {
+                    cat "$dir/server.log"
+                    exit 1
+                  }
+                  "$bin/createdb" -h "$data" -p "$2" -U postgres "$3"
+                }
+                case "$PG_MODE" in
+                  pg17) start_cluster 17 5432 watch_party ;;
+                  pg18) start_cluster 18 5433 silo_test ;;
+                  *) start_cluster 18 5432 silo_test ;;
+                esac
+          POSTGRES
+            ) > "$RUNNER_TEMP/postgres.log" 2>&1
+            echo "$?" > "$RUNNER_TEMP/postgres.status"
+          ) > /dev/null 2>&1 &
 
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -677,27 +996,58 @@ jobs:
         id: setup-go
         with:
           cache-name: integration
+          read-only: ${{ matrix.group != 'pg18' }}
+          use-tmpfs: 'true'
 
-      - *libvips-save
-
-      - name: Wait for Postgres
+      - &wait-postgres
+        name: Wait for Postgres
+        shell: bash
         run: |
+          failed=0
           # shellcheck disable=SC2016
-          timeout 60 sh -c 'until docker exec "$(cat "$RUNNER_TEMP/pg")" pg_isready -h 127.0.0.1 -U postgres -d watch_party; do sleep 1; done' || { cat "$RUNNER_TEMP/pg.log"; exit 1; }
-          # shellcheck disable=SC2016
-          timeout 60 sh -c 'until docker exec "$(cat "$RUNNER_TEMP/pgvector")" pg_isready -h 127.0.0.1 -U postgres -d silo_test; do sleep 1; done' || { cat "$RUNNER_TEMP/pgvector.log"; exit 1; }
+          timeout 180 sh -c 'until [ -s "$RUNNER_TEMP/postgres.status" ]; do sleep 1; done' || failed=1
+          # Startup diagnostics are data, even on timeout. Resume command
+          # processing on a fresh line if the last log line was incomplete.
+          marker=$(cat /proc/sys/kernel/random/uuid)
+          printf '::stop-commands::%s\n' "$marker"
+          cat "$RUNNER_TEMP/postgres.log" || failed=1
+          printf '\n::%s::\n' "$marker"
+          test "$failed" = 0
+          test "$(cat "$RUNNER_TEMP/postgres.status")" = 0
+          if [[ -d "$RUNNER_TEMP/pg-client" ]]; then
+            echo "$RUNNER_TEMP/pg-client/usr/lib/postgresql/18/bin" >> "$GITHUB_PATH"
+            echo "LD_LIBRARY_PATH=$RUNNER_TEMP/pg-client/usr/lib/x86_64-linux-gnu" >> "$GITHUB_ENV"
+          fi
 
       - name: Migrate the test database
+        if: matrix.group == 'pg18'
         run: DATABASE_URL="$SILO_TEST_DATABASE_URL" go run ./scripts/ci/migrate/ --migrate-only
 
       - name: Build race test binaries
+        # The linker already strips DWARF with -w. Skip generating it for
+        # server packages while compiling these race binaries.
+        env:
+          GOFLAGS: -gcflags=github.com/Silo-Server/silo-server/...=-dwarf=false
+          INTEGRATION_GROUP: ${{ matrix.group }}
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/race"
-          go test -race -c -o "$RUNNER_TEMP/race/" \
-            ./internal/watchtogether/ ./migrations/ ./internal/historyimport/ ./internal/api/handlers/ ./internal/adminjob/ ./internal/auth/ ./internal/recommendations/ ./cmd/silo/
+          if [[ "$INTEGRATION_GROUP" == pg17 ]]; then
+            go test -race -c -ldflags="-s -w" -o "$RUNNER_TEMP/race/" \
+              ./internal/watchtogether/ ./migrations/ ./internal/historyimport/ ./internal/api/handlers/
+          else
+            go test -race -c -ldflags="-s -w" -o "$RUNNER_TEMP/race/" \
+              ./internal/adminjob/ ./internal/auth/ ./internal/recommendations/
+            # The only cmd/silo race case uses the Jellyfin detail constructor.
+            # Compile those files together so a native router change doesn't
+            # rebuild the entire server with race instrumentation. Go test
+            # still builds and tests the full cmd/silo package.
+            go test -race -c -ldflags="-s -w" -o "$RUNNER_TEMP/race/silo.test" \
+              ./cmd/silo/jellycompat_detail.go ./cmd/silo/jellycompat_detail_test.go
+          fi
 
       - name: Test Watch Party coordination against Postgres
+        if: matrix.group == 'pg17'
         env:
           SILO_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/watch_party?sslmode=disable
         run: |
@@ -705,6 +1055,7 @@ jobs:
           (cd internal/watchtogether && "$RUNNER_TEMP/race/watchtogether.test" -test.count=1 -test.timeout=10m)
 
       - name: Test history import cancellation and profile authorization against Postgres
+        if: matrix.group == 'pg17'
         env:
           SILO_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/watch_party?sslmode=disable
         run: |
@@ -718,6 +1069,7 @@ jobs:
       # pair and a NULL-key row sharing a keyed payload; either alone failed
       # the original. make test-go has no database, so only this step runs it.
       - name: Test the marker claim migration against Postgres
+        if: matrix.group == 'pg17'
         env:
           SILO_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/watch_party?sslmode=disable
         run: |
@@ -725,19 +1077,41 @@ jobs:
           (cd migrations && "$RUNNER_TEMP/race/migrations.test" -test.run='^TestMarkerContributionClaimsByTargetMigrationPostgres$' -test.count=1 -test.timeout=10m)
 
       - name: Test image cache cleanup resumption against Postgres
+        if: matrix.group == 'pg18'
         run: cd internal/adminjob && "$RUNNER_TEMP/race/adminjob.test" -test.run='^(TestImageCacheCleanup|TestRequeuedImageCacheCleanup|TestJobOutcomeIsRecorded)' -test.count=1 -test.timeout=10m
 
       - name: Test device sign-in against Postgres
+        if: matrix.group == 'pg18'
         run: cd internal/auth && "$RUNNER_TEMP/race/auth.test" -test.run='^TestDeviceLogin.*DB$' -test.count=1 -test.timeout=10m
 
       - name: Test taste cluster replacement against Postgres
+        if: matrix.group == 'pg18'
         run: cd internal/recommendations && "$RUNNER_TEMP/race/recommendations.test" -test.run='^TestUpsertTasteClusters.*Postgres$' -test.count=1 -test.timeout=10m
 
       - name: Test Jellyfin detail preferences against Postgres
-        run: cd cmd/silo && "$RUNNER_TEMP/race/silo.test" -test.run='^TestCompatDetailServiceResolvesViewerSubtitleDefaultsPostgres$' -test.count=1 -test.timeout=10m
+        if: matrix.group == 'pg18'
+        shell: bash
+        run: |
+          cd cmd/silo
+          test_name=TestCompatDetailServiceResolvesViewerSubtitleDefaultsPostgres
+          "$RUNNER_TEMP/race/silo.test" -test.run="^${test_name}$" -test.count=1 -test.timeout=10m -test.v \
+            | tee "$RUNNER_TEMP/compat-detail.log"
+          grep -q "^--- PASS: ${test_name} " "$RUNNER_TEMP/compat-detail.log"
+
+      # On default-branch pushes, warm the remaining race packages used by
+      # pg17 and go-db-auth into the single shared integration cache.
+      - name: Warm shared race cache for pg17 and external auth
+        if: success() && matrix.group == 'pg18' && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule'
+        env: &race-build-env
+          GOFLAGS: -gcflags=github.com/Silo-Server/silo-server/...=-dwarf=false
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/race-warm"
+          go test -race -c -ldflags="-s -w" -o "$RUNNER_TEMP/race-warm/" \
+            ./internal/watchtogether/ ./migrations/ ./internal/historyimport/ ./internal/api/handlers/ ./internal/jellycompat/ ./internal/plugins/
 
       - name: Save the Go cache
-        if: success() && runner.environment == 'github-hosted' && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule'
+        if: success() && matrix.group == 'pg18' && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule'
         uses: ./.github/actions/save-go-cache
         with:
           job-status: ${{ job.status }}
@@ -753,20 +1127,23 @@ jobs:
   # preferences, image cache cleanup, device sign-in) run in go-integration,
   # which builds with -race anyway; external sign-in runs in go-db-auth.
   go-db-pins:
-    name: Go DB pins
+    name: Go DB pins (${{ matrix.shard }}/${{ strategy.job-total }})
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     needs: select
     if: ${{ !cancelled() && (needs.select.result != 'success' || needs.select.outputs.go != 'false') }}
-    runs-on: ${{ inputs.self_hosted && (github.repository == 'Silo-Server/silo-server' && ((github.event_name == 'pull_request' && contains(fromJSON(vars.SILO_CI_MEMBERS || '[]'), github.event.pull_request.user.login)) || (github.event_name != 'pull_request' && contains(fromJSON('["refs/heads/main","refs/heads/apiv2"]'), github.ref)))) && fromJSON(format('["self-hosted","linux","x64","silo-linux","silo-run-{0}-{1}","silo-job-go-db-pins"]', github.run_id, github.run_attempt)) || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     env:
       SILO_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/silo_test?sslmode=disable
+      PG_MODE: pg18-5432
     steps:
       - *libvips-cache-key
       - *libvips-restore
       - *libvips-install
 
-      # The image dev/compose.yml runs: the schema needs pgvector.
-      - name: Start Postgres
-        run: docker run -d --rm --cidfile "$RUNNER_TEMP/pg" -p 5432:5432 --tmpfs /var/lib/postgresql -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=silo_test pgvector/pgvector:pg18 > "$RUNNER_TEMP/pg.log" 2>&1 &
+      - *start-postgres
 
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -776,100 +1153,19 @@ jobs:
         uses: ./.github/actions/setup-go
         id: setup-go
         with:
-          cache-name: db-pins
+          cache-name: ${{ matrix.shard == 1 && 'test-apiv2' || 'test' }}
+          fallback-cache-name: ${{ matrix.shard == 1 && 'test' || '' }}
+          read-only: 'true'
+          use-tmpfs: 'true'
+          limit-lint-memory: ${{ matrix.shard == 1 && 'apiv2-gcflags' || 'false' }}
 
-      - *libvips-save
-
-      - name: Wait for Postgres
-        run: |
-          # shellcheck disable=SC2016
-          timeout 60 sh -c 'until docker exec "$(cat "$RUNNER_TEMP/pg")" pg_isready -h 127.0.0.1 -U postgres -d silo_test; do sleep 1; done' || { cat "$RUNNER_TEMP/pg.log"; exit 1; }
+      - *wait-postgres
 
       - name: Migrate the test database
         run: DATABASE_URL="$SILO_TEST_DATABASE_URL" go run ./scripts/ci/migrate/ --migrate-only
 
-      # The backup tests in db-contracts.txt run pg_dump and pg_restore, which
-      # must be at least the server's major version, and the hosted runner's
-      # client is older than the pg18 server above. The backup package picks
-      # the newest major under /usr/lib/postgresql, so the older client can
-      # stay on PATH. apt reads only the Ubuntu sources and PGDG, whose key is
-      # checked against its published fingerprint and trusted for that source
-      # alone. The packages are cached per runner image, as libvips's are.
-      - name: Read the PostgreSQL client cache key
-        if: runner.environment == 'github-hosted'
-        id: pg-client-cache-key
-        shell: bash
-        run: echo "key=postgresql-client-18-${ImageOS:?}-${ImageVersion:?}-${RUNNER_ARCH}" >> "$GITHUB_OUTPUT"
-
-      - name: Restore the PostgreSQL client packages
-        if: runner.environment == 'github-hosted'
-        id: pg-client-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/pg-client-debs/*.deb
-          key: ${{ steps.pg-client-cache-key.outputs.key }}
-
-      - name: Install the PostgreSQL 18 client
-        shell: bash
-        run: |
-          pg_dump=/usr/lib/postgresql/18/bin/pg_dump
-          if "$pg_dump" --version 2>/dev/null; then
-            exit 0
-          fi
-          test -f /etc/apt/sources.list.d/ubuntu.sources
-          apt_options=(
-            -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources
-            -o Dir::Etc::sourceparts=/etc/apt/pgdg.sources.d
-          )
-          if [ "$RUNNER_ENVIRONMENT" = github-hosted ]; then
-            mkdir -p "$RUNNER_TEMP/pg-client-debs"
-            apt_options+=(-o "Dir::Cache::archives=$RUNNER_TEMP/pg-client-debs")
-            debs=("$RUNNER_TEMP"/pg-client-debs/*.deb)
-            if [ -e "${debs[0]}" ]; then
-              echo "apt-get install cached"
-              if sudo apt-get "${apt_options[@]}" install -y --no-install-recommends --no-download "${debs[@]}"; then
-                "$pg_dump" --version
-                exit 0
-              fi
-            fi
-          fi
-          key="$RUNNER_TEMP/pgdg.asc"
-          curl -fsSL --retry 3 -o "$key" https://apt.postgresql.org/pub/repos/apt/ACCC4CF8.asc
-          # apt trusts every key in the file, so it must hold exactly one
-          # primary key, PGDG's. A key's fpr record follows its pub or sub
-          # record; only the pub ones are primary keys.
-          fingerprints="$(gpg --show-keys --with-colons "$key" | awk -F: '$1 == "pub" { primary = 1 } $1 == "fpr" { if (primary) print $10; primary = 0 }')"
-          if [ "$fingerprints" != B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8 ]; then
-            echo "::error::The PGDG key file holds primary keys '${fingerprints//$'\n'/ }', not only the published one"
-            exit 1
-          fi
-          sudo install -D -m 0644 "$key" /etc/apt/keyrings/pgdg.asc
-          codename="$(. /etc/os-release && echo "$VERSION_CODENAME")"
-          printf '%s\n' 'Types: deb' 'URIs: https://apt.postgresql.org/pub/repos/apt' \
-            "Suites: ${codename}-pgdg" 'Components: main' 'Signed-By: /etc/apt/keyrings/pgdg.asc' \
-            | sudo install -D -m 0644 /dev/stdin /etc/apt/pgdg.sources.d/pgdg.sources
-          echo "apt-get update"
-          sudo apt-get "${apt_options[@]}" update
-          echo "apt-get install"
-          sudo apt-get "${apt_options[@]}" install -y --no-install-recommends postgresql-client-18
-          "$pg_dump" --version
-
-      - name: Save the PostgreSQL client packages
-        if: runner.environment == 'github-hosted' && github.event_name != 'pull_request' && steps.pg-client-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/pg-client-debs/*.deb
-          key: ${{ steps.pg-client-cache.outputs.cache-primary-key }}
-
       - name: Run the query-budget pins
-        run: make test-db-pins
-
-      - name: Save the Go cache
-        if: success() && runner.environment == 'github-hosted' && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule'
-        uses: ./.github/actions/save-go-cache
-        with:
-          job-status: ${{ job.status }}
-          cache-key: ${{ steps.setup-go.outputs.cache-key }}
+        run: make test-db-pins CI_DB_PINS_SHARD=${{ matrix.shard }}/${{ strategy.job-total }}
 
   # External sign-in tests are isolated from the query pins because several of
   # them intentionally create and mutate the same account state. Keeping them
@@ -881,16 +1177,16 @@ jobs:
     name: Go DB external auth
     needs: select
     if: ${{ !cancelled() && (needs.select.result != 'success' || needs.select.outputs.go != 'false') }}
-    runs-on: ${{ inputs.self_hosted && (github.repository == 'Silo-Server/silo-server' && ((github.event_name == 'pull_request' && contains(fromJSON(vars.SILO_CI_MEMBERS || '[]'), github.event.pull_request.user.login)) || (github.event_name != 'pull_request' && contains(fromJSON('["refs/heads/main","refs/heads/apiv2"]'), github.ref)))) && fromJSON(format('["self-hosted","linux","x64","silo-linux","silo-run-{0}-{1}","silo-job-go-db-auth"]', github.run_id, github.run_attempt)) || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     env:
       SILO_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/silo_test?sslmode=disable
+      PG_MODE: pg18-5432
     steps:
       - *libvips-cache-key
       - *libvips-restore
       - *libvips-install
 
-      - name: Start Postgres
-        run: docker run -d --rm --cidfile "$RUNNER_TEMP/pg" -p 5432:5432 --tmpfs /var/lib/postgresql -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=silo_test pgvector/pgvector:pg18 > "$RUNNER_TEMP/pg.log" 2>&1 &
+      - *start-postgres
 
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -900,23 +1196,21 @@ jobs:
         uses: ./.github/actions/setup-go
         id: setup-go
         with:
-          cache-name: db-auth
+          cache-name: integration
+          read-only: 'true'
+          use-tmpfs: 'true'
 
-      - *libvips-save
-
-      - name: Wait for Postgres
-        run: |
-          # shellcheck disable=SC2016
-          timeout 60 sh -c 'until docker exec "$(cat "$RUNNER_TEMP/pg")" pg_isready -h 127.0.0.1 -U postgres -d silo_test; do sleep 1; done' || { cat "$RUNNER_TEMP/pg.log"; exit 1; }
+      - *wait-postgres
 
       - name: Migrate the test database
         run: DATABASE_URL="$SILO_TEST_DATABASE_URL" go run ./scripts/ci/migrate/ --migrate-only
 
       - name: Build race test binaries
+        env: *race-build-env
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/race"
-          go test -race -c -o "$RUNNER_TEMP/race/" \
+          go test -race -c -ldflags="-s -w" -o "$RUNNER_TEMP/race/" \
             ./internal/api/handlers/ ./internal/auth/ ./internal/jellycompat/ ./internal/plugins/
 
       # Account resolution and linking, the local-password policy, the OAuth
@@ -931,29 +1225,30 @@ jobs:
           (cd internal/jellycompat && "$RUNNER_TEMP/race/jellycompat.test" -test.run='^TestLoginPINConventionStaysLocalDB$' -test.count=1 -test.timeout=10m)
           (cd internal/plugins && "$RUNNER_TEMP/race/plugins.test" -test.run='^TestUpsertAuthBindingAllows(OneEnabledProvider|NetworkProviderBesidePrimary)$' -test.count=1 -test.timeout=10m)
 
-      - name: Save the Go cache
-        if: success() && runner.environment == 'github-hosted' && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule'
-        uses: ./.github/actions/save-go-cache
-        with:
-          job-status: ${{ job.status }}
-          cache-key: ${{ steps.setup-go.outputs.cache-key }}
-
-  # One job, not a build/checks pair: each half took one to two minutes, far
-  # under the Go jobs, and every extra job waits for a slot under the
-  # organization's hosted-runner concurrency cap, which peak hours reach.
   web:
-    name: Web
+    name: Web ${{ matrix.part }}
+    # On pushes a failed lint or audit must rerun the build and upload too.
+    # Docker needs the checked bundle from this CI run, which expires in a day.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(github.event_name == 'push' && '["all"]' || '["checks","build"]') }}
     needs: select
     if: ${{ !cancelled() && (needs.select.result != 'success' || needs.select.outputs.web != 'false') }}
-    runs-on: ${{ inputs.self_hosted && (github.repository == 'Silo-Server/silo-server' && ((github.event_name == 'pull_request' && contains(fromJSON(vars.SILO_CI_MEMBERS || '[]'), github.event.pull_request.user.login)) || (github.event_name != 'pull_request' && contains(fromJSON('["refs/heads/main","refs/heads/apiv2"]'), github.ref)))) && fromJSON(format('["self-hosted","linux","x64","silo-linux","silo-run-{0}-{1}","silo-job-web"]', github.run_id, github.run_attempt)) || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: web
     steps:
-      - name: Checkout
+      - name: Checkout (lightweight)
+        if: matrix.part != 'all'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          filter: blob:limit=1m
+          # PR checks and builds skip assets-source, public/images (unused by
+          # checks, vite compilation, and launch bundle budget; pushes use the
+          # full 'all' leg below), and src/locales (restored from cache by its
+          # exact git tree hash below).
+          filter: blob:none
           sparse-checkout: |
             /Makefile
             /go.mod
@@ -966,40 +1261,89 @@ jobs:
             /internal/settingskeys/
             /web/
             !/web/assets-source/
+            !/web/src/locales/
+            !/web/public/images/
           sparse-checkout-cone-mode: false
           persist-credentials: false
+
+      - name: Checkout (release bundle)
+        if: matrix.part == 'all'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            /Makefile
+            /go.mod
+            /go.sum
+            /cmd/settingsgen/
+            /contracts/
+            /docs/design/schemas/
+            /internal/lang/
+            /internal/settingscontract/
+            /internal/settingskeys/
+            /web/
+            !/web/assets-source/
+            !/web/src/locales/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Read web locales tree hash
+        if: matrix.part != 'checks'
+        id: locales-tree
+        working-directory: .
+        shell: bash
+        run: echo "hash=$(git rev-parse HEAD:web/src/locales)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore cached web locales
+        if: matrix.part != 'checks'
+        id: web-locales
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: web/src/locales
+          key: web-locales-${{ steps.locales-tree.outputs.hash }}
+
+      - name: Materialize web locales on cache miss
+        if: matrix.part != 'checks' && steps.web-locales.outputs.cache-hit != 'true'
+        working-directory: .
+        shell: bash
+        run: |
+          printf '/web/src/locales/\n' >> .git/info/sparse-checkout
+          git read-tree -mu HEAD
+
+      - name: Save cached web locales
+        if: matrix.part != 'checks' && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && steps.web-locales.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: web/src/locales
+          key: ${{ steps.web-locales.outputs.cache-primary-key }}
 
       # The pnpm version comes from web/package.json's packageManager field —
       # there is no package.json at the repo root, and `defaults.run` does not
       # apply to an action's own inputs.
       - name: Set up pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: web/package.json
 
       - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
-          package-manager-cache: ${{ runner.environment == 'github-hosted' }}
+          cache: pnpm
+          package-manager-cache: true
           cache-dependency-path: web/pnpm-lock.yaml
-
-      - name: Use the persistent pnpm store
-        if: runner.environment == 'self-hosted'
-        run: pnpm config set store-dir "${XDG_DATA_HOME:-$RUNNER_TEMP}/pnpm/store"
 
       - name: Install
         id: install
         run: pnpm install --frozen-lockfile
 
       - name: Read the web check cache directory
-        if: runner.environment == 'github-hosted'
+        if: matrix.part != 'build'
         id: web-cache
         run: echo "path=${XDG_CACHE_HOME:-$RUNNER_TEMP}/silo-web" >> "$GITHUB_OUTPUT"
 
       - name: Restore the web check cache
-        if: runner.environment == 'github-hosted' && github.event_name == 'pull_request'
+        if: matrix.part != 'build' && github.event_name == 'pull_request'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.web-cache.outputs.path }}
@@ -1007,37 +1351,42 @@ jobs:
           restore-keys: web-checks-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml', 'web/eslint.config.*', 'web/eslint-rules/**', 'web/eslint-suppressions.json', 'web/.prettierrc*', 'web/.prettierignore', 'web/prettier.config.*', 'web/tailwind.config.*') }}-
 
       - name: Restore and save the web check cache
-        if: runner.environment == 'github-hosted' && github.event_name != 'pull_request'
+        if: matrix.part != 'build' && github.event_name != 'pull_request'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.web-cache.outputs.path }}
           key: web-checks-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml', 'web/eslint.config.*', 'web/eslint-rules/**', 'web/eslint-suppressions.json', 'web/.prettierrc*', 'web/.prettierignore', 'web/prettier.config.*', 'web/tailwind.config.*') }}-${{ github.sha }}
           restore-keys: web-checks-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml', 'web/eslint.config.*', 'web/eslint-rules/**', 'web/eslint-suppressions.json', 'web/.prettierrc*', 'web/.prettierignore', 'web/prettier.config.*', 'web/tailwind.config.*') }}-
 
-      - name: Lint and format check
+      - name: Lint, format, and API v2 web types check
+        if: matrix.part != 'build'
         env:
           ESLINT_CACHE_ID: ${{ hashFiles('web/pnpm-lock.yaml', 'web/eslint.config.*', 'web/eslint-rules/**', 'web/eslint-suppressions.json') }}
           PRETTIER_CACHE_ID: ${{ hashFiles('web/pnpm-lock.yaml', 'web/.prettierrc*', 'web/.prettierignore', 'web/prettier.config.*', 'web/tailwind.config.*') }}
+          CHECK_APIV2_TYPES: ${{ (needs.select.result != 'success' || needs.select.outputs.web_apiv2_types != 'false') && '1' || '0' }}
         run: |
           cache_dir="${XDG_CACHE_HOME:-$RUNNER_TEMP}/silo-web"
           mkdir -p "$cache_dir"
           pnpm run format:check --cache --cache-strategy content --cache-location "$cache_dir/prettier-${PRETTIER_CACHE_ID}" &
+          prettier_pid=$!
+          types_pid=
+          if [[ "$CHECK_APIV2_TYPES" == 1 ]]; then
+            (cd .. && make verify-apiv2-web-types) &
+            types_pid=$!
+          fi
           failed=0
           pnpm run lint --concurrency auto --cache --cache-strategy content --cache-location "$cache_dir/eslint-${ESLINT_CACHE_ID}" || { echo "::error::ESLint failed"; failed=1; }
-          wait $! || { echo "::error::Prettier failed"; failed=1; }
+          wait "$prettier_pid" || { echo "::error::Prettier failed"; failed=1; }
+          if [[ -n "$types_pid" ]]; then
+            wait "$types_pid" || { echo "::error::API v2 web types check failed"; failed=1; }
+          fi
           exit "$failed"
 
       - name: Audit the pinned dependency lockfile
-        if: github.event_name == 'schedule' || (github.event_name == 'push' && github.ref_name == 'main')
+        if: matrix.part != 'build' && (github.event_name == 'schedule' || (github.event_name == 'push' && github.ref_name == 'main'))
         run: |
           pnpm audit --prod --audit-level=high
-          # Picomatch is used by development tools, and npm has no patched release.
-          # Remove this exception once the lockfile uses a fixed version.
-          audit_dir=$(mktemp -d)
-          trap 'rm -rf "$audit_dir"' EXIT
-          cp pnpm-lock.yaml "$audit_dir/"
-          jq '.pnpm.auditConfig.ignoreGhsas += ["GHSA-fc5q-39xc-vjpf"]' package.json > "$audit_dir/package.json"
-          pnpm --dir "$audit_dir" audit --audit-level=high
+          pnpm audit --audit-level=high
       # - name: Check JSX accessibility
       #   run: pnpm exec eslint . --config eslint-a11y.config.js
       # Not measured; needs a prototype grounded in rendered tests.
@@ -1052,7 +1401,7 @@ jobs:
       # Pull-request builds never upload web/dist, so skip writing .br/.gz
       # sidecars there while keeping full precompression on main/apiv2 pushes.
       - name: Typecheck and build
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.part != 'checks' && steps.install.outcome == 'success' }}
         env:
           SILO_SKIP_PRECOMPRESS: ${{ !(github.event_name == 'push' && contains(fromJSON('["refs/heads/main","refs/heads/apiv2"]'), github.ref)) && '1' || '' }}
         run: |
@@ -1067,6 +1416,7 @@ jobs:
       # imports another chunk or index.html gains a cross-origin
       # render-blocking resource.
       - name: Check the launch bundle
+        if: matrix.part != 'checks'
         run: pnpm run budget:check
 
       - name: Upload frontend bundle for image builds
@@ -1082,37 +1432,60 @@ jobs:
       # the bindings check lives here rather than in a Go job, which has no
       # pnpm. It needs Go to run the generator, at the version the checkout's
       # go.mod asks for. Skipped on PRs whose diff cannot change the binding.
+      - name: Read Go series for cached toolchain
+        if: ${{ !cancelled() && matrix.part != 'build' && steps.install.outcome == 'success' && (needs.select.result != 'success' || needs.select.outputs.web_settings_binding != 'false') }}
+        id: go-series
+        working-directory: .
+        shell: bash
+        run: |
+          series=$(awk '$1 == "go" { split($2, a, "."); print a[1] "." a[2]; exit }' go.mod)
+          echo "series=$series" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the cached Go toolchain
+        if: ${{ !cancelled() && matrix.part != 'build' && steps.install.outcome == 'success' && (needs.select.result != 'success' || needs.select.outputs.web_settings_binding != 'false') }}
+        id: go-toolchain
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/go-toolchain-cache
+          key: go-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ steps.go-series.outputs.series }}.999
+          restore-keys: |
+            go-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ steps.go-series.outputs.series }}.
+
+      - name: Stage the cached Go toolchain
+        if: ${{ !cancelled() && matrix.part != 'build' && steps.install.outcome == 'success' && (needs.select.result != 'success' || needs.select.outputs.web_settings_binding != 'false') && steps.go-toolchain.outputs.cache-matched-key != '' }}
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TOOL_CACHE/go"
+          for dir in "$RUNNER_TEMP/go-toolchain-cache"/*; do
+            [ -d "$dir" ] || continue
+            ver=$(basename "$dir")
+            if [ ! -e "$RUNNER_TOOL_CACHE/go/$ver" ]; then
+              mv "$dir" "$RUNNER_TOOL_CACHE/go/$ver"
+            fi
+          done
+
       - name: Set up Go
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && (needs.select.result != 'success' || needs.select.outputs.web_settings_binding != 'false') }}
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        if: ${{ !cancelled() && matrix.part != 'build' && steps.install.outcome == 'success' && (needs.select.result != 'success' || needs.select.outputs.web_settings_binding != 'false') }}
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-          cache: ${{ runner.environment == 'github-hosted' }}
+          cache: true
 
       - name: Verify the generated web settings binding is current
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && (needs.select.result != 'success' || needs.select.outputs.web_settings_binding != 'false') }}
+        if: ${{ !cancelled() && matrix.part != 'build' && steps.install.outcome == 'success' && (needs.select.result != 'success' || needs.select.outputs.web_settings_binding != 'false') }}
         working-directory: .
         run: make verify-settings-bindings-web
 
-      # The web v2 contract types are generated from the committed OpenAPI
-      # artifact with the pinned openapi-typescript; this byte-compares a
-      # fresh generation so the typed request boundary never drifts from the
-      # spec the server serves. Skipped on PRs whose diff cannot change them.
-      - name: Verify the generated web v2 contract types are current
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && (needs.select.result != 'success' || needs.select.outputs.web_apiv2_types != 'false') }}
-        working-directory: .
-        run: make verify-apiv2-web-types
-
 
   web-test:
-    name: Web test (${{ matrix.shard }}/2)
+    name: Web test (${{ matrix.shard }}/${{ strategy.job-total }})
     needs: select
     if: ${{ !cancelled() && (needs.select.result != 'success' || needs.select.outputs.web != 'false') }}
-    runs-on: ${{ inputs.self_hosted && (github.repository == 'Silo-Server/silo-server' && ((github.event_name == 'pull_request' && contains(fromJSON(vars.SILO_CI_MEMBERS || '[]'), github.event.pull_request.user.login)) || (github.event_name != 'pull_request' && contains(fromJSON('["refs/heads/main","refs/heads/apiv2"]'), github.ref)))) && fromJSON(format('["self-hosted","linux","x64","silo-linux","silo-run-{0}-{1}","silo-job-web-test-{2}"]', github.run_id, github.run_attempt, matrix.shard)) || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4, 5, 6, 7]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1135,22 +1508,17 @@ jobs:
           persist-credentials: false
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: web/package.json
 
       - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
-          package-manager-cache: ${{ runner.environment == 'github-hosted' }}
+          cache: pnpm
+          package-manager-cache: true
           cache-dependency-path: web/pnpm-lock.yaml
-
-      - name: Use the persistent pnpm store
-        if: runner.environment == 'self-hosted'
-        working-directory: web
-        run: pnpm config set store-dir "${XDG_DATA_HOME:-$RUNNER_TEMP}/pnpm/store"
 
       - name: Install
         working-directory: web
@@ -1158,11 +1526,9 @@ jobs:
 
       # Includes the appearance-cache ownership tests, which are the regression
       # guard for cross-account leaks in the localStorage warm start. The
-      # suite is split across two runners, about two minutes each; vitest
-      # assigns files to a shard deterministically, so every file runs exactly
-      # once.
+      # suite uses Vitest's deterministic sharding so every file runs once.
       - name: Test
-        run: make test-web WEBTEST_ARGS="--shard=${{ matrix.shard }}/2 --maxWorkers=4"
+        run: make test-web WEBTEST_ARGS="--shard=${{ matrix.shard }}/${{ strategy.job-total }} --maxWorkers=4"
 
   result:
     name: CI result

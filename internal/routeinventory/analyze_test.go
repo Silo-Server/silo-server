@@ -507,6 +507,21 @@ func TestClassifyAuthHouseholdProfileGate(t *testing.T) {
 	}
 }
 
+// A transcode node's relay routes take the node's key like its other routes,
+// and a relay permit besides. Only they carry the trait: a route that gains
+// it in the inventory is a route a key-only proxy's permit can reach.
+func TestClassifyAuthRelayPermitRoutes(t *testing.T) {
+	compress := "httpstream.CompressExcept(skipTranscodeNodeMediaCompression)"
+	class, traits := classifyAuth([]string{compress, "s.requireBearerOrRelayPermit"})
+	if want := []string{"node_bearer", "relay_permit"}; class != "node_bearer" || !reflect.DeepEqual(traits, want) {
+		t.Errorf("relay route: class %q traits %v, want node_bearer %v", class, traits, want)
+	}
+	class, traits = classifyAuth([]string{compress, "s.requireBearer"})
+	if want := []string{"node_bearer"}; class != "node_bearer" || !reflect.DeepEqual(traits, want) {
+		t.Errorf("node-key route: class %q traits %v, want node_bearer %v", class, traits, want)
+	}
+}
+
 // TestClassifyAuthSpreadMiddlewareSlices covers the two router.go sites that
 // register middleware through a spread slice; the analyzer prints the slice
 // identifier rather than its elements, so the rules key on that name.
@@ -607,6 +622,39 @@ func TestInventoryValidateRejectsDuplicates(t *testing.T) {
 	}}
 	if err := inv.Validate(); err == nil {
 		t.Fatal("expected duplicate rows to be rejected")
+	}
+}
+
+// A node_signed route says which kind of node it admits. RequireNode alone
+// admits a proxy's key and a transcode node's alike, so a route with no
+// RequireNodeType guard is refused unless it is one of the few listed as open
+// to both, and the guard's trait comes only from the call as the router
+// spells it.
+func TestInventoryValidateRequiresANodeKindOnNodeSignedRoutes(t *testing.T) {
+	const (
+		requireNode   = "nodecontrol.RequireNode(deps.NodeKeyRegistry)"
+		transcodeOnly = "nodecontrol.RequireNodeType(deps.NodeKeyRegistry, nodepool.NodeTypeTranscode)"
+		proxyOnly     = "nodecontrol.RequireNodeType(deps.NodeKeyRegistry, nodepool.NodeTypeProxy)"
+	)
+	for _, tc := range []struct {
+		name       string
+		path       string
+		middleware []string
+		refused    bool
+	}{
+		{"both kinds, listed", "/api/internal/nodes/self/logs", []string{requireNode}, false},
+		{"transcode only", "/api/internal/nodes/self/resolve", []string{requireNode, transcodeOnly}, false},
+		{"proxy only", "/api/internal/nodes/self/proxy/authorize", []string{requireNode, proxyOnly}, false},
+		{"no guard, not listed", "/api/internal/nodes/self/resolve", []string{requireNode}, true},
+		{"guard through a variable", "/api/internal/nodes/self/resolve", []string{requireNode, "transcodeNodeOnly"}, true},
+		{"listed and guarded", "/api/internal/nodes/self/logs", []string{requireNode, transcodeOnly}, true},
+		{"both guards", "/api/internal/nodes/self/resolve", []string{requireNode, transcodeOnly, proxyOnly}, true},
+	} {
+		class, traits := classifyAuth(tc.middleware)
+		inv := &Inventory{Routes: []Route{{Listener: ListenerAPI, Method: "POST", Path: tc.path, HandlerExpr: "h", AuthClass: class, AuthTraits: traits}}}
+		if err := inv.Validate(); (err != nil) != tc.refused {
+			t.Errorf("%s: Validate = %v, want refused=%v", tc.name, err, tc.refused)
+		}
 	}
 }
 

@@ -861,6 +861,12 @@ export interface BoxSetSummary {
   last_year?: number;
 }
 
+export interface CustomOverlayCardEntry {
+  id: string;
+  value?: string;
+  rank?: number;
+}
+
 export interface BrowseItem {
   content_id: string;
   play_content_id?: string;
@@ -905,6 +911,7 @@ export interface BrowseItem {
   last_air_date?: string | null;
   overlay_summary?: OverlaySummary | null;
   availability?: { have: number; total: number } | null;
+  custom_overlays?: CustomOverlayCardEntry[];
   sort_metrics?: BrowseItemSortMetrics | null;
   user_state?: MediaItemUserState;
   /** Audiobook and ebook browse cards: up to three author names in credit order. */
@@ -1162,7 +1169,7 @@ export interface MarkerSegment {
 
 /** Response shape from GET/PUT /markers/{items,files}/{id}. */
 export interface FileMarkersResponse {
-  file_id: number;
+  file_id: string;
   intro: MarkerSegment;
   credits: MarkerSegment;
   recap: MarkerSegment;
@@ -4802,6 +4809,7 @@ export interface SectionItem {
   logo_url: string;
   overlay_summary?: OverlaySummary | null;
   availability?: { have: number; total: number } | null;
+  custom_overlays?: CustomOverlayCardEntry[];
   badges?: string[];
   user_state?: MediaItemUserState;
   upcoming_event?: SectionItemUpcomingEvent | null;
