@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { SessionAppCode } from "@/api/v2/appCodes";
 import { expectNoLinkCarrying } from "./codeLinkGuard.test-support";
+import { V2ProblemError } from "@/api/v2/request";
 import { SETUP_STATUS_POLL_MS, SetupCodeStep } from "./SetupCodeStep";
 
 const state = vi.hoisted(() => ({
@@ -139,4 +140,50 @@ it("warns when the account key changed after the setup", async () => {
   mount();
   fireEvent.click(await screen.findByRole("button", { name: "Not you? Remove it" }));
   expect((await screen.findByRole("alert")).textContent).toContain("Your account key changed");
+});
+
+// "expired" is not final during the grace: a redeem that spent the code just
+// before its deadline shows up when it commits.
+it("keeps asking after the deadline and shows a late redeem", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    state.readAppCodeStatus
+      .mockResolvedValueOnce({ state: "expired", expires_at: "2026-12-19T01:10:00Z" })
+      .mockResolvedValue({
+        state: "used",
+        expires_at: "2026-12-19T01:10:00Z",
+        used_at: "2026-12-19T01:09:59Z",
+        device: { id: "0c5f1a52-7e0c-4f0e-9f43-2f1f6f0c7d11", name: "Late phone", platform: "ios" },
+      });
+    mount();
+    await waitFor(() => expect(state.readAppCodeStatus).toHaveBeenCalledTimes(1));
+    await vi.advanceTimersByTimeAsync(SETUP_STATUS_POLL_MS + 100);
+    expect(await screen.findByRole("heading", { name: "Late phone is set up" })).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+// A code the server cleaned up can't be undone; retrying is no use, the
+// device list is.
+it("points to the device list when the setup can no longer be undone", async () => {
+  state.readAppCodeStatus.mockResolvedValue({
+    state: "used",
+    expires_at: "2026-12-19T01:10:00Z",
+    used_at: "2026-12-19T01:02:00Z",
+    device: { id: "0c5f1a52-7e0c-4f0e-9f43-2f1f6f0c7d11", name: "Alex's iPhone", platform: "ios" },
+  });
+  state.v2.mockRejectedValue(
+    new V2ProblemError("undoAppCodeSetup", {
+      type: "https://siloserver.org/docs/api/v2/problems/app_code_invalid",
+      title: "App code invalid",
+      status: 404,
+      detail: "gone",
+      instance: "urn:silo:request:test",
+    }),
+  );
+  mount();
+  fireEvent.click(await screen.findByRole("button", { name: "Not you? Remove it" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("can't be undone here");
+  expect(screen.queryByRole("button", { name: "Not you? Remove it" })).toBeNull();
 });

@@ -163137,6 +163137,12 @@
       "value": "\u200F\u202ESet up a phone or tablet\u202C"
     }
   ],
+  "web.settings.setupDevice.undoUnavailable": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis setup can't be undone here anymore. Remove the device from your device list below, and if you don't recognize it, ask your server's administrator to reset your account key.\u202C"
+    }
+  ],
   "web.settings.setupDevice.unknownDevice": [
     {
       "type": 0,

@@ -9,6 +9,13 @@ import { useT } from "@/i18n";
 /** How often the panel asks whether the code was used while it shows one. */
 export const SETUP_STATUS_POLL_MS = 3_000;
 
+/**
+ * How long the panel keeps asking after the code's deadline: a redeem that
+ * spent the code just before it may still be committing, and a read may have
+ * failed, so "expired" is not final until this has passed.
+ */
+export const SETUP_STATUS_GRACE_MS = 30_000;
+
 type Props = {
   appCode: SessionAppCode;
   expiresAt: number;
@@ -21,36 +28,30 @@ type Props = {
  * The Set up a phone or tablet panel's code: the scan code while it is good,
  * then, once the Silo app redeems it, which device it set up, with "Not you?
  * Remove it" for a code someone else scanned. The status read answers only
- * the session that issued the code. Polling stops once the code is used or
- * expired, so a code never refreshes itself on an unattended screen.
+ * the session that issued the code. Polling stops once the code is used, or a
+ * short grace after its deadline, so a code never refreshes itself on an
+ * unattended screen.
  */
 export function SetupCodeStep({ appCode, expiresAt, onRenew, renewing }: Props) {
   const t = useT();
   const client = useQueryClient();
   const id = appCode.id;
-  const [live, setLive] = useState(() => expiresAt > Date.now());
+  const pollUntil = expiresAt + SETUP_STATUS_GRACE_MS;
+  const [polling, setPolling] = useState(() => pollUntil > Date.now());
   useEffect(() => {
-    const timer = window.setTimeout(() => setLive(false), Math.max(0, expiresAt - Date.now()));
+    const timer = window.setTimeout(() => setPolling(false), Math.max(0, pollUntil - Date.now()));
     return () => window.clearTimeout(timer);
-  }, [expiresAt]);
+  }, [pollUntil]);
   const status = useQuery<AppCodeStatus>({
     queryKey: ["app-code-status", id],
     enabled: Boolean(id),
-    // Keep asking while the code is live, through a failed read too; stop at
-    // a terminal answer.
-    refetchInterval: (query) => {
-      const state = query.state.data?.state;
-      return live && state !== "used" && state !== "expired" ? SETUP_STATUS_POLL_MS : false;
-    },
+    // Keep asking through failed reads, and through "expired" during the
+    // grace, until the code is used or the grace ends.
+    refetchInterval: (query) =>
+      polling && query.state.data?.state !== "used" ? SETUP_STATUS_POLL_MS : false,
     retry: false,
     queryFn: ({ signal }) => readAppCodeStatus(id ?? "", signal),
   });
-  // One more read once the code's time is up catches a redeem in its last
-  // seconds, between the final poll and the deadline.
-  const refetchStatus = status.refetch;
-  useEffect(() => {
-    if (!live && id) void refetchStatus();
-  }, [live, id, refetchStatus]);
   const heading = useRef<HTMLHeadingElement>(null);
   const used = status.data?.state === "used" ? status.data : null;
   // The redeem added a device and its session: the lists below show them.
@@ -93,6 +94,10 @@ export function SetupCodeStep({ appCode, expiresAt, onRenew, renewing }: Props) 
     );
   }
   const device = used.device?.name || t("web.settings.setupDevice.unknownDevice");
+  // The code was cleaned up (or redeemed by a replica that recorded nothing):
+  // retrying can't help, the device list can.
+  const undoUnavailable =
+    remove.error instanceof V2ProblemError && remove.error.problemType === "app_code_invalid";
   return (
     <section aria-live="polite" className="min-w-0 space-y-3 wrap-anywhere">
       <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold outline-none">
@@ -119,7 +124,7 @@ export function SetupCodeStep({ appCode, expiresAt, onRenew, renewing }: Props) 
         >
           {t("web.settings.setupDevice.another")}
         </Button>
-        {!remove.isSuccess && (
+        {!remove.isSuccess && !undoUnavailable && (
           <Button
             type="button"
             variant="outline"
@@ -133,7 +138,9 @@ export function SetupCodeStep({ appCode, expiresAt, onRenew, renewing }: Props) 
       </div>
       {remove.isError && (
         <p role="alert" className="text-destructive text-sm">
-          {t("web.settings.setupDevice.removeFailed")}
+          {undoUnavailable
+            ? t("web.settings.setupDevice.undoUnavailable")
+            : t("web.settings.setupDevice.removeFailed")}
         </p>
       )}
     </section>

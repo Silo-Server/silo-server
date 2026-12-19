@@ -1094,9 +1094,13 @@ account key.
 
 During a rolling deploy, a replica of the previous release can redeem a setup
 code without recording the keys it enrolled. The status read still answers
-`used`, with no device, and the undo refuses the code: the device list is the
-way to remove that device. The window is the code's ten minutes during the
-deploy.
+`used`, with no device, and the undo refuses the code; so does a code the
+hourly cleanup has deleted. The panel then sends the person to the device
+list. Removing the device there doesn't revoke a person key that redeem
+enrolled on an account that had none, so the panel also asks the person to
+have an administrator reset the account key (`revokeAdminUserPersonKey`) if
+they don't recognize the device, and to review the account's other devices.
+The window is the code's ten minutes during the deploy.
 
 **The app can preview it.** `POST /auth/app-codes/preview` (public,
 `key_sign_in` budget) answers the account name for a live session or sign-in
@@ -1105,7 +1109,12 @@ redeeming. It answers `app_code_invalid` where redeem would refuse the code,
 including a session code whose issuing session has ended or moved to another
 provider identity, and a code the current sign-in policy refuses (local
 password sign-in turned off since, a provider identity that no longer signs
-in). It runs that policy as redeem does, in a transaction it rolls back. The preview reveals nothing beyond what redeeming the code
+in). It runs that policy as redeem does, in a transaction it rolls back.
+A sign-in link's code is previewed as unbound, because the preview has no
+person key to choose redeem's binding from. With local password sign-in off,
+it refuses a sign-in link's code that redeem would accept with the account's
+own provider-bound person key. That refusal fails closed: the app opens
+normal sign-in without the account name. The preview reveals nothing beyond what redeeming the code
 would. The status read answers a demo visitor `app_code_invalid`: demo
 visitors share one account, so a device another visitor set up isn't theirs.
 
