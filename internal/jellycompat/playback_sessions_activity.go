@@ -132,6 +132,23 @@ func (d *DurableCompatPlaybackStore) ClaimNativeSessionExpiry(ctx context.Contex
 	return result, nil
 }
 
+// ExpireUpstreamSession hides the expired play before the native session's
+// deny marker is written, so a client can negotiate a fresh play.
+func (s *PlaybackSessionStore) ExpireUpstreamSession(upstreamSessionID string) {
+	if upstreamSessionID == "" {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, play := range s.sessions {
+		if play.UpstreamSessionID == upstreamSessionID && !play.Terminal {
+			play.Terminal = true
+			play.UpdatedAt = s.now()
+			s.sessions[id] = play
+		}
+	}
+}
+
 // ExpireUpstreamSession runs after ClaimNativeSessionExpiry has retired any
 // matching durable play. A stale copy may instead have moved to another
 // upstream session. Evict it without writing a terminal marker that would

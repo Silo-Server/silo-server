@@ -484,23 +484,6 @@ func adminEndRetiresPlay(upstreamPlayMethod string) bool {
 	return slices.Contains(adminEndRetiredMethods, upstreamPlayMethod)
 }
 
-// ExpireUpstreamSession hides the expired play before the native session's
-// deny marker is written, so a client can negotiate a fresh play.
-func (s *PlaybackSessionStore) ExpireUpstreamSession(upstreamSessionID string) {
-	if upstreamSessionID == "" {
-		return
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for id, play := range s.sessions {
-		if play.UpstreamSessionID == upstreamSessionID && !play.Terminal {
-			play.Terminal = true
-			play.UpdatedAt = s.now()
-			s.sessions[id] = play
-		}
-	}
-}
-
 // RetireUpstreamSession implements CompatPlaybackStore.
 func (s *PlaybackSessionStore) RetireUpstreamSession(upstreamSessionID string) (bool, error) {
 	play, ok := s.FindByUpstreamSessionID(upstreamSessionID)
