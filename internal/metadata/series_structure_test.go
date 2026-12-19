@@ -442,13 +442,14 @@ func TestMergeSeriesStructure_DayApartNeedsTheSameNumbering(t *testing.T) {
 // order, sometimes with a different air date or only one episode.
 func TestMergeSeriesStructure_AlternateOrderUsesDefaultNumbers(t *testing.T) {
 	for _, tc := range []struct {
-		name, date string
-		count      int
-		want       [2]string
+		name, date   string
+		first, count int
+		want         [2]string
 	}{
-		{"same day pair", "2024-03-07", 2, [2]string{"t2", "t1"}},
-		{"same day partial listing", "2024-03-07", 1, [2]string{"", "t1"}},
-		{"one day apart", "2024-03-08", 2, [2]string{"t2", "t1"}},
+		// Offset the pair so matching by number alone cannot pair it.
+		{"same day pair", "2024-03-07", 2, 2, [2]string{"t2", "t1"}},
+		{"same day partial listing", "2024-03-07", 1, 1, [2]string{"", "t1"}},
+		{"one day apart", "2024-03-08", 1, 2, [2]string{"t2", "t1"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tmdb := providerStructure{slug: "tmdb", episodes: []EpisodeResult{
@@ -456,8 +457,8 @@ func TestMergeSeriesStructure_AlternateOrderUsesDefaultNumbers(t *testing.T) {
 				{SeasonNumber: 1, EpisodeNumber: 2, AirDate: "2024-03-07", DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(1), ProviderIDs: map[string]string{"tmdb": "m1"}},
 			}}
 			tvdb := providerStructure{slug: "tvdb", episodes: []EpisodeResult{
-				datedEpisode(1, 1, tc.date, map[string]string{"tvdb": "t1"}),
-				datedEpisode(1, 2, tc.date, map[string]string{"tvdb": "t2"}),
+				datedEpisode(1, tc.first, tc.date, map[string]string{"tvdb": "t1"}),
+				datedEpisode(1, tc.first+1, tc.date, map[string]string{"tvdb": "t2"}),
 			}[:tc.count]}
 			_, episodes, _ := mergeSeriesStructure([]providerStructure{tmdb, tvdb}, []string{"tmdb", "tvdb"}, "tmdb", "en")
 			got := episodesByKey(episodes)
