@@ -33,8 +33,8 @@ func startSourceErrorCode(err error) string {
 }
 
 // StartSourceError is the mount failure a refused start names, or nil when
-// it names none. A 409 without the header is a text subtitle that a node
-// reading through the core could not stage, or comes from an older node.
+// it names none: any other refusal, such as a text subtitle that a node
+// reading through the core could not stage, or one from an older node.
 func StartSourceError(statusCode int, code string) error {
 	switch {
 	case statusCode == http.StatusConflict && code == MountMismatchCode:
@@ -78,7 +78,7 @@ func ProtocolTranscodeStart(schemas huma.Registry) workerprotocol.Operation {
 		op.Responses[status].Headers = map[string]*huma.Param{ToneMapExecutionErrorHeader: {Description: "Existing tone-map refusal code when available.", Schema: &huma.Schema{Type: huma.TypeString}}}
 	}
 	op.Responses["409"].Headers = map[string]*huma.Param{SourceErrorHeader: {
-		Description: "The node's local mount does not show the approved revision. Changing the tone-map mode cannot help this start. Absent when the node could not stage a text subtitle.",
+		Description: "The node's local mount does not show the approved revision. Changing the tone-map mode cannot help this start. Absent on any other 409, such as a text subtitle the node could not stage.",
 		Schema:      &huma.Schema{Type: huma.TypeString, Enum: []any{MountMismatchCode}},
 	}}
 	op.Responses["503"].Headers[SourceErrorHeader] = &huma.Param{

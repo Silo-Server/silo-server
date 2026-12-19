@@ -3268,7 +3268,7 @@ func (h *PlaybackHandler) prepareTransportWithPolicyAndExclusionsV3(
 	excludedNodes := make(map[string]struct{})
 	maps.Copy(excludedNodes, initialExcludedNodes)
 	excludedShapes := make(map[string]struct{})
-	// Only start conflicts survive the switch to software. A node that
+	// Only mount refusals survive the switch to software. A node that
 	// lacks hardware or failed to use it can still run the new recipe.
 	conflictingNodes := make(map[string]struct{})
 	var lastErr *transportErrorV3

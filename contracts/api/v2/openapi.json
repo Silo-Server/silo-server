@@ -301723,7 +301723,7 @@
             "description": "Conflict",
             "headers": {
               "X-Silo-Source-Error": {
-                "description": "The node's local mount does not show the approved revision. Changing the tone-map mode cannot help this start. Absent when the node could not stage a text subtitle.",
+                "description": "The node's local mount does not show the approved revision. Changing the tone-map mode cannot help this start. Absent on any other 409, such as a text subtitle the node could not stage.",
                 "schema": {
                   "enum": [
                     "mount_mismatch"

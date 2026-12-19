@@ -93,7 +93,7 @@ func TestToneMapRevisionOnNodePassesTheNodeFile(t *testing.T) {
 }
 
 // A start the node's mount refuses names that cause, so the core skips the
-// node on a software retry instead of guessing from its own records.
+// node on a software retry.
 func TestStartNamesItsMountRefusal(t *testing.T) {
 	const grant = "/media/movie.mkv"
 	for name, tc := range map[string]struct {
