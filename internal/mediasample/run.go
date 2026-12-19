@@ -252,22 +252,20 @@ type attemptRun struct {
 // codec decides how their keyframes are decoded (see keyframeSkipFor and
 // keyframeLowDelayFor).
 //
-// Sheets read through a list that comes back empty because the decoder
-// dropped keyframes as duplicates are read again as that window. One decoder serves every
-// entry of a list, and nothing resets it between them: an HEVC CRA keyframe
-// after a jump takes a picture order count derived from the previous
-// sample's, and when that count matches a picture still in the decoder's
-// buffer, the decoder drops the keyframe ("Duplicate POC in a sequence").
-// Open-GOP encodes then lose most of their samples on every run. A window
-// decodes its keyframes in order, so their counts stay consistent. A list
-// that is empty for another reason, such as a truncated or damaged file,
-// still fails.
+// Sheets read through a list that comes back empty are read again as a
+// window when the decoder dropped keyframes as duplicates, or when the video
+// is H.264. One decoder serves every entry of a list, and nothing resets it
+// between them: an HEVC CRA keyframe after a jump takes a picture order
+// count derived from the previous sample's, and when that count matches a
+// picture still in the decoder's buffer, the decoder drops the keyframe
+// ("Duplicate POC in a sequence"). Open-GOP encodes then lose most of their
+// samples on every run. A window decodes its keyframes in order, so their
+// counts stay consistent. An H.264 decoder that skips every non-keyframe
+// can also lose open-GOP keyframes, whose leading B-frames it skipped,
+// without logging anything. Other empty lists still fail.
 func (a attemptRun) samples(req Request) (Result, *AttemptError) {
 	var listFailure *AttemptError
-	// illegalShortTerm records an H.264 list that discarded keyframes over
-	// skipped reference pictures. A keyframes-only window discards the same
-	// keyframes, so such a list goes straight to the reference-picture read.
-	illegalShortTerm := false
+	window := sampledWindow(req.Samples.Seconds)
 	// Sheets always probe: the codec decides how keyframes are read (see
 	// keyframeSkipFor), even for a read-through window.
 	if !req.Samples.ReadThrough || req.Sheets != nil {
@@ -300,24 +298,27 @@ func (a attemptRun) samples(req Request) (Result, *AttemptError) {
 			if req.Sheets == nil {
 				return a.decode(req, header.info.StartSeconds)
 			}
-			duplicates := false
-			result, failure := a.sheets(req, req.Samples.Seconds, header.info.StartSeconds, watchDuplicatePOC(&duplicates), watchIllegalShortTerm(&illegalShortTerm))
-			if failure == nil || failure.Reason != ReasonEmpty || !duplicates {
+			var loggedDrop, illegalShortTerm bool
+			result, failure := a.sheets(req, req.Samples.Seconds, header.info.StartSeconds, watchDuplicatePOC(&loggedDrop), watchIllegalShortTerm(&illegalShortTerm))
+			if failure == nil || failure.Reason != ReasonEmpty {
 				return result, failure
 			}
+			// H.264 can lose open-GOP keyframes without a message (see
+			// above), and a keyframes-only window loses the same ones, so
+			// the window decodes the reference pictures and checks what it
+			// decoded against the packets it read (verifyKeyframes).
+			if !loggedDrop && header.info.VideoCodec != "h264" {
+				return result, failure
+			}
+			window.verifyKeyframes = !loggedDrop
+			window.referencePictures = illegalShortTerm || window.verifyKeyframes
 			listFailure = failure
 		}
 	}
-	window := sampledWindow(req.Samples.Seconds)
 	windowReq := req
 	windowReq.Samples = nil
 	windowReq.Window = &window
 	if req.Sheets != nil {
-		if listFailure != nil && illegalShortTerm {
-			referenceWindow := window
-			referenceWindow.referencePictures = true
-			windowReq.Window = &referenceWindow
-		}
 		duplicates := false
 		result, failure := a.sheets(windowReq, req.Samples.Seconds, 0, watchDuplicatePOC(&duplicates))
 		// Keyframes a whole picture order count cycle apart collide in a
@@ -528,6 +529,9 @@ func (a attemptRun) readSheets(req Request, times []float64, plan listPlan, onDi
 		offset = req.Window.StartSeconds
 	}
 	assembler := newSheetAssembler(*req.Sheets, times, req.Samples != nil, offset, sampledSheetsList.span)
+	if req.Window != nil && req.Window.verifyKeyframes {
+		assembler.verifyKeyframes = true
+	}
 	if req.Samples != nil {
 		assembler.plan = plan
 		assembler.onDisorder = onDisorder

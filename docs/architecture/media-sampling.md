@@ -537,8 +537,8 @@ must use the returned height and reject chunks whose geometry differs.
   the first frame show the first, so the grid never shifts. A run that had
   to fill more than 10 % of its cells (and more than one) fails as `empty`,
   which sends a hardware attempt on to software.
-- A list run that fails as `empty` after the decoder logged a dropped
-  keyframe is read again, in the same attempt, as a window. Two messages
+- A list run that fails as `empty` is read again as a window in the same
+  attempt if the video is H.264 or the decoder logged a dropped keyframe. Two messages
   mark a dropped keyframe. One decoder serves every list entry and nothing
   resets it between them, so an HEVC CRA keyframe (open GOP) after a jump
   takes a picture order count derived from the previous sample's. When that
@@ -549,13 +549,26 @@ must use the returned height and reject chunks whose geometry differs.
   term buffer state"). Either way such a file can lose nearly every sample
   on every run. An HEVC list goes to the keyframes-only window that other
   containers use, which decodes keyframes in order and keeps the counts
-  consistent, at the cost of reading the whole span. An H.264 list that
-  logged its message goes straight to the reference-picture window below,
-  since a keyframes-only window discards the same keyframes. A list that is
-  empty without either message, such as a truncated or damaged file's,
-  still fails without the extra read: damaged pictures log only "Skipping
-  invalid undecodable NALU", and a window would give their samples the last
-  good keyframe instead of failing.
+  consistent, at the cost of reading the whole span. An H.264 list goes
+  straight to the reference-picture window below, since a keyframes-only
+  window discards the same keyframes. An H.264 list can also lose its
+  keyframes without any message. In synthetic open-GOP encodes whose
+  keyframes have leading B-frames, interlaced or not, a continuous
+  `-skip_frame:v nokey` read decoded 3 of 200 keyframes, and `noref` with
+  `select=key` decoded all of them; closed-GOP encodes, and open-GOP ones
+  without B-frames, decoded every keyframe either way. So an H.264 list
+  that fails as `empty` without a message takes the reference-picture
+  window too, and that window checks its own result: a sample whose
+  keyframe packet did not decode, or after whose keyframe a stretch of
+  more than 2 seconds without video packets starts before the sample (the
+  demuxer skipping a zeroed region of a damaged file, which may hide the
+  sample's own keyframe), counts as filled, against the normal 10 % limit
+  unless the window itself logs a drop. A keyframe packet without a time
+  fails the window, since it leaves those samples unknown. A damaged H.264
+  file that failed without the retry still fails, after one extra read of
+  the failing chunk's span, unless its damage fits within the fill limit.
+  Direct window reads and other codecs still need a dropped-keyframe
+  message for an extra read.
 - Skipped pictures do not advance the decoder's count, so keyframes a whole
   count cycle apart (256 pictures with the common 8-bit count) collide in a
   keyframes-only window too, and H.264 windows discard keyframes as lists

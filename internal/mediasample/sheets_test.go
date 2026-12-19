@@ -120,6 +120,11 @@ type fakeSheets struct {
 	// its last packet, whether or not frames decoded them. NaN is a
 	// keyframe packet without a time.
 	keyPackets []float64
+	// packetStep, when set, adds a non-keyframe video packet every
+	// packetStep seconds before packetEnd, as a whole file's timing log
+	// has, except inside packetGaps.
+	packetStep float64
+	packetGaps [][2]float64
 	// listStart is the start time a list run's input header reports, and
 	// lists the ffconcat lists the runs read.
 	listStart float64
@@ -149,21 +154,27 @@ func (f *fakeSheets) exec(_ context.Context, _ string, args []string, stdin io.R
 		log = append(log, "[metadata@sheets @ 0x55d0] sample="+sample)
 	}
 	if i := slices.Index(args, "framecrc"); i >= 0 {
-		var timing string
+		var timing strings.Builder
 		if f.packetEnd > 0 {
 			end := int64(math.Round(f.packetEnd * 1000))
-			timing = "#tb 0: 1/1000\n"
+			timing.WriteString("#tb 0: 1/1000\n")
 			for _, key := range f.keyPackets {
 				if math.IsNaN(key) {
-					timing += fmt.Sprintf("0, %d, %d, 1, 1, 0x00000000\n", int64(math.MinInt64), int64(math.MinInt64))
+					fmt.Fprintf(&timing, "0, %d, %d, 1, 1, 0x00000000\n", int64(math.MinInt64), int64(math.MinInt64))
 					continue
 				}
 				at := int64(math.Round(key * 1000))
-				timing += fmt.Sprintf("0, %d, %d, 1, 1, 0x00000000\n0, %d, %d, 1, 1, 0x00000000, F=0x0\n", at, at, at+1, at+1)
+				fmt.Fprintf(&timing, "0, %d, %d, 1, 1, 0x00000000\n0, %d, %d, 1, 1, 0x00000000, F=0x0\n", at, at, at+1, at+1)
 			}
-			timing += fmt.Sprintf("0, %d, %d, 1, 1, 0x00000000\n", end-1, end-1)
+			for at := 0.0; f.packetStep > 0 && at < f.packetEnd; at += f.packetStep {
+				if !slices.ContainsFunc(f.packetGaps, func(gap [2]float64) bool { return at > gap[0] && at < gap[1] }) {
+					ms := int64(math.Round(at * 1000))
+					fmt.Fprintf(&timing, "0, %d, %d, 1, 1, 0x00000000, F=0x0\n", ms, ms)
+				}
+			}
+			fmt.Fprintf(&timing, "0, %d, %d, 1, 1, 0x00000000\n", end-1, end-1)
 		}
-		if err := os.WriteFile(args[i+1], []byte(timing), 0o600); err != nil {
+		if err := os.WriteFile(args[i+1], []byte(timing.String()), 0o600); err != nil {
 			return err
 		}
 	}
@@ -289,6 +300,80 @@ func TestRunSheetsFillsMissingSamples(t *testing.T) {
 	}
 	if result.SheetFrames != (SheetFrames{Decoded: 18, Filled: 2}) {
 		t.Fatalf("frames %+v, want 18 decoded and 2 filled", result.SheetFrames)
+	}
+}
+
+func TestRunSheetsRecoversSilentH264KeyframeLoss(t *testing.T) {
+	req := sheetsRequest([]float64{5, 15, 25, 35}, 2, 2)
+	list := &fakeSheets{format: "matroska,webm", frames: []fakeSheetFrame{tagged(10, 5)}}
+	window := &fakeSheets{
+		frames:    []fakeSheetFrame{timed(10, "0"), timed(40, "10"), timed(70, "20"), timed(100, "30")},
+		packetEnd: 36, keyPackets: []float64{0, 10, 20, 30}, packetStep: 0.5,
+	}
+	runner := Runner{Exec: func(ctx context.Context, path string, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
+		if slices.Contains(args, "noref") && slices.Contains(args, "framecrc") {
+			return window.exec(ctx, path, args, stdin, stdout, stderr)
+		}
+		if err := list.exec(ctx, path, args, stdin, stdout, stderr); err != nil {
+			return err
+		}
+		if slices.Contains(args, "copy") {
+			_, _ = io.WriteString(stderr, "  Stream #0:0: Video: h264 (High), yuv420p, 1920x1080\n")
+		}
+		return nil
+	}}
+	result, err := runner.Run(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := sheetLumas(t, result, 2, 2); len(got) != 1 || !near(got[0], []int{10, 40, 70, 100}) {
+		t.Fatalf("recovered cells %v", got)
+	}
+
+	// A damaged file can still lack most keyframes on the second read.
+	// Repeating the first frame across the sheet is not a recovery.
+	window.frames = window.frames[:1]
+	_, err = runner.Run(t.Context(), req)
+	if failure, ok := errors.AsType[*Error](err); !ok || failure.Reason != ReasonEmpty {
+		t.Fatalf("error %v, want sparse recovery rejected", err)
+	}
+
+	// Nor is a hole in the file: the demuxer skips a zeroed stretch, its
+	// keyframe packets with it, and the samples in it and just after it
+	// show the keyframe before it.
+	window.frames = []fakeSheetFrame{timed(10, "0"), timed(40, "10"), timed(100, "30")}
+	window.keyPackets = []float64{0, 10, 30}
+	window.packetGaps = [][2]float64{{12, 24.8}}
+	_, err = runner.Run(t.Context(), req)
+	if failure, ok := errors.AsType[*Error](err); !ok || failure.Reason != ReasonEmpty {
+		t.Fatalf("error %v, want recovery across a hole rejected", err)
+	}
+
+	// A sample whose own keyframe precedes the hole is not stale, even when
+	// the hole starts right at it.
+	window.frames = []fakeSheetFrame{timed(10, "0"), timed(40, "10"), timed(70, "20"), timed(100, "30")}
+	window.keyPackets = []float64{0, 10, 20, 30}
+	window.packetGaps = [][2]float64{{15, 18}, {25, 28}}
+	result, err = runner.Run(t.Context(), req)
+	if err != nil {
+		t.Fatalf("holes after their samples' keyframes: %v", err)
+	}
+	if got := sheetLumas(t, result, 2, 2); len(got) != 1 || !near(got[0], []int{10, 40, 70, 100}) {
+		t.Fatalf("cells beside holes %v", got)
+	}
+	window.packetGaps = nil
+
+	// A silent retry must not relax the normal fill limit on truncated input.
+	req = sheetsRequest(secondsFrom(5, 10, 80), 10, 8)
+	window.packetEnd = 700
+	window.keyPackets = secondsFrom(0, 10, 70)
+	window.frames = nil
+	for i, pts := range window.keyPackets {
+		window.frames = append(window.frames, timed(byte(i+1), fmt.Sprint(pts)))
+	}
+	_, err = runner.Run(t.Context(), req)
+	if failure, ok := errors.AsType[*Error](err); !ok || failure.Reason != ReasonEmpty {
+		t.Fatalf("error %v, want truncated recovery rejected", err)
 	}
 }
 
