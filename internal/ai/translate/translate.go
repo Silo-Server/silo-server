@@ -42,11 +42,16 @@ type Request struct {
 	// ContextNeighbors is how many preceding source segments are included,
 	// untranslated, for continuity across batch boundaries.
 	ContextNeighbors int
+	// SplitOnOmission retries smaller ranges when the last format attempt
+	// returns valid JSON with missing segment keys.
+	SplitOnOmission bool
 }
 
 // ErrInvalidModelResponse reports a batch the model kept answering with
 // unparsable or incomplete JSON after every format retry.
 var ErrInvalidModelResponse = errors.New("invalid model response")
+
+var errOmittedSegments = errors.New("model omitted one or more")
 
 // maxFormatRetries is how many times a batch is re-asked after the model
 // returns unparsable or incomplete JSON. Transport/API errors are retried
@@ -83,13 +88,8 @@ func Translate(ctx context.Context, chat ChatFn, req Request, onBatch func(batch
 		}
 		end := min(start+req.BatchSize, total)
 
-		contextStart := max(0, start-req.ContextNeighbors)
-		translated, err := translateBatch(ctx, chat, req, noun, req.Segments[contextStart:start], req.Segments[start:end])
-		if err != nil {
-			return nil, fmt.Errorf("translate %s %d-%d: %w", noun, start+1, end, err)
-		}
-		for i, text := range translated {
-			out[start+i].Text = text
+		if err := translateRange(ctx, chat, req, noun, out, start, end); err != nil {
+			return nil, err
 		}
 		if onBatch != nil {
 			onBatch(out[start:end], end, total)
@@ -97,6 +97,28 @@ func Translate(ctx context.Context, chat ChatFn, req Request, onBatch func(batch
 	}
 
 	return out, nil
+}
+
+func translateRange(ctx context.Context, chat ChatFn, req Request, noun string, out []Segment, start, end int) error {
+	contextStart := max(0, start-req.ContextNeighbors)
+	translated, err := translateBatch(ctx, chat, req, noun, req.Segments[contextStart:start], req.Segments[start:end])
+	if err == nil {
+		for i, text := range translated {
+			out[start+i].Text = text
+		}
+		return nil
+	}
+	if !req.SplitOnOmission || end-start == 1 || !errors.Is(err, errOmittedSegments) {
+		return fmt.Errorf("translate %s %d-%d: %w", noun, start+1, end, err)
+	}
+
+	// Publish only once both halves pass validation. Each half uses its
+	// own preceding source context and the same format retry policy.
+	mid := start + (end-start)/2
+	if err := translateRange(ctx, chat, req, noun, out, start, mid); err != nil {
+		return err
+	}
+	return translateRange(ctx, chat, req, noun, out, mid, end)
 }
 
 func translateBatch(ctx context.Context, chat ChatFn, req Request, noun string, contextSegs, batch []Segment) ([]string, error) {
@@ -156,7 +178,7 @@ func translateBatch(ctx context.Context, chat ChatFn, req Request, noun string, 
 			out[i] = v
 		}
 		if !complete {
-			lastErr = fmt.Errorf("model omitted one or more %s", noun)
+			lastErr = fmt.Errorf("%w %s", errOmittedSegments, noun)
 			continue
 		}
 		return out, nil
