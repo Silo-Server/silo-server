@@ -3175,7 +3175,11 @@ func (s *Scanner) reconcileVanishedFileIfNeeded(ctx context.Context, folder *mod
 	case outcome == vanishedFileUncataloged:
 		return true, nil
 	}
-	if _, _, _, err := s.sweepMissingAndReconcile(ctx, folder, false); err != nil {
+	_, removed, deleted, err := s.sweepMissingAndReconcile(ctx, folder, false)
+	if err != nil {
+		if removed > 0 || deleted > 0 {
+			return true, &FileScanError{Err: err, Result: &ScanResult{MembershipsRemoved: removed, ItemsDeleted: deleted}}
+		}
 		return true, err
 	}
 	if librarykind.IsManga(folder.Type) {

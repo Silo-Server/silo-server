@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -37,6 +39,12 @@ func (c *catalogChanges) Publish(ctx context.Context, channel string, event cach
 type unusedMatcher struct{ libraryingest.Matcher }
 
 func TestFailedTrashSweepReportsRemovalsDB(t *testing.T) {
+	for _, mode := range []string{ModeLibrary, ModeSubtree, ModeFile} {
+		t.Run(mode, func(t *testing.T) { checkFailedTrashSweep(t, mode) })
+	}
+}
+
+func checkFailedTrashSweep(t *testing.T, mode string) {
 	ctx, pool, repo, id := openDirectRunTestRepository(t)
 	folder := &models.MediaFolder{ID: id, Type: "ebooks", Enabled: true, Paths: []string{t.TempDir()}}
 	// A membership with no remaining files is the only change in this scan.
@@ -47,6 +55,26 @@ func TestFailedTrashSweepReportsRemovalsDB(t *testing.T) {
 	)
 	INSERT INTO media_item_libraries (content_id, media_folder_id) SELECT content_id, $2 FROM book`, book, id); err != nil {
 		t.Fatal(err)
+	}
+
+	path := ""
+	attempts := []int{1, 0}
+	switch mode {
+	case ModeSubtree:
+		path = folder.Paths[0]
+	case ModeFile:
+		// Keep the root online so the empty-mount guard allows reconciliation.
+		if err := os.WriteFile(filepath.Join(folder.Paths[0], "present.epub"), []byte("book"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		path = filepath.Join(folder.Paths[0], "gone.epub")
+		// A prior attempt marked the file missing but did not remove the membership.
+		if _, err := pool.Exec(ctx, `INSERT INTO media_files (content_id, media_folder_id, file_path, file_size, file_modified_at, missing_since)
+ VALUES ($1, $2, $3, 10, NOW(), NOW())`, book, id, path); err != nil {
+			t.Fatal(err)
+		}
+		// The item's deletion also removes the file, so a retry has nothing to sweep.
+		attempts = []int{1}
 	}
 
 	// Only the scanner's connections see a read-only view. Reconciliation can
@@ -65,8 +93,8 @@ func TestFailedTrashSweepReportsRemovalsDB(t *testing.T) {
 	scan := scanner.NewScanner(scanner.NewFileRepository(scanPool), "ffprobe", nil, 1, true, 0)
 	ingest := libraryingest.NewExecutor(scan, unusedMatcher{}, nil, nil, changes, nil)
 	svc := NewService(repo, overlapTestFolders{folder: folder}, ingest, nil, ctx, 1, 1)
-	for _, want := range []int{1, 0} {
-		run, _, err := repo.Create(ctx, CreateInput{LibraryID: id, Mode: ModeLibrary, Trigger: "scheduled"})
+	for _, want := range attempts {
+		run, _, err := repo.Create(ctx, CreateInput{LibraryID: id, Mode: mode, Path: path, Trigger: "scheduled"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -90,7 +118,7 @@ func TestFailedTrashSweepReportsRemovalsDB(t *testing.T) {
 			t.Errorf("result %s, want %d removed memberships and items, no trashed files", got.ResultPayload, want)
 		}
 		if len(changes.folders) != 1 || changes.folders[0] != strconv.Itoa(id) {
-			t.Errorf("catalog changes %v, want exactly one refresh for library %d across both attempts", changes.folders, id)
+			t.Errorf("catalog changes %v, want exactly one refresh for library %d", changes.folders, id)
 		}
 	}
 }

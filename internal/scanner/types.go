@@ -277,3 +277,12 @@ func MarkerUpdateFromPayload(p markers.MarkerUpdatePayload) MarkerUpdate {
 func (r *ScanResult) HasRemovals() bool {
 	return r != nil && (r.MembershipsRemoved > 0 || r.ItemsDeleted > 0)
 }
+
+// FileScanError carries committed removals through ScanFile's error-only API.
+type FileScanError struct {
+	Err    error
+	Result *ScanResult
+}
+
+func (e *FileScanError) Error() string { return e.Err.Error() }
+func (e *FileScanError) Unwrap() error { return e.Err }

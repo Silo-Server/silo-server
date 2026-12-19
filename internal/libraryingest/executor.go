@@ -712,6 +712,9 @@ func (e *Executor) scan(ctx context.Context, folder *models.MediaFolder, mode sc
 		return []string{scopePath}, result, nil
 	case scopeModeFile:
 		if err := e.scanner.ScanFile(ctx, scopePath, folder); err != nil {
+			if partial, ok := errors.AsType[*scanner.FileScanError](err); ok {
+				return nil, partial.Result, fmt.Errorf("scan file: %w", err)
+			}
 			return nil, nil, fmt.Errorf("scan file: %w", err)
 		}
 		return []string{scopePath}, nil, nil
