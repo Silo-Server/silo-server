@@ -2850,7 +2850,7 @@ tone-map smoke probe is lazy and cached by binary, backend, and device:
 | `audio_to_eac3`, `audio_to_ac3` | `ffmpeg -encoders` contains the `eac3` / `ac3` encoder and a bounded silent-frame smoke test encodes 48 kHz 5.1 at 640 kbps into fragmented MP4 |
 | `video_to_h264` | `ffmpeg -encoders` contains any of `libx264`, `h264_qsv`, `h264_vaapi`, `h264_nvenc`, `h264_videotoolbox` |
 | `video_to_hevc` | `ffmpeg -encoders` contains `libx265` and a bounded one-frame `libx265` 8-bit SDR encode succeeds; the transcode backend probe validates a hardware HEVC encoder before that backend is selected |
-| `hdr_to_sdr_tonemap` | A bounded decode → BT.709 H.264 encode succeeds for the advertised PQ, BT.2100 HLG, legacy HLG, BT.709 SDR-base, and/or BT.2020 SDR-base source kinds on the real software, VAAPI/QSV, or NVENC executor. The Dolby Vision kind is smoke-tested only on executors whose filter applies an RPU (`tonemapx`, `tonemap_opencl`, `tonemap_cuda`, each run with `apply_dovi=1`), and the full-range PQ kind only on the software executor (`tonemapx` or the Hable fallback) |
+| `hdr_to_sdr_tonemap` | A bounded decode → BT.709 H.264 encode succeeds for the advertised PQ, BT.2100 HLG, legacy HLG, BT.709 SDR-base, and/or BT.2020 SDR-base source kinds on the real software, VAAPI/QSV, or NVENC executor. The Dolby Vision kind is smoke-tested only on executors whose filter applies an RPU (`tonemapx`, `tonemap_opencl`, `tonemap_cuda`, each run with `apply_dovi=1`, and `libplacebo`, run with `apply_dolbyvision=1`), and the full-range PQ kind only on the software executor (`tonemapx` or the Hable fallback) |
 
 The administrator inventory (`GET /api/v2/admin/system/hw-accel`, §2.1)
 reports the union of currently eligible local and pooled executors;
@@ -2862,16 +2862,25 @@ When its device list includes an Intel GPU (PCI vendor `0x8086` in sysfs), the
 VAAPI executor tone maps HDR with `tonemap_opencl`, the graph QSV uses, and
 hands the frames straight to the VAAPI encoder: Intel's `tonemap_vaapi` turns
 HLG teal and inverted and crushes PQ midtones. FFmpeg maps VAAPI frames to OpenCL only on Intel, so a
-non-Intel device in the same list fails the HDR smoke. Lists without an Intel
-GPU keep `tonemap_vaapi`, as does a device whose vendor can't be read. The
-executor's advertised filter names the choice.
+non-Intel device in the same list fails the HDR smoke. When every device is an
+AMD GPU (PCI vendor `0x1002`), the VAAPI executor tone maps HDR with
+`libplacebo` on the GPU's Vulkan device: AMD's VAAPI driver refuses HDR input
+to `tonemap_vaapi`. The frames are scaled on VAAPI, imported into `libplacebo`
+as DRM PRIME frames, and returned to VAAPI as limited-range NV12 for the
+encoder. The driver has no `overlay_vaapi`, so subtitle burn-in downloads the
+tone-mapped frames and composites on the CPU. A host without a Vulkan driver
+for the GPU fails the `libplacebo` smoke and falls back to `tonemap_vaapi`,
+which converts SDR bases only. Every other list keeps `tonemap_vaapi`, as does
+a device whose vendor can't be read. The executor's advertised filter names the
+choice.
 Dolby Vision compatibility IDs `1` through `6` resolve to their declared
 standards-compatible base layer: `1` and `6` are PQ, `2` is BT.709 SDR, `3` is
 legacy BT.709-gamut HLG, `4` is BT.2100 HLG, and `5` is BT.2020 SDR.
 Every executor converts that base layer, not the picture the stream's RPU
 describes. Left at their default, `tonemap_opencl` and `tonemap_cuda` reshape
 an HDR base through any single-layer RPU, `tonemap_opencl` only on some GPU
-models, so their graphs set `apply_dovi=0`; `tonemapx` reshapes only through a
+models, so their graphs set `apply_dovi=0`, and `libplacebo` does the same, so
+its graph sets `apply_dolbyvision=0`; `tonemapx` reshapes only through a
 Profile 5 style RPU and keeps its default.
 A plain HLG source resolves to BT.2100 HLG, or to the BT.709-gamut HLG kind
 when its primaries and matrix are both tagged BT.709.

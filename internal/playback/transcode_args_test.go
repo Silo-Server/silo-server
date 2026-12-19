@@ -96,6 +96,52 @@ func TestToneMapFFmpegGraphsCoverSupportedExecutors(t *testing.T) {
 	}
 }
 
+// TestVAAPIToneMapsHDROnVulkan covers the libplacebo recipe the probe freezes
+// on AMD GPUs. The graph's filter device is Vulkan, so a plain hwupload would
+// hand the VAAPI encoder Vulkan frames, and AMD's VAAPI driver has no
+// overlay_vaapi. SDR bases never reach Vulkan and keep the VAAPI-only graph.
+func TestVAAPIToneMapsHDROnVulkan(t *testing.T) {
+	argsFor := func(kind tonemap.SourceKind, softwareDecode bool, subtitleCodec string) string {
+		opts := TranscodeOpts{
+			InputPath: "/media/hdr.mkv", OutputDir: t.TempDir(), TargetCodecVideo: "h264", TargetCodecAudio: "aac",
+			TargetResolution: "1080p", HWAccel: transcodeHWVAAPI, SoftwareVideoDecode: softwareDecode, SourceVideoBitDepth: 10,
+			ToneMapPolicy: tonemap.PolicyHardwareOnly, ToneMapMode: tonemap.ModeHardware, ToneMapSourceKind: kind,
+			ToneMapFilter: tonemap.HardwareFilterLibplacebo, ToneMapRecipeVersion: TransformationHDRToSDRToneMapRecipeVersionV3,
+		}
+		if subtitleCodec != "" {
+			opts.SubtitleBurnIn, opts.SubtitleTrackIndex, opts.SubtitleCodec = true, 0, subtitleCodec
+		}
+		return strings.Join(buildFFmpegArgs(opts), " ")
+	}
+	const vulkanDevices = "vaapi=hw@dr -init_hw_device vulkan=vk@dr -filter_hw_device vk"
+	metadata := tonemap.HDRMetadataRemovalFilter()
+
+	for _, kind := range []tonemap.SourceKind{tonemap.SourcePQ, tonemap.SourceHLG, tonemap.SourceDolbyVision} {
+		plain := argsFor(kind, false, "")
+		if !strings.Contains(plain, vulkanDevices) || !strings.Contains(plain, "-vf "+tonemap.VulkanFilter(kind, 1080)+","+metadata+" ") {
+			t.Fatalf("%s graph does not tone map on Vulkan at the target size: %s", kind, plain)
+		}
+		if decoded := argsFor(kind, true, ""); !strings.Contains(decoded, "-vf format=p010le,"+tonemap.VAAPIDerivedUploadFilter+","+tonemap.VulkanFilter(kind, 1080)) {
+			t.Fatalf("%s software-decode graph does not upload to VAAPI: %s", kind, decoded)
+		}
+		download := tonemap.VulkanDownloadFilter(kind, 1080)
+		if text := argsFor(kind, false, "subrip"); !strings.Contains(text, "-vf "+download+",subtitles=") || !strings.Contains(text, ",format=nv12,"+tonemap.VAAPIDerivedUploadFilter+","+metadata+" ") {
+			t.Fatalf("%s text burn-in graph does not render on the CPU and upload to VAAPI: %s", kind, text)
+		}
+		bitmap := argsFor(kind, false, "dvd_subtitle")
+		wantBitmap := "[0:v:0]" + tonemap.VulkanDownloadFilter(kind, 0) + "[vmain];[vmain][0:s:0]overlay=eof_action=pass,scale=-2:1080,format=nv12," +
+			tonemap.VAAPIDerivedUploadFilter + "," + metadata + "[vout]"
+		if !strings.Contains(bitmap, "-filter_complex "+wantBitmap+" ") {
+			t.Fatalf("%s bitmap burn-in graph:\n got %s\nwant %s", kind, bitmap, wantBitmap)
+		}
+	}
+
+	sdr := argsFor(tonemap.SourceSDRBT2020, false, "")
+	if strings.Contains(sdr, "vulkan") || strings.Contains(sdr, tonemap.HardwareFilterLibplacebo) || !strings.Contains(sdr, "-filter_hw_device hw") {
+		t.Fatalf("SDR base layer graph reaches Vulkan: %s", sdr)
+	}
+}
+
 // TestQSVToneMapBitmapSubtitlesCompositeOnOpenCL keeps bitmap burn-in for HDR
 // sources on the OpenCL device after tone mapping: overlay_vaapi or a
 // scale_vaapi reading the tone-mapped surface corrupts frames. Fitted PGS
