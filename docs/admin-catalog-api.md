@@ -712,10 +712,12 @@ sheets came from: `generated` (FFmpeg), `sidecar_trickplay`, or `sidecar_bif`.
 `sidecar_status` says why the file has no sidecar previews: `awaiting_sidecar`
 (its library only imports sidecars and none is there yet; the file stays
 `pending`), `sidecar_stale` (the sidecar's journal names another version of the
-video), or `sidecar_invalid` (the sidecar cannot be used). `state` is `off` for a disabled library, a library with an
-unsupported type, or one with previews turned off; `unusable` for an ineligible
-file or one whose sampling failed on the file's data several times in a
-row; otherwise it reflects `pending`,
+video), or `sidecar_invalid` (the sidecar cannot be used). `state` is `missing`
+for a file the scanner has taken out of the library (deleted, moved, or holding
+no video), whatever its library's settings; `off` for a disabled library, a
+library with an unsupported type, or one with previews turned off; `unusable`
+for another ineligible file or one whose sampling failed on the file's data
+several times in a row; otherwise it reflects `pending`,
 `running`, or `ready`. An eligible file with
 no queue row yet reports `pending`. `servable` independently reports whether
 the current store has a published revision matching the file: previous sheets
@@ -739,12 +741,14 @@ The library listing includes enabled video libraries with previews turned on.
 Each entry contains `library_id`, `name`, `pending`, `running`, `ready`, `unusable`,
 `sheet_bytes`, `trickplay_generate`, and `awaiting_sidecar`, the pending files
 of a library that only imports sidecars that wait for a usable one to appear. Pending counts include failure backoff and eligible files
-not yet reconciled into the queue. A tracked file that becomes missing,
-unprobed, zero-duration, or audio-only counts as `unusable` regardless of its
-persisted queue state. Ineligible files that have never entered the queue do
-not contribute to these counts. Status reads do not alter queue rows. Storage
-sums the retained published sheets; generation counts do not replace each
-file's `servable` value.
+not yet reconciled into the queue. Missing files are not counted in any
+state, so a replaced file's old failure does not stay on its library. A tracked
+file that becomes unprobed, zero-duration, or audio-only counts as `unusable`
+regardless of its persisted queue state. Ineligible files that have never
+entered the queue do not contribute to these counts. Status reads do not alter
+queue rows. Storage sums the retained published sheets, a missing file's
+included, until the scanner deletes its row; generation counts do not replace
+each file's `servable` value.
 
 The item operations return `404` `not_found` when no associated media file
 exists. Regeneration returns `409` `capability_disabled` when none belongs to an

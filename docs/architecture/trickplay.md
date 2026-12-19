@@ -452,9 +452,13 @@ operations (`internal/trickplay/admin.go`):
   finishes makes the previews again, so it is non-retryable.
 - `listAdminTrickplayLibraries` counts each enabled, opted-in video library's
   generation states, with `trickplay_generate` and the pending files parked
-  until a usable sidecar arrives (`awaiting_sidecar`). Tracked files that become ineligible count as `unusable`;
-  ineligible files never added to the queue are excluded. Retained published
-  sheets still contribute to storage bytes.
+  until a usable sidecar arrives (`awaiting_sidecar`). Missing files are left
+  out of the counts, and the item report gives them the `missing` state: a file
+  replaced under a new name leaves its old row behind until the scanner deletes
+  it, and that row's failure must not read as the library's. Other tracked
+  files that become ineligible count as `unusable`; ineligible files never
+  added to the queue are excluded. Retained published sheets still contribute
+  to storage bytes.
 
 ## Deletion
 
