@@ -2,11 +2,106 @@ package metadata
 
 import (
 	"context"
+	"errors"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
+
+func TestRefreshKeepsItemLocalizationProvenanceDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	fixture := newIdentifyLockFixture(pool)
+	repo := catalog.NewMediaItemLocalizationRepository(pool)
+	for _, tc := range []struct {
+		name         string
+		mode         RefreshMode
+		providerText bool
+		locked       bool
+		interleaveAI bool
+	}{
+		{name: "scheduled without provider text", mode: ModeScheduledRefresh},
+		{name: "manual without provider text", mode: ModeManualRefresh},
+		{name: "scheduled with provider text", mode: ModeScheduledRefresh, providerText: true},
+		{name: "manual with provider text", mode: ModeManualRefresh, providerText: true},
+		{name: "locked text", mode: ModeManualRefresh, providerText: true, locked: true},
+		{name: "scheduled with locked text", mode: ModeScheduledRefresh, providerText: true, locked: true},
+		{name: "AI fills locked text after read", mode: ModeManualRefresh, providerText: true, locked: true, interleaveAI: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			id := "item-localization-" + time.Now().Format("20060102150405.000000000")
+			t.Cleanup(func() {
+				if _, err := pool.Exec(context.Background(), "DELETE FROM media_items WHERE content_id = $1", id); err != nil {
+					t.Error(err)
+				}
+			})
+			item := &models.MediaItem{ContentID: id, Type: "movie", Status: "matched", Title: "Movie",
+				Overview: "English overview", Tagline: "English tagline", DefaultMetadataLanguage: "en"}
+			if err := fixture.items.Upsert(ctx, item); err != nil {
+				t.Fatal(err)
+			}
+			if tc.locked {
+				lockedFields := []int{int(FieldOverview)}
+				if err := fixture.items.UpdateMetadata(ctx, id, &catalog.MetadataUpdate{LockedFields: &lockedFields}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			aiOverview, aiTagline := "Résumé IA", "Accroche IA"
+			writeAI := func(ctx context.Context) error {
+				return repo.UpsertAITranslation(ctx, id, "fr", &aiOverview, &aiTagline, item.Overview, item.Tagline, false)
+			}
+			fixture.service.itemLocalizationRepo = repo
+			if tc.interleaveAI {
+				if err := repo.Upsert(ctx, &models.MediaItemLocalization{ContentID: id, Language: "fr"}); err != nil {
+					t.Fatal(err)
+				}
+				fixture.service.itemLocalizationRepo = &itemLocalizationAIInterleave{repo, writeAI}
+			} else if err := writeAI(ctx); err != nil {
+				t.Fatal(err)
+			}
+			fetched := &MetadataResult{HasMetadata: true, Title: "Film"}
+			wantOverview, wantTagline, wantSource := aiOverview, aiTagline, models.LocalizationSourceAI
+			if tc.providerText {
+				fetched.Overview, fetched.Tagline = "Résumé fournisseur", "Accroche fournisseur"
+				if !tc.locked {
+					wantOverview, wantTagline, wantSource = fetched.Overview, fetched.Tagline, models.LocalizationSourceProvider
+				}
+			}
+			if _, err := fixture.service.mergeAndPersist(ctx, ProcessRequest{ContentID: id, Mode: tc.mode, Language: "fr"},
+				fetched, nil, nil, nil, "movie"); err != nil {
+				t.Fatal(err)
+			}
+			got, err := repo.Get(ctx, id, "fr")
+			if err != nil || got == nil {
+				t.Fatalf("read refreshed localization: row=%+v, err=%v", got, err)
+			}
+			if got.Overview != wantOverview || got.OverviewSource != wantSource ||
+				got.Tagline != wantTagline || got.TaglineSource != wantSource {
+				t.Errorf("overview = %q (%s), tagline = %q (%s), want %q (%s) and %q (%s)",
+					got.Overview, got.OverviewSource, got.Tagline, got.TaglineSource, wantOverview, wantSource, wantTagline, wantSource)
+			}
+		})
+	}
+}
+
+type itemLocalizationAIInterleave struct {
+	*catalog.MediaItemLocalizationRepository
+	writeAI func(context.Context) error
+}
+
+func (r *itemLocalizationAIInterleave) Get(ctx context.Context, contentID, language string) (*models.MediaItemLocalization, error) {
+	row, err := r.MediaItemLocalizationRepository.Get(ctx, contentID, language)
+	if err != nil {
+		return nil, err
+	}
+	if row == nil || row.Overview != "" || row.Tagline != "" {
+		return nil, errors.New("expected refresh to read empty localized text")
+	}
+	// The refresh gets the original snapshot, but the AI job commits before its upsert.
+	return row, r.writeAI(ctx)
+}
 
 // fakeItemLocalizationRepo records the rows a refresh upserts. It stores them
 // as written; the provenance rules of the real upsert are covered in catalog.
@@ -28,7 +123,7 @@ func (r *fakeItemLocalizationRepo) Get(_ context.Context, contentID, language st
 	return &cp, nil
 }
 
-func (r *fakeItemLocalizationRepo) UpsertForIdentity(_ context.Context, loc *models.MediaItemLocalization, _ catalog.ItemIdentity) (bool, error) {
+func (r *fakeItemLocalizationRepo) UpsertForIdentity(_ context.Context, loc *models.MediaItemLocalization, _ catalog.ItemIdentity, _ bool) (bool, error) {
 	cp := *loc
 	r.rows[loc.ContentID+"/"+loc.Language] = &cp
 	return true, nil
@@ -162,8 +257,8 @@ func TestRefreshRepairsLocalizationHoldingCanonicalCopy(t *testing.T) {
 	}
 }
 
-// A provider, AI, or manual translation is kept when a refresh brings no text
-// for it, and a field lock keeps the canonical value in the localization row.
+// Provider and manual text can be carried forward. AI text is omitted from
+// the provider write so the repository can keep it with its original source.
 func TestLocalizationRefreshKeepsTranslationsAndLocks(t *testing.T) {
 	for _, mode := range []RefreshMode{ModeScheduledRefresh, ModeManualRefresh} {
 		h, locs := sharedItemHarness(t, "en", "The Show", "An English overview.", "English tagline")
@@ -174,8 +269,8 @@ func TestLocalizationRefreshKeepsTranslationsAndLocks(t *testing.T) {
 		}
 		refreshShared(t, h, mode, "fr", &MetadataResult{Title: "La Série"})
 		loc := locs.rows["series-shared/fr"]
-		if loc.Overview != "Résumé fournisseur." || loc.Tagline != "Accroche IA" {
-			t.Errorf("mode %d: localization = %q/%q, want the stored translations kept", mode, loc.Overview, loc.Tagline)
+		if loc.Overview != "Résumé fournisseur." || loc.Tagline != "" {
+			t.Errorf("mode %d: provider write = %q/%q, want the stored provider overview and no tagline", mode, loc.Overview, loc.Tagline)
 		}
 
 		// Manual text equal to the canonical text is an admin's choice, not a
