@@ -28,7 +28,7 @@ func resolveGeneralPlayableTarget(
 	if !enableRewatching {
 		return preferredPlayableTarget(candidates, progress, false), nil
 	}
-	if resumable, ok := newestResumableCandidate(candidates, progress); ok {
+	if resumable, ok := newestResumableCandidate(candidates, seasons, progress); ok {
 		return resumable, nil
 	}
 	primary, specials := splitPrimaryAndSpecialCandidates(candidates, seasons)
@@ -46,11 +46,18 @@ func resolveGeneralPlayableTarget(
 	return candidates[0], nil
 }
 
-func newestResumableCandidate(candidates []string, progress map[string]userstore.WatchProgress) (string, bool) {
+// newestResumableCandidate mirrors playable_targets_postgres.go's resumable
+// CTE when rewatching is enabled: a completed resume is ignored when a later
+// episode on the same regular/special track has a newer completion (matching
+// Continue Watching's buildSupersededEpisodeProgressQuery rule).
+func newestResumableCandidate(candidates []string, seasons map[string]*int, progress map[string]userstore.WatchProgress) (string, bool) {
 	best := ""
-	for _, candidate := range candidates {
+	for i, candidate := range candidates {
 		entry, ok := progress[candidate]
 		if !ok || entry.PositionSeconds <= 0 {
+			continue
+		}
+		if entry.Completed && completedResumeSuperseded(i, candidates, seasons, progress, entry.UpdatedAt) {
 			continue
 		}
 		if best == "" || progressUpdatedAfter(entry.UpdatedAt, progress[best].UpdatedAt) {
@@ -58,6 +65,24 @@ func newestResumableCandidate(candidates []string, progress map[string]userstore
 		}
 	}
 	return best, best != ""
+}
+
+func completedResumeSuperseded(idx int, candidates []string, seasons map[string]*int, progress map[string]userstore.WatchProgress, resumeUpdatedAt string) bool {
+	isSpecial := func(id string) bool {
+		s := seasons[id]
+		return s != nil && *s == 0
+	}
+	wantSpecial := isSpecial(candidates[idx])
+	for j := idx + 1; j < len(candidates); j++ {
+		if isSpecial(candidates[j]) != wantSpecial {
+			continue
+		}
+		later, ok := progress[candidates[j]]
+		if ok && later.Completed && progressUpdatedAfter(later.UpdatedAt, resumeUpdatedAt) {
+			return true
+		}
+	}
+	return false
 }
 
 // splitPrimaryAndSpecialCandidates keeps non-special episodes ahead of

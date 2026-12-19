@@ -671,4 +671,29 @@ func TestNextUpRewatchPostgres(t *testing.T) {
 	if len(onResumableScoped) != 1 || onResumableScoped[0].ContentID != wantMid || !onResumableScoped[0].IsResumable {
 		t.Errorf("mid-rewatch scoped resumable = %+v, want resumable %s", onResumableScoped, wantMid)
 	}
+	assertQualityCappedRewatch(t, ctx, f, repo, base)
+}
+
+func assertQualityCappedRewatch(t *testing.T, ctx context.Context, f nextUpSpecialsFixture, repo *NextUpRepository, base time.Time) {
+	t.Helper()
+	// Inaccessible unwatched episode (exceeds quality ceiling) must not block rewatch of accessible episodes.
+	sCap := f.prefix + "-quality-cap"
+	s := &rewatchSeeder{f: f, histSeq: 900}
+	s.seedEpisodes(t, sCap, nextUpTestEpisode{1, 1, false}, nextUpTestEpisode{1, 2, false}, nextUpTestEpisode{1, 3, false})
+	f.exec(t, `UPDATE media_files SET resolution = '2160p' WHERE episode_id = $1`, s.epID(sCap, 1, 1))
+	f.exec(t, `UPDATE media_files SET resolution = '1080p' WHERE episode_id IN ($1, $2)`, s.epID(sCap, 1, 2), s.epID(sCap, 1, 3))
+	s.complete(t, s.epID(sCap, 1, 2), "playback", base)
+	s.complete(t, s.epID(sCap, 1, 3), "playback", base.Add(time.Hour))
+	s.complete(t, s.epID(sCap, 1, 2), "playback", base.Add(24*time.Hour))
+	capped, err := repo.ListNextUp(ctx, NextUpQuery{
+		UserID: f.userID, ProfileID: f.profileID, SeriesID: sCap, Limit: 5,
+		EnableRewatching: true, AccessFilter: AccessFilter{MaxPlaybackQuality: "1080p"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantCapped := s.epID(sCap, 1, 3)
+	if len(capped) != 1 || capped[0].ContentID != wantCapped {
+		t.Errorf("quality-capped rewatch = %+v, want %s", capped, wantCapped)
+	}
 }

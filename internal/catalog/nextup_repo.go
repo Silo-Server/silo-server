@@ -518,13 +518,14 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 	}
 
 	// When resumable items are disabled, suppress next-up if the series has
-	// in-progress activity as recent as or newer than the most recent completed
-	// episode. Comparing >= also catches an active rewatch of the anchor row
-	// itself (completed = TRUE with position_seconds > 0), so separate Next Up
-	// does not jump ahead to the following episode mid-watch. Older partial
-	// watches still do not block the user's current progression. Once the anchor
-	// has moved off a special, a regular episode is measured against the regular
-	// completion the anchor moved to instead (any time, before the first one).
+	// in-progress activity strictly newer than the most recent completed
+	// episode. (An active mid-episode rewatch on the anchor row itself is
+	// suppressed in the rewatch successor tier by anchor_position_seconds = 0,
+	// so unfinished shows keep surfacing their unwatched successor.) Older
+	// partial watches still do not block the user's current progression. Once
+	// the anchor has moved off a special, a regular episode is measured against
+	// the regular completion the anchor moved to instead (any time, before the
+	// first one).
 	inProgressExclusion := ""
 	if !q.EnableResumable {
 		inProgressExclusion = `
@@ -711,7 +712,14 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 	}
 
 	anchorsCTE := nextUpAnchorsSQL(q.EnableRewatching)
-	successorLateral := nextUpSuccessorLateralSQL(q.EnableRewatching)
+	unwatchedPlayableSQL := ""
+	if q.EnableRewatching {
+		unwatchedPlayableSQL = episodePlayableSQL("e_unw.content_id", q.AccessFilter, func(value any) int {
+			args = append(args, value)
+			return len(args)
+		})
+	}
+	successorLateral := nextUpSuccessorLateralSQL(q.EnableRewatching, unwatchedPlayableSQL)
 
 	if q.SeriesID != "" {
 		query := fmt.Sprintf(`

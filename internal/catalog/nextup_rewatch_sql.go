@@ -188,7 +188,7 @@ func rewatchSuccessorEligibilitySQL(userArg, profileArg, immIDExpr, anchorIDExpr
 // episode only when every accessible episode in the series is visibly completed
 // and the anchor's latest completion is a genuine rewatch newer than that
 // immediate successor and the rest of the series.
-func nextUpSuccessorLateralSQL(enableRewatching bool) string {
+func nextUpSuccessorLateralSQL(enableRewatching bool, unwatchedPlayableSQL string) string {
 	const unwatchedBody = `SELECT e2.content_id, e2.series_id, e2.season_number, e2.episode_number
 			FROM episodes e2
 			WHERE e2.series_id = es.series_id
@@ -251,7 +251,7 @@ func nextUpSuccessorLateralSQL(enableRewatching bool) string {
 						  SELECT 1 FROM episodes e_unw
 						  WHERE e_unw.series_id = es.series_id
 						    AND (e_unw.season_number > 0 OR es.season_number = 0)
-						    AND EXISTS (SELECT 1 FROM media_files mf WHERE mf.episode_id = e_unw.content_id AND mf.missing_since IS NULL)
+						    AND %s
 						    AND NOT EXISTS (
 							    SELECT 1 FROM user_watch_progress uwp_u
 							    WHERE uwp_u.user_id = $1
@@ -272,5 +272,5 @@ func nextUpSuccessorLateralSQL(enableRewatching bool) string {
 			) candidate
 			ORDER BY candidate.tier, candidate.season_number, candidate.episode_number
 			LIMIT 1
-		) next_ep ON true`, rewatchAnchorHistorySQL("$1", "$2", "es.anchor_media_item_id"), eligibility)
+		) next_ep ON true`, rewatchAnchorHistorySQL("$1", "$2", "es.anchor_media_item_id"), unwatchedPlayableSQL, eligibility)
 }

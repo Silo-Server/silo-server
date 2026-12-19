@@ -803,4 +803,24 @@ func TestPlayableTargetsRewatchPostgres(t *testing.T) {
 	f.exec(t, `UPDATE user_watch_progress SET position_seconds = 300, updated_at = $4 WHERE user_id=$1 AND profile_id=$2 AND media_item_id=$3`,
 		f.userID, f.profileID, ep2, rewatchAt.Add(10*time.Minute))
 	resolveBoth(true, "mid-rewatch E2", ep2, ep2)
+
+	// Stale paused rewatch on E1 superseded by newer rewatch completion of E2 -> advances to E3 (both paths).
+	f.exec(t, `UPDATE user_watch_progress SET position_seconds = 200, updated_at = $4 WHERE user_id=$1 AND profile_id=$2 AND media_item_id=$3`,
+		f.userID, f.profileID, ep1, rewatchAt.Add(20*time.Minute))
+	e2RewatchAt := rewatchAt.Add(30 * time.Minute)
+	f.exec(t, `UPDATE user_watch_progress SET position_seconds = 0, updated_at = $4 WHERE user_id=$1 AND profile_id=$2 AND media_item_id=$3`,
+		f.userID, f.profileID, ep2, e2RewatchAt)
+	f.exec(t, `INSERT INTO user_watch_history (id,user_id,profile_id,media_item_id,watched_at,duration_seconds,completed,source) VALUES ($1,$2,$3,$4,$5,1800,true,'playback')`,
+		f.prefix+"-rewatch-2", f.userID, f.profileID, ep2, e2RewatchAt)
+	resolveBoth(true, "stale E1 resume superseded by E2 rewatch", ep3, ep3)
+
+	// Missing anchor file: lose E2's file (with E1 resume cleared) -> both postgres and general agree
+	// (E1 was itself rewatched at rewatchAt > E3's initial watch, so both advance to E3; then removing
+	// E1's rewatch history leaves only E2 rewatched, and both fall back to sp1 / ep1).
+	f.exec(t, `UPDATE user_watch_progress SET position_seconds = 0 WHERE user_id=$1 AND profile_id=$2 AND media_item_id=$3`,
+		f.userID, f.profileID, ep1)
+	f.exec(t, `UPDATE media_files SET missing_since = NOW() WHERE episode_id = $1`, ep2)
+	resolveBoth(true, "anchor E2 file missing with prior E1 rewatch", ep3, ep3)
+	f.exec(t, `DELETE FROM user_watch_history WHERE id = $1`, f.prefix+"-rewatch-1")
+	resolveBoth(true, "anchor E2 file missing without prior E1 rewatch", sp1, ep1)
 }

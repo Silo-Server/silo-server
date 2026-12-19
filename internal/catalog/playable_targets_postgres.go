@@ -43,10 +43,9 @@ func buildPostgresTargetsQuery(fileConditions []string, progress string, enableR
 	fileSQL := strings.Join(fileConditions, " AND ")
 	availableSQL := fmt.Sprintf(`EXISTS (SELECT 1 FROM media_files mf WHERE mf.episode_id = episode.content_id AND %s)`, fileSQL)
 	unwatchedSQL := unwatchedPlayableEpisodeSQL(progress, availableSQL)
-	resumableFilter := "progress.position_seconds > 0 AND NOT progress.completed"
+	resumableFilter := resumablePlayableFilterSQL(fileSQL, progress, enableRewatching)
 	unwatchedBranch := firstPlayableEpisodeSQL(unwatchedSQL)
 	if enableRewatching {
-		resumableFilter = "progress.position_seconds > 0"
 		unwatchedBranch = fmt.Sprintf(
 			"%s,\n\t\t\t\t%s,\n\t\t\t\t%s",
 			firstPlayableEpisodeInSeasonSQL(unwatchedSQL, "(episode.season_number IS DISTINCT FROM 0 OR scope.season_number = 0)"),
@@ -142,6 +141,31 @@ func buildPostgresTargetsQuery(fileConditions []string, progress string, enableR
 	`, fileSQL, progress, unwatchedBranch, firstPlayableEpisodeSQL(availableSQL), resumableFilter)
 }
 
+func resumablePlayableFilterSQL(fileSQL, progress string, enableRewatching bool) string {
+	if !enableRewatching {
+		return "progress.position_seconds > 0 AND NOT progress.completed"
+	}
+	// Suppress stale completed resumes superseded by a newer completion of a
+	// later episode in the same track, matching Continue Watching's
+	// buildSupersededEpisodeProgressQuery rule.
+	return fmt.Sprintf(`progress.position_seconds > 0 AND (
+			NOT progress.completed
+			OR NOT EXISTS (
+				SELECT 1
+				FROM episodes done
+				JOIN %[2]s done_progress
+				  ON done_progress.media_item_id = done.content_id
+				 AND done_progress.completed IS TRUE
+				WHERE done.series_id = episode.series_id
+				  AND (scope.season_number IS NULL OR done.season_number = scope.season_number)
+				  AND (done.season_number, done.episode_number) > (episode.season_number, episode.episode_number)
+				  AND (done.season_number = 0) = (episode.season_number = 0)
+				  AND EXISTS (SELECT 1 FROM media_files mf WHERE mf.episode_id = done.content_id AND %[1]s)
+				  AND done_progress.updated_at > progress.updated_at
+			)
+		)`, fileSQL, progress)
+}
+
 func unwatchedPlayableEpisodeSQL(progress, availableSQL string) string {
 	// An episode whose ID carries its series' prefix finds a completed row in
 	// completed_progress. Any other episode, such as one of a local series,
@@ -224,10 +248,11 @@ func firstPlayableEpisodeInSeasonSQL(episodeSQL, seasonSQL string) string {
 // fully-watched series or season card, mirroring NextUpRepository's rewatch
 // rules so the detail page Play button agrees with Home Next Up.
 func rewatchPlayableEpisodeSQL(userArg, profileArg, fileSQL string) string {
-	const seasonRange = `AND e_other.season_number BETWEEN COALESCE(scope.season_number, -2147483648)
-			      AND COALESCE(scope.season_number, 2147483647)`
+	scopeFilter := fmt.Sprintf(`AND e_other.season_number BETWEEN COALESCE(scope.season_number, -2147483648)
+			      AND COALESCE(scope.season_number, 2147483647)
+			    AND EXISTS (SELECT 1 FROM media_files mf WHERE mf.episode_id = e_other.content_id AND %s)`, fileSQL)
 	eligibility := rewatchSuccessorEligibilitySQL(
-		userArg, profileArg, "next_ep.content_id", "anchor.content_id", "scope.series_id", seasonRange,
+		userArg, profileArg, "next_ep.content_id", "anchor.content_id", "scope.series_id", scopeFilter,
 		"(e_other.season_number > 0 OR anchor.season_number = 0)",
 	)
 	return fmt.Sprintf(`(SELECT next_ep.content_id
@@ -243,6 +268,7 @@ func rewatchPlayableEpisodeSQL(userArg, profileArg, fileSQL string) string {
 			WHERE e_a.series_id = scope.series_id
 			  AND e_a.season_number BETWEEN COALESCE(scope.season_number, -2147483648)
 			    AND COALESCE(scope.season_number, 2147483647)
+			  AND EXISTS (SELECT 1 FROM media_files mf WHERE mf.episode_id = e_a.content_id AND %[3]s)
 			  AND (
 				  scope.season_number IS NOT NULL
 				  OR e_a.season_number > 0
