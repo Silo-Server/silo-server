@@ -20803,7 +20803,7 @@ export interface components {
         [key: string]: string;
       };
       /**
-       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, except that upgrading keyed existing titles identical to a built-in name, and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present
+       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, with three exceptions: an upgrade keyed existing titles identical to a built-in name; a section created with a title identical to the name of a gallery preset of its section type carries that preset's display_name_key until the title changes, whether or not it was added from the gallery; and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present
        * @example home.section.recentlyAddedIn
        */
       title_key?: string;
@@ -28429,7 +28429,7 @@ export interface components {
         [key: string]: string;
       };
       /**
-       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, except that upgrading keyed existing titles identical to a built-in name, and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present
+       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, with three exceptions: an upgrade keyed existing titles identical to a built-in name; a section created with a title identical to the name of a gallery preset of its section type carries that preset's display_name_key until the title changes, whether or not it was added from the gallery; and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present
        * @example home.section.recentlyAddedIn
        */
       title_key?: string;
@@ -34579,7 +34579,7 @@ export interface components {
         [key: string]: string;
       };
       /**
-       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, except that upgrading keyed existing titles identical to a built-in name, and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present
+       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, with three exceptions: an upgrade keyed existing titles identical to a built-in name; a section created with a title identical to the name of a gallery preset of its section type carries that preset's display_name_key until the title changes, whether or not it was added from the gallery; and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present
        * @example home.section.recentlyAddedIn
        */
       title_key?: string;
@@ -34619,7 +34619,7 @@ export interface components {
         [key: string]: string;
       };
       /**
-       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, except that upgrading keyed existing titles identical to a built-in name, and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present
+       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, with three exceptions: an upgrade keyed existing titles identical to a built-in name; a section created with a title identical to the name of a gallery preset of its section type carries that preset's display_name_key until the title changes, whether or not it was added from the gallery; and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present
        * @example home.section.recentlyAddedIn
        */
       title_key?: string;
@@ -41707,7 +41707,7 @@ export interface components {
         [key: string]: string;
       };
       /**
-       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, except that upgrading keyed existing titles identical to a built-in name, and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present
+       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, with three exceptions: an upgrade keyed existing titles identical to a built-in name; a section created with a title identical to the name of a gallery preset of its section type carries that preset's display_name_key until the title changes, whether or not it was added from the gallery; and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present
        * @example home.section.recentlyAddedIn
        */
       title_key?: string;
@@ -41808,7 +41808,7 @@ export interface components {
         [key: string]: string;
       };
       /**
-       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, except that upgrading keyed existing titles identical to a built-in name, and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present
+       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, with three exceptions: an upgrade keyed existing titles identical to a built-in name; a section created with a title identical to the name of a gallery preset of its section type carries that preset's display_name_key until the title changes, whether or not it was added from the gallery; and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present
        * @example home.section.recentlyAddedIn
        */
       title_key?: string;
@@ -42744,7 +42744,7 @@ export interface components {
         [key: string]: string;
       };
       /**
-       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, except that upgrading keyed existing titles identical to a built-in name, and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present
+       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, with three exceptions: an upgrade keyed existing titles identical to a built-in name; a section created with a title identical to the name of a gallery preset of its section type carries that preset's display_name_key until the title changes, whether or not it was added from the gallery; and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present
        * @example home.section.recentlyAddedIn
        */
       title_key?: string;
@@ -43442,7 +43442,7 @@ export interface components {
         [key: string]: string;
       };
       /**
-       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, except that upgrading keyed existing titles identical to a built-in name, and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present
+       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, with three exceptions: an upgrade keyed existing titles identical to a built-in name; a section created with a title identical to the name of a gallery preset of its section type carries that preset's display_name_key until the title changes, whether or not it was added from the gallery; and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present
        * @example home.section.recentlyAddedIn
        */
       title_key?: string;
@@ -43537,7 +43537,7 @@ export interface components {
         [key: string]: string;
       };
       /**
-       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, except that upgrading keyed existing titles identical to a built-in name, and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present
+       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, with three exceptions: an upgrade keyed existing titles identical to a built-in name; a section created with a title identical to the name of a gallery preset of its section type carries that preset's display_name_key until the title changes, whether or not it was added from the gallery; and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present
        * @example home.section.recentlyAddedIn
        */
       title_key?: string;

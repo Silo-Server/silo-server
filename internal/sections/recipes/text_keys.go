@@ -46,6 +46,24 @@ func PresetTextKeys(p GalleryPreset) PresetText {
 	return out
 }
 
+// PresetTitleKey returns the catalog key of the name of a sectionType
+// preset whose English name is title, or "" when no preset of that type has
+// it. The section builder saves a preset's name as a new row's title, which
+// is stored data, so the row keys it the way the gallery keys the preset
+// and translated clients show the preset's translated name (#5440).
+func PresetTitleKey(sectionType, title string) string {
+	rec, ok := Get(sectionType)
+	if !ok || title == "" {
+		return ""
+	}
+	for _, p := range rec.Definition().Presets {
+		if p.DisplayName == title {
+			return PresetTextKeys(p).DisplayName
+		}
+	}
+	return ""
+}
+
 // lowerCamel turns a snake_case key into a lowerCamel catalog key segment.
 func lowerCamel(s string) string {
 	parts := strings.Split(s, "_")

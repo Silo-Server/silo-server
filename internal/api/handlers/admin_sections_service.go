@@ -104,6 +104,7 @@ func (h *SectionHandler) CreateAdminSection(ctx context.Context, req AdminSectio
 		Position:    req.Position,
 		SectionType: sections.SectionType(req.SectionType),
 		Title:       req.Title,
+		TitleKey:    recipes.PresetTitleKey(req.SectionType, req.Title),
 		Featured:    req.Featured && sections.CanBeHero(sections.SectionType(req.SectionType)),
 		ItemLimit:   req.ItemLimit,
 		Config:      req.Config,
@@ -230,6 +231,7 @@ func (h *SectionBulkHandler) BulkCreateAdminSections(ctx context.Context, req Ad
 
 	// Build the rows to insert.
 	var rows []*sections.PageSection
+	titleKey := recipes.PresetTitleKey(req.SectionType, req.Title)
 
 	switch scope {
 	case adminSectionScopeHome:
@@ -238,6 +240,7 @@ func (h *SectionBulkHandler) BulkCreateAdminSections(ctx context.Context, req Ad
 			LibraryID:   nil,
 			SectionType: sections.SectionType(req.SectionType),
 			Title:       req.Title,
+			TitleKey:    titleKey,
 			Featured:    req.Featured,
 			ItemLimit:   itemLimit,
 			Config:      req.Config,
@@ -251,6 +254,7 @@ func (h *SectionBulkHandler) BulkCreateAdminSections(ctx context.Context, req Ad
 				LibraryID:   &id,
 				SectionType: sections.SectionType(req.SectionType),
 				Title:       req.Title,
+				TitleKey:    titleKey,
 				Featured:    req.Featured,
 				ItemLimit:   itemLimit,
 				Config:      req.Config,
