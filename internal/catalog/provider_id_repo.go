@@ -218,7 +218,9 @@ var preferredProviderIDOrder = map[string]int{
 	"imdb": 2,
 }
 
-func normalizeDurableProviderIDs(providerIDs map[string]string) []models.MediaItemProviderID {
+// NormalizeDurableProviderIDs returns the exact pairs used by owner lookup,
+// including canonical ISBNs and excluding query inputs and scanner anchors.
+func NormalizeDurableProviderIDs(providerIDs map[string]string) []models.MediaItemProviderID {
 	if len(providerIDs) == 0 {
 		return nil
 	}
@@ -452,7 +454,7 @@ func (r *ProviderIDRepository) ReplaceByContentIDTx(
 // (media_item_work_ids), never durable IDs; the table's CHECK rejects them.
 func durableEditionIDs(itemType string, providerIDs map[string]string) []models.MediaItemProviderID {
 	editionIDs, _ := bookid.SplitWorkIDs(itemType, providerIDs)
-	return normalizeDurableProviderIDs(editionIDs)
+	return NormalizeDurableProviderIDs(editionIDs)
 }
 
 // replaceDurableProviderIDsTx replaces the item's managed provider ID rows with
@@ -512,7 +514,7 @@ func (r *ProviderIDRepository) FindContentIDByProviderIDs(
 	itemType string,
 	excludeContentID string,
 ) (string, error) {
-	entries := normalizeDurableProviderIDs(providerIDs)
+	entries := NormalizeDurableProviderIDs(providerIDs)
 	if len(entries) == 0 {
 		return "", nil
 	}

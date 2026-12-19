@@ -5,15 +5,18 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 const providerIDRepairDefaultBatchSize = 250
@@ -243,6 +246,11 @@ func (r *ProviderIDIntegrityRepairer) repairDriftRow(ctx context.Context, row pr
 	for _, candidate := range owners {
 		owner = candidate
 	}
+	ids := make(map[string]string, len(entries))
+	for _, entry := range entries {
+		ids[entry.Provider] = entry.ProviderID
+	}
+	merge := conflictMerge{owner: providerOwnerRequest{itemType: row.ItemType, ids: ids}}
 	switch {
 	case isProvisionalOwnershipStatus(owner.Status) && isConfirmedOwnershipStatus(row.Status):
 		moved, err := r.moveProvisionalProviderClaim(ctx, owner.ContentID, row, entries)
@@ -254,12 +262,12 @@ func (r *ProviderIDIntegrityRepairer) repairDriftRow(ctx context.Context, row pr
 		}
 		return "provisional_conflict", nil
 	case isConfirmedOwnershipStatus(owner.Status) && isProvisionalOwnershipStatus(row.Status):
-		if _, err := canonicalizeProviderIDDuplicateInto(ctx, r.pool, r.recsStaler, row.ContentID, owner.ContentID, false, conflictMerge{}); err != nil {
+		if _, err := canonicalizeProviderIDDuplicateInto(ctx, r.pool, r.recsStaler, row.ContentID, owner.ContentID, false, merge); err != nil {
 			return "", err
 		}
 		return "matched_canonicalization", nil
 	case isConfirmedOwnershipStatus(owner.Status) && isConfirmedOwnershipStatus(row.Status):
-		if _, err := canonicalizeProviderIDDuplicate(ctx, r.pool, r.recsStaler, row.ContentID, owner.ContentID, true, conflictMerge{}); err != nil {
+		if _, err := canonicalizeProviderIDDuplicate(ctx, r.pool, r.recsStaler, row.ContentID, owner.ContentID, true, merge); err != nil {
 			return "", err
 		}
 		return "matched_canonicalization", nil
@@ -389,20 +397,9 @@ func (r *ProviderIDIntegrityRepairer) moveProvisionalProviderClaim(ctx context.C
 	}
 	// The owner was found before these locks; skip it when it no longer holds
 	// any of the IDs, such as after an edit this repair waited for.
-	providers, providerIDs := make([]string, len(entries)), make([]string, len(entries))
-	for i, entry := range entries {
-		providers[i], providerIDs[i] = entry.Provider, entry.ProviderID
-	}
-	var holds bool
-	if err := tx.QueryRow(ctx, `
-		SELECT EXISTS (SELECT 1 FROM media_item_provider_ids pid
-		WHERE pid.content_id = $1 AND pid.item_type = $2
-		  AND (pid.provider, pid.provider_id) IN (SELECT * FROM unnest($3::text[], $4::text[])))`,
-		ownerContentID, row.ItemType, providers, providerIDs).Scan(&holds); err != nil {
-		return false, fmt.Errorf("rechecking provisional owner %s: %w", ownerContentID, err)
-	}
-	if !holds {
-		return false, nil
+	held, err := heldProviderIDKeys(ctx, tx, ownerContentID, row.ItemType, entries)
+	if err != nil || len(held) == 0 {
+		return false, err
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM media_item_provider_ids WHERE content_id = $1`, ownerContentID); err != nil {
 		return false, fmt.Errorf("clear provisional provider ids for %s: %w", ownerContentID, err)
@@ -437,51 +434,172 @@ func (s *MetadataService) canonicalizeProviderIDDuplicate(
 	return canonicalizeProviderIDDuplicate(ctx, s.dbPool, s.recsStaler, leftContentID, rightContentID, allowMatchedSource, merge)
 }
 
-// clearProvisionalProviderIDsLocked removes provider ID rows and work id claims
-// for an item only after re-confirming, under a row-level lock, that the item is
-// still in a provisional ownership status. Without the lock, a parallel goroutine could
-// promote the item to matched between the caller's status check and our
-// delete, silently wiping a confirmed item's provider IDs.
-func clearProvisionalProviderIDsLocked(ctx context.Context, pool *pgxpool.Pool, contentID string) error {
+// heldProviderIDKeys rechecks the requested pairs after locking the owner.
+// An edit we waited for may have replaced an ID without changing the status.
+func heldProviderIDKeys(ctx context.Context, tx pgx.Tx, contentID, itemType string, entries []providerIDEntry) ([]string, error) {
+	providers, providerIDs := make([]string, len(entries)), make([]string, len(entries))
+	for i, entry := range entries {
+		providers[i], providerIDs[i] = entry.Provider, entry.ProviderID
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT pid.provider FROM media_item_provider_ids pid
+		WHERE pid.content_id = $1 AND pid.item_type = $2
+		  AND (pid.provider, pid.provider_id) IN (SELECT * FROM unnest($3::text[], $4::text[]))
+		FOR UPDATE`,
+		contentID, itemType, providers, providerIDs)
+	if err != nil {
+		return nil, fmt.Errorf("rechecking provisional owner: %w", err)
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// clearProvisionalProviderIDsLocked clears IDs and work claims only if the
+// locked item still holds a requested ID and is still provisional. If it was
+// matched since lookup, return the requested keys it keeps instead.
+func clearProvisionalProviderIDsLocked(ctx context.Context, pool *pgxpool.Pool, contentID, itemType string, entries []providerIDEntry) ([]string, error) {
 	contentID = strings.TrimSpace(contentID)
 	if contentID == "" {
-		return fmt.Errorf("content_id is required")
+		return nil, errors.New("content_id is required")
 	}
 	tx, err := pool.BeginTx(ctx, catalog.MetadataCurationTxOptions(ctx))
 	if err != nil {
-		return fmt.Errorf("begin provisional provider-id clear: %w", err)
+		return nil, fmt.Errorf("begin provisional provider-id clear: %w", err)
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
-
-	if err := catalog.GuardMetadataCurationItems(ctx, tx, contentID); err != nil {
-		if errors.Is(err, catalog.ErrItemNotFound) {
-			// A provisional owner that vanished leaves nothing to clear, as
-			// the status lookup below treats it; the caller retries persist.
-			return nil
-		}
-		return err
-	}
 
 	var status string
 	err = tx.QueryRow(ctx, `SELECT status FROM media_items WHERE content_id = $1 FOR UPDATE`, contentID).Scan(&status)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil
+			return nil, nil
 		}
-		return fmt.Errorf("loading status for provisional provider-id clear of %s: %w", contentID, err)
+		return nil, fmt.Errorf("loading status for provisional provider-id clear: %w", err)
 	}
-	if isConfirmedOwnershipStatus(status) {
-		return fmt.Errorf("refusing to clear provider IDs of %s: status is now %q", contentID, status)
+	held, err := heldProviderIDKeys(ctx, tx, contentID, itemType, entries)
+	if err != nil || len(held) == 0 || isConfirmedOwnershipStatus(status) {
+		return held, err
+	}
+	// Only a release changes this holder. Authorize it while the item and
+	// requested IDs are still locked, before deleting either kind of claim.
+	if err := catalog.GuardMetadataCurationItems(ctx, tx, contentID); err != nil {
+		return nil, err
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM media_item_provider_ids WHERE content_id = $1`, contentID); err != nil {
-		return fmt.Errorf("clearing provisional provider IDs from %s: %w", contentID, err)
+		return nil, fmt.Errorf("clearing provisional provider IDs from %s: %w", contentID, err)
 	}
 	// A book's work id claims came with the provider IDs and go with them.
 	if err := catalog.DeleteWorkClaimsTx(ctx, tx, contentID); err != nil {
-		return err
+		return nil, err
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit provisional provider-id clear: %w", err)
+		return nil, fmt.Errorf("commit provisional provider-id clear: %w", err)
+	}
+	return nil, nil
+}
+
+// providerOwnerRequest records what qualified the selected owner. A durable
+// lookup must not fall back to a lagging column after losing its claim.
+type providerOwnerRequest struct {
+	itemType       string
+	ids            map[string]string
+	columnFallback bool
+}
+
+func (r providerOwnerRequest) eligible(item *models.MediaItem, stored map[string]string) bool {
+	if item.Type != r.itemType || !isConfirmedOwnershipStatus(item.Status) ||
+		identityProviderIDsContradict(r.itemType, r.ids, itemIdentityProviderIDs(item, stored)) {
+		return false
+	}
+	for _, entry := range catalog.NormalizeDurableProviderIDs(r.ids) {
+		if stored[entry.Provider] == entry.ProviderID {
+			return true
+		}
+	}
+	if !r.columnFallback {
+		return false
+	}
+	// The column must still match the lookup exactly. A durable row for
+	// that provider may spell the same ID differently (e.g. a TMDB slug).
+	for key, value := range storedIdentityProviderIDs(item) {
+		if value == "" || value != r.ids[key] {
+			continue
+		}
+		if id := stored[key]; id == "" || catalog.SameProviderID(key, value, id) {
+			return true
+		}
+	}
+	return false
+}
+
+// providerIdentitySnapshot describes the source before the first write or
+// the survivor after a merge. Either winner can inherit columns and provider
+// rows from the other item. A zero snapshot means the source was absent.
+type providerIdentitySnapshot struct {
+	row struct {
+		contentID, itemType, status string
+		tmdb, imdb, tvdb            string
+		createdAt, chosenAt         pgtype.Timestamptz
+	}
+	stored map[string]string
+}
+
+// Read the durable rows in a separate statement after acquiring the item
+// lock, so we see any edits committed while the lock was pending.
+func lockProviderIdentity(ctx context.Context, tx pgx.Tx, contentID string) (providerIdentitySnapshot, error) {
+	var identity providerIdentitySnapshot
+	row := &identity.row
+	err := tx.QueryRow(ctx, `
+		SELECT content_id, type, status, COALESCE(tmdb_id, ''), COALESCE(imdb_id, ''), COALESCE(tvdb_id, ''),
+		       created_at, identity_chosen_at
+		FROM media_items WHERE content_id = $1 FOR UPDATE`, contentID).
+		Scan(&row.contentID, &row.itemType, &row.status, &row.tmdb, &row.imdb, &row.tvdb, &row.createdAt, &row.chosenAt)
+	if err != nil {
+		return identity, fmt.Errorf("locking provider ID owner %s: %w", contentID, err)
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT provider, provider_id FROM media_item_provider_ids
+		WHERE content_id = $1 AND item_type = $2 FOR UPDATE`, contentID, row.itemType)
+	if err != nil {
+		return identity, fmt.Errorf("locking provider IDs for %s: %w", contentID, err)
+	}
+	defer rows.Close()
+	identity.stored = make(map[string]string)
+	for rows.Next() {
+		var provider, id string
+		if err := rows.Scan(&provider, &id); err != nil {
+			return identity, err
+		}
+		identity.stored[provider] = id
+	}
+	return identity, rows.Err()
+}
+
+func (r providerOwnerRequest) checkLocked(ctx context.Context, tx pgx.Tx, contentID string) (providerIdentitySnapshot, error) {
+	identity, err := lockProviderIdentity(ctx, tx, contentID)
+	if err != nil {
+		return identity, err
+	}
+	row := identity.row
+	item := models.MediaItem{Type: row.itemType, Status: row.status, TmdbID: row.tmdb, ImdbID: row.imdb, TvdbID: row.tvdb}
+	if !r.eligible(&item, identity.stored) {
+		return identity, fmt.Errorf("provider ID owner %s no longer qualifies for the merge", contentID)
+	}
+	return identity, nil
+}
+
+// A merge moves provider IDs and a retry replaces the whole set. Agreement
+// on the title alone would allow either to discard a secondary provider edit.
+func (before providerIdentitySnapshot) matches(current providerIdentitySnapshot) bool {
+	return before.row == current.row && maps.Equal(before.stored, current.stored)
+}
+
+func (before providerIdentitySnapshot) checkUnchanged(ctx context.Context, tx pgx.Tx, contentID string) error {
+	current, err := lockProviderIdentity(ctx, tx, contentID)
+	if err != nil {
+		return err
+	}
+	if !before.matches(current) {
+		return fmt.Errorf("provider identity of %s changed during conflict recovery", contentID)
 	}
 	return nil
 }
@@ -489,6 +607,13 @@ func clearProvisionalProviderIDsLocked(ctx context.Context, pool *pgxpool.Pool, 
 // conflictMerge is what an item write that hit a provider-ID conflict asks of
 // the merge that resolves it, about the item being written (the source).
 type conflictMerge struct {
+	owner providerOwnerRequest
+	// The first transaction captured the source before writing. A zero
+	// snapshot records absence. Drift repair and legacy writes leave it nil.
+	source *providerIdentitySnapshot
+	// A write retry needs the survivor's identity before commit. Drift
+	// repair has no retry and leaves this nil.
+	survivor *providerIdentitySnapshot
 	// markIdentity records an Identify's choice on the item the merge keeps
 	// when that item holds the chosen IDs.
 	markIdentity bool
@@ -497,6 +622,30 @@ type conflictMerge struct {
 	// copies them: they describe the match being corrected. The clear
 	// commits or rolls back with the merge.
 	clearSourceLocalizations *localizationClear
+}
+
+// Both item rows are locked. Check the original write target even when
+// canonical selection keeps it and retires the owner instead.
+func (m conflictMerge) checkLocked(ctx context.Context, tx pgx.Tx, sourceID, ownerID string) error {
+	if m.source != nil {
+		if err := m.source.checkUnchanged(ctx, tx, sourceID); err != nil {
+			return err
+		}
+	}
+	_, err := m.owner.checkLocked(ctx, tx, ownerID)
+	return err
+}
+
+func (m conflictMerge) captureSurvivor(ctx context.Context, tx pgx.Tx, contentID string) error {
+	if m.survivor == nil {
+		return nil
+	}
+	identity, err := lockProviderIdentity(ctx, tx, contentID)
+	if err != nil {
+		return err
+	}
+	*m.survivor = identity
+	return nil
 }
 
 // clearSource clears the source's localized rows for a correction, before
@@ -545,6 +694,9 @@ func canonicalizeProviderIDDuplicate(
 	if err != nil {
 		return "", err
 	}
+	if err := merge.checkLocked(ctx, tx, leftContentID, rightContentID); err != nil {
+		return "", err
+	}
 	if !allowMatchedSource && isConfirmedOwnershipStatus(source.Status) {
 		return "", fmt.Errorf("refusing to canonicalize matched source %s without allowMatchedSource", source.ContentID)
 	}
@@ -569,6 +721,9 @@ func canonicalizeProviderIDDuplicate(
 		if err := catalog.MarkIdentityChosenTx(ctx, tx, canonical.ContentID); err != nil {
 			return "", err
 		}
+	}
+	if err := merge.captureSurvivor(ctx, tx, canonical.ContentID); err != nil {
+		return "", err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return "", fmt.Errorf("commit provider-id canonicalization: %w", err)
@@ -644,6 +799,9 @@ func canonicalizeProviderIDDuplicateInto(
 	if !sourceOK || !canonicalOK {
 		return "", fmt.Errorf("expected two duplicate provider owners, got %d", len(candidates))
 	}
+	if err := merge.checkLocked(ctx, tx, sourceID, canonicalID); err != nil {
+		return "", err
+	}
 	if !allowMatchedSource && isConfirmedOwnershipStatus(source.Status) {
 		return "", fmt.Errorf("refusing to canonicalize matched source %s without allowMatchedSource", sourceID)
 	}
@@ -669,6 +827,9 @@ func canonicalizeProviderIDDuplicateInto(
 		if err := catalog.MarkIdentityChosenTx(ctx, tx, canonicalID); err != nil {
 			return "", err
 		}
+	}
+	if err := merge.captureSurvivor(ctx, tx, canonicalID); err != nil {
+		return "", err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return "", fmt.Errorf("commit provider-id canonicalization: %w", err)

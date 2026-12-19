@@ -582,7 +582,7 @@ func (r *ItemRepository) InsertIfAbsent(ctx context.Context, item *models.MediaI
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	inserted, err := r.writeItem(ctx, tx, item, false)
+	inserted, err := r.InsertIfAbsentTx(ctx, tx, item)
 	if err != nil {
 		return false, err
 	}
@@ -590,6 +590,11 @@ func (r *ItemRepository) InsertIfAbsent(ctx context.Context, item *models.MediaI
 		return false, fmt.Errorf("commit media item insert tx: %w", err)
 	}
 	return inserted, nil
+}
+
+// InsertIfAbsentTx is InsertIfAbsent in the caller's transaction.
+func (r *ItemRepository) InsertIfAbsentTx(ctx context.Context, tx pgx.Tx, item *models.MediaItem) (bool, error) {
+	return r.writeItem(ctx, tx, item, false)
 }
 
 // SetEpisodeMetadataState stores a series' episode-completeness flag and the
