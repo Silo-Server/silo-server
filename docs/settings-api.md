@@ -718,8 +718,10 @@ unchanged. On `web` and `phone` the sheet carries:
   profile-wide choice won't change what plays there, and a client says so
   (the web links to Settings → Your Devices). The header changes only that
   mark, never the values. With the header, an absent `device_override` means
-  the device has no override for that key; without it, nothing is marked and
-  an absent `device_override` says nothing about any device. A missing header
+  no override was found for that key on the device; the server also leaves it
+  out when it couldn't read the device's settings, so absence isn't proof.
+  Without the header nothing is marked, and an absent `device_override` says
+  nothing about any device. A missing header
   is never an error. If resolving the values fails, the sheet
   is still served with each `value` at its default and `resolved: false`, and
   the server logs a warning; a client then writes the accepted choice even

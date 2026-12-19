@@ -253229,11 +253229,11 @@
             }
           },
           {
-            "description": "The client's stable device identifier. With format=compact the sheet's values are always profile-wide, the scope the sheet writes; this header only lets the server mark a setting this device overrides with device_override: true. With the header, an absent device_override means this device has no override for that setting; without it, an absent device_override says nothing about any device",
+            "description": "The client's stable device identifier. With format=compact the sheet's values are always profile-wide, the scope the sheet writes; this header only lets the server mark a setting this device overrides with device_override: true. With the header, an absent device_override means no override was found for that setting on this device; the server also leaves it out when it could not read the device settings, so absence is not proof. Without the header, an absent device_override says nothing about any device",
             "in": "header",
             "name": "X-Silo-Device-Id",
             "schema": {
-              "description": "The client's stable device identifier. With format=compact the sheet's values are always profile-wide, the scope the sheet writes; this header only lets the server mark a setting this device overrides with device_override: true. With the header, an absent device_override means this device has no override for that setting; without it, an absent device_override says nothing about any device",
+              "description": "The client's stable device identifier. With format=compact the sheet's values are always profile-wide, the scope the sheet writes; this header only lets the server mark a setting this device overrides with device_override: true. With the header, an absent device_override means no override was found for that setting on this device; the server also leaves it out when it could not read the device settings, so absence is not proof. Without the header, an absent device_override says nothing about any device",
               "examples": [
                 "iphone-1"
               ],
