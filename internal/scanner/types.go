@@ -7,6 +7,17 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
+// TrashError reports the removals already committed before emptying trash
+// failed. Some scans (including single files) can only return an error.
+type TrashError struct {
+	Err                error
+	MembershipsRemoved int
+	ItemsDeleted       int
+}
+
+func (e *TrashError) Error() string { return e.Err.Error() }
+func (e *TrashError) Unwrap() error { return e.Err }
+
 // ScanResult contains the outcome of scanning a media folder. Missing counts the
 // files this scan marked missing that were not yet marked when it loaded the
 // folder's files; files an earlier scan already marked, still inside the
@@ -271,18 +282,3 @@ func MarkerUpdateFromPayload(p markers.MarkerUpdatePayload) MarkerUpdate {
 	}
 	return u
 }
-
-// HasRemovals reports changes already committed by membership reconciliation,
-// even if emptying the folder's trash subsequently failed.
-func (r *ScanResult) HasRemovals() bool {
-	return r != nil && (r.MembershipsRemoved > 0 || r.ItemsDeleted > 0)
-}
-
-// FileScanError carries committed removals through ScanFile's error-only API.
-type FileScanError struct {
-	Err    error
-	Result *ScanResult
-}
-
-func (e *FileScanError) Error() string { return e.Err.Error() }
-func (e *FileScanError) Unwrap() error { return e.Err }

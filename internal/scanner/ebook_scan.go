@@ -153,10 +153,6 @@ func (s *Scanner) scanEbookPaths(ctx context.Context, folder *models.MediaFolder
 	}
 	result := &ScanResult{}
 	if err := s.scanEbookPathsInto(ctx, folder, roots, fullScan, result); err != nil {
-		// Membership changes commit before trash cleanup and survive its failure.
-		if result.HasRemovals() {
-			return result, err
-		}
 		return nil, err
 	}
 	return result, nil

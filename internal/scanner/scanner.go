@@ -2846,7 +2846,11 @@ func (s *Scanner) sweepMissingWithProtectedRoots(ctx context.Context, folder *mo
 	if s.emptyTrashAfterScan {
 		trashed, err = s.fileRepo.DeleteMissingByFolder(ctx, folder.ID, s.fileRemovalGrace, protectedRoots)
 		if err != nil {
-			return 0, removedMemberships, deletedItems, fmt.Errorf("emptying trash for folder %d: %w", folder.ID, err)
+			return 0, removedMemberships, deletedItems, &TrashError{
+				Err:                fmt.Errorf("emptying trash for folder %d: %w", folder.ID, err),
+				MembershipsRemoved: removedMemberships,
+				ItemsDeleted:       deletedItems,
+			}
 		}
 	}
 	if s.artworkStore != nil && len(orphanedImageDirs) > 0 {
@@ -3175,11 +3179,7 @@ func (s *Scanner) reconcileVanishedFileIfNeeded(ctx context.Context, folder *mod
 	case outcome == vanishedFileUncataloged:
 		return true, nil
 	}
-	_, removed, deleted, err := s.sweepMissingAndReconcile(ctx, folder, false)
-	if err != nil {
-		if removed > 0 || deleted > 0 {
-			return true, &FileScanError{Err: err, Result: &ScanResult{MembershipsRemoved: removed, ItemsDeleted: deleted}}
-		}
+	if _, _, _, err := s.sweepMissingAndReconcile(ctx, folder, false); err != nil {
 		return true, err
 	}
 	if librarykind.IsManga(folder.Type) {

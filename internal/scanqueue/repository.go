@@ -13,6 +13,7 @@ import (
 
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/scanner"
 	"github.com/Silo-Server/silo-server/internal/scantrigger"
 )
 
@@ -496,21 +497,17 @@ func (r *Repository) Fail(ctx context.Context, id string, startedAt *time.Time, 
 }
 
 // FailWithFollowUp is Fail returning the follow-up run it enqueued, or nil.
-func (r *Repository) FailWithFollowUp(ctx context.Context, id string, startedAt *time.Time, errorMessage string, partial *evt.ScanRunResult) (*models.ScanRun, *models.ScanRun, error) {
-	var payload []byte
-	if partial != nil {
-		var err error
-		payload, err = json.Marshal(partial)
-		if err != nil {
-			return nil, nil, fmt.Errorf("marshal partial scan result: %w", err)
-		}
+func (r *Repository) FailWithFollowUp(ctx context.Context, id string, startedAt *time.Time, errorMessage string, sweep *scanner.TrashError) (*models.ScanRun, *models.ScanRun, error) {
+	var removed, deleted *int
+	if sweep != nil {
+		removed, deleted = &sweep.MembershipsRemoved, &sweep.ItemsDeleted
 	}
 	return r.finish(ctx, id, `
 		UPDATE scan_runs
 		SET status = $2,
 			error_message = $3,
-            result_payload = CASE WHEN $6::jsonb IS NULL THEN result_payload
-                ELSE COALESCE(result_payload, '{}'::jsonb) || $6::jsonb END,
+			result_payload = CASE WHEN $6::int IS NULL THEN result_payload
+				ELSE result_payload || jsonb_build_object('memberships_removed', $6::int, 'items_deleted', $7::int) END,
 			completed_at = NOW(),
 			heartbeat_at = NOW(),
 			updated_at = NOW()
@@ -518,7 +515,7 @@ func (r *Repository) FailWithFollowUp(ctx context.Context, id string, startedAt 
 		  AND status = $4
 		  AND started_at IS NOT DISTINCT FROM $5
 		RETURNING `+scanRunColumns,
-		id, StatusFailed, errorMessage, StatusRunning, startedAt, payload)
+		id, StatusFailed, errorMessage, StatusRunning, startedAt, removed, deleted)
 }
 
 // finish applies a terminal-status update and, when the finished run owes a

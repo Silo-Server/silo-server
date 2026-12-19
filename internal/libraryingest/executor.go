@@ -352,7 +352,8 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 			return nil, drainerErr
 		default:
 		}
-		if scanResult.HasRemovals() {
+		if sweep, ok := errors.AsType[*scanner.TrashError](err); ok && (sweep.MembershipsRemoved > 0 || sweep.ItemsDeleted > 0) {
+			scanResult := &scanner.ScanResult{MembershipsRemoved: sweep.MembershipsRemoved, ItemsDeleted: sweep.ItemsDeleted}
 			partial := &Result{ScanResult: scanResult, ScanDuration: time.Since(scanStarted)}
 			// scanCtx is canceled above. Invalidate the catalog without
 			// running any of the successful scan's completion work.
@@ -701,20 +702,17 @@ func (e *Executor) scan(ctx context.Context, folder *models.MediaFolder, mode sc
 	case scopeModeLibrary:
 		result, err := e.scanner.ScanFolder(ctx, folder)
 		if err != nil {
-			return nil, result, fmt.Errorf("scan folder: %w", err)
+			return nil, nil, fmt.Errorf("scan folder: %w", err)
 		}
 		return cleanRoots(folder.Paths), result, nil
 	case scopeModeSubtree:
 		result, err := e.scanner.ScanSubtree(ctx, folder, scopePath)
 		if err != nil {
-			return nil, result, fmt.Errorf("scan subtree: %w", err)
+			return nil, nil, fmt.Errorf("scan subtree: %w", err)
 		}
 		return []string{scopePath}, result, nil
 	case scopeModeFile:
 		if err := e.scanner.ScanFile(ctx, scopePath, folder); err != nil {
-			if partial, ok := errors.AsType[*scanner.FileScanError](err); ok {
-				return nil, partial.Result, fmt.Errorf("scan file: %w", err)
-			}
 			return nil, nil, fmt.Errorf("scan file: %w", err)
 		}
 		return []string{scopePath}, nil, nil
@@ -1019,5 +1017,6 @@ func shouldPublish(result *Result) bool {
 		result.ScanResult.Updated > 0 ||
 		result.ScanResult.Missing > 0 ||
 		result.ScanResult.FilesDeleted > 0 ||
-		result.ScanResult.HasRemovals()
+		result.ScanResult.MembershipsRemoved > 0 ||
+		result.ScanResult.ItemsDeleted > 0
 }

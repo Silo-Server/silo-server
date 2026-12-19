@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -35,25 +36,34 @@ func (c *catalogChanges) Publish(ctx context.Context, channel string, event cach
 	return nil
 }
 
-// An ebook scan has no concurrent matching and must stop before post-scan matching.
-type unusedMatcher struct{ libraryingest.Matcher }
+type sweepMatcher struct{ libraryingest.Matcher }
+
+func (sweepMatcher) ProcessAllByFolderAndPathPrefix(context.Context, int, string, time.Time) (int, error) {
+	return 0, nil
+}
+func (sweepMatcher) RetryUnmatchedItemsByFolderAndPathPrefix(context.Context, int, string) (int, int, error) {
+	return 0, 0, nil
+}
 
 func TestFailedTrashSweepReportsRemovalsDB(t *testing.T) {
-	for _, mode := range []string{ModeLibrary, ModeSubtree, ModeFile} {
-		t.Run(mode, func(t *testing.T) { checkFailedTrashSweep(t, mode) })
+	for _, kind := range []string{"ebooks", "manga", "audiobooks", "podcasts"} {
+		t.Run(kind, func(t *testing.T) { checkFailedTrashSweep(t, kind, ModeLibrary) })
+	}
+	for _, mode := range []string{ModeSubtree, ModeFile} {
+		t.Run(mode, func(t *testing.T) { checkFailedTrashSweep(t, "ebooks", mode) })
 	}
 }
 
-func checkFailedTrashSweep(t *testing.T, mode string) {
+func checkFailedTrashSweep(t *testing.T, kind, mode string) {
 	ctx, pool, repo, id := openDirectRunTestRepository(t)
-	folder := &models.MediaFolder{ID: id, Type: "ebooks", Enabled: true, Paths: []string{t.TempDir()}}
+	folder := &models.MediaFolder{ID: id, Type: kind, Enabled: true, Paths: []string{t.TempDir()}}
 	// A membership with no remaining files is the only change in this scan.
 	book := fmt.Sprintf("removed-book-%d", id)
 	if _, err := pool.Exec(ctx, `WITH book AS (
 		INSERT INTO media_items (content_id, type, title, status, genres)
-		VALUES ($1, 'ebook', 'Lost book', 'local', '{}') RETURNING content_id
+		VALUES ($1, $3, 'Lost book', 'local', '{}') RETURNING content_id
 	)
-	INSERT INTO media_item_libraries (content_id, media_folder_id) SELECT content_id, $2 FROM book`, book, id); err != nil {
+	INSERT INTO media_item_libraries (content_id, media_folder_id) SELECT content_id, $2 FROM book`, book, id, map[string]string{"ebooks": "ebook", "manga": "ebook", "audiobooks": "audiobook", "podcasts": "podcast"}[kind]); err != nil {
 		t.Fatal(err)
 	}
 
@@ -70,18 +80,19 @@ func checkFailedTrashSweep(t *testing.T, mode string) {
 		path = filepath.Join(folder.Paths[0], "gone.epub")
 		// A prior attempt marked the file missing but did not remove the membership.
 		if _, err := pool.Exec(ctx, `INSERT INTO media_files (content_id, media_folder_id, file_path, file_size, file_modified_at, missing_since)
- VALUES ($1, $2, $3, 10, NOW(), NOW())`, book, id, path); err != nil {
+			VALUES ($1, $2, $3, 10, NOW(), NOW())`, book, id, path); err != nil {
 			t.Fatal(err)
 		}
 		// The item's deletion also removes the file, so a retry has nothing to sweep.
 		attempts = []int{1}
 	}
 
-	// Only the scanner's connections see a read-only view. Reconciliation can
+	// Only the scanner's connections see a view that refuses DELETE RETURNING. Reconciliation can
 	// commit, but the following statement cannot delete missing files.
 	cfg := pool.Config()
 	cfg.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
-		_, err := conn.Exec(ctx, `CREATE TEMP VIEW media_files AS SELECT DISTINCT * FROM public.media_files`)
+		_, err := conn.Exec(ctx, `CREATE TEMP VIEW media_files AS SELECT * FROM public.media_files;
+ CREATE RULE block_trash AS ON DELETE TO media_files DO INSTEAD NOTHING`)
 		return err
 	}
 	scanPool, err := pgxpool.NewWithConfig(ctx, cfg)
@@ -91,7 +102,7 @@ func checkFailedTrashSweep(t *testing.T, mode string) {
 	defer scanPool.Close()
 	changes := &catalogChanges{}
 	scan := scanner.NewScanner(scanner.NewFileRepository(scanPool), "ffprobe", nil, 1, true, 0)
-	ingest := libraryingest.NewExecutor(scan, unusedMatcher{}, nil, nil, changes, nil)
+	ingest := libraryingest.NewExecutor(scan, sweepMatcher{}, nil, nil, changes, nil)
 	svc := NewService(repo, overlapTestFolders{folder: folder}, ingest, nil, ctx, 1, 1)
 	for _, want := range attempts {
 		run, _, err := repo.Create(ctx, CreateInput{LibraryID: id, Mode: mode, Path: path, Trigger: "scheduled"})
@@ -107,7 +118,11 @@ func checkFailedTrashSweep(t *testing.T, mode string) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got.Status != StatusFailed || !strings.Contains(got.ErrorMessage, "emptying trash") {
+		if kind == "audiobooks" || kind == "podcasts" {
+			if got.Status != StatusCompleted {
+				t.Fatalf("expected warning only, got %s: %s", got.Status, got.ErrorMessage)
+			}
+		} else if got.Status != StatusFailed || !strings.Contains(got.ErrorMessage, "emptying trash") {
 			t.Fatalf("status %s, error %s", got.Status, got.ErrorMessage)
 		}
 		var result events.ScanRunResult
