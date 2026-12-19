@@ -7,7 +7,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/config"
@@ -210,4 +212,56 @@ func TestUnsettledCapabilitySnapshotBacksOff(t *testing.T) {
 	if got := s.cachedCapability.Load().unsettledStreak; got != 0 {
 		t.Fatalf("streak after a changed answer = %d, want 0", got)
 	}
+}
+
+// The worker must still answer a new client's first request while it retries
+// a missing Vulkan conversion, even without the scheduled refresh loop.
+func TestHWCapabilitiesServeValidatedRoutesDuringVulkanRetry(t *testing.T) {
+	s := newProbingTestServer(t)
+	synctest.Test(t, func(t *testing.T) {
+		info := playback.HWAccelInfo{
+			Resolved:          tonemap.BackendVAAPI,
+			DetectedBackends:  []playback.DetectedBackend{{Backend: tonemap.BackendVAAPI, Verified: true}},
+			TransportFeatures: []string{playback.TransportFeaturePreparedTracksV1},
+			ToneMapCapabilities: tonemap.Capabilities{
+				{Mode: tonemap.ModeSoftware, Backend: tonemap.BackendSoftware, SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ}},
+				{Mode: tonemap.ModeHardware, Backend: tonemap.BackendVAAPI, SourceKinds: []tonemap.SourceKind{tonemap.SourceSDRBT709}},
+			},
+		}
+		info.ToneMapCapabilities.MarkVulkanTimeout(tonemap.SourcePQ)
+		s.storeCapabilitySnapshotLocked(s.currentCapabilityKey(), info, "")
+		<-time.After(unsettledCapabilitySnapshotTTL)
+
+		var builds atomic.Int32
+		release := make(chan struct{})
+		defer close(release)
+		s.capabilityBuildAdmitted = func() {
+			builds.Add(1)
+			<-release
+		}
+		for range 2 {
+			result := make(chan *httptest.ResponseRecorder, 1)
+			go func() {
+				rec := httptest.NewRecorder()
+				s.handleHWCapabilities(rec, httptest.NewRequest(http.MethodGet, "/hw-capabilities", nil))
+				result <- rec
+			}()
+			synctest.Wait()
+			select {
+			case rec := <-result:
+				var got playback.HWAccelInfo
+				if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &got) != nil ||
+					!slices.Contains(got.TransportFeatures, playback.TransportFeaturePreparedTracksV1) ||
+					!got.ToneMapCapabilities.Supports(tonemap.ModeSoftware, tonemap.SourcePQ) ||
+					rec.Header().Get(toneMapProbeTimeoutHeader) != string(tonemap.SourcePQ) {
+					t.Fatalf("lost validated routes during retry: %d %s", rec.Code, rec.Body)
+				}
+			default:
+				t.Fatal("the capability response waited for the Vulkan retry")
+			}
+		}
+		if builds.Load() != 1 {
+			t.Fatalf("started %d rebuilds, want one shared retry", builds.Load())
+		}
+	})
 }

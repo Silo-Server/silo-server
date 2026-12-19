@@ -413,6 +413,9 @@ func TestNodeAwarePreparerVulkanRetryPreservesOtherCapabilities(t *testing.T) {
 		const nodeURL = "https://node.example"
 		p := newPoolPreparer(nil, &nodepool.Node{URL: nodeURL, Enabled: true, Healthy: true})
 		var probes atomic.Int32
+		retry := make(chan struct{})
+		release := sync.OnceFunc(func() { close(retry) })
+		defer release()
 		p.probeClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 			w := httptest.NewRecorder()
 			if probes.Add(1) == 1 {
@@ -426,6 +429,7 @@ func TestNodeAwarePreparerVulkanRetryPreservesOtherCapabilities(t *testing.T) {
 					}},
 				})
 			} else {
+				<-retry
 				w.WriteHeader(http.StatusServiceUnavailable)
 			}
 			return w.Result(), nil
@@ -439,7 +443,24 @@ func TestNodeAwarePreparerVulkanRetryPreservesOtherCapabilities(t *testing.T) {
 		if _, ok := p.preparedTracksCapableNodeURLs(ctx)[nodeURL]; !ok || probes.Load() != 1 {
 			t.Fatal("prepared tracks depended on the early Vulkan retry")
 		}
-		if caps, err := p.ToneMapCapabilities(ctx); err != nil || !caps.Supports(tonemap.ModeSoftware, tonemap.SourcePQ) || probes.Load() != 2 {
+		plan, cancel := context.WithTimeout(ctx, time.Second)
+		defer cancel()
+		if caps, err := p.ToneMapCapabilities(plan); err != nil || !caps.Supports(tonemap.ModeSoftware, tonemap.SourcePQ) {
+			t.Fatalf("slow Vulkan retry blocked the working software route: %v, %v", caps, err)
+		}
+		if available, err := p.ToneMapModeAvailable(plan, tonemap.ModeSoftware, tonemap.SourcePQ); err != nil || !available {
+			t.Fatalf("software capacity unavailable during retry: %v", err)
+		}
+		if _, ok := p.capableToneMapNodeURLs(plan, tonemap.ModeSoftware, tonemap.SourcePQ)[nodeURL]; !ok {
+			t.Fatal("software recipe lost its worker during retry")
+		}
+		synctest.Wait()
+		if probes.Load() != 2 {
+			t.Fatalf("got %d probes, want a single shared retry", probes.Load())
+		}
+		release()
+		synctest.Wait()
+		if caps, err := p.ToneMapCapabilities(ctx); err != nil || !caps.Supports(tonemap.ModeSoftware, tonemap.SourcePQ) {
 			t.Fatalf("failed Vulkan retry lost the working software route: %v, %v", caps, err)
 		}
 		if _, ok := p.audioBoostCapableNodeURLs(ctx)[nodeURL]; !ok {

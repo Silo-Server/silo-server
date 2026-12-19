@@ -561,7 +561,7 @@ func TestProbeSkipsInaccessibleDRIDevicesInClusterList(t *testing.T) {
 		return nil, nil
 	})
 
-	got, err := probeCachedWithAccess(t.Context(), "/ffmpeg-cluster-dri", BackendQSV, "/dev/dri/renderD128,/dev/dri/renderD129", runner, func() time.Time { return now }, true)
+	got, err := probeCachedWithAccess(t.Context(), "/ffmpeg-cluster-dri", BackendQSV, "/dev/dri/renderD128,/dev/dri/renderD129", runner, func() time.Time { return now }, probeOptions{checkDeviceAccess: true})
 	if err != nil {
 		t.Fatalf("cluster DRI probe error = %v", err)
 	}
@@ -575,7 +575,7 @@ func TestProbeSkipsInaccessibleDRIDevicesInClusterList(t *testing.T) {
 	}
 	firstCalls := calls
 	now = now.Add(probeNegativeTTL + time.Minute)
-	if _, err := probeCachedWithAccess(t.Context(), "/ffmpeg-cluster-dri", BackendQSV, "/dev/dri/renderD128,/dev/dri/renderD129", runner, func() time.Time { return now }, true); err != nil {
+	if _, err := probeCachedWithAccess(t.Context(), "/ffmpeg-cluster-dri", BackendQSV, "/dev/dri/renderD128,/dev/dri/renderD129", runner, func() time.Time { return now }, probeOptions{checkDeviceAccess: true}); err != nil {
 		t.Fatalf("cached cluster DRI probe error = %v", err)
 	}
 	if calls != firstCalls {
@@ -590,7 +590,7 @@ func TestProbeSkipsInaccessibleDRIDevicesInClusterList(t *testing.T) {
 		}
 		return nil, nil
 	})
-	noDevCaps, err := probeCachedWithAccess(t.Context(), "/ffmpeg-no-dri", BackendQSV, "/dev/dri/renderD128,/dev/dri/renderD129", noDevRunner, func() time.Time { return now }, true)
+	noDevCaps, err := probeCachedWithAccess(t.Context(), "/ffmpeg-no-dri", BackendQSV, "/dev/dri/renderD128,/dev/dri/renderD129", noDevRunner, func() time.Time { return now }, probeOptions{checkDeviceAccess: true})
 	if err != nil {
 		t.Fatalf("inaccessible DRI probe error = %v", err)
 	}

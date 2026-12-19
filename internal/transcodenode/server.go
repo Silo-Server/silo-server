@@ -601,6 +601,8 @@ type Server struct {
 	// cache refresh, while the 15-minute background refresh and operator
 	// re-probe bypass it and rebuild against live hardware.
 	cachedCapability atomic.Pointer[cachedTranscodeCapabilitySnapshot]
+	// A request and the scheduled refresh can notice the same Vulkan retry.
+	capabilityRefreshing atomic.Bool
 
 	// metrics samples host and GPU resources in the background. Nil until
 	// StartMetricsSampler runs, which leaves health exactly as it was before.
@@ -692,8 +694,14 @@ func (s *Server) currentCapabilityKey() transcodeCapabilityKey {
 // current.
 func (s *Server) cachedCapabilitySnapshot(key transcodeCapabilityKey) (playback.HWAccelInfo, bool) {
 	snap := s.cachedCapability.Load()
-	if snap == nil || snap.key != key || (!snap.expiresAt.IsZero() && !time.Now().Before(snap.expiresAt)) {
+	now := time.Now()
+	if snap == nil || snap.key != key || (!snap.expiresAt.IsZero() && !now.Before(snap.expiresAt)) {
 		return playback.HWAccelInfo{}, false
+	}
+	if !now.Before(snap.refreshAt) && snap.info.ToneMapCapabilities.VulkanTimedOut() && s.capabilityRefreshing.CompareAndSwap(false, true) {
+		// The build has its own deadline and serves later clients even
+		// after the request that noticed the retry has gone away.
+		go s.runCapabilityRefresh(context.Background())
 	}
 	return snap.info, true
 }
@@ -718,6 +726,14 @@ func (s *Server) storeCapabilitySnapshotLocked(key transcodeCapabilityKey, info 
 	now := time.Now()
 	snap := &cachedTranscodeCapabilitySnapshot{key: key, info: info, refreshAt: now.Add(capabilitySnapshotInterval)}
 	switch retryAt, probeRetries := tonemap.ProbeRetryAt(playback.ResolveFFmpegPath(key.ffmpegPath), info.Resolved, toneMapDevice); {
+	case info.ToneMapCapabilities.VulkanTimedOut() && configuredEncoderVerified(key.hwAccel, info):
+		// Retry Vulkan early without withdrawing the validated report.
+		// A failed retry must not extend the report's normal lifetime.
+		snap.expiresAt = snap.refreshAt
+		snap.refreshAt = now.Add(unsettledCapabilitySnapshotTTL)
+		if probeRetries {
+			snap.refreshAt = retryAt
+		}
 	case !configuredHardwareVerified(key.hwAccel, info):
 		snap.expiresAt = now.Add(unsettledCapabilitySnapshotTTL)
 		// A failure that repeats with the same answer is less likely to be a
@@ -728,7 +744,7 @@ func (s *Server) storeCapabilitySnapshotLocked(key transcodeCapabilityKey, info 
 		}
 		snap.refreshAt = now.Add(min(unsettledCapabilityRefreshInterval<<min(snap.unsettledStreak, 4), capabilitySnapshotInterval))
 	case probeRetries:
-		// A Vulkan or Dolby Vision retry also expires the snapshot.
+		// An unsettled Dolby Vision check expires the snapshot.
 		snap.expiresAt = retryAt
 		snap.refreshAt = retryAt
 	}
@@ -753,9 +769,10 @@ func configuredHardwareVerified(configured string, info playback.HWAccelInfo) bo
 		// it on. That cannot recover, so only the software inventory counts.
 		toneMapBackend = playback.HWAccelNone
 	}
-	if !tonemap.CapabilitiesComplete(info.ToneMapCapabilities, toneMapBackend) {
-		return false
-	}
+	return tonemap.CapabilitiesComplete(info.ToneMapCapabilities, toneMapBackend) && configuredEncoderVerified(configured, info)
+}
+
+func configuredEncoderVerified(configured string, info playback.HWAccelInfo) bool {
 	configured = strings.ToLower(strings.TrimSpace(configured))
 	switch configured {
 	case "", playback.HWAccelNone:
@@ -1928,9 +1945,23 @@ func (s *Server) capabilitySnapshotDue(now time.Time) bool {
 }
 
 func (s *Server) refreshCapabilitySnapshot(ctx context.Context) {
+	if s.capabilityRefreshing.CompareAndSwap(false, true) {
+		s.runCapabilityRefresh(ctx)
+	}
+}
+
+func (s *Server) runCapabilityRefresh(ctx context.Context) {
+	defer s.capabilityRefreshing.Store(false)
+	snap := s.cachedCapability.Load()
 	previous := s.storedCapabilityHash()
 	info, err := s.buildCapabilitySnapshot(ctx)
 	if err != nil {
+		if snap != nil && snap.info.ToneMapCapabilities.VulkanTimedOut() {
+			// Back off without restoring a snapshot superseded by a rebuild.
+			next := *snap
+			next.refreshAt = time.Now().Add(unsettledCapabilitySnapshotTTL)
+			s.cachedCapability.CompareAndSwap(snap, &next)
+		}
 		// Keep the previous hash: a failed probe is not evidence the hardware
 		// changed, and clearing it would look like a downgrade to the API.
 		slog.DebugContext(ctx, "transcode node capability snapshot failed", "component", "transcodenode", "error", err)

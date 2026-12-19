@@ -585,22 +585,35 @@ func (p *NodeAwarePreparer) toneMapCapabilitiesByNode(ctx context.Context) (map[
 	return byNode, resultErr
 }
 
-// toneMapCapabilitiesForNode returns a defensive copy of a fresh cached
-// inventory or retrieves the node's authenticated hardware capabilities.
+// toneMapCapabilitiesForNode serves validated routes until the report expires.
+// A Vulkan retry refreshes the missing kinds without delaying other recipes.
 func (p *NodeAwarePreparer) toneMapCapabilitiesForNode(ctx context.Context, nodeURL string) (tonemap.Capabilities, error) {
 	nodeURL = nodepool.NormalizeNodeURL(nodeURL)
-	if capabilities, err, ok := p.cachedToneMapCapabilitiesForNode(nodeURL, time.Now()); ok {
-		return capabilities, err
-	}
-	// Keep the shared probe alive when one waiter disconnects; fetch applies
-	// the node-specific probe timeout, while each caller may stop waiting below.
-	sharedCtx := context.WithoutCancel(ctx)
-	resultCh := p.capabilityFlight.DoChan(nodeURL, func() (any, error) {
-		if capabilities, err, ok := p.cachedToneMapCapabilitiesForNode(nodeURL, time.Now()); ok {
-			return capabilities, err
+	p.capabilityMu.Lock()
+	entry := p.capabilities[nodeURL]
+	now := time.Now()
+	cached := now.Before(entry.expiresAt)
+	retry := cached && !entry.toneMapRetryAt.IsZero() && !now.Before(entry.toneMapRetryAt)
+	var resultCh <-chan singleflight.Result
+	if !cached || retry {
+		if retry {
+			// Claim the retry once. Further lookups need no waiter on this
+			// flight unless the report expires while the retry is in progress.
+			entry.toneMapRetryAt = time.Time{}
+			p.capabilities[nodeURL] = entry
 		}
-		return p.fetchToneMapCapabilitiesForNode(sharedCtx, nodeURL)
-	})
+		// Register the flight under the same lock as invalidation. The fetch
+		// runs separately with the node's own deadline, independent of waiters.
+		generation := p.capabilityInvalidations[nodeURL]
+		sharedCtx := context.WithoutCancel(ctx)
+		resultCh = p.capabilityFlight.DoChan(nodeURL, func() (any, error) {
+			return p.fetchToneMapCapabilitiesForNode(sharedCtx, nodeURL, generation)
+		})
+	}
+	p.capabilityMu.Unlock()
+	if cached {
+		return slices.Clone(entry.capabilities), entry.err
+	}
 	select {
 	case <-ctx.Done():
 		return nil, ctx.Err()
@@ -616,14 +629,6 @@ func (p *NodeAwarePreparer) toneMapCapabilitiesForNode(ctx context.Context, node
 	}
 }
 
-func (p *NodeAwarePreparer) cachedToneMapCapabilitiesForNode(nodeURL string, now time.Time) (tonemap.Capabilities, error, bool) {
-	entry, ok := p.cachedRemoteCapabilitiesForNode(nodeURL, now)
-	if !ok || (!entry.toneMapRetryAt.IsZero() && !now.Before(entry.toneMapRetryAt)) {
-		return nil, nil, false
-	}
-	return entry.capabilities, entry.err, true
-}
-
 func (p *NodeAwarePreparer) cachedRemoteCapabilitiesForNode(nodeURL string, now time.Time) (remoteToneMapCapabilities, bool) {
 	p.capabilityMu.Lock()
 	entry, ok := p.capabilities[nodeURL]
@@ -636,10 +641,7 @@ func (p *NodeAwarePreparer) cachedRemoteCapabilitiesForNode(nodeURL string, now 
 	return entry, true
 }
 
-func (p *NodeAwarePreparer) fetchToneMapCapabilitiesForNode(ctx context.Context, nodeURL string) (tonemap.Capabilities, error) {
-	// Snapshotted before the node is asked anything, so an invalidation landing
-	// during the request is visible at install time.
-	generation := p.capabilityInvalidationsFor(nodeURL)
+func (p *NodeAwarePreparer) fetchToneMapCapabilitiesForNode(ctx context.Context, nodeURL string, generation uint64) (tonemap.Capabilities, error) {
 	if p.nodeKeys == nil {
 		err := errors.New("transcode node credentials unavailable")
 		return p.cacheToneMapCapabilityFailure(nodeURL, generation, err)
@@ -682,14 +684,6 @@ func (p *NodeAwarePreparer) fetchToneMapCapabilitiesForNode(ctx context.Context,
 	// durable part: nothing is written, so the next caller asks the node again
 	// rather than reading this answer for a minute.
 	return append(tonemap.Capabilities(nil), entry.capabilities...), nil
-}
-
-// capabilityInvalidationsFor reports how many times a node's inventory has been
-// dropped.
-func (p *NodeAwarePreparer) capabilityInvalidationsFor(nodeURL string) uint64 {
-	p.capabilityMu.Lock()
-	defer p.capabilityMu.Unlock()
-	return p.capabilityInvalidations[nodeURL]
 }
 
 // ToneMapCapabilityTimeout returns the complete cold-node capability budget
@@ -779,6 +773,8 @@ func (p *NodeAwarePreparer) InvalidateNodeCapabilities(nodeURL string) {
 		p.capabilityInvalidations = make(map[string]uint64)
 	}
 	p.capabilityInvalidations[nodeURL]++
+	// A new lookup must not join a retry that predates the edit.
+	p.capabilityFlight.Forget(nodeURL)
 	entry, ok := p.capabilities[nodeURL]
 	if !ok {
 		return

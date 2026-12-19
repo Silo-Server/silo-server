@@ -104,6 +104,25 @@ func TestProbeToneMapsAMDVAAPIHDROnVulkan(t *testing.T) {
 
 func testVAAPISharedSDR(t *testing.T, device, filters string) {
 	t.Helper()
+	t.Run("a complete fallback cannot displace Dolby Vision over shared SDR checks", func(t *testing.T) {
+		fallback := false
+		runner := listingRunner(nil, filters, "h264_vaapi", func(args string) ([]byte, error) {
+			if strings.Contains(args, "tonemap_vaapi=") {
+				fallback = true
+			}
+			if !fallback && !strings.Contains(args, "libplacebo=") {
+				return nil, errors.New("temporary SDR failure")
+			}
+			return nil, nil
+		})
+		got := ProbeWithRunner(t.Context(), "/ffmpeg", BackendVAAPI, device, runner)
+		for _, kind := range append([]SourceKind{SourceDolbyVision}, StandardSourceKinds()...) {
+			if got.FilterFor(ModeHardware, kind) != HardwareFilterLibplacebo {
+				t.Fatalf("want libplacebo for %s after fallback validated SDR: %#v", kind, got)
+			}
+		}
+	})
+
 	for _, tc := range []struct {
 		filter       string
 		hdr, refused SourceKind
@@ -207,4 +226,55 @@ func testVulkanTimeouts(t *testing.T, device, filters string) {
 			t.Fatalf("want a short Dolby Vision retry, got %#v, %v, %v", got, retry, err)
 		}
 	})
+}
+
+// The worker can retry Vulkan while starting a recipe from its last
+// report. Keep those routes usable even when the refresh itself fails.
+func TestProbeAvailableKeepsValidatedRoutesDuringVulkanRetry(t *testing.T) {
+	resetProbeCache(t)
+	const device = "/dev/dri/renderD999"
+	caps := Capabilities{
+		{Mode: ModeSoftware, Backend: BackendSoftware, SourceKinds: []SourceKind{SourcePQ}},
+		{Mode: ModeHardware, Backend: BackendVAAPI, SourceKinds: []SourceKind{SourceSDRBT709}},
+	}
+	caps.MarkVulkanTimeout(SourcePQ)
+	probeCache.Lock()
+	key := probeCacheKey(probeCache.generation, "/ffmpeg-retry", BackendVAAPI, device)
+	probeCache.entries[key] = probeCacheEntry{capabilities: caps, retryAt: time.Now(), serveUntil: time.Now().Add(time.Minute)}
+	probeCache.Unlock()
+
+	started, release := make(chan struct{}), make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		run := func(_ context.Context, _ string, args ...string) ([]byte, error) {
+			if slices.Contains(args, "-filters") {
+				close(started)
+				<-release
+			}
+			return nil, context.DeadlineExceeded
+		}
+		_, err := probeCached(t.Context(), "/ffmpeg-retry", BackendVAAPI, device, run, time.Now)
+		done <- err
+	}()
+	select {
+	case <-started:
+	case err := <-done:
+		t.Fatalf("the expired probe was not retried: %v", err)
+	}
+	check := func(phase string) {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		got, err := ProbeAvailable(ctx, "/ffmpeg-retry", BackendVAAPI, device)
+		if err != nil || !got.Supports(ModeSoftware, SourcePQ) || !got.Supports(ModeHardware, SourceSDRBT709) ||
+			!got.ProbePending(PolicyHardwareOnly, SourcePQ) {
+			t.Errorf("lost verified routes %s: %v, %v", phase, got, err)
+		}
+	}
+	check("during retry")
+	close(release)
+	if err := <-done; !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("fresh probe returned %v, want its own deadline", err)
+	}
+	check("after failed retry")
 }

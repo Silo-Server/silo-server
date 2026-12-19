@@ -27,6 +27,9 @@ const (
 	// pipeline is fully supported once initialized.
 	nvencProbeCommandTimeout = 30 * time.Second
 	probeNegativeTTL         = 15 * time.Second
+	// Keep the same upper bound as a worker's normal capability snapshot.
+	// Only a partial Vulkan result can serve starts during a retry.
+	vulkanSnapshotTTL = 15 * time.Minute
 	// probeUnsettledDolbyVisionTTL retries a Dolby Vision smoke that failed
 	// for a reason other than a refused apply_dovi option. It is longer than
 	// probeNegativeTTL because an RPU path that keeps failing that way would
@@ -47,11 +50,14 @@ const (
 // output. Tests inject it to model individual FFmpeg capabilities and failures.
 type CommandRunner func(context.Context, string, ...string) ([]byte, error)
 
-// probeCacheEntry stores either a permanent complete capability result or a
-// short-lived incomplete result that is eligible for retry.
+// retryAt schedules a new probe. Only a Vulkan timeout leaves verified
+// routes available to callers during that retry, bounded by serveUntil.
 type probeCacheEntry struct {
 	capabilities Capabilities
-	expiresAt    time.Time
+	retryAt      time.Time
+	serveUntil   time.Time
+	refreshing   bool
+	refreshErr   error
 }
 
 var probeCache = struct {
@@ -66,16 +72,27 @@ var probeCache = struct {
 	generation uint64
 }{entries: make(map[string]probeCacheEntry)}
 
+type probeOptions struct {
+	checkDeviceAccess bool
+	servePartial      bool
+}
+
 // Probe returns the cached, smoke-tested tone-map capabilities for an FFmpeg
 // binary and hardware configuration.
 func Probe(ctx context.Context, ffmpegPath, hardwareBackend, hardwareDevice string) (Capabilities, error) {
-	return probeCachedWithAccess(ctx, ffmpegPath, hardwareBackend, hardwareDevice, runCommand, time.Now, true)
+	return probeCachedWithAccess(ctx, ffmpegPath, hardwareBackend, hardwareDevice, runCommand, time.Now, probeOptions{checkDeviceAccess: true})
+}
+
+// ProbeAvailable returns validated routes while a timed out Vulkan
+// conversion is being retried. Use Probe to build a fresh worker snapshot.
+func ProbeAvailable(ctx context.Context, ffmpegPath, hardwareBackend, hardwareDevice string) (Capabilities, error) {
+	return probeCachedWithAccess(ctx, ffmpegPath, hardwareBackend, hardwareDevice, runCommand, time.Now, probeOptions{checkDeviceAccess: true, servePartial: true})
 }
 
 // probeCached coalesces identical probes without allowing one caller's
 // cancellation to abort the shared work needed by other playback requests.
 func probeCached(ctx context.Context, ffmpegPath, hardwareBackend, hardwareDevice string, run CommandRunner, now func() time.Time) (Capabilities, error) {
-	return probeCachedWithAccess(ctx, ffmpegPath, hardwareBackend, hardwareDevice, run, now, false)
+	return probeCachedWithAccess(ctx, ffmpegPath, hardwareBackend, hardwareDevice, run, now, probeOptions{})
 }
 
 func probeCachedWithAccess(
@@ -83,14 +100,30 @@ func probeCachedWithAccess(
 	ffmpegPath, hardwareBackend, hardwareDevice string,
 	run CommandRunner,
 	now func() time.Time,
-	checkDeviceAccess bool,
+	opts probeOptions,
 ) (Capabilities, error) {
+	var available Capabilities
 	probeCache.Lock()
 	key := probeCacheKey(probeCache.generation, ffmpegPath, hardwareBackend, hardwareDevice)
-	if cached, ok := probeCache.entries[key]; ok && probeCacheEntryCurrent(cached, now()) {
-		result := append(Capabilities(nil), cached.capabilities...)
+	cached, ok := probeCache.entries[key]
+	at := now()
+	if ok && probeCacheEntryCurrent(cached, at) {
 		probeCache.Unlock()
-		return result, nil
+		if !opts.servePartial && cached.refreshErr != nil {
+			return nil, cached.refreshErr
+		}
+		return slices.Clone(cached.capabilities), nil
+	}
+	if opts.servePartial && at.Before(cached.serveUntil) {
+		available = slices.Clone(cached.capabilities)
+		if cached.refreshing {
+			probeCache.Unlock()
+			return available, nil
+		}
+		// Only the first reader needs a background waiter. A worker
+		// building a fresh report joins the same flight below.
+		cached.refreshing = true
+		probeCache.entries[key] = cached
 	}
 	probeCache.Unlock()
 
@@ -106,37 +139,45 @@ func probeCachedWithAccess(
 		cached, ok := probeCache.entries[key]
 		probeCache.Unlock()
 		if ok && probeCacheEntryCurrent(cached, now()) {
-			return append(Capabilities(nil), cached.capabilities...), nil
+			return slices.Clone(cached.capabilities), cached.refreshErr
 		}
 		probeCtx, cancel := context.WithTimeout(context.Background(), ProbeTotalTimeout(hardwareBackend, hardwareDevice))
 		defer cancel()
-		result, verdict, dolbyVisionUnsettled, err := probeWithRunner(probeCtx, ffmpegPath, hardwareBackend, hardwareDevice, run, checkDeviceAccess)
+		result, verdict, dolbyVisionUnsettled, err := probeWithRunner(probeCtx, ffmpegPath, hardwareBackend, hardwareDevice, run, opts.checkDeviceAccess)
 		if err != nil {
+			backoffVulkanRetry(key, now(), err)
 			logProbeUnfinished(probeCtx, key, ffmpegPath, hardwareBackend, hardwareDevice, verdict, err)
 			return nil, err
 		}
 		logProbeResult(probeCtx, key, ffmpegPath, hardwareBackend, hardwareDevice, result, verdict)
-		entry := probeCacheEntry{capabilities: append(Capabilities(nil), result...)}
+		entry := probeCacheEntry{capabilities: slices.Clone(result)}
+		completed := now()
 		switch {
-		case result.VulkanTimedOut() || !CapabilitiesComplete(result, hardwareBackend):
-			entry.expiresAt = now().Add(probeNegativeTTL)
+		case result.VulkanTimedOut():
+			entry.retryAt = completed.Add(probeNegativeTTL)
+			entry.serveUntil = completed.Add(vulkanSnapshotTTL)
+		case !CapabilitiesComplete(result, hardwareBackend):
+			entry.retryAt = completed.Add(probeNegativeTTL)
 		case dolbyVisionUnsettled:
-			entry.expiresAt = now().Add(probeUnsettledDolbyVisionTTL)
+			entry.retryAt = completed.Add(probeUnsettledDolbyVisionTTL)
 		}
 		probeCache.Lock()
 		probeCache.entries[key] = entry
 		probeCache.Unlock()
 		return result, nil
 	})
+	// A detached probe still owns its GPU claim until the flight ends.
+	releaseAfterProbe := func() {
+		<-resultCh
+		probesInFlight.Add(-1)
+	}
+	if available != nil {
+		go releaseAfterProbe()
+		return available, nil
+	}
 	select {
 	case <-ctx.Done():
-		// The flight outlives this caller by design — its probe context is
-		// rooted at Background so a canceled request cannot kill work another
-		// request is waiting on — so the claim goes with the flight, not with us.
-		go func() {
-			<-resultCh
-			probesInFlight.Add(-1)
-		}()
+		go releaseAfterProbe()
 		return nil, ctx.Err()
 	case result := <-resultCh:
 		probesInFlight.Add(-1)
@@ -149,6 +190,25 @@ func probeCachedWithAccess(
 		}
 		return append(Capabilities(nil), capabilities...), nil
 	}
+}
+
+// A failed retry cannot renew a worker report. Keep its previous working
+// routes for playback only, without extending their original expiry.
+func backoffVulkanRetry(key string, now time.Time, err error) {
+	probeCache.Lock()
+	defer probeCache.Unlock()
+	cached := probeCache.entries[key]
+	if !now.Before(cached.serveUntil) {
+		delete(probeCache.entries, key)
+		return
+	}
+	cached.refreshing = false
+	cached.refreshErr = err
+	cached.retryAt = now.Add(probeNegativeTTL)
+	if cached.retryAt.After(cached.serveUntil) {
+		cached.retryAt = cached.serveUntil
+	}
+	probeCache.entries[key] = cached
 }
 
 // probeWithRunner keeps validated capabilities when a Vulkan or Dolby Vision
@@ -255,7 +315,7 @@ func probeCacheKey(generation uint64, ffmpegPath, hardwareBackend, hardwareDevic
 // InvalidateProbeCache drops every cached tone-map inventory so the next probe
 // re-runs its listings and single-frame conversions.
 //
-// A non-empty inventory is cached permanently (see probeCacheEntryCurrent),
+// A settled inventory is cached permanently (see probeCacheEntryCurrent),
 // which is right for playback and wrong for an operator who just upgraded a
 // driver or an FFmpeg build in place: the binary's identity key only changes
 // when the file does, and a driver has no key at all. This is the seam an
@@ -308,21 +368,20 @@ func ProbesInFlight() int {
 // probeCacheEntryCurrent reports whether a complete result or unexpired
 // incomplete result may be reused.
 func probeCacheEntryCurrent(entry probeCacheEntry, now time.Time) bool {
-	return entry.expiresAt.IsZero() || now.Before(entry.expiresAt)
+	return entry.retryAt.IsZero() || now.Before(entry.retryAt)
 }
 
-// ProbeRetryAt reports when Probe will next run for these inputs instead of
-// answering from its cache, for a result it keeps only until a retry: an
-// incomplete inventory, a Vulkan timeout or a transient Dolby Vision failure.
+// ProbeRetryAt reports when Probe will rerun checks for an incomplete
+// inventory, a Vulkan timeout or a transient Dolby Vision failure.
 // ok is false for a settled result or none.
 func ProbeRetryAt(ffmpegPath, hardwareBackend, hardwareDevice string) (time.Time, bool) {
 	probeCache.Lock()
 	defer probeCache.Unlock()
 	entry, ok := probeCache.entries[probeCacheKey(probeCache.generation, ffmpegPath, hardwareBackend, hardwareDevice)]
-	if !ok || entry.expiresAt.IsZero() {
+	if !ok || entry.retryAt.IsZero() {
 		return time.Time{}, false
 	}
-	return entry.expiresAt, true
+	return entry.retryAt, true
 }
 
 // CapabilitiesComplete reports whether discovery found a reusable result for
@@ -585,22 +644,17 @@ func probeHardwareCapability(
 		}
 		hasFallback := i+1 < len(listed)
 		kinds, failure := hardwareSmokeSourceKinds(ctx, run, ffmpegPath, fixturePath, backend, candidate, devices, hasFallback)
-		shareSDR := IsVulkanFilter(selectedFilter) && candidate == HardwareFilterVAAPI
-		otherKinds := kinds
+		// Both AMD candidates use the same VAAPI graph for SDR. Give
+		// both credit for a conversion validated on every device before
+		// ranking, so a duplicate SDR failure cannot cost Dolby Vision.
+		if IsVulkanFilter(selectedFilter) && candidate == HardwareFilterVAAPI {
+			selectedKinds = withValidatedSDR(selectedKinds, kinds)
+			kinds = withValidatedSDR(kinds, selectedKinds)
+		}
 		if betterProbeCandidate(selectedFilter, selectedKinds, candidate, kinds) {
-			otherKinds = selectedKinds
 			selectedFilter = candidate
 			selectedKinds = kinds
 			selectedFailure = failure
-		}
-		// Both AMD candidates use the same VAAPI graph for SDR bases.
-		// Either smoke can validate it across the entire device list.
-		if shareSDR {
-			for _, kind := range otherKinds {
-				if IsSDRSource(kind) && !slices.Contains(selectedKinds, kind) {
-					selectedKinds = append(selectedKinds, kind)
-				}
-			}
 		}
 		if len(kinds) == len(smokeKinds) {
 			break
@@ -612,6 +666,15 @@ func probeHardwareCapability(
 		return Capability{}, verdict, false
 	}
 	return Capability{Mode: ModeHardware, Backend: backend, Filter: selectedFilter, SourceKinds: selectedKinds}, verdict, true
+}
+
+func withValidatedSDR(kinds, other []SourceKind) []SourceKind {
+	for _, kind := range other {
+		if IsSDRSource(kind) && !slices.Contains(kinds, kind) {
+			kinds = append(kinds, kind)
+		}
+	}
+	return kinds
 }
 
 // softwareFilterCandidates returns the listed software tone-map filters in

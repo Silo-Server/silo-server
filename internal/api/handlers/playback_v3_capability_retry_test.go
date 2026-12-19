@@ -212,7 +212,7 @@ func TestRemoteRemuxSurvivesVulkanRetry(t *testing.T) {
 	}))
 	defer node.Close()
 	ctx := t.Context()
-	if caps, err := h.remoteToneMapCapabilitiesV3(ctx, node.URL, false); err != nil || !caps.ProbePending(tonemap.PolicyHardwareOnly, tonemap.SourcePQ) {
+	if caps, err := h.remoteToneMapCapabilitiesV3(ctx, node.URL, tonemap.ModeHardware, tonemap.SourcePQ); err != nil || !caps.ProbePending(tonemap.PolicyHardwareOnly, tonemap.SourcePQ) {
 		t.Fatalf("wanted pending PQ, got %v, %v", caps, err)
 	}
 
@@ -233,7 +233,7 @@ func TestRemoteRemuxSurvivesVulkanRetry(t *testing.T) {
 	if requests.Load() != 1 {
 		t.Fatal("remux triggered the Vulkan retry")
 	}
-	if caps, err := h.remoteToneMapCapabilitiesV3(ctx, node.URL, false); err != nil || requests.Load() != 2 || !caps.Supports(tonemap.ModeHardware, tonemap.SourceSDRBT709) {
+	if caps, err := h.remoteToneMapCapabilitiesV3(ctx, node.URL, tonemap.ModeHardware, tonemap.SourcePQ); err != nil || requests.Load() != 2 || !caps.Supports(tonemap.ModeHardware, tonemap.SourceSDRBT709) {
 		t.Fatalf("failed Vulkan retry lost the working SDR route: %v, %v (requests %d)", caps, err, requests.Load())
 	}
 	checkRemux()

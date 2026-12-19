@@ -693,7 +693,7 @@ func (h *PlaybackHandler) localToneMapCapabilities(ctx context.Context) (tonemap
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	probe := tonemap.Probe
+	probe := tonemap.ProbeAvailable
 	if h.compatToneMapProbe != nil {
 		probe = h.compatToneMapProbe
 	}
