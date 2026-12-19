@@ -486,7 +486,7 @@ type AdminMDBListLinkInput struct {
 
 type AdminMDBListLinkOutput struct {
 	Body struct {
-		NeedsAPIKey bool `json:"needs_api_key" doc:"A server collection following the link syncs only with an MDBList API key the server lacks: MDBList's public feed refuses the list (a private list) or lists nothing (a list of episodes or seasons). False whenever the server has a key" example:"true"`
+		NeedsAPIKey bool `json:"needs_api_key" doc:"A server collection following the link may sync only with an MDBList API key the server lacks: MDBList's public feed refuses the list (a private list) or lists nothing (a list of episodes or seasons, or a list that is simply empty, which the feed doesn't tell apart). False whenever the server has a key, and for an external list, which only the public feed reads" example:"true"`
 	}
 }
 

@@ -27,16 +27,18 @@ func feedAnswering(body string, requests *int) *http.Client {
 
 // A list syncs only with a server MDBList key when its public feed answers
 // empty (a list of episodes or seasons) or refuses it (a private list). With
-// a key on the server nothing needs checking.
+// a key on the server nothing needs checking, and no key helps an external
+// list, which only the public feed reads.
 func TestMDBListLinkNeedsKey(t *testing.T) {
-	const link = "https://mdblist.com/lists/alice/holiday-episodes"
+	const listLink = "https://mdblist.com/lists/alice/holiday-episodes"
 	for _, tc := range []struct {
-		name, feed string
-		key        bool
-		want       bool
-		requests   int
+		name, link, feed string
+		key              bool
+		want             bool
+		requests         int
 	}{
 		{name: "episode list", feed: `[]`, want: true, requests: 1},
+		{name: "external list", link: "https://mdblist.com/lists/alice/external/42", feed: `[]`, want: false, requests: 0},
 		{name: "private list", feed: `{"error": "This List is Private"}`, want: true, requests: 1},
 		{name: "title list", feed: `[{"id": 603, "imdb_id": "tt0133093", "mediatype": "movie", "rank": 1}]`, want: false, requests: 1},
 		{name: "server key", feed: `[]`, key: true, want: false, requests: 0},
@@ -46,6 +48,10 @@ func TestMDBListLinkNeedsKey(t *testing.T) {
 			svc := NewLibraryCollectionService(nil, nil, nil, feedAnswering(tc.feed, &requests))
 			if tc.key {
 				svc.MDBList = configuredMDBList{}
+			}
+			link := tc.link
+			if link == "" {
+				link = listLink
 			}
 			got, err := svc.MDBListLinkNeedsKey(t.Context(), link)
 			if err != nil || got != tc.want || requests != tc.requests {

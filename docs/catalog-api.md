@@ -413,21 +413,29 @@ accepts `sync_schedule`; see [Personal sync schedules](#personal-sync-schedules)
 A private list, and a list of episodes or seasons, sync only with the server's MDBList API key:
 MDBList's public feed refuses the first and lists nothing for the second. The API read keeps
 MDBList's rank order and caps the list by rank. It ignores the `sort` on the link, which only
-the public feed follows.
+the public feed follows. The feed also lists nothing for a list that is simply empty, so an
+empty feed means the list *may* need a key. A list that holds movies or shows as well as
+episodes gets a feed with its titles, so a sync reads it from the feed and leaves its episodes
+and seasons out, even on a server with a key. An external list (`/lists/{user}/external/{id}`)
+is read from its public feed alone, so no key helps it.
 
-- **Before creating.** `checkAdminMDBListLink` (`GET /api/v2/admin/collections/mdblist/link?url=`)
-  answers `needs_api_key: true` when a server collection following the link would sync only
-  with a key the server lacks. With a key it answers `false` without a request; without one it
-  reads one entry of the list's public feed. A link that is not an MDBList list page is
-  `malformed_request`; a feed that can't be read is `dependency_unavailable`.
-  `mdblist_link_check` in `getAdminCollectionCapabilities` reports the operation; servers that
-  predate it omit the member, so read an absent value as false.
-- **After a sync.** An admin collection's `last_sync_reason` is `mdblist_api_key_required`
-  when its last sync read nothing for want of that key. For an empty feed the sync answers a
+- **Before creating.** `checkAdminMDBListLink`
+  (`GET /api/v2/admin/collections/mdblist/link?url=`) answers `needs_api_key: true` when a
+  server collection following the link may sync only with a key the server lacks. With a key, or for
+  an external list, it answers `false` without a request; otherwise it reads one entry of the
+  list's public feed. A link that is not an MDBList list page is `malformed_request`; a feed
+  that can't be read is `dependency_unavailable`. `mdblist_link_check` in
+  `getAdminCollectionCapabilities` reports the operation; servers that predate it omit the
+  member, so read an absent value as false.
+- **After a sync.** An admin collection's `last_sync_reason` is `mdblist_api_key_required` when
+  its last sync read nothing for want of that key. For an empty feed the sync answers a
   `warning` run whose `reason` carries the same code, and keeps the members a key synced
-  before. For a refused feed the sync answers an error and records a `failed` run, so the code
-  shows only in `last_sync_reason`. Clients show the reason in their own words;
-  `last_sync_message` stays generic.
+  before, which also keeps them when the list was emptied on purpose. With a key, an empty API
+  answer clears the members and a failed API read keeps them, as any failed read does. An
+  external list's empty feed clears its members in a successful run. For a refused feed the
+  sync answers an error and records a `failed` run, so the code shows only in
+  `last_sync_reason`. Clients show the reason in their own words; `last_sync_message` stays
+  generic.
 
 ## Private MDBList lists
 
@@ -1640,7 +1648,8 @@ are unchanged.
 
 A synced MDBList collection can hold episodes and seasons as well as titles. Its pages (the
 catalog `library_collection` source and the library collection items page), home rows and Jellyfin
-BoxSet children return them as items of type `episode` and `season`, in member order unless a sort
+BoxSet children return them as items of type `episode` and `season` (`Episode` and `Season` in
+Jellyfin BoxSet children), in member order unless a sort
 is set, with their series and numbers set as on any other episode or season card, and
 `item_count` counts them. Shuffle and Play all play a season member as its episodes. A BoxSet
 request with a sort keeps such a collection's curated order, and one with an item-type or member

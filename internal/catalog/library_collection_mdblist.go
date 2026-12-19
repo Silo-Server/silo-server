@@ -44,11 +44,16 @@ var ErrMDBListLinkInvalid = errors.New("not an MDBList list link")
 // MDBListLinkNeedsKey reports whether a server collection following listURL
 // would sync only with an MDBList API key the server lacks: MDBList's public
 // feed refuses the list, as it does a private one, or lists nothing, as it
-// does a list of episodes or seasons. It reads one feed entry, and nothing
-// when the server has a key.
+// does a list of episodes or seasons. The feed answers a list that is simply
+// empty the same way, so true means the list may need a key. It reads one
+// feed entry, and nothing when the server has a key or the link names no list
+// the API reads, such as an external list, which no key helps.
 func (s *LibraryCollectionService) MDBListLinkNeedsKey(ctx context.Context, listURL string) (bool, error) {
 	if _, err := collectionutil.CanonicalMDBListURL(listURL); err != nil {
 		return false, fmt.Errorf("%w: %w", ErrMDBListLinkInvalid, err)
+	}
+	if _, ok := collectionutil.ParseMDBListRef(listURL); !ok {
+		return false, nil
 	}
 	if s.MDBList != nil && s.MDBList.Configured() {
 		return false, nil

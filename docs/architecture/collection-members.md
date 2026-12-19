@@ -82,6 +82,9 @@ works; the client contract is in
   [catalog-api.md](../catalog-api.md#mdblist-lists-that-need-a-key)).
 - A list that also holds movies or shows has a non-empty feed, so it syncs
   from the feed and its episodes and seasons are left out.
+- An external list (`/lists/{user}/external/{id}`) names no list the API
+  reads, so it syncs from its feed alone: an empty feed clears it, and
+  `checkAdminMDBListLink` answers false for it, since no key helps.
 - A personal collection reads through the profile's watch-provider
   connection, which returns no episodes either, so personal collections hold
   titles only.

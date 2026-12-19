@@ -43,7 +43,7 @@ type AdminCollection struct {
 	ManagementKey     string          `json:"management_key"`
 	LastSyncStatus    string          `json:"last_sync_status"`
 	LastSyncMessage   string          `json:"last_sync_message"`
-	LastSyncReason    string          `json:"last_sync_reason,omitempty" enum:"mdblist_api_key_required" doc:"Why the last sync read nothing, for clients to say in their own words; absent when it gives none. mdblist_api_key_required: the list syncs only with an MDBList API key the server lacks (a private list, or a list of episodes or seasons)"`
+	LastSyncReason    string          `json:"last_sync_reason,omitempty" enum:"mdblist_api_key_required" doc:"Why the last sync read nothing, for clients to say in their own words; absent when it gives none. mdblist_api_key_required: the list may sync only with an MDBList API key the server lacks. MDBList's public feed refused it (a private list) or listed nothing (a list of episodes or seasons, or a list that is simply empty)"`
 	LastSyncAt        *Instant        `json:"last_sync_at,omitempty" nullable:"false"`
 	SyncSchedule      string          `json:"sync_schedule,omitempty"`
 	NextSyncAt        *Instant        `json:"next_sync_at,omitempty" nullable:"false"`

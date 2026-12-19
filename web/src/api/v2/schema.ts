@@ -19604,7 +19604,7 @@ export interface components {
       last_sync_at?: string;
       last_sync_message: string;
       /**
-       * @description Why the last sync read nothing, for clients to say in their own words; absent when it gives none. mdblist_api_key_required: the list syncs only with an MDBList API key the server lacks (a private list, or a list of episodes or seasons)
+       * @description Why the last sync read nothing, for clients to say in their own words; absent when it gives none. mdblist_api_key_required: the list may sync only with an MDBList API key the server lacks. MDBList's public feed refused it (a private list) or listed nothing (a list of episodes or seasons, or a list that is simply empty)
        * @enum {string}
        */
       last_sync_reason?: "mdblist_api_key_required";
@@ -24859,7 +24859,7 @@ export interface components {
     };
     AdminMDBListLinkOutputBody: {
       /**
-       * @description A server collection following the link syncs only with an MDBList API key the server lacks: MDBList's public feed refuses the list (a private list) or lists nothing (a list of episodes or seasons). False whenever the server has a key
+       * @description A server collection following the link may sync only with an MDBList API key the server lacks: MDBList's public feed refuses the list (a private list) or lists nothing (a list of episodes or seasons, or a list that is simply empty, which the feed doesn't tell apart). False whenever the server has a key, and for an external list, which only the public feed reads
        * @example true
        */
       needs_api_key: boolean;
