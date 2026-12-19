@@ -2841,3 +2841,7 @@
 
 # Replacing the activity log indexes keeps every lookup they served indexed.
 ./internal/activitylog TestReplaceIndexesKeepsLookupsIndexedDB
+
+# Replacing a profile's allowed libraries locks referenced media_folders FOR KEY
+# SHARE before deleting rows so a concurrent library delete cannot deadlock.
+./internal/userstore/pgstore TestReplaceProfileAllowedLibrariesNoDeadlockWithLibraryDelete

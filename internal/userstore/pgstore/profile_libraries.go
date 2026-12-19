@@ -53,6 +53,33 @@ func (s *PostgresUserStore) attachAllowedLibraries(ctx context.Context, profiles
 }
 
 func replaceProfileAllowedLibraries(ctx context.Context, q profileLibraryExecutor, userID int, profileID string, libraryIDs []int) error {
+	// Lock the folders referenced by both the old and new allowlists in id
+	// order before deleting any user_profile_allowed_libraries rows. A
+	// concurrent library delete locks its media_folders row first and then
+	// cascades to user_profile_allowed_libraries; taking FOR KEY SHARE on
+	// media_folders first keeps both transactions in the same lock order and
+	// avoids a 40P01 deadlock.
+	newIDs := libraryIDs
+	if newIDs == nil {
+		newIDs = []int{}
+	}
+	if _, err := q.Exec(ctx,
+		`SELECT id
+		FROM media_folders
+		WHERE id = ANY($1)
+			OR id IN (
+				SELECT library_id
+				FROM user_profile_allowed_libraries
+				WHERE user_id = $2 AND profile_id = $3
+			)
+		ORDER BY id
+		FOR KEY SHARE`,
+		newIDs,
+		userID,
+		profileID,
+	); err != nil {
+		return fmt.Errorf("locking allowed libraries for profile %s: %w", profileID, err)
+	}
 	if _, err := q.Exec(ctx,
 		"DELETE FROM user_profile_allowed_libraries WHERE user_id = $1 AND profile_id = $2",
 		userID,
