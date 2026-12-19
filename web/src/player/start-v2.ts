@@ -8,7 +8,8 @@
  * idempotent server-side on `playback_attempt_id` plus the body digest, so a
  * retry after a lost reply returns the stored decision instead of a second
  * session. A 4xx is final: nothing is retained and the caller decides what
- * to do.
+ * to do. A 500 or 501 answer to the first start sent is final too:
+ * repeating it will not help.
  */
 
 import { problemDisplayText } from "@/api/v2/request";
@@ -131,10 +132,12 @@ function pause(ms: number, signal?: AbortSignal): Promise<void> {
 /**
  * Starts playback through `POST /api/v2/playback/start` and registers the
  * session for sequenced progress and stop. Throws PlayerFetchError for a
- * refused start (4xx, including `installation_changed`) and a plain Error
- * when capabilities rule out v2 playback. The start goes out once the plan
- * summaries already sent are answered, for at most PLAN_SUMMARY_WAIT_MS, so
- * the server plans with the ending plan's recovery evidence.
+ * refused start (4xx, including `installation_changed`), a start the server
+ * answered with 500 or 501, and a temporary failure that outlasts the retry
+ * budget, and a plain Error when capabilities rule out v2 playback. The
+ * start goes out once the plan summaries already sent are answered, for at
+ * most PLAN_SUMMARY_WAIT_MS, so the server plans with the ending plan's
+ * recovery evidence.
  */
 export async function startPlaybackV2(
   config: PlayerConfig,
@@ -166,11 +169,13 @@ async function requestPlaybackStartV2(
   // Built once from the first capabilities read that succeeds, so every
   // retry sends the identical body.
   let start: { installationId: string; payload: string } | undefined;
+  let startsSent = 0;
   for (let attempt = 0; ; attempt++) {
     options.signal?.throwIfAborted();
     try {
       start ??= startBody(await playbackCapabilitiesV2(config), body);
       const { installationId, payload } = start;
+      startsSent++;
       const controller = new AbortController();
       const timer = setTimeout(
         () => controller.abort(new DOMException("Playback start timed out", "TimeoutError")),
@@ -225,11 +230,28 @@ async function requestPlaybackStartV2(
       }
     } catch (error) {
       if (options.signal?.aborted) throw error;
-      if (!isTransientPlayerRequestError(error) || Date.now() >= deadline) throw error;
+      // Only the answer to the first start sent can be a final server failure.
+      // A capabilities read sends no start. After a start without a usable
+      // answer, the server may already hold its session, and retrying the
+      // identical body is how the player gets the stored decision back.
+      const final =
+        !isTransientPlayerRequestError(error) || (startsSent === 1 && isServerFailure(error));
+      if (final || Date.now() >= deadline) throw error;
       await pause(Math.min(5_000, 500 * 2 ** attempt, deadline - Date.now()), options.signal);
       if (Date.now() >= deadline) throw error;
     }
   }
+}
+
+/**
+ * Whether the server answered a start with 500 (an unexpected failure) or 501
+ * (an operation it does not support): sending the same start again will not
+ * help, so the player shows the error instead of retrying for the whole
+ * budget. A dependency the server knows is down answers 503, and a reverse
+ * proxy that lost the server answers 502 or 504; those are retried.
+ */
+function isServerFailure(error: unknown): boolean {
+  return error instanceof PlayerFetchError && (error.status === 500 || error.status === 501);
 }
 
 /** The start body for these capabilities, or a plain Error when they rule v2 playback out. */
