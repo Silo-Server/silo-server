@@ -104,6 +104,28 @@ func TestProbeToneMapsAMDVAAPIHDROnVulkan(t *testing.T) {
 
 func testVAAPISharedSDR(t *testing.T, device, filters string) {
 	t.Helper()
+	t.Run("the fallback keeps a successful SDR conversion without repeating it", func(t *testing.T) {
+		resetProbeCache(t)
+		checks := 0
+		runner := listingRunner(nil, filters, "libx264 h264_vaapi", func(args string) ([]byte, error) {
+			if strings.Contains(args, VulkanFilter(SourceHLG, 0)) {
+				return nil, errors.New("unsupported")
+			}
+			if strings.Contains(args, VAAPIFilter(SourceSDRBT709)) {
+				checks++
+				if checks > 1 {
+					return nil, context.DeadlineExceeded
+				}
+			}
+			return nil, nil
+		})
+		got, err := probeCached(t.Context(), "/ffmpeg", BackendVAAPI, device, runner, time.Now)
+		if err != nil || checks != 1 || got.FilterFor(ModeHardware, SourceHLG) != HardwareFilterVAAPI ||
+			!got.Supports(ModeHardware, SourceSDRBT709) || !got.Supports(ModeSoftware, SourcePQ) {
+			t.Fatalf("fallback after %d BT.709 checks: %v, %v", checks, got, err)
+		}
+	})
+
 	t.Run("a complete fallback cannot displace Dolby Vision over shared SDR checks", func(t *testing.T) {
 		fallback := false
 		runner := listingRunner(nil, filters, "h264_vaapi", func(args string) ([]byte, error) {
@@ -272,6 +294,17 @@ func TestProbeAvailableKeepsValidatedRoutesDuringVulkanRetry(t *testing.T) {
 		}
 	}
 	check("during retry")
+	// Cancel during lookup, after the caller has entered the cache.
+	canceled, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	now := func() time.Time {
+		cancel()
+		return time.Now()
+	}
+	got, err := probeCachedWithAccess(canceled, "/ffmpeg-retry", BackendVAAPI, device, runCommand, now, probeOptions{servePartial: true})
+	if !errors.Is(err, context.Canceled) || len(got) != 0 {
+		t.Errorf("canceled caller received a partial inventory: %v, %v", got, err)
+	}
 	close(release)
 	if err := <-done; !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("fresh probe returned %v, want its own deadline", err)

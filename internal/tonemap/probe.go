@@ -86,6 +86,9 @@ func Probe(ctx context.Context, ffmpegPath, hardwareBackend, hardwareDevice stri
 // ProbeAvailable returns validated routes while a timed out Vulkan
 // conversion is being retried. Use Probe to build a fresh worker snapshot.
 func ProbeAvailable(ctx context.Context, ffmpegPath, hardwareBackend, hardwareDevice string) (Capabilities, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	return probeCachedWithAccess(ctx, ffmpegPath, hardwareBackend, hardwareDevice, runCommand, time.Now, probeOptions{checkDeviceAccess: true, servePartial: true})
 }
 
@@ -107,6 +110,12 @@ func probeCachedWithAccess(
 	key := probeCacheKey(probeCache.generation, ffmpegPath, hardwareBackend, hardwareDevice)
 	cached, ok := probeCache.entries[key]
 	at := now()
+	// The caller may have canceled while waiting for the lock or reading
+	// device identities. Don't serve a route or start a retry on its behalf.
+	if opts.servePartial && ctx.Err() != nil {
+		probeCache.Unlock()
+		return nil, ctx.Err()
+	}
 	if ok && probeCacheEntryCurrent(cached, at) {
 		probeCache.Unlock()
 		if !opts.servePartial && cached.refreshErr != nil {
@@ -633,6 +642,10 @@ func probeHardwareCapability(
 	if len(listed) == 0 {
 		return Capability{}, verdict, false
 	}
+	shareSDR := len(listed) == 2 && IsVulkanFilter(listed[0]) && listed[1] == HardwareFilterVAAPI
+	if shareSDR {
+		run = reuseValidatedSDR(run)
+	}
 	verdict.listed = true
 	selectedFilter := ""
 	var selectedKinds []SourceKind
@@ -644,12 +657,10 @@ func probeHardwareCapability(
 		}
 		hasFallback := i+1 < len(listed)
 		kinds, failure := hardwareSmokeSourceKinds(ctx, run, ffmpegPath, fixturePath, backend, candidate, devices, hasFallback)
-		// Both AMD candidates use the same VAAPI graph for SDR. Give
-		// both credit for a conversion validated on every device before
-		// ranking, so a duplicate SDR failure cannot cost Dolby Vision.
-		if IsVulkanFilter(selectedFilter) && candidate == HardwareFilterVAAPI {
+		// The fallback reuses passing SDR checks. Credit libplacebo
+		// with any SDR kinds the fallback finished validating too.
+		if shareSDR && candidate == HardwareFilterVAAPI {
 			selectedKinds = withValidatedSDR(selectedKinds, kinds)
-			kinds = withValidatedSDR(kinds, selectedKinds)
 		}
 		if betterProbeCandidate(selectedFilter, selectedKinds, candidate, kinds) {
 			selectedFilter = candidate
@@ -666,6 +677,27 @@ func probeHardwareCapability(
 		return Capability{}, verdict, false
 	}
 	return Capability{Mode: ModeHardware, Backend: backend, Filter: selectedFilter, SourceKinds: selectedKinds}, verdict, true
+}
+
+// The AMD filters use the same VAAPI command for SDR. Within this probe,
+// repeat only failed checks. The arguments include the device and graph.
+func reuseValidatedSDR(run inventoryRunner) inventoryRunner {
+	var passed [][]string
+	return func(ctx context.Context, kind SourceKind, name string, args ...string) ([]byte, error) {
+		if !IsSDRSource(kind) {
+			return run(ctx, kind, name, args...)
+		}
+		for _, previous := range passed {
+			if slices.Equal(args, previous) {
+				return nil, ctx.Err()
+			}
+		}
+		output, err := run(ctx, kind, name, args...)
+		if err == nil {
+			passed = append(passed, args)
+		}
+		return output, err
+	}
 }
 
 func withValidatedSDR(kinds, other []SourceKind) []SourceKind {

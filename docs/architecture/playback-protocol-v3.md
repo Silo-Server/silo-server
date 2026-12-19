@@ -2874,9 +2874,10 @@ Vulkan driver for the GPU fails the `libplacebo` smoke and falls back to
 `tonemap_vaapi`, which converts SDR bases only. Every other device list,
 including a device whose vendor Silo cannot read, keeps `tonemap_vaapi`. The
 executor advertises the selected filter. On AMD the two filters use the
-same VAAPI graph for SDR bases. Before comparing the filters, Silo counts
-an SDR conversion for both if either candidate validated it on every
-device. This preserves Dolby Vision when only a duplicate SDR check fails.
+same VAAPI graph for SDR bases. During one probe the fallback reuses a
+successful SDR conversion on the same device and retries failed conversions.
+Before comparing filters, Silo credits both with each SDR kind that passed
+on every device. HDR results remain specific to each filter.
 
 If a Vulkan conversion exceeds its command deadline, the probe keeps the
 capabilities that passed. The next lookup after 15 seconds runs the checks
