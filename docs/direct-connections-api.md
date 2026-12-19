@@ -649,13 +649,15 @@ discovery and port mapping are off and `port_mapping` is `off` with reason
 `admin_off`. Probe errors and timeouts produce `degraded/probe_failed`
 for the affected observations. A probe that sends and gets no STUN reply in either
 family leaves `nat_mapping`, `ipv4`, and `ipv6` at `off/probe_failed`.
-On the replica that runs the engine, once the engine has STUN results, the
-`nat_mapping` row describes the engine's own UDP port instead of the probe's:
-`on` when the STUN servers saw one public endpoint per family, and
-`degraded/mapping_varies` when they saw more than one in a family, with `detail`
-listing those endpoints. The probe sends from a port of its own, which a router can
-map differently from the engine's port. Without engine results the row keeps the
-probe's evidence.
+On the replica that runs the engine, once the engine has STUN results and the
+probe's `nat_mapping` row is `on` or `degraded/mapping_varies`, the row describes
+the engine's own UDP port instead of the probe's. It is `degraded/mapping_varies`
+when the engine's STUN servers saw its IPv4 mapping change by destination (the
+engine then registers a `stun_local_port` candidate) or saw more than one public
+endpoint in a family, and `on` otherwise. `detail` lists the engine's STUN
+endpoints. The probe sends from a port of its own, which a router can map
+differently from the engine's port. Without engine results, or when the probe
+reached no verdict, the row keeps the probe's evidence.
 Otherwise the `ipv4` and `ipv6` rows follow the probe's evidence for their family.
 A reply in the family makes the row `on`, with the address. A family the probe did
 not send in, where the host has no address, is `off/not_available`. A family the
