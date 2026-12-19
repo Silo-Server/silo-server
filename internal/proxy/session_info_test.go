@@ -10,7 +10,7 @@ import (
 
 func TestSessionInfoPreservesStartedAtAcrossTouches(t *testing.T) {
 	started := time.Date(2026, 8, 16, 12, 34, 56, 987654321, time.UTC)
-	tracker := nodesessions.NewTracker(nil, "http://proxy", "proxy", "proxy")
+	tracker := nodesessions.NewReportingTracker("http://proxy", "proxy", "proxy")
 	claims := &streamtoken.Claims{SessionID: "s", UserID: 42, ProfileID: "p", MediaFileID: 77, OriginalStartedAtUnixNano: started.UnixNano()}
 
 	first := sessionInfo(tracker, claims, "transcode")

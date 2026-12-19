@@ -24,8 +24,8 @@ it("keeps a later episode's description hidden when the first tab is visible", (
   render(
     <EpisodeParts
       episode={episode}
-      firstOverview="A series about two brothers."
-      firstHidden={false}
+      detailOverview="A series about two brothers."
+      detailHidden={false}
       hideOverviews
     />,
   );
@@ -88,4 +88,28 @@ it("labels a later episode's AI-translated description in its tab", () => {
 
   fireEvent.click(screen.getByRole("tab", { name: /Episode 5/ }));
   expect(screen.getByText("Translated by AI")).toBeTruthy();
+});
+
+it("offers translation only on the linked episode of a combined file", () => {
+  const episode = {
+    content_id: "e4",
+    season_number: 1,
+    episode_number: 4,
+    title: "Part one",
+    overview: "First description",
+    spanned_episodes: [
+      { content_id: "e5", episode_number: 5, title: "Part two", overview: "Second description" },
+    ],
+  } as EpisodeListItem;
+  render(
+    <EpisodeParts
+      episode={episode}
+      initialPartId="e5"
+      hideOverviews={false}
+      onTranslate={() => {}}
+    />,
+  );
+  expect(screen.getByRole("button", { name: "Translate" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("tab", { name: /Episode 4/ }));
+  expect(screen.queryByRole("button", { name: "Translate" })).toBeNull();
 });

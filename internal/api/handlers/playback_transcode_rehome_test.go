@@ -271,7 +271,7 @@ func TestRelayMovesTokenlessTranscodeFromStoredRecipe(t *testing.T) {
 		pooledNode(1, unreachableNodeURL(t)),
 		pooledNode(2, healthy.server.URL),
 	}, "ffmpeg")
-	stored, _ := verifiedStreamCardFromToken(f.token, f.session.ID, f.handler.JWTSecret)
+	stored, _ := verifiedStreamCard(nil, f.token, f.session.ID, f.handler.JWTSecret)
 	store := newSharedRecipeStore(*stored)
 	f.handler.NodeRecipeStore = store
 
@@ -532,7 +532,7 @@ func TestRelayMoveRefusesANodeThatDoesNotAttestMPEGTS(t *testing.T) {
 		cfg.Routing.RemuxExecution = config.PlaybackExecutionWorkerOnly
 		return cfg
 	}
-	card, _ := verifiedStreamCardFromToken(f.token, f.session.ID, f.handler.JWTSecret)
+	card, _ := verifiedStreamCard(nil, f.token, f.session.ID, f.handler.JWTSecret)
 	card.PlayMethod, card.CopyFMP4RecipeVersion = streamtoken.PlayMethodCopyFMP4Transcode, playback.CopyFMP4RecipeVersion
 	card.SourceVideoCodec, card.TargetCodecVideo, card.TargetCodecAudio, card.CopyVideoMPEGTS = "h264", "copy", "copy", true
 	f.token = f.handler.signSessionToken(*card, false)
@@ -561,7 +561,7 @@ func TestRelayMoveKeepsTheKeyframePlaylist(t *testing.T) {
 		cfg.Routing.RemuxExecution = config.PlaybackExecutionWorkerOnly
 		return cfg
 	}
-	card, _ := verifiedStreamCardFromToken(f.token, f.session.ID, f.handler.JWTSecret)
+	card, _ := verifiedStreamCard(nil, f.token, f.session.ID, f.handler.JWTSecret)
 	card.PlayMethod, card.CopyFMP4RecipeVersion = streamtoken.PlayMethodCopyFMP4Transcode, playback.CopyFMP4RecipeVersion
 	card.SourceVideoCodec, card.TargetCodecVideo, card.TargetCodecAudio, card.KeyframePlaylist = "h264", "copy", "copy", true
 	f.token = f.handler.signSessionToken(*card, false)
@@ -629,7 +629,7 @@ func TestRelayMoveKeepsATimelineLearnedAfterTheToken(t *testing.T) {
 		cfg.Routing.RemuxExecution = config.PlaybackExecutionWorkerOnly
 		return cfg
 	}
-	card, _ := verifiedStreamCardFromToken(f.token, f.session.ID, f.handler.JWTSecret)
+	card, _ := verifiedStreamCard(nil, f.token, f.session.ID, f.handler.JWTSecret)
 	card.PlayMethod, card.CopyFMP4RecipeVersion = streamtoken.PlayMethodCopyFMP4Transcode, playback.CopyFMP4RecipeVersion
 	card.SourceVideoCodec, card.TargetCodecVideo, card.TargetCodecAudio = "h264", "copy", "copy"
 	card.KeyframePlaylist, card.KeyframePlanned = true, true
@@ -669,7 +669,7 @@ func TestRelayMoveKeepsStoredRecipeAfterRefusedStart(t *testing.T) {
 		cfg.Routing.VideoTranscodeExecution = config.PlaybackExecutionWorkerOnly
 		return cfg
 	}
-	stored, _ := verifiedStreamCardFromToken(f.token, f.session.ID, f.handler.JWTSecret)
+	stored, _ := verifiedStreamCard(nil, f.token, f.session.ID, f.handler.JWTSecret)
 	store = newSharedRecipeStore(*stored)
 	f.handler.NodeRecipeStore = store
 
@@ -718,7 +718,7 @@ func TestRelayMoveWritesStoredRecipeBeforeTheRetireCompletes(t *testing.T) {
 	// The pool already lists the node as unhealthy, so a transport error
 	// counts as unreachable.
 	f.planner.MarkTranscodeNodeUnreachable(hung.URL)
-	stored, _ := verifiedStreamCardFromToken(f.token, f.session.ID, f.handler.JWTSecret)
+	stored, _ := verifiedStreamCard(nil, f.token, f.session.ID, f.handler.JWTSecret)
 	store := newSharedRecipeStore(*stored)
 	f.handler.NodeRecipeStore = store
 
@@ -776,7 +776,7 @@ func TestRelayMoveEndsOnSourceToneMapRefusal(t *testing.T) {
 		pooledNode(2, first.URL),
 		pooledNode(3, second.URL),
 	}, "ffmpeg")
-	card, _ := verifiedStreamCardFromToken(f.token, f.session.ID, f.handler.JWTSecret)
+	card, _ := verifiedStreamCard(nil, f.token, f.session.ID, f.handler.JWTSecret)
 	card.ToneMapMode = tonemap.ModeSoftware
 	card.ToneMapSourceKind = tonemap.SourcePQ
 	f.token = f.handler.signSessionToken(*card, false)
@@ -809,7 +809,7 @@ func TestRelayMoveEndsOnSourceToneMapRefusal(t *testing.T) {
 func TestMovedRecipeWriteRequiresTheLiveRoute(t *testing.T) {
 	healthy := newFakeRehomeNode(t, false)
 	f := newRehomeFixture(t, []*nodepool.Node{pooledNode(1, healthy.server.URL)}, "ffmpeg")
-	stored, _ := verifiedStreamCardFromToken(f.token, f.session.ID, f.handler.JWTSecret)
+	stored, _ := verifiedStreamCard(nil, f.token, f.session.ID, f.handler.JWTSecret)
 	store := &sharedRecipeStore{cards: map[string]playback.RecipeCard{}}
 	f.handler.NodeRecipeStore = store
 	live := playback.TranscodeRoute{NodeURL: f.deadURL, TransportID: rehomeTestTransport}
@@ -883,7 +883,7 @@ func (m *sharedStopMarkers) stop(sessionID string) {
 func TestMovedRecipeWriteUndoesItselfWhenAStopLandsMidWrite(t *testing.T) {
 	healthy := newFakeRehomeNode(t, false)
 	f := newRehomeFixture(t, []*nodepool.Node{pooledNode(1, healthy.server.URL)}, "ffmpeg")
-	stored, _ := verifiedStreamCardFromToken(f.token, f.session.ID, f.handler.JWTSecret)
+	stored, _ := verifiedStreamCard(nil, f.token, f.session.ID, f.handler.JWTSecret)
 	store := &sharedRecipeStore{cards: map[string]playback.RecipeCard{}}
 	f.handler.NodeRecipeStore = store
 	markers := useSharedStopMarkers(t)
@@ -915,7 +915,7 @@ func TestMovedRecipeWriteSurvivesAnUnreadableMarker(t *testing.T) {
 	} {
 		healthy := newFakeRehomeNode(t, false)
 		f := newRehomeFixture(t, []*nodepool.Node{pooledNode(1, healthy.server.URL)}, "ffmpeg")
-		stored, _ := verifiedStreamCardFromToken(f.token, f.session.ID, f.handler.JWTSecret)
+		stored, _ := verifiedStreamCard(nil, f.token, f.session.ID, f.handler.JWTSecret)
 		store := &sharedRecipeStore{cards: map[string]playback.RecipeCard{}}
 		f.handler.NodeRecipeStore = store
 		markers := useSharedStopMarkers(t)
@@ -984,7 +984,7 @@ func TestRelayMovePreservesMandatoryAudio(t *testing.T) {
 			node := newFakeRehomeNode(t, false)
 			node.legacyAudio = legacy
 			f := newRehomeFixture(t, []*nodepool.Node{pooledNode(1, unreachableNodeURL(t)), pooledNode(2, node.server.URL)}, "missing-test-ffmpeg")
-			card, _ := verifiedStreamCardFromToken(f.token, f.session.ID, f.handler.JWTSecret)
+			card, _ := verifiedStreamCard(nil, f.token, f.session.ID, f.handler.JWTSecret)
 			if card == nil {
 				t.Fatal("fixture stream token did not contain a recipe")
 			}

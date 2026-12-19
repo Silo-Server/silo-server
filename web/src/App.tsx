@@ -25,6 +25,7 @@ import { syncWebPushSubscription } from "@/lib/webPush";
 import { CHANGE_PASSWORD_PATH } from "@/hooks/usePostSignInNavigation";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
+import { canUsePageTransitions } from "@/hooks/useViewTransition";
 import { useNavigationDirection } from "@/hooks/useNavigationDirection";
 import { useScrollRestoration } from "@/hooks/useScrollRestoration";
 import { ThemeProvider } from "@/hooks/useTheme";
@@ -1107,7 +1108,21 @@ export default function App() {
   // Per-App-instance rather than a module-scope singleton: a router captures
   // the current history the moment it is built, and tests render App more than
   // once against different entries.
-  const [router] = useState(() => createBrowserRouter(appRoutes));
+  const [router] = useState(() => {
+    const router = createBrowserRouter(appRoutes);
+    // Back and Forward can replay transitions remembered before a reload or
+    // resize. Those navigations bypass the link and navigate helpers.
+    const subscribe = router.subscribe.bind(router);
+    router.subscribe = (listener) =>
+      subscribe((state, options) => {
+        if (options.viewTransitionOpts && !canUsePageTransitions()) {
+          listener(state, { ...options, viewTransitionOpts: undefined });
+        } else {
+          listener(state, options);
+        }
+      });
+    return router;
+  });
 
   return <RouterProvider router={router} />;
 }

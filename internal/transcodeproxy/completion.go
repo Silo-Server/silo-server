@@ -23,7 +23,9 @@ const (
 	RequestHeader = "X-Silo-Transcode-Proxy"
 	// GenerationHeader carries an opaque session-incarnation and FFmpeg-timeline
 	// token. It is private to Silo hops and must not be forwarded to the client.
-	GenerationHeader = "X-Silo-Transcode-Segment-Generation"
+	// It is the header a relay permit's signature covers on an
+	// acknowledgement, so the two names are one.
+	GenerationHeader = nodeauth.RelayGenerationHeader
 )
 
 var representationRequestHeaders = []string{
@@ -110,7 +112,9 @@ func AcknowledgeAsync(ctx context.Context, client *http.Client, nodeURL, segment
 // Acknowledge reports a completed downstream response to the transcode node at
 // nodeURL for the segment at segmentPath. The opaque generation token makes
 // delayed acknowledgements harmless after a restart or reconstruction. The
-// request is signed with the node's own key from keys.
+// request is signed with the node's own key from keys, or under the relay
+// permit keys holds. A permit's signature covers the generation, so it is set
+// before signing.
 func Acknowledge(ctx context.Context, client *http.Client, nodeURL, segmentPath string, keys nodeauth.Keyring, generation string) error {
 	if client == nil {
 		client = http.DefaultClient
@@ -125,10 +129,10 @@ func Acknowledge(ctx context.Context, client *http.Client, nodeURL, segmentPath 
 	if err != nil {
 		return fmt.Errorf("build acknowledgement: %w", err)
 	}
+	req.Header.Set(GenerationHeader, generation)
 	if err := nodeauth.SignTranscode(req, nodeURL, keys); err != nil {
 		return fmt.Errorf("sign acknowledgement: %w", err)
 	}
-	req.Header.Set(GenerationHeader, generation)
 	resp, err := telemetry.DoTrustedNode(client, req, "stream_ack")
 	if err != nil {
 		return fmt.Errorf("send acknowledgement: %w", err)

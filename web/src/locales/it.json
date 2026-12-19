@@ -2105,10 +2105,22 @@
       "value": "Salta riassunto"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Questo file video sembra danneggiato. Prova un’altra versione o segnala il problema all’amministratore del server."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Torna indietro"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "È stata saltata una sezione danneggiata del video."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2763,7 +2775,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "Sfoca la miniatura di un episodio finché non inizi a guardarlo, così l’immagine non rivela la trama."
+      "value": "Sfoca la miniatura di un episodio finché non inizi a guardarlo."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2787,7 +2799,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "Lingua di riserva che Silo preferisce per titoli, descrizioni e immagini."
+      "value": "Lingua preferita per titoli, descrizioni e immagini, quando disponibile."
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2817,7 +2829,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "Mostra nei dettagli del contenuto un’età minima consigliata fornita da un servizio di valutazione, come Common Sense Media."
+      "value": "Mostra l’età consigliata nelle pagine dei titoli. Non limita la riproduzione."
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2937,7 +2949,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Mostra la sezione Audiolibri nella navigazione."
+      "value": "Mostra le librerie di audiolibri nella navigazione."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3928,6 +3940,18 @@
     {
       "type": 0,
       "value": "Numero di episodi sulle serie non iniziate"
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "Eccezioni per profilo ai badge personalizzati delle locandine definiti dal server."
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "Badge personalizzati delle locandine"
     }
   ],
   "settingsManifest.ui.custom_css.description": [
@@ -76308,6 +76332,163 @@
       "value": "Colori"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "Elimina"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "Questa operazione rimuove l’overlay personalizzato e le relative assegnazioni dei badge da tutte le schede. Le immagini caricate restano nella libreria immagini."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "Eliminare “"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”?"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "Elimina "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "Gestisci i badge personalizzati delle locandine definiti tramite l’API v2 con una chiave API "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", basati su elenchi espliciti di titoli o su raccolte e spesso mantenuti sincronizzati da strumenti esterni come Kometa."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "Nessun overlay personalizzato. Definiscili tramite l’API v2 o collega uno strumento di overlay di terze parti con una chiave API admin:overlays."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Impossibile eliminare l’overlay personalizzato."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "Impossibile aggiornare l’overlay personalizzato."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "Overlay personalizzati"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "Caricamento degli overlay personalizzati…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · Elementi espliciti"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "Raccolta"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "La raccolta associata è stata eliminata."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " titolo"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " di titoli"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " titoli"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -84317,13 +84498,59 @@
   "web.admin.settings.playback.watch.minResume": [
     {
       "type": 0,
-      "value": "Mostra in Continua a guardare dopo il"
+      "value": "Mostra in Continua a guardare dopo"
     }
   ],
   "web.admin.settings.playback.watch.minResumeDescription": [
     {
       "type": 0,
       "value": "I progressi inferiori a questo valore vengono ignorati."
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Unità"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minuto di riproduzione"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "di minuti di riproduzione"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minuti di riproduzione"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% della durata"
     }
   ],
   "web.admin.settings.providers.clear": [
@@ -90374,7 +90601,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Mostra in Continua a guardare dopo (%)"
+      "value": "Mostra in Continua a guardare dopo"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [
@@ -109984,6 +110211,24 @@
       "value": "server"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "Indirizzo copiato"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "Impossibile copiare l’indirizzo. Selezionalo e copialo manualmente."
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "Su iPhone, iPad o Mac, scegli Accedi con un codice in Silo. Se sei sullo stesso dispositivo, incolla l’indirizzo del server e il codice."
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -109994,6 +110239,12 @@
     {
       "type": 0,
       "value": "Codice copiato"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "Copia indirizzo"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -110030,6 +110281,18 @@
     {
       "type": 0,
       "value": "Inserisci il codice manualmente"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "Inserisci l’indirizzo del server e il codice in Silo per creare il tuo account. Chiunque abbia questo codice può unirsi al posto tuo. Non condividerlo."
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "Inserisci l’indirizzo del server e il codice in Silo per accedere. Chiunque abbia questo codice può accedere a questo account. Non condividerlo."
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -165039,6 +165302,12 @@
     {
       "type": 0,
       "value": "Anno"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "Personalizzati"
     }
   ],
   "web.settings.overlays.category.metadata.description": [

@@ -192,7 +192,7 @@ func TestClearOverrideNameConflictOnTheWireDB(t *testing.T) {
 func enrollSetSigner(t *testing.T, pool *pgxpool.Pool, userID int) string {
 	t.Helper()
 	kid := uuid.NewString()
-	public := make([]byte, 65)
+	public := make([]byte, 32)
 	if _, err := rand.Read(public); err != nil {
 		t.Fatal(err)
 	}

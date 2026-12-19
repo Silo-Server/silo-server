@@ -58,6 +58,7 @@ func TestRestorePluginProvisioningDB(t *testing.T) {
 		{name: "older separate restore", older: true, separate: true},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
+			t.Parallel()
 			ctx := t.Context()
 			source, sourceURL := backuptest.Database(t)
 			seedPluginProvisionRestore(t, source, "backup-plugin", "1.0.0")

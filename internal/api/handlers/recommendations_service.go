@@ -510,9 +510,13 @@ func (h *RecommendationsHandler) TasteSeedItems(ctx context.Context, userID int,
 		slog.ErrorContext(ctx, "TasteSeedItems: hydrate failed", "component", "api", "user_id", userID, "profile_id", profileID, "error", err)
 		return nil, 0, recommendationsUnavailable("Failed to hydrate taste seed items")
 	}
+	// Hydration checks current access. A cached title can also have lost
+	// its match or poster since it was ranked.
 	itemMap := make(map[string]*models.MediaItem, len(mediaItems))
 	for _, mi := range mediaItems {
-		itemMap[mi.ContentID] = mi
+		if mi.Status == "matched" && mi.PosterPath != "" {
+			itemMap[mi.ContentID] = mi
+		}
 	}
 	stateMap := h.resolveTasteSeedUserStates(ctx, userID, profileID, mediaItems)
 	posters := h.tasteSeedPosterURLs(ctx, mediaItems, filter.Artwork())

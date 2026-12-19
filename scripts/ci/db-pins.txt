@@ -135,11 +135,13 @@
 
 # Card play targets: leaf cards and a validated anchor hint resolve without a
 # watch-progress query, a page of cards reads the profile's resumable progress
-# once, and the PostgreSQL path picks what the general path picks.
+# once, a walked episode's completion is a primary-key lookup, and the
+# PostgreSQL path picks what the general path picks.
 ./internal/catalog TestPlayableTargetResolverProfileStateAvailabilityAndAccess
 ./internal/catalog TestPlayableTargetResolverResumesDeepInsideLongSeries
 ./internal/catalog TestPlayableTargetResolverStaleCompletedProgressPlan
 ./internal/catalog TestPlayableTargetResolverAnchoredCompletedRangePlan
+./internal/catalog TestPlayableTargetResolverLocalSeriesCompletionLookupPlan
 ./internal/catalog TestCatalogOverlaySummariesBreakTiesLikeSections
 # Card badges use a Limit over the rank index for each card.
 ./internal/catalog TestOverlaySummariesReadWinnersFromRankIndexDB
@@ -158,6 +160,12 @@
 # A page of series reads the profile's progress by each series' key range and
 # matches the per-episode rollup, unanchored episode IDs included.
 ./internal/userstore/pgstore TestSeriesWatchCountsReadsProgressByKeyRangeDB
+
+# Per-row completed-progress probes read by primary key in their generic
+# plans, never through the completed-history cursor index, which cannot seek
+# one item: card played flags and the hide-watched watchlist's episode check.
+./internal/userstore/pgstore TestItemUserFlagsPlayedProbeUsesPrimaryKeyDB
+./internal/catalog TestWatchlistVisibleSeriesProbeUsesPrimaryKeyDB
 
 # Home Recently Added TV: the newest cards take one round trip for the cutoff
 # and one for the window, with the JIT guard in the same batches.
@@ -432,3 +440,6 @@
 ./internal/metadata TestScanCostCounterSeesNestedWritesDB
 ./internal/historyimport TestMappingTargetsInOneRead
 ./internal/historyimport TestMatchAllEpisodeReadBudget
+
+# Custom card overlays: hot-path card badge lookup uses a composite index on custom_overlay_items.
+./internal/overlays TestCustomOverlayBadgeLookupUsesCompositeIndexDB
