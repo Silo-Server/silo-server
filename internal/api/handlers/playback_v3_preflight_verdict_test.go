@@ -175,7 +175,9 @@ func TestValidateLocalTransportCapabilitiesV3MarksOnlyDefiniteMismatchIneligible
 }
 
 // The API cannot tone-map PQ here, so only the remote node can run
-// either recipe. A mount conflict rules it out for both.
+// either recipe. A refusal the node tags as its mount's rules it out for
+// both. An untagged 409, from an older node or a text subtitle the node
+// could not stage, keeps the software retry.
 func TestPrepareTransportV3RemoteToneMapRefusal(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
@@ -184,8 +186,9 @@ func TestPrepareTransportV3RemoteToneMapRefusal(t *testing.T) {
 		proxyOnly  bool
 		wantStarts int32
 	}{
-		{"mount mismatch", http.StatusConflict, "", false, 1},
-		{"proxy-only routing without a pinned retry", http.StatusConflict, "", true, 1},
+		{"mount mismatch", http.StatusConflict, transcodenode.MountMismatchCode, false, 1},
+		{"proxy-only routing without a pinned retry", http.StatusConflict, transcodenode.MountMismatchCode, true, 1},
+		{"untagged conflict", http.StatusConflict, "", false, 2},
 		{"mount not answering", http.StatusServiceUnavailable, transcodenode.MountUnresponsiveCode, false, 1},
 		{"unclassified refusal", http.StatusServiceUnavailable, "", false, 2},
 		{"hardware unavailable", http.StatusServiceUnavailable, transcodenode.ToneMapExecutorUnavailableCode, false, 2},
@@ -234,7 +237,7 @@ func refusedToneMapStartV3(t *testing.T, mode tonemap.Mode, status int, code str
 			}}})
 		case r.Method == http.MethodPost && r.URL.Path == "/transcode/start":
 			nodeStarts.Add(1)
-			if code == transcodenode.MountUnresponsiveCode {
+			if code == transcodenode.MountMismatchCode || code == transcodenode.MountUnresponsiveCode {
 				w.Header().Set(transcodenode.SourceErrorHeader, code)
 			} else if code != "" {
 				w.Header().Set(transcodenode.ToneMapExecutionErrorHeader, code)

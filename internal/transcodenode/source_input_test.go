@@ -92,15 +92,28 @@ func TestToneMapRevisionOnNodePassesTheNodeFile(t *testing.T) {
 	}
 }
 
-func TestStartIdentifiesUnresponsiveMount(t *testing.T) {
-	server := newTestServer(t)
+// A start the node's mount refuses names that cause, so the core skips the
+// node on a software retry instead of guessing from its own records.
+func TestStartNamesItsMountRefusal(t *testing.T) {
 	const grant = "/media/movie.mkv"
-	sourcesOf(server).refuse(grant, fmt.Errorf("open: %w", nodesource.ErrMountUnresponsive))
-	rr := postStartRequest(t, server, TranscodeStartRequest{
-		SessionID: "unresponsive-mount", InputPath: grant,
-		TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2,
-	})
-	if rr.Code != http.StatusServiceUnavailable || rr.Header().Get("X-Silo-Source-Error") != "mount_unresponsive" {
-		t.Fatalf("unresponsive mount returned %d, headers %v", rr.Code, rr.Header())
+	for name, tc := range map[string]struct {
+		refusal error
+		status  int
+		code    string
+	}{
+		"mount mismatch":      {refusal: &nodesource.MountMismatchError{Path: grant, NodeErr: os.ErrNotExist}, status: http.StatusConflict, code: "mount_mismatch"},
+		"mount not answering": {refusal: fmt.Errorf("open: %w", nodesource.ErrMountUnresponsive), status: http.StatusServiceUnavailable, code: "mount_unresponsive"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := newTestServer(t)
+			sourcesOf(server).refuse(grant, tc.refusal)
+			rr := postStartRequest(t, server, TranscodeStartRequest{
+				SessionID: "refused-mount", InputPath: grant,
+				TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2,
+			})
+			if rr.Code != tc.status || rr.Header().Get("X-Silo-Source-Error") != tc.code {
+				t.Fatalf("refused mount returned %d, headers %v; want %d with %q", rr.Code, rr.Header(), tc.status, tc.code)
+			}
+		})
 	}
 }

@@ -301720,7 +301720,18 @@
                 }
               }
             },
-            "description": "Conflict"
+            "description": "Conflict",
+            "headers": {
+              "X-Silo-Source-Error": {
+                "description": "The node's local mount does not show the approved revision. Changing the tone-map mode cannot help this start. Absent when the node could not stage a text subtitle.",
+                "schema": {
+                  "enum": [
+                    "mount_mismatch"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
           },
           "410": {
             "content": {

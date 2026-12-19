@@ -578,7 +578,7 @@ func TestDirectStartAfterMountRefusal(t *testing.T) {
 		{"lost proxy and preflight rejection", true, http.StatusUnprocessableEntity, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			response := startAfterWorkerRefusal(t, tc.loseProxy, tc.softwareStatus, nodepool.SourceAccessLocal)
+			response := startAfterWorkerRefusal(t, tc.loseProxy, tc.softwareStatus, false, nodepool.SourceAccessLocal)
 			if tc.wantPrefix == "" {
 				if response.Terminal == nil || response.Terminal.Reason != transcodeStartFailedReasonV3 || !response.Terminal.Retryable {
 					t.Fatalf("want retryable worker refusal, got %+v", response.Terminal)
@@ -591,15 +591,25 @@ func TestDirectStartAfterMountRefusal(t *testing.T) {
 }
 
 // A worker reading from the core can stage a text track on the next
-// attempt after a temporary read failure. There is no other executor.
+// attempt after a temporary read failure. There is no other executor. Its
+// untagged 409 keeps the retry even while the core still records the worker
+// as reading its own mount, as during a source access change.
 func TestDirectStartRetriesRelayedSubtitleStaging(t *testing.T) {
-	response := startAfterWorkerRefusal(t, false, 0, nodepool.SourceAccessCore)
-	if response.PlaybackPlan == nil || response.PlaybackPlan.Subtitle.Mode != playback.SubtitleBurnInV3 {
-		t.Fatalf("want a playable burn-in after retry, got plan=%+v terminal=%+v", response.PlaybackPlan, response.Terminal)
+	for _, recorded := range []string{nodepool.SourceAccessCore, nodepool.SourceAccessLocal} {
+		t.Run(recorded, func(t *testing.T) {
+			response := startAfterWorkerRefusal(t, false, 0, true, recorded)
+			if response.PlaybackPlan == nil || response.PlaybackPlan.Subtitle.Mode != playback.SubtitleBurnInV3 {
+				t.Fatalf("want a playable burn-in after retry, got plan=%+v terminal=%+v", response.PlaybackPlan, response.Terminal)
+			}
+		})
 	}
 }
 
-func startAfterWorkerRefusal(t *testing.T, loseProxy bool, softwareStatus int, sourceAccess string) playback.DecisionResponseV3 {
+// startAfterWorkerRefusal starts playback where the hardware worker, which
+// the core records with recordedAccess, refuses its first start: with an
+// untagged 409 for subtitleStaging, otherwise with its mount's tagged 409, or
+// 503 when it also loses the proxy.
+func startAfterWorkerRefusal(t *testing.T, loseProxy bool, softwareStatus int, subtitleStaging bool, recordedAccess string) playback.DecisionResponseV3 {
 	t.Helper()
 	f := newDirectStartV3(t, &directStateV3{enrolled: true, device: directconn.DeviceDirect{Policy: "automatic", APIReady: true, ConnectionKey: "direct:path-1", PathGeneration: 3}}, 1)
 	file := stableToneMapTransportFileV3(t)
@@ -615,7 +625,7 @@ func startAfterWorkerRefusal(t *testing.T, loseProxy bool, softwareStatus int, s
 	video.DVBLCompatIDPresent = false
 	video.DVBLPresent = false
 	video.DVRPUPresent = false
-	if sourceAccess == nodepool.SourceAccessCore {
+	if subtitleStaging {
 		file.SubtitleTracks = []models.SubtitleTrack{{Index: 0, Codec: "ass"}}
 		f.request.SubtitleTrackIndex = new(0)
 	}
@@ -638,6 +648,20 @@ func startAfterWorkerRefusal(t *testing.T, loseProxy bool, softwareStatus int, s
 	proxies := nodepool.NewProxyPool()
 	proxies.SetNodes([]*nodepool.Node{{ID: 41, URL: testLANProxyURL, Enabled: true, Healthy: true}})
 	var refusals atomic.Int32
+	refuse := func(w http.ResponseWriter) {
+		refusals.Add(1)
+		switch {
+		case loseProxy:
+			proxies.SetNodes(nil)
+			w.Header().Set(transcodenode.SourceErrorHeader, transcodenode.MountUnresponsiveCode)
+			w.WriteHeader(http.StatusServiceUnavailable)
+		case subtitleStaging:
+			w.WriteHeader(http.StatusConflict)
+		default:
+			w.Header().Set(transcodenode.SourceErrorHeader, transcodenode.MountMismatchCode)
+			w.WriteHeader(http.StatusConflict)
+		}
+	}
 	worker := func(hardware bool) *httptest.Server {
 		caps := tonemap.Capabilities{{Mode: tonemap.ModeSoftware, Backend: tonemap.BackendSoftware, Filter: tonemap.SoftwareFilterBT2390, SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ}}}
 		if hardware {
@@ -648,15 +672,8 @@ func startAfterWorkerRefusal(t *testing.T, loseProxy bool, softwareStatus int, s
 			case "/hw-capabilities":
 				writeJSON(w, http.StatusOK, playback.HWAccelInfo{Transformations: registry.Advertised(), ToneMapCapabilities: caps})
 			case "/transcode/start":
-				if hardware && (sourceAccess != nodepool.SourceAccessCore || refusals.Load() == 0) {
-					refusals.Add(1)
-					if loseProxy {
-						proxies.SetNodes(nil)
-						w.Header().Set(transcodenode.SourceErrorHeader, transcodenode.MountUnresponsiveCode)
-						w.WriteHeader(http.StatusServiceUnavailable)
-					} else {
-						w.WriteHeader(http.StatusConflict)
-					}
+				if hardware && (!subtitleStaging || refusals.Load() == 0) {
+					refuse(w)
 					return
 				}
 				if softwareStatus == http.StatusUnprocessableEntity {
@@ -673,7 +690,7 @@ func startAfterWorkerRefusal(t *testing.T, loseProxy bool, softwareStatus int, s
 		return node
 	}
 	transcodes := nodepooltest.NewTranscodePool()
-	nodes := []*nodepool.Node{{ID: 1, URL: worker(true).URL, SourceAccess: sourceAccess, Enabled: true, Healthy: true}}
+	nodes := []*nodepool.Node{{ID: 1, URL: worker(true).URL, SourceAccess: recordedAccess, Enabled: true, Healthy: true}}
 	if softwareStatus != 0 {
 		nodes = append(nodes, &nodepool.Node{ID: 2, URL: worker(false).URL, Enabled: true, Healthy: true})
 	} else {

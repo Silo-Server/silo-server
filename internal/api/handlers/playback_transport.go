@@ -16,7 +16,6 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/logredact"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
-	"github.com/Silo-Server/silo-server/internal/nodesource"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/tonemap"
 	"github.com/Silo-Server/silo-server/internal/transcodenode"
@@ -66,8 +65,8 @@ func (h *PlaybackHandler) startRemotePlaybackTransport(ctx context.Context, node
 		if nodepool.RefusedAtCapacity(response) {
 			nodepool.ReportAtCapacity(h.NodePlanner, nodeURL)
 		}
-		if response.StatusCode == http.StatusServiceUnavailable && response.Header.Get(transcodenode.SourceErrorHeader) == transcodenode.MountUnresponsiveCode {
-			return transcodenode.TranscodeStartResponse{}, response.StatusCode, nodesource.ErrMountUnresponsive
+		if sourceErr := transcodenode.StartSourceError(response.StatusCode, response.Header.Get(transcodenode.SourceErrorHeader)); sourceErr != nil {
+			return transcodenode.TranscodeStartResponse{}, response.StatusCode, sourceErr
 		}
 		if request.ToneMapMode != "" {
 			if validationErr := transcodenode.ToneMapExecutionErrorForResponse(

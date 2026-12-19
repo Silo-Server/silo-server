@@ -5210,8 +5210,10 @@ func (h *PlaybackHandler) prepareRemoteTransportV3(r *http.Request, session *pla
 		"status", status,
 		"outcome", remoteOutcome,
 	)
-	mountUnresponsive := errors.Is(err, nodesource.ErrMountUnresponsive)
-	if err != nil && !mountUnresponsive {
+	// Only the node can tell its mount refusal from a text subtitle it could
+	// not stage, and only that refusal rules it out for a software retry.
+	mountRefusal := errors.Is(err, nodesource.ErrMountMismatch) || errors.Is(err, nodesource.ErrMountUnresponsive)
+	if err != nil && !mountRefusal {
 		if req.ToneMapMode != "" && (errors.Is(err, tonemap.ErrSourceRevisionChanged) ||
 			errors.Is(err, tonemap.ErrSourcePreflightRejected) ||
 			errors.Is(err, playback.ErrToneMapSourceValidationUnavailable) ||
@@ -5227,15 +5229,12 @@ func (h *PlaybackHandler) prepareRemoteTransportV3(r *http.Request, session *pla
 	}
 	if status != http.StatusAccepted {
 		h.tm.StopRemoteTranscode(transportID, node.URL)
-		// A worker reading through the core can return 409 when a temporary
-		// read failure prevents staging text subtitles. Keep its software retry.
-		relayedText := node.SourceAccess == nodepool.SourceAccessCore && req.SubtitleBurnIn && !playback.NeedsBurnIn(req.SubtitleCodec)
 		return preparedTransportV3{}, &transportErrorV3{
 			reason:            transcodeStartFailedReasonV3,
 			message:           "The selected transcode node rejected the playback transport.",
 			retryable:         true,
 			cause:             err,
-			nodeStartConflict: status == http.StatusConflict && !relayedText || mountUnresponsive,
+			nodeStartConflict: mountRefusal,
 		}
 	}
 	if err := transcodenode.ValidateAudioRecipeAttestation(req, nodeResp); err != nil {

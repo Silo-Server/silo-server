@@ -1,18 +1,50 @@
 package transcodenode
 
 import (
+	"errors"
 	"net/http"
 	"reflect"
 	"strconv"
 
+	"github.com/Silo-Server/silo-server/internal/nodesource"
 	"github.com/Silo-Server/silo-server/internal/workerprotocol"
 	"github.com/danielgtaylor/huma/v2"
 )
 
+// A start refused by the node's own mount names the cause in
+// SourceErrorHeader, so the core skips the node on a software retry.
 const (
 	SourceErrorHeader     = "X-Silo-Source-Error"
+	MountMismatchCode     = "mount_mismatch"
 	MountUnresponsiveCode = "mount_unresponsive"
 )
+
+// startSourceErrorCode is the SourceErrorHeader value for a start whose
+// source failed to open, or "" when the node's mount did not cause it.
+func startSourceErrorCode(err error) string {
+	switch {
+	case errors.Is(err, nodesource.ErrMountMismatch):
+		return MountMismatchCode
+	case errors.Is(err, nodesource.ErrMountUnresponsive):
+		return MountUnresponsiveCode
+	default:
+		return ""
+	}
+}
+
+// StartSourceError is the mount failure a refused start names, or nil when
+// it names none. A 409 without the header is a text subtitle that a node
+// reading through the core could not stage, or comes from an older node.
+func StartSourceError(statusCode int, code string) error {
+	switch {
+	case statusCode == http.StatusConflict && code == MountMismatchCode:
+		return nodesource.ErrMountMismatch
+	case statusCode == http.StatusServiceUnavailable && code == MountUnresponsiveCode:
+		return nodesource.ErrMountUnresponsive
+	default:
+		return nil
+	}
+}
 
 // ProtocolTranscodeStart describes the existing private start/replace command.
 func ProtocolTranscodeStart(schemas huma.Registry) workerprotocol.Operation {
@@ -45,6 +77,10 @@ func ProtocolTranscodeStart(schemas huma.Registry) workerprotocol.Operation {
 	for _, status := range []string{"422", "503"} {
 		op.Responses[status].Headers = map[string]*huma.Param{ToneMapExecutionErrorHeader: {Description: "Existing tone-map refusal code when available.", Schema: &huma.Schema{Type: huma.TypeString}}}
 	}
+	op.Responses["409"].Headers = map[string]*huma.Param{SourceErrorHeader: {
+		Description: "The node's local mount does not show the approved revision. Changing the tone-map mode cannot help this start. Absent when the node could not stage a text subtitle.",
+		Schema:      &huma.Schema{Type: huma.TypeString, Enum: []any{MountMismatchCode}},
+	}}
 	op.Responses["503"].Headers[SourceErrorHeader] = &huma.Param{
 		Description: "The node could not check its local mount. Changing the tone-map mode cannot help this start.",
 		Schema:      &huma.Schema{Type: huma.TypeString, Enum: []any{MountUnresponsiveCode}},

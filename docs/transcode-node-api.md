@@ -256,11 +256,11 @@ the core approves, never on `input_path`, and renews it while the job runs; a
 source the core stops renewing ends the job. A missing or refused grant answers
 `400`, a node mount that does not show the approved file at its size `409`, and a core
 the node cannot reach or a node mount that is not answering `503`.
-On `POST /transcode/start` only, an unresponsive mount adds
-`X-Silo-Source-Error: mount_unresponsive` to the `503` so the core can skip
-that node on a software tone-map retry. A node with core source access reads the approved
+On `POST /transcode/start` only, the node names a mount refusal in
+`X-Silo-Source-Error`, `mount_mismatch` on the `409` and `mount_unresponsive`
+on the `503`, so the core can skip that node on a software tone-map retry. A node with core source access reads the approved
 revision from the core through a loopback relay instead of its own mount, and
-answers a start `409` when its text subtitle burn-in cannot be staged. The
+answers a start `409` without that header when its text subtitle burn-in cannot be staged. The
 download execution fingerprint leaves `source_grant` out. See
 [source grants](architecture/transcode-nodes.md#source-grants) and
 [core source access](architecture/transcode-nodes.md#core-source-access).

@@ -379,13 +379,15 @@ recipe checks, GPU admission and the configuration reload guard run before
 execution. Same-ID replacement may remove the predecessor before a later start
 fails.
 
-When the local mount does not answer, the node includes
-`X-Silo-Source-Error: mount_unresponsive` on the 503. The core skips that
-node on a software tone mapping retry after this 503 or a mount mismatch
-(409). A node reading through the core can also return 409 when it cannot
-stage text subtitles. The core keeps the software retry in that case because
-a temporary read failure can clear. Other 503s, including those from older
-nodes that omit the header, keep their existing retry behavior.
+When its local mount refuses the source, the node names the cause in
+`X-Silo-Source-Error`: `mount_mismatch` on the 409 when the mount does not
+show the approved revision, and `mount_unresponsive` on the 503 when the mount
+does not answer. The core skips that node on a software tone mapping retry
+only after one of these. A node reading through the core returns an untagged
+409 when it cannot stage text subtitles, and the core keeps the software retry
+because a temporary read failure can clear. Untagged 409s and 503s, including
+those from older nodes that omit the header, keep their existing retry
+behavior.
 
 Success is 202 with JSON-encoded `TranscodeStartResponse`, including available
 recipe attestations. The current handler does not set Content-Type: the HTTP
