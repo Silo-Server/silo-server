@@ -98,11 +98,8 @@ export async function createSessionAppCode(
 export type AppCodeStatus = V2Result<"GET /api/v2/auth/app-codes/{id}">;
 
 export async function readAppCodeStatus(id: string, signal?: AbortSignal): Promise<AppCodeStatus> {
-  return v2("GET /api/v2/auth/app-codes/{id}", {
-    path: { id },
-    signal,
-    retryAuthentication: false,
-  });
+  // A read with no side effect: it may refresh an expired access token.
+  return v2("GET /api/v2/auth/app-codes/{id}", { path: { id }, signal });
 }
 
 /** What a redeemed sign-in link hands its holder. */

@@ -155324,7 +155324,7 @@
   "web.settings.setupDevice.codeInstructions": [
     {
       "type": 0,
-      "value": "In the Silo app, choose Scan setup code and point your camera here. Only scan it with your own phone or tablet."
+      "value": "Scan this code with the Silo app on your phone or tablet. Only scan it with your own device."
     }
   ],
   "web.settings.setupDevice.codeTitle": [
@@ -155339,6 +155339,12 @@
       "value": "Show a code, then scan it with the Silo app on your phone or tablet. It signs in as you, with no password."
     }
   ],
+  "web.settings.setupDevice.keyReplaced": [
+    {
+      "type": 0,
+      "value": "Your account key changed after that device signed in. Remove any devices you don't recognize below, and ask your server's administrator to reset your account key."
+    }
+  ],
   "web.settings.setupDevice.notYou": [
     {
       "type": 0,
@@ -155348,7 +155354,7 @@
   "web.settings.setupDevice.removeFailed": [
     {
       "type": 0,
-      "value": "Couldn't remove it. Try again from your device list."
+      "value": "Couldn't remove it. Try again."
     }
   ],
   "web.settings.setupDevice.removed": [
@@ -155384,7 +155390,7 @@
     },
     {
       "type": 0,
-      "value": " just now."
+      "value": "."
     }
   ],
   "web.settings.setupDevice.usedTitle": [

@@ -523,6 +523,7 @@
 ./internal/auth TestAppCodeCleanupSkipsHeldRowsDB
 ./internal/auth TestSetupAppCodeDB
 ./internal/auth TestPreviewAppCodeAfterSignOutDB
+./internal/auth TestPreviewAppCodeAfterLocalPasswordsOffDB
 ./internal/auth TestUndoSetupAppCodeDB
 ./internal/auth TestRedeemSignInLinkDB
 ./internal/auth TestRedeemSignInLinkConcurrentDB

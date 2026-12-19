@@ -165,9 +165,9 @@ func (f *fakeAppKeys) ReadSessionAppCode(context.Context, *auth.Claims, string) 
 	return f.appCodeStatus, nil
 }
 
-func (f *fakeAppKeys) UndoSetupAppCode(context.Context, *auth.Claims, string) error {
+func (f *fakeAppKeys) UndoSetupAppCode(context.Context, *auth.Claims, string) (bool, error) {
 	f.calls++
-	return f.appCodeErr
+	return false, f.appCodeErr
 }
 
 func (f *fakeAppKeys) PreviewAppCode(context.Context, string) (auth.AppCodePreview, error) {

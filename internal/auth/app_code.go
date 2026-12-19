@@ -729,18 +729,25 @@ func (a *AppKeySignIn) PreviewAppCode(ctx context.Context, code string) (AppCode
 	if !enabled || (linked && role == models.RoleAdmin) {
 		return AppCodePreview{}, ErrAppCodeInvalid
 	}
-	// A session code works only while the session that issued it is live
-	// under the same provider binding, as redeemSession checks last; the
-	// preview names the account no sooner than a redeem would.
+	// The preview names the account no sooner than a redeem would sign the
+	// app in: a session code only while the session that issued it is live
+	// under the same provider binding (redeemSession checks it last), and
+	// every code only while the sign-in policy redeem applies still allows
+	// it. A sign-in link's code is unbound, so that is the local password
+	// policy.
+	binding := KeyBinding{}
 	if kind == appCodeKindSession {
+		binding = KeyBinding{IdentityID: identityID, ProviderBound: providerBound}
 		issuing, err := sessionProviderChainOf(ctx, a.pool, derefString(sessionID), userID)
-		if errors.Is(err, ErrSessionRevoked) ||
-			(err == nil && !issuing.binding().same(KeyBinding{IdentityID: identityID, ProviderBound: providerBound})) {
+		if errors.Is(err, ErrSessionRevoked) || (err == nil && !issuing.binding().same(binding)) {
 			return AppCodePreview{}, ErrAppCodeInvalid
 		}
 		if err != nil {
 			return AppCodePreview{}, err
 		}
+	}
+	if err := a.previewSignInPolicy(ctx, userID, binding); err != nil {
+		return AppCodePreview{}, err
 	}
 	return out, nil
 }
@@ -751,18 +758,23 @@ func (a *AppKeySignIn) PreviewAppCode(ctx context.Context, code string) (AppCode
 // enrolled the account's person key (the account had none), it also revokes
 // that person key and every device key it vouched for, so whoever scanned
 // the code keeps no way to add devices. A person key the account held
-// before the redeem is never touched. An unknown handle, another session's code and an unredeemed code are
+// before the redeem is never touched. replaced reports that the person key
+// the redeem enrolled was itself replaced since (replacePersonKey from a
+// session): the undo can't tell whether the account's owner or whoever
+// scanned the code made the new key, so it leaves that key alone and the
+// panel tells the person to review their devices and ask an administrator to
+// reset the account key. An unknown handle, another session's code and an unredeemed code are
 // ErrAppCodeInvalid.
-func (a *AppKeySignIn) UndoSetupAppCode(ctx context.Context, claims *Claims, handle string) error {
+func (a *AppKeySignIn) UndoSetupAppCode(ctx context.Context, claims *Claims, handle string) (replaced bool, err error) {
 	if !claims.IsOwnLoginSession() {
-		return NotOwnSessionError(claims)
+		return false, NotOwnSessionError(claims)
 	}
 	if _, err := allowedSessionOrigin(ctx, a.pool, claims, ActionManageKeys); err != nil {
-		return err
+		return false, err
 	}
 	id, err := uuid.Parse(handle)
 	if err != nil {
-		return ErrAppCodeInvalid
+		return false, ErrAppCodeInvalid
 	}
 	var ended []string
 	err = a.inTx(ctx, func(tx pgx.Tx) error {
@@ -803,14 +815,46 @@ func (a *AppKeySignIn) UndoSetupAppCode(ctx context.Context, claims *Claims, han
 			}
 			ended = append(ended, gone...)
 		}
-		if personID != nil {
-			return revokePersonKeyTx(ctx, tx, claims.UserID, *personID)
+		if personID == nil {
+			return nil
 		}
-		return nil
+		// Replaced since the redeem: the recorded key is revoked and the
+		// account holds a newer live one.
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM auth_person_keys old
+				JOIN auth_person_keys live ON live.user_id = old.user_id AND live.revoked_at IS NULL AND live.id <> old.id
+				WHERE old.id = $1 AND old.user_id = $2 AND old.revoked_at IS NOT NULL)`,
+			*personID, claims.UserID).Scan(&replaced); err != nil {
+			return fmt.Errorf("checking the redeemed person key: %w", err)
+		}
+		return revokePersonKeyTx(ctx, tx, claims.UserID, *personID)
 	})
 	if err != nil {
-		return err
+		return false, err
 	}
 	withdrawEndedSessions(ctx, a.withdrawer, claims.UserID, ended)
+	return replaced, nil
+}
+
+// previewSignInPolicy runs the sign-in policy a redeem applies (the provider
+// identity's expiry, then lockChain's local password or provider check under
+// the account lock) in a transaction it always rolls back, so a preview
+// changes nothing. A refusal is ErrAppCodeInvalid, as the redeem's refusal
+// reads to the app, which then opens normal sign-in.
+func (a *AppKeySignIn) previewSignInPolicy(ctx context.Context, userID int, binding KeyBinding) error {
+	if _, err := a.service.keyProviderExpiry(ctx, userID, binding); err != nil {
+		return ErrAppCodeInvalid
+	}
+	tx, err := a.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("previewing app code: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	user, err := lockEnabledUser(ctx, tx, userID)
+	if err != nil {
+		return ErrAppCodeInvalid
+	}
+	if _, err := lockChain(ctx, tx, user, binding); err != nil {
+		return ErrAppCodeInvalid
+	}
 	return nil
 }

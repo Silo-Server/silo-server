@@ -81,7 +81,7 @@ it("names the device that used the code and removes it on Not you", async () => 
   expect(await screen.findByRole("heading", { name: "Alex's iPhone is set up" })).toBeTruthy();
   // The device list below picks up the new device without a manual refresh.
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ["own-app-keys"] });
-  expect(screen.getByText("Used by Alex's iPhone just now.")).toBeTruthy();
+  expect(screen.getByText("Used by Alex's iPhone.")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Not you? Remove it" }));
   await waitFor(() =>
     expect(state.v2).toHaveBeenCalledWith("POST /api/v2/auth/app-codes/{id}/undo", {
@@ -124,4 +124,19 @@ it("shows the expired step when the server says so", async () => {
   const onRenew = mount();
   fireEvent.click(await screen.findByRole("button", { name: "Get a new code" }));
   expect(onRenew).toHaveBeenCalledTimes(1);
+});
+
+// When the scanner's account key was replaced before the undo, the panel says
+// removing the device may not be enough.
+it("warns when the account key changed after the setup", async () => {
+  state.readAppCodeStatus.mockResolvedValue({
+    state: "used",
+    expires_at: "2026-12-19T01:10:00Z",
+    used_at: "2026-12-19T01:02:00Z",
+    device: { id: "0c5f1a52-7e0c-4f0e-9f43-2f1f6f0c7d11", name: "Alex's iPhone", platform: "ios" },
+  });
+  state.v2.mockResolvedValue({ person_key_replaced: true });
+  mount();
+  fireEvent.click(await screen.findByRole("button", { name: "Not you? Remove it" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("Your account key changed");
 });

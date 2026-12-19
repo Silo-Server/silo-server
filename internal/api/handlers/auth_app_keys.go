@@ -220,6 +220,6 @@ func (h *AuthHandler) PreviewAppCode(ctx context.Context, code string) (auth.App
 }
 
 // UndoSetupAppCode revokes what a redeemed session code enrolled.
-func (h *AuthHandler) UndoSetupAppCode(ctx context.Context, claims *auth.Claims, handle string) error {
+func (h *AuthHandler) UndoSetupAppCode(ctx context.Context, claims *auth.Claims, handle string) (bool, error) {
 	return h.appKeys.UndoSetupAppCode(ctx, claims, handle)
 }

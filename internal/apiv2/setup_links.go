@@ -14,6 +14,10 @@ const androidPackage = "org.siloserver.silo"
 // setupReferrerVersion is the install referrer format the Silo app reads.
 const setupReferrerVersion = "1"
 
+// maxSetupReferrerBytes bounds the install referrer, as the setup link
+// contract promises the app.
+const maxSetupReferrerBytes = 1024
+
 // setupLinkServerParam names the server address in a setup link and in the
 // install referrer.
 const setupLinkServerParam = "server"
@@ -37,6 +41,11 @@ func setupLinksFor(serverAddress, code string) *SetupLinks {
 		// v names this referrer format, so the app tells it from Play's own
 		// utm_* referrers and from campaign links.
 		referrer := url.Values{"v": {setupReferrerVersion}, setupLinkServerParam: {serverAddress}, "code": {code}}.Encode()
+		// The app reads at most maxSetupReferrerBytes; a longer address
+		// (a long reverse-proxy path) gets the install-then-reopen route.
+		if len(referrer) > maxSetupReferrerBytes {
+			return out
+		}
 		out.PlayStoreURL = "https://play.google.com/store/apps/details?" +
 			url.Values{"id": {androidPackage}, "referrer": {referrer}}.Encode()
 	}

@@ -179,8 +179,7 @@ func registerAppCodes(reg *Registry) {
 
 	undo := humaOp(http.MethodPost, Prefix+"/auth/app-codes/{id}/undo", "undoAppCodeSetup", "app-keys",
 		"Remove what a used app code set up: \"Not you? Remove it\".")
-	undo.Description = "No body. From the login session that issued the code (getAppCodeStatus answers it used), it revokes the device key the redeem enrolled and ends that device's sessions. When the redeem also enrolled the account's person key (the account had none), it revokes that person key and every device key it vouched for, so whoever scanned the code keeps no way to add devices; a person key the account already held is never touched. Repeating it changes nothing. The same session rule as revokeAppDeviceKey: an API key, an administrator acting as the account and a session that may not manage keys are 403 permission_denied. Any other session's code, an unknown id, a code nobody redeemed and one the hourly cleanup has deleted are 404 app_code_invalid; revoke the device from listAppKeys instead. Refused in demo mode for a caller who is not an administrator."
-	undo.DefaultStatus = http.StatusNoContent
+	undo.Description = "No body. From the login session that issued the code (getAppCodeStatus answers it used), it revokes the device key the redeem enrolled and ends that device's sessions. When the redeem also enrolled the account's person key (the account had none), it revokes that person key and every device key it vouched for, so whoever scanned the code keeps no way to add devices; a person key the account already held is never touched. When the person key this setup enrolled was itself replaced since, the newer key is left alone and person_key_replaced is true. Repeating it changes nothing. The same session rule as revokeAppDeviceKey: an API key, an administrator acting as the account and a session that may not manage keys are 403 permission_denied. Any other session's code, an unknown id, a code nobody redeemed and one the hourly cleanup has deleted are 404 app_code_invalid; revoke the device from listAppKeys instead. Refused in demo mode for a caller who is not an administrator."
 	undo.Errors = []int{http.StatusForbidden, http.StatusNotFound}
 	Register(reg, Operation{Operation: undo, RetrySafety: RetrySafetyNaturalIdempotent, Class: ClassAuthenticated, ServiceBacked: true, Audited: true,
 		DemoRestricted: true, MaxBodyBytes: 1 << 10, Origins: grantedRefusedSignIn}, reg.undoAppCodeSetup)
@@ -273,15 +272,26 @@ func (reg *Registry) getAppCodeStatus(ctx context.Context, in *AppCodeStatusInpu
 	return &AppCodeStatusOutput{Body: out}, nil
 }
 
-func (reg *Registry) undoAppCodeSetup(ctx context.Context, in *AppCodeStatusInput) (*struct{}, error) {
+// AppCodeUndone is the undoAppCodeSetup response.
+type AppCodeUndone struct {
+	PersonKeyReplaced bool `json:"person_key_replaced" doc:"True when the person key this setup enrolled had already been replaced by a newer one (replacePersonKey), which the undo leaves alone: it can't tell whether the account's owner or whoever scanned the code made it. Show the person their devices and suggest an administrator reset the account key (revokeAdminUserPersonKey) if they don't recognize the change" example:"false"`
+}
+
+// AppCodeUndoneOutput is the undoAppCodeSetup response.
+type AppCodeUndoneOutput struct {
+	Body AppCodeUndone
+}
+
+func (reg *Registry) undoAppCodeSetup(ctx context.Context, in *AppCodeStatusInput) (*AppCodeUndoneOutput, error) {
 	svc, err := reg.appKeysWired()
 	if err != nil {
 		return nil, err
 	}
-	if err := svc.UndoSetupAppCode(ctx, claimsFrom(ctx), in.ID); err != nil {
+	replaced, err := svc.UndoSetupAppCode(ctx, claimsFrom(ctx), in.ID)
+	if err != nil {
 		return nil, appKeyProblem(err)
 	}
-	return nil, nil
+	return &AppCodeUndoneOutput{Body: AppCodeUndone{PersonKeyReplaced: replaced}}, nil
 }
 
 func (reg *Registry) previewAppCode(ctx context.Context, in *PreviewAppCodeInput) (*AppCodePreviewOutput, error) {

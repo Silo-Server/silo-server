@@ -1031,8 +1031,9 @@ expiry, spent or not. Codes are left out of backups.
 
 ### Setup codes
 
-The Set up a phone or tablet panel (Settings → Your Devices, and the Welcome page
-after signup) issues a session code with `{"purpose": "setup"}`. It is the same
+The Set up a phone or tablet panel (Settings → Signed-in sessions, and the Silo
+app section of Settings → Account; the planned Welcome page after signup will
+use it too) issues a session code with `{"purpose": "setup"}`. It is the same
 code as Open in Silo: one use, ten minutes, bound to the issuing session, and it
 signs the app in to the existing account without creating one. Three things are
 different.
@@ -1063,7 +1064,9 @@ loopback, link-local, shared (100.64.0.0/10) or unspecified range, not a
 single-label name, and not under `local`, `lan`, `home.arpa`, `internal`,
 `localhost` or `ts.net` (D2's default, `addressIsPublic` in
 `internal/apiv2/setup_links.go`). For a private address the person installs
-Silo and reopens the link, so the address stays on the phone.
+Silo and reopens the link, so the address stays on the phone. The referrer
+stays under 1 KB; an address long enough to pass that (a long reverse-proxy
+path) gets no Play link either.
 
 **Its session sees when it's used.** Every session code gets a random handle
 (`auth_app_codes.handle`), returned as `id`. `GET /auth/app-codes/{id}` answers
@@ -1081,14 +1084,28 @@ the redeem enrolled the scanner's (`redeemed_person_key_id`), which could
 vouch for further devices; the undo revokes that person key too, with every
 device key it vouched for. A person key the account already held is never
 touched: a person who scanned someone else's code into their own app only
-added a device under the account's key.
+added a device under the account's key. If the person key the redeem enrolled
+was itself replaced before the undo (`PUT /auth/keys/person` from a session),
+the undo can't tell whether the account's owner or whoever scanned the code
+made the newer key. It revokes what the redeem recorded, leaves the newer key
+alone and answers `person_key_replaced: true`; the panel then tells the person
+to remove devices they don't recognize and ask an administrator to reset the
+account key.
+
+During a rolling deploy, a replica of the previous release can redeem a setup
+code without recording the keys it enrolled. The status read still answers
+`used`, with no device, and the undo refuses the code: the device list is the
+way to remove that device. The window is the code's ten minutes during the
+deploy.
 
 **The app can preview it.** `POST /auth/app-codes/preview` (public,
 `key_sign_in` budget) answers the account name for a live session or sign-in
 link code without spending it, so the app can offer "Continue as Alex" before
 redeeming. It answers `app_code_invalid` where redeem would refuse the code,
 including a session code whose issuing session has ended or moved to another
-provider identity. The preview reveals nothing beyond what redeeming the code
+provider identity, and a code the current sign-in policy refuses (local
+password sign-in turned off since, a provider identity that no longer signs
+in). It runs that policy as redeem does, in a transaction it rolls back. The preview reveals nothing beyond what redeeming the code
 would. The status read answers a demo visitor `app_code_invalid`: demo
 visitors share one account, so a device another visitor set up isn't theirs.
 

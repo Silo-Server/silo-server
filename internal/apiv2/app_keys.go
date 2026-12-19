@@ -42,7 +42,7 @@ type AppKeyService interface {
 	PreviewAppCode(ctx context.Context, code string) (auth.AppCodePreview, error)
 	// UndoSetupAppCode revokes what a redeemed session code enrolled
 	// (undoAppCodeSetup).
-	UndoSetupAppCode(ctx context.Context, claims *auth.Claims, handle string) error
+	UndoSetupAppCode(ctx context.Context, claims *auth.Claims, handle string) (bool, error)
 	RedeemAppCode(context.Context, auth.KeyRedeemRequest) (*handlers.AppKeyAnswer, error)
 	// AppKeySessionAccess answers what the caller's session may do with
 	// keys (getAppKeySessionAccess).

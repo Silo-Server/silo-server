@@ -8414,7 +8414,7 @@ export interface paths {
     put?: never;
     /**
      * Remove what a used app code set up: "Not you? Remove it".
-     * @description No body. From the login session that issued the code (getAppCodeStatus answers it used), it revokes the device key the redeem enrolled and ends that device's sessions. When the redeem also enrolled the account's person key (the account had none), it revokes that person key and every device key it vouched for, so whoever scanned the code keeps no way to add devices; a person key the account already held is never touched. Repeating it changes nothing. The same session rule as revokeAppDeviceKey: an API key, an administrator acting as the account and a session that may not manage keys are 403 permission_denied. Any other session's code, an unknown id, a code nobody redeemed and one the hourly cleanup has deleted are 404 app_code_invalid; revoke the device from listAppKeys instead. Refused in demo mode for a caller who is not an administrator.
+     * @description No body. From the login session that issued the code (getAppCodeStatus answers it used), it revokes the device key the redeem enrolled and ends that device's sessions. When the redeem also enrolled the account's person key (the account had none), it revokes that person key and every device key it vouched for, so whoever scanned the code keeps no way to add devices; a person key the account already held is never touched. When the person key this setup enrolled was itself replaced since, the newer key is left alone and person_key_replaced is true. Repeating it changes nothing. The same session rule as revokeAppDeviceKey: an API key, an administrator acting as the account and a session that may not manage keys are 403 permission_denied. Any other session's code, an unknown id, a code nobody redeemed and one the hourly cleanup has deleted are 404 app_code_invalid; revoke the device from listAppKeys instead. Refused in demo mode for a caller who is not an administrator.
      */
     post: operations["undoAppCodeSetup"];
     delete?: never;
@@ -30302,6 +30302,13 @@ export interface components {
        * @description When the code was redeemed
        */
       used_at?: string;
+    };
+    AppCodeUndone: {
+      /**
+       * @description True when the person key this setup enrolled had already been replaced by a newer one (replacePersonKey), which the undo leaves alone: it can't tell whether the account's owner or whoever scanned the code made it. Show the person their devices and suggest an administrator reset the account key (revokeAdminUserPersonKey) if they don't recognize the change
+       * @example false
+       */
+      person_key_replaced: boolean;
     };
     AppDeviceKey: {
       /**
@@ -121418,12 +121425,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description No Content */
-      204: {
+      /** @description OK */
+      200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["AppCodeUndone"];
+        };
       };
       /** @description Bad Request */
       400: {

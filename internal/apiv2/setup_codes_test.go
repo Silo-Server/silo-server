@@ -119,3 +119,13 @@ func TestSetupLinksKeepPrivateAddressesOutOfPlay(t *testing.T) {
 		}
 	}
 }
+
+// A server address long enough to push the referrer past its 1 KB limit gets
+// no Play link; the code-free scheme link stays.
+func TestSetupLinksOmitOversizedReferrer(t *testing.T) {
+	long := "https://media.example.com/" + strings.Repeat("a", 1000)
+	links := setupLinksFor(long, testAppCode)
+	if links.PlayStoreURL != "" || links.SchemeLink == "" {
+		t.Fatalf("links = %+v", links)
+	}
+}

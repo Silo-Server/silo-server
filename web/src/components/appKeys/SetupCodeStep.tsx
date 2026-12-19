@@ -105,6 +105,11 @@ export function SetupCodeStep({ appCode, expiresAt, onRenew, renewing }: Props) 
           {t("web.settings.setupDevice.usedBy", { device })}
         </p>
       )}
+      {remove.data?.person_key_replaced && (
+        <p role="alert" className="text-sm">
+          {t("web.settings.setupDevice.keyReplaced")}
+        </p>
+      )}
       <div className="flex flex-wrap gap-3">
         <Button
           type="button"
