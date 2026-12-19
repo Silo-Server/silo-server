@@ -9,6 +9,7 @@ import {
   ProfileEditorDialog,
   type ProfileEditorSave,
 } from "@/components/profiles/ProfileEditorDialog";
+import { ProfilePinInput } from "@/components/profiles/ProfilePinInput";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,7 +27,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAdminLibraries } from "@/hooks/queries/admin/libraries";
@@ -458,11 +458,8 @@ function SetPinForm({
     <form onSubmit={submit} className="space-y-4">
       <div className="space-y-2">
         <Label htmlFor={pinId}>{t("web.admin.users.detail.profiles.newPin")}</Label>
-        <Input
+        <ProfilePinInput
           id={pinId}
-          type="password"
-          inputMode="numeric"
-          autoComplete="off"
           maxLength={4}
           placeholder={t("web.admin.users.detail.profiles.pinPlaceholder")}
           value={pin}
