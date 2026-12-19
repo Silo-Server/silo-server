@@ -605,9 +605,9 @@ function handleUserStateEvent(
           // A mark changes which titles More like this lists.
           skipSimilarItems: payload.change !== "not_interested",
           knownRelatedIds,
-          skipHomeRefresh: payload.change === "progress",
+          progressOnly: payload.change === "progress",
         }
-      : { skipSimilarItems: true, skipHomeRefresh: payload.change === "progress" },
+      : { skipSimilarItems: true, progressOnly: payload.change === "progress" },
   );
   // Bulk progress sync can emit one event per title. Keep one Home refresh
   // for the whole burst, while finalized playback can advance its deadline.
@@ -1141,6 +1141,15 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const updateConnectionState = (next: RealtimeConnectionState) => {
+      // An access change can be missed while disconnected. Discard
+      // offscreen picker pages on either side of the gap, including
+      // in-flight prefetches. Leave a mounted draft with its observer.
+      if (next === "disconnected" || next === "live") {
+        queryClient.removeQueries({
+          queryKey: recKeys.tasteSeedItems(),
+          predicate: (query) => query.getObserversCount() === 0,
+        });
+      }
       connectionStateRef.current = next;
       setConnectionState(next);
     };

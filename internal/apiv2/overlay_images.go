@@ -41,7 +41,7 @@ const (
 )
 
 type AdminOverlayImageForm struct {
-	File huma.FormFile `form:"file" contentType:"image/png,image/jpeg,image/webp" required:"true" doc:"The image: PNG, JPEG or WebP, at most 4 MiB. Silo stores it as WebP no larger than 600x300, keeping transparency."`
+	File huma.FormFile `form:"file" contentType:"image/png,image/jpeg,image/webp,application/octet-stream" required:"true" doc:"The image: PNG, JPEG or WebP, at most 4 MiB. Silo sniffs the bytes (so application/octet-stream is accepted when the bytes are a valid PNG, JPEG or WebP) and stores it as WebP no larger than 600x300, keeping transparency."`
 	// The name's bounds are the service's: Huma would report a form field it
 	// refused at form.name, outside the contract's location grammar.
 	Name string `form:"name" required:"false" doc:"Label administrators see when they assign the image to a badge: 1 to 64 characters after trimming. Required."`
@@ -65,6 +65,17 @@ type OverlayImage struct {
 type AdminOverlayImageUploadOutput struct {
 	Location string `header:"Location"`
 	Body     OverlayImage
+}
+
+// AdminOverlayImageList is the listAdminOverlayImages response body.
+type AdminOverlayImageList struct {
+	Collection[OverlayImage]
+	UploadsAvailable bool `json:"uploads_available" doc:"Whether this server has asset storage configured for uploads"`
+	MaxImages        int  `json:"max_images" doc:"Maximum images the server-wide overlay image library holds"`
+}
+
+type AdminOverlayImageListOutput struct {
+	Body AdminOverlayImageList
 }
 
 func overlayImageURL(ref string) string { return Prefix + "/overlay-images/" + ref }
@@ -99,6 +110,30 @@ func overlayImageValidation(location, detail string) *Problem {
 }
 
 func registerOverlayImages(reg *Registry) {
+	listOp := humaOp(http.MethodGet, Prefix+"/admin/overlay-images", "listAdminOverlayImages", "admin-settings",
+		"List the images in the server-wide card overlay image library, in upload order.")
+	Register(reg, Operation{Operation: listOp, Class: ClassActingAdmin, ServiceBacked: true},
+		func(ctx context.Context, _ *struct{}) (*AdminOverlayImageListOutput, error) {
+			if reg.deps.OverlayImages == nil {
+				return nil, unavailable("overlay images")
+			}
+			list, err := reg.deps.OverlayImages.List(ctx)
+			if err != nil {
+				return nil, serviceProblem(err)
+			}
+			items := make([]OverlayImage, 0, len(list))
+			for _, img := range list {
+				items = append(items, overlayImageOf(img))
+			}
+			return &AdminOverlayImageListOutput{
+				Body: AdminOverlayImageList{
+					Collection:       NewCollection(items),
+					UploadsAvailable: reg.deps.OverlayImages.HasStorage(),
+					MaxImages:        overlays.MaxImages,
+				},
+			}, nil
+		})
+
 	upload := humaOp(http.MethodPost, Prefix+"/admin/overlay-images", "uploadAdminOverlayImage", "admin-settings",
 		"Add an image to the card overlay image library. The image is re-encoded and addressed by its content: uploading the same image again keeps one entry and renames it. No automatic retry: a delayed retry can restore an image deleted in between.")
 	upload.DefaultStatus = http.StatusCreated
@@ -112,6 +147,11 @@ func registerOverlayImages(reg *Registry) {
 			if form == nil || !form.File.IsSet {
 				return nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
 					WithErrors(ProblemError{Location: locationBodyFile, Code: codeRequired, Detail: detailImageFileRequired})
+			}
+			switch form.File.ContentType {
+			case "", directMediaBinary, "image/png", "image/jpeg", mediaTypeWebP:
+			default:
+				return nil, overlayImageValidation(locationBodyFile, "the file must be a PNG, JPEG or WebP image")
 			}
 			tooLarge := NewProblem(TypePayloadTooLarge, "The image exceeds the 4 MiB limit.")
 			if form.File.Size > overlays.MaxImageUploadBytes {

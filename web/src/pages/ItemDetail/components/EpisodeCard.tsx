@@ -2,7 +2,6 @@ import { useRef } from "react";
 import { Play } from "lucide-react";
 import type { EpisodeListItem } from "@/api/types";
 import CardPlayOverlay from "@/components/CardPlayOverlay";
-import { WatchedCheckIndicator } from "@/components/CardWatchedBadge";
 import { toEpisodeUserState } from "@/components/episodeUserState";
 import MediaItemMenu from "@/components/MediaItemMenu";
 import UnreadableFileBadge, { episodeFilesUnreadable } from "@/components/UnreadableFileBadge";
@@ -105,14 +104,13 @@ export default function EpisodeCard({
                 <Play size={32} className="text-muted-foreground/30" />
               </div>
             )}
-            {overlayPrefs && (
-              <CardOverlays
-                data={overlayDataFromEpisodeListItem(episode)}
-                prefs={overlayPrefs}
-                variant="wide"
-                hasProgressBar={hasPartialProgress}
-              />
-            )}
+            <CardOverlays
+              data={overlayPrefs ? overlayDataFromEpisodeListItem(episode) : null}
+              prefs={overlayPrefs}
+              userState={toEpisodeUserState(episode.user_data)}
+              variant="wide"
+              hasProgressBar={hasPartialProgress}
+            />
             {/* Hover dim behind the play button */}
             {playable && <div className="media-card-hover-dim absolute inset-0" />}
             {hasPartialProgress && (
@@ -159,7 +157,6 @@ export default function EpisodeCard({
           isCurrent={current}
           episodeLabels={episodeLabels}
           hideOverview={hideOverview}
-          badges={episode.user_data?.played && <WatchedCheckIndicator />}
           notice={unreadable && <UnreadableFileBadge />}
         />
       </ViewTransitionLink>

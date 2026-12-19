@@ -292,3 +292,57 @@ func TestHealthCheckerDoesNotStackCapabilityFetchesForOneNode(t *testing.T) {
 		t.Fatalf("capability fetches = %d after the report was stored, want 1", got)
 	}
 }
+
+// A proxy is unhealthy when its build does not verify with its own node key
+// (a proxy from before proxies worked from their keys, which could verify
+// neither the core's requests nor its stream tokens), or when it says the
+// core refuses its key, whether or not this server holds a key for its row.
+func TestHealthJudgesAProxyByItsKey(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		keyIssued bool
+		body      string
+		healthy   bool
+		reason    string
+	}{
+		{"older build on a row without a key", false, `{"status":"ok"}`, false, UnhealthyNodeKeyUnsupported},
+		{"older build on a row with a key", true, `{"status":"ok"}`, false, UnhealthyNodeKeyUnsupported},
+		{"verifies with its key", true, `{"status":"ok","node_key_auth":true}`, true, ""},
+		{"core refuses its key", true, `{"status":"ok","node_key_auth":true,"key_rejected":true}`, false, UnhealthyKeyRejected},
+		{"runs on a key its row no longer holds", false, `{"status":"ok","node_key_auth":true,"key_rejected":true}`, false, UnhealthyKeyRejected},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			url := newStatsHealthNodeFunc(t, func() string { return tc.body })
+			report := CheckNodeReport(t.Context(), &Node{ID: 7, Type: NodeTypeProxy, URL: url, KeyIssued: tc.keyIssued})
+			if report.Healthy != tc.healthy || report.Reason != tc.reason {
+				t.Fatalf("healthy=%v reason=%q, want healthy=%v reason=%q", report.Healthy, report.Reason, tc.healthy, tc.reason)
+			}
+		})
+	}
+}
+
+// A proxy whose stored key this server cannot decrypt answers its health
+// check like any other, but nothing can sign a request to it, so the sweep
+// takes it out of routing. A proxy whose key reads is left alone.
+func TestHealthSweepRefusesAProxyWhoseKeyCannotBeRead(t *testing.T) {
+	body := func() string { return `{"status":"ok","node_key_auth":true}` }
+	proxyPool := NewProxyPool()
+	proxyPool.SetNodes([]*Node{
+		{ID: 7, Name: "unreadable", Type: NodeTypeProxy, URL: newStatsHealthNodeFunc(t, body), Enabled: true, KeyIssued: true},
+		{ID: 8, Name: "readable", Type: NodeTypeProxy, URL: newStatsHealthNodeFunc(t, body), Enabled: true, KeyIssued: true},
+	})
+	checker := NewHealthChecker(proxyPool, newKeyedTranscodePool(), nil)
+	checker.SetKeyUnreadableCheck(func(nodeID int) bool { return nodeID == 7 })
+
+	checker.checkAll(t.Context())
+
+	for _, node := range proxyPool.Nodes() {
+		if want := node.ID == 8; node.Healthy != want {
+			t.Errorf("proxy %q healthy = %v, want %v", node.Name, node.Healthy, want)
+		}
+	}
+	report := HealthReport{Healthy: true}.RefuseUnreadableKey(&Node{ID: 7, Type: NodeTypeProxy}, func(int) bool { return true })
+	if report.Healthy || report.Reason != UnhealthyNodeKeyUnreadable {
+		t.Fatalf("report = healthy %v, reason %q; want unhealthy, %q", report.Healthy, report.Reason, UnhealthyNodeKeyUnreadable)
+	}
+}

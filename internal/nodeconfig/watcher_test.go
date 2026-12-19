@@ -29,7 +29,7 @@ func TestApplySettingsAppliesRedisDBToTheSavedURLOnly(t *testing.T) {
 	}
 
 	saved := newTestWatcher(t, BootstrapOverrides{})
-	if err := saved.applySettings(context.Background(), settings); err != nil {
+	if err := saved.applySettings(settings); err != nil {
 		t.Fatalf("apply: %v", err)
 	}
 	if db, ok := saved.Config().Redis.Database(); !ok || db != 5 {
@@ -38,7 +38,7 @@ func TestApplySettingsAppliesRedisDBToTheSavedURLOnly(t *testing.T) {
 
 	// REDIS_URL names the whole connection, database number included.
 	fromEnv := newTestWatcher(t, BootstrapOverrides{RedisURL: "redis://env-host:6379/1"})
-	if err := fromEnv.applySettings(context.Background(), settings); err != nil {
+	if err := fromEnv.applySettings(settings); err != nil {
 		t.Fatalf("apply: %v", err)
 	}
 	if db, ok := fromEnv.Config().Redis.Database(); !ok || db != 1 {
@@ -52,7 +52,7 @@ func TestApplySettingsOverlaysProcessSettingsOnEveryLoad(t *testing.T) {
 	stored := map[string]string{"auth.jwt_secret": testJWTSecret, "scanner.workers": "2"}
 	w := newTestWatcher(t, BootstrapOverrides{Settings: map[string]string{"scanner.workers": "9"}})
 	for range 2 {
-		if err := w.applySettings(t.Context(), stored); err != nil {
+		if err := w.applySettings(stored); err != nil {
 			t.Fatalf("apply: %v", err)
 		}
 		if got := w.Config().Scanner.Workers; got != 9 {
@@ -123,11 +123,9 @@ func TestRequestReloadCoalesces(t *testing.T) {
 // last.
 const staleReloadWindow = 250 * time.Millisecond
 
-// The poll, the settings-changed event, and ForceReload all reload, and only
-// the first two share a goroutine. A poll that read server_settings before an
-// operator's edit must not be able to put that pre-edit snapshot back after
-// ForceReload has already applied the edit — the node would answer the endpoint
-// 204 while running the old policy.
+// Two reloads never overlap: one that read server_settings before an
+// operator's edit must not be able to put that pre-edit snapshot back after a
+// later reload has already applied the edit.
 func TestReloadDoesNotLetAnEarlierSnapshotSupersedeALaterOne(t *testing.T) {
 	w := &Watcher{}
 
@@ -162,8 +160,8 @@ func TestReloadDoesNotLetAnEarlierSnapshotSupersedeALaterOne(t *testing.T) {
 	<-polling
 
 	go func() {
-		if err := w.ForceReload(context.Background()); err != nil {
-			t.Errorf("ForceReload() error = %v", err)
+		if err := w.reload(context.Background()); err != nil {
+			t.Errorf("second reload error = %v", err)
 		}
 		close(forced)
 	}()
@@ -181,5 +179,21 @@ func TestReloadDoesNotLetAnEarlierSnapshotSupersedeALaterOne(t *testing.T) {
 	want := []string{"fetch info", "apply info", "fetch error", "apply error"}
 	if !slices.Equal(events, want) {
 		t.Errorf("reloads interleaved:\n got %v\nwant %v", events, want)
+	}
+}
+
+// The stream signing keys are read by the API servers' token service alone.
+// The watcher, which every proxy runs too, never decrypts them into the
+// settings a Config is built from.
+func TestWatcherLeavesTheStreamSigningKeysOutOfConfigSettings(t *testing.T) {
+	for key, skipped := range map[string]bool{
+		"auth.stream_signing_keys":  true,
+		"storage.transition.target": true,
+		"auth.jwt_secret":           false,
+		"server.log_level":          false,
+	} {
+		if notConfigSetting(key) != skipped {
+			t.Errorf("notConfigSetting(%q) = %v, want %v", key, !skipped, skipped)
+		}
 	}
 }
