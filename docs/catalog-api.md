@@ -428,12 +428,13 @@ is read from its public feed alone, so no key helps it.
   `getAdminCollectionCapabilities` reports the operation; servers that predate it omit the
   member, so read an absent value as false.
 - **After a sync.** An admin collection's `last_sync_reason` is `mdblist_api_key_required` when
-  its last sync read nothing for want of that key. For an empty feed the sync answers a
-  `warning` run whose `reason` carries the same code, and keeps the members a key synced
-  before, which also keeps them when the list was emptied on purpose. With a key, an empty API
-  answer clears the members and a failed API read keeps them, as any failed read does. An
-  external list's empty feed clears its members in a successful run. For a refused feed the
-  sync answers an error and records a `failed` run, so the code shows only in
+  its last sync read nothing and that key may be what it lacks: the feed refused the list, or
+  listed nothing, which it also does for a list that is simply empty. For an empty feed the
+  sync answers a `warning` run whose `reason` carries the same code, and keeps the members a
+  key synced before, which also keeps them when the list was emptied on purpose. With a key, an
+  empty API answer clears the members and a failed API read keeps them, as any failed read
+  does. An external list's empty feed clears its members in a successful run. For a refused
+  feed the sync answers an error and records a `failed` run, so the code shows only in
   `last_sync_reason`. Clients show the reason in their own words; `last_sync_message` stays
   generic.
 
