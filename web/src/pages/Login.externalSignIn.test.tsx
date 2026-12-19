@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { v2Problem } from "@/api/v2/problems.test-support";
 import { markSignedOut } from "@/lib/externalSignIn";
 import {
@@ -187,6 +187,39 @@ it.each([
   signInWithPassword("alice");
   expect((await screen.findByRole("alert")).textContent).toBe(text);
   expect(screen.queryByText("raw detail")).toBeNull();
+});
+
+it("trims surrounding whitespace from the sign-in identifier without altering the password", async () => {
+  auth.providers = [LOCAL];
+  auth.login.mockResolvedValue({ id: "1" });
+  renderLogin();
+  await settled();
+  signInWithPassword(" \t alice@example.test  ", " pw ");
+  await waitFor(() =>
+    expect(auth.login).toHaveBeenCalledWith("alice@example.test", " pw ", "local"),
+  );
+});
+
+it("refuses a whitespace-only identifier without calling login and clears the error on edit", async () => {
+  auth.providers = [LOCAL];
+  renderLogin();
+  await settled();
+  const field = screen.getByLabelText("Username or email");
+  const password = screen.getByLabelText("Password");
+  fireEvent.change(field, { target: { value: "   " } });
+  fireEvent.change(password, { target: { value: "pw" } });
+  password.focus();
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+  const alert = screen.getByRole("alert");
+  expect(alert.textContent).toBe("Username or email is required");
+  expect(field.getAttribute("aria-invalid")).toBe("true");
+  expect(document.activeElement).toBe(field);
+  expect(auth.login).not.toHaveBeenCalled();
+
+  fireEvent.change(field, { target: { value: "alice" } });
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(field.getAttribute("aria-invalid")).toBeNull();
 });
 
 it("stays on the password form after a refusal on /login?local=1", async () => {
