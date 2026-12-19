@@ -3273,8 +3273,9 @@ func (h *PlaybackHandler) prepareTransportWithPolicyAndExclusionsV3(
 	conflictingNodes := make(map[string]struct{})
 	var lastErr *transportErrorV3
 	retry := keyRetryFromContext(r.Context())
-	// Restore the pinned attempt once. The software pass inherits its
-	// exclusions below and the caller combines the two verdicts.
+	// Restore the pinned attempt's refusals on each top-level pass of the
+	// unkeyed rerun. The software pass inherits its exclusions below and the
+	// caller combines the two verdicts.
 	if initialExcludedNodes == nil && retry != nil && retry.unkeyed && retry.refusedFileID == file.ID {
 		maps.Copy(conflictingNodes, retry.refusedNodes)
 		maps.Copy(excludedNodes, conflictingNodes)
