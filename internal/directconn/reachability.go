@@ -197,8 +197,10 @@ func interfacePrefixes() ([]netip.Prefix, error) {
 // endpoints alone can't show it, because they leave out an endpoint seen only
 // once, which is what one reply from each server gives. magicsock keeps the
 // first source of an address, so a guess equal to the STUN address (the router
-// kept the engine's port toward the first server only) reads on. The detail
-// lists the engine's STUN endpoints.
+// kept the engine's port toward the first server only) reads on. magicsock also
+// keeps advertising an endpoint for about five minutes after it last sees it,
+// so the row can stay degraded that long after the mapping stops varying. The
+// detail lists the engine's STUN endpoints.
 func (s *Service) overlayNATMapping(features []Feature) {
 	i := slices.IndexFunc(features, func(f Feature) bool { return f.Feature == featureNATMapping })
 	if i < 0 {
