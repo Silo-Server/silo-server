@@ -2871,16 +2871,20 @@ encoder. A `dolby_vision` source is scaled by `libplacebo` instead, after it
 applies the RPU. The driver has no `overlay_vaapi`, so subtitle burn-in
 downloads the tone-mapped frames and composites on the CPU. A host without a
 Vulkan driver for the GPU fails the `libplacebo` smoke and falls back to
-`tonemap_vaapi`, which converts SDR bases only. If a standard HDR conversion
-on Vulkan exceeds its command deadline, the probe keeps the capabilities
-that passed. The next probe lookup after 15 seconds runs the checks again.
-A deadline for the whole probe still invalidates the result. A worker flags
-a partial result with `X-Silo-Tone-Map-Probe-Timeout: vulkan` on the live
-`/hw-capabilities` response. The server retries a missing Vulkan route when
-policy requires it. This status stays out of the stored capability report
-and its hash. Every other list keeps
-`tonemap_vaapi`, as does a device whose vendor can't be read. The executor's
-advertised filter names the choice.
+`tonemap_vaapi`, which converts SDR bases only. Every other device list,
+including a device whose vendor Silo cannot read, keeps `tonemap_vaapi`. The
+executor advertises the selected filter.
+
+If a Vulkan conversion exceeds its command deadline, the probe keeps the
+capabilities that passed. The next lookup after 15 seconds runs the checks
+again. A deadline for the whole probe still invalidates the result. The live
+worker response on `/hw-capabilities` lists the affected source kinds in
+`X-Silo-Tone-Map-Probe-Timeout`. The header can repeat or contain a comma
+separated list. It includes checks skipped after the opening PQ timeout and
+excludes conversions the driver refused. A missing route is retryable for a
+listed kind when policy allows hardware and no allowed route can play it.
+The header stays out of the stored capability report and its hash.
+
 Dolby Vision compatibility IDs `1` through `6` resolve to their declared
 standards-compatible base layer: `1` and `6` are PQ, `2` is BT.709 SDR, `3` is
 legacy BT.709-gamut HLG, `4` is BT.2100 HLG, and `5` is BT.2020 SDR.
@@ -2906,9 +2910,9 @@ both the PQ transfer and Dolby Vision metadata; an untagged base can be plain
 SDR, which the RPU path renders blown out. The `dolby_vision` kind is not part of an executor's
 complete inventory, so a `tonemapx` build that refuses `apply_dovi` keeps its
 other kinds cached. A `tonemap_opencl` or `tonemap_cuda` build that refuses it
-converts no HDR kind, because their HDR graphs always set the option. A
-`dolby_vision` smoke that fails for any other reason is
-retried after five minutes instead of being cached.
+converts no HDR kind, because their HDR graphs always set the option. A Vulkan deadline on
+the `dolby_vision` smoke uses the same 15 second retry as other Vulkan
+deadlines. Other transient Dolby Vision failures retry after five minutes.
 A PQ base whose range is full (`pc`) resolves to the `pq_full_range` kind.
 The range is the first decoded frame's `frame_color_range` when it is
 explicit, and the stream tag otherwise (a track whose frame was not read

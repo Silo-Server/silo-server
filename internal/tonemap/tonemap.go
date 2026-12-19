@@ -704,31 +704,39 @@ type Capability struct {
 	SourceKinds []SourceKind `json:"source_kinds"`
 	// Keep the probe status with the live result as inventories are pooled
 	// and copied. It is not a capability to advertise or persist.
-	vulkanTimedOut bool
+	vulkanTimeouts []SourceKind
 }
 
 // Capabilities is the validated executor inventory for one server or node.
 type Capabilities []Capability
 
-// MarkVulkanTimeout records a partial probe on a freshly built inventory.
-// Only software may have passed, so the marker travels with either mode.
-func (c Capabilities) MarkVulkanTimeout() {
+// MarkVulkanTimeout records a kind left unverified by a Vulkan deadline.
+// Only software may have passed, so retain this status with either mode.
+func (c Capabilities) MarkVulkanTimeout(kind SourceKind) {
+	if !ValidSourceKind(kind) || IsSDRSource(kind) || kind == SourcePQFullRange {
+		return
+	}
 	for i := range c {
-		c[i].vulkanTimedOut = true
+		if !slices.Contains(c[i].vulkanTimeouts, kind) {
+			c[i].vulkanTimeouts = append(c[i].vulkanTimeouts, kind)
+		}
 	}
 }
 
-// VulkanTimedOut reports whether an executor in the inventory is due for
-// another Vulkan probe. Its successful conversions are still usable.
+// VulkanTimedOut reports whether the inventory needs a short cache lifetime.
 func (c Capabilities) VulkanTimedOut() bool {
-	return slices.ContainsFunc(c, func(v Capability) bool { return v.vulkanTimedOut })
+	return slices.ContainsFunc(c, func(v Capability) bool { return len(v.vulkanTimeouts) > 0 })
+}
+
+// VulkanTimedOutFor includes checks skipped after an opening PQ timeout.
+func (c Capabilities) VulkanTimedOutFor(kind SourceKind) bool {
+	return slices.ContainsFunc(c, func(v Capability) bool { return slices.Contains(v.vulkanTimeouts, kind) })
 }
 
 // ProbePending reports whether a missing route could become available on
 // retry. A validated route allowed by policy can be used immediately.
 func (c Capabilities) ProbePending(policy Policy, kind SourceKind) bool {
-	return policy.Allows(ModeHardware) && c.VulkanTimedOut() && ValidSourceKind(kind) &&
-		!IsSDRSource(kind) && kind != SourcePQFullRange && !c.SupportsPolicy(policy, kind)
+	return policy.Allows(ModeHardware) && c.VulkanTimedOutFor(kind) && !c.SupportsPolicy(policy, kind)
 }
 
 // lookup finds an executor of the requested mode that supports the source kind.

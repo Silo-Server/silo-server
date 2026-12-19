@@ -39,7 +39,7 @@ func (p compatToneMapInventoryPlanner) TranscodeNodeURLs() []string {
 
 func TestCompatToneMapVulkanTimeoutKeepsSoftwareEligible(t *testing.T) {
 	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("X-Silo-Tone-Map-Probe-Timeout", "vulkan")
+		w.Header().Set("X-Silo-Tone-Map-Probe-Timeout", "hlg, pq")
 		_ = json.NewEncoder(w).Encode(playback.HWAccelInfo{ToneMapCapabilities: tonemap.Capabilities{{
 			Mode: tonemap.ModeSoftware, Backend: tonemap.BackendSoftware, Filter: tonemap.SoftwareFilterSilo,
 			SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ},

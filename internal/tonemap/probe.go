@@ -163,30 +163,30 @@ func probeWithRunner(
 	var transientErr error
 	timedOut := ""
 	dolbyVisionUnsettled := false
-	vulkanTimedOut := false
-	trackingRunner := func(commandCtx context.Context, name string, args ...string) ([]byte, error) {
+	var vulkanTried, vulkanTimeouts []SourceKind
+	trackingRunner := func(commandCtx context.Context, kind SourceKind, name string, args ...string) ([]byte, error) {
 		output, err := run(commandCtx, name, args...)
-		// The Dolby Vision smoke is optional, so while the whole probe still
-		// has time, its own deadline is just another unsettled failure; it
-		// must not discard the standard kinds that already passed.
-		if err != nil && dolbyVisionSmokeCommand(args) && ctx.Err() == nil {
+		commandErr := commandCtx.Err()
+		if commandErr == nil && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
+			commandErr = err
+		}
+		// A slow Vulkan start says nothing about software, other HDR
+		// kinds or VAAPI without Vulkan. This includes the optional RPU
+		// conversion, whose own timeout needs the same short retry.
+		if slices.Contains(args, vulkanDeviceArg) {
+			vulkanTried = append(vulkanTried, kind)
+			if errors.Is(commandErr, context.DeadlineExceeded) && ctx.Err() == nil {
+				vulkanTimeouts = append(vulkanTimeouts, kind)
+				return output, commandErr
+			}
+		}
+		if err != nil && kind == SourceDolbyVision && ctx.Err() == nil {
 			if !hasToken(output, "option 'apply_dovi'") && !hasToken(output, "option 'apply_dolbyvision'") {
 				dolbyVisionUnsettled = true
 			}
 			return output, err
 		}
-		commandErr := commandCtx.Err()
-		if commandErr == nil && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
-			commandErr = err
-		}
 		if commandErr != nil {
-			// A slow Vulkan start says nothing about software or VAAPI
-			// without Vulkan. Fail only this conversion so the other
-			// source kinds and the fallback can still be tested.
-			if errors.Is(commandErr, context.DeadlineExceeded) && ctx.Err() == nil && slices.Contains(args, vulkanDeviceArg) {
-				vulkanTimedOut = true
-				return output, commandErr
-			}
 			transientErr = errors.Join(transientErr, commandErr)
 			if timedOut == "" {
 				timedOut = probeCommandKind(args)
@@ -202,21 +202,30 @@ func probeWithRunner(
 		}
 		return nil, hardwareProbeVerdict{filter: verdict.filter, timedOut: timedOut}, false, transientErr
 	}
-	if vulkanTimedOut {
+	if len(vulkanTimeouts) > 0 {
 		if len(capabilities) == 0 {
 			return nil, hardwareProbeVerdict{filter: verdict.filter, timedOut: "Vulkan test conversion"}, false, context.DeadlineExceeded
 		}
-		capabilities.MarkVulkanTimeout()
+		// With a listed fallback, an opening PQ timeout skips the rest
+		// of the Vulkan checks. They need a retry too. A conversion that
+		// actually ran and was refused has a definitive answer.
+		for _, kind := range smokeKindsForFilter(HardwareFilterLibplacebo) {
+			if slices.Contains(vulkanTimeouts, kind) || !slices.Contains(vulkanTried, kind) {
+				capabilities.MarkVulkanTimeout(kind)
+			}
+		}
 	}
 	return capabilities, verdict, dolbyVisionUnsettled, nil
 }
 
-// dolbyVisionSmokeCommand reports whether a probe command smoke-tests RPU
-// reshaping, which only the Dolby Vision kind's filter graphs request.
-func dolbyVisionSmokeCommand(args []string) bool {
-	return slices.ContainsFunc(args, func(arg string) bool {
-		return strings.Contains(arg, "apply_dovi=1") || strings.Contains(arg, "apply_dolbyvision=1")
-	})
+// inventoryRunner identifies a failed conversion by its input kind without
+// parsing FFmpeg filter strings. Listing commands have no source kind.
+type inventoryRunner func(context.Context, SourceKind, string, ...string) ([]byte, error)
+
+func (run inventoryRunner) forKind(kind SourceKind) CommandRunner {
+	return func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		return run(ctx, kind, name, args...)
+	}
 }
 
 // probeCacheKey binds reusable capabilities to the resolved FFmpeg binary and
@@ -444,7 +453,7 @@ func ProbeWithRunner(
 	ffmpegPath, hardwareBackend, hardwareDevice string,
 	run CommandRunner,
 ) Capabilities {
-	capabilities, _ := probeInventory(ctx, ffmpegPath, hardwareBackend, hardwareDevice, run, false)
+	capabilities, _, _, _ := probeWithRunner(ctx, ffmpegPath, hardwareBackend, hardwareDevice, run, false)
 	return capabilities
 }
 
@@ -478,7 +487,7 @@ func probeCommandKind(args []string) string {
 func probeInventory(
 	ctx context.Context,
 	ffmpegPath, hardwareBackend, hardwareDevice string,
-	run CommandRunner,
+	run inventoryRunner,
 	checkDeviceAccess bool,
 ) (Capabilities, hardwareProbeVerdict) {
 	if strings.TrimSpace(ffmpegPath) == "" {
@@ -487,8 +496,8 @@ func probeInventory(
 	backend := strings.ToLower(strings.TrimSpace(hardwareBackend))
 	devices := probeDevicesForHost(hardwareDevice, backend, checkDeviceAccess)
 	verdict := hardwareProbeVerdict{filter: hardwareFilterForDevices(backend, devices)}
-	filters, filterErr := runBounded(ctx, run, ffmpegPath, ffmpegHideBannerArg, "-filters")
-	encoders, encoderErr := runBounded(ctx, run, ffmpegPath, ffmpegHideBannerArg, "-encoders")
+	filters, filterErr := runBounded(ctx, run.forKind(""), ffmpegPath, ffmpegHideBannerArg, "-filters")
+	encoders, encoderErr := runBounded(ctx, run.forKind(""), ffmpegPath, ffmpegHideBannerArg, "-encoders")
 	if filterErr != nil || encoderErr != nil {
 		verdict.failure = "could not list FFmpeg filters and encoders"
 		return Capabilities{}, verdict
@@ -515,7 +524,7 @@ func probeInventory(
 
 func probeSoftwareCapability(
 	ctx context.Context,
-	run CommandRunner,
+	run inventoryRunner,
 	ffmpegPath, fixturePath string,
 	filters, encoders []byte,
 ) (Capability, bool) {
@@ -550,7 +559,7 @@ func probeSoftwareCapability(
 
 func probeHardwareCapability(
 	ctx context.Context,
-	run CommandRunner,
+	run inventoryRunner,
 	ffmpegPath, fixturePath, backend string,
 	devices []string,
 	filters, encoders []byte,
@@ -697,7 +706,7 @@ func warnIfDRMVendorUnreadable(ctx context.Context, filter, device string) {
 // hardwareSmokeSourceKinds returns only source kinds converted successfully on
 // every configured device accessible to this process so the advertised union
 // is safe for later selection, and the first failed conversion's error line.
-func hardwareSmokeSourceKinds(ctx context.Context, run CommandRunner, ffmpegPath, fixturePath, backend, filter string, devices []string, shortCircuitOnFirstFailure bool) ([]SourceKind, string) {
+func hardwareSmokeSourceKinds(ctx context.Context, run inventoryRunner, ffmpegPath, fixturePath, backend, filter string, devices []string, shortCircuitOnFirstFailure bool) ([]SourceKind, string) {
 	if len(devices) == 0 {
 		return nil, "configured hardware device is not accessible on this node"
 	}
@@ -722,7 +731,7 @@ func hardwareSmokeSourceKinds(ctx context.Context, run CommandRunner, ffmpegPath
 	return hardwareSmokeAcrossDevices(ctx, run, ffmpegPath, fixturePath, backend, filter, devices, validated, shortCircuitOnFirstFailure)
 }
 
-func hardwareSmokeAcrossDevices(ctx context.Context, run CommandRunner, ffmpegPath, fixturePath, backend, filter string, devices []string, validated []SourceKind, shortCircuitOnFirstFailure bool) ([]SourceKind, string) {
+func hardwareSmokeAcrossDevices(ctx context.Context, run inventoryRunner, ffmpegPath, fixturePath, backend, filter string, devices []string, validated []SourceKind, shortCircuitOnFirstFailure bool) ([]SourceKind, string) {
 	firstFailure := ""
 	for _, device := range devices {
 		warnIfDRMVendorUnreadable(ctx, filter, device)
@@ -921,7 +930,7 @@ func requiredSourceKinds(filter string) []SourceKind {
 // so fallback probing does not multiply the command budget.
 func smokeSourceKinds(
 	ctx context.Context,
-	run CommandRunner,
+	run inventoryRunner,
 	ffmpegPath string,
 	commandTimeout time.Duration,
 	candidates []SourceKind,
@@ -931,7 +940,7 @@ func smokeSourceKinds(
 	kinds := make([]SourceKind, 0, len(candidates))
 	firstFailure := ""
 	for i, kind := range candidates {
-		output, err := runBoundedWithTimeout(ctx, commandTimeout, run, ffmpegPath, argsFor(kind)...)
+		output, err := runBoundedWithTimeout(ctx, commandTimeout, run.forKind(kind), ffmpegPath, argsFor(kind)...)
 		if err == nil {
 			kinds = append(kinds, kind)
 		} else {

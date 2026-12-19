@@ -2689,6 +2689,7 @@ func (h *PlaybackHandler) HandlePlaybackInfo(w http.ResponseWriter, r *http.Requ
 		}
 	}
 	unreadableSkipped := false
+	toneMapProbePending := false
 	// The bitrate-cap check below finishes each version again without the cap,
 	// with the downloaded subtitles this loop looked up.
 	downloadedByFile := make(map[int][]subtitles.DownloadedSubtitle, len(detail.Versions))
@@ -2775,8 +2776,10 @@ func (h *PlaybackHandler) HandlePlaybackInfo(w http.ResponseWriter, r *http.Requ
 				resolution := tonemap.ResolveSource(metadata)
 				if compatToneMapProbeUnavailable(toneMapCapabilities, toneMapCapabilityErr, toneMapPolicy, resolution.Kind) &&
 					!source.SupportsDirectPlay && !source.SupportsDirectStream && !source.progressiveRemuxFallback {
-					writeError(w, http.StatusServiceUnavailable, "PlaybackUnavailable", "Tone-map capability discovery is temporarily unavailable")
-					return
+					// Another version may play. Keep this one out of the session
+					// so a client that omits MediaSourceId cannot select it.
+					toneMapProbePending = true
+					continue
 				}
 			}
 			source = applyCompatToneMapAvailabilityWithPolicy(source, toneMapCapabilities, toneMapPolicy)
@@ -2851,7 +2854,7 @@ func (h *PlaybackHandler) HandlePlaybackInfo(w http.ResponseWriter, r *http.Requ
 		sourceDTOs = append(sourceDTOs, dto)
 	}
 
-	if len(sourceDTOs) == 0 {
+	if len(sourceDTOs) == 0 && !toneMapProbePending {
 		if unreadableSkipped {
 			// Every version this request could use is unreadable. Answer as
 			// Jellyfin does when nothing can play, so the client says so.
@@ -2871,6 +2874,10 @@ func (h *PlaybackHandler) HandlePlaybackInfo(w http.ResponseWriter, r *http.Requ
 	if !slices.ContainsFunc(sources, func(source PlaybackMediaSource) bool {
 		return source.SupportsDirectPlay || source.SupportsDirectStream || source.SupportsTranscoding
 	}) {
+		if toneMapProbePending {
+			writeError(w, http.StatusServiceUnavailable, "PlaybackUnavailable", "Tone-map capability discovery is temporarily unavailable")
+			return
+		}
 		// The server's bitrate cap is to blame only when the versions, built
 		// again without it and put through the same subtitle, tone-map and
 		// HEVC-executor checks as above, have a route. When a lower client or

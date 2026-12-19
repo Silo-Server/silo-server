@@ -80,8 +80,26 @@ func TestProbeToneMapsAMDVAAPIHDROnVulkan(t *testing.T) {
 		}
 	})
 
-	t.Run("AMD retries Vulkan after a command timeout", func(t *testing.T) {
+	t.Run("Vulkan timeouts", func(t *testing.T) {
 		withVendor(t, amdPCIVendorID)
+		testVulkanTimeouts(t, device, filters)
+	})
+
+	t.Run("other vendor", func(t *testing.T) {
+		withVendor(t, "0x1af4")
+		got, smokes := probe(t, false)
+		if filter := got.FilterFor(ModeHardware, SourcePQ); filter != HardwareFilterVAAPI {
+			t.Fatalf("hardware filter = %q, want %q", filter, HardwareFilterVAAPI)
+		}
+		if slices.ContainsFunc(smokes, func(smoke string) bool { return strings.Contains(smoke, HardwareFilterLibplacebo) }) {
+			t.Fatalf("probe smoke tested libplacebo on a GPU that is not AMD: %q", smokes)
+		}
+	})
+}
+
+func testVulkanTimeouts(t *testing.T, device, filters string) {
+	t.Helper()
+	t.Run("opening PQ timeout with a complete VAAPI fallback", func(t *testing.T) {
 		resetProbeCache(t)
 		now := time.Unix(100, 0)
 		cold := true
@@ -105,6 +123,11 @@ func TestProbeToneMapsAMDVAAPIHDROnVulkan(t *testing.T) {
 		if !got.Supports(ModeSoftware, SourcePQ) || got.FilterFor(ModeHardware, SourceSDRBT709) != HardwareFilterVAAPI {
 			t.Fatalf("lost software or VAAPI fallback: %#v", got)
 		}
+		// The opening PQ deadline skipped the libplacebo RPU check. A
+		// legacy PQ fallback can play PQ but cannot settle Dolby Vision.
+		if got.ProbePending(PolicyHardwareOnly, SourcePQ) || !got.ProbePending(PolicyHardwareOnly, SourceDolbyVision) {
+			t.Fatalf("want a retry for the skipped Dolby Vision check only, got %#v", got)
+		}
 		if retry, ok := ProbeRetryAt("/ffmpeg", BackendVAAPI, device); !ok || !retry.Equal(now.Add(probeNegativeTTL)) {
 			t.Fatalf("Vulkan retry = %v, %v, want the short probe retry", retry, ok)
 		}
@@ -114,14 +137,36 @@ func TestProbeToneMapsAMDVAAPIHDROnVulkan(t *testing.T) {
 		}
 	})
 
-	t.Run("other vendor", func(t *testing.T) {
-		withVendor(t, "0x1af4")
-		got, smokes := probe(t, false)
-		if filter := got.FilterFor(ModeHardware, SourcePQ); filter != HardwareFilterVAAPI {
-			t.Fatalf("hardware filter = %q, want %q", filter, HardwareFilterVAAPI)
+	t.Run("only the timed out HDR kind is pending", func(t *testing.T) {
+		resetProbeCache(t)
+		runner := listingRunner(nil, filters, "libx264 h264_vaapi", func(args string) ([]byte, error) {
+			switch {
+			case strings.Contains(args, VulkanFilter(SourceHLG, 0)):
+				return nil, context.DeadlineExceeded
+			case strings.Contains(args, VulkanFilter(SourceHLGBT709, 0)), strings.Contains(args, "tonemap_vaapi="):
+				return nil, errors.New("unsupported")
+			}
+			return nil, nil
+		})
+		got, err := probeCached(t.Context(), "/ffmpeg", BackendVAAPI, device, runner, time.Now)
+		if err != nil || !got.ProbePending(PolicyHardwareOnly, SourceHLG) || got.ProbePending(PolicyHardwareOnly, SourceHLGBT709) {
+			t.Fatalf("want a retry for HLG only, got %#v, %v", got, err)
 		}
-		if slices.ContainsFunc(smokes, func(smoke string) bool { return strings.Contains(smoke, HardwareFilterLibplacebo) }) {
-			t.Fatalf("probe smoke tested libplacebo on a GPU that is not AMD: %q", smokes)
+	})
+
+	t.Run("Dolby Vision alone times out on Vulkan", func(t *testing.T) {
+		resetProbeCache(t)
+		now := time.Unix(100, 0)
+		runner := listingRunner(nil, filters, "libx264 h264_vaapi", func(args string) ([]byte, error) {
+			if strings.Contains(args, "apply_dolbyvision=1") {
+				return nil, context.DeadlineExceeded
+			}
+			return nil, nil
+		})
+		got, err := probeCached(t.Context(), "/ffmpeg", BackendVAAPI, device, runner, func() time.Time { return now })
+		retry, ok := ProbeRetryAt("/ffmpeg", BackendVAAPI, device)
+		if err != nil || !got.ProbePending(PolicyHardwareOnly, SourceDolbyVision) || !ok || !retry.Equal(now.Add(probeNegativeTTL)) {
+			t.Fatalf("want a short Dolby Vision retry, got %#v, %v, %v", got, retry, err)
 		}
 	})
 }

@@ -1862,8 +1862,10 @@ func (s *Server) handleHWCapabilities(w http.ResponseWriter, r *http.Request) {
 }
 
 func writeHWCapabilities(w http.ResponseWriter, r *http.Request, info playback.HWAccelInfo) {
-	if info.ToneMapCapabilities.VulkanTimedOut() {
-		w.Header().Set(toneMapProbeTimeoutHeader, "vulkan")
+	for _, kind := range tonemap.AllSourceKinds() {
+		if info.ToneMapCapabilities.VulkanTimedOutFor(kind) {
+			w.Header().Add(toneMapProbeTimeoutHeader, string(kind))
+		}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(info); err != nil {

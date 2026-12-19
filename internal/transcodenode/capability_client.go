@@ -13,6 +13,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/logredact"
 	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
 
 const maxHWCapabilitiesResponseBytes = 1 << 20
@@ -84,8 +85,11 @@ func FetchHWCapabilitiesPayload(ctx context.Context, baseClient *http.Client, no
 	if err := json.Unmarshal(data, &info); err != nil {
 		return playback.HWAccelInfo{}, nil, response.StatusCode, err
 	}
-	if response.Header.Get(toneMapProbeTimeoutHeader) == "vulkan" {
-		info.ToneMapCapabilities.MarkVulkanTimeout()
+	// HTTP intermediaries can combine repeated fields into a single list.
+	for _, value := range response.Header.Values(toneMapProbeTimeoutHeader) {
+		for kind := range strings.SplitSeq(value, ",") {
+			info.ToneMapCapabilities.MarkVulkanTimeout(tonemap.SourceKind(strings.TrimSpace(kind)))
+		}
 	}
 	return info, data, response.StatusCode, nil
 }
