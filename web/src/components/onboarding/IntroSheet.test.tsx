@@ -282,3 +282,33 @@ it("offers no Skip when the welcome must be acknowledged", () => {
   expect(screen.getByText("House rules apply.")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Skip" })).not.toBeInTheDocument();
 });
+
+it("hides while suspended and comes back with the choices made", () => {
+  const onClose = vi.fn();
+  const view = render(
+    <MemoryRouter>
+      <IntroSheet tourId="core-2026-07" sheet={sheet} mode="resume" tasks onClose={onClose} />
+    </MemoryRouter>,
+  );
+  fireEvent.click(screen.getByRole("radio", { name: "Always on" }));
+  const at = (suspended: boolean) =>
+    view.rerender(
+      <MemoryRouter>
+        <IntroSheet
+          tourId="core-2026-07"
+          sheet={sheet}
+          mode="resume"
+          tasks
+          onClose={onClose}
+          suspended={suspended}
+        />
+      </MemoryRouter>,
+    );
+  at(true);
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  at(false);
+  expect(screen.getByRole("radio", { name: "Always on" })).toBeChecked();
+  // Hiding is not closing: nothing was skipped or saved.
+  expect(onClose).not.toHaveBeenCalled();
+  expect(calls.progress).not.toHaveBeenCalled();
+});

@@ -80,7 +80,9 @@ function ProfileOnboardingGate({ children }: { children: ReactNode }) {
   return (
     <>
       {children}
-      {showSheet && intro.sheet && intro.tourId && (
+      {/* Once shown, the sheet stays mounted until answered; playback hides
+          it without losing the choices made so far. */}
+      {sheetChosen && !dismissed && intro.sheet && intro.tourId && (
         <LocalErrorBoundary>
           <Suspense fallback={null}>
             <IntroSheet
@@ -88,6 +90,7 @@ function ProfileOnboardingGate({ children }: { children: ReactNode }) {
               sheet={intro.sheet}
               mode="first"
               tasks={capabilities.data?.tasks === true}
+              suspended={playing}
               onClose={() => {
                 intro.close();
                 setDismissed(true);

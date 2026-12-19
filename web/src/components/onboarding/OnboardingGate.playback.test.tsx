@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { resetVisitPromptsForTest } from "@/lib/onboardingPrompts";
@@ -30,9 +30,21 @@ vi.mock("@/hooks/queries/onboarding", () => ({
     },
   }),
 }));
-vi.mock("./IntroSheet", () => ({
-  IntroSheet: () => <div role="dialog" aria-label="Introduction" />,
-}));
+// A sheet with a draft of its own, hidden (not unmounted) while suspended.
+vi.mock("./IntroSheet", async () => {
+  const { useState } = await import("react");
+  return {
+    IntroSheet: ({ suspended }: { suspended?: boolean }) => {
+      const [draft, setDraft] = useState("");
+      if (suspended) return null;
+      return (
+        <div role="dialog" aria-label="Introduction">
+          <input aria-label="Draft" value={draft} onChange={(e) => setDraft(e.target.value)} />
+        </div>
+      );
+    },
+  };
+});
 
 beforeEach(() => {
   resetVisitPromptsForTest();
@@ -40,19 +52,23 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-function renderGate(watchRequest: object | null) {
+function gate(watchRequest: object | null) {
   const controller = {
     state: { request: watchRequest },
   } as unknown as WatchPlaybackControllerValue;
-  render(
+  return (
     <MemoryRouter>
       <WatchPlaybackControllerContext.Provider value={controller}>
         <OnboardingGate>
           <h1>Home</h1>
         </OnboardingGate>
       </WatchPlaybackControllerContext.Provider>
-    </MemoryRouter>,
+    </MemoryRouter>
   );
+}
+
+function renderGate(watchRequest: object | null) {
+  return render(gate(watchRequest));
 }
 
 it("opens the introduction on Home when nothing is playing", async () => {
@@ -71,4 +87,15 @@ it("never covers an audiobook that is playing", async () => {
   renderGate(null);
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+it("hides the introduction while a video plays and brings back its draft", async () => {
+  const view = renderGate(null);
+  fireEvent.change(await screen.findByRole("textbox", { name: "Draft" }), {
+    target: { value: "4K" },
+  });
+  view.rerender(gate({ requestKey: "r1" }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  view.rerender(gate(null));
+  expect(screen.getByRole("textbox", { name: "Draft" })).toHaveValue("4K");
 });

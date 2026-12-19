@@ -10,7 +10,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { LocalErrorBoundary } from "@/components/LocalErrorBoundary";
 import { useT } from "@/i18n";
-import { closeVisitPrompt, useVisitPrompt } from "@/lib/onboardingPrompts";
+import { closeVisitPrompt, usePlaybackActive, useVisitPrompt } from "@/lib/onboardingPrompts";
 import { FINISH_SETUP_TIP, finishSetupReason } from "./finishSetup";
 import { LazyIntroSheet, reloadIntroSheet } from "./introSheetChunk";
 import { useCompactIntroduction } from "./useCompactIntroduction";
@@ -47,9 +47,14 @@ export function FinishSetupCard() {
   // opened from it stays until they close it, even if a task refresh (an
   // answer from another device) makes the card ineligible meanwhile.
   const opened = intro.sheet !== undefined || intro.loading || intro.failed;
+  // The playback guard applies on its own: an opened sheet or card hides
+  // while a video or audiobook is loaded, without unmounting, and comes back
+  // with its choices when playback stops.
+  const playing = usePlaybackActive();
   if (!shown && !opened) return null;
   const card = (status: "idle" | "loading" | "failed", onRetry?: () => void) => (
     <SetupCard
+      hidden={playing}
       status={status}
       onOpen={intro.open}
       onRetry={onRetry ?? intro.retry}
@@ -80,6 +85,7 @@ export function FinishSetupCard() {
           tasks={supported}
           onSkip={retire}
           onClose={close}
+          suspended={playing}
         />
       </Suspense>
     </LocalErrorBoundary>
@@ -87,11 +93,13 @@ export function FinishSetupCard() {
 }
 
 function SetupCard({
+  hidden,
   status,
   onOpen,
   onRetry,
   onDismiss,
 }: {
+  hidden: boolean;
   status: "idle" | "loading" | "failed";
   onOpen: () => void;
   onRetry: () => void;
@@ -100,6 +108,7 @@ function SetupCard({
   const t = useT();
   return (
     <section
+      hidden={hidden}
       aria-labelledby="finish-setup-title"
       className="page-shell"
       data-testid="finish-setup-card"

@@ -12,16 +12,30 @@ const fixture = vi.hoisted(() => ({
   tasks: [] as Partial<OnboardingTask>[],
   write: vi.fn(),
   flow: {} as Record<string, unknown>,
+  audiobook: null as { activeRequest: object } | null,
 }));
 
 vi.mock("@/hooks/useCurrentProfile", () => ({
   useCurrentProfile: () => ({ profile: { id: "p1" } }),
 }));
-vi.mock("./IntroSheet", () => ({
-  IntroSheet: () => {
-    return <div role="dialog" aria-label="Introduction" />;
-  },
+vi.mock("@/pages/audiobooks/player/audiobookPlaybackContext", () => ({
+  useAudiobookPlaybackController: () => fixture.audiobook,
 }));
+// A sheet with a draft of its own, hidden (not unmounted) while suspended.
+vi.mock("./IntroSheet", async () => {
+  const { useState } = await import("react");
+  return {
+    IntroSheet: ({ suspended }: { suspended?: boolean }) => {
+      const [draft, setDraft] = useState("");
+      if (suspended) return null;
+      return (
+        <div role="dialog" aria-label="Introduction">
+          <input aria-label="Draft" value={draft} onChange={(e) => setDraft(e.target.value)} />
+        </div>
+      );
+    },
+  };
+});
 vi.mock("@/hooks/queries/onboarding", () => ({
   useOnboardingCapabilities: () => ({ data: { compact_flow: true, tasks: true } }),
   useOnboardingState: () => ({ data: fixture.state }),
@@ -76,7 +90,7 @@ describe("finishSetupReason", () => {
 describe("FinishSetupCard", () => {
   beforeEach(() => {
     resetVisitPromptsForTest();
-
+    fixture.audiobook = null;
     fixture.flow = {};
   });
   afterEach(() => {
@@ -239,6 +253,54 @@ describe("FinishSetupCard", () => {
       </MemoryRouter>,
     );
     expect(screen.getByRole("dialog", { name: "Introduction" })).toBeInTheDocument();
+  });
+
+  it("hides an open sheet while playback runs and brings it back with its draft", async () => {
+    fixture.state = { done: false, last_step: "introduction" };
+    fixture.tasks = [];
+    fixture.flow = {
+      isFetching: false,
+      isSuccess: true,
+      dataUpdatedAt: Number.MAX_SAFE_INTEGER,
+      data: { tour_id: "core-2026-07", steps: [{ id: "introduction", kind: "sheet" }] },
+      refetch: vi.fn(),
+    };
+    const view = renderCard();
+    const rerender = () =>
+      view.rerender(
+        <MemoryRouter>
+          <FinishSetupCard />
+        </MemoryRouter>,
+      );
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.change(await screen.findByRole("textbox", { name: "Draft" }), {
+      target: { value: "1080p, always" },
+    });
+
+    // An audiobook starts from the background bar.
+    fixture.audiobook = { activeRequest: { requestKey: 1 } };
+    rerender();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("finish-setup-card")).not.toBeInTheDocument();
+
+    fixture.audiobook = null;
+    rerender();
+    expect(screen.getByRole("textbox", { name: "Draft" })).toHaveValue("1080p, always");
+  });
+
+  it("hides a loading card while playback runs", () => {
+    fixture.state = { done: false, last_step: "introduction" };
+    fixture.tasks = [];
+    fixture.flow = { isFetching: true, refetch: vi.fn() };
+    const view = renderCard();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fixture.audiobook = { activeRequest: { requestKey: 1 } };
+    view.rerender(
+      <MemoryRouter>
+        <FinishSetupCard />
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId("finish-setup-card")).not.toBeVisible();
   });
 
   it("stays away after an explicit Skip", () => {

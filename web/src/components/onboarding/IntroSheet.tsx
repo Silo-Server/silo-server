@@ -52,6 +52,12 @@ interface IntroSheetProps {
   onClose: () => void;
   /** Runs after Skip, so a caller can retire what offered the sheet. */
   onSkip?: () => void;
+  /**
+   * Hides the sheet without unmounting it, while a video or audiobook plays:
+   * the dialog closes, and the choices made so far wait here until it
+   * shows again.
+   */
+  suspended?: boolean;
 }
 
 /**
@@ -64,7 +70,15 @@ interface IntroSheetProps {
  * validator, say) stops the sheet before anything is saved; only a reload
  * continues.
  */
-export function IntroSheet({ tourId, sheet, mode, tasks, onClose, onSkip }: IntroSheetProps) {
+export function IntroSheet({
+  tourId,
+  sheet,
+  mode,
+  tasks,
+  onClose,
+  onSkip,
+  suspended = false,
+}: IntroSheetProps) {
   const t = useT();
   const navigate = useNavigate();
   const { profile } = useAuth();
@@ -213,7 +227,7 @@ export function IntroSheet({ tourId, sheet, mode, tasks, onClose, onSkip }: Intr
 
   return (
     <DialogPrimitive.Root
-      open
+      open={!suspended}
       onOpenChange={(open) => {
         // Escape skips, like the Skip button; the scrim does nothing.
         if (!open && !busy) void skip();
