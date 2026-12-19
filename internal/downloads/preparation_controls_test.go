@@ -605,6 +605,59 @@ func claimRunnable(t *testing.T, repo *ArtifactRepository, pool *pgxpool.Pool) m
 	}
 }
 
+func TestClaimNextSkipsExhaustedExpiredLeaseDB(t *testing.T) {
+	repo, pool, fileID := newArtifactTestRepo(t)
+	ctx := t.Context()
+	claimFirstAttempt := func(hash string, maxAttempts int) string {
+		t.Helper()
+		job := newArtifact(t, fileID, hash)
+		job.MaxAttempts = maxAttempts
+		row, _, err := repo.EnsureQueued(ctx, job)
+		if err != nil {
+			t.Fatal(err)
+		}
+		claim, err := repo.ClaimNext(ctx, "worker-a", time.Minute, nil)
+		if err != nil || claim.ID != row.ID || claim.Attempts != 1 {
+			t.Fatalf("first claim = (%+v, %v), want job %s at attempt 1", claim, err, row.ID)
+		}
+		return row.ID
+	}
+	exhausted := claimFirstAttempt("hash-exhausted-lease", 1)
+	eligible := claimFirstAttempt("hash-eligible-lease", 2)
+	linkRecoveryDownload(t, pool, fileID, exhausted, StatusPreparing)
+	if _, err := pool.Exec(ctx, `UPDATE download_artifacts
+		SET lease_expires_at = now() - interval '1 minute'
+		WHERE id IN ($1, $2)`, exhausted, eligible); err != nil {
+		t.Fatal(err)
+	}
+
+	claim, err := repo.ClaimNext(ctx, "worker-b", time.Minute, nil)
+	if err != nil || claim.ID != eligible || claim.Attempts != 2 {
+		t.Fatalf("expired lease claim = (%+v, %v), want job %s at attempt 2", claim, err, eligible)
+	}
+	if claim, err := repo.ClaimNext(ctx, "worker-b", time.Minute, nil); !errors.Is(err, ErrNoArtifactJob) {
+		t.Fatalf("claim with only the exhausted lease left = (%+v, %v), want ErrNoArtifactJob", claim, err)
+	}
+
+	manager := &ArtifactManager{repo: repo, downloads: NewRepository(pool)}
+	manager.recoverQueueState(ctx)
+	const failure = "exceeded max attempts after lease expiry"
+	job, err := repo.GetByID(ctx, exhausted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if job.Status != ArtifactFailed || job.Attempts != 1 || job.LeaseOwner != "" || job.LeaseExpiresAt != nil || job.ErrorMessage != failure {
+		t.Fatalf("recovered job = %+v, want failed at attempt 1 with its lease cleared", job)
+	}
+	var status, message string
+	if err := pool.QueryRow(ctx, `SELECT status, error_message FROM downloads WHERE artifact_id = $1`, exhausted).Scan(&status, &message); err != nil {
+		t.Fatal(err)
+	}
+	if status != StatusFailed || message != failure {
+		t.Fatalf("linked download = (%q, %q), want failed with %q", status, message, failure)
+	}
+}
+
 func TestStaleAbandonedPreparationsAreRetiredNotClaimedDB(t *testing.T) {
 	repo, pool, fileID := newArtifactTestRepo(t)
 	ctx := context.Background()
