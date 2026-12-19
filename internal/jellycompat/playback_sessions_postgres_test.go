@@ -1050,36 +1050,51 @@ func TestDurableCompatPlaybackStoreRetireLeavesMovedPlay(t *testing.T) {
 		}
 	})
 
-	t.Run("lookup during expiry of the old binding", func(t *testing.T) {
-		id, old, next := t.Name(), uuid.NewString(), uuid.NewString()
-		stale.Put(PlaybackSession{ID: id, CompatToken: id, UpstreamSessionID: old, UpstreamPlayMethod: "direct"})
-		t.Cleanup(func() { stale.Delete(id) })
-		if err := mover.Update(id, func(play *PlaybackSession) error {
-			play.UpstreamSessionID = next
-			return nil
-		}); err != nil {
-			t.Fatal(err)
-		}
-		// Expire the copy after Lookup took its generation snapshot but before
-		// its query reads the row on the new upstream.
-		cfg := pool.Config()
-		cfg.PrepareConn = func(context.Context, *pgx.Conn) (bool, error) {
-			stale.ExpireUpstreamSession(old)
-			return true, nil
-		}
-		reader, err := pgxpool.NewWithConfig(t.Context(), cfg)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer reader.Close()
-		stale.invalidateValidation(id, id)
-		stale.pool = reader
-		play, ok, err := stale.Lookup(id)
-		stale.pool = pool
-		if err != nil || !ok || play.UpstreamSessionID != next {
-			t.Fatalf("lookup lost a moved play during eviction: %v, %v", ok, err)
-		}
-	})
+	for _, path := range []string{"lookup", "finalizable", "alias"} {
+		t.Run(path+" during expiry of the old binding", func(t *testing.T) {
+			id, old, next := t.Name(), uuid.NewString(), uuid.NewString()
+			play := PlaybackSession{ID: id, CompatToken: id, UpstreamSessionID: old, UpstreamPlayMethod: "direct", RouteItemID: "movie"}
+			if path == "alias" {
+				play.ClientPlaySessionID = "client"
+			}
+			stale.Put(play)
+			t.Cleanup(func() { stale.Delete(id) })
+			if err := mover.Update(id, func(play *PlaybackSession) error {
+				play.UpstreamSessionID = next
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			// Expire the copy after Lookup took its generation snapshot but before
+			// its query reads the row on the new upstream.
+			cfg := pool.Config()
+			cfg.PrepareConn = func(context.Context, *pgx.Conn) (bool, error) {
+				stale.ExpireUpstreamSession(old)
+				return true, nil
+			}
+			reader, err := pgxpool.NewWithConfig(t.Context(), cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer reader.Close()
+			stale.invalidateValidation(id, id)
+			stale.pool = reader
+			var got *PlaybackSession
+			var ok bool
+			switch path {
+			case "lookup":
+				got, ok, err = stale.Lookup(id)
+			case "finalizable":
+				got, ok = stale.GetFinalizable(id, id)
+			case "alias":
+				got, ok = stale.FindFinalizableByClientPlaySessionID(id, "client", "movie", "")
+			}
+			stale.pool = pool
+			if err != nil || !ok || got.UpstreamSessionID != next {
+				t.Fatalf("lookup lost a moved play during eviction: %v, %v", ok, err)
+			}
+		})
+	}
 
 	t.Run("expired attach cannot replay", func(t *testing.T) {
 		id, old, current := t.Name(), uuid.NewString(), uuid.NewString()

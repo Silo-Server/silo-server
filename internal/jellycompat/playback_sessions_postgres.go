@@ -1015,6 +1015,10 @@ func (d *DurableCompatPlaybackStore) CompleteTerminal(
 // GetFinalizable reads an active or terminal caller-owned session, checking the
 // process cache before the durable row.
 func (d *DurableCompatPlaybackStore) GetFinalizable(id, compatToken string) (*PlaybackSession, bool) {
+	return d.getFinalizable(id, compatToken, true)
+}
+
+func (d *DurableCompatPlaybackStore) getFinalizable(id, compatToken string, retryEviction bool) (*PlaybackSession, bool) {
 	if d.pool == nil {
 		return d.mem.GetFinalizable(id, compatToken)
 	}
@@ -1031,11 +1035,16 @@ func (d *DurableCompatPlaybackStore) GetFinalizable(id, compatToken string) (*Pl
 		return cached, cachedOK
 	}
 	d.cacheMutationMu.Lock()
-	defer d.cacheMutationMu.Unlock()
 	if generation != d.idGenerationSnapshot(id) {
 		d.invalidateValidation(id, "")
+		if retryEviction && d.evictedBinding(id, cached, session) {
+			d.cacheMutationMu.Unlock()
+			return d.getFinalizable(id, compatToken, false)
+		}
+		defer d.cacheMutationMu.Unlock()
 		return d.mem.GetFinalizable(id, compatToken)
 	}
+	defer d.cacheMutationMu.Unlock()
 	if ok && session.Terminal {
 		d.clearPendingUpdates(id)
 	} else if ok && d.hasPendingUpdates(id) {
@@ -1594,9 +1603,21 @@ func (d *DurableCompatPlaybackStore) loadByCompatToken(compatToken string) error
 	if d.pool == nil || compatToken == "" {
 		return nil
 	}
-	generation := d.tokenGenerationSnapshot(compatToken)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
+	// A handoff can evict a play while this query resolves a client alias.
+	// Retry a rejected snapshot once within the same request budget.
+	for range 2 {
+		err := d.refreshCompatToken(ctx, compatToken)
+		if !errors.Is(err, errCompatIdentityChanged) {
+			return err
+		}
+	}
+	return errCompatIdentityChanged
+}
+
+func (d *DurableCompatPlaybackStore) refreshCompatToken(ctx context.Context, compatToken string) error {
+	generation := d.tokenGenerationSnapshot(compatToken)
 	rows, err := d.pool.Query(ctx,
 		`SELECT data FROM jellycompat_playback_sessions WHERE compat_token = $1 AND expires_at > $2`,
 		compatToken, d.now())
@@ -1623,7 +1644,9 @@ func (d *DurableCompatPlaybackStore) loadByCompatToken(compatToken string) error
 		slog.Warn("iterate compat playback sessions failed", "error", err)
 		return err
 	}
-	d.applyCompatTokenSnapshot(compatToken, sessions, generation)
+	if !d.applyCompatTokenSnapshot(compatToken, sessions, generation) {
+		return errCompatIdentityChanged
+	}
 	return nil
 }
 
