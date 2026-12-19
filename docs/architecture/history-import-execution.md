@@ -52,10 +52,11 @@ establish media identity. Watch provider sync and webhook sync use the same matc
 A provider that reports its source's own Continue Watching row
 (`ContinueWatchingRowReporter`, which the Emby provider implements) gets a final pass after the run's records,
 before the run completes. Since Emby 4.6 merged Next Up into Continue Watching, the row
-lists one episode per show: the one in progress, or the next unstarted one. The pass drops,
-for the profile, each show the run imported episodes of that Silo would surface in Continue
-Watching or Next Up (a series-scoped `ListNextUp` with resumable episodes) but that the row
-leaves out, as Silo's own Next Up dismissal drops a series.
+lists one episode per show, either the one in progress or the next unstarted one.
+For each imported show the source row omits, `HasNextUpForImport` checks whether the
+profile has an episode to resume or watch next. A paused episode still counts while
+its file is missing. This lets the pass record the source's hide so the show stays
+off Continue Watching and Next Up when the file returns.
 
 - A show missing from the row is taken as hidden only with evidence the row would
   otherwise list it: its most recently played episode was imported in progress, or the row lists at
