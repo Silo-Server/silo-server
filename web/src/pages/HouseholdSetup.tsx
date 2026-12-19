@@ -24,7 +24,7 @@ import { getInitial } from "@/lib/text";
  * now" is a first-class exit that creates nothing.
  */
 export default function HouseholdSetup() {
-  const { user, loading, selectProfile } = useAuth();
+  const { user, loading, selectProfile, profile: actingProfile } = useAuth();
   const {
     data: profiles = [],
     isLoading: profilesLoading,
@@ -166,7 +166,10 @@ export default function HouseholdSetup() {
         requireAdvisoryAgeSupported={requireAdvisoryAgeSupported}
         farmAvatarsSupported={farmAvatarsSupported}
         requestsAllowedSupported={requestsAllowedSupported}
-        excludedTagsSupported={excludedTagsSupported}
+        // The tag list is read as a profile. Setup can run before one is
+        // acting (several profiles, or a sole profile behind a PIN), so the
+        // picker waits for the regular profile settings.
+        excludedTagsSupported={excludedTagsSupported && actingProfile !== null}
         onOpenChange={(open) => {
           setEditorOpen(open);
           if (!open) setEditing(null);
