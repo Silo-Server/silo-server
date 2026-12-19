@@ -25,7 +25,8 @@ import (
 // this catalog has its content id and the profile may see it, which the
 // canonical visibility query answers in one (it reads only items that
 // exist). Pending asks only about entries that would change, so a fresh
-// comparison asks about almost nothing. Unlike an import, it never falls
+// comparison asks about almost nothing; a watch history over its play cap
+// asks about every play. Unlike an import, it never falls
 // back to provider-id matching, so an item only that would find counts as
 // left out.
 type pendingItems struct {

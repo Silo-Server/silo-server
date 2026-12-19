@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,6 +23,22 @@ import (
 type sameItems struct{}
 
 func (sameItems) Resolve(_ context.Context, id string) (string, bool, error) { return id, true, nil }
+
+// goneItems maps every content id to itself except those starting "gone-",
+// which aren't on this server.
+type goneItems struct{}
+
+func (goneItems) Resolve(_ context.Context, id string) (string, bool, error) {
+	return id, !strings.HasPrefix(id, "gone-"), nil
+}
+
+// twinItems maps a content id "twin-X" to the item X, and every other id to
+// itself, as a backup listing one item under two ids.
+type twinItems struct{}
+
+func (twinItems) Resolve(_ context.Context, id string) (string, bool, error) {
+	return strings.TrimPrefix(id, "twin-"), true, nil
+}
 
 func backupTestProfile(t *testing.T) (*pgxpool.Pool, userdata.Owner) {
 	t.Helper()
@@ -296,6 +313,117 @@ func TestPluginSourcedPlaysDB(t *testing.T) {
 				t.Fatalf("importing again = %+v, want nothing added", res)
 			}
 		})
+	}
+}
+
+// TestPreviewAppliesPlayCapDB: a restore keeps the newest maxImportedPlays
+// plays and leaves the rest out, and its preview counts the same (#5566),
+// including on a second import, where the cap counts plays already present.
+// It takes about half a minute: the cap is a 100,000-play constant, so each
+// case writes and compares more plays than that.
+func TestPreviewAppliesPlayCapDB(t *testing.T) {
+	pool, owner := backupTestProfile(t)
+	ctx := t.Context()
+	when := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
+	const extra = 2
+	doc := watchHistoryDocument{History: make([]watchPlayEntry, 0, maxImportedPlays+extra)}
+	for i := range maxImportedPlays + extra {
+		doc.History = append(doc.History, watchPlayEntry{
+			Item: fmt.Sprintf("cap-%d", i), WatchedAt: when.Add(time.Duration(i) * time.Second), Completed: true, Source: "import",
+		})
+	}
+	data, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pending := func() userdata.Result {
+		t.Helper()
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		res, err := BackupData{}.Pending(ctx, tx, userdata.Target{Owner: owner, Items: sameItems{}, Now: time.Now()}, data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	counts := func(r userdata.Result) [4]int { return [4]int{r.Added, r.Updated, r.Unchanged, r.LeftOut} }
+
+	preview, restore := pending(), importWatch(t, pool, owner, doc)
+	if want := [4]int{maxImportedPlays, 0, 0, extra}; counts(restore) != want {
+		t.Fatalf("restore = %+v, want %d added and %d left out", restore, maxImportedPlays, extra)
+	}
+	if counts(preview) != counts(restore) || !slices.Equal(preview.Notes, restore.Notes) {
+		t.Fatalf("preview = %+v, want the restore's %+v", preview, restore)
+	}
+	var oldest time.Time
+	if err := pool.QueryRow(ctx, `SELECT min(watched_at) FROM user_watch_history WHERE user_id = $1 AND profile_id = $2`,
+		owner.UserID, owner.ProfileID).Scan(&oldest); err != nil {
+		t.Fatal(err)
+	}
+	if want := when.Add(extra * time.Second); !oldest.Equal(want) {
+		t.Fatalf("oldest restored play = %v, want %v: the newest plays are kept", oldest, want)
+	}
+
+	preview, again := pending(), importWatch(t, pool, owner, doc)
+	if want := [4]int{0, 0, maxImportedPlays, extra}; counts(again) != want {
+		t.Fatalf("importing again = %+v, want %d unchanged and %d left out", again, maxImportedPlays, extra)
+	}
+	if counts(preview) != counts(again) {
+		t.Fatalf("preview of importing again = %+v, want the import's %+v", preview, again)
+	}
+
+	// The newest plays are of items this server doesn't have. The restore
+	// leaves them out before the cap, so the rest fit under it and are all
+	// restored, and the preview counts the same (#5587 review).
+	for i := range extra {
+		doc.History[len(doc.History)-1-i].Item = fmt.Sprintf("gone-%d", i)
+	}
+	previewMatchesRestore(t, pool, goneItems{}, doc, [4]int{maxImportedPlays, 0, 0, extra})
+
+	// Two plays are listed under a second id of an item that already has a
+	// play at that second. The restore collapses them before the cap, so the
+	// rest fit under it, and the preview counts the same (#5587 review).
+	for i := range extra {
+		e := &doc.History[len(doc.History)-1-i]
+		e.Item, e.WatchedAt = fmt.Sprintf("twin-cap-%d", i), when.Add(time.Duration(i)*time.Second)
+	}
+	previewMatchesRestore(t, pool, twinItems{}, doc, [4]int{maxImportedPlays, 0, extra, 0})
+}
+
+// previewMatchesRestore previews and restores doc onto a fresh profile. The
+// restore must count want (added, updated, unchanged, left out) with no
+// note, and the preview the same.
+func previewMatchesRestore(t *testing.T, pool *pgxpool.Pool, items userdata.Items, doc watchHistoryDocument, want [4]int) {
+	t.Helper()
+	ctx := t.Context()
+	_, owner := backupTestProfile(t)
+	data, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := userdata.Target{Owner: owner, Items: items, Now: time.Now()}
+	run := func(f func(context.Context, pgx.Tx, userdata.Target, json.RawMessage) (userdata.Result, error)) userdata.Result {
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		res, err := f(ctx, tx, target, data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	counts := func(r userdata.Result) [4]int { return [4]int{r.Added, r.Updated, r.Unchanged, r.LeftOut} }
+	preview, restore := run(BackupData{}.Pending), run(BackupData{}.Import)
+	if counts(restore) != want || len(restore.Notes) != 0 {
+		t.Fatalf("restore = %+v, want counts %v and no note", restore, want)
+	}
+	if counts(preview) != counts(restore) || !slices.Equal(preview.Notes, restore.Notes) {
+		t.Fatalf("preview = %+v, want the restore's %+v", preview, restore)
 	}
 }
 
