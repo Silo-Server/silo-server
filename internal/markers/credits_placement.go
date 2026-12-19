@@ -59,6 +59,25 @@ func CreditsLimitsForFile(file *models.MediaFile) CreditsLimits {
 	return CreditsLimitsFor(!isEpisode)
 }
 
+// ManualCreditsLimitsForFile returns the bounds an administrator's manual
+// credits on file, of duration seconds, are held to. A movie's credits may
+// start anywhere in its last TailFraction and run that long, without the
+// MovieCreditsTailSeconds cap: a long film's credits can run past it (the
+// end credits of a 3:48 film take 27 minutes), and an administrator saw where
+// they start. Other bounds, and episodes, are the shared ones. Credits marked
+// this way before the shared window still skip, but reaching them does not
+// finish the item (EndCreditsStart).
+func ManualCreditsLimitsForFile(file *models.MediaFile, duration float64) CreditsLimits {
+	limits := CreditsLimitsForFile(file)
+	if limits.TailSeconds != MovieCreditsTailSeconds || duration <= 0 {
+		return limits
+	}
+	if quarter := limits.TailFraction * duration; quarter > limits.TailSeconds {
+		limits.TailSeconds, limits.MaxSeconds = quarter, quarter
+	}
+	return limits
+}
+
 // WindowStart is where the tail window of a file of duration seconds begins.
 func (l CreditsLimits) WindowStart(duration float64) float64 {
 	if duration <= 0 {

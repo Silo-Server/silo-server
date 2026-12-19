@@ -122,6 +122,32 @@ func TestMarkerServiceValidatesWholeChangeBeforeWriting(t *testing.T) {
 	}
 }
 
+// An administrator can mark the 27½-minute end credits of a 3:48:11 movie,
+// which start before the 15-minute window automatic sources keep to (issue
+// #5798), but still not credits before the movie's last quarter.
+func TestMarkerServiceAcceptsLongMovieCredits(t *testing.T) {
+	for _, tc := range []struct {
+		start float64
+		want  int
+	}{{12038, http.StatusOK}, {10000, http.StatusBadRequest}} {
+		h, w, n := markerServiceFixture()
+		file := &models.MediaFile{ID: 5, ContentID: "item", Duration: 13691}
+		files := fakeMarkerFiles{file: file, contentFiles: []*models.MediaFile{file}}
+		h.Files, h.Authorizer = files, &MediaFileAuthorizer{FileResolver: files, ItemAccess: stubItemAccessChecker{}}
+		_, err := h.SetMarkers(t.Context(), catalog.AccessFilter{}, MarkerTarget{FileID: 5}, MarkerChanges{"credits": {Start: new(tc.start), End: new(13691.0)}})
+		if tc.want == http.StatusOK {
+			if err != nil || w.calls != 1 || n.calls != 1 {
+				t.Errorf("credits from %v s: err=%v writes=%d notifications=%d, want saved", tc.start, err, w.calls, n.calls)
+			}
+			continue
+		}
+		requireMarkerServiceStatus(t, err, tc.want)
+		if w.calls != 0 {
+			t.Errorf("credits from %v s written", tc.start)
+		}
+	}
+}
+
 func TestMarkerServiceRejectsUnsupportedLibrariesBeforeEffects(t *testing.T) {
 	for _, kind := range []string{"audiobooks", "ebooks", "podcasts", "manga"} {
 		for _, target := range []MarkerTarget{{FileID: 5}, {ItemID: "item"}} {
