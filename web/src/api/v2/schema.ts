@@ -22636,8 +22636,8 @@ export interface components {
       node_egress_daily: boolean;
       /** @description The Problems read (getAdminInsightsProblems) is served */
       problems: boolean;
-      /** @description The paginated Problems read (getAdminInsightsProblemsPage) is served, with daily counts, independent list pagination and kind filters */
-      problems_page: boolean;
+      /** @description True when the paginated Problems read (getAdminInsightsProblemsPage) is served, with daily counts, independent list pagination and kind filters. Absent on servers without it */
+      problems_page?: boolean;
       /** @description Activity, Devices, Titles and title detail accept profile_id together with user_id */
       profile_filter: boolean;
       /** @description Opaque revision of this document */

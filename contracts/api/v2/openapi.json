@@ -14525,7 +14525,7 @@
             "type": "boolean"
           },
           "problems_page": {
-            "description": "The paginated Problems read (getAdminInsightsProblemsPage) is served, with daily counts, independent list pagination and kind filters",
+            "description": "True when the paginated Problems read (getAdminInsightsProblemsPage) is served, with daily counts, independent list pagination and kind filters. Absent on servers without it",
             "type": "boolean"
           },
           "profile_filter": {
@@ -14560,7 +14560,6 @@
           "breakdowns",
           "ai_usage",
           "problems",
-          "problems_page",
           "revision",
           "state",
           "allowed"
