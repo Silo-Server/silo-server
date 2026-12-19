@@ -539,6 +539,26 @@ func TestFirstScanAttachesTrailerAfterMovieMatchDB(t *testing.T) {
 	}
 }
 
+// The matcher skips an episode filed inside a movie folder and leaves it
+// unlinked for good, so it must not hold back the folder's extras.
+func TestStrayEpisodeLeavesFolderExtraToMovieDB(t *testing.T) {
+	h := newMovieIngestHarness(t, false, &stubTMDB{movies: []catalogMovie{batman}})
+	folder := h.movieLibrary(t, t.TempDir())
+	dir := filepath.Join(folder.Paths[0], "Batman (1943)")
+	movie := writeMovieFile(t, dir, "Batman (1943).mkv")
+	writeMovieFile(t, filepath.Join(dir, "Season 01"), "Batman S01E01.mkv")
+	writeMovieFile(t, filepath.Join(dir, "Extras"), "Featurette.mkv")
+	extras := catalog.NewExtraRepository(h.pool)
+	for _, step := range []string{"first scan", "rescan"} {
+		h.ingest(t, folder)
+		item := h.expectMatched(t, movie, batman)
+		got, err := extras.ListWithFilesByParentID(t.Context(), item.contentID)
+		if err != nil || len(got) != 1 || got[0].Title != "Featurette" {
+			t.Fatalf("%s: got %+v, %v; want the featurette", step, got, err)
+		}
+	}
+}
+
 // Hold a real claim until ingest has exhausted its retries. Releasing it
 // then models a slow pre-link lookup without depending on wall time.
 type heldMovieClaim struct {
@@ -571,6 +591,14 @@ func checkLateMovieVersion(t *testing.T) {
 	}
 	late, err := files.Upsert(ctx, models.MediaFile{MediaFolderID: folder.ID, FilePath: writeMovieFile(t, dir, "Version.mkv")})
 	if err != nil {
+		t.Fatal(err)
+	}
+	// The scanner queues each new movie file as it writes it. Delay this job
+	// so the version stays unlinked while it holds the folder trailer back.
+	if err := queue.EnqueueMovieFile(ctx, late.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.pool.Exec(ctx, "UPDATE movie_match_queue SET available_at = NOW() + interval '1 hour' WHERE media_file_id = $1", late.ID); err != nil {
 		t.Fatal(err)
 	}
 	worker := metadata.NewMatchWorker(h.service, files, 1, 1, time.Hour)

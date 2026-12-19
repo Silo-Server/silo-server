@@ -3531,9 +3531,12 @@ func findExtraParentForStem(ctx context.Context, db fileQueryer, folderID int, d
 }
 
 // Rows marked missing still count: dropping them could leave a sibling as the sole
-// owner and bind the extra to the wrong item. Rows at excludePaths are
-// ignored: they are extras still carrying a primary link from before they
-// were classified.
+// owner and bind the extra to the wrong item. An unlinked file counts only
+// while a movie match job holds it: the matcher leaves a skipped file, such
+// as a stray episode, unlinked for good. The stem lookup still counts every
+// unlinked file, so a new movie's own trailer waits for its match. Rows at
+// excludePaths are ignored: they are extras still carrying a primary link
+// from before they were classified.
 func findExtraParentForDir(ctx context.Context, db fileQueryer, folderID int, dir, extraPath string, excludePaths []string) (extraParent, error) {
 	if excludePaths == nil {
 		excludePaths = []string{}
@@ -3549,7 +3552,9 @@ func findExtraParentForDir(ctx context.Context, db fileQueryer, folderID int, di
 			  AND mf.file_path LIKE $2 ESCAPE '\'
 			  AND mf.file_path <> ALL($3::text[])
 			  AND mf.extra_id IS NULL
-			  AND (mf.missing_since IS NULL OR mf.content_id IS NOT NULL OR mf.episode_id IS NOT NULL)
+			  AND (mf.content_id IS NOT NULL OR mf.episode_id IS NOT NULL OR (mf.missing_since IS NULL AND EXISTS (
+				SELECT 1 FROM movie_match_queue q
+				WHERE q.media_file_id = mf.id AND q.state IN ('pending', 'parked'))))
 			LIMIT 3
 		)
 		SELECT `+extraParentSelection+`

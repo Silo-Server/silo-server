@@ -123,6 +123,7 @@
 ./internal/metadata TestFieldsOnlyWriteAfterExtraConversionDB
 ./internal/metadata TestFirstScanAttachesTrailerAfterMovieMatchDB
 ./internal/metadata TestFirstScanAttachesTrailerWithIndependentMovieLeaseDB
+./internal/metadata TestStrayEpisodeLeavesFolderExtraToMovieDB
 ./internal/metadata TestSkeletonUndoFollowsTheLinkDB
 ./internal/metadata TestConfirmedGroupRelinksCurrentFileDB
 ./internal/metadata TestEpisodeLinkFollowsSameTitleMoveDB

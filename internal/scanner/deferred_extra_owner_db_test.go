@@ -46,6 +46,11 @@ func TestSharedExtraWaitsForPendingVersionDB(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// The late version still waits for its match.
+	if _, err := pool.Exec(ctx, `INSERT INTO movie_match_queue (media_file_id, media_folder_id)
+		SELECT id, media_folder_id FROM media_files WHERE file_path = $1`, late); err != nil {
+		t.Fatal(err)
+	}
 
 	path := filepath.Join(l.root, "Film (2026)/Trailers/Teaser.mkv")
 	batch := models.MovieExtraBatch{FolderID: l.folder.ID, Paths: []string{path}, LeaseToken: "first"}
