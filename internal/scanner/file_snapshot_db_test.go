@@ -2,6 +2,7 @@ package scanner
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -1398,6 +1399,47 @@ func checkInterruptedGroupChange(t *testing.T, retryMove, withSibling bool) {
 		if err != nil || got == nil || got.ImdbID != "" || got.TmdbID != "123" || got.BaseTitle != "Harbor" || got.BaseYear != 2025 {
 			t.Errorf("after scanning %s expected the surviving sample title, year and TMDB ID, got %+v, %v", filepath.Base(path), got, err)
 		}
+	}
+}
+
+// A version deleted before its interrupted group change finished carries
+// the only record of the group it left. A subtree scan that discards the
+// row must finish that repair first, or the old group keeps its tag.
+func TestSubtreeScanFinishesDepartureBeforeDeletingMissingFileDB(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	sample := filepath.Join(root, "Harbor (2025) {tmdb-123}", "Harbor (2025) - 1080p.mp4")
+	other := filepath.Join(root, "Haven {tmdb-123}", "Haven {imdb-tt1111111}.mkv")
+	writeRelinkTestMedia(t, sample, 1)
+	pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
+	snapshotReconcileScan(t, scan, folder)
+	writeRelinkTestMedia(t, other, 2)
+	if err := scan.ScanFile(ctx, other, folder); err != nil {
+		t.Fatal(err)
+	}
+	groups := fileScanGroups(t, pool, folder.ID)
+	if len(groups) != 1 || groups[0].ImdbID != "tt1111111" {
+		t.Fatalf("want the tag from the second version, got %+v", groups)
+	}
+	if err := NewMediaIdentityOverrideRepository(pool).Upsert(ctx, models.MediaIdentityOverride{
+		MediaFolderID: folder.ID, Scope: "file", FilePath: other, ForcedTitle: "Other", ForcedTmdbID: "456",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	interruptBeforeSnapshots(t, pool, folder.ID, "scanned_media_groups", func(ctx context.Context) error { return scan.ScanFile(ctx, other, folder) })
+	if err := os.Remove(other); err != nil {
+		t.Fatal(err)
+	}
+	// Immediate trash cleanup deletes the row in the same scan.
+	if _, err := NewScanner(scan.fileRepo, "", nil, 1, true, 0).ScanSubtree(ctx, folder, filepath.Dir(other)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := NewScannedGroupRepository(pool).Get(ctx, folder.ID, groups[0].GroupKeyVersion, groups[0].ContentGroupKey)
+	if err != nil || got == nil || got.ImdbID != "" || got.TmdbID != "123" {
+		t.Errorf("old group still describes the deleted version: %+v, %v", got, err)
+	}
+	if _, err := scan.fileRepo.GetByPath(ctx, other); !errors.Is(err, ErrFileNotFound) {
+		t.Errorf("finished departure should let the sweep delete the row, got %v", err)
 	}
 }
 

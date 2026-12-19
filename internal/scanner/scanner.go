@@ -1506,6 +1506,14 @@ func (s *Scanner) scanPaths(
 	// directory is never scanned again, so its missing rows would otherwise
 	// wait for a full library scan. Protected roots are still exempt, and the
 	// reconcile above already checked the items of every missing row.
+	staleFileIDs := collectStaleRemovedPathFileIDs(existingPresence, seenPaths, reconcileRoots)
+	if len(filePaths) == 0 && allowEmptyCleanup {
+		staleFileIDs = make([]int, 0, len(existingFiles))
+		for _, existing := range existingFiles {
+			staleFileIDs = append(staleFileIDs, existing.ID)
+		}
+	}
+	s.finishDepartures(ctx, folder, staleFileIDs, s.emptyTrashAfterScan, false)
 	if s.emptyTrashAfterScan {
 		trashed, err := s.fileRepo.DeleteMissingByFolder(ctx, folder.ID, s.fileRemovalGrace, protectedRoots)
 		if err != nil {
@@ -1517,13 +1525,6 @@ func (s *Scanner) scanPaths(
 		result.FilesDeleted += trashed
 	}
 
-	staleFileIDs := collectStaleRemovedPathFileIDs(existingPresence, seenPaths, reconcileRoots)
-	if len(filePaths) == 0 && allowEmptyCleanup {
-		staleFileIDs = make([]int, 0, len(existingFiles))
-		for _, existing := range existingFiles {
-			staleFileIDs = append(staleFileIDs, existing.ID)
-		}
-	}
 	deletedFiles, err := s.fileRepo.DeleteByIDs(ctx, staleFileIDs)
 	if err != nil {
 		return nil, fmt.Errorf("deleting stale files for folder %d: %w", folder.ID, err)
@@ -1952,6 +1953,12 @@ func (s *Scanner) scanFolderByRoots(
 	}
 	result.MembershipsRemoved = removedMemberships
 	result.ItemsDeleted = deletedItems
+	staleOutsideRoots, err := s.fileRepo.ListIDsOutsideRoots(ctx, folder.ID, roots)
+	if err != nil {
+		return nil, fmt.Errorf("listing stale files outside configured roots for folder %d: %w", folder.ID, err)
+	}
+	// Only a sweep without protected roots can delete a held source.
+	s.finishDepartures(ctx, folder, staleOutsideRoots, s.emptyTrashAfterScan, len(protectedRoots) == 0)
 	if s.emptyTrashAfterScan {
 		trashed, err := s.fileRepo.deleteMissingByFolder(ctx, folder.ID, s.fileRemovalGrace, protectedRoots, inventoryAt)
 		if err != nil {
@@ -1963,10 +1970,6 @@ func (s *Scanner) scanFolderByRoots(
 		result.FilesDeleted += trashed
 	}
 
-	staleOutsideRoots, err := s.fileRepo.ListIDsOutsideRoots(ctx, folder.ID, roots)
-	if err != nil {
-		return nil, fmt.Errorf("listing stale files outside configured roots for folder %d: %w", folder.ID, err)
-	}
 	deletedOutsideRoots, err := s.fileRepo.DeleteByIDs(ctx, staleOutsideRoots)
 	if err != nil {
 		return nil, fmt.Errorf("deleting stale files outside configured roots for folder %d: %w", folder.ID, err)
@@ -2385,6 +2388,7 @@ func (s *Scanner) applyScopedScan(
 		ids = append(ids, existing.ID)
 	}
 	logProtectedMissingSkips(ctx, folder.ID, scope.result.MissingSkippedProtected, protectedRoots)
+	s.finishDepartures(ctx, folder, ids, false, false)
 	deleted, missing, contentIDs, err := s.fileRepo.deleteEmptyRootFiles(ctx, ids, inventoryAt, len(protectedRoots) != 0)
 	if err != nil {
 		return fmt.Errorf("deleting stale files for scope %q: %w", scope.reconcileRoots[0], err)
@@ -2992,6 +2996,7 @@ func (s *Scanner) sweepMissingWithProtectedRoots(ctx context.Context, folder *mo
 		return 0, 0, 0, fmt.Errorf("reconciling library membership for folder %d: %w", folder.ID, err)
 	}
 	if s.emptyTrashAfterScan {
+		s.finishDepartures(ctx, folder, nil, true, false)
 		trashed, err = s.fileRepo.DeleteMissingByFolder(ctx, folder.ID, s.fileRemovalGrace, protectedRoots)
 		if err != nil {
 			return 0, 0, 0, fmt.Errorf("emptying trash for folder %d: %w", folder.ID, err)

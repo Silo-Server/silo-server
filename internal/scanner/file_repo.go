@@ -3092,7 +3092,9 @@ func (r *FileRepository) markMissingWrittenBefore(ctx context.Context, id int, f
 // deleted, no matter how long they have been missing: an unreachable library
 // root (dead drive, lost mount) is temporarily offline, not removed, so its
 // catalog state must survive until the root is reachable again. A scoped sweep also leaves
-// pending moves for a full inventory or a retry at the destination.
+// pending moves for a full inventory or a retry at the destination. A row that
+// still records an unfinished departure is kept until Scanner.finishDepartures
+// completes it.
 // Returns the number of rows deleted.
 func (r *FileRepository) DeleteMissingByFolder(ctx context.Context, folderID int, gracePeriod time.Duration, protectedRoots []string) (int, error) {
 	return r.deleteMissingByFolder(ctx, folderID, gracePeriod, protectedRoots, time.Time{})
@@ -3105,6 +3107,7 @@ func (r *FileRepository) deleteMissingByFolder(ctx context.Context, folderID int
 		WHERE mf.media_folder_id = $1
 		  AND mf.missing_since IS NOT NULL
 		  AND mf.missing_since < $2
+		  AND NOT (mf.identity_json ? 'pending_departure')
 		  AND NOT EXISTS (
 			SELECT 1 FROM media_items mi
 			WHERE mi.content_id = mf.content_id
@@ -3249,7 +3252,8 @@ func (r *FileRepository) ListRootsWithOnlyMissingFiles(ctx context.Context, fold
 
 // DeleteByIDs removes specific media file rows by primary key, clearing the
 // image of any local extra left without a file
-// (catalog.ClearEmptiedExtraStillsCTE).
+// (catalog.ClearEmptiedExtraStillsCTE). Like the trash sweep, it keeps a row
+// that still records an unfinished departure.
 func (r *FileRepository) DeleteByIDs(ctx context.Context, ids []int) (int, error) {
 	if len(ids) == 0 {
 		return 0, nil
@@ -3257,7 +3261,8 @@ func (r *FileRepository) DeleteByIDs(ctx context.Context, ids []int) (int, error
 
 	var deleted int
 	err := r.pool.QueryRow(ctx, `WITH deleted AS (
-		DELETE FROM media_files WHERE id = ANY($1) RETURNING id, extra_id
+		DELETE FROM media_files WHERE id = ANY($1) AND NOT (identity_json ? 'pending_departure')
+		RETURNING id, extra_id
 	)`+catalog.ClearEmptiedExtraStillsCTE+`
 	SELECT count(*) FROM deleted`,
 		ids,
@@ -3278,6 +3283,7 @@ func (r *FileRepository) deleteEmptyRootFiles(ctx context.Context, ids []int, in
 	err = r.pool.QueryRow(ctx, `WITH deleted AS (
 		DELETE FROM media_files WHERE id = ANY($1) AND updated_at < $2
 		  AND NOT ($3 AND identity_json ? 'pending_move')
+		  AND NOT (identity_json ? 'pending_departure')
 		RETURNING id, extra_id, missing_since, content_id
 	)`+catalog.ClearEmptiedExtraStillsCTE+`
 	SELECT count(*), count(*) FILTER (WHERE missing_since IS NULL),

@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log/slog"
 	"path/filepath"
 	"strings"
 
@@ -43,6 +45,54 @@ func retryDeparture(ctx context.Context, pool *pgxpool.Pool, folder *models.Medi
 		})
 	}
 	return nil
+}
+
+// departingFiles lists the rows a cleanup may delete that still record a
+// group they left: the given rows and, with sweep, the folder's missing
+// rows. sweepHeld also includes missing rows a move holds.
+func (r *FileRepository) departingFiles(ctx context.Context, folderID int, ids []int, sweep, sweepHeld bool) ([]*scanStateFile, error) {
+	rows, err := r.pool.Query(ctx, `SELECT `+scanStateColumns+` FROM media_files
+		WHERE $3 AND media_folder_id = $1 AND missing_since IS NOT NULL AND identity_json ? 'pending_departure'
+			AND ($4 OR NOT (identity_json ? 'pending_move'))
+		UNION
+		SELECT `+scanStateColumns+` FROM media_files
+		WHERE id = ANY($2) AND media_folder_id = $1 AND identity_json ? 'pending_departure'`, folderID, ids, sweep, sweepHeld)
+	if err != nil {
+		return nil, fmt.Errorf("listing unfinished departures: %w", err)
+	}
+	return scanScanStateRows(rows)
+}
+
+// finishDepartures completes the group repair each departing row records
+// before a scan deletes it. Deletion skips a row that still records one,
+// so a failed repair waits for the next scan instead of being lost. A sweep
+// that spares held moves leaves their repair to the move's retry.
+func (s *Scanner) finishDepartures(ctx context.Context, folder *models.MediaFolder, ids []int, sweep, sweepHeld bool) {
+	if !sweep && len(ids) == 0 {
+		return
+	}
+	files, err := s.fileRepo.departingFiles(ctx, folder.ID, ids, sweep, sweepHeld)
+	if err != nil {
+		slog.WarnContext(ctx, "scanner: listing unfinished departures failed", "component", "scanner", "folder_id", folder.ID, "error", err)
+		return
+	}
+	pool := s.fileRepo.Pool()
+	for _, file := range files {
+		err := retryDeparture(ctx, pool, folder, file)
+		if err == nil {
+			err = recheckGroupSnapshot(ctx, pool, folder, file, &file.IdentityJSON)
+		}
+		if err == nil && providerCheckPending(file) {
+			// No group to recheck. The departure above was the only work.
+			_, err = pool.Exec(ctx, `UPDATE media_files
+				SET identity_json = identity_json - 'pending_provider_check' - 'pending_departure'
+				WHERE id = $1 AND identity_json = $2::jsonb`, file.ID, file.IdentityJSON)
+		}
+		if err != nil {
+			slog.WarnContext(ctx, "scanner: finishing departure before cleanup failed", "component", "scanner",
+				"folder_id", folder.ID, "file_id", file.ID, "error", err)
+		}
+	}
 }
 
 // Only a departure needs an owner. The provider check reads the current
