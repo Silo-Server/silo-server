@@ -116,8 +116,10 @@ export function IntroSheet({
   // failure here means the progress writer stopped: say so now, before the
   // person makes choices that could not be finished.
   const seen = useRef<Promise<boolean> | null>(null);
+  // Only once it is actually visible: a sheet mounted suspended (playback
+  // began first) hasn't been seen, and must not count as interrupted.
   useEffect(() => {
-    if (mode !== "first" || seen.current) return;
+    if (mode !== "first" || suspended || seen.current) return;
     seen.current = progress.mutateAsync({ tour_id: tourId, last_step: INTRODUCTION_STEP }).then(
       () => true,
       () => {
@@ -125,20 +127,20 @@ export function IntroSheet({
         return false;
       },
     );
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per sheet
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per sheet, when first visible
+  }, [suspended]);
 
   // The profile the sheet was opened for. Every write below goes to it, and
   // the sequence stops if the session has moved to another profile.
   const authority = useRef(captureProfileRequestContext());
 
-  async function saveChoices() {
-    const profileContext = authority.current;
-    if (!profileContext) throw new StaleApiRequestContextError();
+  /**
+   * The settings writes Start watching needs. A value the server couldn't
+   * read (resolved: false) was shown as the default; the stored value may
+   * differ, so the accepted choice is written even when it looks unchanged.
+   */
+  function pendingWrites(): [SettingKey, string][] {
     const writes: [SettingKey, string][] = [];
-    // A value the server couldn't read (resolved: false) was shown as the
-    // default; the stored value may differ, so the accepted choice is
-    // written even when it looks unchanged.
     if (qualitySpec && (quality !== initial.current.quality || qualitySpec.resolved === false)) {
       writes.push([QUALITY_KEY, canonicalQuality(quality)]);
     }
@@ -148,6 +150,12 @@ export function IntroSheet({
     ) {
       writes.push([SUBTITLE_KEY, subtitles]);
     }
+    return writes;
+  }
+
+  async function saveChoices(writes: [SettingKey, string][]) {
+    const profileContext = authority.current;
+    if (!profileContext) throw new StaleApiRequestContextError();
     // Only the resolution changes; the bitrate settings keep their values.
     // Each write refreshes the effective values playback reads.
     for (const [key, value] of writes) {
@@ -170,7 +178,8 @@ export function IntroSheet({
     }
   }
 
-  // Start watching, in an order a failure at any step can recover from:
+  // Start watching. With choices to save, in an order a failure at any step
+  // can recover from:
   //  1. playback_preferences deferred: never weaker than a stored answer, so
   //     it only marks the choices as owed;
   //  2. the introduction completed, before any choice is saved, so a refused
@@ -178,14 +187,19 @@ export function IntroSheet({
   //  3. the choices, to the profile the sheet was opened for;
   //  4. playback_preferences answered.
   // If 3 or 4 fails, the task stays deferred and Home offers "Finish setting
-  // up" next time; the sheet shows the error now.
+  // up" next time; the sheet shows the error now. With nothing to save (both
+  // choices are the values read), there is nothing to owe: only progress is
+  // required, and the answer is best effort.
   async function finish(route?: string) {
     if (failed) return;
     setBusy(true);
     try {
       if (seen.current && !(await seen.current)) return;
       requireAuthority();
-      if (tasks) await writeTask.mutateAsync({ id: "playback_preferences", state: "deferred" });
+      const writes = pendingWrites();
+      if (writes.length > 0 && tasks) {
+        await writeTask.mutateAsync({ id: "playback_preferences", state: "deferred" });
+      }
       if (mode !== "replay") {
         await progress.mutateAsync({
           tour_id: tourId,
@@ -193,9 +207,13 @@ export function IntroSheet({
           completed: true,
         });
       }
-      await saveChoices();
+      await saveChoices(writes);
       requireAuthority();
-      if (tasks) await writeTask.mutateAsync({ id: "playback_preferences", state: "answered" });
+      if (tasks) {
+        const answered = writeTask.mutateAsync({ id: "playback_preferences", state: "answered" });
+        if (writes.length > 0) await answered;
+        else void answered.catch(() => undefined);
+      }
       // Nothing more for a profile the session has left.
       requireAuthority();
       onClose();

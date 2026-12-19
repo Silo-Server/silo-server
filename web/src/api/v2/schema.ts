@@ -163922,7 +163922,7 @@ export interface operations {
         "X-Profile-Id": string;
         /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
         "X-Profile-Token"?: string;
-        /** @description The client's stable device identifier. With format=compact the sheet shows the values that apply on this device; absent, the profile-wide values */
+        /** @description The client's stable device identifier. With format=compact the sheet's values are always profile-wide, the scope the sheet writes; this header only lets the server mark a setting this device overrides with device_override: true. With the header, an absent device_override means this device has no override for that setting; without it, an absent device_override says nothing about any device */
         "X-Silo-Device-Id"?: string;
         /** @description Optional display name recorded on the device registry */
         "X-Silo-Device-Name"?: string;

@@ -274,7 +274,8 @@ it("replays without touching progress and offers favorites when the server does"
   await waitFor(() => expect(onClose).toHaveBeenCalled());
   expect(calls.progress).not.toHaveBeenCalled();
   expect(calls.setting).not.toHaveBeenCalled();
-  expect(calls.order).toEqual(["task:deferred", "task:answered"]);
+  // Nothing to save: no choice is owed, so no deferred write.
+  expect(calls.order).toEqual(["task:answered"]);
 });
 
 it("offers no Skip when the welcome must be acknowledged", () => {
@@ -340,4 +341,60 @@ it("says when this device keeps its own setting", () => {
   const links = screen.getAllByRole("link", { name: "Your Devices" });
   expect(links).toHaveLength(1);
   expect(links[0]).toHaveAttribute("href", "/settings/devices");
+});
+
+// Playback began before the sheet could show: nobody has seen it, so it
+// must not count as an interrupted introduction until it is visible.
+it("records the first display only once the sheet is visible", () => {
+  const at = (suspended: boolean) => (
+    <MemoryRouter>
+      <IntroSheet
+        tourId="core-2026-07"
+        sheet={sheet}
+        mode="first"
+        tasks
+        onClose={vi.fn()}
+        suspended={suspended}
+      />
+    </MemoryRouter>
+  );
+  const view = render(at(true));
+  expect(calls.progress).not.toHaveBeenCalled();
+  view.rerender(at(false));
+  view.rerender(at(true));
+  view.rerender(at(false));
+  expect(calls.progress).toHaveBeenCalledTimes(1);
+  expect(calls.progress).toHaveBeenCalledWith({
+    tour_id: "core-2026-07",
+    last_step: "introduction",
+  });
+});
+
+// With both choices at the values read there is nothing to save, so a task
+// write that fails can't hold up Start watching.
+it("finishes without the task writes when nothing needs saving", async () => {
+  calls.task.mockImplementation(({ state }: { state: string }) => {
+    calls.order.push(`task:${state}`);
+    return Promise.reject(new Error("offline"));
+  });
+  const onClose = renderSheet("first");
+  fireEvent.click(screen.getByRole("button", { name: "Start watching" }));
+  await waitFor(() => expect(onClose).toHaveBeenCalled());
+  expect(calls.order).toEqual(["progress", "complete", "task:answered"]);
+  expect(calls.setting).not.toHaveBeenCalled();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+it("stops before progress when the choices can't be marked owed", async () => {
+  calls.task.mockImplementation(({ state }: { state: string }) => {
+    calls.order.push(`task:${state}`);
+    return Promise.reject(new Error("offline"));
+  });
+  const onClose = renderSheet("first");
+  fireEvent.click(screen.getByRole("radio", { name: "Always on" }));
+  fireEvent.click(screen.getByRole("button", { name: "Start watching" }));
+  expect(await screen.findByRole("alert")).toBeInTheDocument();
+  expect(calls.order).toEqual(["progress", "task:deferred"]);
+  expect(calls.setting).not.toHaveBeenCalled();
+  expect(onClose).not.toHaveBeenCalled();
 });

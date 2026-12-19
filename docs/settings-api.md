@@ -716,8 +716,11 @@ unchanged. On `web` and `phone` the sheet carries:
   options. A spec carries `device_override: true` when the request's
   `X-Silo-Device-Id` names a device with its own value for that key: a
   profile-wide choice won't change what plays there, and a client says so
-  (the web links to Settings → Your Devices). Without the header nothing is
-  marked, and it is never an error. If resolving the values fails, the sheet
+  (the web links to Settings → Your Devices). The header changes only that
+  mark, never the values. With the header, an absent `device_override` means
+  the device has no override for that key; without it, nothing is marked and
+  an absent `device_override` says nothing about any device. A missing header
+  is never an error. If resolving the values fails, the sheet
   is still served with each `value` at its default and `resolved: false`, and
   the server logs a warning; a client then writes the accepted choice even
   when it equals the value shown. `resolved` is absent when the value was
@@ -746,7 +749,11 @@ done but has a `last_step` left the introduction unanswered; the web then offers
 a "Finish setting up" card on Home instead of showing the sheet again. An
 explicit Skip is done and gets no card.
 
-Start watching runs in an order that recovers from a failure at any step:
+With both choices at the values read (and none `resolved: false`), there is
+nothing to save: Start watching writes progress `completed` and then
+`playback_preferences` `answered` as a best effort, so a failed task write
+can't hold it up. With something to save, Start watching runs in an order
+that recovers from a failure at any step:
 `PUT /onboarding/tasks/playback_preferences {"state":"deferred"}` (never weaker
 than a stored answer), then progress `completed` (before any choice, so a 412
 saves nothing), then the settings writes, then `playback_preferences`

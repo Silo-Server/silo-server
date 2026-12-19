@@ -29,8 +29,9 @@ type OnboardingService interface {
 type OnboardingFlowInput struct {
 	Surface string `query:"surface" default:"web" enum:"web,phone,tv"`
 	Format  string `query:"format" enum:"compact" doc:"compact returns the one-sheet introduction (a single sheet step) instead of the multi-step tour. Check compact_flow on GET /onboarding/capabilities first."`
-	// The device prefills the compact sheet with the values that play on it.
-	DeviceID       string `header:"X-Silo-Device-Id" maxLength:"128" doc:"The client's stable device identifier. With format=compact the sheet shows the values that apply on this device; absent, the profile-wide values" example:"iphone-1"`
+	// The sheet's values are profile-wide either way; the device only lets
+	// the server mark the keys it overrides (device_override).
+	DeviceID       string `header:"X-Silo-Device-Id" maxLength:"128" doc:"The client's stable device identifier. With format=compact the sheet's values are always profile-wide, the scope the sheet writes; this header only lets the server mark a setting this device overrides with device_override: true. With the header, an absent device_override means this device has no override for that setting; without it, an absent device_override says nothing about any device" example:"iphone-1"`
 	DeviceName     string `header:"X-Silo-Device-Name" maxLength:"120" doc:"Optional display name recorded on the device registry" example:"Living room"`
 	DevicePlatform string `header:"X-Silo-Device-Platform" maxLength:"40" doc:"Optional platform recorded on the device registry" example:"iOS"`
 }
