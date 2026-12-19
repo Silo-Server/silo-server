@@ -16,6 +16,7 @@ const (
 	HardwareFilterSiloOpenCL       = "silo_tonemap_opencl"
 	HardwareFilterOpenCL           = "tonemap_opencl"
 	HardwareFilterVAAPI            = "tonemap_vaapi"
+	HardwareFilterLibplacebo       = "libplacebo"
 	HardwareFilterSiloCUDA         = "silo_tonemap_cuda"
 	HardwareFilterCUDA             = "tonemap_cuda"
 	HardwareFilterSiloVideoToolbox = "silo_tonemap_vt"
@@ -602,6 +603,11 @@ func IsOpenCLFilter(filter string) bool {
 	return filter == HardwareFilterSiloOpenCL || filter == HardwareFilterOpenCL
 }
 
+// IsVulkanFilter reports whether filter is a Vulkan GPU tone-map filter.
+func IsVulkanFilter(filter string) bool {
+	return filter == HardwareFilterLibplacebo
+}
+
 // IsCUDAFilter reports whether filter is a CUDA GPU tone-map filter.
 func IsCUDAFilter(filter string) bool {
 	return filter == HardwareFilterSiloCUDA || filter == HardwareFilterCUDA
@@ -629,14 +635,14 @@ func CUDASupportsSDR(filter string) bool {
 // FilterAppliesDolbyVision reports whether a probed tone-map filter can apply
 // a Dolby Vision RPU, the only safe way to convert SourceDolbyVision. Silo
 // FFmpeg's silo_tonemap* filters and Jellyfin FFmpeg's tonemapx,
-// tonemap_opencl, and tonemap_cuda take apply_dovi; tonemap_vaapi, scale_vt,
-// and the Hable fallback do not.
+// tonemap_opencl, and tonemap_cuda take apply_dovi, and libplacebo takes
+// apply_dolbyvision; tonemap_vaapi, scale_vt, and the Hable fallback do not.
 func FilterAppliesDolbyVision(filter string) bool {
 	switch filter {
 	case SoftwareFilterSilo, SoftwareFilterBT2390,
 		HardwareFilterSiloOpenCL, HardwareFilterOpenCL,
 		HardwareFilterSiloCUDA, HardwareFilterCUDA,
-		HardwareFilterSiloVideoToolbox:
+		HardwareFilterSiloVideoToolbox, HardwareFilterLibplacebo:
 		return true
 	}
 	return false

@@ -187,6 +187,57 @@ func IntelOpenCLReturnFilter() string {
 	return "hwmap=derive_device=vaapi:mode=write:reverse=1:extra_hw_frames=16,format=vaapi"
 }
 
+// VulkanFilter builds the HDR-to-SDR conversion graph VAAPI uses on an AMD
+// GPU, scaled to height (0 keeps the source size). AMD's VAAPI driver refuses
+// HDR input to tonemap_vaapi, so HDR frames are scaled on VAAPI, tone mapped
+// by libplacebo on the same GPU's Vulkan device, and returned to VAAPI
+// surfaces for the encoder. SDR base layers only need color conversion and
+// keep VAAPIFilter; VulkanToneMaps tells the two apart.
+func VulkanFilter(kind SourceKind, height int) string {
+	return vulkanToneMapFilter(kind, height) + ",format=vulkan,hwmap=derive_device=vaapi,format=vaapi"
+}
+
+// VulkanDownloadFilter is VulkanFilter ending in system memory, for graphs
+// that render subtitles on the CPU after tone mapping.
+func VulkanDownloadFilter(kind SourceKind, height int) string {
+	return vulkanToneMapFilter(kind, height) + ",hwdownload,format=" + pixelFormatNV12
+}
+
+// vulkanToneMapFilter ends with the tone-mapped frame on the Vulkan device as
+// limited-range NV12, which the VAAPI encoder takes without another filter.
+// libplacebo imports the VAAPI surface as a DRM PRIME frame, as Jellyfin's
+// AMD graph does: mapping it to a Vulkan frame first
+// (hwmap=derive_device=vulkan) fails on AMD (#6177). Peak detection stays off so
+// the source peak comes from the frame's mastering, light level, or RPU
+// metadata, as it does in the silo_tonemap filters.
+//
+// Scaling on VAAPI first is the faster order, but SourceDolbyVision stays at
+// source resolution until libplacebo has applied the RPU and scales there, as
+// the silo_tonemap filters do.
+func vulkanToneMapFilter(kind SourceKind, height int) string {
+	vaapiSize, vulkanSize := "", ""
+	if height > 0 && kind == SourceDolbyVision {
+		vulkanSize = "w=round(iw*" + strconv.Itoa(height) + "/ih/2)*2:h=" + strconv.Itoa(height) + ":"
+	} else if height > 0 {
+		vaapiSize = "w=-2:h=" + strconv.Itoa(height) + ":"
+	}
+	return SourceParameters(kind) +
+		",scale_vaapi=" + vaapiSize + "format=p010" +
+		",hwmap=derive_device=drm,format=drm_prime" +
+		"," + HardwareFilterLibplacebo + "=" + vulkanSize + "format=" + pixelFormatNV12 + ":tonemapping=bt.2390:peak_detect=0" +
+		":color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv" + vulkanDolbyVisionOption(kind)
+}
+
+// vulkanDolbyVisionOption sets libplacebo's apply_dolbyvision explicitly, for
+// the reason gpuDolbyVisionOption sets apply_dovi: left at its default the
+// filter reshapes a standard base through any RPU.
+func vulkanDolbyVisionOption(kind SourceKind) string {
+	if kind == SourceDolbyVision {
+		return ":apply_dolbyvision=1"
+	}
+	return ":apply_dolbyvision=0"
+}
+
 // toneMapPeakOption pins the source peak tonemapx, tonemap_opencl, and
 // tonemap_cuda map to SDR at 1000 nits (the option counts in tens of nits), so
 // every backend converts on the same curve. Left unset, the filters read a
@@ -343,6 +394,51 @@ func VAAPIOpenCLInitArgs(alias, filter string, kind SourceKind) []string {
 		return nil
 	}
 	return []string{initHWDeviceFlag, "opencl=ocl@" + alias}
+}
+
+// vulkanDeviceAlias names the Vulkan device VAAPIToneMapDeviceArgs declares.
+const vulkanDeviceAlias = "vk"
+
+// VAAPIToneMapDeviceArgs declares the devices a VAAPI tone-map graph frozen
+// with filter runs kind on, and selects the one its filters use.
+//
+// A Vulkan graph opens the render node as a DRM device and derives both VAAPI
+// and Vulkan from it. vulkanToneMapFilter maps VAAPI surfaces to DRM PRIME
+// frames, which FFmpeg only does for a VAAPI device with a DRM parent.
+// libplacebo takes its Vulkan device from the filter device, so every upload
+// in the graph must name VAAPI (VAAPIDerivedUploadFilter).
+func VAAPIToneMapDeviceArgs(alias, device, filter string, kind SourceKind) []string {
+	if VulkanToneMaps(filter, kind) {
+		return []string{
+			initHWDeviceFlag, "drm=dr:" + device,
+			initHWDeviceFlag, "vaapi=" + alias + "@dr",
+			initHWDeviceFlag, "vulkan=" + vulkanDeviceAlias + "@dr",
+			"-filter_hw_device", vulkanDeviceAlias,
+		}
+	}
+	args := VAAPIInitDeviceArgs(alias, device)
+	args = append(args, VAAPIOpenCLInitArgs(alias, filter, kind)...)
+	return append(args, "-filter_hw_device", alias)
+}
+
+// VulkanToneMaps reports whether a recipe frozen with filter converts kind on
+// Vulkan. SDR bases convert on VAAPI alone, so they keep working on a host
+// without a Vulkan driver.
+func VulkanToneMaps(filter string, kind SourceKind) bool {
+	return IsVulkanFilter(filter) && !IsSDRSource(kind)
+}
+
+// VAAPIDerivedUploadFilter uploads system-memory frames to the VAAPI device
+// of a graph whose filter device is Vulkan (see VAAPIToneMapDeviceArgs).
+const VAAPIDerivedUploadFilter = "hwupload=derive_device=vaapi"
+
+// VAAPISoftwareUploadFilter is SoftwareUploadFilter for a VAAPI graph frozen
+// with filter.
+func VAAPISoftwareUploadFilter(filter string, kind SourceKind) string {
+	if VulkanToneMaps(filter, kind) {
+		return "format=" + pixelFormatP010LE + "," + VAAPIDerivedUploadFilter + ","
+	}
+	return SoftwareUploadFilter(kind)
 }
 
 // OpenCLToneMaps reports whether a recipe frozen with filter converts kind on

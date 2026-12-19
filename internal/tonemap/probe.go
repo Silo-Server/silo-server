@@ -173,7 +173,7 @@ func probeWithRunner(
 		// has time, its own deadline is just another unsettled failure; it
 		// must not discard the standard kinds that already passed.
 		if err != nil && dolbyVisionSmokeCommand(args) && ctx.Err() == nil {
-			if !hasToken(output, "option 'apply_dovi'") {
+			if !hasToken(output, "option 'apply_dovi'") && !hasToken(output, "option 'apply_dolbyvision'") {
 				dolbyVisionUnsettled = true
 			}
 			return output, err
@@ -204,7 +204,9 @@ func probeWithRunner(
 // dolbyVisionSmokeCommand reports whether a probe command smoke-tests RPU
 // reshaping, which only the Dolby Vision kind's filter graphs request.
 func dolbyVisionSmokeCommand(args []string) bool {
-	return slices.ContainsFunc(args, func(arg string) bool { return strings.Contains(arg, "apply_dovi=1") })
+	return slices.ContainsFunc(args, func(arg string) bool {
+		return strings.Contains(arg, "apply_dovi=1") || strings.Contains(arg, "apply_dolbyvision=1")
+	})
 }
 
 // probeCacheKey binds reusable capabilities to the resolved FFmpeg binary and
@@ -614,10 +616,7 @@ func hardwareFilterCandidates(backend string, devices []string) []string {
 	case BackendVideoToolbox:
 		return []string{HardwareFilterSiloVideoToolbox, HardwareFilterVideoToolbox}
 	case BackendVAAPI:
-		if vaapiFilterForDevices(devices) == HardwareFilterOpenCL {
-			return []string{HardwareFilterSiloOpenCL, HardwareFilterOpenCL}
-		}
-		return []string{HardwareFilterVAAPI}
+		return vaapiFilterCandidates(devices)
 	default:
 		return nil
 	}
@@ -854,6 +853,10 @@ func hardwareProbeAvailable(backend, filter string, filters, encoders []byte) bo
 	case BackendVAAPI:
 		if IsOpenCLFilter(filter) {
 			return intelOpenCLFiltersListed(filter, filters) && hasToken(encoders, "h264_vaapi")
+		}
+		if IsVulkanFilter(filter) {
+			return FilterListingHas(filters, filter) && FilterListingHas(filters, "hwmap") && FilterListingHas(filters, "hwupload") &&
+				FilterListingHas(filters, "hwdownload") && FilterListingHas(filters, "scale_vaapi") && hasToken(encoders, "h264_vaapi")
 		}
 		return FilterListingHas(filters, HardwareFilterVAAPI) && FilterListingHas(filters, "scale_vaapi") && hasToken(encoders, "h264_vaapi")
 	case BackendNVENC:
