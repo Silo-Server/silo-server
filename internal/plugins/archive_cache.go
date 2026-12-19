@@ -389,6 +389,9 @@ func (c *ArchiveCache) rehydrate(ctx context.Context, installation *Installation
 	binaryPath := read.binaryPath
 	var repaired *repairedArchive
 	reader, manifestBytes, manifest, err := openPluginArchive(archive.Bytes)
+	if errors.Is(err, errPluginArchiveLimit) {
+		return nil, nil, unreadableArchivef("open stored plugin archive for installation %d: %w", installation.ID, err)
+	}
 	if err != nil {
 		var archiveBytes []byte
 		reader, manifestBytes, manifest, archiveBytes, err = recoverLegacyBinaryArchive(archive, err)
@@ -594,10 +597,41 @@ func unreadableArchivef(format string, args ...any) error {
 	return &unreadableArchiveError{err: fmt.Errorf(format, args...)}
 }
 
+const (
+	maxPluginArchiveEntries    = 4096
+	maxPluginArchiveEntryBytes = 256 << 20
+	maxPluginArchiveTotalBytes = 512 << 20
+)
+
+var errPluginArchiveLimit = errors.New("plugin archive exceeds its size limits")
+
+// zip.File.Open verifies the uncompressed size and rejects reads that
+// would return more than the declared size. Check those sizes before
+// opening any entry, including the manifest and binary.
+func checkPluginArchiveLimits(files []*zip.File) error {
+	if len(files) > maxPluginArchiveEntries {
+		return fmt.Errorf("%w: more than %d entries", errPluginArchiveLimit, maxPluginArchiveEntries)
+	}
+	var total uint64
+	for _, file := range files {
+		if file.UncompressedSize64 > maxPluginArchiveEntryBytes {
+			return fmt.Errorf("%w: an entry exceeds %d MiB uncompressed", errPluginArchiveLimit, maxPluginArchiveEntryBytes>>20)
+		}
+		total += file.UncompressedSize64
+		if total > maxPluginArchiveTotalBytes {
+			return fmt.Errorf("%w: total uncompressed size exceeds %d MiB", errPluginArchiveLimit, maxPluginArchiveTotalBytes>>20)
+		}
+	}
+	return nil
+}
+
 func openPluginArchive(data []byte) (*zip.Reader, []byte, *pluginv1.PluginManifest, error) {
 	reader, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("open plugin archive: %w", err)
+	}
+	if err := checkPluginArchiveLimits(reader.File); err != nil {
+		return nil, nil, nil, err
 	}
 
 	// The checks below read entries by name, but extraction writes each one to

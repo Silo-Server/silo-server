@@ -388,8 +388,7 @@ func (s *CatalogService) resolveOfficialInstall(ctx context.Context, repository 
 	if err != nil {
 		return nil, err
 	}
-	const maxCatalogMetadata = 4 << 20
-	index, err := s.fetchRepositoryIndexLimited(ctx, repository.URL, "the Silo catalog", maxCatalogMetadata)
+	index, err := s.fetchRepositoryIndex(ctx, repository.URL, "the Silo catalog")
 	if err != nil {
 		return nil, err
 	}
@@ -412,7 +411,7 @@ func (s *CatalogService) resolveOfficialInstall(ctx context.Context, repository 
 		return nil, withdrawnCatalogRelease(pluginID, version)
 	}
 	if historical {
-		pkg, err = s.fetchOfficialDescriptor(ctx, repository, pluginID, version, maxCatalogMetadata)
+		pkg, err = s.fetchOfficialDescriptor(ctx, repository, pluginID, version, maxCatalogMetadataBytes)
 		if err != nil {
 			return nil, err
 		}
@@ -491,10 +490,14 @@ func validOfficialPlatformPart(value string) bool {
 	})
 }
 
+// maxCatalogMetadataBytes caps a catalog index or release descriptor. The
+// official catalog's index is far below it.
+const maxCatalogMetadataBytes = 4 << 20
+
 // fetchRepositoryIndex reads a catalog index. subject names the catalog for
 // the admin in the PackageError a failure returns.
 func (s *CatalogService) fetchRepositoryIndex(ctx context.Context, repositoryURL, subject string) (*RepositoryIndex, error) {
-	return s.fetchRepositoryIndexLimited(ctx, repositoryURL, subject, 0)
+	return s.fetchRepositoryIndexLimited(ctx, repositoryURL, subject, maxCatalogMetadataBytes)
 }
 
 func (s *CatalogService) fetchRepositoryIndexLimited(ctx context.Context, repositoryURL, subject string, limit int64) (*RepositoryIndex, error) {
@@ -732,7 +735,11 @@ func (s *CatalogService) installTargetFromPackage(ctx context.Context, repositor
 }
 
 func (s *CatalogService) fetchChecksumForBinary(ctx context.Context, checksumsURL, binaryURL string) (string, error) {
-	data, err := fetchPackageResource(ctx, s.httpClient, checksumsURL, "this plugin's checksum file")
+	const maxPluginChecksumBytes = 1 << 20
+	data, err := fetchPackageResourceLimited(ctx, s.httpClient, checksumsURL, "this plugin's checksum file", maxPluginChecksumBytes)
+	if errors.Is(err, errPackageResourceTooLarge) {
+		return "", packageError(err, "The plugin's checksum file exceeds the 1 MiB size limit.")
+	}
 	if err != nil {
 		return "", err
 	}
