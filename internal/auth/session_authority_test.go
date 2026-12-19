@@ -126,6 +126,13 @@ func TestSessionOriginAllows(t *testing.T) {
 			t.Errorf("opened via %q: got %+v, want %+v", via, got, w)
 		}
 	}
+	// An origin a newer release writes, read by this build during a rolling
+	// deploy, may mint nothing and reaches only itself.
+	newer := SessionOrigin{OpenedVia: "opened_by_a_newer_release"}
+	if got := (row{newer.Allows(ActionManageKeys), newer.Allows(ActionApproveDeviceSignIn), newer.Allows(ActionReadKeys),
+		newer.Allows(ActionIssueCredential), LimitedToItself(newer.OpenedVia, nil, "", SessionDeviceKey{})}); got != (row{limited: true}) {
+		t.Errorf("unknown origin: got %+v, want nothing allowed and limited", got)
+	}
 	grant := SessionOrigin{OpenedVia: models.SessionOpenedAppKey, GrantKey: true}
 	for _, action := range []SessionAction{ActionManageKeys, ActionApproveDeviceSignIn, ActionReadKeys, ActionIssueCredential} {
 		if grant.Allows(action) {

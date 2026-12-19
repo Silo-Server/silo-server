@@ -77,8 +77,12 @@ func LimitedToItself(openedVia string, viaDeviceSignIn *bool, devicePlatform str
 	case "":
 	case models.SessionOpenedDemo:
 		return true
+	case models.SessionOpenedPassword, models.SessionOpenedProvider, models.SessionOpenedAppKey, models.SessionOpenedImpersonation:
+		return false
 	default:
-		return openedVia == models.SessionOpenedDeviceLogin
+		// A device sign-in, and an origin this build doesn't know (a newer
+		// release's, during a rolling deploy): limited, failing closed.
+		return true
 	}
 	if viaDeviceSignIn != nil {
 		return *viaDeviceSignIn
