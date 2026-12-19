@@ -37,6 +37,11 @@ func isIntelDRMDevice(device string) bool {
 	return strings.EqualFold(drmVendor(device), intelPCIVendorID)
 }
 
+// IsAMDDRMDevice reports whether sysfs identifies the render node as an AMD GPU.
+func IsAMDDRMDevice(device string) bool {
+	return strings.EqualFold(drmVendor(device), "0x1002")
+}
+
 // drmVendor returns the PCI vendor ID of a render device, or "" when sysfs
 // doesn't give one. sysfs is not namespaced, so a device that exists is looked
 // up by its device number, never by name: a container may give another GPU's
