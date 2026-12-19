@@ -232,8 +232,11 @@ Invariants:
   no slot every server would agree on, such as a malformed time of day, an
   interval that isn't positive.
 - Each claim records its expiry, the longer of its window and eight days
-  after it was taken. The transaction that takes a claim prunes expired claims
-  of all tasks when no other claim is pruning (a global advisory lock, tried
-  without waiting, so two prunes never deadlock), so a task that stopped firing leaves no claims behind, and a
+  after it was taken. Claims prune expired claims of all tasks under a global
+  advisory lock, so a task that stopped firing leaves no claims behind, and a
   short-interval task never prunes a long-interval task's claim inside that
-  claim's window.
+  claim's window. An ordinary claim tries that lock without waiting after it
+  inserts its row and leaves pruning to a later claim when another is
+  pruning. A first-run claim waits for the lock and prunes before it checks,
+  so it sees the deletes of a prune in progress. Neither deadlocks, because a
+  transaction that holds the prune lock never waits for another task's lock.
