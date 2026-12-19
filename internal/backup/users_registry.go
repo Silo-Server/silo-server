@@ -162,6 +162,7 @@ var excludedUserTables = map[string]string{
 	// Data that names this server, or that the 1.0 restore does not cover.
 	"jellycompat_displayprefs":         "Jellyfin client display state",
 	"user_profile_onboarding":          "a restored profile repeats onboarding tours",
+	"user_profile_onboarding_tasks":    "a restored profile is asked its onboarding questions again",
 	"media_request_follows":            "media requests are not restored",
 	"media_issue_reports":              "reported issues belong to the server's queue, not the profile",
 	"media_issue_tracker_shares":       "issue reporting's daily limit on this server",

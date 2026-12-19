@@ -1,0 +1,115 @@
+package onboarding
+
+import (
+	"context"
+	"errors"
+	"testing"
+)
+
+func compactGates(recommendations bool) Gates {
+	on := func(context.Context) bool { return true }
+	return Gates{
+		Requests:        on,
+		WatchTogether:   on,
+		Notifications:   on,
+		JellyfinCompat:  on,
+		Recommendations: func(context.Context) bool { return recommendations },
+	}
+}
+
+func sheetOf(t *testing.T, flow Flow) Step {
+	t.Helper()
+	if flow.TourID != TourID || len(flow.Steps) != 1 || flow.Steps[0].Kind != KindSheet {
+		t.Fatalf("compact flow = %+v, want one sheet step on %s", flow, TourID)
+	}
+	return flow.Steps[0]
+}
+
+// Phone and web get the playback choices with the profile's values; TV
+// gets only the welcome text and the favorites hint.
+func TestCompactFlowPerSurface(t *testing.T) {
+	profile := CompactProfile{QualityPreference: "1080p"}
+	for _, surface := range []string{SurfaceWeb, SurfacePhone} {
+		sheet := sheetOf(t, CompactFlowFor(t.Context(), compactGates(true), surface, profile, nil))
+		if sheet.WelcomeMessage == nil || *sheet.WelcomeMessage != "" || sheet.RequireAck == nil || *sheet.RequireAck {
+			t.Errorf("%s: welcome_message %v require_ack %v, want empty and false", surface, sheet.WelcomeMessage, sheet.RequireAck)
+		}
+		if sheet.FavoritesHint != nil {
+			t.Errorf("%s: favorites_hint is for TV only", surface)
+		}
+		if len(sheet.Settings) != 2 ||
+			sheet.Settings[0].Key != "quality_preference" || sheet.Settings[0].Value != "1080p" ||
+			sheet.Settings[1].Key != "subtitle_mode" || sheet.Settings[1].Value != valueAuto {
+			t.Errorf("%s: settings = %+v, want quality 1080p and subtitles defaulting to auto", surface, sheet.Settings)
+		}
+		if sheet.Actions == nil {
+			t.Errorf("%s: actions must be a list, even when empty", surface)
+		}
+	}
+	tv := sheetOf(t, CompactFlowFor(t.Context(), compactGates(true), SurfaceTV, profile, func(context.Context) bool { return true }))
+	if tv.WelcomeMessage == nil || tv.FavoritesHint == nil || !*tv.FavoritesHint {
+		t.Errorf("tv: welcome_message %v favorites_hint %v, want both present and the hint on", tv.WelcomeMessage, tv.FavoritesHint)
+	}
+	if tv.Settings != nil || tv.Actions != nil || tv.RequireAck != nil {
+		t.Errorf("tv sheet = %+v, want no settings, actions or require_ack", tv)
+	}
+	tvOff := sheetOf(t, CompactFlowFor(t.Context(), compactGates(false), SurfaceTV, profile, nil))
+	if tvOff.FavoritesHint == nil || *tvOff.FavoritesHint {
+		t.Errorf("tv without recommendations: favorites_hint %v, want false", tvOff.FavoritesHint)
+	}
+}
+
+// Pick favorites needs recommendations and at least one title; titles are
+// counted only when recommendations are on.
+func TestCompactFlowFavoritesAction(t *testing.T) {
+	for _, tc := range []struct {
+		recommendations, titles, want bool
+	}{{true, true, true}, {true, false, false}, {false, true, false}} {
+		asked := false
+		hasTitles := func(context.Context) bool { asked = true; return tc.titles }
+		sheet := sheetOf(t, CompactFlowFor(t.Context(), compactGates(tc.recommendations), SurfaceWeb, CompactProfile{}, hasTitles))
+		got := len(sheet.Actions) == 1 && sheet.Actions[0].ID == ActionFavorites && sheet.Actions[0].Route == tasteSeedRoute
+		if got != tc.want || (len(sheet.Actions) > 0 && !got) {
+			t.Errorf("recommendations %t titles %t: actions = %+v, want favorites %t", tc.recommendations, tc.titles, sheet.Actions, tc.want)
+		}
+		if !tc.recommendations && asked {
+			t.Errorf("titles were counted with recommendations off")
+		}
+	}
+}
+
+// Child profiles never get Requests or history import, whatever is on.
+func TestCompactFlowOffersChildrenNoRequestsOrHistory(t *testing.T) {
+	for _, surface := range []string{SurfaceWeb, SurfacePhone, SurfaceTV} {
+		sheet := sheetOf(t, CompactFlowFor(t.Context(), compactGates(true), surface, CompactProfile{}, func(context.Context) bool { return true }))
+		for _, action := range sheet.Actions {
+			if action.ID == ActionWatchHistory || action.ID == StepIDRequests {
+				t.Errorf("%s: compact sheet offers %q", surface, action.ID)
+			}
+		}
+	}
+}
+
+func TestTaskScope(t *testing.T) {
+	for _, tc := range []struct {
+		id, surface, scope string
+		err                error
+	}{
+		{TaskPlaybackPreferences, "tv", "", nil},
+		{TaskFavorites, "", "", nil},
+		{TaskWatchHistory, "phone", "", nil},
+		{TaskGetApp, "web", "", nil},
+		{"tip.requests_after_empty_search", "web", "web", nil},
+		{"tip.requests_after_empty_search", "", "", ErrTipSurface},
+		{"tip.", "web", "", ErrUnknownTask},
+		{"tip.Upper", "web", "", ErrUnknownTask},
+		{"tip.a.b", "web", "", ErrUnknownTask},
+		{"tour", "", "", ErrUnknownTask},
+		{"", "", "", ErrUnknownTask},
+	} {
+		scope, err := TaskScope(tc.id, tc.surface)
+		if scope != tc.scope || !errors.Is(err, tc.err) {
+			t.Errorf("TaskScope(%q, %q) = %q, %v; want %q, %v", tc.id, tc.surface, scope, err, tc.scope, tc.err)
+		}
+	}
+}

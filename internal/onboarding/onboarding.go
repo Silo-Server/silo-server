@@ -32,6 +32,7 @@ const (
 	KindFeatureCard   = "feature_card"
 	KindSettingChoice = "setting_choice"
 	KindHandoff       = "handoff"
+	// KindSheet (compact.go) is served only with format=compact.
 )
 
 // Gate names steps may reference (see Gates).
@@ -70,6 +71,21 @@ type Step struct {
 	// buttons. Additive: clients that predate the field ignore it.
 	Links []StepLink `json:"links,omitempty"`
 
+	// The fields below appear only on the compact flow's sheet step.
+	// Settings are the playback choices, each with the profile's value.
+	Settings []SettingSpec `json:"settings,omitempty"`
+	// Actions lists the optional actions offered under the sheet on phone
+	// and web; an empty list means none.
+	Actions []SheetAction `json:"actions,omitzero"`
+	// WelcomeMessage is the administrator's welcome text, empty when unset.
+	WelcomeMessage *string `json:"welcome_message,omitempty"`
+	// RequireAck asks phone and web to offer no Skip, so the welcome is
+	// acknowledged with Start watching.
+	RequireAck *bool `json:"require_ack,omitempty"`
+	// FavoritesHint tells a TV whether to mention that favorites shape
+	// suggestions.
+	FavoritesHint *bool `json:"favorites_hint,omitempty"`
+
 	// needsInput marks steps unsuitable for 10-foot surfaces.
 	needsInput bool
 	// webOnly marks steps that only make sense in a browser (e.g. "install
@@ -97,6 +113,8 @@ type SettingSpec struct {
 	Default string          `json:"default,omitempty"`
 	// Label annotates toggle controls.
 	Label string `json:"label,omitempty"`
+	// Value is the profile's current choice, sent on the compact sheet.
+	Value string `json:"value,omitempty"`
 }
 
 // SettingOption is one choice of a segmented/select control.

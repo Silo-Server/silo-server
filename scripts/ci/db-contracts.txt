@@ -1106,6 +1106,7 @@
 ./internal/userstore/pgstore TestPostgresFailedSyncKeepsANewerResult
 ./internal/userstore/pgstore TestPostgresDeleteProfileCoversEveryProfileTable
 ./internal/userstore/pgstore TestPostgresDeleteProfileRemovesProfileState
+./internal/userstore/pgstore TestPostgresOnboardingTasks
 ./internal/userstore/pgstore TestPostgresConcurrentSectionOverrideSaves
 ./internal/userstore/pgstore TestPostgresScopedSectionOverrideSave
 ./internal/userstore/pgstore TestPostgresConcurrentProfileDeletesWithCrossVisibility

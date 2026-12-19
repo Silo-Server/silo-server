@@ -512,6 +512,7 @@ var profileCascadeTables = []string{
 	"user_library_playback_preferences",
 	"user_profile_allowed_libraries",
 	"user_profile_onboarding",
+	"user_profile_onboarding_tasks",
 	"user_setting_values",
 	"user_dropped_series",
 	// Leaves titles no profile watchlists any more; the profile

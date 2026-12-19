@@ -137833,6 +137833,30 @@
       "value": "A title on your watchlist has arrived in the library."
     }
   ],
+  "web.onboarding.finishSetup.action": [
+    {
+      "type": 0,
+      "value": "Continue"
+    }
+  ],
+  "web.onboarding.finishSetup.body": [
+    {
+      "type": 0,
+      "value": "Choose your quality and subtitles once, and they follow you to every screen."
+    }
+  ],
+  "web.onboarding.finishSetup.dismiss": [
+    {
+      "type": 0,
+      "value": "Dismiss"
+    }
+  ],
+  "web.onboarding.finishSetup.title": [
+    {
+      "type": 0,
+      "value": "Finish setting up"
+    }
+  ],
   "web.onboarding.gate.progressFailed": [
     {
       "type": 0,
@@ -137879,6 +137903,130 @@
     {
       "type": 0,
       "value": "Who's watching?"
+    }
+  ],
+  "web.onboarding.sheet.favorites": [
+    {
+      "type": 0,
+      "value": "Favorites shape what Silo suggests."
+    }
+  ],
+  "web.onboarding.sheet.intro": [
+    {
+      "type": 0,
+      "value": "Choose how Silo plays things for you. You can change this anytime in Settings."
+    }
+  ],
+  "web.onboarding.sheet.pickFavorites": [
+    {
+      "type": 0,
+      "value": "Pick favorites"
+    }
+  ],
+  "web.onboarding.sheet.qualityAuto": [
+    {
+      "type": 0,
+      "value": "Auto"
+    }
+  ],
+  "web.onboarding.sheet.qualityLabel": [
+    {
+      "type": 0,
+      "value": "Quality limit"
+    }
+  ],
+  "web.onboarding.sheet.reload": [
+    {
+      "type": 0,
+      "value": "Reload"
+    }
+  ],
+  "web.onboarding.sheet.saveFailed": [
+    {
+      "type": 0,
+      "value": "Your choices could not be saved."
+    }
+  ],
+  "web.onboarding.sheet.skip": [
+    {
+      "type": 0,
+      "value": "Skip"
+    }
+  ],
+  "web.onboarding.sheet.start": [
+    {
+      "type": 0,
+      "value": "Start watching"
+    }
+  ],
+  "web.onboarding.sheet.subtitles.always": [
+    {
+      "type": 0,
+      "value": "Always on"
+    }
+  ],
+  "web.onboarding.sheet.subtitles.auto": [
+    {
+      "type": 0,
+      "value": "Only for foreign audio"
+    }
+  ],
+  "web.onboarding.sheet.subtitles.off": [
+    {
+      "type": 0,
+      "value": "Off unless I turn them on"
+    }
+  ],
+  "web.onboarding.sheet.subtitlesLabel": [
+    {
+      "type": 0,
+      "value": "Subtitles"
+    }
+  ],
+  "web.onboarding.sheet.title": [
+    {
+      "type": 0,
+      "value": "Welcome to "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.onboarding.sheet.titleNoName": [
+    {
+      "type": 0,
+      "value": "Welcome to "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
+  "web.onboarding.tips.dismiss": [
+    {
+      "type": 0,
+      "value": "Dismiss tip"
+    }
+  ],
+  "web.onboarding.tips.requestsAfterEmptySearch.action": [
+    {
+      "type": 0,
+      "value": "Show what I can request"
+    }
+  ],
+  "web.onboarding.tips.requestsAfterEmptySearch.body": [
+    {
+      "type": 0,
+      "value": "Not on this server yet? Request it, and you will hear when it is added."
     }
   ],
   "web.onboarding.tour.finish": [
@@ -149023,6 +149171,90 @@
       }
     }
   ],
+  "web.settings.gettingStarted.device.description": [
+    {
+      "type": 0,
+      "value": "Sign in on a phone, tablet or TV, and see where you are signed in."
+    }
+  ],
+  "web.settings.gettingStarted.device.open": [
+    {
+      "type": 0,
+      "value": "Open signed-in sessions"
+    }
+  ],
+  "web.settings.gettingStarted.device.title": [
+    {
+      "type": 0,
+      "value": "Set up another device"
+    }
+  ],
+  "web.settings.gettingStarted.favorites.description": [
+    {
+      "type": 0,
+      "value": "Pick a few titles you love so suggestions start from your taste."
+    }
+  ],
+  "web.settings.gettingStarted.favorites.title": [
+    {
+      "type": 0,
+      "value": "Favorites"
+    }
+  ],
+  "web.settings.gettingStarted.intro.description": [
+    {
+      "type": 0,
+      "value": "The welcome, quality limit and subtitles, on one screen."
+    }
+  ],
+  "web.settings.gettingStarted.intro.replay": [
+    {
+      "type": 0,
+      "value": "Show introduction again"
+    }
+  ],
+  "web.settings.gettingStarted.intro.resume": [
+    {
+      "type": 0,
+      "value": "Resume introduction"
+    }
+  ],
+  "web.settings.gettingStarted.intro.title": [
+    {
+      "type": 0,
+      "value": "Introduction"
+    }
+  ],
+  "web.settings.gettingStarted.playback.description": [
+    {
+      "type": 0,
+      "value": "Quality, subtitles and the rest of how Silo plays things."
+    }
+  ],
+  "web.settings.gettingStarted.playback.open": [
+    {
+      "type": 0,
+      "value": "Open playback settings"
+    }
+  ],
+  "web.settings.gettingStarted.playback.title": [
+    {
+      "type": 0,
+      "value": "Playback preferences"
+    }
+  ],
+  "web.settings.gettingStarted.subtitle": [
+    {
+      "type": 0,
+      "value": "Finish the introduction, or change what you chose."
+    }
+  ],
+  "web.settings.gettingStarted.title": [
+    {
+      "type": 0,
+      "value": "Getting started"
+    }
+  ],
   "web.settings.historyImport.chooseProfile": [
     {
       "type": 0,
@@ -150649,6 +150881,12 @@
     {
       "type": 0,
       "value": "Override playback, subtitles, and episode behavior on one device, and choose the profile this browser opens."
+    }
+  ],
+  "web.settings.nav.gettingStarted.description": [
+    {
+      "type": 0,
+      "value": "Introduction, playback preferences, favorites and other devices."
     }
   ],
   "web.settings.nav.group.account": [

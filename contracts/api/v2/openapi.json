@@ -54861,6 +54861,18 @@
           "available": {
             "type": "boolean"
           },
+          "compact_flow": {
+            "description": "GET /onboarding/flow accepts format=compact and returns the one-sheet introduction",
+            "type": "boolean"
+          },
+          "policy": {
+            "description": "The compact flow carries the administrator's onboarding policy (welcome_message, require_ack)",
+            "type": "boolean"
+          },
+          "replays": {
+            "description": "Administrator replay requests are served under /onboarding/replays",
+            "type": "boolean"
+          },
           "revision": {
             "description": "Opaque revision of this document",
             "type": "string"
@@ -54877,11 +54889,19 @@
               "unsupported"
             ],
             "type": "string"
+          },
+          "tasks": {
+            "description": "GET /onboarding/tasks and PUT /onboarding/tasks/{id} are served",
+            "type": "boolean"
           }
         },
         "required": [
           "available",
           "revision_guarded",
+          "compact_flow",
+          "tasks",
+          "replays",
+          "policy",
           "revision",
           "state",
           "allowed"
@@ -54975,8 +54995,17 @@
           "action_label": {
             "type": "string"
           },
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/SheetAction"
+            },
+            "type": "array"
+          },
           "body": {
             "type": "string"
+          },
+          "favorites_hint": {
+            "type": "boolean"
           },
           "id": {
             "type": "string"
@@ -54993,19 +55022,122 @@
             },
             "type": "array"
           },
+          "require_ack": {
+            "type": "boolean"
+          },
           "route": {
             "type": "string"
           },
           "setting": {
             "$ref": "#/components/schemas/SettingSpec"
           },
+          "settings": {
+            "items": {
+              "$ref": "#/components/schemas/SettingSpec"
+            },
+            "type": "array"
+          },
           "title": {
+            "type": "string"
+          },
+          "welcome_message": {
             "type": "string"
           }
         },
         "required": [
           "id",
           "kind"
+        ],
+        "type": "object"
+      },
+      "OnboardingTask": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "playback_preferences, favorites, watch_history, get_app, or tip.\u003cname\u003e for a surface tip",
+            "examples": [
+              "playback_preferences"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "description": "answered and dismissed are final; deferred asks again on another surface",
+            "enum": [
+              "answered",
+              "dismissed",
+              "deferred"
+            ],
+            "examples": [
+              "deferred"
+            ],
+            "type": "string"
+          },
+          "surface": {
+            "description": "Where the stored state was written; always present on a tip, which is kept per surface",
+            "enum": [
+              "web",
+              "phone",
+              "tv"
+            ],
+            "examples": [
+              "tv"
+            ],
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "When the stored state was written",
+            "format": "date-time",
+            "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
+            "patternDescription": "a non-zero RFC 3339 instant",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "OnboardingTaskInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "state": {
+            "description": "The new state. A state weaker than the stored one (deferred after answered or dismissed, dismissed after answered) leaves the stored task unchanged.",
+            "enum": [
+              "answered",
+              "dismissed",
+              "deferred"
+            ],
+            "type": "string"
+          },
+          "surface": {
+            "description": "The surface writing the state; required for a tip",
+            "enum": [
+              "web",
+              "phone",
+              "tv"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "type": "object"
+      },
+      "OnboardingTaskList": {
+        "additionalProperties": false,
+        "properties": {
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/OnboardingTask"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "tasks"
         ],
         "type": "object"
       },
@@ -64895,6 +65027,9 @@
           },
           "target": {
             "type": "string"
+          },
+          "value": {
+            "type": "string"
           }
         },
         "required": [
@@ -65235,6 +65370,21 @@
         "required": [
           "needs_setup",
           "wizard_completed"
+        ],
+        "type": "object"
+      },
+      "SheetAction": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "route": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
         ],
         "type": "object"
       },
@@ -249986,6 +250136,19 @@
               ],
               "type": "string"
             }
+          },
+          {
+            "description": "compact returns the one-sheet introduction (a single sheet step) instead of the multi-step tour. Check compact_flow on GET /onboarding/capabilities first.",
+            "explode": false,
+            "in": "query",
+            "name": "format",
+            "schema": {
+              "description": "compact returns the one-sheet introduction (a single sheet step) instead of the multi-step tour. Check compact_flow on GET /onboarding/capabilities first.",
+              "enum": [
+                "compact"
+              ],
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -250366,6 +250529,7 @@
     },
     "/api/v2/onboarding/state": {
       "get": {
+        "description": "In demo mode a caller that is not an administrator reads done: true with its own ETag, because demo mode refuses the progress write that would finish the introduction.",
         "operationId": "getOnboardingState",
         "parameters": [
           {
@@ -250563,6 +250727,360 @@
             "reason": "refused by decision: onboarding is set up from the person's own apps"
           }
         },
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/onboarding/tasks": {
+      "get": {
+        "operationId": "listOnboardingTasks",
+        "parameters": [
+          {
+            "description": "The household profile acting for this request; it must belong to the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingTaskList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List the onboarding tasks the active profile has answered, dismissed or deferred.",
+        "tags": [
+          "onboarding"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "refused by decision: onboarding is set up from the person's own apps"
+          }
+        },
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/onboarding/tasks/{id}": {
+      "put": {
+        "operationId": "updateOnboardingTask",
+        "parameters": [
+          {
+            "description": "The household profile acting for this request; it must belong to the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "required": true,
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Task ID: playback_preferences, favorites, watch_history, get_app, or tip.\u003cname\u003e (lowercase letters, digits and underscores)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Task ID: playback_preferences, favorites, watch_history, get_app, or tip.\u003cname\u003e (lowercase letters, digits and underscores)",
+              "examples": [
+                "playback_preferences"
+              ],
+              "maxLength": 128,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnboardingTaskInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingTask"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Record that the active profile answered, dismissed or deferred an onboarding task. A task never moves to a weaker state; such a write answers with the stored task.",
+        "tags": [
+          "onboarding"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-demo-restricted": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "refused by decision: onboarding is set up from the person's own apps"
+          }
+        },
+        "x-silo-retry-safety": "natural_idempotent",
         "x-silo-service-backed": true
       }
     },

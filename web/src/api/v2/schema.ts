@@ -13331,9 +13331,46 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Read or advance the active profile's onboarding tour. */
+    /**
+     * Read or advance the active profile's onboarding tour.
+     * @description In demo mode a caller that is not an administrator reads done: true with its own ETag, because demo mode refuses the progress write that would finish the introduction.
+     */
     get: operations["getOnboardingState"];
     put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/onboarding/tasks": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the onboarding tasks the active profile has answered, dismissed or deferred. */
+    get: operations["listOnboardingTasks"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/onboarding/tasks/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Record that the active profile answered, dismissed or deferred an onboarding task. A task never moves to a weaker state; such a write answers with the stored task. */
+    put: operations["updateOnboardingTask"];
     post?: never;
     delete?: never;
     options?: never;
@@ -39004,6 +39041,12 @@ export interface components {
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
       available: boolean;
+      /** @description GET /onboarding/flow accepts format=compact and returns the one-sheet introduction */
+      compact_flow: boolean;
+      /** @description The compact flow carries the administrator's onboarding policy (welcome_message, require_ack) */
+      policy: boolean;
+      /** @description Administrator replay requests are served under /onboarding/replays */
+      replays: boolean;
       /** @description Opaque revision of this document */
       revision: string;
       revision_guarded: boolean;
@@ -39012,6 +39055,8 @@ export interface components {
        * @enum {string}
        */
       state: "available" | "disabled" | "not_configured" | "unsupported";
+      /** @description GET /onboarding/tasks and PUT /onboarding/tasks/{id} are served */
+      tasks: boolean;
     };
     OnboardingFlow: {
       steps: components["schemas"]["OnboardingStep"][];
@@ -39042,14 +39087,58 @@ export interface components {
     };
     OnboardingStep: {
       action_label?: string;
+      actions?: components["schemas"]["SheetAction"][];
       body?: string;
+      favorites_hint?: boolean;
       id: string;
       illustration?: string;
       kind: string;
       links?: components["schemas"]["StepLink"][];
+      require_ack?: boolean;
       route?: string;
       setting?: components["schemas"]["SettingSpec"];
+      settings?: components["schemas"]["SettingSpec"][];
       title?: string;
+      welcome_message?: string;
+    };
+    OnboardingTask: {
+      /**
+       * @description playback_preferences, favorites, watch_history, get_app, or tip.<name> for a surface tip
+       * @example playback_preferences
+       */
+      id: string;
+      /**
+       * @description answered and dismissed are final; deferred asks again on another surface
+       * @example deferred
+       * @enum {string}
+       */
+      state: "answered" | "dismissed" | "deferred";
+      /**
+       * @description Where the stored state was written; always present on a tip, which is kept per surface
+       * @example tv
+       * @enum {string}
+       */
+      surface?: "web" | "phone" | "tv";
+      /**
+       * Format: date-time
+       * @description When the stored state was written
+       */
+      updated_at: string;
+    };
+    OnboardingTaskInputBody: {
+      /**
+       * @description The new state. A state weaker than the stored one (deferred after answered or dismissed, dismissed after answered) leaves the stored task unchanged.
+       * @enum {string}
+       */
+      state: "answered" | "dismissed" | "deferred";
+      /**
+       * @description The surface writing the state; required for a tip
+       * @enum {string}
+       */
+      surface?: "web" | "phone" | "tv";
+    };
+    OnboardingTaskList: {
+      tasks: components["schemas"]["OnboardingTask"][];
     };
     OutputContextV3: {
       audio_passthrough?: components["schemas"]["AudioPassthroughV3"];
@@ -43590,6 +43679,7 @@ export interface components {
       label?: string;
       options?: components["schemas"]["SettingOption"][];
       target: string;
+      value?: string;
     };
     SettingValue: {
       /**
@@ -43696,6 +43786,10 @@ export interface components {
        * @example true
        */
       wizard_completed: boolean;
+    };
+    SheetAction: {
+      id: string;
+      route?: string;
     };
     Shuffle: {
       /**
@@ -161933,6 +162027,8 @@ export interface operations {
   getOnboardingFlow: {
     parameters: {
       query?: {
+        /** @description compact returns the one-sheet introduction (a single sheet step) instead of the multi-step tour. Check compact_flow on GET /onboarding/capabilities first. */
+        format?: "compact";
         surface?: "web" | "phone" | "tv";
       };
       header: {
@@ -162297,6 +162393,252 @@ export interface operations {
         headers: {
           /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
           ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listOnboardingTasks: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OnboardingTaskList"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  updateOnboardingTask: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description The household profile acting for this request; it must belong to the authenticated account. */
+        "X-Profile-Id": string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description Task ID: playback_preferences, favorites, watch_history, get_app, or tip.<name> (lowercase letters, digits and underscores) */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["OnboardingTaskInputBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OnboardingTask"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
           [name: string]: unknown;
         };
         content: {

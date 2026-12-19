@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/onboarding"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -16,9 +17,13 @@ type OnboardingService interface {
 	ReadOnboardingFlow(context.Context, int, string, string) (onboarding.Flow, error)
 	ReadOnboardingProgress(context.Context, int, string) (*userstore.OnboardingProgress, error)
 	SaveOnboardingProgress(context.Context, int, string, string, bool, bool, int64) (*userstore.OnboardingProgress, error)
+	ReadCompactOnboardingFlow(ctx context.Context, userID int, profileID, surface string, hasTitles func(context.Context) bool) (onboarding.Flow, error)
+	ListOnboardingTasks(ctx context.Context, userID int, profileID string) ([]userstore.OnboardingTask, error)
+	SaveOnboardingTask(ctx context.Context, userID int, profileID, taskID, scope, state, surface string) (*userstore.OnboardingTask, error)
 }
 type OnboardingFlowInput struct {
 	Surface string `query:"surface" default:"web" enum:"web,phone,tv"`
+	Format  string `query:"format" enum:"compact" doc:"compact returns the one-sheet introduction (a single sheet step) instead of the multi-step tour. Check compact_flow on GET /onboarding/capabilities first."`
 }
 type OnboardingFlowOutput struct{ Body onboarding.Flow }
 type OnboardingState struct {
@@ -58,6 +63,39 @@ type OnboardingCapabilitiesOutputBody struct {
 	Capability
 	Available       bool `json:"available"`
 	RevisionGuarded bool `json:"revision_guarded"`
+	CompactFlow     bool `json:"compact_flow" doc:"GET /onboarding/flow accepts format=compact and returns the one-sheet introduction"`
+	Tasks           bool `json:"tasks" doc:"GET /onboarding/tasks and PUT /onboarding/tasks/{id} are served"`
+	Replays         bool `json:"replays" doc:"Administrator replay requests are served under /onboarding/replays"`
+	Policy          bool `json:"policy" doc:"The compact flow carries the administrator's onboarding policy (welcome_message, require_ack)"`
+}
+
+// OnboardingTask is one onboarding prompt the active profile has answered,
+// dismissed or deferred. A task without an entry has not been asked.
+type OnboardingTask struct {
+	ID        string  `json:"id" doc:"playback_preferences, favorites, watch_history, get_app, or tip.<name> for a surface tip" example:"playback_preferences"`
+	State     string  `json:"state" enum:"answered,dismissed,deferred" doc:"answered and dismissed are final; deferred asks again on another surface" example:"deferred"`
+	Surface   string  `json:"surface,omitempty" enum:"web,phone,tv" doc:"Where the stored state was written; always present on a tip, which is kept per surface" example:"tv"`
+	UpdatedAt Instant `json:"updated_at" doc:"When the stored state was written"`
+}
+type OnboardingTaskList struct {
+	Tasks []OnboardingTask `json:"tasks"`
+}
+type OnboardingTaskListOutput struct{ Body OnboardingTaskList }
+type OnboardingTaskOutput struct{ Body OnboardingTask }
+type OnboardingTaskInput struct {
+	ID   string `path:"id" maxLength:"128" doc:"Task ID: playback_preferences, favorites, watch_history, get_app, or tip.<name> (lowercase letters, digits and underscores)" example:"playback_preferences"`
+	Body struct {
+		State   string `json:"state" enum:"answered,dismissed,deferred" doc:"The new state. A state weaker than the stored one (deferred after answered or dismissed, dismissed after answered) leaves the stored task unchanged."`
+		Surface string `json:"surface,omitempty" enum:"web,phone,tv" doc:"The surface writing the state; required for a tip"`
+	}
+}
+
+func onboardingTaskOf(task userstore.OnboardingTask) OnboardingTask {
+	out := OnboardingTask{ID: task.TaskID, State: task.State, Surface: task.Surface}
+	if at := onboardingInstant(task.UpdatedAt); at != nil {
+		out.UpdatedAt = *at
+	}
+	return out
 }
 
 func onboardingTag(ctx context.Context, revision int64) EntityTag {
@@ -74,13 +112,21 @@ func registerOnboarding(reg *Registry) {
 		out := new(OnboardingCapabilitiesOutput)
 		out.Body.Available = reg.deps.Onboarding != nil
 		out.Body.RevisionGuarded = true
+		out.Body.CompactFlow = out.Body.Available
+		out.Body.Tasks = out.Body.Available
 		return out, nil
 	})
 	Register(reg, withOrigins(op(http.MethodGet, "/flow", "getOnboardingFlow"), grantedRefusedOnboarding), func(ctx context.Context, in *OnboardingFlowInput) (*OnboardingFlowOutput, error) {
 		if reg.deps.Onboarding == nil {
 			return nil, unavailable("onboarding")
 		}
-		flow, err := reg.deps.Onboarding.ReadOnboardingFlow(ctx, claimsFrom(ctx).UserID, profileFrom(ctx), in.Surface)
+		var flow onboarding.Flow
+		var err error
+		if in.Format == onboarding.FormatCompact {
+			flow, err = reg.deps.Onboarding.ReadCompactOnboardingFlow(ctx, claimsFrom(ctx).UserID, profileFrom(ctx), in.Surface, reg.onboardingHasTitles)
+		} else {
+			flow, err = reg.deps.Onboarding.ReadOnboardingFlow(ctx, claimsFrom(ctx).UserID, profileFrom(ctx), in.Surface)
+		}
 		if err != nil {
 			return nil, serviceProblem(err)
 		}
@@ -88,6 +134,7 @@ func registerOnboarding(reg *Registry) {
 	})
 	read := op(http.MethodGet, "/state", "getOnboardingState")
 	read.Conditional = true
+	read.Description = "In demo mode a caller that is not an administrator reads done: true with its own ETag, because demo mode refuses the progress write that would finish the introduction."
 	Register(reg, withOrigins(read, grantedRefusedOnboarding), func(ctx context.Context, in *OnboardingStateInput) (*OnboardingStateOutput, error) {
 		if reg.deps.Onboarding == nil {
 			return nil, unavailable("onboarding")
@@ -96,8 +143,21 @@ func registerOnboarding(reg *Registry) {
 		if err != nil {
 			return nil, serviceProblem(err)
 		}
+		// Demo mode refuses the progress write to everyone it restricts, so
+		// their introduction could never finish and every launch would show
+		// it again. Their state reads as done; the stored state is untouched.
+		visitor, p := demoVisitor(ctx, reg.deps.DemoSettings)
+		if p != nil {
+			return nil, p
+		}
 		out := onboardingStateOf(ctx, state)
 		tag := onboardingTag(ctx, state.Revision)
+		if visitor {
+			out.Body.Done = true
+			// Its own validator, so one cached before demo mode can't 304.
+			tag = RenderETag("onboarding-demo:"+strconv.Itoa(claimsFrom(ctx).UserID)+":"+profileFrom(ctx), onboarding.TourID, state.Revision)
+			out.ETag = tag.String()
+		}
 		if same, p := EvaluateReadPreconditions(in.IfMatch, in.IfNoneMatch, tag); p != nil {
 			return nil, p
 		} else if same {
@@ -144,6 +204,70 @@ func registerOnboarding(reg *Registry) {
 		}
 		return onboardingStateOf(ctx, state), nil
 	})
+	registerOnboardingTasks(reg)
+}
+
+func registerOnboardingTasks(reg *Registry) {
+	op := func(method, path, id, summary string) Operation {
+		return Operation{Operation: humaOp(method, Prefix+"/onboarding"+path, id, "onboarding", summary), Class: ClassProfileScoped, ServiceBacked: true}
+	}
+	Register(reg, withOrigins(op(http.MethodGet, "/tasks", "listOnboardingTasks", "List the onboarding tasks the active profile has answered, dismissed or deferred."), grantedRefusedOnboarding), func(ctx context.Context, _ *struct{}) (*OnboardingTaskListOutput, error) {
+		svc := reg.deps.Onboarding
+		if svc == nil {
+			return nil, unavailable("onboarding")
+		}
+		tasks, err := svc.ListOnboardingTasks(ctx, claimsFrom(ctx).UserID, profileFrom(ctx))
+		if err != nil {
+			return nil, serviceProblem(err)
+		}
+		out := &OnboardingTaskListOutput{Body: OnboardingTaskList{Tasks: make([]OnboardingTask, 0, len(tasks))}}
+		for _, task := range tasks {
+			out.Body.Tasks = append(out.Body.Tasks, onboardingTaskOf(task))
+		}
+		return out, nil
+	})
+	write := op(http.MethodPut, "/tasks/{id}", "updateOnboardingTask", "Record that the active profile answered, dismissed or deferred an onboarding task. A task never moves to a weaker state; such a write answers with the stored task.")
+	// Repeating a write converges: the stored state only grows stronger.
+	write.RetrySafety = RetrySafetyNaturalIdempotent
+	write.DemoRestricted = true
+	Register(reg, withOrigins(write, grantedRefusedOnboarding), func(ctx context.Context, in *OnboardingTaskInput) (*OnboardingTaskOutput, error) {
+		svc := reg.deps.Onboarding
+		if svc == nil {
+			return nil, unavailable("onboarding")
+		}
+		scope, err := onboarding.TaskScope(in.ID, in.Body.Surface)
+		switch {
+		case errors.Is(err, onboarding.ErrUnknownTask):
+			return nil, NewProblem(TypeValidationFailed, validationSummary).
+				WithErrors(ProblemError{Location: "path.id", Code: codeInvalid, Detail: "Unknown onboarding task."})
+		case errors.Is(err, onboarding.ErrTipSurface):
+			return nil, NewProblem(TypeValidationFailed, validationSummary).
+				WithErrors(ProblemError{Location: locationBody + ".surface", Code: codeRequired, Detail: "A tip needs the surface it was shown on."})
+		}
+		task, err := svc.SaveOnboardingTask(ctx, claimsFrom(ctx).UserID, profileFrom(ctx), in.ID, scope, in.Body.State, in.Body.Surface)
+		if errors.Is(err, onboarding.ErrTooManyTips) {
+			return nil, NewProblem(TypeValidationFailed, "This profile already keeps the most tips it can.")
+		}
+		if err != nil {
+			return nil, serviceProblem(err)
+		}
+		return &OnboardingTaskOutput{Body: onboardingTaskOf(*task)}, nil
+	})
+}
+
+// onboardingHasTitles reports whether the active profile can see a title to
+// pick as a favorite, the same candidates the favorites picker offers.
+func (reg *Registry) onboardingHasTitles(ctx context.Context) bool {
+	svc, p := reg.recommendationsService()
+	if p != nil {
+		return false
+	}
+	userID, profileID, p := viewerIdentity(ctx)
+	if p != nil {
+		return false
+	}
+	_, candidates, err := svc.TasteSeedItems(ctx, userID, profileID, handlers.AccessFilterFromContext(ctx, ""), 1, 0)
+	return err == nil && candidates > 0
 }
 
 func onboardingInstant(raw string) *Instant {

@@ -1,0 +1,95 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { OnboardingState, OnboardingTask } from "@/api/v2/onboarding";
+import { claimVisitPrompt, resetVisitPromptsForTest } from "@/lib/onboardingPrompts";
+import { FinishSetupCard } from "./FinishSetupCard";
+import { finishSetupReason } from "./finishSetup";
+
+const fixture = vi.hoisted(() => ({
+  state: undefined as Partial<OnboardingState> | undefined,
+  tasks: [] as Partial<OnboardingTask>[],
+  write: vi.fn(),
+}));
+
+vi.mock("@/hooks/useCurrentProfile", () => ({
+  useCurrentProfile: () => ({ profile: { id: "p1" } }),
+}));
+vi.mock("@/hooks/queries/onboarding", () => ({
+  useOnboardingCapabilities: () => ({ data: { compact_flow: true, tasks: true } }),
+  useOnboardingState: () => ({ data: fixture.state }),
+  useOnboardingTasks: () => ({ data: fixture.tasks }),
+  useWriteOnboardingTask: () => ({ mutate: fixture.write }),
+  useCompactOnboardingFlow: () => ({}),
+}));
+
+const task = (id: string, state: OnboardingTask["state"], surface?: "web" | "tv") =>
+  ({ id, state, surface, updated_at: "2026-12-19T00:00:00Z" }) as OnboardingTask;
+
+describe("finishSetupReason", () => {
+  it.each([
+    ["never seen", { done: false, last_step: "" }, [], null],
+    ["interrupted", { done: false, last_step: "introduction" }, [], "interrupted"],
+    ["skipped", { done: true, last_step: "introduction" }, [], null],
+    [
+      "interrupted, card dismissed",
+      { done: false, last_step: "introduction" },
+      [task("tip.finish_setup", "dismissed", "web")],
+      null,
+    ],
+    [
+      "interrupted, answered elsewhere",
+      { done: false, last_step: "introduction" },
+      [task("playback_preferences", "answered", "web")],
+      null,
+    ],
+    [
+      "finished on a TV that deferred preferences",
+      { done: true, last_step: "" },
+      [task("playback_preferences", "deferred", "tv")],
+      "deferred",
+    ],
+  ] as const)("%s", (_, state, tasks, want) => {
+    expect(finishSetupReason(state, [...tasks])).toBe(want);
+  });
+});
+
+describe("FinishSetupCard", () => {
+  beforeEach(() => resetVisitPromptsForTest());
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  const renderCard = () =>
+    render(
+      <MemoryRouter>
+        <FinishSetupCard />
+      </MemoryRouter>,
+    );
+
+  it("shows after an interrupted introduction and writes its tip when dismissed", () => {
+    fixture.state = { done: false, last_step: "introduction" };
+    fixture.tasks = [];
+    renderCard();
+    expect(screen.getByRole("heading", { name: "Finish setting up" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(fixture.write).toHaveBeenCalledWith({ id: "tip.finish_setup", state: "dismissed" });
+    expect(screen.queryByRole("heading", { name: "Finish setting up" })).not.toBeInTheDocument();
+  });
+
+  it("stays away after an explicit Skip", () => {
+    fixture.state = { done: true, last_step: "introduction", skipped_at: "2026-12-19T00:00:00Z" };
+    fixture.tasks = [];
+    renderCard();
+    expect(screen.queryByTestId("finish-setup-card")).not.toBeInTheDocument();
+  });
+
+  it("never stacks on another prompt in the same visit", () => {
+    fixture.state = { done: false, last_step: "introduction" };
+    fixture.tasks = [];
+    claimVisitPrompt("tip.requests_after_empty_search");
+    renderCard();
+    expect(screen.queryByTestId("finish-setup-card")).not.toBeInTheDocument();
+  });
+});

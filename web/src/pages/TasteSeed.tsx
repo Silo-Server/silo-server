@@ -27,6 +27,7 @@ import {
 } from "@/api/client";
 import type { SectionItem } from "@/api/types";
 import { readableErrorText } from "@/api/v2/request";
+import { useOnboardingCapabilities, useWriteOnboardingTask } from "@/hooks/queries/onboarding";
 import {
   TasteSeedSaveError,
   TASTE_SEED_PAGE_SIZE,
@@ -90,6 +91,10 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
   const heading = useRef<HTMLHeadingElement>(null);
   const readyToFocus = useRef(false);
   const submit = useSubmitTasteSeed(profile);
+  // Read from the cache only: Home loads the capabilities, and the picker's
+  // own requests stay as they were.
+  const onboardingTasks = useOnboardingCapabilities({ enabled: false }).data?.tasks === true;
+  const { mutate: writeOnboardingTask } = useWriteOnboardingTask();
   const saveError = submit.error instanceof TasteSeedSaveError ? submit.error : null;
   const needsRefresh = !draftCleared && !!saveError?.unconfirmed.length;
   const {
@@ -329,6 +334,10 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
       if (result.added > 0 || result.removed === 0) {
         toast.success(t("web.home.tasteSeed.added", { count: result.added }));
       }
+      // Picking favorites answers the introduction's favorites task.
+      if (result.added > 0 && onboardingTasks) {
+        writeOnboardingTask({ id: "favorites", state: "answered" });
+      }
       if (result.removed > 0) {
         toast.success(t("web.common.toast.favorites.removed"));
       }
@@ -343,7 +352,19 @@ function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | 
         toast.error(readableErrorText(err, t("web.home.tasteSeed.saveFailed")));
       }
     }
-  }, [selected, browsed, userToggles, submit, navigate, donePath, profile, t, lockChoices]);
+  }, [
+    selected,
+    browsed,
+    userToggles,
+    submit,
+    navigate,
+    donePath,
+    profile,
+    t,
+    lockChoices,
+    onboardingTasks,
+    writeOnboardingTask,
+  ]);
 
   const status = !selected.size
     ? t("web.home.tasteSeed.prompt", { count: MIN_PICKS })

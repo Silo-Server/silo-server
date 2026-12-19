@@ -678,7 +678,10 @@ If-Match returns 428, a stale validator returns 412 with the current ETag, and
 `If-Match: *` returns 400 because existence alone cannot order progress. A stale
 tour returns 409. Success returns the acknowledged state and its new ETag.
 The three routes require a verified active profile; progress is demo-restricted.
-`GET /api/v2/onboarding/capabilities` exposes `available` and `revision_guarded`.
+`GET /api/v2/onboarding/capabilities` exposes `available`, `revision_guarded`,
+`compact_flow`, `tasks`, `replays` and `policy`. A client that doesn't see a
+flag, or sees it false, shows nothing that depends on it. `replays` and `policy`
+are false until administrator replays and the onboarding policy ship.
 
 Both SQLite and PostgreSQL atomically check revisions on insertion/update.
 Database triggers advance the revision on every write, so a concurrent write
@@ -690,6 +693,72 @@ before advancing/dismissing, and use only the acknowledged next ETag. Progress i
 Never fetch a fresh validator merely to replay an old intent. The web follows
 this sequence and requires reload after failure. Jellyfin has no
 onboarding counterpart.
+
+#### Compact introduction
+
+With `compact_flow`, `GET /api/v2/onboarding/flow?surface=…&format=compact`
+returns the same envelope (`version`, `tour_id` `core-2026-07`) with one step of
+kind `sheet` and ID `introduction`. Without `format` the multi-step tour is
+unchanged. On `web` and `phone` the sheet carries:
+
+- `settings`: the quality ceiling (`quality_preference`) and subtitle mode
+  (`subtitle_mode`) specs from the tour, each with `value`, the profile's current
+  choice or the spec's default when unset. They write through
+  `PUT /profiles/{id}` as before.
+- `actions`: a list, possibly empty, of `{id, route?}`. `favorites` (route
+  `/taste-seed`) is present only when recommendations are on and the profile can
+  see a title to pick. `watch_history` is reserved for history import and is not
+  offered yet. A child profile is never offered Requests or history import.
+- `welcome_message`: the administrator's welcome text, empty until the policy
+  ships, and `require_ack`: when true, offer no Skip. Always false for now.
+
+On `tv` the sheet carries only `welcome_message` and `favorites_hint`, true when
+recommendations are on so the TV mentions that favorites shape suggestions.
+`favorites_hint` appears only there, on the `sheet` step of a `tv` compact flow.
+Clients take the server name from branding and the profile name from the session.
+
+The sheet finishes with the existing progress write: Start watching sends
+`{tour_id, completed: true}`, Skip sends `{skipped: true}`, and TV Back counts as
+Start watching. `GET /onboarding/state` `done` stays the profile's single
+"introduction finished or skipped" flag for every surface. The web writes
+`last_step: "introduction"` when it shows the sheet, so a profile that is not
+done but has a `last_step` left the introduction unanswered; the web then offers
+a "Finish setting up" card on Home instead of showing the sheet again. An
+explicit Skip is done and gets no card.
+
+Demo mode refuses the progress write to every caller that is not an
+administrator, so for such a caller `GET /onboarding/state` answers `done: true`
+with its own ETag and the stored state is untouched; otherwise a TV would show
+the welcome on every launch. Task writes stay refused the same way. The
+capabilities document doesn't change in demo mode.
+
+#### Onboarding tasks
+
+With `tasks`, `GET /api/v2/onboarding/tasks` lists what the active profile has
+answered, dismissed or deferred: `{tasks: [{id, state, surface?, updated_at}]}`.
+A task with no entry has not been asked. `PUT /api/v2/onboarding/tasks/{id}` takes
+`{state: answered|dismissed|deferred, surface?: web|phone|tv}` and returns the
+stored task. IDs:
+
+| ID | Meaning |
+|---|---|
+| `playback_preferences` | Quality and subtitles. Phone and web answer it from the sheet; a TV writes `deferred` with `surface: "tv"`, and phone or web then asks once on its next Home. |
+| `favorites` | The favorites picker. |
+| `watch_history` | Bringing watch history from another app. |
+| `get_app` | Getting a native app. |
+| `tip.<name>` | A surface tip; `<name>` is lowercase letters, digits and underscores, at most 64 characters. `surface` is required, and the tip is kept per surface. |
+
+A state never moves backwards: `deferred` < `dismissed` < `answered`. A weaker or
+repeated write changes nothing and answers 200 with the stored task, so a retry is
+safe. An unknown ID is 422 `validation_failed` at `path.id`, a tip without
+`surface` 422 at `body.surface`, and a profile already keeping 100 tips is refused
+a new one with 422. Tasks are per profile and the write is demo-restricted. A full
+backup carries tasks with progress; a per-account restore leaves both out.
+
+The web uses two tips: `tip.requests_after_empty_search`, offered under a search
+with no results when the profile may request, and `tip.finish_setup`, written
+`dismissed` when the "Finish setting up" Home card is dismissed. A client adds a
+tip by choosing a new name; the server needs no change.
 
 
 ## Settings semantics

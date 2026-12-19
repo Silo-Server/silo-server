@@ -149865,6 +149865,30 @@
       "value": "⟦Å ţîţļé öñ ýöûŕ ŵåţçĥļîšţ ĥåš åŕŕîṽéđ îñ ţĥé ļîƀŕåŕý.~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.onboarding.finishSetup.action": [
+    {
+      "type": 0,
+      "value": "⟦Çöñţîñûé~~~~⟧"
+    }
+  ],
+  "web.onboarding.finishSetup.body": [
+    {
+      "type": 0,
+      "value": "⟦Çĥööšé ýöûŕ ǫûåļîţý åñđ šûƀţîţļéš öñçé, åñđ ţĥéý ƒöļļöŵ ýöû ţö éṽéŕý šçŕééñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.onboarding.finishSetup.dismiss": [
+    {
+      "type": 0,
+      "value": "⟦Đîšɱîšš~~~⟧"
+    }
+  ],
+  "web.onboarding.finishSetup.title": [
+    {
+      "type": 0,
+      "value": "⟦Ƒîñîšĥ šéţţîñĝ ûþ~~~~~~~⟧"
+    }
+  ],
   "web.onboarding.gate.progressFailed": [
     {
       "type": 0,
@@ -149911,6 +149935,138 @@
     {
       "type": 0,
       "value": "⟦Ŵĥö'š ŵåţçĥîñĝ?~~~~~~⟧"
+    }
+  ],
+  "web.onboarding.sheet.favorites": [
+    {
+      "type": 0,
+      "value": "⟦Ƒåṽöŕîţéš šĥåþé ŵĥåţ Šîļö šûĝĝéšţš.~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.onboarding.sheet.intro": [
+    {
+      "type": 0,
+      "value": "⟦Çĥööšé ĥöŵ Šîļö þļåýš ţĥîñĝš ƒöŕ ýöû. Ýöû çåñ çĥåñĝé ţĥîš åñýţîɱé îñ Šéţţîñĝš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.onboarding.sheet.pickFavorites": [
+    {
+      "type": 0,
+      "value": "⟦Þîçķ ƒåṽöŕîţéš~~~~~~⟧"
+    }
+  ],
+  "web.onboarding.sheet.qualityAuto": [
+    {
+      "type": 0,
+      "value": "⟦Åûţö~~⟧"
+    }
+  ],
+  "web.onboarding.sheet.qualityLabel": [
+    {
+      "type": 0,
+      "value": "⟦Ǫûåļîţý ļîɱîţ~~~~~~⟧"
+    }
+  ],
+  "web.onboarding.sheet.reload": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéļöåđ~~~⟧"
+    }
+  ],
+  "web.onboarding.sheet.saveFailed": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ çĥöîçéš çöûļđ ñöţ ƀé šåṽéđ.~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.onboarding.sheet.skip": [
+    {
+      "type": 0,
+      "value": "⟦Šķîþ~~⟧"
+    }
+  ],
+  "web.onboarding.sheet.start": [
+    {
+      "type": 0,
+      "value": "⟦Šţåŕţ ŵåţçĥîñĝ~~~~~~⟧"
+    }
+  ],
+  "web.onboarding.sheet.subtitles.always": [
+    {
+      "type": 0,
+      "value": "⟦Åļŵåýš öñ~~~~⟧"
+    }
+  ],
+  "web.onboarding.sheet.subtitles.auto": [
+    {
+      "type": 0,
+      "value": "⟦Öñļý ƒöŕ ƒöŕéîĝñ åûđîö~~~~~~~~~⟧"
+    }
+  ],
+  "web.onboarding.sheet.subtitles.off": [
+    {
+      "type": 0,
+      "value": "⟦Öƒƒ ûñļéšš Î ţûŕñ ţĥéɱ öñ~~~~~~~~~~⟧"
+    }
+  ],
+  "web.onboarding.sheet.subtitlesLabel": [
+    {
+      "type": 0,
+      "value": "⟦Šûƀţîţļéš~~~~⟧"
+    }
+  ],
+  "web.onboarding.sheet.title": [
+    {
+      "type": 0,
+      "value": "⟦Ŵéļçöɱé ţö "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~⟧"
+    }
+  ],
+  "web.onboarding.sheet.titleNoName": [
+    {
+      "type": 0,
+      "value": "⟦Ŵéļçöɱé ţö "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~⟧"
+    }
+  ],
+  "web.onboarding.tips.dismiss": [
+    {
+      "type": 0,
+      "value": "⟦Đîšɱîšš ţîþ~~~~~⟧"
+    }
+  ],
+  "web.onboarding.tips.requestsAfterEmptySearch.action": [
+    {
+      "type": 0,
+      "value": "⟦Šĥöŵ ŵĥåţ Î çåñ ŕéǫûéšţ~~~~~~~~~~⟧"
+    }
+  ],
+  "web.onboarding.tips.requestsAfterEmptySearch.body": [
+    {
+      "type": 0,
+      "value": "⟦Ñöţ öñ ţĥîš šéŕṽéŕ ýéţ? Ŕéǫûéšţ îţ, åñđ ýöû ŵîļļ ĥéåŕ ŵĥéñ îţ îš åđđéđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.onboarding.tour.finish": [
@@ -161903,6 +162059,90 @@
       "value": "~~~~~~~⟧"
     }
   ],
+  "web.settings.gettingStarted.device.description": [
+    {
+      "type": 0,
+      "value": "⟦Šîĝñ îñ öñ å þĥöñé, ţåƀļéţ öŕ ŢṼ, åñđ šéé ŵĥéŕé ýöû åŕé šîĝñéđ îñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.gettingStarted.device.open": [
+    {
+      "type": 0,
+      "value": "⟦Öþéñ šîĝñéđ-îñ šéššîöñš~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.gettingStarted.device.title": [
+    {
+      "type": 0,
+      "value": "⟦Šéţ ûþ åñöţĥéŕ đéṽîçé~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.gettingStarted.favorites.description": [
+    {
+      "type": 0,
+      "value": "⟦Þîçķ å ƒéŵ ţîţļéš ýöû ļöṽé šö šûĝĝéšţîöñš šţåŕţ ƒŕöɱ ýöûŕ ţåšţé.~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.gettingStarted.favorites.title": [
+    {
+      "type": 0,
+      "value": "⟦Ƒåṽöŕîţéš~~~~⟧"
+    }
+  ],
+  "web.settings.gettingStarted.intro.description": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé ŵéļçöɱé, ǫûåļîţý ļîɱîţ åñđ šûƀţîţļéš, öñ öñé šçŕééñ.~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.gettingStarted.intro.replay": [
+    {
+      "type": 0,
+      "value": "⟦Šĥöŵ îñţŕöđûçţîöñ åĝåîñ~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.gettingStarted.intro.resume": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéšûɱé îñţŕöđûçţîöñ~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.gettingStarted.intro.title": [
+    {
+      "type": 0,
+      "value": "⟦Îñţŕöđûçţîöñ~~~~~⟧"
+    }
+  ],
+  "web.settings.gettingStarted.playback.description": [
+    {
+      "type": 0,
+      "value": "⟦Ǫûåļîţý, šûƀţîţļéš åñđ ţĥé ŕéšţ öƒ ĥöŵ Šîļö þļåýš ţĥîñĝš.~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.gettingStarted.playback.open": [
+    {
+      "type": 0,
+      "value": "⟦Öþéñ þļåýƀåçķ šéţţîñĝš~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.gettingStarted.playback.title": [
+    {
+      "type": 0,
+      "value": "⟦Þļåýƀåçķ þŕéƒéŕéñçéš~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.gettingStarted.subtitle": [
+    {
+      "type": 0,
+      "value": "⟦Ƒîñîšĥ ţĥé îñţŕöđûçţîöñ, öŕ çĥåñĝé ŵĥåţ ýöû çĥöšé.~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.gettingStarted.title": [
+    {
+      "type": 0,
+      "value": "⟦Ĝéţţîñĝ šţåŕţéđ~~~~~~⟧"
+    }
+  ],
   "web.settings.historyImport.chooseProfile": [
     {
       "type": 0,
@@ -163645,6 +163885,12 @@
     {
       "type": 0,
       "value": "⟦Öṽéŕŕîđé þļåýƀåçķ, šûƀţîţļéš, åñđ éþîšöđé ƀéĥåṽîöŕ öñ öñé đéṽîçé, åñđ çĥööšé ţĥé þŕöƒîļé ţĥîš ƀŕöŵšéŕ öþéñš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.nav.gettingStarted.description": [
+    {
+      "type": 0,
+      "value": "⟦Îñţŕöđûçţîöñ, þļåýƀåçķ þŕéƒéŕéñçéš, ƒåṽöŕîţéš åñđ öţĥéŕ đéṽîçéš.~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.settings.nav.group.account": [
