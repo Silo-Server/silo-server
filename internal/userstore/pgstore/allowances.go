@@ -305,8 +305,12 @@ func (s *TitleAllowances) changeAllowancesCountWithHooks(ctx context.Context, m 
 		return 0, fmt.Errorf("beginning allowance change: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	// Account rows before the profile row, as account deletion and audited
-	// profile writes take them; the reverse order could deadlock with them.
+	// A profile edit can hold the manager's profile while it advances the
+	// account's policy revision. Serialize with it before locking the account
+	// here, or each write can wait for the row the other holds.
+	if err := lockPreferenceSettings(ctx, tx, m.UserID); err != nil {
+		return 0, err
+	}
 	if err := auditmutation.LockAccountWithActors(ctx, tx, m.UserID, auditmutation.AccountNoKeyUpdate); err != nil {
 		return 0, err
 	}

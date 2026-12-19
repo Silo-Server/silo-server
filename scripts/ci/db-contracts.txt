@@ -1264,6 +1264,7 @@
 ./internal/auth TestSessionRevocationQueuesBehindAccountLockDB
 ./internal/auth TestImpersonatedWritesQueueBehindOwnershipTransferDB
 ./internal/userstore/pgstore TestAdminAllowanceWriteQueuesBehindOwnershipTransferDB
+./internal/userstore/pgstore TestAllowanceWriteDuringProfilePolicyUpdateDB
 ./internal/auth TestAPIKeyAuditDB
 ./internal/passwordreset TestPasswordResetAuditDB
 ./internal/userstore/pgstore TestPostgresDeleteProfileAuditedSeesConcurrentUpdate

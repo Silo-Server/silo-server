@@ -543,22 +543,7 @@ func TestAdminAllowanceWriteQueuesBehindOwnershipTransferDB(t *testing.T) {
 		_, err := f.allow.SetTitleAllowance(ctx, f.manager(), "kid", f.id("movie-hidden"), true)
 		done <- err
 	}()
-	deadline := time.NewTimer(5 * time.Second)
-	defer deadline.Stop()
-	tick := time.NewTicker(10 * time.Millisecond)
-	defer tick.Stop()
-	for waiting := false; !waiting; {
-		if err := f.pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))`, holder).Scan(&waiting); err != nil {
-			t.Fatal(err)
-		}
-		select {
-		case err := <-done:
-			t.Fatalf("allowance write finished while the account was locked: %v", err)
-		case <-deadline.C:
-			t.Fatal("allowance write never waited for the account")
-		case <-tick.C:
-		}
-	}
+	f.waitForAllowanceWrite(t, holder, done)
 	// The transfer locks the administrator's account next.
 	if _, err := transfer.Exec(t.Context(), `SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, admin); err != nil {
 		t.Fatalf("ownership transfer behind an allowance write: %v", err)
@@ -568,5 +553,58 @@ func TestAdminAllowanceWriteQueuesBehindOwnershipTransferDB(t *testing.T) {
 	}
 	if err := <-done; err != nil {
 		t.Fatalf("allowance write behind an ownership transfer: %v", err)
+	}
+}
+
+func (f allowanceFixture) waitForAllowanceWrite(t *testing.T, holder int, done <-chan error) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	tick := time.NewTicker(10 * time.Millisecond)
+	defer tick.Stop()
+	for waiting := false; !waiting; {
+		if err := f.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))`, holder).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case err := <-done:
+			t.Fatalf("allowance write finished while blocked: %v", err)
+		case <-ctx.Done():
+			t.Fatal("allowance write never waited for the other transaction")
+		case <-tick.C:
+		}
+	}
+}
+
+// The household update checks the parent's PIN before changing the child's
+// limits. Start the allowance write while that check holds the parent row.
+// Both writes must be able to advance the account's policy revision.
+func TestAllowanceWriteDuringProfilePolicyUpdateDB(t *testing.T) {
+	f := seedAllowanceFixture(t)
+	before := f.policyRevision(t)
+	ctx := t.Context()
+	done := make(chan error, 1)
+	err := f.store.WithPreferenceSettingsTransaction(ctx, func(tx userstore.PreferenceSettingsWriter) error {
+		ok, err := tx.CheckProfilePINRevision(ctx, "parent", 0)
+		if err != nil || !ok {
+			t.Fatalf("checking parent PIN revision: %t, %v", ok, err)
+		}
+		holder := tx.(userstore.AuditedProfileWriter).AuditTx().Conn().PgConn().PID()
+		go func() {
+			_, err := f.allow.SetTitleAllowance(ctx, f.manager(), "kid", f.id("movie-hidden"), true)
+			done <- err
+		}()
+		f.waitForAllowanceWrite(t, int(holder), done)
+		rating := "PG-13"
+		return tx.UpdateProfile(ctx, "kid", userstore.UpdateProfileInput{MaxContentRating: &rating})
+	})
+	if err != nil {
+		t.Fatalf("updating the profile during an allowance write: %v", err)
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("writing an allowance during a profile update: %v", err)
+	}
+	if got := f.policyRevision(t); got != before+2 {
+		t.Fatalf("policy revision = %d, want %d after both writes", got, before+2)
 	}
 }
