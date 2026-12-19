@@ -2,14 +2,13 @@ package userdb
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
-func setJellycompatProgress(ctx context.Context, tx *sql.Tx, profileID, itemID string, position, duration float64, completed bool, date time.Time) error {
+func setJellycompatProgress(ctx context.Context, tx preferenceSettingsExecutor, profileID, itemID string, position, duration float64, completed bool, date, writtenAt time.Time) error {
 	_, err := tx.ExecContext(ctx, `INSERT INTO watch_progress
  (profile_id,media_item_id,position_seconds,duration_seconds,completed,updated_at,event_at)
  SELECT ?,?,?,?,?,MAX(strftime('%Y-%m-%dT%H:%M:%fZ','now'),COALESCE((SELECT strftime('%Y-%m-%dT%H:%M:%fZ',hidden_before,'+1 second') FROM hidden_history_items WHERE profile_id=? AND media_item_id=?),'')),? WHERE true ON CONFLICT(profile_id,media_item_id) DO UPDATE SET
@@ -19,7 +18,12 @@ func setJellycompatProgress(ctx context.Context, tx *sql.Tx, profileID, itemID s
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, "UPDATE watch_progress SET event_at = ? WHERE profile_id = ? AND media_item_id = ?", date.UTC().Format(time.RFC3339Nano), profileID, itemID)
+	// A played edit can also write history using this same timestamp. Set
+	// the ordering time after the updated_at trigger invalidates the old sample.
+	_, err = tx.ExecContext(ctx, `UPDATE watch_progress
+		SET event_at = ?, resume_at_ns = ?, resume_session_id = NULL
+		WHERE profile_id = ? AND media_item_id = ?`,
+		date.UTC().Format(time.RFC3339Nano), writtenAt.UnixNano(), profileID, itemID)
 	return err
 }
 
@@ -61,38 +65,35 @@ func (s *SQLiteUserStore) ListJellycompatProgressDates(ctx context.Context, prof
 }
 
 func (s *SQLiteUserStore) ApplyJellycompatProgress(ctx context.Context, profileID string, edit userstore.JellycompatProgressEdit) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	if edit.ClearWatched {
-		if err := clearWatchedState(ctx, tx, profileID, []string{edit.MediaItemID}, time.Now().UTC()); err != nil {
+	return s.withPlaybackWrite(ctx, func(tx preferenceSettingsExecutor, writtenAt time.Time) error {
+		if edit.ClearWatched {
+			if err := clearWatchedState(ctx, tx, profileID, []string{edit.MediaItemID}, time.Now().UTC()); err != nil {
+				return err
+			}
+		}
+		if edit.History != nil {
+			// The played mark is idempotent, as on the mark-played path: a leaf
+			// that is already completed gets no new history row.
+			entry := *edit.History
+			entry.ProfileID, entry.MediaItemID = profileID, edit.MediaItemID
+			target := userstore.MarkWatchedTarget{MediaItemID: edit.MediaItemID, DurationSeconds: edit.DurationSeconds, EventAt: &edit.EventAt}
+			if _, err := markWatchedBatchTx(ctx, tx, profileID, []userstore.MarkWatchedTarget{target}, []userstore.WatchHistoryEntry{entry}, writtenAt, nil); err != nil {
+				return err
+			}
+		}
+		if err := setJellycompatProgress(ctx, tx, profileID, edit.MediaItemID, edit.PositionSeconds, edit.DurationSeconds, edit.Completed, edit.EventAt, writtenAt); err != nil {
 			return err
 		}
-	}
-	if edit.History != nil {
-		// The played mark is idempotent, as on the mark-played path: a leaf
-		// that is already completed gets no new history row.
-		entry := *edit.History
-		entry.ProfileID, entry.MediaItemID = profileID, edit.MediaItemID
-		target := userstore.MarkWatchedTarget{MediaItemID: edit.MediaItemID, DurationSeconds: edit.DurationSeconds, EventAt: &edit.EventAt}
-		if _, err := markWatchedBatchTx(ctx, tx, profileID, []userstore.MarkWatchedTarget{target}, []userstore.WatchHistoryEntry{entry}); err != nil {
-			return err
+		if edit.IsFavorite != nil {
+			if err := setJellycompatFavorite(ctx, tx, profileID, edit.MediaItemID, *edit.IsFavorite); err != nil {
+				return err
+			}
 		}
-	}
-	if err := setJellycompatProgress(ctx, tx, profileID, edit.MediaItemID, edit.PositionSeconds, edit.DurationSeconds, edit.Completed, edit.EventAt); err != nil {
-		return err
-	}
-	if edit.IsFavorite != nil {
-		if err := setJellycompatFavorite(ctx, tx, profileID, edit.MediaItemID, *edit.IsFavorite); err != nil {
-			return err
-		}
-	}
-	return tx.Commit()
+		return nil
+	})
 }
 
-func setJellycompatFavorite(ctx context.Context, tx *sql.Tx, profileID, itemID string, favorite bool) error {
+func setJellycompatFavorite(ctx context.Context, tx preferenceSettingsExecutor, profileID, itemID string, favorite bool) error {
 	var err error
 	if favorite {
 		_, err = tx.ExecContext(ctx, `INSERT OR IGNORE INTO favorites (profile_id, media_item_id, added_at) VALUES (?, ?, ?)`, profileID, itemID, time.Now().UTC().Format(time.RFC3339))

@@ -19,6 +19,7 @@ func TestProfileIsLimited(t *testing.T) {
 		// restriction, not the absence of one.
 		{"blank deny-all ceiling", userstore.Profile{ID: "p", MaxContentRating: " "}, true},
 		{"advisory limit", userstore.Profile{ID: "p", MaxAdvisoryAge: 12}, true},
+		{"excluded tag", userstore.Profile{ID: "p", ExcludedTags: []string{"Gore"}}, true},
 		{"library restriction", userstore.Profile{ID: "p", LibraryRestrictionsEnabled: true, AllowedLibraryIDs: []int{1}}, true},
 		{"empty library restriction", userstore.Profile{ID: "p", LibraryRestrictionsEnabled: true}, true},
 		// Library IDs without the restriction flag are ignored by the resolver.

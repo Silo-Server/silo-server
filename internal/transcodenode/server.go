@@ -2160,6 +2160,9 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 	// and seeks; until then every return closes it.
 	source, err := s.openStartSource(r.Context(), req)
 	if err != nil {
+		if code := startSourceErrorCode(err); code != "" {
+			w.Header().Set(SourceErrorHeader, code)
+		}
 		status, message := sourceFailure(r.Context(), err)
 		http.Error(w, message, status)
 		return

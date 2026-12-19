@@ -440,6 +440,9 @@ type transportErrorV3 struct {
 	// definitely cannot run the recipe, so nothing was attempted there.
 	// combineTransportErrorsV3 lets an attempted route's verdict win over it.
 	executorIneligible bool
+	// nodeStartConflict marks a mount refusal from /transcode/start
+	// that changing the tone-map mode cannot resolve.
+	nodeStartConflict bool
 	// attemptPersisted marks a failure raised after the attempt record was
 	// saved, when the playback attempt ID can no longer start another route.
 	attemptPersisted bool
@@ -2238,9 +2241,6 @@ type alternateFallbackV3 struct {
 	// It returns the audio track to play, whether the subtitle was dropped,
 	// and an error when the selection cannot move.
 	mapTracks func(candidate *models.MediaFile, request *playback.StartRequestV3) (audioIndex int, subtitleDropped bool, err error)
-	// selectionUnavailableMessage, when set, replaces the mapping error's own
-	// text in the refusal of a version the selection cannot move to.
-	selectionUnavailableMessage string
 	// requestedEdition is the edition the viewer asked for, which a replan
 	// lists last when it was passed over only to keep the subtitle. Nil for a
 	// start.
@@ -2273,17 +2273,15 @@ func (p planningV3) selectedAudioLanguage(file *models.MediaFile, index int) str
 // reason another version can avoid, with the first authorized version that
 // plans. A version that drops the viewer's subtitle is held back in case none
 // keeps it; when every version that plays drops it, planned's own file without
-// the subtitle comes first. When none plays, keep the audio permission
-// refusal of the planned file or report the first alternate's failure.
+// the subtitle comes first. When none plays, keep the planned file's refusal.
 func (h *PlaybackHandler) planAlternateVersionV3(ctx context.Context, f alternateFallbackV3, planned alternateCandidateV3) (chosen alternateCandidateV3, subtitleDegraded, subtitleNotShown bool) {
 	// Audio permission alone blocked this track. A copy in another language
 	// cannot replace it, even when the client can decode that copy.
 	selectedLanguage := f.planning.selectedAudioLanguage(planned.file, planned.audioIndex)
-	audioRefused := planned.result.Terminal != nil && planned.result.Terminal.Reason == playback.TerminalAudioTranscodingDisabledV3
-	if audioRefused {
+	if planned.result.Terminal != nil && planned.result.Terminal.Reason == playback.TerminalAudioTranscodingDisabledV3 {
 		f.planning.audioLanguage = selectedLanguage
 	}
-	var firstFailure, droppedSubtitle, matchingAudio *alternateCandidateV3
+	var droppedSubtitle, matchingAudio *alternateCandidateV3
 	for _, alternate := range f.alternates {
 		// Parts of a presentation share the item and edition, but play different content.
 		if alternate == nil || alternate.PresentationPartIndex != planned.file.PresentationPartIndex {
@@ -2298,9 +2296,6 @@ func (h *PlaybackHandler) planAlternateVersionV3(ctx context.Context, f alternat
 			// A video refusal can also lead to a copy that needs audio conversion.
 			if candidate.result.Terminal.Reason == playback.TerminalAudioTranscodingDisabledV3 {
 				f.planning.audioLanguage = selectedLanguage
-			}
-			if firstFailure == nil {
-				firstFailure = &candidate
 			}
 		case subtitleDropped:
 			// Prefer a version that keeps the viewer's subtitle; hold this one
@@ -2331,23 +2326,14 @@ func (h *PlaybackHandler) planAlternateVersionV3(ctx context.Context, f alternat
 			return *candidate, true, true
 		}
 	}
-	switch {
-	case droppedSubtitle != nil:
+	if droppedSubtitle != nil {
 		return *droppedSubtitle, true, false
-	case audioRefused:
-		// This file would play except for the account's audio permission.
-		// A failed sibling must not replace the refusal admission would give.
-		return planned, false, false
-	case firstFailure != nil:
-		return *firstFailure, false, false
-	default:
-		return planned, false, false
 	}
+	return planned, false, false
 }
 
 // planAlternateCandidateV3 plans alternate with request's selection moved onto
-// it. ok is false when the viewer may not play the version or its file is
-// missing. A selection that cannot move is a refusal of that version alone.
+// it. Skip versions that are missing, inaccessible or cannot carry the selection.
 func (h *PlaybackHandler) planAlternateCandidateV3(ctx context.Context, f alternateFallbackV3, request playback.StartRequestV3, alternate *models.MediaFile) (candidate alternateCandidateV3, subtitleDropped, ok bool) {
 	file := h.ensurePlaybackProbe(ctx, alternate)
 	// The sibling was authorized on its stored resolution, which its first
@@ -2359,12 +2345,7 @@ func (h *PlaybackHandler) planAlternateCandidateV3(ctx context.Context, f altern
 	var err error
 	candidate.audioIndex, subtitleDropped, err = f.mapTracks(file, &candidate.request)
 	if err != nil {
-		message := f.selectionUnavailableMessage
-		if message == "" {
-			message = err.Error()
-		}
-		candidate.result = playback.PlannerResultV3{Terminal: &playback.TerminalV3{Reason: terminalSubtitleUnavailableInVersionV3, Message: message, Retryable: false}}
-		return candidate, subtitleDropped, true
+		return alternateCandidateV3{}, false, false
 	}
 	if f.planning.audioLanguage != "" && fallbackAudioLanguageV3(file, candidate.audioIndex) != f.planning.audioLanguage {
 		return alternateCandidateV3{}, false, false
@@ -2376,20 +2357,16 @@ func (h *PlaybackHandler) planAlternateCandidateV3(ctx context.Context, f altern
 	return candidate, subtitleDropped, true
 }
 
-// planWithoutLowerVersionV3 is the last resort when input's lower qualities
-// belonged to a lower version and no version planned: input planned as though
-// the item had none, so the source follows its own policy, transcoded when 4K
-// transcoding allows it and at original quality with a warning when it does
-// not. Nil when no lower version served input or that plan is refused too.
+// planWithoutLowerVersionV3 retries the original file under its own policy
+// when no alternate could serve the lower quality. Return that plan or its
+// refusal, since the initial refusal may only have directed us to a lower
+// version. Nil means there was no lower version to reconsider.
 func (h *PlaybackHandler) planWithoutLowerVersionV3(ctx context.Context, input playback.PlannerInputV3) *alternateCandidateV3 {
 	if input.LowerVersion == nil {
 		return nil
 	}
 	input.LowerVersion = nil
 	result, toneMapErr := h.planPlaybackWithCapabilitiesV3(ctx, input)
-	if result.Terminal != nil {
-		return nil
-	}
 	return &alternateCandidateV3{file: input.EffectiveFile, request: input.Request, audioIndex: input.AudioTrackIndex, result: result, toneMapErr: toneMapErr}
 }
 
@@ -3292,28 +3269,45 @@ func (h *PlaybackHandler) prepareTransportWithPolicyAndExclusionsV3(
 	result playback.PlannerResultV3,
 	mode mediaAuthModeV3,
 	policy config.PlaybackRoutingPolicy,
-	initialExcludedShapes map[string]struct{},
+	initialExcludedNodes map[string]struct{},
 ) (preparedTransportV3, *transportErrorV3) {
 	timeline, timelineErr := h.prepareTransportTimelineV3(r.Context(), session, file, result)
 	if timelineErr != nil {
 		return preparedTransportV3{}, timelineErr
 	}
 	if result.Plan.Delivery != playback.DeliveryTranscodeHLSV3 && result.Plan.Delivery != playback.DeliveryRemuxHLSV3 {
-		return h.prepareIdentityTransportV3(r, session, file, result, timeline, mode, policy, initialExcludedShapes)
+		return h.prepareIdentityTransportV3(r, session, file, result, timeline, mode, policy, nil)
 	}
 	proxyAllowed := mode.proxyEgress || (!mode.headerAuth && h.JWTSecret != "")
 	excludedNodes := make(map[string]struct{})
-	excludedShapes := make(map[string]struct{}, len(initialExcludedShapes))
-	for shapeID := range initialExcludedShapes {
-		excludedShapes[shapeID] = struct{}{}
-	}
+	maps.Copy(excludedNodes, initialExcludedNodes)
+	excludedShapes := make(map[string]struct{})
+	// Only mount refusals survive the switch to software. A node that
+	// lacks hardware or failed to use it can still run the new recipe.
+	conflictingNodes := make(map[string]struct{})
 	var lastErr *transportErrorV3
+	retry := keyRetryFromContext(r.Context())
+	// Restore the pinned attempt's refusals on each top-level pass of the
+	// unkeyed rerun. The software pass inherits its exclusions below and the
+	// caller combines the two verdicts.
+	if initialExcludedNodes == nil && retry != nil && retry.unkeyed && retry.refusedFileID == file.ID {
+		maps.Copy(conflictingNodes, retry.refusedNodes)
+		maps.Copy(excludedNodes, conflictingNodes)
+		lastErr = retry.refusal
+	}
 	for attempts := 0; attempts < 32; attempts++ {
 		decision := h.resolveHLSRouteWithPolicyV3(r.Context(), session, result, policy, proxyAllowed, excludedNodes, excludedShapes)
 		if !decision.Selected() {
-			if fallback, attempted, fallbackErr := h.prepareSoftwareToneMapFallbackWithPolicyV3(r, session, file, result, mode, policy); attempted {
+			if fallback, attempted, fallbackErr := h.prepareSoftwareToneMapFallbackWithPolicyV3(r, session, file, result, mode, policy, conflictingNodes); attempted {
 				if fallbackErr == nil {
 					return fallback, nil
+				}
+				if len(conflictingNodes) > 0 && fallbackErr.routeRefusal {
+					if !retry.lost(fallbackErr) {
+						return preparedTransportV3{}, lastErr
+					}
+					retry.refusedFileID, retry.refusedNodes = file.ID, conflictingNodes
+					retry.refusal = lastErr
 				}
 				return fallback, combineTransportErrorsV3(lastErr, fallbackErr)
 			}
@@ -3393,6 +3387,9 @@ func (h *PlaybackHandler) prepareTransportWithPolicyAndExclusionsV3(
 		if releaser, ok := h.NodePlanner.(sessionReservationReleaserV3); ok {
 			releaser.ReleaseSession(session.ID)
 		}
+		if transportErr.nodeStartConflict {
+			conflictingNodes[nodeURL] = struct{}{}
+		}
 		if proxyAuthorityFailed {
 			excludedShapes[decision.Shape.ID] = struct{}{}
 		} else {
@@ -3445,13 +3442,13 @@ func canRetrySoftwareToneMapV3(result playback.PlannerResultV3) bool {
 // prepareSoftwareToneMapFallbackWithPolicyV3 re-enters route preparation with a
 // software tone-map recipe, so the retry re-derives its own timeline rather than
 // inheriting the failed attempt's.
-func (h *PlaybackHandler) prepareSoftwareToneMapFallbackWithPolicyV3(r *http.Request, session *playback.Session, file *models.MediaFile, result playback.PlannerResultV3, mode mediaAuthModeV3, policy config.PlaybackRoutingPolicy) (preparedTransportV3, bool, *transportErrorV3) {
+func (h *PlaybackHandler) prepareSoftwareToneMapFallbackWithPolicyV3(r *http.Request, session *playback.Session, file *models.MediaFile, result playback.PlannerResultV3, mode mediaAuthModeV3, policy config.PlaybackRoutingPolicy, conflictingNodes map[string]struct{}) (preparedTransportV3, bool, *transportErrorV3) {
 	if !canRetrySoftwareToneMapV3(result) {
 		return preparedTransportV3{}, false, nil
 	}
 	fallbackResult := result
 	fallbackResult.ToneMapMode = tonemap.ModeSoftware
-	fallback, fallbackErr := h.prepareTransportWithPolicyV3(r, session, file, fallbackResult, mode, policy)
+	fallback, fallbackErr := h.prepareTransportWithPolicyAndExclusionsV3(r, session, file, fallbackResult, mode, policy, conflictingNodes)
 	return fallback, true, fallbackErr
 }
 
@@ -5219,7 +5216,10 @@ func (h *PlaybackHandler) prepareRemoteTransportV3(r *http.Request, session *pla
 		"status", status,
 		"outcome", remoteOutcome,
 	)
-	if err != nil {
+	// Only the node can tell its mount refusal from a text subtitle it could
+	// not stage, and only that refusal rules it out for a software retry.
+	mountRefusal := errors.Is(err, nodesource.ErrMountMismatch) || errors.Is(err, nodesource.ErrMountUnresponsive)
+	if err != nil && !mountRefusal {
 		if req.ToneMapMode != "" && (errors.Is(err, tonemap.ErrSourceRevisionChanged) ||
 			errors.Is(err, tonemap.ErrSourcePreflightRejected) ||
 			errors.Is(err, playback.ErrToneMapSourceValidationUnavailable) ||
@@ -5235,7 +5235,13 @@ func (h *PlaybackHandler) prepareRemoteTransportV3(r *http.Request, session *pla
 	}
 	if status != http.StatusAccepted {
 		h.tm.StopRemoteTranscode(transportID, node.URL)
-		return preparedTransportV3{}, &transportErrorV3{reason: transcodeStartFailedReasonV3, message: "The selected transcode node rejected the playback transport.", retryable: true}
+		return preparedTransportV3{}, &transportErrorV3{
+			reason:            transcodeStartFailedReasonV3,
+			message:           "The selected transcode node rejected the playback transport.",
+			retryable:         true,
+			cause:             err,
+			nodeStartConflict: mountRefusal,
+		}
 	}
 	if err := transcodenode.ValidateAudioRecipeAttestation(req, nodeResp); err != nil {
 		h.tm.StopRemoteTranscode(transportID, node.URL)
@@ -5953,11 +5959,9 @@ func (h *PlaybackHandler) replanPlaybackApplicationV3(r *http.Request, sessionID
 	if err := preflightReq.Validate(); err != nil {
 		return playback.DecisionResponseV3{}, playbackOperationError(http.StatusBadRequest, "bad_request", "Invalid replan request")
 	}
-	// A replan that asks for direct may wait briefly for the API host to confirm
-	// a path the device already confirms. It waits here, before it takes a replan
-	// slot and the session locks, so the wait holds none of them; the read in
-	// executeReplanV3 then answers at once. A seek reanchor keeps its session's
-	// transport and does not wait.
+	// Wait for the API host to confirm the direct path before taking a replan
+	// slot and the session locks. A seek reanchor keeps the session's transport
+	// and does not wait.
 	if mayAwaitDirect && req.MediaTransport == playback.MediaTransportDirectV3 && req.EffectiveOperation() != playback.ReplanOperationSeekReanchorV3 {
 		h.awaitDirectPathV3(r.Context(), userID)
 	}
@@ -6418,8 +6422,7 @@ func (h *PlaybackHandler) planReplanAlternateV3(r *http.Request, p replanPlannin
 			}
 			return candidateAudioIndex, subtitleDropped, err
 		},
-		selectionUnavailableMessage: "The selected subtitle track is unavailable in the fallback media version.",
-		requestedEdition:            p.requestedFile,
+		requestedEdition: p.requestedFile,
 	}, planned)
 	if chosen.result.Terminal != nil {
 		if fallback := h.planWithoutLowerVersionV3(ctx, h.plannerInputV3(ctx, p.planningV3, planned.request, planned.file, planned.audioIndex)); fallback != nil {
@@ -6547,8 +6550,8 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 	}
 	seekReanchor := operation == playback.ReplanOperationSeekReanchorV3
 	// The device's direct state is read here, once, before any route is
-	// resolved, on a seek reanchor as on every other replan. The wait for a path
-	// the device confirms ran in replanPlaybackApplicationV3, outside the locks.
+	// resolved, on a seek reanchor as on every other replan. Any path wait
+	// ran in replanPlaybackApplicationV3, outside the locks.
 	r = r.WithContext(h.withDirectRequestV3(r.Context(), record.UserID, req.MediaTransport, false))
 	if seekReanchor && record.CurrentPlan.MediaTransport == playback.MediaTransportDirectV3 {
 		// A seek replays the stream the session already plays, and a session on
@@ -8024,10 +8027,6 @@ func lowerVersionForFileV3(lower *playback.LowerVersionV3, file *models.MediaFil
 	}
 	return &playback.LowerVersionV3{Requested: lower.Requested, Lower: playback.SourceDescriptorFromFileV3(file, 0)}
 }
-
-// terminalSubtitleUnavailableInVersionV3 is the handler's own refusal of an
-// alternate version that lacks the selected subtitle track.
-const terminalSubtitleUnavailableInVersionV3 = "subtitle_unavailable_in_version"
 
 // planWithoutSubtitleV3 plans input's file again with the selected subtitle
 // cleared. It returns nil unless that plan can run: a progressive remux this

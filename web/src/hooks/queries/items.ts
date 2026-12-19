@@ -404,6 +404,7 @@ export interface UpdateItemMetadataRequest {
   studios?: string[];
   networks?: string[];
   countries?: string[];
+  custom_tags?: string[];
   release_date?: string | null;
   first_air_date?: string | null;
   last_air_date?: string | null;
@@ -444,6 +445,7 @@ function applySavedMetadata(current: ItemDetail, updated: ItemDetail): ItemDetai
     studios: updated.studios,
     networks: updated.networks,
     countries: updated.countries,
+    custom_tags: updated.custom_tags,
     release_date: updated.release_date,
     first_air_date: updated.first_air_date,
     last_air_date: updated.last_air_date,
