@@ -1492,25 +1492,48 @@ func (h *ItemsHandler) listUserSortMetrics(
 	}
 }
 
-// listSeriesViewedAt returns when the profile last finished an episode of
-// each series in items. Without the store's rollup, or when it fails, series
-// go undated but other titles still are.
-func listSeriesViewedAt(ctx context.Context, items []*models.MediaItem, store userstore.UserStore, profileID string) map[string]string {
-	seriesIDs := seriesItemIDs(items)
+// listEpisodeViewedAt dates series and seasons by their latest finished
+// episode. Only pages with season cards need the season query.
+func listEpisodeViewedAt(ctx context.Context, items []*models.MediaItem, store userstore.UserStore, profileID string) map[string]string {
 	rollup, ok := store.(userstore.SeriesEpisodeRollupStore)
-	if len(seriesIDs) == 0 || !ok {
+	if !ok {
 		return nil
 	}
-	viewed, err := rollup.SeriesLatestViewedAt(ctx, profileID, seriesIDs)
-	if err != nil {
-		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "listing series viewed times", "component", "api", "error", err)
-		return nil
+	var seriesIDs, seasonIDs []string
+	for _, item := range items {
+		if item == nil || item.ContentID == "" {
+			continue
+		}
+		switch item.Type {
+		case itemTypeSeries:
+			seriesIDs = append(seriesIDs, item.ContentID)
+		case itemTypeSeason:
+			seasonIDs = append(seasonIDs, item.ContentID)
+		}
+	}
+	var viewed map[string]string
+	if len(seriesIDs) > 0 {
+		var err error
+		viewed, err = rollup.SeriesLatestViewedAt(ctx, profileID, seriesIDs)
+		if err != nil {
+			slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "listing series viewed times", "component", "api", "error", err)
+		}
+	}
+	if len(seasonIDs) > 0 {
+		seasons, err := rollup.SeasonLatestViewedAt(ctx, profileID, seasonIDs)
+		if err != nil {
+			slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "listing season viewed times", "component", "api", "error", err)
+		} else if viewed == nil {
+			return seasons
+		} else {
+			maps.Copy(viewed, seasons)
+		}
 	}
 	return viewed
 }
 
 // listViewedAtSortMetrics sets each item's latest finished play for a date
-// viewed sort. Plays are recorded against episodes, so a series takes the
+// viewed sort. Plays are recorded against episodes, so a series or season takes the
 // latest of its episodes' plays, as the sort does (#4638).
 func (h *ItemsHandler) listViewedAtSortMetrics(
 	ctx context.Context,
@@ -1522,7 +1545,7 @@ func (h *ItemsHandler) listViewedAtSortMetrics(
 	ebookProgressMap map[string]EbookReaderProgress,
 	metrics map[string]*sortMetricsResponse,
 ) {
-	seriesViewedAt := listSeriesViewedAt(ctx, items, store, profileID)
+	episodeViewedAt := listEpisodeViewedAt(ctx, items, store, profileID)
 	// One grouped read gives each item's latest visible play.
 	history, err := store.ListCompletedHistoryItems(ctx, userstore.CompletedHistoryItemQuery{
 		ProfileID:    profileID,
@@ -1543,8 +1566,8 @@ func (h *ItemsHandler) listViewedAtSortMetrics(
 		if progress, ok := progressMap[item.ContentID]; ok && progress.Completed && progress.UpdatedAt > latest {
 			latest = progress.UpdatedAt
 		}
-		if seriesLatest := seriesViewedAt[item.ContentID]; seriesLatest > latest {
-			latest = seriesLatest
+		if episodeLatest := episodeViewedAt[item.ContentID]; episodeLatest > latest {
+			latest = episodeLatest
 		}
 		if progress, ok := ebookProgressMap[item.ContentID]; ok && progress.Progress >= models.EbookFinishedProgressThreshold {
 			if ebookViewedAt := progress.UpdatedAt.UTC().Format(time.RFC3339); ebookViewedAt > latest {

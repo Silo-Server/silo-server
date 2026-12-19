@@ -45,6 +45,16 @@ type QueryExecutor struct {
 	// BaseRelationSQL, when set, replaces the default "media_items mi" source.
 	// The relation must already be aliased as "mi".
 	BaseRelationSQL string
+	// BaseRelationArgs bind BaseRelationSQL's parameters, numbered from $1;
+	// the executor binds them before every other argument.
+	BaseRelationArgs []any
+	// CollectionMembers marks BaseRelationSQL as a stored collection's
+	// titles, episodes and seasons, whose file rules and sorts read each
+	// row's files by its type, in MemberFileLibraryIDs (nil: any library),
+	// leaving out a season's episodes in MemberDisabledLibraryIDs.
+	CollectionMembers        bool
+	MemberFileLibraryIDs     []int
+	MemberDisabledLibraryIDs []int
 	// SnapshotAt, when set, restricts results to items created at or before
 	// this timestamp.  This prevents offset-based pagination drift when new
 	// items are inserted between page fetches (e.g. during a scan).
@@ -226,7 +236,7 @@ func (e *QueryExecutor) executePreviewPagePlan(ctx context.Context, build previe
 		items []*models.MediaItem
 		total int
 	)
-	items, err = scanItemsWithMangaCounts(rows)
+	items, err = scanItemsWithMangaCounts(rows, build.projectsAddedAt())
 	if err != nil {
 		return nil, 0, false, err
 	}
@@ -235,16 +245,6 @@ func (e *QueryExecutor) executePreviewPagePlan(ctx context.Context, build previe
 		hasMore = true
 		items = items[:build.limit]
 	}
-	// The preview path uses itemColumns which scans CreatedAt but not
-	// AddedAt (set only by browse queries via MIN(mil.first_seen_at)).
-	// Fall back to CreatedAt so the API response includes added_at.
-	for _, item := range items {
-		if item.AddedAt == nil && !item.CreatedAt.IsZero() {
-			t := item.CreatedAt
-			item.AddedAt = &t
-		}
-	}
-
 	if includeTotal {
 		// No extra row means this page exhausted the matches (or reached the
 		// configured cap). An empty offset may have overshot the actual end,
@@ -269,7 +269,8 @@ func (e *QueryExecutor) executePreviewPagePlan(ctx context.Context, build previe
 // PreviewPage (to execute) and by tests (to inspect the emitted SQL without a
 // database).
 type previewPagePlan struct {
-	cursorTerms []queryCursorTerm
+	cursorTerms    []queryCursorTerm
+	libraryAddedAt string
 	// ctes holds optional CTE definitions (without the leading "WITH "
 	// keyword) prepended to the paged SELECT. cteArgs are bound at the
 	// front of the final arg list — the CTE definitions reference $1..$N
@@ -367,6 +368,19 @@ func (p previewPagePlan) titleIDsSQL(filterTitleTypes bool) (string, []any) {
 	return sql, args
 }
 
+func (p previewPagePlan) projectsAddedAt() bool {
+	return p.libraryAddedAt != ""
+}
+
+func (p previewPagePlan) itemColumns() string {
+	// mangaCountColumns feeds the Vols/Ch poster chip on manga cards.
+	columns := qualifiedListItemColumns("mi") + ", " + mangaCountColumns("mi")
+	if p.projectsAddedAt() {
+		columns += ", " + p.libraryAddedAt
+	}
+	return columns
+}
+
 // pagedSQL renders the final paged SELECT and returns it together with the
 // fully-bound arg list. When includeTotal is false we ask the database for one
 // extra row to detect more pages without an exact count. Exact totals are
@@ -377,6 +391,11 @@ func (p previewPagePlan) pagedSQL(includeTotal bool) (string, []any) {
 	if !includeTotal && (p.maxResults <= 0 || p.offset+p.limit < p.maxResults) {
 		queryLimit++
 	}
+	return p.itemSQL(queryLimit)
+}
+
+// A nil limit asks PostgreSQL for every matching row (LIMIT NULL).
+func (p previewPagePlan) itemSQL(queryLimit any) (string, []any) {
 	args := append([]any{}, p.cteArgs...)
 	args = append(args, p.args...)
 	args = append(args, p.sortArgs...)
@@ -387,9 +406,7 @@ func (p previewPagePlan) pagedSQL(includeTotal bool) (string, []any) {
 		offsetClause = fmt.Sprintf(" OFFSET $%d", offsetArgIdx)
 		args = append(args, p.offset)
 	}
-	// mangaCountColumns feeds the Vols/Ch poster chip on manga cards; the
-	// library page browses through this preview path, not BrowseRepository.
-	selectList := qualifiedListItemColumns("mi") + ", " + mangaCountColumns("mi")
+	selectList := p.itemColumns()
 	withClause := ""
 	if len(p.ctes) > 0 {
 		withClause = "WITH " + strings.Join(p.ctes, ",\n") + "\n"
@@ -452,7 +469,7 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 	}
 
 	baseRelation := e.BaseRelationSQL
-	baseArgs := []any(nil)
+	baseArgs := e.BaseRelationArgs
 	libraryScopeHandledInBaseRelation := false
 	if isEpisodeCatalogScope(effectiveScope) {
 		var handled bool
@@ -474,6 +491,9 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		WithLibraryScope(libraryIDs)
 	if baseRelation == mediaItemsBaseRelation {
 		builder.WithMediaItemsRelation()
+	}
+	if e.CollectionMembers {
+		builder.WithCollectionMemberFiles(e.MemberFileLibraryIDs, e.MemberDisabledLibraryIDs)
 	}
 	if e.limitsCandidates(access) {
 		builder.WithPerRowCompletion()
@@ -623,6 +643,14 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		}
 		sortPlan = QuerySortPlan{OrderBy: "ORDER BY " + strings.Join(clauses, ", "), terms: terms}
 	}
+	// The collection card's date belongs to the selected libraries even
+	// in curated order. Reuse the date sort's join when it already exists.
+	if e.CollectionMembers && len(e.MemberFileLibraryIDs) > 0 && sortPlan.libraryAddedAt == "" {
+		expr, joins, extra, _, _ := builder.WithArgIdx(argIdx + len(sortPlan.Args)).addedAtSortPlan()
+		sortPlan.libraryAddedAt = expr
+		sortPlan.Joins = append(sortPlan.Joins, joins...)
+		sortPlan.Args = append(sortPlan.Args, extra...)
+	}
 	fromClausePaged := fromClauseBase
 	if sortPlan.Source != "" {
 		fromClausePaged = dateViewedStreamFrom(sortPlan.Source, baseRelation)
@@ -667,6 +695,7 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 
 	plan := previewPagePlan{
 		cursorTerms:       sortPlan.terms,
+		libraryAddedAt:    sortPlan.libraryAddedAt,
 		streamsDateViewed: sortPlan.Source != "",
 		ctes:              ctes,
 		cteArgs:           cteArgs,

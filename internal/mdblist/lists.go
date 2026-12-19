@@ -31,6 +31,9 @@ const (
 	// The media types AccountList reports, as MDBList names them.
 	mediaTypeMovie = "movie"
 	mediaTypeShow  = "show"
+	// The entry media types of a list's seasons and episodes.
+	mediaTypeSeason  = "season"
+	mediaTypeEpisode = "episode"
 )
 
 // AccountList is a list of the account that owns the API key: one of its
@@ -62,15 +65,20 @@ type accountListJSON struct {
 	Private   bool    `json:"private"`
 }
 
-// listItemJSON is one movie or show of a /lists/{id}/items page.
+// listItemJSON is one movie, show, season or episode of a /lists/{id}/items
+// page. A season or episode carries its own TMDB ID in id and names its show
+// by TMDB ID in show_id.
 type listItemJSON struct {
-	ID          flexInt `json:"id"`
-	Rank        flexInt `json:"rank"`
-	Title       string  `json:"title"`
-	IMDbID      string  `json:"imdb_id"`
-	TVDBID      flexInt `json:"tvdb_id"`
-	ReleaseYear flexInt `json:"release_year"`
-	IDs         struct {
+	ID            flexInt `json:"id"`
+	Rank          flexInt `json:"rank"`
+	Title         string  `json:"title"`
+	IMDbID        string  `json:"imdb_id"`
+	TVDBID        flexInt `json:"tvdb_id"`
+	ReleaseYear   flexInt `json:"release_year"`
+	ShowID        flexInt `json:"show_id"`
+	SeasonNumber  flexInt `json:"season_number"`
+	EpisodeNumber flexInt `json:"episode_number"`
+	IDs           struct {
 		IMDb string  `json:"imdb"`
 		TMDB flexInt `json:"tmdb"`
 		TVDB flexInt `json:"tvdb"`
@@ -80,6 +88,8 @@ type listItemJSON struct {
 type listItemsPage struct {
 	Movies     []listItemJSON `json:"movies"`
 	Shows      []listItemJSON `json:"shows"`
+	Seasons    []listItemJSON `json:"seasons"`
+	Episodes   []listItemJSON `json:"episodes"`
 	Pagination *struct {
 		NextCursor string `json:"next_cursor"`
 		HasMore    *bool  `json:"has_more"`
@@ -155,24 +165,38 @@ func (c *Client) listItemsByID(ctx context.Context, key string, id int64, maxEnt
 	// cursor holds when the size changes, so the last page is trimmed below
 	// instead of asked for short.
 	limit := min(listItemsPageSize, maxEntries)
-	for len(entries) < maxEntries {
+	// read counts the items MDBList sent, skipped ones too: the offset and
+	// the bound go by it, so a page of unusable items still moves on.
+	read := 0
+	for read < maxEntries {
 		q := url.Values{"limit": {strconv.Itoa(limit)}}
 		if cursor != "" {
 			q.Set("cursor", cursor)
-		} else if len(entries) > 0 {
-			q.Set("offset", strconv.Itoa(len(entries)))
+		} else if read > 0 {
+			q.Set("offset", strconv.Itoa(read))
 		}
 		var page listItemsPage
 		header, err := c.getJSONHeader(ctx, key, path, q, &page)
 		if err != nil {
 			return nil, err
 		}
-		fetched := len(page.Movies) + len(page.Shows)
+		fetched := len(page.Movies) + len(page.Shows) + len(page.Seasons) + len(page.Episodes)
+		read += fetched
 		for _, item := range page.Movies {
 			entries = append(entries, item.entry(mediaTypeMovie))
 		}
 		for _, item := range page.Shows {
 			entries = append(entries, item.entry(mediaTypeShow))
+		}
+		for _, item := range page.Seasons {
+			if entry, ok := item.seasonEntry(); ok {
+				entries = append(entries, entry)
+			}
+		}
+		for _, item := range page.Episodes {
+			if entry, ok := item.episodeEntry(); ok {
+				entries = append(entries, entry)
+			}
 		}
 		if fetched == 0 {
 			break
@@ -239,6 +263,39 @@ func (i listItemJSON) entry(mediaType string) collectionutil.MDBListEntry {
 		entry.TVDBID = &tvdb
 	}
 	return entry
+}
+
+// episodeEntry maps an API episode onto an entry. An episode without its
+// show or episode number names nothing Silo can match.
+func (i listItemJSON) episodeEntry() (collectionutil.MDBListEntry, bool) {
+	if i.ShowID <= 0 || i.EpisodeNumber <= 0 || i.SeasonNumber < 0 {
+		return collectionutil.MDBListEntry{}, false
+	}
+	return collectionutil.MDBListEntry{
+		Rank:      int(i.Rank),
+		MediaType: mediaTypeEpisode,
+		Title:     i.Title,
+		Episode: &collectionutil.MDBListEpisode{
+			TMDBID:     int(i.ID),
+			ShowTMDBID: int(i.ShowID),
+			Season:     int(i.SeasonNumber),
+			Episode:    int(i.EpisodeNumber),
+		},
+	}, true
+}
+
+// seasonEntry maps an API season onto an entry. A season without its show
+// names nothing Silo can match.
+func (i listItemJSON) seasonEntry() (collectionutil.MDBListEntry, bool) {
+	if i.ShowID <= 0 || i.SeasonNumber < 0 {
+		return collectionutil.MDBListEntry{}, false
+	}
+	return collectionutil.MDBListEntry{
+		Rank:      int(i.Rank),
+		MediaType: mediaTypeSeason,
+		Title:     i.Title,
+		Season:    &collectionutil.MDBListSeason{TMDBID: int(i.ID), ShowTMDBID: int(i.ShowID), Season: int(i.SeasonNumber)},
+	}, true
 }
 
 // AccountLists returns the lists of the account that owns the configured

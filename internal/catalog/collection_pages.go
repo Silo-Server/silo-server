@@ -31,15 +31,15 @@ func (r *LibraryCollectionRepository) ListItemsPage(ctx context.Context, collect
 	if opts.Revision != 0 && opts.Revision != page.Revision {
 		return page, userstore.ErrCollectionChanged
 	}
-	query := `SELECT collection_id, media_item_id, COALESCE(position, 0) FROM library_collection_items WHERE collection_id = $1`
+	query := `SELECT collection_id, member_id, COALESCE(position, 0) FROM library_collection_items WHERE collection_id = $1`
 	args := []any{collectionID}
 	limitParam := "$2"
 	if opts.After != nil {
-		query += ` AND (COALESCE(position, 0), media_item_id) > ($2, $3)`
+		query += ` AND (COALESCE(position, 0), member_id) > ($2, $3)`
 		args = append(args, opts.After.Position, opts.After.MediaItemID)
 		limitParam = "$4"
 	}
-	query += " ORDER BY COALESCE(position, 0), media_item_id LIMIT " + limitParam
+	query += " ORDER BY COALESCE(position, 0), member_id LIMIT " + limitParam
 	args = append(args, opts.Limit+1)
 	rows, err := tx.Query(ctx, query, args...)
 	if err != nil {

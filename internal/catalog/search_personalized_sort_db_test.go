@@ -231,6 +231,31 @@ func TestCatalogQuerySortsSeriesByEpisodeDateViewedDB(t *testing.T) {
 			t.Fatalf("series by date viewed %s = %v, want %v", order, got, want)
 		}
 	}
+
+	// A stored collection can name the seasons directly. Their dates
+	// should agree with the series, including across cursor boundaries.
+	repo := NewLibraryCollectionRepository(pool)
+	collection, err := repo.Create(ctx, CreateLibraryCollectionInput{
+		LibraryID: library, LibraryIDs: []int{library}, Slug: prefix, Title: "Seasons", CollectionType: "mdblist", Visibility: "visible",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { batchEquivExec(t, pool, `DELETE FROM library_collections WHERE id = $1`, collection.ID) })
+	var members []LibraryCollectionItemInput
+	for _, show := range []string{"a", "b", "c"} {
+		season := id(show + "-s1")
+		batchEquivExec(t, pool, `INSERT INTO seasons (content_id, series_id, season_number, title) VALUES ($1, $2, 1, $3)`, season, id(show), "Season "+show)
+		batchEquivExec(t, pool, `UPDATE episodes SET season_id = $1 WHERE series_id = $2`, season, id(show))
+		batchEquivExec(t, pool, `INSERT INTO episode_libraries (episode_id, media_folder_id) SELECT content_id, $1 FROM episodes WHERE series_id = $2`, library, id(show))
+		members = append(members, LibraryCollectionItemInput{MediaItemID: season, Kind: CollectionMemberSeason})
+	}
+	if err := repo.ReplaceItems(ctx, collection.ID, members); err != nil {
+		t.Fatal(err)
+	}
+	req := CatalogRequest{Source: CatalogSourceLibraryCollection, CollectionID: collection.ID, CursorPaging: true, Limit: 1}
+	req.Query.Sort = QuerySort{Field: "date_viewed", Order: "asc"}
+	walkCollectionPages(t, resolver, req, viewer, []string{id("b-s1"), id("a-s1"), id("c-s1")})
 }
 
 // TestCatalogStreamsWatchedEpisodesByDateViewedDB checks that watched episodes

@@ -2445,10 +2445,19 @@ func (r *CatalogResolver) loadCollectionSource(ctx context.Context, req CatalogR
 			return "", nil, err
 		}
 		contentIDs := make([]string, 0, len(collectionItems))
+		holdsEpisodes := false
 		for _, item := range collectionItems {
 			contentIDs = append(contentIDs, item.MediaItemID)
+			holdsEpisodes = holdsEpisodes || item.Kind != ""
 		}
-		items, err := r.fetchAccessibleItemsByID(ctx, contentIDs, catalogBaseCollectionRequest(req), access)
+		base := catalogBaseCollectionRequest(req)
+		if holdsEpisodes {
+			// A sync may have replaced the collection since ListItems.
+			// Read all visible members together, without the earlier count.
+			items, err := allLibraryCollectionMembers(ctx, r.itemRepo.pool, collection.ID, access)
+			return collection.Title, items, err
+		}
+		items, err := r.fetchAccessibleItemsByID(ctx, contentIDs, base, access)
 		return collection.Title, items, err
 	case CatalogSourceUserCollection:
 		store, err := r.catalogStoreForAccess(ctx, access)

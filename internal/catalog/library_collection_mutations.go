@@ -215,7 +215,7 @@ func (r *LibraryCollectionRepository) AddItemIfAbsent(ctx context.Context, colle
   ), inserted AS (
    INSERT INTO library_collection_items(collection_id,media_item_id,position,source_rank)
    SELECT $1,media_item_id,$3,0 FROM eligible
-   ON CONFLICT(collection_id,media_item_id) DO NOTHING
+   ON CONFLICT DO NOTHING -- no target: skip a conflict on either unique index (docs/architecture/collection-members.md)
    RETURNING 1
   ) SELECT EXISTS(SELECT 1 FROM eligible)`, collectionID, mediaItemID, position, legacyLibraryID).Scan(&eligible)
 		if err != nil {
@@ -317,7 +317,10 @@ func (r *LibraryCollectionRepository) RemoveManualItem(ctx context.Context, coll
 		if _, err := lockManualLibraryCollection(ctx, tx, collectionID); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `DELETE FROM library_collection_items WHERE collection_id=$1 AND media_item_id=$2`, collectionID, mediaItemID)
+		if err := AllowCollectionMemberDeletes(ctx, tx); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `DELETE FROM library_collection_items WHERE collection_id=$1 AND member_id=$2`, collectionID, mediaItemID)
 		return err
 	})
 }

@@ -927,6 +927,82 @@ func (r *EpisodeRepository) GetBySeriesAndProviderNumber(ctx context.Context, se
 	) e ORDER BY probe LIMIT 1`, seriesID, season, episode))
 }
 
+// EpisodeProviderNumber names an episode by its series and the numbers its
+// provider gives it in the default order, as GetBySeriesAndProviderNumber
+// takes them, and by its TMDB ID when TMDBID is set.
+type EpisodeProviderNumber struct {
+	SeriesID string
+	Season   int
+	Episode  int
+	TMDBID   string
+}
+
+// ListByProviderNumbers is GetBySeriesAndProviderNumber for many episodes in
+// one query: it maps each ref that names a listed episode to that episode's
+// content ID, and leaves the others out. A ref's TMDB ID, which holds when
+// the series is numbered differently from TMDB, is tried before its numbers,
+// which never match an episode with another TMDB ID.
+func (r *EpisodeRepository) ListByProviderNumbers(ctx context.Context, refs []EpisodeProviderNumber) (map[EpisodeProviderNumber]string, error) {
+	result := make(map[EpisodeProviderNumber]string, len(refs))
+	if len(refs) == 0 {
+		return result, nil
+	}
+	seriesIDs := make([]string, len(refs))
+	seasons := make([]int, len(refs))
+	episodes := make([]int, len(refs))
+	tmdbIDs := make([]string, len(refs))
+	for i, ref := range refs {
+		seriesIDs[i] = ref.SeriesID
+		seasons[i] = ref.Season
+		episodes[i] = ref.Episode
+		tmdbIDs[i] = ref.TMDBID
+	}
+	// The TMDB ID, then the same two probes as GetBySeriesAndProviderNumber
+	// per ref, best first: a row's provider numbers before the shown numbers
+	// of a row without them.
+	rows, err := r.pool.Query(ctx, `
+		SELECT DISTINCT ON (req.series_id, req.season, req.episode, req.tmdb_id)
+		       req.series_id, req.season, req.episode, req.tmdb_id, e.content_id
+		FROM unnest($1::text[], $2::bigint[], $3::bigint[], $4::text[]) AS req(series_id, season, episode, tmdb_id)
+		JOIN LATERAL (
+			(SELECT -1 AS probe, content_id FROM episodes
+			 WHERE req.tmdb_id <> '' AND tmdb_id = req.tmdb_id
+			   AND series_id = req.series_id AND NOT unlisted
+			 LIMIT 1)
+			UNION ALL
+			(SELECT 0 AS probe, content_id FROM episodes
+			 WHERE series_id = req.series_id AND provider_season_number = req.season
+			   AND provider_episode_number = req.episode AND NOT unlisted
+			   AND (req.tmdb_id = '' OR COALESCE(tmdb_id, '') IN ('', req.tmdb_id))
+			 LIMIT 1)
+			UNION ALL
+			(SELECT 1 AS probe, content_id FROM episodes
+			 WHERE series_id = req.series_id AND season_number = req.season
+			   AND episode_number = req.episode
+			   AND provider_season_number IS NULL AND NOT unlisted
+			   AND (req.tmdb_id = '' OR COALESCE(tmdb_id, '') IN ('', req.tmdb_id))
+			 LIMIT 1)
+		) e ON true
+		ORDER BY req.series_id, req.season, req.episode, req.tmdb_id, e.probe`,
+		seriesIDs, seasons, episodes, tmdbIDs)
+	if err != nil {
+		return nil, fmt.Errorf("listing episodes by provider numbers: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var ref EpisodeProviderNumber
+		var contentID string
+		if err := rows.Scan(&ref.SeriesID, &ref.Season, &ref.Episode, &ref.TMDBID, &contentID); err != nil {
+			return nil, fmt.Errorf("scanning episode by provider numbers: %w", err)
+		}
+		result[ref] = contentID
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating episodes by provider numbers: %w", err)
+	}
+	return result, nil
+}
+
 // ListBySeriesAndAirDates retrieves provider episode rows for a series keyed by
 // air date. It intentionally does not use episodeAvailabilityPredicate because
 // callers use it to link files before episode_libraries rows exist. It

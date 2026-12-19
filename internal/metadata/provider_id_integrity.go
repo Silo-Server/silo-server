@@ -833,7 +833,7 @@ var mediaItemMergeSteps = []mediaItemMergeStep{
 			FROM library_collection_items
 			WHERE media_item_id = $1
 			GROUP BY collection_id
-			ON CONFLICT (collection_id, media_item_id) DO UPDATE
+			ON CONFLICT (collection_id, member_id) DO UPDATE
 			SET position = LEAST(library_collection_items.position, EXCLUDED.position),
 			    source_rank = LEAST(library_collection_items.source_rank, EXCLUDED.source_rank),
 			    updated_at = NOW()`},

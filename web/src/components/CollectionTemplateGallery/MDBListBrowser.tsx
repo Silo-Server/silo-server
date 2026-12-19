@@ -133,6 +133,7 @@ export function MDBListBrowser({
   onPick,
   link,
   onLinkChange,
+  linkNeedsKey = false,
 }: {
   scopeKind: ScopeKind;
   /** Creatable templates that name their list, by category. */
@@ -149,6 +150,8 @@ export function MDBListBrowser({
   /** The pasted link, as typed. */
   link: string;
   onLinkChange: (raw: string) => void;
+  /** The server checked the link: the list syncs only with an MDBList API key it lacks. */
+  linkNeedsKey?: boolean;
 }) {
   const t = useT();
   const id = useId();
@@ -444,7 +447,13 @@ export function MDBListBrowser({
             className="h-11 ps-9"
             aria-invalid={linkInvalid || undefined}
             aria-describedby={
-              linkInvalid ? `${id}-link-error` : privateHelp ? `${id}-link-help` : undefined
+              linkInvalid
+                ? `${id}-link-error`
+                : linkNeedsKey
+                  ? `${id}-link-key`
+                  : privateHelp
+                    ? `${id}-link-help`
+                    : undefined
             }
             value={link}
             onChange={(event) => onLinkChange(event.target.value)}
@@ -453,6 +462,26 @@ export function MDBListBrowser({
         {linkInvalid ? (
           <p id={`${id}-link-error`} className="text-destructive text-[0.78125rem]">
             {mdblistLinkInvalid()}
+          </p>
+        ) : linkNeedsKey ? (
+          <p
+            id={`${id}-link-key`}
+            role="status"
+            className="flex items-start gap-2 rounded-lg bg-amber-500/10 px-3 py-2 text-[0.8125rem] text-amber-900 dark:text-amber-200"
+          >
+            <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
+            <span>
+              {t("web.collections.templateGallery.linkNeedsKey", {
+                link: (chunks) => (
+                  <Link
+                    to="/admin/settings/providers"
+                    className="font-medium underline underline-offset-4"
+                  >
+                    {chunks}
+                  </Link>
+                ),
+              })}
+            </span>
           </p>
         ) : privateHelp ? (
           <p id={`${id}-link-help`} className="text-muted-foreground text-[0.78125rem]">

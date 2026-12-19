@@ -133,6 +133,11 @@ func (h *CatalogHandler) catalogItemResponses(ctx context.Context, v ItemViewer,
 		defer enrichWG.Done()
 		playTargets = h.itemsH.listPlayableTargets(ctx, v, resultItems, libraryIDs, accessFilter)
 	}()
+	// A collection can hold seasons, whose cards name their series.
+	var seasons map[string]catalog.SeasonCardContext
+	if h.itemsH != nil {
+		enrichWG.Go(func() { seasons = listSeasonCardContexts(ctx, h.itemsH.seasonRepo, resultItems) })
+	}
 	// Series cards are known here, so their seasons are counted alongside the
 	// other lookups rather than after the cards are assembled.
 	var countedSeries []string
@@ -186,6 +191,9 @@ func (h *CatalogHandler) catalogItemResponses(ctx context.Context, v ItemViewer,
 				resp.ParentArtwork = episodeParentArtworkView(meta.ParentArtwork, imageURLs[item.ContentID].parents)
 			}
 		}
+		if season, ok := seasons[item.ContentID]; ok {
+			setSeasonCardIdentity(&resp, season)
+		}
 		resp.PosterURL = imageURLs[item.ContentID].posterURL
 		resp.BackdropURL = imageURLs[item.ContentID].backdropURL
 		resp.LogoURL = imageURLs[item.ContentID].logoURL
@@ -223,6 +231,12 @@ func setEpisodeCardIdentity(resp *itemListResponse, meta episodeBrowseMetadata) 
 	resp.SeriesTitle = meta.SeriesTitle
 	resp.SeasonNumber = meta.SeasonNumber
 	resp.EpisodeNumber = meta.EpisodeNumber
+}
+
+// setSeasonCardIdentity names a season card's series and its number.
+func setSeasonCardIdentity(resp *itemListResponse, season catalog.SeasonCardContext) {
+	number := season.SeasonNumber
+	resp.SeriesID, resp.SeriesTitle, resp.SeasonNumber = season.SeriesID, season.SeriesTitle, &number
 }
 
 type groupedCatalogEntry struct {

@@ -487,10 +487,10 @@ func readCollections(ctx context.Context, tx pgx.Tx) ([]collectionRow, error) {
 		return nil, err
 	}
 	rows, err = tx.Query(ctx, `
-		SELECT i.collection_id, i.media_item_id FROM library_collection_items i
+		SELECT i.collection_id, i.member_id FROM library_collection_items i
 		JOIN library_collections c ON c.id = i.collection_id
 		WHERE c.management_mode <> 'template_bundle'
-		ORDER BY i.collection_id, i.position, i.media_item_id`)
+		ORDER BY i.collection_id, i.position, i.member_id`)
 	if err != nil {
 		return nil, err
 	}

@@ -203,6 +203,23 @@ func TestCompatEpisodeArtworkBatchesDB(t *testing.T) {
 					t.Errorf("wrong season poster for %s: %q", id, got.SeasonImages.PosterURL)
 				}
 			}
+			if name == "pool" {
+				resolver.calls = 0
+				seasons, err := f.handler.fetchCompatSeasonListItems(t.Context(), f.session, []string{f.series[0] + "-s", f.series[1] + "-s"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if resolver.calls != 1 {
+					t.Errorf("got %d resolver calls for two season posters, want one", resolver.calls)
+				}
+				for _, series := range f.series {
+					item := seasons[series+"-s"]
+					path := "tvdb://season/" + series
+					if item.PosterPath != path || item.PosterURL != want(path) {
+						t.Errorf("season of %s has poster path %q, URL %q", series, item.PosterPath, item.PosterURL)
+					}
+				}
+			}
 		})
 	}
 }
