@@ -1,4 +1,5 @@
-import { useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useStepDialogScroll } from "@/components/calm/stepDialogScroll";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 import type { PickerCard, PickerGroup, RowGroup } from "@/lib/homeRows/catalog";
@@ -29,36 +30,82 @@ export function RowPicker({
   onClearSearch: () => void;
   pageLabel: string;
   typesOnPage: ReadonlySet<string>;
-  /** Below 1024px: chip rail on top, one column, variants as text. */
+  /** Below 64rem: chip rail on top, one column, variants as text. */
   narrow: boolean;
   onPick: (card: PickerCard, presetKey?: string) => void;
 }) {
   const t = useT();
   const baseId = useId();
   const pane = useRef<HTMLDivElement>(null);
+  const [railEl, setRailEl] = useState<HTMLDivElement | null>(null);
+  const { scrollHeader, scroller, setScrollPaddingTop } = useStepDialogScroll();
   const [selected, setSelected] = useState<RowGroup | undefined>();
   const lockedUntil = useRef(0);
   const active = groups.some((group) => group.group === selected) ? selected : groups[0]?.group;
 
+  // Keep keyboard focus (e.g. Shift+Tab up the list) clear of the sticky chip
+  // bar while the dialog header scrolls with the body.
+  useEffect(() => {
+    if (!scrollHeader || !narrow || !railEl) {
+      setScrollPaddingTop(null);
+      return;
+    }
+    const syncPadding = () => {
+      setScrollPaddingTop(railEl.offsetHeight + 12);
+    };
+    syncPadding();
+    if (typeof ResizeObserver === "undefined") {
+      return () => setScrollPaddingTop(null);
+    }
+    const observer = new ResizeObserver(syncPadding);
+    observer.observe(railEl);
+    return () => {
+      observer.disconnect();
+      setScrollPaddingTop(null);
+    };
+  }, [scrollHeader, narrow, railEl, setScrollPaddingTop]);
+
   function selectGroup(group: RowGroup) {
     setSelected(group);
     lockedUntil.current = Date.now() + TAB_SCROLL_LOCK_MS;
-    document
-      .getElementById(groupPanelId(baseId, group))
-      ?.scrollIntoView?.({ block: "start", behavior: motionScrollBehavior() });
+    const section = document.getElementById(groupPanelId(baseId, group));
+    if (!section) return;
+    const container = scrollHeader ? scroller : pane.current;
+    if (container && typeof container.scrollTo === "function") {
+      const stickyOffset = scrollHeader && narrow ? (railEl?.offsetHeight ?? 0) : 0;
+      const topPadding = narrow ? 12 : 16;
+      const delta =
+        section.getBoundingClientRect().top -
+        container.getBoundingClientRect().top -
+        stickyOffset -
+        topPadding;
+      container.scrollTo({
+        top: Math.max(0, container.scrollTop + delta),
+        behavior: motionScrollBehavior(),
+      });
+      return;
+    }
+    section.scrollIntoView?.({ block: "start", behavior: motionScrollBehavior() });
   }
 
-  function followScroll() {
-    const list = pane.current;
-    if (!list || Date.now() < lockedUntil.current) return;
-    const top = list.getBoundingClientRect().top;
+  const followScroll = useCallback(() => {
+    const container = scrollHeader ? scroller : pane.current;
+    if (!container || Date.now() < lockedUntil.current) return;
+    const stickyOffset = scrollHeader && narrow ? (railEl?.offsetHeight ?? 0) : 0;
+    const top = container.getBoundingClientRect().top + stickyOffset;
     let current = groups[0]?.group;
     for (const group of groups) {
       const section = document.getElementById(groupPanelId(baseId, group.group));
       if (section && section.getBoundingClientRect().top - top <= 24) current = group.group;
     }
     if (current !== active) setSelected(current);
-  }
+  }, [active, baseId, groups, narrow, railEl, scrollHeader, scroller]);
+
+  useEffect(() => {
+    if (!scrollHeader || !scroller) return;
+    scroller.addEventListener("scroll", followScroll, { passive: true });
+    return () => scroller.removeEventListener("scroll", followScroll);
+  }, [scrollHeader, scroller, followScroll]);
 
   if (groups.length === 0) {
     return (
@@ -79,10 +126,23 @@ export function RowPicker({
         "grid min-h-0 flex-1",
         narrow
           ? "grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-3"
-          : "grid-cols-[232px_minmax(0,1fr)]",
+          : "grid-cols-[min(14.5rem,35%)_minmax(0,1fr)]",
       )}
     >
-      <div className={cn(!narrow && "border-border overflow-y-auto border-e px-3 py-4")}>
+      <div
+        ref={setRailEl}
+        className={cn(
+          narrow
+            ? cn(
+                "pt-3",
+                scrollHeader && "bg-background border-border sticky top-0 z-10 border-b pb-2",
+              )
+            : cn(
+                "border-border overflow-y-auto border-e px-3 py-4",
+                scrollHeader && "sticky top-0 max-h-[var(--step-dialog-scroll-h,100%)] self-start",
+              ),
+        )}
+      >
         <PickerRail
           baseId={baseId}
           groups={groups}
@@ -101,9 +161,10 @@ export function RowPicker({
       </div>
       <div
         ref={pane}
-        onScroll={followScroll}
+        onScroll={scrollHeader ? undefined : followScroll}
         className={cn(
-          "grid min-h-0 content-start gap-6 overflow-y-auto pb-6",
+          "grid min-h-0 content-start gap-6 pb-6",
+          !scrollHeader && "overflow-y-auto",
           narrow ? "px-5" : "px-6 pt-[18px]",
         )}
       >
@@ -119,7 +180,12 @@ export function RowPicker({
               {group.label}
               <span className="text-muted-foreground font-normal">{group.blurb}</span>
             </h3>
-            <div className={cn("grid gap-2.5", !narrow && "grid-cols-2")}>
+            <div
+              className={cn(
+                "grid gap-2.5",
+                !narrow && "grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))]",
+              )}
+            >
               {group.cards.map((card) => (
                 <RowCard
                   key={card.type}

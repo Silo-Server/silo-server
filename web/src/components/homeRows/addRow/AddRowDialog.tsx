@@ -97,8 +97,8 @@ export function AddRowDialog({
 }: AddRowDialogProps) {
   const t = useT();
   const editing = initialSession !== null;
-  const narrow = useMediaQuery("(max-width: 1023px)");
-  const phone = useMediaQuery("(max-width: 639px)");
+  const narrow = useMediaQuery("(width < 64rem)");
+  const phone = useMediaQuery("(width < 40rem)");
   const page = labelOfPage(adapter.page, adapter.pages);
   const [step, setStep] = useState<"pick" | "form">(editing || initialSeed ? "form" : "pick");
   const [query, setQuery] = useState("");
@@ -448,7 +448,7 @@ export function AddRowDialog({
       }
     >
       {step === "pick" ? (
-        <div className="border-border flex min-h-0 flex-1 flex-col border-t pt-3 lg:pt-0">
+        <div className="border-border flex min-h-0 flex-1 flex-col border-t">
           {catalog ? (
             <RowPicker
               groups={groups}

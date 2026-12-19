@@ -138,21 +138,30 @@ export function CollectionOptionBody({
       <PosterArt
         posterUrl={posterUrl || undefined}
         thumbhash={thumbhash}
-        className="ring-border/60 aspect-[2/3] w-9 rounded-md ring-1 ring-inset"
+        className="ring-border/60 hidden aspect-[2/3] w-9 rounded-md ring-1 ring-inset @[12rem]:block"
       />
       <span className="min-w-0">
         {/* A cut name keeps its start in either script; w-fit keeps a short
             one on the page's start side. */}
-        <span dir="auto" className="block w-fit max-w-full truncate text-sm font-semibold">
+        <span
+          dir="auto"
+          className="block w-fit max-w-full text-sm font-semibold break-words @[19rem]:truncate"
+        >
           {title}
         </span>
         {srMeta === undefined ? (
-          <span id={metaId} className="text-muted-foreground block truncate text-[0.8125rem]">
+          <span
+            id={metaId}
+            className="text-muted-foreground block text-[0.8125rem] break-words @[19rem]:truncate"
+          >
             {meta}
           </span>
         ) : (
           <>
-            <span aria-hidden className="text-muted-foreground block truncate text-[0.8125rem]">
+            <span
+              aria-hidden
+              className="text-muted-foreground block text-[0.8125rem] break-words @[19rem]:truncate"
+            >
               {meta}
             </span>
             <span id={metaId} className="sr-only">
