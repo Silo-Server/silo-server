@@ -2,15 +2,19 @@ package scanner
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/Silo-Server/silo-server/internal/database/pglock"
 	"github.com/Silo-Server/silo-server/internal/pathscope"
 )
 
@@ -238,36 +242,26 @@ func (s *Scanner) confirmSightings(ctx context.Context, folderID int, paths []st
 	return ok
 }
 
-// fullScanInventoryLockSQL names the lock a full video scan holds in shared
-// mode from before it reads its inventory time until its last cleanup.
-const fullScanInventoryLockSQL = `hashtextextended('scan-full-inventory:' || $1::int::text, 0)`
+// fullScanInventoryKey names the advisory lock a full video scan holds in
+// shared mode from before it reads its inventory time until its last cleanup.
+func fullScanInventoryKey(folderID int) int64 {
+	digest := sha256.Sum256([]byte("silo-scan-full-inventory:" + strconv.Itoa(folderID)))
+	return int64(binary.BigEndian.Uint64(digest[:8])) //nolint:gosec // G115: the key keeps all 64 bits; wrapping is intended
+}
 
-// holdFullScanInventory takes the folder's inventory lock on a pooled
-// session. Several full scans can share it. The returned release always
-// returns the connection, and closes it when the unlock cannot be confirmed.
-func (r *FileRepository) holdFullScanInventory(ctx context.Context, folderID int) (func(), error) {
+// holdFullScanInventory takes the folder's inventory lock on a session of its
+// own (pglock.AcquireSharedSession), so even a one-connection pool keeps its
+// connection for the scan's queries. Each library runs one full scan at a
+// time, which bounds these sessions. A nil repository holds nothing.
+func (r *FileRepository) holdFullScanInventory(ctx context.Context, folderID int) (*pglock.SessionLock, error) {
 	if r == nil {
-		return func() {}, nil
+		return nil, nil
 	}
-	conn, err := r.pool.Acquire(ctx)
+	lock, err := pglock.AcquireSharedSession(ctx, r.pool, fullScanInventoryKey(folderID))
 	if err != nil {
-		return nil, fmt.Errorf("acquiring full scan session: %w", err)
-	}
-	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock_shared(`+fullScanInventoryLockSQL+`)`, folderID); err != nil {
-		// A failed result cannot prove whether PostgreSQL took the lock.
-		_ = conn.Conn().Close(context.WithoutCancel(ctx))
-		conn.Release()
 		return nil, fmt.Errorf("taking full scan inventory lock: %w", err)
 	}
-	return func() {
-		closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		defer cancel()
-		var unlocked bool
-		if err := conn.QueryRow(closeCtx, `SELECT pg_advisory_unlock_shared(`+fullScanInventoryLockSQL+`)`, folderID).Scan(&unlocked); err != nil || !unlocked {
-			_ = conn.Conn().Close(closeCtx)
-		}
-		conn.Release()
-	}, nil
+	return lock, nil
 }
 
 // fullScanInProgress reports whether a full video scan of the folder may be
@@ -289,7 +283,7 @@ func (s *Scanner) fullScanInProgress(ctx context.Context, folderID int) bool {
 // its inventory lock. The exclusive try lock ends with the statement.
 func (r *FileRepository) fullScanRunning(ctx context.Context, folderID int) (bool, error) {
 	var idle bool
-	if err := r.pool.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(`+fullScanInventoryLockSQL+`)`, folderID).Scan(&idle); err != nil {
+	if err := r.pool.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock($1)`, fullScanInventoryKey(folderID)).Scan(&idle); err != nil {
 		return false, fmt.Errorf("checking for a full scan: %w", err)
 	}
 	return !idle, nil

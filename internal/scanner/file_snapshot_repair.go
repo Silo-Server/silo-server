@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -49,14 +50,19 @@ func retryDeparture(ctx context.Context, pool *pgxpool.Pool, folder *models.Medi
 
 // departingFiles lists the rows a cleanup may delete that still record a
 // group they left: the given rows and, with sweep, the folder's missing
-// rows. sweepHeld also includes missing rows a move holds.
-func (r *FileRepository) departingFiles(ctx context.Context, folderID int, ids []int, sweep, sweepHeld bool) ([]*scanStateFile, error) {
+// rows. A non-zero heldBefore also includes missing rows whose move hold
+// predates it, the ones a complete inventory's sweep can delete.
+func (r *FileRepository) departingFiles(ctx context.Context, folderID int, ids []int, sweep bool, heldBefore time.Time) ([]*scanStateFile, error) {
+	var held *time.Time
+	if !heldBefore.IsZero() {
+		held = &heldBefore
+	}
 	rows, err := r.pool.Query(ctx, `SELECT `+scanStateColumns+` FROM media_files
 		WHERE $3 AND media_folder_id = $1 AND missing_since IS NOT NULL AND identity_json ? 'pending_departure'
-			AND ($4 OR NOT (identity_json ? 'pending_move'))
+			AND (NOT (identity_json ? 'pending_move') OR updated_at < $4::timestamptz)
 		UNION
 		SELECT `+scanStateColumns+` FROM media_files
-		WHERE id = ANY($2) AND media_folder_id = $1 AND identity_json ? 'pending_departure'`, folderID, ids, sweep, sweepHeld)
+		WHERE id = ANY($2) AND media_folder_id = $1 AND identity_json ? 'pending_departure'`, folderID, ids, sweep, held)
 	if err != nil {
 		return nil, fmt.Errorf("listing unfinished departures: %w", err)
 	}
@@ -66,12 +72,12 @@ func (r *FileRepository) departingFiles(ctx context.Context, folderID int, ids [
 // finishDepartures completes the group repair each departing row records
 // before a scan deletes it. Deletion skips a row that still records one,
 // so a failed repair waits for the next scan instead of being lost. A sweep
-// that spares held moves leaves their repair to the move's retry.
-func (s *Scanner) finishDepartures(ctx context.Context, folder *models.MediaFolder, ids []int, sweep, sweepHeld bool) {
+// leaves a held move's repair to its retry unless it may delete the source.
+func (s *Scanner) finishDepartures(ctx context.Context, folder *models.MediaFolder, ids []int, sweep bool, heldBefore time.Time) {
 	if !sweep && len(ids) == 0 {
 		return
 	}
-	files, err := s.fileRepo.departingFiles(ctx, folder.ID, ids, sweep, sweepHeld)
+	files, err := s.fileRepo.departingFiles(ctx, folder.ID, ids, sweep, heldBefore)
 	if err != nil {
 		slog.WarnContext(ctx, "scanner: listing unfinished departures failed", "component", "scanner", "folder_id", folder.ID, "error", err)
 		return
@@ -79,11 +85,19 @@ func (s *Scanner) finishDepartures(ctx context.Context, folder *models.MediaFold
 	pool := s.fileRepo.Pool()
 	for _, file := range files {
 		err := retryDeparture(ctx, pool, folder, file)
-		if err == nil {
+		if _, malformed := errors.AsType[*json.UnmarshalTypeError](err); malformed {
+			// A marker no version of this code wrote names no group to repair.
+			slog.WarnContext(ctx, "scanner: dropping unreadable departure before cleanup", "component", "scanner",
+				"folder_id", folder.ID, "file_id", file.ID, "error", err)
+			err = nil
+		}
+		// A missing row no longer counts toward its current group. A present
+		// row about to be deleted still would, so leave that group to its
+		// directory scan instead of choosing the doomed file as its sample.
+		if err == nil && file.MissingSince != nil {
 			err = recheckGroupSnapshot(ctx, pool, folder, file, &file.IdentityJSON)
 		}
 		if err == nil && providerCheckPending(file) {
-			// No group to recheck. The departure above was the only work.
 			_, err = pool.Exec(ctx, `UPDATE media_files
 				SET identity_json = identity_json - 'pending_provider_check' - 'pending_departure'
 				WHERE id = $1 AND identity_json = $2::jsonb`, file.ID, file.IdentityJSON)
@@ -412,6 +426,17 @@ func repairConflictedLocations(ctx context.Context, pool *pgxpool.Pool, folderID
 // groups current and previous name, and samples that left that root.
 // allGroups also rechecks every group that samples or links the root, which
 // a directory scan's conflict needs because it names no group.
+// repairLeftLocation counts a location again after a row moved out of it
+// without changing group, which records no departure to repair it.
+func repairLeftLocation(ctx context.Context, pool *pgxpool.Pool, folderID int, root string) error {
+	batch := &pgx.Batch{}
+	for _, table := range []string{scannedGroupSnapshot.name, observedLocationSnapshot.name, groupLocationSnapshot.name} {
+		batch.Queue(snapshotFolderLockSQL(table), snapshotFolderLockArg(folderID))
+	}
+	queueSnapshotRepair(batch, folderID, models.ScannedMediaGroup{SampleObservedRootPath: root}, nil, false)
+	return sendSnapshotBatch(ctx, pool, batch)
+}
+
 func queueSnapshotRepair(batch *pgx.Batch, folderID int, current models.ScannedMediaGroup, previous *scanStateFile, allGroups bool) {
 	var previousVersion int
 	var previousKey string
@@ -429,8 +454,11 @@ func queueSnapshotRepair(batch *pgx.Batch, folderID int, current models.ScannedM
 //
 // A flat library keeps thousands of groups at one root, so only recheck all
 // of them when the root splits, stops being split or has no location yet.
-// Otherwise no group there gains or loses an alternative root, and only the
-// named groups and samples that left the root can need a repair.
+// Otherwise no group sampled there gains or loses an alternative root. The
+// named groups and the group the scanned file samples (a retry after its
+// write committed) cover a sample that left, and groups that link the root
+// but sample elsewhere carry that other root's repair. A stale sample an
+// interrupted walk left elsewhere at the root waits for a directory scan.
 const fileSnapshotRepairSQL = `WITH here AS MATERIALIZED (
 	-- Group first: a hash aggregate on two columns is far cheaper than
 	-- count(DISTINCT) over row values at a root with thousands of groups.
@@ -454,17 +482,15 @@ const fileSnapshotRepairSQL = `WITH here AS MATERIALIZED (
 	UNION
 	SELECT $8::int, $9::text WHERE $9 <> ''
 	UNION
-	SELECT group_key_version, content_group_key FROM media_group_locations
-	WHERE media_folder_id = $1 AND observed_root_path = $2 AND (SELECT all_groups FROM reshaped)
+	SELECT l.group_key_version, l.content_group_key FROM media_group_locations l
+	JOIN scanned_media_groups g ON g.media_folder_id = l.media_folder_id
+		AND g.group_key_version = l.group_key_version AND g.content_group_key = l.content_group_key
+	WHERE l.media_folder_id = $1 AND l.observed_root_path = $2
+		AND ((SELECT all_groups FROM reshaped) OR g.sample_observed_root_path <> $2)
 	UNION
-	SELECT g.group_key_version, g.content_group_key FROM scanned_media_groups g
-	WHERE g.media_folder_id = $1 AND g.sample_observed_root_path = $2
-		AND ((SELECT all_groups FROM reshaped) OR NOT EXISTS (
-			SELECT 1 FROM media_files f
-			WHERE f.media_folder_id = $1 AND f.file_path = g.sample_file_path
-				AND f.observed_root_path = g.sample_observed_root_path AND f.missing_since IS NULL
-				AND f.group_key_version = g.group_key_version AND f.content_group_key = g.content_group_key
-		))
+	SELECT group_key_version, content_group_key FROM scanned_media_groups
+	WHERE media_folder_id = $1 AND sample_observed_root_path = $2
+		AND ((SELECT all_groups FROM reshaped) OR sample_file_path = $6)
 ), affected AS (
 	SELECT g.group_key_version, g.content_group_key, g.sample_observed_root_path, g.sample_file_path, g.state,
 		EXISTS (

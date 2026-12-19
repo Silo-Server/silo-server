@@ -1503,6 +1503,7 @@
 ./internal/policy TestSystemAnnouncesAChangeLoadedByALaterReload
 ./internal/database/pglock TestReleaseAlsoUnlocksOnlyThatKey
 ./internal/database/pglock TestHeldIsFalseAfterTheSessionDies
+./internal/database/pglock TestSharedSessionsExcludeOnlyExclusiveHolders
 ./internal/recommendations TestTasteProfileJobStopsWhenItsLockSessionDiesPostgres
 ./internal/recommendations TestRefreshClearsATasteProfileWithNoPositiveSignalPostgres
 ./internal/recommendations TestRefreshPurgesAProfileDeletedWhileItWritesPostgres
@@ -2571,6 +2572,8 @@
 ./internal/scanner TestScanRepairsConflictedLocationAfterMissingPassDB
 ./internal/scanner TestSubtreeScanFinishesDepartureBeforeDeletingMissingFileDB
 ./internal/scanner TestIdleSubtreeRescanLeavesUnchangedRowsDB
+./internal/scanner TestScanFileMoveRepairsLeftLocationDB
+./internal/scanner TestScanFileRepairsLinkedGroupSampleFolderDB
 ./internal/scanner TestCompleteRescanPrunesUnseenSnapshotsDB
 ./internal/scanner TestFullScanWritesRootPromotedAboveLibraryFolderDB
 ./internal/scanner TestFullScanWritesPromotedGroupRowsDB
@@ -2581,6 +2584,8 @@
 ./internal/scanner TestFullScanCountsUnseenFilesOnceWhenOneRootDropsDB
 ./internal/scanner TestFullScanPreservesCatalogItemForRenewedMoveDB
 ./internal/scanner TestFullScanKeepsHeldMoveWhenCandidateLookupFailsDB
+./internal/scanner TestFullScanKeepsHeldMoveWhenDestinationHashFailsDB
+./internal/scanner TestFullScanCompletesOnOneConnectionPoolDB
 ./internal/scanner TestDelayedSubtreeConfirmationDoesNotHideDeletionDB
 ./internal/scanner TestSnapshotSweepKeepsRowsBackedByFilesDB
 

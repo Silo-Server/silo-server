@@ -17,8 +17,9 @@ import (
 // forever. Closing the session releases the lock, whatever state a canceled
 // caller left it in.
 type SessionLock struct {
-	conn *pgx.Conn
-	key  int64
+	conn   *pgx.Conn
+	key    int64
+	shared bool
 }
 
 // TryAcquireSession opens a session outside pool and takes advisory lock key
@@ -52,6 +53,45 @@ func TryAcquireSession(ctx context.Context, pool *pgxpool.Pool, key int64) (*Ses
 	return lock, true, nil
 }
 
+// AcquireSharedSession opens a session outside pool and waits for advisory
+// lock key in shared mode on it. Shared holders coexist; an exclusive try
+// lock fails while any of them holds the key. Unlike TryAcquireSession it
+// blocks until the lock is granted or ctx ends. pool must not be nil.
+//
+// The caller owns the returned SessionLock and must call Release.
+func AcquireSharedSession(ctx context.Context, pool *pgxpool.Pool, key int64) (*SessionLock, error) {
+	connectCtx, cancel := context.WithTimeout(ctx, releaseTimeout)
+	conn, err := pgx.ConnectConfig(connectCtx, pool.Config().ConnConfig.Copy())
+	cancel()
+	if err != nil {
+		return nil, fmt.Errorf("opening session for advisory lock %d: %w", key, err)
+	}
+	lock := &SessionLock{conn: conn, key: key, shared: true}
+	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock_shared($1)`, key); err != nil {
+		_ = lock.close(ctx)
+		return nil, fmt.Errorf("acquiring shared advisory lock %d: %w", key, err)
+	}
+	return lock, nil
+}
+
+// Held reports whether the session still holds the lock. A session that
+// dropped (a restart, an idle timeout, a proxy) lost it without telling the
+// holder.
+func (l *SessionLock) Held(ctx context.Context) bool {
+	if l == nil || l.conn == nil {
+		return false
+	}
+	mode := "ExclusiveLock"
+	if l.shared {
+		mode = "ShareLock"
+	}
+	var held bool
+	err := l.conn.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_locks
+		WHERE locktype = 'advisory' AND pid = pg_backend_pid() AND granted AND mode = $1
+			AND ((classid::bigint << 32) | objid::bigint) = $2)`, mode, l.key).Scan(&held)
+	return err == nil && held
+}
+
 // Release unlocks the key and then closes the session. Unlocking first means
 // another server trying the lock right after finds it free: closing the socket
 // returns before PostgreSQL has ended the backend. A second call is a no-op.
@@ -60,8 +100,12 @@ func (l *SessionLock) Release(ctx context.Context) error {
 		return nil
 	}
 	unlockCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), releaseTimeout)
+	unlock := `SELECT pg_advisory_unlock($1)`
+	if l.shared {
+		unlock = `SELECT pg_advisory_unlock_shared($1)`
+	}
 	var unlocked bool
-	unlockErr := l.conn.QueryRow(unlockCtx, `SELECT pg_advisory_unlock($1)`, l.key).Scan(&unlocked)
+	unlockErr := l.conn.QueryRow(unlockCtx, unlock, l.key).Scan(&unlocked)
 	cancel()
 	if unlockErr == nil && !unlocked {
 		unlockErr = errors.New("lock was not held")

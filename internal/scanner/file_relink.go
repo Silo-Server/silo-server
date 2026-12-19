@@ -83,6 +83,10 @@ func (e *moveRecoveryError) Unwrap() error { return e.err }
 
 var errScanRecoveryFailed = errors.New("pending file repair failed")
 
+// errFullScanInventoryLost stops a full scan before cleanup when its
+// inventory lock session dropped during the walk.
+var errFullScanInventoryLost = errors.New("full scan lost its inventory lock; cleanup left for the next scan")
+
 // errMoveDiscoveryFailed reports a relink that failed before it knew its
 // source. The walk cannot tell which held move the file would have resumed.
 var errMoveDiscoveryFailed = errors.New("looking up the moved file's source failed")
@@ -100,18 +104,15 @@ type scanWriteConflicts struct {
 }
 
 func (c *scanWriteConflicts) record(err error, root string, group fileGroupAssignment) {
-	if errors.Is(err, errMoveDiscoveryFailed) {
-		c.mu.Lock()
-		c.movesUnsettled = true
-		c.mu.Unlock()
-		return
-	}
+	unsettled := errors.Is(err, errMoveDiscoveryFailed)
 	move, failedMove := errors.AsType[*moveRecoveryError](err)
-	if !failedMove && !errors.Is(err, errScanIdentityChanged) && !errors.Is(err, errScanRecoveryFailed) {
+	if !unsettled && !failedMove && !errors.Is(err, errScanIdentityChanged) && !errors.Is(err, errScanRecoveryFailed) {
 		return
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	// The file has no row yet, so its tallies must not reach the snapshots.
+	c.movesUnsettled = c.movesUnsettled || unsettled
 	if failedMove {
 		c.moveSources = append(c.moveSources, move.source)
 	}
@@ -196,6 +197,12 @@ func (s *Scanner) relinkMovedFile(
 	scanID string,
 ) (bool, error) {
 	if fileHash == "" {
+		// A file too small to hash cannot match a moved row. A larger one
+		// whose hash could not be read may resume a held move, so it waits
+		// for a later scan rather than taking a new row.
+		if fileSize >= oshashMinFileSize {
+			return false, fmt.Errorf("%w: no hash for %s", errMoveDiscoveryFailed, filePath)
+		}
 		return false, nil
 	}
 	return s.tryRelinkMovedFile(ctx, folder, filePath, fileSize, fileModifiedAt, fileHash, assignment, groupAssignment, loadExternalSubs, nil, scanID)
@@ -466,6 +473,13 @@ func (s *Scanner) tryRelinkMovedFile(
 		// now, with the old key still on the moved row if this fails.
 		if err := reconcileDepartedSnapshot(ctx, s.fileRepo.Pool(), folder, departure); err != nil {
 			return false, fmt.Errorf("%w: %w", errScanRecoveryFailed, err)
+		}
+	} else if moved.ObservedRootPath != "" && moved.ObservedRootPath != groupAssignment.ObservedRootPath {
+		// The row left its location within its group, so no departure
+		// repairs that location. A directory scan of it still would.
+		if err := repairLeftLocation(ctx, s.fileRepo.Pool(), folder.ID, moved.ObservedRootPath); err != nil {
+			slog.WarnContext(ctx, "scanner: repairing the location a moved file left failed", "component", "scanner",
+				"folder_id", folder.ID, "file_id", moved.ID, "error", err)
 		}
 	}
 	if directoryRetry {

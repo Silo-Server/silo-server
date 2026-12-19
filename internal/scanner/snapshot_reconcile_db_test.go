@@ -1743,3 +1743,83 @@ func TestFullScanKeepsHeldMoveWhenCandidateLookupFailsDB(t *testing.T) {
 		t.Fatalf("retry did not move the held row: %+v, %v (want id %d)", moved, err, file.ID)
 	}
 }
+
+// A moved file whose hash cannot be read may resume a held move. The full
+// walk must not give it a new row or sweep the held source as abandoned.
+func TestFullScanKeepsHeldMoveWhenDestinationHashFailsDB(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	source := filepath.Join(snapshotReconcileMovie(t, root, "Alpha (2020)", 1), "Alpha (2020).mkv")
+	snapshotReconcileMovie(t, root, "Keeper (2021)", 2)
+	_, folder, scan := snapshotReconcileLibrary(t, root)
+	snapshotReconcileScan(t, scan, folder)
+	file, err := scan.fileRepo.GetByPath(ctx, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	destination := filepath.Join(root, "Alpha (2020) Moved", "Alpha (2020).mkv")
+	if err := os.MkdirAll(filepath.Dir(destination), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(source, destination); err != nil {
+		t.Fatal(err)
+	}
+	if err := scan.fileRepo.MarkMissing(ctx, file.ID, source, time.Now().Add(-2*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if file, err = scan.fileRepo.GetByPath(ctx, source); err != nil {
+		t.Fatal(err)
+	}
+	if err := scan.fileRepo.holdMoveSource(ctx, scanStateFromMediaFile(file)); err != nil {
+		t.Fatal(err)
+	}
+	// The walk still lists the file, but its bytes cannot be read.
+	if err := os.Chmod(destination, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.ReadFile(destination); err == nil {
+		t.Skip("running with permission to read a mode 0 file")
+	}
+	sweeping := NewScanner(scan.fileRepo, "", nil, 1, true, 0)
+	if result, err := sweeping.ScanFolder(ctx, folder); err != nil || result.Errors != 1 {
+		t.Fatalf("want one unreadable file: %+v, %v", result, err)
+	}
+	if held, err := scan.fileRepo.GetByPath(ctx, source); err != nil || held.ID != file.ID {
+		t.Fatalf("held source was swept after an unreadable destination: %+v, %v", held, err)
+	}
+	if _, err := scan.fileRepo.GetByPath(ctx, destination); !errors.Is(err, ErrFileNotFound) {
+		t.Fatalf("unreadable destination took a new row: %v", err)
+	}
+	if err := os.Chmod(destination, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	snapshotReconcileScan(t, sweeping, folder)
+	if moved, err := scan.fileRepo.GetByPath(ctx, destination); err != nil || moved.ID != file.ID {
+		t.Fatalf("retry did not move the held row: %+v, %v (want id %d)", moved, err, file.ID)
+	}
+}
+
+// A one-connection pool is a supported setting. A full scan's inventory
+// lock must not take the connection its own queries need.
+func TestFullScanCompletesOnOneConnectionPoolDB(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	snapshotReconcileMovie(t, root, "Alpha (2020)", 1)
+	_, folder, scan := snapshotReconcileLibrary(t, root)
+	cfg, err := pgxpool.ParseConfig(os.Getenv("SILO_TEST_DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.MaxConns = 1
+	single, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(single.Close)
+	scanCtx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	if result, err := NewScanner(NewFileRepository(single), "", nil, 1, false, time.Hour).ScanFolder(scanCtx, folder); err != nil || result.Errors != 0 {
+		t.Fatalf("full scan on one connection: %+v, %v", result, err)
+	}
+	_ = scan
+}

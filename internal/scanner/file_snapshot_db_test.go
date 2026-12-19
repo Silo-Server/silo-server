@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -462,6 +463,89 @@ func TestScanRepairsConflictedLocationAfterMissingPassDB(t *testing.T) {
 					location.ContentGroupCount, location.PrimaryContentGroupKey, current.ContentGroupKey)
 			}
 		})
+	}
+}
+
+// A version moved out of a split folder keeps its group, so no departure
+// repairs the folder it left. The move must count that folder again.
+func TestScanFileMoveRepairsLeftLocationDB(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	mixed := filepath.Join(root, "Mixed")
+	moving := filepath.Join(mixed, "Bay (2025) {tmdb-123}.mkv")
+	writeRelinkTestMedia(t, filepath.Join(root, "Harbor (2025) {tmdb-123}", "Harbor (2025).mkv"), 1)
+	writeRelinkTestMedia(t, moving, 2)
+	writeRelinkTestMedia(t, filepath.Join(mixed, "Keeper (2021) {tmdb-456}.mkv"), 3)
+	pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
+	snapshotReconcileScan(t, scan, folder)
+	locations := NewObservedLocationRepository(pool)
+	if before, err := locations.Get(ctx, folder.ID, mixed); err != nil || before == nil || before.ContentGroupCount != 2 {
+		t.Fatalf("want a split folder before the move: %+v, %v", before, err)
+	}
+	original, err := scan.fileRepo.GetByPath(ctx, moving)
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved := filepath.Join(root, "Bay", "Bay (2025) {tmdb-123}.mkv")
+	if err := os.MkdirAll(filepath.Dir(moved), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(moving, moved); err != nil {
+		t.Fatal(err)
+	}
+	if err := scan.ScanFile(ctx, moved, folder); err != nil {
+		t.Fatal(err)
+	}
+	if row, err := scan.fileRepo.GetByPath(ctx, moved); err != nil || row.ID != original.ID || row.ContentGroupKey != original.ContentGroupKey {
+		t.Fatalf("want the row moved within its group: %+v, %v", row, err)
+	}
+	keeper, err := scan.fileRepo.GetByPath(ctx, filepath.Join(mixed, "Keeper (2021) {tmdb-456}.mkv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, err := locations.Get(ctx, folder.ID, mixed)
+	if err != nil || after == nil || after.ContentGroupCount != 1 || after.PrimaryContentGroupKey != keeper.ContentGroupKey {
+		t.Errorf("folder left by the move still counts it: %+v, %v", after, err)
+	}
+}
+
+// A group sampled in one folder and linked from another carries that
+// folder's repair. An interrupted directory scan can leave its sample folder
+// stale, and a file scan in the linked folder must still count it again.
+func TestScanFileRepairsLinkedGroupSampleFolderDB(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	harbor := filepath.Join(root, "Harbor")
+	keeper := filepath.Join(root, "Mixed", "Keeper (2021) {tmdb-456}.mkv")
+	writeRelinkTestMedia(t, filepath.Join(harbor, "Harbor (2025) {tmdb-123}.mkv"), 1)
+	writeRelinkTestMedia(t, filepath.Join(root, "Mixed", "Bay (2025) {tmdb-123}.mkv"), 2)
+	writeRelinkTestMedia(t, keeper, 3)
+	pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
+	snapshotReconcileScan(t, scan, folder)
+	intruder := filepath.Join(harbor, "Intruder (2019) {tmdb-999}.mkv")
+	writeRelinkTestMedia(t, intruder, 4)
+	if err := scan.ScanFile(ctx, intruder, folder); err != nil {
+		t.Fatal(err)
+	}
+	row, err := scan.fileRepo.GetByPath(ctx, intruder)
+	if err != nil || row.ObservedRootPath != harbor || !strings.HasSuffix(row.ContentGroupKey, "tmdb-999") {
+		t.Fatalf("want a second title in the sample folder: %+v, %v", row, err)
+	}
+	// The interrupted walk wrote the new title's file but not its location.
+	if _, err := pool.Exec(ctx, `UPDATE observed_media_locations l
+		SET content_group_count = 1, primary_group_key_version = g.group_key_version,
+			primary_content_group_key = g.content_group_key
+		FROM scanned_media_groups g WHERE l.media_folder_id = $1 AND g.media_folder_id = $1
+			AND l.observed_root_path = $2 AND g.sample_observed_root_path = $2 AND g.content_group_key LIKE '%tmdb-123'`,
+		folder.ID, harbor); err != nil {
+		t.Fatal(err)
+	}
+	if err := scan.ScanFile(ctx, keeper, folder); err != nil {
+		t.Fatal(err)
+	}
+	location, err := NewObservedLocationRepository(pool).Get(ctx, folder.ID, harbor)
+	if err != nil || location == nil || location.ContentGroupCount != 2 || location.PrimaryContentGroupKey != "" {
+		t.Errorf("stale sample folder kept one group and a primary: %+v, %v", location, err)
 	}
 }
 
@@ -1500,11 +1584,11 @@ func TestDelayedSubtreeConfirmationDoesNotHideDeletionDB(t *testing.T) {
 			writeRelinkTestMedia(t, filepath.Join(root, "B (2024).mkv"), 2)
 			// Scoped scans write sightings only while a full scan holds
 			// the inventory lock, as the later inventory's scan would.
-			release, err := scan.fileRepo.holdFullScanInventory(ctx, folder.ID)
+			inventory, err := scan.fileRepo.holdFullScanInventory(ctx, folder.ID)
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer release()
+			defer func() { _ = inventory.Release(ctx) }()
 			var inventoryAt time.Time
 			scoped := newHookedScanner(t, "", tc.query, func() {
 				if err := os.Remove(path); err != nil {

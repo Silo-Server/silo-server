@@ -1521,7 +1521,7 @@ func (s *Scanner) scanPaths(
 			staleFileIDs = append(staleFileIDs, existing.ID)
 		}
 	}
-	s.finishDepartures(ctx, folder, staleFileIDs, s.emptyTrashAfterScan, false)
+	s.finishDepartures(ctx, folder, staleFileIDs, s.emptyTrashAfterScan, time.Time{})
 	if s.emptyTrashAfterScan {
 		trashed, err := s.fileRepo.DeleteMissingByFolder(ctx, folder.ID, s.fileRemovalGrace, protectedRoots)
 		if err != nil {
@@ -1694,11 +1694,16 @@ func (s *Scanner) scanFolderByRoots(
 	var pendingMissing []scanPresence
 	// Scoped scans record sightings only while this lock shows a full scan
 	// that could miss a restored file. Take it before the inventory time.
-	releaseInventory, err := s.fileRepo.holdFullScanInventory(ctx, folder.ID)
+	inventory, err := s.fileRepo.holdFullScanInventory(ctx, folder.ID)
 	if err != nil {
 		return nil, err
 	}
-	defer releaseInventory()
+	defer func() {
+		if err := inventory.Release(ctx); err != nil {
+			slog.WarnContext(ctx, "scanner: releasing full scan inventory lock failed", "component", "scanner",
+				"folder_id", folder.ID, "error", err)
+		}
+	}()
 	inventoryAt, err := s.scanInventoryTime(ctx)
 	if err != nil {
 		return nil, err
@@ -1924,6 +1929,11 @@ func (s *Scanner) scanFolderByRoots(
 	for _, unreadable := range unreadablePaths {
 		protectedScanRoots = appendUniquePath(protectedScanRoots, unreadable)
 	}
+	// Without the lock for the whole walk, a scoped scan may have skipped
+	// the sighting of a file restored meanwhile. Leave cleanup to the next scan.
+	if inventory != nil && !inventory.Held(ctx) {
+		return result, errFullScanInventoryLost
+	}
 	var deletedContentIDs []string
 	for _, pending := range pendingScopes {
 		beforeErrors := pending.result.Errors
@@ -1972,8 +1982,13 @@ func (s *Scanner) scanFolderByRoots(
 	if err != nil {
 		return nil, fmt.Errorf("listing stale files outside configured roots for folder %d: %w", folder.ID, err)
 	}
-	// Only a sweep without protected roots can delete a held source.
-	s.finishDepartures(ctx, folder, staleOutsideRoots, s.emptyTrashAfterScan, len(protectedRoots) == 0)
+	// Only a sweep without protected roots can delete a held source, and
+	// only one whose hold predates the inventory.
+	heldBefore := inventoryAt
+	if len(protectedRoots) != 0 {
+		heldBefore = time.Time{}
+	}
+	s.finishDepartures(ctx, folder, staleOutsideRoots, s.emptyTrashAfterScan, heldBefore)
 	if s.emptyTrashAfterScan {
 		trashed, err := s.fileRepo.deleteMissingByFolder(ctx, folder.ID, s.fileRemovalGrace, protectedRoots, inventoryAt)
 		if err != nil {
@@ -2403,7 +2418,7 @@ func (s *Scanner) applyScopedScan(
 		ids = append(ids, existing.ID)
 	}
 	logProtectedMissingSkips(ctx, folder.ID, scope.result.MissingSkippedProtected, protectedRoots)
-	s.finishDepartures(ctx, folder, ids, false, false)
+	s.finishDepartures(ctx, folder, ids, false, time.Time{})
 	deleted, missing, contentIDs, err := s.fileRepo.deleteEmptyRootFiles(ctx, ids, inventoryAt, len(protectedRoots) != 0)
 	if err != nil {
 		return fmt.Errorf("deleting stale files for scope %q: %w", scope.reconcileRoots[0], err)
@@ -3011,7 +3026,7 @@ func (s *Scanner) sweepMissingWithProtectedRoots(ctx context.Context, folder *mo
 		return 0, 0, 0, fmt.Errorf("reconciling library membership for folder %d: %w", folder.ID, err)
 	}
 	if s.emptyTrashAfterScan {
-		s.finishDepartures(ctx, folder, nil, true, false)
+		s.finishDepartures(ctx, folder, nil, true, time.Time{})
 		trashed, err = s.fileRepo.DeleteMissingByFolder(ctx, folder.ID, s.fileRemovalGrace, protectedRoots)
 		if err != nil {
 			return 0, 0, 0, fmt.Errorf("emptying trash for folder %d: %w", folder.ID, err)
