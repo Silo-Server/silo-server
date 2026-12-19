@@ -195,6 +195,7 @@ func probeMediaFile(ctx context.Context, ffprobePath string, filePath string, li
 		"-print_format", "json",
 		"-show_format",
 		"-show_streams",
+		"-show_data_hash", "sha256",
 		"-show_chapters",
 	})
 	if !fspath.IsRelayed(filePath) {
@@ -235,6 +236,9 @@ func probeMediaFile(ctx context.Context, ffprobePath string, filePath string, li
 		if err := applyPrimaryVideoFrameSideData(ctx, ffprobePath, filePath, raw.Streams); err != nil {
 			return nil, err
 		}
+	}
+	if err := applyPrimaryHEVCDecPicBuffering(ctx, ffprobePath, filePath, raw.Streams, forceAudioDetails, limits); err != nil {
+		return nil, err
 	}
 
 	probe := convertProbeDataForKind(&raw, forceAudioDetails)
@@ -651,6 +655,8 @@ func videoTrackFromStream(s ffprobeStream, isPrimary bool) VideoTrackInfo {
 		// is used, so a later stream is never left for a backfill that would
 		// not read it either.
 		normalized.HDR10PlusUnchecked = false
+		// FFprobe reads the buffer only for the primary video stream.
+		normalized.MaxDecPicBuffering = nil
 	}
 	return VideoTrackInfo{
 		Title:               normalized.Title,
@@ -684,6 +690,7 @@ func videoTrackFromStream(s ffprobeStream, isPrimary bool) VideoTrackInfo {
 		BitDepth:            normalized.BitDepth,
 		PixelFormat:         normalized.PixelFormat,
 		ReferenceFrames:     normalized.ReferenceFrames,
+		MaxDecPicBuffering:  normalized.MaxDecPicBuffering,
 		HDR10PlusUnchecked:  normalized.HDR10PlusUnchecked,
 	}
 }

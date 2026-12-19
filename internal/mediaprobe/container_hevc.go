@@ -1,5 +1,7 @@
 package mediaprobe
 
+import "github.com/Silo-Server/silo-server/internal/models"
+
 func hevcConfig(data []byte) (videoConfig, bool) {
 	var v videoConfig
 	if len(data) < 24 || len(data) > 32<<10 || data[0] != 1 || data[1]&0xe0 != 0 ||
@@ -52,6 +54,7 @@ func hevcSPS(data []byte, profile, level uint64) (videoConfig, bool) {
 	if w == 0 || h == 0 || w > 16384 || h > 16384 {
 		return videoConfig{}, false
 	}
+	codedWidth, codedHeight := w, h
 	if b.bits(1) == 1 {
 		cropW, cropH := 2*(b.ue()+b.ue()), 2*(b.ue()+b.ue())
 		if cropW >= w || cropH >= h {
@@ -67,9 +70,10 @@ func hevcSPS(data []byte, profile, level uint64) (videoConfig, bool) {
 	if orderBits > 16 {
 		return videoConfig{}, false
 	}
-	b.bits(1) // sub_layer_ordering_info_present_flag, only layer zero exists
-	for range 9 {
-		b.ue() // layer ordering and coding/transform block sizes
+	b.bits(1)                // sub_layer_ordering_info_present_flag, only layer zero exists
+	bufferMinusOne := b.ue() // sps_max_dec_pic_buffering_minus1
+	for range 8 {
+		b.ue() // remaining layer ordering and coding/transform block sizes
 	}
 	scalingList := b.bits(1) == 1
 	if scalingList && b.bits(1) == 1 {
@@ -85,6 +89,16 @@ func hevcSPS(data []byte, profile, level uint64) (videoConfig, bool) {
 	b.bits(2) // temporal MVP and strong intra smoothing
 	s := Stream{CodecType: streamVideo, CodecName: "hevc", CodecLongName: "H.265 / HEVC (High Efficiency Video Coding)",
 		Profile: "Main", Level: int(level & 0xff), FieldOrder: "progressive", PixFmt: "yuv420p", BitsPerRawSample: "8"}
+	if models.HEVCLevelNeedsDecPicBuffering(s.CodecName, s.Level) {
+		// As on the FFprobe path, a crop beyond block padding or an
+		// implausible buffer records zero so repair won't retry the read.
+		pictures := 0
+		if bufferMinusOne < 16 && int(codedWidth) <= models.HEVCCodedDimension(int(w)) &&
+			int(codedHeight) <= models.HEVCCodedDimension(int(h)) {
+			pictures = int(bufferMinusOne) + 1
+		}
+		s.MaxDecPicBuffering = &pictures
+	}
 	if profile == 2 {
 		s.Profile = "Main 10"
 	}

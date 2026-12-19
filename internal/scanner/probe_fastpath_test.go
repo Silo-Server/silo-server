@@ -79,11 +79,29 @@ func TestProbeContainerParity(t *testing.T) {
 	t.Run("HEVC AC3", func(t *testing.T) {
 		requireProbeEncoder(t, ffmpeg, "libx265")
 		path := filepath.Join(dir, "hevc.mkv")
-		encodeProbeFixture(t, ffmpeg, path, "libx265", "ac3", []string{"-x265-params", "pools=1:bframes=0:log-level=error", "-b:a", "192k"})
+		encodeProbeFixture(t, ffmpeg, path, "libx265", "ac3", []string{"-x265-params", "pools=1:bframes=0:level-idc=6.2:high-tier=0:log-level=error", "-b:a", "192k"})
 		assertContainerProbeParity(t, ffprobe, path, true)
 		mp4 := filepath.Join(dir, "hevc.mp4")
 		runProbeFixtureFFmpeg(t, ffmpeg, "-i", path, "-c", "copy", "-tag:v", "hvc1", "-movflags", "+faststart", mp4)
 		assertContainerProbeParity(t, ffprobe, mp4, true)
+
+		// Replace the file after FFprobe reads the streams. The replacement
+		// has the same dimensions and stream index but a different SPS.
+		replacement := filepath.Join(dir, "replacement.mkv")
+		encodeProbeFixture(t, ffmpeg, replacement, "libx265", "ac3", []string{"-x265-params", "pools=1:bframes=0:ref=6:level-idc=6.2:high-tier=0:log-level=error", "-b:a", "192k"})
+		wrapper := filepath.Join(dir, "replace-after-header")
+		t.Setenv("REAL_FFPROBE", ffprobe)
+		t.Setenv("REPLACEMENT", replacement)
+		t.Setenv("ORIGINAL", path)
+		writeFakeTool(t, wrapper, `#!/bin/sh
+set -e
+"$REAL_FFPROBE" "$@"
+case " $* " in *" -show_streams "*) mv "$REPLACEMENT" "$ORIGINAL" ;; esac
+`)
+		got, err := probeFileStreamsOnly(t.Context(), wrapper, path)
+		if err == nil || got != nil || IsProbeRejection(t.Context(), path, err) {
+			t.Fatalf("changed HEVC file: got %+v, %v, want a retryable probe error", got, err)
+		}
 	})
 	t.Run("HEVC EAC3 MKV parity and MP4 fallback", func(t *testing.T) {
 		requireProbeEncoder(t, ffmpeg, "libx265")
