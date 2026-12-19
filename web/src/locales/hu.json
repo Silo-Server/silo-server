@@ -3909,6 +3909,18 @@
       "value": "Epizódszám a még el nem kezdett sorozatokon"
     }
   ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "Profilonkénti felülbírálások a szerveren meghatározott egyéni poszterjelvényekhez."
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "Egyéni poszterjelvények"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -68996,6 +69008,152 @@
       "value": "Színek"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "Törlés"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "Ez eltávolítja az egyéni fedőréteget és a hozzá tartozó jelvény-hozzárendeléseket az összes kártyáról. A feltöltött képek a képtárban maradnak."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "„"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "” törlése?"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " törlése"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "A v2 API-n keresztül, "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " API-kulccsal meghatározott egyéni poszterjelvények kezelése. Ezek mögött konkrét címlisták vagy gyűjtemények állnak, és gyakran külső eszközök, például a Kometa tartják őket szinkronban."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "Még nincsenek egyéni fedőrétegek. Hozza létre őket a v2 API-n keresztül, vagy csatlakoztasson egy külső fedőréteg-eszközt admin:overlays API-kulccsal."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült törölni az egyéni fedőréteget."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült frissíteni az egyéni fedőréteget."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "Egyéni fedőrétegek"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "Egyéni fedőrétegek betöltése…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · Konkrét elemek"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "Gyűjtemény"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "A mögöttes gyűjteményt törölték."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " cím"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " cím"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -101220,6 +101378,24 @@
       "value": " szerveren"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "Cím másolva"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült másolni a címet. Jelölje ki, és másolja kézzel."
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "iPhone-on, iPaden vagy Macen válassza a Silóban a Bejelentkezés kóddal lehetőséget. Ha ugyanazon az eszközön van, illessze be a szerver címét és a kódot."
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -101230,6 +101406,12 @@
     {
       "type": 0,
       "value": "Kód másolva"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "Cím másolása"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -101266,6 +101448,18 @@
     {
       "type": 0,
       "value": "A kód kézi megadása"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "A fiók létrehozásához adja meg a szerver címét és a kódot a Silóban. Ezzel a kóddal bárki csatlakozhat Ön helyett. Tartsa titokban."
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "A bejelentkezéshez adja meg a szerver címét és a kódot a Silóban. Ezzel a kóddal bárki bejelentkezhet ebbe a fiókba. Tartsa titokban."
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -152269,6 +152463,12 @@
     {
       "type": 0,
       "value": "Év"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "Egyéni"
     }
   ],
   "web.settings.overlays.category.metadata.description": [

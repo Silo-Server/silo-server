@@ -3975,6 +3975,18 @@
       "value": "Počty dílů u nezačatých seriálů"
     }
   ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "Úpravy vlastních odznaků na plakátech definovaných serverem pro jednotlivé profily."
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "Vlastní odznaky na plakátech"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -84048,6 +84060,174 @@
       "value": "Barvy"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "Smazat"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "Tímto se vlastní překryv a jeho přiřazení odznaků odeberou ze všech karet. Nahrané obrázky zůstanou v knihovně obrázků."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "Smazat „"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "“?"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "Smazat "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "Spravujte vlastní odznaky na plakátech definované přes API v2 pomocí klíče API s oprávněním "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ". Odznaky vycházejí z explicitních seznamů titulů nebo z kolekcí a často je synchronizují externí nástroje, jako je Kometa."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "Zatím žádné vlastní překryvy. Definujte je přes API v2 nebo připojte nástroj třetí strany pro překryvy s klíčem API admin:overlays."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Vlastní překryv se nepodařilo smazat."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "Vlastní překryv se nepodařilo aktualizovat."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "Vlastní překryvy"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "Načítání vlastních překryvů…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · Explicitní položky"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "Kolekce"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "Podkladová kolekce byla smazána."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " titul"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tituly"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " titulu"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " titulů"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -119252,6 +119432,24 @@
       "value": "server"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "Adresa zkopírována"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "Adresu se nepodařilo zkopírovat. Označte ji a zkopírujte ručně."
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "Na iPhonu, iPadu nebo Macu vyberte v aplikaci Silo možnost Přihlásit se kódem. Pokud jste na stejném zařízení, vložte adresu serveru a kód."
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -119262,6 +119460,12 @@
     {
       "type": 0,
       "value": "Kód byl zkopírován"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "Kopírovat adresu"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -119298,6 +119502,18 @@
     {
       "type": 0,
       "value": "Zadat kód ručně"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "Pro vytvoření účtu zadejte v aplikaci Silo adresu serveru a kód. Kdokoli s tímto kódem se může připojit místo vás. Uchovejte ho v soukromí."
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "Pro přihlášení zadejte v aplikaci Silo adresu serveru a kód. Kdokoli s tímto kódem se může přihlásit k tomuto účtu. Uchovejte ho v soukromí."
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -178693,6 +178909,12 @@
     {
       "type": 0,
       "value": "Rok"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "Vlastní"
     }
   ],
   "web.settings.overlays.category.metadata.description": [

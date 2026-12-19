@@ -3975,6 +3975,18 @@
       "value": "Število epizod pri nezačetih serijah"
     }
   ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "Preglasitve značk po meri na plakatih, ki jih določi strežnik, za posamezen profil."
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "Značke po meri na plakatih"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -83857,6 +83869,174 @@
       "value": "Barve"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "Izbriši"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "S tem odstranite prekrivni element po meri in njegove dodelitve značk z vseh kartic. Naložene slike ostanejo v knjižnici slik."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "Želite izbrisati „"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "“?"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "Izbriši "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "Upravljajte značke po meri na plakatih, ki so določene prek API-ja v2 s ključem API "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", temeljijo na izrecnih seznamih naslovov ali zbirkah in jih zunanja orodja, kot je Kometa, pogosto sproti sinhronizirajo."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "Prekrivnih elementov po meri še ni. Določite jih prek API-ja v2 ali povežite orodje za prekrivne elemente drugega ponudnika s ključem API admin:overlays."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Prekrivnega elementa po meri ni bilo mogoče izbrisati."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "Prekrivnega elementa po meri ni bilo mogoče posodobiti."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "Prekrivni elementi po meri"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "Nalaganje prekrivnih elementov po meri …"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · Izrecni elementi"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "Zbirka"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "Izvorna zbirka je bila izbrisana."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " naslov"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " naslova"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " naslovi"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " naslovov"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -119084,6 +119264,24 @@
       "value": "server"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "Naslov je kopiran"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "Naslova ni bilo mogoče kopirati. Izberite ga in ga kopirajte ročno."
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "V iPhonu, iPadu ali Macu v aplikaciji Silo izberite „Prijava s kodo“. Če ste v isti napravi, prilepite naslov strežnika in kodo."
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -119094,6 +119292,12 @@
     {
       "type": 0,
       "value": "Koda je kopirana"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "Kopiraj naslov"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -119130,6 +119334,18 @@
     {
       "type": 0,
       "value": "Ročno vnesi kodo"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "Za ustvarjanje računa v aplikacijo Silo vnesite naslov strežnika in kodo. Kdor ima to kodo, se lahko pridruži namesto vas. Ne delite je z drugimi."
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "Za prijavo v aplikacijo Silo vnesite naslov strežnika in kodo. Kdor ima to kodo, se lahko prijavi v ta račun. Ne delite je z drugimi."
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -178323,6 +178539,12 @@
     {
       "type": 0,
       "value": "Leto"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "Po meri"
     }
   ],
   "web.settings.overlays.category.metadata.description": [

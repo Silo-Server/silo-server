@@ -3909,6 +3909,18 @@
       "value": "Osade arv alustamata sarjadel"
     }
   ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "Serveris määratud kohandatud plakatimärkide profiilipõhised erandid."
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "Kohandatud plakatimärgid"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -69804,6 +69816,152 @@
       "value": "Värvid"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "Kustuta"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "See eemaldab kohandatud ülekatte ja selle märgimäärangud kõigilt kaartidelt. Üleslaaditud pildid jäävad pildikogusse."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "Kas kustutada „"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "“?"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "Kustuta ülekate "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "Hallake kohandatud plakatimärke, mis on määratud v2 API kaudu "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " API-võtmega. Need põhinevad kindlatel pealkirjaloenditel või kollektsioonidel ja neid hoiavad sageli sünkroonis välised tööriistad, näiteks Kometa."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "Kohandatud ülekatteid veel pole. Määrake need v2 API kaudu või ühendage kolmanda osapoole ülekattetööriist admin:overlays API-võtmega."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Kohandatud ülekatte kustutamine ebaõnnestus."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "Kohandatud ülekatte värskendamine ebaõnnestus."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "Kohandatud ülekatted"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "Kohandatud ülekatete laadimine…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · Kindlad üksused"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "Kollektsioon"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "Aluseks olev kollektsioon on kustutatud."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " pealkiri"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " pealkirja"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -102208,6 +102366,24 @@
       "value": "server"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "Aadress on kopeeritud"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "Aadressi ei õnnestunud kopeerida. Valige see ja kopeerige käsitsi."
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "iPhone’is, iPadis või Macis valige Silos „Logi sisse koodiga“. Kui kasutate sama seadet, kleepige serveri aadress ja kood."
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -102218,6 +102394,12 @@
     {
       "type": 0,
       "value": "Kood on kopeeritud"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "Kopeeri aadress"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -102254,6 +102436,18 @@
     {
       "type": 0,
       "value": "Sisesta kood käsitsi"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "Konto loomiseks sisestage Silos serveri aadress ja kood. Igaüks, kellel see kood on, saab teie asemel liituda. Hoidke see saladuses."
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "Sisselogimiseks sisestage Silos serveri aadress ja kood. Igaüks, kellel see kood on, saab sellele kontole sisse logida. Hoidke see saladuses."
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -153739,6 +153933,12 @@
     {
       "type": 0,
       "value": "Aasta"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "Kohandatud"
     }
   ],
   "web.settings.overlays.category.metadata.description": [

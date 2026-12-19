@@ -3917,6 +3917,18 @@
       "value": "Folgenanzahl bei nicht begonnenen Serien"
     }
   ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "Profilspezifische Anpassungen für eigene Poster-Badges, die auf dem Server definiert sind."
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "Eigene Poster-Badges"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -69004,6 +69016,152 @@
       "value": "Farben"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "Löschen"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "Dadurch werden das eigene Overlay und seine Badge-Zuweisungen von allen Karten entfernt. Hochgeladene Bilder bleiben in der Bildbibliothek."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "„"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "“ löschen?"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " löschen"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "Verwalte eigene Poster-Badges, die über die v2-API mit einem API-Schlüssel mit "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " definiert werden. Sie basieren auf festen Titellisten oder Sammlungen und werden oft von externen Tools wie Kometa synchron gehalten."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "Noch keine eigenen Overlays. Definiere sie über die v2-API oder verbinde ein Overlay-Tool eines Drittanbieters mit einem API-Schlüssel mit admin:overlays."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Eigenes Overlay konnte nicht gelöscht werden."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "Eigenes Overlay konnte nicht aktualisiert werden."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "Eigene Overlays"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "Eigene Overlays werden geladen …"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · Feste Titel"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "Sammlung"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "Die zugrunde liegende Sammlung wurde gelöscht."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Titel"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Titel"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -101248,6 +101406,24 @@
       "value": "server"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "Adresse kopiert"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "Die Adresse konnte nicht kopiert werden. Markiere sie und kopiere sie manuell."
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "Wähle auf iPhone, iPad oder Mac in Silo „Mit einem Code anmelden“. Wenn du dasselbe Gerät verwendest, füge die Serveradresse und den Code ein."
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -101258,6 +101434,12 @@
     {
       "type": 0,
       "value": "Code kopiert"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "Adresse kopieren"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -101294,6 +101476,18 @@
     {
       "type": 0,
       "value": "Code manuell eingeben"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "Gib die Serveradresse und den Code in Silo ein, um dein Konto zu erstellen. Wer diesen Code hat, kann an deiner Stelle beitreten. Halte ihn geheim."
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "Gib die Serveradresse und den Code in Silo ein, um dich anzumelden. Wer diesen Code hat, kann sich bei diesem Konto anmelden. Halte ihn geheim."
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -152178,6 +152372,12 @@
     {
       "type": 0,
       "value": "Jahr"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "Eigene"
     }
   ],
   "web.settings.overlays.category.metadata.description": [

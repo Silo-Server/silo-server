@@ -3929,6 +3929,18 @@
       "value": "Başlanmamış dizilerde bölüm sayıları"
     }
   ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "Sunucuda tanımlanan özel poster rozetleri için profile özel değişiklikler."
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "Özel poster rozetleri"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -68640,6 +68652,148 @@
       "value": "Renkler"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "Sil"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "Bu işlem, özel kaplamayı ve rozet atamalarını tüm kartlardan kaldırır. Yüklenen görseller görsel kitaplığında kalır."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "” silinsin mi?"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "Sil: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " API anahtarıyla v2 API üzerinden tanımlanan, belirli içerik listelerine veya koleksiyonlara dayanan ve çoğu zaman Kometa gibi harici araçlarla eşitlenen özel poster rozetlerini yönetin."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "Henüz özel kaplama yok. Bunları v2 API üzerinden tanımlayın veya admin:overlays API anahtarıyla üçüncü taraf bir kaplama aracı bağlayın."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Özel kaplama silinemedi."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "Özel kaplama güncellenemedi."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "Özel kaplamalar"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "Özel kaplamalar yükleniyor…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · Belirli öğeler"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "Koleksiyon"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "Bağlı koleksiyon silindi."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " içerik"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " içerik"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -100644,6 +100798,24 @@
       "value": "account"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "Adres kopyalandı"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "Adres kopyalanamadı. Adresi seçip elle kopyalayın."
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "iPhone, iPad veya Mac’te Silo’da “Kodla oturum aç” seçeneğini seçin. Aynı cihazdaysanız sunucu adresini ve kodu yapıştırın."
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -100654,6 +100826,12 @@
     {
       "type": 0,
       "value": "Kod kopyalandı"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "Adresi kopyala"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -100690,6 +100868,18 @@
     {
       "type": 0,
       "value": "Kodu elle gir"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "Hesabınızı oluşturmak için Silo’da sunucu adresini ve kodu girin. Bu koda sahip olan herkes sizin yerinize katılabilir. Kodu gizli tutun."
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "Oturum açmak için Silo’da sunucu adresini ve kodu girin. Bu koda sahip olan herkes bu hesapta oturum açabilir. Kodu gizli tutun."
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -151065,6 +151255,12 @@
     {
       "type": 0,
       "value": "Yıl"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "Özel"
     }
   ],
   "web.settings.overlays.category.metadata.description": [

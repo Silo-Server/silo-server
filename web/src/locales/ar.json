@@ -4023,6 +4023,18 @@
       "value": "عدد الحلقات في المسلسلات التي لم تبدأها"
     }
   ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "تجاوزات لكل ملف شخصي لشارات الملصقات المخصّصة التي يحددها الخادم."
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "شارات الملصقات المخصّصة"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -96383,6 +96395,187 @@
       "value": "الألوان"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "حذف"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "يؤدي هذا إلى إزالة الطبقة المخصّصة وتعيينات شاراتها من جميع البطاقات. تبقى الصور المرفوعة في مكتبة الصور."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "حذف «"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "»؟"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "حذف "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "إدارة شارات الملصقات المخصّصة المعرّفة عبر v2 API باستخدام مفتاح API بنطاق "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "، والمستندة إلى قوائم عناوين محددة أو مجموعات، والتي كثيرًا ما تحافظ أدوات خارجية مثل Kometa على مزامنتها."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "لا توجد طبقات مخصّصة بعد. عرّفها عبر v2 API أو اربط أداة طبقات خارجية باستخدام مفتاح API بنطاق admin:overlays."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "تعذّر حذف الطبقة المخصّصة."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "تعذّر تحديث الطبقة المخصّصة."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "الطبقات المخصّصة"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "جارٍ تحميل الطبقات المخصّصة…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · عناصر محددة"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "مجموعة"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "حُذفت المجموعة المستندة إليها."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "لا عناوين"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "عنوان واحد"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "عنوانان"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " عناوين"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " عنوانًا"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " عنوان"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -133797,6 +133990,24 @@
       "value": "server"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "تم نسخ العنوان"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "تعذّر نسخ العنوان. حدده وانسخه يدويًا."
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "على iPhone أو iPad أو Mac، اختر «تسجيل الدخول باستخدام رمز» في Silo. إذا كنت على الجهاز نفسه، فالصق عنوان الخادم والرمز."
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -133807,6 +134018,12 @@
     {
       "type": 0,
       "value": "تم نسخ الرمز"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "نسخ العنوان"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -133843,6 +134060,18 @@
     {
       "type": 0,
       "value": "إدخال الرمز يدويًا"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "أدخل عنوان الخادم والرمز في Silo لإنشاء حسابك. يمكن لأي شخص لديه هذا الرمز الانضمام بدلًا منك. احتفظ به سرًا."
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "أدخل عنوان الخادم والرمز في Silo لتسجيل الدخول. يمكن لأي شخص لديه هذا الرمز تسجيل الدخول إلى هذا الحساب. احتفظ به سرًا."
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -199640,6 +199869,12 @@
     {
       "type": 0,
       "value": "السنة"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "مخصّصة"
     }
   ],
   "web.settings.overlays.category.metadata.description": [

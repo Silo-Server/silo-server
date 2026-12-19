@@ -3909,6 +3909,18 @@
       "value": "Брой епизоди на незапочнати сериали"
     }
   ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "Настройки за всеки профил, които заменят персонализираните значки на плакатите, зададени от сървъра."
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "Персонализирани значки на плакатите"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -69432,6 +69444,152 @@
       "value": "Цветове"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "Изтриване"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "Това премахва персонализираното наслагване и присвоените му значки от всички карти. Качените изображения остават в библиотеката с изображения."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "Да се изтрие ли „"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "“?"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "Изтриване на "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "Управление на персонализираните значки на плакатите, зададени чрез API v2 с API ключ "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", които се основават на изрични списъци със заглавия или на колекции и често се синхронизират от външни инструменти като Kometa."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "Все още няма персонализирани наслагвания. Задайте ги чрез API v2 или свържете инструмент за наслагвания от трета страна с API ключ admin:overlays."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Неуспешно изтриване на персонализираното наслагване."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "Неуспешно обновяване на персонализираното наслагване."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "Персонализирани наслагвания"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "Зареждат се персонализираните наслагвания…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · Изрични елементи"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "Колекция"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "Колекцията, на която се основава наслагването, е изтрита."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " заглавие"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " заглавия"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -101764,6 +101922,24 @@
       "value": "server"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "Адресът е копиран"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "Не можа да се копира адресът. Изберете го и го копирайте ръчно."
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "На iPhone, iPad или Mac изберете „Вход с код“ в Silo. Ако сте на същото устройство, поставете адреса на сървъра и кода."
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -101774,6 +101950,12 @@
     {
       "type": 0,
       "value": "Кодът е копиран"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "Копиране на адреса"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -101810,6 +101992,18 @@
     {
       "type": 0,
       "value": "Ръчно въвеждане на кода"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "Въведете адреса на сървъра и кода в Silo, за да създадете акаунта си. Всеки, който има този код, може да се присъедини вместо вас. Пазете го в тайна."
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "Въведете адреса на сървъра и кода в Silo, за да влезете. Всеки, който има този код, може да влезе в този акаунт. Пазете го в тайна."
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -153281,6 +153475,12 @@
     {
       "type": 0,
       "value": "Година"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "Персонализирани"
     }
   ],
   "web.settings.overlays.category.metadata.description": [

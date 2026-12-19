@@ -3942,6 +3942,18 @@
       "value": "Nombre d’episodis a les sèries no començades"
     }
   ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "Canvis per perfil a les insígnies personalitzades dels pòsters que defineix el servidor."
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "Insígnies personalitzades dels pòsters"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -76556,6 +76568,163 @@
       "value": "Colors"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "Elimina"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "S’eliminarà la superposició personalitzada i les seves assignacions d’insígnies de totes les targetes. Les imatges penjades es mantenen a la biblioteca d’imatges."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "Vols eliminar «"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "»?"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "Elimina "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "Gestiona les insígnies personalitzades dels pòsters definides mitjançant l’API v2 amb una clau d’API "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", basades en llistes explícites de títols o en col·leccions i sovint mantingudes sincronitzades per eines externes com Kometa."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "Encara no hi ha cap superposició personalitzada. Defineix-les mitjançant l’API v2 o connecta una eina de superposicions de tercers amb una clau d’API admin:overlays."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut eliminar la superposició personalitzada."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut actualitzar la superposició personalitzada."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "Superposicions personalitzades"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "S’estan carregant les superposicions personalitzades…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · Elements explícits"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "Col·lecció"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "S’ha eliminat la col·lecció associada."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " títol"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de títols"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " títols"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -110274,6 +110443,24 @@
       "value": "server"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "S’ha copiat l’adreça"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut copiar l’adreça. Selecciona-la i copia-la manualment."
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "A l’iPhone, l’iPad o el Mac, tria Inicia la sessió amb un codi a Silo. Si ets al mateix dispositiu, enganxa l’adreça del servidor i el codi."
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -110284,6 +110471,12 @@
     {
       "type": 0,
       "value": "S’ha copiat el codi"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "Copia l’adreça"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -110320,6 +110513,18 @@
     {
       "type": 0,
       "value": "Introdueix el codi manualment"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "Introdueix l’adreça del servidor i el codi a Silo per crear el teu compte. Qualsevol persona que tingui aquest codi s’hi pot unir en el teu lloc. Mantén-lo en privat."
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "Introdueix l’adreça del servidor i el codi a Silo per iniciar la sessió. Qualsevol persona que tingui aquest codi pot iniciar la sessió en aquest compte. Mantén-lo en privat."
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -165721,6 +165926,12 @@
     {
       "type": 0,
       "value": "Any"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "Personalitzades"
     }
   ],
   "web.settings.overlays.category.metadata.description": [

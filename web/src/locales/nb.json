@@ -3909,6 +3909,18 @@
       "value": "Antall episoder på serier du ikke har begynt på"
     }
   ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "Profilspesifikke overstyringer for egendefinerte plakatmerker som er definert på serveren."
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "Egendefinerte plakatmerker"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -69220,6 +69232,152 @@
       "value": "Farger"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "Slett"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "Dette fjerner det egendefinerte overlegget og merketildelingene fra alle kort. Opplastede bilder blir værende i bildebiblioteket."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "Slette «"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "»?"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "Slett "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "Administrer egendefinerte plakatmerker som er definert via v2-API-et med en API-nøkkel med "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ". De bygger på eksplisitte tittellister eller samlinger og holdes ofte synkronisert av eksterne verktøy som Kometa."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "Ingen egendefinerte overlegg ennå. Definer dem via v2-API-et, eller koble til et overleggsverktøy fra en tredjepart med en API-nøkkel med admin:overlays."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke slette det egendefinerte overlegget."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke oppdatere det egendefinerte overlegget."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "Egendefinerte overlegg"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "Laster inn egendefinerte overlegg …"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · Eksplisitte elementer"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "Samling"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "Den tilknyttede samlingen ble slettet."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tittel"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " titler"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -101412,6 +101570,24 @@
       "value": "server"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "Adressen er kopiert"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke kopiere adressen. Merk den og kopier den manuelt."
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "Velg Logg på med en kode i Silo på iPhone, iPad eller Mac. Hvis du er på samme enhet, limer du inn serveradressen og koden."
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -101422,6 +101598,12 @@
     {
       "type": 0,
       "value": "Koden er kopiert"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "Kopier adressen"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -101458,6 +101640,18 @@
     {
       "type": 0,
       "value": "Skriv inn koden manuelt"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "Skriv inn serveradressen og koden i Silo for å opprette kontoen din. Alle som har denne koden, kan bli med i ditt sted. Hold den privat."
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "Skriv inn serveradressen og koden i Silo for å logge på. Alle som har denne koden, kan logge på denne kontoen. Hold den privat."
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -152711,6 +152905,12 @@
     {
       "type": 0,
       "value": "År"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "Egendefinerte"
     }
   ],
   "web.settings.overlays.category.metadata.description": [

@@ -3929,6 +3929,18 @@
       "value": "शुरू न की गई सीरीज़ पर एपिसोड की संख्या"
     }
   ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "सर्वर पर तय किए गए कस्टम पोस्टर बैज के लिए हर प्रोफ़ाइल की अपनी सेटिंग।"
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "कस्टम पोस्टर बैज"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -68872,6 +68884,148 @@
       "value": "रंग"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "मिटाएँ"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "इससे कस्टम ओवरले और उसके बैज सभी कार्ड से हट जाते हैं। अपलोड की गई तस्वीरें इमेज लाइब्रेरी में बनी रहती हैं।"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "” मिटाएँ?"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " मिटाएँ"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " API कुंजी के साथ v2 API से तय किए गए कस्टम पोस्टर बैज मैनेज करें। ये साफ़ तौर पर चुनी गई टाइटल सूचियों या कलेक्शन पर आधारित होते हैं और अक्सर Kometa जैसे बाहरी टूल इन्हें सिंक में रखते हैं।"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "अभी कोई कस्टम ओवरले नहीं है। इन्हें v2 API से तय करें या admin:overlays API कुंजी से किसी थर्ड-पार्टी ओवरले टूल को कनेक्ट करें।"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "कस्टम ओवरले मिटाया नहीं जा सका।"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "कस्टम ओवरले अपडेट नहीं किया जा सका।"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "कस्टम ओवरले"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "कस्टम ओवरले लोड हो रहे हैं…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · चुने गए आइटम"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "कलेक्शन"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "इससे जुड़ा कलेक्शन मिटा दिया गया है।"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " टाइटल"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " टाइटल"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -101032,6 +101186,24 @@
       "value": "account"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "पता कॉपी किया गया"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "पता कॉपी नहीं किया जा सका। इसे चुनकर खुद कॉपी करें।"
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "iPhone, iPad या Mac पर Silo में “कोड से साइन इन करें” चुनें। अगर आप उसी डिवाइस पर हैं, तो सर्वर का पता और कोड पेस्ट करें।"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -101042,6 +101214,12 @@
     {
       "type": 0,
       "value": "कोड कॉपी किया गया"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "पता कॉपी करें"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -101078,6 +101256,18 @@
     {
       "type": 0,
       "value": "कोड मैन्युअल रूप से डालें"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "अपना खाता बनाने के लिए Silo में सर्वर का पता और कोड डालें। जिसके पास भी यह कोड है, वह आपकी जगह जुड़ सकता है। इसे निजी रखें।"
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "साइन इन करने के लिए Silo में सर्वर का पता और कोड डालें। जिसके पास भी यह कोड है, वह इस खाते में साइन इन कर सकता है। इसे निजी रखें।"
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -151899,6 +152089,12 @@
     {
       "type": 0,
       "value": "साल"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "कस्टम"
     }
   ],
   "web.settings.overlays.category.metadata.description": [

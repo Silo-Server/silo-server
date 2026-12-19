@@ -101582,6 +101582,24 @@
       "value": "server"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "Address copied"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t copy the address. Select it and copy it by hand."
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "On iPhone, iPad or Mac, choose Sign In with a Code in Silo. If you’re on the same device, paste the server address and code."
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -101592,6 +101610,12 @@
     {
       "type": 0,
       "value": "Code copied"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "Copy address"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -101628,6 +101652,18 @@
     {
       "type": 0,
       "value": "Enter the code manually"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "Enter the server address and code in Silo to create your account. Anyone with this code can join in your place. Keep it private."
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "Enter the server address and code in Silo to sign in. Anyone with this code can sign in to this account. Keep it private."
     }
   ],
   "web.auth.appCode.noScanCode": [

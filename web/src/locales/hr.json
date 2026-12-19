@@ -3942,6 +3942,18 @@
       "value": "Broj epizoda na nezapočetim serijama"
     }
   ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "Postavke po profilu za prilagođene oznake na posterima koje definira poslužitelj."
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "Prilagođene oznake na posterima"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -76574,6 +76586,163 @@
       "value": "Boje"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "Izbriši"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "Time se prilagođeni sloj i njegove dodijeljene oznake uklanjaju sa svih kartica. Prenesene slike ostaju u medijateci slika."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "Izbrisati „"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "“?"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "Izbriši "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "Upravljajte prilagođenim oznakama na posterima koje su definirane putem API-ja v2 s API ključem "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", temelje se na izričitim popisima naslova ili kolekcijama i često ih sinkroniziraju vanjski alati poput Kometa."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "Još nema prilagođenih slojeva. Definirajte ih putem API-ja v2 ili povežite alat treće strane za slojeve s API ključem admin:overlays."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Brisanje prilagođenog sloja nije uspjelo."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "Ažuriranje prilagođenog sloja nije uspjelo."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "Prilagođeni slojevi"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "Učitavanje prilagođenih slojeva…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · Izričite stavke"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "Kolekcija"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "Pripadajuća kolekcija je izbrisana."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " naslov"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " naslova"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " naslova"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -110323,6 +110492,24 @@
       "value": "server"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "Adresa je kopirana"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "Nije moguće kopirati adresu. Odaberite je i kopirajte ručno."
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "Na iPhoneu, iPadu ili Macu odaberite „Prijava kodom“ u aplikaciji Silo. Ako ste na istom uređaju, zalijepite adresu poslužitelja i kod."
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -110333,6 +110520,12 @@
     {
       "type": 0,
       "value": "Kôd je kopiran"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "Kopiraj adresu"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -110369,6 +110562,18 @@
     {
       "type": 0,
       "value": "Unesite kod ručno"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "Unesite adresu poslužitelja i kod u aplikaciji Silo da biste izradili račun. Svatko s ovim kodom može se pridružiti umjesto vas. Ne dijelite ga."
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "Unesite adresu poslužitelja i kod u aplikaciji Silo da biste se prijavili. Svatko s ovim kodom može se prijaviti na ovaj račun. Ne dijelite ga."
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -165626,6 +165831,12 @@
     {
       "type": 0,
       "value": "Godina"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "Prilagođene"
     }
   ],
   "web.settings.overlays.category.metadata.description": [
