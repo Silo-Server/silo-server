@@ -206,12 +206,17 @@ func (m *ArtifactManager) storageLocations(ctx context.Context, readyByNode map[
 // gates (an administrator asked for clean-up now); only limits enforcement to
 // one location ("" for all). It returns the bytes it freed.
 func (m *ArtifactManager) maintainStorage(ctx context.Context, force bool, only string) int64 {
+	freed, _ := m.maintainStoragePass(ctx, force, only)
+	return freed
+}
+
+func (m *ArtifactManager) maintainStoragePass(ctx context.Context, force bool, only string) (int64, bool) {
 	if m.repo == nil {
-		return 0
+		return 0, false
 	}
 	m.recordServerSample(ctx)
 	if !force && !m.maintenanceDueEvery(&m.lastStorageSweep, storageMaintenanceInterval) {
-		return 0
+		return 0, false
 	}
 	var freed int64
 	ran, err := m.repo.WithMaintenanceLock(ctx, func(ctx context.Context) error {
@@ -231,7 +236,7 @@ func (m *ArtifactManager) maintainStorage(ctx context.Context, force bool, only 
 		m.cleanupRemoteOrphans(ctx)
 		m.notifyStorageChanged(ctx)
 	}
-	return freed
+	return freed, true
 }
 
 // maintenanceDueEvery is maintenanceDue with its own interval.
