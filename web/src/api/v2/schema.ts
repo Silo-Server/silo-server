@@ -39430,12 +39430,12 @@ export interface components {
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
       available: boolean;
-      /** @description GET /onboarding/flow accepts format=compact and returns the one-sheet introduction */
-      compact_flow: boolean;
-      /** @description The compact flow carries the administrator's onboarding policy (welcome_message, require_ack) */
-      policy: boolean;
-      /** @description Administrator replay requests are served under /onboarding/replays */
-      replays: boolean;
+      /** @description Present and true when GET /onboarding/flow accepts format=compact and returns the one-sheet introduction; absent means false, as on a server from before onboarding v2 */
+      compact_flow?: boolean;
+      /** @description Present and true when the compact flow carries the administrator's onboarding policy (welcome_message, require_ack); absent means false, as on a server from before onboarding v2 */
+      policy?: boolean;
+      /** @description Present and true when administrator replay requests are served under /onboarding/replays; absent means false, as on a server from before onboarding v2 */
+      replays?: boolean;
       /** @description Opaque revision of this document */
       revision: string;
       revision_guarded: boolean;
@@ -39444,8 +39444,8 @@ export interface components {
        * @enum {string}
        */
       state: "available" | "disabled" | "not_configured" | "unsupported";
-      /** @description GET /onboarding/tasks and PUT /onboarding/tasks/{id} are served */
-      tasks: boolean;
+      /** @description Present and true when GET /onboarding/tasks and PUT /onboarding/tasks/{id} are served; absent means false, as on a server from before onboarding v2 */
+      tasks?: boolean;
     };
     OnboardingFlow: {
       steps: components["schemas"]["OnboardingStep"][];

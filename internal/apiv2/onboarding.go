@@ -70,10 +70,10 @@ type OnboardingCapabilitiesOutputBody struct {
 	Capability
 	Available       bool `json:"available"`
 	RevisionGuarded bool `json:"revision_guarded"`
-	CompactFlow     bool `json:"compact_flow" doc:"GET /onboarding/flow accepts format=compact and returns the one-sheet introduction"`
-	Tasks           bool `json:"tasks" doc:"GET /onboarding/tasks and PUT /onboarding/tasks/{id} are served"`
-	Replays         bool `json:"replays" doc:"Administrator replay requests are served under /onboarding/replays"`
-	Policy          bool `json:"policy" doc:"The compact flow carries the administrator's onboarding policy (welcome_message, require_ack)"`
+	CompactFlow     bool `json:"compact_flow,omitempty" doc:"Present and true when GET /onboarding/flow accepts format=compact and returns the one-sheet introduction; absent means false, as on a server from before onboarding v2"`
+	Tasks           bool `json:"tasks,omitempty" doc:"Present and true when GET /onboarding/tasks and PUT /onboarding/tasks/{id} are served; absent means false, as on a server from before onboarding v2"`
+	Replays         bool `json:"replays,omitempty" doc:"Present and true when administrator replay requests are served under /onboarding/replays; absent means false, as on a server from before onboarding v2"`
+	Policy          bool `json:"policy,omitempty" doc:"Present and true when the compact flow carries the administrator's onboarding policy (welcome_message, require_ack); absent means false, as on a server from before onboarding v2"`
 }
 
 // OnboardingTask is one onboarding prompt the active profile has answered,

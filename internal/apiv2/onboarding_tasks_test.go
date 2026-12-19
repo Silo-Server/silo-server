@@ -73,10 +73,17 @@ func TestOnboardingCapabilitiesAdvertiseCompactFlowAndTasks(t *testing.T) {
 	h := onboardingTaskHandler(t, onboarding.Gates{})
 	rec := do(t, h, http.MethodGet, Prefix+"/onboarding/capabilities", "", with(bearer(memberToken), "X-Profile-Id", "p-owner"))
 	got := decodeOnboarding[map[string]any](t, rec.Code, rec.Body.Bytes())
-	want := map[string]any{"available": true, "revision_guarded": true, "compact_flow": true, "tasks": true, "replays": false, "policy": false}
+	want := map[string]any{"available": true, "revision_guarded": true, "compact_flow": true, "tasks": true}
 	for key, value := range want {
 		if got[key] != value {
 			t.Errorf("%s = %v, want %v (body %s)", key, got[key], value, rec.Body.String())
+		}
+	}
+	// Flags for parts not served yet are absent, which reads as false, so
+	// adding them later stays an additive change.
+	for _, key := range []string{"replays", "policy"} {
+		if _, ok := got[key]; ok {
+			t.Errorf("%s is present (body %s); a part not served yet leaves its flag out", key, rec.Body.String())
 		}
 	}
 }

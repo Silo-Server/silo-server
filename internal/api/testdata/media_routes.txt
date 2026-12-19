@@ -1017,6 +1017,8 @@ GET /api/v2/onboarding/capabilities	non-media
 GET /api/v2/onboarding/flow	non-media
 PUT /api/v2/onboarding/progress	non-media
 GET /api/v2/onboarding/state	non-media
+GET /api/v2/onboarding/tasks	non-media
+PUT /api/v2/onboarding/tasks/{id}	non-media
 GET /api/v2/openapi.json	non-media
 GET /api/v2/overlay-images/{ref}	non-media
 HEAD /api/v2/overlay-images/{ref}	non-media
@@ -2278,6 +2280,8 @@ GET /api/v2/onboarding/capabilities	non-media
 GET /api/v2/onboarding/flow	non-media
 PUT /api/v2/onboarding/progress	non-media
 GET /api/v2/onboarding/state	non-media
+GET /api/v2/onboarding/tasks	non-media
+PUT /api/v2/onboarding/tasks/{id}	non-media
 GET /api/v2/openapi.json	non-media
 GET /api/v2/overlay-images/{ref}	non-media
 HEAD /api/v2/overlay-images/{ref}	non-media

@@ -685,9 +685,9 @@ If-Match returns 428, a stale validator returns 412 with the current ETag, and
 tour returns 409. Success returns the acknowledged state and its new ETag.
 The three routes require a verified active profile; progress is demo-restricted.
 `GET /api/v2/onboarding/capabilities` exposes `available`, `revision_guarded`,
-`compact_flow`, `tasks`, `replays` and `policy`. A client that doesn't see a
-flag, or sees it false, shows nothing that depends on it. `replays` and `policy`
-are false until administrator replays and the onboarding policy ship.
+`compact_flow`, `tasks`, `replays` and `policy`, each present only when true. A
+client that doesn't see a flag shows nothing that depends on it. `replays` and
+`policy` stay absent until administrator replays and the onboarding policy ship.
 
 Both SQLite and PostgreSQL atomically check revisions on insertion/update.
 Database triggers advance the revision on every write, so a concurrent write
