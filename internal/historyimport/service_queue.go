@@ -187,6 +187,11 @@ func (s *Service) providerForClaim(ctx context.Context, run *Run, claim RunClaim
 		if err := s.admitPersonal(ctx, run.ConnectionMode == ConnectionModePredefined); err != nil {
 			return nil, err
 		}
+		// So is the profile: one made a child profile since the run was
+		// queued gets no personal import.
+		if err := s.AdmitPersonalProfile(ctx, run.UserID, run.ProfileID); err != nil {
+			return nil, err
+		}
 		credential, err := s.repo.readPersonalRunCredentials(ctx, claim)
 		if err != nil {
 			return nil, err

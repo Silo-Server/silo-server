@@ -40,6 +40,7 @@ type HistoryImportPolicy struct {
 	AdminSourcesAllowed bool                          `json:"admin_sources_allowed" doc:"Whether the caller may import from the sources an admin set up (listHistoryImportSources)" example:"true"`
 	OwnServersAllowed   bool                          `json:"own_servers_allowed" doc:"Whether the caller may sign in to their own Plex, Emby or Jellyfin server or account to import from it" example:"true"`
 	WatchProviders      []HistoryImportPolicyProvider `json:"watch_providers" doc:"Installed watch providers that can import history; empty, never null"`
+	ChildProfile        bool                          `json:"child_profile,omitempty" doc:"Present and true when the acting profile is a child profile. A child profile never imports watch history on its own, whatever the policy: admin_sources_allowed and own_servers_allowed are false, and the personal import operations answer 403 personal_import_not_allowed. An admin-run import may still write into it. Absent means false" example:"true"`
 }
 
 // HistoryImportPolicyOutput is the getHistoryImportPolicy response.
@@ -123,12 +124,24 @@ func (reg *Registry) getHistoryImportPolicy(ctx context.Context, _ *struct{}) (*
 			return nil, historyImportProblem(err)
 		}
 	}
+	userID, p := actingUserID(ctx)
+	if p != nil {
+		return nil, p
+	}
+	child := false
+	if err := reg.deps.HistoryImports.AdmitPersonalProfile(ctx, userID, profileFrom(ctx)); err != nil {
+		if !errors.Is(err, historyimport.ErrChildProfileImport) {
+			return nil, historyImportProblem(err)
+		}
+		child = true
+	}
 	return &HistoryImportPolicyOutput{
 		Body: HistoryImportPolicy{
 			PersonalImports:     policy.PersonalImports,
-			AdminSourcesAllowed: policy.AdminSourcesAllowed(),
-			OwnServersAllowed:   policy.OwnServersAllowed(),
+			AdminSourcesAllowed: policy.AdminSourcesAllowed() && !child,
+			OwnServersAllowed:   policy.OwnServersAllowed() && !child,
 			WatchProviders:      reg.historyImportPolicyProviders(policy),
+			ChildProfile:        child,
 		},
 	}, nil
 }

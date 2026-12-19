@@ -27,6 +27,16 @@ func (h *HistoryImportHandler) ListImportSources(ctx context.Context) ([]history
 	return h.service.ListUserSources(ctx)
 }
 
+// AdmitPersonalProfile is the seam the personal import operations that act
+// for the account (source listing, plex.tv and Emby Connect sign-in) call with
+// the acting profile: a child profile is refused with the policy's 403.
+func (h *HistoryImportHandler) AdmitPersonalProfile(ctx context.Context, userID int, profileID string) error {
+	if err := h.service.AdmitPersonalProfile(ctx, userID, profileID); err != nil {
+		return historyImportAPIError(err)
+	}
+	return nil
+}
+
 // PersonalPolicy is the seam behind getHistoryImportPolicy: the server-wide
 // personal import policy.
 func (h *HistoryImportHandler) PersonalPolicy(ctx context.Context) (historyimport.PersonalPolicy, error) {

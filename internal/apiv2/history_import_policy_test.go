@@ -135,3 +135,25 @@ func TestAdminHistoryImportPolicyGuardedWrite(t *testing.T) {
 		t.Fatal("stale write replaced the policy")
 	}
 }
+
+// A child profile reads that it may import from nothing, whatever the policy
+// allows the account's other profiles.
+func TestHistoryImportPolicyForChildProfile(t *testing.T) {
+	fake := fixtureHistoryImports()
+	fake.childProfiles = map[string]bool{"p-owner": true}
+	h := newTestHandler(t, historyImportDeps(fake))
+	rec := do(t, h, http.MethodGet, "/api/v2/history-imports/policy", "", mainProfile(memberToken))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("policy read: %d %s", rec.Code, rec.Body.String())
+	}
+	var got HistoryImportPolicy
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if !got.ChildProfile || got.AdminSourcesAllowed || got.OwnServersAllowed {
+		t.Fatalf("child profile policy = %+v, want child_profile and nothing allowed", got)
+	}
+	if got := readHistoryImportPolicy(t, h); got.ChildProfile || !got.OwnServersAllowed {
+		t.Fatalf("no acting profile: policy = %+v, want today's behaviour", got)
+	}
+}

@@ -34,12 +34,17 @@ var (
 	// ErrPersonalPolicyUnavailable: the policy could not be read, so nothing
 	// that depends on it was allowed.
 	ErrPersonalPolicyUnavailable = errors.New("personal import policy unavailable")
+	// ErrChildProfileImport: the request acts as a child profile, or writes
+	// into one. A child profile never imports watch history on its own,
+	// whatever the policy says; an admin-run import may still write into it.
+	ErrChildProfileImport = errors.New("child profiles can't import watch history on their own")
 )
 
 // Messages for the refusals, safe to show the person who was refused.
 const (
 	PersonalImportsOffMessage       = "Personal imports are turned off on this server."
 	PersonalSourceNotAllowedMessage = "This server only allows imports from servers the admin set up."
+	ChildProfileImportMessage       = "Child profiles can't import watch history on their own. An admin can import it for this profile."
 )
 
 // PersonalPolicyMessage returns the message for err when it is a refusal
@@ -50,6 +55,8 @@ func PersonalPolicyMessage(err error) (string, bool) {
 		return PersonalImportsOffMessage, true
 	case errors.Is(err, ErrPersonalSourceNotAllowed):
 		return PersonalSourceNotAllowedMessage, true
+	case errors.Is(err, ErrChildProfileImport):
+		return ChildProfileImportMessage, true
 	}
 	return "", false
 }

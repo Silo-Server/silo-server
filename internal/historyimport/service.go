@@ -149,6 +149,30 @@ func (s *Service) admitPersonalRun(ctx context.Context, input CreateRunInput) er
 	return s.admitPersonal(ctx, adminSource)
 }
 
+// AdmitPersonalProfile refuses a personal import operation that acts as,
+// or writes into, a child profile of the account (ErrChildProfileImport).
+// profileID "" is the account acting with no profile, which a child profile
+// can't be. A profile the account doesn't hold passes here; the operation's
+// own ownership check answers it. A failed read refuses with
+// ErrPersonalPolicyUnavailable, so nothing is allowed on a guess.
+func (s *Service) AdmitPersonalProfile(ctx context.Context, userID int, profileID string) error {
+	if s == nil || profileID == "" || s.stores == nil {
+		return nil
+	}
+	store, err := s.stores.ForUser(ctx, userID)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrPersonalPolicyUnavailable, err)
+	}
+	profile, err := store.GetProfile(ctx, profileID)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrPersonalPolicyUnavailable, err)
+	}
+	if profile != nil && profile.IsChild {
+		return ErrChildProfileImport
+	}
+	return nil
+}
+
 // SetSignalsChangedNotifier installs where a run reports that it changed the
 // importing profile's recommendation signals.
 func (s *Service) SetSignalsChangedNotifier(notifier SignalsChangedNotifier) {
@@ -346,6 +370,9 @@ func (s *Service) CreateRun(ctx context.Context, userID int, input CreateRunInpu
 	// The policy is checked first, so a refused request never reaches the
 	// server or account it named.
 	if err := s.admitPersonalRun(ctx, input); err != nil {
+		return nil, err
+	}
+	if err := s.AdmitPersonalProfile(ctx, userID, input.ProfileID); err != nil {
 		return nil, err
 	}
 

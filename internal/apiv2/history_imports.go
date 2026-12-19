@@ -26,6 +26,22 @@ type HistoryImportService interface {
 	CreatePlexPin(context.Context, int) (*historyimport.PlexPinResponse, error)
 	CheckPlexPin(context.Context, int, string) (*historyimport.PlexCheckResponse, error)
 	LoginEmbyConnect(context.Context, int, historyimport.LoginConnectInput) (*historyimport.ConnectSessionLoginResult, error)
+	// AdmitPersonalProfile refuses a personal import acting as a child
+	// profile (403 personal_import_not_allowed).
+	AdmitPersonalProfile(ctx context.Context, userID int, profileID string) error
+}
+
+// admitHistoryImportProfile runs the child-profile rule for an operation that
+// acts for the account rather than writing into a named profile.
+func admitHistoryImportProfile(ctx context.Context, svc HistoryImportService) (int, *Problem) {
+	userID, p := actingUserID(ctx)
+	if p != nil {
+		return 0, p
+	}
+	if err := svc.AdmitPersonalProfile(ctx, userID, profileFrom(ctx)); err != nil {
+		return 0, historyImportProblem(err)
+	}
+	return userID, nil
 }
 
 // profileScopedHistoryImports enforces which of the account's profiles the
@@ -374,6 +390,9 @@ func (reg *Registry) listHistoryImportSources(ctx context.Context, _ *struct{}) 
 	if p != nil {
 		return nil, p
 	}
+	if _, p := admitHistoryImportProfile(ctx, svc); p != nil {
+		return nil, p
+	}
 	sources, err := svc.ListImportSources(ctx)
 	if err != nil {
 		return nil, historyImportProblem(err)
@@ -508,7 +527,7 @@ func (reg *Registry) createPlexPin(ctx context.Context, _ *struct{}) (*PlexPinOu
 	if p != nil {
 		return nil, p
 	}
-	userID, p := actingUserID(ctx)
+	userID, p := admitHistoryImportProfile(ctx, svc)
 	if p != nil {
 		return nil, p
 	}
@@ -524,7 +543,7 @@ func (reg *Registry) checkPlexPin(ctx context.Context, in *PlexPinCheckInput) (*
 	if p != nil {
 		return nil, p
 	}
-	userID, p := actingUserID(ctx)
+	userID, p := admitHistoryImportProfile(ctx, svc)
 	if p != nil {
 		return nil, p
 	}
@@ -544,7 +563,7 @@ func (reg *Registry) loginEmbyConnect(ctx context.Context, in *EmbyConnectLoginI
 	if p != nil {
 		return nil, p
 	}
-	userID, p := actingUserID(ctx)
+	userID, p := admitHistoryImportProfile(ctx, svc)
 	if p != nil {
 		return nil, p
 	}

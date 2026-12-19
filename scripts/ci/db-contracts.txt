@@ -1473,6 +1473,7 @@
 ./internal/api/handlers TestTasteSeedRechecksCachedTitlesDB
 ./internal/api/handlers TestWatchedFilterDoesNotFallBackToPostgres
 ./internal/historyimport TestImportRunReportsSignalChangesOncePostgres
+./internal/historyimport TestQueuedPersonalRunRefusedForChildProfileDB
 ./internal/metadata TestMergeKeepsTheSourceEmbeddingPostgres
 ./internal/metadata TestMergeMarksMovedProfilesStalePostgres
 ./internal/recommendations TestCacheRefreshedAtPostgres
