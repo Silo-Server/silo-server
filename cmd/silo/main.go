@@ -2754,6 +2754,11 @@ func main() {
 			pool := userdb.NewUserDBPool(poolConfig)
 			sqlite := userdb.NewSQLiteProvider(pool).WithProfileDefaults(settingsRepo)
 			if deps.DB != nil {
+				sqlite.WithPlaybackClock(func(ctx context.Context) (time.Time, error) {
+					var now time.Time
+					err := deps.DB.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&now)
+					return now, err
+				})
 				sqlite.WithPartyCleanup(appCtx, watchtogether.NewRepository(deps.DB))
 			}
 			userStoreProvider = sqlite

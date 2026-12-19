@@ -8,19 +8,25 @@ import (
 	"time"
 )
 
-// SequencedPlaybackProgressWriter orders a heartbeat against the same attempt's
-// final stop. A skipped sample reports written=false and has no side effects.
+// PlaybackSample identifies the accepted heartbeat independently of when a
+// replica persists it. A replay carries the same identity and acceptance time.
+type PlaybackSample struct {
+	SessionID  string
+	Sequence   int64
+	AcceptedAt time.Time
+}
+
+// SequencedPlaybackProgressWriter commits an ordered heartbeat and its file
+// hints together. A skipped sample has no side effects.
 type SequencedPlaybackProgressWriter interface {
-	WriteSequencedPlaybackProgress(ctx context.Context, sessionID string, sequence int64, profileID, mediaItemID string,
+	WriteSequencedPlaybackProgress(ctx context.Context, sample PlaybackSample, profileID, mediaItemID string,
 		position, duration float64, thresholds ProgressThresholds, hints VersionHints) (written, completed bool, err error)
 }
 
-// WritePlaybackProgress prefers the attempt fence. Stores without a shared
-// attempt table use their ordinary progress write.
-func WritePlaybackProgress(ctx context.Context, store UserStore, sessionID string, sequence int64, profileID, mediaItemID string,
+func WritePlaybackProgress(ctx context.Context, store UserStore, sample PlaybackSample, profileID, mediaItemID string,
 	position, duration float64, thresholds ProgressThresholds, hints VersionHints) (written, completed bool, err error) {
 	if writer, ok := store.(SequencedPlaybackProgressWriter); ok {
-		return writer.WriteSequencedPlaybackProgress(ctx, sessionID, sequence, profileID, mediaItemID, position, duration, thresholds, hints)
+		return writer.WriteSequencedPlaybackProgress(ctx, sample, profileID, mediaItemID, position, duration, thresholds, hints)
 	}
 	if _, _, skip := ResolveProgressState(position, duration, thresholds); skip {
 		return false, false, nil
@@ -44,6 +50,10 @@ type PlaybackStopWrite struct {
 	Hints           VersionHints
 	SpannedTargets  []MarkWatchedTarget
 	SpannedHistory  []WatchHistoryEntry
+	// Expiry is nil for explicit stops. An expiry with no reported sample
+	// (sequence zero) records history only: start may have read a resume
+	// position before another device finished the item.
+	Expiry *PlaybackSample
 }
 
 type PlaybackStopWriter interface {
@@ -98,8 +108,8 @@ func UpdateProgressReportingCompletion(ctx context.Context, store UserStore, pro
 	if _, pastThreshold, skip := ResolveProgressState(position, duration, thresholds); skip || !pastThreshold {
 		return false, store.UpdateProgress(ctx, profileID, mediaItemID, position, duration, thresholds)
 	}
-	prior, priorErr := store.GetProgress(ctx, profileID, mediaItemID)
-	wasCompleted := priorErr == nil && prior != nil && prior.Completed
+	prior, err := store.GetProgress(ctx, profileID, mediaItemID)
+	wasCompleted := err == nil && prior != nil && prior.Completed
 	if err := store.UpdateProgress(ctx, profileID, mediaItemID, position, duration, thresholds); err != nil {
 		return false, err
 	}
