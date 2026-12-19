@@ -153,7 +153,7 @@ func seedFileSnapshots(ctx context.Context, pool *pgxpool.Pool, folder *models.M
 		batch.Queue(scannedGroupSnapshot.fileSQL, scannedGroupSnapshot.upsertArgs(folderID, groups.ScannedGroups)...)
 		observedLocationSnapshot.queueFileSnapshot(batch, folderID, groups.Locations)
 		groupLocationSnapshot.queueFileSnapshot(batch, folderID, groups.GroupLocations)
-		queueSnapshotRepair(batch, folderID, *g, previous)
+		queueSnapshotRepair(batch, folderID, *g, previous, false)
 	}
 	if g.State != groupStateResolved {
 		write(batch)
@@ -230,7 +230,7 @@ func recheckGroupSnapshot(ctx context.Context, pool *pgxpool.Pool, folder *model
 		for _, table := range []string{observedLocationSnapshot.name, groupLocationSnapshot.name} {
 			updates.Queue(snapshotFolderLockSQL(table), snapshotFolderLockArg(folder.ID))
 		}
-		queueSnapshotRepair(updates, folder.ID, g, file)
+		queueSnapshotRepair(updates, folder.ID, g, file, false)
 		return tx.SendBatch(ctx, updates).Close()
 	})
 }
@@ -403,32 +403,68 @@ func repairConflictedLocations(ctx context.Context, pool *pgxpool.Pool, folderID
 		batch.Queue(snapshotFolderLockSQL(table), snapshotFolderLockArg(folderID))
 	}
 	for root := range locations {
-		queueSnapshotRepair(batch, folderID, models.ScannedMediaGroup{SampleObservedRootPath: root}, nil)
+		queueSnapshotRepair(batch, folderID, models.ScannedMediaGroup{SampleObservedRootPath: root}, nil, true)
 	}
 	return sendSnapshotBatch(ctx, pool, batch)
 }
 
-func queueSnapshotRepair(batch *pgx.Batch, folderID int, current models.ScannedMediaGroup, previous *scanStateFile) {
+// queueSnapshotRepair repairs the location at current's sample root, the
+// groups current and previous name, and samples that left that root.
+// allGroups also rechecks every group that samples or links the root, which
+// a directory scan's conflict needs because it names no group.
+func queueSnapshotRepair(batch *pgx.Batch, folderID int, current models.ScannedMediaGroup, previous *scanStateFile, allGroups bool) {
 	var previousVersion int
 	var previousKey string
 	if previous != nil {
 		previousVersion, previousKey = previous.GroupKeyVersion, previous.ContentGroupKey
 	}
-	batch.Queue(fileSnapshotRepairSQL, folderID, current.SampleObservedRootPath, previousVersion, previousKey, current.State, current.SampleFilePath)
+	batch.Queue(fileSnapshotRepairSQL, folderID, current.SampleObservedRootPath, previousVersion, previousKey, current.State, current.SampleFilePath,
+		allGroups, current.GroupKeyVersion, current.ContentGroupKey)
 }
 
 // The roots API advertises each group's sample as its override path. Check
 // the scanned root and retained samples against the same view of media_files.
 // Another scan may have committed file changes without updating locations.
 // Old links survive retries, and the sample itself can predate those links.
-const fileSnapshotRepairSQL = `WITH candidates AS (
+//
+// A flat library keeps thousands of groups at one root, so only recheck all
+// of them when the root splits, stops being split or has no location yet.
+// Otherwise no group there gains or loses an alternative root, and only the
+// named groups and samples that left the root can need a repair.
+const fileSnapshotRepairSQL = `WITH here AS MATERIALIZED (
+	-- Group first: a hash aggregate on two columns is far cheaper than
+	-- count(DISTINCT) over row values at a root with thousands of groups.
+	SELECT count(*) AS groups, min(group_key_version) AS version, min(content_group_key) AS key,
+		COALESCE(sum(files), 0) AS files, min(sample) AS sample, min(location_type) AS location_type
+	FROM (
+		SELECT group_key_version, content_group_key, count(*) AS files,
+			min(file_path) AS sample, min(base_type) AS location_type
+		FROM media_files WHERE media_folder_id = $1 AND observed_root_path = $2
+			AND missing_since IS NULL
+		GROUP BY group_key_version, content_group_key
+	) per_group
+), reshaped AS MATERIALIZED (
+	SELECT $7::bool OR NOT EXISTS (
+		SELECT 1 FROM observed_media_locations l CROSS JOIN here h
+		WHERE l.media_folder_id = $1 AND l.observed_root_path = $2
+			AND (l.content_group_count = 1) = (h.groups = 1)
+	) AS all_groups
+), candidates AS (
 	SELECT $3::int AS group_key_version, $4::text AS content_group_key WHERE $4 <> ''
 	UNION
-	SELECT group_key_version, content_group_key FROM media_group_locations
-	WHERE media_folder_id = $1 AND observed_root_path = $2
+	SELECT $8::int, $9::text WHERE $9 <> ''
 	UNION
-	SELECT group_key_version, content_group_key FROM scanned_media_groups
-	WHERE media_folder_id = $1 AND sample_observed_root_path = $2
+	SELECT group_key_version, content_group_key FROM media_group_locations
+	WHERE media_folder_id = $1 AND observed_root_path = $2 AND (SELECT all_groups FROM reshaped)
+	UNION
+	SELECT g.group_key_version, g.content_group_key FROM scanned_media_groups g
+	WHERE g.media_folder_id = $1 AND g.sample_observed_root_path = $2
+		AND ((SELECT all_groups FROM reshaped) OR NOT EXISTS (
+			SELECT 1 FROM media_files f
+			WHERE f.media_folder_id = $1 AND f.file_path = g.sample_file_path
+				AND f.observed_root_path = g.sample_observed_root_path AND f.missing_since IS NULL
+				AND f.group_key_version = g.group_key_version AND f.content_group_key = g.content_group_key
+		))
 ), affected AS (
 	SELECT g.group_key_version, g.content_group_key, g.sample_observed_root_path, g.sample_file_path, g.state,
 		EXISTS (
@@ -440,15 +476,19 @@ const fileSnapshotRepairSQL = `WITH candidates AS (
 	FROM candidates JOIN scanned_media_groups g USING (group_key_version, content_group_key)
 	WHERE g.media_folder_id = $1
 ), roots AS (
-	SELECT $2::text AS observed_root_path
-	UNION
-	SELECT sample_observed_root_path FROM affected
+	SELECT sample_observed_root_path AS observed_root_path FROM affected
+	EXCEPT
+	SELECT $2::text
 ), membership AS MATERIALIZED (
-	SELECT r.observed_root_path, m.groups, m.files, m.sample, m.location_type,
-		CASE WHEN r.observed_root_path = $2 AND ($5 = 'ambiguous'
-			OR (m.files = 1 AND m.sample = $6)) THEN NULLIF($5, '') END AS new_state,
-		CASE WHEN m.groups = 1 THEN m.version ELSE 0 END AS version,
-		CASE WHEN m.groups = 1 THEN m.key ELSE '' END AS key
+	SELECT $2::text AS observed_root_path, h.groups, h.files, h.sample, h.location_type,
+		CASE WHEN $5 = 'ambiguous' OR (h.files = 1 AND h.sample = $6) THEN NULLIF($5, '') END AS new_state,
+		CASE WHEN h.groups = 1 THEN h.version ELSE 0 END AS version,
+		CASE WHEN h.groups = 1 THEN h.key ELSE '' END AS key
+	FROM here h
+	UNION ALL
+	SELECT r.observed_root_path, m.groups, m.files, m.sample, m.location_type, NULL::text,
+		CASE WHEN m.groups = 1 THEN m.version ELSE 0 END,
+		CASE WHEN m.groups = 1 THEN m.key ELSE '' END
 	FROM roots r CROSS JOIN LATERAL (
 		SELECT count(DISTINCT (group_key_version, content_group_key)) AS groups,
 			min(group_key_version) AS version, min(content_group_key) AS key,

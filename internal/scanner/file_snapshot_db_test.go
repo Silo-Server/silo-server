@@ -1443,6 +1443,38 @@ func TestSubtreeScanFinishesDepartureBeforeDeletingMissingFileDB(t *testing.T) {
 	}
 }
 
+// A scoped rescan of unchanged videos records sightings only while a full
+// scan holds the inventory lock (see the delayed confirmation test).
+// Otherwise it would rewrite each row and all its indexes on every rescan.
+func TestIdleSubtreeRescanLeavesUnchangedRowsDB(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	path := filepath.Join(root, "A (2025).mkv")
+	writeRelinkTestMedia(t, path, 1)
+	pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
+	snapshotReconcileScan(t, scan, folder)
+	written := func() time.Time {
+		t.Helper()
+		var at time.Time
+		if err := pool.QueryRow(ctx, `SELECT updated_at FROM media_files WHERE file_path = $1`, path).Scan(&at); err != nil {
+			t.Fatal(err)
+		}
+		return at
+	}
+	before := written()
+	for _, rescan := range []func() error{
+		func() error { _, err := scan.ScanSubtree(ctx, folder, root); return err },
+		func() error { return scan.ScanFile(ctx, path, folder) },
+	} {
+		if err := rescan(); err != nil {
+			t.Fatal(err)
+		}
+		if after := written(); !after.Equal(before) {
+			t.Errorf("idle rescan rewrote the unchanged row: %v -> %v", before, after)
+		}
+	}
+}
+
 // A full scan can start after a scoped scan saw a file but before its
 // sighting is written. Its missing pass must still retire the file.
 func TestDelayedSubtreeConfirmationDoesNotHideDeletionDB(t *testing.T) {
@@ -1466,6 +1498,13 @@ func TestDelayedSubtreeConfirmationDoesNotHideDeletionDB(t *testing.T) {
 				t.Fatal(err)
 			}
 			writeRelinkTestMedia(t, filepath.Join(root, "B (2024).mkv"), 2)
+			// Scoped scans write sightings only while a full scan holds
+			// the inventory lock, as the later inventory's scan would.
+			release, err := scan.fileRepo.holdFullScanInventory(ctx, folder.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer release()
 			var inventoryAt time.Time
 			scoped := newHookedScanner(t, "", tc.query, func() {
 				if err := os.Remove(path); err != nil {

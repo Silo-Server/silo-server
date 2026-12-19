@@ -1380,20 +1380,28 @@ func (s *Scanner) scanPaths(
 	wg.Wait()
 	// A worker may have seen a file long before the batch is written.
 	// Recheck after taking database time so a deletion during either the
-	// walk or the write can still be reconciled by a later full scan.
+	// walk or the write can still be reconciled by a later full scan. A
+	// full scan that starts after this check reads a later inventory time
+	// and walks the file itself, so without one the rows are only checked.
 	var observedAt time.Time
+	recheck := false
 	if len(pending) > 0 {
 		observedAt, err = s.scanInventoryTime(ctx)
 		if err != nil {
 			stopProgress()
 			return nil, err
 		}
+		recheck = s.fullScanInProgress(ctx, folder.ID)
 	}
 	for batch := range slices.Chunk(pending, s.fullScanBatchSize()) {
 		paths := batch[:0]
 		for _, path := range batch {
 			if ctx.Err() != nil {
 				break
+			}
+			if !recheck {
+				paths = append(paths, path)
+				continue
 			}
 			info, err := fspath.Stat(path)
 			if err == nil && info.IsDir() {
@@ -1415,7 +1423,7 @@ func (s *Scanner) scanPaths(
 		if ctx.Err() != nil {
 			break
 		}
-		if s.confirmUnchangedFilesAt(ctx, folder.ID, paths, &observedAt) {
+		if s.confirmSightings(ctx, folder.ID, paths, &observedAt, recheck) {
 			unchangedCount.Add(int64(len(paths)))
 			processedCount.Add(int64(len(paths)))
 			for range paths {
@@ -1684,6 +1692,13 @@ func (s *Scanner) scanFolderByRoots(
 	conflictedLocations := make(map[string]bool)
 	var staleSnapshots bool
 	var pendingMissing []scanPresence
+	// Scoped scans record sightings only while this lock shows a full scan
+	// that could miss a restored file. Take it before the inventory time.
+	releaseInventory, err := s.fileRepo.holdFullScanInventory(ctx, folder.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer releaseInventory()
 	inventoryAt, err := s.scanInventoryTime(ctx)
 	if err != nil {
 		return nil, err

@@ -208,17 +208,105 @@ func (s *Scanner) confirmUnchangedFiles(ctx context.Context, folderID int, paths
 	return s.confirmUnchangedFilesAt(ctx, folderID, paths, nil)
 }
 
+// Video scans pass observedAt. They write a sighting only while a full video
+// scan holds the folder's inventory lock (holdFullScanInventory); otherwise
+// they only check the rows, since no walk in progress can miss the file.
+// Book scans have no such lock and always write.
 func (s *Scanner) confirmUnchangedFilesAt(ctx context.Context, folderID int, paths []string, observedAt *time.Time) bool {
 	if scoped, _ := ctx.Value(scopedScanKey{}).(bool); !scoped || s.fileRepo == nil {
 		return true
 	}
-	ok, err := s.fileRepo.ConfirmPresent(ctx, folderID, paths, observedAt)
+	return s.confirmSightings(ctx, folderID, paths, observedAt, observedAt == nil || s.fullScanInProgress(ctx, folderID))
+}
+
+// confirmSightings writes the scoped sighting when record is set and
+// otherwise only checks that every path still has a present row.
+func (s *Scanner) confirmSightings(ctx context.Context, folderID int, paths []string, observedAt *time.Time, record bool) bool {
+	if scoped, _ := ctx.Value(scopedScanKey{}).(bool); !scoped || s.fileRepo == nil {
+		return true
+	}
+	confirm := s.fileRepo.presentRows
+	if record {
+		confirm = s.fileRepo.ConfirmPresent
+	}
+	ok, err := confirm(ctx, folderID, paths, observedAt)
 	if err != nil {
 		slog.WarnContext(ctx, "scanner: confirming unchanged files failed, indexing them again", "component", "scanner",
 			"folder_id", folderID, "files", len(paths), "error", err)
 		return false
 	}
 	return ok
+}
+
+// fullScanInventoryLockSQL names the lock a full video scan holds in shared
+// mode from before it reads its inventory time until its last cleanup.
+const fullScanInventoryLockSQL = `hashtextextended('scan-full-inventory:' || $1::int::text, 0)`
+
+// holdFullScanInventory takes the folder's inventory lock on a pooled
+// session. Several full scans can share it. The returned release always
+// returns the connection, and closes it when the unlock cannot be confirmed.
+func (r *FileRepository) holdFullScanInventory(ctx context.Context, folderID int) (func(), error) {
+	if r == nil {
+		return func() {}, nil
+	}
+	conn, err := r.pool.Acquire(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("acquiring full scan session: %w", err)
+	}
+	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock_shared(`+fullScanInventoryLockSQL+`)`, folderID); err != nil {
+		// A failed result cannot prove whether PostgreSQL took the lock.
+		_ = conn.Conn().Close(context.WithoutCancel(ctx))
+		conn.Release()
+		return nil, fmt.Errorf("taking full scan inventory lock: %w", err)
+	}
+	return func() {
+		closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		var unlocked bool
+		if err := conn.QueryRow(closeCtx, `SELECT pg_advisory_unlock_shared(`+fullScanInventoryLockSQL+`)`, folderID).Scan(&unlocked); err != nil || !unlocked {
+			_ = conn.Conn().Close(closeCtx)
+		}
+		conn.Release()
+	}, nil
+}
+
+// fullScanInProgress reports whether a full video scan of the folder may be
+// walking. It assumes one when the check fails, so sightings are kept.
+func (s *Scanner) fullScanInProgress(ctx context.Context, folderID int) bool {
+	if s.fileRepo == nil {
+		return false
+	}
+	running, err := s.fileRepo.fullScanRunning(ctx, folderID)
+	if err != nil {
+		slog.WarnContext(ctx, "scanner: checking for a full scan failed, recording sightings", "component", "scanner",
+			"folder_id", folderID, "error", err)
+		return true
+	}
+	return running
+}
+
+// fullScanRunning reports whether any full video scan of the folder holds
+// its inventory lock. The exclusive try lock ends with the statement.
+func (r *FileRepository) fullScanRunning(ctx context.Context, folderID int) (bool, error) {
+	var idle bool
+	if err := r.pool.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(`+fullScanInventoryLockSQL+`)`, folderID).Scan(&idle); err != nil {
+		return false, fmt.Errorf("checking for a full scan: %w", err)
+	}
+	return !idle, nil
+}
+
+// presentRows is ConfirmPresent without the write: it reports whether every
+// path still has a present row in the folder.
+func (r *FileRepository) presentRows(ctx context.Context, folderID int, paths []string, _ *time.Time) (bool, error) {
+	if len(paths) == 0 {
+		return true, nil
+	}
+	var present int
+	if err := r.pool.QueryRow(ctx, `SELECT count(*) FROM media_files
+		WHERE media_folder_id = $1 AND file_path = ANY($2) AND missing_since IS NULL`, folderID, paths).Scan(&present); err != nil {
+		return false, fmt.Errorf("checking present files: %w", err)
+	}
+	return present == len(paths), nil
 }
 
 // ConfirmPresent records that a scan saw the files at paths on disk by

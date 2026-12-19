@@ -1307,7 +1307,9 @@ func scanCostLibraryBudget(kind string) scanCostBudget {
 				"skipped_media_roots": {upd: 4},
 			},
 			// other includes the removed-path sweep: three batches of two statements (folder lock, delete).
-			statements:  map[string]int64{"finalize": 4, "match": 12, "other": 94},
+			// legitimate: the inventory lock and its release, which let scoped scans skip sightings
+			// while no full scan runs, and the unfinished-departure check before the trash sweep.
+			statements:  map[string]int64{"finalize": 4, "match": 12, "other": 97},
 			folderReads: 4,
 		}
 	}
@@ -1322,22 +1324,24 @@ func scanCostLibraryBudget(kind string) scanCostBudget {
 			"skipped_media_roots": {upd: 1},
 		},
 		// other includes the removed-path sweep: three batches of two statements (folder lock, delete).
-		statements:  map[string]int64{"finalize": 4, "match": 12, "other": 94},
+		// legitimate: the inventory lock and its release, which let scoped scans skip sightings
+		// while no full scan runs, and the unfinished-departure check before the trash sweep.
+		statements:  map[string]int64{"finalize": 4, "match": 12, "other": 97},
 		folderReads: 4,
 	}
 }
 
 // scanCostScopeBudget is the budget of a no-op IngestSubtree on the recipe's scope.
+// No full scan holds the inventory lock, so unchanged files are only checked:
+// a sighting is written only while a concurrent full scan could miss them.
+// other counts that lock check and the unfinished-departure check before the
+// trash sweep.
 func scanCostScopeBudget(kind string) scanCostBudget {
-	// One database timestamp bounds all unchanged file sightings before the final filesystem checks.
 	if kind == "movies" {
 		// The scope is one title's folder: its group and locations lie inside it.
 		return scanCostBudget{
-			writes: map[string]scanCostTuples{
-				// legitimate: one batch confirms both versions to a concurrent full scan.
-				"media_files": {upd: 2},
-			},
-			statements:  map[string]int64{"finalize": 2, "match": 5, "other": 57},
+			writes:      map[string]scanCostTuples{},
+			statements:  map[string]int64{"finalize": 2, "match": 5, "other": 59},
 			folderReads: 4,
 		}
 	}
@@ -1346,13 +1350,11 @@ func scanCostScopeBudget(kind string) scanCostBudget {
 	// written either: a complete scan writes only the roots at or under its scope.
 	return scanCostBudget{
 		writes: map[string]scanCostTuples{
-			// legitimate: one batch confirms four episodes to a concurrent full scan.
-			"media_files": {upd: 4},
 			// legitimate: checked_at of the item record whose folder digest the narrower scan keeps
 			// (LocalSidecarRepository.AdvanceFolderDigest in internal/metadata/local_sidecar_repo.go); not this arc's to remove.
 			"local_sidecar_fingerprints": {upd: 1},
 		},
-		statements:  map[string]int64{"finalize": 2, "match": 5, "other": 86},
+		statements:  map[string]int64{"finalize": 2, "match": 5, "other": 88},
 		folderReads: 4,
 	}
 }

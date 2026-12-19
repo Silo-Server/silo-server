@@ -2570,6 +2570,7 @@
 ./internal/scanner TestScanFileFirstCorrectionKeepsSampleTitleDB
 ./internal/scanner TestScanRepairsConflictedLocationAfterMissingPassDB
 ./internal/scanner TestSubtreeScanFinishesDepartureBeforeDeletingMissingFileDB
+./internal/scanner TestIdleSubtreeRescanLeavesUnchangedRowsDB
 ./internal/scanner TestCompleteRescanPrunesUnseenSnapshotsDB
 ./internal/scanner TestFullScanWritesRootPromotedAboveLibraryFolderDB
 ./internal/scanner TestFullScanWritesPromotedGroupRowsDB
