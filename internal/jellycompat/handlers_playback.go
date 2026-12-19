@@ -1423,48 +1423,14 @@ func (h *PlaybackHandler) handleExpiredSession(session *playback.Session) {
 	if h == nil || session == nil {
 		return
 	}
-	h.retireExpiredPlay(session.ID)
+	if h.playbackStore != nil {
+		h.playbackStore.ExpireUpstreamSession(session.ID)
+	}
 	if h.tm == nil {
 		return
 	}
 	sessionCopy := *session
 	go h.tm.CloseTranscodeSession(sessionCopy.ID, sessionCopy.TranscodeNodeURL)
-}
-
-// retireExpiredPlay hides the play still attached to an upstream session
-// that expired, so the client's next request finds no play and starts a new
-// one under a new upstream session.
-//
-// The expiry also denies the upstream session, and the stream paths refuse a
-// play whose upstream session is denied. That refusal is for a play an
-// administrator ended, which keeps its row on purpose. An expired play must
-// not inherit it: a client that was only silent for a while would be refused
-// for as long as the row lives, and a Static=true client that names no play
-// is matched to the same row at every new attempt.
-//
-// ClaimNativeSessionExpiry already retired a matching durable row. A cached
-// copy can still point here after another server moved the play, so check the
-// binding again under Update's lock. The same check protects in-memory plays.
-func (h *PlaybackHandler) retireExpiredPlay(upstreamSessionID string) {
-	if h.playbackStore == nil {
-		return
-	}
-	play, ok := h.playbackStore.FindByUpstreamSessionID(upstreamSessionID)
-	if !ok {
-		return
-	}
-	token := play.CompatToken
-	err := h.playbackStore.Update(play.ID, func(current *PlaybackSession) error {
-		if current.CompatToken != token || current.UpstreamSessionID != upstreamSessionID || current.Terminal {
-			return ErrSessionNotFound
-		}
-		current.Terminal = true
-		return nil
-	})
-	if err != nil && !errors.Is(err, ErrSessionNotFound) {
-		slog.Warn("jellycompat could not retire the play of an expired session; its next request is refused until the play expires",
-			"component", "jellycompat", "upstream_session_id", upstreamSessionID, "error", err)
-	}
 }
 
 // endUpstreamSessionAsAdmin ends the play attached to an upstream session an

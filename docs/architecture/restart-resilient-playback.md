@@ -912,9 +912,10 @@ Which plays this ends is decided by the row's `UpstreamPlayMethod`
   was ended by nobody: the client was silent for a while. The expiry retires
   the play, so the refusal above never meets it. With a database the shared
   store's expiry claim retires the row in the transaction that lets the
-  session expire (`ClaimNativeSessionExpiry`); the handler's expiry hook does
-  the same for a store without one (`retireExpiredPlay`). The next request
-  then finds no play: a `Static=true` request starts a new one, and a request
+  session expire (`ClaimNativeSessionExpiry`). The expiry hook
+  (`ExpireUpstreamSession`) evicts that server’s cached binding. It marks a
+  memory-only play terminal locally. If the play moved, the next request
+  loads the new binding. For a retired play, a `Static=true` request starts a new one, and a request
   that names the retired play answers `404`, on which the client negotiates
   again. Left routable, an expired play would be refused at every attempt,
   because a `Static=true` request that names no play is matched to the same

@@ -244,6 +244,9 @@ type CompatPlaybackStore interface {
 	// HideFromRouting immediately makes a caller-owned session unavailable to
 	// stream/progress routing before slower durable terminal staging begins.
 	HideFromRouting(id, compatToken string) error
+	// ExpireUpstreamSession discards the expired session's local routing
+	// state after the shared expiry claim. A moved play must remain routable.
+	ExpireUpstreamSession(upstreamSessionID string)
 	// RetireUpstreamSession hides the play attached to an upstream session
 	// from routing, as HideFromRouting does, for every server process that
 	// shares the store. It retires only a play whose stream the server
@@ -479,6 +482,23 @@ var adminEndRetiredMethods = []string{string(playback.PlayTranscode), string(pla
 
 func adminEndRetiresPlay(upstreamPlayMethod string) bool {
 	return slices.Contains(adminEndRetiredMethods, upstreamPlayMethod)
+}
+
+// ExpireUpstreamSession hides the expired play before the native session's
+// deny marker is written, so a client can negotiate a fresh play.
+func (s *PlaybackSessionStore) ExpireUpstreamSession(upstreamSessionID string) {
+	if upstreamSessionID == "" {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, play := range s.sessions {
+		if play.UpstreamSessionID == upstreamSessionID && !play.Terminal {
+			play.Terminal = true
+			play.UpdatedAt = s.now()
+			s.sessions[id] = play
+		}
+	}
 }
 
 // RetireUpstreamSession implements CompatPlaybackStore.

@@ -1037,7 +1037,10 @@ func TestDurableCompatPlaybackStoreRetireLeavesMovedPlay(t *testing.T) {
 			t.Fatalf("old session should expire locally: %v, %v", claimed, err)
 		}
 		handler := PlaybackHandler{playbackStore: stale}
+		// The claim succeeded, but Postgres is unreachable during the hook.
+		stale.pool = newUnreachableCompatPool(t)
 		handler.handleExpiredSession(&session)
+		stale.pool = pool
 		if row, ok, err := mover.load(id); err != nil || !ok || row.Terminal || row.UpstreamSessionID != next {
 			t.Fatal("expiry hook retired the moved play")
 		}

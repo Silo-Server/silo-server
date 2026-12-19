@@ -131,3 +131,32 @@ func (d *DurableCompatPlaybackStore) ClaimNativeSessionExpiry(ctx context.Contex
 	}
 	return result, nil
 }
+
+// ExpireUpstreamSession runs after ClaimNativeSessionExpiry has retired any
+// matching durable play. A stale copy may instead have moved to another
+// upstream session. Evict it without writing a terminal marker that would
+// mask the new binding if the database became unreachable after the claim.
+func (d *DurableCompatPlaybackStore) ExpireUpstreamSession(upstreamSessionID string) {
+	if d.pool == nil {
+		d.mem.ExpireUpstreamSession(upstreamSessionID)
+		return
+	}
+	play, ok := d.mem.FindByUpstreamSessionID(upstreamSessionID)
+	if !ok {
+		return
+	}
+	unlock := d.lockSessionMutation(play.ID)
+	defer unlock()
+	d.cacheMutationMu.RLock()
+	defer d.finishCacheMutation(play.ID, play.CompatToken)
+	current, ok := d.mem.Get(play.ID)
+	if !ok || current.UpstreamSessionID != upstreamSessionID || current.CompatToken != play.CompatToken {
+		return
+	}
+	d.invalidateValidation(play.ID, play.CompatToken)
+	if d.isUnpersisted(play.ID) {
+		_ = d.mem.HideFromRouting(play.ID, play.CompatToken)
+		return
+	}
+	d.mem.Delete(play.ID)
+}
