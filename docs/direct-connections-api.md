@@ -340,7 +340,12 @@ Error codes under `422`:
 
 A media request that reaches the direct path while the server cannot tie the
 peer to an enrolled device is answered `421` with a plain-text body, before any
-router sees it. A client reads `421` as "the path is not ready".
+router sees it. A client reads `421` as "the path is not ready". A request from
+an enrolled peer that arrives before the API host has direct evidence of its own
+(see [Media Transport](#media-transport)) first waits up to 750 ms for it. When
+that wait runs out, the same peer's requests that still find no direct evidence
+get `421` at once for 30 seconds, unless the peer registers another engine or
+other endpoints, or the API host confirms it.
 
 ## Media Transport
 
@@ -358,6 +363,23 @@ and `direct`. A missing field means `regular`.
   for it, the device is not enrolled, direct connections are off, the path is not
   live, or a media proxy serves the media. A reused session transport and a seek
   re-anchor keep the session's value.
+- The API host pings each device every 500 ms. A device can receive its own
+  direct pong first. When a start or replan asks for `direct`, the host waits
+  up to 750 ms for its own confirmation if the device's registration already
+  confirms the current host engine and the engine holds the device as a peer.
+  Concurrent requests for that claim share the first request's deadline.
+  A seek re-anchor and a request with no such claim do not wait. Concurrent
+  replans for one account and device share a preliminary lookup before
+  the confirmation wait. Each caller allows up to 100 ms for the lookup,
+  capped at half its remaining request time. A live retry can take over
+  if the first caller cancels. When this lookup times out or all eight
+  checks are busy with other devices, the replan skips the wait and uses
+  the path available when it runs.
+- After a timeout the host answers immediately for 30 seconds for the same
+  device engine, registered endpoints and confirmed host endpoint. A change
+  to any of these or a confirmation by the host allows another wait.
+  If enough devices fail to answer pings, one probe round can exceed the
+  wait. The server then chooses the transport using its current evidence.
 - When the plan says `direct`, the client sends the requests it would send to its
   saved base URL, and only those, through the engine to the API host.
 - A failure recovery (`failure_recovery` or `seek_failure_recovery`) that moves
@@ -376,9 +398,10 @@ and `direct`. A missing field means `regular`.
   recovery.
 
 A device enrolled with `connection_path` `direct_only` never gets a proxy origin
-from start, replan, seek or the probe redirect: the API host serves its media. The
-planner reads the device's enrollment once per request. When it cannot read it, the
-planner treats the device as `direct_only`. When the operator sets `proxy_only`
+from start, replan, seek or the probe redirect. The API host serves its media.
+The planner uses the enrollment in effect after any path wait, including a
+change to `direct_only` made during the wait. When it cannot read the enrollment,
+the planner treats the device as `direct_only`. When the operator sets `proxy_only`
 egress for every delivery, a `direct_only` device has no legal route for any media
 and the start or replan ends in the final `routing_policy_unsatisfied`; a start or
 replan whose enrollment cannot be read answers `503` `dependency_unavailable` with
@@ -410,7 +433,11 @@ connection class. It is valid for 2 minutes.
   device also holds a live direct path. It sends class `direct` for a request over
   the direct path only when the peer is the enrolled device of the same account and the
   API host's path to it is live and confirmed, and still the path the request
-  arrived on. Otherwise it sends none.
+  arrived on. It rechecks enrollment after waiting and issues no receipt if
+  the device has withdrawn. The listener and receipt check share
+  one 750 ms wait budget for the direct probe. If the remaining time runs
+  out, the probe can still send bytes without a receipt. The probe redirect
+  itself does not wait.
 - A media proxy sends class `regular` for a probe token that names a device. A
   proxy serves an enrolled device's probe only when it advertises
   `connection_receipt_v1` and knows its own node ID; otherwise the redirect is
@@ -622,6 +649,17 @@ discovery and port mapping are off and `port_mapping` is `off` with reason
 `admin_off`. Probe errors and timeouts produce `degraded/probe_failed`
 for the affected observations. A probe that sends and gets no STUN reply in either
 family leaves `nat_mapping`, `ipv4`, and `ipv6` at `off/probe_failed`.
+On the replica that runs the engine, once the engine has STUN results and the
+probe's `nat_mapping` row is `on` or `degraded/mapping_varies`, the row describes
+the engine's own UDP port instead of the probe's. It is `degraded/mapping_varies`
+when the engine's STUN servers saw its IPv4 mapping change by destination (the
+engine then registers a `stun_local_port` candidate) or saw more than one public
+endpoint in a family, and `on` otherwise. The engine keeps that candidate for
+about five minutes after it last sees it, so the row can stay degraded that long
+after the mapping stops varying. `detail` lists the engine's STUN endpoints. The
+probe sends from a port of its own, which a router can map differently from the
+engine's port. Without engine results, or when the probe reached no verdict, the
+row keeps the probe's evidence.
 Otherwise the `ipv4` and `ipv6` rows follow the probe's evidence for their family.
 A reply in the family makes the row `on`, with the address. A family the probe did
 not send in, where the host has no address, is `off/not_available`. A family the

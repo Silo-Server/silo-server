@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://silo-server.dev/contracts/settings/v1/schemas/custom-card-overlays.json",
+  "title": "Custom card overlay preferences",
+  "description": "Sparse per-profile overrides for server-defined custom card overlays. Absent keys or absent fields inherit the server definition from getOverlayConfig.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "items"],
+  "properties": {
+    "version": { "const": 1 },
+    "order": {
+      "description": "Optional explicit render order among custom overlays. Unlisted ids follow server sort_order.",
+      "type": "array",
+      "maxItems": 64,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/customOverlayId" }
+    },
+    "items": {
+      "type": "object",
+      "maxProperties": 64,
+      "propertyNames": { "$ref": "#/$defs/customOverlayId" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "enabled": { "type": "boolean" },
+          "position": { "$ref": "#/$defs/position" },
+          "accentColor": {
+            "description": "Hex colour override, or null to clear the server default accent.",
+            "type": ["string", "null"],
+            "pattern": "^#[0-9a-fA-F]{6}$"
+          },
+          "image": {
+            "description": "Uploaded image override, or null to hide the server default image.",
+            "anyOf": [
+              { "$ref": "#/$defs/imageRef" },
+              { "type": "null" }
+            ]
+          },
+          "valueImages": {
+            "description": "Uploaded image overrides keyed by value key.",
+            "type": "object",
+            "maxProperties": 32,
+            "propertyNames": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "additionalProperties": { "$ref": "#/$defs/imageRef" }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "customOverlayId": {
+      "type": "string",
+      "pattern": "^custom:[a-z0-9][a-z0-9-]{0,47}$"
+    },
+    "position": {
+      "type": "string",
+      "enum": ["top-left", "bottom-left", "bottom-right", "left-edge", "right-edge"]
+    },
+    "imageRef": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}\\.webp$"
+    }
+  }
+}

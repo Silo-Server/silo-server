@@ -141,6 +141,27 @@ func TestAPIKeyScopesAllow(t *testing.T) {
 
 		{"combined scopes union", both, http.MethodGet, "/api/v2/admin/access-groups", true},
 		{"combined scopes still deny elsewhere", both, http.MethodPut, "/api/v2/admin/settings", false},
+
+		{"overlays scope capabilities", []string{auth.ScopeAdminOverlays}, http.MethodGet, "/api/v2/admin/overlays/capabilities", true},
+		{"overlays scope list", []string{auth.ScopeAdminOverlays}, http.MethodGet, "/api/v2/admin/overlays?managed_by=kometa", true},
+		{"overlays scope create", []string{auth.ScopeAdminOverlays}, http.MethodPost, "/api/v2/admin/overlays", true},
+		{"overlays scope get", []string{auth.ScopeAdminOverlays}, http.MethodGet, "/api/v2/admin/overlays/imdb-top-250", true},
+		{"overlays scope upsert", []string{auth.ScopeAdminOverlays}, http.MethodPut, "/api/v2/admin/overlays/imdb-top-250", true},
+		{"overlays scope patch", []string{auth.ScopeAdminOverlays}, http.MethodPatch, "/api/v2/admin/overlays/imdb-top-250", true},
+		{"overlays scope delete", []string{auth.ScopeAdminOverlays}, http.MethodDelete, "/api/v2/admin/overlays/imdb-top-250", true},
+		{"overlays scope items list", []string{auth.ScopeAdminOverlays}, http.MethodGet, "/api/v2/admin/overlays/imdb-top-250/items", true},
+		{"overlays scope items replace", []string{auth.ScopeAdminOverlays}, http.MethodPut, "/api/v2/admin/overlays/imdb-top-250/items", true},
+		{"overlays scope items patch", []string{auth.ScopeAdminOverlays}, http.MethodPatch, "/api/v2/admin/overlays/imdb-top-250/items", true},
+		{"overlays scope image list", []string{auth.ScopeAdminOverlays}, http.MethodGet, "/api/v2/admin/overlay-images", true},
+		{"overlays scope image upload", []string{auth.ScopeAdminOverlays}, http.MethodPost, "/api/v2/admin/overlay-images", true},
+		{"overlays scope image delete", []string{auth.ScopeAdminOverlays}, http.MethodDelete, "/api/v2/admin/overlay-images/" + strings.Repeat("a", 64) + ".webp", true},
+		{"overlays scope denies wrong method on list", []string{auth.ScopeAdminOverlays}, http.MethodDelete, "/api/v2/admin/overlays", false},
+		{"overlays scope denies near-prefix path", []string{auth.ScopeAdminOverlays}, http.MethodGet, "/api/v2/admin/overlays-extra", false},
+		{"overlays scope denies admin settings", []string{auth.ScopeAdminOverlays}, http.MethodGet, "/api/v2/admin/settings", false},
+		{"overlays scope denies admin users", []string{auth.ScopeAdminOverlays}, http.MethodGet, "/api/v2/admin/users", false},
+		{"overlays scope denies api keys", []string{auth.ScopeAdminOverlays}, http.MethodGet, "/api/v2/admin/api-keys", false},
+		{"overlays scope denies v1 routes", []string{auth.ScopeAdminOverlays}, http.MethodGet, "/api/v1/admin/settings", false},
+		{"overlays scope denies bad image ref", []string{auth.ScopeAdminOverlays}, http.MethodDelete, "/api/v2/admin/overlay-images/not-a-ref", false},
 	}
 
 	for _, tt := range tests {

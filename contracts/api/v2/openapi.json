@@ -8143,6 +8143,418 @@
         },
         "type": "object"
       },
+      "AdminCustomOverlay": {
+        "additionalProperties": false,
+        "properties": {
+          "collection_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "RFC 3339 instant in UTC with millisecond precision",
+            "format": "date-time",
+            "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
+            "patternDescription": "a non-zero RFC 3339 instant",
+            "type": "string"
+          },
+          "default_accent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "default_enabled": {
+            "type": "boolean"
+          },
+          "default_position": {
+            "enum": [
+              "top-left",
+              "bottom-left",
+              "bottom-right",
+              "left-edge",
+              "right-edge"
+            ],
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "etag": {
+            "description": "Current strong entity tag for guarded PATCH/DELETE updates",
+            "type": "string"
+          },
+          "id": {
+            "examples": [
+              "custom:imdb-top-250"
+            ],
+            "type": "string"
+          },
+          "image": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "item_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "label": {
+            "examples": [
+              "Top 250"
+            ],
+            "type": "string"
+          },
+          "label_mode": {
+            "enum": [
+              "static",
+              "rank"
+            ],
+            "type": "string"
+          },
+          "last_error": {
+            "type": "string"
+          },
+          "last_error_code": {
+            "description": "Stable code identifying server-generated last_error states",
+            "enum": [
+              "collection_deleted"
+            ],
+            "type": "string"
+          },
+          "managed_by": {
+            "examples": [
+              "kometa"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "examples": [
+              "IMDb Top 250"
+            ],
+            "type": "string"
+          },
+          "slug": {
+            "examples": [
+              "imdb-top-250"
+            ],
+            "type": "string"
+          },
+          "sort_order": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "source": {
+            "enum": [
+              "items",
+              "collection"
+            ],
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "RFC 3339 instant in UTC with millisecond precision",
+            "format": "date-time",
+            "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
+            "patternDescription": "a non-zero RFC 3339 instant",
+            "type": "string"
+          },
+          "value_images": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "source",
+          "label_mode",
+          "default_enabled",
+          "default_position",
+          "value_images",
+          "sort_order",
+          "item_count",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "AdminCustomOverlayCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "collection_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "default_accent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "default_enabled": {
+            "description": "Defaults to true when omitted",
+            "type": "boolean"
+          },
+          "default_position": {
+            "enum": [
+              "top-left",
+              "bottom-left",
+              "bottom-right",
+              "left-edge",
+              "right-edge"
+            ],
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "image": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "label": {
+            "examples": [
+              "Top 250"
+            ],
+            "maxLength": 32,
+            "type": "string"
+          },
+          "label_mode": {
+            "enum": [
+              "static",
+              "rank"
+            ],
+            "type": "string"
+          },
+          "managed_by": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "name": {
+            "examples": [
+              "IMDb Top 250"
+            ],
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "slug": {
+            "examples": [
+              "imdb-top-250"
+            ],
+            "maxLength": 48,
+            "minLength": 1,
+            "pattern": "^[a-z0-9][a-z0-9-]{0,47}$",
+            "type": "string"
+          },
+          "sort_order": {
+            "format": "int64",
+            "maximum": 1000000,
+            "minimum": -1000000,
+            "type": "integer"
+          },
+          "source": {
+            "enum": [
+              "items",
+              "collection"
+            ],
+            "type": "string"
+          },
+          "value_images": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "slug",
+          "name",
+          "source"
+        ],
+        "type": "object"
+      },
+      "AdminCustomOverlayPatch": {
+        "additionalProperties": false,
+        "properties": {
+          "collection_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "default_accent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "default_enabled": {
+            "type": "boolean"
+          },
+          "default_position": {
+            "enum": [
+              "top-left",
+              "bottom-left",
+              "bottom-right",
+              "left-edge",
+              "right-edge"
+            ],
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "image": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "label": {
+            "maxLength": 32,
+            "type": "string"
+          },
+          "label_mode": {
+            "enum": [
+              "static",
+              "rank"
+            ],
+            "type": "string"
+          },
+          "managed_by": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "sort_order": {
+            "format": "int64",
+            "maximum": 1000000,
+            "minimum": -1000000,
+            "type": "integer"
+          },
+          "source": {
+            "enum": [
+              "items",
+              "collection"
+            ],
+            "type": "string"
+          },
+          "value_images": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "AdminCustomOverlayPut": {
+        "additionalProperties": false,
+        "properties": {
+          "collection_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "default_accent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "default_enabled": {
+            "description": "Defaults to true when omitted",
+            "type": "boolean"
+          },
+          "default_position": {
+            "enum": [
+              "top-left",
+              "bottom-left",
+              "bottom-right",
+              "left-edge",
+              "right-edge"
+            ],
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "image": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "label": {
+            "examples": [
+              "Top 250"
+            ],
+            "maxLength": 32,
+            "type": "string"
+          },
+          "label_mode": {
+            "enum": [
+              "static",
+              "rank"
+            ],
+            "type": "string"
+          },
+          "managed_by": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "name": {
+            "examples": [
+              "IMDb Top 250"
+            ],
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "sort_order": {
+            "format": "int64",
+            "maximum": 1000000,
+            "minimum": -1000000,
+            "type": "integer"
+          },
+          "source": {
+            "enum": [
+              "items",
+              "collection"
+            ],
+            "type": "string"
+          },
+          "value_images": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "name",
+          "source"
+        ],
+        "type": "object"
+      },
       "AdminCustomSeasonPosterUploadForm": {
         "additionalProperties": false,
         "properties": {
@@ -20222,7 +20634,7 @@
             "type": "string"
           },
           "key_issued": {
-            "description": "A key has been issued to this transcode node. The key itself is shown only when it is issued. Always false for a proxy.",
+            "description": "A key has been issued to this node. The key itself is shown only when it is issued. Neither a transcode node nor a proxy works without one.",
             "type": "boolean"
           },
           "last_health_check": {
@@ -20345,7 +20757,7 @@
             "type": "boolean"
           },
           "node_keys": {
-            "description": "Transcode nodes can be issued their own key: POST /admin/nodes/{id}/key, and key_issued on node rows.",
+            "description": "Nodes can be issued their own key: POST /admin/nodes/{id}/key, and key_issued on node rows.",
             "type": "boolean"
           },
           "path_mappings": {
@@ -20534,7 +20946,7 @@
         "additionalProperties": false,
         "properties": {
           "node_key": {
-            "description": "The transcode node's new key, for its SILO_NODE_KEY setting. Shown only in this response; it is never returned again.",
+            "description": "The node's new key, for a transcode node's SILO_NODE_KEY setting. Shown only in this response; it is never returned again.",
             "type": "string"
           }
         },
@@ -21399,13 +21811,97 @@
         ],
         "type": "object"
       },
+      "AdminOverlayCapabilitiesBody": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed": {
+            "description": "Whether the current principal may use the capability",
+            "type": "boolean"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "image_uploads_available": {
+            "type": "boolean"
+          },
+          "label_modes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "max_custom_overlays": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "max_explicit_items_per_overlay": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "max_images": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "max_items_per_patch_request": {
+            "description": "Most upsert and remove entries one patchAdminOverlayItems request may carry, counted together",
+            "format": "int64",
+            "type": "integer"
+          },
+          "max_items_per_replace_request": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "positions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "revision": {
+            "description": "Opaque revision of this document",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "state": {
+            "description": "Support and configuration state, not health",
+            "enum": [
+              "available",
+              "disabled",
+              "not_configured",
+              "unsupported"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "available",
+          "image_uploads_available",
+          "max_custom_overlays",
+          "max_explicit_items_per_overlay",
+          "max_items_per_replace_request",
+          "max_items_per_patch_request",
+          "max_images",
+          "sources",
+          "label_modes",
+          "positions",
+          "revision",
+          "state",
+          "allowed"
+        ],
+        "type": "object"
+      },
       "AdminOverlayImageForm": {
         "additionalProperties": false,
         "properties": {
           "file": {
             "contentEncoding": "binary",
             "contentMediaType": "application/octet-stream",
-            "description": "The image: PNG, JPEG or WebP, at most 4 MiB. Silo stores it as WebP no larger than 600x300, keeping transparency.",
+            "description": "The image: PNG, JPEG or WebP, at most 4 MiB. Silo sniffs the bytes (so application/octet-stream is accepted when the bytes are a valid PNG, JPEG or WebP) and stores it as WebP no larger than 600x300, keeping transparency.",
             "format": "binary",
             "type": "string"
           },
@@ -21416,6 +21912,268 @@
         },
         "required": [
           "file"
+        ],
+        "type": "object"
+      },
+      "AdminOverlayImageList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "The page's items; empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/OverlayImage"
+            },
+            "type": "array"
+          },
+          "max_images": {
+            "description": "Maximum images the server-wide overlay image library holds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo",
+            "description": "Cursor state; absent for bounded unpaginated collections"
+          },
+          "uploads_available": {
+            "description": "Whether this server has asset storage configured for uploads",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "uploads_available",
+          "max_images",
+          "items"
+        ],
+        "type": "object"
+      },
+      "AdminOverlayItemAssignment": {
+        "additionalProperties": false,
+        "properties": {
+          "content_id": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "imdb_id": {
+            "maxLength": 32,
+            "type": "string"
+          },
+          "rank": {
+            "format": "int64",
+            "maximum": 1000000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "tmdb_id": {
+            "maxLength": 32,
+            "type": "string"
+          },
+          "tvdb_id": {
+            "maxLength": 32,
+            "type": "string"
+          },
+          "type": {
+            "description": "Required when matching by tmdb_id",
+            "enum": [
+              "movie",
+              "series"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "maxLength": 32,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AdminOverlayItemEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "content_id": {
+            "examples": [
+              "movie-tmdb-949"
+            ],
+            "type": "string"
+          },
+          "rank": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "content_id"
+        ],
+        "type": "object"
+      },
+      "AdminOverlayItemRef": {
+        "additionalProperties": false,
+        "properties": {
+          "content_id": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "imdb_id": {
+            "maxLength": 32,
+            "type": "string"
+          },
+          "tmdb_id": {
+            "maxLength": 32,
+            "type": "string"
+          },
+          "tvdb_id": {
+            "maxLength": 32,
+            "type": "string"
+          },
+          "type": {
+            "description": "Required when matching by tmdb_id",
+            "enum": [
+              "movie",
+              "series"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AdminOverlayItemsPage": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "The page's items; empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/AdminOverlayItemEntry"
+            },
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo",
+            "description": "Cursor state; absent for bounded unpaginated collections"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "AdminOverlayItemsPatchBody": {
+        "additionalProperties": false,
+        "properties": {
+          "remove": {
+            "description": "Items to unassign. upsert and remove together hold at most max_items_per_patch_request (1,000) entries; more answers 422",
+            "items": {
+              "$ref": "#/components/schemas/AdminOverlayItemRef"
+            },
+            "maxItems": 1000,
+            "type": "array"
+          },
+          "upsert": {
+            "description": "Assignments to add or update. upsert and remove together hold at most max_items_per_patch_request (1,000) entries; more answers 422",
+            "items": {
+              "$ref": "#/components/schemas/AdminOverlayItemAssignment"
+            },
+            "maxItems": 1000,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "AdminOverlayItemsReplaceBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "Complete set of items that should carry this overlay",
+            "items": {
+              "$ref": "#/components/schemas/AdminOverlayItemAssignment"
+            },
+            "maxItems": 20000,
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "AdminOverlayItemsSyncResult": {
+        "additionalProperties": false,
+        "properties": {
+          "item_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "matched": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "removed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "unmatched": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "unmatched_sample": {
+            "items": {
+              "$ref": "#/components/schemas/AdminOverlayUnmatchedItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "item_count",
+          "matched",
+          "unmatched",
+          "removed",
+          "unmatched_sample"
+        ],
+        "type": "object"
+      },
+      "AdminOverlayList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "The page's items; empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/AdminCustomOverlay"
+            },
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo",
+            "description": "Cursor state; absent for bounded unpaginated collections"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "AdminOverlayUnmatchedItem": {
+        "additionalProperties": false,
+        "properties": {
+          "index": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "reason": {
+            "enum": [
+              "not_found",
+              "ambiguous",
+              "invalid"
+            ],
+            "type": "string"
+          },
+          "ref": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "reason"
         ],
         "type": "object"
       },
@@ -36386,6 +37144,13 @@
             ],
             "type": "string"
           },
+          "custom_overlays": {
+            "description": "Server-defined custom badges matching this card; definitions live in getOverlayConfig",
+            "items": {
+              "$ref": "#/components/schemas/CatalogItemCustomOverlay"
+            },
+            "type": "array"
+          },
           "duration_seconds": {
             "description": "The length position_seconds is measured against, in seconds, as the progress record holds it. Present with position_seconds; a card draws its progress bar and time left from the pair",
             "format": "double",
@@ -36716,6 +37481,37 @@
         ],
         "type": "object"
       },
+      "CatalogItemCustomOverlay": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Custom overlay identifier (custom:\u003cslug\u003e)",
+            "examples": [
+              "custom:imdb-top-250"
+            ],
+            "type": "string"
+          },
+          "rank": {
+            "description": "Optional 1-based rank for ranked rule, collection, or explicit overlays",
+            "examples": [
+              14
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "value": {
+            "description": "Optional item-specific label override or value key",
+            "examples": [
+              "Best Picture"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
       "CatalogItemDetail": {
         "additionalProperties": false,
         "properties": {
@@ -36850,6 +37646,13 @@
             "description": "Empty, never null",
             "items": {
               "$ref": "#/components/schemas/CrewCredit"
+            },
+            "type": "array"
+          },
+          "custom_overlays": {
+            "description": "Server-defined custom badges matching this card; definitions live in getOverlayConfig",
+            "items": {
+              "$ref": "#/components/schemas/CatalogItemCustomOverlay"
             },
             "type": "array"
           },
@@ -41317,6 +42120,108 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "CustomOverlayDefinition": {
+        "additionalProperties": false,
+        "properties": {
+          "default_accent": {
+            "description": "Default hex accent color (#RRGGBB)",
+            "examples": [
+              "#f5c518"
+            ],
+            "type": "string"
+          },
+          "default_enabled": {
+            "description": "Whether profiles show this overlay unless they override it",
+            "type": "boolean"
+          },
+          "default_position": {
+            "description": "Default card position",
+            "enum": [
+              "top-left",
+              "bottom-left",
+              "bottom-right",
+              "left-edge",
+              "right-edge"
+            ],
+            "type": "string"
+          },
+          "description": {
+            "description": "Short description shown in settings",
+            "type": "string"
+          },
+          "id": {
+            "description": "Stable overlay identifier (custom:\u003cslug\u003e)",
+            "examples": [
+              "custom:imdb-top-250"
+            ],
+            "type": "string"
+          },
+          "image": {
+            "description": "Uploaded overlay image ref drawn beside the label",
+            "type": "string"
+          },
+          "label": {
+            "description": "Default badge label when no item value or rank applies",
+            "examples": [
+              "Top 250"
+            ],
+            "type": "string"
+          },
+          "label_mode": {
+            "description": "How the displayed badge text is chosen",
+            "enum": [
+              "static",
+              "rank"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "Display name shown in card overlay settings",
+            "examples": [
+              "IMDb Top 250"
+            ],
+            "type": "string"
+          },
+          "slug": {
+            "description": "Overlay slug",
+            "examples": [
+              "imdb-top-250"
+            ],
+            "type": "string"
+          },
+          "sort_order": {
+            "description": "Display order among custom overlays",
+            "format": "int64",
+            "type": "integer"
+          },
+          "source": {
+            "description": "How items receive this overlay",
+            "enum": [
+              "items",
+              "collection"
+            ],
+            "type": "string"
+          },
+          "value_images": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Uploaded overlay image refs replacing the badge per value key",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "source",
+          "label_mode",
+          "default_enabled",
+          "default_position",
+          "sort_order"
+        ],
         "type": "object"
       },
       "CustomSeasonPoster": {
@@ -46907,6 +47812,13 @@
               "R"
             ],
             "type": "string"
+          },
+          "custom_overlays": {
+            "description": "Server-defined custom badges matching this card; definitions live in getOverlayConfig",
+            "items": {
+              "$ref": "#/components/schemas/CatalogItemCustomOverlay"
+            },
+            "type": "array"
           },
           "duration_seconds": {
             "description": "The length position_seconds is measured against, in seconds, as the progress record holds it. Present with position_seconds; a card draws its progress bar and time left from the pair",
@@ -52716,7 +53628,7 @@
         "additionalProperties": false,
         "properties": {
           "hosts": {
-            "description": "Host ids to act on (api, node:\u003cid\u003e); omitted means every host",
+            "description": "Host ids to act on (api); omitted means every host",
             "items": {
               "type": "string"
             },
@@ -52730,17 +53642,16 @@
         "additionalProperties": false,
         "properties": {
           "id": {
-            "description": "api for the API server; node:\u003cid\u003e for a proxy node",
+            "description": "api: the API server, the only host that runs network access providers",
             "type": "string"
           },
           "name": {
-            "description": "Server name for the API host; node name for a proxy",
+            "description": "Server name of the API host",
             "type": "string"
           },
           "role": {
             "enum": [
-              "api",
-              "proxy"
+              "api"
             ],
             "type": "string"
           }
@@ -55284,6 +56195,13 @@
       "OverlayConfig": {
         "additionalProperties": false,
         "properties": {
+          "custom_overlays": {
+            "description": "Server-defined custom card overlays in display order; empty, never null. Servers that predate custom overlays omit this; read an absent value as empty",
+            "items": {
+              "$ref": "#/components/schemas/CustomOverlayDefinition"
+            },
+            "type": "array"
+          },
           "defaults": {
             "description": "Administrator-chosen overlay defaults document; absent when none is set",
             "examples": [
@@ -65351,6 +66269,13 @@
             ],
             "type": "boolean"
           },
+          "supports_custom_overlays": {
+            "description": "Whether this server supports server-defined custom card overlays listed by getOverlayConfig and profile overrides in ui.custom_card_overlays. Servers that predate them omit this; read an absent value as false",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
           "supports_device_rename": {
             "description": "Whether updateDevice can give a device a custom name, which listDevices returns as custom_name",
             "examples": [
@@ -71714,6 +72639,13 @@
             ],
             "type": "string"
           },
+          "custom_overlays": {
+            "description": "Server-defined custom badges matching this card; definitions live in getOverlayConfig",
+            "items": {
+              "$ref": "#/components/schemas/CatalogItemCustomOverlay"
+            },
+            "type": "array"
+          },
           "duration_seconds": {
             "description": "The length position_seconds is measured against, in seconds, as the progress record holds it. Present with position_seconds; a card draws its progress bar and time left from the pair",
             "format": "double",
@@ -72152,6 +73084,13 @@
               "R"
             ],
             "type": "string"
+          },
+          "custom_overlays": {
+            "description": "Server-defined custom badges matching this card; definitions live in getOverlayConfig",
+            "items": {
+              "$ref": "#/components/schemas/CatalogItemCustomOverlay"
+            },
+            "type": "array"
           },
           "duration_seconds": {
             "description": "The length position_seconds is measured against, in seconds, as the progress record holds it. Present with position_seconds; a card draws its progress bar and time left from the pair",
@@ -127890,7 +128829,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Issue a new key for a transcode node and return it once. Each call rotates: the previous key stops working on this server at once and on other servers and proxies within seconds. The node's running streams fail until it restarts with the new key; drain the node first to avoid that. A disabled node can take a key. Never replay an uncertain issue; issue again instead.",
+        "summary": "Issue a new key for a transcode node or a proxy and return it once. A node cannot start without its key: set it as SILO_NODE_KEY on the node. Each call rotates: the previous key stops working on this server at once and on other servers within seconds, and the node needs a restart with the new key. A transcode node's running streams fail until then; drain the node first to avoid that. A proxy's outstanding stream URLs end with its key, so its viewers restart playback. A key cannot be taken off a node again. A disabled node can take a key. Never replay an uncertain issue; issue again instead.",
         "tags": [
           "admin-nodes"
         ],
@@ -130053,6 +130992,146 @@
       }
     },
     "/api/v2/admin/overlay-images": {
+      "get": {
+        "operationId": "listAdminOverlayImages",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOverlayImageList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List the images in the server-wide card overlay image library, in upload order.",
+        "tags": [
+          "admin-settings"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-service-backed": true
+      },
       "post": {
         "operationId": "uploadAdminOverlayImage",
         "parameters": [
@@ -130084,7 +131163,7 @@
             "multipart/form-data": {
               "encoding": {
                 "file": {
-                  "contentType": "image/png,image/jpeg,image/webp"
+                  "contentType": "image/png,image/jpeg,image/webp,application/octet-stream"
                 },
                 "name": {
                   "contentType": "text/plain"
@@ -130403,6 +131482,2003 @@
           }
         ],
         "summary": "Remove an image from the card overlay image library and delete its bytes. Badges that name it fall back to their own rendering.",
+        "tags": [
+          "admin-settings"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-demo-restricted": true,
+        "x-silo-retry-safety": "natural_idempotent",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/admin/overlays": {
+      "get": {
+        "operationId": "listAdminOverlays",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Filter to custom overlays owned by this integration label",
+            "explode": false,
+            "in": "query",
+            "name": "managed_by",
+            "schema": {
+              "description": "Filter to custom overlays owned by this integration label",
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOverlayList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List server-defined custom card overlays and their membership status.",
+        "tags": [
+          "admin-settings"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-service-backed": true
+      },
+      "post": {
+        "operationId": "createAdminOverlay",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminCustomOverlayCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCustomOverlay"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Create a server-defined custom card overlay.",
+        "tags": [
+          "admin-settings"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-demo-restricted": true,
+        "x-silo-retry-safety": "non_retryable",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/admin/overlays/capabilities": {
+      "get": {
+        "operationId": "getAdminOverlayCapabilities",
+        "parameters": [
+          {
+            "description": "Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOverlayCapabilitiesBody"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "The representation named by If-None-Match is current; no body.",
+            "headers": {
+              "ETag": {
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Failed",
+            "headers": {
+              "ETag": {
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Read server limits and supported source, label, and field options for custom card overlays.",
+        "tags": [
+          "admin-settings"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-conditional": true,
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/admin/overlays/{slug}": {
+      "delete": {
+        "operationId": "deleteAdminOverlay",
+        "parameters": [
+          {
+            "description": "The resource's current ETag, or \"*\" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag.",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional second precondition, evaluated after If-Match succeeds: \"*\" or any tag matching the current representation is 412 precondition_failed with the current ETag.",
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "examples": [
+                "imdb-top-250"
+              ],
+              "pattern": "^[a-z0-9][a-z0-9-]{0,47}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Failed",
+            "headers": {
+              "ETag": {
+                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Delete a custom card overlay and its materialized item rows.",
+        "tags": [
+          "admin-settings"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-demo-restricted": true,
+        "x-silo-guarded": true,
+        "x-silo-retry-safety": "non_retryable",
+        "x-silo-service-backed": true
+      },
+      "get": {
+        "operationId": "getAdminOverlay",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "examples": [
+                "imdb-top-250"
+              ],
+              "pattern": "^[a-z0-9][a-z0-9-]{0,47}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCustomOverlay"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Read one custom card overlay definition, live status, and ETag.",
+        "tags": [
+          "admin-settings"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-service-backed": true
+      },
+      "patch": {
+        "operationId": "updateAdminOverlay",
+        "parameters": [
+          {
+            "description": "The resource's current ETag, or \"*\" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag.",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional second precondition, evaluated after If-Match succeeds: \"*\" or any tag matching the current representation is 412 precondition_failed with the current ETag.",
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "examples": [
+                "imdb-top-250"
+              ],
+              "pattern": "^[a-z0-9][a-z0-9-]{0,47}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminCustomOverlayPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCustomOverlay"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Failed",
+            "headers": {
+              "ETag": {
+                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Partially update a custom card overlay using its observed ETag.",
+        "tags": [
+          "admin-settings"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-demo-restricted": true,
+        "x-silo-guarded": true,
+        "x-silo-retry-safety": "non_retryable",
+        "x-silo-service-backed": true
+      },
+      "put": {
+        "operationId": "upsertAdminOverlay",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "examples": [
+                "imdb-top-250"
+              ],
+              "pattern": "^[a-z0-9][a-z0-9-]{0,47}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminCustomOverlayPut"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCustomOverlay"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Create or replace a custom card overlay by its stable slug.",
+        "tags": [
+          "admin-settings"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-demo-restricted": true,
+        "x-silo-retry-safety": "natural_idempotent",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/admin/overlays/{slug}/items": {
+      "get": {
+        "operationId": "listAdminOverlayItems",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "examples": [
+                "imdb-top-250"
+              ],
+              "pattern": "^[a-z0-9][a-z0-9-]{0,47}$",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "maxLength": 4096,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOverlayItemsPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List items currently carrying an items custom overlay, in content_id order.",
+        "tags": [
+          "admin-settings"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-service-backed": true
+      },
+      "patch": {
+        "operationId": "patchAdminOverlayItems",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "examples": [
+                "imdb-top-250"
+              ],
+              "pattern": "^[a-z0-9][a-z0-9-]{0,47}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminOverlayItemsPatchBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOverlayItemsSyncResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Incrementally upsert and remove item assignments on an explicit (source=items) custom overlay.",
+        "tags": [
+          "admin-settings"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-demo-restricted": true,
+        "x-silo-retry-safety": "natural_idempotent",
+        "x-silo-service-backed": true
+      },
+      "put": {
+        "operationId": "replaceAdminOverlayItems",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "examples": [
+                "imdb-top-250"
+              ],
+              "pattern": "^[a-z0-9][a-z0-9-]{0,47}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminOverlayItemsReplaceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOverlayItemsSyncResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Declaratively replace every item assignment on an explicit (source=items) custom overlay.",
         "tags": [
           "admin-settings"
         ],
@@ -297086,7 +300162,7 @@
             }
           }
         ],
-        "description": "Read node-local prepared MP4 bytes under the preparation/deletion lifecycle lock. No native delivery grant or cross-node artifact availability is implied.",
+        "description": "Read node-local prepared MP4 bytes under the preparation/deletion lifecycle lock. No native delivery grant or cross-node artifact availability is implied. A proxy that holds no node key signs with a relay permit for this artifact (Silo-Relay-HMAC-SHA256) in place of the node's key; a permit that does not cover the request is a 401. Deletion takes the node's key only.",
         "listener": "transcode_node",
         "method": "GET",
         "path": "/downloads/artifacts/{artifact_id}",
@@ -297388,7 +300464,7 @@
             }
           }
         ],
-        "description": "Read node-local prepared MP4 bytes under the preparation/deletion lifecycle lock. No native delivery grant or cross-node artifact availability is implied. HEAD has no response body; conditional handling follows http.ServeContent.",
+        "description": "Read node-local prepared MP4 bytes under the preparation/deletion lifecycle lock. No native delivery grant or cross-node artifact availability is implied. A proxy that holds no node key signs with a relay permit for this artifact (Silo-Relay-HMAC-SHA256) in place of the node's key; a permit that does not cover the request is a 401. Deletion takes the node's key only. HEAD has no response body; conditional handling follows http.ServeContent.",
         "listener": "transcode_node",
         "method": "HEAD",
         "path": "/downloads/artifacts/{artifact_id}",
@@ -297964,7 +301040,7 @@
             }
           },
           {
-            "description": "Opaque incarnation/timeline from the completed response; private to Silo hops.",
+            "description": "Opaque incarnation/timeline from the completed response; private to Silo hops. A relay permit's signature covers it.",
             "in": "header",
             "name": "X-Silo-Transcode-Segment-Generation",
             "required": true,
@@ -297973,7 +301049,7 @@
             }
           }
         ],
-        "description": "Record downstream completion only for the exact session incarnation and timeline. A stale nonempty generation is ignored with 204; no reconstruction, durable receipt or client-visible generation is implied.",
+        "description": "Record downstream completion only for the exact session incarnation and timeline. A stale nonempty generation is ignored with 204; no reconstruction, durable receipt or client-visible generation is implied. A proxy that holds no node key signs with a relay permit for this transport and the segment_ack operation (Silo-Relay-HMAC-SHA256) in place of the node's key; a permit that does not cover the request is a 401.",
         "retry_safety": "natural_idempotent",
         "listener": "transcode_node",
         "method": "POST",
@@ -298254,7 +301330,7 @@
             }
           }
         ],
-        "description": "Signed, expiring download or attested-download token required despite public outer middleware. Playback tokens are refused. Local files use extension-derived media and ServeContent conditions/ranges; remote artifacts use a node-bearer hop with filtered headers. Attested remote delivery must match the token fingerprint and size. Missing remote artifacts may report exact node/artifact unavailability; read interruption can truncate committed bytes. No preparation, durable transfer or automatic replay is implied.",
+        "description": "Signed, expiring download or attested-download token required despite public outer middleware: the core's Ed25519 token minted for this proxy, its media path opened with the proxy's node key. Playback tokens and shared-secret tokens are refused, and so is a token minted for another proxy (403 when its proxy binding names another one); a bound token on a proxy that cannot confirm its own node identity gets 503. Local files use extension-derived media and ServeContent conditions/ranges; remote artifacts are relayed from the transcode node under a relay permit the core issues for the token, with filtered headers. Attested remote delivery must match the token fingerprint and size. Missing remote artifacts may report exact node/artifact unavailability; read interruption can truncate committed bytes. No preparation, durable transfer or automatic replay is implied.",
         "listener": "proxy",
         "method": "GET",
         "path": "/downloads/file/{token}",
@@ -298373,6 +301449,16 @@
               }
             },
             "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Forbidden"
           },
           "404": {
             "content": {
@@ -298538,7 +301624,7 @@
             }
           }
         ],
-        "description": "Signed, expiring download or attested-download token required despite public outer middleware. Playback tokens are refused. Local files use extension-derived media and ServeContent conditions/ranges; remote artifacts use a node-bearer hop with filtered headers. Attested remote delivery must match the token fingerprint and size. Missing remote artifacts may report exact node/artifact unavailability; read interruption can truncate committed bytes. No preparation, durable transfer or automatic replay is implied. HEAD is a preflight and does not create active transfer tracking. The HTTP server suppresses response bytes.",
+        "description": "Signed, expiring download or attested-download token required despite public outer middleware: the core's Ed25519 token minted for this proxy, its media path opened with the proxy's node key. Playback tokens and shared-secret tokens are refused, and so is a token minted for another proxy (403 when its proxy binding names another one); a bound token on a proxy that cannot confirm its own node identity gets 503. Local files use extension-derived media and ServeContent conditions/ranges; remote artifacts are relayed from the transcode node under a relay permit the core issues for the token, with filtered headers. Attested remote delivery must match the token fingerprint and size. Missing remote artifacts may report exact node/artifact unavailability; read interruption can truncate committed bytes. No preparation, durable transfer or automatic replay is implied. HEAD is a preflight and does not create active transfer tracking. The HTTP server suppresses response bytes.",
         "listener": "proxy",
         "method": "HEAD",
         "path": "/downloads/file/{token}",
@@ -298641,6 +301727,9 @@
           },
           "401": {
             "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
           },
           "404": {
             "description": "Not Found"
@@ -300443,7 +303532,7 @@
             }
           }
         ],
-        "description": "Requires an expiring token with bandwidth-probe purpose and an account. Returns random, uncompressed bytes with Cache-Control: no-store. Playback tokens are refused. Limits concurrent probes and bytes per account; rate limits return Retry-After.",
+        "description": "Requires an expiring token with bandwidth-probe purpose and an account. Returns random, uncompressed bytes with Cache-Control: no-store. Playback tokens are refused, and so is a token bound to another proxy. Limits concurrent probes and bytes per account; rate limits return Retry-After.",
         "listener": "proxy",
         "method": "GET",
         "path": "/stream/bandwidth-probe/{token}",
@@ -300477,7 +303566,7 @@
             "description": "Invalid or expired token"
           },
           "403": {
-            "description": "Wrong token purpose or account"
+            "description": "Wrong token purpose or account, or a token bound to another proxy"
           },
           "429": {
             "description": "Rate limited",
@@ -300488,6 +303577,9 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Token bound to a proxy, and this proxy cannot confirm its own node identity"
           }
         }
       },
@@ -301305,7 +304397,7 @@
       {
         "parameters": [
           {
-            "description": "Bearer viewer access token; relay mints a separate node-facing playback token from the grant.",
+            "description": "Bearer viewer access token. A relay to a transcode node is signed under a relay permit the core issues for the grant's relay proof; the viewer's token never reaches the node.",
             "in": "header",
             "name": "Authorization",
             "required": true,
@@ -301349,7 +304441,7 @@
             }
           }
         ],
-        "description": "Header-only bearer access JWT, current login-session validity and a stored grant owned by the same account are required on every request. No API key, cookie or query-token fallback. Missing grant404; wrong account403; unavailable dependencies503. Committed proxy egress and recipe family remain enforced. Local authorization errors are application/json objects with error and message; downstream/local media failures retain their existing media. This does not add a profile/PIN check or native v2 alias. Progressive remux streams MP4/audio MP4 locally or relays to the selected transcode transport. Local seek parse failure defaults to zero; local Range/conditional headers are not a resumable-file contract. A URL carrying remux_range=refuse (progressive_range_refusal_v1) answers a GET whose Range starts past byte 0, or is a suffix range, with 409 before any work starts or is relayed; without it that range streams from the origin. Local proxy HEAD answers with the stream headers without starting remux work; remote-node HEAD validates authority without starting an encoder. Failures after200 can truncate output. Identity dispatch selects remux only for the literal remux play method; after the endpoint family gate other accepted non-transcode methods fall through to direct-file serving. Boosted-remux grant compatibility is not established by this description. Direct files retain strongETag/ranges. The final origin response status and headers are forwarded except the private generation header; this relay is not restricted to a finite status/media list. Request construction failure500, missing origin400 and transport failure502 remain local. Read interruption can truncate committed bytes. No durable transfer, generic retry promise or websocket tunnel is advertised.",
+        "description": "Header-only bearer access JWT, current login-session validity and a stored grant owned by the same account are required on every request. No API key, cookie or query-token fallback. Missing grant404; wrong account403; ended session410; unavailable dependencies503. The proxy asks the core (signed self/proxy/authorize) and reuses an allowed decision for 2 s, never past the token expiry; a refusal is not reused. A proxy at its bound of authorize calls answers503 with Retry-After. Committed proxy egress and recipe family remain enforced. Local authorization errors are application/json objects with error and message; downstream/local media failures retain their existing media. This does not add a profile/PIN check or native v2 alias. Progressive remux streams MP4/audio MP4 locally or relays to the selected transcode transport. Local seek parse failure defaults to zero; local Range/conditional headers are not a resumable-file contract. A URL carrying remux_range=refuse (progressive_range_refusal_v1) answers a GET whose Range starts past byte 0, or is a suffix range, with 409 before any work starts or is relayed; without it that range streams from the origin. Local proxy HEAD answers with the stream headers without starting remux work; remote-node HEAD validates authority without starting an encoder. Failures after200 can truncate output. Identity dispatch selects remux only for the literal remux play method; after the endpoint family gate other accepted non-transcode methods fall through to direct-file serving. Boosted-remux grant compatibility is not established by this description. Direct files retain strongETag/ranges. The final origin response status and headers are forwarded except the private generation header; this relay is not restricted to a finite status/media list. Request construction failure500, missing origin400 and transport failure502 remain local. Read interruption can truncate committed bytes. No durable transfer, generic retry promise or websocket tunnel is advertised.",
         "listener": "proxy",
         "method": "GET",
         "path": "/stream/v3/{session_id}",
@@ -301481,7 +304573,7 @@
       {
         "parameters": [
           {
-            "description": "Bearer viewer access token; relay mints a separate node-facing playback token from the grant.",
+            "description": "Bearer viewer access token. A relay to a transcode node is signed under a relay permit the core issues for the grant's relay proof; the viewer's token never reaches the node.",
             "in": "header",
             "name": "Authorization",
             "required": true,
@@ -301525,7 +304617,7 @@
             }
           }
         ],
-        "description": "Header-only bearer access JWT, current login-session validity and a stored grant owned by the same account are required on every request. No API key, cookie or query-token fallback. Missing grant404; wrong account403; unavailable dependencies503. Committed proxy egress and recipe family remain enforced. Local authorization errors are application/json objects with error and message; downstream/local media failures retain their existing media. This does not add a profile/PIN check or native v2 alias. Progressive remux streams MP4/audio MP4 locally or relays to the selected transcode transport. Local seek parse failure defaults to zero; local Range/conditional headers are not a resumable-file contract. A URL carrying remux_range=refuse (progressive_range_refusal_v1) answers a GET whose Range starts past byte 0, or is a suffix range, with 409 before any work starts or is relayed; without it that range streams from the origin. Local proxy HEAD answers with the stream headers without starting remux work; remote-node HEAD validates authority without starting an encoder. Failures after200 can truncate output. Identity dispatch selects remux only for the literal remux play method; after the endpoint family gate other accepted non-transcode methods fall through to direct-file serving. Boosted-remux grant compatibility is not established by this description. Direct files retain strongETag/ranges. The final origin response status and headers are forwarded except the private generation header; this relay is not restricted to a finite status/media list. Request construction failure500, missing origin400 and transport failure502 remain local. Read interruption can truncate committed bytes. No durable transfer, generic retry promise or websocket tunnel is advertised. The HTTP server suppresses all HEAD response bytes.",
+        "description": "Header-only bearer access JWT, current login-session validity and a stored grant owned by the same account are required on every request. No API key, cookie or query-token fallback. Missing grant404; wrong account403; ended session410; unavailable dependencies503. The proxy asks the core (signed self/proxy/authorize) and reuses an allowed decision for 2 s, never past the token expiry; a refusal is not reused. A proxy at its bound of authorize calls answers503 with Retry-After. Committed proxy egress and recipe family remain enforced. Local authorization errors are application/json objects with error and message; downstream/local media failures retain their existing media. This does not add a profile/PIN check or native v2 alias. Progressive remux streams MP4/audio MP4 locally or relays to the selected transcode transport. Local seek parse failure defaults to zero; local Range/conditional headers are not a resumable-file contract. A URL carrying remux_range=refuse (progressive_range_refusal_v1) answers a GET whose Range starts past byte 0, or is a suffix range, with 409 before any work starts or is relayed; without it that range streams from the origin. Local proxy HEAD answers with the stream headers without starting remux work; remote-node HEAD validates authority without starting an encoder. Failures after200 can truncate output. Identity dispatch selects remux only for the literal remux play method; after the endpoint family gate other accepted non-transcode methods fall through to direct-file serving. Boosted-remux grant compatibility is not established by this description. Direct files retain strongETag/ranges. The final origin response status and headers are forwarded except the private generation header; this relay is not restricted to a finite status/media list. Request construction failure500, missing origin400 and transport failure502 remain local. Read interruption can truncate committed bytes. No durable transfer, generic retry promise or websocket tunnel is advertised. The HTTP server suppresses all HEAD response bytes.",
         "listener": "proxy",
         "method": "HEAD",
         "path": "/stream/v3/{session_id}",
@@ -301567,7 +304659,7 @@
       {
         "parameters": [
           {
-            "description": "Bearer viewer access token; relay mints a separate node-facing playback token from the grant.",
+            "description": "Bearer viewer access token. A relay to a transcode node is signed under a relay permit the core issues for the grant's relay proof; the viewer's token never reaches the node.",
             "in": "header",
             "name": "Authorization",
             "required": true,
@@ -301584,7 +304676,7 @@
             }
           }
         ],
-        "description": "Header-only bearer access JWT, current login-session validity and a stored grant owned by the same account are required on every request. No API key, cookie or query-token fallback. Missing grant404; wrong account403; unavailable dependencies503. Committed proxy egress and recipe family remain enforced. Local authorization errors are application/json objects with error and message; downstream/local media failures retain their existing media. This does not add a profile/PIN check or native v2 alias. HLS manifest uses the bound transport ID (legacy fallback session ID), forwarding raw query to the node. No manifest Range/conditional request headers are forwarded. Session tracking is refreshed by access. The final origin response status and headers are forwarded except the private generation header; this relay is not restricted to a finite status/media list. Request construction failure500, missing origin400 and transport failure502 remain local. Read interruption can truncate committed bytes. No durable transfer, generic retry promise or websocket tunnel is advertised.",
+        "description": "Header-only bearer access JWT, current login-session validity and a stored grant owned by the same account are required on every request. No API key, cookie or query-token fallback. Missing grant404; wrong account403; ended session410; unavailable dependencies503. The proxy asks the core (signed self/proxy/authorize) and reuses an allowed decision for 2 s, never past the token expiry; a refusal is not reused. A proxy at its bound of authorize calls answers503 with Retry-After. Committed proxy egress and recipe family remain enforced. Local authorization errors are application/json objects with error and message; downstream/local media failures retain their existing media. This does not add a profile/PIN check or native v2 alias. HLS manifest uses the bound transport ID (legacy fallback session ID), forwarding raw query to the node. No manifest Range/conditional request headers are forwarded. Session tracking is refreshed by access. The final origin response status and headers are forwarded except the private generation header; this relay is not restricted to a finite status/media list. Request construction failure500, missing origin400 and transport failure502 remain local. Read interruption can truncate committed bytes. No durable transfer, generic retry promise or websocket tunnel is advertised.",
         "listener": "proxy",
         "method": "GET",
         "path": "/stream/v3/{session_id}/master.m3u8",
@@ -301716,7 +304808,7 @@
       {
         "parameters": [
           {
-            "description": "Bearer viewer access token; relay mints a separate node-facing playback token from the grant.",
+            "description": "Bearer viewer access token. A relay to a transcode node is signed under a relay permit the core issues for the grant's relay proof; the viewer's token never reaches the node.",
             "in": "header",
             "name": "Authorization",
             "required": true,
@@ -301733,7 +304825,7 @@
             }
           }
         ],
-        "description": "Header-only bearer access JWT, current login-session validity and a stored grant owned by the same account are required on every request. No API key, cookie or query-token fallback. Missing grant404; wrong account403; unavailable dependencies503. Committed proxy egress and recipe family remain enforced. Local authorization errors are application/json objects with error and message; downstream/local media failures retain their existing media. This does not add a profile/PIN check or native v2 alias. HLS manifest uses the bound transport ID (legacy fallback session ID), forwarding raw query to the node. No manifest Range/conditional request headers are forwarded. Session tracking is refreshed by access. The final origin response status and headers are forwarded except the private generation header; this relay is not restricted to a finite status/media list. Request construction failure500, missing origin400 and transport failure502 remain local. Read interruption can truncate committed bytes. No durable transfer, generic retry promise or websocket tunnel is advertised. The HTTP server suppresses all HEAD response bytes.",
+        "description": "Header-only bearer access JWT, current login-session validity and a stored grant owned by the same account are required on every request. No API key, cookie or query-token fallback. Missing grant404; wrong account403; ended session410; unavailable dependencies503. The proxy asks the core (signed self/proxy/authorize) and reuses an allowed decision for 2 s, never past the token expiry; a refusal is not reused. A proxy at its bound of authorize calls answers503 with Retry-After. Committed proxy egress and recipe family remain enforced. Local authorization errors are application/json objects with error and message; downstream/local media failures retain their existing media. This does not add a profile/PIN check or native v2 alias. HLS manifest uses the bound transport ID (legacy fallback session ID), forwarding raw query to the node. No manifest Range/conditional request headers are forwarded. Session tracking is refreshed by access. The final origin response status and headers are forwarded except the private generation header; this relay is not restricted to a finite status/media list. Request construction failure500, missing origin400 and transport failure502 remain local. Read interruption can truncate committed bytes. No durable transfer, generic retry promise or websocket tunnel is advertised. The HTTP server suppresses all HEAD response bytes.",
         "listener": "proxy",
         "method": "HEAD",
         "path": "/stream/v3/{session_id}/master.m3u8",
@@ -301775,7 +304867,7 @@
       {
         "parameters": [
           {
-            "description": "Bearer viewer access token; relay mints a separate node-facing playback token from the grant.",
+            "description": "Bearer viewer access token. A relay to a transcode node is signed under a relay permit the core issues for the grant's relay proof; the viewer's token never reaches the node.",
             "in": "header",
             "name": "Authorization",
             "required": true,
@@ -301842,7 +304934,7 @@
             }
           }
         ],
-        "description": "Header-only bearer access JWT, current login-session validity and a stored grant owned by the same account are required on every request. No API key, cookie or query-token fallback. Missing grant404; wrong account403; unavailable dependencies503. Committed proxy egress and recipe family remain enforced. Local authorization errors are application/json objects with error and message; downstream/local media failures retain their existing media. This does not add a profile/PIN check or native v2 alias. Segment relay forwards representation conditions and marks the private proxy hop. Only a complete downstream media-segment response attempts exact-generation acknowledgement; failure is logged and is not a durable completion receipt. Partial/failed reads do not acknowledge. The final origin response status and headers are forwarded except the private generation header; this relay is not restricted to a finite status/media list. Request construction failure500, missing origin400 and transport failure502 remain local. Read interruption can truncate committed bytes. No durable transfer, generic retry promise or websocket tunnel is advertised.",
+        "description": "Header-only bearer access JWT, current login-session validity and a stored grant owned by the same account are required on every request. No API key, cookie or query-token fallback. Missing grant404; wrong account403; ended session410; unavailable dependencies503. The proxy asks the core (signed self/proxy/authorize) and reuses an allowed decision for 2 s, never past the token expiry; a refusal is not reused. A proxy at its bound of authorize calls answers503 with Retry-After. Committed proxy egress and recipe family remain enforced. Local authorization errors are application/json objects with error and message; downstream/local media failures retain their existing media. This does not add a profile/PIN check or native v2 alias. Segment relay forwards representation conditions and marks the private proxy hop. Only a complete downstream media-segment response attempts exact-generation acknowledgement; failure is logged and is not a durable completion receipt. Partial/failed reads do not acknowledge. The final origin response status and headers are forwarded except the private generation header; this relay is not restricted to a finite status/media list. Request construction failure500, missing origin400 and transport failure502 remain local. Read interruption can truncate committed bytes. No durable transfer, generic retry promise or websocket tunnel is advertised.",
         "listener": "proxy",
         "method": "GET",
         "path": "/stream/v3/{session_id}/segment/{name}",
@@ -301982,7 +305074,7 @@
             }
           },
           {
-            "description": "Stream token a relay forwards; the node passes it unread to the core's resolve, which verifies it. Not a native user access token.",
+            "description": "Stream token a relay forwards; the node passes it unread to the core's resolve, which verifies it. Not a native user access token. A relay permit's signature covers it.",
             "in": "header",
             "name": "X-Silo-Stream-Token",
             "required": true,
@@ -301999,7 +305091,7 @@
             }
           }
         ],
-        "description": "Every GET and HEAD resolves the transport at the core (POST /api/internal/nodes/self/resolve, purpose remux), passing the stream token unread; a transport this process stopped is refused with 410 first, and a GET for a transport that already has a request running (409) or on a node that has reported itself drained (503) is refused before the core is asked. The core's refusals map to the node's answers: invalid_token 401, wrong_route 503, denied and stopped 410, source_changed 400, not_found 404, anything else (the core unavailable, or its per-node budget answering 429) 503. The token must bind the exact transport and this node's remux-execution/proxy-egress route; audio-downmix recipes require the exact stereo shape; a theme_aac_v1 recipe converts one detail-page theme to AAC. A GET opens the source the resolution grants (a refused grant 400, a mount that does not show the approved revision 409, the core unreachable or the mount not answering 503) and reads only that path; a concurrent GET returns 409. GET starts request-scoped MP4 remux with cancellation/stop/reload tracking; a committed 200 can truncate on encoder/read failure, and a source the core withdraws ends it. HEAD validates authority but opens no source and starts no encoder. Process-local fences are not durable across node replacement. A node that declares a job cap refuses new work once it runs that many jobs (the jobs health reports as active_jobs, admitted and not yet counted included) with 503, X-Silo-Node-Refusal: at_capacity and Retry-After; a GET for a playback session the node runs a session or progressive remux for, or served a progressive remux for within the last ten minutes (a seek or a reconnect) continues a job the node holds and is never refused at the cap.",
+        "description": "Every GET and HEAD resolves the transport at the core (POST /api/internal/nodes/self/resolve, purpose remux), passing the stream token unread; a transport this process stopped is refused with 410 first, and a GET for a transport that already has a request running (409) or on a node that has reported itself drained (503) is refused before the core is asked. The core's refusals map to the node's answers: invalid_token 401, wrong_route 503, denied and stopped 410, source_changed 400, not_found 404, anything else (the core unavailable, or its per-node budget answering 429) 503. The token must bind the exact transport and this node's remux-execution/proxy-egress route; audio-downmix recipes require the exact stereo shape; a theme_aac_v1 recipe converts one detail-page theme to AAC. A GET opens the source the resolution grants (a refused grant 400, a mount that does not show the approved revision 409, the core unreachable or the mount not answering 503) and reads only that path; a concurrent GET returns 409. GET starts request-scoped MP4 remux with cancellation/stop/reload tracking; a committed 200 can truncate on encoder/read failure, and a source the core withdraws ends it. HEAD validates authority but opens no source and starts no encoder. Process-local fences are not durable across node replacement. A proxy that holds no node key signs with a relay permit for this transport and operation (Silo-Relay-HMAC-SHA256) in place of the node's key; a permit that does not cover the request is a 401. A node that declares a job cap refuses new work once it runs that many jobs (the jobs health reports as active_jobs, admitted and not yet counted included) with 503, X-Silo-Node-Refusal: at_capacity and Retry-After; a GET for a playback session the node runs a session or progressive remux for, or served a progressive remux for within the last ten minutes (a seek or a reconnect) continues a job the node holds and is never refused at the cap.",
         "listener": "transcode_node",
         "method": "GET",
         "path": "/remux/{session_id}",
@@ -302126,7 +305218,7 @@
             }
           },
           {
-            "description": "Stream token a relay forwards; the node passes it unread to the core's resolve, which verifies it. Not a native user access token.",
+            "description": "Stream token a relay forwards; the node passes it unread to the core's resolve, which verifies it. Not a native user access token. A relay permit's signature covers it.",
             "in": "header",
             "name": "X-Silo-Stream-Token",
             "required": true,
@@ -302143,7 +305235,7 @@
             }
           }
         ],
-        "description": "Every GET and HEAD resolves the transport at the core (POST /api/internal/nodes/self/resolve, purpose remux), passing the stream token unread; a transport this process stopped is refused with 410 first, and a GET for a transport that already has a request running (409) or on a node that has reported itself drained (503) is refused before the core is asked. The core's refusals map to the node's answers: invalid_token 401, wrong_route 503, denied and stopped 410, source_changed 400, not_found 404, anything else (the core unavailable, or its per-node budget answering 429) 503. The token must bind the exact transport and this node's remux-execution/proxy-egress route; audio-downmix recipes require the exact stereo shape; a theme_aac_v1 recipe converts one detail-page theme to AAC. A GET opens the source the resolution grants (a refused grant 400, a mount that does not show the approved revision 409, the core unreachable or the mount not answering 503) and reads only that path; a concurrent GET returns 409. GET starts request-scoped MP4 remux with cancellation/stop/reload tracking; a committed 200 can truncate on encoder/read failure, and a source the core withdraws ends it. HEAD validates authority but opens no source and starts no encoder. Process-local fences are not durable across node replacement.",
+        "description": "Every GET and HEAD resolves the transport at the core (POST /api/internal/nodes/self/resolve, purpose remux), passing the stream token unread; a transport this process stopped is refused with 410 first, and a GET for a transport that already has a request running (409) or on a node that has reported itself drained (503) is refused before the core is asked. The core's refusals map to the node's answers: invalid_token 401, wrong_route 503, denied and stopped 410, source_changed 400, not_found 404, anything else (the core unavailable, or its per-node budget answering 429) 503. The token must bind the exact transport and this node's remux-execution/proxy-egress route; audio-downmix recipes require the exact stereo shape; a theme_aac_v1 recipe converts one detail-page theme to AAC. A GET opens the source the resolution grants (a refused grant 400, a mount that does not show the approved revision 409, the core unreachable or the mount not answering 503) and reads only that path; a concurrent GET returns 409. GET starts request-scoped MP4 remux with cancellation/stop/reload tracking; a committed 200 can truncate on encoder/read failure, and a source the core withdraws ends it. HEAD validates authority but opens no source and starts no encoder. Process-local fences are not durable across node replacement. A proxy that holds no node key signs with a relay permit for this transport and operation (Silo-Relay-HMAC-SHA256) in place of the node's key; a permit that does not cover the request is a 401.",
         "listener": "transcode_node",
         "method": "HEAD",
         "path": "/remux/{session_id}",
@@ -302187,7 +305279,7 @@
             }
           },
           {
-            "description": "Stream token a relay forwards; the node passes it unread to the core's resolve, which verifies it. Not a native user access token.",
+            "description": "Stream token a relay forwards; the node passes it unread to the core's resolve, which verifies it. Not a native user access token. A relay permit's signature covers it.",
             "in": "header",
             "name": "X-Silo-Stream-Token",
             "schema": {
@@ -302203,7 +305295,7 @@
             }
           }
         ],
-        "description": "Node bearer protects the worker listener. A live process-local session is served without asking the core; the relays check the deny marker before forwarding. A missing session is rebuilt from the recipe the core resolves (POST /api/internal/nodes/self/resolve, purpose hls, the stream token passed unread) and the source it grants, unless this process stopped the transport, which returns 410 before the core is asked. The core denying the session returns 410, any other refusal 404, a core the node cannot reach 503. Reads refresh liveness; no durable session availability, unscoped reconstruction or native route is promised. Build the playback manifest; an unavailable manifest returns 503. No-store response contains relative segment links.",
+        "description": "Node bearer protects the worker listener. A live process-local session is served without asking the core; the relays check the deny marker before forwarding. A missing session is rebuilt from the recipe the core resolves (POST /api/internal/nodes/self/resolve, purpose hls, the stream token passed unread) and the source it grants, unless this process stopped the transport, which returns 410 before the core is asked. The core denying the session returns 410, any other refusal 404, a core the node cannot reach 503. Reads refresh liveness; no durable session availability, unscoped reconstruction or native route is promised. Build the playback manifest; an unavailable manifest returns 503. No-store response contains relative segment links. A proxy that holds no node key signs with a relay permit for this transport and operation (Silo-Relay-HMAC-SHA256) in place of the node's key; a permit that does not cover the request is a 401.",
         "listener": "transcode_node",
         "method": "GET",
         "path": "/transcode/{session_id}/master.m3u8",
@@ -302299,7 +305391,7 @@
             }
           },
           {
-            "description": "Stream token a relay forwards; the node passes it unread to the core's resolve, which verifies it. Not a native user access token.",
+            "description": "Stream token a relay forwards; the node passes it unread to the core's resolve, which verifies it. Not a native user access token. A relay permit's signature covers it.",
             "in": "header",
             "name": "X-Silo-Stream-Token",
             "schema": {
@@ -302365,7 +305457,7 @@
             }
           }
         ],
-        "description": "Node bearer protects the worker listener. A live process-local session is served without asking the core; the relays check the deny marker before forwarding. A missing session is rebuilt from the recipe the core resolves (POST /api/internal/nodes/self/resolve, purpose hls, the stream token passed unread) and the source it grants, unless this process stopped the transport, which returns 410 before the core is asked. The core denying the session returns 410, any other refusal 404, a core the node cannot reach 503. Reads refresh liveness; no durable session availability, unscoped reconstruction or native route is promised. Open an exact segment lease; missing media can wait or trigger guarded seek/restart recovery. Non-numbered init data can also wait. ServeContent supplies extension/sniffed media, conditions and ranges. Private generation is emitted only on a marked proxy hop. Direct complete GET reports generation-bound completion; proxied reads await separate acknowledgment. Partial/failed responses do not advance completion and may truncate after headers.",
+        "description": "Node bearer protects the worker listener. A live process-local session is served without asking the core; the relays check the deny marker before forwarding. A missing session is rebuilt from the recipe the core resolves (POST /api/internal/nodes/self/resolve, purpose hls, the stream token passed unread) and the source it grants, unless this process stopped the transport, which returns 410 before the core is asked. The core denying the session returns 410, any other refusal 404, a core the node cannot reach 503. Reads refresh liveness; no durable session availability, unscoped reconstruction or native route is promised. Open an exact segment lease; missing media can wait or trigger guarded seek/restart recovery. Non-numbered init data can also wait. ServeContent supplies extension/sniffed media, conditions and ranges. Private generation is emitted only on a marked proxy hop. Direct complete GET reports generation-bound completion; proxied reads await separate acknowledgment. Partial/failed responses do not advance completion and may truncate after headers. A proxy that holds no node key signs with a relay permit for this transport and operation (Silo-Relay-HMAC-SHA256) in place of the node's key; a permit that does not cover the request is a 401.",
         "listener": "transcode_node",
         "method": "GET",
         "path": "/transcode/{session_id}/segment/{name}",
@@ -302507,271 +305599,6 @@
         }
       },
       {
-        "description": "Live status of every network access provider plugin instance running on this proxy, read from the plugin with a ten-second timeout each. Carries auth_url and error because the caller holds the node bearer. 503 when the proxy hosts no plugins.",
-        "listener": "proxy",
-        "method": "GET",
-        "path": "/network-access/status",
-        "handler": "(*internal/proxy.Server).handleNetworkAccessStatus",
-        "auth_class": "node_bearer",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/x-silo-worker-protocols/schemas/netaccess_HostStatusReport"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "401": {
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "500": {
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        }
-      },
-      {
-        "parameters": [
-          {
-            "description": "Provider slug declared by the plugin manifest, e.g. tailscale.",
-            "in": "path",
-            "name": "provider",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "description": "Live status of the named network access provider on this proxy, with a ten-second timeout. Reads only this provider, so another provider's timeout does not hide its status. 404 for a provider no enabled installation declares; 503 when the proxy hosts no plugins.",
-        "listener": "proxy",
-        "method": "GET",
-        "path": "/network-access/{provider}/status",
-        "handler": "(*internal/proxy.Server).handleNetworkAccessProviderStatus",
-        "auth_class": "node_bearer",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/x-silo-worker-protocols/schemas/netaccess_Status"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "401": {
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "404": {
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "500": {
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        }
-      },
-      {
-        "parameters": [
-          {
-            "description": "Provider slug declared by the plugin manifest, e.g. tailscale.",
-            "in": "path",
-            "name": "provider",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "description": "Ask the provider on this proxy to bring its overlay identity up; answers the state reached within ten seconds. Repeating converges on one connected instance. 404 for a provider no enabled installation declares.",
-        "retry_safety": "natural_idempotent",
-        "listener": "proxy",
-        "method": "POST",
-        "path": "/network-access/{provider}/connect",
-        "handler": "(*internal/proxy.Server).handleNetworkAccessConnect",
-        "auth_class": "node_bearer",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/x-silo-worker-protocols/schemas/netaccess_Status"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "401": {
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "404": {
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "500": {
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        }
-      },
-      {
-        "parameters": [
-          {
-            "description": "Provider slug declared by the plugin manifest, e.g. tailscale.",
-            "in": "path",
-            "name": "provider",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "description": "Ask the provider on this proxy to tear its overlay listener down; answers the state reached within ten seconds. Repeating converges on disconnected. 404 for a provider no enabled installation declares.",
-        "retry_safety": "natural_idempotent",
-        "listener": "proxy",
-        "method": "POST",
-        "path": "/network-access/{provider}/disconnect",
-        "handler": "(*internal/proxy.Server).handleNetworkAccessDisconnect",
-        "auth_class": "node_bearer",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/x-silo-worker-protocols/schemas/netaccess_Status"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "401": {
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "404": {
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "500": {
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        }
-      },
-      {
         "parameters": [
           {
             "in": "header",
@@ -302781,7 +305608,7 @@
             }
           }
         ],
-        "description": "The calling node's configuration document: the server settings it runs with, its own acceleration and download overrides applied. Revision, also the strong ETag, is the SHA-256 of the rest of the document. If-None-Match naming it answers 304. 404: the node row is gone. 503 is transient.",
+        "description": "The calling node's configuration document: the server settings it runs with, its own acceleration and download overrides applied. A proxy's document also has a proxy section (trusted proxies and download bandwidth caps), which a transcode node's never has. Revision, also the strong ETag, is the SHA-256 of the rest of the document. If-None-Match naming it answers 304. 404: the node row is gone, or is neither a transcode node nor a proxy. 503 is transient.",
         "listener": "api",
         "method": "GET",
         "path": "/api/internal/nodes/self/config",
@@ -302844,7 +305671,7 @@
           },
           "required": true
         },
-        "description": "The configuration the calling node declares from its environment, sent at startup before its first configuration read and again every minute while the node runs, so a row or lock changed on the core is put back. The core validates the declared fields as an administrator update is validated, writes them to the node's row, and sets env_managed to exactly the declared field names, so a field the node no longer declares is unlocked; an empty body unlocks every field. changed in the answer reports whether the registration changed the row or its locks; an unchanged one commits no configuration revision and makes no API server reload its node pools. Administrator updates that would change a locked field are refused. A changed URL must be free among transcode nodes (409 url_taken). A refused value is 422 invalid naming its field. 404: the node row is gone. 429: the node exceeded its request budget on this server. 503 is transient.",
+        "description": "The configuration the calling node declares from its environment, sent at startup before its first configuration read and again every minute while the node runs, so a row or lock changed on the core is put back. The fields a node may declare follow its row's type: a transcode node declares name, url and its transcode fields; a proxy declares max_jobs and max_bandwidth_kbps, never its name or url. A proxy's public_url and group are set only by an administrator: ones a proxy sends are ignored before validation, so a malformed one refuses nothing. A proxy's cap is applied only when it does not raise the row's (0 or unset is unlimited): a key may lower its proxy's caps, never raise them. A value other than the row's is counted (silo_node_registration_ignored_total, by node and field) and logged with the node id and field names at most once a minute. The core validates the declared fields as an administrator update is validated, writes them to the node's row, and for a transcode node sets env_managed to exactly the declared field names, so a field the node no longer declares is unlocked; an empty body unlocks every field. A proxy's env_managed holds only the caps the row took (a raise is dropped and never locked); its public_url and group are never set or locked here, and a lock on them left from before proxies worked from their keys is released. changed in the answer reports whether the registration changed the row or its locks; an unchanged one commits no configuration revision and makes no API server reload its node pools. Administrator updates that would change a locked field are refused. A changed URL must be free among transcode nodes (409 url_taken). A refused value is 422 invalid naming its field. 404: the node row is gone. 429: the node exceeded its request budget on this server. 503 is transient.",
         "retry_safety": "natural_idempotent",
         "listener": "api",
         "method": "PUT",
@@ -303330,7 +306157,7 @@
           },
           "required": true
         },
-        "description": "The node's sessions and stream telemetry, posted every second. Fenced on (boot_id, seq): an older or repeated pair gets 409 and writes nothing. The core files the report under the authenticated node, with its own clock, and replaces the node's session records and telemetry snapshot as a whole. 413: more than 2,000 sessions or transfers. 429: the node exceeded its request budget on this server.",
+        "description": "The node's sessions and stream telemetry, and a proxy's playback delivery records, posted every second. Fenced on (boot_id, seq): an older or repeated pair gets 409 and writes nothing. The core files the report under the authenticated node, with its own clock, and replaces the node's session records and telemetry snapshot as a whole. Each delivery record of a proxy (session_id, kind media or contact, age_ms; a transcode node's are ignored) for a session the same report lists is written with its window less its age as the remaining lifetime, so readers see the time of the delivery; a record is only extended, never shortened, and one older than its window writes nothing. Records of sessions the report does not list, and new keys past the node's budget (50 a second, bursts of 6,000, per API server), are dropped and counted. 400: a malformed report, session or delivery record. 413: more than 2,000 sessions or transfers, or 4,000 delivery records. 429: the node exceeded its request budget on this server.",
         "retry_safety": "non_retryable",
         "listener": "api",
         "method": "POST",
@@ -303764,6 +306591,504 @@
               }
             },
             "description": "Precondition Failed"
+          },
+          "503": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      },
+      {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyAuthorizeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "description": "Whether the viewer who presented access_token in an Authorization header may play playback_session_id on the calling proxy, and from which recipe. The answer is 200 for a viewer who is allowed and for one who is refused: allow false carries the status, error code and message the proxy answers that viewer with, and never an HTTP 401, which is only ever about the proxy's own key. The proxy reuses an allowed decision for two seconds, never past expires_at. 400: no session id or token. 429: the proxy exceeded its viewer-path budget on this server. 501: this server mounts the route without serving it. 503 is transient: the core cannot decide right now, and the proxy answers its viewer 503.",
+        "retry_safety": "natural_idempotent",
+        "listener": "api",
+        "method": "POST",
+        "path": "/api/internal/nodes/self/proxy/authorize",
+        "handler": "(*internal/nodecontrol.Server).HandleProxyAuthorize",
+        "auth_class": "node_signed",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyAuthorizeResponse"
+                }
+              }
+            },
+            "description": "The decision, allowed or refused."
+          },
+          "400": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "429": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "501": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Not Implemented"
+          },
+          "503": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      },
+      {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxySyncRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "description": "What of the authority the calling proxy serves under no longer stands. The proxy lists the playback sessions and transports of its open responses, cached grants and recent tokens, and the logins of its header-authenticated responses and cached grants, at most 2,000 of each; the core answers with the ids that are denied and the logins that are revoked or gone. The request reads only and changes nothing, so any API server answers it. 413: a list over its bound. 429: the proxy exceeded its request budget on this server. 501: this server mounts the route without serving it. 503 is transient: the proxy keeps what it has and asks again.",
+        "retry_safety": "natural_idempotent",
+        "listener": "api",
+        "method": "POST",
+        "path": "/api/internal/nodes/self/proxy/sync",
+        "handler": "(*internal/nodecontrol.Server).HandleProxySync",
+        "auth_class": "node_signed",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxySyncResponse"
+                }
+              }
+            },
+            "description": "What no longer stands."
+          },
+          "400": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "413": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "429": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "501": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Not Implemented"
+          },
+          "503": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      },
+      {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_RelayPermitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "description": "A credential for the calling proxy to relay one transcode transport, or one prepared download artifact, from the transcode node that holds it. The request names exactly one of transport_id and artifact_id and carries the client's stream or download token, or the relay_proof of an authorized grant: the core never trusts a bare id. The answer names the node the core's own records give (token_node is only a hint), a permit for that node, and the key that signs requests under it, encrypted to the proxy's own node key. failed_nodes (at most 8) are nodes the proxy could not reach; a transport still on one of them is moved first. A refusal carries its reason as JSON: 404 not_found, 410 denied, 403 invalid_token or wrong_proxy, 409 node_unavailable. 400: a malformed request. 429: the proxy exceeded its viewer-path budget on this server. 501: this server mounts the route without serving it. 503 is transient.",
+        "retry_safety": "natural_idempotent",
+        "listener": "api",
+        "method": "POST",
+        "path": "/api/internal/nodes/self/proxy/relay-permits",
+        "handler": "(*internal/nodecontrol.Server).HandleProxyRelayPermit",
+        "auth_class": "node_signed",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_RelayPermitResponse"
+                }
+              }
+            },
+            "description": "The permit."
+          },
+          "400": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyRefusal"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyRefusal"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyRefusal"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyRefusal"
+                }
+              }
+            },
+            "description": "Gone"
+          },
+          "429": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "501": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Not Implemented"
+          },
+          "503": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      },
+      {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ArtifactMissingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "description": "The calling proxy reports that the transcode node a download token names no longer has the token's artifact, or has another one, so the core prepares it again. download_token is the client's token as presented: the core takes the artifact's row, origin node and origin artifact from it, and requires it to be bound to the calling proxy. Repeating a report changes nothing more. A refusal carries its reason as JSON: 403 invalid_token or wrong_proxy, 404 not_found. 400: no token. 429: the proxy exceeded its request budget on this server. 501: this server mounts the route without serving it. 503 is transient.",
+        "retry_safety": "natural_idempotent",
+        "listener": "api",
+        "method": "POST",
+        "path": "/api/internal/nodes/self/proxy/artifact-missing",
+        "handler": "(*internal/nodecontrol.Server).HandleProxyArtifactMissing",
+        "auth_class": "node_signed",
+        "responses": {
+          "204": {
+            "description": "Reported."
+          },
+          "400": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyRefusal"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyRefusal"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "429": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "501": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Not Implemented"
+          },
+          "503": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      },
+      {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_DownloadBudgetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "description": "Reserve download bytes for the calling proxy from the server-wide and per-account budgets every server shares, as one of this server's own transfers does. The request names the account and the bytes; the answer gives the bytes reserved (at most 250 ms of the strictest cap) and retry_after_ms, the wait before they may be sent. Each answer spends budget, so a repeated request reserves again. 400: a malformed request. 429 with Retry-After: the proxy exceeded its download-budget request budget on this server; the proxy waits and asks again. 501: this server has no shared budget (no Redis), and it then keeps capped downloads off proxies. 503 is transient. On any failure other than a 429 the proxy paces that lease by its own caps.",
+        "retry_safety": "non_retryable",
+        "listener": "api",
+        "method": "POST",
+        "path": "/api/internal/nodes/self/proxy/download-budget",
+        "handler": "(*internal/nodecontrol.Server).HandleProxyDownloadBudget",
+        "auth_class": "node_signed",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_DownloadBudgetResponse"
+                }
+              }
+            },
+            "description": "The lease."
+          },
+          "400": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "429": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "501": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Not Implemented"
           },
           "503": {
             "content": {
@@ -304637,92 +307962,6 @@
         ],
         "type": "object"
       },
-      "netaccess_HostStatusReport": {
-        "additionalProperties": false,
-        "properties": {
-          "providers": {
-            "items": {
-              "$ref": "#/x-silo-worker-protocols/schemas/netaccess_Status"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "providers"
-        ],
-        "type": "object"
-      },
-      "netaccess_Listener": {
-        "additionalProperties": false,
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "origin": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "origin"
-        ],
-        "type": "object"
-      },
-      "netaccess_Status": {
-        "additionalProperties": false,
-        "properties": {
-          "addresses": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "auth_url": {
-            "type": "string"
-          },
-          "desired_connected": {
-            "type": "boolean"
-          },
-          "error": {
-            "type": "string"
-          },
-          "hostname": {
-            "type": "string"
-          },
-          "installation_id": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "listeners": {
-            "items": {
-              "$ref": "#/x-silo-worker-protocols/schemas/netaccess_Listener"
-            },
-            "type": "array"
-          },
-          "origin": {
-            "type": "string"
-          },
-          "provider": {
-            "type": "string"
-          },
-          "provider_version": {
-            "type": "string"
-          },
-          "state": {
-            "type": "string"
-          },
-          "updated_at": {
-            "format": "date-time",
-            "type": "string"
-          }
-        },
-        "required": [
-          "installation_id",
-          "provider",
-          "state"
-        ],
-        "type": "object"
-      },
       "nodecontrol_AddressReport": {
         "additionalProperties": false,
         "properties": {
@@ -304759,6 +307998,53 @@
         },
         "required": [
           "state"
+        ],
+        "type": "object"
+      },
+      "nodecontrol_ArtifactMissingRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "download_token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "download_token"
+        ],
+        "type": "object"
+      },
+      "nodecontrol_DownloadBudgetRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "user_id": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user_id",
+          "bytes"
+        ],
+        "type": "object"
+      },
+      "nodecontrol_DownloadBudgetResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "retry_after_ms": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "bytes"
         ],
         "type": "object"
       },
@@ -304842,6 +308128,9 @@
           "playback": {
             "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_PlaybackConfig"
           },
+          "proxy": {
+            "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyConfig"
+          },
           "revision": {
             "type": "string"
           },
@@ -304922,6 +308211,234 @@
         ],
         "type": "object"
       },
+      "nodecontrol_ProxyAuthorizeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "access_token": {
+            "type": "string"
+          },
+          "playback_session_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "playback_session_id",
+          "access_token"
+        ],
+        "type": "object"
+      },
+      "nodecontrol_ProxyAuthorizeResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "allow": {
+            "type": "boolean"
+          },
+          "expires_at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "grant": {
+            "$ref": "#/x-silo-worker-protocols/schemas/playback_RecipeCard"
+          },
+          "login_session_id": {
+            "type": "string"
+          },
+          "refusal": {
+            "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyGrantRefusal"
+          },
+          "relay_proof": {
+            "type": "string"
+          },
+          "user_id": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "allow"
+        ],
+        "type": "object"
+      },
+      "nodecontrol_ProxyConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "download": {
+            "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyDownloadConfig"
+          },
+          "stream_token_keys": {
+            "additionalProperties": false,
+            "description": "Public Ed25519 stream token keys, as a JWK set.",
+            "properties": {
+              "keys": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "crv": {
+                      "enum": [
+                        "Ed25519"
+                      ],
+                      "type": "string"
+                    },
+                    "kid": {
+                      "description": "Key id: the kid header of the tokens signed with this key.",
+                      "type": "string"
+                    },
+                    "kty": {
+                      "enum": [
+                        "OKP"
+                      ],
+                      "type": "string"
+                    },
+                    "not_after": {
+                      "description": "Unix second after which tokens naming this key are refused. Absent while the key is not being retired.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "x": {
+                      "description": "The 32-byte public key in unpadded base64url.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kty",
+                    "crv",
+                    "kid",
+                    "x"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "keys"
+            ],
+            "type": "object"
+          },
+          "trusted_proxies": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "trusted_proxies",
+          "download"
+        ],
+        "type": "object"
+      },
+      "nodecontrol_ProxyDownloadConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "server_bandwidth_bps": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "user_bandwidth_bps": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "server_bandwidth_bps",
+          "user_bandwidth_bps"
+        ],
+        "type": "object"
+      },
+      "nodecontrol_ProxyGrantRefusal": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "retry_after": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "code",
+          "message"
+        ],
+        "type": "object"
+      },
+      "nodecontrol_ProxyLogin": {
+        "additionalProperties": false,
+        "properties": {
+          "login_session_id": {
+            "type": "string"
+          },
+          "user_id": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user_id",
+          "login_session_id"
+        ],
+        "type": "object"
+      },
+      "nodecontrol_ProxyRefusal": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      },
+      "nodecontrol_ProxySyncRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "logins": {
+            "items": {
+              "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyLogin"
+            },
+            "type": "array"
+          },
+          "sessions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "transports": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "nodecontrol_ProxySyncResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "denied": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "revoked_logins": {
+            "items": {
+              "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyLogin"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "nodecontrol_Registration": {
         "additionalProperties": false,
         "properties": {
@@ -304949,11 +308466,18 @@
           "hw_device_override": {
             "type": "string"
           },
+          "max_bandwidth_kbps": {
+            "format": "int64",
+            "type": "integer"
+          },
           "max_jobs": {
             "format": "int64",
             "type": "integer"
           },
           "name": {
+            "type": "string"
+          },
+          "public_url": {
             "type": "string"
           },
           "source_access": {
@@ -305010,11 +308534,85 @@
         ],
         "type": "object"
       },
+      "nodecontrol_RelayPermitRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "artifact_id": {
+            "type": "string"
+          },
+          "failed_nodes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "playback_session_id": {
+            "type": "string"
+          },
+          "relay_proof": {
+            "type": "string"
+          },
+          "stream_token": {
+            "type": "string"
+          },
+          "token_node": {
+            "type": "string"
+          },
+          "transport_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "nodecontrol_RelayPermitResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "forward_token": {
+            "type": "string"
+          },
+          "node_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "node_url": {
+            "type": "string"
+          },
+          "permit": {
+            "type": "string"
+          },
+          "valid_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "wrapped_key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "node_id",
+          "node_url",
+          "permit",
+          "wrapped_key",
+          "expires_at",
+          "valid_ms"
+        ],
+        "type": "object"
+      },
       "nodecontrol_Report": {
         "additionalProperties": false,
         "properties": {
           "boot_id": {
             "type": "string"
+          },
+          "deliveries": {
+            "items": {
+              "$ref": "#/x-silo-worker-protocols/schemas/nodesessions_DeliveryRecord"
+            },
+            "type": "array"
           },
           "seq": {
             "format": "int64",
@@ -305596,6 +309194,31 @@
           "disks",
           "net_rx_bps",
           "net_tx_bps"
+        ],
+        "type": "object"
+      },
+      "nodesessions_DeliveryRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "age_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "media",
+              "contact"
+            ],
+            "type": "string"
+          },
+          "session_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "kind",
+          "age_ms"
         ],
         "type": "object"
       },
@@ -306498,6 +310121,54 @@
         ],
         "type": "object"
       },
+      "proxy_CoreCall": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_ok": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "proxy_CoreStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "cached_grants": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "key_rejected": {
+            "type": "boolean"
+          },
+          "node_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "report": {
+            "$ref": "#/x-silo-worker-protocols/schemas/proxy_CoreCall"
+          },
+          "stream_token_keys": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "node_id",
+          "key_rejected",
+          "stream_token_keys",
+          "cached_grants",
+          "report"
+        ],
+        "type": "object"
+      },
       "proxy_ReprobeCapabilitiesResponse": {
         "additionalProperties": false,
         "properties": {
@@ -306523,6 +310194,9 @@
           },
           "attribution": {
             "$ref": "#/x-silo-worker-protocols/schemas/nodemetrics_ResourceAttribution"
+          },
+          "core": {
+            "$ref": "#/x-silo-worker-protocols/schemas/proxy_CoreStatus"
           },
           "gpu": {
             "items": {

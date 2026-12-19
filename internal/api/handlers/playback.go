@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -22,6 +21,7 @@ import (
 	"golang.org/x/sync/singleflight"
 
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
+	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/ctxerr"
@@ -196,6 +196,11 @@ type PlaybackHandler struct {
 	// DirectState answers one device's direct-connection questions. Nil means
 	// no direct state: every request plans as a regular one.
 	DirectState directconn.DirectState
+	// NodeReceiptKeys returns the node key of the proxy a connection receipt's
+	// kid names (node:<id>), and an error for a node that is no keyed proxy.
+	// Nil refuses every receipt a proxy signed with its own key; receipts
+	// without a kid keep the shared secret.
+	NodeReceiptKeys func(nodeID int) (string, error)
 	// SourceBitrates sets the connection speed test's target; nil sends none.
 	SourceBitrates         SourceBitratePercentiler
 	probeTargets           probeTargetCache
@@ -221,6 +226,10 @@ type PlaybackHandler struct {
 	MissingMarker MissingFileMarker
 	NodePlanner   nodepool.SessionPlanner // optional; enables proxy/transcode node selection
 	JWTSecret     string                  // needed for signing stream tokens
+	// StreamTokens mints and verifies stream tokens in both formats; the
+	// Ed25519 one only for a proxy that verifies it (stream_tokens.go). Nil
+	// keeps every token HS256 under JWTSecret.
+	StreamTokens *auth.StreamTokens
 	// NodeKeys signs calls to transcode nodes with each node's own key.
 	NodeKeys nodeauth.Keyring
 	// SourceGrants grants transcode nodes the source of each start and move;
@@ -364,6 +373,7 @@ type PlaybackHandler struct {
 	v3ReplanLocks           map[string]*v3ReplanLock
 	v3ReplanSlotsOnce       sync.Once
 	v3ReplanSlots           chan struct{}
+	v3DirectPreflights      map[directDeviceV3]*directPreflightV3
 	v3EventRateMu           sync.Mutex
 	v3EventRates            map[string]v3EventRate
 	// pausedTimeoutSetting caches the paused-session timeout the lifecycle
@@ -485,24 +495,10 @@ func (h *PlaybackHandler) CleanupOrphanedTranscodes() (int, error) {
 	return h.tm.CleanupOrphanedTranscodes()
 }
 
-// playbackThresholds reads the playback.watched_threshold and
-// playback.min_resume_threshold settings. Zero values mean "use defaults".
+// playbackThresholds reads the watched and min-resume threshold settings.
+// Zero values mean "use defaults".
 func (h *PlaybackHandler) playbackThresholds(ctx context.Context) userstore.ProgressThresholds {
-	if h.SettingsRepo == nil {
-		return userstore.ProgressThresholds{}
-	}
-	var t userstore.ProgressThresholds
-	if v, _ := h.SettingsRepo.Get(ctx, "playback.watched_threshold"); v != "" {
-		if pct, err := strconv.Atoi(v); err == nil && pct > 0 {
-			t.WatchedPct = pct
-		}
-	}
-	if v, _ := h.SettingsRepo.Get(ctx, "playback.min_resume_threshold"); v != "" {
-		if pct, err := strconv.Atoi(v); err == nil && pct > 0 {
-			t.MinResumePct = pct
-		}
-	}
-	return t
+	return userstore.ThresholdsFromSettings(ctx, h.SettingsRepo)
 }
 
 // playbackThresholdsForFile is playbackThresholds with file's end credits,
@@ -627,27 +623,11 @@ func transcodeManifestURL(sessionID, token string, queryToken bool) string {
 // rather than only at the call sites that build URLs: a token that is never
 // signed cannot leak into a client-visible URL by way of a builder that forgot
 // to ask. Call sites keep their own checks as defense in depth.
+//
+// The token is the shared-secret HS256 one, for media this server serves
+// itself; signSessionTokenFor mints the token a client presents to a proxy.
 func (h *PlaybackHandler) signSessionToken(card playback.RecipeCard, requireMediaAuth bool) string {
-	if requireMediaAuth {
-		return ""
-	}
-	return h.signStreamClaims(card.ToClaims())
-}
-
-// signStreamClaims mints a stream token from claims that are already assembled.
-// Callers serving a session from another node use it to add the claims a
-// RecipeCard does not model (the file's Dolby Vision profile, audio-only flag),
-// which a remote executor cannot look up for itself.
-func (h *PlaybackHandler) signStreamClaims(claims streamtoken.Claims) string {
-	if h.JWTSecret == "" {
-		return ""
-	}
-	token, err := streamtoken.Sign(claims, h.JWTSecret, playback.MaxTokenTTL)
-	if err != nil {
-		slog.Warn("sign stream token failed", "error", err, "session", claims.SessionID, "playback_session_id", claims.SessionID)
-		return ""
-	}
-	return token
+	return h.signSessionTokenFor(nil, card, requireMediaAuth)
 }
 
 // markerNamesLiveNodeTransportV3 reports whether a request whose
@@ -718,7 +698,7 @@ func (h *PlaybackHandler) loadTranscodeServeSession(r *http.Request, sessionID s
 			// recipe token. Tone-mapped cards may back a provisional capability
 			// reconstruction; plain cards just respawn the encode. Either way the
 			// atomic playback+runtime operation is the same front door.
-			card, claims := verifiedStreamCardFromToken(streamTokenFromRequest(r), sessionID, h.JWTSecret)
+			card, claims := h.verifiedStreamCard(streamTokenFromRequest(r), sessionID)
 			h.withRecordedRenditionTracksV3(r.Context(), card)
 			if card == nil && session.RequireMediaAuthorization {
 				var recipeErr error
@@ -760,7 +740,7 @@ func (h *PlaybackHandler) loadTranscodeServeSession(r *http.Request, sessionID s
 	// Genuine miss (e.g. after a restart): now — and only now — pay for the token
 	// decode so the recipe is available for reconstruction. A header-authenticated
 	// session carries no token; its recipe is the server-side recovery card.
-	card, claims := verifiedStreamCardFromToken(streamTokenFromRequest(r), sessionID, h.JWTSecret)
+	card, claims := h.verifiedStreamCard(streamTokenFromRequest(r), sessionID)
 	h.withRecordedRenditionTracksV3(r.Context(), card)
 	if card == nil {
 		var recipeErr error
@@ -784,22 +764,6 @@ func (h *PlaybackHandler) loadTranscodeServeSession(r *http.Request, sessionID s
 	}
 	session, status := h.tm.LoadOrReconstructSession(r.Context(), h.sessionMgr.GetSession, sessionID, requestUserID, card)
 	return session, status, card, claims, nil
-}
-
-// streamCardFromToken verifies a stream token and decodes its reconstruction
-// recipe, returning nil when the token is absent, unparseable/expired, or bound
-// to a different session id. Shared by the native serve handlers (PlaybackHandler
-// and StreamHandler).
-func verifiedStreamCardFromToken(tokenStr, sessionID, secret string) (*playback.RecipeCard, *streamtoken.Claims) {
-	if tokenStr == "" || secret == "" {
-		return nil, nil
-	}
-	claims, err := streamtoken.Verify(tokenStr, secret)
-	if err != nil || claims.SessionID != sessionID {
-		return nil, nil
-	}
-	card := playback.RecipeCardFromClaims(claims)
-	return &card, claims
 }
 
 // requireNativeAPIEgressV3 enforces the origin frozen into a v3 playback
@@ -2723,17 +2687,29 @@ func (h *PlaybackHandler) HandleGetTranscodeSegment(w http.ResponseWriter, r *ht
 //
 // path is the client's access path. A proxy with no origin on it is the same
 // as no proxy: the manifest stays API-local and this server relays the node.
+// So is a proxy this server cannot sign a token for (no current signing keys,
+// or no usable key for that row): the client gets this server's manifest with
+// this server's own token, never a URL without a credential.
 func (h *PlaybackHandler) buildProxyManifestURL(card playback.RecipeCard, proxyNode *nodepool.Node, requireMediaAuth, queryToken bool, path netaccess.Path, direct nodepool.DirectMedia) string {
 	base := proxyNode.MediaURLFor(path, direct)
-	if base == "" {
-		return transcodeManifestURL(card.SessionID, h.signSessionToken(card, requireMediaAuth), queryToken)
+	if base == "" || requireMediaAuth {
+		return h.apiManifestURL(card, requireMediaAuth, queryToken)
 	}
 	card.RoutingEgressNodeID = proxyNode.ID
-	token := h.signSessionToken(card, requireMediaAuth)
+	token := h.signSessionTokenFor(proxyNode, card, requireMediaAuth)
 	if token == "" {
-		return transcodeManifestURL(card.SessionID, token, queryToken)
+		return h.apiManifestURL(card, requireMediaAuth, queryToken)
 	}
 	return nodepool.NodeEndpoint(base, "/stream/transcode/"+token+"/master.m3u8")
+}
+
+// apiManifestURL is the manifest on this server for a session no proxy
+// serves. Its token names this server as the egress, as the session the
+// caller records does, so this server can rebuild from it.
+func (h *PlaybackHandler) apiManifestURL(card playback.RecipeCard, requireMediaAuth, queryToken bool) string {
+	card.RoutingEgress = string(noderouting.EgressAPI)
+	card.RoutingEgressNodeID = 0
+	return transcodeManifestURL(card.SessionID, h.signSessionToken(card, requireMediaAuth), queryToken)
 }
 
 func writeTranscodeNodeUnavailable(w http.ResponseWriter) {
@@ -2807,7 +2783,7 @@ func (h *PlaybackHandler) relayToTranscodeNode(w http.ResponseWriter, r *http.Re
 	var validToken string
 	var validClaims *streamtoken.Claims
 	if stToken != "" && h.JWTSecret != "" {
-		claims, verifyErr := streamtoken.Verify(stToken, h.JWTSecret)
+		claims, verifyErr := auth.VerifyStreamToken(h.StreamTokens, h.JWTSecret, stToken)
 		if verifyErr == nil && claims.SessionID == sessionID {
 			req.Header.Set("X-Silo-Stream-Token", stToken)
 			validToken = stToken
