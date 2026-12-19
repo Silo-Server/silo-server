@@ -238,16 +238,10 @@ func (e *Engine) profileAccessFilter(ctx context.Context, userID int, profileID 
 		return catalog.AccessFilter{}, access.ErrProfileNotFound
 	}
 
-	filter.MaxContentRating = profile.MaxContentRating
-	filter.MaxAdvisoryAge = profile.MaxAdvisoryAge
-	filter.RequireAdvisoryAge = profile.RequireAdvisoryAge && profile.MaxAdvisoryAge > 0
-	if e.unrated != nil {
-		// The ceiling is the pair: without this, every recommendations query
-		// emits the hide-unrated predicate while the catalog rails beside it
-		// show those titles.
-		filter.AllowUnratedContent = e.unrated.AllowUnratedContent(ctx)
-	}
-	filter.MaturityLimits = filter.WithAllowedTitles(profile.AllowedTitleIDs)
+	// The ceiling is the pair with the unrated setting: without it, every
+	// recommendations query emits the hide-unrated predicate while the
+	// catalog rails beside it show those titles.
+	filter.MaturityLimits = access.ProfileMaturity(profile, e.unrated != nil && e.unrated.AllowUnratedContent(ctx))
 	if libraryIDs, limited := access.ProfileLibraryLimit(profile); limited {
 		filter.AllowedLibraryIDs = append([]int{}, libraryIDs...)
 	}
