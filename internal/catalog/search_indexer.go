@@ -6,11 +6,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -35,11 +37,15 @@ type CatalogSearchIndexSyncStats struct {
 	Events           int    `json:"events"`
 	Upserted         int    `json:"upserted"`
 	Deleted          int    `json:"deleted"`
-	ActiveIndexUID   string `json:"active_index_uid,omitempty"`
-	DocumentCount    int    `json:"document_count"`
-	VectorDocCount   int    `json:"vector_document_count"`
-	RemovedIndexes   int    `json:"removed_indexes"`
-	LastProcessedID  int64  `json:"last_processed_event_id,omitempty"`
+	// Unchanged counts the titles a run needed no write for, and VectorsOmitted
+	// the non-empty vectors it left out of a document the index already held.
+	Unchanged       int    `json:"unchanged"`
+	VectorsOmitted  int    `json:"vectors_omitted"`
+	ActiveIndexUID  string `json:"active_index_uid,omitempty"`
+	DocumentCount   int    `json:"document_count"`
+	VectorDocCount  int    `json:"vector_document_count"`
+	RemovedIndexes  int    `json:"removed_indexes"`
+	LastProcessedID int64  `json:"last_processed_event_id,omitempty"`
 }
 
 type CatalogSearchIndexRebuildStats struct {
@@ -88,6 +94,14 @@ type CatalogSearchIndexer struct {
 	// of that model, the ones the coverage gate counts and query vectors are
 	// compared with. Nil indexes every stored vector.
 	models CatalogSemanticModelProvider
+
+	// clientMu guards the cached indexing client, which loadClient reuses while
+	// the Meilisearch URL and key stay the same, so the client's per-endpoint
+	// state (the gzip-refused flag, the fetch-failing flag) outlives one run.
+	clientMu  sync.Mutex
+	client    *meilisearchClient
+	clientURL string
+	clientKey string
 }
 
 func NewCatalogSearchIndexer(pool *pgxpool.Pool, settingsStore SearchSettingsStore) *CatalogSearchIndexer {
@@ -375,55 +389,149 @@ func (i *CatalogSearchIndexer) mergePendingEvents(ctx context.Context, anchors [
 	return ids, compactNonEmptyStrings(titles), nil
 }
 
-// reconcileTitles loads titles from PostgreSQL, deletes the ones with no
-// document from the active index, upserts the rest, and returns the index's
-// document count. It adds what it sent to stats.
+// reconcileTitles loads titles from PostgreSQL, compares them with what the
+// active index holds, writes the titles that differ (a title with no document
+// is deleted, the rest are upserted), and returns the index's document count. It
+// adds what it sent to stats.
+//
+// A title the index already holds unchanged is not sent, and a changed title
+// whose vector the index holds is sent without its vector. A title with a write
+// Silo has not seen finish is always sent in full (planSearchWrites).
 func (i *CatalogSearchIndexer) reconcileTitles(ctx context.Context, progress SearchIndexProgressReporter, settings CatalogSearchSettings, client *meilisearchClient, state SearchIndexState, titles []string, stats *CatalogSearchIndexSyncStats) (int, error) {
 	reportSearchIndexProgress(progress, 20, "Building changed catalog search documents")
 	docs, err := i.LoadDocumentsByIDs(ctx, titles, settings.IndexTypes, settings.Embedder, settings.SemanticEnabled, settings.BinaryQuantized)
 	if err != nil {
 		return 0, err
 	}
-	found := make(map[string]struct{}, len(docs))
-	for _, doc := range docs {
-		found[doc.ContentID] = struct{}{}
+	plan, err := i.planSearchWrites(ctx, client, state.ActiveIndexUID, titles, docs)
+	if err != nil {
+		return 0, err
 	}
-	var deleteIDs []string
-	for _, title := range titles {
-		if _, ok := found[title]; !ok {
-			deleteIDs = append(deleteIDs, title)
-		}
-	}
-
-	if len(deleteIDs) > 0 {
-		reportSearchIndexProgress(progress, 45, "Deleting stale catalog search documents")
-		taskID, err := client.DeleteDocuments(ctx, state.ActiveIndexUID, deleteIDs)
-		if err != nil {
-			return 0, err
-		}
-		if err := client.WaitTask(ctx, taskID); err != nil {
-			return 0, err
-		}
-		stats.Deleted = len(deleteIDs)
-	}
-	if len(docs) > 0 {
-		reportSearchIndexProgress(progress, 70, "Upserting catalog search documents")
-		err := forEachCatalogSearchDocumentPayload(docs, meilisearchMaxDocumentPayloadBytes, func(payload catalogSearchDocumentPayload) error {
-			taskID, err := client.AddDocuments(ctx, state.ActiveIndexUID, payload.body)
-			if err != nil {
-				return err
-			}
-			if err := client.WaitTask(ctx, taskID); err != nil {
-				return err
-			}
-			stats.Upserted += len(payload.docs)
-			return nil
-		})
-		if err != nil {
-			return 0, err
-		}
+	stats.Unchanged += plan.unchanged
+	stats.VectorsOmitted += plan.vectorsOmitted
+	if err := i.sendSearchWrites(ctx, progress, client, state.ActiveIndexUID, plan, stats); err != nil {
+		return 0, err
 	}
 	return client.Stats(ctx, state.ActiveIndexUID)
+}
+
+// planSearchWrites decides what one run writes. It first clears the rows of
+// tasks that have finished, then fetches the digests of the titles that have no
+// row, in one request.
+//
+// A fetch that fails for a reason other than a missing index, or answers with
+// fewer documents than its total, makes the plan write every title as today: a
+// key without the documents.get action, a proxy that blocks the route, or a
+// server error costs the saving, not the sync. A missing index fails the run
+// (a post would create it with no settings; the next run's Stats call starts a
+// rebuild), and so does a canceled context.
+func (i *CatalogSearchIndexer) planSearchWrites(ctx context.Context, client *meilisearchClient, indexUID string, titles []string, docs []catalogSearchDocument) (searchWritePlan, error) {
+	if err := i.resolveUnconfirmedTasks(ctx, client, indexUID); err != nil {
+		return searchWritePlan{}, err
+	}
+	pinned, err := i.events.PinnedTitles(ctx, SearchProviderMeilisearch, indexUID, titles)
+	if err != nil {
+		return searchWritePlan{}, err
+	}
+	unpinned := make([]string, 0, len(titles))
+	for _, title := range titles {
+		if _, isPinned := pinned[title]; !isPinned {
+			unpinned = append(unpinned, title)
+		}
+	}
+	indexed, known, err := i.fetchIndexedDigests(ctx, client, indexUID, unpinned)
+	if err != nil {
+		return searchWritePlan{}, err
+	}
+	return planCatalogSearchWrites(titles, docs, pinned, indexed, known), nil
+}
+
+// fetchIndexedDigests reads the digests of ids from the index. known is false
+// when the fetch failed in a way that only costs the saving; the first such
+// failure after a success logs once, and the first success after it logs once.
+func (i *CatalogSearchIndexer) fetchIndexedDigests(ctx context.Context, client *meilisearchClient, indexUID string, ids []string) (indexed map[string]meilisearchDocumentDigests, known bool, err error) {
+	if len(ids) == 0 {
+		return nil, true, nil
+	}
+	indexed, err = client.FetchDocumentDigests(ctx, indexUID, ids)
+	if err != nil {
+		if ctx.Err() != nil || isMeilisearchErrorCode(err, "index_not_found") {
+			return nil, false, fmt.Errorf("fetching catalog search document digests: %w", err)
+		}
+		if client.fetchFailing.CompareAndSwap(false, true) {
+			slog.WarnContext(ctx, "catalog search: document fetch failed; sending changed titles in full until it works",
+				"component", "catalog", "index", indexUID, "err", err)
+		}
+		return nil, false, nil
+	}
+	if client.fetchFailing.CompareAndSwap(true, false) {
+		slog.InfoContext(ctx, "catalog search: document fetch works again", "component", "catalog", "index", indexUID)
+	}
+	return indexed, true, nil
+}
+
+// sendSearchWrites sends plan to the index and records each title's write in
+// catalog_search_unconfirmed_writes around the calls: one statement replaces
+// every row with one that has no task UID before the first HTTP call, and one
+// statement settles the rows after the last, whether the run succeeded or
+// failed. It is the only place a sync run calls AddDocuments or
+// DeleteDocuments.
+//
+// The rows are what keep a later run from skipping a title a write of this run
+// can still apply to. A settle that fails is returned beside the send's own
+// error: the rows stay without a task UID and cost only a full write later.
+func (i *CatalogSearchIndexer) sendSearchWrites(ctx context.Context, progress SearchIndexProgressReporter, client *meilisearchClient, indexUID string, plan searchWritePlan, stats *CatalogSearchIndexSyncStats) error {
+	titles := plan.titles()
+	if len(titles) == 0 {
+		return nil
+	}
+	prior, err := i.events.MarkUnconfirmedWrites(ctx, SearchProviderMeilisearch, indexUID, titles)
+	if err != nil {
+		return err
+	}
+	tracker := newSearchWriteTracker(prior)
+	sendErr := sendPlannedSearchWrites(ctx, progress, client, indexUID, plan, stats, tracker)
+
+	settleCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), searchSettleTimeout)
+	defer cancel()
+	if settleErr := i.events.SettleUnconfirmedWrites(settleCtx, SearchProviderMeilisearch, indexUID, tracker.settle(titles)); settleErr != nil {
+		return errors.Join(sendErr, settleErr)
+	}
+	return sendErr
+}
+
+// sendPlannedSearchWrites sends the deletes, then the upserts, and stops at the
+// first failure; the titles of a request it never reached keep the finished
+// outcome the tracker starts them with.
+func sendPlannedSearchWrites(ctx context.Context, progress SearchIndexProgressReporter, client *meilisearchClient, indexUID string, plan searchWritePlan, stats *CatalogSearchIndexSyncStats, tracker *searchWriteTracker) error {
+	if len(plan.deletes) > 0 {
+		reportSearchIndexProgress(progress, 45, "Deleting stale catalog search documents")
+		err := tracker.send(ctx, client, plan.deletes, func() (meilisearchTaskRef, error) {
+			return client.DeleteDocuments(ctx, indexUID, plan.deletes)
+		})
+		if err != nil {
+			return err
+		}
+		stats.Deleted = len(plan.deletes)
+	}
+	if len(plan.upserts) == 0 {
+		return nil
+	}
+	reportSearchIndexProgress(progress, 70, "Upserting catalog search documents")
+	return forEachCatalogSearchDocumentPayload(plan.upserts, meilisearchMaxDocumentPayloadBytes, func(payload catalogSearchDocumentPayload) error {
+		ids := make([]string, 0, len(payload.docs))
+		for _, doc := range payload.docs {
+			ids = append(ids, doc.ContentID)
+		}
+		err := tracker.send(ctx, client, ids, func() (meilisearchTaskRef, error) {
+			return client.AddDocuments(ctx, indexUID, payload.body)
+		})
+		if err != nil {
+			return err
+		}
+		stats.Upserted += len(payload.docs)
+		return nil
+	})
 }
 
 // catalogSearchIndexMaintenance is what the sync task must do to the active
@@ -616,6 +724,16 @@ func (i *CatalogSearchIndexer) rebuildLocked(
 	if err != nil {
 		return stats, err
 	}
+	// The events this rebuild covers: those pending before it scans. Event IDs
+	// come from a sequence, so a transaction can hold an ID below the high-water
+	// mark and commit after the scan read its title. Marking every event up to
+	// the mark would mark that one processed without indexing it; marking only
+	// the IDs read here leaves it, and any event committed later, pending for the
+	// next sync.
+	coveredEventIDs, err := i.events.PendingEventIDs(ctx, SearchProviderMeilisearch)
+	if err != nil {
+		return stats, err
+	}
 	priorState, err := i.events.GetState(ctx, SearchProviderMeilisearch)
 	if err != nil {
 		return stats, err
@@ -720,8 +838,10 @@ func (i *CatalogSearchIndexer) rebuildLocked(
 	if err := i.events.UpdateStateAfterRebuild(ctx, SearchProviderMeilisearch, buildIndexUID, catalogSearchMeilisearchSchemaVersion(settings.Embedder, settings.IndexTypes, settings.SemanticEnabled, settings.BinaryQuantized), catalogSearchMeilisearchSettingsFingerprint, docCount, rebuildEventHighWater); err != nil {
 		return stats, err
 	}
-	if err := i.events.MarkProcessedThrough(ctx, SearchProviderMeilisearch, rebuildEventHighWater); err != nil {
-		return stats, err
+	for chunk := range slices.Chunk(coveredEventIDs, rebuildMarkChunkSize) {
+		if err := i.events.MarkProcessed(ctx, chunk); err != nil {
+			return stats, err
+		}
 	}
 	reportSearchIndexProgress(progress, 95, "Removing superseded catalog search indexes")
 	removed, err = cleanupSupersededMeilisearchIndexes(ctx, client, settings.MeilisearchIndex, buildIndexUID, priorState.ActiveIndexUID)
@@ -735,6 +855,10 @@ func (i *CatalogSearchIndexer) rebuildLocked(
 	reportSearchIndexProgress(progress, 100, fmt.Sprintf("Rebuilt catalog search index with %d documents", docCount))
 	return stats, nil
 }
+
+// rebuildMarkChunkSize is how many events one statement marks processed after a
+// rebuild publishes, so a long backlog is not one huge parameter array.
+const rebuildMarkChunkSize = 10_000
 
 // rebuildIndexingPercent maps rebuild document progress onto the 5-90% band of
 // the task's progress bar (index creation sits below, finalization above).
@@ -892,11 +1016,16 @@ func (i *CatalogSearchIndexer) loadClient(ctx context.Context) (CatalogSearchSet
 	if err != nil || !ok {
 		return settings, nil, ok, err
 	}
-	client, err := newMeilisearchClient(settings.MeilisearchURL, settings.MeilisearchAPIKey, meilisearchIndexingTimeout)
-	if err != nil {
-		return settings, nil, false, err
+	i.clientMu.Lock()
+	defer i.clientMu.Unlock()
+	if i.client == nil || i.clientURL != settings.MeilisearchURL || i.clientKey != settings.MeilisearchAPIKey {
+		client, err := newMeilisearchClient(settings.MeilisearchURL, settings.MeilisearchAPIKey, meilisearchIndexingTimeout)
+		if err != nil {
+			return settings, nil, false, err
+		}
+		i.client, i.clientURL, i.clientKey = client, settings.MeilisearchURL, settings.MeilisearchAPIKey
 	}
-	return settings, client, true, nil
+	return settings, i.client, true, nil
 }
 
 func (i *CatalogSearchIndexer) loadMeilisearchRuntime(ctx context.Context) (CatalogSearchSettings, bool, error) {
@@ -1110,6 +1239,12 @@ type catalogSearchDocument struct {
 	// equally well in the same attribute (catalogSearchTypeRank). Always sent,
 	// as Popularity is.
 	TypeRank int `json:"type_rank"`
+	// DocDigest and VectorDigest fingerprint the document and its vector so a
+	// sync can skip what the index already holds (see
+	// setCatalogSearchDocumentDigests). Neither is a searchable, filterable or
+	// displayed attribute, so Meilisearch stores them and never reads them.
+	DocDigest    string `json:"doc_digest,omitempty"`
+	VectorDigest string `json:"vector_digest,omitempty"`
 }
 
 // catalogSearchTypeRank is a document's type_rank: 1 for an episode, 0 for
@@ -1148,6 +1283,9 @@ func (i *CatalogSearchIndexer) LoadDocumentsAfter(ctx context.Context, afterCont
 	if err := i.attachDocumentVectors(ctx, docs, embedder, semanticEnabled); err != nil {
 		return nil, err
 	}
+	if err := setCatalogSearchDocumentDigests(docs); err != nil {
+		return nil, err
+	}
 	return docs, nil
 }
 
@@ -1175,6 +1313,9 @@ func (i *CatalogSearchIndexer) LoadDocumentsByIDs(ctx context.Context, contentID
 	}
 	setCatalogSearchDocumentSchemaVersion(docs, catalogSearchMeilisearchSchemaVersion(embedder, itemTypes, semanticEnabled, binaryQuantized))
 	if err := i.attachDocumentVectors(ctx, docs, embedder, semanticEnabled); err != nil {
+		return nil, err
+	}
+	if err := setCatalogSearchDocumentDigests(docs); err != nil {
 		return nil, err
 	}
 	return docs, nil
@@ -1268,6 +1409,11 @@ func mixedCatalogSearchDocumentSQL(mediaPredicate, episodePredicate string, type
 				WHERE rs.content_id = mi.content_id
 			) popularity ON true
 			UNION ALL
+			-- An episode's document reads these episode columns: content_id,
+			-- series_id (the join to its series), title, episode_number and
+			-- air_date, plus its episode_libraries rows. The episodes update
+			-- trigger (catalog_search_capture_episode_update) ignores every other
+			-- column, so a column read here must come off its ignore list.
 			SELECT
 				e.content_id,
 				'episode'::text,
@@ -1444,14 +1590,22 @@ func setCatalogSearchDocumentSchemaVersion(docs []catalogSearchDocument, schemaV
 func catalogSearchVectorDocumentCount(docs []catalogSearchDocument) int {
 	count := 0
 	for _, doc := range docs {
-		for _, vector := range doc.Vectors {
-			if len(vector) > 0 {
-				count++
-				break
-			}
+		if catalogSearchDocumentHasVector(doc) {
+			count++
 		}
 	}
 	return count
+}
+
+// catalogSearchDocumentHasVector reports whether doc carries a non-empty vector,
+// not only the explicit `_vectors.<embedder>: null` opt-out.
+func catalogSearchDocumentHasVector(doc catalogSearchDocument) bool {
+	for _, vector := range doc.Vectors {
+		if len(vector) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // countCatalogSearchVectorDocuments returns the total number of embed-eligible
