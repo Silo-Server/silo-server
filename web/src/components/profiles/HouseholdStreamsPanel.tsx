@@ -83,7 +83,13 @@ function StreamRow({ session }: { session: AdminSession }) {
           </Badge>
           <span className={`inline-flex h-2 w-2 rounded-full ${methodMeta.swatchClass}`} />
           <span className="text-muted-foreground text-xs">
-            {[methodMeta.label, bitrate].filter(Boolean).join(" · ")}
+            {methodMeta.label}
+            {bitrate ? (
+              <>
+                {" · "}
+                <bdi>{bitrate}</bdi>
+              </>
+            ) : null}
           </span>
           <JellyfinSessionPill session={session} />
         </div>
