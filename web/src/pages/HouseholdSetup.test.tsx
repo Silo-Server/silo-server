@@ -8,11 +8,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { AuthState } from "@/hooks/useAuth";
+import type { useAuth } from "@/hooks/useAuth";
 import { installV2Recorder, v2Recorder } from "@/test/v2Recorder";
 
 vi.mock("@/api/v2/request", async () => (await import("@/test/v2Recorder")).mockV2Request());
 
+type AuthState = ReturnType<typeof useAuth>;
 let auth: Partial<AuthState>;
 vi.mock("@/hooks/useAuth", async () => {
   const actual = await vi.importActual<typeof import("@/hooks/useAuth")>("@/hooks/useAuth");
