@@ -242,19 +242,24 @@ func TestExpiryLostReplyKeepsAcceptedSeek(t *testing.T) {
 	}
 }
 
-func TestExpiryReadFailureKeepsNewerCompletion(t *testing.T) {
+// A failed attempt read stopped nothing, and a play without a lifecycle row
+// has no other end, so the expiry records the play from its own copy.
+func TestExpiryReadFailureRecordsThePlay(t *testing.T) {
 	f := newPlaybackServiceFixture(t)
 	store := newPlaybackTestStore(t)
+	admin := &recordingPlaybackAdminStore{}
+	f.handler.AdminStore = admin
 	f.handler.StoreProvider = testUserStoreProvider{store: store}
 	f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{ID: 100, ContentID: "movie", Duration: 3600}}
-	if err := store.MarkWatched(f.ctx, "profile-1", "movie", 3600); err != nil {
-		t.Fatal(err)
-	}
 	f.handler.PlanStoreV3 = &failingReadsPlanStoreV3{MemoryPlanStoreV3: f.handler.PlanStoreV3.(*playback.MemoryPlanStoreV3)}
 	f.session.Position = 900
 	f.handler.expireSessionCopy(f.ctx, f.session)
 	got, err := store.GetProgress(f.ctx, "profile-1", "movie")
-	if err != nil || got == nil || !got.Completed || got.PositionSeconds != 0 {
-		t.Fatalf("resume while store unavailable = %+v, %v", got, err)
+	if err != nil || got == nil || got.PositionSeconds != 900 {
+		t.Fatalf("resume after expiry with the store unreadable = %+v, %v; want 900", got, err)
+	}
+	history, err := store.ListHistory(f.ctx, "profile-1", 10, 0)
+	if err != nil || len(history) != 1 || len(admin.history) != 1 || admin.history[0].EndReason != PlaybackEndExpired {
+		t.Fatalf("watch history = %+v, %v; admin history = %+v; want the expired play in both", history, err, admin.history)
 	}
 }

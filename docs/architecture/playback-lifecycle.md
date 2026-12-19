@@ -389,9 +389,13 @@ a new native seek can take effect immediately. SQLite uses the attempt
 clock here too. The provider reuses a reading across store lookups for events that
 predate it.
 
-If the server cannot read the attempt or confirm that expiry committed,
+If the server cannot confirm that expiry committed,
 it leaves the write to a retry or the lifecycle sweep. Writing the local
 copy as a fresh stop could otherwise prevent recovery of a newer seek.
+If it cannot read the attempt at all, nothing was stopped, and it records
+the expiry from the local copy without the sample-time check. A play
+without a lifecycle row has no other end, so this keeps its history. The
+local position can replace a newer seek only in this case.
 
 **Guarantee.** Every session announced by `session.started` (native or Jellyfin) gets
 an admin history row with an `end_reason` and `lifecycle_seq` within its idle grace
