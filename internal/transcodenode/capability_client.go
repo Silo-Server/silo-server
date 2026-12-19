@@ -17,6 +17,9 @@ import (
 
 const maxHWCapabilitiesResponseBytes = 1 << 20
 
+// A partial probe affects retries, not the durable capability report or hash.
+const toneMapProbeTimeoutHeader = "X-Silo-Tone-Map-Probe-Timeout"
+
 // FetchHWCapabilities performs the authenticated capability request to the
 // worker of kind target at nodeURL with redirect refusal and a bounded
 // response. Proxies serve the same route, so the caller names the kind it
@@ -80,6 +83,9 @@ func FetchHWCapabilitiesPayload(ctx context.Context, baseClient *http.Client, no
 	var info playback.HWAccelInfo
 	if err := json.Unmarshal(data, &info); err != nil {
 		return playback.HWAccelInfo{}, nil, response.StatusCode, err
+	}
+	if response.Header.Get(toneMapProbeTimeoutHeader) == "vulkan" {
+		info.ToneMapCapabilities.MarkVulkanTimeout()
 	}
 	return info, data, response.StatusCode, nil
 }

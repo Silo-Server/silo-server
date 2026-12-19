@@ -521,6 +521,7 @@ func (m *ArtifactManager) resolveToneMapTarget(ctx context.Context, file *models
 		capabilityErr = errors.Join(capabilityErr, result.err)
 	}
 	capabilityErr = errors.Join(capabilityErr, probeCtx.Err())
+	capabilities := slices.Concat(localCapabilities, remoteCapabilities)
 	var mode tonemap.Mode
 	capacityProvider, capacityAware := m.preparer.(toneMapCapacityProvider)
 	if capacityAware {
@@ -536,10 +537,12 @@ func (m *ArtifactManager) resolveToneMapTarget(ctx context.Context, file *models
 			}
 		}
 	} else {
-		capabilities := slices.Concat(localCapabilities, remoteCapabilities)
 		mode = capabilities.PreferredMode(policy, kind)
 	}
 	if mode == "" {
+		if capabilities.ProbePending(policy, kind) {
+			capabilityErr = errors.Join(capabilityErr, context.DeadlineExceeded)
+		}
 		if capabilityErr != nil {
 			return target, fmt.Errorf("tone-map capability probe unavailable: %w", errors.Join(ErrCapabilityUnavailable, capabilityErr))
 		}

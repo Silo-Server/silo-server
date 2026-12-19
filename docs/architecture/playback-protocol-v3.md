@@ -2873,8 +2873,12 @@ downloads the tone-mapped frames and composites on the CPU. A host without a
 Vulkan driver for the GPU fails the `libplacebo` smoke and falls back to
 `tonemap_vaapi`, which converts SDR bases only. If a standard HDR conversion
 on Vulkan exceeds its command deadline, the probe keeps the capabilities
-that passed and retries on the first request after 15 seconds. A deadline
-for the whole probe still invalidates the result. Every other list keeps
+that passed. The next probe lookup after 15 seconds runs the checks again.
+A deadline for the whole probe still invalidates the result. A worker flags
+a partial result with `X-Silo-Tone-Map-Probe-Timeout: vulkan` on the live
+`/hw-capabilities` response. The server retries a missing Vulkan route when
+policy requires it. This status stays out of the stored capability report
+and its hash. Every other list keeps
 `tonemap_vaapi`, as does a device whose vendor can't be read. The executor's
 advertised filter names the choice.
 Dolby Vision compatibility IDs `1` through `6` resolve to their declared

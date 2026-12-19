@@ -662,6 +662,9 @@ func resolveCompatToneMapRecipeWithPolicy(file *models.MediaFile, capabilities t
 	kind := resolution.Kind
 	mode := capabilities.PreferredMode(policy, kind)
 	if kind == "" || mode == "" {
+		if capabilities.ProbePending(policy, kind) {
+			return compatToneMapRecipe{}, errToneMapCapabilityUnavailable
+		}
 		return compatToneMapRecipe{}, errHDRTranscodeUnsupported
 	}
 	hwAccel := playback.HWAccelNone
@@ -938,6 +941,10 @@ func (h *PlaybackHandler) remoteTranscodeStartTimeout(request transcodenode.Tran
 	return timeout
 }
 
+func compatToneMapProbeUnavailable(caps tonemap.Capabilities, err error, policy tonemap.Policy, kind tonemap.SourceKind) bool {
+	return (err != nil && kind != "" && !caps.SupportsPolicy(policy, kind)) || caps.ProbePending(policy, kind)
+}
+
 // availableCompatToneMapCapabilities returns the union visible to media-source
 // negotiation, including local execution only when fallback is allowed.
 func (h *PlaybackHandler) availableCompatToneMapCapabilities(ctx context.Context, timeout time.Duration) (tonemap.Capabilities, error) {
@@ -1089,6 +1096,12 @@ func (h *PlaybackHandler) compatTranscodeEligibility(
 		available, byNode, capabilityErr := h.compatToneMapCapabilityInventoryWithPolicy(
 			ctx, h.toneMapCapabilityTimeout(), routingPolicy,
 		)
+		if requiredToneMapMode == tonemap.ModeHardware && policy.Allows(tonemap.ModeHardware) {
+			policy = tonemap.PolicyHardwareOnly
+		}
+		if requiredToneMapMode != tonemap.ModeSoftware && available.ProbePending(policy, kind) {
+			capabilityErr = errors.Join(capabilityErr, context.DeadlineExceeded)
+		}
 		if requiredToneMapMode != "" && !available.Supports(requiredToneMapMode, kind) && capabilityErr != nil {
 			return nil, fmt.Errorf("%w: %w", errToneMapCapabilityUnavailable, capabilityErr)
 		}
@@ -2757,10 +2770,10 @@ func (h *PlaybackHandler) HandlePlaybackInfo(w http.ResponseWriter, r *http.Requ
 				}
 				toneMapCapabilitiesLoaded = true
 			}
-			if toneMapCapabilityErr != nil {
+			if toneMapCapabilityErr != nil || toneMapCapabilities.VulkanTimedOut() {
 				metadata := tonemap.MetadataForFile(&models.MediaFile{HDR: version.HDR, VideoTracks: version.VideoTracks})
 				resolution := tonemap.ResolveSource(metadata)
-				if resolution.Kind != "" && toneMapCapabilities.PreferredMode(toneMapPolicy, resolution.Kind) == "" &&
+				if compatToneMapProbeUnavailable(toneMapCapabilities, toneMapCapabilityErr, toneMapPolicy, resolution.Kind) &&
 					!source.SupportsDirectPlay && !source.SupportsDirectStream && !source.progressiveRemuxFallback {
 					writeError(w, http.StatusServiceUnavailable, "PlaybackUnavailable", "Tone-map capability discovery is temporarily unavailable")
 					return
@@ -2896,9 +2909,9 @@ func (h *PlaybackHandler) HandlePlaybackInfo(w http.ResponseWriter, r *http.Requ
 					}
 					toneMapCapabilitiesLoaded = true
 				}
-				if toneMapPolicyLoaded && toneMapCapabilityErr != nil && !source.SupportsDirectPlay && !source.SupportsDirectStream {
+				if toneMapPolicyLoaded && (toneMapCapabilityErr != nil || toneMapCapabilities.VulkanTimedOut()) && !source.SupportsDirectPlay && !source.SupportsDirectStream {
 					resolution := tonemap.ResolveSource(tonemap.MetadataForFile(&models.MediaFile{HDR: source.Version.HDR, VideoTracks: source.Version.VideoTracks}))
-					if resolution.Kind != "" && toneMapCapabilities.PreferredMode(toneMapPolicy, resolution.Kind) == "" {
+					if compatToneMapProbeUnavailable(toneMapCapabilities, toneMapCapabilityErr, toneMapPolicy, resolution.Kind) {
 						toneMapUnavailable = "Tone-map capability discovery is temporarily unavailable"
 					}
 				}

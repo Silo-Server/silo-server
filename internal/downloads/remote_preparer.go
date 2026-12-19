@@ -663,6 +663,9 @@ func (p *NodeAwarePreparer) fetchToneMapCapabilitiesForNode(ctx context.Context,
 		expiresAt:           time.Now().Add(remoteToneMapCapabilityTTL),
 		probeRequestTimeout: playback.NormalizeProbeRequestTimeout(info.ProbeRequestTimeoutMillis, remoteToneMapProbeMinTimeout),
 	}
+	if entry.capabilities.VulkanTimedOut() {
+		entry.expiresAt = time.Now().Add(remoteToneMapCapabilityErrorTTL)
+	}
 	p.capabilityMu.Lock()
 	if p.capabilityInvalidations[nodeURL] == generation {
 		if p.capabilities == nil {

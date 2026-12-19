@@ -118,7 +118,7 @@ func probeCachedWithAccess(
 		logProbeResult(probeCtx, key, ffmpegPath, hardwareBackend, hardwareDevice, result, verdict)
 		entry := probeCacheEntry{capabilities: append(Capabilities(nil), result...)}
 		switch {
-		case verdict.vulkanTimedOut || !CapabilitiesComplete(result, hardwareBackend):
+		case result.VulkanTimedOut() || !CapabilitiesComplete(result, hardwareBackend):
 			entry.expiresAt = now().Add(probeNegativeTTL)
 		case dolbyVisionUnsettled:
 			entry.expiresAt = now().Add(probeUnsettledDolbyVisionTTL)
@@ -202,7 +202,12 @@ func probeWithRunner(
 		}
 		return nil, hardwareProbeVerdict{filter: verdict.filter, timedOut: timedOut}, false, transientErr
 	}
-	verdict.vulkanTimedOut = vulkanTimedOut
+	if vulkanTimedOut {
+		if len(capabilities) == 0 {
+			return nil, hardwareProbeVerdict{filter: verdict.filter, timedOut: "Vulkan test conversion"}, false, context.DeadlineExceeded
+		}
+		capabilities.MarkVulkanTimeout()
+	}
 	return capabilities, verdict, dolbyVisionUnsettled, nil
 }
 
@@ -455,9 +460,6 @@ type hardwareProbeVerdict struct {
 	// timedOut names the first command that ran out of time when the probe
 	// did not finish.
 	timedOut string
-	// A Vulkan timeout deserves a short retry even when the fallback
-	// covers every required kind and would otherwise be cached forever.
-	vulkanTimedOut bool
 }
 
 // probeCommandKind names a probe command for the unfinished-probe log line.
@@ -1001,7 +1003,7 @@ func logProbeResult(ctx context.Context, cacheKey, ffmpegPath, hardwareBackend, 
 		attrs = append(attrs,
 			"hardware_backend", backend, "hardware_device", device,
 			"hardware_filter", verdict.filter, "hardware_kinds", joinSourceKinds(hardware.SourceKinds))
-		if verdict.vulkanTimedOut {
+		if capabilities.VulkanTimedOut() {
 			attrs = append(attrs, "timed_out", "Vulkan test conversion")
 		}
 		if len(hardware.SourceKinds) == 0 {

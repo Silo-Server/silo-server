@@ -841,6 +841,9 @@ func (h *PlaybackHandler) fetchRemoteCapabilitiesOnceV3(ctx context.Context, key
 		toneMapCapabilities: append(tonemap.Capabilities(nil), info.ToneMapCapabilities...),
 		expiresAt:           completedAt.Add(v3NodeCapabilityTTL),
 	}
+	if entry.toneMapCapabilities.VulkanTimedOut() {
+		entry.expiresAt = completedAt.Add(v3NodeCapabilityErrorTTL)
+	}
 	h.v3NodeCapabilitiesMu.Lock()
 	// Recorded even when the entry below is discarded as overtaken: what the
 	// node says its read costs is true regardless of whether this particular
@@ -1753,6 +1756,10 @@ func (h *PlaybackHandler) planPlaybackWithCapabilitiesV3(ctx context.Context, in
 		result = playback.PlanPlaybackV3(input)
 	}
 	if result.ToneMapDependentRefusal() {
+		policy := tonemap.NewPolicy(input.Settings.HardwareToneMapEnabled, input.Settings.SoftwareToneMapEnabled)
+		if snapshot.inventory.union.ProbePending(policy, tonemap.ResolveSource(tonemap.MetadataForFile(fileForToneMap)).Kind) {
+			return result, context.DeadlineExceeded
+		}
 		return result, snapshot.capabilityError()
 	}
 	return result, nil

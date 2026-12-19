@@ -728,9 +728,7 @@ func (s *Server) storeCapabilitySnapshotLocked(key transcodeCapabilityKey, info 
 		}
 		snap.refreshAt = now.Add(min(unsettledCapabilityRefreshInterval<<min(snap.unsettledStreak, 4), capabilitySnapshotInterval))
 	case probeRetries:
-		// The tone-map probe will retry a part of its inventory it could not
-		// settle (a Dolby Vision smoke that failed for a passing reason), so
-		// the snapshot built from it is due again then too.
+		// A Vulkan or Dolby Vision retry also expires the snapshot.
 		snap.expiresAt = retryAt
 		snap.refreshAt = retryAt
 	}
@@ -1848,10 +1846,7 @@ func (s *Server) handleHWCapabilities(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if cached, ok := s.cachedCapabilitySnapshot(s.currentCapabilityKey()); ok {
-		w.Header().Set("Content-Type", "application/json")
-		if err := json.NewEncoder(w).Encode(cached); err != nil {
-			slog.DebugContext(r.Context(), "failed to encode cached capability response", "error", err)
-		}
+		writeHWCapabilities(w, r, cached)
 		return
 	}
 	info, err := s.buildCapabilitySnapshot(r.Context())
@@ -1863,8 +1858,17 @@ func (s *Server) handleHWCapabilities(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "capability probe unavailable", http.StatusServiceUnavailable)
 		return
 	}
+	writeHWCapabilities(w, r, info)
+}
+
+func writeHWCapabilities(w http.ResponseWriter, r *http.Request, info playback.HWAccelInfo) {
+	if info.ToneMapCapabilities.VulkanTimedOut() {
+		w.Header().Set(toneMapProbeTimeoutHeader, "vulkan")
+	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(info)
+	if err := json.NewEncoder(w).Encode(info); err != nil {
+		slog.DebugContext(r.Context(), "failed to encode capability response", "error", err)
+	}
 }
 
 // capabilitySnapshotInterval is how often the node recomputes its capability

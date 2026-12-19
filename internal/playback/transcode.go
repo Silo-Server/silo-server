@@ -1111,6 +1111,9 @@ func ResolveToneMapExecutor(ctx context.Context, opts TranscodeOpts) (TranscodeO
 		return opts, fmt.Errorf("%w: probe tone-map executor: %w", ErrToneMapExecutorUnavailable, err)
 	}
 	if !capabilities.Supports(opts.ToneMapMode, opts.ToneMapSourceKind) {
+		if opts.ToneMapMode == tonemap.ModeHardware && capabilities.ProbePending(tonemap.PolicyHardwareOnly, opts.ToneMapSourceKind) {
+			return opts, fmt.Errorf("%w: Vulkan probe: %w", ErrToneMapExecutorUnavailable, context.DeadlineExceeded)
+		}
 		return opts, fmt.Errorf("tone-map executor is not validated")
 	}
 	opts.ToneMapFilter = capabilities.FilterFor(opts.ToneMapMode, opts.ToneMapSourceKind)

@@ -702,10 +702,34 @@ type Capability struct {
 	Backend     string       `json:"backend"`
 	Filter      string       `json:"filter"`
 	SourceKinds []SourceKind `json:"source_kinds"`
+	// Keep the probe status with the live result as inventories are pooled
+	// and copied. It is not a capability to advertise or persist.
+	vulkanTimedOut bool
 }
 
 // Capabilities is the validated executor inventory for one server or node.
 type Capabilities []Capability
+
+// MarkVulkanTimeout records a partial probe on a freshly built inventory.
+// Only software may have passed, so the marker travels with either mode.
+func (c Capabilities) MarkVulkanTimeout() {
+	for i := range c {
+		c[i].vulkanTimedOut = true
+	}
+}
+
+// VulkanTimedOut reports whether an executor in the inventory is due for
+// another Vulkan probe. Its successful conversions are still usable.
+func (c Capabilities) VulkanTimedOut() bool {
+	return slices.ContainsFunc(c, func(v Capability) bool { return v.vulkanTimedOut })
+}
+
+// ProbePending reports whether a missing route could become available on
+// retry. A validated route allowed by policy can be used immediately.
+func (c Capabilities) ProbePending(policy Policy, kind SourceKind) bool {
+	return policy.Allows(ModeHardware) && c.VulkanTimedOut() && ValidSourceKind(kind) &&
+		!IsSDRSource(kind) && kind != SourcePQFullRange && !c.SupportsPolicy(policy, kind)
+}
 
 // lookup finds an executor of the requested mode that supports the source kind.
 func (c Capabilities) lookup(mode Mode, kind SourceKind) (Capability, bool) {

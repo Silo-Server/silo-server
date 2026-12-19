@@ -3,6 +3,7 @@ package jellycompat
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -34,6 +35,40 @@ func (p compatToneMapInventoryPlanner) PlanSession(string, string, bool, int) no
 
 func (p compatToneMapInventoryPlanner) TranscodeNodeURLs() []string {
 	return p.urls
+}
+
+func TestCompatToneMapVulkanTimeoutKeepsSoftwareEligible(t *testing.T) {
+	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-Silo-Tone-Map-Probe-Timeout", "vulkan")
+		_ = json.NewEncoder(w).Encode(playback.HWAccelInfo{ToneMapCapabilities: tonemap.Capabilities{{
+			Mode: tonemap.ModeSoftware, Backend: tonemap.BackendSoftware, Filter: tonemap.SoftwareFilterSilo,
+			SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ},
+		}}})
+	}))
+	defer node.Close()
+	settings := map[string]string{
+		config.PlaybackTranscodeHardwareToneMapSettingKey: "true",
+		config.PlaybackTranscodeSoftwareToneMapSettingKey: "false",
+	}
+	h := &PlaybackHandler{
+		NodeKeys: nodeauthtest.SameKey("secret"), NodePlanner: compatToneMapInventoryPlanner{urls: []string{node.URL}},
+		SettingsRepo: stubSettingsReader{values: settings},
+	}
+	policy := config.DefaultPlaybackRoutingPolicy()
+	policy.VideoTranscodeExecution = config.PlaybackExecutionWorkerOnly
+	file := &models.MediaFile{HDR: true, VideoTracks: []models.VideoTrack{{
+		Codec: "hevc", VideoRangeType: "HDR10", ColorTransfer: "smpte2084", ColorPrimaries: "bt2020", ColorSpace: "bt2020nc", BitDepth: 10,
+	}}}
+	eligible := func() (func(*nodepool.Node) bool, error) {
+		return h.compatTranscodeEligibility(t.Context(), file, true, 2, "", nil, policy)
+	}
+	if _, err := eligible(); !errors.Is(err, errToneMapCapabilityUnavailable) {
+		t.Fatalf("hardware only: %v, want a temporary refusal", err)
+	}
+	settings[config.PlaybackTranscodeSoftwareToneMapSettingKey] = "true"
+	if accepts, err := eligible(); err != nil || accepts == nil || !accepts(&nodepool.Node{URL: node.URL}) {
+		t.Fatalf("software fallback was not eligible: %v", err)
+	}
 }
 
 func TestCompatToneMapCapabilityInventoryFetchesNodesConcurrently(t *testing.T) {
