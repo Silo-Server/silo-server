@@ -292,9 +292,9 @@ func (s *TitleAllowances) changeAllowances(ctx context.Context, m userstore.Allo
 // advances the account's access_policy_revision and records its audit row in
 // the same transaction, the way every other change to what a profile may see
 // does. The audit row is written only on a request that records domain
-// actions (an Audited v2 operation). It first locks the account, then the
-// acting manager's profile, and refuses when that PIN changed since
-// authorization.
+// actions (an Audited v2 operation). It takes the preference-settings lock,
+// then locks the account and the acting manager's profile in that order.
+// It refuses the change if the manager's PIN changed since authorization.
 func (s *TitleAllowances) changeAllowancesCount(ctx context.Context, m userstore.AllowanceManager, audit allowanceAudit, query string, args ...any) (int64, error) {
 	return s.changeAllowancesCountWithHooks(ctx, m, audit, nil, nil, query, args...)
 }
