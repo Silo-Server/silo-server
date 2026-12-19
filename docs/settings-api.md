@@ -737,6 +737,14 @@ unchanged. On `web` and `phone` the sheet carries:
 - `welcome_message`: the administrator's welcome text, empty until the policy
   ships, and `require_ack`: when true, offer no Skip. Always false for now.
 
+A narrow race remains when another client finishes the multi-step tour for the same
+profile while the web sheet is open. The sheet's deferred `playback_preferences` write
+lands, and its progress write then fails the revision check, so no settings are saved.
+The deferred task can then show "Finish setting up" on the next Home visit. That card
+reopens the sheet with the current values and can be dismissed. The deferral isn't
+retracted, because tasks never move backwards and retracting it could erase a
+deferral another device made.
+
 On `tv` the sheet carries only `welcome_message` and `favorites_hint`, true when
 recommendations are on so the TV mentions that favorites shape suggestions.
 `favorites_hint` appears only there, on the `sheet` step of a `tv` compact flow.

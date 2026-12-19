@@ -37,7 +37,8 @@ type SheetAction struct {
 type CompactPreference struct {
 	// Value is the profile-wide value (profile scope, else the
 	// administrator's default, else the contract default), the scope the
-	// sheet writes. Empty means the spec's default.
+	// sheet writes, or the spec's default when the read failed (Resolved
+	// false). Empty means the spec's default.
 	Value string
 	// Resolved is false when the value could not be read and the sheet
 	// shows the default: a client then writes the accepted choice even if
