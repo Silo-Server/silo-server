@@ -793,19 +793,11 @@ func (a *AppKeySignIn) UndoSetupAppCode(ctx context.Context, claims *Claims, han
 		if err != nil {
 			return fmt.Errorf("reading the redeemed code: %w", err)
 		}
-		devices := []string{*deviceID}
-		if created && personID != nil {
-			rows, err := tx.Query(ctx, `SELECT id::text FROM auth_device_keys
-				WHERE user_id = $1 AND person_key_id = $2 AND id <> $3 AND revoked_at IS NULL ORDER BY id`,
-				claims.UserID, *personID, *deviceID)
-			if err != nil {
-				return fmt.Errorf("listing the person key's devices: %w", err)
-			}
-			more, err := pgx.CollectRows(rows, pgx.RowTo[string])
-			if err != nil {
-				return fmt.Errorf("listing the person key's devices: %w", err)
-			}
-			devices = append(devices, more...)
+		// Only keys still live are revoked and recorded: a retried undo
+		// records no revocation it didn't make.
+		devices, err := liveSetupDevices(ctx, tx, claims.UserID, *deviceID, personID, created)
+		if err != nil {
+			return err
 		}
 		var revoked []string
 		for _, device := range devices {
@@ -819,9 +811,12 @@ func (a *AppKeySignIn) UndoSetupAppCode(ctx context.Context, claims *Claims, han
 			revoked = append(revoked, device)
 			ended = append(ended, gone...)
 		}
+		var personRevoked bool
 		if created && personID != nil {
-			if err := revokePersonKeyTx(ctx, tx, claims.UserID, *personID); err != nil {
-				return err
+			if err := tx.QueryRow(ctx, `UPDATE auth_person_keys SET revoked_at = NOW()
+					WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL RETURNING true`,
+				*personID, claims.UserID).Scan(&personRevoked); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return fmt.Errorf("revoking person key: %w", err)
 			}
 		}
 		// Replaced: the account's live person key is no longer the one the
@@ -836,14 +831,18 @@ func (a *AppKeySignIn) UndoSetupAppCode(ctx context.Context, claims *Claims, han
 				return fmt.Errorf("checking the account's person key: %w", err)
 			}
 		}
-		if _, err := tx.Exec(ctx, `UPDATE auth_app_codes SET undone_at = COALESCE(undone_at, clock_timestamp())
+		// now(), the clock person key rows take created_at from.
+		if _, err := tx.Exec(ctx, `UPDATE auth_app_codes SET undone_at = COALESCE(undone_at, now())
 			WHERE handle = $1`, id); err != nil {
 			return fmt.Errorf("recording the undo: %w", err)
 		}
 		// What ended is the before side; whether the account's key had been
 		// replaced is the after side. Key IDs only, never key material.
+		if len(revoked) == 0 && !personRevoked {
+			return nil
+		}
 		before := map[string]any{auditFieldRevokedDeviceKeys: revoked}
-		if created && personID != nil {
+		if personRevoked {
 			before[auditFieldRevokedPersonKey] = *personID
 		}
 		audit, err = auditmutation.RecordMutation(ctx, tx, auditmutation.ActionAppCodeSetupUndone, auditmutation.TargetUser,
@@ -881,4 +880,25 @@ func (a *AppKeySignIn) previewSignInPolicy(ctx context.Context, userID int, bind
 		return ErrAppCodeInvalid
 	}
 	return nil
+}
+
+// liveSetupDevices lists the still-live device keys an undo revokes: the
+// device the redeem enrolled and, when the redeem made the person key, every
+// device that key vouched for.
+func liveSetupDevices(ctx context.Context, tx pgx.Tx, userID int, deviceID string, personID *string, created bool) ([]string, error) {
+	var vouchedBy *string
+	if created {
+		vouchedBy = personID
+	}
+	rows, err := tx.Query(ctx, `SELECT id::text FROM auth_device_keys
+		WHERE user_id = $1 AND revoked_at IS NULL AND (id = $2 OR ($3::uuid IS NOT NULL AND person_key_id = $3))
+		ORDER BY id`, userID, deviceID, vouchedBy)
+	if err != nil {
+		return nil, fmt.Errorf("listing the setup's devices: %w", err)
+	}
+	devices, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("listing the setup's devices: %w", err)
+	}
+	return devices, nil
 }

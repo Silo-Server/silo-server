@@ -839,4 +839,10 @@ func undoIsAudited(t *testing.T, env *keyEnv) {
 	if got := audittest.Value(row.Change(t, auditFieldRevokedPersonKey).Before); got != `"`+personID+`"` {
 		t.Fatalf("revoked person key = %s, want %s", got, personID)
 	}
+	// A retry revokes nothing more, so it records nothing more.
+	retryCtx := env.addedCtx(t, "/api/v2/auth/app-codes/{id}/undo", &account.ID)
+	if _, err := env.signIn.UndoSetupAppCode(retryCtx, issuing, issued.Handle); err != nil {
+		t.Fatalf("retried undo: %v", err)
+	}
+	audittest.One(t, env.pool, auditmutation.ActionAppCodeSetupUndone, auditmutation.TargetUser, strconv.Itoa(account.ID))
 }

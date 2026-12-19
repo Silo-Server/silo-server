@@ -1095,7 +1095,12 @@ answers `person_key_replaced: true`; the panel then tells the person to remove
 devices they don't recognize and ask an administrator to reset the account key.
 The first undo stamps `undone_at`, so a key the owner enrolls after it is not
 taken for a replacement when the undo is retried. The undo is audited as
-`user.app_code_setup_undone`.
+`user.app_code_setup_undone`, once per call that revoked something. An
+administrator's reset (`revokeAdminUserPersonKey`) acts on whatever key is
+live when it runs, not on the key the person reported: if the owner installs a
+key between the report and the reset, the reset revokes that one. That is the
+reset's existing meaning, and why the panel asks for a check rather than a
+reset.
 
 During a rolling deploy, a replica of the previous release can redeem a setup
 code without recording the keys it enrolled. The status read still answers
