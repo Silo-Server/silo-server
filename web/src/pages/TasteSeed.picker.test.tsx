@@ -135,3 +135,35 @@ it("records the favorites task when the recovery confirms a lost addition", asyn
   await waitFor(() => expect(onboarding.write).toHaveBeenCalledWith(...answered));
   expect(posts).toBe(1);
 });
+
+it("records the favorites task when a retry is confirmed only by its count", async () => {
+  onboarding.write.mockClear();
+  const unpicked = items.map((item) =>
+    item.content_id === "Echo" ? { ...item, user_state: { is_favorite: false } } : item,
+  );
+  let posts = 0;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const method = input instanceof Request ? input.method : init?.method;
+    if (method === "POST") {
+      posts++;
+      if (posts === 1) throw new TypeError("response lost");
+      // One of the two retried titles was new: no IDs, only a count.
+      return Response.json({ added: 1 });
+    }
+    const path = new URL(input instanceof Request ? input.url : String(input), location.href)
+      .pathname;
+    if (path.endsWith("/personal-lists")) throw new TypeError("offline");
+    return Response.json({ items: unpicked });
+  });
+  openPicker();
+  fireEvent.click(await screen.findByText("Quartz"));
+  fireEvent.click(screen.getByText("Echo"));
+  fireEvent.click(screen.getByRole("button", { name: "Done" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Refresh" }));
+  const retry = await screen.findByRole("button", { name: "Add to Favorites" });
+  await waitFor(() => expect(retry).toBeEnabled());
+  expect(onboarding.write).not.toHaveBeenCalled();
+  fireEvent.click(retry);
+  await waitFor(() => expect(onboarding.write).toHaveBeenCalledWith(...answered));
+  expect(posts).toBe(2);
+});

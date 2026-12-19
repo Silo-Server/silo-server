@@ -32,12 +32,27 @@ type SheetAction struct {
 	Route string `json:"route,omitempty"`
 }
 
-// CompactPreferences are the profile's effective playback preferences: the
-// canonical playback.preferred_quality and playback.subtitle_mode values
-// after every scope and the administrator's defaults, empty when unknown.
+// CompactPreference is one of the profile's playback preferences as the
+// sheet shows it.
+type CompactPreference struct {
+	// Value is the profile-wide value (profile scope, else the
+	// administrator's default, else the contract default), the scope the
+	// sheet writes. Empty means the spec's default.
+	Value string
+	// Resolved is false when the value could not be read and the sheet
+	// shows the default: a client then writes the accepted choice even if
+	// it looks unchanged.
+	Resolved bool
+	// DeviceOverride is true when the requesting device has its own value
+	// for the key, which a profile-wide choice doesn't change.
+	DeviceOverride bool
+}
+
+// CompactPreferences are the profile's quality limit
+// (playback.preferred_quality) and subtitle mode (playback.subtitle_mode).
 type CompactPreferences struct {
-	Quality      string
-	SubtitleMode string
+	Quality      CompactPreference
+	SubtitleMode CompactPreference
 }
 
 // CompactFlowFor returns the one-step compact introduction for a surface.
@@ -123,7 +138,12 @@ func tourSetting(stepID string) SettingSpec {
 // withValue prefills a spec. An empty value means the default; a value the
 // spec doesn't offer is added as an option, so the sheet shows the profile's
 // real choice instead of selecting nothing.
-func withValue(spec SettingSpec, value string) SettingSpec {
+func withValue(spec SettingSpec, pref CompactPreference) SettingSpec {
+	if !pref.Resolved {
+		spec.Resolved = new(false)
+	}
+	spec.DeviceOverride = pref.DeviceOverride
+	value := pref.Value
 	if value == "" {
 		value = spec.Default
 	}

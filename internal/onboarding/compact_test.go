@@ -7,6 +7,10 @@ import (
 	"testing"
 )
 
+func resolved(value string) CompactPreference {
+	return CompactPreference{Value: value, Resolved: true}
+}
+
 func compactGates(recommendations bool) Gates {
 	on := func(context.Context) bool { return true }
 	return Gates{
@@ -29,7 +33,7 @@ func sheetOf(t *testing.T, flow Flow) Step {
 // Phone and web get the playback choices with the profile's values; TV
 // gets only the welcome text and the favorites hint.
 func TestCompactFlowPerSurface(t *testing.T) {
-	profile := CompactPreferences{Quality: "1080p"}
+	profile := CompactPreferences{Quality: resolved("1080p"), SubtitleMode: resolved("")}
 	for _, surface := range []string{SurfaceWeb, SurfacePhone} {
 		sheet := sheetOf(t, CompactFlowFor(t.Context(), compactGates(true), surface, profile, nil))
 		if sheet.WelcomeMessage == nil || *sheet.WelcomeMessage != "" || sheet.RequireAck == nil || *sheet.RequireAck {
@@ -123,7 +127,7 @@ func TestTaskScope(t *testing.T) {
 // A stored value the sheet doesn't offer (480p, a legacy subtitle mode) is
 // added as an option, so the sheet shows the profile's real choice.
 func TestCompactFlowShowsStoredValuesItDoesNotOffer(t *testing.T) {
-	sheet := sheetOf(t, CompactFlowFor(t.Context(), compactGates(false), SurfaceWeb, CompactPreferences{Quality: "480p", SubtitleMode: "forced_only"}, nil))
+	sheet := sheetOf(t, CompactFlowFor(t.Context(), compactGates(false), SurfaceWeb, CompactPreferences{Quality: resolved("480p"), SubtitleMode: resolved("forced_only")}, nil))
 	for i, want := range []string{"480p", "forced_only"} {
 		spec := sheet.Settings[i]
 		last := spec.Options[len(spec.Options)-1]
@@ -134,5 +138,22 @@ func TestCompactFlowShowsStoredValuesItDoesNotOffer(t *testing.T) {
 	// The tour's own options are untouched.
 	if tour := tourSetting(stepIDSubtitles); len(tour.Options) != 3 {
 		t.Errorf("tour subtitle options = %+v", tour.Options)
+	}
+}
+
+// A value the server couldn't read is marked, so a client writes the accepted
+// choice even if it equals the default shown; a device's own value is marked
+// too. Both stay absent in the common case.
+func TestCompactFlowMarksUnresolvedAndDeviceValues(t *testing.T) {
+	sheet := sheetOf(t, CompactFlowFor(t.Context(), compactGates(false), SurfaceWeb, CompactPreferences{
+		Quality:      CompactPreference{Value: "1080p", Resolved: true, DeviceOverride: true},
+		SubtitleMode: CompactPreference{},
+	}, nil))
+	quality, subtitles := sheet.Settings[0], sheet.Settings[1]
+	if quality.Resolved != nil || !quality.DeviceOverride {
+		t.Errorf("quality resolved %v device_override %t, want absent and true", quality.Resolved, quality.DeviceOverride)
+	}
+	if subtitles.Resolved == nil || *subtitles.Resolved || subtitles.DeviceOverride || subtitles.Value != valueAuto {
+		t.Errorf("subtitles = %+v, want resolved false at the default and no device override", subtitles)
 	}
 }

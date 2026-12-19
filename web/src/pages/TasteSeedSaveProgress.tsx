@@ -107,7 +107,10 @@ export default function SaveProgress({
         if (err instanceof TasteSeedSaveError) {
           if (err.interrupted) lockChoices(ids);
           if (err.added) {
-            recordAdditions(err.confirmed);
+            // A retry repeats one request: additions, or one removal. A
+            // positive count therefore confirms an addition even when the
+            // server couldn't say which titles (a short count).
+            void recordTask("favorites", "answered");
             toast.success(t("web.home.tasteSeed.added", { count: err.added }));
           }
           toast.error(t("web.watchTogether.hub.recentUnknown"));

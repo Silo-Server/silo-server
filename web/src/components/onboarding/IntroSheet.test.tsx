@@ -312,3 +312,32 @@ it("hides while suspended and comes back with the choices made", () => {
   expect(onClose).not.toHaveBeenCalled();
   expect(calls.progress).not.toHaveBeenCalled();
 });
+
+// The server couldn't read the stored values, so the defaults shown may not
+// be what is stored: accepting them writes them.
+it("writes an unresolved choice even when it looks unchanged", async () => {
+  const unresolved = {
+    ...sheet,
+    settings: sheet.settings!.map((spec) => ({ ...spec, resolved: false })),
+  };
+  const onClose = renderSheet("resume", unresolved);
+  fireEvent.click(screen.getByRole("button", { name: "Start watching" }));
+  await waitFor(() => expect(onClose).toHaveBeenCalled());
+  expect(calls.order).toContain("playback.preferred_quality");
+  expect(calls.order).toContain("playback.subtitle_mode");
+  expect(calls.setting).toHaveBeenCalledWith(
+    expect.objectContaining({ key: "playback.preferred_quality", value: "auto" }),
+  );
+});
+
+it("says when this device keeps its own setting", () => {
+  renderSheet("resume", {
+    ...sheet,
+    settings: sheet.settings!.map((spec, i) =>
+      i === 0 ? { ...spec, device_override: true } : spec,
+    ),
+  });
+  const links = screen.getAllByRole("link", { name: "Your Devices" });
+  expect(links).toHaveLength(1);
+  expect(links[0]).toHaveAttribute("href", "/settings/devices");
+});

@@ -115,6 +115,14 @@ type SettingSpec struct {
 	Label string `json:"label,omitempty"`
 	// Value is the profile's current choice, sent on the compact sheet.
 	Value string `json:"value,omitempty"`
+	// Resolved is false, on the compact sheet, when the server could not
+	// read the profile's value and Value is the default; absent otherwise.
+	// A client then writes the accepted value even if it looks unchanged.
+	Resolved *bool `json:"resolved,omitempty"`
+	// DeviceOverride is true, on the compact sheet, when the requesting
+	// device keeps its own value for the key, which a profile-wide choice
+	// doesn't change; absent otherwise.
+	DeviceOverride bool `json:"device_override,omitempty"`
 }
 
 // SettingOption is one choice of a segmented/select control.

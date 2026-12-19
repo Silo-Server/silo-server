@@ -145031,6 +145031,26 @@
       "value": "\u200F\u202EWho's watching?\u202C"
     }
   ],
+  "web.onboarding.sheet.deviceOverride": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis device keeps its own setting. Change it in \u202C"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202EYour Devices\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
   "web.onboarding.sheet.favorites": [
     {
       "type": 0,

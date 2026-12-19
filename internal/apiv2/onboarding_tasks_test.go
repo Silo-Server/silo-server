@@ -286,18 +286,24 @@ func TestOnboardingCompactFlowResolvesRealSettings(t *testing.T) {
 	write(owner, "profile", "playback.subtitle_mode", `"always"`)
 	write(device, "profile_device", "playback.preferred_quality", `"720p"`)
 
-	values := func(headers map[string]string) (string, string) {
+	specs := func(headers map[string]string) []onboarding.SettingSpec {
 		t.Helper()
 		rec := do(t, h, http.MethodGet, Prefix+"/onboarding/flow?surface=web&format=compact", "", headers)
 		flow := decodeOnboarding[onboarding.Flow](t, rec.Code, rec.Body.Bytes())
-		settings := flow.Steps[0].Settings
-		return settings[0].Value, settings[1].Value
+		return flow.Steps[0].Settings
 	}
-	if quality, subtitles := values(device); quality != "720p" || subtitles != "always" {
-		t.Errorf("with the device header: %s, %s; want this device's 720p and always", quality, subtitles)
+	// The sheet writes profile-wide, so it shows the profile-wide values and
+	// marks the key this device keeps its own value for.
+	here := specs(device)
+	if here[0].Value != "1080p" || !here[0].DeviceOverride || here[1].Value != "always" || here[1].DeviceOverride {
+		t.Errorf("with the device header: %+v; want the profile-wide 1080p marked as overridden here, and always", here)
 	}
-	if quality, subtitles := values(owner); quality != "1080p" || subtitles != "always" {
-		t.Errorf("without a device header: %s, %s; want the profile-wide 1080p and always", quality, subtitles)
+	if here[0].Resolved != nil || here[1].Resolved != nil {
+		t.Errorf("resolved values carry resolved: %v, %v; want it absent", here[0].Resolved, here[1].Resolved)
+	}
+	elsewhere := specs(owner)
+	if elsewhere[0].Value != "1080p" || elsewhere[0].DeviceOverride || elsewhere[1].Value != "always" {
+		t.Errorf("without a device header: %+v; want the profile-wide 1080p and always, no override", elsewhere)
 	}
 }
 
@@ -364,5 +370,12 @@ func TestOnboardingCompactFlowSurvivesASettingsFailure(t *testing.T) {
 	settings := flow.Steps[0].Settings
 	if len(settings) != 2 || settings[0].Value != settings[0].Default || settings[1].Value != settings[1].Default {
 		t.Fatalf("sheet settings after a settings failure = %+v, want each at its default", settings)
+	}
+	// Marked, so the client writes the accepted choice even when it equals
+	// the default shown.
+	for _, spec := range settings {
+		if spec.Resolved == nil || *spec.Resolved {
+			t.Errorf("%s resolved = %v after a settings failure, want false", spec.Key, spec.Resolved)
+		}
 	}
 }

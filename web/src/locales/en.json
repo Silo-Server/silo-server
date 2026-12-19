@@ -138099,6 +138099,26 @@
       "value": "Who's watching?"
     }
   ],
+  "web.onboarding.sheet.deviceOverride": [
+    {
+      "type": 0,
+      "value": "This device keeps its own setting. Change it in "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Your Devices"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
   "web.onboarding.sheet.favorites": [
     {
       "type": 0,

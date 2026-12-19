@@ -12,6 +12,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/onboarding"
+	"github.com/Silo-Server/silo-server/internal/settingscontract"
 	"github.com/Silo-Server/silo-server/internal/settingskeys"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -288,42 +289,57 @@ func (reg *Registry) compactOnboardingFlow(ctx context.Context, in *OnboardingFl
 	return &OnboardingFlowOutput{Body: flow}, nil
 }
 
-// onboardingPreferences resolves the active profile's effective quality and
-// subtitle mode, the values playback uses, with the administrator's defaults.
-// A request that names its device gets the values that apply on it; one that
-// doesn't gets the profile-wide values the sheet writes, rather than the
-// error a device-aware read without a device answers. Without the settings
-// service, or when resolving fails, the sheet shows its defaults.
+// onboardingPreferences resolves the active profile's quality limit and
+// subtitle mode for the compact sheet. The values are profile-wide (the
+// profile's own, else the administrator's default), the scope the sheet
+// writes, so what it shows is what a choice changes. When the request names
+// its device, a second read marks each key this device overrides, because a
+// profile-wide choice won't change what plays here. A read that fails leaves
+// the keys unresolved: the sheet shows defaults and the client writes the
+// accepted choices. Without the settings service the sheet shows its
+// defaults the same way.
 func (reg *Registry) onboardingPreferences(ctx context.Context, device handlers.DeviceMetadata) (onboarding.CompactPreferences, *Problem) {
 	var prefs onboarding.CompactPreferences
 	if reg.deps.SettingValues == nil {
 		return prefs, nil
 	}
+	keys := []string{settingskeys.PlaybackPreferredQuality, settingskeys.PlaybackSubtitleMode}
+	pick := func(key string) *onboarding.CompactPreference {
+		if key == settingskeys.PlaybackPreferredQuality {
+			return &prefs.Quality
+		}
+		return &prefs.SubtitleMode
+	}
 	views, err := reg.deps.SettingValues.ResolveEffectiveSettings(ctx, claimsFrom(ctx).UserID, handlers.EffectiveSettingsQuery{
-		Keys:            []string{settingskeys.PlaybackPreferredQuality, settingskeys.PlaybackSubtitleMode},
-		ActiveProfileID: profileFrom(ctx),
-		Device:          device,
-		ProfileOnly:     device.DeviceID == "",
+		Keys: keys, ActiveProfileID: profileFrom(ctx), ProfileOnly: true,
 	})
 	if err != nil {
 		// The prefill is a convenience. Without it the sheet still opens,
-		// each choice at its default, and a choice saves through the
-		// settings API as usual; failing here would leave Home with neither
-		// the sheet nor the tour.
+		// each choice at its default and marked unresolved; failing here
+		// would leave Home with neither the sheet nor the tour.
 		slog.WarnContext(ctx, "onboarding: showing the compact sheet with defaults; resolving the profile's playback settings failed", "component", "apiv2", "user_id", claimsFrom(ctx).UserID, "profile_id", profileFrom(ctx), "error", err)
 		return prefs, nil
 	}
 	for _, view := range views {
 		var value string
-		// A null or non-string value leaves the sheet's default.
-		if json.Unmarshal(view.Value, &value) != nil {
-			continue
+		// A null or non-string value leaves the sheet's default, unresolved.
+		if (view.Key == keys[0] || view.Key == keys[1]) && json.Unmarshal(view.Value, &value) == nil {
+			*pick(view.Key) = onboarding.CompactPreference{Value: value, Resolved: true}
 		}
-		switch view.Key {
-		case settingskeys.PlaybackPreferredQuality:
-			prefs.Quality = value
-		case settingskeys.PlaybackSubtitleMode:
-			prefs.SubtitleMode = value
+	}
+	if device.DeviceID == "" {
+		return prefs, nil
+	}
+	here, err := reg.deps.SettingValues.ResolveEffectiveSettings(ctx, claimsFrom(ctx).UserID, handlers.EffectiveSettingsQuery{
+		Keys: keys, ActiveProfileID: profileFrom(ctx), Device: device,
+	})
+	if err != nil {
+		slog.WarnContext(ctx, "onboarding: can't tell whether this device overrides its playback settings", "component", "apiv2", "user_id", claimsFrom(ctx).UserID, "profile_id", profileFrom(ctx), "error", err)
+		return prefs, nil
+	}
+	for _, view := range here {
+		if (view.Key == keys[0] || view.Key == keys[1]) && view.Source == string(settingscontract.ScopeProfileDevice) {
+			pick(view.Key).DeviceOverride = true
 		}
 	}
 	return prefs, nil

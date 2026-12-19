@@ -65927,6 +65927,9 @@
           "default": {
             "type": "string"
           },
+          "device_override": {
+            "type": "boolean"
+          },
           "key": {
             "type": "string"
           },
@@ -65938,6 +65941,9 @@
               "$ref": "#/components/schemas/SettingOption"
             },
             "type": "array"
+          },
+          "resolved": {
+            "type": "boolean"
           },
           "target": {
             "type": "string"

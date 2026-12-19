@@ -136,10 +136,16 @@ export function IntroSheet({
     const profileContext = authority.current;
     if (!profileContext) throw new StaleApiRequestContextError();
     const writes: [SettingKey, string][] = [];
-    if (qualitySpec && quality !== initial.current.quality) {
+    // A value the server couldn't read (resolved: false) was shown as the
+    // default; the stored value may differ, so the accepted choice is
+    // written even when it looks unchanged.
+    if (qualitySpec && (quality !== initial.current.quality || qualitySpec.resolved === false)) {
       writes.push([QUALITY_KEY, canonicalQuality(quality)]);
     }
-    if (subtitleSpec && subtitles !== initial.current.subtitles) {
+    if (
+      subtitleSpec &&
+      (subtitles !== initial.current.subtitles || subtitleSpec.resolved === false)
+    ) {
       writes.push([SUBTITLE_KEY, subtitles]);
     }
     // Only the resolution changes; the bitrate settings keep their values.
@@ -274,6 +280,7 @@ export function IntroSheet({
                     </ChoiceButton>
                   ))}
                 </div>
+                {qualitySpec.device_override ? <DeviceOverrideNote /> : null}
               </fieldset>
             ) : null}
 
@@ -326,6 +333,7 @@ export function IntroSheet({
                     })}
                   </p>
                 ) : null}
+                {subtitleSpec.device_override ? <DeviceOverrideNote /> : null}
               </fieldset>
             ) : null}
 
@@ -377,6 +385,22 @@ export function IntroSheet({
         </DialogPrimitive.Overlay>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
+  );
+}
+
+/** This device keeps its own value, which the profile-wide choice won't change. */
+function DeviceOverrideNote() {
+  const t = useT();
+  return (
+    <p className="text-muted-foreground mt-2 text-sm">
+      {t("web.onboarding.sheet.deviceOverride", {
+        link: (chunks) => (
+          <Link to="/settings/devices" className="text-foreground underline">
+            {chunks}
+          </Link>
+        ),
+      })}
+    </p>
   );
 }
 

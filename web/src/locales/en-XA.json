@@ -150147,6 +150147,26 @@
       "value": "⟦Ŵĥö'š ŵåţçĥîñĝ?~~~~~~⟧"
     }
   ],
+  "web.onboarding.sheet.deviceOverride": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš đéṽîçé ķééþš îţš öŵñ šéţţîñĝ. Çĥåñĝé îţ îñ "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Ýöûŕ Đéṽîçéš"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ".~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.onboarding.sheet.favorites": [
     {
       "type": 0,

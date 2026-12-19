@@ -44071,9 +44071,11 @@ export interface components {
     SettingSpec: {
       control: string;
       default?: string;
+      device_override?: boolean;
       key: string;
       label?: string;
       options?: components["schemas"]["SettingOption"][];
+      resolved?: boolean;
       target: string;
       value?: string;
     };

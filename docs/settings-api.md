@@ -710,16 +710,21 @@ unchanged. On `web` and `phone` the sheet carries:
 - `settings`: two `setting`-target specs for the canonical keys playback reads,
   `playback.preferred_quality` (`auto`, `720p`, `1080p`, `2160p`) and
   `playback.subtitle_mode` (`auto`, `always`, `off`). Each `value` is the
-  profile's effective value, administrator defaults included; a value the sheet
-  doesn't offer, such as `480p`, is added to that spec's options. A request
-  that sends `X-Silo-Device-Id` gets the values that apply on that device,
-  device overrides included; one without it gets the profile-wide values,
-  never an error for the missing device. If resolving the values fails, the
-  sheet is still served, each `value` at its spec's default, and the server
-  logs a warning. Clients write
-  a choice with `PUT /settings/values/{key}` at profile scope, which leaves
-  `playback.max_bitrate_kbps` as it is. The legacy `quality_preference` profile
-  column isn't what playback reads, so the sheet doesn't use it.
+  profile-wide value (the profile's own, else the administrator's default),
+  the scope the sheet writes, so what it shows is what a choice changes; a
+  value the sheet doesn't offer, such as `480p`, is added to that spec's
+  options. A spec carries `device_override: true` when the request's
+  `X-Silo-Device-Id` names a device with its own value for that key: a
+  profile-wide choice won't change what plays there, and a client says so
+  (the web links to Settings → Your Devices). Without the header nothing is
+  marked, and it is never an error. If resolving the values fails, the sheet
+  is still served with each `value` at its default and `resolved: false`, and
+  the server logs a warning; a client then writes the accepted choice even
+  when it equals the value shown. `resolved` is absent when the value was
+  read. Clients write a choice with `PUT /settings/values/{key}` at profile
+  scope, which leaves `playback.max_bitrate_kbps` as it is. The legacy
+  `quality_preference` profile column isn't what playback reads, so the sheet
+  doesn't use it.
 - `actions`: a list, possibly empty, of `{id, route?}`. `favorites` (route
   `/taste-seed`) is present only when recommendations are on and the profile can
   see a title to pick. `watch_history` is reserved for history import and is not
