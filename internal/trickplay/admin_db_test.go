@@ -49,13 +49,14 @@ func TestAdminRetryKeepsPublishedPreviewsDB(t *testing.T) {
 
 func TestAdminReclassifiesTrackedIneligibleFilesDB(t *testing.T) {
 	for _, change := range []struct {
-		name string
-		sql  string
+		name     string
+		sql      string
+		unusable int
 	}{
-		{"missing", "missing_since=now()"},
-		{"unprobed", "probe_updated_at=NULL"},
-		{"zero-duration", "duration=0"},
-		{"audio-only", "video_tracks='[]'::jsonb"},
+		{"missing", "missing_since=now()", 0},
+		{"unprobed", "probe_updated_at=NULL", 1},
+		{"zero-duration", "duration=0", 1},
+		{"audio-only", "video_tracks='[]'::jsonb", 1},
 	} {
 		for _, state := range []string{stateReady, statePending, stateRunning, stateUnusable} {
 			t.Run(change.name+"/"+state, func(t *testing.T) {
@@ -118,7 +119,7 @@ func TestAdminReclassifiesTrackedIneligibleFilesDB(t *testing.T) {
 						t.Fatalf("current ineligible item status: %+v %v", files, err)
 					}
 					library := readLibrary()
-					if library.Pending != 0 || library.Running != 0 || library.Ready != 0 || library.Unusable != 1 || library.SheetBytes != before.SheetBytes {
+					if library.Pending != 0 || library.Running != 0 || library.Ready != 0 || library.Unusable != change.unusable || library.SheetBytes != before.SheetBytes {
 						t.Fatalf("current ineligible library status: %+v; item status: %+v", library, files[0])
 					}
 				}
