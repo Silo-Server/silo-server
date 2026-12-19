@@ -1777,6 +1777,7 @@
 # A scan cut short by shutdown goes back to the queue with its owed follow-up;
 # an admin cancel still ends it cancelled, and a late requeue never takes back
 # another worker's claim.
+./internal/scanqueue TestFailedTrashSweepReportsRemovalsDB
 ./internal/scanqueue TestShutdownRequeuesRunningScanWithFollowUpDB
 ./internal/scanqueue TestShutdownDuringLibraryLoadRequeuesScanDB
 ./internal/scanqueue TestCancelByLibraryStillCancelsRunningScanDB

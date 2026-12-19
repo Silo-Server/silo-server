@@ -491,16 +491,26 @@ func (r *Repository) CompleteWithFollowUp(ctx context.Context, id string, starte
 // run has not been served, and a follow-up only exists because a new request
 // arrived, so a persistently failing scope cannot loop on its own.
 func (r *Repository) Fail(ctx context.Context, id string, startedAt *time.Time, errorMessage string) (*models.ScanRun, error) {
-	run, _, err := r.FailWithFollowUp(ctx, id, startedAt, errorMessage)
+	run, _, err := r.FailWithFollowUp(ctx, id, startedAt, errorMessage, nil)
 	return run, err
 }
 
 // FailWithFollowUp is Fail returning the follow-up run it enqueued, or nil.
-func (r *Repository) FailWithFollowUp(ctx context.Context, id string, startedAt *time.Time, errorMessage string) (*models.ScanRun, *models.ScanRun, error) {
+func (r *Repository) FailWithFollowUp(ctx context.Context, id string, startedAt *time.Time, errorMessage string, partial *evt.ScanRunResult) (*models.ScanRun, *models.ScanRun, error) {
+	var payload []byte
+	if partial != nil {
+		var err error
+		payload, err = json.Marshal(partial)
+		if err != nil {
+			return nil, nil, fmt.Errorf("marshal partial scan result: %w", err)
+		}
+	}
 	return r.finish(ctx, id, `
 		UPDATE scan_runs
 		SET status = $2,
 			error_message = $3,
+            result_payload = CASE WHEN $6::jsonb IS NULL THEN result_payload
+                ELSE COALESCE(result_payload, '{}'::jsonb) || $6::jsonb END,
 			completed_at = NOW(),
 			heartbeat_at = NOW(),
 			updated_at = NOW()
@@ -508,7 +518,7 @@ func (r *Repository) FailWithFollowUp(ctx context.Context, id string, startedAt 
 		  AND status = $4
 		  AND started_at IS NOT DISTINCT FROM $5
 		RETURNING `+scanRunColumns,
-		id, StatusFailed, errorMessage, StatusRunning, startedAt)
+		id, StatusFailed, errorMessage, StatusRunning, startedAt, payload)
 }
 
 // finish applies a terminal-status update and, when the finished run owes a

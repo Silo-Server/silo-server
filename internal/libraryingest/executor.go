@@ -2,6 +2,7 @@ package libraryingest
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"path/filepath"
@@ -351,6 +352,15 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 			return nil, drainerErr
 		default:
 		}
+		if scanResult.HasRemovals() {
+			partial := &Result{ScanResult: scanResult, ScanDuration: time.Since(scanStarted)}
+			// scanCtx is canceled above. Invalidate the catalog without
+			// running any of the successful scan's completion work.
+			if publishErr := e.publishChanges(ctx, folder.ID, partial); publishErr != nil {
+				return partial, errors.Join(err, publishErr)
+			}
+			return partial, err
+		}
 		return nil, err
 	}
 	matchScopes = scanMatchScopes
@@ -498,26 +508,9 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 		}
 	}
 
-	if shouldPublish(result) && e.events != nil {
-		if err := e.events.Publish(scanCtx, cache.ChannelCatalog, cache.Event{
-			Type:    cache.EventScanComplete,
-			Payload: strconv.Itoa(folder.ID),
-		}); err != nil {
-			return result, fmt.Errorf("publish scan complete: %w", err)
-		}
-	}
-	if shouldPublish(result) && e.realtime != nil {
-		if err := e.realtime.PublishCatalogLibraryChanged(scanCtx, notifications.LibraryChangeEvent{
-			LibraryID:              folder.ID,
-			Reason:                 "scan",
-			New:                    scanResultCount(scanResult, func(value *scanner.ScanResult) int { return value.New }),
-			Updated:                scanResultCount(scanResult, func(value *scanner.ScanResult) int { return value.Updated }),
-			Missing:                scanResultCount(scanResult, func(value *scanner.ScanResult) int { return value.Missing }),
-			MatchedFiles:           result.MatchedFiles,
-			RetriedItems:           result.RetriedItems,
-			StillUnmatchedWarnings: result.StillUnmatchedWarnings,
-		}); err != nil {
-			return result, fmt.Errorf("publish realtime library change: %w", err)
+	if shouldPublish(result) {
+		if err := e.publishChanges(scanCtx, folder.ID, result); err != nil {
+			return result, err
 		}
 	}
 
@@ -546,6 +539,34 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 	)
 
 	return result, nil
+}
+
+func (e *Executor) publishChanges(ctx context.Context, folderID int, result *Result) error {
+	scanResult := result.ScanResult
+	if e.events != nil {
+		if err := e.events.Publish(ctx, cache.ChannelCatalog, cache.Event{
+			Type:    cache.EventScanComplete,
+			Payload: strconv.Itoa(folderID),
+		}); err != nil {
+			return fmt.Errorf("publish scan complete: %w", err)
+		}
+	}
+	if e.realtime != nil {
+		if err := e.realtime.PublishCatalogLibraryChanged(ctx, notifications.LibraryChangeEvent{
+			LibraryID:              folderID,
+			Reason:                 "scan",
+			New:                    scanResultCount(scanResult, func(value *scanner.ScanResult) int { return value.New }),
+			Updated:                scanResultCount(scanResult, func(value *scanner.ScanResult) int { return value.Updated }),
+			Missing:                scanResultCount(scanResult, func(value *scanner.ScanResult) int { return value.Missing }),
+			MatchedFiles:           result.MatchedFiles,
+			RetriedItems:           result.RetriedItems,
+			StillUnmatchedWarnings: result.StillUnmatchedWarnings,
+		}); err != nil {
+			return fmt.Errorf("publish realtime library change: %w", err)
+		}
+	}
+
+	return nil
 }
 
 func scanResultCount(result *scanner.ScanResult, getter func(*scanner.ScanResult) int) int {
@@ -680,13 +701,13 @@ func (e *Executor) scan(ctx context.Context, folder *models.MediaFolder, mode sc
 	case scopeModeLibrary:
 		result, err := e.scanner.ScanFolder(ctx, folder)
 		if err != nil {
-			return nil, nil, fmt.Errorf("scan folder: %w", err)
+			return nil, result, fmt.Errorf("scan folder: %w", err)
 		}
 		return cleanRoots(folder.Paths), result, nil
 	case scopeModeSubtree:
 		result, err := e.scanner.ScanSubtree(ctx, folder, scopePath)
 		if err != nil {
-			return nil, nil, fmt.Errorf("scan subtree: %w", err)
+			return nil, result, fmt.Errorf("scan subtree: %w", err)
 		}
 		return []string{scopePath}, result, nil
 	case scopeModeFile:
@@ -995,6 +1016,5 @@ func shouldPublish(result *Result) bool {
 		result.ScanResult.Updated > 0 ||
 		result.ScanResult.Missing > 0 ||
 		result.ScanResult.FilesDeleted > 0 ||
-		result.ScanResult.MembershipsRemoved > 0 ||
-		result.ScanResult.ItemsDeleted > 0
+		result.ScanResult.HasRemovals()
 }

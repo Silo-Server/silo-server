@@ -271,3 +271,9 @@ func MarkerUpdateFromPayload(p markers.MarkerUpdatePayload) MarkerUpdate {
 	}
 	return u
 }
+
+// HasRemovals reports changes already committed by membership reconciliation,
+// even if emptying the folder's trash subsequently failed.
+func (r *ScanResult) HasRemovals() bool {
+	return r != nil && (r.MembershipsRemoved > 0 || r.ItemsDeleted > 0)
+}

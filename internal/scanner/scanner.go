@@ -2846,7 +2846,7 @@ func (s *Scanner) sweepMissingWithProtectedRoots(ctx context.Context, folder *mo
 	if s.emptyTrashAfterScan {
 		trashed, err = s.fileRepo.DeleteMissingByFolder(ctx, folder.ID, s.fileRemovalGrace, protectedRoots)
 		if err != nil {
-			return 0, 0, 0, fmt.Errorf("emptying trash for folder %d: %w", folder.ID, err)
+			return 0, removedMemberships, deletedItems, fmt.Errorf("emptying trash for folder %d: %w", folder.ID, err)
 		}
 	}
 	if s.artworkStore != nil && len(orphanedImageDirs) > 0 {

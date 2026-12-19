@@ -1,0 +1,96 @@
+package scanqueue
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/cache"
+	"github.com/Silo-Server/silo-server/internal/events"
+	"github.com/Silo-Server/silo-server/internal/libraryingest"
+	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/scanner"
+)
+
+type catalogChanges struct {
+	cache.NoopEventBus
+	folders []string
+}
+
+func (c *catalogChanges) Publish(ctx context.Context, channel string, event cache.Event) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if channel == cache.ChannelCatalog && event.Type == cache.EventScanComplete {
+		c.folders = append(c.folders, event.Payload)
+	}
+	return nil
+}
+
+// An ebook scan has no concurrent matching and must stop before post-scan matching.
+type unusedMatcher struct{ libraryingest.Matcher }
+
+func TestFailedTrashSweepReportsRemovalsDB(t *testing.T) {
+	ctx, pool, repo, id := openDirectRunTestRepository(t)
+	folder := &models.MediaFolder{ID: id, Type: "ebooks", Enabled: true, Paths: []string{t.TempDir()}}
+	// A membership with no remaining files is the only change in this scan.
+	book := fmt.Sprintf("removed-book-%d", id)
+	if _, err := pool.Exec(ctx, `WITH book AS (
+		INSERT INTO media_items (content_id, type, title, status, genres)
+		VALUES ($1, 'ebook', 'Lost book', 'local', '{}') RETURNING content_id
+	)
+	INSERT INTO media_item_libraries (content_id, media_folder_id) SELECT content_id, $2 FROM book`, book, id); err != nil {
+		t.Fatal(err)
+	}
+
+	// Only the scanner's connections see a read-only view. Reconciliation can
+	// commit, but the following statement cannot delete missing files.
+	cfg := pool.Config()
+	cfg.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
+		_, err := conn.Exec(ctx, `CREATE TEMP VIEW media_files AS SELECT DISTINCT * FROM public.media_files`)
+		return err
+	}
+	scanPool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer scanPool.Close()
+	changes := &catalogChanges{}
+	scan := scanner.NewScanner(scanner.NewFileRepository(scanPool), "ffprobe", nil, 1, true, 0)
+	ingest := libraryingest.NewExecutor(scan, unusedMatcher{}, nil, nil, changes, nil)
+	svc := NewService(repo, overlapTestFolders{folder: folder}, ingest, nil, ctx, 1, 1)
+	for _, want := range []int{1, 0} {
+		run, _, err := repo.Create(ctx, CreateInput{LibraryID: id, Mode: ModeLibrary, Trigger: "scheduled"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		run, err = repo.Start(ctx, run.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		svc.process(run)
+		got, err := repo.GetByID(ctx, run.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Status != StatusFailed || !strings.Contains(got.ErrorMessage, "emptying trash") {
+			t.Fatalf("status %s, error %s", got.Status, got.ErrorMessage)
+		}
+		var result events.ScanRunResult
+		if err := json.Unmarshal(got.ResultPayload, &result); err != nil {
+			t.Fatal(err)
+		}
+		if result.MembershipsRemoved != want || result.ItemsDeleted != want || result.FilesDeleted != 0 {
+			t.Errorf("result %s, want %d removed memberships and items, no trashed files", got.ResultPayload, want)
+		}
+		if len(changes.folders) != 1 || changes.folders[0] != strconv.Itoa(id) {
+			t.Errorf("catalog changes %v, want exactly one refresh for library %d across both attempts", changes.folders, id)
+		}
+	}
+}

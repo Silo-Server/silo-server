@@ -504,7 +504,7 @@ func (s *Service) process(run *models.ScanRun) {
 		return
 	case err != nil:
 		stopHeartbeat()
-		observation.Finish(s.failRun(run, fmt.Errorf("load library for scan: %w", err)))
+		observation.Finish(s.failRun(run, nil, fmt.Errorf("load library for scan: %w", err)))
 		return
 	case folder == nil || !folder.Enabled:
 		stopHeartbeat()
@@ -530,7 +530,7 @@ func (s *Service) process(run *models.ScanRun) {
 	case errors.Is(err, context.Canceled):
 		observation.Finish(s.cancelRun(run))
 	case err != nil:
-		observation.Finish(s.failRun(run, err))
+		observation.Finish(s.failRun(run, result, err))
 	default:
 		observation.Finish(s.completeRun(run, result))
 	}
@@ -721,11 +721,15 @@ func (s *Service) requeueRun(claimed *models.ScanRun) string {
 	return claimOutcome(run, claimed)
 }
 
-func (s *Service) failRun(claimed *models.ScanRun, runErr error) string {
+func (s *Service) failRun(claimed *models.ScanRun, result *libraryingest.Result, runErr error) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	run, followUp, err := s.repo.FailWithFollowUp(ctx, claimed.ID, claimed.StartedAt, errString(runErr))
+	var partial *evt.ScanRunResult
+	if result != nil && result.ScanResult.HasRemovals() {
+		partial = scanResultFromIngest(result)
+	}
+	run, followUp, err := s.repo.FailWithFollowUp(ctx, claimed.ID, claimed.StartedAt, errString(runErr), partial)
 	if errors.Is(err, ErrScanRunNotFound) {
 		return s.claimLost(ctx, claimed)
 	}
