@@ -17,12 +17,107 @@ import (
 // presentingCatalogAccess resolves every viewer to one library allowlist (nil
 // is unrestricted) and keeps the request's presentation options, as the
 // production access seam does.
-type presentingCatalogAccess struct{ allowed []int }
+type presentingCatalogAccess struct {
+	allowed           []int
+	preferredLanguage string
+	languageOverrides map[string]string
+}
 
 func (a *presentingCatalogAccess) ContextAccessFilter(ctx context.Context, opts handlers.AccessFilterOptions) (catalogpkg.AccessFilter, error) {
 	return catalogpkg.AccessFilter{UserID: claimsFrom(ctx).UserID, ProfileID: "p-owner", AllowedLibraryIDs: a.allowed,
+		ProfilePreferredLanguage: a.preferredLanguage, MetadataLanguageOverrides: a.languageOverrides,
 		PresentationLibraryID: opts.PresentationLibraryID, ScopeFilesToLibrary: opts.ScopeFilesToLibrary,
 		SeriesLibraryCoversEpisodes: opts.SeriesLibraryCoversEpisodes, SelectedFileID: opts.SelectedFileID, DeviceID: opts.DeviceID}, nil
+}
+
+func TestCatalogBrowseUsesLibraryMetadataLanguageDB(t *testing.T) {
+	pool := viewerAccessTestPool(t)
+	ctx := context.Background()
+	id := fmt.Sprintf("shared-film-%d", time.Now().UnixNano())
+	german := seedLibrary(t, pool, id+"-de")
+	english := seedLibrary(t, pool, id+"-en")
+	mustExec(t, pool, `UPDATE media_folders SET metadata_language = 'de' WHERE id = $1`, german)
+	mustExec(t, pool, `UPDATE media_folders SET metadata_language = 'en' WHERE id = $1`, english)
+	t.Cleanup(func() { mustExec(t, pool, `DELETE FROM media_items WHERE content_id = $1`, id) })
+
+	type cardMetadata struct {
+		Title     string `json:"title"`
+		Overview  string `json:"overview"`
+		PosterURL string `json:"poster_url"`
+	}
+	base := cardMetadata{"Das Nordlicht", "Eine Reise durch den Norden.", "https://example.test/artwork/de/poster.jpg"}
+	localized := cardMetadata{"The Northern Lights", "A journey through the north.", "https://example.test/artwork/en/poster.jpg"}
+	mustExec(t, pool, `INSERT INTO media_items
+		(content_id, type, status, title, overview, poster_path, original_language, default_metadata_language)
+		VALUES ($1, 'movie', 'matched', $2, $3, $4, 'en', 'de')`, id, base.Title, base.Overview, base.PosterURL)
+	mustExec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2), ($1, $3)`, id, german, english)
+	if err := catalogpkg.NewMediaItemLocalizationRepository(pool).Upsert(ctx, &models.MediaItemLocalization{
+		ContentID: id, Language: "en", Title: localized.Title, Overview: localized.Overview, PosterPath: localized.PosterURL,
+	}); err != nil {
+		t.Fatalf("seed English localization: %v", err)
+	}
+
+	browseRepo, itemRepo := catalogpkg.NewBrowseRepository(pool), catalogpkg.NewItemRepository(pool)
+	seasonRepo, episodeRepo := catalogpkg.NewSeasonRepository(pool), catalogpkg.NewEpisodeRepository(pool)
+	detailSvc := catalogpkg.NewDetailService(itemRepo, episodeRepo, seasonRepo, catalogpkg.NewPersonRepository(pool), scanner.NewFileRepository(pool))
+	detailSvc.SetFolderRepository(catalogpkg.NewFolderRepository(pool))
+	itemsH := handlers.NewItemsHandler(browseRepo, itemRepo, episodeRepo, seasonRepo, nil, nil, nil, detailSvc, nil)
+	access := &presentingCatalogAccess{allowed: []int{german, english}}
+	deps, _ := catalogDeps(t)
+	deps.CatalogAccess = access
+	deps.CatalogBrowse = handlers.NewCatalogHandler(catalogpkg.NewCatalogResolver(browseRepo, itemRepo), itemsH)
+	deps.CatalogItems = handlers.NewCatalogResourceHandler(itemsH)
+	h := newTestHandler(t, deps)
+
+	getCard := func(t *testing.T, method, path, body string) cardMetadata {
+		t.Helper()
+		rec := do(t, h, method, path, body, viewerHeaders())
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s %s: %d %s", method, path, rec.Code, rec.Body.String())
+		}
+		var page struct {
+			Items []cardMetadata
+		}
+		decodeJSON(t, rec.Body, &page)
+		if len(page.Items) != 1 {
+			t.Fatalf("%s %s: got %d cards, want one", method, path, len(page.Items))
+		}
+		return page.Items[0]
+	}
+	detailResponse := do(t, h, http.MethodGet, fmt.Sprintf("/api/v2/catalog/items/%s?library_id=%d", id, english), "", viewerHeaders())
+	if detailResponse.Code != http.StatusOK {
+		t.Fatalf("English detail: %d %s", detailResponse.Code, detailResponse.Body.String())
+	}
+	var detail cardMetadata
+	decodeJSON(t, detailResponse.Body, &detail)
+	if detail != localized {
+		t.Fatalf("English detail: got %+v, want %+v", detail, localized)
+	}
+
+	const browse = "/api/v2/catalog"
+	englishBrowse := fmt.Sprintf("%s?library_id=%d", browse, english)
+	for _, tc := range []struct {
+		name, method, path, body string
+		preferredLanguage        string
+		languageOverrides        map[string]string
+		want                     cardMetadata
+	}{
+		{name: "English grid matches detail", method: http.MethodPost, path: browse + "/query", body: fmt.Sprintf(`{"library_id":"%d"}`, english), want: detail},
+		{name: "English GET browse", method: http.MethodGet, path: englishBrowse, want: detail},
+		{name: "grouped English browse", method: http.MethodGet, path: englishBrowse + "&group=work", want: detail},
+		{name: "German library", method: http.MethodGet, path: fmt.Sprintf("%s?library_id=%d", browse, german), want: base},
+		{name: "unscoped browse", method: http.MethodGet, path: browse, want: base},
+		{name: "profile preference", method: http.MethodGet, path: englishBrowse, preferredLanguage: "de", want: base},
+		{name: "profile exception", method: http.MethodGet, path: englishBrowse, languageOverrides: map[string]string{"en": "de"}, want: base},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			access.preferredLanguage = tc.preferredLanguage
+			access.languageOverrides = tc.languageOverrides
+			if got := getCard(t, tc.method, tc.path, tc.body); got != tc.want {
+				t.Errorf("card metadata: got %+v, want %+v", got, tc.want)
+			}
+		})
+	}
 }
 
 // presentingWatch is the real watch seam behind presentingCatalogAccess.

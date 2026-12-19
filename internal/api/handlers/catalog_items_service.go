@@ -89,13 +89,19 @@ func (h *CatalogHandler) Browse(ctx context.Context, v ItemViewer, req catalog.C
 		// its behalf must not evict the ones its profiles are paging.
 		req.SearchSessionAccount = apimw.GetUserID(ctx)
 	}
+	localizationAccess := v.Access
+	// The Library tab filters the query to one library. Other catalog sources
+	// can use a library ID for navigation while showing titles from elsewhere.
+	if req.Source == catalog.CatalogSourceQuery && len(req.Query.LibraryIDs) == 1 && localizationAccess.PresentationLibraryID == nil {
+		localizationAccess = sectionLocalizationAccess(localizationAccess, &req.Query.LibraryIDs[0])
+	}
 	if groupedByWork {
 		result, entries, err := h.resolveGroupedCatalogByWork(ctx, req, v.Access)
 		if err != nil {
 			return CatalogBrowseView{}, catalogResolveError(ctx, err, true)
 		}
 		resultItems := groupedCatalogItems(entries)
-		items := h.catalogItemResponses(ctx, v, resultItems, catalogSortMetricField(req, result), playableTargetLibraryIDs(req), v.Access)
+		items := h.catalogItemResponses(ctx, v, resultItems, catalogSortMetricField(req, result), playableTargetLibraryIDs(req), localizationAccess)
 		for i := range items {
 			if i < len(entries) && entries[i].summary != nil {
 				applyWorkSummaryToCatalogItem(&items[i], entries[i].summary)
@@ -107,7 +113,7 @@ func (h *CatalogHandler) Browse(ctx context.Context, v ItemViewer, req catalog.C
 	if err != nil {
 		return CatalogBrowseView{}, catalogResolveError(ctx, err, false)
 	}
-	items := h.catalogItemResponses(ctx, v, result.Items, catalogSortMetricField(req, result), playableTargetLibraryIDs(req), v.Access)
+	items := h.catalogItemResponses(ctx, v, result.Items, catalogSortMetricField(req, result), playableTargetLibraryIDs(req), localizationAccess)
 	return catalogBrowseView(result, items), nil
 }
 
