@@ -2109,10 +2109,22 @@
       "value": "रीकैप छोड़ें"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "यह वीडियो फ़ाइल खराब लग रही है। कोई दूसरा वर्शन आज़माएँ या अपने सर्वर एडमिनिस्ट्रेटर को इस समस्या की रिपोर्ट करें।"
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "वापस जाएँ"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "वीडियो का एक खराब सेक्शन छोड़ दिया गया।"
     }
   ],
   "player.scrubber.endsAt": [
@@ -2750,7 +2762,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "एपिसोड देखना शुरू करने तक उसका थंबनेल धुंधला रखें, ताकि तस्वीर से कहानी का पता न चले।"
+      "value": "एपिसोड देखना शुरू करने तक उसका थंबनेल धुंधला रखें।"
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2774,7 +2786,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "टाइटल, विवरण और आर्टवर्क के लिए फ़ॉलबैक भाषा, जिसे Silo प्राथमिकता देता है।"
+      "value": "उपलब्ध होने पर टाइटल, विवरण और आर्टवर्क के लिए पसंदीदा भाषा।"
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2804,7 +2816,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "आइटम के विवरण पेज पर Common Sense Media जैसी किसी सलाहकार सेवा से दर्शक की सुझाई गई न्यूनतम आयु दिखाएँ।"
+      "value": "टाइटल के पेज पर दर्शकों के लिए सुझाई गई आयु दिखाएँ। इससे प्लेबैक पर कोई रोक नहीं लगती।"
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2924,7 +2936,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "नेविगेशन में ऑडियोबुक सेक्शन दिखाएँ।"
+      "value": "नेविगेशन में ऑडियोबुक लाइब्रेरी दिखाएँ।"
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3915,6 +3927,18 @@
     {
       "type": 0,
       "value": "शुरू न की गई सीरीज़ पर एपिसोड की संख्या"
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "सर्वर पर तय किए गए कस्टम पोस्टर बैज के लिए हर प्रोफ़ाइल की अपनी सेटिंग।"
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "कस्टम पोस्टर बैज"
     }
   ],
   "settingsManifest.ui.custom_css.description": [
@@ -68860,6 +68884,148 @@
       "value": "रंग"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "मिटाएँ"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "इससे कस्टम ओवरले और उसके बैज सभी कार्ड से हट जाते हैं। अपलोड की गई तस्वीरें इमेज लाइब्रेरी में बनी रहती हैं।"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "” मिटाएँ?"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " मिटाएँ"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " API कुंजी के साथ v2 API से तय किए गए कस्टम पोस्टर बैज मैनेज करें। ये साफ़ तौर पर चुनी गई टाइटल सूचियों या कलेक्शन पर आधारित होते हैं और अक्सर Kometa जैसे बाहरी टूल इन्हें सिंक में रखते हैं।"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "अभी कोई कस्टम ओवरले नहीं है। इन्हें v2 API से तय करें या admin:overlays API कुंजी से किसी थर्ड-पार्टी ओवरले टूल को कनेक्ट करें।"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "कस्टम ओवरले मिटाया नहीं जा सका।"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "कस्टम ओवरले अपडेट नहीं किया जा सका।"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "कस्टम ओवरले"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "कस्टम ओवरले लोड हो रहे हैं…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · चुने गए आइटम"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "कलेक्शन"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "इससे जुड़ा कलेक्शन मिटा दिया गया है।"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " टाइटल"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " टाइटल"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -76705,13 +76871,51 @@
   "web.admin.settings.playback.watch.minResume": [
     {
       "type": 0,
-      "value": "“देखना जारी रखें” में इतनी प्रगति के बाद दिखाएँ"
+      "value": "“देखना जारी रखें” में दिखाने के लिए कम से कम"
     }
   ],
   "web.admin.settings.playback.watch.minResumeDescription": [
     {
       "type": 0,
       "value": "इससे कम प्रगति को अनदेखा किया जाता है।"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "यूनिट"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "मिनट प्लेबैक"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "मिनट प्लेबैक"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% रनटाइम"
     }
   ],
   "web.admin.settings.providers.clear": [
@@ -82739,7 +82943,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "इतना देखने के बाद देखना जारी रखें में दिखाएँ (%)"
+      "value": "“देखना जारी रखें” में दिखाने के लिए कम से कम"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [
@@ -100982,6 +101186,24 @@
       "value": "account"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "पता कॉपी किया गया"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "पता कॉपी नहीं किया जा सका। इसे चुनकर खुद कॉपी करें।"
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "iPhone, iPad या Mac पर Silo में “कोड से साइन इन करें” चुनें। अगर आप उसी डिवाइस पर हैं, तो सर्वर का पता और कोड पेस्ट करें।"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -100992,6 +101214,12 @@
     {
       "type": 0,
       "value": "कोड कॉपी किया गया"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "पता कॉपी करें"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -101028,6 +101256,18 @@
     {
       "type": 0,
       "value": "कोड मैन्युअल रूप से डालें"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "अपना खाता बनाने के लिए Silo में सर्वर का पता और कोड डालें। जिसके पास भी यह कोड है, वह आपकी जगह जुड़ सकता है। इसे निजी रखें।"
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "साइन इन करने के लिए Silo में सर्वर का पता और कोड डालें। जिसके पास भी यह कोड है, वह इस खाते में साइन इन कर सकता है। इसे निजी रखें।"
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -151977,6 +152217,12 @@
     {
       "type": 0,
       "value": "साल"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "कस्टम"
     }
   ],
   "web.settings.overlays.category.metadata.description": [

@@ -87,9 +87,9 @@ func (e *foreignBinaryError) Error() string {
 	return fmt.Sprintf("plugin binary is built for %s/%s but this host is %s/%s", e.goos, e.goarch, runtime.GOOS, runtime.GOARCH)
 }
 
-// proxyPlatformNote explains a foreign binary on a proxy node, which has no
+// foreignPlatformNote explains a foreign binary on a server that has no
 // catalog to fetch its own platform's build from.
-const proxyPlatformNote = "the stored archive was resolved for the API server's platform, so every proxy node must run the same platform in this release"
+const foreignPlatformNote = "the stored archive holds another platform's build and this server has no plugin catalog to fetch its own; reinstall the plugin on this server"
 
 // checkBinaryPlatform returns a *foreignBinaryError when the binary at path
 // was built for another platform than this process runs on, so a clear error

@@ -10,7 +10,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/Silo-Server/silo-server/internal/nodeconfig"
 	"github.com/Silo-Server/silo-server/internal/noderouting"
 	"github.com/Silo-Server/silo-server/internal/nodesessions"
 	"github.com/Silo-Server/silo-server/internal/playback"
@@ -23,7 +22,7 @@ var updateRouteManifest = flag.Bool("update-route-manifest", false, "update chec
 func TestMediaRouteManifest(t *testing.T) {
 	declareProxyMediaRoutes()
 	makeRouter := func() chi.Routes {
-		return NewServer(nodeconfig.NewWatcher(nil, nil, nil, nodeconfig.BootstrapOverrides{}), nodesessions.NewTracker(nil, "", "", "")).router()
+		return NewServer(testRuntime(), nodesessions.NewReportingTracker("", "", "")).router()
 	}
 	assertMediaManifest(t, []chi.Routes{makeRouter(), makeRouter()}, proxyMediaRoutes, "testdata/media_routes.txt")
 }

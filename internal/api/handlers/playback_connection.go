@@ -62,13 +62,15 @@ func (h *PlaybackHandler) currentReadings(probe *connectionstore.Probe, sample *
 }
 
 // applyConnectionReading gives an Auto request without an estimate the
-// connection's current reading, the one GET /api/v2/playback/connection
-// reports, as a probe estimate: a client that starts before it has read its
-// reading still plans under it. Call it only for the request the client sent;
-// a seek replay keeps the stored request. A request that ignores the learned
-// limit gets none, because a Cast start sends ignore and no estimate on
-// purpose: the sender's reading is not the receiver's link. Nothing is
-// recorded. key is the connection the reading is read under; empty applies none.
+// connection's current reading as a probe estimate, so a client that starts
+// before it has read its reading still plans under it. On a regular connection
+// that is the reading GET /api/v2/playback/connection reports; on a direct
+// connection a sample alone gives none (see connectionstore.PlanningReading).
+// Call it only for the request the client sent; a seek replay keeps the stored
+// request. A request that ignores the learned limit gets none, because a Cast
+// start sends ignore and no estimate on purpose: the sender's reading is not
+// the receiver's link. Nothing is recorded. key is the connection the reading
+// is read under; empty applies none.
 func (h *PlaybackHandler) applyConnectionReading(r *http.Request, req *playback.StartRequestV3, key string) error {
 	_, _, err := h.applyConnectionReadingRow(r, req, key)
 	return err
@@ -90,7 +92,8 @@ func (h *PlaybackHandler) applyConnectionReadingRow(r *http.Request, req *playba
 	if c == nil {
 		return nil, true, nil
 	}
-	if kbps := connectionstore.Reading(h.currentReadings(c.Probe, c.PlaybackSample)); kbps > 0 {
+	probe, sample := h.currentReadings(c.Probe, c.PlaybackSample)
+	if kbps := connectionstore.PlanningReading(key, probe, sample); kbps > 0 {
 		req.BandwidthEstimateKbps, req.BandwidthEstimateSource = &kbps, playback.BandwidthEstimateProbeV3
 	}
 	return c, true, nil

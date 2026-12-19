@@ -1,18 +1,69 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { Check, Loader2, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Heart, Loader2, Lock, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
-import DefaultArtwork from "@/components/DefaultArtwork";
+import MediaCardArtwork, {
+  MEDIA_CARD_TITLE_CLASS,
+  MEDIA_CARD_META_CLASS,
+} from "@/components/MediaCardArtwork";
 import { Button } from "@/components/ui/button";
-import { useT } from "@/i18n";
+import RefreshFailedNotice from "@/components/RefreshFailedNotice";
+import { numberText, useT } from "@/i18n";
+import { cn } from "@/lib/utils";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
-import { decodeThumbhash } from "@/lib/thumbhash";
+import {
+  captureProfileRequestContext,
+  isCapturedProfileAuthorityActive,
+  type ProfileRequestContextSnapshot,
+} from "@/api/client";
 import type { SectionItem } from "@/api/types";
-import { useTasteSeedItems, useSubmitTasteSeed } from "@/hooks/queries/tasteSeed";
+import { readableErrorText } from "@/api/v2/request";
+import {
+  TasteSeedSaveError,
+  TASTE_SEED_PAGE_SIZE,
+  tasteSeedItemsKey,
+  useTasteSeedItems,
+  useSubmitTasteSeed,
+} from "@/hooks/queries/tasteSeed";
+import SaveProgress, { SaveSummary } from "./TasteSeedSaveProgress";
+import { reconcilePicks, type PickEdit } from "./tasteSeedDraft";
+import {
+  MAX_ROUNDS,
+  ROUND_SIZE,
+  tasteBrowseBatch,
+  tastePool,
+  tasteRound,
+  type TasteRound,
+} from "./tasteSeedRound";
 
 const MIN_PICKS = 3;
 
+function subscribeToProfileChanges(notify: () => void) {
+  window.addEventListener("storage", notify);
+  return () => window.removeEventListener("storage", notify);
+}
+
+function activePickerKey() {
+  return JSON.stringify(tasteSeedItemsKey(captureProfileRequestContext()));
+}
+
 export default function TasteSeed() {
+  // A different profile may already have cached cards, so the query need
+  // never become empty. Give each profile its own draft and pending reads.
+  const scope = useSyncExternalStore(subscribeToProfileChanges, activePickerKey);
+  return <TasteSeedDraft key={scope} profile={captureProfileRequestContext()} />;
+}
+
+function TasteSeedDraft({ profile }: { profile: ProfileRequestContextSnapshot | null }) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const t = useT();
@@ -24,78 +75,229 @@ export default function TasteSeed() {
   const exitPath = isReturning ? "/settings/personalize" : "/";
   const donePath = isReturning ? "/settings/personalize" : "/recommendations";
 
-  // Track only the user's explicit toggles. Final `selected` set is derived
-  // from items + toggles each render, so already-favorited items are
-  // automatically pre-selected without needing setState-in-effect.
-  const [userToggles, setUserToggles] = useState<Map<string, boolean>>(new Map());
-
+  const [userToggles, setUserToggles] = useState<Map<string, PickEdit>>(new Map());
+  // A library access reset discards the cards. A lost write can still
+  // complete for this profile, even after a fresh lineup arrives.
+  const [lockedIds, setLockedIds] = useState<ReadonlySet<string>>(new Set());
+  const [draftCleared, setDraftCleared] = useState(false);
+  const lockChoices = useCallback((ids: readonly string[]) => {
+    setLockedIds((prev) => new Set([...prev, ...ids]));
+  }, []);
+  const [browseOrder, setBrowseOrder] = useState<string[]>([]);
+  const [rounds, setRounds] = useState<TasteRound[]>([]);
+  const [requestingRound, setRequestingRound] = useState(false);
+  const round = rounds.at(-1);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const readyToFocus = useRef(false);
+  const submit = useSubmitTasteSeed(profile);
+  const saveError = submit.error instanceof TasteSeedSaveError ? submit.error : null;
+  const needsRefresh = !draftCleared && !!saveError?.unconfirmed.length;
   const {
     data,
+    error,
+    refetch,
     fetchNextPage,
     hasNextPage,
     isFetching,
     isFetchingNextPage,
     isFetchNextPageError,
+    isError,
+    isPaused,
     isPending,
-  } = useTasteSeedItems(true);
-  const submit = useSubmitTasteSeed();
+  } = useTasteSeedItems(profile, !submit.isPending && !needsRefresh);
 
-  // Flatten paginated pages into a single item list.
-  const items = useMemo(() => data?.pages.flatMap((p) => p.items) ?? [], [data]);
+  // An access reset clears the query. Drop the old picks and genre hints too.
+  if (!data && (browseOrder.length || round || userToggles.size || requestingRound)) {
+    setBrowseOrder([]);
+    setRounds([]);
+    setRequestingRound(false);
+    setUserToggles(new Map());
+    if (submit.isPending || saveError) setDraftCleared(true);
+    // A direct retry may still be in flight when its controls disappear.
+    if (saveError?.unconfirmed.length) lockChoices(saveError.unconfirmed);
+  }
 
-  // Derive the selected set: items already favorited are selected unless the
-  // user explicitly deselected them; user-added picks are also selected.
-  const selected = useMemo(() => {
-    const set = new Set<string>();
-    for (const item of items) {
-      const toggle = userToggles.get(item.content_id);
-      if (toggle === true) {
-        set.add(item.content_id);
-      } else if (toggle === false) {
-        // user explicitly deselected — leave out
-      } else if (item.user_state?.is_favorite) {
-        set.add(item.content_id);
+  // Retain the server order in the query cache. Only IDs the grid has
+  // shown belong in its order, even if a round has read further ahead.
+  const items = useMemo(() => {
+    const items = new Map<string, SectionItem>();
+    for (const page of data?.pages ?? []) {
+      for (const item of page.items) items.set(item.content_id, item);
+    }
+    return items;
+  }, [data]);
+  const browsed = useMemo(() => {
+    const visible = new Map<string, SectionItem>();
+    for (const id of browseOrder) {
+      const item = items.get(id);
+      if (item) visible.set(id, item);
+    }
+    if (!visible.size) {
+      const first = data?.pages.find((page) => page.items.length > 0);
+      for (const item of first?.items.slice(0, TASTE_SEED_PAGE_SIZE) ?? []) {
+        visible.set(item.content_id, item);
       }
     }
-    return set;
-  }, [items, userToggles]);
+    return visible;
+  }, [items, data, browseOrder]);
+
+  // Explicit picks stay in click order, including picks from later rounds.
+  const selected = useMemo(() => {
+    const picks = new Map<string, SectionItem>();
+    for (const [id, item] of browsed) {
+      if (item.user_state?.is_favorite && !userToggles.has(id)) picks.set(id, item);
+    }
+    for (const [id, edit] of userToggles) {
+      if (edit.picked) picks.set(id, items.get(id) ?? edit.item);
+    }
+    return picks;
+  }, [items, browsed, userToggles]);
+
+  const ready = selected.size >= MIN_PICKS;
+  const shown = useMemo(() => new Set(rounds.flatMap((r) => r.ids)), [rounds]);
+  const cards = round
+    ? round.ids.flatMap((id) => items.get(id) ?? [])
+    : Array.from(browsed.values());
+  const available = (item: SectionItem) =>
+    !selected.has(item.content_id) &&
+    !userToggles.has(item.content_id) &&
+    !lockedIds.has(item.content_id) &&
+    !shown.has(item.content_id) &&
+    !item.user_state?.is_favorite &&
+    !item.user_state?.not_interested;
+  // A small library can run out before the last planned step.
+  const totalRounds = hasNextPage
+    ? MAX_ROUNDS
+    : Math.min(
+        MAX_ROUNDS,
+        rounds.length + Math.ceil(Array.from(items.values()).filter(available).length / ROUND_SIZE),
+      );
+  const lastRound = round && rounds.length >= totalRounds;
+  const canRefine = ready && !needsRefresh && rounds.length < totalRounds;
+  const roundFailed = requestingRound && isFetchNextPageError && ready;
+  const lockPicks = needsRefresh || submit.isPending || (requestingRound && isFetchingNextPage);
+
+  // A page can supply several rounds. Use unseen cards first, then include
+  // unpicked titles from the grid if the library is running out.
+  async function refine() {
+    if (!canRefine) return;
+    const picks = Array.from(selected.values());
+    const fresh = new Map<string, SectionItem>();
+    for (const [id, item] of items) {
+      if (!browsed.has(id) && available(item)) fresh.set(id, item);
+    }
+    if (
+      hasNextPage &&
+      tastePool(Array.from(fresh.values()), picks, ROUND_SIZE).length < ROUND_SIZE
+    ) {
+      setRequestingRound(true);
+      const result = await fetchNextPage();
+      if (result.isError || !result.data) return;
+      for (const item of result.data.pages.at(-1)?.items ?? []) {
+        if (!browsed.has(item.content_id) && available(item)) fresh.set(item.content_id, item);
+      }
+    }
+    setRequestingRound(false);
+    const pool = Array.from(fresh.values());
+    if (tastePool(pool, picks, ROUND_SIZE).length < ROUND_SIZE) {
+      for (const item of browsed.values()) if (available(item)) pool.push(item);
+    }
+    const next = tasteRound(pool, picks, rounds);
+    if (next.ids.length) {
+      readyToFocus.current = true;
+      setRounds([...rounds, next]);
+    }
+  }
+
+  useEffect(() => {
+    if (readyToFocus.current) {
+      readyToFocus.current = false;
+      heading.current?.focus();
+    }
+  }, [rounds]);
+
+  // Picks can change while the next read is in flight. Rank only the
+  // newly appended cards, using the selections at the time they arrive.
+  const latestPicks = useRef(selected);
+  useLayoutEffect(() => {
+    latestPicks.current = selected;
+  }, [selected]);
+  const moreToBrowse = items.size > browsed.size || hasNextPage;
+  const browseMore = useCallback(async () => {
+    const pool = new Map<string, SectionItem>();
+    for (const [id, item] of items) {
+      if (!browsed.has(id)) pool.set(id, item);
+    }
+    // A page can have too few alternatives once excess anime is set
+    // aside. Read at most one extra page, even in an anime-only library.
+    for (let read = 0; hasNextPage && read < 2; read++) {
+      const picks = Array.from(latestPicks.current.values());
+      const buffered = tastePool(Array.from(pool.values()), picks, TASTE_SEED_PAGE_SIZE).length;
+      const needChoice = read === 0 && picks.length > 0 && buffered === pool.size;
+      if (buffered >= TASTE_SEED_PAGE_SIZE + Number(needChoice)) break;
+      const result = await fetchNextPage({ cancelRefetch: false });
+      if (result.isError || !result.data) return;
+      const page = result.data.pages.at(-1);
+      for (const item of page?.items ?? []) {
+        if (!browsed.has(item.content_id)) pool.set(item.content_id, item);
+      }
+      if (!page?.next_cursor || !page.items.length) break;
+    }
+    const next = tasteBrowseBatch(
+      Array.from(pool.values()),
+      Array.from(latestPicks.current.values()),
+      TASTE_SEED_PAGE_SIZE,
+    );
+    setBrowseOrder([...browsed.keys(), ...next.map((item) => item.content_id)]);
+  }, [browsed, items, hasNextPage, fetchNextPage]);
 
   // A page can hydrate to no cards the profile may see. Keep paging until a
   // card shows up or the catalog runs out, instead of settling on the empty
   // state; the sentinel below only exists once cards render.
-  const waitingForCards = items.length === 0 && hasNextPage && !isFetchNextPageError;
+  const loadFailed = isError || isPaused;
+  const waitingForCards = items.size === 0 && hasNextPage && !loadFailed;
   useEffect(() => {
-    if (isPending || !waitingForCards || isFetchingNextPage) return;
+    if (!waitingForCards || isFetching || submit.isPending) return;
     void fetchNextPage();
-  }, [fetchNextPage, isFetchingNextPage, isPending, waitingForCards]);
+  }, [fetchNextPage, isFetching, submit.isPending, waitingForCards]);
 
   // Infinite-scroll trigger: load the next page when sentinel becomes visible.
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const sentinel = sentinelRef.current;
-    if (!sentinel || !hasNextPage || isFetchingNextPage) return;
+    if (!sentinel || round || !moreToBrowse || isFetching || loadFailed || lockPicks) return;
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting) {
-          void fetchNextPage();
+          void browseMore();
         }
       },
-      { rootMargin: "400px 0px" },
+      { root: sentinel.closest("main"), rootMargin: "400px 0px" },
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
+  }, [browseMore, moreToBrowse, isFetching, loadFailed, round, lockPicks]);
 
+  // Preserve the baseline the viewer actually edited. Later ranking
+  // changes and cards with missing user state cannot erase that intent.
   const toggle = useCallback(
-    (contentId: string) => {
+    (contentId: string, picked: boolean) => {
       setUserToggles((prev) => {
+        if (lockedIds.has(contentId)) return prev;
+        const edit = prev.get(contentId);
+        const item = edit?.item ?? items.get(contentId);
+        if (!item) return prev;
         const next = new Map(prev);
-        const currentlySelected = selected.has(contentId);
-        next.set(contentId, !currentlySelected);
+        next.delete(contentId);
+        next.set(contentId, {
+          item,
+          picked,
+          saved: edit?.saved ?? Boolean(item.user_state?.is_favorite),
+        });
         return next;
       });
     },
-    [selected],
+    [items, lockedIds],
   );
 
   // The tour saves completion for this profile before opening the picker.
@@ -106,15 +308,14 @@ export default function TasteSeed() {
       toast.error(t("web.home.tasteSeed.minPicks", { count: MIN_PICKS }));
       return;
     }
-    // Add the picks that aren't favourites yet and remove the favourites the
-    // user unselected. Only loaded cards count: a favourite on a page the
-    // user never scrolled to stays put.
-    const alreadyFavorited = items
-      .filter((i) => i.user_state?.is_favorite)
-      .map((i) => i.content_id);
-    const favoritedSet = new Set(alreadyFavorited);
-    const add = Array.from(selected).filter((id) => !favoritedSet.has(id));
-    const remove = alreadyFavorited.filter((id) => !selected.has(id));
+    // Save explicit changes only, even when a round loaded unseen favorites.
+    const add: string[] = [];
+    const remove: string[] = [];
+    for (const [id, { saved, picked }] of userToggles) {
+      if (picked !== saved) {
+        (picked ? add : remove).push(id);
+      }
+    }
 
     if (add.length === 0 && remove.length === 0) {
       navigate(donePath, { replace: true });
@@ -122,7 +323,9 @@ export default function TasteSeed() {
     }
 
     try {
+      setDraftCleared(false);
       const result = await submit.mutateAsync({ add, remove });
+      if (!profile || !isCapturedProfileAuthorityActive(profile)) return;
       if (result.added > 0 || result.removed === 0) {
         toast.success(t("web.home.tasteSeed.added", { count: result.added }));
       }
@@ -131,178 +334,411 @@ export default function TasteSeed() {
       }
       navigate(donePath, { replace: true });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t("web.home.tasteSeed.saveFailed"));
+      if (err instanceof TasteSeedSaveError) {
+        // Retain the picks even if subsequent pages omit the saved cards.
+        setBrowseOrder([...new Set([...browsed.keys(), ...selected.keys()])]);
+        if (err.interrupted) lockChoices(err.unconfirmed);
+        setUserToggles((prev) => reconcilePicks(prev, err.confirmed));
+      } else {
+        toast.error(readableErrorText(err, t("web.home.tasteSeed.saveFailed")));
+      }
     }
-  }, [selected, items, submit, navigate, donePath, t]);
+  }, [selected, browsed, userToggles, submit, navigate, donePath, profile, t, lockChoices]);
 
-  const submitDisabled = selected.size < MIN_PICKS || submit.isPending;
+  const status = !selected.size
+    ? t("web.home.tasteSeed.prompt", { count: MIN_PICKS })
+    : ready
+      ? t("web.home.tasteSeed.selectedCount", { count: selected.size })
+      : t("web.home.tasteSeed.selectedCountMore", {
+          remaining: MIN_PICKS - selected.size,
+          count: selected.size,
+        });
+
+  const doneButton = (
+    <Button
+      className={lastRound ? "min-h-10 rounded-full px-5" : "min-w-20"}
+      onClick={handleSubmit}
+      disabled={!ready || submit.isPending || needsRefresh}
+    >
+      {submit.isPending ? (
+        <>
+          <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" />
+          {t("web.home.tasteSeed.saving")}
+        </>
+      ) : (
+        <>
+          {ready && <Check className="size-4" aria-hidden="true" />}
+          {t("web.home.tasteSeed.done")}
+        </>
+      )}
+    </Button>
+  );
 
   return (
-    <div className="min-h-[100dvh]">
-      {/* Sticky header with progress + actions */}
-      <header className="bg-background/80 supports-[backdrop-filter]:bg-background/60 border-border sticky top-(--impersonation-banner-height) z-30 border-b backdrop-blur">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-4 py-4 sm:px-6">
-          <div className="min-w-0 flex-1">
+    <div className="flex h-[calc(100dvh-var(--impersonation-banner-height))] flex-col">
+      <header className="border-border shrink-0 border-b">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-2 gap-y-3 px-4 py-4 sm:px-6 md:gap-x-6 md:py-5">
+          <div className="min-w-0 basis-full md:flex-1">
             <h1 className="flex items-center gap-2 text-xl font-bold tracking-tight sm:text-2xl">
-              <Sparkles className="text-primary h-5 w-5" aria-hidden="true" />
+              <Sparkles className="text-primary size-5 shrink-0" aria-hidden="true" />
               {t("web.home.tasteSeed.title")}
             </h1>
-            <p className="text-muted-foreground mt-0.5 text-sm">
-              {selected.size === 0
-                ? t("web.home.tasteSeed.prompt", { count: MIN_PICKS })
-                : selected.size < MIN_PICKS
-                  ? t("web.home.tasteSeed.selectedCountMore", {
-                      remaining: MIN_PICKS - selected.size,
-                      count: selected.size,
-                    })
-                  : t("web.home.tasteSeed.selectedCount", { count: selected.size })}
+            <p role="status" className="text-muted-foreground mt-1 text-xs text-pretty sm:text-sm">
+              {status}
             </p>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <Button variant="ghost" onClick={handleSkip} disabled={submit.isPending}>
-              {isReturning ? t("common.cancel") : t("web.home.tasteSeed.skip")}
+          <PickPreview
+            picks={Array.from(selected.values()).slice(-MIN_PICKS)}
+            disabled={lockPicks}
+            lockedIds={lockedIds}
+            onToggle={toggle}
+          />
+          <div className="ms-auto flex items-center gap-1 sm:gap-2">
+            <Button
+              variant="ghost"
+              className="px-2 sm:px-3"
+              onClick={handleSkip}
+              disabled={submit.isPending}
+            >
+              {isReturning || needsRefresh ? t("common.cancel") : t("web.home.tasteSeed.skip")}
             </Button>
-            <Button onClick={handleSubmit} disabled={submitDisabled}>
-              {submit.isPending ? (
-                <>
-                  <Loader2 className="me-2 h-4 w-4 animate-spin" />
-                  {t("web.home.tasteSeed.saving")}
-                </>
-              ) : (
-                t("web.home.tasteSeed.done")
-              )}
-            </Button>
+            {!lastRound && doneButton}
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
-        {isPending || waitingForCards ? (
-          <TasteSeedGridSkeleton />
-        ) : items.length === 0 ? (
-          <div className="text-muted-foreground flex flex-col items-center gap-3 py-24 text-center">
-            <p className="text-base font-medium">{t("web.home.tasteSeed.emptyTitle")}</p>
-            <p className="text-sm">{t("web.home.tasteSeed.emptyBody")}</p>
-            <Button variant="ghost" className="mt-4" onClick={handleSkip}>
-              {t("web.home.tasteSeed.continue")}
-            </Button>
-          </div>
-        ) : (
-          <>
+      {saveError && draftCleared && <SaveSummary error={saveError} onClose={submit.reset} />}
+      {saveError && !draftCleared && data && (
+        <SaveProgress
+          error={saveError}
+          items={items}
+          edits={userToggles}
+          profile={profile}
+          lockChoices={lockChoices}
+          onRecovered={(membership, skipped) => {
+            setUserToggles((prev) => reconcilePicks(prev, membership, skipped));
+            submit.reset();
+          }}
+        />
+      )}
+      <main className={cn("min-h-32 overflow-y-auto", round ? "flex-initial" : "flex-1")}>
+        <div className={cn("mx-auto max-w-6xl px-4 py-5 sm:px-6", round && "max-w-5xl pb-3")}>
+          <h2
+            ref={heading}
+            tabIndex={-1}
+            className={
+              round
+                ? "mb-4 flex scroll-mt-5 flex-wrap items-center gap-2 text-lg font-semibold tracking-tight outline-none"
+                : "sr-only"
+            }
+          >
+            {round ? (
+              <>
+                {t("web.recommendations.moreLikeThis")}
+                <span className="order-last flex basis-full flex-wrap gap-2 sm:order-none sm:ms-2 sm:basis-auto">
+                  {round.genres.map((genre) => (
+                    <bdi
+                      key={genre}
+                      className="bg-muted text-muted-foreground rounded-full px-3 py-1 text-xs font-medium"
+                    >
+                      {genre}
+                    </bdi>
+                  ))}
+                </span>
+                <span className="text-muted-foreground ms-auto inline-flex items-center gap-2 text-xs font-medium tracking-normal tabular-nums">
+                  <span aria-hidden="true" className="flex gap-1">
+                    {Array.from({ length: totalRounds }, (_, i) => (
+                      <span
+                        key={i}
+                        className={cn(
+                          "h-1 w-4 rounded-full sm:w-6",
+                          i < rounds.length ? "bg-primary" : "bg-border",
+                        )}
+                      />
+                    ))}
+                  </span>
+                  {t("web.ui.stepDialog.stepCount", { step: rounds.length, total: totalRounds })}
+                </span>
+              </>
+            ) : (
+              t("web.home.tasteSeed.gridLabel")
+            )}
+          </h2>
+          {cards.length > 0 && (
             <div
-              role="listbox"
-              aria-multiselectable="true"
-              aria-label={t("web.home.tasteSeed.gridLabel")}
-              className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7"
+              role="group"
+              aria-label={t(
+                round ? "web.recommendations.moreLikeThis" : "web.home.tasteSeed.gridLabel",
+              )}
+              className={cn(gridClasses, round && "md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-6")}
             >
-              {items.map((item) => (
+              {cards.map((item, index) => (
                 <TasteSeedCard
                   key={item.content_id}
                   item={item}
+                  priority={index < 3}
                   selected={selected.has(item.content_id)}
+                  disabled={lockPicks}
+                  locked={lockedIds.has(item.content_id)}
                   onToggle={toggle}
                 />
               ))}
             </div>
-            {/* Infinite-scroll sentinel */}
-            <div ref={sentinelRef} className="h-12" />
-            {isFetchingNextPage && (
-              <div className="text-muted-foreground flex justify-center py-4 text-sm">
-                <Loader2 className="me-2 h-4 w-4 animate-spin" />
-                {t("web.home.tasteSeed.loadingMore")}
-              </div>
-            )}
-            {!hasNextPage && !isFetching && items.length > 0 && (
-              <p className="text-muted-foreground py-6 text-center text-xs">
-                {t("web.home.tasteSeed.end")}
-              </p>
-            )}
-          </>
-        )}
+          )}
+          {loadFailed && !roundFailed ? (
+            <RefreshFailedNotice
+              className="my-5"
+              message={t("web.recommendations.loadFailed")}
+              error={error}
+              retrying={isFetching}
+              onRetry={() => void (isFetchNextPageError ? browseMore() : refetch())}
+            />
+          ) : isPending || waitingForCards ? (
+            <TasteSeedGridSkeleton />
+          ) : items.size === 0 ? (
+            <div className="text-muted-foreground flex flex-col items-center gap-3 py-24 text-center">
+              <p className="text-base font-medium">{t("web.home.tasteSeed.emptyTitle")}</p>
+              <p className="text-sm">{t("web.home.tasteSeed.emptyBody")}</p>
+              <Button variant="ghost" className="mt-4" onClick={handleSkip}>
+                {t("web.home.tasteSeed.continue")}
+              </Button>
+            </div>
+          ) : !round ? (
+            <div
+              ref={sentinelRef}
+              className="text-muted-foreground flex min-h-12 items-center justify-center gap-2 py-5 text-sm"
+            >
+              {isFetchingNextPage ? (
+                <>
+                  <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" />
+                  {t("web.home.tasteSeed.loadingMore")}
+                </>
+              ) : !moreToBrowse && !isFetching ? (
+                t("web.home.tasteSeed.end")
+              ) : null}
+            </div>
+          ) : null}
+        </div>
       </main>
+      {(round || canRefine) && (
+        <footer
+          className={cn(
+            "motion-safe:animate-in motion-safe:slide-in-from-bottom-2 motion-safe:fade-in flex shrink-0 flex-wrap items-center justify-center gap-2 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]",
+            !round && "border-border border-t",
+          )}
+        >
+          {round && (
+            <Button
+              className="rounded-full"
+              variant="ghost"
+              disabled={submit.isPending || isFetchingNextPage}
+              onClick={() => {
+                setRequestingRound(false);
+                readyToFocus.current = true;
+                // Keep every round pick available for review and undo,
+                // including those beyond the three header thumbnails.
+                if (rounds.length === 1) {
+                  setBrowseOrder([...new Set([...browsed.keys(), ...selected.keys()])]);
+                }
+                setRounds(rounds.slice(0, -1));
+              }}
+            >
+              <ArrowLeft aria-hidden="true" className="rtl:rotate-180" />
+              {t("common.back")}
+            </Button>
+          )}
+          {lastRound ? (
+            doneButton
+          ) : roundFailed ? (
+            <RefreshFailedNotice
+              className="py-1"
+              message={t("web.recommendations.loadFailed")}
+              error={error}
+              retrying={isFetching || submit.isPending}
+              onRetry={refine}
+            />
+          ) : (
+            canRefine && (
+              <Button
+                size="lg"
+                className="h-auto min-h-10 max-w-full rounded-full whitespace-normal"
+                onClick={refine}
+                disabled={isFetching || submit.isPending}
+              >
+                {requestingRound && isFetchingNextPage ? (
+                  <Loader2 className="motion-safe:animate-spin" aria-hidden="true" />
+                ) : (
+                  !round && <Sparkles aria-hidden="true" />
+                )}
+                {round ? t("web.onboarding.tour.next") : t("web.settings.personalize.refineTitle")}
+                <ArrowRight aria-hidden="true" className="rtl:rotate-180" />
+              </Button>
+            )
+          )}
+        </footer>
+      )}
     </div>
   );
 }
 
-function TasteSeedCard({
-  item,
-  selected,
+const gridClasses =
+  "grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-4 sm:gap-x-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7";
+
+type TogglePick = (contentId: string, picked: boolean) => void;
+
+function PickPreview({
+  picks,
+  lockedIds,
+  disabled,
   onToggle,
 }: {
-  item: SectionItem;
-  selected: boolean;
-  onToggle: (contentId: string) => void;
+  picks: SectionItem[];
+  lockedIds: ReadonlySet<string>;
+  disabled: boolean;
+  onToggle: TogglePick;
 }) {
   const t = useT();
-  const [loaded, setLoaded] = useState(false);
-  // Keyed by URL so a re-signed poster is tried again.
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const thumbhashUrl = item.poster_thumbhash ? decodeThumbhash(item.poster_thumbhash) : "";
-
   return (
-    <button
-      type="button"
-      role="option"
-      aria-selected={selected}
-      aria-label={t(
-        selected ? "web.home.tasteSeed.deselectTitle" : "web.home.tasteSeed.selectTitle",
-        { title: item.title },
-      )}
-      onClick={() => onToggle(item.content_id)}
-      className="group focus-visible:ring-ring relative block overflow-hidden rounded-xl text-start focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
-    >
-      <div
-        className="relative aspect-[2/3] overflow-hidden rounded-xl"
-        style={
-          thumbhashUrl
-            ? {
-                backgroundImage: `url(${thumbhashUrl})`,
-                backgroundSize: "cover",
-                backgroundPosition: "center",
-              }
-            : undefined
-        }
-      >
-        {item.poster_url && failedUrl !== item.poster_url ? (
-          <img
-            src={item.poster_url}
-            alt=""
-            className={`h-full w-full object-cover transition-opacity duration-300 ${loaded ? "opacity-100" : "opacity-0"}`}
-            loading="lazy"
-            onLoad={() => setLoaded(true)}
-            onError={() => setFailedUrl(item.poster_url ?? null)}
-          />
+    <div className="flex items-center gap-1.5">
+      <span className="text-muted-foreground me-1 text-xs font-medium max-[355px]:sr-only">
+        {t("web.catalog.page.favorites")}
+      </span>
+      {Array.from({ length: MIN_PICKS }, (_, i) => {
+        const item = picks[i];
+        const locked = item && lockedIds.has(item.content_id);
+        const slot = "flex h-10 w-7 shrink-0 items-center justify-center rounded-md md:h-12 md:w-8";
+        return item ? (
+          <button
+            key={item.content_id}
+            type="button"
+            aria-label={t("web.home.tasteSeed.deselectTitle", { title: item.title })}
+            disabled={disabled || locked}
+            onClick={() => onToggle(item.content_id, false)}
+            className={cn(
+              slot,
+              "group bg-muted focus-visible:outline-ring motion-safe:animate-in motion-safe:zoom-in-75 relative overflow-hidden shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:duration-200",
+            )}
+          >
+            <Heart className="size-3.5 fill-red-500 text-red-500" aria-hidden="true" />
+            {item.poster_url && (
+              <img
+                key={item.poster_url}
+                src={item.poster_url}
+                alt=""
+                onError={(event) => {
+                  event.currentTarget.hidden = true;
+                }}
+                className="absolute inset-0 size-full object-cover"
+              />
+            )}
+            <span
+              aria-hidden="true"
+              className={cn(
+                "absolute inset-0 grid place-items-center bg-black/60 text-white",
+                !locked && "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100",
+              )}
+            >
+              {locked ? <Lock className="size-3.5" /> : <X className="size-4" />}
+            </span>
+          </button>
         ) : (
-          !thumbhashUrl && <DefaultArtwork mediaType={item.type} />
-        )}
-
-        {/* Dim overlay when unselected to make selected posters pop */}
-        <div
-          className={`pointer-events-none absolute inset-0 transition-opacity ${
-            selected ? "bg-primary/20 opacity-100" : "bg-black/0 group-hover:bg-black/15"
-          }`}
-        />
-
-        {/* Selection check indicator */}
-        <span
-          className={`absolute end-2 top-2 inline-flex size-7 items-center justify-center rounded-full border transition ${
-            selected
-              ? "border-primary bg-primary text-primary-foreground"
-              : "border-white/60 bg-black/40 text-transparent group-hover:bg-black/55"
-          }`}
-        >
-          <Check className="size-4" />
-        </span>
-      </div>
-    </button>
+          <span
+            key={`empty-${i}`}
+            className={cn(
+              slot,
+              "border-muted-foreground/40 bg-muted/40 text-muted-foreground border border-dashed",
+            )}
+            aria-hidden="true"
+          >
+            <Heart className="size-3.5" />
+          </span>
+        );
+      })}
+    </div>
   );
 }
 
+const TasteSeedCard = memo(function TasteSeedCard({
+  item,
+  priority,
+  selected,
+  disabled,
+  locked,
+  onToggle,
+}: {
+  item: SectionItem;
+  priority: boolean;
+  selected: boolean;
+  disabled: boolean;
+  locked?: boolean;
+  onToggle: TogglePick;
+}) {
+  const t = useT();
+  const type = t(
+    item.type === "series" ? "web.detail.hero.typeSeries" : "web.detail.hero.typeMovie",
+  );
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      disabled={disabled || locked}
+      onClick={() => onToggle(item.content_id, !selected)}
+      className="group focus-visible:outline-ring min-w-0 scroll-my-4 rounded-xl text-start focus-visible:outline-2 focus-visible:outline-offset-4 motion-safe:transition-transform motion-safe:hover:-translate-y-0.5 motion-safe:active:scale-[0.97]"
+    >
+      <div
+        className={cn(
+          "rounded-xl",
+          selected && "ring-offset-background ring-2 ring-red-400 ring-offset-2",
+        )}
+      >
+        <MediaCardArtwork
+          src={item.poster_url}
+          alt=""
+          mediaType={item.type}
+          thumbhash={item.poster_thumbhash}
+          priority={priority}
+          lazy
+          scrim="none"
+        >
+          <span
+            aria-hidden="true"
+            className={cn(
+              "absolute end-2 top-2 flex size-7 items-center justify-center rounded-full text-white shadow-sm",
+              selected ? "bg-red-500" : "bg-black/55 group-hover:bg-black/75",
+            )}
+          >
+            {locked ? (
+              <Lock className="size-4" />
+            ) : (
+              <Heart
+                className={cn(
+                  "size-4 motion-safe:transition-transform",
+                  selected && "scale-110 fill-current",
+                )}
+              />
+            )}
+          </span>
+        </MediaCardArtwork>
+      </div>
+      <span dir="auto" className={cn(MEDIA_CARD_TITLE_CLASS, "mt-2 max-sm:text-xs")}>
+        {item.title}
+      </span>
+      <span className={cn(MEDIA_CARD_META_CLASS, "mt-0.5 tracking-normal normal-case")}>
+        {item.year ? [type, numberText(item.year)].join(" · ") : type}
+      </span>
+    </button>
+  );
+});
+
 function TasteSeedGridSkeleton() {
   return (
-    <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7">
+    <div aria-hidden="true" className={gridClasses}>
       {Array.from({ length: 24 }).map((_, i) => (
-        <div key={i} className="bg-muted/40 aspect-[2/3] animate-pulse rounded-xl" />
+        <div key={i} className="motion-safe:animate-pulse">
+          <div className="bg-muted/50 aspect-[2/3] rounded-xl" />
+          <div className="bg-muted/50 mt-2 h-4 w-2/3 rounded sm:h-5" />
+          <div className="bg-muted/50 mt-1 h-3 w-1/2 rounded" />
+        </div>
       ))}
     </div>
   );

@@ -2105,10 +2105,22 @@
       "value": "요약 건너뛰기"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "이 동영상 파일이 손상된 것 같아요. 다른 버전을 사용해 보거나 서버 관리자에게 문제를 알려 주세요."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "돌아가기"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "동영상의 손상된 섹션을 건너뛰었어요."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2705,7 +2717,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "에피소드를 보기 시작할 때까지 썸네일을 흐리게 표시해 이미지로 줄거리가 드러나지 않게 해요."
+      "value": "에피소드를 보기 시작할 때까지 썸네일을 흐리게 표시해요."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2729,7 +2741,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "Silo에서 제목, 설명, 아트워크에 우선 사용하는 대체 언어예요."
+      "value": "제목, 설명, 아트워크에 사용할 수 있으면 우선 사용할 언어예요."
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2759,7 +2771,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "Common Sense Media 같은 권장 연령 서비스에서 제공하는 최소 시청 권장 연령을 항목 상세 화면에 표시해요."
+      "value": "작품 페이지에 권장 시청 연령을 표시해요. 재생은 제한하지 않아요."
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2879,7 +2891,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "탐색 메뉴에 오디오북 섹션을 표시해요."
+      "value": "탐색 메뉴에 오디오북 라이브러리를 표시해요."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3870,6 +3882,18 @@
     {
       "type": 0,
       "value": "보지 않은 시리즈의 에피소드 수"
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "서버에서 정의한 사용자 지정 포스터 배지를 프로필별로 재정의해요."
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "사용자 지정 포스터 배지"
     }
   ],
   "settingsManifest.ui.custom_css.description": [
@@ -62653,6 +62677,141 @@
       "value": "색상"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "삭제"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "사용자 지정 오버레이와 모든 카드의 배지 지정이 제거돼요. 업로드한 이미지는 이미지 라이브러리에 그대로 남아요."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "” 오버레이를 삭제할까요?"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 삭제"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " API 키로 v2 API를 통해 정의한 사용자 지정 포스터 배지를 관리해요. 배지는 명시적인 작품 목록이나 컬렉션을 기반으로 하며, Kometa 같은 외부 도구로 동기화되는 경우가 많아요."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "아직 사용자 지정 오버레이가 없어요. v2 API로 정의하거나 admin:overlays API 키로 타사 오버레이 도구를 연결하세요."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "사용자 지정 오버레이를 삭제하지 못했어요."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "사용자 지정 오버레이를 업데이트하지 못했어요."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "사용자 지정 오버레이"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "사용자 지정 오버레이 불러오는 중…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · 명시적 항목"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "컬렉션"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "연결된 컬렉션이 삭제됐어요."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "작품 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -70350,13 +70509,43 @@
   "web.admin.settings.playback.watch.minResume": [
     {
       "type": 0,
-      "value": "이어서 보기 표시 기준"
+      "value": "이어서 보기에 표시하는 시점"
     }
   ],
   "web.admin.settings.playback.watch.minResumeDescription": [
     {
       "type": 0,
       "value": "이보다 낮은 진행률은 무시해요."
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "단위"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "분 재생 후"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% 재생 후(전체 길이 기준)"
     }
   ],
   "web.admin.settings.providers.clear": [
@@ -76353,7 +76542,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "이어서 보기에 표시하는 시청 비율 (%)"
+      "value": "이어서 보기에 표시하는 시점"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [
@@ -93381,6 +93570,24 @@
       "value": "account"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "주소 복사됨"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "주소를 복사할 수 없어요. 주소를 선택해 직접 복사하세요."
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "iPhone, iPad 또는 Mac의 Silo에서 코드로 로그인을 선택하세요. 같은 기기를 사용 중이라면 서버 주소와 코드를 붙여 넣으세요."
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -93391,6 +93598,12 @@
     {
       "type": 0,
       "value": "코드를 복사했어요"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "주소 복사"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -93427,6 +93640,18 @@
     {
       "type": 0,
       "value": "코드 직접 입력"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "Silo에 서버 주소와 코드를 입력해 계정을 만드세요. 이 코드가 있으면 누구나 대신 가입할 수 있어요. 다른 사람과 공유하지 마세요."
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "Silo에 서버 주소와 코드를 입력해 로그인하세요. 이 코드가 있으면 누구나 이 계정에 로그인할 수 있어요. 다른 사람과 공유하지 마세요."
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -140978,6 +141203,12 @@
     {
       "type": 0,
       "value": "연도"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "사용자 지정"
     }
   ],
   "web.settings.overlays.category.metadata.description": [

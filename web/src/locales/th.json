@@ -2105,10 +2105,22 @@
       "value": "ข้ามสรุปเรื่อง"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "ไฟล์วิดีโอนี้ดูเหมือนจะเสียหาย โปรดลองเวอร์ชันอื่น หรือแจ้งปัญหาให้ผู้ดูแลเซิร์ฟเวอร์ทราบ"
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "ย้อนกลับ"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "ข้ามส่วนที่เสียหายของวิดีโอแล้ว"
     }
   ],
   "player.scrubber.endsAt": [
@@ -2697,7 +2709,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "เบลอภาพขนาดย่อของตอนจนกว่าคุณจะเริ่มดู เพื่อไม่ให้ภาพเปิดเผยเนื้อเรื่อง"
+      "value": "เบลอภาพขนาดย่อของตอนจนกว่าคุณจะเริ่มดู"
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2721,7 +2733,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "ภาษาสำรองที่ Silo เลือกใช้ก่อนสำหรับชื่อเรื่อง คำอธิบาย และภาพประกอบ"
+      "value": "ภาษาที่ต้องการสำหรับชื่อเรื่อง คำอธิบาย และภาพประกอบเมื่อมีให้ใช้"
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2751,7 +2763,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "แสดงอายุผู้ชมขั้นต่ำที่แนะนำจากบริการให้คำแนะนำ เช่น Common Sense Media ในหน้ารายละเอียดของรายการ"
+      "value": "แสดงอายุผู้ชมที่แนะนำในหน้าของแต่ละเรื่อง ไม่มีผลจำกัดการเล่น"
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2871,7 +2883,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "แสดงส่วนหนังสือเสียงในการนำทาง"
+      "value": "แสดงคลังหนังสือเสียงในการนำทาง"
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3862,6 +3874,18 @@
     {
       "type": 0,
       "value": "จำนวนตอนของซีรีส์ที่ยังไม่ได้เริ่มดู"
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "การกำหนดค่าแยกตามโปรไฟล์สำหรับป้ายโปสเตอร์แบบกำหนดเองที่เซิร์ฟเวอร์กำหนดไว้"
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "ป้ายโปสเตอร์แบบกำหนดเอง"
     }
   ],
   "settingsManifest.ui.custom_css.description": [
@@ -63157,6 +63181,141 @@
       "value": "สี"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "ลบ"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "การดำเนินการนี้จะนำโอเวอร์เลย์แบบกำหนดเองและการกำหนดป้ายของโอเวอร์เลย์นี้ออกจากการ์ดทั้งหมด รูปภาพที่อัปโหลดไว้จะยังอยู่ในคลังรูปภาพ"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "ลบ “"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "” ใช่ไหม"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "ลบ "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "จัดการป้ายโปสเตอร์แบบกำหนดเองที่กำหนดผ่าน API v2 ด้วยคีย์ API ที่มีสิทธิ์ "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " โดยอิงจากรายการชื่อเรื่องที่ระบุไว้หรือคอลเลกชัน และมักซิงค์ไว้ด้วยเครื่องมือภายนอก เช่น Kometa"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "ยังไม่มีโอเวอร์เลย์แบบกำหนดเอง กำหนดผ่าน API v2 หรือเชื่อมต่อเครื่องมือโอเวอร์เลย์ของบุคคลที่สามด้วยคีย์ API ที่มีสิทธิ์ admin:overlays"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "ลบโอเวอร์เลย์แบบกำหนดเองไม่ได้"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "อัปเดตโอเวอร์เลย์แบบกำหนดเองไม่ได้"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "โอเวอร์เลย์แบบกำหนดเอง"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "กำลังโหลดโอเวอร์เลย์แบบกำหนดเอง…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · รายการที่ระบุ"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "คอลเลกชัน"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "ลบคอลเลกชันต้นทางแล้ว"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " เรื่อง"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -70855,6 +71014,36 @@
       "value": "ความคืบหน้าที่ต่ำกว่านี้จะไม่นับ"
     }
   ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "หน่วย"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "นาทีของการเล่น"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% ของความยาว"
+    }
+  ],
   "web.admin.settings.providers.clear": [
     {
       "type": 0,
@@ -76793,7 +76982,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "แสดงในแถว “ดูต่อ” หลังจากดูไปแล้ว (%)"
+      "value": "แสดงในแถวดูต่อหลังจาก"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [
@@ -94121,6 +94310,24 @@
       "value": "server"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "คัดลอกที่อยู่แล้ว"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "คัดลอกที่อยู่ไม่ได้ โปรดเลือกและคัดลอกด้วยตนเอง"
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "ใน iPhone iPad หรือ Mac ให้เลือก “ลงชื่อเข้าใช้ด้วยรหัส” ใน Silo หากคุณใช้อุปกรณ์เครื่องเดียวกัน ให้วางที่อยู่เซิร์ฟเวอร์และรหัส"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -94131,6 +94338,12 @@
     {
       "type": 0,
       "value": "คัดลอกรหัสแล้ว"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "คัดลอกที่อยู่"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -94167,6 +94380,18 @@
     {
       "type": 0,
       "value": "ป้อนรหัสด้วยตนเอง"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "ป้อนที่อยู่เซิร์ฟเวอร์และรหัสใน Silo เพื่อสร้างบัญชี ทุกคนที่มีรหัสนี้เข้าร่วมแทนคุณได้ โปรดเก็บรหัสเป็นความลับ"
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "ป้อนที่อยู่เซิร์ฟเวอร์และรหัสใน Silo เพื่อลงชื่อเข้าใช้ ทุกคนที่มีรหัสนี้ลงชื่อเข้าใช้บัญชีนี้ได้ โปรดเก็บรหัสเป็นความลับ"
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -141866,6 +142091,12 @@
     {
       "type": 0,
       "value": "ปี"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "กำหนดเอง"
     }
   ],
   "web.settings.overlays.category.metadata.description": [

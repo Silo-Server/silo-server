@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -222,5 +223,93 @@ func TestWatchlistSkipsHiddenSavedSortDB(t *testing.T) {
 				t.Errorf("total = %d, want 3", page.Total)
 			}
 		})
+	}
+}
+
+// With hide-watched on, the watchlist keeps a series while one of its
+// available episodes lacks a completed progress row, probing each episode's
+// row. Pin that probe to the primary key. Served from the completed-history
+// cursor index, whose leading updated_at cannot seek the episode, each probe
+// reads through the profile's completed history. Catalog statements are
+// cached, so the generic plan is the one to check. Shared dev's and a large
+// synthetic sandbox's generic plans chose the cursor index for this probe;
+// this fixture does too while the filter implies the index predicate: with
+// production's extended statistics, many ten-row profiles make one profile
+// look small, VACUUM makes the index-only scan look as cheap as it is, and
+// the series is short.
+func TestWatchlistVisibleSeriesProbeUsesPrimaryKeyDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// One connection keeps the temporary tables below in scope.
+	cfg.MaxConns = 1
+	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if _, err := pool.Exec(t.Context(), `
+		CREATE TEMP TABLE media_items (content_id text PRIMARY KEY, type text);
+		CREATE TEMP TABLE user_watchlist (user_id integer, profile_id text, media_item_id text, PRIMARY KEY (user_id, profile_id, media_item_id));
+		CREATE TEMP TABLE episodes (content_id text PRIMARY KEY, series_id text, season_number integer, episode_number integer);
+		CREATE INDEX ON episodes (series_id, season_number, episode_number);
+		CREATE TEMP TABLE episode_libraries (episode_id text, media_folder_id integer, PRIMARY KEY (episode_id, media_folder_id));
+		CREATE TEMP TABLE user_watch_progress (user_id integer, profile_id text, media_item_id text,
+			position_seconds double precision, completed boolean NOT NULL, updated_at timestamptz,
+			PRIMARY KEY (user_id, profile_id, media_item_id));
+		CREATE INDEX user_watch_progress_completed_cursor ON user_watch_progress (user_id, profile_id, updated_at DESC, media_item_id DESC) WHERE completed;
+		CREATE STATISTICS (dependencies, ndistinct) ON user_id, profile_id FROM user_watch_progress;
+		CREATE TEMP TABLE user_history_hidden_items (user_id integer, profile_id text, media_item_id text,
+			hidden_before timestamptz, PRIMARY KEY (user_id, profile_id, media_item_id));
+		INSERT INTO media_items VALUES ('series-1', 'series');
+		INSERT INTO user_watchlist VALUES (1, 'heavy', 'series-1');
+		INSERT INTO episodes SELECT 'episode-' || n, 'series-1', 1, n FROM generate_series(1, 20) n;
+		INSERT INTO episode_libraries SELECT content_id, 1 FROM episodes;
+		INSERT INTO user_watch_progress SELECT 1, 'heavy', 'movie-' || n, 0, TRUE, now() - n * interval '1 minute' FROM generate_series(1, 2000) n;
+		INSERT INTO user_watch_progress SELECT u, 'light-' || u, 'movie-' || n, 0, TRUE, now() - n * interval '1 minute' FROM generate_series(2, 1001) u, generate_series(1, 10) n;
+		ANALYZE media_items; ANALYZE user_watchlist; ANALYZE episodes; ANALYZE episode_libraries; ANALYZE user_history_hidden_items;
+	`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `VACUUM ANALYZE user_watch_progress`); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := pool.Acquire(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	query := `SELECT mi.content_id FROM media_items mi
+		WHERE EXISTS (SELECT 1 FROM user_watchlist personal_source WHERE personal_source.user_id=$1 AND personal_source.profile_id=$2 AND personal_source.media_item_id=mi.content_id)
+		AND ` + watchlistVisibleSeriesPredicate
+	results, err := conn.Conn().PgConn().Exec(t.Context(), "EXPLAIN (GENERIC_PLAN, FORMAT JSON) "+query).ReadAll()
+	if err != nil || len(results) != 1 || len(results[0].Rows) != 1 {
+		t.Fatalf("explain generic plan: %d results, err %v", len(results), err)
+	}
+	raw := results[0].Rows[0][0]
+	var documents []struct {
+		Plan playableTargetPlan `json:"Plan"`
+	}
+	if err := json.Unmarshal(raw, &documents); err != nil || len(documents) != 1 {
+		t.Fatalf("plan documents = %d, err %v", len(documents), err)
+	}
+	var indexes []string
+	var walk func(playableTargetPlan)
+	walk = func(node playableTargetPlan) {
+		if node.Relation == "user_watch_progress" {
+			indexes = append(indexes, node.Index)
+		}
+		for _, child := range node.Children {
+			walk(child)
+		}
+	}
+	walk(documents[0].Plan)
+	if len(indexes) == 0 || slices.ContainsFunc(indexes, func(index string) bool { return index != "user_watch_progress_pkey" }) {
+		t.Fatalf("watched-episode probe reads progress through %v; want only user_watch_progress_pkey\n%s", indexes, raw)
 	}
 }

@@ -26,10 +26,10 @@ const (
 )
 
 // KeyRegistry holds the credential of every stream node, enabled or not, by
-// node id and by canonical URL: the decrypted key of each transcode node that
-// has one, a "no key" marker for each that does not, and the type of each
-// proxy. The placement pools are no substitute: they hold only enabled nodes,
-// and a disabled node keeps serving the streams it already has.
+// node id and by canonical URL: the decrypted key of each node that has one,
+// transcode node or proxy, a "no key" marker for each that does not, and each
+// node's type. The placement pools are no substitute: they hold only enabled
+// nodes, and a disabled node keeps serving the streams it already has.
 //
 // It reloads on Invalidate (wired to node_pool_changed), every 60 seconds,
 // and on a lookup miss at most once a second, so a deleted node or a rotated
@@ -42,8 +42,8 @@ type KeyRegistry struct {
 	wake   chan struct{}
 
 	// reloadMu guards inflight and lastDone. inflight is the reload running
-	// now, if any, which every caller that may share it waits on. lastDone is
-	// when the last reload finished, successful or not; the miss cooldown
+	// now, if any, which every caller that may share it waits on. lastDone
+	// is when the last reload finished, successful or not; the miss cooldown
 	// runs from it.
 	reloadMu sync.Mutex
 	inflight *registryReload
@@ -63,6 +63,8 @@ type registryReload struct {
 // nodeCredential is one node as the registry holds it.
 type nodeCredential struct {
 	Identity
+	// ciphertext is the stored key as the row holds it; empty when no key
+	// was ever issued to the node.
 	ciphertext string
 	// key is the decrypted node key; empty when none is issued or the stored
 	// one cannot be decrypted.
@@ -221,7 +223,7 @@ func (r *KeyRegistry) reload(ctx context.Context) error {
 	byURL := make(map[string]*nodeCredential, len(rows))
 	for _, row := range rows {
 		cred := &nodeCredential{Identity: row.Identity}
-		if row.Type == NodeTypeTranscode && row.Ciphertext != nil && *row.Ciphertext != "" {
+		if row.Ciphertext != nil && *row.Ciphertext != "" {
 			cred.ciphertext = *row.Ciphertext
 			if old := previous[row.ID]; old != nil && old.ciphertext == cred.ciphertext {
 				// Unchanged since the last load: no need to decrypt (or warn)
@@ -230,8 +232,8 @@ func (r *KeyRegistry) reload(ctx context.Context) error {
 			} else if key, err := DecryptNodeKey(r.cipher, row.ID, cred.ciphertext); err == nil {
 				cred.key = key
 			} else {
-				slog.WarnContext(ctx, "a transcode node's stored key cannot be decrypted, so nothing can sign for it; issue it a new key",
-					"component", "nodepool", "node_id", row.ID, "error", err)
+				slog.WarnContext(ctx, "a stream node's stored key cannot be decrypted, so nothing can sign for it; issue it a new key",
+					"component", "nodepool", "node_id", row.ID, "type", row.Type, "error", err)
 			}
 		}
 		byID[row.ID] = cred
@@ -250,10 +252,9 @@ func (r *KeyRegistry) reload(ctx context.Context) error {
 // existing holds. Stored URLs are unique per row but not after
 // canonicalization ("http://n" and "http://N/"), and the admin API refuses a
 // second transcode node at one canonical URL only from now on, so older rows
-// may still collide. A transcode node wins over a proxy, because handing the
-// shared secret to a transcode node is the one outcome that must never
-// happen; between rows of one type the lowest id wins, so every replica
-// resolves the tie the same way whatever order the rows arrive in.
+// may still collide. A transcode node wins over a proxy; between rows of one
+// type the lowest id wins, so every replica resolves the tie the same way
+// whatever order the rows arrive in.
 func urlIndexPrefers(candidate, existing *nodeCredential) bool {
 	candidateTranscode := candidate.Type == NodeTypeTranscode
 	existingTranscode := existing.Type == NodeTypeTranscode
@@ -280,6 +281,11 @@ func (c *nodeCredential) keyed() bool {
 	return c != nil && c.Type == NodeTypeTranscode && c.key != ""
 }
 
+// hasKey reports whether cred is a node of either type with a usable key.
+func (c *nodeCredential) hasKey() bool {
+	return c != nil && c.key != ""
+}
+
 // isProxy reports whether cred is a proxy.
 func (c *nodeCredential) isProxy() bool {
 	return c != nil && c.Type == NodeTypeProxy
@@ -297,14 +303,18 @@ func (r *KeyRegistry) transcodeByURL(nodeURL string) *nodeCredential {
 	return r.lookupURL(nodeURL)
 }
 
-// proxyByURL reports whether a proxy is registered at nodeURL, reloading once
-// on a miss. A URL a transcode node shares is never a proxy's.
-func (r *KeyRegistry) proxyByURL(nodeURL string) bool {
-	if r.lookupURL(nodeURL).isProxy() {
-		return true
+// proxyByURL returns the credential of the proxy registered at nodeURL, or nil
+// when there is none, reloading once on a miss. A URL a transcode node shares
+// is never a proxy's.
+func (r *KeyRegistry) proxyByURL(nodeURL string) *nodeCredential {
+	if cred := r.lookupURL(nodeURL); cred.isProxy() {
+		return cred
 	}
 	r.refreshAfterMiss()
-	return r.lookupURL(nodeURL).isProxy()
+	if cred := r.lookupURL(nodeURL); cred.isProxy() {
+		return cred
+	}
+	return nil
 }
 
 // nodeKey is NodeKey's answer for cred.
@@ -312,24 +322,57 @@ func nodeKey(cred *nodeCredential) (string, error) {
 	switch {
 	case cred == nil:
 		return "", ErrNodeNotFound
-	case cred.Type != NodeTypeTranscode:
-		return "", ErrNodeKeyNotIssuable
 	case cred.key == "":
 		return "", ErrNoNodeKey
 	}
 	return cred.key, nil
 }
 
-// NodeKey returns the key of transcode node nodeID, whether or not the node
-// is enabled, reloading once on a miss. A deleted or unknown node is
-// ErrNodeNotFound, a proxy ErrNodeKeyNotIssuable, and a transcode node
-// without a usable key ErrNoNodeKey.
+// NodeKey returns the key of node nodeID, a transcode node or a proxy, whether
+// or not the node is enabled, reloading once on a miss. A deleted or unknown
+// node is ErrNodeNotFound, and a node without a usable key ErrNoNodeKey. The
+// key says nothing about the node's type; Identity does.
 func (r *KeyRegistry) NodeKey(nodeID int) (string, error) {
-	if cred := r.lookupID(nodeID); cred.keyed() {
+	if cred := r.lookupID(nodeID); cred.hasKey() {
 		return cred.key, nil
 	}
 	r.refreshAfterMiss()
 	return nodeKey(r.lookupID(nodeID))
+}
+
+// proxyKey is cred's key when cred is a proxy, and "" otherwise.
+func (c *nodeCredential) proxyKey() string {
+	if c.isProxy() {
+		return c.key
+	}
+	return ""
+}
+
+// ProxyKey returns proxy nodeID's own key, reloading once on a miss like
+// NodeKey. A row that is not a proxy's, or a proxy not yet issued a key, is
+// ErrNoNodeKey: the answer is the key a stream token's media path is sealed
+// with for that proxy, and a transcode node's key must never seal one.
+func (r *KeyRegistry) ProxyKey(nodeID int) (string, error) {
+	if key := r.lookupID(nodeID).proxyKey(); key != "" {
+		return key, nil
+	}
+	r.refreshAfterMiss()
+	cred := r.lookupID(nodeID)
+	if cred == nil {
+		return "", ErrNodeNotFound
+	}
+	if key := cred.proxyKey(); key != "" {
+		return key, nil
+	}
+	return "", ErrNoNodeKey
+}
+
+// KeyUnreadable reports whether node nodeID's row holds a key this server
+// cannot decrypt, as last loaded. It never reloads. Nothing can sign a
+// request to such a node until it is issued a new key.
+func (r *KeyRegistry) KeyUnreadable(nodeID int) bool {
+	cred := r.lookupID(nodeID)
+	return cred != nil && cred.ciphertext != "" && cred.key == ""
 }
 
 // ReloadNodeKey is NodeKey after a reload, under the same bound as a miss: a
@@ -354,7 +397,8 @@ func (r *KeyRegistry) Identity(nodeID int) (Identity, bool) {
 
 // HasKey reports whether transcode node nodeID has a usable key in the
 // registry as last loaded. It never reloads, so placement can ask it under
-// its own lock.
+// its own lock. It is false for a proxy, keyed or not: placement asks it only
+// whether a transcode node can be signed for.
 func (r *KeyRegistry) HasKey(nodeID int) bool {
 	return r.lookupID(nodeID).keyed()
 }
@@ -369,23 +413,20 @@ func (n *Node) SignTarget() nodeauth.Target {
 	return nodeauth.TargetTranscode
 }
 
-// Keyring returns the signing keyring for calls to stream nodes: a transcode
-// node's own key, and for a proxy the shared secret sharedSecret returns (read
-// per call, so a live configuration reload applies).
-func (r *KeyRegistry) Keyring(sharedSecret func() string) nodeauth.Keyring {
-	return registryKeyring{registry: r, sharedSecret: sharedSecret}
+// Keyring returns the signing keyring for calls to stream nodes: each node's
+// own key, by its kind and URL.
+func (r *KeyRegistry) Keyring() nodeauth.Keyring {
+	return registryKeyring{registry: r}
 }
 
 type registryKeyring struct {
-	registry     *KeyRegistry
-	sharedSecret func() string
+	registry *KeyRegistry
 }
 
-// KeyFor implements nodeauth.Keyring. A transcode target gets only the key of
-// the transcode node registered at nodeURL; a proxy target gets the shared
-// secret only when nodeURL is registered as a proxy. Anything else is refused
-// rather than signed with the shared secret: the URL may be a transcode node
-// this registry has not loaded yet.
+// KeyFor implements nodeauth.Keyring. A target gets only the key of the node
+// of its kind registered at nodeURL: no node of that kind there is
+// nodeauth.ErrUnknownNode, and a node without a usable key (none issued, or
+// one that does not decrypt) nodeauth.ErrNoNodeKey.
 func (k registryKeyring) KeyFor(target nodeauth.Target, nodeURL string) (string, error) {
 	switch target {
 	case nodeauth.TargetTranscode:
@@ -398,13 +439,14 @@ func (k registryKeyring) KeyFor(target nodeauth.Target, nodeURL string) (string,
 		}
 		return cred.key, nil
 	case nodeauth.TargetProxy:
-		if !k.registry.proxyByURL(nodeURL) {
+		cred := k.registry.proxyByURL(nodeURL)
+		switch {
+		case cred == nil:
 			return "", nodeauth.ErrUnknownNode
+		case cred.key == "":
+			return "", nodeauth.ErrNoNodeKey
 		}
-		if k.sharedSecret == nil {
-			return "", nodeauth.ErrNoSecret
-		}
-		return k.sharedSecret(), nil
+		return cred.key, nil
 	}
 	return "", errors.New("node auth: unsupported signing target")
 }

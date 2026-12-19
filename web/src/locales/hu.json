@@ -2105,10 +2105,22 @@
       "value": "Összefoglaló átugrása"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Úgy tűnik, hogy ez a videófájl sérült. Próbáljon ki egy másik verziót, vagy jelezze a problémát a szerver rendszergazdájának."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Vissza"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "A videó egy sérült szakasza átugorva."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2730,7 +2742,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "Az epizód bélyegképe elhomályosítva jelenik meg, amíg el nem kezdi nézni, így a kép nem árulja el a történetet."
+      "value": "Az epizód bélyegképe elhomályosítva jelenik meg, amíg el nem kezdi nézni."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2754,7 +2766,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "A tartaléknyelv, amelyet a Silo a címekhez, leírásokhoz és borítóképekhez előnyben részesít."
+      "value": "Előnyben részesített nyelv a címekhez, leírásokhoz és borítóképekhez, ha elérhető."
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2784,7 +2796,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "Egy tanácsadó szolgáltatás (például a Common Sense Media) által ajánlott minimális nézői életkor megjelenítése az elem részleteinél."
+      "value": "Az ajánlott nézői életkor megjelenítése a címek oldalán. Nem korlátozza a lejátszást."
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2904,7 +2916,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "A Hangoskönyvek szakasz megjelenítése a navigációban."
+      "value": "A hangoskönyvtárak megjelenítése a navigációban."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3895,6 +3907,18 @@
     {
       "type": 0,
       "value": "Epizódszám a még el nem kezdett sorozatokon"
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "Profilonkénti felülbírálások a szerveren meghatározott egyéni poszterjelvényekhez."
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "Egyéni poszterjelvények"
     }
   ],
   "settingsManifest.ui.custom_css.description": [
@@ -68984,6 +69008,152 @@
       "value": "Színek"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "Törlés"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "Ez eltávolítja az egyéni fedőréteget és a hozzá tartozó jelvény-hozzárendeléseket az összes kártyáról. A feltöltött képek a képtárban maradnak."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "„"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "” törlése?"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " törlése"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "A v2 API-n keresztül, "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " API-kulccsal meghatározott egyéni poszterjelvények kezelése. Ezek mögött konkrét címlisták vagy gyűjtemények állnak, és gyakran külső eszközök, például a Kometa tartják őket szinkronban."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "Még nincsenek egyéni fedőrétegek. Hozza létre őket a v2 API-n keresztül, vagy csatlakoztasson egy külső fedőréteg-eszközt admin:overlays API-kulccsal."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült törölni az egyéni fedőréteget."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült frissíteni az egyéni fedőréteget."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "Egyéni fedőrétegek"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "Egyéni fedőrétegek betöltése…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · Konkrét elemek"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "Gyűjtemény"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "A mögöttes gyűjteményt törölték."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " cím"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " cím"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -76837,13 +77007,51 @@
   "web.admin.settings.playback.watch.minResume": [
     {
       "type": 0,
-      "value": "Megjelenítés a Megtekintés folytatása sorban ennél:"
+      "value": "Megjelenítés a Megtekintés folytatása sorban ennyi után:"
     }
   ],
   "web.admin.settings.playback.watch.minResumeDescription": [
     {
       "type": 0,
       "value": "Az ennél kisebb haladást a rendszer figyelmen kívül hagyja."
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Mértékegység"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "perc lejátszás"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "perc lejátszás"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% a játékidőből"
     }
   ],
   "web.admin.settings.providers.clear": [
@@ -82863,7 +83071,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Megjelenítés a Megtekintés folytatása sorban ennyi után (%)"
+      "value": "Megjelenítés a Megtekintés folytatása sorban ennyi után:"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [
@@ -101170,6 +101378,24 @@
       "value": " szerveren"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "Cím másolva"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült másolni a címet. Jelölje ki, és másolja kézzel."
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "iPhone-on, iPaden vagy Macen válassza a Silóban a Bejelentkezés kóddal lehetőséget. Ha ugyanazon az eszközön van, illessze be a szerver címét és a kódot."
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -101180,6 +101406,12 @@
     {
       "type": 0,
       "value": "Kód másolva"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "Cím másolása"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -101216,6 +101448,18 @@
     {
       "type": 0,
       "value": "A kód kézi megadása"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "A fiók létrehozásához adja meg a szerver címét és a kódot a Silóban. Ezzel a kóddal bárki csatlakozhat Ön helyett. Tartsa titokban."
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "A bejelentkezéshez adja meg a szerver címét és a kódot a Silóban. Ezzel a kóddal bárki bejelentkezhet ebbe a fiókba. Tartsa titokban."
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -152347,6 +152591,12 @@
     {
       "type": 0,
       "value": "Év"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "Egyéni"
     }
   ],
   "web.settings.overlays.category.metadata.description": [

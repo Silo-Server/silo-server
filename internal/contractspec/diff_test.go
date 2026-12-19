@@ -110,35 +110,40 @@ func TestSeededBreakingChangeIsDetected(t *testing.T) {
 	}
 }
 
+func assertAdditiveChange(t *testing.T, wantID string, edit func(map[string]any)) {
+	t.Helper()
+	changes, err := Diff(seedDocument(t), mutate(t, edit))
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, c := range changes {
+		if c.ID == wantID {
+			found = true
+		}
+		if c.Breaking {
+			t.Errorf("%s reported as breaking: %+v", wantID, c)
+		}
+	}
+	if !found {
+		t.Fatalf("%s not reported: %+v", wantID, changes)
+	}
+	for _, locked := range []bool{false, true} {
+		if err := Policy(changes, &ApprovalsFile{}, locked); err != nil {
+			t.Errorf("locked=%v: %s failed policy: %v", locked, wantID, err)
+		}
+	}
+}
+
 // TestResponseEnumValueAddedIsAdditive: the contract rules make response
 // enums additive (clients keep an unknown fallback), so a new value on a
 // response property passes the policy before and after the lock without an
 // approval. Request enums stay closed: removing a request value still fails.
 func TestResponseEnumValueAddedIsAdditive(t *testing.T) {
-	added, err := Diff(seedDocument(t), mutate(t, func(doc map[string]any) {
+	assertAdditiveChange(t, "response-property-enum-value-added", func(doc map[string]any) {
 		prop := schemas(doc)["Profile"].(map[string]any)["properties"].(map[string]any)["avatar_source"].(map[string]any)
 		prop["enum"] = append(prop["enum"].([]any), "generated")
-	}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	found := false
-	for _, c := range added {
-		if c.ID == "response-property-enum-value-added" {
-			found = true
-		}
-		if c.Breaking {
-			t.Errorf("response enum value addition reported as breaking: %+v", c)
-		}
-	}
-	if !found {
-		t.Fatalf("response enum value addition not reported at all: %+v", added)
-	}
-	for _, locked := range []bool{false, true} {
-		if err := Policy(added, &ApprovalsFile{}, locked); err != nil {
-			t.Errorf("locked=%v: response enum value addition failed the policy: %v", locked, err)
-		}
-	}
+	})
 
 	// A rename removes one value and adds another; the removal alone is
 	// informational, so the addition stays breaking.
@@ -162,6 +167,29 @@ func TestResponseEnumValueAddedIsAdditive(t *testing.T) {
 	}
 	if err := Policy(removed, &ApprovalsFile{}, true); !errors.Is(err, ErrBreaking) || !strings.Contains(err.Error(), "request-property-enum-value-removed") {
 		t.Fatalf("locked contract accepted a request enum value removal: %v", err)
+	}
+}
+
+// TestResponseOptionalPropertyAddedIsAdditive: clients decode responses
+// leniently and ignore unknown fields, so adding an optional property to a
+// closed Huma response schema passes before and after the lock, while adding a
+// required response property stays breaking.
+func TestResponseOptionalPropertyAddedIsAdditive(t *testing.T) {
+	assertAdditiveChange(t, "response-optional-property-added", func(doc map[string]any) {
+		props := schemas(doc)["SystemInfo"].(map[string]any)["properties"].(map[string]any)
+		props["optional_hint"] = map[string]any{"type": "string"}
+	})
+
+	addedRequired, err := Diff(seedDocument(t), mutate(t, func(doc map[string]any) {
+		s := schemas(doc)["SystemInfo"].(map[string]any)
+		s["properties"].(map[string]any)["required_hint"] = map[string]any{"type": "string"}
+		s["required"] = append(s["required"].([]any), "required_hint")
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Policy(addedRequired, &ApprovalsFile{}, true); !errors.Is(err, ErrBreaking) || !strings.Contains(err.Error(), "response-required-property-added") {
+		t.Fatalf("locked contract accepted a required response property addition: %v", err)
 	}
 }
 

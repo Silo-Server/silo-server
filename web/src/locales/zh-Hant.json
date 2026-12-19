@@ -2105,10 +2105,22 @@
       "value": "略過前情提要"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "此影片檔案似乎已損毀。請嘗試其他版本，或向你的伺服器管理員回報此問題。"
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "返回"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "已略過影片中損毀的區塊。"
     }
   ],
   "player.scrubber.endsAt": [
@@ -2705,7 +2717,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "在你開始觀看前模糊處理該集的縮圖，以免畫面洩漏劇情。"
+      "value": "在你開始觀看前模糊處理該集的縮圖。"
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2729,7 +2741,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "Silo 在標題、簡介和圖片上優先使用的備用語言。"
+      "value": "標題、簡介和圖片優先使用的語言（如有提供）。"
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2759,7 +2771,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "在項目詳細資料中顯示分級建議服務（例如 Common Sense Media）提供的建議最低觀看年齡。"
+      "value": "在作品頁面顯示建議觀看年齡。不會限制播放。"
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2879,7 +2891,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "在導覽中顯示有聲書區塊。"
+      "value": "在導覽中顯示有聲書媒體庫。"
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3870,6 +3882,18 @@
     {
       "type": 0,
       "value": "未開始觀看的影集顯示集數"
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "針對伺服器定義的自訂海報徽章，為每個個人檔案個別覆寫設定。"
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "自訂海報徽章"
     }
   ],
   "settingsManifest.ui.custom_css.description": [
@@ -62739,6 +62763,141 @@
       "value": "顏色"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "刪除"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "這會從所有卡片移除此自訂疊加層及其徽章指派。已上傳的圖片會保留在圖片庫中。"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "要刪除「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」嗎？"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "刪除 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "管理透過 v2 API 搭配 "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " API 金鑰定義的自訂海報徽章。這些徽章以指定的作品清單或合輯為依據，通常由 Kometa 等外部工具保持同步。"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "尚無自訂疊加層。請透過 v2 API 定義，或使用 admin:overlays API 金鑰連接第三方疊加層工具。"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "無法刪除自訂疊加層。"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "無法更新自訂疊加層。"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "自訂疊加層"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "正在載入自訂疊加層……"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · 指定項目"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "合輯"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "所依據的合輯已遭刪除。"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 部作品"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -70468,13 +70627,43 @@
   "web.admin.settings.playback.watch.minResume": [
     {
       "type": 0,
-      "value": "顯示在繼續觀看中的最低進度"
+      "value": "播放達到以下進度後顯示在繼續觀看中"
     }
   ],
   "web.admin.settings.playback.watch.minResumeDescription": [
     {
       "type": 0,
       "value": "低於此值的進度會被忽略。"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "單位"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "分鐘播放時間"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% 片長"
     }
   ],
   "web.admin.settings.providers.clear": [
@@ -76487,7 +76676,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "觀看進度達到多少後顯示在繼續觀看中（%）"
+      "value": "播放達到以下進度後顯示在繼續觀看中"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [
@@ -93743,6 +93932,24 @@
       "value": "account"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "已拷貝位址"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "無法拷貝位址。請選取位址並手動拷貝。"
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "在 iPhone、iPad 或 Mac 上，於 Silo 中選擇「使用代碼登入」。如果你使用的是同一部裝置，請貼上伺服器位址和代碼。"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -93753,6 +93960,12 @@
     {
       "type": 0,
       "value": "已複製代碼"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "拷貝位址"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -93789,6 +94002,18 @@
     {
       "type": 0,
       "value": "手動輸入代碼"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "在 Silo 中輸入伺服器位址和代碼以建立你的帳號。任何人只要有此代碼，就能代替你加入。請妥善保密。"
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "在 Silo 中輸入伺服器位址和代碼以登入。任何人只要有此代碼，就能登入此帳號。請妥善保密。"
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -141772,6 +141997,12 @@
     {
       "type": 0,
       "value": "年份"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "自訂"
     }
   ],
   "web.settings.overlays.category.metadata.description": [

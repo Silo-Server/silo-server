@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -16,11 +17,12 @@ import (
 // TTL each SET carried, an injectable error, and call counts so tests can see
 // when the cache short-circuits Redis.
 type fakeStreamDenyClient struct {
-	mu   sync.Mutex
-	keys map[string]fakeStreamDenyKey
-	err  error
-	gets int
-	sets int
+	mu    sync.Mutex
+	keys  map[string]fakeStreamDenyKey
+	err   error
+	gets  int
+	sets  int
+	mgets int
 }
 
 type fakeStreamDenyKey struct {
@@ -65,6 +67,25 @@ func (f *fakeStreamDenyClient) Get(ctx context.Context, key string) *redis.Strin
 		return cmd
 	}
 	cmd.SetVal(entry.value)
+	return cmd
+}
+
+func (f *fakeStreamDenyClient) MGet(ctx context.Context, keys ...string) *redis.SliceCmd {
+	cmd := redis.NewSliceCmd(ctx)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.mgets++
+	if f.err != nil {
+		cmd.SetErr(f.err)
+		return cmd
+	}
+	values := make([]any, len(keys))
+	for i, key := range keys {
+		if entry, ok := f.keys[key]; ok {
+			values[i] = entry.value
+		}
+	}
+	cmd.SetVal(values)
 	return cmd
 }
 
@@ -286,4 +307,79 @@ func TestStreamDenyLookupSkipsTheCache(t *testing.T) {
 	if denied, err := none.Lookup(t.Context(), "session"); err != nil || denied {
 		t.Fatalf("nil store Lookup = %v, %v", denied, err)
 	}
+}
+
+// The marker only answers the next request. The server that stops a session
+// ends the responses it is still writing at once; another API server ends
+// its own at its next recheck, which reads the markers of the ids with an
+// open response and ends the denied ones.
+func TestStreamDenyEndsOpenResponsesHereAndAtTheNextRecheckElsewhere(t *testing.T) {
+	client := newFakeStreamDenyClient()
+	clock := &streamDenyTestClock{now: time.Unix(1_700_000_000, 0)}
+	newServer := func() (*StreamDeny, *OpenStreams) {
+		deny := newStreamDeny(client, clock.Now)
+		deny.log = slog.New(slog.DiscardHandler)
+		streams := newOpenStreams(clock.Now)
+		deny.SetOpenStreams(streams)
+		return deny, streams
+	}
+	api, apiStreams := newServer()
+	other, otherStreams := newServer()
+
+	onAPI, releaseAPI := apiStreams.Watch(OpenStream{SessionID: "sid-1"})
+	elsewhere, releaseElsewhere := otherStreams.Watch(OpenStream{SessionID: "sid-1"})
+	unrelated, releaseUnrelated := otherStreams.Watch(OpenStream{SessionID: "sid-2"})
+	defer releaseAPI()
+	defer releaseElsewhere()
+	defer releaseUnrelated()
+
+	api.Deny(t.Context(), "sid-1")
+	if !streamWasCut(onAPI) {
+		t.Fatal("the server that denied the session kept writing its response")
+	}
+	if streamWasCut(elsewhere) {
+		t.Fatal("another server's response ended before its recheck; the test would prove nothing")
+	}
+	other.recheckOpen(t.Context())
+	if !streamWasCut(elsewhere) {
+		t.Fatal("the recheck left a denied session's response open")
+	}
+	if streamWasCut(unrelated) {
+		t.Fatal("the recheck ended a response of a session that is not denied")
+	}
+}
+
+// A recheck with no open response reads nothing, and WatchOpen runs one
+// every streamDenyOpenRecheck.
+func TestStreamDenyWatchOpenRechecksOnlyWhatIsOpen(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		client := newFakeStreamDenyClient()
+		deny := newStreamDeny(client, time.Now)
+		deny.log = slog.New(slog.DiscardHandler)
+		streams := NewOpenStreams()
+		deny.SetOpenStreams(streams)
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		deny.WatchOpen(ctx)
+
+		time.Sleep(3 * streamDenyOpenRecheck) //nolint:forbidigo // synctest fake clock: advances three rechecks instantly
+		synctest.Wait()
+		client.mu.Lock()
+		idle := client.mgets
+		client.mu.Unlock()
+		if idle != 0 {
+			t.Fatalf("%d reads with nothing open", idle)
+		}
+
+		cut, release := streams.Watch(OpenStream{SessionID: "sid-1"})
+		defer release()
+		if _, err := client.Set(ctx, StreamDenyKey("sid-1"), streamDenyValue, MaxTokenTTL).Result(); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(streamDenyOpenRecheck) //nolint:forbidigo // synctest fake clock: advances one recheck instantly
+		synctest.Wait()
+		if !streamWasCut(cut) {
+			t.Fatal("WatchOpen left a response of a session another server denied open")
+		}
+	})
 }

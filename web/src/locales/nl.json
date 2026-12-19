@@ -2113,10 +2113,22 @@
       "value": "Samenvatting overslaan"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Dit videobestand lijkt beschadigd te zijn. Probeer een andere versie of meld het probleem aan je serverbeheerder."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Terug"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Een beschadigde sectie van de video is overgeslagen."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2738,7 +2750,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "Vervaag de miniatuur van een aflevering tot je begint met kijken, zodat de afbeelding het verhaal niet verklapt."
+      "value": "Vervaag de miniatuur van een aflevering tot je begint met kijken."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2762,7 +2774,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "Terugvaltaal die Silo verkiest voor titels, beschrijvingen en artwork."
+      "value": "Voorkeurstaal voor titels, beschrijvingen en artwork, indien beschikbaar."
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2792,7 +2804,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "Toon bij itemdetails een aanbevolen minimumleeftijd van een adviesdienst, zoals Common Sense Media."
+      "value": "Toon aanbevolen kijkleeftijden op titelpagina’s. Beperkt het afspelen niet."
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2912,7 +2924,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Toon de sectie Luisterboeken in de navigatie."
+      "value": "Toon luisterboekbibliotheken in de navigatie."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3903,6 +3915,18 @@
     {
       "type": 0,
       "value": "Aantal afleveringen bij niet-begonnen series"
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "Aanpassingen per profiel voor aangepaste posterbadges die op de server zijn gedefinieerd."
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "Aangepaste posterbadges"
     }
   ],
   "settingsManifest.ui.custom_css.description": [
@@ -68896,6 +68920,152 @@
       "value": "Kleuren"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "Verwijderen"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "Hiermee verwijder je de aangepaste overlay en de bijbehorende badgetoewijzingen van alle kaarten. Geüploade afbeeldingen blijven in de afbeeldingenbibliotheek."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "” verwijderen?"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " verwijderen"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "Beheer aangepaste posterbadges die zijn gedefinieerd via de v2-API met een API-sleutel "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", gebaseerd op expliciete titellijsten of collecties en vaak gesynchroniseerd door externe tools zoals Kometa."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "Nog geen aangepaste overlays. Definieer ze via de v2-API of verbind een overlaytool van derden met een API-sleutel admin:overlays."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Kan aangepaste overlay niet verwijderen."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "Kan aangepaste overlay niet bijwerken."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "Aangepaste overlays"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "Aangepaste overlays laden…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · Expliciete items"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "Collectie"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "Onderliggende collectie is verwijderd."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " titel"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " titels"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -76750,6 +76920,44 @@
       "value": "Voortgang onder deze waarde wordt genegeerd."
     }
   ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Eenheid"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minuut afspelen"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minuten afspelen"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% van de speelduur"
+    }
+  ],
   "web.admin.settings.providers.clear": [
     {
       "type": 0,
@@ -82731,7 +82939,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Tonen in Verder kijken na (%)"
+      "value": "Tonen in Verder kijken na"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [
@@ -101034,6 +101242,24 @@
       "value": "server"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "Adres gekopieerd"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "Kan het adres niet kopiëren. Selecteer het en kopieer het handmatig."
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "Kies op iPhone, iPad of Mac Inloggen met een code in Silo. Zit je op hetzelfde apparaat, plak dan het serveradres en de code."
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -101044,6 +101270,12 @@
     {
       "type": 0,
       "value": "Code gekopieerd"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "Adres kopiëren"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -101080,6 +101312,18 @@
     {
       "type": 0,
       "value": "Code handmatig invoeren"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "Voer het serveradres en de code in Silo in om je account aan te maken. Iedereen met deze code kan in jouw plaats deelnemen. Houd de code geheim."
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "Voer het serveradres en de code in Silo in om in te loggen. Iedereen met deze code kan op dit account inloggen. Houd de code geheim."
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -151989,6 +152233,12 @@
     {
       "type": 0,
       "value": "Jaar"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "Aangepast"
     }
   ],
   "web.settings.overlays.category.metadata.description": [

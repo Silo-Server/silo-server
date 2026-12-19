@@ -2105,10 +2105,22 @@
       "value": "Preskočiť zhrnutie"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Tento videosúbor je zrejme poškodený. Skúste inú verziu alebo problém nahláste správcovi servera."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Späť"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Preskočila sa poškodená sekcia videa."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2796,7 +2808,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "Rozmaže miniatúru epizódy, kým ju nezačnete pozerať, aby obrázok neprezradil dej."
+      "value": "Rozmaže miniatúru epizódy, kým ju nezačnete pozerať."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2820,7 +2832,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "Záložný jazyk, ktorý Silo uprednostňuje pre názvy, popisy a obrázky."
+      "value": "Preferovaný jazyk pre názvy, popisy a obrázky, ak sú k dispozícii."
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2850,7 +2862,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "Zobrazí v podrobnostiach položky odporúčaný minimálny vek diváka zo služby s vekovými odporúčaniami, napríklad Common Sense Media."
+      "value": "Zobrazí na stránkach titulov odporúčaný vek divákov. Prehrávanie neobmedzuje."
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2970,7 +2982,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Zobrazí v navigácii sekciu s audioknihami."
+      "value": "Zobrazí v navigácii knižnice audiokníh."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3961,6 +3973,18 @@
     {
       "type": 0,
       "value": "Počet epizód pri nezačatých seriáloch"
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "Prepísania vlastných odznakov na plagátoch, ktoré definuje server, pre jednotlivé profily."
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "Vlastné odznaky na plagátoch"
     }
   ],
   "settingsManifest.ui.custom_css.description": [
@@ -84104,6 +84128,174 @@
       "value": "Farby"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "Odstrániť"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "Týmto sa odstráni vlastné prekrytie a jeho priradenia odznakov zo všetkých kariet. Nahrané obrázky zostanú v knižnici obrázkov."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "Odstrániť prekrytie „"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "“?"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "Odstrániť prekrytie "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "Spravujte vlastné odznaky na plagátoch definované cez API v2 pomocou kľúča API s rozsahom "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", ktoré vychádzajú z explicitných zoznamov titulov alebo z kolekcií a často ich synchronizujú externé nástroje, napríklad Kometa."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "Zatiaľ žiadne vlastné prekrytia. Definujte ich cez API v2 alebo pripojte nástroj tretej strany na prekrytia pomocou kľúča API s rozsahom admin:overlays."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Nepodarilo sa odstrániť vlastné prekrytie."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "Nepodarilo sa aktualizovať vlastné prekrytie."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "Vlastné prekrytia"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "Načítavajú sa vlastné prekrytia…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · Explicitné položky"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "Kolekcia"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "Zdrojová kolekcia bola odstránená."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " titul"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tituly"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " titulu"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " titulov"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -92281,13 +92473,67 @@
   "web.admin.settings.playback.watch.minResume": [
     {
       "type": 0,
-      "value": "Zobraziť v riadku Pokračovať v sledovaní od"
+      "value": "Zobraziť v riadku Pokračovať v sledovaní po"
     }
   ],
   "web.admin.settings.playback.watch.minResumeDescription": [
     {
       "type": 0,
       "value": "Priebeh pod touto hodnotou sa ignoruje."
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Jednotka"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minúte prehrávania"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minútach prehrávania"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minúty prehrávania"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minútach prehrávania"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% dĺžky"
     }
   ],
   "web.admin.settings.providers.clear": [
@@ -98413,7 +98659,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Zobraziť v sekcii Pokračovať v sledovaní po (%)"
+      "value": "Zobraziť v riadku Pokračovať v sledovaní po"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [
@@ -119286,6 +119532,24 @@
       "value": "server"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "Adresa je skopírovaná"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "Adresu sa nepodarilo skopírovať. Vyberte ju a skopírujte ručne."
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "Na zariadení iPhone, iPad alebo Mac vyberte v aplikácii Silo možnosť Prihlásiť sa kódom. Ak používate to isté zariadenie, vložte adresu servera a kód."
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -119296,6 +119560,12 @@
     {
       "type": 0,
       "value": "Kód bol skopírovaný"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "Kopírovať adresu"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -119332,6 +119602,18 @@
     {
       "type": 0,
       "value": "Zadať kód ručne"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "Ak si chcete vytvoriť účet, zadajte adresu servera a kód v aplikácii Silo. Ktokoľvek s týmto kódom sa môže pripojiť namiesto vás. Uchovajte ho v súkromí."
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "Ak sa chcete prihlásiť, zadajte adresu servera a kód v aplikácii Silo. Ktokoľvek s týmto kódom sa môže prihlásiť do tohto účtu. Uchovajte ho v súkromí."
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -179145,6 +179427,12 @@
     {
       "type": 0,
       "value": "Rok"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "Vlastné"
     }
   ],
   "web.settings.overlays.category.metadata.description": [

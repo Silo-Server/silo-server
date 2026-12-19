@@ -2105,10 +2105,22 @@
       "value": "あらすじをスキップ"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "この動画ファイルは破損しているようです。別のバージョンをお試しいただくか、サーバーの管理者に問題を報告してください。"
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "戻る"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "動画の破損した部分をスキップしました。"
     }
   ],
   "player.scrubber.endsAt": [
@@ -2705,7 +2717,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "エピソードのサムネイルを視聴を始めるまでぼかし、画像からストーリーがわからないようにします。"
+      "value": "エピソードのサムネイルを視聴を始めるまでぼかします。"
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2729,7 +2741,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "Siloがタイトル、説明、アートワークに優先して使う代替の言語です。"
+      "value": "利用できる場合に、タイトル、説明、アートワークに優先して使う言語です。"
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2759,7 +2771,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "Common Sense Mediaなどの評価サービスによる推奨最低視聴年齢を詳細画面に表示します。"
+      "value": "タイトルのページに推奨視聴年齢を表示します。再生は制限されません。"
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2879,7 +2891,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "ナビゲーションにオーディオブックのセクションを表示します。"
+      "value": "ナビゲーションにオーディオブックのライブラリを表示します。"
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3870,6 +3882,18 @@
     {
       "type": 0,
       "value": "未視聴のシリーズのエピソード数"
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "サーバーで定義されたカスタムポスターバッジの、プロフィールごとの設定です。"
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "カスタムポスターバッジ"
     }
   ],
   "settingsManifest.ui.custom_css.description": [
@@ -62201,6 +62225,137 @@
       "value": "カラー"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "削除"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "カスタムオーバーレイと、そのバッジの割り当てをすべてのカードから削除します。アップロードした画像は画像ライブラリに残ります。"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」を削除しますか？"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "を削除"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "のAPIキーを使ってv2 APIで定義したカスタムポスターバッジを管理します。バッジは明示的なタイトルのリストやコレクションに基づき、多くの場合Kometaなどの外部ツールで同期されます。"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "カスタムオーバーレイはまだありません。v2 APIで定義するか、admin:overlaysのAPIキーでサードパーティのオーバーレイツールを接続してください。"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "カスタムオーバーレイを削除できませんでした。"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "カスタムオーバーレイを更新できませんでした。"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "カスタムオーバーレイ"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "カスタムオーバーレイを読み込み中…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · 明示的なアイテム"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "コレクション"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "元のコレクションが削除されました。"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "タイトル"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -69894,13 +70049,43 @@
   "web.admin.settings.playback.watch.minResume": [
     {
       "type": 0,
-      "value": "「視聴を続ける」に表示する進行度"
+      "value": "「視聴を続ける」に表示する再生位置"
     }
   ],
   "web.admin.settings.playback.watch.minResumeDescription": [
     {
       "type": 0,
       "value": "これ未満の進行度は無視されます。"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "単位"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "分（再生開始から）"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "%（再生時間に対する割合）"
     }
   ],
   "web.admin.settings.providers.clear": [
@@ -75865,7 +76050,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "視聴を続けるに表示する位置（%）"
+      "value": "「視聴を続ける」に表示する再生位置"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [
@@ -92889,6 +93074,24 @@
       "value": "account"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "アドレスをコピーしました"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "アドレスをコピーできませんでした。アドレスを選択して手動でコピーしてください。"
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "iPhone、iPad、MacのSiloで「コードでサインイン」を選択してください。同じデバイスを使用している場合は、サーバーのアドレスとコードを貼り付けてください。"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -92899,6 +93102,12 @@
     {
       "type": 0,
       "value": "コードをコピーしました"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "アドレスをコピー"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -92935,6 +93144,18 @@
     {
       "type": 0,
       "value": "コードを手動で入力"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "Siloでサーバーのアドレスとコードを入力して、アカウントを作成してください。このコードがあれば誰でも代わりに参加できます。他人に知られないようにしてください。"
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "Siloでサーバーのアドレスとコードを入力して、サインインしてください。このコードがあれば誰でもこのアカウントにサインインできます。他人に知られないようにしてください。"
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -139762,6 +139983,12 @@
     {
       "type": 0,
       "value": "年"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "カスタム"
     }
   ],
   "web.settings.overlays.category.metadata.description": [
