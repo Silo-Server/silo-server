@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -576,12 +577,9 @@ func (a *AppKeySignIn) redeemSession(ctx context.Context, req KeyRedeemRequest, 
 		}
 		// The issuing session's status read names the device it set up, and
 		// its undo also revokes the person key this redeem enrolled.
-		var createdPerson *string
-		if personCreated {
-			createdPerson = &person.ID
-		}
-		if _, err := tx.Exec(ctx, `UPDATE auth_app_codes SET redeemed_device_key_id = $2, redeemed_person_key_id = $3 WHERE code_hash = $1`,
-			hash, key.ID, createdPerson); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE auth_app_codes SET redeemed_device_key_id = $2, redeemed_person_key_id = $3,
+				redeemed_person_key_created = $4 WHERE code_hash = $1`,
+			hash, key.ID, person.ID, personCreated); err != nil {
 			return fmt.Errorf("recording the redeemed device: %w", err)
 		}
 		// The issuing session's row last: a code whose session ended, or
@@ -777,14 +775,18 @@ func (a *AppKeySignIn) UndoSetupAppCode(ctx context.Context, claims *Claims, han
 		return false, ErrAppCodeInvalid
 	}
 	var ended []string
+	var audit *auditmutation.Entry
 	err = a.inTx(ctx, func(tx pgx.Tx) error {
 		if _, err := lockUser(ctx, tx, claims.UserID); err != nil {
 			return err
 		}
 		var deviceID, personID *string
-		err := tx.QueryRow(ctx, `SELECT redeemed_device_key_id::text, redeemed_person_key_id::text FROM auth_app_codes
-			WHERE handle = $1 AND kind = $2 AND user_id = $3 AND session_id = $4 AND redeemed_at IS NOT NULL`,
-			id, appCodeKindSession, claims.UserID, claims.SessionID).Scan(&deviceID, &personID)
+		var created bool
+		var undoneAt *time.Time
+		err := tx.QueryRow(ctx, `SELECT redeemed_device_key_id::text, redeemed_person_key_id::text, redeemed_person_key_created, undone_at
+			FROM auth_app_codes
+			WHERE handle = $1 AND kind = $2 AND user_id = $3 AND session_id = $4 AND redeemed_at IS NOT NULL FOR UPDATE`,
+			id, appCodeKindSession, claims.UserID, claims.SessionID).Scan(&deviceID, &personID, &created, &undoneAt)
 		if errors.Is(err, pgx.ErrNoRows) || (err == nil && deviceID == nil) {
 			return ErrAppCodeInvalid
 		}
@@ -792,7 +794,7 @@ func (a *AppKeySignIn) UndoSetupAppCode(ctx context.Context, claims *Claims, han
 			return fmt.Errorf("reading the redeemed code: %w", err)
 		}
 		devices := []string{*deviceID}
-		if personID != nil {
+		if created && personID != nil {
 			rows, err := tx.Query(ctx, `SELECT id::text FROM auth_device_keys
 				WHERE user_id = $1 AND person_key_id = $2 AND id <> $3 AND revoked_at IS NULL ORDER BY id`,
 				claims.UserID, *personID, *deviceID)
@@ -805,6 +807,7 @@ func (a *AppKeySignIn) UndoSetupAppCode(ctx context.Context, claims *Claims, han
 			}
 			devices = append(devices, more...)
 		}
+		var revoked []string
 		for _, device := range devices {
 			gone, err := revokeDeviceKeyTx(ctx, tx, claims.UserID, device)
 			if errors.Is(err, ErrAppKeyNotFound) {
@@ -813,27 +816,45 @@ func (a *AppKeySignIn) UndoSetupAppCode(ctx context.Context, claims *Claims, han
 			if err != nil {
 				return err
 			}
+			revoked = append(revoked, device)
 			ended = append(ended, gone...)
 		}
-		if personID == nil {
-			return nil
+		if created && personID != nil {
+			if err := revokePersonKeyTx(ctx, tx, claims.UserID, *personID); err != nil {
+				return err
+			}
 		}
-		// Replaced since the redeem: the recorded key was revoked by a
-		// replacement, which makes the new key in the same transaction, so
-		// the live key is no newer than that revocation. A key enrolled after
-		// an earlier undo revoked the recorded one (a retried undo whose
-		// first answer was lost) is newer, and is not reported.
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM auth_person_keys old
-				JOIN auth_person_keys live ON live.user_id = old.user_id AND live.revoked_at IS NULL AND live.id <> old.id
-				WHERE old.id = $1 AND old.user_id = $2 AND old.revoked_at IS NOT NULL AND live.created_at <= old.revoked_at)`,
-			*personID, claims.UserID).Scan(&replaced); err != nil {
-			return fmt.Errorf("checking the redeemed person key: %w", err)
+		// Replaced: the account's live person key is no longer the one the
+		// device enrolled under, whoever replaced it, once or several times,
+		// and whether the redeem made that key or the account held it. A key
+		// enrolled after an earlier undo (a retried undo whose first answer
+		// was lost) is the owner's fresh start, not a replacement.
+		if personID != nil {
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM auth_person_keys
+					WHERE user_id = $1 AND revoked_at IS NULL AND id <> $2 AND ($3::timestamptz IS NULL OR created_at <= $3))`,
+				claims.UserID, *personID, undoneAt).Scan(&replaced); err != nil {
+				return fmt.Errorf("checking the account's person key: %w", err)
+			}
 		}
-		return revokePersonKeyTx(ctx, tx, claims.UserID, *personID)
+		if _, err := tx.Exec(ctx, `UPDATE auth_app_codes SET undone_at = COALESCE(undone_at, clock_timestamp())
+			WHERE handle = $1`, id); err != nil {
+			return fmt.Errorf("recording the undo: %w", err)
+		}
+		// What ended is the before side; whether the account's key had been
+		// replaced is the after side. Key IDs only, never key material.
+		before := map[string]any{auditFieldRevokedDeviceKeys: revoked}
+		if created && personID != nil {
+			before[auditFieldRevokedPersonKey] = *personID
+		}
+		audit, err = auditmutation.RecordMutation(ctx, tx, auditmutation.ActionAppCodeSetupUndone, auditmutation.TargetUser,
+			strconv.Itoa(claims.UserID), http.StatusOK,
+			auditmutation.Changes(before, map[string]any{auditFieldPersonKeyReplaced: replaced}))
+		return err
 	})
 	if err != nil {
 		return false, err
 	}
+	auditmutation.CommitMutation(ctx, audit)
 	withdrawEndedSessions(ctx, a.withdrawer, claims.UserID, ended)
 	return replaced, nil
 }

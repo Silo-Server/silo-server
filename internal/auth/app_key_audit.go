@@ -18,9 +18,15 @@ import (
 // material: the request's address is the row's client_ip, and the key row
 // keeps its own copy (enrolled_ip_address).
 const (
-	auditFieldDeviceKeyStatus    = "device_key_status"
-	auditFieldAppCodeKind        = "app_code_kind"
-	auditFieldAppCodePurpose     = "app_code_purpose"
+	auditFieldDeviceKeyStatus = "device_key_status"
+	auditFieldAppCodeKind     = "app_code_kind"
+	auditFieldAppCodePurpose  = "app_code_purpose"
+	// What undoing a setup code revoked: the device key IDs, the person key
+	// ID when the redeem made it, and whether the account's person key had
+	// been replaced since.
+	auditFieldRevokedDeviceKeys  = "revoked_device_key_ids"
+	auditFieldRevokedPersonKey   = "revoked_person_key_id"
+	auditFieldPersonKeyReplaced  = "person_key_replaced"
 	auditFieldExpiresAt          = "expires_at"
 	auditFieldDeviceName         = "device_name"
 	auditFieldDeviceLoginRequest = "device_login_request_id"

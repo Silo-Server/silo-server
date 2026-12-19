@@ -1084,13 +1084,18 @@ the redeem enrolled the scanner's (`redeemed_person_key_id`), which could
 vouch for further devices; the undo revokes that person key too, with every
 device key it vouched for. A person key the account already held is never
 touched: a person who scanned someone else's code into their own app only
-added a device under the account's key. If the person key the redeem enrolled
-was itself replaced before the undo (`PUT /auth/keys/person` from a session),
-the undo can't tell whether the account's owner or whoever scanned the code
-made the newer key. It revokes what the redeem recorded, leaves the newer key
-alone and answers `person_key_replaced: true`; the panel then tells the person
-to remove devices they don't recognize and ask an administrator to reset the
-account key.
+added a device under the account's key. The redeem records the person key the
+device enrolled under (`redeemed_person_key_id`, and
+`redeemed_person_key_created` when the redeem made it). If the account's live
+person key is no longer that one when the undo runs (replaced once or several
+times by `PUT /auth/keys/person`, whether the setup made the key or the account
+held it), the undo can't tell whether the owner or whoever scanned the code
+replaced it. It revokes what the redeem made, leaves the live key alone and
+answers `person_key_replaced: true`; the panel then tells the person to remove
+devices they don't recognize and ask an administrator to reset the account key.
+The first undo stamps `undone_at`, so a key the owner enrolls after it is not
+taken for a replacement when the undo is retried. The undo is audited as
+`user.app_code_setup_undone`.
 
 During a rolling deploy, a replica of the previous release can redeem a setup
 code without recording the keys it enrolled. The status read still answers

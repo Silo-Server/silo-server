@@ -3,12 +3,16 @@ package auth
 import (
 	"context"
 	"errors"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/Silo-Server/silo-server/internal/appkeys"
+	"github.com/Silo-Server/silo-server/internal/auditmutation"
+	"github.com/Silo-Server/silo-server/internal/auditmutation/audittest"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -657,6 +661,9 @@ func TestUndoSetupAppCodeDB(t *testing.T) {
 		{"an account that held a person key", undoKeepsAccountPersonKey},
 		{"the scanner's key was replaced", undoReportsReplacedPersonKey},
 		{"a retried undo after a fresh key", undoRetryIgnoresLaterKey},
+		{"replaced twice", undoReportsSuccessiveReplacements},
+		{"an account's own key replaced", undoReportsReplacedAccountKey},
+		{"the undo is audited", undoIsAudited},
 	} {
 		t.Run(tc.name, func(t *testing.T) { tc.run(t, env) })
 	}
@@ -774,5 +781,62 @@ func undoRetryIgnoresLaterKey(t *testing.T, env *keyEnv) {
 	}
 	if replaced, err := env.signIn.UndoSetupAppCode(ctx, issuing, issued.Handle); err != nil || replaced {
 		t.Fatalf("retried undo after a fresh key: replaced %v, %v", replaced, err)
+	}
+}
+
+// Replaced twice (A by B, then B by C): C is newer than A's revocation, and
+// is still a replacement.
+func undoReportsSuccessiveReplacements(t *testing.T, env *keyEnv) {
+	ctx := t.Context()
+	account := env.localAccount(t, "setup-undo-twice", models.RoleUser)
+	issuing, issued, _, _, _ := setupRedeemed(t, env, account)
+	for range 2 {
+		if err := env.signIn.ReplacePersonKey(ctx, env.loginSession(t, account, models.SessionOpenedPassword, nil), newTestKey(t).pub, ActingProfile{}); err != nil {
+			t.Fatalf("replace the person key: %v", err)
+		}
+	}
+	if replaced, err := env.signIn.UndoSetupAppCode(ctx, issuing, issued.Handle); err != nil || !replaced {
+		t.Fatalf("undo after two replacements: replaced %v, %v", replaced, err)
+	}
+}
+
+// On an account that already held a person key, the redeem made none, but
+// the scanner's session could still replace the account's key before the
+// undo: that is reported too.
+func undoReportsReplacedAccountKey(t *testing.T, env *keyEnv) {
+	ctx := t.Context()
+	held := env.localAccount(t, "setup-undo-held-swapped", models.RoleUser)
+	env.enroll(t, held)
+	issuing, issued, result, _, _ := setupRedeemed(t, env, held)
+	if result.PersonKeyStatus != PersonKeyKept {
+		t.Fatalf("redeem: %+v", result)
+	}
+	if err := env.signIn.ReplacePersonKey(ctx, env.loginSession(t, held, models.SessionOpenedPassword, nil), newTestKey(t).pub, ActingProfile{}); err != nil {
+		t.Fatalf("replace the account's person key: %v", err)
+	}
+	if replaced, err := env.signIn.UndoSetupAppCode(ctx, issuing, issued.Handle); err != nil || !replaced {
+		t.Fatalf("undo after the account key was replaced: replaced %v, %v", replaced, err)
+	}
+}
+
+// The undo revokes keys, so an opted-in request records one row naming
+// what it revoked, never key material.
+func undoIsAudited(t *testing.T, env *keyEnv) {
+	account := env.localAccount(t, "setup-undo-audited", models.RoleUser)
+	issuing, issued, _, scanner, device := setupRedeemed(t, env, account)
+	reqCtx := env.addedCtx(t, "/api/v2/auth/app-codes/{id}/undo", &account.ID)
+	if _, err := env.signIn.UndoSetupAppCode(reqCtx, issuing, issued.Handle); err != nil {
+		t.Fatalf("undo: %v", err)
+	}
+	row := audittest.One(t, env.pool, auditmutation.ActionAppCodeSetupUndone, auditmutation.TargetUser, strconv.Itoa(account.ID))
+	if got := audittest.Value(row.Change(t, auditFieldRevokedDeviceKeys).Before); !strings.Contains(got, env.deviceKeyRow(t, device).ID) {
+		t.Fatalf("revoked devices = %s", got)
+	}
+	var personID string
+	if err := env.pool.QueryRow(t.Context(), `SELECT id::text FROM auth_person_keys WHERE key_id = $1`, scanner.pub.KeyID()).Scan(&personID); err != nil {
+		t.Fatal(err)
+	}
+	if got := audittest.Value(row.Change(t, auditFieldRevokedPersonKey).Before); got != `"`+personID+`"` {
+		t.Fatalf("revoked person key = %s, want %s", got, personID)
 	}
 }
