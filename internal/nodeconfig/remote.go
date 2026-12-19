@@ -15,6 +15,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/nodecontrol"
 	"github.com/Silo-Server/silo-server/internal/nodesource"
+	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
 
 // RemotePollInterval is how often a transcode node asks the core whether its
@@ -23,8 +24,12 @@ import (
 // /admin/reload-config.
 const RemotePollInterval = 30 * time.Second
 
-// transcodeMode is the server mode of every config Remote builds.
-const transcodeMode = "transcode"
+// The server modes of the configs Remote builds: a transcode node's
+// (NewRemote) and a proxy's (NewProxyRemote).
+const (
+	transcodeMode = "transcode"
+	proxyMode     = "proxy"
+)
 
 // rejectedPollLogInterval spaces the poll warning while the core refuses the
 // node's key. The change into and out of that state is logged at once; the
@@ -43,10 +48,12 @@ type ConfigFetcher interface {
 	FetchConfig(ctx context.Context, etag string) (doc *nodecontrol.NodeConfig, notModified bool, err error)
 }
 
-// Remote is a transcode node's configuration, read from the core rather than
-// from the database: the counterpart of Watcher for a node that holds no
-// database, Redis or secret. It polls every RemotePollInterval with
-// If-None-Match, and at once on ForceReload or RequestReload.
+// Remote is a node's configuration, read from the core rather than from the
+// database: the counterpart of Watcher for a node that holds no database,
+// Redis or secret, which is every transcode node (NewRemote) and a proxy that
+// works from its node key alone (NewProxyRemote). It polls every
+// RemotePollInterval with If-None-Match, and at once on ForceReload or
+// RequestReload.
 //
 // The *config.Config it returns changes only when the configuration a node
 // runs with does. Handlers refuse work when the pointer changes under them, so
@@ -54,6 +61,8 @@ type ConfigFetcher interface {
 // keeps the pointer; a failed read keeps everything.
 type Remote struct {
 	fetcher ConfigFetcher
+	// mode is the server mode of every config Remote builds.
+	mode string
 	// listen is the node's own listen address (from PORT), which the core
 	// does not know.
 	listen string
@@ -90,10 +99,19 @@ type Remote struct {
 	rejectedPollWarnedAt time.Time
 }
 
-// NewRemote returns a Remote that reads through fetcher. Call Load before
-// using it and Run to keep it current.
+// NewRemote returns a transcode node's Remote, which reads through fetcher.
+// Call Load before using it and Run to keep it current.
 func NewRemote(fetcher ConfigFetcher, listen string) *Remote {
-	return &Remote{fetcher: fetcher, listen: listen, reloadCh: make(chan struct{}, 1)}
+	return &Remote{fetcher: fetcher, mode: transcodeMode, listen: listen, reloadCh: make(chan struct{}, 1)}
+}
+
+// NewProxyRemote is NewRemote for a proxy that works from its node key
+// alone: the configs it builds are a proxy's. The document it reads must
+// carry a proxy section, which only a proxy's row gets; Proxy reports it.
+func NewProxyRemote(fetcher ConfigFetcher, listen string) *Remote {
+	remote := NewRemote(fetcher, listen)
+	remote.mode = proxyMode
+	return remote
 }
 
 // OnLoad registers a normalization applied to every config Remote builds.
@@ -294,7 +312,7 @@ func (r *Remote) build(doc *nodecontrol.NodeConfig) (*config.Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("default config: %w", err)
 	}
-	cfg.Server.Mode = transcodeMode
+	cfg.Server.Mode = r.mode
 	if r.listen != "" {
 		cfg.Server.Listen = r.listen
 	}
@@ -336,6 +354,15 @@ func (r *Remote) NodeName() string {
 	return ""
 }
 
+// NodeURL returns the node's registered URL: the address the core reaches
+// it at.
+func (r *Remote) NodeURL() string {
+	if doc := r.document(); doc != nil {
+		return doc.Node.URL
+	}
+	return ""
+}
+
 // NodeDrainRequested reports whether an administrator asked the node to
 // drain, as of the last read.
 func (r *Remote) NodeDrainRequested() bool {
@@ -351,6 +378,24 @@ func (r *Remote) CaptureLevel() string {
 		return doc.Logging.CaptureLevel
 	}
 	return ""
+}
+
+// Proxy is the proxy section of the document as of the last read; nil before
+// the first read and for a transcode node. Its accessors are nil-safe.
+func (r *Remote) Proxy() *nodecontrol.ProxyConfig {
+	if doc := r.document(); doc != nil {
+		return doc.Proxy
+	}
+	return nil
+}
+
+// StreamTokenKeys is the core's public Ed25519 stream token key set as of
+// the last read, nil when the document carries none. It is read per call, so
+// a verifier built over it (streamtoken.NewProxyVerifier) follows a rotation
+// with the next poll, without a config change: the keys are not part of the
+// Config.
+func (r *Remote) StreamTokenKeys() streamtoken.KeySet {
+	return r.Proxy().TokenKeys()
 }
 
 // SourceAccess is how the node reads its job sources: the mode it declares

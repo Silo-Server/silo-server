@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -438,8 +439,10 @@ func TestDirectStatePathRecord(t *testing.T) {
 
 		setPath("203.0.113.9:4000")
 		first := device()
-		if !first.APIReady || first.PathGeneration == 0 || first.ConnectionKey == "" {
-			t.Fatalf("direct path = %+v, want a ready path with a generation and a key", first)
+		// The playback connection store tells a direct key by its prefix, and
+		// plans a sample alone on one as no reading.
+		if !first.APIReady || first.PathGeneration == 0 || !strings.HasPrefix(first.ConnectionKey, "direct:") {
+			t.Fatalf("direct path = %+v, want a ready path with a generation and a direct: key", first)
 		}
 		if again := device(); again.PathGeneration != first.PathGeneration {
 			t.Fatalf("generation = %d after a read with an unchanged path, want %d", again.PathGeneration, first.PathGeneration)

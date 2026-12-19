@@ -748,7 +748,7 @@ func TestSubtitleFontServiceReconstructsAndChecksAdmission(t *testing.T) {
 	stream.TM = playbackHandler.TranscodeManager()
 	sessionID := uuid.NewString()
 	card := playback.NewDirectRecipeCard(sessionID, 1, "profile-1", 100)
-	token := playbackHandler.signStreamClaims(card.ToClaims())
+	token := playbackHandler.signStreamClaimsFor(nil, card.ToClaims())
 	request := SubtitleFontRequest{SessionID: sessionID, Track: "0", Query: url.Values{streamTokenParam: {token}}}
 	ctx := apimw.SetProfileID(newAuthorizedPlaybackContext(), "profile-1")
 	// Reaching the codec refusal proves the service reconstructed and loaded
@@ -1099,7 +1099,7 @@ func TestSidecarRoutesReconstructFromTheStreamReference(t *testing.T) {
 	stream.TM = handler.TranscodeManager()
 	sessionID := uuid.NewString()
 	card := playback.NewDirectRecipeCard(sessionID, 1, "profile-1", 100)
-	token := handler.signStreamClaims(card.ToClaims())
+	token := handler.signStreamClaimsFor(nil, card.ToClaims())
 	if token == "" {
 		t.Fatal("no stream token")
 	}

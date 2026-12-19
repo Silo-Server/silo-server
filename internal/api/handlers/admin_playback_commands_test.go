@@ -6,6 +6,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/playback"
@@ -483,56 +484,67 @@ func TestMessageIsAcknowledgedWhenThePlayerAnswers(t *testing.T) {
 // A message whose player does not answer, or rejects it, is not reported as
 // received; and while it waits, commands for other sessions are not held up.
 func TestUnansweredMessageStaysDispatchedWithoutDelayingOtherSessions(t *testing.T) {
-	control, sessionMgr, hub, silent := newAdminPlaybackControlTestHandler(t)
-	sequencedLane(t, control, hub, silent)
-	refusing, err := sessionMgr.StartSession(1, "profile-1", 101, playback.PlayDirect, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sequencedLane(t, control, hub, refusing).answer = answerAsPlayer(t, control, playback.RealtimeResultStatusRejected)
-	healthy, err := sessionMgr.StartSession(1, "profile-1", 102, playback.PlayDirect, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sequencedLane(t, control, hub, healthy).answer = answerAsPlayer(t, control, playback.RealtimeResultStatusCompleted)
-
-	type outcome struct {
-		view    AdminPlaybackCommandView
-		err     error
-		elapsed time.Duration
-	}
-	send := func(sessionID string) <-chan outcome {
-		done := make(chan outcome, 1)
-		go func() {
-			in := sequencedInput(sessionID, sequencedCommandA, 1, playback.CommandDisplayMessage)
-			in.Message = "Back in five"
-			started := time.Now()
-			view, err := control.Command(context.Background(), in)
-			done <- outcome{view, err, time.Since(started)}
-		}()
-		return done
-	}
-	silentDone, refusedDone := send(silent.ID), send(refusing.ID)
-	waitForPendingMessages(t, control, silent.ID, refusing.ID)
-
-	started := time.Now()
-	view, err := control.Command(context.Background(), sequencedInput(healthy.ID, sequencedCommandB, 1, playback.CommandPause))
-	if err != nil || view.Delivery != AdminPlaybackDeliveryDispatched {
-		t.Fatalf("pause on another session = %+v, %v", view, err)
-	}
-	if elapsed := time.Since(started); elapsed > time.Second {
-		t.Fatalf("pause on another session waited %v behind an unanswered message", elapsed)
-	}
-
-	for name, done := range map[string]<-chan outcome{"silent": silentDone, "rejected": refusedDone} {
-		got := <-done
-		if got.err != nil || got.view.Outcome != AdminPlaybackCommandApplied || got.view.Delivery != AdminPlaybackDeliveryDispatched {
-			t.Fatalf("%s message = %+v, %v", name, got.view, got.err)
+	synctest.Test(t, func(t *testing.T) {
+		control, sessionMgr, hub, silent := newAdminPlaybackControlTestHandler(t)
+		sequencedLane(t, control, hub, silent)
+		refusing, err := sessionMgr.StartSession(1, "profile-1", 101, playback.PlayDirect, false)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if waited := got.elapsed >= documentedMessageWait; waited != (name == "silent") {
-			t.Fatalf("%s message answered after %v; only a silent player gets the whole wait", name, got.elapsed)
+		sequencedLane(t, control, hub, refusing).answer = answerAsPlayer(t, control, playback.RealtimeResultStatusRejected)
+		healthy, err := sessionMgr.StartSession(1, "profile-1", 102, playback.PlayDirect, false)
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
+		sequencedLane(t, control, hub, healthy).answer = answerAsPlayer(t, control, playback.RealtimeResultStatusCompleted)
+
+		type outcome struct {
+			view    AdminPlaybackCommandView
+			err     error
+			elapsed time.Duration
+		}
+		send := func(sessionID string) <-chan outcome {
+			done := make(chan outcome, 1)
+			go func() {
+				in := sequencedInput(sessionID, sequencedCommandA, 1, playback.CommandDisplayMessage)
+				in.Message = "Back in five"
+				started := time.Now()
+				view, err := control.Command(context.Background(), in)
+				done <- outcome{view, err, time.Since(started)}
+			}()
+			return done
+		}
+		silentDone := send(silent.ID)
+		synctest.Wait()
+		// A goroutine blocked on a mutex prevents the test clock from advancing.
+		// Check the ledger lock before sending another command.
+		if !control.commandMu.TryLock() {
+			<-silentDone
+			t.Fatal("silent player held the ledger lock while waiting for a reply")
+		}
+		control.commandMu.Unlock()
+		refusedDone := send(refusing.ID)
+		waitForPendingMessages(t, control, silent.ID, refusing.ID)
+
+		started := time.Now()
+		view, err := control.Command(context.Background(), sequencedInput(healthy.ID, sequencedCommandB, 1, playback.CommandPause))
+		if err != nil || view.Delivery != AdminPlaybackDeliveryDispatched {
+			t.Fatalf("pause on another session = %+v, %v", view, err)
+		}
+		if elapsed := time.Since(started); elapsed > time.Second {
+			t.Fatalf("pause on another session waited %v behind an unanswered message", elapsed)
+		}
+
+		for name, done := range map[string]<-chan outcome{"silent": silentDone, "rejected": refusedDone} {
+			got := <-done
+			if got.err != nil || got.view.Outcome != AdminPlaybackCommandApplied || got.view.Delivery != AdminPlaybackDeliveryDispatched {
+				t.Fatalf("%s message = %+v, %v", name, got.view, got.err)
+			}
+			if waited := got.elapsed >= documentedMessageWait; waited != (name == "silent") {
+				t.Fatalf("%s message answered after %v; only a silent player gets the whole wait", name, got.elapsed)
+			}
+		}
+	})
 }
 
 // waitForPendingMessages waits until each session's message is recorded, so

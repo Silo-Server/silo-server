@@ -312,14 +312,21 @@ function ContinueWatchingCardView({ spoilerPrefs, ...props }: ContinueWatchingCa
               </div>
             )}
 
-            {"sectionItem" in props && props.sectionItem && props.overlayPrefs && (
-              <CardOverlays
-                data={overlayDataFromSectionItem(props.sectionItem)}
-                prefs={props.overlayPrefs}
-                variant={variant}
-                hasProgressBar={showProgressBar}
-              />
-            )}
+            <CardOverlays
+              data={
+                "sectionItem" in props && props.sectionItem && props.overlayPrefs
+                  ? overlayDataFromSectionItem(props.sectionItem)
+                  : null
+              }
+              prefs={props.overlayPrefs}
+              userState={
+                "sectionItem" in props && props.sectionItem
+                  ? props.sectionItem.user_state
+                  : props.detail.user_state
+              }
+              variant={variant}
+              hasProgressBar={showProgressBar}
+            />
 
             {/* Hover dim behind the play button */}
             <div className="media-card-hover-dim absolute inset-0 bg-black/0 transition-colors duration-150" />

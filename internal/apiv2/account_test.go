@@ -43,6 +43,12 @@ func TestGetAccountPasswordCapability(t *testing.T) {
 // one caller it exists for.
 func TestAccountPasswordCapabilityAddPassword(t *testing.T) {
 	const path = "/api/v2/account/password/capability"
+	keys := &fakeAppKeys{}
+	settings := &fakeSettings{}
+	deps := appKeyDeps(keys)
+	accounts := deps.Accounts.(fakeAccounts)
+	deps.Accounts, deps.DemoSettings = &accounts, settings
+	h := newTestHandler(t, deps)
 	for _, tc := range []struct {
 		name       string
 		noPassword bool
@@ -62,12 +68,10 @@ func TestAccountPasswordCapabilityAddPassword(t *testing.T) {
 		{name: "a session that must change a temporary password", noPassword: true, headers: mainProfile(temporaryPasswordToken)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			deps := appKeyDeps(&fakeAppKeys{enabled: true, credentialErr: tc.credential})
-			accounts := deps.Accounts.(fakeAccounts)
+			*keys = fakeAppKeys{enabled: true, credentialErr: tc.credential}
 			accounts.noPassword = tc.noPassword
-			deps.Accounts = accounts
-			deps.DemoSettings = fakeSettings{demo: tc.demo}
-			rec := do(t, newTestHandler(t, deps), http.MethodGet, path, "", tc.headers)
+			settings.demo = tc.demo
+			rec := do(t, h, http.MethodGet, path, "", tc.headers)
 			if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), fmt.Sprintf(`"add_password":%t`, tc.want)) {
 				t.Fatalf("%d %s, want add_password %t", rec.Code, rec.Body.String(), tc.want)
 			}
@@ -85,22 +89,26 @@ func TestAddAccountPassword(t *testing.T) {
 	const path = "/api/v2/account/password/add"
 	const body = `{"new_password":"margin fossil quench"}`
 	locked := with(bearer(householdToken), "X-Profile-Id", "p-primary-locked")
-	run := func(t *testing.T, keys *fakeAppKeys, households bool, addErr error, demo bool, headers map[string]string, reqBody string) (*httptest.ResponseRecorder, []auth.ActingProfile) {
+	keys := &fakeAppKeys{}
+	settings := &fakeSettings{}
+	deps := appKeyDeps(keys)
+	accounts := deps.Accounts.(fakeAccounts)
+	deps.Accounts, deps.DemoSettings = &accounts, settings
+	h := newTestHandler(t, deps)
+	run := func(t *testing.T, credentialErr error, households bool, addErr error, demo bool, headers map[string]string, reqBody string) (*httptest.ResponseRecorder, []auth.ActingProfile) {
 		t.Helper()
+		*keys = fakeAppKeys{enabled: true, credentialErr: credentialErr}
 		if households {
 			keys.households = twoProfileAdminHouseholds{}
 		}
-		deps := appKeyDeps(keys)
 		var added []auth.ActingProfile
-		accounts := deps.Accounts.(fakeAccounts)
 		accounts.added, accounts.addErr = &added, addErr
-		deps.Accounts = accounts
-		deps.DemoSettings = fakeSettings{demo: demo}
-		return do(t, newTestHandler(t, deps), http.MethodPost, path, reqBody, headers), added
+		settings.demo = demo
+		return do(t, h, http.MethodPost, path, reqBody, headers), added
 	}
 
 	t.Run("the main profile", func(t *testing.T) {
-		rec, added := run(t, &fakeAppKeys{enabled: true}, false, nil, false, with(locked, "X-Profile-Token", "ptok"), body)
+		rec, added := run(t, nil, false, nil, false, with(locked, "X-Profile-Token", "ptok"), body)
 		if rec.Code != http.StatusNoContent || len(added) != 1 || added[0].ID != "p-primary-locked" {
 			t.Fatalf("%d %s, service got %+v", rec.Code, rec.Body.String(), added)
 		}
@@ -133,7 +141,7 @@ func TestAddAccountPassword(t *testing.T) {
 			if tc.body != "" {
 				reqBody = tc.body
 			}
-			rec, added := run(t, &fakeAppKeys{enabled: true, credentialErr: tc.credential}, tc.households, nil, tc.demo, tc.headers, reqBody)
+			rec, added := run(t, tc.credential, tc.households, nil, tc.demo, tc.headers, reqBody)
 			requireProblem(t, rec, tc.want)
 			if len(added) != 0 {
 				t.Fatal("the service ran for a refused request")
@@ -157,7 +165,7 @@ func TestAddAccountPassword(t *testing.T) {
 		{passwordhash.ErrBusy, TypeDependencyUnavailable},
 	} {
 		t.Run(tc.err.Error(), func(t *testing.T) {
-			rec, _ := run(t, &fakeAppKeys{enabled: true}, false, tc.err, false, mainProfile(memberToken), body)
+			rec, _ := run(t, nil, false, tc.err, false, mainProfile(memberToken), body)
 			p := requireProblem(t, rec, tc.want)
 			if tc.want == TypeValidationFailed && (len(p.Errors) != 1 || p.Errors[0].Location != "body.new_password") {
 				t.Fatalf("errors = %+v", p.Errors)

@@ -50,6 +50,9 @@ func Resolve(admin []*PageSection, overrides []ProfileSectionOverride) []Resolve
 			TitleArgs:   s.TitleArgs,
 		}
 
+		if rs.Featured {
+			rs.heroBid = bidAdmin
+		}
 		if hasOverride {
 			rs.Customized = true
 			if o.Position != nil {
@@ -61,6 +64,10 @@ func Resolve(admin []*PageSection, overrides []ProfileSectionOverride) []Resolve
 			}
 			if o.Featured != nil {
 				rs.Featured = *o.Featured
+				rs.heroBid = bidNone
+				if rs.Featured {
+					rs.heroBid = bidProfile
+				}
 			}
 			if o.ItemLimit != nil {
 				rs.ItemLimit = ClampItemLimit(*o.ItemLimit)
@@ -84,6 +91,7 @@ func Resolve(admin []*PageSection, overrides []ProfileSectionOverride) []Resolve
 	sort.Slice(result, func(i, j int) bool {
 		return result[i].Position < result[j].Position
 	})
+	PickHero(result)
 
 	return result
 }
@@ -124,6 +132,9 @@ func ResolveForSettings(admin []*PageSection, overrides []ProfileSectionOverride
 			TitleArgs:   s.TitleArgs,
 		}
 
+		if rs.Featured {
+			rs.heroBid = bidAdmin
+		}
 		if hasOverride {
 			rs.Customized = true
 			rs.Hidden = o.Hidden
@@ -136,6 +147,10 @@ func ResolveForSettings(admin []*PageSection, overrides []ProfileSectionOverride
 			}
 			if o.Featured != nil {
 				rs.Featured = *o.Featured
+				rs.heroBid = bidNone
+				if rs.Featured {
+					rs.heroBid = bidProfile
+				}
 			}
 			if o.ItemLimit != nil {
 				rs.ItemLimit = ClampItemLimit(*o.ItemLimit)
@@ -164,15 +179,47 @@ func ResolveForSettings(admin []*PageSection, overrides []ProfileSectionOverride
 	sort.Slice(result, func(i, j int) bool {
 		return result[i].Position < result[j].Position
 	})
+	PickHero(result)
 
 	return result
 }
 
+// heroBid is who asked for a resolved row to be the page's hero banner.
+type heroBid int8
+
+const (
+	bidNone heroBid = iota
+	// bidAdmin is a featured administrator row the profile left alone.
+	bidAdmin
+	// bidProfile is a row the profile made the hero itself.
+	bidProfile
+)
+
+// PickHero leaves at most one featured row on a resolved page, as a page
+// shows one hero banner: the first row in display order the profile made
+// the hero itself, else the first featured administrator row. A hidden row
+// or a row of collections is never the hero. Resolve and ResolveForSettings
+// call it; a caller that drops rows afterwards, such as an access filter,
+// calls it again so a row the viewer still sees can take the banner.
+func PickHero(rows []ResolvedSection) {
+	candidate := func(bid heroBid) func(ResolvedSection) bool {
+		return func(s ResolvedSection) bool {
+			return s.heroBid == bid && !s.Hidden && CanBeHero(s.SectionType)
+		}
+	}
+	hero := slices.IndexFunc(rows, candidate(bidProfile))
+	if hero < 0 {
+		hero = slices.IndexFunc(rows, candidate(bidAdmin))
+	}
+	for i := range rows {
+		rows[i].Featured = i == hero
+	}
+}
+
 // ForClient returns the sections a client receives, in display order. The
 // web app receives every section. Any other client loses the page's hero
-// banner when the admin limited it to the web: the web shows the first
-// featured section as the banner and any later one as a regular row, and the
-// apps show every section as a regular row, so only that first one is the
+// banner when the admin limited it to the web: the web shows the featured
+// section as the banner and the apps show it as a regular row, so it is the
 // web's alone. The input slice is never modified.
 func ForClient(resolved []ResolvedSection, web bool) []ResolvedSection {
 	hero := slices.IndexFunc(resolved, func(s ResolvedSection) bool { return s.Featured })
@@ -196,8 +243,9 @@ func resolveUserAdded(o ProfileSectionOverride) ResolvedSection {
 		limit = ClampItemLimit(*o.ItemLimit)
 	}
 	featured := false
-	if o.Featured != nil {
-		featured = *o.Featured
+	bid := bidNone
+	if o.Featured != nil && *o.Featured {
+		featured, bid = true, bidProfile
 	}
 
 	// Prefer the explicit user-added fields when present; fall back to the
@@ -227,6 +275,7 @@ func resolveUserAdded(o ProfileSectionOverride) ResolvedSection {
 		Position:    pos,
 		IsCustom:    true,
 		Hidden:      o.Hidden,
+		heroBid:     bid,
 	}
 }
 
