@@ -3,6 +3,7 @@ package apiv2
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -339,5 +340,29 @@ func TestOnboardingFavoritesNeedASelectableTitle(t *testing.T) {
 				t.Fatalf("favorites offered = %t, want %t (actions %+v)", got, tc.want, flow.Steps[0].Actions)
 			}
 		})
+	}
+}
+
+// failingPlaybackSettings is a configured settings service whose resolution fails.
+type failingPlaybackSettings struct{ SettingValuesService }
+
+func (failingPlaybackSettings) ResolveEffectiveSettings(context.Context, int, handlers.EffectiveSettingsQuery) ([]handlers.EffectiveSettingValueView, error) {
+	return nil, errors.New("settings store unreachable")
+}
+
+// The prefill is a convenience: when resolving it fails, the sheet still
+// comes back with each choice at its default, rather than leaving Home with
+// neither the sheet nor the tour.
+func TestOnboardingCompactFlowSurvivesASettingsFailure(t *testing.T) {
+	store := newScopedSectionStore(t, "p-owner")
+	deps := parityDeps(false)
+	deps.Onboarding = handlers.NewOnboardingHandler(scopedSectionStores{store}, onboarding.Gates{}, noInvitationTour{})
+	deps.SettingValues = failingPlaybackSettings{}
+	h := newTestHandler(t, deps)
+	rec := do(t, h, http.MethodGet, Prefix+"/onboarding/flow?surface=web&format=compact", "", with(bearer(memberToken), "X-Profile-Id", "p-owner"))
+	flow := decodeOnboarding[onboarding.Flow](t, rec.Code, rec.Body.Bytes())
+	settings := flow.Steps[0].Settings
+	if len(settings) != 2 || settings[0].Value != settings[0].Default || settings[1].Value != settings[1].Default {
+		t.Fatalf("sheet settings after a settings failure = %+v, want each at its default", settings)
 	}
 }

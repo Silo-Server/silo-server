@@ -20,7 +20,7 @@ import TasteSeed from "./TasteSeed";
 // The picker's onboarding task is covered in TasteSeed.picker.test.tsx.
 vi.mock("@/hooks/queries/onboarding", () => ({
   useOnboardingCapabilities: () => ({ data: undefined }),
-  useWriteOnboardingTask: () => ({ mutate: () => {} }),
+  useRecordOnboardingTask: () => async () => {},
 }));
 import { tasteBrowseBatch, tasteRound } from "./tasteSeedRound";
 

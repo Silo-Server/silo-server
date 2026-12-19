@@ -8,6 +8,7 @@ import {
   useCheckTasteSeedFavorites,
   useSubmitTasteSeed,
 } from "@/hooks/queries/tasteSeed";
+import { useRecordOnboardingTask } from "@/hooks/queries/onboarding";
 import { numberText, useT } from "@/i18n";
 import type { PickEdit } from "./tasteSeedDraft";
 
@@ -60,6 +61,17 @@ export default function SaveProgress({
   const t = useT();
   const check = useCheckTasteSeedFavorites(profile);
   const retry = useSubmitTasteSeed(profile);
+  const recordTask = useRecordOnboardingTask();
+  // An addition the recovery confirms answers the favorites task, as one the
+  // first save confirmed does. A removal or a skipped title doesn't.
+  const recordAdditions = (membership: ReadonlyMap<string, boolean>) => {
+    for (const [id, favorite] of membership) {
+      if (favorite && edits.get(id)?.picked === true) {
+        void recordTask("favorites", "answered");
+        return;
+      }
+    }
+  };
   const busy = check.isPending || retry.isPending;
   // A failed request is either one removal or one batch of additions.
   const pending = error.unconfirmed;
@@ -70,6 +82,7 @@ export default function SaveProgress({
   function refresh() {
     check.mutate(pending, {
       onSuccess(membership) {
+        recordAdditions(membership);
         if (membership.size === pending.length) onRecovered(membership);
         else if (removal) toast.error(t("web.item.toast.refreshFailed"));
       },
@@ -83,7 +96,9 @@ export default function SaveProgress({
     // checks access and rejects short counts, including duplicates.
     retry.mutate(removal ? { add: [], remove: ids } : { add: ids, remove: [] }, {
       onSuccess() {
-        onRecovered(new Map(ids.map((id) => [id, !removal])));
+        const membership = new Map(ids.map((id) => [id, !removal]));
+        recordAdditions(membership);
+        onRecovered(membership);
         toast.success(
           t(removal ? "web.common.toast.favorites.removed" : "web.common.toast.favorites.added"),
         );
@@ -91,7 +106,10 @@ export default function SaveProgress({
       onError(err) {
         if (err instanceof TasteSeedSaveError) {
           if (err.interrupted) lockChoices(ids);
-          if (err.added) toast.success(t("web.home.tasteSeed.added", { count: err.added }));
+          if (err.added) {
+            recordAdditions(err.confirmed);
+            toast.success(t("web.home.tasteSeed.added", { count: err.added }));
+          }
           toast.error(t("web.watchTogether.hub.recentUnknown"));
         } else {
           toast.error(t("web.common.toast.favorites.updateFailed"));

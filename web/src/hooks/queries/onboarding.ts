@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { captureProfileRequestContext, StaleApiRequestContextError } from "@/api/client";
 import {
@@ -166,4 +166,32 @@ export function useWriteOnboardingTask() {
       if (!tasks || inFlight) void queryClient.invalidateQueries({ queryKey: key, exact: true });
     },
   });
+}
+
+/**
+ * Records a task when the server keeps tasks, deciding at write time rather
+ * than when the caller rendered: the capabilities may still be loading when
+ * the person acts (a picker opened directly), and the read is awaited then.
+ * The write is best effort and never throws into the caller.
+ */
+export function useRecordOnboardingTask() {
+  const queryClient = useQueryClient();
+  const { context, scope } = useOnboardingContext();
+  const { mutate } = useWriteOnboardingTask();
+  return useCallback(
+    async (id: string, state: OnboardingTaskState) => {
+      if (!context) return;
+      try {
+        const capabilities = await queryClient.ensureQueryData({
+          queryKey: [...scope, "capabilities"],
+          queryFn: () => readOnboardingCapabilities(context),
+        });
+        if (capabilities.tasks === true) mutate({ id, state });
+      } catch {
+        // No capabilities, no task: the picker's own save stands.
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- scope is derived from context
+    [queryClient, context, mutate],
+  );
 }

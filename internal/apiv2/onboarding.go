@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -292,7 +293,7 @@ func (reg *Registry) compactOnboardingFlow(ctx context.Context, in *OnboardingFl
 // A request that names its device gets the values that apply on it; one that
 // doesn't gets the profile-wide values the sheet writes, rather than the
 // error a device-aware read without a device answers. Without the settings
-// service the sheet shows its defaults.
+// service, or when resolving fails, the sheet shows its defaults.
 func (reg *Registry) onboardingPreferences(ctx context.Context, device handlers.DeviceMetadata) (onboarding.CompactPreferences, *Problem) {
 	var prefs onboarding.CompactPreferences
 	if reg.deps.SettingValues == nil {
@@ -305,7 +306,12 @@ func (reg *Registry) onboardingPreferences(ctx context.Context, device handlers.
 		ProfileOnly:     device.DeviceID == "",
 	})
 	if err != nil {
-		return prefs, settingValueProblem(err, nil)
+		// The prefill is a convenience. Without it the sheet still opens,
+		// each choice at its default, and a choice saves through the
+		// settings API as usual; failing here would leave Home with neither
+		// the sheet nor the tour.
+		slog.WarnContext(ctx, "onboarding: showing the compact sheet with defaults; resolving the profile's playback settings failed", "component", "apiv2", "user_id", claimsFrom(ctx).UserID, "profile_id", profileFrom(ctx), "error", err)
+		return prefs, nil
 	}
 	for _, view := range views {
 		var value string

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
 import { Sparkles, X } from "lucide-react";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import {
@@ -12,17 +12,10 @@ import { LocalErrorBoundary } from "@/components/LocalErrorBoundary";
 import { useT } from "@/i18n";
 import { closeVisitPrompt, useVisitPrompt } from "@/lib/onboardingPrompts";
 import { FINISH_SETUP_TIP, finishSetupReason } from "./finishSetup";
+import { LazyIntroSheet, reloadIntroSheet } from "./introSheetChunk";
 import { useCompactIntroduction } from "./useCompactIntroduction";
 
 const PROMPT_ID = "finish_setup";
-
-const loadIntroSheet = () =>
-  lazy(() => import("./IntroSheet").then((module) => ({ default: module.IntroSheet })));
-/** The sheet's code. React keeps a failed import, so a retry swaps in a new one. */
-let IntroSheet = loadIntroSheet();
-function reloadIntroSheet() {
-  IntroSheet = loadIntroSheet();
-}
 
 /** The one-time Home card that resumes an unfinished introduction. */
 export function FinishSetupCard() {
@@ -50,7 +43,11 @@ export function FinishSetupCard() {
     closeVisitPrompt(PROMPT_ID);
   };
 
-  if (!shown) return null;
+  // Eligibility decides only whether the card appears. A sheet the person
+  // opened from it stays until they close it, even if a task refresh (an
+  // answer from another device) makes the card ineligible meanwhile.
+  const opened = intro.sheet !== undefined || intro.loading || intro.failed;
+  if (!shown && !opened) return null;
   const card = (status: "idle" | "loading" | "failed", onRetry?: () => void) => (
     <SetupCard
       status={status}
@@ -76,7 +73,7 @@ export function FinishSetupCard() {
       })}
     >
       <Suspense fallback={card("loading")}>
-        <IntroSheet
+        <LazyIntroSheet
           tourId={intro.tourId}
           sheet={intro.sheet}
           mode={state.data?.done ? "replay" : "resume"}

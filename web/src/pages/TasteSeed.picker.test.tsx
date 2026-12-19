@@ -9,14 +9,16 @@ const onboarding = vi.hoisted(() => ({
   write: vi.fn(),
   capabilityReads: [] as ({ enabled?: boolean } | undefined)[],
 }));
+const answered = ["favorites", "answered"];
 // The picker records the favorites onboarding task; the fetch stubs below
 // answer only the picker's own requests.
 vi.mock("@/hooks/queries/onboarding", () => ({
+  // Still loading: the task is recorded anyway, once they resolve.
   useOnboardingCapabilities: (options?: { enabled?: boolean }) => {
     onboarding.capabilityReads.push(options);
-    return { data: { compact_flow: true, tasks: true } };
+    return { data: undefined, isPending: true };
   },
-  useWriteOnboardingTask: () => ({ mutate: onboarding.write }),
+  useRecordOnboardingTask: () => onboarding.write,
 }));
 
 function openPicker() {
@@ -74,7 +76,7 @@ it("records the favorites task once a pick is added", async () => {
   fireEvent.click(await screen.findByText("Quartz"));
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
   await screen.findByRole("heading", { name: "For You" });
-  expect(onboarding.write).toHaveBeenCalledWith({ id: "favorites", state: "answered" });
+  expect(onboarding.write).toHaveBeenCalledWith(...answered);
   // Opened directly, the picker asks for the capabilities itself.
   expect(onboarding.capabilityReads.some((options) => options?.enabled !== false)).toBe(true);
 });
@@ -102,7 +104,34 @@ it("records the favorites task when an addition landed before a removal failed",
   fireEvent.click(await screen.findByText("Quartz"));
   fireEvent.click(screen.getByText("Beacon"));
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
-  await waitFor(() =>
-    expect(onboarding.write).toHaveBeenCalledWith({ id: "favorites", state: "answered" }),
-  );
+  await waitFor(() => expect(onboarding.write).toHaveBeenCalledWith(...answered));
+});
+
+it("records the favorites task when the recovery confirms a lost addition", async () => {
+  onboarding.write.mockClear();
+  let posts = 0;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const method = input instanceof Request ? input.method : init?.method;
+    if (method === "POST") {
+      posts++;
+      throw new TypeError("response lost");
+    }
+    const path = new URL(input instanceof Request ? input.url : String(input), location.href)
+      .pathname;
+    if (path.endsWith("/personal-lists")) return Response.json({ membership_supported: true });
+    if (path.endsWith("/Quartz/membership")) {
+      return Response.json({ item_id: "Quartz", is_member: true });
+    }
+    return Response.json({ items });
+  });
+  openPicker();
+  fireEvent.click(await screen.findByText("Quartz"));
+  fireEvent.click(screen.getByRole("button", { name: "Done" }));
+  const refresh = await screen.findByRole("button", { name: "Refresh" });
+  await waitFor(() => expect(refresh).toBeEnabled());
+  // The first save confirmed nothing, so nothing is recorded yet.
+  expect(onboarding.write).not.toHaveBeenCalled();
+  fireEvent.click(refresh);
+  await waitFor(() => expect(onboarding.write).toHaveBeenCalledWith(...answered));
+  expect(posts).toBe(1);
 });

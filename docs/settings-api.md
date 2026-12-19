@@ -714,7 +714,9 @@ unchanged. On `web` and `phone` the sheet carries:
   doesn't offer, such as `480p`, is added to that spec's options. A request
   that sends `X-Silo-Device-Id` gets the values that apply on that device,
   device overrides included; one without it gets the profile-wide values,
-  never an error for the missing device. Clients write
+  never an error for the missing device. If resolving the values fails, the
+  sheet is still served, each `value` at its spec's default, and the server
+  logs a warning. Clients write
   a choice with `PUT /settings/values/{key}` at profile scope, which leaves
   `playback.max_bitrate_kbps` as it is. The legacy `quality_preference` profile
   column isn't what playback reads, so the sheet doesn't use it.
@@ -743,9 +745,13 @@ Start watching runs in an order that recovers from a failure at any step:
 `PUT /onboarding/tasks/playback_preferences {"state":"deferred"}` (never weaker
 than a stored answer), then progress `completed` (before any choice, so a 412
 saves nothing), then the settings writes, then `playback_preferences`
-`answered`. If a settings write or the answer fails, the task stays `deferred`
-and the "Finish setting up" card asks again on the next Home, as it does for a
-TV that deferred, unless the introduction was explicitly skipped.
+`answered`. If a settings write or the answer fails, a task that was unasked
+or `deferred` stays `deferred`, and the "Finish setting up" card asks again on
+the next Home, as it does for a TV that deferred, unless the introduction was
+explicitly skipped. A task already `answered` or `dismissed` (a replay from
+Settings → Getting started after an earlier answer) keeps that state, because
+tasks never move backwards; the sheet shows the failure, and Settings →
+Getting started is the way back to the choices.
 
 Demo mode refuses the progress write to every caller that is not an
 administrator, so for such a caller `GET /onboarding/state` answers `done: true`

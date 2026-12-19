@@ -5,13 +5,13 @@ import type { OnboardingState, OnboardingTask } from "@/api/v2/onboarding";
 import { claimVisitPrompt, resetVisitPromptsForTest } from "@/lib/onboardingPrompts";
 import { FinishSetupCard } from "./FinishSetupCard";
 import { finishSetupReason } from "./finishSetup";
+import { introSheetChunk, reloadIntroSheet } from "./introSheetChunk";
 
 const fixture = vi.hoisted(() => ({
   state: undefined as Partial<OnboardingState> | undefined,
   tasks: [] as Partial<OnboardingTask>[],
   write: vi.fn(),
   flow: {} as Record<string, unknown>,
-  sheetBroken: false,
 }));
 
 vi.mock("@/hooks/useCurrentProfile", () => ({
@@ -19,8 +19,6 @@ vi.mock("@/hooks/useCurrentProfile", () => ({
 }));
 vi.mock("./IntroSheet", () => ({
   IntroSheet: () => {
-    // Stands in for a sheet whose code failed to load.
-    if (fixture.sheetBroken) throw new Error("Failed to fetch dynamically imported module");
     return <div role="dialog" aria-label="Introduction" />;
   },
 }));
@@ -78,7 +76,7 @@ describe("finishSetupReason", () => {
 describe("FinishSetupCard", () => {
   beforeEach(() => {
     resetVisitPromptsForTest();
-    fixture.sheetBroken = false;
+
     fixture.flow = {};
   });
   afterEach(() => {
@@ -186,7 +184,7 @@ describe("FinishSetupCard", () => {
     expect(claimVisitPrompt("tip.requests_after_empty_search")).toBe(false);
   });
 
-  it("offers a retry when the sheet's code fails to load", async () => {
+  it("offers a retry when the sheet's code fails to download", async () => {
     fixture.state = { done: false, last_step: "introduction" };
     fixture.tasks = [];
     fixture.flow = {
@@ -196,17 +194,51 @@ describe("FinishSetupCard", () => {
       data: { tour_id: "core-2026-07", steps: [{ id: "introduction", kind: "sheet" }] },
       refetch: vi.fn(),
     };
-    fixture.sheetBroken = true;
+    // The first download of the chunk fails; the retry's succeeds.
+    const load = introSheetChunk.load;
+    introSheetChunk.load = vi
+      .fn<typeof load>()
+      .mockRejectedValueOnce(new TypeError("Failed to fetch dynamically imported module"))
+      .mockImplementation(load);
+    reloadIntroSheet();
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    renderCard();
+    try {
+      renderCard();
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "The introduction could not be loaded.",
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      expect(await screen.findByRole("dialog", { name: "Introduction" })).toBeInTheDocument();
+      expect(introSheetChunk.load).toHaveBeenCalledTimes(2);
+    } finally {
+      introSheetChunk.load = load;
+    }
+  });
+
+  it("keeps an open sheet when another device answers meanwhile", async () => {
+    fixture.state = { done: false, last_step: "introduction" };
+    fixture.tasks = [];
+    fixture.flow = {
+      isFetching: false,
+      isSuccess: true,
+      dataUpdatedAt: Number.MAX_SAFE_INTEGER,
+      data: { tour_id: "core-2026-07", steps: [{ id: "introduction", kind: "sheet" }] },
+      refetch: vi.fn(),
+    };
+    const view = renderCard();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "The introduction could not be loaded.",
-    );
-    // The network is back; a retry loads the sheet.
-    fixture.sheetBroken = false;
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("dialog", { name: "Introduction" })).toBeInTheDocument();
+
+    // A task refresh brings an answer from the phone: the card is no longer
+    // due, but the sheet the person is using stays.
+    fixture.tasks = [task("playback_preferences", "answered", "web")];
+    view.rerender(
+      <MemoryRouter>
+        <FinishSetupCard />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("dialog", { name: "Introduction" })).toBeInTheDocument();
   });
 
   it("stays away after an explicit Skip", () => {

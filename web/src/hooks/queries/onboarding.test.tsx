@@ -3,9 +3,14 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import type { OnboardingTask } from "@/api/v2/onboarding";
-import { useOnboardingTasks, useWriteOnboardingTask } from "./onboarding";
+import {
+  useOnboardingCapabilities,
+  useOnboardingTasks,
+  useRecordOnboardingTask,
+  useWriteOnboardingTask,
+} from "./onboarding";
 
-const api = vi.hoisted(() => ({ write: vi.fn(), list: vi.fn() }));
+const api = vi.hoisted(() => ({ write: vi.fn(), list: vi.fn(), capabilities: vi.fn() }));
 const context = { serverOrigin: "o", authContextVersion: 1, profileId: "p1", profileToken: null };
 
 vi.mock("@/api/client", async (original) => ({
@@ -16,11 +21,13 @@ vi.mock("@/api/v2/onboarding", async (original) => ({
   ...(await original<typeof import("@/api/v2/onboarding")>()),
   writeOnboardingTask: api.write,
   listOnboardingTasks: api.list,
+  readOnboardingCapabilities: api.capabilities,
 }));
 
 beforeEach(() => {
   api.write.mockReset();
   api.list.mockReset();
+  api.capabilities.mockReset();
 });
 
 const task = (id: string, state: OnboardingTask["state"]): OnboardingTask => ({
@@ -96,4 +103,33 @@ it("doesn't let a list read started before a write overwrite it", async () => {
   expect(client.getQueryData<OnboardingTask[]>(key)).toEqual([
     task("playback_preferences", "answered"),
   ]);
+});
+
+// A picker opened directly can be saved before the capabilities answer; the
+// task is recorded once they do, and only when the server keeps tasks.
+it("records a task once capabilities still loading resolve", async () => {
+  const { wrapper } = setup();
+  let answer: (value: object) => void = () => undefined;
+  api.capabilities.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+  api.write.mockResolvedValue(task("favorites", "answered"));
+  const { result } = renderHook(
+    () => ({ capabilities: useOnboardingCapabilities(), record: useRecordOnboardingTask() }),
+    { wrapper },
+  );
+  expect(result.current.capabilities.isPending).toBe(true);
+  const recorded = result.current.record("favorites", "answered");
+  await act(async () => answer({ tasks: true }));
+  await recorded;
+  await vi.waitFor(() =>
+    expect(api.write).toHaveBeenCalledWith(expect.anything(), "favorites", "answered"),
+  );
+  expect(api.capabilities).toHaveBeenCalledTimes(1);
+});
+
+it("records nothing on a server without tasks", async () => {
+  const { wrapper } = setup();
+  api.capabilities.mockResolvedValue({ tasks: false });
+  const { result } = renderHook(() => useRecordOnboardingTask(), { wrapper });
+  await act(() => result.current("favorites", "answered"));
+  expect(api.write).not.toHaveBeenCalled();
 });
