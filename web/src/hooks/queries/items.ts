@@ -482,12 +482,10 @@ export function useUpdateItemMetadata(contentId: string) {
     // entries immediately so a failed follow-up refetch cannot leave stale locks
     // behind for the next toggle or edit. Returning the refetch keeps the save
     // pending until the refetch finishes.
-    onSuccess: (updated, data) => {
+    onSuccess: (updated) => {
       updateCatalogItemDetail(queryClient, contentId, (current) =>
         applySavedMetadata(current, updated),
       );
-      if (data.custom_tags)
-        void queryClient.invalidateQueries({ queryKey: catalogKeys.customTags });
       toast.success(t("web.item.toast.metadataSaved"));
       // A season keeps its ID when its number changes, and a series save can
       // change its TMDB ID, so a cached Request chip would otherwise still ask

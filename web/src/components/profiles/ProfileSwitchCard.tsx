@@ -21,7 +21,7 @@ export function ProfileSwitchCard({
   const switchId = useId();
   const hintId = useId();
   return (
-    <div className="border-border space-y-3 rounded-md border px-3 py-2">
+    <div className="border-border space-y-3 rounded-md border p-3">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className={SWITCH_ROW_TEXT}>
           <Label htmlFor={switchId}>{label}</Label>

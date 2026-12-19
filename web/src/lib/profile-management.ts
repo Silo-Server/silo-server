@@ -45,8 +45,6 @@ export interface ProfileAccessSummary {
   playbackQuality: string;
   /** "" unless the profile is blocked from requests. */
   requests: string;
-  /** "" unless the profile hides titles with custom tags. */
-  hiddenTags: string;
   text: string;
 }
 
@@ -225,9 +223,12 @@ export function buildProfileRequestFromDraft(
 }
 
 /**
- * The v2 PATCH body for an edited profile. Omit unchanged exclusions so a
- * rename cannot overwrite tags saved since this editor opened or resubmit
- * a restored list that exceeds the current write limit.
+ * The v2 PATCH body for an edited profile. Every field the editor owns is sent
+ * so the profile matches the draft; a cleared value goes on the wire as null
+ * (the contract's clearing form), and the PIN is omitted unless it changes.
+ * Unchanged excluded tags are omitted too, so a rename cannot overwrite tags
+ * saved since this editor opened or resubmit a restored list that exceeds the
+ * current write limit.
  */
 export function buildProfileUpdateFromDraft(
   draft: ProfileDraft,
@@ -324,7 +325,6 @@ export function buildProfileAccessSummary(
     libraries,
     playbackQuality,
     requests,
-    hiddenTags,
     text: [contentRating, advisoryAge, libraries, playbackQuality, requests, hiddenTags]
       .filter(Boolean)
       .join(" · "),

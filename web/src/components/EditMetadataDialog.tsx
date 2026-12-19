@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { MetadataTranslatePanel } from "@/components/MetadataTranslatePanel";
 import { TagInput } from "@/components/TagInput";
+import { CustomTagInput } from "@/components/CustomTagInput";
 import ImageSelectorTab from "@/components/ImageSelectorTab";
 import { FloatingSaveBar } from "@/components/FloatingSaveBar";
 import type { ItemDetail } from "@/api/types";
@@ -20,7 +21,6 @@ import {
   type UpdateItemMetadataRequest,
 } from "@/hooks/queries/items";
 import { useEpisodeOrder } from "@/hooks/queries/episodeOrder";
-import { useCatalogCustomTags } from "@/hooks/queries/customTags";
 import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
 import { useReportUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
@@ -186,9 +186,9 @@ function EditMetadataForm({
   // Seasons order by number, so a sort title would do nothing.
   const ownsSortTitle = item.type !== "season";
   const fieldLockMap = FIELD_LOCK_MAPS[item.type];
-  // Movies and series carry custom tags, which no provider writes, so they
-  // have no lock. The tags already in use are the suggestions.
-  const hasCustomTags = item.type === "movie" || item.type === "series";
+  // The server sends a movie's or series' custom tags only to a viewer who
+  // curates its metadata. No provider writes them, so they have no lock.
+  const hasCustomTags = item.custom_tags !== undefined;
   // An audiobook's fields mostly come from its file tags, which no provider
   // supplies, so a reset would empty them rather than restore them.
   const canResetToProvider = fieldLockMap !== undefined && item.type !== "audiobook";
@@ -948,7 +948,7 @@ function EditMetadataForm({
                         hint={t("web.item.editMetadata.customTagsHint")}
                       >
                         {(id) => (
-                          <CustomTagsInput
+                          <CustomTagInput
                             id={id}
                             value={form.custom_tags}
                             onChange={(v) => setField("custom_tags", v)}
@@ -1071,31 +1071,6 @@ function EditMetadataForm({
         onConfirm={handleReset}
       />
     </>
-  );
-}
-
-/** The custom tags field, offering the tags already in use; it asks for them only when shown. */
-function CustomTagsInput({
-  id,
-  value,
-  onChange,
-}: {
-  id: string;
-  value: string[];
-  onChange: (tags: string[]) => void;
-}) {
-  const t = useT();
-  const inUse = useCatalogCustomTags();
-  const suggestions = useMemo(() => (inUse.data ?? []).map((c) => c.tag), [inUse.data]);
-  return (
-    <TagInput
-      id={id}
-      value={value}
-      onChange={onChange}
-      placeholder={t("web.item.editMetadata.addCustomTag")}
-      suggestions={suggestions}
-      suggestionsLabel={t("web.item.editMetadata.customTags")}
-    />
   );
 }
 

@@ -91,7 +91,8 @@ export function ProfileEditorDialog({
 }: ProfileEditorDialogProps) {
   const t = useT();
   const mode = profile ? "edit" : "create";
-  const impersonating = useOptionalAuth()?.isImpersonating;
+  const auth = useOptionalAuth();
+  const impersonating = auth?.isImpersonating;
   const canEditPin = !profile?.sync_id || (!save && !impersonating);
   const sortedLibraries = useMemo(
     () => [...libraries].sort((left, right) => left.sort_order - right.sort_order),
@@ -126,9 +127,10 @@ export function ProfileEditorDialog({
             requireAdvisoryAgeSupported={requireAdvisoryAgeSupported}
             farmAvatarsSupported={farmAvatarsSupported}
             requestsAllowedSupported={requestsAllowedSupported}
-            // Household setup has no acting profile to list tags with. An admin
-            // creating another account's first profile still has one.
-            excludedTagsSupported={excludedTagsSupported && (!createsPrimary || !!save)}
+            excludedTagsSupported={excludedTagsSupported}
+            // The tag list is read as a profile. Household setup can run
+            // before one is acting; the field then takes typed tags only.
+            canListTags={!!profileContext || !!auth?.profile}
             profileContext={profileContext}
             save={save}
             onOpenChange={onOpenChange}
@@ -152,6 +154,7 @@ function ProfileEditorForm({
   farmAvatarsSupported,
   requestsAllowedSupported,
   excludedTagsSupported,
+  canListTags,
   profileContext,
   save,
   onOpenChange,
@@ -168,6 +171,7 @@ function ProfileEditorForm({
   farmAvatarsSupported: boolean;
   requestsAllowedSupported: boolean;
   excludedTagsSupported: boolean;
+  canListTags: boolean;
   profileContext?: ProfileRequestContextSnapshot;
   save?: ProfileEditorSave;
   onOpenChange: (open: boolean) => void;
@@ -259,7 +263,10 @@ function ProfileEditorForm({
   }, [filePreviewURL]);
 
   function updateDraft<K extends keyof ProfileDraft>(key: K, value: ProfileDraft[K]) {
-    setDraft((current) => ({ ...current, [key]: value }));
+    setDraft((current) => ({
+      ...current,
+      [key]: value,
+    }));
   }
 
   function selectPreset(presetID: string) {
@@ -735,6 +742,7 @@ function ProfileEditorForm({
             draft={draft}
             error={errors.excludedTags}
             profileContext={profileContext}
+            suggest={canListTags}
             onChange={(change) => {
               setDraft((current) => ({ ...current, ...change }));
               setErrors((current) => ({ ...current, excludedTags: undefined }));
