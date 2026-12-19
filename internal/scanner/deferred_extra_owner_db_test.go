@@ -103,3 +103,42 @@ func TestSharedExtraWaitsForPendingVersionDB(t *testing.T) {
 		t.Fatal("trailer attached before the other version matched")
 	}
 }
+
+// A movie library queues each movie file as it writes it, so an unlinked file
+// without a match job is one the matcher has finished with. A mixed library
+// queues movie files only when the walk ends, so there an unlinked movie still
+// counts as a possible owner of a folder extra.
+func TestUnqueuedMovieOwnsFolderExtraOnlyInMixedLibraryDB(t *testing.T) {
+	pool := newScannerTestPool(t)
+	for _, kind := range []string{"movies", "mixed"} {
+		t.Run(kind, func(t *testing.T) {
+			ctx := t.Context()
+			l := newBatchedScanLibrary(t, pool, kind, nil, 1)
+			movie := fmt.Sprintf("movie-unqueued-owner-%d", l.folder.ID)
+			t.Cleanup(func() {
+				_, _ = pool.Exec(context.WithoutCancel(ctx), `DELETE FROM media_items WHERE content_id = $1`, movie)
+			})
+			if _, err := pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title, status, genres)
+				VALUES ($1, 'movie', 'A', 'matched', '{}'::text[])`, movie); err != nil {
+				t.Fatal(err)
+			}
+			dir := filepath.Join(l.root, "Collection")
+			for _, file := range []models.MediaFile{
+				{MediaFolderID: l.folder.ID, FilePath: filepath.Join(dir, "A (2020).mkv"), ContentID: movie, FileSize: 1},
+				{MediaFolderID: l.folder.ID, FilePath: filepath.Join(dir, "B (2021).mkv"), FileSize: 1},
+			} {
+				if _, err := l.scanner.fileRepo.Upsert(ctx, file); err != nil {
+					t.Fatal(err)
+				}
+			}
+			parent, err := findExtraParentForDir(ctx, pool, l.folder.ID, dir, filepath.Join(dir, "Trailers", "Teaser.mkv"), nil)
+			want := extraParent{}
+			if kind == "movies" {
+				want.id = movie
+			}
+			if err != nil || parent != want {
+				t.Fatalf("owner = %+v, %v; want %+v", parent, err, want)
+			}
+		})
+	}
+}

@@ -827,7 +827,7 @@ func (s *Scanner) saveExtra(ctx context.Context, extra models.MediaExtra, file *
 	var orphanedImageDirs []string
 	batch := deferred.batch
 	err := pgx.BeginFunc(ctx, s.fileRepo.Pool(), func(tx pgx.Tx) error {
-		if batch != nil {
+		if batch != nil && batch.FileID != 0 {
 			tag, err := tx.Exec(ctx, `SELECT 1 FROM movie_match_queue
 			WHERE media_file_id=$1 AND media_folder_id=$2 AND lease_token=$3
 			  AND ($3 <> '' OR updated_at=$4) FOR NO KEY UPDATE`,
@@ -855,7 +855,7 @@ func (s *Scanner) saveExtra(ctx context.Context, extra models.MediaExtra, file *
 		}
 		// Record moves with the claim so recovery can still notify the
 		// previous owners after the catalog only shows the new one.
-		if batch != nil && former != "" && former != extra.ParentID {
+		if batch != nil && batch.FileID != 0 && former != "" && former != extra.ParentID {
 			if _, err := tx.Exec(ctx, `UPDATE movie_match_queue
 				SET extra_former_owners = array_append(extra_former_owners, $2)
 				WHERE media_file_id=$1 AND NOT ($2 = ANY(extra_former_owners))`, batch.FileID, former); err != nil {

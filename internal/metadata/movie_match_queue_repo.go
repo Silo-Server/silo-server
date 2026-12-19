@@ -517,16 +517,17 @@ func (r *MovieMatchQueueRepository) ClaimByFolderAndPathPrefix(
 }
 
 func (r *MovieMatchQueueRepository) Delete(ctx context.Context, mediaFileID int, leaseToken string) error {
-	return r.completeMovie(ctx, mediaFileID, leaseToken, false)
+	return r.completeMovie(ctx, mediaFileID, leaseToken, false, false)
 }
 
 // Discard completes an intentionally skipped file without trying to attach
-// extras to a movie that the matcher deliberately did not create.
+// extras to a movie that the matcher deliberately did not create. Extras its
+// job carried go to whichever sibling now owns them.
 func (r *MovieMatchQueueRepository) Discard(ctx context.Context, mediaFileID int, leaseToken string) error {
-	return r.completeMovie(ctx, mediaFileID, leaseToken, true)
+	return r.completeMovie(ctx, mediaFileID, leaseToken, true, true)
 }
 
-func (r *MovieMatchQueueRepository) completeMovie(ctx context.Context, mediaFileID int, leaseToken string, attached bool) error {
+func (r *MovieMatchQueueRepository) completeMovie(ctx context.Context, mediaFileID int, leaseToken string, attached, handOff bool) error {
 	if err := r.requireConfigured(); err != nil {
 		return err
 	}
@@ -563,7 +564,7 @@ func (r *MovieMatchQueueRepository) completeMovie(ctx context.Context, mediaFile
         )
         SELECT * FROM rerun UNION ALL SELECT * FROM finished UNION ALL SELECT * FROM attaching
     `, mediaFileID, leaseToken, attached)
-	return r.finishExtras(ctx, row, mediaFileID, attached)
+	return r.finishExtras(ctx, row, mediaFileID, attached, handOff)
 }
 
 func (r *MovieMatchQueueRepository) DeleteByFolder(ctx context.Context, folderID int) (int, error) {
@@ -644,7 +645,7 @@ func (r *MovieMatchQueueRepository) UpdateFailure(ctx context.Context, mediaFile
 		WHERE media_file_id = $1 AND lease_token = $7
 	 RETURNING media_folder_id, deferred_extra_paths, updated_at, lease_token, extra_former_owners
     `, mediaFileID, message, kind, detail, intervalLiteral(movieQueueRetryDelay), intervalLiteral(matchQueueRetryMaxDelay), leaseToken)
-	return r.finishExtras(ctx, row, mediaFileID, false)
+	return r.finishExtras(ctx, row, mediaFileID, false, false)
 }
 
 // RetryNowByFolder explicitly wakes every queued row, including parked and

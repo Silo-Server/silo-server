@@ -559,6 +559,56 @@ func TestStrayEpisodeLeavesFolderExtraToMovieDB(t *testing.T) {
 	}
 }
 
+// When the stray episode's job runs after the movie's, the movie's job leaves
+// the folder extra to it. Skipping the episode must then hand the extra to
+// the movie instead of dropping it until the next scan.
+func TestSkippedEpisodeHandsFolderExtraToMovieDB(t *testing.T) {
+	h := newIngestHarness(t, &stubTMDB{movies: []catalogMovie{batman}})
+	folder := h.movieLibrary(t, t.TempDir())
+	dir := filepath.Join(folder.Paths[0], "Batman (1943)")
+	movie := writeMovieFile(t, dir, "Batman (1943).mkv")
+	episode := writeMovieFile(t, filepath.Join(dir, "Season 01"), "Batman S01E01.mkv")
+	writeMovieFile(t, filepath.Join(dir, "Extras"), "Featurette.mkv")
+	ctx := t.Context()
+	result, err := h.scan.ScanFolder(ctx, folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	delay := func(interval string) {
+		t.Helper()
+		if _, err := h.pool.Exec(ctx, `UPDATE movie_match_queue SET available_at = NOW() + $2::interval
+			WHERE media_file_id = (SELECT id FROM media_files WHERE file_path = $1)`, episode, interval); err != nil {
+			t.Fatal(err)
+		}
+	}
+	delay("1 hour")
+	if err := h.scan.RetryDeferredExtras(ctx, folder, result); err != nil {
+		t.Fatal(err)
+	}
+	files := scanner.NewFileRepository(h.pool)
+	queue := metadata.NewMovieMatchQueueRepository(h.pool, files)
+	worker := metadata.NewMatchWorker(h.service, files, 1, 1, time.Hour)
+	worker.SetMovieFileClaimer(queue)
+	queue.SetExtraAttacher(worker.MovieExtraAttacher(h.scan.AttachMovieExtras))
+	extras := catalog.NewExtraRepository(h.pool)
+	var item fileItem
+	for _, step := range []string{"movie", "episode"} {
+		jobs, err := queue.ClaimByFolderAndPathPrefix(ctx, folder.ID, dir, 1, time.Time{})
+		if err != nil || len(jobs) != 1 {
+			t.Fatalf("%s: claim: %v, %v", step, jobs, err)
+		}
+		if !worker.ProcessMovieClaimForTest(ctx, jobs[0]) {
+			t.Fatalf("%s: job was not processed", step)
+		}
+		item = h.expectMatched(t, movie, batman)
+		delay("0")
+	}
+	got, err := extras.ListWithFilesByParentID(ctx, item.contentID)
+	if err != nil || len(got) != 1 || got[0].Title != "Featurette" {
+		t.Fatalf("after the skipped episode: got %+v, %v; want the featurette", got, err)
+	}
+}
+
 // Hold a real claim until ingest has exhausted its retries. Releasing it
 // then models a slow pre-link lookup without depending on wall time.
 type heldMovieClaim struct {

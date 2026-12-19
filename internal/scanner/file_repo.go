@@ -3531,12 +3531,13 @@ func findExtraParentForStem(ctx context.Context, db fileQueryer, folderID int, d
 }
 
 // Rows marked missing still count: dropping them could leave a sibling as the sole
-// owner and bind the extra to the wrong item. An unlinked file counts only
-// while a movie match job holds it: the matcher leaves a skipped file, such
-// as a stray episode, unlinked for good. The stem lookup still counts every
-// unlinked file, so a new movie's own trailer waits for its match. Rows at
-// excludePaths are ignored: they are extras still carrying a primary link
-// from before they were classified.
+// owner and bind the extra to the wrong item. A movie library queues each
+// movie file as it writes it, so there an unlinked file counts only while a
+// match job holds it: the matcher leaves a skipped file, such as a stray
+// episode, unlinked for good. Other libraries queue later or not at all, and
+// the stem lookup always counts unlinked files, so a new movie's own trailer
+// waits for its match. Rows at excludePaths are ignored: they are extras
+// still carrying a primary link from before they were classified.
 func findExtraParentForDir(ctx context.Context, db fileQueryer, folderID int, dir, extraPath string, excludePaths []string) (extraParent, error) {
 	if excludePaths == nil {
 		excludePaths = []string{}
@@ -3552,9 +3553,10 @@ func findExtraParentForDir(ctx context.Context, db fileQueryer, folderID int, di
 			  AND mf.file_path LIKE $2 ESCAPE '\'
 			  AND mf.file_path <> ALL($3::text[])
 			  AND mf.extra_id IS NULL
-			  AND (mf.content_id IS NOT NULL OR mf.episode_id IS NOT NULL OR (mf.missing_since IS NULL AND EXISTS (
-				SELECT 1 FROM movie_match_queue q
-				WHERE q.media_file_id = mf.id AND q.state IN ('pending', 'parked'))))
+			  AND (mf.content_id IS NOT NULL OR mf.episode_id IS NOT NULL OR (mf.missing_since IS NULL AND (
+				NOT EXISTS (SELECT 1 FROM media_folders f WHERE f.id = $1 AND lower(trim(f.type)) IN ('movie', 'movies'))
+				OR EXISTS (SELECT 1 FROM movie_match_queue q
+					WHERE q.media_file_id = mf.id AND q.state IN ('pending', 'parked')))))
 			LIMIT 3
 		)
 		SELECT `+extraParentSelection+`
