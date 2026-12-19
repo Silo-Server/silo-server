@@ -83,4 +83,6 @@ type detailBatchOptions struct {
 	// SubtitleDefaults asks for each movie's effective subtitle defaults,
 	// which populateDetailSubtitles reads to pick DefaultSubtitleStreamIndex.
 	SubtitleDefaults bool
+	// Strict prevents a full watched import from retrying failed batches per item.
+	Strict bool
 }

@@ -109,6 +109,7 @@ because each request reads the session, profile, and blob stores.
 | `GET`, `POST /UserItems/{itemId}/UserData` | Read or partially update the current profile's state; POST returns the resulting user-data DTO. |
 | `GET`, `POST /Users/{userId}/Items/{itemId}/UserData` | Legacy aliases with the same profile and item access checks. |
 | `POST`, `DELETE /UserPlayedItems/{itemId}` and `/Users/{userId}/PlayedItems/{itemId}` | Mark played or unplayed; return HTTP 200 and the resulting DTO. POST accepts `datePlayed`. |
+| `GET /Items?IsPlayed=true` and `/Users/{userId}/Items?IsPlayed=true` | Without `Limit`, the watched list returns every visible completed item from `StartIndex` onward. An explicit `Limit` pages the list. Requests with additional filters or sorts that require catalog browsing follow catalog paging rules. |
 | `POST /Users/Configuration`, `/Users/{userId}/Configuration` | Persist profile settings and client presentation preferences; return 204. Current-user responses return effective settings. |
 | `GET`, `POST /DisplayPreferences/{displayPreferencesId}` | Store preferences separately by account, profile, client, and preference ID. Writes return 204. Reads always include `skipBackLength` and `skipForwardLength`, defaulting to 10000 and 30000 ms as Jellyfin does. As in Jellyfin 12, a write without either stores 15000 ms for it, and empty `landing-*` values are dropped. |
 | `GET /Localization/Cultures` | Language choices with two- and three-letter ISO codes. Accepts case-insensitive paths, including `/Localization/cultures`. |
@@ -337,8 +338,13 @@ requested page size, subject to the 1,000-row cap; `Limit=0` requests only the
 count. Longer lists still require paging using `TotalRecordCount` and
 `StartIndex`. An `/Items?Ids=` request without `Limit` returns every named
 item the viewer can see, as in Jellyfin. When it names no collection and also
-filters, searches, or sorts, that list is capped at 1,000 rows. Other `/Items`
-browsing retains the 24-row default.
+filters, searches, or sorts, that list is capped at 1,000 rows. Watched lists
+(`IsPlayed=true`) without `Limit` return every visible completed item from
+`StartIndex` onward unless the request requires catalog browsing. The server
+reads the ordered progress list once per unpaged request. A rewatch during
+detail loading cannot move a title between batches. Catalog visibility and
+details are still checked as each batch loads. Separate requests can see
+different progress orders. Other `/Items` browsing retains the 24-row default.
 
 `/Items?ParentId={boxSetId}` lists a collection's members (movies, series, and
 the episodes of episode-scoped smart collections) in the order the native API

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/url"
 	"runtime/debug"
@@ -3875,8 +3876,8 @@ func (h *ItemsHandler) loadResumeViaSections(ctx context.Context, session *Sessi
 	if err != nil {
 		return nil, 0, err
 	}
-	dtos := h.finishProgressPage(ctx, session, hydrated, query, libraryID)
-	return dtos, len(dtos), nil
+	dtos, err := h.finishProgressPage(ctx, session, hydrated, query, libraryID, false)
+	return dtos, len(dtos), err
 }
 
 type progressHydratedItem struct {
@@ -3936,7 +3937,8 @@ func (h *ItemsHandler) loadParentResume(ctx context.Context, session *Session, q
 	if query.limit > 0 && len(page) > query.limit {
 		page = page[:query.limit]
 	}
-	return h.finishProgressPage(ctx, session, page, query, nil), total, nil
+	dtos, err := h.finishProgressPage(ctx, session, page, query, nil, false)
+	return dtos, total, err
 }
 
 // sortedTypeSet returns the (already lowercased) keys of a type set in a stable
@@ -3992,6 +3994,54 @@ func (h *ItemsHandler) fetchProgressRows(ctx context.Context, session *Session, 
 	return h.userData.ListProgress(ctx, session, status, limit, offset)
 }
 
+const progressBatchMax = 200
+
+// loadProgressFromOffset handles requests that can skip raw rows directly
+// and stop when the page fills, without counting the rest of the history.
+func (h *ItemsHandler) loadProgressFromOffset(ctx context.Context, session *Session, status string, query itemsQuery, resumeFiltered bool) ([]baseItemDTO, int, error) {
+	batchSize := min(max(progressPageCapacity(query.limit)*2, 48), progressBatchMax)
+	result := make([]progressHydratedItem, 0, progressPageCapacity(query.limit))
+	offset := query.startIndex
+	for {
+		progressEntries, err := h.fetchProgressRows(ctx, session, status, query, nil, nil, false, batchSize, offset)
+		if err != nil {
+			return nil, 0, err
+		}
+		if len(progressEntries) == 0 {
+			break
+		}
+		rawCount := len(progressEntries)
+		if resumeFiltered {
+			progressEntries, err = h.userData.FilterResumeProgress(ctx, session, progressEntries)
+			if err != nil {
+				return nil, 0, err
+			}
+		}
+
+		items, err := h.hydrateProgressItems(ctx, session, progressEntries, query.requestedFields, nil)
+		if err != nil {
+			return nil, 0, err
+		}
+		for _, item := range items {
+			if len(result) >= query.limit {
+				break
+			}
+			result = append(result, item)
+		}
+		if len(result) >= query.limit || rawCount < batchSize {
+			break
+		}
+		// As in loadProgressPage, bound the resume scan even when most
+		// rows are dismissed or superseded and the page never fills.
+		if resumeFiltered && offset+rawCount >= resumeScanMaxRows {
+			break
+		}
+		offset += rawCount
+	}
+	dtos, err := h.finishProgressPage(ctx, session, result, query, nil, false)
+	return dtos, 0, err
+}
+
 func (h *ItemsHandler) loadProgressPage(ctx context.Context, session *Session, status string, query itemsQuery, typeSet map[string]bool, libraryID *int) ([]baseItemDTO, int, error) {
 	// Resume views hide dismissed and superseded entries, so the visible list
 	// is sparser than the raw store list. The raw-offset fast path below is
@@ -4003,60 +4053,17 @@ func (h *ItemsHandler) loadProgressPage(ctx context.Context, session *Session, s
 		// once for the request.
 		ctx = catalog.WithDroppedSeriesMemo(ctx)
 	}
-	if len(typeSet) == 0 && libraryID == nil && !query.enableTotalRecordCount && (!resumeFiltered || query.startIndex == 0) {
-		batchSize := min(max(query.limit*2, 48), 200)
-		if batchSize <= 0 {
-			batchSize = 48
-		}
-
-		result := make([]progressHydratedItem, 0, progressPageCapacity(query.limit))
-		offset := query.startIndex
-		for {
-			progressEntries, err := h.fetchProgressRows(ctx, session, status, query, nil, nil, false, batchSize, offset)
-			if err != nil {
-				return nil, 0, err
-			}
-			if len(progressEntries) == 0 {
-				break
-			}
-			rawCount := len(progressEntries)
-			if resumeFiltered {
-				progressEntries, err = h.userData.FilterResumeProgress(ctx, session, progressEntries)
-				if err != nil {
-					return nil, 0, err
-				}
-			}
-
-			items, err := h.hydrateProgressItems(ctx, session, progressEntries, query.requestedFields, libraryID)
-			if err != nil {
-				return nil, 0, err
-			}
-			for _, item := range items {
-				if len(result) >= query.limit {
-					break
-				}
-				result = append(result, item)
-			}
-			if len(result) >= query.limit || rawCount < batchSize {
-				break
-			}
-			// Same bound as the general loop below: the resume fast path filters in
-			// memory via FilterResumeProgress, so a sparse visible set (heavy
-			// watcher with mostly dismissed/superseded recent rows) would otherwise
-			// page to the end of history without ever filling the page. This is the
-			// default Continue Watching shape and the fallback hit when the sections
-			// fetcher is unavailable, so it must be bounded too.
-			if resumeFiltered && offset+rawCount >= resumeScanMaxRows {
-				break
-			}
-			offset += rawCount
-		}
-		return h.finishProgressPage(ctx, session, result, query, libraryID), 0, nil
+	// Importers such as Ryot omit Limit to read the entire watched history.
+	// Use the visible-row scan even without totals so StartIndex skips only
+	// items the profile can see.
+	allPlayed := status == progressStatusCompleted && query.limitDefaulted
+	if !allPlayed && len(typeSet) == 0 && libraryID == nil && !query.enableTotalRecordCount && (!resumeFiltered || query.startIndex == 0) {
+		return h.loadProgressFromOffset(ctx, session, status, query, resumeFiltered)
 	}
 
-	batchSize := min(max(query.limit*3, 48), 200)
-	if batchSize <= 0 {
-		batchSize = 48
+	batchSize := progressBatchMax
+	if !allPlayed {
+		batchSize = min(max(progressPageCapacity(query.limit)*3, 48), progressBatchMax)
 	}
 
 	// Push the type/library predicate into SQL for the completed (watched-items)
@@ -4071,8 +4078,19 @@ func (h *ItemsHandler) loadProgressPage(ctx context.Context, session *Session, s
 	if useFilteredFetch {
 		filteredTypes = sortedTypeSet(typeSet)
 	}
-	fetchProgress := func(off int) ([]upstreamProgress, error) {
-		return h.fetchProgressRows(ctx, session, status, query, filteredTypes, libraryID, useFilteredFetch, batchSize, off)
+	fetchProgress := func(limit, off int) ([]upstreamProgress, error) {
+		return h.fetchProgressRows(ctx, session, status, query, filteredTypes, libraryID, useFilteredFetch, limit, off)
+	}
+	if allPlayed {
+		// A rewatch can move an item across an OFFSET boundary. Read membership
+		// and order in one statement, then hydrate bounded slices of that result.
+		snapshot, err := fetchProgress(math.MaxInt, 0)
+		if err != nil {
+			return nil, 0, err
+		}
+		fetchProgress = func(limit, off int) ([]upstreamProgress, error) {
+			return snapshot[off:min(off+limit, len(snapshot))], nil
+		}
 	}
 
 	items := make([]progressHydratedItem, 0, progressPageCapacity(query.limit))
@@ -4080,7 +4098,7 @@ func (h *ItemsHandler) loadProgressPage(ctx context.Context, session *Session, s
 	offset := 0
 
 	for {
-		progressEntries, err := fetchProgress(offset)
+		progressEntries, err := fetchProgress(batchSize, offset)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -4103,7 +4121,7 @@ func (h *ItemsHandler) loadProgressPage(ctx context.Context, session *Session, s
 			if len(typeSet) > 0 && !typeSet[item.itemType] {
 				continue
 			}
-			if matchedCount >= query.startIndex && len(items) < query.limit {
+			if matchedCount >= query.startIndex && (allPlayed || len(items) < query.limit) {
 				items = append(items, item)
 			}
 			matchedCount++
@@ -4113,7 +4131,7 @@ func (h *ItemsHandler) loadProgressPage(ctx context.Context, session *Session, s
 		if rawCount < batchSize {
 			break
 		}
-		if !query.enableTotalRecordCount && len(items) >= query.limit {
+		if !allPlayed && !query.enableTotalRecordCount && len(items) >= query.limit {
 			break
 		}
 		// Bound the resume scan: never page through more than resumeScanMaxRows of
@@ -4127,9 +4145,8 @@ func (h *ItemsHandler) loadProgressPage(ctx context.Context, session *Session, s
 		// EnableTotalRecordCount, a clamped lower-bound total).
 		//
 		// Gated on resumeFiltered so the completed (watched-items) path is exempt:
-		// there the SQL pre-filter already bounds the scan and clients paginate on
-		// an exact TotalRecordCount, so capping would underreport the total and
-		// drop deep StartIndex pages.
+		// a cap would truncate watched lists, underreport the total and drop
+		// deep StartIndex pages.
 		if resumeFiltered && offset >= resumeScanMaxRows {
 			break
 		}
@@ -4139,40 +4156,53 @@ func (h *ItemsHandler) loadProgressPage(ctx context.Context, session *Session, s
 	if query.enableTotalRecordCount {
 		total = matchedCount
 	}
-	return h.finishProgressPage(ctx, session, items, query, libraryID), total, nil
+	dtos, err := h.finishProgressPage(ctx, session, items, query, libraryID, allPlayed)
+	return dtos, total, err
 }
 
 // finishProgressPage upgrades the returned page to detail-mapped DTOs when
 // the client asked for detail-level Fields, then unwraps to the DTO slice.
-func (h *ItemsHandler) finishProgressPage(ctx context.Context, session *Session, page []progressHydratedItem, query itemsQuery, libraryID *int) []baseItemDTO {
-	h.upgradeProgressPageToDetail(ctx, session, page, query, libraryID)
+func (h *ItemsHandler) finishProgressPage(ctx context.Context, session *Session, page []progressHydratedItem, query itemsQuery, libraryID *int, allPlayed bool) ([]baseItemDTO, error) {
+	if query.needsDetailFields {
+		for batch := range slices.Chunk(page, progressBatchMax) {
+			if err := h.upgradeProgressPageToDetail(ctx, session, batch, query, libraryID, allPlayed); err != nil {
+				return nil, err
+			}
+		}
+	}
 	dtos := make([]baseItemDTO, 0, len(page))
 	for _, item := range page {
 		dtos = append(dtos, item.dto)
 	}
-	return dtos
+	return dtos, nil
 }
 
-// upgradeProgressPageToDetail re-maps the returned page of progress rows
-// through the detail path when the client requested detail-level Fields
-// (e.g. MediaSources). The scan loop in loadProgressPage stays on list-level
-// data so type filtering over long in-progress lists never fans out — the
-// per-ENTRY fanout was the 38s timeout in error-report-2026-05-08.md §6 —
-// but the returned page is bounded by the request limit, so this costs the
-// same as HandleLatest's existing per-item detail path. The listing's
-// MediaSources ARE load-bearing for some clients: Infuse and SenPlayer build
-// their Continue Watching rows from them and discard entries served only the
-// list-level stub.
-func (h *ItemsHandler) upgradeProgressPageToDetail(ctx context.Context, session *Session, page []progressHydratedItem, query itemsQuery, libraryID *int) {
-	if !query.needsDetailFields {
-		return
+// upgradeProgressPageToDetail enriches one batch of visible results. Infuse
+// and SenPlayer need MediaSources in the listing. A watched list can span
+// the entire history, so keep detail lookups and their fallback bounded.
+func (h *ItemsHandler) upgradeProgressPageToDetail(ctx context.Context, session *Session, page []progressHydratedItem, query itemsQuery, libraryID *int, allPlayed bool) error {
+	if err := ctx.Err(); err != nil {
+		if allPlayed {
+			return err
+		}
+		return nil
 	}
 	limit := len(page)
 	upgradeIDs := make([]string, 0, limit)
 	for i := 0; i < limit; i++ {
 		upgradeIDs = append(upgradeIDs, page[i].contentID)
 	}
-	detailsByID := h.batchListItemDetails(ctx, session, upgradeIDs, libraryID, query.requestedFields)
+	var detailsByID map[string]*upstreamItemDetail
+	if allPlayed {
+		// A failed import must not retry the entire history one item at a time.
+		var err error
+		detailsByID, err = h.content.GetItemDetailsByIDs(ctx, session, upgradeIDs, libraryID, detailBatchOptions{Fields: query.requestedFields, Strict: true})
+		if err != nil {
+			return err
+		}
+	} else {
+		detailsByID = h.batchListItemDetails(ctx, session, upgradeIDs, libraryID, query.requestedFields)
+	}
 	for i := 0; i < limit; i++ {
 		detail, ok := detailsByID[page[i].contentID]
 		if !ok || detail == nil {
@@ -4184,6 +4214,7 @@ func (h *ItemsHandler) upgradeProgressPageToDetail(ctx context.Context, session 
 		}
 		page[i].dto = dto
 	}
+	return nil
 }
 
 func (h *ItemsHandler) hydrateProgressItems(ctx context.Context, session *Session, entries []upstreamProgress, fields map[string]bool, libraryID *int) ([]progressHydratedItem, error) {
@@ -4206,14 +4237,8 @@ func (h *ItemsHandler) hydrateProgressItems(ctx context.Context, session *Sessio
 		return nil, err
 	}
 
-	// Resume / progress views deliberately serve list-level data even when the
-	// client requests Fields=People|Chapters|MediaStreams|MediaSources. The
-	// per-entry GetItemDetail fanout this loop used to do scaled to ~5N DB
-	// roundtrips for users with large in-progress lists and was the cause of
-	// the 38s timeout in error-report-2026-05-08.md §6. Standard Jellyfin
-	// clients (Streamyfin, Infuse, Wholphin, Jellyfin-web) refetch
-	// MediaSources via /Items/{id}/PlaybackInfo on play, so the detail data
-	// served here was never load-bearing for the Resume row UX.
+	// Filter and page using list data. finishProgressPage loads requested
+	// details only for the visible rows that will be returned.
 	for _, entry := range entries {
 		if item, ok := itemsByID[entry.MediaItemID]; ok {
 			dto := h.mapper.itemFromList(item, favorites[entry.MediaItemID], &entry, fields)

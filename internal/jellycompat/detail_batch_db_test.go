@@ -11,6 +11,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -78,6 +79,7 @@ func (perItemDetails) GetItemDetailsByIDs(context.Context, *Session, []string, *
 // disabled.
 type detailBatchFixture struct {
 	tracer             *detailBatchTracer
+	userID             int
 	token              string
 	batched, perItem   *detailCallCounter
 	batchedH, perItemH http.Handler
@@ -92,7 +94,7 @@ type detailBatchRequest struct {
 	wantAbsent   []string
 }
 
-func newDetailBatchFixture(tb testing.TB) *detailBatchFixture {
+func newDetailBatchFixture(tb testing.TB, failing *failedEpisodeFiles) *detailBatchFixture {
 	tb.Helper()
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -125,13 +127,19 @@ func newDetailBatchFixture(tb testing.TB) *detailBatchFixture {
 	}
 	itemRepo, episodeRepo, seasonRepo := catalog.NewItemRepository(pool), catalog.NewEpisodeRepository(pool), catalog.NewSeasonRepository(pool)
 	browseRepo, personRepo, folderRepo := catalog.NewBrowseRepository(pool), catalog.NewPersonRepository(pool), catalog.NewFolderRepository(pool)
-	detailSvc := catalog.NewDetailService(itemRepo, episodeRepo, seasonRepo, personRepo, scanner.NewFileRepository(pool))
+	files := scanner.NewFileRepository(pool)
+	var fetcher catalog.FileVersionFetcher = files
+	if failing != nil {
+		failing.FileRepository = files
+		fetcher = failing
+	}
+	detailSvc := catalog.NewDetailService(itemRepo, episodeRepo, seasonRepo, personRepo, fetcher)
 	content := newDirectContentService(browseRepo, itemRepo, seasonRepo, episodeRepo, detailSvc, folderRepo, users, compatAccessFilterResolver(accessFilter), nil)
 	content.catalogUserState = cfg.UserDB.Backend != sqliteUserStoreBackend
 
 	codec := NewResourceIDCodec()
 	session := Session{Token: prefix + "token", ProfileID: "profile-1", PseudoUserID: PseudoUserID(userID, "profile-1"), StreamAppUserID: userID}
-	f := &detailBatchFixture{tracer: tracer, token: session.Token, batched: &detailCallCounter{ContentService: content}, perItem: &detailCallCounter{ContentService: perItemDetails{content}}}
+	f := &detailBatchFixture{userID: userID, tracer: tracer, token: session.Token, batched: &detailCallCounter{ContentService: content}, perItem: &detailCallCounter{ContentService: perItemDetails{content}}}
 	router := func(content ContentService) http.Handler {
 		sessions := NewSessionStore(time.Hour, time.Now)
 		if err := sessions.Put(session); err != nil {
@@ -260,7 +268,10 @@ func seedDetailBatchLibrary(tb testing.TB, pool *pgxpool.Pool, prefix string) (i
 		exec(`INSERT INTO media_items (content_id, type, title) VALUES ($1, 'movie', $2)`, movie, fmt.Sprintf("Movie %d", i))
 		exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, movie, movieLibrary)
 		artworkAndCredits(movie)
-		addFile(models.MediaFile{ContentID: movie, MediaFolderID: movieLibrary, FilePath: "/" + movie + ".mkv", Duration: 6000})
+		addFile(models.MediaFile{ContentID: movie, MediaFolderID: movieLibrary, FilePath: "/" + movie + ".mkv", Duration: 6000, AudioTracks: []models.AudioTrack{{Language: "en", Codec: "aac"}}})
+		if err := store.SetProgressAt(ctx, "profile-1", movie, 6000, 6000, true, watchedAt.Add(-time.Hour)); err != nil {
+			tb.Fatal(err)
+		}
 	}
 	exec(`INSERT INTO media_item_backdrops (content_id, ordinal, path, source_path) VALUES ($1, 1, 'local/' || $1 || '/cc/backdrop/original.r1.webp', 'file:///media/fanart-1.jpg')`, prefix+"movie-0")
 	return userID, movieLibrary
@@ -283,7 +294,7 @@ func (f *detailBatchFixture) serve(tb testing.TB, h http.Handler, path string) [
 // lookups only for what the batch leaves out, and to a statement budget. Each
 // response must be byte for byte the one per-item lookups build.
 func TestCompatDetailBatchesMatchPerItemDB(t *testing.T) {
-	f := newDetailBatchFixture(t)
+	f := newDetailBatchFixture(t, nil)
 	for _, rq := range f.requests {
 		before := f.tracer.count()
 		batched := f.serve(t, f.batchedH, rq.path)
@@ -338,5 +349,113 @@ func TestCompatEpisodeDetailPanicIsolationDB(t *testing.T) {
 	}
 	if got[broken] != nil || got[healthy] == nil {
 		t.Fatalf("expected only the healthy series to return details, got %v", got)
+	}
+}
+
+type failedEpisodeFiles struct {
+	*scanner.FileRepository
+	individual atomic.Int32
+}
+
+func (*failedEpisodeFiles) ListByEpisodeIDs(context.Context, []string) (map[string][]*models.MediaFile, error) {
+	return nil, errors.New("episode files unavailable")
+}
+
+func (f *failedEpisodeFiles) GetByEpisodeID(ctx context.Context, id string) ([]*models.MediaFile, error) {
+	f.individual.Add(1)
+	return f.FileRepository.GetByEpisodeID(ctx, id)
+}
+
+type failedDetailProgress struct {
+	userstore.UserStore
+	individual atomic.Int32
+}
+
+func (*failedDetailProgress) ListProgressByMediaItems(context.Context, string, []string) (map[string]userstore.WatchProgress, error) {
+	return nil, errors.New("progress unavailable")
+}
+
+func (s *failedDetailProgress) GetProgress(ctx context.Context, profile, id string) (*userstore.WatchProgress, error) {
+	s.individual.Add(1)
+	return s.UserStore.GetProgress(ctx, profile, id)
+}
+
+type failedMovieAudio struct {
+	userstore.UserStore
+	individual atomic.Int32
+}
+
+func (*failedMovieAudio) ListAudioPreferences(context.Context, string, []string) (map[string]*userstore.AudioPreference, bool, error) {
+	return nil, true, errors.New("audio preferences unavailable")
+}
+
+func (s *failedMovieAudio) GetAudioPreference(ctx context.Context, profile, id string) (*userstore.AudioPreference, error) {
+	s.individual.Add(1)
+	return s.UserStore.GetAudioPreference(ctx, profile, id)
+}
+
+type failedMovieSettings struct {
+	userstore.UserStore
+	individual atomic.Int32
+}
+
+func (s *failedMovieSettings) ListSettingValuesForResolution(ctx context.Context, query userstore.SettingResolutionQuery) ([]userstore.SettingValue, error) {
+	if len(query.SeriesIDs) > 1 {
+		return nil, errors.New("audio settings unavailable")
+	}
+	s.individual.Add(1)
+	return s.UserStore.ListSettingValuesForResolution(ctx, query)
+}
+
+func TestWatchedImportBatchFailureDB(t *testing.T) {
+	t.Run("episode files", func(t *testing.T) {
+		files := &failedEpisodeFiles{}
+		f := newDetailBatchFixture(t, files)
+		checkWatchedBatchFailure(t, f, &files.individual, "Episode", 4)
+	})
+	t.Run("progress", func(t *testing.T) {
+		f := newDetailBatchFixture(t, nil)
+		content := f.batched.ContentService.(*directContentService)
+		store, err := content.storeProvider.ForUser(t.Context(), f.userID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		progress := &failedDetailProgress{UserStore: store}
+		content.storeProvider = &completedProgressStoreProvider{store: progress}
+		checkWatchedBatchFailure(t, f, &progress.individual, "Episode", 4)
+	})
+	t.Run("movie audio", func(t *testing.T) {
+		f := newDetailBatchFixture(t, nil)
+		content := f.batched.ContentService.(*directContentService)
+		store, err := content.storeProvider.ForUser(t.Context(), f.userID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Run("preferences", func(t *testing.T) {
+			audio := &failedMovieAudio{UserStore: store}
+			content.detailSvc.SetUserStoreProvider(&completedProgressStoreProvider{store: audio})
+			checkWatchedBatchFailure(t, f, &audio.individual, "Movie", 3)
+		})
+		t.Run("settings", func(t *testing.T) {
+			settings := &failedMovieSettings{UserStore: store}
+			content.detailSvc.SetUserStoreProvider(&completedProgressStoreProvider{store: settings})
+			checkWatchedBatchFailure(t, f, &settings.individual, "Movie", 3)
+		})
+	})
+}
+
+func checkWatchedBatchFailure(t *testing.T, f *detailBatchFixture, individual *atomic.Int32, kind string, want int32) {
+	t.Helper()
+	path := "/Items?IsPlayed=true&Fields=MediaSources&IncludeItemTypes=" + kind
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	req.Header.Set("X-Emby-Token", f.token)
+	rec := httptest.NewRecorder()
+	f.batchedH.ServeHTTP(rec, req)
+	if rec.Code != http.StatusInternalServerError || individual.Load() != 0 {
+		t.Fatalf("import status %d, individual reads %d", rec.Code, individual.Load())
+	}
+	body := f.serve(t, f.batchedH, path+"&Limit=4")
+	if individual.Load() != want || !bytes.Contains(body, []byte(`"MediaSources":[{`)) {
+		t.Fatalf("paged fallback: %d individual reads, body %s", individual.Load(), body)
 	}
 }

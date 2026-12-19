@@ -442,6 +442,28 @@ func TestGetEpisodeDetailsForSeriesResolvesPreferencesOncePerSeries(t *testing.T
 	if allStatements != oneStatements {
 		t.Fatalf("statements = %d for %d episodes, %d for one", allStatements, len(episodes), oneStatements)
 	}
+
+	// Watched imports can include a whole series in another language.
+	if _, err := f.pool.Exec(t.Context(), `UPDATE episodes SET default_metadata_language='en', overview='Overview' WHERE series_id=$1`, f.ids["series"]); err != nil {
+		t.Fatal(err)
+	}
+	importQueries := func(ids []string) int64 {
+		t.Helper()
+		f.queries.calls.Store(0)
+		details, err := f.svc.GetEpisodeDetailsForSeriesWithOptions(t.Context(), f.ids["series"], ids, AccessFilter{ProfilePreferredLanguage: "fr"}, EpisodeDetailBatchOptions{Strict: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, id := range ids {
+			if d := details[id]; d == nil || d.PendingTranslationLanguage != "fr" {
+				t.Fatalf("missing pending French translation for %s", id)
+			}
+		}
+		return f.queries.calls.Load()
+	}
+	if one, all := importQueries(episodes[:1]), importQueries(episodes); all != one {
+		t.Fatalf("localized import used %d statements for %d episodes, %d for one", all, len(episodes), one)
+	}
 }
 
 // Under a presentation library the batch checks every episode's membership in
