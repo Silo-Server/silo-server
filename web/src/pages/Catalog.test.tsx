@@ -118,6 +118,7 @@ vi.mock("@/components/ItemGrid", () => ({
     totalItems?: number;
     pageSize?: number;
     loading?: boolean;
+    libraryId?: number;
     narrowPosterActions?: boolean;
     onVisibleRangeChange?: (start: number, end: number) => void;
   }) => {
@@ -254,6 +255,23 @@ describe("Catalog page", () => {
     );
     expect(mockItemGrid).toHaveBeenCalled();
     expect(markup).not.toContain("Find films, series, performances");
+  });
+
+  it("scopes ItemGrid links to the library on a library row Explore all page", () => {
+    appInitialEntries = ["/catalog?source=section&scope=library&section_id=recent&library_id=17"];
+    staticApp();
+    expect(mockItemGrid.mock.calls.at(-1)?.[0].libraryId).toBe(17);
+  });
+
+  it("keeps ItemGrid links unscoped on Home Explore all and library collection pages", () => {
+    appInitialEntries = ["/catalog?source=section&scope=home&section_id=recent&library_id=17"];
+    staticApp();
+    expect(mockItemGrid.mock.calls.at(-1)?.[0].libraryId).toBeUndefined();
+
+    mockItemGrid.mockClear();
+    appInitialEntries = ["/catalog?source=library_collection&collection_id=c1&library_id=17"];
+    staticApp();
+    expect(mockItemGrid.mock.calls.at(-1)?.[0].libraryId).toBeUndefined();
   });
 
   it("keeps the virtual grid estimate out of the catalog count", () => {

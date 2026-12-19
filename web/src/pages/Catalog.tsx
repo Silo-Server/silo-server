@@ -541,6 +541,11 @@ function CatalogResults({
               pages={catalogQuery.data?.pages ?? new Map()}
               pageSize={limit}
               loading={catalogQuery.isLoading}
+              libraryId={
+                state.source === "section" && state.scope === "library"
+                  ? state.library_id
+                  : undefined
+              }
               onVisibleRangeChange={handleVisibleRangeChange}
               narrowPosterActions={state.source === "favorites" || state.source === "watchlist"}
               selectionMode={isHistorySource && selectionMode}
