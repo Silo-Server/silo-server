@@ -7,7 +7,7 @@ import "time"
 
 // Protocol is the protocol name the capability advertises. Every signing
 // prefix and label starts with it.
-const Protocol = "silo-sync-v1"
+const Protocol = "silo-sync-v2"
 
 // Purpose names what a signed message is for. The route picks the purpose it
 // expects; a message signed for one purpose never verifies as another,
@@ -41,7 +41,7 @@ func (p Purpose) known() bool {
 }
 
 // signingPrefix starts the bytes a signature covers:
-// "silo-sync-v1.<purpose>.<payload as sent>".
+// "silo-sync-v2.<purpose>.<payload as sent>".
 const signingPrefix = Protocol + "."
 
 // ReplyLabel is the KDF label of the sealed reply key.
@@ -49,8 +49,8 @@ const ReplyLabel = Protocol + ".reply"
 
 // Sizes, in bytes, of the binary values on the wire.
 const (
-	// SignatureSize is an ECDSA P-256 signature as r || s.
-	SignatureSize = 64
+	// SignatureSize includes the ML-DSA-44 verification key followed by the signature.
+	SignatureSize = 1312 + 2420
 	// ChallengeSize is a server challenge.
 	ChallengeSize = 32
 	// GrantIDSize is a grant's single-use ID.

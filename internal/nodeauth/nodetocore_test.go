@@ -104,7 +104,7 @@ func TestSignatureDirectionsDoNotCrossVerify(t *testing.T) {
 
 	// Node to core, replayed at the node.
 	nodeSigned := nodeSignedServerRequest(t, http.MethodGet, "http://node.test", "http://node.test/status", nil, testNow)
-	if err := verify(nodeSigned, testNodeKey, testNow); !errors.Is(err, ErrUnauthorized) {
+	if err := verifySignedAt(nodeSigned, testNodeKey, testNow); !errors.Is(err, ErrUnauthorized) {
 		t.Fatalf("node-to-core signature verified as core-to-node: %v", err)
 	}
 	if err := verifySignedAt(nodeSigned, testNodeKey, testNow); !errors.Is(err, ErrUnauthorized) {
@@ -121,7 +121,7 @@ func signedRequestWithKey(t *testing.T, key string) *http.Request {
 	if err := sign(client, "http://node.test", key, testNow); err != nil {
 		t.Fatal(err)
 	}
-	if err := verify(httptestRequestFrom(client), key, testNow); err != nil {
+	if err := verifySignedAt(httptestRequestFrom(client), key, testNow); err != nil {
 		t.Fatalf("control: core-to-node signature does not verify: %v", err)
 	}
 	return httptestRequestFrom(client)
@@ -269,14 +269,13 @@ func TestSignWithUsesTheKeyringKey(t *testing.T) {
 		}
 	}
 	req = httptest.NewRequest(http.MethodGet, "/status", nil)
-	if err := SignProxy(req, "http://node.test", sharedSecret(testSecret)); err != nil || Verify(req, testSecret) != nil {
+	if err := SignWith(req, TargetProxy, "http://node.test", sharedSecret(testSecret)); err != nil || VerifySigned(req, testSecret) != nil {
 		t.Fatalf("a shared-secret keyring does not sign like sign: %v", err)
 	}
 }
 
-// VerifySigned is Verify without the legacy bearer: a node verifying with its
-// own key never accepts that key sent in clear.
-func TestVerifySignedRefusesTheLegacyBearer(t *testing.T) {
+// A node verifying with its own key never accepts that key sent in clear.
+func TestVerifySignedRefusesABearer(t *testing.T) {
 	r := httptest.NewRequest(http.MethodGet, "/status", nil)
 	r.Header.Set("Authorization", "Bearer "+testNodeKey)
 	if err := VerifySigned(r, testNodeKey); !errors.Is(err, ErrUnauthorized) {

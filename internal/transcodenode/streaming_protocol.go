@@ -34,9 +34,12 @@ func ProtocolStreaming() []workerprotocol.Operation {
 		headerParameter   = "header"
 		sessionParameter  = "session_id"
 		textMedia         = "text/plain"
-		streamToken       = "X-Silo-Stream-Token"
+		streamToken       = streamTokenHeader
 		binaryFormat      = "binary"
 	)
+	// relayPermit ends each description: these routes take a relay permit as
+	// well as the node's own key (requireBearerOrRelayPermit).
+	const relayPermit = " A proxy that holds no node key signs with a relay permit for this transport and operation (Silo-Relay-HMAC-SHA256) in place of the node's key; a permit that does not cover the request is a 401."
 	mounts := []struct {
 		path, handler, kind string
 		methods             []string
@@ -49,7 +52,7 @@ func ProtocolStreaming() []workerprotocol.Operation {
 	for _, mount := range mounts {
 		for _, method := range mount.methods {
 			op := workerprotocol.Operation{Listener: listener, Method: method, Path: mount.path, Handler: "(*internal/transcodenode.Server)." + mount.handler, AuthClass: bearerClass, Responses: map[string]*huma.Response{}, Parameters: []*huma.Param{{Name: sessionParameter, In: pathParameter, Required: true, Schema: &huma.Schema{Type: huma.TypeString}}}}
-			token := &huma.Param{Name: streamToken, In: headerParameter, Schema: &huma.Schema{Type: huma.TypeString}, Description: "Stream token a relay forwards; the node passes it unread to the core's resolve, which verifies it. Not a native user access token."}
+			token := &huma.Param{Name: streamToken, In: headerParameter, Schema: &huma.Schema{Type: huma.TypeString}, Description: "Stream token a relay forwards; the node passes it unread to the core's resolve, which verifies it. Not a native user access token. A relay permit's signature covers it."}
 			op.Parameters = append(op.Parameters, token)
 			binary := &huma.MediaType{Schema: &huma.Schema{Type: huma.TypeString, Format: binaryFormat}}
 			text := &huma.MediaType{Schema: &huma.Schema{Type: huma.TypeString}}
@@ -81,6 +84,7 @@ func ProtocolStreaming() []workerprotocol.Operation {
 					statuses = append(statuses, 416, 500)
 				}
 			}
+			op.Description += relayPermit
 			for _, status := range statuses {
 				op.Responses[strconv.Itoa(status)] = &huma.Response{Description: http.StatusText(status), Content: map[string]*huma.MediaType{textMedia: text}}
 			}

@@ -268,3 +268,33 @@ func TestNormalizeAdminSettingTranscodePreset(t *testing.T) {
 		t.Fatalf("EffectiveAdminSettings(Quality) = %q, want %q", got, "quality")
 	}
 }
+
+// The min-resume percentage must stay under the watched threshold, but a
+// fixed time into playback has no percentage, so a stale high percentage
+// left behind under the minutes unit does not block a save.
+func TestValidateAdminSettingsMinResumeUnit(t *testing.T) {
+	percent := map[string]string{"playback.watched_threshold": "90", "playback.min_resume_threshold": "95"}
+	if err := ValidateAdminSettings(percent); err == nil {
+		t.Fatal("a min-resume percentage above the watched threshold was accepted")
+	}
+	minutes := map[string]string{
+		"playback.watched_threshold":    "90",
+		"playback.min_resume_threshold": "95",
+		"playback.min_resume_unit":      "minutes",
+		"playback.min_resume_minutes":   "1",
+	}
+	if err := ValidateAdminSettings(minutes); err != nil {
+		t.Fatalf("minutes unit: %v", err)
+	}
+	for key, value := range map[string]string{
+		"playback.min_resume_unit":    "seconds",
+		"playback.min_resume_minutes": "0",
+	} {
+		if _, err := NormalizeAdminSetting(key, value); err == nil {
+			t.Fatalf("%s=%q was accepted", key, value)
+		}
+	}
+	if got, err := NormalizeAdminSetting("playback.min_resume_minutes", "61"); err == nil {
+		t.Fatalf("min_resume_minutes=61 was accepted as %q", got)
+	}
+}

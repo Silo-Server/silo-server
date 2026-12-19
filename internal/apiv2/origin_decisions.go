@@ -686,6 +686,7 @@ var capabilityMembers = map[string]capabilityMember{
 	"getPlaybackControlSocketCapabilities allowed": {governs: []string{"createPlaybackControlSocketTicket"}},
 	"getProgressCapabilities allowed":              {governs: []string{"syncProgress", "listProgress"}},
 	"getRatingsCapability allowed":                 {governs: []string{"setRating"}},
+	"getUnavailableEpisodesCapability allowed":     {governs: []string{"listCatalogItemUnavailableEpisodes", "getCatalogItemRequestState"}},
 	"getSettingsContractCapabilities allowed":      {governs: []string{"getSettingsContract"}},
 	"getShuffleCapability allowed":                 {governs: []string{"createShuffle"}},
 	"getThemeSongsCapability allowed":              {governs: []string{"createThemeSongPlayback"}},

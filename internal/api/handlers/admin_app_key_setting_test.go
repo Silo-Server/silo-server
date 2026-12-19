@@ -113,7 +113,7 @@ func (f *switchWriteFixture) account(t *testing.T, label string, password bool) 
 
 func (f *switchWriteFixture) deviceKey(t *testing.T, userID int, kind, via string) string {
 	t.Helper()
-	public := make([]byte, 65)
+	public := make([]byte, 32)
 	if _, err := rand.Read(public); err != nil {
 		t.Fatal(err)
 	}

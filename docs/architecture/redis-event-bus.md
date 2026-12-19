@@ -14,8 +14,9 @@ and events stay in the process.
 The bus has seven channels: `silo:catalog`, `silo:admin`, `silo:playback`,
 `silo:logs`, `silo:events`, `silo:transcode-move` and `silo:playback:control`.
 Code, logs and other documents use these names. `silo:transcode-move` carries
-only transcode move requests from proxy nodes, so subscribers that react to
-every `silo:playback` message never see them. `silo:playback:control` carries
+only the transcode move requests an API server publishes for a proxy that could
+not reach a transcode node, so subscribers that react to every `silo:playback`
+message never see them. `silo:playback:control` carries
 only the playback control relay's addressed requests and replies
 ([playback control relay](playback-control-relay.md)).
 
@@ -91,8 +92,10 @@ server to move to.
   of the list. Collection rows, rows containing episodes and rows for
   profiles with maturity limits expire at 15 minutes.
 - Keep every Redis channel name under `silo:`. A Redis ACL user can be granted
-  channels by pattern (`&silo:*`), and a node that is refused a subscription
-  exits at startup.
+  channels by pattern (`&silo:*`), and the Redis connection check refuses a
+  user who is not granted every channel
+  ([admin settings](../admin-settings-api.md)). A user granted the channels
+  by name has to be granted every channel listed above.
 - A Sentinel subscription has to notice a silent master by itself. Read
   through `pubsub.Channel()`, it stays on a master that froze for as long as
   the connection stays open.

@@ -2121,10 +2121,22 @@
       "value": "Пропустить пересказ"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "Похоже, этот видеофайл повреждён. Попробуйте другую версию или сообщите о проблеме администратору сервера."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "Назад"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "Пропущен повреждённый фрагмент видео."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2844,7 +2856,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "Размывать миниатюру серии, пока вы не начнёте её смотреть, чтобы изображение не раскрывало сюжет."
+      "value": "Размывать миниатюру серии, пока вы не начнёте её смотреть."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2868,7 +2880,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "Резервный язык, который Silo предпочитает для названий, описаний и обложек."
+      "value": "Предпочитаемый язык названий, описаний и обложек, если они доступны."
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2898,7 +2910,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "Показывать на странице элемента рекомендуемый минимальный возраст зрителя от рекомендательного сервиса, например Common Sense Media."
+      "value": "Показывать рекомендуемый возраст зрителей на страницах фильмов и сериалов. Не ограничивает воспроизведение."
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -3018,7 +3030,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "Показывать раздел «Аудиокниги» в навигации."
+      "value": "Показывать медиатеки с аудиокнигами в навигации."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -4009,6 +4021,18 @@
     {
       "type": 0,
       "value": "Количество серий у неначатых сериалов"
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "Переопределения для отдельного профиля для пользовательских значков на постерах, заданных на сервере."
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "Пользовательские значки на постерах"
     }
   ],
   "settingsManifest.ui.custom_css.description": [
@@ -84931,6 +84955,178 @@
       "value": "Цвета"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "Удалить"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "Пользовательское наложение и назначенные им значки будут удалены со всех карточек. Загруженные изображения останутся в библиотеке изображений."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "Удалить наложение «"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "»?"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "Удалить наложение «"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "»"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "Управляйте пользовательскими значками на постерах, заданными через API v2 с ключом API "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ". Они основаны на явных списках фильмов и сериалов или на коллекциях и часто синхронизируются внешними инструментами, например Kometa."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "Пользовательских наложений пока нет. Задайте их через API v2 или подключите сторонний инструмент наложений с ключом API admin:overlays."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось удалить пользовательское наложение."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось обновить пользовательское наложение."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "Пользовательские наложения"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "Загрузка пользовательских наложений…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · Выбранные элементы"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "Коллекция"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "Исходная коллекция удалена."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " название"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " названия"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " названий"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " названия"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -93121,6 +93317,60 @@
       "value": "Меньший прогресс не учитывается."
     }
   ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Единица измерения"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "минуты воспроизведения"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "минут воспроизведения"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "минут воспроизведения"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "минуты воспроизведения"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% длительности"
+    }
+  ],
   "web.admin.settings.providers.clear": [
     {
       "type": 0,
@@ -99276,7 +99526,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Показывать в «Продолжить просмотр» после (%)"
+      "value": "Показывать в «Продолжить просмотр» после"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [
@@ -120181,6 +120431,24 @@
       "value": "server"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "Адрес скопирован"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось скопировать адрес. Выделите и скопируйте его вручную."
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "На iPhone, iPad или Mac выберите «Войти по коду» в Silo. Если вы используете то же устройство, вставьте адрес сервера и код."
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -120191,6 +120459,12 @@
     {
       "type": 0,
       "value": "Код скопирован"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "Скопировать адрес"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -120227,6 +120501,18 @@
     {
       "type": 0,
       "value": "Ввести код вручную"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "Чтобы создать аккаунт, введите адрес сервера и код в Silo. Любой, у кого есть этот код, может присоединиться вместо вас. Никому его не сообщайте."
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "Чтобы войти, введите адрес сервера и код в Silo. Любой, у кого есть этот код, может войти в этот аккаунт. Никому его не сообщайте."
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -179648,6 +179934,12 @@
     {
       "type": 0,
       "value": "Год"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "Пользовательские"
     }
   ],
   "web.settings.overlays.category.metadata.description": [

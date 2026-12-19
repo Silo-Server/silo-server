@@ -42,6 +42,7 @@ import {
   type V2Body,
   type V2Result,
 } from "@/api/v2/request";
+import { rereadSeasonStates } from "@/components/realtimeCatalogInvalidation";
 import { adminKeys, libraryKeys } from "../keys";
 import { toast } from "sonner";
 import { t } from "@/i18n";
@@ -1002,6 +1003,7 @@ export function useImportCatalogSeed() {
         queryClient.invalidateQueries({ queryKey: adminKeys.jobs("catalog_import") });
         return;
       }
+      void rereadSeasonStates(queryClient);
       toast.success(
         t("web.admin.libraries.toast.imported", {
           items: t("web.admin.libraries.toast.importedItems", {

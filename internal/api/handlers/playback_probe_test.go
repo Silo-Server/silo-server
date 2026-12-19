@@ -76,6 +76,12 @@ func TestPlaybackProbeRedirectPicksTheProxyThatServesProbes(t *testing.T) {
 				if !strings.HasPrefix(target, current.URL+"/stream/bandwidth-probe/") {
 					t.Fatalf("probe target = %q, want the proxy at %s", target, current.URL)
 				}
+				// The token is bound to that proxy (row id 2), so the older one
+				// cannot serve it.
+				claims, err := streamtoken.Verify(path.Base(strings.SplitN(target, "?", 2)[0]), handler.JWTSecret)
+				if err != nil || claims.ProxyNodeID != 2 {
+					t.Fatalf("probe token proxy = %v, %v; want 2", claims, err)
+				}
 			}
 		})
 	}
@@ -87,6 +93,21 @@ func TestPlaybackProbeRedirectRefusesWhenNoProxyServesProbes(t *testing.T) {
 	for _, egress := range []config.PlaybackEgressPreference{config.PlaybackEgressProxyOnly, config.PlaybackEgressPreferProxy} {
 		t.Run(string(egress), func(t *testing.T) {
 			handler := probeHandler(probeProxyStub(t))
+			target, err := handler.PlaybackProbeRedirect(probePolicyContext(egress), 7, 1024, "", "")
+			assertProbeUnavailable(t, target, err)
+		})
+	}
+}
+
+// A proxy with no row id cannot be bound, so it counts as one that serves no
+// probes: the probe neither goes to it nor measures the API path instead.
+func TestPlaybackProbeRedirectRefusesAProxyWithoutRowID(t *testing.T) {
+	for _, egress := range []config.PlaybackEgressPreference{config.PlaybackEgressProxyOnly, config.PlaybackEgressPreferProxy} {
+		t.Run(string(egress), func(t *testing.T) {
+			handler := probeHandler()
+			pool := nodepool.NewProxyPool()
+			pool.SetNodes([]*nodepool.Node{{URL: probeProxyStub(t, playback.TransportFeatureBandwidthProbeV1).URL, Enabled: true, Healthy: true}})
+			handler.NodePlanner = nodepool.NewPlanner(pool, nodepooltest.NewTranscodePool())
 			target, err := handler.PlaybackProbeRedirect(probePolicyContext(egress), 7, 1024, "", "")
 			assertProbeUnavailable(t, target, err)
 		})
