@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/page/PageHeader";
 import { Button } from "@/components/ui/button";
 import { useFavorites } from "@/hooks/queries/favorites";
 import { useOnboardingFlow } from "@/hooks/queries/onboarding";
+import { usePrefetchTasteSeedItems } from "@/hooks/queries/tasteSeed";
 import { TourHost } from "@/components/onboarding/TourHost";
 import { NotInterestedList } from "@/components/settings/NotInterestedList";
 import { useT } from "@/i18n";
@@ -17,6 +18,7 @@ import { useT } from "@/i18n";
 export default function PersonalizeSettings() {
   const t = useT();
   const { data: favorites } = useFavorites();
+  usePrefetchTasteSeedItems();
   const favoriteCount = favorites?.length ?? 0;
   const [replaying, setReplaying] = useState(false);
   // Fetch lazily: the flow only loads when the user asks for a replay.

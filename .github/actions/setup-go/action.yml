@@ -1,16 +1,29 @@
 name: Set up Go for this repository
 description: >-
-  Installs the latest Go 1.27 patch, a shared module cache, a
-  per-commit build cache, and the stub frontend bundle that cmd/silo embeds,
+  Installs the latest patch for the Go version in go.mod, a shared module cache, a
+  shared build cache, and the stub frontend bundle that cmd/silo embeds,
   then waits for the libvips install the job started before checkout.
 
 inputs:
   cache-name:
-    description: >-
-      Distinguishes the build cache of one job from another's. Jobs compile
-      different things (a lint job type-checks, a test job builds test
-      binaries), so each keeps a cache that matches its own work.
+    description: The job that supplies the build cache for this compilation mode.
     required: true
+
+  fallback-cache-name:
+    description: Optional secondary cache-name prefix to restore when cache-name has not been saved yet.
+    default: ''
+
+  read-only:
+    description: Skip marking cache entries for pruning when another job saves this cache.
+    default: 'false'
+
+  use-tmpfs:
+    description: Mount tmpfs for the Go module and build caches to avoid disk contention during restore (auto disables tmpfs for full-tree lint/router).
+    default: 'auto'
+
+  limit-lint-memory:
+    description: Limit Go compilation parallelism and skip inlining/DWARF for internal/apiv2.
+    default: 'auto'
 
 outputs:
   cache-key:
@@ -25,19 +38,69 @@ outputs:
     description: Whether the shared module cache matched its exact key.
     value: ${{ steps.modules.outputs.cache-hit }}
 
+  toolchain-cache-key:
+    description: The primary key for the cached Go toolchain.
+    value: go-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.semver }}-${{ github.run_id }}
+
+  toolchain-cache-hit:
+    description: Whether the cached Go toolchain already matched the resolved version.
+    value: ${{ startsWith(steps.toolchain.outputs.cache-matched-key, format('go-toolchain-{0}-{1}-{2}-', runner.os, runner.arch, steps.go.outputs.semver)) }}
+
+  go-semver:
+    description: The resolved Go semantic version without the leading go prefix.
+    value: ${{ steps.go.outputs.semver }}
+
 runs:
   using: composite
   steps:
+    # If the release manifest is unavailable, setup-go can pick an older
+    # patch from the runner image. Never accept one below the module minimum.
+    - name: Read the minimum Go version
+      id: minimum
+      shell: bash
+      run: |
+        version=$(awk '$1 == "go" { print $2; exit }' go.mod)
+        [[ "$version" =~ ^[0-9]+[.][0-9]+([.][0-9]+)?$ ]]
+        series=$(awk -F. '{ print $1 "." $2 }' <<< "$version")
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+        echo "series=$series" >> "$GITHUB_OUTPUT"
+
+    # Pre-populate the toolcache with the latest cached patch in this minor
+    # series so setup-go hits the local toolcache instead of downloading and
+    # extracting Go on every job. check-latest still upgrades automatically when
+    # a newer patch releases upstream.
+    - name: Restore the cached Go toolchain
+      id: toolchain
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/go-toolchain-cache
+        key: go-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ steps.minimum.outputs.series }}.999
+        restore-keys: |
+          go-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ steps.minimum.outputs.series }}.
+
+    - name: Stage the cached Go toolchain
+      if: steps.toolchain.outputs.cache-matched-key != ''
+      shell: bash
+      run: |
+        mkdir -p "$RUNNER_TOOL_CACHE/go"
+        for dir in "$RUNNER_TEMP/go-toolchain-cache"/*; do
+          [ -d "$dir" ] || continue
+          ver=$(basename "$dir")
+          if [ ! -e "$RUNNER_TOOL_CACHE/go/$ver" ]; then
+            mv "$dir" "$RUNNER_TOOL_CACHE/go/$ver"
+          fi
+        done
+
     # setup-go's own cache is keyed on go.mod and written only on a
     # miss, so between dependency bumps every run restored a build cache
     # from weeks ago and recompiled the tree. The cache below is keyed on the
     # commit and restored by prefix, so each run starts from the newest
     # cache any earlier run saved.
     - name: Set up Go
-      uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
-        go-version: '>=1.27 <1.28'
-        # Without check-latest, an older 1.27 cached on the runner image wins
+        go-version: '~${{ steps.minimum.outputs.version }}'
+        # Without check-latest, an older patch cached on the runner image wins
         # and govulncheck fails on standard library fixes it lacks.
         check-latest: true
         cache: false
@@ -45,10 +108,41 @@ runs:
     - name: Read the Go version
       id: go
       shell: bash
-      run: echo "version=$(go env GOVERSION)" >> "$GITHUB_OUTPUT"
+      run: |
+        version=$(go env GOVERSION)
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+        echo "semver=${version#go}" >> "$GITHUB_OUTPUT"
+
+    # Build internal/apiv2 with and without tests one at a time when linting
+    # the whole tree on one runner so the two compilers never compete for
+    # memory. Sharded apiv2 jobs pass apiv2-gcflags to keep full parallelism
+    # while skipping inlining and DWARF generation for internal/apiv2.
+    - name: Limit memory use during Go lint
+      if: inputs.limit-lint-memory == 'true' || inputs.limit-lint-memory == 'apiv2-gcflags' || (inputs.limit-lint-memory == 'auto' && (inputs.cache-name == 'lint' || inputs.cache-name == 'router'))
+      shell: bash
+      env:
+        LIMIT_MODE: ${{ inputs.limit-lint-memory }}
+      run: |
+        if [[ "$LIMIT_MODE" == apiv2-gcflags ]]; then
+          echo 'GOFLAGS="-gcflags=github.com/Silo-Server/silo-server/internal/apiv2=-l -dwarf=false"' >> "$GITHUB_ENV"
+        else
+          echo 'GOFLAGS=-p=1 "-gcflags=github.com/Silo-Server/silo-server/internal/apiv2=-l -dwarf=false"' >> "$GITHUB_ENV"
+        fi
+        echo "GOMEMLIMIT=10GiB" >> "$GITHUB_ENV"
+
+    # Keeping the module and build caches on tmpfs avoids ext4 metadata writes
+    # across tens of thousands of small cache files during restore and build.
+    # Memory-heavy lint jobs opt out via use-tmpfs: 'false' so the analyzer
+    # keeps the runner's full RAM.
+    - name: Keep the Go caches in memory
+      if: inputs.use-tmpfs == 'true' || (inputs.use-tmpfs == 'auto' && inputs.cache-name != 'lint' && inputs.cache-name != 'router' && inputs.cache-name != 'vet')
+      shell: bash
+      run: |
+        mkdir -p ~/go/pkg/mod ~/.cache/go-build
+        sudo mount -t tmpfs -o "size=3G,uid=$(id -u),gid=$(id -g),mode=0755" tmpfs ~/go/pkg/mod
+        sudo mount -t tmpfs -o "size=10G,uid=$(id -u),gid=$(id -g),mode=0755" tmpfs ~/.cache/go-build
 
     - name: Restore the shared Go module cache
-      if: runner.environment == 'github-hosted'
       id: modules
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -57,36 +151,7 @@ runs:
         restore-keys: |
           go-mod-${{ runner.os }}-${{ steps.go.outputs.version }}-
 
-    # During lint, go list can compile internal/apiv2 with and without tests
-    # at the same time. Both compilers together nearly fill the runner's
-    # 16 GiB. Build one package at a time and keep the build cache on disk.
-    - name: Limit memory use during Go lint
-      if: runner.environment == 'github-hosted' && inputs.cache-name == 'lint'
-      shell: bash
-      run: |
-        echo "GOFLAGS=-p=1" >> "$GITHUB_ENV"
-        echo "GOMEMLIMIT=10GiB" >> "$GITHUB_ENV"
-
-    # The restore below unpacks the build cache while libvips installs in the
-    # background. On tmpfs, those writes and the job's compile output stay off
-    # the disk the install writes to. The path, and so the cache key, is unchanged.
-    #
-    # The vet cache stays on disk. It holds three builds of the tree (Linux
-    # vet, darwin vet, the trimmed darwin node build), about 6 GB for one
-    # commit, and after a go.sum change the restored entries push it past
-    # the tmpfs's 8 GB (half the runner's memory). Go drops cache writes it
-    # has no room for, and route-inventory's go list then fails reading back
-    # a cgo file list it could not write. The decision lives here, not in the
-    # workflow, because pull requests run main's workflow but their own actions.
-    - name: Keep the Go build cache in memory
-      if: runner.environment == 'github-hosted' && inputs.cache-name != 'vet' && inputs.cache-name != 'lint'
-      shell: bash
-      run: |
-        mkdir -p ~/.cache/go-build
-        sudo mount -t tmpfs -o "uid=$(id -u),gid=$(id -g),mode=0755" tmpfs ~/.cache/go-build
-
     - name: Restore the Go build cache
-      if: runner.environment == 'github-hosted'
       id: cache
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -95,19 +160,20 @@ runs:
         restore-keys: |
           go-${{ inputs.cache-name }}-${{ runner.os }}-${{ steps.go.outputs.version }}-${{ hashFiles('go.sum') }}-
           go-${{ inputs.cache-name }}-${{ runner.os }}-${{ steps.go.outputs.version }}-
+          ${{ inputs.fallback-cache-name != '' && format('go-{0}-{1}-{2}-{3}-', inputs.fallback-cache-name, runner.os, steps.go.outputs.version, hashFiles('go.sum')) || '' }}
 
     - name: Mark restored Go cache entries unused
-      if: runner.environment == 'github-hosted'
       shell: bash
       env:
         DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        READ_ONLY: ${{ inputs.read-only }}
       run: |
         cache_dir="$(go env GOCACHE)"
         mkdir -p "$cache_dir"
         # A fresh trim stamp stops Go's daily trim from deleting restored entries before the job uses them.
         date +%s > "$cache_dir/trim.txt"
         # Only default-branch pushes prune and save GOCACHE; PRs and schedules skip touching every cache file.
-        if [[ "$GITHUB_REF_NAME" == "$DEFAULT_BRANCH" && "$GITHUB_EVENT_NAME" != pull_request && "$GITHUB_EVENT_NAME" != schedule ]]; then
+        if [[ "$READ_ONLY" != true && "$GITHUB_REF_NAME" == "$DEFAULT_BRANCH" && "$GITHUB_EVENT_NAME" != pull_request && "$GITHUB_EVENT_NAME" != schedule ]]; then
           # Go marks use at most hourly; epoch mtimes force used entries to advance and leave unused entries at epoch.
           find "$cache_dir" -mindepth 2 -maxdepth 2 \( -name '*-a' -o -name '*-d' \) -exec touch -d '@0' {} +
         fi

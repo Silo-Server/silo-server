@@ -334,6 +334,7 @@ func (reg *Registry) listAllowedTitles(ctx context.Context, cursors *Cursors, in
 	if p != nil {
 		return nil, p
 	}
+	reg.attachCustomOverlaysFromContext(ctx, catalogItemPtrs(items)...)
 	return &AllowedTitleCollectionOutput{Body: AllowedTitleCollection{Collection: Paginated(items, next)}}, nil
 }
 

@@ -328,17 +328,16 @@ func (p overlayPlanNode) cardLookup() (limit, scan overlayPlanNode, ok bool) {
 // files, so the planner, which estimates every card from the table average
 // outside its most common values, does not take each card to own one; with
 // one file per card every plan costs about the same and the choice between
-// them depends on rows other tests leave behind. The test's media_items
-// cleanup removes them.
-func insertOverlayFillerSeries(t *testing.T, pool *pgxpool.Pool, prefix string, folder, count int) {
+// them depends on rows other tests leave behind.
+func insertOverlayFillerSeries(t *testing.T, tx pgx.Tx, prefix string, folder, count int) {
 	t.Helper()
 	const fillerFiles = 12
-	if _, err := pool.Exec(t.Context(), `INSERT INTO media_items (content_id, type, title, status, genres)
+	if _, err := tx.Exec(t.Context(), `INSERT INTO media_items (content_id, type, title, status, genres)
 		SELECT $1 || n, 'series', 'Filler ' || n, 'matched', '{}' FROM generate_series(1, $2) n`,
 		prefix, count); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(t.Context(), `INSERT INTO media_files (content_id, media_folder_id, file_path, resolution)
+	if _, err := tx.Exec(t.Context(), `INSERT INTO media_files (content_id, media_folder_id, file_path, resolution)
 		SELECT $1 || n, $2, $1 || n || '-' || f || '.mkv', '1080p'
 		FROM generate_series(1, $3) n, generate_series(1, $4) f`, prefix, folder, count, fillerFiles); err != nil {
 		t.Fatal(err)
@@ -351,7 +350,7 @@ const overlaySharedSeries, overlaySharedEpisodes = 20, 12
 // the main folder and a 1080p copy in the copies folder, and returns their
 // content IDs. A profile limited to the copies sees only the lower-ranked
 // half of each card's files.
-func insertOverlaySharedSeries(t *testing.T, pool *pgxpool.Pool, prefix string, main, copies int) []string {
+func insertOverlaySharedSeries(t *testing.T, tx pgx.Tx, prefix string, main, copies int) []string {
 	t.Helper()
 	for _, statement := range []struct {
 		sql  string
@@ -369,7 +368,7 @@ func insertOverlaySharedSeries(t *testing.T, pool *pgxpool.Pool, prefix string, 
 			(VALUES ($4::integer, '2160p'), ($5::integer, '1080p')) l (folder, resolution)`,
 			[]any{prefix, overlaySharedSeries, overlaySharedEpisodes, main, copies}},
 	} {
-		if _, err := pool.Exec(t.Context(), statement.sql, statement.args...); err != nil {
+		if _, err := tx.Exec(t.Context(), statement.sql, statement.args...); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -394,23 +393,18 @@ type overlayRankIndexSeed struct {
 // holds filler series and 1080p copies of the shared series, whose 4K files
 // are in big. The filler makes copies a fifth of the table, like a library
 // of second copies on a real server.
-func seedOverlayRankIndex(t *testing.T, pool *pgxpool.Pool, prefix string) overlayRankIndexSeed {
+func seedOverlayRankIndex(t *testing.T, tx pgx.Tx, prefix string) overlayRankIndexSeed {
 	t.Helper()
 	var seed overlayRankIndexSeed
 	for name, id := range map[string]*int{"big": &seed.big, "small": &seed.small, "long": &seed.long, "copies": &seed.copies} {
-		if err := pool.QueryRow(t.Context(), `INSERT INTO media_folders (type, name, enabled)
+		if err := tx.QueryRow(t.Context(), `INSERT INTO media_folders (type, name, enabled)
 			VALUES ('mixed', $1, TRUE) RETURNING id`, prefix+name).Scan(id); err != nil {
 			t.Fatal(err)
 		}
 	}
-	t.Cleanup(func() {
-		ctx := context.Background()
-		_, _ = pool.Exec(ctx, `DELETE FROM media_items WHERE content_id LIKE $1 || '-%'`, prefix)
-		_, _ = pool.Exec(ctx, `DELETE FROM media_folders WHERE id = ANY($1)`, []int{seed.big, seed.small, seed.long, seed.copies})
-	})
-	insertOverlayFillerSeries(t, pool, prefix+"-filler-", seed.big, 300)
-	insertOverlayFillerSeries(t, pool, prefix+"-copy-filler-", seed.copies, 150)
-	seed.shared = insertOverlaySharedSeries(t, pool, prefix+"-shared-", seed.big, seed.copies)
+	insertOverlayFillerSeries(t, tx, prefix+"-filler-", seed.big, 300)
+	insertOverlayFillerSeries(t, tx, prefix+"-copy-filler-", seed.copies, 150)
+	seed.shared = insertOverlaySharedSeries(t, tx, prefix+"-shared-", seed.big, seed.copies)
 	bigSeries, smallSeries, longSeries := prefix+"-big-series", prefix+"-small-series", prefix+"-long-series"
 	const movies = 300
 	series := []any{bigSeries, overlayBigEpisodes, seed.big, smallSeries, overlaySmallEpisodes, seed.small, longSeries, overlayLongEpisodes, seed.long}
@@ -439,7 +433,7 @@ func seedOverlayRankIndex(t *testing.T, pool *pgxpool.Pool, prefix string) overl
 			[]any{prefix, seed.big, movies}},
 		{`ANALYZE media_files`, nil},
 	} {
-		if _, err := pool.Exec(t.Context(), statement.sql, statement.args...); err != nil {
+		if _, err := tx.Exec(t.Context(), statement.sql, statement.args...); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -507,7 +501,18 @@ func TestOverlaySummariesReadWinnersFromRankIndexDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	seed := seedOverlayRankIndex(t, pool, fmt.Sprintf("overlay-rank-index-%d", time.Now().UnixNano()))
+	// Keep both plans on the transaction that seeded the files. Rolling it
+	// back avoids cascading thousands of deletes through the catalog triggers.
+	tx, err := pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := tx.Rollback(context.Background()); err != nil {
+			t.Error(err)
+		}
+	})
+	seed := seedOverlayRankIndex(t, tx, fmt.Sprintf("overlay-rank-index-%d", time.Now().UnixNano()))
 	const files = overlayBigEpisodes + overlaySmallEpisodes + overlayLongEpisodes + overlayMovieCards
 	const sharedFiles = overlaySharedSeries * overlaySharedEpisodes // in each of big and copies
 	for _, tc := range []overlayRankIndexCase{
@@ -520,10 +525,10 @@ func TestOverlaySummariesReadWinnersFromRankIndexDB(t *testing.T) {
 	} {
 		query, args := overlaySummariesQuery(tc.cards, tc.filter)
 		var custom []byte
-		if err := pool.QueryRow(t.Context(), "EXPLAIN (ANALYZE, FORMAT JSON) "+query, args...).Scan(&custom); err != nil {
+		if err := tx.QueryRow(t.Context(), "EXPLAIN (ANALYZE, FORMAT JSON) "+query, args...).Scan(&custom); err != nil {
 			t.Fatal(err)
 		}
-		for kind, raw := range map[string][]byte{"custom": custom, "generic": explainPlayableTargetPlan(t, pool, query, args)} {
+		for kind, raw := range map[string][]byte{"custom": custom, "generic": explainPlayableTargetPlan(t, tx.Conn(), query, args)} {
 			checkOverlayRankIndexPlan(t, kind, tc, raw)
 		}
 	}

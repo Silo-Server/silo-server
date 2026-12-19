@@ -44,13 +44,15 @@ func (s *Service) ReplicaGate() ReplicaGate {
 // connections are unavailable: when the replica gate says so, or when the
 // engine is stopped for a stated cause such as a failed start. A restart in
 // progress or a start still held for its handler is not a cause. It also
-// replaces the reachability row with this process's passive estimate, so the
+// replaces the nat_mapping row with the engine's own STUN evidence when it has
+// some, and the reachability row with this process's passive estimate, so the
 // status read, the check's log and the replica's log show one row; the caller
 // holds s.mu and not the lifecycle lock.
 func (s *Service) projectDirect(features []Feature, enabled bool) {
 	if !enabled {
 		return
 	}
+	s.overlayNATMapping(features)
 	s.overlayReachability(features, time.Now())
 	reason := ""
 	if gate := s.ReplicaGate(); !gate.Available {

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -507,4 +508,19 @@ func TestReleaseJobStartsAnAskedCatchUpOnlyAfterAPassThatSucceeded(t *testing.T)
 			}
 		})
 	}
+}
+
+func TestOnDemandProfileRefreshReleasesPendingKey(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w, marker := newRefreshTestWorker()
+		w.locker = &fakeLocker{held: true}
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		go w.profileRefreshLoop(ctx)
+		w.RequestProfileRefresh(ctx, 7, "p")
+		synctest.Wait()
+		if marker.calls != 1 || !w.claimProfileRefresh(profileRefreshKey(7, "p")) {
+			t.Fatal("queued request failed to defer to the other server and release its pending key")
+		}
+	})
 }

@@ -139,7 +139,8 @@ type Node struct {
 	// DrainStateDrained once nothing is left. Rewritten by every check, like
 	// Healthy. Off the v1 wire for the same reason as DrainRequested.
 	DrainState DrainState `json:"-"`
-	// KeyIssued reports that this transcode node has a node key stored. The
+	// KeyIssued reports that this node has a node key stored: a transcode
+	// node, which takes no work without one, or a proxy that was issued one. The
 	// key itself never leaves the credential registry, so no reader of a Node
 	// can serialize it. Off the v1 wire, which is frozen; v2 maps it
 	// explicitly.

@@ -216,6 +216,7 @@ var restoredFlagColumns = map[string]string{
 	"admin_playback_history.measured":                         whyHistory,
 	"admin_playback_history.route_facts_recorded":             whyHistory,
 	"autoscan_settings.id":                                    whyKey,
+	"custom_overlays.default_enabled":                         whyShown,
 	"download_artifacts.progress_unavailable":                 whyFacts,
 	"download_artifacts.tone_map_dv_bl_compat_id_present":     whyFacts,
 	"download_artifacts.tone_map_dv_bl_present":               whyFacts,

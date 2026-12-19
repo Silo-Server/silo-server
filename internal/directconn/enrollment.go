@@ -16,9 +16,9 @@ import (
 )
 
 const (
-	// enrollmentLease is how long one enrollment, and the ticket that names it,
+	// EnrollmentLease is how long one enrollment, and the ticket that names it,
 	// stays valid. Clients renew at half of it.
-	enrollmentLease = 10 * time.Minute
+	EnrollmentLease = 10 * time.Minute
 	// maxDirectDevicesPerAccount counts only unexpired leases. The store refuses
 	// a new device over the cap instead of evicting an old one.
 	maxDirectDevicesPerAccount = 32
@@ -215,7 +215,7 @@ func (c *Coordination) Enroll(ctx context.Context, req EnrollRequest) (Enrollmen
 	now := c.clock()
 	// The ticket carries whole seconds, so the lease end is cut to match: the
 	// ticket, the reported expiry and the stored lease then end together.
-	expires := now.Add(enrollmentLease).Truncate(time.Second)
+	expires := now.Add(EnrollmentLease).Truncate(time.Second)
 	if ref.Account == "" || ref.Device == "" || req.NodeKey.IsZero() || !now.Before(expires) {
 		return Enrollment{}, fmt.Errorf("%w: enrollment identity or deadline", protocol.ErrInvalid)
 	}

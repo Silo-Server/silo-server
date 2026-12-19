@@ -204,15 +204,29 @@ func (f *fakeRequests) BrowseGenre(_ context.Context, viewer mediarequests.Viewe
 	return f.browse(viewer, "genre", slug, mediaType, sort, page)
 }
 
-func (f *fakeRequests) Follow(_ context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, tmdbID int) (mediarequests.RequestState, error) {
-	if err := f.record(viewer, "follow", mediaType, tmdbID); err != nil {
+func (f *fakeRequests) Follow(_ context.Context, viewer mediarequests.Viewer, target mediarequests.FollowTarget) (mediarequests.RequestState, error) {
+	if err := f.record(viewer, "follow", target.MediaType, target.TMDBID); err != nil {
 		return mediarequests.RequestState{}, err
 	}
 	return mediarequests.RequestState{Status: mediarequests.StatusPending, Reason: "already_requested", Following: true}, nil
 }
 
-func (f *fakeRequests) Unfollow(_ context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, tmdbID int) error {
-	return f.record(viewer, "unfollow", mediaType, tmdbID)
+func (f *fakeRequests) Unfollow(_ context.Context, viewer mediarequests.Viewer, target mediarequests.FollowTarget) error {
+	return f.record(viewer, "unfollow", target.MediaType, target.TMDBID)
+}
+
+// SeasonRequestState offers season 1 and reports season 2 as requested by
+// someone else, not yet followed by the viewer.
+func (f *fakeRequests) SeasonRequestState(_ context.Context, _ mediarequests.Viewer, title mediarequests.SeasonRequestTitle) (mediarequests.SeasonRequestState, error) {
+	switch title.Season {
+	case 1:
+		return mediarequests.SeasonRequestState{State: mediarequests.SeasonRequestRequestable, Request: &mediarequests.CreateRequestInput{
+			MediaType: mediarequests.MediaTypeSeries, TMDBID: title.TMDBID, TVDBID: title.TVDBID, IMDbID: title.IMDbID, Title: title.Title, Year: title.Year, Seasons: []int{title.Season},
+		}}, nil
+	case 2:
+		return mediarequests.SeasonRequestState{State: mediarequests.SeasonRequestRequested, TMDBID: title.TMDBID}, nil
+	}
+	return mediarequests.SeasonRequestState{State: mediarequests.SeasonRequestNone}, nil
 }
 
 func requestDeps(svc *fakeRequests) Dependencies {
@@ -313,5 +327,58 @@ func TestGrantedAppRequestAttribution(t *testing.T) {
 	rec = do(t, h, http.MethodPost, Prefix+"/requests/r-1/cancel", "{}", app)
 	if rec.Code != http.StatusOK || lifecycle.viewer != viewer {
 		t.Fatalf("cancel: %d, viewer %+v", rec.Code, lifecycle.viewer)
+	}
+}
+
+func TestCatalogRequestRejectsStaleOffer(t *testing.T) {
+	deps, _ := catalogDeps(t)
+	service := fixtureRequests()
+	deps.Requests = service
+	h := NewHandler(deps)
+	viewer := with(bearer(memberToken), "X-Profile-Id", "p-owner")
+	rec := do(t, h, http.MethodGet, Prefix+"/catalog/items/series:signal-harbor-S01/request-state", "", viewer)
+	var offer struct {
+		Request map[string]any `json:"request"`
+	}
+	decodeBody(t, rec.Body, &offer)
+	if rec.Code != http.StatusOK || offer.Request == nil {
+		t.Fatalf("reading offer: %d", rec.Code)
+	}
+	// The old card names a different provider title from the current catalog.
+	offer.Request["tmdb_id"] = 900000044
+	body, err := json.Marshal(offer.Request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec = do(t, h, http.MethodPost, Prefix+"/requests", string(body), viewer)
+	if rec.Code != http.StatusConflict || service.lastCreate.TMDBID != 0 {
+		t.Fatalf("stale offer: HTTP %d, submitted TMDB ID %d", rec.Code, service.lastCreate.TMDBID)
+	}
+
+	// The main match is current, but provider IDs on the card are stale.
+	offer.Request["tmdb_id"] = 900000041
+	offer.Request["tvdb_id"] = 900000045
+	offer.Request["imdb_id"] = "tt900000046"
+	body, err = json.Marshal(offer.Request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec = do(t, h, http.MethodPost, Prefix+"/requests", string(body), viewer)
+	got := service.lastCreate
+	if rec.Code != http.StatusCreated || got.CatalogSeason == nil || got.TVDBID == nil || *got.TVDBID != 900000042 || got.IMDbID != "tt900000043" {
+		t.Fatalf("current offer: HTTP %d, submitted %+v", rec.Code, got)
+	}
+}
+
+func TestCatalogFollowRejectsRematchedSeries(t *testing.T) {
+	deps, _ := catalogDeps(t)
+	deps.Requests = fixtureRequests()
+	h := NewHandler(deps)
+	viewer := with(bearer(memberToken), "X-Profile-Id", "p-owner")
+	for _, method := range []string{http.MethodPut, http.MethodDelete} {
+		rec := do(t, h, method, Prefix+"/requests/follows/series/900000044?catalog_season_id=series:signal-harbor-S02", "", viewer)
+		if rec.Code != http.StatusConflict {
+			t.Errorf("%s stale follow: HTTP %d, want 409", method, rec.Code)
+		}
 	}
 }

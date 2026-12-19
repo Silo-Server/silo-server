@@ -1027,9 +1027,12 @@ return a proxy origin instead of a relative path:
 
 Those URLs still carry no credential of any kind — no `st`, no token path
 segment, no query parameter. The proxy is told what to serve out of band, and
-authenticates the caller itself: it validates the same access token against the
-same live login session the API checks, so revoking a session stops proxy
-playback immediately, exactly as it stops API playback. A server with no proxy
+has the API authenticate the caller: the API validates the same access token
+against the same live login session it checks for itself, so revoking a
+session stops proxy playback as it stops API playback. A proxy may reuse an
+allowed answer for up to two seconds, and learns of revocations about once a
+second, so there the stop can lag by that much
+([proxy nodes](proxy-nodes.md#grant-authorization)). A server with no proxy
 pool, or one that cannot record the handoff, simply keeps the attempt on the API
 origin — the URLs above are an addition a plan may make, never one a client may
 assume. The escalation described just above therefore applies only when no proxy
@@ -1781,8 +1784,11 @@ running transport is not reused even by a `track_change` that changes nothing,
 and the replacement starts elsewhere. A `failure_recovery` or
 `seek_failure_recovery` from such a node doesn't exclude the failed plan's key
 either: the node failed, not the recipe, so the same recipe can run on another
-node. If the dead node was the only proxy a progressive remux could use, the
-remux has no route left and is planned as HLS on a transcode node instead. The
+node. A recovery that moves the media between the direct path and the regular
+one keeps the key for the same reason, within the limits in
+[Media Transport](../direct-connections-api.md#media-transport). If the dead
+node was the only proxy a progressive remux could use, the remux has no route
+left and is planned as HLS on a transcode node instead. The
 pool's health flag cannot be trusted for this: it changes only at the next health
 sweep, up to 30 seconds after the node went away, and until then the node still
 looks healthy. A progressive remux reconnects with `seek_reanchor`, which skips
@@ -3107,7 +3113,12 @@ replan that would otherwise record.
 An Auto start or replan without `bandwidth_estimate_kbps` plans with the
 connection's current reading, the one `GET /api/v2/playback/connection`
 reports, as a `probe` estimate, so a client that starts before it has read its
-reading still plans under it. A seek replay keeps the stored request, a
+reading still plans under it. A request served over the direct path reads the
+device's direct connection instead, and takes its reading only when that
+connection holds a current probe: a `playback_sample` there raises the probe
+but gives no estimate alone, because it is a lower bound and clients store a
+direct probe only from a test the viewer starts. A seek replay keeps the stored
+request, a
 request with `learned_limit: "ignore"` gets no reading (a Cast start sends
 `ignore` and no estimate, and the sender's reading is not the receiver's
 link), and the reading is never recorded. Auto plans with the lower of the

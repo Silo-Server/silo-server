@@ -2105,10 +2105,22 @@
       "value": "דילוג על התקציר"
     }
   ],
+  "player.error.damagedVideo": [
+    {
+      "type": 0,
+      "value": "נראה שקובץ הווידאו הזה פגום. אפשר לנסות גרסה אחרת או לדווח על הבעיה למנהל השרת."
+    }
+  ],
   "player.goBack": [
     {
       "type": 0,
       "value": "חזרה"
+    }
+  ],
+  "player.notice.skippedDamage": [
+    {
+      "type": 0,
+      "value": "בוצע דילוג על אזור פגום בסרטון."
     }
   ],
   "player.scrubber.endsAt": [
@@ -2754,7 +2766,7 @@
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
-      "value": "טשטוש התמונה הממוזערת של פרק עד שמתחילים לצפות בו, כדי שהתמונה לא תחשוף את העלילה."
+      "value": "טשטוש התמונה הממוזערת של פרק עד שמתחילים לצפות בו."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.label": [
@@ -2778,7 +2790,7 @@
   "settingsManifest.catalog.metadata_language.description": [
     {
       "type": 0,
-      "value": "השפה החלופית ש-Silo מעדיף לכותרות, לתיאורים ולתמונות."
+      "value": "השפה המועדפת לכותרות, לתיאורים ולתמונות, כשהיא זמינה."
     }
   ],
   "settingsManifest.catalog.metadata_language.label": [
@@ -2808,7 +2820,7 @@
   "settingsManifest.catalog.show_advisory_age.description": [
     {
       "type": 0,
-      "value": "הצגת גיל צפייה מינימלי מומלץ משירות המלצות לצפייה, כמו Common Sense Media, בדף הפריט."
+      "value": "הצגת גיל הצפייה המומלץ בדפי הפריטים. לא מגביל את ההפעלה."
     }
   ],
   "settingsManifest.catalog.show_advisory_age.label": [
@@ -2928,7 +2940,7 @@
   "settingsManifest.nav.show_audiobooks.description": [
     {
       "type": 0,
-      "value": "הצגת האזור ”ספרי שמע” בניווט."
+      "value": "הצגת ספריות של ספרי שמע בניווט."
     }
   ],
   "settingsManifest.nav.show_audiobooks.label": [
@@ -3919,6 +3931,18 @@
     {
       "type": 0,
       "value": "מספר הפרקים בסדרות שלא התחלת"
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "התאמות לכל פרופיל של תגי פוסטר מותאמים אישית שהוגדרו בשרת."
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "תגי פוסטר מותאמים אישית"
     }
   ],
   "settingsManifest.ui.custom_css.description": [
@@ -75732,6 +75756,160 @@
       "value": "צבעים"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "מחיקה"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "הפעולה מסירה את שכבת-העל המותאמת אישית ואת שיוכי התגים שלה מכל הכרטיסים. תמונות שהועלו נשארות בספריית התמונות."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "למחוק את ”"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”?"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "מחיקת שכבת-העל "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "ניהול תגי פוסטר מותאמים אישית שהוגדרו דרך API v2 עם מפתח API מסוג "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", המבוססים על רשימות פריטים מפורשות או על אוספים, ולעיתים קרובות מסונכרנים על ידי כלים חיצוניים כמו Kometa."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "אין עדיין שכבות-על מותאמות אישית. אפשר להגדיר אותן דרך API v2 או לחבר כלי שכבות-על של צד שלישי עם מפתח API מסוג admin:overlays."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה למחוק את שכבת-העל המותאמת אישית."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לעדכן את שכבת-העל המותאמת אישית."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "שכבות-על מותאמות אישית"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "מתבצעת טעינה של שכבות-העל המותאמות אישית…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · פריטים מפורשים"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "אוסף"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "האוסף שעליו מבוססת שכבת-העל נמחק."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "פריט אחד"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " פריטים"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " פריטים"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -83750,6 +83928,52 @@
       "value": "התקדמות מתחת לערך הזה לא נלקחת בחשבון."
     }
   ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "יחידה"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "דקה מתחילת ההפעלה"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "דקות מתחילת ההפעלה"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "דקות מתחילת ההפעלה"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% ממשך הפריט"
+    }
+  ],
   "web.admin.settings.providers.clear": [
     {
       "type": 0,
@@ -89842,7 +90066,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "הצגה בשורה ”המשך צפייה” אחרי (%)"
+      "value": "הצגה בשורה ”המשך צפייה” אחרי"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [
@@ -109311,6 +109535,24 @@
       "value": "server"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "הכתובת הועתקה"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה להעתיק את הכתובת. יש לבחור אותה ולהעתיק אותה ידנית."
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "במכשיר iPhone,\u200F iPad או Mac, יש לבחור באפשרות ”התחברות עם קוד” ב-Silo. אם מדובר באותו מכשיר, יש להדביק את כתובת השרת ואת הקוד."
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -109321,6 +109563,12 @@
     {
       "type": 0,
       "value": "הקוד הועתק"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "העתקת הכתובת"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -109357,6 +109605,18 @@
     {
       "type": 0,
       "value": "הזנת הקוד באופן ידני"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "כדי ליצור את החשבון שלך, יש להזין ב-Silo את כתובת השרת ואת הקוד. כל מי שיש לו את הקוד הזה יכול להצטרף במקומך. יש לשמור אותו בסוד."
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "כדי להתחבר, יש להזין ב-Silo את כתובת השרת ואת הקוד. כל מי שיש לו את הקוד הזה יכול להתחבר לחשבון הזה. יש לשמור אותו בסוד."
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -163735,6 +163995,12 @@
     {
       "type": 0,
       "value": "שנה"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "מותאמים אישית"
     }
   ],
   "web.settings.overlays.category.metadata.description": [
