@@ -9,7 +9,7 @@
  */
 
 export const SETTINGS_API_VERSION = 1;
-export const SETTINGS_REVISION = 35;
+export const SETTINGS_REVISION = 38;
 
 export interface SettingSuggestedOption {
   value: string;
@@ -317,6 +317,8 @@ export const SETTING_KEYS = {
   UI_CARD_QUICK_ACTIONS_ENABLED: "ui.card_quick_actions_enabled",
   /** Episode counts on unstarted shows */
   UI_CARD_UNSTARTED_EPISODE_COUNTS: "ui.card_unstarted_episode_counts",
+  /** Custom poster badges */
+  UI_CUSTOM_CARD_OVERLAYS: "ui.custom_card_overlays",
   /** Custom CSS */
   UI_CUSTOM_CSS: "ui.custom_css",
   /** Custom theme variables */
@@ -427,8 +429,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     resolutionOrder: ["profile", "default"],
     defaultValue: false,
     label: "Blur unwatched episode images",
-    description:
-      "Blur an episode's thumbnail until you start watching it, so the image does not give away the story.",
+    description: "Blur an episode's thumbnail until you start watching it.",
     category: "catalog",
     control: "switch",
     platforms: ["web", "ios", "tvos", "macos", "android", "android_tv"],
@@ -460,7 +461,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     resolutionOrder: ["profile", "default"],
     defaultValue: null,
     label: "Metadata language",
-    description: "Fallback language Silo prefers for titles, descriptions, and artwork.",
+    description: "Preferred language for titles, descriptions, and artwork when available.",
     category: "catalog",
     control: "select",
     suggestedOptions: "catalog_metadata_languages",
@@ -492,8 +493,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     resolutionOrder: ["profile", "default"],
     defaultValue: false,
     label: "Show advisory age",
-    description:
-      "Show a recommended minimum viewer age from an advisory service, such as Common Sense Media, on item detail.",
+    description: "Show suggested viewer ages on title pages. Doesn't restrict playback.",
     category: "catalog",
     control: "switch",
   },
@@ -611,9 +611,9 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     scopes: ["client_local"],
     scopeIntroducedIn: [1],
     resolutionOrder: ["client_local", "default"],
-    defaultValue: false,
+    defaultValue: true,
     label: "Show audiobooks",
-    description: "Show the Audiobooks section in navigation.",
+    description: "Show audiobook libraries in navigation.",
     category: "nav",
     control: "switch",
     platforms: ["ios", "tvos", "macos", "android", "android_tv"],
@@ -791,7 +791,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     description: "Direct only still uses the local network connection when one is available.",
     category: "playback",
     control: "select",
-    platforms: ["ios", "macos", "android", "android_tv"],
+    platforms: ["ios", "tvos", "macos", "android", "android_tv"],
     values: [
       { value: "automatic", label: "Automatic", introducedIn: 31 },
       { value: "direct_only", label: "Direct only", introducedIn: 31 },
@@ -1552,6 +1552,22 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     category: "appearance",
     control: "switch",
     platforms: ["web"],
+  },
+  "ui.custom_card_overlays": {
+    key: "ui.custom_card_overlays",
+    type: "object",
+    nullable: true,
+    persistence: "remote",
+    introducedIn: 38,
+    scopes: ["profile"],
+    scopeIntroducedIn: [38],
+    resolutionOrder: ["profile", "default"],
+    defaultValue: null,
+    serverLocal: true,
+    label: "Custom poster badges",
+    description: "Per-profile overrides for server-defined custom poster badges.",
+    category: "appearance",
+    platforms: ["web", "ios", "tvos", "macos", "android", "android_tv"],
   },
   "ui.custom_css": {
     key: "ui.custom_css",

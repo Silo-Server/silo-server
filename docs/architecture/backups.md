@@ -975,7 +975,8 @@ grouped by the admin page that edits each key: a key or prefix with its class.
 - **server-specific**: never offered: the server's identity and URLs, storage
   identities, locations and credentials (`artwork.*`, `s3.*`, `storage.*`),
   the search provider and its endpoint, key, and index, `database.*`,
-  `redis.*`, `userdb.*`, `ratelimit.*`, `auth.jwt_secret`, push relay and web
+  `redis.*`, `userdb.*`, `ratelimit.*`, `auth.jwt_secret`,
+  `auth.stream_signing_keys`, push relay and web
   push keys, AI provider registry and bindings, local paths and hardware
   (`playback.ffmpeg_path`, `playback.transcode_dir`, `playback.hw_*`),
   `backup.*`, and state the server writes for itself under an admin prefix:
@@ -2295,11 +2296,14 @@ Sensitive settings (`serversettings.SensitiveSettingKeys`) are classified the sa
 way in `internal/backup/settings_secrets.go`. The signing keys Silo
 generates for the tokens it issues (`auth.jwt_secret`, which signs sessions,
 download and artwork links, backup object links, OAuth state, and cursors,
-and `audiobooks.abs.jwt_secret`) are replaced on every restore, swap or
-separate, before the lost-settings pass: a fresh random value written
+`audiobooks.abs.jwt_secret`, and `auth.stream_signing_keys`, the Ed25519
+keys of the stream tokens a key-based proxy verifies) are replaced on every
+restore, swap or
+separate, before the lost-settings pass: a fresh random value (for the
+stream signing keys, a fresh key set) written
 encrypted with this server's `SECRET_KEY`, bound to its key name as the
 settings store writes it, or, without a key, deleted so the server generates
-one when it starts. A key leaked and rotated after the backup therefore
+one when it next needs it. A key leaked and rotated after the backup therefore
 never signs again; every session ends with a restore anyway. The other
 sensitive settings are credentials for other services and are restored.
 `TestSensitiveSettingsAreClassified` fails on a sensitive setting in

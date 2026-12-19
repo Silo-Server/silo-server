@@ -7,11 +7,14 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/prometheus/client_golang/prometheus/testutil"
 
 	"github.com/Silo-Server/silo-server/internal/httpstream"
 	"github.com/Silo-Server/silo-server/internal/nodesessions"
@@ -257,4 +260,73 @@ func TestShipLogsKeepsABatchAnOldCoreChargedTwice(t *testing.T) {
 	if elapsed >= stopTimeout {
 		t.Fatalf("the drain took %v, past its %v stop timeout", elapsed, stopTimeout)
 	}
+}
+
+// A proxy's report that cannot carry every session must carry delivery
+// records for the sessions it keeps only, since the core drops any other and
+// counts it against the node; the cut must show on the node; and the tracker
+// must hear which reports the core accepted, so that a failed report's records
+// are sent again and an accepted report's are not.
+func TestReporterCutsDeliveriesWithTheirSessionsAndAcknowledgesAcceptedReports(t *testing.T) {
+	ctx := t.Context()
+	const served = 40
+	tracker := nodesessions.NewReportingTracker("http://edge-3:8090", "edge-3", "proxy")
+	for i := range served {
+		id := "play-" + strconv.Itoa(i)
+		tracker.Hold(ctx, nodesessions.SessionInfo{SessionID: id, Type: "remux", StartedAtUnixNano: int64(i + 1)})
+		tracker.RecordDelivery(id, httpstream.WholeStream)
+	}
+	core := &reportRecorder{err: context.DeadlineExceeded}
+	reporter := NewReporter(core, nil, nil)
+	reporter.SetSessionReports(tracker.ReportSnapshot)
+	reporter.maxBody = 2048
+	truncated := testutil.ToFloat64(nodeReportsTruncated)
+
+	// send posts one report and returns it with the sessions whose records
+	// it carries.
+	send := func(step string) (Report, []string) {
+		t.Helper()
+		reporter.reportOnce(ctx)
+		var report Report
+		if err := json.Unmarshal(core.last, &report); err != nil {
+			t.Fatal(err)
+		}
+		if !report.Truncated || len(report.Sessions) == 0 || len(report.Sessions) >= served {
+			t.Fatalf("%s: truncated %v with %d of %d sessions, want a cut report", step, report.Truncated, len(report.Sessions), served)
+		}
+		if _, dropped := nodesessions.ScopeDeliveries(report.Deliveries, report.Sessions); dropped != 0 {
+			t.Fatalf("%s: %d of %d delivery records are of sessions the report does not list", step, dropped, len(report.Deliveries))
+		}
+		ids := make([]string, 0, len(report.Deliveries))
+		for _, record := range report.Deliveries {
+			ids = append(ids, record.SessionID)
+		}
+		return report, ids
+	}
+	first, lost := send("a report the core never answers")
+	if len(lost) != len(first.Sessions) {
+		t.Fatalf("the report carries the records of %v for %d sessions, want one each", lost, len(first.Sessions))
+	}
+	core.err = nil
+	if _, again := send("the next report"); !slices.Equal(again, lost) {
+		t.Fatalf("after a failed report the next one carries the records of %v, want %v again", again, lost)
+	}
+	if _, after := send("the report after an accepted one"); len(after) != 0 {
+		t.Fatalf("records the core accepted are sent again: %v", after)
+	}
+	if got := testutil.ToFloat64(nodeReportsTruncated) - truncated; got != 3 {
+		t.Fatalf("the node counted %v truncated reports, want 3", got)
+	}
+}
+
+// reportRecorder is a core that keeps the last report it was sent and answers
+// it with err.
+type reportRecorder struct {
+	last []byte
+	err  error
+}
+
+func (c *reportRecorder) PostReport(_ context.Context, report []byte) error {
+	c.last = report
+	return c.err
 }

@@ -23,7 +23,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import type { OverlayIconId } from "./types";
+import { WORDMARK_TEXT, type OverlayIconId } from "./types";
 
 // Lucide icons render directly from the icon ID via this map. Anything not
 // here is expected to be a brand mark in BRAND_ICONS below.
@@ -148,20 +148,48 @@ const BRAND_ICONS: Partial<Record<OverlayIconId, BrandIcon>> = {
   av1: AV1Mark,
 };
 
+const BRAND_ASPECT_RATIOS: Partial<Record<OverlayIconId, readonly [number, number]>> = {
+  hdr: [26, 12],
+  hdr10: [40, 12],
+  "dolby-vision": [16, 16],
+  atmos: [40, 12],
+  av1: [24, 12],
+};
+
 interface OverlayIconProps {
   iconId: OverlayIconId;
   size?: number;
   cssSize?: string;
+  /** Shrink wide wordmarks (HDR, HDR10, ATMOS, AV1) proportionally inside a narrow top badge slot. */
+  fitWordmark?: boolean;
   className?: string;
 }
 
-export function OverlayIcon({ iconId, size = 10, cssSize, className }: OverlayIconProps) {
+export function OverlayIcon({
+  iconId,
+  size = 10,
+  cssSize,
+  fitWordmark = false,
+  className,
+}: OverlayIconProps) {
   const lucideStyle: CSSProperties | undefined = cssSize
     ? { width: cssSize, height: cssSize }
     : undefined;
-  const brandStyle: CSSProperties | undefined = cssSize
-    ? { width: "auto", height: cssSize }
-    : undefined;
+  const aspect = BRAND_ASPECT_RATIOS[iconId];
+  const isWordmark = iconId in WORDMARK_TEXT;
+  const brandStyle: CSSProperties | undefined =
+    fitWordmark && isWordmark && aspect
+      ? {
+          width: cssSize
+            ? `min(calc(${cssSize} * ${Number((aspect[0] / aspect[1]).toFixed(6))}), 100%)`
+            : "100%",
+          maxWidth: "100%",
+          height: "auto",
+          aspectRatio: `${aspect[0]} / ${aspect[1]}`,
+        }
+      : cssSize
+        ? { width: "auto", height: cssSize }
+        : undefined;
   const Lucide = LUCIDE_ICONS[iconId];
   if (Lucide) {
     return <Lucide size={size} style={lucideStyle} className={className} aria-hidden />;

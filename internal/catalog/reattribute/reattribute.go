@@ -214,6 +214,7 @@ var intentTables = []struct {
 	// An MDBList collection can hold episodes, so an episode merge moves
 	// them too.
 	{collectionItemsTable, colEpisodeID, []string{colCollectionID}},
+	{"custom_overlay_items", "content_id", []string{"overlay_id"}},
 	{"user_home_item_dismissals", colMediaItemID, []string{colUserID, colProfileID, "surface"}},
 	{historyCutoffTable, colMediaItemID, []string{colUserID, colProfileID}},
 	{"user_audio_preferences", colSeriesID, []string{colUserID, colProfileID}},

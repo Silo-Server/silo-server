@@ -3,8 +3,8 @@
 Network access providers let an installed plugin give a Silo deployment an
 overlay-network identity (Tailscale via tsnet first, NetBird later) so clients
 reach it without port forwarding or a public reverse proxy. Phase one covers
-one API server plus any number of proxy nodes; transcode nodes are never
-exposed because clients never talk to them. The plugin owns the overlay client
+one API server. Proxy nodes run no provider (see [proxy nodes](#proxy-nodes)),
+and transcode nodes are never exposed because clients never talk to them. The plugin owns the overlay client
 and reverse-proxies to the local Silo listeners; the server owns supervision,
 per-instance state, the access path, status, and the admin API
 ([docs/network-access-api.md](../network-access-api.md)). Tracking issue:
@@ -13,10 +13,9 @@ Silo-Server/silo-server#1001.
 ```
                  overlay                       LAN / backend
  client ──► [plugin listener] ──► 127.0.0.1:8080  API server
-              X-Silo-Ingress-Token                │ relay            ▲ health pull
-                                                  ▼                  │ (network_access)
- client ──► [plugin listener] ──► 127.0.0.1:PORT  proxy node ── transcode node
-              on the proxy host
+              X-Silo-Ingress-Token                │ relay
+                                                  ▼
+                                                  proxy node ── transcode node
 ```
 
 ## Why a plugin
@@ -92,9 +91,9 @@ plugin's loopback source is indistinguishable from any other local proxy.
   connected on this host (`StatusCache.ConnectedOrigins`) as known start
   origins, next to `server.public_url`.
 
-Downstream, `Path.Provider` selects the proxy origin a client is handed: a
-tailnet client cannot reach a LAN proxy origin, so a provider path returns
-that provider's connected origin on the proxy or falls back to API relay.
+Downstream, `Path.Provider` keeps a client off proxy origins: a tailnet
+client cannot reach a LAN proxy origin, and no proxy runs a provider, so a
+provider path is always relayed by the API server.
 
 A direct connection is a third kind of access path and never passes through a
 provider plugin. The direct wrapper records `Path.Direct`, leaves `Provider`
@@ -125,13 +124,12 @@ process is not running or did not answer.
 
 ## Instance state and scopes
 
-tsnet needs a persistent node key per overlay identity, and each proxy needs
-its own. State lives in `plugin_instance_state`, keyed by installation and
+tsnet needs a persistent node key per overlay identity. State lives in `plugin_instance_state`, keyed by installation and
 *host scope*, encrypted with GCM and row AAD bound to `<installation>:<scope>:<key>`
 (see [secret-encryption.md](secret-encryption.md)). The scope is derived by
-the host, never supplied by the plugin: `api` on the API server, `node:<id>`
-(`stream_nodes.id`) on a proxy. The same scope string is the `host.id` the
-admin API reports, so the two never disagree. Limits: key ≤ 256 bytes, value
+the host, never supplied by the plugin: `api` on the API server, the only
+host that runs plugins. The same scope string is the `host.id` the admin API
+reports, so the two never disagree. Limits: key ≤ 256 bytes, value
 ≤ 256 KiB, ≤ 256 keys per scope. Uninstall cascades; config test-runs
 (negative installation ids) get no state. The API never returns instance
 state. Empty values also use an encrypted, row-bound envelope; a plaintext
@@ -158,77 +156,26 @@ moves a key back to a version a running plugin already read.
 
 ## Proxy nodes
 
-Every enabled proxy node runs the same provider installations as the API
-server, each instance with its own overlay identity under its own
-`node:<stream_nodes.id>` scope. Transcode nodes run none: clients never talk
-to them.
+A proxy runs no provider. It holds only its node key
+([proxy nodes](proxy-nodes.md)): no database to read the installations,
+their configuration and their instance state from, and no plugin host. So a
+proxy has no overlay identity, reports no `network_access` in its health, and
+clients on a provider path are never handed a proxy origin: the API server
+relays their media. Transcode nodes run none either: clients never talk to
+them.
 
-- The proxy process builds a reduced plugin host (`cmd/silo/proxy_plugins.go`,
-  `plugins.NewNodeService`): the resident supervisor, an archive cache, the
-  instance-state store scoped to the node row, and the netaccess broker. No
-  admin routes, no catalog or installer, no metadata or other capability
-  dispatch. `GetHostInfo` reports role `proxy`, the node name and row id, and
-  a single `api` listener: the proxy's own address.
-- A proxy never reads the install path the API server recorded on the row:
-  that names a directory on the API server's machine. The archive cache
-  (`plugins.NewArchiveCacheAt`) rehydrates each release from
-  `plugin_archives` into the proxy's own cache root, `SILO_PLUGIN_CACHE_DIR`
-  (default `<tmp>/silo-plugins`), under
-  `<root>/<plugin id>/<version>/<release>/plugin`, where `<release>` is the
-  unique install directory name the API's installer chose. Only that root
-  has to exist and be writable on the proxy; a shared plugin volume is not
-  required. When a new release lands the previous one is removed from the
-  cache. The archive was resolved for the API server's platform at install
-  time, so every proxy must run the same OS and architecture as the API
-  server in this release; a proxy on another platform refuses the binary
-  with a clear error at rehydration instead of failing every launch.
-- A replaced or auto-updated binary changes the row's version and install
-  path. The API host stopped its own process before installing; the proxy's
-  process is still alive and healthy, so the supervisor stops it on the next
-  reconcile (`Reconcile` treats a version or install-path change as a
-  replacement, not a restart-worthy failure) and starts the new release from
-  its rehydrated archive.
-- The node row id comes from the config watcher, which matches `NODE_URL` /
-  `NODE_NAME` to `stream_nodes`. Until it resolves there is no state scope
-  for the node key, so the supervisor's resident gate keeps every provider
-  stopped, logs why once, and the admin status reports the reason as that
-  host's `unavailable` error. The gate also requires the row to be an
-  enabled proxy node: disabling the node or changing its type stops its
-  providers on the next reconcile, since the API stops listing it as a
-  network-access host and could no longer disconnect them. The gate is
-  re-checked on every reconcile. The node scope is also the host identity
-  residents run under: if the row is deleted and re-registered under a new
-  id, the next reconcile replaces every provider process, since a process
-  keeps the identity it started with (its overlay node key, the node id it
-  reports) in memory.
-- Lifecycle changes happen on the API server. It publishes
-  `cache.EventPluginsChanged` on `ChannelAdmin` after every
-  `OnLifecycleChange`. Config saves and admin restarts advance the persisted
-  `runtime_generation`; the event asks proxies to reconcile against that
-  generation. Proxies also reconcile on a 60 s poll
-  (`Service.FollowLifecycleChanges`), so a missed publish costs at most one
-  minute. A caller that cancels an accepted restart stops waiting while the
-  supervisor continues the restart and records the result.
-- The API reaches proxies over their backend URL with
-  [signed worker requests](worker-http-protocol.md#authentication):
-  `GET /network-access/{provider}/status`, `POST /network-access/{provider}/connect`
-  and `.../disconnect` on the proxy listener, ten seconds each, in parallel,
-  like force-reload. Those routes carry `auth_url` and error text because
-  they require a signed request; the public `/health` report carries only state,
-  origin and hostname. The proxy listener also runs `netaccess.Middleware`,
-  so its own provider's stamped requests are validated there too.
-- The proxy's `/health` `network_access` block is what the API stores on the
-  node row every sweep and what `ClientURLFor` hands overlay clients. The
-  admin status is live and can run ahead of it by up to one sweep.
+Nothing of a provider is left on the proxy side: the proxy listener has no
+`network-access` routes and refuses every ingress token (its registry is
+empty), and the API's admin status and commands address the `api` host
+alone.
 
 A provider slug names one provider per deployment. If two enabled
 installations declare the same slug, the one with the lowest installation
-id owns it: commands, status, and the node health report address that one,
-and the duplicate is neither started as a resident nor listed; it is
-logged and skipped on every host.
+id owns it: commands and status address that one, and the duplicate is
+neither started as a resident nor listed; it is logged and skipped.
 Other capabilities on a resident plugin cannot launch it lazily. This also
-applies to excluded duplicates and hosts whose resident gate is closed;
-capability RPCs may only reuse the supervisor's running process.
+applies to excluded duplicates; capability RPCs may only reuse the
+supervisor's running process.
 
 ## Single-API constraint
 
@@ -242,7 +189,7 @@ warning at start when providers are installed and more than one live replica
 is seen (best effort, no hard refusal). The census runs once per start, so
 the warning appears in the log of whichever replica starts second, not the
 one already running. During a rolling update from the previous release, which
-writes its presence marker under a different Redis key, the warning may not fire. Proxy nodes scale freely because each has its own scope.
+writes its presence marker under a different Redis key, the warning may not fire.
 
 Direct connections also terminate on one API replica. They share this process
 presence marker and, while direct connections are on, count live replicas every
@@ -267,8 +214,8 @@ overlay name; see [server-discovery.md](server-discovery.md#overlay-network-the-
 - The ingress token is per process start, delivered over the private broker,
   compared in constant time, and revoked on stop.
 - Instance state is encrypted with row AAD and never leaves the server.
-- Enrollment supports an auth key in plugin config so N proxies enroll
-  without N admin clicks, with the interactive `auth_url` as fallback.
+- Enrollment supports an auth key in plugin config, with the interactive
+  `auth_url` as fallback.
 
 ## Out of scope for phase one
 
