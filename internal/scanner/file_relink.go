@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/contentid"
@@ -52,6 +53,16 @@ func (r *FileRepository) holdMoveSource(ctx context.Context, moved *scanStateFil
 		return fmt.Errorf("holding move source: %w", err)
 	}
 	return nil
+}
+
+// heldMoveMatches reports whether a held move source of the folder recorded
+// this size and modification time, so an unhashed file could resume it.
+func (r *FileRepository) heldMoveMatches(ctx context.Context, folderID int, size int64, modifiedAt time.Time) (bool, error) {
+	var held bool
+	err := r.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_files
+		WHERE media_folder_id = $1 AND file_size = $2 AND identity_json ? 'pending_move'
+			AND file_modified_at IS NOT DISTINCT FROM $3)`, folderID, size, modifiedAt).Scan(&held)
+	return held, err
 }
 
 // heldMoveSources lists the paths of the folder's rows that a move holds.
@@ -161,6 +172,50 @@ func (c *scanWriteConflicts) exclude(ctx context.Context, repo *FileRepository, 
 	return nil
 }
 
+type leftLocationsKey struct{}
+
+// leftLocations collects the locations a directory scan's relinks left within
+// their group, so a bulk move out of a large folder repairs it once.
+type leftLocations struct {
+	mu    sync.Mutex
+	roots map[string]bool
+}
+
+func withLeftLocations(ctx context.Context) (context.Context, *leftLocations) {
+	left := &leftLocations{roots: make(map[string]bool)}
+	return context.WithValue(ctx, leftLocationsKey{}, left), left
+}
+
+// noteLeftLocation repairs the location a same-group relink left. A
+// directory scan collects it instead and repairs each location once.
+func (s *Scanner) noteLeftLocation(ctx context.Context, folderID int, moved *scanStateFile) {
+	if left, ok := ctx.Value(leftLocationsKey{}).(*leftLocations); ok {
+		left.add(moved.ObservedRootPath)
+		return
+	}
+	if err := repairLeftLocation(ctx, s.fileRepo.Pool(), folderID, moved.ObservedRootPath); err != nil {
+		slog.WarnContext(ctx, "scanner: repairing the location a moved file left failed", "component", "scanner",
+			"folder_id", folderID, "file_id", moved.ID, "error", err)
+	}
+}
+
+func (l *leftLocations) add(root string) {
+	l.mu.Lock()
+	l.roots[root] = true
+	l.mu.Unlock()
+}
+
+// repair runs after the scan's missing pass, when the files on record show
+// what each location still holds.
+func (l *leftLocations) repair(ctx context.Context, pool *pgxpool.Pool, folderID int) {
+	for root := range l.roots {
+		if err := repairLeftLocation(ctx, pool, folderID, root); err != nil {
+			slog.WarnContext(ctx, "scanner: repairing a location moved files left failed", "component", "scanner",
+				"folder_id", folderID, "error", err)
+		}
+	}
+}
+
 // relinkMovedFile gives a file that appeared at filePath the row of the file it
 // was before a rename or move, so the state keyed to the row's id (markers,
 // subtitles and their timing, trickplay, chapter images, downloads) follows the
@@ -199,9 +254,14 @@ func (s *Scanner) relinkMovedFile(
 ) (bool, error) {
 	if fileHash == "" {
 		// A file too small to hash cannot match a moved row. A larger one
-		// whose hash could not be read may resume a held move, so it waits
-		// for a later scan rather than taking a new row.
-		if fileSize >= oshashMinFileSize {
+		// whose hash could not be read waits for a later scan only when a
+		// held move of the same size and time could be its source; any other
+		// unreadable file is indexed as new, as before.
+		if fileSize < oshashMinFileSize {
+			return false, nil
+		}
+		held, err := s.fileRepo.heldMoveMatches(ctx, folder.ID, fileSize, normalizeFileModifiedAt(fileModifiedAt))
+		if err != nil || held {
 			return false, fmt.Errorf("%w: no hash for %s", errMoveDiscoveryFailed, filePath)
 		}
 		return false, nil
@@ -477,11 +537,8 @@ func (s *Scanner) tryRelinkMovedFile(
 		}
 	} else if moved.ObservedRootPath != "" && moved.ObservedRootPath != groupAssignment.ObservedRootPath {
 		// The row left its location within its group, so no departure
-		// repairs that location. A directory scan of it still would.
-		if err := repairLeftLocation(ctx, s.fileRepo.Pool(), folder.ID, moved.ObservedRootPath); err != nil {
-			slog.WarnContext(ctx, "scanner: repairing the location a moved file left failed", "component", "scanner",
-				"folder_id", folder.ID, "file_id", moved.ID, "error", err)
-		}
+		// repairs that location.
+		s.noteLeftLocation(ctx, folder.ID, moved)
 	}
 	if directoryRetry {
 		current := scanStateFromMediaFile(&mf)

@@ -1877,3 +1877,25 @@ func TestFullScanDeletesOutsideRootRowWithUnreadableDepartureDB(t *testing.T) {
 		t.Fatalf("row outside the library survived its unreadable departure: %v", err)
 	}
 }
+
+// An unreadable new file that no held move could match is indexed as new, as
+// before move holds existed, instead of failing on every scan.
+func TestFullScanIndexesUnreadableFileWithoutHeldMoveDB(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	snapshotReconcileMovie(t, root, "Keeper (2021)", 1)
+	_, folder, scan := snapshotReconcileLibrary(t, root)
+	snapshotReconcileScan(t, scan, folder)
+	added := filepath.Join(snapshotReconcileMovie(t, root, "Alpha (2020)", 2), "Alpha (2020).mkv")
+	if err := os.Chmod(added, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(added, 0o644) })
+	if _, err := os.ReadFile(added); err == nil {
+		t.Skip("running with permission to read a mode 0 file")
+	}
+	snapshotReconcileScan(t, scan, folder)
+	if _, err := scan.fileRepo.GetByPath(ctx, added); err != nil {
+		t.Fatalf("unreadable file without a held move was not indexed: %v", err)
+	}
+}

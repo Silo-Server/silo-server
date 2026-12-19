@@ -445,10 +445,6 @@ func repairConflictedLocations(ctx context.Context, pool *pgxpool.Pool, folderID
 	return sendSnapshotBatch(ctx, pool, batch)
 }
 
-// queueSnapshotRepair repairs the location at current's sample root, the
-// groups current and previous name, and samples that left that root.
-// allGroups also rechecks every group that samples or links the root, which
-// a directory scan's conflict needs because it names no group.
 // repairLeftLocation counts a location again after a row moved out of it
 // without changing group, which records no departure to repair it.
 func repairLeftLocation(ctx context.Context, pool *pgxpool.Pool, folderID int, root string) error {
@@ -460,6 +456,11 @@ func repairLeftLocation(ctx context.Context, pool *pgxpool.Pool, folderID int, r
 	return sendSnapshotBatch(ctx, pool, batch)
 }
 
+// queueSnapshotRepair repairs the location at current's sample root, the
+// groups current and previous name, the group whose sample is current's
+// sample file, and groups that link the root but sample elsewhere.
+// allGroups also rechecks every group that samples or links the root, which
+// a directory scan's conflict needs because it names no group.
 func queueSnapshotRepair(batch *pgx.Batch, folderID int, current models.ScannedMediaGroup, previous *scanStateFile, allGroups bool) {
 	var previousVersion int
 	var previousKey string

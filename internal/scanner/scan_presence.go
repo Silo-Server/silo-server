@@ -264,6 +264,18 @@ func (r *FileRepository) holdFullScanInventory(ctx context.Context, folderID int
 	return lock, nil
 }
 
+// checkFullScanInventory reports a canceled scan as canceled, and a full
+// scan whose inventory lock the database no longer holds as lost.
+func (s *Scanner) checkFullScanInventory(ctx context.Context, inventory *pglock.SessionLock) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if inventory != nil && !inventory.Held(ctx) {
+		return errFullScanInventoryLost
+	}
+	return nil
+}
+
 // fullScanInProgress reports whether a full video scan of the folder may be
 // walking. It assumes one when the check fails, so sightings are kept.
 func (s *Scanner) fullScanInProgress(ctx context.Context, folderID int) bool {

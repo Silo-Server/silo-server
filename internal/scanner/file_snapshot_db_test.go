@@ -467,45 +467,55 @@ func TestScanRepairsConflictedLocationAfterMissingPassDB(t *testing.T) {
 }
 
 // A version moved out of a split folder keeps its group, so no departure
-// repairs the folder it left. The move must count that folder again.
+// repairs the folder it left. The move must count that folder again, whether
+// a file scan or a directory scan of the destination finds it.
 func TestScanFileMoveRepairsLeftLocationDB(t *testing.T) {
-	ctx := t.Context()
-	root := t.TempDir()
-	mixed := filepath.Join(root, "Mixed")
-	moving := filepath.Join(mixed, "Bay (2025) {tmdb-123}.mkv")
-	writeRelinkTestMedia(t, filepath.Join(root, "Harbor (2025) {tmdb-123}", "Harbor (2025).mkv"), 1)
-	writeRelinkTestMedia(t, moving, 2)
-	writeRelinkTestMedia(t, filepath.Join(mixed, "Keeper (2021) {tmdb-456}.mkv"), 3)
-	pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
-	snapshotReconcileScan(t, scan, folder)
-	locations := NewObservedLocationRepository(pool)
-	if before, err := locations.Get(ctx, folder.ID, mixed); err != nil || before == nil || before.ContentGroupCount != 2 {
-		t.Fatalf("want a split folder before the move: %+v, %v", before, err)
-	}
-	original, err := scan.fileRepo.GetByPath(ctx, moving)
-	if err != nil {
-		t.Fatal(err)
-	}
-	moved := filepath.Join(root, "Bay", "Bay (2025) {tmdb-123}.mkv")
-	if err := os.MkdirAll(filepath.Dir(moved), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Rename(moving, moved); err != nil {
-		t.Fatal(err)
-	}
-	if err := scan.ScanFile(ctx, moved, folder); err != nil {
-		t.Fatal(err)
-	}
-	if row, err := scan.fileRepo.GetByPath(ctx, moved); err != nil || row.ID != original.ID || row.ContentGroupKey != original.ContentGroupKey {
-		t.Fatalf("want the row moved within its group: %+v, %v", row, err)
-	}
-	keeper, err := scan.fileRepo.GetByPath(ctx, filepath.Join(mixed, "Keeper (2021) {tmdb-456}.mkv"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	after, err := locations.Get(ctx, folder.ID, mixed)
-	if err != nil || after == nil || after.ContentGroupCount != 1 || after.PrimaryContentGroupKey != keeper.ContentGroupKey {
-		t.Errorf("folder left by the move still counts it: %+v, %v", after, err)
+	for _, mode := range []string{"file", "subtree"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx := t.Context()
+			root := t.TempDir()
+			mixed := filepath.Join(root, "Mixed")
+			moving := filepath.Join(mixed, "Bay (2025) {tmdb-123}.mkv")
+			writeRelinkTestMedia(t, filepath.Join(root, "Harbor (2025) {tmdb-123}", "Harbor (2025).mkv"), 1)
+			writeRelinkTestMedia(t, moving, 2)
+			writeRelinkTestMedia(t, filepath.Join(mixed, "Keeper (2021) {tmdb-456}.mkv"), 3)
+			pool, folder, scan := snapshotReconcileLibraryOfType(t, "movies", root)
+			snapshotReconcileScan(t, scan, folder)
+			locations := NewObservedLocationRepository(pool)
+			if before, err := locations.Get(ctx, folder.ID, mixed); err != nil || before == nil || before.ContentGroupCount != 2 {
+				t.Fatalf("want a split folder before the move: %+v, %v", before, err)
+			}
+			original, err := scan.fileRepo.GetByPath(ctx, moving)
+			if err != nil {
+				t.Fatal(err)
+			}
+			moved := filepath.Join(root, "Bay", "Bay (2025) {tmdb-123}.mkv")
+			if err := os.MkdirAll(filepath.Dir(moved), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Rename(moving, moved); err != nil {
+				t.Fatal(err)
+			}
+			if mode == "file" {
+				err = scan.ScanFile(ctx, moved, folder)
+			} else {
+				_, err = scan.ScanSubtree(ctx, folder, filepath.Dir(moved))
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if row, err := scan.fileRepo.GetByPath(ctx, moved); err != nil || row.ID != original.ID || row.ContentGroupKey != original.ContentGroupKey {
+				t.Fatalf("want the row moved within its group: %+v, %v", row, err)
+			}
+			keeper, err := scan.fileRepo.GetByPath(ctx, filepath.Join(mixed, "Keeper (2021) {tmdb-456}.mkv"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			after, err := locations.Get(ctx, folder.ID, mixed)
+			if err != nil || after == nil || after.ContentGroupCount != 1 || after.PrimaryContentGroupKey != keeper.ContentGroupKey {
+				t.Errorf("folder left by the move still counts it: %+v, %v", after, err)
+			}
+		})
 	}
 }
 

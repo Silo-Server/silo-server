@@ -20,6 +20,11 @@ type SessionLock struct {
 	conn   *pgx.Conn
 	key    int64
 	shared bool
+	// pool and pid let Held ask the server about the session's backend, so
+	// a client socket a network device dropped on its own does not count
+	// as a lost lock while that backend still holds it.
+	pool *pgxpool.Pool
+	pid  uint32
 }
 
 // TryAcquireSession opens a session outside pool and takes advisory lock key
@@ -38,7 +43,7 @@ func TryAcquireSession(ctx context.Context, pool *pgxpool.Pool, key int64) (*Ses
 	if err != nil {
 		return nil, false, fmt.Errorf("opening session for advisory lock %d: %w", key, err)
 	}
-	lock := &SessionLock{conn: conn, key: key}
+	lock := &SessionLock{conn: conn, key: key, pool: pool, pid: conn.PgConn().PID()}
 	var locked bool
 	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, key).Scan(&locked); err != nil {
 		// PostgreSQL may have granted the lock before the error; closing the
@@ -66,7 +71,7 @@ func AcquireSharedSession(ctx context.Context, pool *pgxpool.Pool, key int64) (*
 	if err != nil {
 		return nil, fmt.Errorf("opening session for advisory lock %d: %w", key, err)
 	}
-	lock := &SessionLock{conn: conn, key: key, shared: true}
+	lock := &SessionLock{conn: conn, key: key, shared: true, pool: pool, pid: conn.PgConn().PID()}
 	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock_shared($1)`, key); err != nil {
 		_ = lock.close(ctx)
 		return nil, fmt.Errorf("acquiring shared advisory lock %d: %w", key, err)
@@ -74,11 +79,12 @@ func AcquireSharedSession(ctx context.Context, pool *pgxpool.Pool, key int64) (*
 	return lock, nil
 }
 
-// Held reports whether the session still holds the lock. A session that
-// dropped (a restart, an idle timeout, a proxy) lost it without telling the
-// holder.
+// Held reports whether the session's backend still holds the lock. A backend
+// that ended (a restart, an idle timeout, a terminated session) released it
+// without telling the holder. The check runs through the pool, so it also
+// fails when the database cannot be reached.
 func (l *SessionLock) Held(ctx context.Context) bool {
-	if l == nil || l.conn == nil {
+	if l == nil || l.conn == nil || l.pool == nil {
 		return false
 	}
 	mode := "ExclusiveLock"
@@ -86,9 +92,9 @@ func (l *SessionLock) Held(ctx context.Context) bool {
 		mode = "ShareLock"
 	}
 	var held bool
-	err := l.conn.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_locks
-		WHERE locktype = 'advisory' AND pid = pg_backend_pid() AND granted AND mode = $1
-			AND ((classid::bigint << 32) | objid::bigint) = $2)`, mode, l.key).Scan(&held)
+	err := l.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_locks
+		WHERE locktype = 'advisory' AND pid = $1 AND granted AND mode = $2
+			AND ((classid::bigint << 32) | objid::bigint) = $3)`, int64(l.pid), mode, l.key).Scan(&held)
 	return err == nil && held
 }
 

@@ -1160,6 +1160,7 @@ func (s *Scanner) scanPaths(
 	}
 
 	ctx = withScopedScan(ctx, false)
+	ctx, leftLocations := withLeftLocations(ctx)
 
 	result := &ScanResult{}
 
@@ -1500,6 +1501,7 @@ func (s *Scanner) scanPaths(
 	if err := repairConflictedLocations(ctx, s.fileRepo.Pool(), folder.ID, conflicts.locations); err != nil {
 		return nil, fmt.Errorf("repairing conflicted locations: %w", err)
 	}
+	leftLocations.repair(ctx, s.fileRepo.Pool(), folder.ID)
 
 	// Reconcile only the content this subtree's files link to, now or before
 	// processing. Present-state repair above was scoped the same way.
@@ -1694,6 +1696,7 @@ func (s *Scanner) scanFolderByRoots(
 	var pendingMissing []scanPresence
 	// Scoped scans record sightings only while this lock shows a full scan
 	// that could miss a restored file. Take it before the inventory time.
+	ctx, leftLocations := withLeftLocations(ctx)
 	inventory, err := s.fileRepo.holdFullScanInventory(ctx, folder.ID)
 	if err != nil {
 		return nil, err
@@ -1931,8 +1934,8 @@ func (s *Scanner) scanFolderByRoots(
 	}
 	// Without the lock for the whole walk, a scoped scan may have skipped
 	// the sighting of a file restored meanwhile. Leave cleanup to the next scan.
-	if inventory != nil && !inventory.Held(ctx) {
-		return result, errFullScanInventoryLost
+	if err := s.checkFullScanInventory(ctx, inventory); err != nil {
+		return result, err
 	}
 	var deletedContentIDs []string
 	for _, pending := range pendingScopes {
@@ -1959,13 +1962,14 @@ func (s *Scanner) scanFolderByRoots(
 	s.markMissingExcludingProtected(ctx, folder.ID, pendingMissing, nil, protectedScanRoots, inventoryAt, result)
 	// A missing mark is undone by the next sighting. Nothing after this is,
 	// so the lock must still have covered the whole missing pass.
-	if inventory != nil && !inventory.Held(ctx) {
-		return result, errFullScanInventoryLost
+	if err := s.checkFullScanInventory(ctx, inventory); err != nil {
+		return result, err
 	}
 	// Every missing pass has run, including the one deferred across roots.
 	if err := repairConflictedLocations(ctx, s.fileRepo.Pool(), folder.ID, conflictedLocations); err != nil {
 		return nil, fmt.Errorf("repairing conflicted locations for folder %d: %w", folder.ID, err)
 	}
+	leftLocations.repair(ctx, s.fileRepo.Pool(), folder.ID)
 	if err := s.syncPresentLibraryState(ctx, folder.ID); err != nil {
 		return nil, fmt.Errorf("syncing present library state for folder %d: %w", folder.ID, err)
 	}
