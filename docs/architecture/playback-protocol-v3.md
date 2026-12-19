@@ -2873,7 +2873,9 @@ downloads the tone-mapped frames and composites on the CPU. A host without a
 Vulkan driver for the GPU fails the `libplacebo` smoke and falls back to
 `tonemap_vaapi`, which converts SDR bases only. Every other device list,
 including a device whose vendor Silo cannot read, keeps `tonemap_vaapi`. The
-executor advertises the selected filter.
+executor advertises the selected filter. On AMD the two filters use the
+same VAAPI graph for SDR bases. Silo keeps an SDR conversion if either
+candidate validated it on every device.
 
 If a Vulkan conversion exceeds its command deadline, the probe keeps the
 capabilities that passed. The next lookup after 15 seconds runs the checks
@@ -2884,6 +2886,9 @@ separated list. It includes checks skipped after the opening PQ timeout and
 excludes conversions the driver refused. A missing route is retryable for a
 listed kind when policy allows hardware and no allowed route can play it.
 The header stays out of the stored capability report and its hash.
+The early retry applies only to tone mapping. A failed retry leaves remux,
+prepared tracks and audio transformations available until the worker
+report expires or the server invalidates it.
 
 Dolby Vision compatibility IDs `1` through `6` resolve to their declared
 standards-compatible base layer: `1` and `6` are PQ, `2` is BT.709 SDR, `3` is

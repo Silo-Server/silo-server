@@ -11,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
@@ -405,6 +406,50 @@ func TestNodeAwarePreparerCollectsToneMapCapabilitiesConcurrently(t *testing.T) 
 	if len(got.capabilities) != 2 {
 		t.Fatalf("capabilities = %#v, want both nodes", got.capabilities)
 	}
+}
+
+func TestNodeAwarePreparerVulkanRetryPreservesOtherCapabilities(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const nodeURL = "https://node.example"
+		p := newPoolPreparer(nil, &nodepool.Node{URL: nodeURL, Enabled: true, Healthy: true})
+		var probes atomic.Int32
+		p.probeClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+			w := httptest.NewRecorder()
+			if probes.Add(1) == 1 {
+				w.Header().Set("X-Silo-Tone-Map-Probe-Timeout", "pq")
+				_ = json.NewEncoder(w).Encode(playback.HWAccelInfo{
+					ToneMapCapabilities: softwarePQToneMap(),
+					TransportFeatures:   []string{playback.TransportFeaturePreparedTracksV1},
+					Transformations: []playback.TransformationV3{{
+						Name: playback.TransformationAudioToAACV3, Executor: playback.ExecutorServerV3,
+						RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3,
+					}},
+				})
+			} else {
+				w.WriteHeader(http.StatusServiceUnavailable)
+			}
+			return w.Result(), nil
+		})}
+
+		ctx := t.Context()
+		if caps, err := p.ToneMapCapabilities(ctx); err != nil || !caps.ProbePending(tonemap.PolicyHardwareOnly, tonemap.SourcePQ) {
+			t.Fatalf("expected pending hardware PQ, got %v, %v", caps, err)
+		}
+		<-time.After(remoteToneMapCapabilityErrorTTL)
+		if _, ok := p.preparedTracksCapableNodeURLs(ctx)[nodeURL]; !ok || probes.Load() != 1 {
+			t.Fatal("prepared tracks depended on the early Vulkan retry")
+		}
+		if caps, err := p.ToneMapCapabilities(ctx); err != nil || !caps.Supports(tonemap.ModeSoftware, tonemap.SourcePQ) || probes.Load() != 2 {
+			t.Fatalf("failed Vulkan retry lost the working software route: %v, %v", caps, err)
+		}
+		if _, ok := p.audioBoostCapableNodeURLs(ctx)[nodeURL]; !ok {
+			t.Fatal("failed Vulkan retry dropped the validated audio recipe")
+		}
+		<-time.After(remoteToneMapCapabilityTTL - remoteToneMapCapabilityErrorTTL)
+		if _, ok := p.preparedTracksCapableNodeURLs(ctx)[nodeURL]; ok {
+			t.Fatal("Vulkan retry extended the original report past its expiry")
+		}
+	})
 }
 
 func TestNodeAwarePreparerCapabilityErrorsRedactNodeURLSecrets(t *testing.T) {

@@ -80,6 +80,11 @@ func TestProbeToneMapsAMDVAAPIHDROnVulkan(t *testing.T) {
 		}
 	})
 
+	t.Run("AMD keeps SDR bases validated by either candidate", func(t *testing.T) {
+		withVendor(t, amdPCIVendorID)
+		testVAAPISharedSDR(t, device, filters)
+	})
+
 	t.Run("Vulkan timeouts", func(t *testing.T) {
 		withVendor(t, amdPCIVendorID)
 		testVulkanTimeouts(t, device, filters)
@@ -95,6 +100,39 @@ func TestProbeToneMapsAMDVAAPIHDROnVulkan(t *testing.T) {
 			t.Fatalf("probe smoke tested libplacebo on a GPU that is not AMD: %q", smokes)
 		}
 	})
+}
+
+func testVAAPISharedSDR(t *testing.T, device, filters string) {
+	t.Helper()
+	for _, tc := range []struct {
+		filter       string
+		hdr, refused SourceKind
+	}{
+		{HardwareFilterLibplacebo, SourcePQ, SourceHLG},
+		{HardwareFilterVAAPI, SourceHLG, SourcePQ},
+	} {
+		t.Run(tc.filter, func(t *testing.T) {
+			// Vulkan passes PQ. The fallback wins if it passes both HLG
+			// variants. Only the losing candidate passes the BT.709 smoke.
+			candidate := HardwareFilterLibplacebo
+			runner := listingRunner(nil, filters, "h264_vaapi", func(args string) ([]byte, error) {
+				if strings.Contains(args, "tonemap_vaapi=") {
+					candidate = HardwareFilterVAAPI
+				}
+				if strings.Contains(args, VulkanFilter(SourcePQ, 0)) ||
+					(candidate == HardwareFilterVAAPI && tc.hdr == SourceHLG && strings.Contains(args, ColorTransferHLG)) ||
+					(candidate != tc.filter && strings.Contains(args, VAAPIFilter(SourceSDRBT709))) {
+					return nil, nil
+				}
+				return nil, errors.New("conversion failed")
+			})
+			got := ProbeWithRunner(t.Context(), "/ffmpeg", BackendVAAPI, device, runner)
+			if got.FilterFor(ModeHardware, tc.hdr) != tc.filter || !got.Supports(ModeHardware, SourceSDRBT709) ||
+				got.Supports(ModeHardware, tc.refused) || got.Supports(ModeHardware, SourceSDRBT2020) {
+				t.Fatalf("want %s with %s and BT.709 SDR, got %#v", tc.filter, tc.hdr, got)
+			}
+		})
+	}
 }
 
 func testVulkanTimeouts(t *testing.T, device, filters string) {

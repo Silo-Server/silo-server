@@ -154,6 +154,11 @@ type v3NodeCapabilityCache struct {
 	toneMapCapabilities tonemap.Capabilities
 	err                 error
 	expiresAt           time.Time
+	toneMapRetryAt      time.Time
+}
+
+func (entry v3NodeCapabilityCache) toneMapRetryDue(now time.Time) bool {
+	return !entry.toneMapRetryAt.IsZero() && !now.Before(entry.toneMapRetryAt)
 }
 
 type preparedTransportV3 struct {
@@ -732,6 +737,10 @@ func (h *PlaybackHandler) lookupRemoteCapabilitiesV3(ctx context.Context, target
 		h.refreshRemoteCapabilitiesV3(key)
 		return entry, nil
 	}
+	return h.loadRemoteCapabilitiesV3(ctx, key)
+}
+
+func (h *PlaybackHandler) loadRemoteCapabilitiesV3(ctx context.Context, key v3NodeCapabilityKey) (v3NodeCapabilityCache, error) {
 	if err := ctx.Err(); err != nil {
 		return v3NodeCapabilityCache{}, err
 	}
@@ -746,7 +755,7 @@ func (h *PlaybackHandler) lookupRemoteCapabilitiesV3(ctx context.Context, target
 	// fetchRemoteCapabilitiesOnceV3 bounds each attempt with the node's own
 	// probe budget.
 	fetchCtx := context.WithoutCancel(ctx)
-	flightKey := fmt.Sprintf("%d|%s|%d", target, nodeURL, h.nodeCapabilityInvalidationsV3(nodeURL))
+	flightKey := fmt.Sprintf("%d|%s|%d", key.target, key.url, h.nodeCapabilityInvalidationsV3(key.url))
 	ch := h.v3NodeCapFlight.DoChan(flightKey, func() (result any, err error) {
 		// DoChan re-panics on a goroutine of its own, where no recoverer
 		// runs; turn a panic into this fetch's error instead.
@@ -760,7 +769,8 @@ func (h *PlaybackHandler) lookupRemoteCapabilitiesV3(ctx context.Context, target
 		h.v3NodeCapabilitiesMu.Lock()
 		current, currentOK := h.v3NodeCapabilities[key]
 		h.v3NodeCapabilitiesMu.Unlock()
-		if currentOK && current.err == nil && time.Now().Before(current.expiresAt) {
+		now := time.Now()
+		if currentOK && current.err == nil && now.Before(current.expiresAt) && !current.toneMapRetryDue(now) {
 			return current, nil
 		}
 		return h.fetchRemoteCapabilitiesOnceV3(fetchCtx, key)
@@ -828,6 +838,11 @@ func (h *PlaybackHandler) fetchRemoteCapabilitiesOnceV3(ctx context.Context, key
 			return v3NodeCapabilityCache{}, err
 		}
 		if current, currentOK := h.v3NodeCapabilities[key]; currentOK && current.err == nil && completedAt.Before(current.expiresAt) {
+			if current.toneMapRetryDue(completedAt) {
+				// Back off the failed retry without extending the report.
+				current.toneMapRetryAt = completedAt.Add(v3NodeCapabilityErrorTTL)
+				h.v3NodeCapabilities[key] = current
+			}
 			h.v3NodeCapabilitiesMu.Unlock()
 			return current, nil
 		}
@@ -842,7 +857,8 @@ func (h *PlaybackHandler) fetchRemoteCapabilitiesOnceV3(ctx context.Context, key
 		expiresAt:           completedAt.Add(v3NodeCapabilityTTL),
 	}
 	if entry.toneMapCapabilities.VulkanTimedOut() {
-		entry.expiresAt = completedAt.Add(v3NodeCapabilityErrorTTL)
+		// Remux and other validated features keep their normal lifetime.
+		entry.toneMapRetryAt = completedAt.Add(v3NodeCapabilityErrorTTL)
 	}
 	h.v3NodeCapabilitiesMu.Lock()
 	// Recorded even when the entry below is discarded as overtaken: what the
@@ -958,7 +974,7 @@ func (h *PlaybackHandler) runCapabilityRefreshV3(key v3NodeCapabilityKey) {
 		for {
 			invalidations := h.nodeCapabilityInvalidationsV3(nodeURL)
 			ctx, cancel := context.WithTimeout(context.Background(), h.remoteToneMapProbeTimeoutV3(nodeURL))
-			_, err := h.lookupRemoteCapabilitiesV3(ctx, key.target, nodeURL, false)
+			_, err := h.loadRemoteCapabilitiesV3(ctx, key)
 			cancel()
 			if err != nil {
 				slog.Debug("protocol v3 background node capability refresh failed", "component", "api", "node", logredact.SanitizeURL(nodeURL), "error", err)
@@ -1050,6 +1066,14 @@ func (h *PlaybackHandler) warmPlaybackCapabilitiesV3(ctx context.Context) {
 // Tone mapping runs only on transcode nodes, so every caller holds one.
 func (h *PlaybackHandler) remoteToneMapCapabilitiesV3(ctx context.Context, nodeURL string, planning bool) (tonemap.Capabilities, error) {
 	entry, err := h.lookupRemoteCapabilitiesV3(ctx, nodeauth.TargetTranscode, nodeURL, planning)
+	if err == nil && entry.toneMapRetryDue(time.Now()) {
+		key := v3NodeCapabilityKey{target: nodeauth.TargetTranscode, url: nodepool.NormalizeNodeURL(nodeURL)}
+		if planning {
+			h.refreshRemoteCapabilitiesV3(key)
+		} else {
+			entry, err = h.loadRemoteCapabilitiesV3(ctx, key)
+		}
+	}
 	if err != nil {
 		return nil, err
 	}

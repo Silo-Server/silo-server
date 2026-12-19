@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -190,4 +191,50 @@ func TestSharedCapabilityFetchOutlivesTheLeadersDeadline(t *testing.T) {
 	if _, err := handler.lookupRemoteCapabilitiesV3(context.Background(), nodeauth.TargetTranscode, node.URL, true); err != nil {
 		t.Fatalf("planning lookup after the shared fetch = %v, want the cached report", err)
 	}
+}
+
+// A Vulkan deadline doesn't invalidate a worker's successful remux check.
+// Even a failed early retry must leave that check available until it expires.
+func TestRemoteRemuxSurvivesVulkanRetry(t *testing.T) {
+	h := newKeyedPlaybackHandler(nil)
+	var requests atomic.Int32
+	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if requests.Add(1) > 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("X-Silo-Tone-Map-Probe-Timeout", "pq")
+		_ = json.NewEncoder(w).Encode(playback.HWAccelInfo{
+			TransportFeatures: []string{playback.TransportFeatureProgressiveRemuxExecutionV1},
+			ToneMapCapabilities: tonemap.Capabilities{{Mode: tonemap.ModeHardware, Backend: tonemap.BackendVAAPI,
+				SourceKinds: []tonemap.SourceKind{tonemap.SourceSDRBT709}}},
+		})
+	}))
+	defer node.Close()
+	ctx := t.Context()
+	if caps, err := h.remoteToneMapCapabilitiesV3(ctx, node.URL, false); err != nil || !caps.ProbePending(tonemap.PolicyHardwareOnly, tonemap.SourcePQ) {
+		t.Fatalf("wanted pending PQ, got %v, %v", caps, err)
+	}
+
+	key := transcodeCapabilityKey(node.URL)
+	entry := h.v3NodeCapabilities[key]
+	// Age the report to the first Vulkan retry without a wall clock wait.
+	entry.expiresAt = entry.expiresAt.Add(-v3NodeCapabilityErrorTTL)
+	entry.toneMapRetryAt = entry.toneMapRetryAt.Add(-v3NodeCapabilityErrorTTL)
+	h.v3NodeCapabilities[key] = entry
+	checkRemux := func() {
+		t.Helper()
+		got, err := h.lookupRemoteCapabilitiesV3(ctx, nodeauth.TargetTranscode, node.URL, false)
+		if err != nil || !slices.Contains(got.transportFeatures, playback.TransportFeatureProgressiveRemuxExecutionV1) {
+			t.Fatalf("lost validated progressive remux: %v, %v", got.transportFeatures, err)
+		}
+	}
+	checkRemux()
+	if requests.Load() != 1 {
+		t.Fatal("remux triggered the Vulkan retry")
+	}
+	if caps, err := h.remoteToneMapCapabilitiesV3(ctx, node.URL, false); err != nil || requests.Load() != 2 || !caps.Supports(tonemap.ModeHardware, tonemap.SourceSDRBT709) {
+		t.Fatalf("failed Vulkan retry lost the working SDR route: %v, %v (requests %d)", caps, err, requests.Load())
+	}
+	checkRemux()
 }

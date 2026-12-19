@@ -585,10 +585,22 @@ func probeHardwareCapability(
 		}
 		hasFallback := i+1 < len(listed)
 		kinds, failure := hardwareSmokeSourceKinds(ctx, run, ffmpegPath, fixturePath, backend, candidate, devices, hasFallback)
+		shareSDR := IsVulkanFilter(selectedFilter) && candidate == HardwareFilterVAAPI
+		otherKinds := kinds
 		if betterProbeCandidate(selectedFilter, selectedKinds, candidate, kinds) {
+			otherKinds = selectedKinds
 			selectedFilter = candidate
 			selectedKinds = kinds
 			selectedFailure = failure
+		}
+		// Both AMD candidates use the same VAAPI graph for SDR bases.
+		// Either smoke can validate it across the entire device list.
+		if shareSDR {
+			for _, kind := range otherKinds {
+				if IsSDRSource(kind) && !slices.Contains(selectedKinds, kind) {
+					selectedKinds = append(selectedKinds, kind)
+				}
+			}
 		}
 		if len(kinds) == len(smokeKinds) {
 			break

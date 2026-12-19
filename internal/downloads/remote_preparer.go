@@ -83,6 +83,7 @@ type remoteToneMapCapabilities struct {
 	transportFeatures   []string
 	err                 error
 	expiresAt           time.Time
+	toneMapRetryAt      time.Time
 	probeRequestTimeout time.Duration
 }
 
@@ -617,10 +618,10 @@ func (p *NodeAwarePreparer) toneMapCapabilitiesForNode(ctx context.Context, node
 
 func (p *NodeAwarePreparer) cachedToneMapCapabilitiesForNode(nodeURL string, now time.Time) (tonemap.Capabilities, error, bool) {
 	entry, ok := p.cachedRemoteCapabilitiesForNode(nodeURL, now)
-	if !ok {
+	if !ok || (!entry.toneMapRetryAt.IsZero() && !now.Before(entry.toneMapRetryAt)) {
 		return nil, nil, false
 	}
-	return append(tonemap.Capabilities(nil), entry.capabilities...), entry.err, true
+	return entry.capabilities, entry.err, true
 }
 
 func (p *NodeAwarePreparer) cachedRemoteCapabilitiesForNode(nodeURL string, now time.Time) (remoteToneMapCapabilities, bool) {
@@ -641,30 +642,30 @@ func (p *NodeAwarePreparer) fetchToneMapCapabilitiesForNode(ctx context.Context,
 	generation := p.capabilityInvalidationsFor(nodeURL)
 	if p.nodeKeys == nil {
 		err := errors.New("transcode node credentials unavailable")
-		p.cacheToneMapCapabilityFailure(nodeURL, generation, err)
-		return nil, err
+		return p.cacheToneMapCapabilityFailure(nodeURL, generation, err)
 	}
 	requestCtx, cancel := context.WithTimeout(ctx, p.remoteToneMapProbeTimeout(nodeURL))
 	defer cancel()
 	info, status, err := transcodenode.FetchHWCapabilities(requestCtx, p.probeClient, nodeURL, nodeauth.TargetTranscode, p.nodeKeys)
 	if err != nil {
-		p.cacheToneMapCapabilityFailure(nodeURL, generation, err)
-		return nil, err
+		return p.cacheToneMapCapabilityFailure(nodeURL, generation, err)
 	}
 	if status != http.StatusOK {
 		err := fmt.Errorf("transcode node returned %d", status)
-		p.cacheToneMapCapabilityFailure(nodeURL, generation, err)
-		return nil, err
+		return p.cacheToneMapCapabilityFailure(nodeURL, generation, err)
 	}
+	now := time.Now()
 	entry := remoteToneMapCapabilities{
 		capabilities:        append(tonemap.Capabilities(nil), info.ToneMapCapabilities...),
 		transformations:     append([]playback.TransformationV3(nil), info.Transformations...),
 		transportFeatures:   append([]string(nil), info.TransportFeatures...),
-		expiresAt:           time.Now().Add(remoteToneMapCapabilityTTL),
+		expiresAt:           now.Add(remoteToneMapCapabilityTTL),
 		probeRequestTimeout: playback.NormalizeProbeRequestTimeout(info.ProbeRequestTimeoutMillis, remoteToneMapProbeMinTimeout),
 	}
 	if entry.capabilities.VulkanTimedOut() {
-		entry.expiresAt = time.Now().Add(remoteToneMapCapabilityErrorTTL)
+		// Only tone-map discovery needs the early retry. Prepared tracks
+		// and audio boost can use the report for its normal lifetime.
+		entry.toneMapRetryAt = now.Add(remoteToneMapCapabilityErrorTTL)
 	}
 	p.capabilityMu.Lock()
 	if p.capabilityInvalidations[nodeURL] == generation {
@@ -795,23 +796,33 @@ func (p *NodeAwarePreparer) InvalidateNodeCapabilities(nodeURL string) {
 // keep downloads off the node it was just reconfigured for, falling back
 // locally or failing outright where local fallback is off, after the change
 // that would have fixed it had already landed.
-func (p *NodeAwarePreparer) cacheToneMapCapabilityFailure(nodeURL string, generation uint64, err error) {
+func (p *NodeAwarePreparer) cacheToneMapCapabilityFailure(nodeURL string, generation uint64, err error) (tonemap.Capabilities, error) {
 	nodeURL = nodepool.NormalizeNodeURL(nodeURL)
 	p.capabilityMu.Lock()
 	defer p.capabilityMu.Unlock()
 	if p.capabilityInvalidations[nodeURL] != generation {
-		return
+		return nil, err
 	}
 	if p.capabilities == nil {
 		p.capabilities = make(map[string]remoteToneMapCapabilities)
 	}
-	probeRequestTimeout := p.capabilities[nodeURL].probeRequestTimeout
+	now := time.Now()
+	retryAt := now.Add(remoteToneMapCapabilityErrorTTL)
+	entry := p.capabilities[nodeURL]
+	if entry.err == nil && now.Before(entry.expiresAt) {
+		// A failed early Vulkan retry cannot invalidate working routes or
+		// extend their original expiry. Back off the retry alone.
+		entry.toneMapRetryAt = retryAt
+		p.capabilities[nodeURL] = entry
+		return entry.capabilities, nil
+	}
 	p.capabilities[nodeURL] = remoteToneMapCapabilities{
 		capabilities:        tonemap.Capabilities{},
 		err:                 err,
-		expiresAt:           time.Now().Add(remoteToneMapCapabilityErrorTTL),
-		probeRequestTimeout: probeRequestTimeout,
+		expiresAt:           retryAt,
+		probeRequestTimeout: entry.probeRequestTimeout,
 	}
+	return nil, err
 }
 
 func remotePreparedArtifact(node *nodepool.Node, result downloadprepare.Result) PreparedArtifact {
