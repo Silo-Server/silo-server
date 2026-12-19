@@ -2,6 +2,7 @@ package worker
 
 import (
 	"context"
+	"errors"
 	"os"
 	"testing"
 	"time"
@@ -9,6 +10,80 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+func TestReconcilerStopCancelsLockedSessionSyncDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	config, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config.MaxConns = 3 // Lock holder, reconciler, and lock observer.
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+
+	var account int
+	if err := pool.QueryRow(ctx, `INSERT INTO users(username,role) VALUES($1,'user') RETURNING id`, "sync-lock-"+uuid.NewString()).Scan(&account); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id=$1`, account) }()
+	lock, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = lock.Rollback(context.Background()) }()
+	if _, err := lock.Exec(ctx, `SELECT id FROM users WHERE id=$1 FOR UPDATE`, account); err != nil {
+		t.Fatal(err)
+	}
+
+	r := NewReconciler(pool, "sync-lock-"+uuid.NewString(), func() []SessionSync {
+		return []SessionSync{{UserID: account}}
+	})
+	syncDone := make(chan error, 1)
+	go func() { syncDone <- r.SyncNow(context.Background()) }()
+
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		var blocked bool
+		if err := pool.QueryRow(ctx, `
+			SELECT EXISTS (
+				SELECT 1 FROM pg_stat_activity
+				WHERE datname = current_database() AND $1 = ANY(pg_blocking_pids(pid))
+			)`, lock.Conn().PgConn().PID()).Scan(&blocked); err != nil {
+			t.Fatalf("waiting for session sync to reach the row lock: %v", err)
+		}
+		if blocked {
+			break
+		}
+		select {
+		case <-ticker.C:
+		case <-ctx.Done():
+			t.Fatal("session sync did not reach the row lock")
+		}
+	}
+
+	stopped := make(chan struct{})
+	go func() {
+		r.Stop()
+		close(stopped)
+	}()
+	select {
+	case <-stopped:
+	case <-ctx.Done():
+		t.Fatal("Stop did not return while the row lock was held")
+	}
+	if err := <-syncDone; !errors.Is(err, context.Canceled) {
+		t.Fatalf("SyncNow returned %v, want context.Canceled", err)
+	}
+}
 
 // TestSessionSyncRowJSONMatchesTheSyncedRowDB pins that a session rendered by
 // SessionSyncRowJSON reads back, through jsonb_populate_record, as exactly

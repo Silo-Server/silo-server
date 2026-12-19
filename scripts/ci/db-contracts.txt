@@ -1857,6 +1857,9 @@
 ./internal/worker TestSessionSyncRowJSONMatchesTheSyncedRowDB
 ./internal/worker TestSaveWatchKeepsTheLatestMeasurementDB
 
+# Shutdown cancels and joins a session sync blocked on a PostgreSQL row lock.
+./internal/worker TestReconcilerStopCancelsLockedSessionSyncDB
+
 # An audiobook enrichment match keeps the fields an admin locked.
 ./internal/audiobooks TestPersistKeepsAdminLockedFieldsDB
 
