@@ -48116,6 +48116,13 @@
             ],
             "type": "boolean"
           },
+          "child_profile": {
+            "description": "Present and true when the acting profile is a child profile. A child profile never imports watch history on its own, whatever the policy: admin_sources_allowed and own_servers_allowed are false, and the personal import operations answer 403 personal_import_not_allowed. An admin-run import may still write into it. Absent means false",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
           "own_servers_allowed": {
             "description": "Whether the caller may sign in to their own Plex, Emby or Jellyfin server or account to import from it",
             "examples": [

@@ -2935,13 +2935,21 @@ exports and scrobbles but imports nothing (see
 [Watch provider plugins](architecture/watch-provider-plugins.md#import-policy)). If the
 policy cannot be read, the request is `503 dependency_unavailable`.
 
+A child profile never imports watch history on its own, whatever the policy allows. The
+server refuses `createHistoryImportRun` into a child profile, and `listHistoryImportSources`,
+`loginEmbyConnect`, `createPlexPin` and `checkPlexPin` from a request acting as one, with
+`403 personal_import_not_allowed` and a detail that says so. A queued run whose profile has
+become a child profile fails when it starts, with the same message. An admin-run import
+(`/admin/history-imports`) may still write into a child profile, with no confirmation from
+anyone in the household. Watch-provider connections are not covered by this rule.
+
 `GET /api/v2/history-imports/policy` tells the caller what it may use:
 `personal_imports`, `admin_sources_allowed`, `own_servers_allowed`, and
-`watch_providers` as above. `GET /api/v2/history-imports/capability` reports
-`personal_import_policy: true` on servers that enforce the policy; a client checks it
-before reading the policy. The web Settings page hides what the policy forbids and says
-why in one line. Child profiles never see personal import in the web app; the server does
-not refuse them on that basis.
+`watch_providers` as above. For a request acting as a child profile it adds
+`child_profile: true`, and `admin_sources_allowed` and `own_servers_allowed` are false.
+`GET /api/v2/history-imports/capability` reports `personal_import_policy: true` on
+servers that enforce the policy; a client checks it before reading the policy. The web
+Settings page hides what the policy forbids and says why in one line.
 
 A Plex import races the addresses plex.tv advertised for the selected server, up to
 eight, and keeps the first that returns a library listing for the rest of the run. A
