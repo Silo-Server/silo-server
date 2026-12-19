@@ -42,13 +42,18 @@ func (r *PlayableTargetResolver) resolvePostgresTargets(ctx context.Context, arg
 func buildPostgresTargetsQuery(fileConditions []string, progress string, enableRewatching bool, userArg, profileArg int) string {
 	fileSQL := strings.Join(fileConditions, " AND ")
 	availableSQL := fmt.Sprintf(`EXISTS (SELECT 1 FROM media_files mf WHERE mf.episode_id = episode.content_id AND %s)`, fileSQL)
+	unwatchedSQL := unwatchedPlayableEpisodeSQL(progress, availableSQL)
 	resumableFilter := "progress.position_seconds > 0 AND NOT progress.completed"
-	rewatchBranch := ""
+	unwatchedBranch := firstPlayableEpisodeSQL(unwatchedSQL)
 	if enableRewatching {
 		resumableFilter = "progress.position_seconds > 0"
-		rewatchBranch = ",\n\t\t\t\t" + rewatchPlayableEpisodeSQL(fmt.Sprintf("$%d", userArg), fmt.Sprintf("$%d", profileArg), fileSQL)
+		unwatchedBranch = fmt.Sprintf(
+			"%s,\n\t\t\t\t%s,\n\t\t\t\t%s",
+			firstPlayableEpisodeInSeasonSQL(unwatchedSQL, "(episode.season_number IS DISTINCT FROM 0 OR scope.season_number = 0)"),
+			rewatchPlayableEpisodeSQL(fmt.Sprintf("$%d", userArg), fmt.Sprintf("$%d", profileArg), fileSQL),
+			firstPlayableEpisodeInSeasonSQL(unwatchedSQL, "episode.season_number = 0 AND scope.season_number IS NULL"),
+		)
 	}
-	unwatchedSQL := unwatchedPlayableEpisodeSQL(progress, availableSQL)
 	return fmt.Sprintf(`
 		WITH requested AS (
 			SELECT content_id, media_type, series_id, season_number, preferred_content_id, ord
@@ -124,7 +129,7 @@ func buildPostgresTargetsQuery(fileConditions []string, progress string, enableR
 				   AND EXISTS (SELECT 1 FROM media_files mf WHERE mf.episode_id = episode.content_id AND %[1]s)
 				 LIMIT 1),
 				(SELECT resumable.content_id FROM resumable WHERE resumable.ord = requested.ord),
-				%[3]s%[6]s,
+				%[3]s,
 				%[4]s
 			) AS play_content_id
 			-- Prevent the outer null filter from inlining and evaluating all
@@ -134,7 +139,7 @@ func buildPostgresTargetsQuery(fileConditions []string, progress string, enableR
 		-- One primary-key probe per winner, not per candidate.
 		LEFT JOIN episodes target_episode ON target_episode.content_id = target.play_content_id
 		WHERE target.play_content_id IS NOT NULL
-	`, fileSQL, progress, firstPlayableEpisodeSQL(unwatchedSQL), firstPlayableEpisodeSQL(availableSQL), resumableFilter, rewatchBranch)
+	`, fileSQL, progress, unwatchedBranch, firstPlayableEpisodeSQL(availableSQL), resumableFilter)
 }
 
 func unwatchedPlayableEpisodeSQL(progress, availableSQL string) string {
@@ -192,8 +197,13 @@ const seriesEpisodePrefixSQL = `'episode-' || substr(scope.series_id, 8)`
 // episode index applies it and a season card reads only its own season. With
 // the OR, each season card of a long-running series read the whole series.
 func firstPlayableEpisodeSQL(episodeSQL string) string {
-	first := func(seasonSQL string) string {
-		return fmt.Sprintf(`(SELECT winner.content_id
+	return "COALESCE(" +
+		firstPlayableEpisodeInSeasonSQL(episodeSQL, "episode.season_number IS DISTINCT FROM 0") + ", " +
+		firstPlayableEpisodeInSeasonSQL(episodeSQL, "episode.season_number = 0") + ")"
+}
+
+func firstPlayableEpisodeInSeasonSQL(episodeSQL, seasonSQL string) string {
+	return fmt.Sprintf(`(SELECT winner.content_id
 			FROM `+cardScopesSQL+` scope
 			CROSS JOIN LATERAL (
 				SELECT episode.content_id, episode.season_number, episode.episode_number
@@ -208,14 +218,18 @@ func firstPlayableEpisodeSQL(episodeSQL string) string {
 			) winner
 			ORDER BY winner.season_number, winner.episode_number, winner.content_id
 			LIMIT 1)`, seasonSQL, episodeSQL)
-	}
-	return "COALESCE(" + first("episode.season_number IS DISTINCT FROM 0") + ", " + first("episode.season_number = 0") + ")"
 }
 
 // rewatchPlayableEpisodeSQL selects the active rewatch successor for a
 // fully-watched series or season card, mirroring NextUpRepository's rewatch
 // rules so the detail page Play button agrees with Home Next Up.
 func rewatchPlayableEpisodeSQL(userArg, profileArg, fileSQL string) string {
+	const seasonRange = `AND e_other.season_number BETWEEN COALESCE(scope.season_number, -2147483648)
+			      AND COALESCE(scope.season_number, 2147483647)`
+	eligibility := rewatchSuccessorEligibilitySQL(
+		userArg, profileArg, "next_ep.content_id", "anchor.content_id", "scope.series_id", seasonRange,
+		"(e_other.season_number > 0 OR anchor.season_number = 0)",
+	)
 	return fmt.Sprintf(`(SELECT next_ep.content_id
 		FROM `+cardScopesSQL+` scope
 		CROSS JOIN LATERAL (
@@ -259,49 +273,35 @@ func rewatchPlayableEpisodeSQL(userArg, profileArg, fileSQL string) string {
 			    AND COALESCE(scope.season_number, 2147483647)
 			  AND (e2.season_number, e2.episode_number) > (anchor.season_number, anchor.episode_number)
 			  AND EXISTS (SELECT 1 FROM media_files mf WHERE mf.episode_id = e2.content_id AND %[3]s)
-			  AND NOT EXISTS (
-				  SELECT 1 FROM user_watch_progress uwp2
-				  WHERE uwp2.user_id = %[1]s
-				    AND uwp2.profile_id = %[2]s
-				    AND uwp2.media_item_id = e2.content_id
-				    AND uwp2.position_seconds > 0
-			  )
-			  AND NOT EXISTS (
-				  SELECT 1 FROM user_watch_progress uwp2
-				  WHERE uwp2.user_id = %[1]s
-				    AND uwp2.profile_id = %[2]s
-				    AND uwp2.media_item_id = e2.content_id
-				    AND uwp2.completed = TRUE
-				    AND date_trunc('second', uwp2.updated_at) >= date_trunc('second', anchor_play.watched_at)
-			  )
-			  AND NOT EXISTS (
-				  SELECT 1 FROM user_watch_history h2
-				  WHERE h2.user_id = %[1]s
-				    AND h2.profile_id = %[2]s
-				    AND h2.media_item_id = e2.content_id
-				    AND h2.completed = TRUE
-				    AND date_trunc('second', h2.watched_at) >= date_trunc('second', anchor_play.watched_at)
-			  )
 			ORDER BY e2.season_number, e2.episode_number, e2.content_id
 			LIMIT 1
 		) next_ep
 		WHERE anchor.position_seconds = 0
 		  AND NOT EXISTS (
-			  SELECT 1 FROM episodes e_other
-			  JOIN user_watch_progress uwp_other
-			    ON uwp_other.media_item_id = e_other.content_id
-			   AND uwp_other.user_id = %[1]s
-			   AND uwp_other.profile_id = %[2]s
-			   AND uwp_other.completed = TRUE
-			  WHERE e_other.series_id = scope.series_id
-			    AND e_other.season_number BETWEEN COALESCE(scope.season_number, -2147483648)
+			  SELECT 1 FROM episodes e_unw
+			  WHERE e_unw.series_id = scope.series_id
+			    AND e_unw.season_number BETWEEN COALESCE(scope.season_number, -2147483648)
 			      AND COALESCE(scope.season_number, 2147483647)
-			    AND e_other.content_id <> anchor.content_id
-			    AND (e_other.season_number > 0 OR anchor.season_number = 0)
-			    AND date_trunc('second', uwp_other.updated_at) > date_trunc('second', anchor_play.watched_at)
+			    AND (scope.season_number IS NOT NULL OR e_unw.season_number > 0 OR anchor.season_number = 0)
+			    AND EXISTS (SELECT 1 FROM media_files mf WHERE mf.episode_id = e_unw.content_id AND %[3]s)
+			    AND NOT EXISTS (
+				    SELECT 1 FROM user_watch_progress uwp_u
+				    WHERE uwp_u.user_id = %[1]s
+				      AND uwp_u.profile_id = %[2]s
+				      AND uwp_u.media_item_id = e_unw.content_id
+				      AND uwp_u.completed = TRUE
+				      AND NOT EXISTS (
+					      SELECT 1 FROM user_history_hidden_items hhi_u
+					      WHERE hhi_u.user_id = uwp_u.user_id
+					        AND hhi_u.profile_id = uwp_u.profile_id
+					        AND hhi_u.media_item_id = uwp_u.media_item_id
+					        AND uwp_u.updated_at <= hhi_u.hidden_before
+				      )
+			    )
 		  )
+		  AND %[5]s
 		ORDER BY anchor.updated_at DESC, next_ep.season_number, next_ep.episode_number, next_ep.content_id
-		LIMIT 1)`, userArg, profileArg, fileSQL, rewatchAnchorHistorySQL(userArg, profileArg, "anchor.content_id"))
+		LIMIT 1)`, userArg, profileArg, fileSQL, rewatchAnchorHistorySQL(userArg, profileArg, "anchor.content_id"), eligibility)
 }
 
 // cardScopesSQL derives one card's episode scopes from its requested row: a

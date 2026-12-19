@@ -371,7 +371,10 @@ func (r *PlayableTargetResolver) ResolveTargets(ctx context.Context, q PlayableT
 	}
 	for key, targetCandidates := range candidates {
 		if len(targetCandidates) > 0 {
-			id := preferredPlayableTarget(targetCandidates, progress, q.EnableRewatching)
+			id, err := resolveGeneralPlayableTarget(ctx, q.ProgressStore, q.ProfileID, targetCandidates, seasons, progress, q.EnableRewatching)
+			if err != nil {
+				return nil, fmt.Errorf("resolving playable poster targets: %w", err)
+			}
 			result[key] = PlayableTarget{ContentID: id, SeasonNumber: seasons[id]}
 		}
 	}

@@ -4080,6 +4080,18 @@
       "value": "Mostra primer els episodis nous"
     }
   ],
+  "settingsManifest.ui.next_up_rewatch.description": [
+    {
+      "type": 0,
+      "value": "Segueix avançant els episodis a Continua veient i a Propers episodis quan tornes a veure una sèrie que ja has acabat."
+    }
+  ],
+  "settingsManifest.ui.next_up_rewatch.label": [
+    {
+      "type": 0,
+      "value": "Sèries que tornes a veure a Propers episodis"
+    }
+  ],
   "settingsManifest.ui.remember_library_page_state.description": [
     {
       "type": 0,
@@ -144598,6 +144610,12 @@
       "value": "Afegeix un país…"
     }
   ],
+  "web.item.editMetadata.addCustomTag": [
+    {
+      "type": 0,
+      "value": "Afegeix una etiqueta…"
+    }
+  ],
   "web.item.editMetadata.addGenre": [
     {
       "type": 0,
@@ -144644,6 +144662,18 @@
     {
       "type": 0,
       "value": "Països"
+    }
+  ],
+  "web.item.editMetadata.customTags": [
+    {
+      "type": 0,
+      "value": "Etiquetes personalitzades"
+    }
+  ],
+  "web.item.editMetadata.customTagsHint": [
+    {
+      "type": 0,
+      "value": "Etiquetes pròpies. Una actualització de les metadades no les canvia mai, i un perfil pot amagar els títols que les porten."
     }
   ],
   "web.item.editMetadata.episodeNumber": [
@@ -153708,6 +153738,12 @@
       "value": "No s’han pogut permetre els títols de la col·lecció"
     }
   ],
+  "web.profiles.allowances.hiddenByTag": [
+    {
+      "type": 0,
+      "value": "Amagat per una etiqueta"
+    }
+  ],
   "web.profiles.allowances.noLibraryAccess": [
     {
       "type": 0,
@@ -154530,6 +154566,24 @@
       "value": "Configura un emmagatzematge privat d’avatars a S3 per poder penjar avatars de perfil."
     }
   ],
+  "web.profiles.excludedTags.hint": [
+    {
+      "type": 0,
+      "value": "Aquest perfil no pot veure ni reproduir els títols que portin alguna d’aquestes etiquetes personalitzades."
+    }
+  ],
+  "web.profiles.excludedTags.required": [
+    {
+      "type": 0,
+      "value": "Tria almenys una etiqueta."
+    }
+  ],
+  "web.profiles.excludedTags.title": [
+    {
+      "type": 0,
+      "value": "Amaga els títols amb etiquetes"
+    }
+  ],
   "web.profiles.helpers.access.advisoryAgeMax": [
     {
       "type": 0,
@@ -154564,6 +154618,64 @@
     {
       "type": 0,
       "value": "Qualsevol qualitat"
+    }
+  ],
+  "web.profiles.helpers.access.hiddenTags": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Amaga "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " etiqueta"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Amaga "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " d’etiquetes"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Amaga "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " etiquetes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.libraries": [

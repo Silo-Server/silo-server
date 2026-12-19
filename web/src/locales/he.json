@@ -4071,6 +4071,18 @@
       "value": "הצגת פרקים חדשים קודם"
     }
   ],
+  "settingsManifest.ui.next_up_rewatch.description": [
+    {
+      "type": 0,
+      "value": "המשך ההתקדמות בפרקים בשורות ”המשך צפייה” ו”הפרקים הבאים” בצפייה חוזרת בסדרה שהושלמה."
+    }
+  ],
+  "settingsManifest.ui.next_up_rewatch.label": [
+    {
+      "type": 0,
+      "value": "הצגת צפיות חוזרות ב”הפרקים הבאים”"
+    }
+  ],
   "settingsManifest.ui.remember_library_page_state.description": [
     {
       "type": 0,
@@ -143006,6 +143018,12 @@
       "value": "הוספת מדינה…"
     }
   ],
+  "web.item.editMetadata.addCustomTag": [
+    {
+      "type": 0,
+      "value": "הוספת תגית…"
+    }
+  ],
   "web.item.editMetadata.addGenre": [
     {
       "type": 0,
@@ -143052,6 +143070,18 @@
     {
       "type": 0,
       "value": "מדינות"
+    }
+  ],
+  "web.item.editMetadata.customTags": [
+    {
+      "type": 0,
+      "value": "תגיות מותאמות אישית"
+    }
+  ],
+  "web.item.editMetadata.customTagsHint": [
+    {
+      "type": 0,
+      "value": "תוויות משלך. רענון מטא-נתונים אף פעם לא משנה אותן, ופרופיל יכול להסתיר את הכותרים שמסומנים בהן."
     }
   ],
   "web.item.editMetadata.episodeNumber": [
@@ -151947,6 +151977,12 @@
       "value": "התרת הכותרים של האוסף נכשלה"
     }
   ],
+  "web.profiles.allowances.hiddenByTag": [
+    {
+      "type": 0,
+      "value": "מוסתר בגלל תגית"
+    }
+  ],
   "web.profiles.allowances.noLibraryAccess": [
     {
       "type": 0,
@@ -152757,6 +152793,24 @@
       "value": "יש להגדיר אחסון אווטרים פרטי ב-S3 כדי לאפשר העלאת אווטרים לפרופילים."
     }
   ],
+  "web.profiles.excludedTags.hint": [
+    {
+      "type": 0,
+      "value": "הפרופיל הזה לא יכול לראות או להפעיל כותרים שמסומנים באחת מהתגיות המותאמות אישית האלה."
+    }
+  ],
+  "web.profiles.excludedTags.required": [
+    {
+      "type": 0,
+      "value": "יש לבחור תגית אחת לפחות."
+    }
+  ],
+  "web.profiles.excludedTags.title": [
+    {
+      "type": 0,
+      "value": "הסתרת כותרים עם תגיות"
+    }
+  ],
   "web.profiles.helpers.access.advisoryAgeMax": [
     {
       "type": 0,
@@ -152791,6 +152845,56 @@
     {
       "type": 0,
       "value": "כל איכות"
+    }
+  ],
+  "web.profiles.helpers.access.hiddenTags": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "הסתרת תגית אחת"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "הסתרת "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " תגיות"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "הסתרת "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " תגיות"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.libraries": [

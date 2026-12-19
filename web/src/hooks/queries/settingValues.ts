@@ -15,7 +15,7 @@ import { useOptionalAuth } from "@/hooks/useAuth";
 import type { ShortcutTarget } from "@/lib/uiCustomization";
 import { bumpHomeRefreshSignal } from "@/pages/homeSurfaceRefresh";
 import { invalidateAdminDeviceOverrideCounts } from "./admin/userKeys";
-import { deviceKeys, itemKeys, libraryKeys, sectionKeys, settingsKeys } from "./keys";
+import { catalogKeys, deviceKeys, libraryKeys, sectionKeys, settingsKeys } from "./keys";
 import { refreshLocalizedMediaQueries } from "./mediaSurfaceRefresh";
 import { refusedOffline, settingWriteOptions } from "./settingWriteOffline";
 
@@ -478,8 +478,9 @@ function refreshHomeForSetting(queryClient: ReturnType<typeof useQueryClient>, k
     queryClient.invalidateQueries({ queryKey: sectionKeys.libraryRoot() }),
   ];
   if (key === SETTING_KEYS.UI_NEXT_UP_REWATCH) {
-    // Rewatch mode also changes server-resolved series and season play_content_id.
-    refreshes.push(queryClient.invalidateQueries({ queryKey: itemKeys.all }));
+    // Rewatch mode also changes server-resolved series and season play_content_id
+    // across catalog details, seasons, and listings.
+    refreshes.push(queryClient.invalidateQueries({ queryKey: catalogKeys.all }));
   }
   return Promise.all(refreshes).then(() => undefined);
 }

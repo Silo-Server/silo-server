@@ -949,8 +949,10 @@ previous episode; with `ui.next_up_new_releases_first` on, it is when the next
 episode was released to the server if that came later. With `ui.next_up_rewatch`
 on (default off), finishing a rewatched episode of an already-completed series
 also surfaces the following episode in Next Up (and updates series and season
-`play_content_id` targets to match), while unfinished series keep pointing at
-their next unwatched episode. With `separate`, the row holds only in-progress cards and
+`play_content_id` targets to match, which personal detail pages and their
+Start Party prefill read), while unfinished series keep pointing at their next
+unwatched episode and server-side multi-member Watch Together recommendations
+remain unwatched-only. With `separate`, the row holds only in-progress cards and
 Next Up is its own row.
 
 The server inserts that Next Up row (`system-next-up`, type `next_up`) after

@@ -9,7 +9,6 @@ import {
   adminKeys,
   catalogKeys,
   deviceKeys,
-  itemKeys,
   libraryKeys,
   mediaSurfaceKeys,
   sectionKeys,
@@ -21,7 +20,11 @@ import { serverCollectionPeek } from "@/lib/collections/peek";
 import { adminPeekKey, profilePeekKey } from "@/lib/homeRows/peek";
 import type { HomeRow } from "@/lib/homeRows/types";
 import { pickerKeys } from "@/pages/watchtogether/room/picker/usePickerData";
-import { useClearSettingValue, useSetSettingValue } from "./settingValues";
+import {
+  invalidateAdminDefaultQueries,
+  useClearSettingValue,
+  useSetSettingValue,
+} from "./settingValues";
 
 const v2Mock = vi.hoisted(() => vi.fn());
 vi.mock("@/api/v2/request", async () => {
@@ -108,10 +111,16 @@ describe("typed setting mutations", () => {
     const { queryClient, wrapper } = createHarness();
     const homeKey = sectionKeys.homeItems("continue-watching");
     const libraryLayout = sectionKeys.libraryLayout(7);
-    const detailKey = itemKeys.detail("series-1");
+    const detailKey = catalogKeys.itemDetail("series-1");
+    const libraryDetailKey = catalogKeys.itemDetail("series-1", 7);
+    const seasonsKey = catalogKeys.seriesSeasons("series-1");
+    const listKey = catalogKeys.list({ source: "all", type: "series", limit: 24 });
     queryClient.setQueryData(homeKey, { section: { items: [] } });
     queryClient.setQueryData(libraryLayout, { sections: [] });
     queryClient.setQueryData(detailKey, { content_id: "series-1" });
+    queryClient.setQueryData(libraryDetailKey, { content_id: "series-1" });
+    queryClient.setQueryData(seasonsKey, { seasons: [] });
+    queryClient.setQueryData(listKey, { items: [] });
     queryClient.setQueryData(mediaSurfaceKeys.refreshSignal(), 0);
     const { result } = renderHook(() => useSetSettingValue(), { wrapper });
     await act(async () => {
@@ -119,10 +128,31 @@ describe("typed setting mutations", () => {
     });
     expect(queryClient.getQueryState(homeKey)?.isInvalidated).toBe(true);
     expect(queryClient.getQueryState(libraryLayout)?.isInvalidated).toBe(true);
-    expect(queryClient.getQueryState(detailKey)?.isInvalidated).toBe(
-      key === SETTING_KEYS.UI_NEXT_UP_REWATCH,
+    const expectCatalogInvalidated = key === SETTING_KEYS.UI_NEXT_UP_REWATCH;
+    expect(queryClient.getQueryState(detailKey)?.isInvalidated).toBe(expectCatalogInvalidated);
+    expect(queryClient.getQueryState(libraryDetailKey)?.isInvalidated).toBe(
+      expectCatalogInvalidated,
     );
+    expect(queryClient.getQueryState(seasonsKey)?.isInvalidated).toBe(expectCatalogInvalidated);
+    expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(expectCatalogInvalidated);
     expect(queryClient.getQueryData(mediaSurfaceKeys.refreshSignal())).toBe(1);
+  });
+
+  it("refreshes catalog detail, season, and list caches on admin default rewatch change", async () => {
+    const { queryClient } = createHarness();
+    const detailKey = catalogKeys.itemDetail("series-1");
+    const libraryDetailKey = catalogKeys.itemDetail("series-1", 7);
+    const seasonsKey = catalogKeys.seriesSeasons("series-1");
+    const listKey = catalogKeys.list({ source: "all", type: "series", limit: 24 });
+    queryClient.setQueryData(detailKey, { content_id: "series-1" });
+    queryClient.setQueryData(libraryDetailKey, { content_id: "series-1" });
+    queryClient.setQueryData(seasonsKey, { seasons: [] });
+    queryClient.setQueryData(listKey, { items: [] });
+    await invalidateAdminDefaultQueries(queryClient, SETTING_KEYS.UI_NEXT_UP_REWATCH);
+    expect(queryClient.getQueryState(detailKey)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(libraryDetailKey)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(seasonsKey)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true);
   });
 
   it("refreshes Home when the preference is cleared", async () => {

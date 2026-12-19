@@ -153,8 +153,8 @@ func TestBuildListNextUpQuery_EnableRewatching(t *testing.T) {
 	if strings.Contains(defaultQuery, "FROM user_watch_history h") {
 		t.Fatalf("default query without EnableRewatching must not inspect watch history:\n%s", defaultQuery)
 	}
-	if !strings.Contains(defaultQuery, "uwp_ip.updated_at >= CASE") {
-		t.Fatalf("in-progress exclusion must use >= so a mid-episode rewatch does not advance Next Up:\n%s", defaultQuery)
+	if !strings.Contains(defaultQuery, "uwp_ip.updated_at > CASE") {
+		t.Fatalf("default query must preserve strict > on in-progress exclusion:\n%s", defaultQuery)
 	}
 
 	rewatchQuery, _ := buildListNextUpQuery(NextUpQuery{UserID: 7, ProfileID: "profile-1", EnableRewatching: true}, 20, nil)
@@ -162,7 +162,9 @@ func TestBuildListNextUpQuery_EnableRewatching(t *testing.T) {
 		"0 AS tier",
 		"1 AS tier",
 		"FROM user_watch_history h",
-		"h.source = 'playback'",
+		"h.source IN ('playback', 'manual', 'jellycompat')",
+		"hhi_prev.hidden_before",
+		"e_unw",
 		"es.anchor_position_seconds = 0",
 		"ORDER BY candidate.tier, candidate.season_number, candidate.episode_number",
 	} {
@@ -171,11 +173,15 @@ func TestBuildListNextUpQuery_EnableRewatching(t *testing.T) {
 		}
 	}
 
-	resumableRewatch, _ := buildListResumableFirstEpisodesQuery(
-		NextUpQuery{UserID: 7, ProfileID: "profile-1", EnableRewatching: true},
+	cutoff := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
+	resumableRewatch, resumableArgs := buildListResumableFirstEpisodesQuery(
+		NextUpQuery{UserID: 7, ProfileID: "profile-1", EnableRewatching: true, DateCutoff: &cutoff},
 		[]string{"ep-1"},
 	)
 	if !strings.Contains(resumableRewatch, "AND uwp_c.updated_at > uwp.updated_at") {
 		t.Fatalf("global resumable query with EnableRewatching must allow completed series mid-rewatch:\n%s", resumableRewatch)
+	}
+	if !strings.Contains(resumableRewatch, "AND uwp.updated_at >= $4") || len(resumableArgs) != 4 {
+		t.Fatalf("global resumable query must apply DateCutoff, got args %v:\n%s", resumableArgs, resumableRewatch)
 	}
 }

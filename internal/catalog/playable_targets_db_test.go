@@ -725,9 +725,12 @@ func TestPlayableTargetsRewatchPostgres(t *testing.T) {
 	ep1 := series + "-s01e01"
 	ep2 := series + "-s01e02"
 	ep3 := series + "-s01e03"
+	sp1 := series + "-s00e01"
 	seasonID := series + "-S01"
 
 	f.exec(t, `INSERT INTO media_items (content_id,type,title) VALUES ($1,'series',$1)`, series)
+	f.exec(t, `INSERT INTO episodes (content_id,series_id,season_number,episode_number,title) VALUES ($1,$2,0,1,$1)`, sp1, series)
+	f.exec(t, `INSERT INTO media_files (episode_id,media_folder_id,file_path) VALUES ($1,$2,$3)`, sp1, f.folder, "/"+sp1)
 	for n, id := range []string{ep1, ep2, ep3} {
 		f.exec(t, `INSERT INTO episodes (content_id,series_id,season_number,episode_number,title) VALUES ($1,$2,1,$3,$1)`, id, series, n+1)
 		f.exec(t, `INSERT INTO media_files (episode_id,media_folder_id,file_path) VALUES ($1,$2,$3)`, id, f.folder, "/"+id)
@@ -746,51 +749,58 @@ func TestPlayableTargetsRewatchPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create progress store: %v", err)
 	}
+	generalStore := generalPathProgressStore{delegate: progressStore}
 	resolver := NewPlayableTargetResolver(f.pool)
 	seasonNum := 1
 	seriesInput := PlayableTargetInput{ContentID: series, Type: "series"}
 	seasonInput := PlayableTargetInput{ContentID: seasonID, Type: "season", SeriesID: series, SeasonNumber: &seasonNum}
 
-	resolve := func(enableRewatching bool) (string, string) {
+	resolveBoth := func(enableRewatching bool, label, wantSeries, wantSeason string) {
 		t.Helper()
-		targets, err := resolver.Resolve(ctx, PlayableTargetQuery{
-			UserID:           f.userID,
-			ProfileID:        f.profileID,
-			Access:           AccessFilter{AllowedLibraryIDs: []int{f.folder}},
-			Items:            []PlayableTargetInput{seriesInput, seasonInput},
-			ProgressStore:    progressStore,
-			EnableRewatching: enableRewatching,
-		})
-		if err != nil {
-			t.Fatalf("resolve (rewatch=%v): %v", enableRewatching, err)
+		for _, path := range []struct {
+			name  string
+			store PlayableTargetProgressStore
+		}{
+			{"postgres", progressStore},
+			{"general", generalStore},
+		} {
+			targets, err := resolver.Resolve(ctx, PlayableTargetQuery{
+				UserID:           f.userID,
+				ProfileID:        f.profileID,
+				Access:           AccessFilter{AllowedLibraryIDs: []int{f.folder}},
+				Items:            []PlayableTargetInput{seriesInput, seasonInput},
+				ProgressStore:    path.store,
+				EnableRewatching: enableRewatching,
+			})
+			if err != nil {
+				t.Fatalf("%s (%s, rewatch=%v): %v", label, path.name, enableRewatching, err)
+			}
+			if targets[seriesInput.Key()] != wantSeries || targets[seasonInput.Key()] != wantSeason {
+				t.Fatalf("%s (%s, rewatch=%v): series=%q season=%q, want series=%q season=%q",
+					label, path.name, enableRewatching, targets[seriesInput.Key()], targets[seasonInput.Key()], wantSeries, wantSeason)
+			}
 		}
-		return targets[seriesInput.Key()], targets[seasonInput.Key()]
 	}
 
-	// Simulate ClearResumePosition on E1 without a rewatch completion -> still falls back to E1.
+	// Simulate ClearResumePosition on E1 without a rewatch completion:
+	// series falls back to unwatched special S00E01, season falls back to S01E01.
 	f.exec(t, `UPDATE user_watch_progress SET updated_at = $4 WHERE user_id=$1 AND profile_id=$2 AND media_item_id=$3`,
 		f.userID, f.profileID, ep1, base.Add(24*time.Hour))
-	if gotSeries, gotSeason := resolve(true); gotSeries != ep1 || gotSeason != ep1 {
-		t.Fatalf("after ClearResumePosition: series=%q season=%q, want %q", gotSeries, gotSeason, ep1)
-	}
+	resolveBoth(true, "after ClearResumePosition", sp1, ep1)
 
-	// Real playback rewatch of E1 -> EnableRewatching=false stays E1; EnableRewatching=true advances to E2.
+	// Real playback rewatch of E1:
+	// EnableRewatching=false keeps unwatched special S00E01 / S01E01;
+	// EnableRewatching=true advances both series and season to S01E02 (not S00E01).
 	rewatchAt := base.Add(48 * time.Hour)
 	f.exec(t, `UPDATE user_watch_progress SET updated_at = $4, position_seconds = 0 WHERE user_id=$1 AND profile_id=$2 AND media_item_id=$3`,
 		f.userID, f.profileID, ep1, rewatchAt)
 	f.exec(t, `INSERT INTO user_watch_history (id,user_id,profile_id,media_item_id,watched_at,duration_seconds,completed,source) VALUES ($1,$2,$3,$4,$5,1800,true,'playback')`,
 		f.prefix+"-rewatch-1", f.userID, f.profileID, ep1, rewatchAt)
-	if gotSeries, gotSeason := resolve(false); gotSeries != ep1 || gotSeason != ep1 {
-		t.Fatalf("EnableRewatching=false: series=%q season=%q, want %q", gotSeries, gotSeason, ep1)
-	}
-	if gotSeries, gotSeason := resolve(true); gotSeries != ep2 || gotSeason != ep2 {
-		t.Fatalf("EnableRewatching=true after E1 rewatch: series=%q season=%q, want %q", gotSeries, gotSeason, ep2)
-	}
+	resolveBoth(false, "EnableRewatching=false", sp1, ep1)
+	resolveBoth(true, "EnableRewatching=true after E1 rewatch", ep2, ep2)
 
 	// Mid-episode rewatch of E2 -> EnableRewatching=true resumes E2.
 	f.exec(t, `UPDATE user_watch_progress SET position_seconds = 300, updated_at = $4 WHERE user_id=$1 AND profile_id=$2 AND media_item_id=$3`,
 		f.userID, f.profileID, ep2, rewatchAt.Add(10*time.Minute))
-	if gotSeries, gotSeason := resolve(true); gotSeries != ep2 || gotSeason != ep2 {
-		t.Fatalf("mid-rewatch E2: series=%q season=%q, want %q", gotSeries, gotSeason, ep2)
-	}
+	resolveBoth(true, "mid-rewatch E2", ep2, ep2)
 }

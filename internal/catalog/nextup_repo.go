@@ -539,7 +539,7 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 				  AND uwp_ip.profile_id = $2
 				  AND uwp_ip.position_seconds > 0
 				  AND e_ip.series_id = a.series_id
-				  AND uwp_ip.updated_at >= CASE WHEN a.moved AND e_ip.season_number > 0 THEN a.anchored_at ELSE a.updated_at END
+				  AND uwp_ip.updated_at > CASE WHEN a.moved AND e_ip.season_number > 0 THEN a.anchored_at ELSE a.updated_at END
 			)
 		)`
 	}
@@ -790,15 +790,22 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 // gate-drop the endpoint silently falls through to buildListNextUpQuery's
 // "next aired" row, which is the bug Codex flagged on PR #64.
 //
-// When q.SeriesID is empty (global /Shows/NextUp) the gate is preserved —
-// series with completed episodes go through the main query, and this branch
-// only contributes "started but no episode finished yet" series.
+// When q.SeriesID is empty (global /Shows/NextUp), default mode keeps the
+// "no completed episodes" gate so this branch only contributes started series
+// with no completed anchor yet. When q.EnableRewatching is true, it also
+// contributes a completed series' newest mid-rewatch episode when no other
+// episode in that series was completed more recently.
 func buildListResumableFirstEpisodesQuery(q NextUpQuery, inProgressIDs []string) (string, []interface{}) {
 	args := []interface{}{q.UserID, q.ProfileID, inProgressIDs}
 	seriesFilter := ""
 	if q.SeriesID != "" {
 		args = append(args, q.SeriesID)
 		seriesFilter = fmt.Sprintf(" AND e.series_id = $%d", len(args))
+	}
+	dateCutoffFilter := ""
+	if q.DateCutoff != nil {
+		args = append(args, *q.DateCutoff)
+		dateCutoffFilter = fmt.Sprintf(" AND uwp.updated_at >= $%d", len(args))
 	}
 
 	completedSeriesGate := `
@@ -854,8 +861,8 @@ func buildListResumableFirstEpisodesQuery(q NextUpQuery, inProgressIDs []string)
 		WHERE uwp.user_id = $1
 		  AND uwp.profile_id = $2
 		  AND uwp.position_seconds > 0
-		  AND uwp.media_item_id = ANY($3)%s%s
-		ORDER BY e.series_id, uwp.updated_at DESC`, playable, seriesFilter, completedSeriesGate)
+		  AND uwp.media_item_id = ANY($3)%s%s%s
+		ORDER BY e.series_id, uwp.updated_at DESC`, playable, seriesFilter, dateCutoffFilter, completedSeriesGate)
 
 	return query, args
 }
@@ -864,11 +871,10 @@ func buildListResumableFirstEpisodesQuery(q NextUpQuery, inProgressIDs []string)
 //
 // Two callers, two semantics, one query:
 //
-//   - Global next-up (q.SeriesID == ""): only contribute series the user has
-//     never completed any episode of. Series with completed episodes go
-//     through buildListNextUpQuery's "next unwatched after the last
-//     completed" path; the resumable branch fills the gap for series that
-//     don't have a completed-episode anchor yet.
+//   - Global next-up (q.SeriesID == ""): in default mode, only contribute
+//     series the user has never completed any episode of; with
+//     q.EnableRewatching, also contribute a completed series' newest
+//     mid-rewatch episode when no later completion supersedes it.
 //   - Show-detail tile (q.SeriesID != ""): the in-progress episode wins
 //     unconditionally, even when the user has already completed earlier
 //     episodes in the same series. The completed-then-mid-watching-the-

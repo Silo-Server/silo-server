@@ -4022,6 +4022,18 @@
       "value": "優先顯示新集數"
     }
   ],
+  "settingsManifest.ui.next_up_rewatch.description": [
+    {
+      "type": 0,
+      "value": "重看已看完的影集時，「繼續觀看」和「接下來」仍會持續推進到下一集。"
+    }
+  ],
+  "settingsManifest.ui.next_up_rewatch.label": [
+    {
+      "type": 0,
+      "value": "在「接下來」中顯示重看的影集"
+    }
+  ],
   "settingsManifest.ui.remember_library_page_state.description": [
     {
       "type": 0,
@@ -122879,6 +122891,12 @@
       "value": "新增國家/地區……"
     }
   ],
+  "web.item.editMetadata.addCustomTag": [
+    {
+      "type": 0,
+      "value": "新增標籤……"
+    }
+  ],
   "web.item.editMetadata.addGenre": [
     {
       "type": 0,
@@ -122925,6 +122943,18 @@
     {
       "type": 0,
       "value": "國家/地區"
+    }
+  ],
+  "web.item.editMetadata.customTags": [
+    {
+      "type": 0,
+      "value": "自訂標籤"
+    }
+  ],
+  "web.item.editMetadata.customTagsHint": [
+    {
+      "type": 0,
+      "value": "你自己的標籤。重新整理中繼資料絕不會變更這些標籤，個人檔案也可以隱藏帶有這些標籤的作品。"
     }
   ],
   "web.item.editMetadata.episodeNumber": [
@@ -130853,6 +130883,12 @@
       "value": "無法允許合輯中的作品"
     }
   ],
+  "web.profiles.allowances.hiddenByTag": [
+    {
+      "type": 0,
+      "value": "已被標籤隱藏"
+    }
+  ],
   "web.profiles.allowances.noLibraryAccess": [
     {
       "type": 0,
@@ -131535,6 +131571,24 @@
       "value": "設定私人 S3 頭像儲存空間，即可啟用上傳個人檔案頭像。"
     }
   ],
+  "web.profiles.excludedTags.hint": [
+    {
+      "type": 0,
+      "value": "此個人檔案無法查看或播放帶有以下任一自訂標籤的作品。"
+    }
+  ],
+  "web.profiles.excludedTags.required": [
+    {
+      "type": 0,
+      "value": "請至少選擇一個標籤。"
+    }
+  ],
+  "web.profiles.excludedTags.title": [
+    {
+      "type": 0,
+      "value": "隱藏帶有標籤的作品"
+    }
+  ],
   "web.profiles.helpers.access.advisoryAgeMax": [
     {
       "type": 0,
@@ -131573,6 +131627,32 @@
     {
       "type": 0,
       "value": "不限畫質"
+    }
+  ],
+  "web.profiles.helpers.access.hiddenTags": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "隱藏 "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " 個標籤"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.libraries": [

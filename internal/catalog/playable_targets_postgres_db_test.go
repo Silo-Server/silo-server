@@ -27,6 +27,13 @@ func (s generalPathProgressStore) ListProgressByMediaItems(ctx context.Context, 
 	return s.delegate.ListProgressByMediaItems(ctx, profileID, ids)
 }
 
+func (s generalPathProgressStore) ListCompletedHistory(ctx context.Context, query userstore.CompletedHistoryQuery) ([]userstore.WatchHistoryEntry, error) {
+	if hs, ok := s.delegate.(playableTargetHistoryStore); ok {
+		return hs.ListCompletedHistory(ctx, query)
+	}
+	return nil, nil
+}
+
 // TestPlayableTargetsPostgresMatchesGeneral pins resolvePostgresTargets to the
 // general path over a randomized library: specials and negative seasons,
 // files that are missing or in denied, disabled, or over-quality folders,
