@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -976,6 +977,16 @@ func TestStalledClaimSeesMediaItWaitedForPostgres(t *testing.T) {
 	}
 }
 
+type afterPlaybackRead func()
+
+func (afterPlaybackRead) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
+	return ctx
+}
+
+func (after afterPlaybackRead) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {
+	after()
+}
+
 // TestDurableCompatPlaybackStoreRetireLeavesMovedPlay: a replica whose cached
 // copy still names an upstream session, and still owes the row an unrelated
 // write, must not retire the play from that copy once another replica has
@@ -1050,7 +1061,7 @@ func TestDurableCompatPlaybackStoreRetireLeavesMovedPlay(t *testing.T) {
 		}
 	})
 
-	for _, path := range []string{"lookup", "finalizable", "alias"} {
+	for _, path := range []string{"lookup", "finalizable", "alias", "lookup old snapshot", "finalizable old snapshot"} {
 		t.Run(path+" during expiry of the old binding", func(t *testing.T) {
 			id, old, next := t.Name(), uuid.NewString(), uuid.NewString()
 			play := PlaybackSession{ID: id, CompatToken: id, UpstreamSessionID: old, UpstreamPlayMethod: "direct", RouteItemID: "movie"}
@@ -1059,18 +1070,28 @@ func TestDurableCompatPlaybackStoreRetireLeavesMovedPlay(t *testing.T) {
 			}
 			stale.Put(play)
 			t.Cleanup(func() { stale.Delete(id) })
-			if err := mover.Update(id, func(play *PlaybackSession) error {
-				play.UpstreamSessionID = next
-				return nil
-			}); err != nil {
-				t.Fatal(err)
+			move := func() {
+				if err := mover.Update(id, func(play *PlaybackSession) error {
+					play.UpstreamSessionID = next
+					return nil
+				}); err != nil {
+					t.Fatal(err)
+				}
 			}
-			// Expire the copy after Lookup took its generation snapshot but before
-			// its query reads the row on the new upstream.
 			cfg := pool.Config()
-			cfg.PrepareConn = func(context.Context, *pgx.Conn) (bool, error) {
-				stale.ExpireUpstreamSession(old)
-				return true, nil
+			if strings.HasSuffix(path, "old snapshot") {
+				// The query already read the old binding when the move committed.
+				cfg.ConnConfig.Tracer = afterPlaybackRead(sync.OnceFunc(func() {
+					move()
+					stale.ExpireUpstreamSession(old)
+				}))
+			} else {
+				move()
+				// The query will see the new binding after the eviction.
+				cfg.PrepareConn = func(context.Context, *pgx.Conn) (bool, error) {
+					stale.ExpireUpstreamSession(old)
+					return true, nil
+				}
 			}
 			reader, err := pgxpool.NewWithConfig(t.Context(), cfg)
 			if err != nil {
@@ -1082,9 +1103,9 @@ func TestDurableCompatPlaybackStoreRetireLeavesMovedPlay(t *testing.T) {
 			var got *PlaybackSession
 			var ok bool
 			switch path {
-			case "lookup":
+			case "lookup", "lookup old snapshot":
 				got, ok, err = stale.Lookup(id)
-			case "finalizable":
+			case "finalizable", "finalizable old snapshot":
 				got, ok = stale.GetFinalizable(id, id)
 			case "alias":
 				got, ok = stale.FindFinalizableByClientPlaySessionID(id, "client", "movie", "")

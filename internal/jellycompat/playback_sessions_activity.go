@@ -165,7 +165,7 @@ func (d *DurableCompatPlaybackStore) ExpireUpstreamSession(upstreamSessionID str
 	unlock := d.lockSessionMutation(play.ID)
 	defer unlock()
 	d.cacheMutationMu.RLock()
-	defer d.finishCacheMutation(play.ID, play.CompatToken)
+	defer d.cacheMutationMu.RUnlock()
 	current, ok := d.mem.Get(play.ID)
 	if !ok || current.UpstreamSessionID != upstreamSessionID || current.CompatToken != play.CompatToken {
 		return
@@ -175,7 +175,9 @@ func (d *DurableCompatPlaybackStore) ExpireUpstreamSession(upstreamSessionID str
 	d.clearPendingUpdates(play.ID)
 	if d.isUnpersisted(play.ID) {
 		_ = d.mem.HideFromRouting(play.ID, play.CompatToken)
+		d.bumpCacheGenerations(play.ID, play.CompatToken)
 		return
 	}
 	d.mem.Delete(play.ID)
+	d.recordCacheMutation(play.ID, play.CompatToken, true)
 }
