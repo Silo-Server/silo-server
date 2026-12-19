@@ -1354,21 +1354,13 @@ func (s *directContentService) enrichSeriesListUserData(ctx context.Context, ses
 	if len(seriesIDs) == 0 {
 		return
 	}
-	// Cap the rollup so a max-limit browse (compatBrowseMaxLimit) of a
-	// series-only library can't materialize hundreds of thousands of episode
-	// rows in one request. Series past the cap keep a nil UserData — the same
-	// shape they had before series aggregation existed. Real clients page at
-	// 20-100 items, well under the cap.
-	const maxSeriesUserDataRollups = 250
-	if len(seriesIDs) > maxSeriesUserDataRollups {
-		seriesIDs = seriesIDs[:maxSeriesUserDataRollups]
-	}
-
 	// Fast path: Postgres-backed stores aggregate the rollup in one SQL query
 	// instead of loading every episode of every series and batching progress
 	// lookups (a 50-series page of an episode-heavy library expanded to 32k
-	// episode rows and ~65 sequential queries). A rollup failure falls through
-	// to the chunked path below.
+	// episode rows and ~65 sequential queries). It covers every series on the
+	// page, up to compatBrowseMaxLimit, so a browse without Limit (#5312)
+	// returns each page's watch state whole. A rollup failure falls through to
+	// the chunked path below.
 	if rollupStore, ok := store.(userstore.SeriesEpisodeRollupStore); ok {
 		counts, err := rollupStore.SeriesEpisodeWatchCounts(ctx, session.ProfileID, seriesIDs)
 		if err == nil {
@@ -1389,6 +1381,15 @@ func (s *directContentService) enrichSeriesListUserData(ctx context.Context, ses
 		if !fallBack {
 			return
 		}
+	}
+
+	// Cap the per-episode rollup so a max-limit browse (compatBrowseMaxLimit)
+	// of a series-only library can't materialize hundreds of thousands of
+	// episode rows in one request. Series past the cap keep a nil UserData, the
+	// same shape they had before series aggregation existed.
+	const maxSeriesUserDataRollups = 250
+	if len(seriesIDs) > maxSeriesUserDataRollups {
+		seriesIDs = seriesIDs[:maxSeriesUserDataRollups]
 	}
 
 	episodesBySeries, err := s.episodeRepo.ListBySeriesIDs(ctx, seriesIDs)

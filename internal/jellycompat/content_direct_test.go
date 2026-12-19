@@ -335,6 +335,51 @@ func TestEnrichSeriesUserDataRollupFailure(t *testing.T) {
 	}
 }
 
+// TestEnrichSeriesUserDataRollsUpEveryPageSeriesInSQL: a browse without Limit
+// reads 1,000-row pages (#5312), so the SQL rollup covers every series on a
+// page. Only the per-episode fallback, which loads each series' episodes, stops
+// at 250 series.
+func TestEnrichSeriesUserDataRollsUpEveryPageSeriesInSQL(t *testing.T) {
+	const seriesCount = 300
+	items := make([]upstreamListItem, 0, seriesCount)
+	counts := make(map[string]userstore.SeriesWatchCounts, seriesCount)
+	bySeries := make(map[string][]*models.Episode, seriesCount)
+	for i := range seriesCount {
+		id := fmt.Sprintf("series-%03d", i)
+		items = append(items, upstreamListItem{ContentID: id, Type: "series", Title: id})
+		counts[id] = userstore.SeriesWatchCounts{TotalEpisodes: 2, WatchedCount: 2}
+		bySeries[id] = []*models.Episode{{ContentID: id + "-ep"}}
+	}
+	for _, tc := range []struct {
+		name string
+		err  error
+		want int
+	}{
+		{name: "sql rollup", want: seriesCount},
+		{name: "per-episode fallback", err: errors.New("rollup unavailable"), want: 250},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &seriesRollupCountingStore{progressCountingStore: &progressCountingStore{}, counts: counts, err: tc.err}
+			svc := &directContentService{
+				episodeRepo:   &seriesEpisodeSource{bySeries: bySeries},
+				storeProvider: &completedProgressStoreProvider{store: store},
+			}
+			page := slices.Clone(items)
+			svc.EnrichSeriesUserData(t.Context(), &Session{StreamAppUserID: 1, ProfileID: "profile-1"}, page)
+
+			got := 0
+			for _, item := range page {
+				if item.UserData != nil {
+					got++
+				}
+			}
+			if got != tc.want {
+				t.Fatalf("series with watch state = %d of %d, want %d", got, seriesCount, tc.want)
+			}
+		})
+	}
+}
+
 func (s *progressCountingStore) LatestHistoryIDs(context.Context, string, map[string][]string) (map[string]string, error) {
 	return nil, nil
 }
