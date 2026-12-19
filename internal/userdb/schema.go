@@ -791,6 +791,32 @@ END;
 CREATE INDEX IF NOT EXISTS watch_progress_synced_idx ON watch_progress (profile_id, synced_seq);
 `
 
+// addWatchProgressColumn adds one watch_progress column. Adding resume_at_ns
+// also orders rows dated ahead of the clock at the upgrade, in the same
+// transaction, so a failed backfill is retried with the column on next open.
+func addWatchProgressColumn(db *sql.DB, name, definition string) error {
+	ctx := context.Background()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf("ALTER TABLE watch_progress ADD COLUMN %s %s", name, definition)); err != nil {
+		return fmt.Errorf("adding watch_progress.%s column: %w", name, err)
+	}
+	if name == "resume_at_ns" {
+		// A row without a sample time is ordered by updated_at. A date ahead of
+		// the clock would refuse every new sample until the clock passed it, so
+		// order those rows at the upgrade, as the Postgres migration does.
+		now := time.Now().UTC()
+		if _, err := tx.ExecContext(ctx, `UPDATE watch_progress SET resume_at_ns = ? WHERE julianday(updated_at) > julianday(?)`,
+			now.UnixNano(), now.Format(time.RFC3339Nano)); err != nil {
+			return fmt.Errorf("ordering future-dated watch_progress rows: %w", err)
+		}
+	}
+	return tx.Commit()
+}
+
 // ensureWatchProgressSyncColumns adds the event_at (LWW key) and synced_seq
 // (server cursor) columns, backfills them, and installs the stamping triggers.
 // Idempotent: safe to run on every open for both fresh and existing databases.
@@ -801,7 +827,6 @@ func ensureWatchProgressSyncColumns(db *sql.DB) error {
 		{name: "resume_at_ns", definition: "INTEGER"},
 		{name: "resume_session_id", definition: "TEXT"},
 	}
-	addedResumeAt := false
 	for _, column := range columns {
 		var count int
 		if err := db.QueryRow(
@@ -813,23 +838,8 @@ func ensureWatchProgressSyncColumns(db *sql.DB) error {
 		if count > 0 {
 			continue
 		}
-		if _, err := db.Exec(
-			fmt.Sprintf("ALTER TABLE watch_progress ADD COLUMN %s %s", column.name, column.definition),
-		); err != nil {
-			return fmt.Errorf("adding watch_progress.%s column: %w", column.name, err)
-		}
-		if column.name == "resume_at_ns" {
-			addedResumeAt = true
-		}
-	}
-	if addedResumeAt {
-		// A row without a sample time is ordered by updated_at. A date ahead of
-		// the clock would refuse every new sample until the clock passed it, so
-		// order those rows at the upgrade, as the Postgres migration does.
-		now := time.Now().UTC()
-		if _, err := db.ExecContext(context.Background(), `UPDATE watch_progress SET resume_at_ns = ? WHERE julianday(updated_at) > julianday(?)`,
-			now.UnixNano(), now.Format(time.RFC3339Nano)); err != nil {
-			return fmt.Errorf("ordering future-dated watch_progress rows: %w", err)
+		if err := addWatchProgressColumn(db, column.name, column.definition); err != nil {
+			return err
 		}
 	}
 

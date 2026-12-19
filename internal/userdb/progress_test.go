@@ -316,7 +316,8 @@ func TestLegacyHeartbeatCompletesOnlyItsOwnPosition(t *testing.T) {
 
 // Progress saved before resume_at_ns existed is ordered by updated_at, which
 // can be ahead of the clock. Adding the column orders such a row at the
-// upgrade, so the next sample applies instead of waiting for that date.
+// upgrade, so the next sample applies instead of waiting for that date. An
+// upgrade interrupted before that ordering commits is redone on next open.
 func TestUpgradeOrdersFutureDatedProgressAtTheUpgrade(t *testing.T) {
 	db, err := sql.Open("sqlite3", ":memory:")
 	if err != nil {
@@ -334,6 +335,15 @@ func TestUpgradeOrdersFutureDatedProgressAtTheUpgrade(t *testing.T) {
 			PRIMARY KEY (profile_id, media_item_id));
 		INSERT INTO watch_progress (profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at)
 		VALUES ('p', 'movie', 900, 3600, 0, ?)`, time.Now().UTC().Add(time.Hour).Format(time.RFC3339)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`CREATE TRIGGER interrupt_upgrade BEFORE UPDATE ON watch_progress BEGIN SELECT RAISE(ABORT, 'interrupted'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if err := InitSchema(db); err == nil {
+		t.Fatal("upgrade with its row writes failing succeeded")
+	}
+	if _, err := db.Exec(`DROP TRIGGER interrupt_upgrade`); err != nil {
 		t.Fatal(err)
 	}
 	if err := InitSchema(db); err != nil {

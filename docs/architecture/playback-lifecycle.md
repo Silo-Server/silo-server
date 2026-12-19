@@ -397,8 +397,9 @@ it leaves the write to a retry or the lifecycle sweep. Writing the local
 copy as a fresh stop could otherwise prevent recovery of a newer seek.
 If it cannot read the attempt at all, nothing was stopped, and it records
 the expiry from the local copy without the sample-time check. A play
-without a lifecycle row has no other end, so this keeps its history. The
-local position can replace a newer seek only in this case.
+without a lifecycle row has no other end, so this keeps its history. Here
+the local position can replace a newer seek, as it can for a Jellyfin copy
+or a copy whose attempt has already expired.
 
 **Guarantee.** Every session announced by `session.started` (native or Jellyfin) gets
 an admin history row with an `end_reason` and `lifecycle_seq` within its idle grace
