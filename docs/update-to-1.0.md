@@ -302,11 +302,12 @@ proxy start playback again once.
    `docker-compose.yml` still asks for a `SECRET_KEY` value; any value does, and the proxy does
    not read it.) A proxy started without `SILO_CORE_URL` or `SILO_NODE_KEY` stops with an error
    that names both.
-4. If a proxy declared `SILO_NODE_PUBLIC_URL`, `SILO_NODE_GROUP`, `SILO_NODE_MAX_STREAMS` or
-   `SILO_NODE_MAX_BANDWIDTH_KBPS` before, those fields were locked in the administration UI. The
-   values stay in effect and the locks are released when the updated proxy first starts. The
-   public URL and group are set by an administrator only from now on; the two caps a proxy
-   declares can only lower the entry's.
+4. If a proxy declared `SILO_NODE_PUBLIC_URL` or `SILO_NODE_GROUP` before, those fields were locked
+   in the administration UI. The values stay in effect and the locks are released when the updated
+   proxy first starts; the public URL and group are set by an administrator only from now on, and
+   a proxy that still sets the variables ignores them with a warning. `SILO_NODE_MAX_STREAMS` and
+   `SILO_NODE_MAX_BANDWIDTH_KBPS` still apply, but only when they lower the entry's cap, and a cap
+   the entry takes stays locked in the administration UI while the variable is set.
 5. Once no proxy uses them, close the main server's PostgreSQL and Redis ports to the proxy hosts
    (`ENABLE_NODE_ACCESS` on the bundled image).
 
