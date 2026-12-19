@@ -376,16 +376,6 @@ routes AS NOT MATERIALIZED (
 	FROM playback_plan_outcomes p
 ),
 {SESSION_CTES},
-session_groups AS (
-	SELECT group_key AS key, count(*) AS sessions,
-		count(*) FILTER (WHERE pictured) AS pictured_sessions,
-		count(*) FILTER (WHERE unverified) AS unverified_web_sessions,
-		count(*) FILTER (WHERE failed_start) AS failed_starts,
-		count(*) FILTER (WHERE heavy_buffering) AS heavy_buffering,
-		count(*) FILTER (WHERE ended_before_picture) AS ended_before_picture
-	FROM {GROUP_SOURCE}
-	GROUP BY group_key
-),
 group_counts AS (
 	-- Include clients seen only in refusals after all groups with sessions.
 	SELECT key, COALESCE(s.sessions, 0) AS sessions, s.pictured_sessions,
@@ -397,12 +387,6 @@ group_counts AS (
 group_page AS (
 	SELECT * FROM group_counts WHERE {GROUPS_AFTER} ORDER BY sessions DESC, key
 	LIMIT {MAX_GROUPS}
-),
-recent AS (
-	SELECT * FROM sessions
-	WHERE {PROBLEM_MATCH} AND {PROBLEMS_AFTER}
-	ORDER BY started_at DESC, session_id DESC
-	LIMIT {MAX_PROBLEMS}
 ),
 details AS (
 	SELECT CASE WHEN s.failed_start THEN 'failed_start' WHEN s.heavy_buffering THEN 'heavy_buffering'
@@ -429,15 +413,6 @@ details AS (
 	LEFT JOIN episodes ep ON ep.content_id = h.media_item_id
 	LEFT JOIN media_items sm ON sm.content_id = ep.series_id
 ),
-session_days AS (
-	SELECT (started_at AT TIME ZONE {TZ})::date AS date,
-		count(*) FILTER (WHERE failed_start) AS failed_starts,
-		count(*) FILTER (WHERE heavy_buffering) AS heavy_buffering,
-		count(*) FILTER (WHERE ended_before_picture) AS ended_before_picture
-	FROM sessions
-	WHERE failed_start OR heavy_buffering OR ended_before_picture
-	GROUP BY 1
-),
 refusal_days AS (
 	SELECT (refused_at AT TIME ZONE {TZ})::date AS date,
 		count(*) FILTER (WHERE kind = 'fault') AS fault,
@@ -449,46 +424,107 @@ refusal_days AS (
 timeline AS (
 	SELECT * FROM session_days FULL JOIN refusal_days USING (date)
 ),
-session_summary AS (
-	SELECT count(*), count(*) FILTER (WHERE reported), count(*) FILTER (WHERE pictured),
-		count(*) FILTER (WHERE unverified), count(*) FILTER (WHERE failed_start),
-		count(*) FILTER (WHERE heavy_buffering), count(*) FILTER (WHERE ended_before_picture),
-		count(*) FILTER (WHERE {PROBLEM_MATCH}), (SELECT count(*) FROM group_counts),
-		count(*) FILTER (WHERE {PROBLEM_MATCH} AND NOT ({PROBLEMS_AFTER})),
-		(SELECT count(*) FROM group_counts WHERE NOT ({GROUPS_AFTER})),
-		COALESCE((SELECT json_agg(g ORDER BY g.sessions DESC, g.key) FROM group_page g), '[]'),
-		COALESCE((SELECT json_agg(d ORDER BY d.started_at DESC, d.session_id DESC) FROM details d), '[]')
-	FROM sessions
-)
+{SESSION_SUMMARY}
 SELECT *, CASE WHEN {LEGACY} THEN '[]'::json
 	ELSE COALESCE((SELECT json_agg(t ORDER BY t.date) FROM timeline t), '[]') END
 FROM session_summary CROSS JOIN refusal_summary
 `
 
-// Session-level grouping with no plan filter aggregates each session directly
-// by h.session_id, avoiding the window sort/merge-join over both tables and
-// eliminating the duplicate members/sessions materialization.
-const insightsSessionLevelCTEs = `sessions AS (
-	SELECT session_id, {GROUP_KEY} AS group_key, started_at, device_model,
-		(NOT started AND (any_failed OR (reported AND end_reason = 'aborted'))) AS failed_start,
-		(started AND any_heavy) AS heavy_buffering,
-		(NOT started AND reported AND NOT any_failed AND end_reason <> 'aborted') AS ended_before_picture,
-		pictured, reported, unverified
+// Session-level grouping with no plan filter aggregates groups and daily
+// timeline counts in one pass via GROUPING SETS without materializing the full
+// session set, and fetches the requested page of recent problems in started_at
+// DESC index order.
+const insightsSessionLevelCTEs = `agg_rows AS (
+	SELECT
+		group_key,
+		{AGG_DATE_COL},
+		{AGG_IS_DAY_COL},
+		count(*) AS sessions,
+		count(*) FILTER (WHERE reported) AS reporting_sessions,
+		count(*) FILTER (WHERE pictured) AS pictured_sessions,
+		count(*) FILTER (WHERE unverified) AS unverified_web_sessions,
+		count(*) FILTER (WHERE failed_start) AS failed_starts,
+		count(*) FILTER (WHERE heavy_buffering) AS heavy_buffering,
+		count(*) FILTER (WHERE ended_before_picture) AS ended_before_picture,
+		count(*) FILTER (WHERE {PROBLEM_MATCH}) AS problems_total,
+		count(*) FILTER (WHERE {PROBLEM_MATCH} AND NOT ({PROBLEMS_AFTER})) AS problems_before
 	FROM (
-		SELECT h.session_id, h.started_at, h.end_reason, h.client_name, h.device_platform,
-			min(NULLIF(BTRIM(p.device_model), '')) AS device_model,
-			COALESCE(bool_or(p.first_frame), FALSE) AS pictured,
-			((h.measured AND h.played_seconds > 0) OR COALESCE(bool_or(p.first_frame OR p.played_ms > 0), FALSE)) AS started,
-			COALESCE(bool_or(p.failed), FALSE) AS any_failed,
-			COALESCE(bool_or(p.first_frame OR p.failed OR p.summaries > 0 OR p.unverified_summaries > 0), FALSE) AS reported,
-			COALESCE(bool_or(p.unverified_summaries > 0), FALSE) AS unverified,
-			COALESCE(bool_or({HEAVY}), FALSE) AS any_heavy
+		SELECT session_id, {GROUP_KEY} AS group_key, started_at,
+			(NOT started AND (any_failed OR (reported AND aborted))) AS failed_start,
+			(started AND any_heavy) AS heavy_buffering,
+			(NOT started AND reported AND NOT any_failed AND NOT aborted) AS ended_before_picture,
+			pictured, reported, unverified
+		FROM (
+			SELECT h.session_id, h.started_at, (h.end_reason = 'aborted') AS aborted,
+				{AGG_GROUP_COLS}
+				COALESCE(bool_or(p.first_frame), FALSE) AS pictured,
+				((h.measured AND h.played_seconds > 0) OR COALESCE(bool_or(p.first_frame OR p.played_ms > 0), FALSE)) AS started,
+				COALESCE(bool_or(p.failed), FALSE) AS any_failed,
+				COALESCE(bool_or(p.first_frame OR p.failed OR p.summaries > 0 OR p.unverified_summaries > 0), FALSE) AS reported,
+				COALESCE(bool_or(p.unverified_summaries > 0), FALSE) AS unverified,
+				COALESCE(bool_or({HEAVY}), FALSE) AS any_heavy
+			FROM admin_playback_history h {JOINS}
+			LEFT JOIN playback_plan_outcomes p ON p.session_id = h.session_id
+			WHERE {WHERE}
+			GROUP BY h.session_id
+		) s_agg
+		WHERE {DEVICE_MATCH}
+	) s
+	{AGG_GROUP_BY}
+),
+session_groups AS (
+	SELECT group_key AS key, sessions, reporting_sessions, pictured_sessions, unverified_web_sessions,
+		failed_starts, heavy_buffering, ended_before_picture, problems_total, problems_before
+	FROM agg_rows
+	WHERE is_day_row = 0
+),
+session_days AS (
+	SELECT date, failed_starts, heavy_buffering, ended_before_picture
+	FROM agg_rows
+	WHERE is_day_row = 1 AND date IS NOT NULL
+),
+recent AS (
+	SELECT session_id, started_at, device_model, failed_start, heavy_buffering, ended_before_picture
+	FROM (
+		SELECT h.session_id, h.started_at, p.device_model,
+			(NOT ((h.measured AND h.played_seconds > 0) OR COALESCE(p.plan_started, FALSE))
+				AND (COALESCE(p.any_failed, FALSE) OR (COALESCE(p.reported, FALSE) AND h.end_reason = 'aborted'))) AS failed_start,
+			(((h.measured AND h.played_seconds > 0) OR COALESCE(p.plan_started, FALSE)) AND COALESCE(p.any_heavy, FALSE)) AS heavy_buffering,
+			(NOT ((h.measured AND h.played_seconds > 0) OR COALESCE(p.plan_started, FALSE))
+				AND COALESCE(p.reported, FALSE) AND NOT COALESCE(p.any_failed, FALSE) AND h.end_reason <> 'aborted') AS ended_before_picture
 		FROM admin_playback_history h {JOINS}
-		LEFT JOIN playback_plan_outcomes p ON p.session_id = h.session_id
-		WHERE {WHERE}
-		GROUP BY h.session_id
-	) agg
-	WHERE {DEVICE_MATCH}
+		LEFT JOIN LATERAL (
+			SELECT
+				min(NULLIF(BTRIM(p.device_model), '')) AS device_model,
+				bool_or(p.first_frame OR p.played_ms > 0) AS plan_started,
+				bool_or(p.failed) AS any_failed,
+				bool_or(p.first_frame OR p.failed OR p.summaries > 0 OR p.unverified_summaries > 0) AS reported,
+				bool_or({HEAVY}) AS any_heavy
+			FROM playback_plan_outcomes p
+			WHERE p.session_id = h.session_id
+		) p ON TRUE
+		WHERE {WHERE} {RECENT_CURSOR}
+		ORDER BY h.started_at DESC, h.session_id DESC
+	) cand
+	WHERE {DEVICE_MATCH} AND {PROBLEM_MATCH} AND {PROBLEMS_AFTER}
+	LIMIT LEAST({MAX_PROBLEMS}, (SELECT COALESCE(sum(problems_total - problems_before), 0) FROM session_groups))
+)`
+
+const insightsSessionLevelSummaryCTE = `session_summary AS (
+	SELECT COALESCE(sum(sessions), 0)::bigint,
+		COALESCE(sum(reporting_sessions), 0)::bigint,
+		COALESCE(sum(pictured_sessions), 0)::bigint,
+		COALESCE(sum(unverified_web_sessions), 0)::bigint,
+		COALESCE(sum(failed_starts), 0)::bigint,
+		COALESCE(sum(heavy_buffering), 0)::bigint,
+		COALESCE(sum(ended_before_picture), 0)::bigint,
+		COALESCE(sum(problems_total), 0)::bigint,
+		(SELECT count(*) FROM group_counts),
+		COALESCE(sum(problems_before), 0)::bigint,
+		(SELECT count(*) FROM group_counts WHERE NOT ({GROUPS_AFTER})),
+		COALESCE((SELECT json_agg(g ORDER BY g.sessions DESC, g.key) FROM group_page g), '[]'),
+		COALESCE((SELECT json_agg(d ORDER BY d.started_at DESC, d.session_id DESC) FROM details d), '[]')
+	FROM session_groups
 )`
 
 // Plan-level grouping or filtering classifies each session over all its plans
@@ -524,6 +560,43 @@ members AS (
 ),
 sessions AS (
 	{SESSIONS}
+),
+session_groups AS (
+	SELECT group_key AS key, count(*) AS sessions,
+		count(*) FILTER (WHERE pictured) AS pictured_sessions,
+		count(*) FILTER (WHERE unverified) AS unverified_web_sessions,
+		count(*) FILTER (WHERE failed_start) AS failed_starts,
+		count(*) FILTER (WHERE heavy_buffering) AS heavy_buffering,
+		count(*) FILTER (WHERE ended_before_picture) AS ended_before_picture
+	FROM members
+	GROUP BY group_key
+),
+recent AS (
+	SELECT * FROM sessions
+	WHERE {PROBLEM_MATCH} AND {PROBLEMS_AFTER}
+	ORDER BY started_at DESC, session_id DESC
+	LIMIT {MAX_PROBLEMS}
+),
+session_days AS (
+	SELECT (started_at AT TIME ZONE {TZ})::date AS date,
+		count(*) FILTER (WHERE failed_start) AS failed_starts,
+		count(*) FILTER (WHERE heavy_buffering) AS heavy_buffering,
+		count(*) FILTER (WHERE ended_before_picture) AS ended_before_picture
+	FROM sessions
+	WHERE failed_start OR heavy_buffering OR ended_before_picture
+	GROUP BY 1
+)`
+
+const insightsPlanLevelSummaryCTE = `session_summary AS (
+	SELECT count(*), count(*) FILTER (WHERE reported), count(*) FILTER (WHERE pictured),
+		count(*) FILTER (WHERE unverified), count(*) FILTER (WHERE failed_start),
+		count(*) FILTER (WHERE heavy_buffering), count(*) FILTER (WHERE ended_before_picture),
+		count(*) FILTER (WHERE {PROBLEM_MATCH}), (SELECT count(*) FROM group_counts),
+		count(*) FILTER (WHERE {PROBLEM_MATCH} AND NOT ({PROBLEMS_AFTER})),
+		(SELECT count(*) FROM group_counts WHERE NOT ({GROUPS_AFTER})),
+		COALESCE((SELECT json_agg(g ORDER BY g.sessions DESC, g.key) FROM group_page g), '[]'),
+		COALESCE((SELECT json_agg(d ORDER BY d.started_at DESC, d.session_id DESC) FROM details d), '[]')
+	FROM sessions
 )`
 
 // Only method and reason can put a session in several groups. Count those
@@ -584,9 +657,9 @@ func insightsProblemsSQL(win resolvedInsightsWindow, q AdminInsightsProblemsQuer
 	}
 	planLevel := q.PlayMethod != "" || q.AdaptationReason != "" ||
 		groupBy == InsightsProblemsGroupPlayMethod || groupBy == InsightsProblemsGroupAdaptationReason
-	sessionCTEs, groupSource := insightsSessionLevelCTEs, "sessions"
+	sessionCTEs, sessionSummary := insightsSessionLevelCTEs, insightsSessionLevelSummaryCTE
 	if planLevel {
-		sessionCTEs, groupSource = insightsPlanLevelCTEs, "members"
+		sessionCTEs, sessionSummary = insightsPlanLevelCTEs, insightsPlanLevelSummaryCTE
 	}
 	sessions := "SELECT * FROM members"
 	if groupBy == InsightsProblemsGroupPlayMethod || groupBy == InsightsProblemsGroupAdaptationReason {
@@ -599,20 +672,47 @@ func insightsProblemsSQL(win resolvedInsightsWindow, q AdminInsightsProblemsQuer
 	case InsightsProblemKindFailedStart, InsightsProblemKindHeavyBuffering, InsightsProblemKindEndedBeforePicture:
 		problemMatch = q.ProblemKind
 	}
-	groupsAfter, problemsAfter := matchAll, matchAll
+	groupsAfter, problemsAfter, recentCursor := matchAll, matchAll, ""
 	if pos := q.GroupsAfter; pos != nil {
 		groupsAfter = fmt.Sprintf("(sessions < $%[1]d OR (sessions = $%[1]d AND key > $%[2]d))", arg(pos.Sessions), arg(pos.Key))
 	}
 	if pos := q.ProblemsAfter; pos != nil {
-		problemsAfter = fmt.Sprintf("(started_at, session_id) < ($%d, $%d)", arg(pos.StartedAt), arg(pos.SessionID))
+		startedArg, sessionArg := arg(pos.StartedAt), arg(pos.SessionID)
+		problemsAfter = fmt.Sprintf("(started_at, session_id) < ($%d, $%d)", startedArg, sessionArg)
+		recentCursor = fmt.Sprintf("AND h.started_at <= $%d AND (h.started_at, h.session_id) < ($%d, $%d)", startedArg, startedArg, sessionArg)
+	}
+	tzPlaceholder := fmt.Sprintf("$%d", arg(win.TZ))
+	aggDateCol, aggIsDayCol, aggGroupBy := "NULL::date AS date", "0 AS is_day_row", "GROUP BY group_key"
+	if !q.Legacy {
+		dayExpr := fmt.Sprintf("CASE WHEN failed_start OR heavy_buffering OR ended_before_picture THEN (started_at AT TIME ZONE %s)::date END", tzPlaceholder)
+		aggDateCol = dayExpr + " AS date"
+		aggIsDayCol = "grouping(group_key) AS is_day_row"
+		aggGroupBy = "GROUP BY GROUPING SETS ((group_key), (" + dayExpr + "))"
+	}
+	var aggGroupCols []string
+	switch groupBy {
+	case InsightsProblemsGroupPlatform:
+		aggGroupCols = append(aggGroupCols, "h.device_platform")
+	case InsightsProblemsGroupClient:
+		aggGroupCols = append(aggGroupCols, "h.client_name")
+	}
+	if groupBy == InsightsProblemsGroupDevice || q.DeviceModel != "" {
+		aggGroupCols = append(aggGroupCols, "min(NULLIF(BTRIM(p.device_model), '')) AS device_model")
 	}
 	refusals := insightsRefusalCTEs(win, q, groupBy, arg)
-	tmpl := strings.Replace(insightsProblemsTemplate, "{SESSION_CTES}", sessionCTEs, 1)
+	tmpl := strings.NewReplacer(
+		"{SESSION_CTES}", sessionCTEs,
+		"{SESSION_SUMMARY}", sessionSummary,
+	).Replace(insightsProblemsTemplate)
 	query := strings.NewReplacer(
 		"{REFUSALS}", refusals,
-		"{GROUP_SOURCE}", groupSource,
 		"{LEGACY}", strconv.FormatBool(q.Legacy),
-		"{TZ}", fmt.Sprintf("$%d", arg(win.TZ)),
+		"{TZ}", tzPlaceholder,
+		"{AGG_DATE_COL}", aggDateCol,
+		"{AGG_IS_DAY_COL}", aggIsDayCol,
+		"{AGG_GROUP_COLS}", strings.Join(aggGroupCols, ", ")+",",
+		"{AGG_GROUP_BY}", aggGroupBy,
+		"{RECENT_CURSOR}", recentCursor,
 		"{GROUPS_AFTER}", groupsAfter,
 		"{JOINS}", insightsLibraryJoinSQL(q.LibraryID),
 		"{WHERE}", strings.Join(conds, " AND "),
@@ -622,7 +722,7 @@ func insightsProblemsSQL(win resolvedInsightsWindow, q AdminInsightsProblemsQuer
 		"{GROUP_KEY}", insightsProblemsGroupKeySQL(groupBy),
 		"{SESSIONS}", sessions,
 		"{PROBLEM_MATCH}", problemMatch,
-		"{MAX_PROBLEMS}", fmt.Sprintf("$%d", arg(q.ProblemsLimit+1)),
+		"{MAX_PROBLEMS}", fmt.Sprintf("$%d", arg(int64(q.ProblemsLimit+1))),
 		"{PROBLEMS_AFTER}", problemsAfter,
 		"{MAX_GROUPS}", fmt.Sprintf("$%d", arg(q.GroupsLimit+1)),
 	).Replace(tmpl)
