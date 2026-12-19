@@ -104,6 +104,20 @@ func TestSignInWithSetupCodeDB(t *testing.T) {
 		t.Fatalf("status = %+v, %v", status, err)
 	}
 
+}
+
+// "Not you? Remove it" on a code traded for a session ends that session,
+// and only it, and is audited once: a repeat ends nothing more.
+func TestUndoSetupCodeSignInDB(t *testing.T) {
+	env := newSetupCodeEnv(t, "setupsigninundo")
+	ctx := t.Context()
+	user := env.localAccount(t, "setupsigninundo-alex", models.RoleUser)
+	issuing := env.loginSession(t, user, models.SessionOpenedPassword, nil)
+	issued := env.issueSetupCode(t, issuing)
+	pair, err := env.signInWithCode(t, issued.Code)
+	if err != nil {
+		t.Fatalf("sign in: %v", err)
+	}
 	undoCtx := env.addedCtx(t, "/api/v2/auth/app-codes/{id}/undo", &user.ID)
 	replaced, err := env.signIn.UndoSetupAppCode(undoCtx, issuing, issued.Handle)
 	if err != nil || replaced {
@@ -137,27 +151,7 @@ func TestSignInWithSetupCodeDB(t *testing.T) {
 func TestSignInWithSetupCodeRefusalsDB(t *testing.T) {
 	env := newSetupCodeEnv(t, "setuprefuse")
 	ctx := t.Context()
-	synced := newKeyEnv(t, "setuprefusesync")
 
-	t.Run("an Open in Silo code", func(t *testing.T) {
-		synced.setSettingRestored(t, config.AuthAppKeySignInSettingKey, "true")
-		user := synced.localAccount(t, "setuprefuse-open", models.RoleUser)
-		code := synced.issueAppCode(t, synced.loginSession(t, user, models.SessionOpenedPassword, nil))
-		if _, err := synced.signInWithCode(t, code); !errors.Is(err, ErrAppCodeInvalid) {
-			t.Fatalf("err = %v", err)
-		}
-	})
-	t.Run("a sign-in link's code", func(t *testing.T) {
-		synced.setSettingRestored(t, config.AuthAppKeySignInSettingKey, "true")
-		user := synced.localAccount(t, "setuprefuse-link", models.RoleUser)
-		got := synced.linkCode(t, user)
-		if got.AppCode == nil {
-			t.Fatalf("no code: %+v", got)
-		}
-		if _, err := synced.signInWithCode(t, got.AppCode.Code); !errors.Is(err, ErrAppCodeInvalid) {
-			t.Fatalf("err = %v", err)
-		}
-	})
 	t.Run("an administrator's account", func(t *testing.T) {
 		admin := env.localAccount(t, "setuprefuse-admin", models.RoleAdmin)
 		if _, err := env.signIn.IssueSessionAppCode(ctx, env.loginSession(t, admin, models.SessionOpenedPassword, nil), ActingProfile{}, AppCodePurposeSetup); !errors.Is(err, ErrSetupCodeAdministrator) {
@@ -233,6 +227,31 @@ func TestSignInWithSetupCodeRefusalsDB(t *testing.T) {
 	t.Run("an Open in Silo code needs enrollment", func(t *testing.T) {
 		user := env.localAccount(t, "setuprefuse-nosync", models.RoleUser)
 		if _, err := env.signIn.IssueSessionAppCode(ctx, env.loginSession(t, user, models.SessionOpenedPassword, nil), ActingProfile{}, ""); !errors.Is(err, ErrAppKeySignInDisabled) {
+			t.Fatalf("err = %v", err)
+		}
+	})
+}
+
+// Only a setup code signs in: an Open in Silo code and a sign-in link's code
+// enroll keys, so the sign-in refuses them even where app keys enroll.
+func TestSignInWithSetupCodeRefusesOtherCodesDB(t *testing.T) {
+	synced := newKeyEnv(t, "setuprefusesync")
+	t.Run("an Open in Silo code", func(t *testing.T) {
+		synced.setSettingRestored(t, config.AuthAppKeySignInSettingKey, "true")
+		user := synced.localAccount(t, "setuprefuse-open", models.RoleUser)
+		code := synced.issueAppCode(t, synced.loginSession(t, user, models.SessionOpenedPassword, nil))
+		if _, err := synced.signInWithCode(t, code); !errors.Is(err, ErrAppCodeInvalid) {
+			t.Fatalf("err = %v", err)
+		}
+	})
+	t.Run("a sign-in link's code", func(t *testing.T) {
+		synced.setSettingRestored(t, config.AuthAppKeySignInSettingKey, "true")
+		user := synced.localAccount(t, "setuprefuse-link", models.RoleUser)
+		got := synced.linkCode(t, user)
+		if got.AppCode == nil {
+			t.Fatalf("no code: %+v", got)
+		}
+		if _, err := synced.signInWithCode(t, got.AppCode.Code); !errors.Is(err, ErrAppCodeInvalid) {
 			t.Fatalf("err = %v", err)
 		}
 	})

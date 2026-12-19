@@ -830,25 +830,7 @@ func (a *AppKeySignIn) UndoSetupAppCode(ctx context.Context, claims *Claims, han
 			return fmt.Errorf("reading the redeemed code: %w", err)
 		}
 		if sessionID != nil {
-			// A setup code traded for a session (SignInWithSetupCode)
-			// enrolled no key: the undo ends that session, as signing it out
-			// from the session list would, and records it only when it was
-			// still live.
-			endedSession, err := endSetupCodeSessionTx(ctx, tx, claims.UserID, *sessionID)
-			if err != nil {
-				return err
-			}
-			ended = append(ended, endedSession...)
-			if _, err := tx.Exec(ctx, `UPDATE auth_app_codes SET undone_at = COALESCE(undone_at, now())
-				WHERE handle = $1`, id); err != nil {
-				return fmt.Errorf("recording the undo: %w", err)
-			}
-			if len(endedSession) == 0 {
-				return nil
-			}
-			audit, err = auditmutation.RecordMutation(ctx, tx, auditmutation.ActionAppCodeSetupUndone, auditmutation.TargetUser,
-				strconv.Itoa(claims.UserID), http.StatusOK,
-				auditmutation.Changes(map[string]any{auditFieldEndedLoginSession: endedSession[0]}, nil))
+			ended, audit, err = undoSetupCodeSessionTx(ctx, tx, claims.UserID, id, *sessionID)
 			return err
 		}
 		// Only keys still live are revoked and recorded: a retried undo
@@ -914,6 +896,28 @@ func (a *AppKeySignIn) UndoSetupAppCode(ctx context.Context, claims *Claims, han
 	auditmutation.CommitMutation(ctx, audit)
 	withdrawEndedSessions(ctx, a.withdrawer, claims.UserID, ended)
 	return replaced, nil
+}
+
+// undoSetupCodeSessionTx undoes a setup code traded for a session
+// (SignInWithSetupCode), which enrolled no key: it ends that session, as
+// signing it out from the session list would, marks the code undone, and
+// records the undo only when the session was still live.
+func undoSetupCodeSessionTx(ctx context.Context, tx pgx.Tx, userID int, handle uuid.UUID, sessionID string) ([]string, *auditmutation.Entry, error) {
+	ended, err := endSetupCodeSessionTx(ctx, tx, userID, sessionID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE auth_app_codes SET undone_at = COALESCE(undone_at, now())
+		WHERE handle = $1`, handle); err != nil {
+		return nil, nil, fmt.Errorf("recording the undo: %w", err)
+	}
+	if len(ended) == 0 {
+		return nil, nil, nil
+	}
+	audit, err := auditmutation.RecordMutation(ctx, tx, auditmutation.ActionAppCodeSetupUndone, auditmutation.TargetUser,
+		strconv.Itoa(userID), http.StatusOK,
+		auditmutation.Changes(map[string]any{auditFieldEndedLoginSession: ended[0]}, nil))
+	return ended, audit, err
 }
 
 // endSetupCodeSessionTx ends the login session a setup code opened, in tx,
