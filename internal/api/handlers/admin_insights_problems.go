@@ -358,14 +358,10 @@ func queryAdminInsightsProblems(ctx context.Context, pool *pgxpool.Pool, q Admin
 	return out, nil
 }
 
-// Classify each session over all its plans before applying the method and
-// reason filters. A picture on a later plan rules out a failed start even
-// when the filter selects the earlier failed plan. Only matching plans can
-// contribute a failure or heavy buffering to their group.
-//
-// Inline routes so the detail lookup can use the (session_id, plan_id)
-// index for just the requested page. Keep titles and viewer details out
-// of the window and group aggregates.
+// insightsProblemsTemplate takes the session CTEs of insightsSessionLevelCTEs
+// or insightsPlanLevelCTEs. Inline routes so the detail lookup can use the
+// (session_id, plan_id) index for just the requested page. Keep titles and
+// viewer details out of the session and group aggregates.
 const insightsProblemsTemplate = `
 WITH {REFUSALS},
 routes AS NOT MATERIALIZED (
@@ -433,7 +429,9 @@ FROM session_summary CROSS JOIN refusal_summary
 // Session-level grouping with no plan filter aggregates groups and daily
 // timeline counts in one pass via GROUPING SETS without materializing the full
 // session set, and fetches the requested page of recent problems in started_at
-// DESC index order.
+// DESC index order. recent classifies sessions like agg_rows, so keep the two in
+// step. Its limit stops at the problems the counts say remain, so a short last
+// page ends without walking the rest of the window.
 const insightsSessionLevelCTEs = `agg_rows AS (
 	SELECT
 		group_key,
@@ -528,7 +526,10 @@ const insightsSessionLevelSummaryCTE = `session_summary AS (
 )`
 
 // Plan-level grouping or filtering classifies each session over all its plans
-// before filtering or splitting rows by play method / adaptation reason.
+// before applying the method and reason filters. A picture on a later plan
+// rules out a failed start even when the filter selects the earlier failed
+// plan. Only matching plans can contribute a failure or heavy buffering to
+// their group.
 const insightsPlanLevelCTEs = `plans AS (
 	SELECT h.session_id, h.started_at, h.end_reason, h.client_name, h.device_platform,
 		r.method, r.reasons, r.failed, r.heavy,
@@ -655,14 +656,13 @@ func insightsProblemsSQL(win resolvedInsightsWindow, q AdminInsightsProblemsQuer
 	if q.AdaptationReason != "" {
 		planMatch = append(planMatch, fmt.Sprintf(`$%d = ANY(reasons)`, arg(q.AdaptationReason)))
 	}
-	planLevel := q.PlayMethod != "" || q.AdaptationReason != "" ||
-		groupBy == InsightsProblemsGroupPlayMethod || groupBy == InsightsProblemsGroupAdaptationReason
+	planGroup := groupBy == InsightsProblemsGroupPlayMethod || groupBy == InsightsProblemsGroupAdaptationReason
 	sessionCTEs, sessionSummary := insightsSessionLevelCTEs, insightsSessionLevelSummaryCTE
-	if planLevel {
+	if planGroup || q.PlayMethod != "" || q.AdaptationReason != "" {
 		sessionCTEs, sessionSummary = insightsPlanLevelCTEs, insightsPlanLevelSummaryCTE
 	}
 	sessions := "SELECT * FROM members"
-	if groupBy == InsightsProblemsGroupPlayMethod || groupBy == InsightsProblemsGroupAdaptationReason {
+	if planGroup {
 		sessions = insightsDistinctSessionsSQL
 	}
 	problemMatch := "(failed_start OR heavy_buffering OR ended_before_picture)"
@@ -689,17 +689,19 @@ func insightsProblemsSQL(win resolvedInsightsWindow, q AdminInsightsProblemsQuer
 		aggIsDayCol = "grouping(group_key) AS is_day_row"
 		aggGroupBy = "GROUP BY GROUPING SETS ((group_key), (" + dayExpr + "))"
 	}
-	var aggGroupCols []string
+	// Carry only the columns the group key and device filter read.
+	aggGroupCols := ""
 	switch groupBy {
 	case InsightsProblemsGroupPlatform:
-		aggGroupCols = append(aggGroupCols, "h.device_platform")
+		aggGroupCols = "h.device_platform,"
 	case InsightsProblemsGroupClient:
-		aggGroupCols = append(aggGroupCols, "h.client_name")
+		aggGroupCols = "h.client_name,"
 	}
 	if groupBy == InsightsProblemsGroupDevice || q.DeviceModel != "" {
-		aggGroupCols = append(aggGroupCols, "min(NULLIF(BTRIM(p.device_model), '')) AS device_model")
+		aggGroupCols += " min(NULLIF(BTRIM(p.device_model), '')) AS device_model,"
 	}
 	refusals := insightsRefusalCTEs(win, q, groupBy, arg)
+	// Insert the session CTEs first so the second pass fills their placeholders.
 	tmpl := strings.NewReplacer(
 		"{SESSION_CTES}", sessionCTEs,
 		"{SESSION_SUMMARY}", sessionSummary,
@@ -710,7 +712,7 @@ func insightsProblemsSQL(win resolvedInsightsWindow, q AdminInsightsProblemsQuer
 		"{TZ}", tzPlaceholder,
 		"{AGG_DATE_COL}", aggDateCol,
 		"{AGG_IS_DAY_COL}", aggIsDayCol,
-		"{AGG_GROUP_COLS}", strings.Join(aggGroupCols, ", ")+",",
+		"{AGG_GROUP_COLS}", aggGroupCols,
 		"{AGG_GROUP_BY}", aggGroupBy,
 		"{RECENT_CURSOR}", recentCursor,
 		"{GROUPS_AFTER}", groupsAfter,
