@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -19,12 +20,14 @@ import (
 // order, by offset page; the profile holds no favorites or other flags.
 type pagedProgressStore struct {
 	userstore.UserStore
-	entries []userstore.WatchProgress
-	reads   int
+	entries            []userstore.WatchProgress
+	failAfterFirstPage bool
 }
 
 func (s *pagedProgressStore) ListProgress(_ context.Context, _, _ string, limit, offset int) ([]userstore.WatchProgress, error) {
-	s.reads++
+	if s.failAfterFirstPage && offset > 0 {
+		return nil, errors.New("progress page unavailable")
+	}
 	if offset >= len(s.entries) {
 		return nil, nil
 	}
@@ -257,5 +260,121 @@ func TestColdDiscoverCardsSkipShownTitlesBeforeCuttingThePool(t *testing.T) {
 		if _, ok := shown[card.scored.MediaItemID]; ok {
 			t.Fatalf("card %s was already shown", card.scored.MediaItemID)
 		}
+	}
+}
+
+func TestWatchTonightFillsPagePastMissingEpisode(t *testing.T) {
+	for _, tc := range []struct {
+		name                string
+		progress, available []string
+	}{
+		{"missing first page", []string{"missing1", "missing2", "a"}, []string{"a"}},
+		{"short last page", []string{"a", "b", "missing1", "missing2", "c"}, []string{"a", "b", "c"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &pagedProgressStore{}
+			for _, id := range tc.progress {
+				store.entries = append(store.entries, userstore.WatchProgress{MediaItemID: id})
+			}
+			var fetcher stubDiscoverFetcher
+			for _, id := range tc.available {
+				fetcher.episodes = append(fetcher.episodes, &models.MediaItem{ContentID: id, Type: "episode"})
+			}
+			h := &RecommendationsHandler{storeProvider: store, Fetcher: fetcher, WatchTonightFetcher: droppedPrefixFetcher{}}
+			view, err := h.WatchTonightCards(t.Context(), 7, "p1", catalog.AccessFilter{}, "continue", nil, nil, len(tc.available))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, card := range view.Cards {
+				got = append(got, card.ContentID)
+			}
+			slices.Sort(got)
+			if !slices.Equal(got, tc.available) {
+				t.Fatalf("got %v, want %v", got, tc.available)
+			}
+		})
+	}
+}
+
+func TestWatchTonightMissingProgressLeavesRoomForNextUp(t *testing.T) {
+	a, b := "a", "b"
+	h := &RecommendationsHandler{
+		storeProvider:       &pagedProgressStore{entries: []userstore.WatchProgress{{MediaItemID: "missing"}}},
+		Fetcher:             stubDiscoverFetcher{episodes: []*models.MediaItem{{ContentID: a, Type: "episode"}, {ContentID: b, Type: "episode"}}},
+		WatchTonightFetcher: droppedPrefixFetcher{nextUp: []sections.SectionItemMeta{{SeriesID: &a}, {SeriesID: &b}}},
+	}
+	view, err := h.WatchTonight(t.Context(), 7, "p1", catalog.AccessFilter{}, 2)
+	if err != nil || len(view.Items) != 2 {
+		t.Fatalf("want both Next Up cards, got %v, %v", view.Items, err)
+	}
+}
+
+func TestWatchTonightContinueHasMorePastExcludedProgress(t *testing.T) {
+	store := &pagedProgressStore{}
+	var fetcher stubDiscoverFetcher
+	for _, id := range []string{"missing", "a", "b", "x", "c"} {
+		store.entries = append(store.entries, userstore.WatchProgress{MediaItemID: id})
+		if id != "missing" {
+			fetcher.items = append(fetcher.items, &models.MediaItem{ContentID: id, Type: "movie"})
+		}
+	}
+	h := &RecommendationsHandler{storeProvider: store, Fetcher: fetcher, WatchTonightFetcher: droppedPrefixFetcher{}}
+	view, err := h.WatchTonightCards(t.Context(), 7, "p1", catalog.AccessFilter{}, "continue", nil, map[string]struct{}{"x": {}}, 2)
+	if err != nil || !view.HasMore || len(view.Cards) != 2 || view.Cards[0].ContentID != "a" || view.Cards[1].ContentID != "b" {
+		t.Fatalf("want a and b with a further card available, got %v, hasMore=%v, err=%v", view.Cards, view.HasMore, err)
+	}
+}
+
+func TestWatchTonightKeepsPlayableCardsWhenRefillFails(t *testing.T) {
+	store := &pagedProgressStore{
+		entries:            []userstore.WatchProgress{{MediaItemID: "paused"}, {MediaItemID: "missing"}, {MediaItemID: "missing2"}, {MediaItemID: "later"}},
+		failAfterFirstPage: true,
+	}
+	next := "next"
+	h := &RecommendationsHandler{
+		storeProvider: store,
+		Fetcher: stubDiscoverFetcher{
+			items:    []*models.MediaItem{{ContentID: "paused", Type: "movie"}, {ContentID: "later", Type: "movie"}},
+			episodes: []*models.MediaItem{{ContentID: next, Type: "episode"}},
+		},
+		WatchTonightFetcher: droppedPrefixFetcher{nextUp: []sections.SectionItemMeta{{SeriesID: &next}}},
+	}
+	view, err := h.WatchTonight(t.Context(), 7, "p1", catalog.AccessFilter{}, 2)
+	if err != nil || len(view.Items) != 2 || view.Items[0].ContentID != "paused" || view.Items[1].ContentID != next {
+		t.Fatalf("want paused and next after refill failed, got %v, %v", view.Items, err)
+	}
+	// A swipe page must not claim there are no more cards when the store
+	// could not read the page containing "later".
+	if _, err := h.WatchTonightCards(t.Context(), 7, "p1", catalog.AccessFilter{}, "continue", nil, nil, 2); err == nil {
+		t.Fatal("expected a refill error instead of a final page")
+	}
+}
+
+type unavailableProgressFetcher struct {
+	stubDiscoverFetcher
+}
+
+func (f unavailableProgressFetcher) FetchPresentEpisodesByContentIDs(ctx context.Context, ids []string, filter catalog.AccessFilter) ([]*models.MediaItem, map[string]sections.SectionItemMeta, error) {
+	if slices.Contains(ids, "unavailable") {
+		return nil, nil, errors.New("episode lookup unavailable")
+	}
+	return f.stubDiscoverFetcher.FetchPresentEpisodesByContentIDs(ctx, ids, filter)
+}
+
+func TestWatchTonightLookupFailureLeavesRoomForNextUp(t *testing.T) {
+	next := "next"
+	h := &RecommendationsHandler{
+		storeProvider:       &pagedProgressStore{entries: []userstore.WatchProgress{{MediaItemID: "unavailable"}}},
+		Fetcher:             unavailableProgressFetcher{stubDiscoverFetcher{episodes: []*models.MediaItem{{ContentID: next, Type: "episode"}}}},
+		WatchTonightFetcher: droppedPrefixFetcher{nextUp: []sections.SectionItemMeta{{SeriesID: &next}}},
+	}
+	view, err := h.WatchTonight(t.Context(), 7, "p1", catalog.AccessFilter{}, 1)
+	if err != nil || len(view.Items) != 1 || view.Items[0].ContentID != next {
+		t.Fatalf("want next when progress lookup fails, got %v, %v", view.Items, err)
+	}
+	h.WatchTonightFetcher = droppedPrefixFetcher{}
+	if _, err := h.WatchTonight(t.Context(), 7, "p1", catalog.AccessFilter{}, 1); err == nil {
+		t.Fatal("expected a lookup error when no other suggestions survived")
 	}
 }

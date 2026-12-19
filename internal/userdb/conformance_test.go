@@ -58,6 +58,10 @@ func TestSQLiteProfilePINRevision(t *testing.T) {
 	storetest.RunProfilePINRevision(t, newConformanceStore)
 }
 
+func TestSQLiteProfileExcludedTags(t *testing.T) {
+	storetest.RunProfileExcludedTags(t, newConformanceStore)
+}
+
 func TestSQLiteProfilePINRevisionTransactions(t *testing.T) {
 	storetest.RunProfilePINRevisionTransactions(t, newConformanceStore)
 }
@@ -96,4 +100,8 @@ func TestSQLiteScopedSectionOverrideSave(t *testing.T) {
 // the SQLite backend; the Postgres backend runs it in internal/userstore/pgstore.
 func TestSQLiteOnboardingTasks(t *testing.T) {
 	storetest.RunOnboardingTasks(t, newConformanceStore)
+}
+
+func TestSQLiteExpiryOrder(t *testing.T) {
+	storetest.RunExpiryOrder(t, newConformanceStore(t))
 }

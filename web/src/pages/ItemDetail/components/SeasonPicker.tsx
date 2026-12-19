@@ -1,4 +1,5 @@
 import { type RefObject, useLayoutEffect, useRef } from "react";
+import { useLocation, useParams } from "react-router";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { Season } from "@/api/types";
 import { Button } from "@/components/ui/button";
@@ -35,13 +36,21 @@ export default function SeasonPicker({
     useCarouselEmbla();
   const index = seasons.indexOf(current);
   const active = useRef<HTMLAnchorElement>(null);
+  const { key: locationKey } = useLocation();
+  const { id } = useParams();
 
   // Leaving episode details replaces the hero above this strip. Keep the
   // chosen pill under the viewer's finger even when the two heights differ.
   useLayoutEffect(() => {
     const saved = anchorRef.current;
     const pill = active.current;
-    if (!saved || !pill || current.content_id !== saved.id) return;
+    if (!saved) return;
+    // A faster episode click can commit first within this very season.
+    if (id !== saved.id) {
+      anchorRef.current = null;
+      return;
+    }
+    if (!pill || current.content_id !== saved.id) return;
     if (saved.keyboard) pill.focus({ preventScroll: true });
     // The overview decides whether to show More during layout.
     const frame = requestAnimationFrame(() => {
@@ -50,8 +59,11 @@ export default function SeasonPicker({
       const delta = pill.getBoundingClientRect().top - saved.top;
       if (Math.abs(delta) > 1) window.scrollBy({ top: delta, behavior: "instant" });
     });
-    return () => cancelAnimationFrame(frame);
-  }, [anchorRef, current.content_id]);
+    return () => {
+      cancelAnimationFrame(frame);
+      if (anchorRef.current === saved) anchorRef.current = null;
+    };
+  }, [anchorRef, current.content_id, id, locationKey]);
 
   useLayoutEffect(() => {
     if (!emblaApi) return;

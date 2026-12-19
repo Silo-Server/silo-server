@@ -500,3 +500,8 @@ func TestPostgresOnboardingTasks(t *testing.T) {
 		return newStore(pool, seedTestUser(t, pool, "conf-onboardingtasks"))
 	})
 }
+
+func TestPostgresExpiryOrder(t *testing.T) {
+	pool := testPool(t)
+	storetest.RunExpiryOrder(t, newStore(pool, seedTestUser(t, pool, "expiry-order")))
+}
