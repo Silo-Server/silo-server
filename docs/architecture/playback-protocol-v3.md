@@ -1027,9 +1027,12 @@ return a proxy origin instead of a relative path:
 
 Those URLs still carry no credential of any kind — no `st`, no token path
 segment, no query parameter. The proxy is told what to serve out of band, and
-authenticates the caller itself: it validates the same access token against the
-same live login session the API checks, so revoking a session stops proxy
-playback immediately, exactly as it stops API playback. A server with no proxy
+has the API authenticate the caller: the API validates the same access token
+against the same live login session it checks for itself, so revoking a
+session stops proxy playback as it stops API playback. A proxy may reuse an
+allowed answer for up to two seconds, and learns of revocations about once a
+second, so there the stop can lag by that much
+([proxy nodes](proxy-nodes.md#grant-authorization)). A server with no proxy
 pool, or one that cannot record the handoff, simply keeps the attempt on the API
 origin — the URLs above are an addition a plan may make, never one a client may
 assume. The escalation described just above therefore applies only when no proxy

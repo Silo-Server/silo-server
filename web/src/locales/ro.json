@@ -3942,6 +3942,18 @@
       "value": "Numărul de episoade pentru serialele neîncepute"
     }
   ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "Setări pentru fiecare profil care înlocuiesc insignele personalizate de pe postere definite de server."
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "Insigne personalizate pentru postere"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -76564,6 +76576,163 @@
       "value": "Culori"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "Ștergeți"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "Această acțiune elimină suprapunerea personalizată și insignele atribuite acesteia de pe toate cardurile. Imaginile încărcate rămân în biblioteca de imagini."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "Ștergeți „"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”?"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "Ștergeți suprapunerea "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "Gestionați insignele personalizate pentru postere definite prin API v2 cu o cheie API "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", bazate pe liste explicite de titluri sau pe colecții și adesea sincronizate de instrumente externe precum Kometa."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "Nu există încă suprapuneri personalizate. Definiți-le prin API v2 sau conectați un instrument terț pentru suprapuneri cu o cheie API admin:overlays."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut șterge suprapunerea personalizată."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut actualiza suprapunerea personalizată."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "Suprapuneri personalizate"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "Se încarcă suprapunerile personalizate…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · Elemente explicite"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "Colecție"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "Colecția asociată a fost ștearsă."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " titlu"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " titluri"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de titluri"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -84602,6 +84771,52 @@
       "value": "Progresul sub acest prag este ignorat."
     }
   ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Unitate"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minut de redare"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "minute de redare"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "de minute de redare"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% din durată"
+    }
+  ],
   "web.admin.settings.providers.clear": [
     {
       "type": 0,
@@ -90662,7 +90877,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Afișare în Continuați vizionarea după (%)"
+      "value": "Afișare în Continuați vizionarea după"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [
@@ -110300,6 +110515,24 @@
       "value": "server"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "Adresă copiată"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut copia adresa. Selectați-o și copiați-o manual."
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "Pe iPhone, iPad sau Mac, alegeți „Conectați-vă cu un cod” în Silo. Dacă folosiți același dispozitiv, lipiți adresa serverului și codul."
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -110310,6 +110543,12 @@
     {
       "type": 0,
       "value": "Codul a fost copiat"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "Copiați adresa"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -110346,6 +110585,18 @@
     {
       "type": 0,
       "value": "Introduceți codul manual"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "Introduceți adresa serverului și codul în Silo pentru a vă crea contul. Oricine are acest cod se poate alătura în locul dvs. Păstrați-l secret."
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "Introduceți adresa serverului și codul în Silo pentru a vă conecta. Oricine are acest cod se poate conecta la acest cont. Păstrați-l secret."
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -165737,6 +165988,12 @@
     {
       "type": 0,
       "value": "An"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "Personalizate"
     }
   ],
   "web.settings.overlays.category.metadata.description": [

@@ -1104,6 +1104,7 @@ func (reg *Registry) browseCatalog(ctx context.Context, cursors *Cursors, svc Ca
 	for _, item := range view.Items {
 		items = append(items, catalogItemOfListing(item, sel))
 	}
+	reg.attachCustomOverlays(ctx, viewer.Access, catalogItemPtrs(items)...)
 	window, err := cursors.Encode(scope, catalogBrowsePosition{Snapshot: view.Snapshot, Sort: req.ResolvedSort, After: view.CursorScope})
 	if err != nil {
 		return nil, NewProblem(TypeInternalError, "An unexpected error occurred.")
@@ -1307,6 +1308,7 @@ func (reg *Registry) catalogItemDetail(ctx context.Context, svc CatalogItemServi
 		return nil, serviceProblem(err)
 	}
 	out := catalogItemDetailOf(detail, reg.ratingSelection(ctx))
+	reg.attachCustomOverlays(ctx, viewer.Access, &out.CatalogItem)
 	if reg.deps.ThemeSongs != nil && (detail.Type == themeOwnerMovie || detail.Type == themeOwnerSeries || detail.Type == themeOwnerSeason || detail.Type == themeOwnerEpisode) {
 		// The detail authorized the item under the same filter and carries
 		// its owner fields, so the theme lookup repeats neither.

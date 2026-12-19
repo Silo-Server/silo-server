@@ -2,7 +2,12 @@ import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "
 
 import { useLanguageNamesLoaded } from "@/lib/languageNamesLoader";
 import { useUnstartedEpisodeCounts } from "@/hooks/useUnstartedEpisodeCounts";
-import { applyOverlayStyle, getPreset, orderedOverlaysForPosition } from "@/lib/overlays";
+import {
+  applyOverlayStyle,
+  getPreset,
+  orderedCustomOverlaysForPosition,
+  orderedOverlaysForPosition,
+} from "@/lib/overlays";
 import { cn } from "@/lib/utils";
 import type { CardOverlayPrefs, OverlayData, OverlayPosition, OverlayPreset } from "@/lib/overlays";
 
@@ -381,10 +386,15 @@ function CardOverlaysLayer({
   );
   const resolve = (pos: OverlayPosition, limit: number): ResolvedBadge[] => {
     if (!data || !prefs || !preset) return [];
-    return orderedOverlaysForPosition(prefs, pos)
+    const builtIn = orderedOverlaysForPosition(prefs, pos)
       .map((def) => resolveBadge(def, data, preset, prefs.items[def.id]))
-      .filter((badge): badge is ResolvedBadge => badge !== null)
-      .slice(0, limit);
+      .filter((badge): badge is ResolvedBadge => badge !== null);
+    const custom = orderedCustomOverlaysForPosition(prefs.custom, pos)
+      .map(({ def, config, isImageOnly }) =>
+        resolveBadge(def, data, preset, config, isImageOnly?.(data) ?? false),
+      )
+      .filter((badge): badge is ResolvedBadge => badge !== null);
+    return [...builtIn, ...custom].slice(0, limit);
   };
 
   const topLeft = resolve("top-left", MAX_BADGES_PER_CORNER);

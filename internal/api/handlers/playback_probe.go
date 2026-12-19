@@ -3,11 +3,14 @@ package handlers
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/Silo-Server/silo-server/internal/auth"
+	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/noderouting"
@@ -33,6 +36,21 @@ func (h *PlaybackHandler) PlaybackProbeRedirect(ctx context.Context, user int, s
 		servesProbes = func(n *nodepool.Node) bool { return probes(n) && withReceipts(n) }
 		someLack = someLack || someLackReceipts
 	}
+	// The probe token is bound to the proxy's stream_nodes row, so a proxy
+	// with no row id is treated as one that serves no probes: a token it could
+	// not be bound to would let any proxy serve it.
+	unbindable := false
+	advertised := servesProbes
+	servesProbes = func(n *nodepool.Node) bool {
+		if !advertised(n) {
+			return false
+		}
+		if n.ID <= 0 {
+			unbindable = true
+			return false
+		}
+		return true
+	}
 	planner := noderouting.AdaptSessionPlanner(h.NodePlanner)
 	id := "probe-" + uuid.NewString()
 	if releaser, ok := planner.(interface{ ReleaseSession(string) }); ok {
@@ -47,6 +65,7 @@ func (h *PlaybackHandler) PlaybackProbeRedirect(ctx context.Context, user int, s
 	if err != nil || !decision.Selected() {
 		return "", playbackOperationError(http.StatusServiceUnavailable, "dependency_unavailable", "No media path is available for a connection speed test")
 	}
+	someLack = someLack || unbindable
 	if decision.Plan.ProxyNode == nil {
 		// Do not fall back to API measurement merely because the media proxies
 		// predate probes. That would measure a path playback will not use.
@@ -58,9 +77,26 @@ func (h *PlaybackHandler) PlaybackProbeRedirect(ctx context.Context, user int, s
 		}
 		return "", nil
 	}
-	token, err := streamtoken.Sign(streamtoken.Claims{PlayMethod: streamtoken.PlayMethodBandwidthProbe, UserID: user, ProbeDevice: connectionDeviceV3(device)}, h.JWTSecret, 2*time.Minute)
+	// The probe's reservation id is its session id: an Ed25519 token names
+	// one session, and an HS256 token never needed one, so older proxies
+	// ignore it.
+	token, err := auth.SignStreamTokenFor(h.StreamTokens, h.JWTSecret, decision.Plan.ProxyNode, streamtoken.Claims{
+		SessionID:  id,
+		PlayMethod: streamtoken.PlayMethodBandwidthProbe, UserID: user, ProbeDevice: connectionDeviceV3(device),
+		ProxyNodeID: decision.Plan.ProxyNode.ID,
+	}, 2*time.Minute)
 	if err != nil {
-		return "", err
+		// No current signing keys, or no usable key for this proxy's row.
+		// Playback then falls back to this server too (buildProxyManifestURL,
+		// identityStreamURLV3), so this server is the path to measure, unless
+		// the policy keeps direct play on proxies and playback is refused.
+		proxyOnly := h.playbackRoutingPolicyForContextV3(ctx).DirectPlayEgress == config.PlaybackEgressProxyOnly
+		slog.WarnContext(ctx, "could not sign a proxy connection speed test token", "proxy_node_id", decision.Plan.ProxyNode.ID,
+			"measuring_this_server", !proxyOnly, "error", err)
+		if proxyOnly {
+			return "", playbackOperationError(http.StatusServiceUnavailable, "dependency_unavailable", "The selected media proxy cannot be used for a connection speed test right now")
+		}
+		return "", nil
 	}
 	return fmt.Sprintf("%s/stream/bandwidth-probe/%s?size=%d", decision.Plan.ProxyNode.MediaURLFor(path, direct), token, size), nil
 }

@@ -3,11 +3,11 @@ import type { CSSProperties } from "react";
 import { WORDMARK_TEXT, badgeFontWeight, formatOverlayLines } from "@/lib/overlays";
 import type {
   OverlayData,
-  OverlayDef,
   OverlayIconId,
   OverlayItemConfig,
   OverlayPreset,
   OverlayShadow,
+  RenderableOverlay,
 } from "@/lib/overlays";
 
 import {
@@ -52,7 +52,7 @@ export const POSTER_VARS = {
 export type Rail = "left" | "right";
 
 export interface ResolvedBadge {
-  def: OverlayDef;
+  def: RenderableOverlay["def"];
   label: string;
   formatLines: string[];
   accentColor: string | undefined;
@@ -138,11 +138,14 @@ export function applyLegacyPosterScale(
   }
 }
 
+// imageOnly draws a custom overlay's default image in place of the whole
+// badge, the way a value image replaces it, rather than beside a label.
 export function resolveBadge(
-  def: OverlayDef,
+  def: RenderableOverlay["def"],
   data: OverlayData,
   preset: OverlayPreset,
   config: OverlayItemConfig | undefined,
+  imageOnly = false,
 ): ResolvedBadge | null {
   const label = def.getValue(data);
   if (!label) return null;
@@ -152,6 +155,9 @@ export function resolveBadge(
     def.iconCapable && candidateIcon !== null && (config?.showIcon ?? preset.preferIcon);
   const valueKey = def.getValueKey?.(data) ?? null;
   const score = def.getScore?.(data) ?? null;
+  const valueImage =
+    (valueKey !== null && config?.valueImages?.[valueKey]) ||
+    (imageOnly ? (config?.image ?? null) : null);
   return {
     def,
     label,
@@ -160,8 +166,8 @@ export function resolveBadge(
     // that needs attention) comes before the badge's default.
     accentColor: config?.accentColor ?? def.getAccent?.(data) ?? def.defaultAccent,
     iconId: showIcon ? candidateIcon : null,
-    image: config?.image ?? null,
-    valueImage: (valueKey !== null && config?.valueImages?.[valueKey]) || null,
+    image: imageOnly ? null : (config?.image ?? null),
+    valueImage,
     valueKey,
     sourceMark: def.sourceMark && score !== null ? def.sourceMark : null,
     score,

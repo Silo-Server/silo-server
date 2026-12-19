@@ -3991,6 +3991,18 @@
       "value": "Epizodų skaičius nepradėtuose serialuose"
     }
   ],
+  "settingsManifest.ui.custom_card_overlays.description": [
+    {
+      "type": 0,
+      "value": "Serveryje apibrėžtų pasirinktinių plakatų ženkliukų nustatymai, keičiami kiekvienam profiliui atskirai."
+    }
+  ],
+  "settingsManifest.ui.custom_card_overlays.label": [
+    {
+      "type": 0,
+      "value": "Pasirinktiniai plakatų ženkliukai"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -84709,6 +84721,178 @@
       "value": "Spalvos"
     }
   ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.confirm": [
+    {
+      "type": 0,
+      "value": "Ištrinti"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.description": [
+    {
+      "type": 0,
+      "value": "Bus pašalinta pasirinktinė perdanga ir jos ženkliukų priskyrimai visose kortelėse. Įkelti vaizdai liks vaizdų bibliotekoje."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteConfirm.title": [
+    {
+      "type": 0,
+      "value": "Ištrinti perdangą „"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "“?"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.deleteLabel": [
+    {
+      "type": 0,
+      "value": "Ištrinti perdangą „"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "“"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.description": [
+    {
+      "type": 0,
+      "value": "Tvarkykite pasirinktinius plakatų ženkliukus, apibrėžtus per v2 API naudojant API raktą "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "admin:overlays"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ". Jie pagrįsti aiškiais pavadinimų sąrašais arba kolekcijomis ir dažnai sinchronizuojami išoriniais įrankiais, pvz., „Kometa“."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.empty": [
+    {
+      "type": 0,
+      "value": "Pasirinktinių perdangų dar nėra. Apibrėžkite jas per v2 API arba prijunkite trečiosios šalies perdangų įrankį naudodami API raktą admin:overlays."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko ištrinti pasirinktinės perdangos."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.error.updateFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko atnaujinti pasirinktinės perdangos."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.group": [
+    {
+      "type": 0,
+      "value": "Pasirinktinės perdangos"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.loading": [
+    {
+      "type": 0,
+      "value": "Įkeliamos pasirinktinės perdangos…"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiItems": [
+    {
+      "type": 0,
+      "value": "API · Konkretūs elementai"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.apiManaged": [
+    {
+      "type": 0,
+      "value": "API · "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.source.collection": [
+    {
+      "type": 0,
+      "value": "Kolekcija"
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.statusError.collectionDeleted": [
+    {
+      "type": 0,
+      "value": "Susieta kolekcija ištrinta."
+    }
+  ],
+  "web.admin.settings.appearance.customOverlays.titleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " pavadinimas"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " pavadinimai"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " pavadinimo"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " pavadinimų"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.appearance.loading": [
     {
       "type": 0,
@@ -92918,13 +93102,67 @@
   "web.admin.settings.playback.watch.minResume": [
     {
       "type": 0,
-      "value": "Rodyti eilutėje „Tęsti žiūrėjimą“ nuo"
+      "value": "Rodyti eilutėje „Tęsti žiūrėjimą“ po"
     }
   ],
   "web.admin.settings.playback.watch.minResumeDescription": [
     {
       "type": 0,
       "value": "Mažesnė pažanga nepaisoma."
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.label": [
+    {
+      "type": 0,
+      "value": "Vienetas"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.minutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "atkūrimo minutės"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "atkūrimo minučių"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "atkūrimo minutės"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "atkūrimo minučių"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.playback.watch.minResumeUnit.percent": [
+    {
+      "type": 0,
+      "value": "% trukmės"
     }
   ],
   "web.admin.settings.providers.clear": [
@@ -99086,7 +99324,7 @@
   "web.admin.settings.search.playback.setting.showInContinueWatchingAfter": [
     {
       "type": 0,
-      "value": "Rodyti eilutėje „Tęsti žiūrėjimą“ po (%)"
+      "value": "Rodyti eilutėje „Tęsti žiūrėjimą“ po"
     }
   ],
   "web.admin.settings.search.playback.setting.skipMarkers": [
@@ -120131,6 +120369,24 @@
       "value": "server"
     }
   ],
+  "web.auth.appCode.addressCopied": [
+    {
+      "type": 0,
+      "value": "Adresas nukopijuotas"
+    }
+  ],
+  "web.auth.appCode.addressFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko nukopijuoti adreso. Pažymėkite jį ir nukopijuokite rankiniu būdu."
+    }
+  ],
+  "web.auth.appCode.appleSteps": [
+    {
+      "type": 0,
+      "value": "„iPhone“, „iPad“ arba „Mac“ įrenginyje programoje „Silo“ pasirinkite „Prisijungti naudojant kodą“. Jei naudojate tą patį įrenginį, įklijuokite serverio adresą ir kodą."
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -120141,6 +120397,12 @@
     {
       "type": 0,
       "value": "Kodas nukopijuotas"
+    }
+  ],
+  "web.auth.appCode.copyAddress": [
+    {
+      "type": 0,
+      "value": "Kopijuoti adresą"
     }
   ],
   "web.auth.appCode.copyCode": [
@@ -120177,6 +120439,18 @@
     {
       "type": 0,
       "value": "Įvesti kodą rankiniu būdu"
+    }
+  ],
+  "web.auth.appCode.manualJoin": [
+    {
+      "type": 0,
+      "value": "Kad sukurtumėte paskyrą, programoje „Silo“ įveskite serverio adresą ir kodą. Kiekvienas, turintis šį kodą, gali prisijungti vietoj jūsų. Laikykite jį paslaptyje."
+    }
+  ],
+  "web.auth.appCode.manualSession": [
+    {
+      "type": 0,
+      "value": "Kad prisijungtumėte, programoje „Silo“ įveskite serverio adresą ir kodą. Kiekvienas, turintis šį kodą, gali prisijungti prie šios paskyros. Laikykite jį paslaptyje."
     }
   ],
   "web.auth.appCode.noScanCode": [
@@ -180222,6 +180496,12 @@
     {
       "type": 0,
       "value": "Metai"
+    }
+  ],
+  "web.settings.overlays.category.custom.title": [
+    {
+      "type": 0,
+      "value": "Pasirinktiniai"
     }
   ],
   "web.settings.overlays.category.metadata.description": [

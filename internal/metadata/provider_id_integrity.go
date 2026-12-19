@@ -838,6 +838,15 @@ var mediaItemMergeSteps = []mediaItemMergeStep{
 			    source_rank = LEAST(library_collection_items.source_rank, EXCLUDED.source_rank),
 			    updated_at = NOW()`},
 	{"delete source collection items", `DELETE FROM library_collection_items WHERE media_item_id = $1`},
+	{"merge custom overlay items", `
+			INSERT INTO custom_overlay_items (content_id, overlay_id, value, rank)
+			SELECT $2, overlay_id, value, rank
+			FROM custom_overlay_items
+			WHERE content_id = $1
+			ON CONFLICT (content_id, overlay_id) DO UPDATE
+			SET value = COALESCE(custom_overlay_items.value, EXCLUDED.value),
+			    rank  = LEAST(custom_overlay_items.rank, EXCLUDED.rank)`},
+	{"delete source custom overlay items", `DELETE FROM custom_overlay_items WHERE content_id = $1`},
 	{"merge personal collection items", `
 			INSERT INTO user_personal_collection_items (user_id, collection_id, media_item_id, sub_item_id, position, added_at)
 			SELECT user_id, collection_id, $2, sub_item_id, MIN(position), MIN(added_at)

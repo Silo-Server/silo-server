@@ -77,9 +77,8 @@ Existing library data is preserved when upgrading.
     </td>
     <td width="33%" valign="top">
       <strong>Scale</strong><br><br>
-      Start with one integrated server; add transcode nodes that need only its
-      URL and a key, or proxy nodes that share its PostgreSQL and Redis, when
-      you need to.
+      Start with one integrated server; add transcode and proxy nodes that
+      need only its URL and a key when you need to.
     </td>
   </tr>
 </table>

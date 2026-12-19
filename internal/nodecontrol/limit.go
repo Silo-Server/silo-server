@@ -53,6 +53,43 @@ const (
 	nodePlaybackBurst int        = 600
 )
 
+// Per-proxy budget of self/proxy/authorize on one API replica, apart from
+// every other budget. A header-authenticated media request whose bearer the
+// proxy holds no decision for costs one authorize call, and that request
+// needs no credential at all: anyone who can reach the proxy can spend this
+// budget with junk tokens. On a budget of its own a flood refuses only other
+// header-authenticated requests on that proxy, never its revocation sync,
+// its relays, its downloads or its token routes. The numbers are the
+// viewer-path ones: a proxy reuses an allowed decision for two seconds, so
+// 200 a second is 400 viewers' decisions on one replica.
+const (
+	proxyAuthorizeRate  rate.Limit = 200
+	proxyAuthorizeBurst int        = 600
+)
+
+// Per-proxy budget of self/proxy/download-budget on one API replica, apart
+// from every other budget. A capped transfer through a proxy asks for a lease
+// about every 250 ms, four calls a second, so a proxy sending 100 capped
+// downloads at once asks 400 times a second; on the viewer-path budget that
+// shared with relay permits, about 50 such transfers would refuse the relays
+// of every HLS and remux viewer on the proxy. Each call is one reservation in
+// the shared Redis buckets, so a loop on a stolen key is held to that.
+const (
+	proxyDownloadBudgetRate  rate.Limit = 400
+	proxyDownloadBudgetBurst int        = 1200
+)
+
+// Per-proxy budget of self/proxy/sync on one API replica, apart from every
+// other budget: the sync is how a proxy learns that authority it serves
+// under has ended, so nothing viewers send may refuse it. A proxy sends one
+// reconcile a second, in as many calls as its lists need at 2,000 entries
+// each (50 at its bound of 100,000 recent ids), so a proxy at every bound
+// stays under the rate.
+const (
+	proxySyncRate  rate.Limit = 100
+	proxySyncBurst int        = 200
+)
+
 // Per-node byte budget for log batches on one API replica. The request budget
 // alone would let a node send its 1 MiB body bound twenty times a second into
 // operational_logs. A node's log lines, FFmpeg output included, come to a few
@@ -62,6 +99,20 @@ const (
 const (
 	nodeLogBytesRate  rate.Limit = 128 << 10
 	nodeLogBytesBurst int        = 4 << 20
+)
+
+// Per-node budget of the delivery keys a proxy's reports may create on one
+// API replica. Each key lives up to nodesessions.DeliveryWindow (36 minutes),
+// so this budget, not the request budget, is what bounds the keys a node can
+// leave behind. A proxy creates keys only when a session it serves first gets
+// a media or contact record (three keys at most: media, its legacy mirror and
+// contact); extending a key that exists is free. The rate is far above a busy
+// proxy's new sessions, and the burst takes a full report's worth of sessions
+// at once, as after a Redis restart. A proxy pinned at the rate leaves at most
+// 50 x 36 x 60 = 108,000 keys on one replica's account.
+const (
+	nodeDeliveryKeyRate  rate.Limit = 50
+	nodeDeliveryKeyBurst int        = 3 * MaxReportSessions
 )
 
 // nodeLimiter holds one token bucket per authenticated node. Its keys are
@@ -93,6 +144,18 @@ func (l *nodeLimiter) allowN(nodeID, n int) bool {
 	return bucket.AllowN(l.now(), n)
 }
 
+// available is how many whole tokens nodeID's bucket holds now, taking none.
+func (l *nodeLimiter) available(nodeID int) int {
+	l.mu.Lock()
+	bucket, ok := l.buckets[nodeID]
+	if !ok {
+		bucket = rate.NewLimiter(l.limit, l.burst)
+		l.buckets[nodeID] = bucket
+	}
+	l.mu.Unlock()
+	return max(int(bucket.TokensAt(l.now())), 0)
+}
+
 // LimitNode answers 429 to a node that spends its background budget on this
 // replica. It runs after RequireNode, which supplies the node's id; a request
 // without one is refused as RequireNode would.
@@ -101,10 +164,30 @@ func (s *Server) LimitNode(next http.Handler) http.Handler {
 }
 
 // LimitNodePlayback answers 429 to a node that spends its viewer-path budget
-// (resolve, sources/open) on this replica. The node treats that 429 as any
-// other answer it can retry: a 503 to the relay, a retried renewal.
+// (a transcode node's resolve and sources/open; a proxy's relay-permits) on
+// this replica. The node treats that 429 as any other answer it can retry: a
+// 503 to the relay, a retried renewal.
 func (s *Server) LimitNodePlayback(next http.Handler) http.Handler {
 	return limitWith(s.playbackLimiter, next)
+}
+
+// LimitProxyAuthorize answers 429 to a proxy that spends its authorize
+// budget on this replica. The proxy answers that viewer 503.
+func (s *Server) LimitProxyAuthorize(next http.Handler) http.Handler {
+	return limitWith(s.authorizeLimiter, next)
+}
+
+// LimitProxyDownloadBudget answers 429 to a proxy that spends its
+// download-budget budget on this replica. The proxy waits for the
+// Retry-After and asks again.
+func (s *Server) LimitProxyDownloadBudget(next http.Handler) http.Handler {
+	return limitWith(s.budgetLimiter, next)
+}
+
+// LimitProxySync answers 429 to a proxy that spends its sync budget on this
+// replica. The proxy keeps what it has and asks again.
+func (s *Server) LimitProxySync(next http.Handler) http.Handler {
+	return limitWith(s.syncLimiter, next)
 }
 
 // LimitNodeRegistration answers 429 to a node that spends its registration

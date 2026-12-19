@@ -139,10 +139,10 @@ const terminalReplacementRequiredV3 = "replacement_required"
 const terminalReplacementRequiredMessageV3 = "This device now takes its media over a direct connection only, so this playback decision can no longer be used. Start a new playback attempt."
 
 // v3NodeCapabilityKey names one cached node inventory: the node's canonical
-// URL and the kind of worker it was fetched from. The kind decides how the
-// fetch is signed (a proxy with the shared secret, a transcode node with its
-// own key), so it is part of the key: an inventory read from one kind never
-// answers a lookup for the other, even after a URL moves between them.
+// URL and the kind of worker it was fetched from. The kind decides which
+// node's key signs the fetch (the proxy's or the transcode node's own), so
+// it is part of the key: an inventory read from one kind never answers a
+// lookup for the other, even after a URL moves between them.
 type v3NodeCapabilityKey struct {
 	target nodeauth.Target
 	url    string
@@ -704,8 +704,8 @@ func (h *PlaybackHandler) lookupRemoteTransformationsV3(ctx context.Context, tar
 //
 // target is the kind of worker the caller holds nodeURL as: a proxy from the
 // proxy pool or a route's proxy, a transcode node otherwise. It is never
-// derived from the URL, since that is what decides whether the request may
-// carry the shared secret.
+// derived from the URL, since that is what decides which node's key signs the
+// request.
 func (h *PlaybackHandler) lookupRemoteCapabilitiesV3(ctx context.Context, target nodeauth.Target, nodeURL string, honorCachedFailure bool) (v3NodeCapabilityCache, error) {
 	// Canonical here and in RefreshNodeCapabilitiesV3, which are the two ways
 	// into these maps; everything below is reached from one of them and so is
@@ -4409,7 +4409,7 @@ func (h *PlaybackHandler) identityStreamURLV3(s *playback.Session, file *models.
 	claims := card.ToClaims()
 	claims.DVProfile = file.PrimaryDVProfile()
 	claims.AudioOnly = file.IsAudioOnly()
-	token := h.signStreamClaims(claims)
+	token := h.signStreamClaimsFor(proxyNode, claims)
 	if token == "" {
 		return h.playbackStreamURL(s), false
 	}
