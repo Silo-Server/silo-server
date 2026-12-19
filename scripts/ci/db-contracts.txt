@@ -1916,6 +1916,9 @@
 
 # Household PIN proof must still match when the protected write transaction starts.
 ./internal/userstore/pgstore TestPostgresProfilePINRevisionTransactions
+
+# A profile's excluded tags round-trip through PostgreSQL: an empty list clears
+# them, and a write that leaves them out keeps them.
 ./internal/userstore/pgstore TestPostgresProfileExcludedTags
 
 # Personal collection list reads remember counts and collages with no source
