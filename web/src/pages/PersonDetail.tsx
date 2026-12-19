@@ -9,7 +9,7 @@ import { createEmptyQueryDefinition, type Person } from "@/api/types";
 import type { CatalogSearchState } from "@/pages/catalogSearchParams";
 import EditPersonDialog from "@/components/EditPersonDialog";
 import ItemGrid from "@/components/ItemGrid";
-import { PausedCatalogPage } from "@/components/RefreshFailedNotice";
+import RefreshFailedNotice, { PausedCatalogPage } from "@/components/RefreshFailedNotice";
 import PageBack from "@/components/PageBack";
 import { loadErrorDescription } from "@/components/loadErrorDescription";
 import PageUnavailable from "@/components/PageUnavailable";
@@ -280,9 +280,9 @@ export default function PersonDetail() {
         </div>
 
         {catalogQuery.isPaused || catalogQuery.isError ? (
-          <PageUnavailable
-            title={t("web.catalog.page.catalogFailed")}
-            description={t("web.catalog.page.catalogFailedBody")}
+          <RefreshFailedNotice
+            message={t("web.catalog.page.catalogFailed")}
+            error={catalogQuery.error}
             onRetry={() => void catalogQuery.refetch()}
           />
         ) : (
