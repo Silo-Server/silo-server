@@ -17,7 +17,7 @@ type CatalogCustomTagService interface {
 
 // CatalogCustomTag is one custom tag and how many titles carry it.
 type CatalogCustomTag struct {
-	Tag        string `json:"tag" doc:"The tag, normalized as stored: trimmed, inner whitespace collapsed, lowercase" example:"gore"`
+	Tag        string `json:"tag" doc:"The tag, normalized as stored: trimmed, inner whitespace collapsed, case-folded to lowercase, in NFC" example:"gore"`
 	TitleCount int    `json:"title_count" doc:"How many movies and series the caller can see that carry the tag" example:"11"`
 }
 

@@ -1794,7 +1794,10 @@ to another provider id keep them; merging two items keeps the tags of both.
 
 - Write them with `custom_tags` on `updateAdminItemMetadata` (an array; an empty
   array clears them). Each tag is stored trimmed, with inner whitespace
-  collapsed, in lowercase, and once, so `Gore` and ` GORE ` are the tag `gore`.
+  collapsed, case-folded (Unicode full case folding, so lowercase) and in NFC,
+  and once, so `Gore` and ` GORE ` are the tag `gore`. Only the server's form
+  counts: a client may lowercase a tag as a preview, and the fold gives the
+  same tag either way, but it shows what the server returns once saved.
   At most 50 tags of at most 64 characters each. Seasons, episodes and other item types
   have none. `getAdminCatalogCapabilities` reports `custom_tags` when the server
   accepts the member.

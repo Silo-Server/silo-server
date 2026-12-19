@@ -5,7 +5,7 @@
 -- series. No metadata provider writes them, so a refresh never changes them.
 -- A profile's excluded_tags hide every title carrying one of those tags (and
 -- every season and episode of such a series). Both columns hold tags as the
--- server normalizes them (trimmed, inner whitespace collapsed, lowercase), so
+-- server normalizes them (trimmed, inner whitespace collapsed, case-folded), so
 -- they match exactly and the database's locale never folds case.
 --
 -- Constant defaults are catalog-only changes and rewrite no row, so existing

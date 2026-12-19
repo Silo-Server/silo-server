@@ -24243,7 +24243,7 @@ export interface components {
       /** @description Country codes, ISO 3166-1 alpha-2 by convention (US); stored as sent; null clears */
       countries?: string[] | null;
       /**
-       * @description Replaces a movie's or series' custom tags: free-text labels no metadata provider writes, so a refresh keeps them. A profile's excluded_tags hide every title carrying one of its tags. Each tag is stored trimmed, with inner whitespace collapsed, in lowercase, and once. At most 50 tags of at most 64 characters; an empty array clears them. getAdminCatalogCapabilities reports custom_tags when this member is accepted
+       * @description Replaces a movie's or series' custom tags: free-text labels no metadata provider writes, so a refresh keeps them. A profile's excluded_tags hide every title carrying one of its tags. Each tag is stored trimmed, with inner whitespace collapsed, case-folded to lowercase, in NFC, and once. At most 50 tags of at most 64 characters; an empty array clears them. getAdminCatalogCapabilities reports custom_tags when this member is accepted
        * @example [
        *       "gore"
        *     ]
@@ -31485,7 +31485,7 @@ export interface components {
     };
     CatalogCustomTag: {
       /**
-       * @description The tag, normalized as stored: trimmed, inner whitespace collapsed, lowercase
+       * @description The tag, normalized as stored: trimmed, inner whitespace collapsed, case-folded to lowercase, in NFC
        * @example gore
        */
       tag: string;
@@ -41362,7 +41362,7 @@ export interface components {
        */
       created_at: string;
       /**
-       * @description Custom tags the profile may not see: a movie or series carrying any of them is hidden from it, with its seasons and episodes, whatever its rating and whatever title allowances say. Each tag is stored trimmed, with inner whitespace collapsed, in lowercase, and once, so tags match without regard to case. Set by the household manager; empty means none
+       * @description Custom tags the profile may not see: a movie or series carrying any of them is hidden from it, with its seasons and episodes, whatever its rating and whatever title allowances say. Each tag is stored trimmed, with inner whitespace collapsed, case-folded to lowercase, in NFC, and once, so tags match without regard to case. Set by the household manager; empty means none
        * @example [
        *       "gore"
        *     ]
@@ -41529,7 +41529,7 @@ export interface components {
        */
       avatar?: string;
       /**
-       * @description Custom tags the profile may not see: a movie or series carrying any of them is hidden from it, with its seasons and episodes, whatever its rating and whatever title allowances say. Each tag is stored trimmed, with inner whitespace collapsed, in lowercase, and once, so tags match without regard to case. Set by the household manager. At most 50 tags of at most 64 characters; omitted means none
+       * @description Custom tags the profile may not see: a movie or series carrying any of them is hidden from it, with its seasons and episodes, whatever its rating and whatever title allowances say. Each tag is stored trimmed, with inner whitespace collapsed, case-folded to lowercase, in NFC, and once, so tags match without regard to case. Set by the household manager. At most 50 tags of at most 64 characters; omitted means none
        * @example [
        *       "gore"
        *     ]
@@ -42193,7 +42193,7 @@ export interface components {
        */
       avatar?: string | null;
       /**
-       * @description Replaces the excluded tags. Custom tags the profile may not see: a movie or series carrying any of them is hidden from it, with its seasons and episodes, whatever its rating and whatever title allowances say. Each tag is stored trimmed, with inner whitespace collapsed, in lowercase, and once, so tags match without regard to case. Set by the household manager. At most 50 tags of at most 64 characters; an empty array clears them
+       * @description Replaces the excluded tags. Custom tags the profile may not see: a movie or series carrying any of them is hidden from it, with its seasons and episodes, whatever its rating and whatever title allowances say. Each tag is stored trimmed, with inner whitespace collapsed, case-folded to lowercase, in NFC, and once, so tags match without regard to case. Set by the household manager. At most 50 tags of at most 64 characters; an empty array clears them
        * @example [
        *       "gore"
        *     ]

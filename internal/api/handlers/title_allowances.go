@@ -234,7 +234,7 @@ func targetProfile(ctx context.Context, store userstore.UserStore, profileID str
 // to.
 func requireMaturityLimits(p *userstore.Profile) error {
 	limits := access.MaturityLimits{MaxContentRating: p.MaxContentRating, MaxAdvisoryAge: p.MaxAdvisoryAge}
-	if limits.Active() {
+	if limits.RatingActive() {
 		return nil
 	}
 	return apiError(http.StatusUnprocessableEntity, "no_maturity_limits", "The profile has no rating or advisory-age limit to make an exception to")
