@@ -36436,7 +36436,7 @@ export interface components {
       plex_base_urls?: string[];
       /** @description Plex: the client identifier of the server chosen from checkPlexPin */
       plex_server_id?: string;
-      /** @description Plex: the authenticated session from createPlexPin */
+      /** @description Plex: the authenticated session from createPlexPin, owned by the calling account. With plex_server_id it imports from the person's own server; with source_id instead it imports from that configured source, using the session's token for the source's server (the session must list the server when the source names it, otherwise 422). The run spends the session; an expired or used one is 400 */
       plex_session_id?: string;
       /** @description Plex: the server access token that goes with plex_base_url */
       plex_token?: string;
@@ -36454,7 +36454,7 @@ export interface components {
        */
       source: "emby" | "jellyfin" | "plex";
       /**
-       * @description Emby or Plex: a configured source from listHistoryImportSources
+       * @description Emby or Plex: a configured source from listHistoryImportSources. For Plex, send it with plex_token, or with plex_session_id and no plex_server_id to use the person's own plex.tv sign-in for that server
        * @example 1
        */
       source_id?: string;
