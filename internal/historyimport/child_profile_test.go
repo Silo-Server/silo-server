@@ -197,7 +197,7 @@ func TestWatchHistoryOfferForDB(t *testing.T) {
 // A profile made a child profile after its personal run was queued gets no
 // import: the run's start reads the profile again, before any credential is
 // used.
-func TestQueuedPersonalRunRefusedForChildProfileDB(t *testing.T) {
+func TestPersonalRunRefusedAtStartForChildProfileDB(t *testing.T) {
 	repo := personalQueueRepository(t)
 	ctx := t.Context()
 	if _, err := repo.pool.Exec(ctx, `INSERT INTO user_profiles(user_id,id) VALUES(1,'kid')`); err != nil {
@@ -228,7 +228,7 @@ func TestQueuedPersonalRunRefusedForChildProfileDB(t *testing.T) {
 
 // A personal run queued before the admin turned personal imports off fails
 // when it starts.
-func TestQueuedPersonalRunRefusedAfterPolicyTightenedDB(t *testing.T) {
+func TestPersonalRunRefusedAtStartAfterPolicyTightenedDB(t *testing.T) {
 	repo := personalQueueRepository(t)
 	ctx := t.Context()
 	if _, err := repo.enqueuePersonalRun(ctx, personalRunAdmission{
