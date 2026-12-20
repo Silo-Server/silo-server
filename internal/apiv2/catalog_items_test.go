@@ -309,6 +309,9 @@ func TestCatalogSectionCursorsAcrossGroupingChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if first.Body.SectionPaging == "" {
+		t.Error("section pages must distinguish their positions from legacy pages")
+	}
 	for cursor, seek := range map[string]int{first.Body.WindowCursor: 2, first.Body.Page.NextCursor: 0} {
 		if p := cursors.Decode(legacy, cursor, new(catalogBrowsePosition)); p == nil {
 			t.Error("old server accepted a unique-card cursor")

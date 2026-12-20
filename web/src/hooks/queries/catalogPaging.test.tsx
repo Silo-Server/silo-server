@@ -26,7 +26,7 @@ interface RequestRecord {
 function catalogTransport() {
   const requests: RequestRecord[] = [];
   const generations = new Map<string, number>();
-  function reply(body: CatalogQueryBody) {
+  function reply(body: CatalogQueryBody, sectionPaging?: string) {
     const scope = JSON.stringify([
       body.q,
       body.library_id,
@@ -42,6 +42,7 @@ function catalogTransport() {
     const limit = body.limit ?? 2;
     return jsonResponse({
       window_cursor: root,
+      section_paging: sectionPaging,
       items: Array.from({ length: limit }, (_, index) => ({
         content_id: `item-${offset + index}`,
         title: `${body.q ?? "Item"} ${offset + index}`,
@@ -436,41 +437,53 @@ describe("catalog window cursor paging", () => {
     await waitFor(() => expect(result.current.data.pages.get(1)).toHaveLength(2));
   });
 
-  it("keeps showing a loaded page while it reloads under a new snapshot", async () => {
-    const { fetchMock, reply } = catalogTransport();
-    let releaseHeld: (() => void) | undefined;
-    fetchMock.mockImplementation(async (_url, options) => {
-      const body = JSON.parse(String(options?.body)) as CatalogQueryBody;
-      // Hold page 1 only once it is read under page 0's second snapshot.
-      const offset = body.seek ?? Number(body.cursor?.match(/^next:(\d+):/)?.[1] ?? 0);
-      if (offset === 2 && body.cursor?.endsWith(":2")) {
-        await new Promise<void>((resolve) => (releaseHeld = resolve));
-      }
-      return reply(body);
-    });
-    const { wrapper, queryClient } = makeClient();
-    const state = createCatalogSearchState("history");
-    const { result } = renderHook(
-      () => useCatalogWindow(state, { limit: 2, includeTotal: false, visibleRange: [2, 3] }),
-      { wrapper },
-    );
-    await waitFor(() => expect(result.current.data.pages.get(1)).toHaveLength(2));
+  it.each([
+    { source: "history", before: undefined, after: undefined, keep: true },
+    { source: "section", before: "2", after: "2", keep: true },
+    { source: "section", before: undefined, after: "2", keep: false },
+    { source: "section", before: "2", after: undefined, keep: false },
+  ] as const)(
+    "refreshes $source from $before to $after with placeholder=$keep",
+    async ({ source, before, after, keep }) => {
+      let paging = before;
+      const { fetchMock, reply } = catalogTransport();
+      let releaseHeld: (() => void) | undefined;
+      fetchMock.mockImplementation(async (_url, options) => {
+        const body = JSON.parse(String(options?.body)) as CatalogQueryBody;
+        // Hold page 1 only once it is read under page 0's second snapshot.
+        const offset = body.seek ?? Number(body.cursor?.match(/^next:(\d+):/)?.[1] ?? 0);
+        if (offset === 2 && body.cursor?.endsWith(":2")) {
+          await new Promise<void>((resolve) => (releaseHeld = resolve));
+        }
+        return reply(body, body.cursor?.endsWith(":1") ? before : paging);
+      });
+      const { wrapper, queryClient } = makeClient();
+      const state = createCatalogSearchState(
+        source,
+        source === "section" ? { scope: "home", section_id: "recent" } : {},
+      );
+      const { result } = renderHook(
+        () => useCatalogWindow(state, { limit: 2, includeTotal: false, visibleRange: [2, 3] }),
+        { wrapper },
+      );
+      await waitFor(() => expect(result.current.data.pages.get(1)).toHaveLength(2));
 
-    // A realtime event invalidates the list. Page 0 comes back under a new
-    // snapshot, which re-keys page 1.
-    await act(async () => {
-      await queryClient.invalidateQueries({ queryKey: ["catalog"] });
-    });
-    await waitFor(() => expect(releaseHeld).toBeDefined());
-    expect(result.current.data.pages.get(1)?.map((item) => item.content_id)).toEqual([
-      "item-2",
-      "item-3",
-    ]);
+      // A realtime event invalidates the list. Page 0 comes back under a new
+      // snapshot, which re-keys page 1.
+      paging = after;
+      await act(async () => {
+        await queryClient.invalidateQueries({ queryKey: ["catalog"] });
+      });
+      await waitFor(() => expect(releaseHeld).toBeDefined());
+      expect(result.current.data.pages.get(1)?.map((item) => item.content_id)).toEqual(
+        keep ? ["item-2", "item-3"] : undefined,
+      );
 
-    act(() => releaseHeld!());
-    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
-    expect(result.current.data.pages.get(1)).toHaveLength(2);
-  });
+      act(() => releaseHeld!());
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+      expect(result.current.data.pages.get(1)).toHaveLength(2);
+    },
+  );
 
   it("lands a jump while a scan's sweeps keep arriving, then sweeps the window", async () => {
     const { requests, fetchMock, reply } = catalogTransport();

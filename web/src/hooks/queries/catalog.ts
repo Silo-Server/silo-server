@@ -72,6 +72,7 @@ function catalogScopeQuery(state: CatalogSearchState): CatalogScopeQuery {
 }
 
 interface CatalogPage extends CatalogResponse {
+  section_paging?: string;
   next_cursor?: string;
   search_diagnostics?: V2Result<"POST /api/v2/catalog/query">["search_diagnostics"];
   /**
@@ -123,6 +124,7 @@ export async function fetchCatalogPage(
     has_more: result.page?.has_more ?? false,
     next_cursor: result.page?.next_cursor || undefined,
     snapshot: result.window_cursor,
+    section_paging: result.section_paging,
     title: state.title,
     effective_sort: result.effective_sort
       ? {
@@ -311,6 +313,9 @@ export function useCatalogWindow(
       const { state } = query as Query<CatalogPage>;
       if (
         state.data !== undefined &&
+        // A background refresh can cross a grouping change without ever
+        // sending an old cursor. Offsets then identify different cards.
+        state.data.section_paging === page0Result.data?.section_paging &&
         state.data.snapshot !== snapshot &&
         state.dataUpdatedAt > (newest?.dataUpdatedAt ?? 0)
       ) {
