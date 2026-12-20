@@ -155,14 +155,20 @@ func ProbeManyWithTimeout(ctx context.Context, paths []string, timeout time.Dura
 	return probeMany(ctx, paths, timeout, DefaultProbeConcurrency, ProbeWithTimeout)
 }
 
-// ProbeRoots probes library roots concurrently while preserving input order.
-// A root whose stat has not answered within DefaultProbeTimeout times out
-// then; one whose stat found a directory gets DefaultListTimeout in all for
-// the listing, so a share that lists slowly is not reported unreachable.
+// ProbeRoot probes one library root. A root whose stat has not answered
+// within DefaultProbeTimeout times out then; one whose stat found a directory
+// gets DefaultListTimeout in all for the listing, so a share that lists
+// slowly is not reported unreachable.
+func ProbeRoot(ctx context.Context, path string) Result {
+	return sharedProbes.probe(ctx, path, DefaultProbeTimeout, DefaultListTimeout, probePath)
+}
+
+// ProbeRoots runs ProbeRoot on library roots concurrently while preserving
+// input order.
 func ProbeRoots(ctx context.Context, paths []string) []Result {
 	return probeMany(ctx, paths, DefaultProbeTimeout, DefaultProbeConcurrency,
-		func(ctx context.Context, path string, timeout time.Duration) Result {
-			return sharedProbes.probe(ctx, path, timeout, DefaultListTimeout, probePath)
+		func(ctx context.Context, path string, _ time.Duration) Result {
+			return ProbeRoot(ctx, path)
 		})
 }
 
