@@ -95,50 +95,13 @@ func inferGroupAssignments(
 	return result
 }
 
-// inferGroupIdentities returns the group identity of each file by clean path,
-// with any identity override applied. A file's identity depends only on its
-// own path, its root assignment and the overrides.
-func inferGroupIdentities(
-	filePaths []string,
-	libraryType string,
-	rootAssignments map[string]fileRootAssignment,
-	identityOverrides *identityOverrideSet,
-) map[string]fileGroupAssignment {
-	assignments := make(map[string]fileGroupAssignment, len(filePaths))
-	for _, rawPath := range filePaths {
-		cleanPath := filepath.Clean(rawPath)
-		rootAssignment, ok := rootAssignments[cleanPath]
-		if !ok {
-			rootAssignment = fileRootAssignment{
-				FilePath:     cleanPath,
-				RootPath:     filepath.Dir(cleanPath),
-				InferredType: "movie",
-			}
-		}
-		identity := naming.InferGroupIdentity(cleanPath, libraryType, rootAssignment)
-		if override := identityOverrides.lookup(cleanPath); override != nil {
-			naming.ApplyIdentityOverride(&identity, naming.IdentityOverride{
-				ForcedType:   override.ForcedType,
-				ForcedTitle:  override.ForcedTitle,
-				ForcedYear:   override.ForcedYear,
-				ForcedTmdbID: override.ForcedTmdbID,
-				ForcedImdbID: override.ForcedImdbID,
-				ForcedTvdbID: override.ForcedTvdbID,
-			})
-		}
-		assignments[cleanPath] = identity
-	}
-	return assignments
-}
-
 // scanGroupInference tallies the content groups and observed locations of the
 // files added to it. add hands back the files' identities; result returns the
 // group, location and group-location snapshots of every file added so far, the
 // same however the files were split across add calls.
 //
-// A tally keeps the whole identity of its first file, which supplies the
-// snapshot's sample and identity fields, and for the rest of its files only
-// what the snapshot counts.
+// The first file supplies the sample and defaults. Only groups with manual
+// corrections need to track which files supplied individual fields.
 type scanGroupInference struct {
 	libraryType       string
 	folderID          int
@@ -156,7 +119,13 @@ type groupTally struct {
 	locations     []models.MediaGroupLocation
 	seenLocations map[string]struct{}
 	ambiguous     bool
-	overridden    bool
+	corrections   *groupCorrections
+}
+
+type groupCorrections struct {
+	title, year, kind snapshotFieldSource
+	tmdb, imdb, tvdb  providerSupport
+	sampleIDs         naming.FolderIDHints
 }
 
 type locationTally struct {
@@ -193,14 +162,36 @@ func newScanGroupInference(libraryType string, folderID int, identityOverrides *
 // add infers the group identity of each file and returns the identities by
 // clean path. rootAssignments are the same files' root assignments.
 func (a *scanGroupInference) add(filePaths []string, rootAssignments map[string]fileRootAssignment) map[string]fileGroupAssignment {
-	assignments := inferGroupIdentities(filePaths, a.libraryType, rootAssignments, a.identityOverrides)
+	assignments := make(map[string]fileGroupAssignment, len(filePaths))
 	for _, rawPath := range filePaths {
-		a.observe(assignments[filepath.Clean(rawPath)])
+		cleanPath := filepath.Clean(rawPath)
+		rootAssignment, ok := rootAssignments[cleanPath]
+		if !ok {
+			rootAssignment = fileRootAssignment{
+				FilePath:     cleanPath,
+				RootPath:     filepath.Dir(cleanPath),
+				InferredType: "movie",
+			}
+		}
+		identity := naming.InferGroupIdentity(cleanPath, a.libraryType, rootAssignment)
+		override := a.identityOverrides.lookup(cleanPath)
+		if override != nil {
+			naming.ApplyIdentityOverride(&identity, naming.IdentityOverride{
+				ForcedType:   override.ForcedType,
+				ForcedTitle:  override.ForcedTitle,
+				ForcedYear:   override.ForcedYear,
+				ForcedTmdbID: override.ForcedTmdbID,
+				ForcedImdbID: override.ForcedImdbID,
+				ForcedTvdbID: override.ForcedTvdbID,
+			})
+		}
+		assignments[cleanPath] = identity
+		a.observe(identity, override)
 	}
 	return assignments
 }
 
-func (a *scanGroupInference) observe(identity fileGroupAssignment) {
+func (a *scanGroupInference) observe(identity fileGroupAssignment, override *models.MediaIdentityOverride) {
 	groupKey := groupBucketKey(identity)
 	ambiguous := identity.State == groupStateAmbiguous
 
@@ -231,7 +222,34 @@ func (a *scanGroupInference) observe(identity fileGroupAssignment) {
 	}
 	group.observedRoots = append(group.observedRoots, observedRoot)
 	group.ambiguous = group.ambiguous || ambiguous
-	group.overridden = group.overridden || identity.Overridden
+	if identity.Overridden {
+		group.correct(identity, override)
+	}
+}
+
+// Keep the sample path and the per-file assignments intact. A sibling can
+// supply just one field, even when it arrives in a later directory batch.
+func (g *groupTally) correct(identity fileGroupAssignment, override *models.MediaIdentityOverride) {
+	if g.corrections == nil {
+		g.corrections = &groupCorrections{sampleIDs: naming.FolderIDHints{
+			TmdbID: g.first.TmdbID, ImdbID: g.first.ImdbID, TvdbID: g.first.TvdbID,
+		}}
+	}
+	c := g.corrections
+	file := identity.RepresentativePath
+	sample := file == g.first.RepresentativePath
+	if c.title.prefer(file, override.ForcedTitle != "", sample, false) {
+		g.first.BaseTitle = identity.BaseTitle
+	}
+	if c.year.prefer(file, override.ForcedYear > 0, sample, false) {
+		g.first.BaseYear = identity.BaseYear
+	}
+	if c.kind.prefer(file, override.ForcedType != "", sample, false) {
+		g.first.BaseType, g.first.Confidence = identity.BaseType, identity.Confidence
+	}
+	g.first.TmdbID = c.tmdb.observe(c.sampleIDs.TmdbID, c.sampleIDs.TmdbID, override.ForcedTmdbID)
+	g.first.ImdbID = c.imdb.observe(c.sampleIDs.ImdbID, c.sampleIDs.ImdbID, override.ForcedImdbID)
+	g.first.TvdbID = c.tvdb.observe(c.sampleIDs.TvdbID, c.sampleIDs.TvdbID, override.ForcedTvdbID)
 }
 
 // result returns the group, location and group-location snapshots of the files
@@ -275,7 +293,7 @@ func (g *groupTally) snapshot(folderID int) models.ScannedMediaGroup {
 		state = groupStateAmbiguous
 	}
 	overrideSource := overrideSourceNone
-	if g.overridden {
+	if g.corrections != nil {
 		overrideSource = overrideSourceManual
 	}
 	evidence, _ := json.Marshal(groupEvidence{
