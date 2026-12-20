@@ -542,6 +542,7 @@ export function useCatalogWindow(
     page0Result.data?.total_exact !== false
       ? (page0Result.data?.total ?? 0)
       : Math.max(estimatedTotalItems, initialEstimatedTotalItems);
+  const pageQueries = [page0Result, ...remainingResults];
 
   return {
     data: {
@@ -564,9 +565,12 @@ export function useCatalogWindow(
     isLoading,
     isError: page0Result.isError || failedPage !== undefined,
     isPagePaused,
-    // A read paused offline isn't fetching, so a retry waiting for the
-    // connection doesn't leave Try again busy until reconnect.
-    isFetching: page0Result.isFetching || remainingResults.some((result) => result.isFetching),
+    // Whether a read is making progress. One paused offline isn't, and in
+    // title order neither is a later page waiting on a paused one, so a retry
+    // waiting for the connection doesn't leave Try again busy until reconnect.
+    isFetching:
+      pageQueries.some((result) => result.isFetching) &&
+      !pageQueries.some((result) => result.isPaused),
     // Offline, the data library pauses the first page instead of failing it,
     // so it reports neither loading nor an error. With no page to show yet,
     // nothing is known about the result, empty or not.

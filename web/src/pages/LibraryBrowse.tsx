@@ -493,6 +493,7 @@ export default function LibraryBrowse({
             loading={isLoading}
             onVisibleRangeChange={handleVisibleRangeChange}
             onTopRowChange={showLetterBar ? handleTopRowChange : undefined}
+            stickyInsetKey={browsePartlyFailed}
             sortField={scopedQueryDefinition.sort.field}
             posterAspect={isAudiobookLibraryType(libraryType) ? "square" : "portrait"}
             emptyState={emptyState}
