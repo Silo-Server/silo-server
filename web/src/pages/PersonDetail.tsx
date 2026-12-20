@@ -289,7 +289,10 @@ export default function PersonDetail() {
         ) : (
           <>
             {catalogQuery.isPagePaused || catalogQuery.isError ? (
-              <CatalogPageNotice onRetry={() => void catalogQuery.refetch()} />
+              <CatalogPageNotice
+                error={catalogQuery.error}
+                onRetry={() => void catalogQuery.refetch()}
+              />
             ) : null}
             <ItemGrid
               totalItems={catalogQuery.data?.totalItems ?? 0}

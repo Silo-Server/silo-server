@@ -128,6 +128,51 @@ describe("library browse while offline", () => {
     client.clear();
   });
 
+  // A failed refresh keeps the loaded titles. Retried offline, it pauses with
+  // the titles still on screen; Try again must not lock up until reconnect.
+  it("keeps Try again available when a failed refresh is retried offline", async () => {
+    let failReads = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async () => {
+        if (failReads) throw new TypeError("disconnected");
+        return jsonResponse({
+          window_cursor: "first",
+          items: [
+            {
+              content_id: "item-1",
+              type: "series",
+              title: "Example",
+              status: "matched",
+              genres: [],
+            },
+          ],
+          total: 1,
+          total_exact: true,
+          page: { has_more: false },
+        });
+      }),
+    );
+    const client = showLibrary();
+    await screen.findByText("Next page");
+    failReads = true;
+    await act(() => client.refetchQueries({ queryKey: ["catalog", "list"] }));
+    await screen.findByText("Couldn't refresh this library.");
+    await act(async () => {
+      onlineManager.setOnline(false);
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    });
+    expect(
+      client
+        .getQueryCache()
+        .getAll()
+        .some((q) => q.state.fetchStatus === "paused"),
+    ).toBe(true);
+    const retry = screen.getByRole("button", { name: "Try again" }) as HTMLButtonElement;
+    expect(retry.disabled).toBe(false);
+    client.clear();
+  });
+
   it("shows the load error on an audiobook library's Authors tab, not an empty one", async () => {
     const fetchMock = vi.fn<typeof fetch>();
     vi.stubGlobal("fetch", fetchMock);

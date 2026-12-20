@@ -313,7 +313,7 @@ export default function AudiobookGroupsView({
 
       {refreshFailed ? (
         <RefreshFailedNotice
-          className={nextPageUnavailable ? "sticky top-20 z-20" : undefined}
+          sticky={nextPageUnavailable ? "library" : undefined}
           message={
             nextPageUnavailable
               ? t("web.library.browse.someItemsFailed")

@@ -564,6 +564,9 @@ export function useCatalogWindow(
     isLoading,
     isError: page0Result.isError || failedPage !== undefined,
     isPagePaused,
+    // A read paused offline isn't fetching, so a retry waiting for the
+    // connection doesn't leave Try again busy until reconnect.
+    isFetching: page0Result.isFetching || remainingResults.some((result) => result.isFetching),
     // Offline, the data library pauses the first page instead of failing it,
     // so it reports neither loading nor an error. With no page to show yet,
     // nothing is known about the result, empty or not.

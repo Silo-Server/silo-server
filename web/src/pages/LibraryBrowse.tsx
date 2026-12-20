@@ -452,8 +452,10 @@ export default function LibraryBrowse({
           message={refreshFailedMessage}
           error={browsePartlyFailed ? catalogQuery.error : lettersQuery.error}
           onRetry={retryBrowse}
-          className={browsePartlyFailed ? "sticky top-20 z-20" : undefined}
-          retrying={retrying && !catalogQuery.isPagePaused && !lettersQuery.isPaused}
+          sticky={browsePartlyFailed ? "library" : undefined}
+          // A retry while offline pauses and settles only on reconnect, so the
+          // button is busy only while a read really runs.
+          retrying={retrying && (catalogQuery.isFetching || lettersQuery.isFetching)}
         />
       ) : null}
       {/* A failed browse is not an empty one: it must never reach the grid's
