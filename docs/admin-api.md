@@ -2941,7 +2941,10 @@ server refuses `createHistoryImportRun` into a child profile, and `listHistoryIm
 `403 personal_import_not_allowed` and a detail that says so. A queued run whose profile has
 become a child profile fails when it starts, with the same message. An admin-run import
 (`/admin/history-imports`) may still write into a child profile, with no confirmation from
-anyone in the household. Watch-provider connections are not covered by this rule.
+anyone in the household. Watch-provider syncs apply the same rule: a child profile's
+connection imports nothing, and turning an import on or a manual sync that would
+import is refused with the same `403` (see
+[Watch provider plugins](architecture/watch-provider-plugins.md#import-policy)).
 
 `GET /api/v2/history-imports/policy` tells the caller what it may use:
 `personal_imports`, `admin_sources_allowed`, `own_servers_allowed`, and

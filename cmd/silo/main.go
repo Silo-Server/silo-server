@@ -1702,6 +1702,8 @@ func main() {
 		watchProviderService = watchsync.NewService(watchProviderRepo, watchProviderRegistry)
 		// Providers an admin blocked for personal import still export.
 		watchProviderService.SetImportPolicy(historyimport.NewPersonalPolicyReader(settingsRepo))
+		// A child profile never imports on its own (history import's rule).
+		watchProviderService.SetProfileImportPolicy(historyimport.NewRepository(deps.DB, deps.SecretCipher))
 		deps.WatchProviderService = watchProviderService
 		deps.WatchProviderRegistry = watchProviderRegistry
 	}

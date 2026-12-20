@@ -227,6 +227,25 @@ skips the imports for that run. People can still connect a blocked provider.
 `getHistoryImportPolicy` lists each installed provider that can import and
 whether the policy allows it.
 
+A child profile never imports on its own, whatever the policy allows, the
+rule history import applies (see
+[Personal import policy](../admin-api.md#personal-import-policy)):
+
+- Every sync run, scheduled, queued or manual, reads the profile when it
+  starts and, for a child profile, skips the same import flows a blocked
+  provider skips. The stored preferences are not changed.
+- `updateWatchProviderConnection` refuses to turn any import on for a child
+  profile with `403 personal_import_not_allowed`. Turning imports off, exports
+  and scrobbling stay the profile's to change.
+- `triggerWatchProviderSync` refuses with the same `403` when the run would
+  import: an import is on, the provider can import, and the policy allows it.
+  A sync that only exports and scrobbles goes ahead.
+- A child profile may still connect a provider, to export and scrobble. Its
+  new connection starts with every import off.
+
+A failed profile read skips the imports for that run, starts a new connection
+with imports off, and answers the two operations `503 dependency_unavailable`.
+
 ## Pending watches
 
 Watched imports read a provider incrementally. After a sync, the cursor is past every

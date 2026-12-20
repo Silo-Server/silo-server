@@ -18,17 +18,20 @@ import (
 )
 
 type Service struct {
-	repo           Repository
-	registry       *Registry
-	now            func() time.Time
-	matcher        mediaMatcher
-	watchState     watchStateImporter
-	storeProvider  userstore.UserStoreProvider
-	ratings        ratingStore
-	signals        SignalsChangedNotifier
-	dropped        droppedStore
-	profileAccess  ProfileAccessFunc
-	importPolicy   ImportPolicy
+	repo          Repository
+	registry      *Registry
+	now           func() time.Time
+	matcher       mediaMatcher
+	watchState    watchStateImporter
+	storeProvider userstore.UserStoreProvider
+	ratings       ratingStore
+	signals       SignalsChangedNotifier
+	dropped       droppedStore
+	profileAccess ProfileAccessFunc
+	importPolicy  ImportPolicy
+	// profileImports refuses imports into a profile that may not import on
+	// its own, a child profile (SetProfileImportPolicy).
+	profileImports ProfileImportPolicy
 	titles         atomic.Pointer[watchlistTitlesRef]
 	locks          sync.Map
 	scrobbleQueues sync.Map
@@ -285,6 +288,13 @@ func (s *Service) UpdateConnectionConditional(ctx context.Context, userID int, p
 }
 
 func (s *Service) updateConnectionSettings(ctx context.Context, userID int, profileID, providerKey string, expected *ConnectionVersion, update ConnectionUpdate) (ConnectionStatus, error) {
+	// A child profile never imports on its own: turning an import on is
+	// refused; turning one off, exports and scrobbling are not.
+	if enablesImport(update) {
+		if err := s.admitProfileImports(ctx, userID, profileID); err != nil {
+			return ConnectionStatus{}, err
+		}
+	}
 	if len(update.ConnectionSettings) > 0 {
 		provider, ok := s.registry.Get(providerKey)
 		if !ok {
@@ -360,6 +370,9 @@ func (s *Service) DeleteConnection(ctx context.Context, userID int, profileID st
 }
 
 func (s *Service) RequestManualSync(ctx context.Context, userID int, profileID string, providerKey string) (ManualSyncResult, error) {
+	if err := s.refuseManualImport(ctx, userID, profileID, providerKey); err != nil {
+		return ManualSyncResult{}, err
+	}
 	admitted, err := s.repo.AdmitSyncRun(ctx, Connection{
 		Provider: providerKey, UserID: userID, ProfileID: profileID,
 	}, SyncRun{Trigger: manualSyncTrigger, StartedAt: s.now()})
@@ -712,6 +725,13 @@ func (s *Service) persistConnection(
 			ExportRatingsEnabled:      true,
 			SyncDroppedEnabled:        true,
 		}
+		// A child profile may connect, to export and scrobble, but never
+		// imports on its own: its new connection starts with every import
+		// off, so its settings say what its syncs do. A failed read starts
+		// them off too.
+		if s.admitProfileImports(ctx, userID, profileID) != nil {
+			conn = withoutImports(conn)
+		}
 	}
 	rebound := ok && conn.ProviderAccountID != "" && account.ID != "" && account.ID != conn.ProviderAccountID
 	if rebound {
@@ -878,7 +898,8 @@ func (s *Service) executeSyncRun(ctx context.Context, conn Connection, run SyncR
 	}
 	// A provider an admin blocked for import still exports and scrobbles;
 	// only the flows that bring data into Silo are skipped.
-	importsBlocked := !s.importAllowed(ctx, conn.Provider)
+	// So does a child profile's connection, read again on every run.
+	importsBlocked := !s.importAllowed(ctx, conn.Provider) || !s.profileImportsAllowed(ctx, conn)
 	if importsBlocked {
 		conn = withoutImports(conn)
 	}

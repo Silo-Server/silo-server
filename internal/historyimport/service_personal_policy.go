@@ -53,10 +53,20 @@ func (s *Service) admitPersonalRun(ctx context.Context, input CreateRunInput) er
 // own ownership check answers it. A failed read refuses with
 // ErrPersonalPolicyUnavailable, so nothing is allowed on a guess.
 func (s *Service) AdmitPersonalProfile(ctx context.Context, userID int, profileID string) error {
-	if s == nil || profileID == "" || s.repo == nil {
+	if s == nil {
 		return nil
 	}
-	child, err := s.repo.profileIsChild(ctx, userID, profileID)
+	return s.repo.AdmitPersonalProfile(ctx, userID, profileID)
+}
+
+// AdmitPersonalProfile is Service.AdmitPersonalProfile on the repository
+// alone, for the watch-provider syncs (watchsync.ProfileImportPolicy), which
+// apply the same child-profile rule.
+func (r *Repository) AdmitPersonalProfile(ctx context.Context, userID int, profileID string) error {
+	if r == nil || profileID == "" {
+		return nil
+	}
+	child, err := r.profileIsChild(ctx, userID, profileID)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrPersonalPolicyUnavailable, err)
 	}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
+	"github.com/Silo-Server/silo-server/internal/historyimport"
 	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
 	"github.com/Silo-Server/silo-server/internal/watchsync"
 	"github.com/jackc/pgx/v5"
@@ -332,6 +333,8 @@ func registerRequestLifecycle(reg *Registry, requests RequestLifecycleService, p
 	})
 	update := op(http.MethodPatch, "/watch-providers/{provider}/connection", opUpdateWatchProviderConnection, "Update watch-provider synchronization preferences.")
 	update.Guarded = true
+	// 403 personal_import_not_allowed: turning an import on for a child profile.
+	update.Errors = append(update.Errors, http.StatusForbidden)
 	Register(reg, withOrigins(update, grantedRefusedLeaves), func(ctx context.Context, in *WatchProviderUpdateInput) (*WatchProviderSettingsOutput, error) {
 		u, p, err := scope(ctx)
 		if err != nil {
@@ -427,6 +430,8 @@ func registerRequestLifecycle(reg *Registry, requests RequestLifecycleService, p
 	})
 	sync := op(http.MethodPost, "/watch-providers/{provider}/sync", "triggerWatchProviderSync", "Request a manual sync, subject to the provider cooldown.")
 	sync.DefaultStatus = http.StatusAccepted
+	// 403 personal_import_not_allowed: a sync that would import into a child profile.
+	sync.Errors = append(sync.Errors, http.StatusForbidden)
 	Register(reg, withOrigins(sync, grantedRefusedLeaves), func(ctx context.Context, in *WatchProviderInput) (*WatchProviderSyncOutput, error) {
 		u, p, err := scope(ctx)
 		if err != nil {
@@ -478,6 +483,13 @@ func lifecycleViewer(ctx context.Context) (mediarequests.Viewer, *Problem) {
 	return viewer, nil
 }
 func watchProviderProblem(err error) *Problem {
+	// A child profile never imports history on its own.
+	if message, refused := historyimport.PersonalPolicyMessage(err); refused {
+		return NewProblem(TypePersonalImportNotAllowed, message)
+	}
+	if errors.Is(err, historyimport.ErrPersonalPolicyUnavailable) {
+		return NewProblem(TypeDependencyUnavailable, "Personal imports are unavailable. No import was changed.")
+	}
 	if errors.Is(err, watchsync.ErrSettingsCleanupUnavailable) {
 		return NewProblem(TypeDependencyUnavailable, "Watchlist ordering could not be cleared; settings were not changed.").WithRetryAfter(5)
 	}

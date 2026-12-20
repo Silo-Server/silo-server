@@ -3,6 +3,7 @@ package apiv2
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"testing"
 
@@ -155,5 +156,18 @@ func TestHistoryImportPolicyForChildProfile(t *testing.T) {
 	}
 	if got := readHistoryImportPolicy(t, h); got.ChildProfile || !got.OwnServersAllowed {
 		t.Fatalf("no acting profile: policy = %+v, want today's behavior", got)
+	}
+}
+
+// A watch-provider operation that would import into a child profile answers
+// as history import does: 403 personal_import_not_allowed with the same
+// detail, and a profile check that can't run is 503.
+func TestWatchProviderChildProfileRefusal(t *testing.T) {
+	p := watchProviderProblem(fmt.Errorf("updating connection: %w", historyimport.ErrChildProfileImport))
+	if p.Type != TypePersonalImportNotAllowed.URI() || p.Detail != historyimport.ChildProfileImportMessage {
+		t.Fatalf("child refusal = %s %q, want personal_import_not_allowed with the child message", p.Type, p.Detail)
+	}
+	if p := watchProviderProblem(fmt.Errorf("%w: db down", historyimport.ErrPersonalPolicyUnavailable)); p.Type != TypeDependencyUnavailable.URI() {
+		t.Fatalf("unreadable profile = %s, want dependency_unavailable", p.Type)
 	}
 }
