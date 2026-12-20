@@ -171,8 +171,8 @@ RUN if [ "${TARGETARCH}" = "amd64" ]; then \
       media_dir="$(mktemp -d)" && \
       cd "${media_dir}" && \
       fetch_deb() { \
-        curl -fsSLO --retry 3 --connect-timeout 20 "https://deb.debian.org/debian/pool/$1" || \
-        curl -fsSLO --retry 8 --retry-all-errors --retry-max-time 600 --connect-timeout 20 "https://snapshot.debian.org/archive/debian/${DEBIAN_SNAPSHOT}/pool/$1"; \
+        curl -fsSLO --retry 3 --connect-timeout 20 --speed-limit 1024 --speed-time 60 "https://deb.debian.org/debian/pool/$1" || \
+        curl -fsSLO --retry 8 --retry-all-errors --retry-max-time 600 --connect-timeout 20 --speed-limit 1024 --speed-time 60 "https://snapshot.debian.org/archive/debian/${DEBIAN_SNAPSHOT}/pool/$1"; \
       } && \
       fetch_deb "main/libv/libva/libva2_${INTEL_LIBVA_VERSION}_amd64.deb" && \
       fetch_deb "main/libv/libva/libva-drm2_${INTEL_LIBVA_VERSION}_amd64.deb" && \
@@ -197,7 +197,7 @@ RUN sh /tmp/configure-intel-qsv-runtime.sh "${INTEL_QSV_RUNTIME}" "${TARGETARCH}
 # current NEO + legacy1 runtimes on amd64 so QSV/VAAPI OpenCL tone mapping
 # works across Gen8-Gen11 and Gen12+/Arc/Flex/Arrow Lake. Other architectures
 # retain software tone mapping unless their own hardware executor probes clean.
-# Supply the matching manifest when overriding any Intel version above.
+# Supply the matching manifest when overriding any OpenCL or compiler version above.
 # Intel's compiler packages install to /usr/local/lib without running ldconfig,
 # and the OpenCL runtime aborts when it cannot find them.
 ARG INTEL_OPENCL_CHECKSUMS=scripts/intel-opencl.sha256

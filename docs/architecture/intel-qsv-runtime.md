@@ -53,6 +53,7 @@ packages against `scripts/intel-opencl.sha256`. If you override a package
 version or compiler build, pass `--build-arg INTEL_MEDIA_CHECKSUMS=` or
 `--build-arg INTEL_OPENCL_CHECKSUMS=` with a replacement manifest as well.
 Use a file in the build context with a verified SHA-256 digest and the exact
-filename for each package in that group, in `sha256sum` format. A media driver
-version that is not in the pinned snapshot also needs `DEBIAN_SNAPSHOT`. An
-omitted package or a different filename fails the build.
+filename for each package in that group, in `sha256sum` format. If the pinned
+snapshot lacks a media package version you choose, also set `DEBIAN_SNAPSHOT`
+to a timestamp that has it. An omitted package or a different filename fails
+the build.
