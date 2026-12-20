@@ -1168,6 +1168,31 @@ func TestDurableCompatPlaybackStoreRetireLeavesMovedPlay(t *testing.T) {
 		})
 	}
 
+	t.Run("alias refresh cannot undo a failed delete", func(t *testing.T) {
+		id := t.Name()
+		stale.Put(PlaybackSession{ID: id, CompatToken: id, ClientPlaySessionID: "client", UpstreamSessionID: id + "-up"})
+		t.Cleanup(func() { stale.Delete(id) })
+		unavailable := newUnreachableCompatPool(t)
+		cfg := pool.Config()
+		cfg.ConnConfig.Tracer = afterPlaybackRead(sync.OnceFunc(func() {
+			reader := stale.pool
+			stale.pool = unavailable
+			stale.Delete(id)
+			stale.pool = reader
+		}))
+		reader, err := pgxpool.NewWithConfig(t.Context(), cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer reader.Close()
+		stale.pool = reader
+		defer func() { stale.pool = pool }()
+		stale.invalidateValidation(id, id)
+		if _, ok := stale.FindByClientPlaySessionID(id, "client"); ok {
+			t.Fatal("alias refresh restored a locally deleted play")
+		}
+	})
+
 	t.Run("expired attach cannot replay", func(t *testing.T) {
 		id, old, current := t.Name(), uuid.NewString(), uuid.NewString()
 		stale.Put(PlaybackSession{ID: id, CompatToken: id, UpstreamSessionID: current, UpstreamPlayMethod: "direct"})

@@ -1604,19 +1604,22 @@ func (d *DurableCompatPlaybackStore) loadByCompatToken(compatToken string) error
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	// A handoff can evict a play while this query resolves a client alias.
-	// Retry a rejected snapshot once within the same request budget.
-	for range 2 {
-		err := d.refreshCompatToken(ctx, compatToken)
-		if !errors.Is(err, errCompatIdentityChanged) {
-			return err
-		}
+	generation := d.tokenGenerationSnapshot(compatToken)
+	err := d.refreshCompatToken(ctx, compatToken, generation)
+	if !errors.Is(err, errCompatIdentityChanged) {
+		return err
 	}
-	return errCompatIdentityChanged
+	// Retry only a single expiry eviction. Any other change could include
+	// a local delete that did not reach Postgres. Pin the retry to this
+	// generation so a later stop invalidates the second snapshot too.
+	current := d.tokenGenerationSnapshot(compatToken)
+	if !current.evicted || current.epoch != generation.epoch || current.value != generation.value+1 {
+		return err
+	}
+	return d.refreshCompatToken(ctx, compatToken, current)
 }
 
-func (d *DurableCompatPlaybackStore) refreshCompatToken(ctx context.Context, compatToken string) error {
-	generation := d.tokenGenerationSnapshot(compatToken)
+func (d *DurableCompatPlaybackStore) refreshCompatToken(ctx context.Context, compatToken string, generation compatCacheGeneration) error {
 	rows, err := d.pool.Query(ctx,
 		`SELECT data FROM jellycompat_playback_sessions WHERE compat_token = $1 AND expires_at > $2`,
 		compatToken, d.now())
@@ -1926,7 +1929,10 @@ func (d *DurableCompatPlaybackStore) recordCacheMutation(id, compatToken string,
 		d.idGenerations[id] = mutation
 	}
 	if compatToken != "" {
-		d.tokenGenerations[compatToken] = compatCacheGeneration{value: d.tokenGenerations[compatToken].value + 1}
+		d.tokenGenerations[compatToken] = compatCacheGeneration{
+			value:   d.tokenGenerations[compatToken].value + 1,
+			evicted: mutation.evicted,
+		}
 	}
 }
 
