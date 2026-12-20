@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"sync"
@@ -365,6 +366,50 @@ func TestS3ConnectionTestKeepsTheStoredSecretAtItsEndpoint(t *testing.T) {
 	} {
 		if got := sameS3Account(stored, c.cfg); got != c.same {
 			t.Errorf("sameS3Account(%+v) = %v", c.cfg, got)
+		}
+	}
+}
+
+// TestBucketUploadsSendPartsInParallel: a backup object written to a bucket,
+// the dedicated one or the default store's, has several parts in flight at
+// once, so an endpoint's per-request latency doesn't set the backup's pace.
+// A put whose parts no backup sized, such as a restore set upload's part,
+// still sends one at a time.
+func TestBucketUploadsSendPartsInParallel(t *testing.T) {
+	for name, open := range map[string]func(srv *s3test.Server) Destination{
+		"dedicated bucket": func(srv *s3test.Server) Destination { return NewS3Destination(s3TestConfig(srv)) },
+		"default store": func(srv *s3test.Server) Destination {
+			return NewStoreDestination(blobstore.NewS3(s3TestConfig(srv).Client()))
+		},
+		"fenced default store": func(srv *s3test.Server) Destination {
+			return NewStoreDestination(blobstore.WithMutationFence(blobstore.NewS3(s3TestConfig(srv).Client())))
+		},
+	} {
+		for _, sized := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s/sized=%v", name, sized), func(t *testing.T) {
+				srv := s3test.New(t, testBucket)
+				srv.DelayParts(50 * time.Millisecond)
+				dest := open(srv)
+				if sized {
+					dest = dest.(partSizer).withPartSize(defaultPartSize)
+				}
+				data := bytes.Repeat([]byte{7}, 6*defaultPartSize)
+				// A backup's body is a stream (target.put), which the uploader
+				// cannot seek or size.
+				if err := dest.Put(t.Context(), "backups/b/dump", io.MultiReader(bytes.NewReader(data))); err != nil {
+					t.Fatal(err)
+				}
+				if got, ok := srv.Object(testBucket, "silo/backups/b/dump"); !ok || !bytes.Equal(got, data) {
+					t.Fatalf("stored object is %d bytes, want the %d written", len(got), len(data))
+				}
+				n := srv.MaxPartsInFlight()
+				if sized && n < 2 {
+					t.Fatalf("at most %d part in flight, want several", n)
+				}
+				if !sized && n != 1 {
+					t.Fatalf("%d parts in flight, want one at a time", n)
+				}
+			})
 		}
 	}
 }

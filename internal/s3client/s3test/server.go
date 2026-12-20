@@ -37,6 +37,13 @@ type Server struct {
 	// maxPart is the largest multipart part received.
 	maxPart int64
 	parts   int
+	// partDelay holds each part upload before it is answered, as a distant
+	// endpoint's request latency does.
+	partDelay time.Duration
+	// partsInFlight and maxPartsInFlight count part uploads being served at
+	// once (see MaxPartsInFlight).
+	partsInFlight    int
+	maxPartsInFlight int
 	// listRequests counts ListObjectsV2 requests.
 	listRequests atomic.Int64
 	// getRequests and headRequests count object reads; bodyBytesSent counts
@@ -132,6 +139,20 @@ func (s *Server) Parts() (count int, largest int64) {
 	return s.parts, s.maxPart
 }
 
+// DelayParts holds every multipart part upload for d before answering it.
+func (s *Server) DelayParts(d time.Duration) {
+	s.mu.Lock()
+	s.partDelay = d
+	s.mu.Unlock()
+}
+
+// MaxPartsInFlight is the most part uploads served at the same time.
+func (s *Server) MaxPartsInFlight() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.maxPartsInFlight
+}
+
 type s3Error struct {
 	XMLName xml.Name `xml:"Error"`
 	Code    string   `xml:"Code"`
@@ -208,6 +229,13 @@ func (s *Server) multipart(w http.ResponseWriter, r *http.Request, bucketName, k
 		}
 		n, _ := strconv.Atoi(q.Get("partNumber"))
 		s.mu.Lock()
+		s.partsInFlight++
+		s.maxPartsInFlight = max(s.maxPartsInFlight, s.partsInFlight)
+		delay := s.partDelay
+		s.mu.Unlock()
+		time.Sleep(delay)
+		s.mu.Lock()
+		s.partsInFlight--
 		u := s.uploads[id]
 		if u != nil {
 			u.parts[n] = data
