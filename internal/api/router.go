@@ -3690,6 +3690,19 @@ func newChiRouter(deps Dependencies) chi.Router {
 	if historyImportHandler != nil {
 		v2deps.HistoryImports = historyImportHandler
 		v2deps.AdminHistoryImports = historyImportHandler.Service()
+		// The introduction's "Bring your watch history" step.
+		if watchProviders := deps.WatchProviderService; watchProviders != nil {
+			historyImportHandler.SetImportProviders(func() []string {
+				var keys []string
+				for _, row := range watchProviders.ListProviders() {
+					if watchsync.CapabilitiesImport(row.Capabilities) {
+						keys = append(keys, row.Key)
+					}
+				}
+				return keys
+			})
+		}
+		v2deps.OnboardingWatchHistory = historyImportHandler
 	}
 	v2deps.WatchProviders = deps.WatchProviderService
 	if requestSvc != nil {

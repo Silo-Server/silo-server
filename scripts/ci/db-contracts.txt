@@ -1477,6 +1477,7 @@
 ./internal/historyimport TestCreateRunRefusesChildProfileDB
 ./internal/historyimport TestAdmitPersonalProfileDB
 ./internal/historyimport TestWatchHistoryOfferForDB
+./internal/api/handlers TestOnboardingWatchHistoryOfferRefusesChildProfileDB
 ./internal/metadata TestMergeKeepsTheSourceEmbeddingPostgres
 ./internal/metadata TestMergeMarksMovedProfilesStalePostgres
 ./internal/recommendations TestCacheRefreshedAtPostgres
