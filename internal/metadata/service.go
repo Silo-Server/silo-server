@@ -3227,6 +3227,7 @@ func (s *MetadataService) mergeAndPersist(
 
 	isNew := req.ContentID == "" && req.Mode == ModeInitialMatch
 	contentID := req.ContentID
+	mergedIntoExisting := false
 	var existingItem *models.MediaItem
 	// Rebinding, canonicalizing and re-anchoring each commit the item's new
 	// ID before the rest of the write. A later failure reports that ID with
@@ -3242,6 +3243,7 @@ func (s *MetadataService) mergeAndPersist(
 		unlockDedup := s.lockDedupKey(dedupKeyFromProviderIDs(contentType, accumulator.ProviderIDs))
 		existing, _ := s.findExistingByProviderIDs(ctx, accumulator.ProviderIDs, contentType, contentID)
 		if existing != nil && isConfirmedOwnershipStatus(existing.Status) {
+			mergedIntoExisting = true
 			contentID = existing.ContentID
 			isNew = false
 			existingItem = existing
@@ -3319,6 +3321,7 @@ func (s *MetadataService) mergeAndPersist(
 			return nil, err
 		}
 		if reboundTo != "" {
+			mergedIntoExisting = true
 			contentID = reboundTo
 			if err := fence.enter(ctx, contentID); err != nil {
 				return nil, err
@@ -3355,6 +3358,7 @@ func (s *MetadataService) mergeAndPersist(
 			if err := fence.enter(ctx, contentID); err != nil {
 				return nil, err
 			}
+			mergedIntoExisting = mergedIntoExisting || !renamed
 			replacesShow = replacesShow && renamed
 			resetsRow = resetsRow && renamed
 			rebuildsRow = rebuildsRow && renamed
@@ -3391,6 +3395,7 @@ func (s *MetadataService) mergeAndPersist(
 			if err := fence.enter(ctx, contentID); err != nil {
 				return nil, err
 			}
+			mergedIntoExisting = mergedIntoExisting || !renamed
 			replacesShow = replacesShow && renamed
 			resetsRow = resetsRow && renamed
 			rebuildsRow = rebuildsRow && renamed
@@ -3805,6 +3810,15 @@ func (s *MetadataService) mergeAndPersist(
 			contentID = persistedContentID
 		}
 		return nil, err
+	}
+	// A merge (including conflict recovery during persistence) can change
+	// which library leads the survivor's chain. Only a full refresh of that
+	// series can choose its fallback. A plain ID rename keeps the same chain.
+	if mergedIntoExisting || persistedContentID != contentID {
+		if structure := episodeStructureOf(ctx); structure.canonicalFallback != nil {
+			structure.canonicalFallback = nil
+			ctx = withEpisodeStructure(ctx, structure)
+		}
 	}
 	contentID = persistedContentID
 	item.ContentID = contentID

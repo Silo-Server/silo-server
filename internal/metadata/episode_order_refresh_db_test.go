@@ -527,22 +527,56 @@ func TestDefaultOrderTranslationWithoutPluginIDDB(t *testing.T) {
 	}
 }
 
+func seedDefaultOrderFallback(t *testing.T, pool *pgxpool.Pool, f *identifyLockFixture) (defaultOrderAnimeFixture, *languageTextProvider) {
+	t.Helper()
+	fx := seedDefaultOrderAnimeSeries(t, pool, f)
+	tvdb := &languageTextProvider{slug: "tvdb", types: []string{"series"},
+		items:    map[string]*MetadataResult{"en": {Title: "Blue Box", ProviderIDs: map[string]string{"tvdb": fx.tvdbID}}},
+		seasons:  map[string][]SeasonResult{"en": {{SeasonNumber: 1}}},
+		episodes: map[string][]EpisodeResult{"en": {{SeasonNumber: 1, EpisodeNumber: 1, Title: "Ep 1", ProviderIDs: map[string]string{"tvdb": "t1" + fx.tvdbID}}}},
+	}
+	return fx, tvdb
+}
+
+// Identify can merge two series after the source library selected a
+// fallback. That listing has no authority over the survivor's other rows.
+func TestDefaultOrderFallbackDoesNotFollowMergeDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	ctx := t.Context()
+	f := newIdentifyLockFixture(pool)
+	target, tvdb := seedDefaultOrderFallback(t, pool, f)
+	source, wrongID, _ := insertRenumberTestSeries(t, pool, 610_000_000, "Duplicate")
+	if err := f.providerIDs.ReplaceByContentID(ctx, source, map[string]string{"tvdb": wrongID}); err != nil {
+		t.Fatal(err)
+	}
+	folder := insertTestFolder(t, pool, "series")
+	if _, err := pool.Exec(ctx, "INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)", source, folder); err != nil {
+		t.Fatal(err)
+	}
+	art := &languageTextProvider{slug: "artwork", types: []string{"series"}}
+	ids := map[string]string{"tvdb": target.tvdbID}
+	result, err := f.service.ProcessWithProviders(ctx, ProcessRequest{ContentID: source, ProviderIDs: ids, Language: "en", Mode: ModeIdentify}, []Provider{art, tvdb})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result == nil || result.ContentID != target.series {
+		t.Fatalf("identify result = %#v, want %s", result, target.series)
+	}
+	var hidden bool
+	if err := pool.QueryRow(ctx, "SELECT unlisted FROM episodes WHERE content_id = $1", target.epS1E2Ghost).Scan(&hidden); err != nil {
+		t.Fatal(err)
+	}
+	if hidden {
+		t.Error("source fallback hid the survivor's episode")
+	}
+}
+
 // Only a confirmed empty result can hand the listing to TVDB. A lock on
 // the stale episode then forces the listing update to fail after child writes.
 func TestDefaultOrderFallbackRequiresCompleteRefreshDB(t *testing.T) {
 	pool := chainBuiltinTestPool(t)
 	f := newIdentifyLockFixture(shortLockTimeoutPool(t))
 	ctx := t.Context()
-	seed := func(t *testing.T) (defaultOrderAnimeFixture, *languageTextProvider) {
-		t.Helper()
-		fx := seedDefaultOrderAnimeSeries(t, pool, f)
-		tvdb := &languageTextProvider{slug: "tvdb", types: []string{"series"},
-			items:    map[string]*MetadataResult{"en": {Title: "Blue Box", ProviderIDs: map[string]string{"tvdb": fx.tvdbID}}},
-			seasons:  map[string][]SeasonResult{"en": {{SeasonNumber: 1}}},
-			episodes: map[string][]EpisodeResult{"en": {{SeasonNumber: 1, EpisodeNumber: 1, Title: "Ep 1", ProviderIDs: map[string]string{"tvdb": "t1" + fx.tvdbID}}}},
-		}
-		return fx, tvdb
-	}
 	art := &languageTextProvider{slug: "artwork", types: []string{"series"}}
 	for _, tc := range []struct {
 		name     string
@@ -552,7 +586,7 @@ func TestDefaultOrderFallbackRequiresCompleteRefreshDB(t *testing.T) {
 		{"episode 404", episodeFailingProvider{art, errors.New("artwork: HTTP 404: not found")}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			fx, tvdb := seed(t)
+			fx, tvdb := seedDefaultOrderFallback(t, pool, f)
 			refreshWithChildProvider(t, f, fx.series, "en", tc.provider, tvdb)
 			var hidden bool
 			if err := pool.QueryRow(ctx, "SELECT unlisted FROM episodes WHERE content_id = $1", fx.epS1E2Ghost).Scan(&hidden); err != nil {
@@ -563,7 +597,7 @@ func TestDefaultOrderFallbackRequiresCompleteRefreshDB(t *testing.T) {
 			}
 		})
 	}
-	fx, tvdb := seed(t)
+	fx, tvdb := seedDefaultOrderFallback(t, pool, f)
 	holder, err := pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
