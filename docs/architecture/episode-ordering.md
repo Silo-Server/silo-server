@@ -65,14 +65,15 @@ episodes and keeps them apart until the structure is chosen
    air dates a day apart. Every pass after the first reads a structure
    episode's numbers and order as its place in its provider's default order,
    which the other provider numbers by, since a chosen order can swap
-   episodes. In a response for another order, an episode without default
-   numbers has no such place, and a place two episodes share names neither;
-   those pair only by ID or as a date's only episode, and while any episode
-   lacks a place of its own, the gap and day-apart passes don't run, since
-   they count positions it would hold. The last pass pairs only in a regular
-   season where both providers list the same episode numbers, each once, and
-   no stronger match pairs different numbers. A bridged episode keeps the
-   structure provider's season and number.
+   episodes. A response with no default numbers at all is read by its own
+   numbers. In one that has them, an episode without them has no such place,
+   and a place two episodes share names neither; those pair only by ID or as a
+   date's only episode, and while any episode lacks a place of its own, the
+   gap and day-apart passes don't run, since they count positions it would
+   hold. The last pass pairs only in a regular season where both providers
+   list the same episode numbers, each once, and no stronger match pairs
+   different numbers. A bridged episode keeps the structure provider's season
+   and number.
 4. Local NFO data describes the library's files, so it is numbered in the
    series' file order. It merges into the episode whose file numbers match
    (`mergeLocalEpisodes`, after `assignFileNumbers`), in chain order, and the
