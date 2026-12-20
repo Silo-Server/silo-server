@@ -786,8 +786,10 @@ func TestRelayMoveEndsOnSourceToneMapRefusal(t *testing.T) {
 			f.handler.v3NodeCapabilities = map[v3NodeCapabilityKey]v3NodeCapabilityCache{}
 		}
 		f.handler.v3NodeCapabilities[transcodeCapabilityKey(url)] = v3NodeCapabilityCache{
-			toneMapCapabilities: tonemap.Capabilities{{Mode: tonemap.ModeSoftware, Backend: "none", Filter: "tonemap", SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ}}},
-			expiresAt:           time.Now().Add(time.Hour),
+			toneMapCapabilities: tonemap.ProbeResult{Capabilities: tonemap.Capabilities{{
+				Mode: tonemap.ModeSoftware, Backend: "none", Filter: "tonemap", SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ},
+			}}},
+			expiresAt: time.Now().Add(time.Hour),
 		}
 		f.handler.v3NodeCapabilitiesMu.Unlock()
 	}
@@ -976,6 +978,49 @@ func TestRelayMoveWithoutARecordedPlanAdmitsRenditionNodes(t *testing.T) {
 	if eligible(&nodepool.Node{URL: older.URL}) {
 		t.Fatal("a node without the rendition feature was admitted")
 	}
+}
+
+// A move with a recorded plan skips the initial inventory pass. A worker
+// with no verified conversion yet still needs its due Vulkan check.
+func TestRelayMoveRefreshesPendingToneMapWorker(t *testing.T) {
+	result := remoteHLSResultV3()
+	result.ToneMapMode, result.ToneMapSourceKind = tonemap.ModeHardware, tonemap.SourcePQ
+	pending := v3NodeCapabilityCache{
+		transformations: result.Plan.Transformations, expiresAt: time.Now().Add(time.Minute), toneMapRetryAt: time.Now(),
+	}
+	pending.toneMapCapabilities.MarkVulkanTimeout(tonemap.SourcePQ)
+	result.Plan.Transformations = append(result.Plan.Transformations, playback.TransformationV3{
+		Name: playback.TransformationHDRToSDRToneMapV3, Executor: playback.ExecutorServerV3, RecipeVersion: playback.TransformationHDRToSDRToneMapRecipeVersionV3,
+	})
+	verified := tonemap.Capabilities{{
+		Mode: tonemap.ModeHardware, Backend: tonemap.BackendVAAPI, Filter: tonemap.HardwareFilterLibplacebo, SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ},
+	}}
+	release := make(chan struct{})
+	worker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		<-release
+		writeJSON(w, http.StatusOK, playback.HWAccelInfo{Transformations: result.Plan.Transformations, ToneMapCapabilities: verified})
+	}))
+	defer worker.Close()
+	ready := pooledNode(1, "http://ready.test")
+	retrying := pooledNode(2, worker.URL)
+	h := newKeyedPlaybackHandler(nil)
+	h.NodePlanner = predicateEnumeratingNodePlannerV3{enumeratingNodePlannerV3{urls: []string{ready.URL, worker.URL}}}
+	h.v3NodeCapabilities = map[v3NodeCapabilityKey]v3NodeCapabilityCache{
+		transcodeCapabilityKey(worker.URL): pending,
+		transcodeCapabilityKey(ready.URL): {
+			transformations: result.Plan.Transformations, toneMapCapabilities: tonemap.ProbeResult{Capabilities: verified}, expiresAt: pending.expiresAt,
+		},
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	eligible := h.transcodeEligibilityV3(ctx, result, nil)
+	close(release)
+	if ctx.Err() != nil || !eligible(ready) || eligible(retrying) {
+		t.Fatal("the move must immediately admit only the verified worker")
+	}
+	waitForCondition(t, func() bool {
+		return h.transcodeEligibilityV3(t.Context(), result, nil)(retrying)
+	}, "the recovered worker stayed ineligible after its Vulkan retry was due")
 }
 
 func TestRelayMovePreservesMandatoryAudio(t *testing.T) {

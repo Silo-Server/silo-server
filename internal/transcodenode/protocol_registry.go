@@ -28,12 +28,27 @@ type statusResponse struct {
 // proxy status shape. Both workers report the shared hardware capability DTO.
 func ProtocolReads(schemas huma.Registry) []workerprotocol.Operation {
 	return []workerprotocol.Operation{
-		workerprotocol.JSONRead[playback.HWAccelInfo](schemas, "transcode_node", "/hw-capabilities", "(*internal/transcodenode.Server).handleHWCapabilities", 401, 503),
+		hwCapabilitiesOperation(schemas),
 		workerprotocol.JSONRead[statusResponse](schemas, "transcode_node", "/status", "(*internal/transcodenode.Server).handleStatus", 401, 503),
 		artifactListOperation(schemas),
 		outputBoundOperation(schemas),
 		identifyOperation(schemas),
 	}
+}
+
+func hwCapabilitiesOperation(schemas huma.Registry) workerprotocol.Operation {
+	op := workerprotocol.JSONRead[playback.HWAccelInfo](schemas, "transcode_node", "/hw-capabilities", "(*internal/transcodenode.Server).handleHWCapabilities", 401, 503)
+	op.Parameters = []*huma.Param{{
+		Name: acceptToneMapTimeoutsHeader, In: "header", Schema: &huma.Schema{Type: huma.TypeString},
+		Description: "Send 1 to accept verified routes while Vulkan checks are pending. Otherwise a missing hardware route awaiting a retry returns 503.",
+	}}
+	op.Responses["200"].Headers = map[string]*huma.Param{
+		toneMapProbeTimeoutHeader: {
+			Schema:      &huma.Schema{Type: huma.TypeString},
+			Description: "Source kinds awaiting a Vulkan retry. The header may repeat or list several kinds separated by commas.",
+		},
+	}
+	return op
 }
 
 // paramInQuery places an operation parameter in the query string.
