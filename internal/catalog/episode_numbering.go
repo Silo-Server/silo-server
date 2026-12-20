@@ -71,7 +71,7 @@ type EpisodeProvider struct {
 func ReadSeasonRequestOrder(ctx context.Context, db interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }, seriesID string) (SeasonRequestOrder, error) {
-	order, err := readEpisodeOrder(ctx, db, seriesID)
+	order, err := readEpisodeOrder(ctx, db, seriesID, false)
 	if order.Provider != "" {
 		order.chain = ""
 		order.UsesFallback = false
@@ -83,7 +83,7 @@ func ReadSeasonRequestOrder(ctx context.Context, db interface {
 // ReadEpisodeProviders returns the configured candidates even when a saved
 // provider makes the chain irrelevant to season requests.
 func ReadEpisodeProviders(ctx context.Context, tx pgx.Tx, seriesID string) ([]EpisodeProvider, error) {
-	order, err := readEpisodeOrder(ctx, tx, seriesID)
+	order, err := readEpisodeOrder(ctx, tx, seriesID, true)
 	if err != nil {
 		return nil, err
 	}
@@ -102,7 +102,7 @@ func (order SeasonRequestOrder) providers() ([]EpisodeProvider, error) {
 
 func readEpisodeOrder(ctx context.Context, db interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
-}, seriesID string) (SeasonRequestOrder, error) {
+}, seriesID string, includeGlobal bool) (SeasonRequestOrder, error) {
 	var order SeasonRequestOrder
 	err := db.QueryRow(ctx, `
 		WITH folders AS (
@@ -118,6 +118,10 @@ func readEpisodeOrder(ctx context.Context, db interface {
 		), fallback AS (
 			SELECT id FROM folders f WHERE NOT EXISTS (
 				SELECT 1 FROM entries e WHERE e.media_folder_id = f.id AND e.enabled)
+			UNION ALL
+			-- Metadata resolves folder zero against all enabled capabilities
+			-- when there is no library. Season requests require a library.
+			SELECT 0 WHERE $2 AND NOT EXISTS (SELECT 1 FROM folders)
 		), candidates AS (
 			SELECT e.media_folder_id AS folder, pi.id AS installation, e.capability_id AS slug,
 			       pi.kind = 'builtin' AS builtin, e.priority, false AS fallback, NULL::jsonb AS metadata
@@ -141,7 +145,7 @@ func readEpisodeOrder(ctx context.Context, db interface {
 		         ORDER BY sort_order, id LIMIT 1), ''),
 		    EXISTS (SELECT 1 FROM fallback),
 		    COALESCE((SELECT json_agg(c ORDER BY folder, priority, installation, slug)::text
-		              FROM candidates c), '')`, seriesID).Scan(&order.Revision, &order.Renumbered, &order.Provider, &order.UsesFallback, &order.chain)
+		              FROM candidates c), '')`, seriesID, includeGlobal).Scan(&order.Revision, &order.Renumbered, &order.Provider, &order.UsesFallback, &order.chain)
 	return order, err
 }
 

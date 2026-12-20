@@ -24,10 +24,11 @@ import (
 // it returned episodes for, and, when its seasons call answered, every season
 // it shows (nil otherwise).
 type defaultOrderListing struct {
-	fallbackChain []capabilityKey
-	listed        []EpisodeResult
-	loadedSeasons []int32
-	shownSeasons  []int32
+	fallbackChain  []capabilityKey
+	pluginVersions map[int]string
+	listed         []EpisodeResult
+	loadedSeasons  []int32
+	shownSeasons   []int32
 }
 
 // defaultOrderListingFor finds the provider that numbers a default-order
@@ -121,14 +122,46 @@ func episodePluginKeys(chain []Provider) []capabilityKey {
 	return keys
 }
 
-// Chain edits do not change the episode order revision. Hold the same
-// library rows SetChainTx locks while checking the selection and marking.
-func fallbackChainCurrent(ctx context.Context, tx pgx.Tx, seriesID string, expected []capabilityKey) (bool, error) {
+// An upgrade can replace a provider without changing its installation ID.
+// Capture versions before the season calls, including episode-only plugins.
+func readPluginVersions(ctx context.Context, db rowQuerier) (map[int]string, error) {
+	var versions map[int]string
+	err := db.QueryRow(ctx, `SELECT jsonb_object_agg(id, version) FROM plugin_installations WHERE kind = 'plugin'`).Scan(&versions)
+	return versions, err
+}
+
+// Check after marking so we lock episodes before their parent. The parent
+// lock fences new memberships through the FK. Existing links, folder chains
+// and plugin toggles stay stable through commit, including disabled plugins.
+func fallbackChainCurrent(ctx context.Context, tx pgx.Tx, seriesID string, listing defaultOrderListing) (bool, error) {
+	if _, err := tx.Exec(ctx, "SELECT content_id FROM media_items WHERE content_id = $1 FOR UPDATE", seriesID); err != nil {
+		return false, err
+	}
 	if _, err := tx.Exec(ctx, `
 		SELECT f.id FROM media_folders f
 		JOIN media_item_libraries mil ON mil.media_folder_id = f.id
-		WHERE mil.content_id = $1 ORDER BY f.id FOR SHARE OF f`, seriesID); err != nil {
+		WHERE mil.content_id = $1 ORDER BY f.id FOR SHARE OF f, mil`, seriesID); err != nil {
 		return false, err
+	}
+	if _, err := tx.Exec(ctx, `
+		SELECT pi.id FROM plugin_installations pi
+		WHERE pi.id IN (
+			SELECT plugin_installation_id FROM plugin_capabilities WHERE capability_type = 'metadata_provider.v1'
+			UNION ALL
+			SELECT c.plugin_installation_id FROM library_provider_chains c
+			JOIN media_item_libraries mil ON mil.media_folder_id = c.media_folder_id
+			WHERE mil.content_id = $1 AND c.content_level IN ('', 'episode')
+		) ORDER BY pi.id FOR SHARE`, seriesID); err != nil {
+		return false, err
+	}
+	versions, err := readPluginVersions(ctx, tx)
+	if err != nil {
+		return false, err
+	}
+	for _, key := range listing.fallbackChain {
+		if version, ok := versions[key.installationID]; !ok || version != listing.pluginVersions[key.installationID] {
+			return false, nil
+		}
 	}
 	rows, err := catalog.ReadEpisodeProviders(ctx, tx, seriesID)
 	if err != nil {
@@ -144,7 +177,7 @@ func fallbackChainCurrent(ctx context.Context, tx pgx.Tx, seriesID string, expec
 			current = append(current, key)
 		}
 	}
-	return slices.Equal(current, expected), nil
+	return slices.Equal(current, listing.fallbackChain), nil
 }
 
 // A plugin can implement both RPCs just to supply artwork. Skip it only
@@ -459,18 +492,18 @@ func (s *MetadataService) reconcileDefaultOrderListing(ctx context.Context, seri
 		}
 		return err
 	}
+	marked, err := markDefaultListedEpisodes(ctx, tx, seriesID, listing)
+	if err != nil || marked == 0 {
+		return err
+	}
 	if len(listing.fallbackChain) != 0 {
-		current, err := fallbackChainCurrent(ctx, tx, seriesID, listing.fallbackChain)
+		current, err := fallbackChainCurrent(ctx, tx, seriesID, listing)
 		if err != nil {
 			return fmt.Errorf("checking fallback episode providers: %w", err)
 		}
 		if !current {
 			return nil
 		}
-	}
-	marked, err := markDefaultListedEpisodes(ctx, tx, seriesID, listing)
-	if err != nil || marked == 0 {
-		return err
 	}
 	if err := catalog.RefreshSeriesAirDates(ctx, tx, []string{seriesID}); err != nil {
 		return fmt.Errorf("default listing: refresh series air dates: %w", err)

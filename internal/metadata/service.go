@@ -2498,6 +2498,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 
 	isSeries := contentType == matchContentTypeSeries
 	var seasonChain, episodeChain []Provider
+	var pluginVersions map[int]string
 	var childCtx seriesChildLocalContext
 	var episodeOrder episodeOrderSettings
 	var seasonProviders []EpisodeProvider
@@ -2521,6 +2522,17 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		episodeOrder, err = s.seriesEpisodeOrder(ctx, req.ContentID)
 		if err != nil {
 			return nil, err
+		}
+		if s.dbPool != nil && !episodeOrder.Override {
+			for _, p := range seasonChain {
+				if plugin, ok := p.(*PluginProvider); ok && !isEpisodeOrderProvider(plugin.Slug()) {
+					pluginVersions, err = readPluginVersions(ctx, s.dbPool)
+					if err != nil {
+						return nil, fmt.Errorf("reading episode plugin versions: %w", err)
+					}
+					break
+				}
+			}
 		}
 		seasonProviders, seasonReqs = seasonFetches(seasonChain, skipLocalProvider, episodeOrder, SeasonsRequest{
 			ProviderIDs:          accumulatedIDs,
@@ -2842,6 +2854,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 					_, structure.canonicalFallback = defaultOrderMarking(structures, fallback)
 					if listing := structure.canonicalFallback; listing != nil {
 						listing.fallbackChain = episodePluginKeys(chain)
+						listing.pluginVersions = pluginVersions
 					}
 				}
 			}

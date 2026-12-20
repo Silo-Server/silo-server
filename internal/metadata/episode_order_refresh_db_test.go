@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/contentid"
@@ -538,6 +539,40 @@ func seedDefaultOrderFallback(t *testing.T, pool *pgxpool.Pool, f *identifyLockF
 	return fx, tvdb
 }
 
+func checkFallbackLocks(t *testing.T, pool *pgxpool.Pool, series string, art int, listing defaultOrderListing) {
+	t.Helper()
+	ctx := t.Context()
+	other := insertTestFolder(t, pool, "series")
+	disabled := insertTestInstallation(t, pool, "plugin", false)
+	insertTestCapability(t, pool, disabled, "disabled", "{}")
+	impatient := shortLockTimeoutPool(t)
+
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if ok, err := fallbackChainCurrent(ctx, tx, series, listing); err != nil || !ok {
+		t.Fatalf("initial chain = %v, %v", ok, err)
+	}
+	assertBlocked := func(query string, args ...any) {
+		t.Helper()
+		writer, err := impatient.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = writer.Rollback(ctx) }()
+		_, err = writer.Exec(ctx, query, args...)
+		var pgErr *pgconn.PgError
+		if !errors.As(err, &pgErr) || pgErr.Code != "55P03" {
+			t.Errorf("expected lock timeout on %s, got %v", query, err)
+		}
+	}
+	assertBlocked("INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)", series, other)
+	assertBlocked("UPDATE plugin_installations SET enabled = NOT enabled WHERE id = $1", art)
+	assertBlocked("UPDATE plugin_installations SET enabled = NOT enabled WHERE id = $1", disabled)
+}
+
 func TestDefaultOrderFallbackChecksChainDB(t *testing.T) {
 	pool := chainBuiltinTestPool(t)
 	f := newIdentifyLockFixture(pool)
@@ -563,11 +598,51 @@ func TestDefaultOrderFallbackChecksChainDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	listing := defaultOrderListing{
-		fallbackChain: episodePluginKeys(chain),
-		listed:        []EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 1}},
-		loadedSeasons: []int32{1},
+	versions, err := readPluginVersions(ctx, pool)
+	if err != nil {
+		t.Fatal(err)
 	}
+	listing := defaultOrderListing{
+		pluginVersions: versions,
+		fallbackChain:  episodePluginKeys(chain),
+		listed:         []EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 1}},
+		loadedSeasons:  []int32{1},
+	}
+	t.Run("concurrent edits", func(t *testing.T) {
+		checkFallbackLocks(t, pool, fx.series, art, listing)
+	})
+	t.Run("replacement", func(t *testing.T) {
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		if _, err := tx.Exec(ctx, "UPDATE plugin_installations SET version = '2' WHERE id = $1", art); err != nil {
+			t.Fatal(err)
+		}
+		if ok, err := fallbackChainCurrent(ctx, tx, fx.series, listing); err != nil || ok {
+			t.Fatalf("accepted replaced plugin = %v, %v", ok, err)
+		}
+	})
+	t.Run("no library", func(t *testing.T) {
+		insertTestCapability(t, pool, art, "artwork", "{}")
+		insertTestCapability(t, pool, tvdb, "tvdb", "{}")
+		all, err := ResolveChain(ctx, 0, "episode", repo, stubMetadataResolver{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		if _, err := tx.Exec(ctx, "DELETE FROM media_item_libraries WHERE content_id = $1", fx.series); err != nil {
+			t.Fatal(err)
+		}
+		if ok, err := fallbackChainCurrent(ctx, tx, fx.series, defaultOrderListing{fallbackChain: episodePluginKeys(all), pluginVersions: versions}); err != nil || !ok {
+			t.Fatalf("library-less chain = %v, %v", ok, err)
+		}
+	})
 	// Move TMDB ahead of TVDB after selection, then restore the original chain.
 	for _, wantHidden := range []bool{false, true} {
 		entries[1], entries[2] = entries[2], entries[1]
