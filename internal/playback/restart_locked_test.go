@@ -271,7 +271,7 @@ func TestLocalExitMonitorRestartsFilterReinitFailureOnCPUDecode(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			resetDeviceLoad(t)
-			fakeDeviceStat(t, qsvPairDevA)
+			fakeOpenableDevices(t, qsvPairDevA)
 			synctest.Test(t, func(t *testing.T) {
 				const sessionID = "reinit-local"
 				dir := t.TempDir()

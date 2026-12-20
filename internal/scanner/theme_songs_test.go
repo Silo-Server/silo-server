@@ -3,10 +3,9 @@ package scanner
 import (
 	"context"
 	"errors"
-
 	"os"
-
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -136,5 +135,69 @@ func TestThemeDiscoverySurvivesInodeOnlyChange(t *testing.T) {
 				t.Fatalf("files = %+v, want the one theme at %q", files, path)
 			}
 		})
+	}
+}
+
+// A full scan leaves a root it found unreachable alone, and theme discovery
+// runs after it: listing a directory on a hung mount blocks the scan until the
+// mount answers. Owners under an offline root, and owners holding one (a
+// theme-music folder configured as its own root), keep their cached themes
+// unread; other owners are still read.
+func TestThemeDiscoveryLeavesOfflineRootsUnreadDB(t *testing.T) {
+	pool := newScannerTestPool(t)
+	ctx := t.Context()
+	folderID := seedDeadRootTestFolder(t, pool, "movies", "theme offline roots")
+	online, offline := t.TempDir(), t.TempDir()
+	kept, away, held := filepath.Join(online, "Kept"), filepath.Join(offline, "Away"), filepath.Join(online, "Held")
+	heldMusic := filepath.Join(held, "theme-music")
+	for _, dir := range []string{kept, heldMusic} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, owner := range []string{kept, away, held} {
+		if _, err := pool.Exec(ctx, `INSERT INTO media_files(media_folder_id,file_path,file_size,canonical_root_path) VALUES($1,$2,1024,$3)`,
+			folderID, filepath.Join(owner, filepath.Base(owner)+".mkv"), owner); err != nil {
+			t.Fatal(err)
+		}
+	}
+	repo := themesongs.NewRepository(pool)
+	cachedTheme := func(owner, path string) themesongs.File {
+		return themesongs.File{Song: themesongs.Song{Title: "Theme", DurationSeconds: 30, Container: "mp3"}, OwnerPath: owner, Path: path, Size: 64, Modified: time.Date(2024, 1, 2, 3, 4, 5, 0, time.UTC)}
+	}
+	for _, theme := range []themesongs.File{cachedTheme(away, filepath.Join(away, "theme.mp3")), cachedTheme(held, filepath.Join(heldMusic, "song.mp3"))} {
+		if err := repo.Replace(ctx, folderID, theme.OwnerPath, []themesongs.File{theme}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var listed []string
+	d := themeDiscovery{
+		roots:     compactScanRoots([]string{online, offline, heldMusic}),
+		offline:   []string{offline, heldMusic},
+		ancestors: make(map[themeIgnoreKey]themeIgnoreState),
+		readDir: func(path string) ([]os.DirEntry, error) {
+			listed = append(listed, path)
+			return fspath.ReadDir(path)
+		},
+		probe: ProbeFile,
+	}
+	if err := d.scan(ctx, repo, folderID, "", false); err != nil {
+		t.Fatalf("scan: %v", err)
+	}
+	if !slices.Contains(listed, kept) {
+		t.Fatalf("listed %v, want the online owner %s read", listed, kept)
+	}
+	for _, path := range listed {
+		if pathWithinAnyRoot(path, []string{offline, held}) {
+			t.Errorf("listed %s, under or holding an offline root", path)
+		}
+	}
+	cached, err := repo.ScanFiles(ctx, folderID, "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cached[away]) != 1 || len(cached[held]) != 1 {
+		t.Fatalf("cached themes = %v, want the offline owners' themes kept", cached)
 	}
 }
