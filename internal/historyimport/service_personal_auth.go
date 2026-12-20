@@ -121,6 +121,10 @@ func (s *Service) preparePersonalRun(ctx context.Context, userID int, input Crea
 		}
 		out.ConnectionMode = ConnectionModePlexOAuth
 		switch {
+		case input.PlexSessionID != "" && input.PlexServerID == "" && input.SourceID > 0:
+			// An admin source, with the person's token from their own plex.tv
+			// sign-in: what a native app has after the PIN flow.
+			return s.preparePlexAdminSourceWithSession(ctx, userID, input, out)
 		case input.PlexSessionID != "":
 			session, err := s.repo.GetPlexSession(ctx, userID, input.PlexSessionID)
 			if err != nil {
@@ -183,5 +187,48 @@ func (s *Service) preparePersonalRun(ctx context.Context, userID int, input Crea
 	default:
 		return out, fmt.Errorf("%w: unsupported source type", ErrInvalidInput)
 	}
+	return out, nil
+}
+
+// preparePlexAdminSourceWithSession prepares a run from a Plex source an
+// admin set up, authenticated with the person's own plex.tv sign-in session
+// rather than a token the client holds. The session must be the account's,
+// complete, unused and unexpired, and admission consumes it. When the source
+// names its server (system_id), the session must list that server, whose
+// own token the run uses; otherwise the run uses the account token, as a
+// plex_token run would, and an account that can't reach the server fails
+// when the run starts.
+func (s *Service) preparePlexAdminSourceWithSession(ctx context.Context, userID int, input CreateRunInput, out personalRunAdmission) (personalRunAdmission, error) {
+	session, err := s.repo.GetPlexSession(ctx, userID, input.PlexSessionID)
+	if err != nil {
+		return out, err
+	}
+	if session.AuthToken == "" {
+		return out, fmt.Errorf("%w: Plex sign-in is not complete", ErrInvalidInput)
+	}
+	source, err := s.repo.GetSourceByID(ctx, input.SourceID)
+	if err != nil {
+		return out, err
+	}
+	if !source.Enabled {
+		return out, ErrSourceDisabled
+	}
+	if source.SourceType != SourceTypePlex {
+		return out, fmt.Errorf("%w: source is not a Plex server", ErrInvalidInput)
+	}
+	serverToken := session.AuthToken
+	if source.SystemID != "" {
+		index := slices.IndexFunc(session.Servers, func(server PlexServer) bool { return server.ClientIdentifier == source.SystemID })
+		if index < 0 {
+			return out, fmt.Errorf("%w: this Plex account doesn't have access to that server", ErrInvalidInput)
+		}
+		serverToken = session.Servers[index].AccessToken
+		out.SelectedServerID = source.SystemID
+	}
+	out.SourceID = source.ID
+	out.SourceRevision = source.Revision
+	out.ConnectionMode = ConnectionModePredefined
+	out.PlexSession = session
+	out.Credentials = personalRunCredentials{BaseURL: source.BaseURL, ServerToken: serverToken, AccountToken: session.AuthToken}
 	return out, nil
 }

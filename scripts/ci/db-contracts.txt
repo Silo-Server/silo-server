@@ -1477,6 +1477,8 @@
 ./internal/historyimport TestCreateRunRefusesChildProfileDB
 ./internal/historyimport TestAdmitPersonalProfileDB
 ./internal/historyimport TestWatchHistoryOfferForDB
+./internal/historyimport TestPlexAdminSourceRunFromSignInSessionDB
+./internal/historyimport TestPlexAdminSourceSessionRefusalsDB
 ./internal/api/handlers TestOnboardingWatchHistoryOfferRefusesChildProfileDB
 ./internal/metadata TestMergeKeepsTheSourceEmbeddingPostgres
 ./internal/metadata TestMergeMarksMovedProfilesStalePostgres

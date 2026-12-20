@@ -104,8 +104,15 @@ func personalRunReadsAdminSource(input CreateRunInput) (bool, error) {
 		}
 		return mode == ConnectionModePredefined, nil
 	case SourceTypePlex:
-		return input.PlexSessionID == "" && input.PlexBaseURL == "" &&
-			len(plexBaseURLCandidates("", input.PlexBaseURLs, 1)) == 0 && input.SourceID > 0, nil
+		// As preparePersonalRun decides: a source_id with a plex_session_id
+		// and no plex_server_id reads the admin's source with the session's
+		// token; a plex_session_id choosing a plex_server_id reads the
+		// person's own server; otherwise a source_id with no address of its
+		// own reads the admin's source with the plex_token.
+		if input.PlexSessionID != "" {
+			return input.PlexServerID == "" && input.SourceID > 0, nil
+		}
+		return input.PlexBaseURL == "" && len(plexBaseURLCandidates("", input.PlexBaseURLs, 1)) == 0 && input.SourceID > 0, nil
 	}
 	return false, nil
 }

@@ -190,14 +190,14 @@ type HistoryImportRunCreate struct {
 	Source           string   `json:"source" enum:"emby,jellyfin,plex" doc:"Which kind of server to import from" example:"plex"`
 	ConnectSessionID string   `json:"connect_session_id,omitempty" doc:"Emby: the session from loginEmbyConnect" example:"9c3e1f0a-1b2c-4d5e-8f6a-7b8c9d0e1f2a"`
 	ServerID         string   `json:"server_id,omitempty" doc:"Emby: the server chosen from the connect session"`
-	SourceID         *ID      `json:"source_id,omitempty" nullable:"false" doc:"Emby or Plex: a configured source from listHistoryImportSources" example:"1"`
+	SourceID         *ID      `json:"source_id,omitempty" nullable:"false" doc:"Emby or Plex: a configured source from listHistoryImportSources. For Plex, send it with plex_token, or with plex_session_id and no plex_server_id to use the person's own plex.tv sign-in for that server" example:"1"`
 	EmbyBaseURL      string   `json:"emby_base_url,omitempty" format:"uri-reference" doc:"Emby: the server address for a direct sign-in" example:"https://emby.example.test"`
 	Username         string   `json:"username,omitempty" doc:"Emby: the source server user name when importing from a configured source or emby_base_url"`
 	Password         string   `json:"password,omitempty" doc:"Emby: the source server password when importing from a configured source or emby_base_url; empty for an account without one"`
 	JellyfinBaseURL  string   `json:"jellyfin_base_url,omitempty" format:"uri-reference" doc:"Jellyfin: the server address" example:"https://jellyfin.example.test"`
 	JellyfinUsername string   `json:"jellyfin_username,omitempty" doc:"Jellyfin: the user name"`
 	JellyfinPassword string   `json:"jellyfin_password,omitempty" doc:"Jellyfin: the password"`
-	PlexSessionID    string   `json:"plex_session_id,omitempty" doc:"Plex: the authenticated session from createPlexPin"`
+	PlexSessionID    string   `json:"plex_session_id,omitempty" doc:"Plex: the authenticated session from createPlexPin, owned by the calling account. With plex_server_id it imports from the person's own server; with source_id instead it imports from that configured source, using the session's token for the source's server (the session must list the server when the source names it, otherwise 422). The run spends the session; an expired or used one is 400"`
 	PlexServerID     string   `json:"plex_server_id,omitempty" doc:"Plex: the client identifier of the server chosen from checkPlexPin"`
 	PlexBaseURL      string   `json:"plex_base_url,omitempty" format:"uri-reference" doc:"Plex: a server address when the client holds its own token"`
 	PlexBaseURLs     []string `json:"plex_base_urls,omitempty" maxItems:"31" format:"uri-reference" doc:"Plex: the other addresses plex.tv advertised for the same server, in preference order. Addresses the account may not reach under the local network policy are skipped, and the run races up to max_plex_connections of the rest, counting plex_base_url, keeping the first that answers. plex_base_url stays the preferred one." example:"[\"https://relay.plex.direct:443\"]"`

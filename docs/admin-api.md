@@ -2924,7 +2924,7 @@ personal imports are off or limited to sources an admin set up:
 | Operation | `off` | `admin_sources` |
 |---|---|---|
 | `listHistoryImportSources` | refused | allowed |
-| `createHistoryImportRun` with `source_id` (Emby, or Plex without `plex_session_id`, `plex_base_url` or `plex_base_urls`) | refused | allowed |
+| `createHistoryImportRun` with `source_id` (Emby; Plex with `plex_token`, or with `plex_session_id` and no `plex_server_id`, and without `plex_base_url` or `plex_base_urls`) | refused | allowed |
 | `createHistoryImportRun` for any other source (Emby Connect, `emby_base_url`, Jellyfin, a Plex address or sign-in session) | refused | refused |
 | `loginEmbyConnect`, `createPlexPin`, `checkPlexPin` | refused | refused |
 
@@ -2953,6 +2953,16 @@ import is refused with the same `403` (see
 `GET /api/v2/history-imports/capability` reports `personal_import_policy: true` on
 servers that enforce the policy; a client checks it before reading the policy. The web
 Settings page hides what the policy forbids and says why in one line.
+
+A Plex source an admin set up without an admin token takes the person's own Plex
+credentials. A client that holds a Plex token sends `plex_token` with `source_id`. A client
+that signed in with `createPlexPin` sends `plex_session_id` with `source_id` and no
+`plex_server_id`: the run uses the session's token for that source's server. When the
+source records its server (`system_id`), the session must list that server, or the request
+is `422 validation_failed`. Without one, the run uses the account token, as a `plex_token`
+run does, and fails when it starts if that account can't reach the server. The session
+must be the calling account's (`404` otherwise), and the run spends it: an expired or used
+session is `400`.
 
 A Plex import races the addresses plex.tv advertised for the selected server, up to
 eight, and keeps the first that returns a library listing for the rest of the run. A

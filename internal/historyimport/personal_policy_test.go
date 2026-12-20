@@ -29,14 +29,15 @@ func TestPersonalPolicyAdmitsRunsByMode(t *testing.T) {
 		input       CreateRunInput
 		adminSource bool
 	}{
-		"emby saved source":       {CreateRunInput{Source: SourceTypeEmby, SourceID: 3, Username: "u"}, true},
-		"plex saved source":       {CreateRunInput{Source: SourceTypePlex, SourceID: 3, PlexToken: "t"}, true},
-		"emby connect":            {CreateRunInput{Source: SourceTypeEmby, ConnectSessionID: "s", ServerID: "x"}, false},
-		"emby server address":     {CreateRunInput{Source: SourceTypeEmby, ServerURL: "https://emby.example.test", Username: "u"}, false},
-		"jellyfin":                {CreateRunInput{Source: SourceTypeJellyfin, JellyfinBaseURL: "https://jf.example.test", JellyfinUsername: "u", JellyfinPassword: "p"}, false},
-		"plex own address":        {CreateRunInput{Source: SourceTypePlex, PlexBaseURL: "https://8.8.8.8", PlexToken: "t"}, false},
-		"plex address and source": {CreateRunInput{Source: SourceTypePlex, SourceID: 3, PlexBaseURLs: []string{"https://8.8.8.8"}, PlexToken: "t"}, false},
-		"plex sign-in session":    {CreateRunInput{Source: SourceTypePlex, PlexSessionID: "s", PlexServerID: "x"}, false},
+		"emby saved source":                  {CreateRunInput{Source: SourceTypeEmby, SourceID: 3, Username: "u"}, true},
+		"plex saved source":                  {CreateRunInput{Source: SourceTypePlex, SourceID: 3, PlexToken: "t"}, true},
+		"emby connect":                       {CreateRunInput{Source: SourceTypeEmby, ConnectSessionID: "s", ServerID: "x"}, false},
+		"emby server address":                {CreateRunInput{Source: SourceTypeEmby, ServerURL: "https://emby.example.test", Username: "u"}, false},
+		"jellyfin":                           {CreateRunInput{Source: SourceTypeJellyfin, JellyfinBaseURL: "https://jf.example.test", JellyfinUsername: "u", JellyfinPassword: "p"}, false},
+		"plex own address":                   {CreateRunInput{Source: SourceTypePlex, PlexBaseURL: "https://8.8.8.8", PlexToken: "t"}, false},
+		"plex address and source":            {CreateRunInput{Source: SourceTypePlex, SourceID: 3, PlexBaseURLs: []string{"https://8.8.8.8"}, PlexToken: "t"}, false},
+		"plex sign-in session":               {CreateRunInput{Source: SourceTypePlex, PlexSessionID: "s", PlexServerID: "x"}, false},
+		"plex saved source, sign-in session": {CreateRunInput{Source: SourceTypePlex, SourceID: 3, PlexSessionID: "s"}, true},
 	}
 	for _, mode := range []string{"", PersonalImportsOwnServers, PersonalImportsAdminSources, PersonalImportsOff} {
 		for name, request := range requests {

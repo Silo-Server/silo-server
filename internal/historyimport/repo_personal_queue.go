@@ -59,7 +59,9 @@ func validatePersonalRunAdmission(in personalRunAdmission) error {
 	}
 	switch in.ConnectionMode {
 	case ConnectionModePredefined:
-		if in.SourceID == 0 || in.ConnectSession != nil || in.PlexSession != nil {
+		// A Plex admin source may take its token from the person's own
+		// plex.tv sign-in session instead of a token the client sent.
+		if in.SourceID == 0 || in.ConnectSession != nil || (in.PlexSession != nil && in.SourceType != SourceTypePlex) {
 			return ErrInvalidInput
 		}
 	case ConnectionModeConnect:
@@ -199,6 +201,16 @@ func (r *Repository) consumePersonalSession(ctx context.Context, tx pgx.Tx, in p
 		if current.UserID != expected.UserID || current.PinID != expected.PinID || current.PinCode != expected.PinCode || current.AuthToken != expected.AuthToken || !plexServersEqual(current.Servers, expected.Servers) || !current.ExpiresAt.Equal(expected.ExpiresAt) || !current.UpdatedAt.Equal(expected.UpdatedAt) {
 			return ErrPersonalSessionChanged
 		}
+		if in.ConnectionMode == ConnectionModePredefined {
+			// An admin source's address was checked against the source above.
+			// The token is the session's own: the listed server's token when
+			// the source names that server, else the account token.
+			if err := plexSessionTokensMatch(current, in.SelectedServerID, in.Credentials); err != nil {
+				return err
+			}
+			_, err = tx.Exec(ctx, `UPDATE history_import_plex_sessions SET consumed_at=clock_timestamp(),updated_at=clock_timestamp() WHERE id=$1`, current.ID)
+			return err
+		}
 		selected := slices.IndexFunc(current.Servers, func(s PlexServer) bool { return s.ClientIdentifier == in.SelectedServerID })
 		if selected < 0 {
 			return ErrPersonalSessionChanged
@@ -290,4 +302,22 @@ func containsAll(set, subset []string) bool {
 		}
 	}
 	return true
+}
+
+// plexSessionTokensMatch checks that an admin-source run's tokens are the
+// session's: the token of the server selectedServerID names in the session,
+// or the account token when it names none, and the account token beside it.
+func plexSessionTokensMatch(session *PlexSession, selectedServerID string, credentials personalRunCredentials) error {
+	want := session.AuthToken
+	if selectedServerID != "" {
+		selected := slices.IndexFunc(session.Servers, func(s PlexServer) bool { return s.ClientIdentifier == selectedServerID })
+		if selected < 0 {
+			return ErrPersonalSessionChanged
+		}
+		want = session.Servers[selected].AccessToken
+	}
+	if credentials.ServerToken != want || credentials.AccountToken != session.AuthToken {
+		return ErrPersonalSessionChanged
+	}
+	return nil
 }
