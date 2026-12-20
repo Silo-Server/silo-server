@@ -1038,9 +1038,27 @@ func TestDurableCompatPlaybackStoreRetireLeavesMovedPlay(t *testing.T) {
 		stale.Put(PlaybackSession{ID: id, CompatToken: id, UserID: PseudoUserID(session.UserID, session.ProfileID).String(),
 			UpstreamSessionID: old, UpstreamPlayMethod: "direct"})
 		t.Cleanup(func() { stale.Delete(id) })
-		claimed, err := stale.ClaimNativeSessionExpiry(t.Context(), []playback.SessionExpiryCandidate{{Session: session, InactiveBefore: time.Now()}})
-		if err != nil || !claimed[old] {
-			t.Fatalf("claim: %v, %v", claimed, err)
+		// Negotiations hold this read lock during database I/O. The
+		// claim runs under the session manager lock and cannot wait for one.
+		stale.cacheMutationMu.RLock()
+		done := make(chan error, 1)
+		go func() {
+			claimed, err := stale.ClaimNativeSessionExpiry(t.Context(), []playback.SessionExpiryCandidate{{Session: session, InactiveBefore: time.Now()}})
+			if err == nil && !claimed[old] {
+				err = errors.New("retirement refused")
+			}
+			done <- err
+		}()
+		select {
+		case err := <-done:
+			stale.cacheMutationMu.RUnlock()
+			if err != nil {
+				t.Fatal(err)
+			}
+		case <-time.After(3 * time.Second):
+			stale.cacheMutationMu.RUnlock()
+			<-done
+			t.Fatal("claim waited for an unrelated negotiation")
 		}
 		stale.ExpireUpstreamSession(old)
 		stale.pool = newUnreachableCompatPool(t)

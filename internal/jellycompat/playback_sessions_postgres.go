@@ -46,9 +46,10 @@ func (e *compatUpdateRejectedError) Error() string { return e.err.Error() }
 func (e *compatUpdateRejectedError) Unwrap() error { return e.err }
 
 type compatCacheGeneration struct {
-	epoch   uint64
-	value   uint64
-	evicted bool // expiry removed this copy without necessarily ending the play
+	epoch           uint64
+	value           uint64
+	retiredUpstream string
+	evicted         bool // expiry removed this copy without necessarily ending the play
 }
 
 var (
@@ -1906,10 +1907,10 @@ func (d *DurableCompatPlaybackStore) tokenGenerationSnapshot(compatToken string)
 }
 
 func (d *DurableCompatPlaybackStore) bumpCacheGenerations(id, compatToken string) {
-	d.recordCacheMutation(id, compatToken, false)
+	d.recordCacheMutation(id, compatToken, compatCacheGeneration{})
 }
 
-func (d *DurableCompatPlaybackStore) recordCacheMutation(id, compatToken string, evicted bool) {
+func (d *DurableCompatPlaybackStore) recordCacheMutation(id, compatToken string, mutation compatCacheGeneration) {
 	d.generationMu.Lock()
 	defer d.generationMu.Unlock()
 	// Either capacity check can reset both maps. Reserve both slots before
@@ -1921,7 +1922,8 @@ func (d *DurableCompatPlaybackStore) recordCacheMutation(id, compatToken string,
 		d.makeGenerationRoomLocked(d.tokenGenerations, compatToken)
 	}
 	if id != "" {
-		d.idGenerations[id] = compatCacheGeneration{value: d.idGenerations[id].value + 1, evicted: evicted}
+		mutation.value = d.idGenerations[id].value + 1
+		d.idGenerations[id] = mutation
 	}
 	if compatToken != "" {
 		d.tokenGenerations[compatToken] = compatCacheGeneration{value: d.tokenGenerations[compatToken].value + 1}

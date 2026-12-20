@@ -126,18 +126,11 @@ func (d *DurableCompatPlaybackStore) ClaimNativeSessionExpiry(ctx context.Contex
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	// Keep an owner-only copy for late stop reports if the next read fails.
-	// Only the bindings actually retired by this claim may become terminal.
-	d.cacheMutationMu.Lock()
-	defer d.cacheMutationMu.Unlock()
+	// The session manager holds its lock during the claim. Record which
+	// binding retired here and leave cache writes to the expiry hook.
 	for _, row := range retired {
-		if play, ok := d.mem.Get(row.id); ok && play.CompatToken == row.token && play.UpstreamSessionID == row.upstream {
-			_ = d.mem.HideFromRouting(row.id, row.token)
-			d.clearPendingUpdates(row.id)
-			d.clearUnpersisted(row.id)
-		}
 		d.invalidateValidation(row.id, row.token)
-		d.bumpCacheGenerations(row.id, row.token)
+		d.recordCacheMutation(row.id, row.token, compatCacheGeneration{retiredUpstream: row.upstream})
 	}
 	return result, nil
 }
@@ -183,11 +176,13 @@ func (d *DurableCompatPlaybackStore) ExpireUpstreamSession(upstreamSessionID str
 	d.invalidateValidation(play.ID, play.CompatToken)
 	// An owed attach must not put this expired binding back on the row.
 	d.clearPendingUpdates(play.ID)
-	if d.isUnpersisted(play.ID) {
+	// Retain the owner’s final-report lookup if the next read fails. A
+	// claim that found no matching row must not hide a moved durable play.
+	if d.idGenerationSnapshot(play.ID).retiredUpstream == upstreamSessionID || d.isUnpersisted(play.ID) {
 		_ = d.mem.HideFromRouting(play.ID, play.CompatToken)
 		d.bumpCacheGenerations(play.ID, play.CompatToken)
 		return
 	}
 	d.mem.Delete(play.ID)
-	d.recordCacheMutation(play.ID, play.CompatToken, true)
+	d.recordCacheMutation(play.ID, play.CompatToken, compatCacheGeneration{evicted: true})
 }
