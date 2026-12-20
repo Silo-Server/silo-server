@@ -1066,8 +1066,9 @@ func validateToneMapOpts(opts TranscodeOpts) error {
 			}
 		case transcodeHWVAAPI:
 			// The probe picks an OpenCL filter on Intel GPUs, whose own VAAPI
-			// tone mapper gives wrong colors, and tonemap_vaapi elsewhere.
-			if opts.ToneMapFilter != tonemap.HardwareFilterVAAPI && !tonemap.IsOpenCLFilter(opts.ToneMapFilter) {
+			// tone mapper gives wrong colors, libplacebo on AMD GPUs, whose
+			// VAAPI tone mapper refuses HDR, and tonemap_vaapi elsewhere.
+			if opts.ToneMapFilter != tonemap.HardwareFilterVAAPI && !tonemap.IsOpenCLFilter(opts.ToneMapFilter) && !tonemap.IsVulkanFilter(opts.ToneMapFilter) {
 				return fmt.Errorf("unsupported vaapi tone-map filter %q", opts.ToneMapFilter)
 			}
 		case transcodeHWNVENC:
@@ -1105,11 +1106,19 @@ func ResolveToneMapExecutor(ctx context.Context, opts TranscodeOpts) (TranscodeO
 		return opts, fmt.Errorf("incomplete tone-map recipe")
 	}
 	backend := ResolveHWAccelWithFFmpegContext(ctx, opts.HWAccel, opts.FFmpegPath, opts.HWDevice)
-	capabilities, err := tonemap.Probe(ctx, ResolveFFmpegPath(opts.FFmpegPath), backend, ToneMapProbeDevice(opts.HWDevice, backend))
+	bin, device := ResolveFFmpegPath(opts.FFmpegPath), ToneMapProbeDevice(opts.HWDevice, backend)
+	capabilities, err := tonemap.ProbeAvailable(ctx, bin, backend, device)
+	if err == nil && capabilities.ExecutorPending(opts.ToneMapMode, opts.ToneMapSourceKind) {
+		// Only an unverified frozen route needs the retry's new result.
+		capabilities, err = tonemap.Probe(ctx, bin, backend, device)
+	}
 	if err != nil {
 		return opts, fmt.Errorf("%w: probe tone-map executor: %w", ErrToneMapExecutorUnavailable, err)
 	}
 	if !capabilities.Supports(opts.ToneMapMode, opts.ToneMapSourceKind) {
+		if capabilities.ExecutorPending(opts.ToneMapMode, opts.ToneMapSourceKind) {
+			return opts, fmt.Errorf("%w: Vulkan probe: %w", ErrToneMapExecutorUnavailable, context.DeadlineExceeded)
+		}
 		return opts, fmt.Errorf("tone-map executor is not validated")
 	}
 	opts.ToneMapFilter = capabilities.FilterFor(opts.ToneMapMode, opts.ToneMapSourceKind)
@@ -1822,11 +1831,12 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 		if vaapiDevice == "" {
 			vaapiDevice = "/dev/dri/renderD128" // last-resort fallback
 		}
-		args = append(args, tonemap.VAAPIInitDeviceArgs(vaapiHWDeviceAlias, vaapiDevice)...)
 		if opts.ToneMapMode == tonemap.ModeHardware {
-			args = append(args, tonemap.VAAPIOpenCLInitArgs(vaapiHWDeviceAlias, opts.ToneMapFilter, opts.ToneMapSourceKind)...)
+			args = append(args, tonemap.VAAPIToneMapDeviceArgs(vaapiHWDeviceAlias, vaapiDevice, opts.ToneMapFilter, opts.ToneMapSourceKind)...)
+		} else {
+			args = append(args, tonemap.VAAPIInitDeviceArgs(vaapiHWDeviceAlias, vaapiDevice)...)
+			args = append(args, "-filter_hw_device", vaapiHWDeviceAlias)
 		}
-		args = append(args, "-filter_hw_device", vaapiHWDeviceAlias)
 		if !opts.SoftwareVideoDecode {
 			args = append(args, "-hwaccel", "vaapi", "-hwaccel_output_format", "vaapi")
 		} else if opts.gpuDecodeFailed {
@@ -2907,6 +2917,10 @@ func toneMapScaleFilter(opts TranscodeOpts) string {
 				height, _ := scaleTargetHeight(opts.TargetResolution)
 				return softwareToneMapUploadFilter(opts) + tonemap.IntelFilter(opts.ToneMapFilter, opts.ToneMapSourceKind, height) + "," + tonemap.HDRMetadataRemovalFilter()
 			}
+			if vaapiVulkanToneMap(opts) {
+				height, _ := scaleTargetHeight(opts.TargetResolution)
+				return softwareToneMapUploadFilter(opts) + tonemap.VulkanFilter(opts.ToneMapSourceKind, height) + "," + tonemap.HDRMetadataRemovalFilter()
+			}
 			return softwareToneMapUploadFilter(opts) + tonemap.VAAPIFilter(opts.ToneMapSourceKind) + "," + vaapiScaleFilter(opts.TargetResolution) + "," + tonemap.HDRMetadataRemovalFilter()
 		case transcodeHWNVENC:
 			if tonemap.IsSDRSource(opts.ToneMapSourceKind) && !tonemap.CUDASupportsSDR(opts.ToneMapFilter) {
@@ -2957,6 +2971,10 @@ func toneMappedTextSubtitleFilter(opts TranscodeOpts) string {
 	case transcodeHWQSV:
 		return softwareToneMapUploadFilter(opts) + intelTextSubtitleFilter(opts.ToneMapFilter, opts.ToneMapSourceKind, opts.TargetResolution) + ",hwdownload,format=nv12," + subFilter + ",format=nv12,hwupload,hwmap=derive_device=qsv:mode=read+write,format=qsv," + tonemap.HDRMetadataRemovalFilter()
 	case transcodeHWVAAPI:
+		if vaapiVulkanToneMap(opts) {
+			height, _ := scaleTargetHeight(opts.TargetResolution)
+			return softwareToneMapUploadFilter(opts) + tonemap.VulkanDownloadFilter(opts.ToneMapSourceKind, height) + "," + subFilter + ",format=nv12," + tonemap.VAAPIDerivedUploadFilter + "," + tonemap.HDRMetadataRemovalFilter()
+		}
 		var filter string
 		if vaapiOpenCLToneMap(opts) {
 			filter = intelTextSubtitleFilter(opts.ToneMapFilter, opts.ToneMapSourceKind, opts.TargetResolution)
@@ -3021,6 +3039,16 @@ func appendToneMappedBitmapSubtitleArgs(args []string, opts TranscodeOpts) []str
 	case transcodeHWVAAPI:
 		if vaapiOpenCLToneMap(opts) {
 			graph = openCLBitmapSubtitleGraph(opts, subInput)
+		} else if vaapiVulkanToneMap(opts) {
+			// AMD's VAAPI driver doesn't support overlay_vaapi, so the subtitle is
+			// composited on the CPU, as on NVENC without overlay_cuda.
+			height := 0
+			if scaleBeforeOverlay {
+				height, _ = scaleTargetHeight(opts.TargetResolution)
+			}
+			mainFilters := softwareToneMapUploadFilter(opts) + tonemap.VulkanDownloadFilter(opts.ToneMapSourceKind, height)
+			graph = bitmapSubtitleGraph(opts, subInput, mainFilters,
+				joinFilters(after, "format=nv12,"+tonemap.VAAPIDerivedUploadFilter, tonemap.HDRMetadataRemovalFilter()))
 		} else {
 			fit := fitsBitmapSubtitle(opts)
 			mainPrefix := softwareToneMapUploadFilter(opts) + tonemap.VAAPIFilter(opts.ToneMapSourceKind)
@@ -3128,10 +3156,19 @@ func vaapiOpenCLToneMap(opts TranscodeOpts) bool {
 	return opts.HWAccel == transcodeHWVAAPI && tonemap.OpenCLToneMaps(opts.ToneMapFilter, opts.ToneMapSourceKind)
 }
 
+// vaapiVulkanToneMap reports whether a VAAPI recipe tone maps on Vulkan, as
+// the probe selects on AMD GPUs.
+func vaapiVulkanToneMap(opts TranscodeOpts) bool {
+	return opts.HWAccel == transcodeHWVAAPI && tonemap.VulkanToneMaps(opts.ToneMapFilter, opts.ToneMapSourceKind)
+}
+
 // softwareToneMapUploadFilter moves CPU-decoded frames onto the configured
 // Intel or VAAPI device before invoking the selected hardware tone-map graph.
 func softwareToneMapUploadFilter(opts TranscodeOpts) string {
-	if opts.SoftwareVideoDecode && (opts.HWAccel == transcodeHWQSV || opts.HWAccel == transcodeHWVAAPI) {
+	if opts.SoftwareVideoDecode && opts.HWAccel == transcodeHWVAAPI {
+		return tonemap.VAAPISoftwareUploadFilter(opts.ToneMapFilter, opts.ToneMapSourceKind)
+	}
+	if opts.SoftwareVideoDecode && opts.HWAccel == transcodeHWQSV {
 		return tonemap.SoftwareUploadFilter(opts.ToneMapSourceKind)
 	}
 	return ""
