@@ -783,7 +783,7 @@ func installWebComponentLocked(ctx context.Context, opts WebComponentInstallOpti
 		return webComponentStatus(root, ManagedWebInstallPath(root), version, sourceURL), err
 	}
 	if previousDir != "" {
-		// Activation has committed. A failed cleanup can be retried on the next install.
+		// Activation has committed. The next install of this version retries a failed cleanup.
 		_ = os.Rename(previousDir, stagedDir)
 	}
 	clearWebInstallError(root)
@@ -949,6 +949,8 @@ func cleanAbsolutePath(path string) (string, error) {
 
 // Alternate between two names for the same version so a reinstall never
 // modifies the active release before the atomic current symlink swap.
+// previous names the other copy of this version, which the caller removes
+// once activation succeeds.
 func webReleasePaths(root, version string) (destination, previous string, err error) {
 	regular := filepath.Join(root, version)
 	alternate := filepath.Join(root, ".reinstall-"+version)
@@ -976,6 +978,11 @@ func webReleasePaths(root, version string) (destination, previous string, err er
 			}
 			return regular, alternate, nil
 		}
+	}
+	// Neither name is active. An earlier reinstall can have left this version
+	// under the alternate name, so remove that copy after activation too.
+	if ensureCanReplaceWebRelease(alternate) == nil {
+		return regular, alternate, nil
 	}
 	return regular, "", nil
 }
