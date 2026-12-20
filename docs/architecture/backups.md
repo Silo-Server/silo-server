@@ -316,7 +316,10 @@ one, or the first after a destination change) parts are 64 MiB, about
 640 GiB per object. A backup sends up to 8 parts at once, as many as keep
 its part buffers (the parts in flight plus two) within 256 MiB, so an
 endpoint's per-request latency does not set its pace: 8 at 8 MiB, 2 at
-64 MiB, one at a time above that. A restore set upload's parts are
+64 MiB, one at a time above that. 256 MiB bounds the choice, not memory:
+an upload one part at a time still holds up to three parts, as it did
+before, so parts larger than about 85 MiB (a previous backup object over
+about 370 GiB) hold more than 256 MiB. A restore set upload's parts are
 written one part at a time. Locations read
 `s3://<bucket>/<key prefix>/backups/<server-id>/<id>/`, the address
 `silo backup restore --from` takes.

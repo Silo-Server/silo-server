@@ -81,7 +81,8 @@ const maxUploadConcurrency = 8
 // pg_dump. A backup's body is a stream, for which the uploader holds two
 // parts more than it sends (the first part, read on its own, and one being
 // filled), and those buffers fit in uploadMemory; parts too large for that
-// are sent one at a time.
+// are sent one at a time, which still holds three of them, so uploadMemory
+// is not a bound for parts over a third of it.
 func uploadConcurrency(partSize int64) int {
 	partSize = max(partSize, defaultPartSize)
 	return int(min(maxUploadConcurrency, max(1, uploadMemory/partSize-2)))
