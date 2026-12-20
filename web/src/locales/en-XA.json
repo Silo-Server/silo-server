@@ -150293,6 +150293,12 @@
       "value": "⟦Ƒåṽöŕîţéš šĥåþé ŵĥåţ Šîļö šûĝĝéšţš.~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.onboarding.sheet.favoritesTitle": [
+    {
+      "type": 0,
+      "value": "⟦Þîçķ å ƒéŵ ƒåṽöŕîţéš~~~~~~~~⟧"
+    }
+  ],
   "web.onboarding.sheet.intro": [
     {
       "type": 0,
@@ -150303,6 +150309,12 @@
     {
       "type": 0,
       "value": "⟦Ţĥé îñţŕöđûçţîöñ çöûļđ ñöţ ƀé ļöåđéđ.~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.onboarding.sheet.notNow": [
+    {
+      "type": 0,
+      "value": "⟦Ñöţ ñöŵ~~~⟧"
     }
   ],
   "web.onboarding.sheet.pickFavorites": [
@@ -150425,6 +150437,36 @@
     {
       "type": 0,
       "value": "~~~~~⟧"
+    }
+  ],
+  "web.onboarding.sheet.watchHistory.description": [
+    {
+      "type": 0,
+      "value": "⟦Îɱþöŕţ ŵĥåţ ýöû’ṽé åļŕéåđý ŵåţçĥéđ éļšéŵĥéŕé, šö Çöñţîñûé Ŵåţçĥîñĝ åñđ ýöûŕ šûĝĝéšţîöñš þîçķ ûþ ŵĥéŕé ýöû ļéƒţ öƒƒ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.onboarding.sheet.watchHistory.import": [
+    {
+      "type": 0,
+      "value": "⟦Îɱþöŕţ ɱý ĥîšţöŕý~~~~~~~⟧"
+    }
+  ],
+  "web.onboarding.sheet.watchHistory.ownServers": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ öŵñ Þļéẋ, Éɱƀý öŕ Ĵéļļýƒîñ šéŕṽéŕ~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.onboarding.sheet.watchHistory.sourcesLabel": [
+    {
+      "type": 0,
+      "value": "⟦Ýöû çåñ îɱþöŕţ ƒŕöɱ~~~~~~~~⟧"
+    }
+  ],
+  "web.onboarding.sheet.watchHistory.title": [
+    {
+      "type": 0,
+      "value": "⟦Ɓŕîñĝ ýöûŕ ŵåţçĥ ĥîšţöŕý~~~~~~~~~~⟧"
     }
   ],
   "web.onboarding.tips.dismiss": [

@@ -3,6 +3,7 @@ package onboarding
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -35,7 +36,7 @@ func sheetOf(t *testing.T, flow Flow) Step {
 func TestCompactFlowPerSurface(t *testing.T) {
 	profile := CompactPreferences{Quality: resolved("1080p"), SubtitleMode: resolved("")}
 	for _, surface := range []string{SurfaceWeb, SurfacePhone} {
-		sheet := sheetOf(t, CompactFlowFor(t.Context(), compactGates(true), surface, profile, nil))
+		sheet := sheetOf(t, CompactFlowFor(t.Context(), compactGates(true), surface, profile, CompactOffers{}))
 		if sheet.WelcomeMessage == nil || *sheet.WelcomeMessage != "" || sheet.RequireAck == nil || *sheet.RequireAck {
 			t.Errorf("%s: welcome_message %v require_ack %v, want empty and false", surface, sheet.WelcomeMessage, sheet.RequireAck)
 		}
@@ -53,14 +54,14 @@ func TestCompactFlowPerSurface(t *testing.T) {
 			t.Errorf("%s: actions must be a list, even when empty", surface)
 		}
 	}
-	tv := sheetOf(t, CompactFlowFor(t.Context(), compactGates(true), SurfaceTV, profile, func(context.Context) bool { return true }))
+	tv := sheetOf(t, CompactFlowFor(t.Context(), compactGates(true), SurfaceTV, profile, CompactOffers{HasTitles: func(context.Context) bool { return true }}))
 	if tv.WelcomeMessage == nil || tv.FavoritesHint == nil || !*tv.FavoritesHint {
 		t.Errorf("tv: welcome_message %v favorites_hint %v, want both present and the hint on", tv.WelcomeMessage, tv.FavoritesHint)
 	}
 	if tv.Settings != nil || tv.Actions != nil || tv.RequireAck != nil {
 		t.Errorf("tv sheet = %+v, want no settings, actions or require_ack", tv)
 	}
-	tvOff := sheetOf(t, CompactFlowFor(t.Context(), compactGates(false), SurfaceTV, profile, nil))
+	tvOff := sheetOf(t, CompactFlowFor(t.Context(), compactGates(false), SurfaceTV, profile, CompactOffers{}))
 	if tvOff.FavoritesHint == nil || *tvOff.FavoritesHint {
 		t.Errorf("tv without recommendations: favorites_hint %v, want false", tvOff.FavoritesHint)
 	}
@@ -74,7 +75,7 @@ func TestCompactFlowFavoritesAction(t *testing.T) {
 	}{{true, true, true}, {true, false, false}, {false, true, false}} {
 		asked := false
 		hasTitles := func(context.Context) bool { asked = true; return tc.titles }
-		sheet := sheetOf(t, CompactFlowFor(t.Context(), compactGates(tc.recommendations), SurfaceWeb, CompactPreferences{}, hasTitles))
+		sheet := sheetOf(t, CompactFlowFor(t.Context(), compactGates(tc.recommendations), SurfaceWeb, CompactPreferences{}, CompactOffers{HasTitles: hasTitles}))
 		got := len(sheet.Actions) == 1 && sheet.Actions[0].ID == ActionFavorites && sheet.Actions[0].Route == tasteSeedRoute
 		if got != tc.want || (len(sheet.Actions) > 0 && !got) {
 			t.Errorf("recommendations %t titles %t: actions = %+v, want favorites %t", tc.recommendations, tc.titles, sheet.Actions, tc.want)
@@ -88,7 +89,7 @@ func TestCompactFlowFavoritesAction(t *testing.T) {
 // Child profiles never get Requests or history import, whatever is on.
 func TestCompactFlowOffersChildrenNoRequestsOrHistory(t *testing.T) {
 	for _, surface := range []string{SurfaceWeb, SurfacePhone, SurfaceTV} {
-		sheet := sheetOf(t, CompactFlowFor(t.Context(), compactGates(true), surface, CompactPreferences{}, func(context.Context) bool { return true }))
+		sheet := sheetOf(t, CompactFlowFor(t.Context(), compactGates(true), surface, CompactPreferences{}, CompactOffers{HasTitles: func(context.Context) bool { return true }}))
 		for _, action := range sheet.Actions {
 			if action.ID == ActionWatchHistory || action.ID == StepIDRequests {
 				t.Errorf("%s: compact sheet offers %q", surface, action.ID)
@@ -127,7 +128,7 @@ func TestTaskScope(t *testing.T) {
 // A stored value the sheet doesn't offer (480p, a legacy subtitle mode) is
 // added as an option, so the sheet shows the profile's real choice.
 func TestCompactFlowShowsStoredValuesItDoesNotOffer(t *testing.T) {
-	sheet := sheetOf(t, CompactFlowFor(t.Context(), compactGates(false), SurfaceWeb, CompactPreferences{Quality: resolved("480p"), SubtitleMode: resolved("forced_only")}, nil))
+	sheet := sheetOf(t, CompactFlowFor(t.Context(), compactGates(false), SurfaceWeb, CompactPreferences{Quality: resolved("480p"), SubtitleMode: resolved("forced_only")}, CompactOffers{}))
 	for i, want := range []string{"480p", "forced_only"} {
 		spec := sheet.Settings[i]
 		last := spec.Options[len(spec.Options)-1]
@@ -148,12 +149,48 @@ func TestCompactFlowMarksUnresolvedAndDeviceValues(t *testing.T) {
 	sheet := sheetOf(t, CompactFlowFor(t.Context(), compactGates(false), SurfaceWeb, CompactPreferences{
 		Quality:      CompactPreference{Value: "1080p", Resolved: true, DeviceOverride: true},
 		SubtitleMode: CompactPreference{},
-	}, nil))
+	}, CompactOffers{}))
 	quality, subtitles := sheet.Settings[0], sheet.Settings[1]
 	if quality.Resolved != nil || !quality.DeviceOverride {
 		t.Errorf("quality resolved %v device_override %t, want absent and true", quality.Resolved, quality.DeviceOverride)
 	}
 	if subtitles.Resolved == nil || *subtitles.Resolved || subtitles.DeviceOverride || subtitles.Value != valueAuto {
 		t.Errorf("subtitles = %+v, want resolved false at the default and no device override", subtitles)
+	}
+}
+
+// The sheet lists its actions in the introduction's step order: watch
+// history (step 2) before favorites (step 3). Each is left out when it isn't
+// offered, and TV never gets either.
+func TestCompactFlowActionsInStepOrder(t *testing.T) {
+	titles := func(context.Context) bool { return true }
+	history := func(offered bool) func(context.Context) (string, bool) {
+		return func(context.Context) (string, bool) { return "/settings/history-import", offered }
+	}
+	for _, tc := range []struct {
+		name   string
+		offers CompactOffers
+		want   []string
+	}{
+		{"both", CompactOffers{HasTitles: titles, WatchHistory: history(true)}, []string{ActionWatchHistory, ActionFavorites}},
+		{"history refused", CompactOffers{HasTitles: titles, WatchHistory: history(false)}, []string{ActionFavorites}},
+		{"no history import", CompactOffers{HasTitles: titles}, []string{ActionFavorites}},
+		{"history only", CompactOffers{WatchHistory: history(true)}, []string{ActionWatchHistory}},
+	} {
+		sheet := sheetOf(t, CompactFlowFor(t.Context(), compactGates(true), SurfaceWeb, CompactPreferences{}, tc.offers))
+		var got []string
+		for _, action := range sheet.Actions {
+			got = append(got, action.ID)
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: actions = %v, want %v", tc.name, got, tc.want)
+		}
+		if tc.name == "both" && sheet.Actions[0].Route != "/settings/history-import" {
+			t.Errorf("watch history route = %q", sheet.Actions[0].Route)
+		}
+	}
+	tv := sheetOf(t, CompactFlowFor(t.Context(), compactGates(true), SurfaceTV, CompactPreferences{}, CompactOffers{HasTitles: titles, WatchHistory: history(true)}))
+	if len(tv.Actions) != 0 {
+		t.Errorf("TV actions = %+v, want none", tv.Actions)
 	}
 }

@@ -730,10 +730,12 @@ unchanged. On `web` and `phone` the sheet carries:
   scope, which leaves `playback.max_bitrate_kbps` as it is. The legacy
   `quality_preference` profile column isn't what playback reads, so the sheet
   doesn't use it.
-- `actions`: a list, possibly empty, of `{id, route?}`. `favorites` (route
-  `/taste-seed`) is present only when recommendations are on and the profile can
-  see a title to pick. `watch_history` is reserved for history import and is not
-  offered yet. A child profile is never offered Requests or history import.
+- `actions`: a list, possibly empty, of `{id, route?}`, in the order the
+  introduction shows them (see Steps below). `watch_history` is present only
+  when history import offers it to the profile; this server doesn't offer it
+  yet. `favorites` (route `/taste-seed`) is present only when recommendations
+  are on and the profile can see a title to pick. A child profile is never
+  offered Requests or history import.
 - `welcome_message`: the administrator's welcome text, empty until the policy
   ships, and `require_ack`: when true, offer no Skip. Always false for now.
 
@@ -749,6 +751,30 @@ On `tv` the sheet carries only `welcome_message` and `favorites_hint`, true when
 recommendations are on so the TV mentions that favorites shape suggestions.
 `favorites_hint` appears only there, on the `sheet` step of a `tv` compact flow.
 Clients take the server name from branding and the profile name from the session.
+
+##### Steps (phone and web)
+
+Phone and web show the introduction as up to three steps, in this order:
+1. Playback settings: the sheet's `settings`.
+2. Bring your watch history: `watch_history` in `actions`.
+3. Pick favorites: `favorites` in `actions`.
+
+A missing action leaves its step out. Every step offers:
+- its own action (Next on step 1, the action's screen on steps 2 and 3), which
+  records the step's task as `answered`. The task for step 1 is
+  `playback_preferences`, and Next saves the choices in the order described
+  below, without progress `completed`, which comes at the end.
+- **Not now**, which records the step's task as `dismissed` and moves on. On
+  the last step shown it ends the introduction the way Start watching does.
+- **Start watching**, which ends the introduction at once with progress
+  `completed`. What was already saved stays; a step not reached gets no task
+  write, so Settings → Getting started still offers it. On step 1 it first
+  saves the choices, under the rules below.
+
+Closing the introduction (Escape, the close control, a back gesture) is Skip.
+The web opens Pick favorites by ending the introduction with progress
+`completed` and then going to the picker, which records `favorites`
+`answered` when the person adds one.
 
 The sheet finishes with the existing progress write: Start watching sends
 `{tour_id, completed: true}`, Skip sends `{tour_id, skipped: true}`, and TV Back counts as

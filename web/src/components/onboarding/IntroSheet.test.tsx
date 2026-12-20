@@ -206,7 +206,7 @@ it("does nothing more once the session moved to another profile", async () => {
     return Promise.resolve({});
   });
   const onClose = renderSheet("resume", { ...sheet, actions: [{ id: "favorites" }] });
-  fireEvent.click(screen.getByRole("button", { name: "Pick favorites" }));
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
   expect(await screen.findByRole("alert")).toBeInTheDocument();
   expect(onClose).not.toHaveBeenCalled();
 });
@@ -268,7 +268,7 @@ it("replays without touching progress and offers favorites when the server does"
     ...sheet,
     actions: [{ id: "favorites", route: "/taste-seed" }],
   });
-  expect(screen.getByText("Favorites shape what Silo suggests.")).toBeInTheDocument();
+  expect(screen.getByText("Step 1 of 2")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Start watching" }));
 
   await waitFor(() => expect(onClose).toHaveBeenCalled());

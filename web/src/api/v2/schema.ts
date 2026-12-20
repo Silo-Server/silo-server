@@ -39636,6 +39636,7 @@ export interface components {
     };
     OnboardingStep: {
       action_label?: string;
+      /** @description Phone and web only: the introduction's optional steps, in the order to show them after the playback settings (step 1): watch_history (Bring your watch history), then favorites (Pick favorites). Each is present only when this profile is offered it; route is the web route that performs it, and native clients open their own screen by id. An empty list means only the playback settings are shown. */
       actions?: components["schemas"]["SheetAction"][];
       body?: string;
       favorites_hint?: boolean;

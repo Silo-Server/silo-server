@@ -145177,6 +145177,12 @@
       "value": "\u200F\u202EFavorites shape what Silo suggests.\u202C"
     }
   ],
+  "web.onboarding.sheet.favoritesTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPick a few favorites\u202C"
+    }
+  ],
   "web.onboarding.sheet.intro": [
     {
       "type": 0,
@@ -145187,6 +145193,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EThe introduction could not be loaded.\u202C"
+    }
+  ],
+  "web.onboarding.sheet.notNow": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENot now\u202C"
     }
   ],
   "web.onboarding.sheet.pickFavorites": [
@@ -145301,6 +145313,36 @@
     {
       "type": 1,
       "value": "server"
+    }
+  ],
+  "web.onboarding.sheet.watchHistory.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EImport what you’ve already watched elsewhere, so Continue Watching and your suggestions pick up where you left off.\u202C"
+    }
+  ],
+  "web.onboarding.sheet.watchHistory.import": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EImport my history\u202C"
+    }
+  ],
+  "web.onboarding.sheet.watchHistory.ownServers": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour own Plex, Emby or Jellyfin server\u202C"
+    }
+  ],
+  "web.onboarding.sheet.watchHistory.sourcesLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYou can import from\u202C"
+    }
+  ],
+  "web.onboarding.sheet.watchHistory.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBring your watch history\u202C"
     }
   ],
   "web.onboarding.tips.dismiss": [
