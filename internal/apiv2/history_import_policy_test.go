@@ -154,6 +154,6 @@ func TestHistoryImportPolicyForChildProfile(t *testing.T) {
 		t.Fatalf("child profile policy = %+v, want child_profile and nothing allowed", got)
 	}
 	if got := readHistoryImportPolicy(t, h); got.ChildProfile || !got.OwnServersAllowed {
-		t.Fatalf("no acting profile: policy = %+v, want today's behaviour", got)
+		t.Fatalf("no acting profile: policy = %+v, want today's behavior", got)
 	}
 }
