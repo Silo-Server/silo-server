@@ -36436,7 +36436,7 @@ export interface components {
       plex_base_urls?: string[];
       /** @description Plex: the client identifier of the server chosen from checkPlexPin */
       plex_server_id?: string;
-      /** @description Plex: the authenticated session from createPlexPin, owned by the calling account. With plex_server_id it imports from the person's own server; with source_id instead it imports from that configured source, using the session's token for the source's server (the session must list the server when the source names it, otherwise 422). The run spends the session; an expired or used one is 400 */
+      /** @description Plex: the authenticated session from createPlexPin, owned by the calling account. With plex_server_id it imports from the person's own server; with source_id instead it imports from that configured source, using the session's token for the source's server (the session must list the server when the source names it, otherwise 422). The run spends the session: a used one is 409 conflict and an expired one 422 validation_failed */
       plex_session_id?: string;
       /** @description Plex: the server access token that goes with plex_base_url */
       plex_token?: string;
@@ -36454,7 +36454,7 @@ export interface components {
        */
       source: "emby" | "jellyfin" | "plex";
       /**
-       * @description Emby or Plex: a configured source from listHistoryImportSources. For Plex, send it with plex_token, or with plex_session_id and no plex_server_id to use the person's own plex.tv sign-in for that server
+       * @description Emby or Plex: a configured source from listHistoryImportSources. A personal import from it always uses the person's own credentials, never the source's admin token: for Emby send username (and password); for Plex send plex_token, or plex_session_id with no plex_server_id to use the person's own plex.tv sign-in for that server. A Jellyfin source can't be used this way
        * @example 1
        */
       source_id?: string;
@@ -36477,7 +36477,7 @@ export interface components {
       /** @example true */
       enabled: boolean;
       /**
-       * @description Whether an administrator token lets users import without their own credentials
+       * @description Whether an admin token is stored for this source, which only admin-run imports (Admin > History Import user mappings) use. A personal import from the source never uses it: it always needs the person's own credentials (Emby: their user name; Plex: their own plex_session_id or plex_token), so clients can ignore this member
        * @example true
        */
       has_admin_token: boolean;
@@ -148942,7 +148942,7 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
-        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        /** @description Optional while no profile on the authenticated account is PIN-protected or access-restricted (content-rating, advisory-age or library limits). Otherwise it is required: a request without it, or with an empty value, is refused with 422 validation_failed at header.x-profile-id. An API key, on an operation that admits one, is not held to this: a profile key's binding supplies the header and refuses any other profile, and an account key may name any profile on its account without X-Profile-Token, or send no header and act with the account's own access rather than one profile's limits and state. When present, it must name a profile of the authenticated account. */
         "X-Profile-Id"?: string;
         /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
         "X-Profile-Token"?: string;
@@ -149079,7 +149079,7 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
-        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        /** @description Optional while no profile on the authenticated account is PIN-protected or access-restricted (content-rating, advisory-age or library limits). Otherwise it is required: a request without it, or with an empty value, is refused with 422 validation_failed at header.x-profile-id. An API key, on an operation that admits one, is not held to this: a profile key's binding supplies the header and refuses any other profile, and an account key may name any profile on its account without X-Profile-Token, or send no header and act with the account's own access rather than one profile's limits and state. When present, it must name a profile of the authenticated account. */
         "X-Profile-Id"?: string;
         /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
         "X-Profile-Token"?: string;
@@ -149216,7 +149216,7 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
-        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        /** @description Optional while no profile on the authenticated account is PIN-protected or access-restricted (content-rating, advisory-age or library limits). Otherwise it is required: a request without it, or with an empty value, is refused with 422 validation_failed at header.x-profile-id. An API key, on an operation that admits one, is not held to this: a profile key's binding supplies the header and refuses any other profile, and an account key may name any profile on its account without X-Profile-Token, or send no header and act with the account's own access rather than one profile's limits and state. When present, it must name a profile of the authenticated account. */
         "X-Profile-Id"?: string;
         /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
         "X-Profile-Token"?: string;
@@ -149322,7 +149322,7 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
-        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        /** @description Optional while no profile on the authenticated account is PIN-protected or access-restricted (content-rating, advisory-age or library limits). Otherwise it is required: a request without it, or with an empty value, is refused with 422 validation_failed at header.x-profile-id. An API key, on an operation that admits one, is not held to this: a profile key's binding supplies the header and refuses any other profile, and an account key may name any profile on its account without X-Profile-Token, or send no header and act with the account's own access rather than one profile's limits and state. When present, it must name a profile of the authenticated account. */
         "X-Profile-Id"?: string;
         /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
         "X-Profile-Token"?: string;
@@ -149823,7 +149823,7 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
-        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        /** @description Optional while no profile on the authenticated account is PIN-protected or access-restricted (content-rating, advisory-age or library limits). Otherwise it is required: a request without it, or with an empty value, is refused with 422 validation_failed at header.x-profile-id. An API key, on an operation that admits one, is not held to this: a profile key's binding supplies the header and refuses any other profile, and an account key may name any profile on its account without X-Profile-Token, or send no header and act with the account's own access rather than one profile's limits and state. When present, it must name a profile of the authenticated account. */
         "X-Profile-Id"?: string;
         /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
         "X-Profile-Token"?: string;
