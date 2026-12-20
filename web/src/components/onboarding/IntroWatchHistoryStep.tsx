@@ -1,54 +1,72 @@
+import type { Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { useHistoryImportPolicy, useHistoryImportSources } from "@/hooks/queries/history-import";
-import { useT } from "@/i18n";
+import { useT, type MessageKey } from "@/i18n";
 
 /** Where watch services (Simkl, MDBList and the like) are connected. */
 const WATCH_PROVIDERS_ROUTE = "/settings/watch-providers";
 /** The import page, when the server names no route. */
 const HISTORY_IMPORT_ROUTE = "/settings/history-import";
+/**
+ * The admin's source types a person can import from on their own. A
+ * Jellyfin source has no personal path, so the server's offer doesn't count
+ * it and the step doesn't list it.
+ */
+const PERSONAL_SOURCE_TYPES = new Set(["emby", "plex"]);
 
 /**
  * Step 2 of the introduction, Bring your watch history. The sheet shows it
- * only when the compact flow offers the `watch_history` action, and renders
- * the sheet's own Not now and Start watching under it.
+ * only when the compact flow offers the `watch_history` action. The sheet
+ * renders the step's heading (WATCH_HISTORY_STEP_TITLE), its Not now and its
+ * Start watching; the step renders its body and its own main action.
  */
 export interface WatchHistoryStepProps {
   /** The web route the `watch_history` action names, if any. */
   route?: string;
-  /** A write is under way; controls should be disabled. */
+  /** A write is under way, or the step just appeared: keep controls disabled. */
   busy: boolean;
+  /** Put on the step's main action, which takes focus when the step shows. */
+  primaryRef: Ref<HTMLButtonElement>;
   /**
-   * The person brought their history in (or started to). Records the
-   * `watch_history` task as answered. With `leave`, the introduction then
-   * ends (progress completed) and the app goes to that route; without it,
-   * the next step shows, or the introduction ends when this was the last.
+   * Leave the introduction for the import: it ends (progress completed) and
+   * the app goes to `route`. It records no task; history import records
+   * `watch_history` answered when an import actually starts.
    */
-  onAnswered: (options?: { leave?: string }) => void;
-  /** The same as the sheet's Not now on this step. */
-  onNotNow: () => void;
-  /** The same as the sheet's Start watching on this step. */
-  onStartWatching: () => void;
+  onLeaveForImport: (route: string) => void;
 }
+
+/** The step's heading, which the sheet shows. */
+export const WATCH_HISTORY_STEP_TITLE: MessageKey | null =
+  "web.onboarding.sheet.watchHistory.title";
 
 /**
  * Says what this profile may import from and leads to where it does it. The
  * server offers the step only when something is left to import from, so a
  * failed policy read still shows the step and its action.
  *
- * Servers (an admin's sources, or the person's own Plex, Emby or Jellyfin)
- * are imported on the import page; watch services are connected on Watch
- * Providers. The step leads to the import page when any server is
+ * Servers (an admin's Emby or Plex source, or the person's own Plex, Emby or
+ * Jellyfin) are imported on the import page; watch services are connected on
+ * Watch Providers. The step leads to the import page when any server is
  * available, and to Watch Providers when only watch services are, and lists
  * only what that page offers.
  */
-export function WatchHistoryStep({ route, busy, onAnswered }: WatchHistoryStepProps) {
+export function WatchHistoryStep({
+  route,
+  busy,
+  primaryRef,
+  onLeaveForImport,
+}: WatchHistoryStepProps) {
   const t = useT();
   const policy = useHistoryImportPolicy(true).data;
   const sources = useHistoryImportSources(policy?.admin_sources_allowed === true).data;
 
   const servers: string[] = [];
   if (policy?.admin_sources_allowed) {
-    servers.push(...(sources ?? []).map((source) => source.name));
+    servers.push(
+      ...(sources ?? [])
+        .filter((source) => PERSONAL_SOURCE_TYPES.has(source.source_type))
+        .map((source) => source.name),
+    );
   }
   if (policy?.own_servers_allowed) {
     servers.push(t("web.onboarding.sheet.watchHistory.ownServers"));
@@ -62,7 +80,6 @@ export function WatchHistoryStep({ route, busy, onAnswered }: WatchHistoryStepPr
 
   return (
     <div className="mt-2.5 space-y-3">
-      <h3 className="text-base font-semibold">{t("web.onboarding.sheet.watchHistory.title")}</h3>
       <p className="text-muted-foreground text-sm leading-relaxed">
         {t("web.onboarding.sheet.watchHistory.description")}
       </p>
@@ -78,7 +95,7 @@ export function WatchHistoryStep({ route, busy, onAnswered }: WatchHistoryStepPr
           </ul>
         </div>
       ) : null}
-      <Button disabled={busy} onClick={() => onAnswered({ leave: destination })}>
+      <Button ref={primaryRef} disabled={busy} onClick={() => onLeaveForImport(destination)}>
         {t("web.onboarding.sheet.watchHistory.import")}
       </Button>
     </div>

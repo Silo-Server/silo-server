@@ -50,13 +50,29 @@ const replay = () => {
       <PersonalizeSettings />
     </MemoryRouter>,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Start the tour" }));
+  const name = fixture.compact ? "Show introduction again" : "Start the tour";
+  fireEvent.click(screen.getByRole("button", { name }));
 };
 
 it("replays the compact introduction on a server that has it", () => {
   replay();
   expect(screen.getByRole("dialog", { name: "sheet replay" })).toBeInTheDocument();
   expect(screen.queryByRole("dialog", { name: "tour" })).not.toBeInTheDocument();
+});
+
+// A compact server's replay opens the stepped introduction, so it is
+// described as the introduction, not the feature tour.
+it("names the introduction on a server that has it", () => {
+  render(
+    <MemoryRouter>
+      <PersonalizeSettings />
+    </MemoryRouter>,
+  );
+  expect(screen.getByRole("heading", { name: "Introduction" })).toBeInTheDocument();
+  expect(
+    screen.getByText("A few quick steps: playback settings, your watch history and favorites."),
+  ).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Start the tour" })).not.toBeInTheDocument();
 });
 
 it("keeps the multi-step tour on an older server", () => {

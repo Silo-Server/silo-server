@@ -48,13 +48,11 @@ type SheetAction struct {
 type CompactPreference struct {
 	// Value is the profile-wide value (profile scope, else the
 	// administrator's default, else the contract default), the scope the
-	// sheet writes, or the spec's default when the read failed (Resolved
-	// false). Empty means the spec's default.
+	// sheet writes, as stored: a limit doesn't change it. Empty means the
+	// spec's default.
 	Value string
-	// Resolved is false when the value could not be read and the sheet
-	// shows the default: a client then writes the accepted choice even if
-	// it looks unchanged.
-	Resolved bool
+	// Max is the highest value a limit lets the profile play, or empty.
+	Max string
 	// DeviceOverride is true when the requesting device has its own value
 	// for the key, which a profile-wide choice doesn't change.
 	DeviceOverride bool
@@ -62,9 +60,13 @@ type CompactPreference struct {
 
 // CompactPreferences are the profile's quality limit
 // (playback.preferred_quality) and subtitle mode (playback.subtitle_mode).
+// Unavailable means they couldn't be read: the sheet then leaves its
+// settings out, so a client shows no playback step and writes nothing over
+// a stored value it never saw.
 type CompactPreferences struct {
 	Quality      CompactPreference
 	SubtitleMode CompactPreference
+	Unavailable  bool
 }
 
 // CompactFlowFor returns the one-step compact introduction for a surface.
@@ -80,9 +82,11 @@ func CompactFlowFor(ctx context.Context, gates Gates, surface string, prefs Comp
 		return Flow{Version: Version, TourID: TourID, Steps: []Step{sheet}}
 	}
 	sheet.RequireAck = new(false)
-	sheet.Settings = []SettingSpec{
-		withValue(qualitySetting(), prefs.Quality),
-		withValue(subtitleSetting(), prefs.SubtitleMode),
+	if !prefs.Unavailable {
+		sheet.Settings = []SettingSpec{
+			withValue(qualitySetting(), prefs.Quality),
+			withValue(subtitleSetting(), prefs.SubtitleMode),
+		}
 	}
 	sheet.Actions = []SheetAction{}
 	if offers.WatchHistory != nil {
@@ -154,10 +158,8 @@ func tourSetting(stepID string) SettingSpec {
 // spec doesn't offer is added as an option, so the sheet shows the profile's
 // real choice instead of selecting nothing.
 func withValue(spec SettingSpec, pref CompactPreference) SettingSpec {
-	if !pref.Resolved {
-		spec.Resolved = new(false)
-	}
 	spec.DeviceOverride = pref.DeviceOverride
+	spec.Max = pref.Max
 	value := pref.Value
 	if value == "" {
 		value = spec.Default

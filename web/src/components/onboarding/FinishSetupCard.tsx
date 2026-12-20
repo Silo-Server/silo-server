@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { LocalErrorBoundary } from "@/components/LocalErrorBoundary";
 import { useT } from "@/i18n";
 import { closeVisitPrompt, usePlaybackActive, useVisitPrompt } from "@/lib/onboardingPrompts";
-import { FINISH_SETUP_TIP, finishSetupReason } from "./finishSetup";
+import { closedIntroSteps, FINISH_SETUP_TIP, finishSetupReason } from "./finishSetup";
 import { LazyIntroSheet, reloadIntroSheet } from "./introSheetChunk";
 import { useCompactIntroduction } from "./useCompactIntroduction";
 
@@ -29,7 +29,7 @@ export function FinishSetupCard() {
   const [attempt, setAttempt] = useState(0);
 
   const reason = supported ? finishSetupReason(state.data, tasks.data) : null;
-  const shown = useVisitPrompt(PROMPT_ID, reason !== null);
+  const shown = useVisitPrompt(profile?.id ?? "", PROMPT_ID, reason !== null);
 
   // Retire whatever earned the card; a failed write shows it again next visit.
   const retire = () => {
@@ -40,7 +40,7 @@ export function FinishSetupCard() {
   // server records it; the slot stays taken.
   const close = () => {
     intro.close();
-    closeVisitPrompt(PROMPT_ID);
+    closeVisitPrompt(profile?.id ?? "", PROMPT_ID);
   };
 
   // Eligibility decides only whether the card appears. A sheet the person
@@ -83,6 +83,8 @@ export function FinishSetupCard() {
           sheet={intro.sheet}
           mode={state.data?.done ? "replay" : "resume"}
           tasks={supported}
+          // Resume at the first step not yet answered or dismissed.
+          closedSteps={closedIntroSteps(tasks.data)}
           onSkip={retire}
           onClose={close}
           suspended={playing}

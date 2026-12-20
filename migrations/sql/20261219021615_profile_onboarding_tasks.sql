@@ -1,7 +1,7 @@
 -- +goose Up
 -- Per-profile onboarding tasks (playback preferences, favorites, watch
 -- history, getting the app, and surface tips) for the Postgres user-store
--- backend. The SQLite backend carries the same table via userdb schema v41.
+-- backend. The SQLite backend carries the same table via userdb schema v42.
 -- scope is the surface for tip.<name> tasks and '' otherwise, so a tip is
 -- remembered per surface while other tasks have one row per profile.
 -- surface records where the stored state was written. State only moves

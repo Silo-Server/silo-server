@@ -138287,6 +138287,20 @@
       "value": "Quality limit"
     }
   ],
+  "web.onboarding.sheet.qualityMax": [
+    {
+      "type": 0,
+      "value": "This profile can play up to "
+    },
+    {
+      "type": 1,
+      "value": "quality"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
   "web.onboarding.sheet.reload": [
     {
       "type": 0,
@@ -149672,7 +149686,7 @@
   "web.settings.gettingStarted.intro.description": [
     {
       "type": 0,
-      "value": "The welcome, quality limit and subtitles, on one screen."
+      "value": "A few quick steps: playback settings, your watch history and favorites."
     }
   ],
   "web.settings.gettingStarted.intro.replay": [

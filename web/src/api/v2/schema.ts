@@ -44261,8 +44261,9 @@ export interface components {
       device_override?: boolean;
       key: string;
       label?: string;
+      /** @description Compact sheet, quality only: the highest quality this profile may play (an administrator's limit). Absent when there is no limit. value may be above it, because a stored choice is kept for when the limit is lifted; a client shows options above max as unavailable. */
+      max?: string;
       options?: components["schemas"]["SettingOption"][];
-      resolved?: boolean;
       target: string;
       value?: string;
     };
@@ -164592,11 +164593,11 @@ export interface operations {
         "X-Profile-Id": string;
         /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
         "X-Profile-Token"?: string;
-        /** @description The client's stable device identifier. With format=compact the sheet's values are profile-wide, the scope the sheet writes; if the profile's settings can't be read, each value is the spec default instead and its spec carries resolved: false, so a client writes the accepted choice even if it looks unchanged; this header only lets the server mark a setting this device overrides with device_override: true. With the header, an absent device_override means no override was found for that setting on this device; the server also leaves it out when it could not read the device settings, so absence is not proof. Without the header, an absent device_override says nothing about any device */
+        /** @description With format=compact: the client's stable device identifier. The sheet's values are profile-wide either way, the scope the sheet writes; this header only lets the server mark a setting this device overrides with device_override: true. With the header, an absent device_override means no override was found for that setting on this device; the server also leaves it out when it could not read the device settings, so absence is not proof. Without the header, an absent device_override says nothing about any device. Only the first 128 characters are read; the tour (no format) ignores it */
         "X-Silo-Device-Id"?: string;
-        /** @description Optional display name recorded on the device registry */
+        /** @description With format=compact: optional device name (only the first 120 characters are read); the tour ignores it */
         "X-Silo-Device-Name"?: string;
-        /** @description Optional platform recorded on the device registry */
+        /** @description With format=compact: optional platform (only the first 40 characters are read); the tour ignores it */
         "X-Silo-Device-Platform"?: string;
       };
       path?: never;

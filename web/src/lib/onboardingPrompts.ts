@@ -10,10 +10,23 @@ import { WatchPlaybackControllerContext } from "@/playback/watchPlaybackContext"
  * prompt and doesn't use the slot. No prompt claims the slot while a video or
  * audiobook is loaded, minimized to the background bar or not: a prompt must
  * never cover or interrupt playback.
+ *
+ * The slot and the closed prompts are kept per profile: switching profiles
+ * in the app starts that profile's own visit, and what one profile
+ * dismissed doesn't hide anything from another.
  */
-let holder: string | null = null;
-/** Prompts answered or dismissed this visit; they stay away until a reload. */
-const closed = new Set<string>();
+const holders = new Map<string, string>();
+/** Prompts answered or dismissed this visit, per profile; they stay away until a reload. */
+const closedBy = new Map<string, Set<string>>();
+
+function closedFor(profile: string): Set<string> {
+  let set = closedBy.get(profile);
+  if (!set) {
+    set = new Set();
+    closedBy.set(profile, set);
+  }
+  return set;
+}
 /** Bumped on every change, so subscribers re-read. */
 let version = 0;
 const listeners = new Set<() => void>();
@@ -33,12 +46,12 @@ function subscribe(listener: () => void) {
 const currentVersion = () => version;
 
 /** Claims the visit's prompt slot for `id`; true when `id` holds it. */
-export function claimVisitPrompt(id: string): boolean {
-  if (holder === null) {
-    holder = id;
+export function claimVisitPrompt(profile: string, id: string): boolean {
+  if (!holders.has(profile)) {
+    holders.set(profile, id);
     notify();
   }
-  return holder === id;
+  return holders.get(profile) === id;
 }
 
 /**
@@ -47,7 +60,8 @@ export function claimVisitPrompt(id: string): boolean {
  * write failed), and the slot it held stays taken, so no other prompt
  * replaces it in the same visit.
  */
-export function closeVisitPrompt(id: string): void {
+export function closeVisitPrompt(profile: string, id: string): void {
+  const closed = closedFor(profile);
   if (closed.has(id)) return;
   closed.add(id);
   notify();
@@ -61,22 +75,22 @@ export function usePlaybackActive(): boolean {
 }
 
 /**
- * Whether `id` may show now: it is wanted, nothing is playing, and it holds
- * the visit's slot.
+ * Whether `id` may show now for `profile` (the active profile's ID): it is
+ * wanted, nothing is playing, and it holds that profile's slot.
  */
-export function useVisitPrompt(id: string, wanted: boolean): boolean {
+export function useVisitPrompt(profile: string, id: string, wanted: boolean): boolean {
   useSyncExternalStore(subscribe, currentVersion, currentVersion);
   const playing = usePlaybackActive();
-  const allowed = wanted && !playing && !closed.has(id);
+  const allowed = wanted && !playing && !closedFor(profile).has(id);
   useEffect(() => {
-    if (allowed) claimVisitPrompt(id);
-  }, [id, allowed]);
-  return allowed && holder === id;
+    if (allowed) claimVisitPrompt(profile, id);
+  }, [id, allowed, profile]);
+  return allowed && holders.get(profile) === id;
 }
 
 /** Tests start each case as a new visit. */
 export function resetVisitPromptsForTest(): void {
-  holder = null;
-  closed.clear();
+  holders.clear();
+  closedBy.clear();
   version++;
 }

@@ -27,12 +27,12 @@ export function useOnboardingTip(name: string, eligible: boolean) {
   const tasks = useOnboardingTasks({ enabled: supported });
   const writeTask = useWriteOnboardingTask();
   const retired = tasks.data?.some((task) => task.id === id && task.surface === "web") ?? true;
-  const show = useVisitPrompt(id, supported && eligible && !retired);
+  const show = useVisitPrompt(profile?.id ?? "", id, supported && eligible && !retired);
 
   // Closed for the whole visit at once; a failed write shows it again only
   // after a reload.
   const close = (state: "answered" | "dismissed") => {
-    closeVisitPrompt(id);
+    closeVisitPrompt(profile?.id ?? "", id);
     writeTask.mutate({ id, state });
   };
   return { show, use: () => close("answered"), dismiss: () => close("dismissed") };

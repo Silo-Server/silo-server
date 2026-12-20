@@ -713,7 +713,12 @@ unchanged. On `web` and `phone` the sheet carries:
   profile-wide value (the profile's own, else the administrator's default),
   the scope the sheet writes, so what it shows is what a choice changes; a
   value the sheet doesn't offer, such as `480p`, is added to that spec's
-  options. A spec carries `device_override: true` when the request's
+  options. The quality `value` is the stored choice even when an
+  administrator's limit (`max_playback_quality`) caps it, so keeping it writes
+  nothing and the choice takes effect when the limit is lifted. The quality
+  spec then carries `max`, the highest quality the profile may play (for
+  example `"1080p"`), and a client shows the options above it as unavailable;
+  `max` is absent when there is no limit. A spec carries `device_override: true` when the request's
   `X-Silo-Device-Id` names a device with its own value for that key: a
   profile-wide choice won't change what plays there, and a client says so
   (the web links to Settings → Your Devices). The header changes only that
@@ -721,12 +726,13 @@ unchanged. On `web` and `phone` the sheet carries:
   no override was found for that key on the device; the server also leaves it
   out when it couldn't read the device's settings, so absence isn't proof.
   Without the header nothing is marked, and an absent `device_override` says
-  nothing about any device. A missing header
-  is never an error. If resolving the values fails, the sheet
-  is still served with each `value` at its default and `resolved: false`, and
-  the server logs a warning; a client then writes the accepted choice even
-  when it equals the value shown. `resolved` is absent when the value was
-  read. Clients write a choice with `PUT /settings/values/{key}` at profile
+  nothing about any device. A missing header is never an error, and the device
+  headers are read only for `format=compact`: the server reads the first 128
+  characters of the ID, 120 of the name and 40 of the platform, and never
+  refuses a longer one. If the profile's values can't be read, the sheet is
+  served without `settings` and the server logs a warning: a client shows no
+  playback step and writes nothing for it, rather than write defaults over the
+  stored values. Clients write a choice with `PUT /settings/values/{key}` at profile
   scope, which leaves `playback.max_bitrate_kbps` as it is. The legacy
   `quality_preference` profile column isn't what playback reads, so the sheet
   doesn't use it.
@@ -742,6 +748,8 @@ unchanged. On `web` and `phone` the sheet carries:
 A narrow race remains when another client finishes the multi-step tour for the same
 profile while the web sheet is open. The sheet's deferred `playback_preferences` write
 lands, and its progress write then fails the revision check, so no settings are saved.
+Next on the first step runs the same check (progress with `last_step` only) before it
+saves anything.
 The deferred task can then show "Finish setting up" on the next Home visit. That card
 reopens the sheet with the current values and can be dismissed. The deferral isn't
 retracted, because tasks never move backwards and retracting it could erase a
@@ -759,11 +767,16 @@ Phone and web show the introduction as up to three steps, in this order:
 2. Bring your watch history: `watch_history` in `actions`.
 3. Pick favorites: `favorites` in `actions`.
 
-A missing action leaves its step out. Every step offers:
-- its own action (Next on step 1, the action's screen on steps 2 and 3), which
-  records the step's task as `answered`. The task for step 1 is
-  `playback_preferences`, and Next saves the choices in the order described
-  below, without progress `completed`, which comes at the end.
+A missing action leaves its step out, and a sheet without `settings` has no
+step 1. With no step at all, the introduction just finishes. Every step offers:
+- its own action. On step 1 that is Next, which saves the choices in the
+  order described below and records `playback_preferences` `answered`. In
+  place of progress `completed` it writes progress `{tour_id, last_step:
+  "introduction"}` with the state's validator before any choice, so an
+  introduction finished on another device answers 412 and nothing is saved.
+  On step 2 the action leaves for the history import: the introduction ends
+  (progress `completed`) and history import records `watch_history`
+  `answered` when an import actually starts. On step 3 it is Pick favorites.
 - **Not now**, which records the step's task as `dismissed` and moves on. On
   the last step shown it ends the introduction the way Start watching does.
 - **Start watching**, which ends the introduction at once with progress
@@ -772,6 +785,12 @@ A missing action leaves its step out. Every step offers:
   saves the choices, under the rules below.
 
 Closing the introduction (Escape, the close control, a back gesture) is Skip.
+
+An introduction left on any step (`done: false` with a `last_step`, not
+skipped) is interrupted, whatever its tasks say: Home offers "Finish setting
+up" until the card is dismissed. Opening it resumes at the first step whose
+task is neither `answered` nor `dismissed`; with none left it writes progress
+`completed` and closes.
 The web opens Pick favorites by ending the introduction with progress
 `completed` and then going to the picker, which records `favorites`
 `answered` when the person adds one.
@@ -781,11 +800,11 @@ The sheet finishes with the existing progress write: Start watching sends
 Start watching. `GET /onboarding/state` `done` stays the profile's single
 "introduction finished or skipped" flag for every surface. The web writes
 `last_step: "introduction"` when it shows the sheet, so a profile that is not
-done but has a `last_step` left the introduction unanswered; the web then offers
-a "Finish setting up" card on Home instead of showing the sheet again. An
-explicit Skip is done and gets no card.
+done but has a `last_step` left the introduction unfinished; the web then offers
+a "Finish setting up" card on Home instead of showing the sheet again, even
+when the first step was answered. An explicit Skip is done and gets no card.
 
-With both choices at the values read (and none `resolved: false`), there is
+With both choices at the values read, there is
 nothing to save: Start watching writes progress `completed` and then
 `playback_preferences` `answered` as a best effort, so a failed task write
 can't hold it up. With something to save, Start watching runs in an order

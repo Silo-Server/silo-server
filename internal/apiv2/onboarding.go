@@ -30,7 +30,8 @@ type OnboardingService interface {
 // OnboardingWatchHistory says whether the compact introduction offers the
 // active profile its Bring your watch history step, and the web route that
 // starts it. History import implements it; without it (nil) the step is
-// never offered.
+// never offered. It must answer false for a child profile: children are never
+// offered history import.
 type OnboardingWatchHistory interface {
 	OnboardingWatchHistoryOffer(ctx context.Context, userID int, profileID string) (route string, offered bool)
 }
@@ -40,9 +41,9 @@ type OnboardingFlowInput struct {
 	Format  string `query:"format" enum:"compact" doc:"compact returns the one-sheet introduction (a single sheet step) instead of the multi-step tour. Check compact_flow on GET /onboarding/capabilities first."`
 	// The sheet's values are profile-wide either way; the device only lets
 	// the server mark the keys it overrides (device_override).
-	DeviceID       string `header:"X-Silo-Device-Id" maxLength:"128" doc:"The client's stable device identifier. With format=compact the sheet's values are profile-wide, the scope the sheet writes; if the profile's settings can't be read, each value is the spec default instead and its spec carries resolved: false, so a client writes the accepted choice even if it looks unchanged; this header only lets the server mark a setting this device overrides with device_override: true. With the header, an absent device_override means no override was found for that setting on this device; the server also leaves it out when it could not read the device settings, so absence is not proof. Without the header, an absent device_override says nothing about any device" example:"iphone-1"`
-	DeviceName     string `header:"X-Silo-Device-Name" maxLength:"120" doc:"Optional display name recorded on the device registry" example:"Living room"`
-	DevicePlatform string `header:"X-Silo-Device-Platform" maxLength:"40" doc:"Optional platform recorded on the device registry" example:"iOS"`
+	DeviceID       string `header:"X-Silo-Device-Id" doc:"With format=compact: the client's stable device identifier. The sheet's values are profile-wide either way, the scope the sheet writes; this header only lets the server mark a setting this device overrides with device_override: true. With the header, an absent device_override means no override was found for that setting on this device; the server also leaves it out when it could not read the device settings, so absence is not proof. Without the header, an absent device_override says nothing about any device. Only the first 128 characters are read; the tour (no format) ignores it" example:"iphone-1"`
+	DeviceName     string `header:"X-Silo-Device-Name" doc:"With format=compact: optional device name (only the first 120 characters are read); the tour ignores it" example:"Living room"`
+	DevicePlatform string `header:"X-Silo-Device-Platform" doc:"With format=compact: optional platform (only the first 40 characters are read); the tour ignores it" example:"iOS"`
 }
 type OnboardingFlowOutput struct{ Body onboarding.Flow }
 type OnboardingState struct {
@@ -286,11 +287,8 @@ func registerOnboardingTasks(reg *Registry) {
 func (reg *Registry) compactOnboardingFlow(ctx context.Context, in *OnboardingFlowInput) (*OnboardingFlowOutput, error) {
 	var prefs onboarding.CompactPreferences
 	if in.Surface != onboarding.SurfaceTV {
-		var p *Problem
 		device := handlers.NewDeviceMetadata(in.DeviceID, in.DeviceName, in.DevicePlatform)
-		if prefs, p = reg.onboardingPreferences(ctx, device); p != nil {
-			return nil, p
-		}
+		prefs = reg.onboardingPreferences(ctx, device)
 	}
 	offers := onboarding.CompactOffers{HasTitles: reg.onboardingHasTitles}
 	if history := reg.deps.OnboardingWatchHistory; history != nil {
@@ -309,57 +307,97 @@ func (reg *Registry) compactOnboardingFlow(ctx context.Context, in *OnboardingFl
 // onboardingPreferences resolves the active profile's quality limit and
 // subtitle mode for the compact sheet. The values are profile-wide (the
 // profile's own, else the administrator's default), the scope the sheet
-// writes, so what it shows is what a choice changes. When the request names
-// its device, a second read marks each key this device overrides, because a
-// profile-wide choice won't change what plays here. A read that fails leaves
-// the keys unresolved: the sheet shows defaults and the client writes the
-// accepted choices. Without the settings service the sheet shows its
-// defaults the same way.
-func (reg *Registry) onboardingPreferences(ctx context.Context, device handlers.DeviceMetadata) (onboarding.CompactPreferences, *Problem) {
-	var prefs onboarding.CompactPreferences
+// writes, so what it shows is what a choice changes. A quality the profile's
+// limit caps shows as stored, with the limit as Max, so keeping it writes
+// nothing and the sheet can say why higher options are unavailable. When the
+// request names its device, a second read marks each key this device
+// overrides, because a profile-wide choice won't change what plays here.
+// When the values can't be read, or there is no settings service, they are
+// Unavailable: the sheet leaves its settings out rather than show defaults a
+// client could write over the stored values.
+func (reg *Registry) onboardingPreferences(ctx context.Context, device handlers.DeviceMetadata) onboarding.CompactPreferences {
+	unavailable := onboarding.CompactPreferences{Unavailable: true}
 	if reg.deps.SettingValues == nil {
-		return prefs, nil
+		return unavailable
 	}
 	keys := []string{settingskeys.PlaybackPreferredQuality, settingskeys.PlaybackSubtitleMode}
-	pick := func(key string) *onboarding.CompactPreference {
-		if key == settingskeys.PlaybackPreferredQuality {
-			return &prefs.Quality
-		}
-		return &prefs.SubtitleMode
-	}
 	views, err := reg.deps.SettingValues.ResolveEffectiveSettings(ctx, claimsFrom(ctx).UserID, handlers.EffectiveSettingsQuery{
 		Keys: keys, ActiveProfileID: profileFrom(ctx), ProfileOnly: true,
 	})
 	if err != nil {
-		// The prefill is a convenience. Without it the sheet still opens,
-		// each choice at its default and marked unresolved; failing here
-		// would leave Home with neither the sheet nor the tour.
-		slog.WarnContext(ctx, "onboarding: showing the compact sheet with defaults; resolving the profile's playback settings failed", "component", "apiv2", "user_id", claimsFrom(ctx).UserID, "profile_id", profileFrom(ctx), "error", err)
-		return prefs, nil
+		// Home still gets the introduction, without its playback step.
+		slog.WarnContext(ctx, "onboarding: leaving the playback step out of the compact sheet; resolving the profile's playback settings failed", "component", "apiv2", "user_id", claimsFrom(ctx).UserID, "profile_id", profileFrom(ctx), "error", err)
+		return unavailable
 	}
+	var prefs onboarding.CompactPreferences
+	read := map[string]bool{}
 	for _, view := range views {
-		var value string
-		// A null or non-string value leaves the sheet's default, unresolved.
-		if (view.Key == keys[0] || view.Key == keys[1]) && json.Unmarshal(view.Value, &value) == nil {
-			*pick(view.Key) = onboarding.CompactPreference{Value: value, Resolved: true}
+		pref := &prefs.SubtitleMode
+		switch view.Key {
+		case keys[0]:
+			pref = &prefs.Quality
+		case keys[1]:
+		default:
+			continue
 		}
+		// The stored choice, which a limit reports beside the capped value.
+		raw := view.Value
+		if len(view.StoredValue) > 0 {
+			raw = view.StoredValue
+		}
+		var value string
+		if json.Unmarshal(raw, &value) != nil {
+			continue
+		}
+		pref.Value = value
+		if view.Key == keys[0] {
+			pref.Max = qualityCeiling(view)
+		}
+		read[view.Key] = true
+	}
+	if !read[keys[0]] || !read[keys[1]] {
+		slog.WarnContext(ctx, "onboarding: leaving the playback step out of the compact sheet; a playback setting had no readable value", "component", "apiv2", "user_id", claimsFrom(ctx).UserID, "profile_id", profileFrom(ctx))
+		return unavailable
 	}
 	if device.DeviceID == "" {
-		return prefs, nil
+		return prefs
 	}
 	here, err := reg.deps.SettingValues.ResolveEffectiveSettings(ctx, claimsFrom(ctx).UserID, handlers.EffectiveSettingsQuery{
 		Keys: keys, ActiveProfileID: profileFrom(ctx), Device: device,
 	})
 	if err != nil {
 		slog.WarnContext(ctx, "onboarding: can't tell whether this device overrides its playback settings", "component", "apiv2", "user_id", claimsFrom(ctx).UserID, "profile_id", profileFrom(ctx), "error", err)
-		return prefs, nil
+		return prefs
 	}
 	for _, view := range here {
-		if (view.Key == keys[0] || view.Key == keys[1]) && view.Source == string(settingscontract.ScopeProfileDevice) {
-			pick(view.Key).DeviceOverride = true
+		if view.Source != string(settingscontract.ScopeProfileDevice) {
+			continue
+		}
+		switch view.Key {
+		case keys[0]:
+			prefs.Quality.DeviceOverride = true
+		case keys[1]:
+			prefs.SubtitleMode.DeviceOverride = true
 		}
 	}
-	return prefs, nil
+	return prefs
+}
+
+// qualityCeiling is the highest quality a limit lets the profile play, from
+// the permitted values the resolution reports (in the setting's own order),
+// or "" when no ceiling applies.
+func qualityCeiling(view handlers.EffectiveSettingValueView) string {
+	if view.ConstrainedBy == nil || view.ConstrainedBy.Constraint != settingscontract.ConstraintCeiling {
+		return ""
+	}
+	ceiling := ""
+	for _, raw := range view.PermittedValues {
+		var value string
+		if json.Unmarshal(raw, &value) == nil && value != "auto" {
+			ceiling = value
+		}
+	}
+	return ceiling
 }
 
 // onboardingHasTitles reports whether the active profile can see a title to
