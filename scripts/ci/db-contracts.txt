@@ -192,6 +192,13 @@
 ./internal/catalog TestNextUpSkipsSpecialAnchorsPostgres
 ./internal/catalog TestResumableNextUpWaitsForAccessibleFilePostgres
 
+# Enabling Next Up rewatches advances completed shows after genuine playback or
+# explicit rewatch completion without regressing unfinished shows, manual bulk
+# marks, resume clears, history imports, or specials, and keeps series detail
+# play targets aligned with Next Up.
+./internal/catalog TestNextUpRewatchPostgres
+./internal/catalog TestPlayableTargetsRewatchPostgres
+
 # A finished regular episode does not push a half-watched special off Continue Watching.
 ./internal/catalog TestSupersededSpecialsNeedALaterSpecialPostgres
 

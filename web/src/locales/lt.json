@@ -4129,6 +4129,18 @@
       "value": "Pirmiausia rodyti naujus epizodus"
     }
   ],
+  "settingsManifest.ui.next_up_rewatch.description": [
+    {
+      "type": 0,
+      "value": "Eilutėse „Tęsti žiūrėjimą“ ir „Kiti epizodai“ toliau pereiti prie kitų epizodų, kai iš naujo žiūrite baigtą serialą."
+    }
+  ],
+  "settingsManifest.ui.next_up_rewatch.label": [
+    {
+      "type": 0,
+      "value": "Rodyti pakartotinį žiūrėjimą eilutėje „Kiti epizodai“"
+    }
+  ],
   "settingsManifest.ui.remember_library_page_state.description": [
     {
       "type": 0,

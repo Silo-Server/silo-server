@@ -4022,6 +4022,18 @@
       "value": "優先顯示新集數"
     }
   ],
+  "settingsManifest.ui.next_up_rewatch.description": [
+    {
+      "type": 0,
+      "value": "重看已看完的影集時，「繼續觀看」和「接下來」仍會持續推進到下一集。"
+    }
+  ],
+  "settingsManifest.ui.next_up_rewatch.label": [
+    {
+      "type": 0,
+      "value": "在「接下來」中顯示重看的影集"
+    }
+  ],
   "settingsManifest.ui.remember_library_page_state.description": [
     {
       "type": 0,

@@ -4022,6 +4022,18 @@
       "value": "优先显示新集"
     }
   ],
+  "settingsManifest.ui.next_up_rewatch.description": [
+    {
+      "type": 0,
+      "value": "重看已看完的剧集时，继续在继续观看和接下来中推进到后续单集。"
+    }
+  ],
+  "settingsManifest.ui.next_up_rewatch.label": [
+    {
+      "type": 0,
+      "value": "在接下来中显示重看内容"
+    }
+  ],
   "settingsManifest.ui.remember_library_page_state.description": [
     {
       "type": 0,

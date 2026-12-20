@@ -4022,6 +4022,18 @@
       "value": "新しいエピソードを先頭に表示"
     }
   ],
+  "settingsManifest.ui.next_up_rewatch.description": [
+    {
+      "type": 0,
+      "value": "視聴済みのシリーズを再視聴するときも、「視聴を続ける」と「次のエピソード」でエピソードを順に進めます。"
+    }
+  ],
+  "settingsManifest.ui.next_up_rewatch.label": [
+    {
+      "type": 0,
+      "value": "次のエピソードに再視聴を表示"
+    }
+  ],
   "settingsManifest.ui.remember_library_page_state.description": [
     {
       "type": 0,

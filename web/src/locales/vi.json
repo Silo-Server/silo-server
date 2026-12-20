@@ -4047,6 +4047,18 @@
       "value": "Hiển thị tập mới trước"
     }
   ],
+  "settingsManifest.ui.next_up_rewatch.description": [
+    {
+      "type": 0,
+      "value": "Tiếp tục chuyển sang tập kế tiếp trong Tiếp tục xem và Tập tiếp theo khi bạn xem lại một phim bộ đã xem xong."
+    }
+  ],
+  "settingsManifest.ui.next_up_rewatch.label": [
+    {
+      "type": 0,
+      "value": "Hiển thị lượt xem lại trong Tập tiếp theo"
+    }
+  ],
   "settingsManifest.ui.remember_library_page_state.description": [
     {
       "type": 0,

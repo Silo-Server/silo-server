@@ -4022,6 +4022,18 @@
       "value": "새 에피소드 먼저 표시"
     }
   ],
+  "settingsManifest.ui.next_up_rewatch.description": [
+    {
+      "type": 0,
+      "value": "다 본 시리즈를 다시 볼 때도 이어서 보기와 다음 에피소드에서 에피소드가 계속 다음으로 넘어가요."
+    }
+  ],
+  "settingsManifest.ui.next_up_rewatch.label": [
+    {
+      "type": 0,
+      "value": "다음 에피소드에 다시 보기 표시"
+    }
+  ],
   "settingsManifest.ui.remember_library_page_state.description": [
     {
       "type": 0,

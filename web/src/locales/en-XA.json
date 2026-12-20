@@ -4099,6 +4099,18 @@
       "value": "⟦Šĥöŵ ñéŵ éþîšöđéš ƒîŕšţ~~~~~~~~~~⟧"
     }
   ],
+  "settingsManifest.ui.next_up_rewatch.description": [
+    {
+      "type": 0,
+      "value": "⟦Ķééþ åđṽåñçîñĝ éþîšöđéš îñ Çöñţîñûé Ŵåţçĥîñĝ åñđ Ñéẋţ Ûþ ŵĥéñ ýöû ŕéŵåţçĥ å çöɱþļéţéđ šĥöŵ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "settingsManifest.ui.next_up_rewatch.label": [
+    {
+      "type": 0,
+      "value": "⟦Šĥöŵ ŕéŵåţçĥéš îñ Ñéẋţ Ûþ~~~~~~~~~~⟧"
+    }
+  ],
   "settingsManifest.ui.remember_library_page_state.description": [
     {
       "type": 0,

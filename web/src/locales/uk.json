@@ -4149,6 +4149,18 @@
       "value": "Спершу нові епізоди"
     }
   ],
+  "settingsManifest.ui.next_up_rewatch.description": [
+    {
+      "type": 0,
+      "value": "Просувати епізоди далі в рядах «Продовжити перегляд» і «Наступні епізоди», коли ви повторно переглядаєте вже завершений серіал."
+    }
+  ],
+  "settingsManifest.ui.next_up_rewatch.label": [
+    {
+      "type": 0,
+      "value": "Показувати повторні перегляди в ряду «Наступні епізоди»"
+    }
+  ],
   "settingsManifest.ui.remember_library_page_state.description": [
     {
       "type": 0,

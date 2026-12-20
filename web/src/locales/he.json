@@ -4071,6 +4071,18 @@
       "value": "הצגת פרקים חדשים קודם"
     }
   ],
+  "settingsManifest.ui.next_up_rewatch.description": [
+    {
+      "type": 0,
+      "value": "המשך ההתקדמות בפרקים בשורות ”המשך צפייה” ו”הפרקים הבאים” בצפייה חוזרת בסדרה שהושלמה."
+    }
+  ],
+  "settingsManifest.ui.next_up_rewatch.label": [
+    {
+      "type": 0,
+      "value": "הצגת צפיות חוזרות ב”הפרקים הבאים”"
+    }
+  ],
   "settingsManifest.ui.remember_library_page_state.description": [
     {
       "type": 0,

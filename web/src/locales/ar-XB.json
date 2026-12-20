@@ -4071,6 +4071,18 @@
       "value": "\u200F\u202EShow new episodes first\u202C"
     }
   ],
+  "settingsManifest.ui.next_up_rewatch.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EKeep advancing episodes in Continue Watching and Next Up when you rewatch a completed show.\u202C"
+    }
+  ],
+  "settingsManifest.ui.next_up_rewatch.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShow rewatches in Next Up\u202C"
+    }
+  ],
   "settingsManifest.ui.remember_library_page_state.description": [
     {
       "type": 0,

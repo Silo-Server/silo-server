@@ -4047,6 +4047,18 @@
       "value": "Vis nye afsnit først"
     }
   ],
+  "settingsManifest.ui.next_up_rewatch.description": [
+    {
+      "type": 0,
+      "value": "Bliv ved med at rykke frem til næste afsnit i Fortsæt med at se og Næste afsnit, når du ser en færdigset serie igen."
+    }
+  ],
+  "settingsManifest.ui.next_up_rewatch.label": [
+    {
+      "type": 0,
+      "value": "Vis gensyn i Næste afsnit"
+    }
+  ],
   "settingsManifest.ui.remember_library_page_state.description": [
     {
       "type": 0,

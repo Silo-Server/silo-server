@@ -4055,6 +4055,18 @@
       "value": "Nieuwe afleveringen eerst tonen"
     }
   ],
+  "settingsManifest.ui.next_up_rewatch.description": [
+    {
+      "type": 0,
+      "value": "Laat afleveringen doorschuiven in Verder kijken en Volgende afleveringen als je een uitgekeken serie opnieuw bekijkt."
+    }
+  ],
+  "settingsManifest.ui.next_up_rewatch.label": [
+    {
+      "type": 0,
+      "value": "Herbekeken series tonen in Volgende afleveringen"
+    }
+  ],
   "settingsManifest.ui.remember_library_page_state.description": [
     {
       "type": 0,

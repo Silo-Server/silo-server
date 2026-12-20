@@ -1,6 +1,6 @@
 {
   "api_version": 1,
-  "revision": 38,
+  "revision": 39,
   "option_sets": {
     "playback_audio_languages": {
       "type": "language_tag",
@@ -1458,6 +1458,21 @@
       "recommended_control": "switch",
       "admin_default": true,
       "notes": "The server applies it when ordering next-up rows (Home Continue Watching, the separate Next Up row, and Jellyfin /Shows/NextUp), so it cannot be client-local. An episode counts as new when the availability detector recorded it as a release: it arrived after its library's first full scan and its file is new (episode_availability.released_at). Profile scope so the order follows the viewer across devices; default false keeps the last-watched order a profile has always had. The administrator can replace the default for the whole server; a profile with no stored value inherits it with source \"default\", and clearing the profile value returns to it."
+    },
+    {
+      "key": "ui.next_up_rewatch",
+      "introduced_in": 39,
+      "persistence": "remote",
+      "allowed_scopes": ["profile"],
+      "resolution_order": ["profile", "default"],
+      "value_schema": { "type": "boolean" },
+      "default_value": false,
+      "category": "navigation",
+      "label": "Show rewatches in Next Up",
+      "description": "Keep advancing episodes in Continue Watching and Next Up when you rewatch a completed show.",
+      "recommended_control": "switch",
+      "admin_default": true,
+      "notes": "The server applies it when selecting next-up episodes (Home Continue Watching, the separate Next Up row, Watch Tonight, series and season play targets, and Jellyfin /Shows/NextUp), so it cannot be client-local. Profile scope so the choice follows the viewer across devices; default false preserves unwatched-only progression. The administrator can replace the default for the whole server; a profile with no stored value inherits it with source \"default\", and clearing the profile value returns to it."
     },
     {
       "key": "nav.primary_menu",

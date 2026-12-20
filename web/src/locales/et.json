@@ -4047,6 +4047,18 @@
       "value": "Näita uusi osi esimesena"
     }
   ],
+  "settingsManifest.ui.next_up_rewatch.description": [
+    {
+      "type": 0,
+      "value": "Ridades „Jätka vaatamist“ ja „Järgmised osad“ liigutakse osadega edasi ka siis, kui vaatate lõpetatud sarja uuesti."
+    }
+  ],
+  "settingsManifest.ui.next_up_rewatch.label": [
+    {
+      "type": 0,
+      "value": "Näita kordusvaatamisi reas „Järgmised osad“"
+    }
+  ],
   "settingsManifest.ui.remember_library_page_state.description": [
     {
       "type": 0,

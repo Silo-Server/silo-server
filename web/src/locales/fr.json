@@ -4080,6 +4080,18 @@
       "value": "Afficher les nouveaux épisodes en premier"
     }
   ],
+  "settingsManifest.ui.next_up_rewatch.description": [
+    {
+      "type": 0,
+      "value": "Continuer à faire avancer les épisodes dans Reprendre la lecture et Prochains épisodes lorsque vous revoyez une série terminée."
+    }
+  ],
+  "settingsManifest.ui.next_up_rewatch.label": [
+    {
+      "type": 0,
+      "value": "Afficher les revisionnages dans Prochains épisodes"
+    }
+  ],
   "settingsManifest.ui.remember_library_page_state.description": [
     {
       "type": 0,

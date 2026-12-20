@@ -441,7 +441,10 @@ See [dropped-shows.md](architecture/dropped-shows.md). It orders series as
 Silo's Home does: by when the profile finished the previous episode, the order
 Jellyfin uses. A profile that turns on `ui.next_up_new_releases_first` instead
 gets a caught-up series back at the front when its next episode is released to
-the server. `nextUpDateCutoff` still filters on last played.
+the server. When `enableRewatching=true` is passed or the profile's
+`ui.next_up_rewatch` is on, finishing a rewatched episode of a completed series
+advances to the next episode in `/Shows/NextUp` too. `nextUpDateCutoff` still
+filters on last played.
 
 `CommunityRating` is the IMDb rating (0-10). `CriticRating` is the stored
 Rotten Tomatoes critic score (0-100), present only while an enabled metadata

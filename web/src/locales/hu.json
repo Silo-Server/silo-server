@@ -4047,6 +4047,18 @@
       "value": "Új epizódok elsőként"
     }
   ],
+  "settingsManifest.ui.next_up_rewatch.description": [
+    {
+      "type": 0,
+      "value": "Egy befejezett sorozat újranézésekor az epizódok továbbra is továbblépnek a Megtekintés folytatása és a Következő epizódok sorban."
+    }
+  ],
+  "settingsManifest.ui.next_up_rewatch.label": [
+    {
+      "type": 0,
+      "value": "Újranézések megjelenítése a Következő epizódok sorban"
+    }
+  ],
   "settingsManifest.ui.remember_library_page_state.description": [
     {
       "type": 0,

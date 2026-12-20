@@ -4014,6 +4014,18 @@
       "value": "Tunjukkan episod baharu dahulu"
     }
   ],
+  "settingsManifest.ui.next_up_rewatch.description": [
+    {
+      "type": 0,
+      "value": "Terus memajukan episod dalam Teruskan menonton dan Episod seterusnya apabila anda menonton semula siri yang sudah habis ditonton."
+    }
+  ],
+  "settingsManifest.ui.next_up_rewatch.label": [
+    {
+      "type": 0,
+      "value": "Tunjukkan tontonan semula dalam Episod seterusnya"
+    }
+  ],
   "settingsManifest.ui.remember_library_page_state.description": [
     {
       "type": 0,

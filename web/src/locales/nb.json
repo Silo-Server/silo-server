@@ -4047,6 +4047,18 @@
       "value": "Vis nye episoder først"
     }
   ],
+  "settingsManifest.ui.next_up_rewatch.description": [
+    {
+      "type": 0,
+      "value": "Fortsett å gå videre til neste episode i Fortsett å se og Neste episoder når du ser en fullført serie på nytt."
+    }
+  ],
+  "settingsManifest.ui.next_up_rewatch.label": [
+    {
+      "type": 0,
+      "value": "Vis gjennomsyn på nytt i Neste episoder"
+    }
+  ],
   "settingsManifest.ui.remember_library_page_state.description": [
     {
       "type": 0,

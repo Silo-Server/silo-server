@@ -76,3 +76,45 @@ func TestNextUpModeScopeForAnotherProfileIsNotUsed(t *testing.T) {
 		t.Errorf("NextUpMode = %q, want profile-1's stored default %q", got, NextUpModeCombined)
 	}
 }
+
+type staticNextUpAdminDefaults map[string]string
+
+func (d staticNextUpAdminDefaults) Get(_ context.Context, key string) (string, error) {
+	return d[key], nil
+}
+
+func TestNextUpRewatchDefaultsAndProfileIsolation(t *testing.T) {
+	ctx := context.Background()
+	store := newNextUpModeTestStore(t)
+	if err := store.CreateProfile(ctx, userstore.Profile{ID: "profile-2", Name: "Kids"}); err != nil {
+		t.Fatalf("create second profile: %v", err)
+	}
+	if NextUpRewatch(ctx, store, nil, "profile-1") {
+		t.Error("NextUpRewatch default = true, want false")
+	}
+	adminOn := staticNextUpAdminDefaults{
+		settingscontract.AdminDefaultSettingKey(settingskeys.UiNextUpRewatch): "true",
+	}
+	if !NextUpRewatch(ctx, store, adminOn, "profile-1") {
+		t.Error("NextUpRewatch with admin_default=true = false, want true")
+	}
+	if _, err := store.UpsertSettingValue(ctx, userstore.SettingIdentity{
+		Key:       settingskeys.UiNextUpRewatch,
+		Scope:     settingscontract.ScopeProfile,
+		ProfileID: "profile-1",
+	}, json.RawMessage("false")); err != nil {
+		t.Fatalf("upsert profile-1 rewatch: %v", err)
+	}
+	if NextUpRewatch(ctx, store, adminOn, "profile-1") {
+		t.Error("NextUpRewatch profile override false lost to admin_default=true")
+	}
+	if !NextUpRewatch(ctx, store, adminOn, "profile-2") {
+		t.Error("NextUpRewatch profile-2 did not inherit admin_default=true")
+	}
+	scopedCtx := access.SetScope(ctx, access.Scope{
+		UserID: 1, ProfileID: "profile-1", NextUpMode: NextUpModeCombined, NextUpRewatch: true,
+	})
+	if !NextUpRewatch(scopedCtx, store, nil, "profile-1") {
+		t.Error("NextUpRewatch did not read resolved access scope")
+	}
+}

@@ -2785,7 +2785,9 @@ func (h *ItemsHandler) HandleNextUp(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	q.RankByRelease = h.nextUpNewReleasesFirst(r.Context(), session)
+	prefs := h.nextUpPreferences(r.Context(), session)
+	q.RankByRelease = prefs.NextUpNewReleasesFirst
+	q.EnableRewatching = parseBool(qp.Get("enableRewatching"), false) || prefs.NextUpRewatch
 
 	results, err := h.nextUpRepo.ListNextUp(r.Context(), q)
 	if err != nil {
@@ -2796,19 +2798,20 @@ func (h *ItemsHandler) HandleNextUp(w http.ResponseWriter, r *http.Request) {
 	h.writeNextUpResponse(w, r, session, results, query)
 }
 
-// nextUpNewReleasesFirst reads the profile's ui.next_up_new_releases_first,
-// so Jellyfin clients see Next Up in the order Silo's Home uses, including the
-// administrator's default for a profile that has not chosen. Without a store,
-// or when the read fails, it is the default, off.
-func (h *ItemsHandler) nextUpNewReleasesFirst(ctx context.Context, session *Session) bool {
+// nextUpPreferences reads the profile's Next Up viewer preferences
+// (ui.next_up_new_releases_first and ui.next_up_rewatch), so Jellyfin clients
+// follow Silo's Home order and rewatch behavior, including the administrator's
+// default for a profile that has not chosen. Without a store, or when the read
+// fails, every preference degrades to its default, off.
+func (h *ItemsHandler) nextUpPreferences(ctx context.Context, session *Session) access.ViewerPreferences {
 	if h.storeProvider == nil || session.ProfileID == "" {
-		return false
+		return access.ViewerPreferences{}
 	}
 	store, err := h.storeProvider.ForUser(ctx, session.StreamAppUserID)
 	if err != nil {
-		return false
+		return access.ViewerPreferences{}
 	}
-	return access.ResolveViewerPreferences(ctx, store, h.adminDefaults, session.ProfileID).NextUpNewReleasesFirst
+	return access.ResolveViewerPreferences(ctx, store, h.adminDefaults, session.ProfileID)
 }
 
 // hidePlayedInLatest reads the profile's home.hide_watched_items, which

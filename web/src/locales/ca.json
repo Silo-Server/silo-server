@@ -4080,6 +4080,18 @@
       "value": "Mostra primer els episodis nous"
     }
   ],
+  "settingsManifest.ui.next_up_rewatch.description": [
+    {
+      "type": 0,
+      "value": "Segueix avançant els episodis a Continua veient i a Propers episodis quan tornes a veure una sèrie que ja has acabat."
+    }
+  ],
+  "settingsManifest.ui.next_up_rewatch.label": [
+    {
+      "type": 0,
+      "value": "Sèries que tornes a veure a Propers episodis"
+    }
+  ],
   "settingsManifest.ui.remember_library_page_state.description": [
     {
       "type": 0,

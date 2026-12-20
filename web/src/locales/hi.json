@@ -4067,6 +4067,18 @@
       "value": "नए एपिसोड पहले दिखाएँ"
     }
   ],
+  "settingsManifest.ui.next_up_rewatch.description": [
+    {
+      "type": 0,
+      "value": "पूरी देखी जा चुकी सीरीज़ को दोबारा देखते समय “देखना जारी रखें” और “अगले एपिसोड” में एपिसोड आगे बढ़ाते रहें।"
+    }
+  ],
+  "settingsManifest.ui.next_up_rewatch.label": [
+    {
+      "type": 0,
+      "value": "अगले एपिसोड में दोबारा देखी जा रही सीरीज़ दिखाएँ"
+    }
+  ],
   "settingsManifest.ui.remember_library_page_state.description": [
     {
       "type": 0,

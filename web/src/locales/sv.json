@@ -4047,6 +4047,18 @@
       "value": "Visa nya avsnitt först"
     }
   ],
+  "settingsManifest.ui.next_up_rewatch.description": [
+    {
+      "type": 0,
+      "value": "Fortsätt visa nästa avsnitt i Fortsätt titta och Nästa avsnitt när du ser om en serie som du har sett klart."
+    }
+  ],
+  "settingsManifest.ui.next_up_rewatch.label": [
+    {
+      "type": 0,
+      "value": "Visa omtittningar i Nästa avsnitt"
+    }
+  ],
   "settingsManifest.ui.remember_library_page_state.description": [
     {
       "type": 0,

@@ -4047,6 +4047,18 @@
       "value": "Показване първо на новите епизоди"
     }
   ],
+  "settingsManifest.ui.next_up_rewatch.description": [
+    {
+      "type": 0,
+      "value": "Епизодите в „Продължете да гледате“ и „Следващи епизоди“ продължават да напредват, когато гледате отново завършен сериал."
+    }
+  ],
+  "settingsManifest.ui.next_up_rewatch.label": [
+    {
+      "type": 0,
+      "value": "Повторно гледане в „Следващи епизоди“"
+    }
+  ],
   "settingsManifest.ui.remember_library_page_state.description": [
     {
       "type": 0,

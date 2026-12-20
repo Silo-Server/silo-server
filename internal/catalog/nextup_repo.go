@@ -23,7 +23,7 @@ type NextUpQuery struct {
 	AccessFilter     AccessFilter
 	Limit            int
 	EnableResumable  bool       // include in-progress episodes
-	EnableRewatching bool       // accepted but deferred (no-op)
+	EnableRewatching bool       // include the next episode of a completed series after a rewatch completion
 	DateCutoff       *time.Time // only series with activity after this date
 	// RankByRelease orders results by ActivityAt, so a series whose next
 	// episode was released after the profile finished the previous one moves
@@ -517,11 +517,14 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 		resultWhere = "\n\t\tWHERE " + strings.Join(resultConditions, "\n\t\t  AND ")
 	}
 
-	// When resumable items are disabled, suppress next-up only if the series has
-	// newer in-progress activity than the most recent completed episode. Older
-	// partial watches should not block the user's current progression. Once the
-	// anchor has moved off a special, a regular episode is measured against the
-	// regular completion the anchor moved to instead (any time, before the
+	// When resumable items are disabled, suppress next-up if the series has
+	// in-progress activity strictly newer than the most recent completed
+	// episode. (An active mid-episode rewatch on the anchor row itself is
+	// suppressed in the rewatch successor tier by anchor_position_seconds = 0,
+	// so unfinished shows keep surfacing their unwatched successor.) Older
+	// partial watches still do not block the user's current progression. Once
+	// the anchor has moved off a special, a regular episode is measured against
+	// the regular completion the anchor moved to instead (any time, before the
 	// first one).
 	inProgressExclusion := ""
 	if !q.EnableResumable {
@@ -559,12 +562,16 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 	// nor advance the cursor.
 	var completedEpisodesCTE string
 	if q.SeriesID != "" {
+		extraCols := ""
+		if q.EnableRewatching {
+			extraCols = ",\n\t\t\t\tuwp.media_item_id,\n\t\t\t\tuwp.position_seconds"
+		}
 		completedEpisodesCTE = fmt.Sprintf(`completed_episodes AS (
 			SELECT DISTINCT ON (e.series_id)
 				e.series_id,
 				e.season_number,
 				e.episode_number,
-				uwp.updated_at
+				uwp.updated_at%s
 			FROM user_watch_progress uwp
 			JOIN episodes e ON e.content_id = uwp.media_item_id
 			WHERE uwp.user_id = $1
@@ -581,7 +588,7 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 			  %s
 			  %s
 			ORDER BY e.series_id, uwp.updated_at DESC, e.season_number DESC, e.episode_number DESC
-		)`, seriesFilter, dateCutoffFilter)
+		)`, extraCols, seriesFilter, dateCutoffFilter)
 	} else {
 		// Picking the series and picking which of its episodes to anchor on are
 		// two different orderings, so they are two different steps.
@@ -601,8 +608,16 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 		// Pinning updated_at rather than re-sorting keeps this an index probe,
 		// and both rows carry the same updated_at, so cursor order and the
 		// reported CompletedAt are unchanged by the split.
-		anchorLateral := `JOIN LATERAL (
-				SELECT e_a.season_number, e_a.episode_number
+		anchorSelect := "e_a.season_number, e_a.episode_number"
+		walkAnchorCols := ""
+		completedExtraCols := ""
+		if q.EnableRewatching {
+			anchorSelect = "e_a.season_number, e_a.episode_number, e_a.content_id AS anchor_media_item_id, uwp_a.position_seconds AS anchor_position_seconds"
+			walkAnchorCols = "\n\t\t\t\t\tanchor.anchor_media_item_id,\n\t\t\t\t\tanchor.anchor_position_seconds,"
+			completedExtraCols = ", anchor_media_item_id AS media_item_id, anchor_position_seconds AS position_seconds"
+		}
+		anchorLateral := fmt.Sprintf(`JOIN LATERAL (
+				SELECT %s
 				FROM episodes e_a
 				JOIN user_watch_progress uwp_a
 				  ON uwp_a.media_item_id = e_a.content_id
@@ -621,14 +636,14 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 				  )
 				ORDER BY e_a.season_number DESC, e_a.episode_number DESC
 				LIMIT 1
-			) anchor ON TRUE`
+			) anchor ON TRUE`, anchorSelect)
 
 		completedEpisodesCTE = fmt.Sprintf(`RECURSIVE walk AS (
 			(
 				SELECT
 					pick.series_id,
 					anchor.season_number,
-					anchor.episode_number,
+					anchor.episode_number,%s
 					pick.updated_at,
 					pick.media_item_id,
 					%s AS seen,
@@ -659,7 +674,7 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 			SELECT
 				pick.series_id,
 				anchor.season_number,
-				anchor.episode_number,
+				anchor.episode_number,%s
 				pick.updated_at,
 				pick.media_item_id,
 				w.seen || pick.series_id,
@@ -690,11 +705,24 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 			WHERE w.n < %d
 		),
 		completed_episodes AS (
-			SELECT series_id, season_number, episode_number, updated_at
+			SELECT series_id, season_number, episode_number, updated_at%s
 			FROM walk
-		)`, seedSeen, cursorFilter, dateCutoffFilter+droppedFilter, anchorLateral,
-			dateCutoffFilter+droppedFilter, anchorLateral, nextUpAnchorMaxSeries)
+		)`, walkAnchorCols, seedSeen, cursorFilter, dateCutoffFilter+droppedFilter, anchorLateral,
+			walkAnchorCols, dateCutoffFilter+droppedFilter, anchorLateral, nextUpAnchorMaxSeries, completedExtraCols)
 	}
+
+	anchorsCTE := nextUpAnchorsSQL(q.EnableRewatching)
+	tier0PlayableSQL := ""
+	unwatchedPlayableSQL := ""
+	if q.EnableRewatching {
+		addArg := func(value any) int {
+			args = append(args, value)
+			return len(args)
+		}
+		tier0PlayableSQL = episodePlayableSQL("e2.content_id", q.AccessFilter, addArg)
+		unwatchedPlayableSQL = episodePlayableSQL("e_unw.content_id", q.AccessFilter, addArg)
+	}
+	successorLateral := nextUpSuccessorLateralSQL(q.EnableRewatching, tier0PlayableSQL, unwatchedPlayableSQL)
 
 	if q.SeriesID != "" {
 		query := fmt.Sprintf(`
@@ -709,25 +737,10 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 			%s
 		FROM %s es
 		JOIN media_items si ON si.content_id = es.series_id
-		JOIN LATERAL (
-			SELECT e2.content_id, e2.series_id, e2.season_number, e2.episode_number
-			FROM episodes e2
-			WHERE e2.series_id = es.series_id
-			  AND (e2.season_number, e2.episode_number) > (es.season_number, es.episode_number)
-			  AND EXISTS (SELECT 1 FROM media_files mf WHERE mf.episode_id = e2.content_id AND mf.missing_since IS NULL)
-			  AND NOT EXISTS (
-				  SELECT 1 FROM user_watch_progress uwp2
-				  WHERE uwp2.user_id = $1
-				    AND uwp2.profile_id = $2
-				    AND uwp2.media_item_id = e2.content_id
-				    AND (uwp2.completed = TRUE OR uwp2.position_seconds > 0)
-			  )
-			ORDER BY e2.season_number, e2.episode_number
-			LIMIT 1
-		) next_ep ON true
+		%s
 		%s%s
 		ORDER BY es.updated_at DESC
-		LIMIT $3`, completedEpisodesCTE, nextUpAnchorsCTE, inProgressExclusion, activityExpr, sourceTable, releaseLateral, resultWhere)
+		LIMIT $3`, completedEpisodesCTE, anchorsCTE, inProgressExclusion, activityExpr, sourceTable, successorLateral, releaseLateral, resultWhere)
 		return query, args
 	}
 
@@ -742,25 +755,10 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 			%s AS activity_at
 		FROM %s es
 		JOIN media_items si ON si.content_id = es.series_id
-		JOIN LATERAL (
-			SELECT e2.content_id, e2.series_id, e2.season_number, e2.episode_number
-			FROM episodes e2
-			WHERE e2.series_id = es.series_id
-			  AND (e2.season_number, e2.episode_number) > (es.season_number, es.episode_number)
-			  AND EXISTS (SELECT 1 FROM media_files mf WHERE mf.episode_id = e2.content_id AND mf.missing_since IS NULL)
-			  AND NOT EXISTS (
-				  SELECT 1 FROM user_watch_progress uwp2
-				  WHERE uwp2.user_id = $1
-				    AND uwp2.profile_id = $2
-				    AND uwp2.media_item_id = e2.content_id
-				    AND (uwp2.completed = TRUE OR uwp2.position_seconds > 0)
-			  )
-			ORDER BY e2.season_number, e2.episode_number
-			LIMIT 1
-		) next_ep ON true
+		%s
 		%s%s
 		ORDER BY es.updated_at DESC
-		LIMIT $3`, activityExpr, sourceTable, releaseLateral, resultWhere)
+		LIMIT $3`, activityExpr, sourceTable, successorLateral, releaseLateral, resultWhere)
 
 	query := fmt.Sprintf(`
 		WITH %s%s%s
@@ -787,7 +785,7 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 		LEFT JOIN (
 			%s
 		) r ON true
-		ORDER BY r.completed_at DESC NULLS LAST`, completedEpisodesCTE, nextUpAnchorsCTE, inProgressExclusion, resultQuery)
+		ORDER BY r.completed_at DESC NULLS LAST`, completedEpisodesCTE, anchorsCTE, inProgressExclusion, resultQuery)
 
 	return query, args
 }
@@ -796,22 +794,31 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 // resumable-first-episode lookup. Pulled out of listResumableFirstEpisodes
 // so the SeriesID-driven gate-drop is unit-testable without a live database.
 //
-// When q.SeriesID is set the WHERE clause is scoped to that series and the
-// "no completed episodes for this series" exclusion is dropped: the
-// show-detail tile is supposed to surface the in-progress episode even when
-// the user already finished earlier episodes of the same show. Without this
-// gate-drop the endpoint silently falls through to buildListNextUpQuery's
-// "next aired" row, which is the bug Codex flagged on PR #64.
+// When q.SeriesID is set and q.EnableRewatching is false, the WHERE clause is
+// scoped to that series and the "no completed episodes for this series"
+// exclusion is dropped: the show-detail tile is supposed to surface the
+// in-progress episode even when the user already finished earlier episodes of
+// the same show. Without this gate-drop the endpoint silently falls through to
+// buildListNextUpQuery's "next aired" row, which is the bug Codex flagged on
+// PR #64.
 //
-// When q.SeriesID is empty (global /Shows/NextUp) the gate is preserved —
-// series with completed episodes go through the main query, and this branch
-// only contributes "started but no episode finished yet" series.
+// When q.SeriesID is empty (global /Shows/NextUp), default mode keeps the
+// "no completed episodes" gate so this branch only contributes started series
+// with no completed anchor yet. When q.EnableRewatching is true, both global
+// and series-scoped queries allow a series' newest in-progress episode only
+// when no visible completion in that series is newer, so a stale paused
+// rewatch does not override a newer rewatch completion.
 func buildListResumableFirstEpisodesQuery(q NextUpQuery, inProgressIDs []string) (string, []interface{}) {
 	args := []interface{}{q.UserID, q.ProfileID, inProgressIDs}
 	seriesFilter := ""
 	if q.SeriesID != "" {
 		args = append(args, q.SeriesID)
 		seriesFilter = fmt.Sprintf(" AND e.series_id = $%d", len(args))
+	}
+	dateCutoffFilter := ""
+	if q.DateCutoff != nil && q.EnableRewatching {
+		args = append(args, *q.DateCutoff)
+		dateCutoffFilter = fmt.Sprintf(" AND uwp.updated_at >= $%d", len(args))
 	}
 
 	completedSeriesGate := `
@@ -823,8 +830,30 @@ func buildListResumableFirstEpisodesQuery(q NextUpQuery, inProgressIDs []string)
 			    AND uwp_c.completed = TRUE
 			    AND e_c.series_id = e.series_id
 		  )`
-	if q.SeriesID != "" {
+	if q.SeriesID != "" && !q.EnableRewatching {
 		completedSeriesGate = ""
+	} else if q.EnableRewatching {
+		// With rewatching enabled, a completed series that is mid-rewatch has
+		// no completed-next row from buildListNextUpQuery (because the anchor
+		// itself has position_seconds > 0). Allow its newest in-progress episode
+		// when no visible episode completion in the series is newer.
+		completedSeriesGate = `
+		  AND NOT EXISTS (
+			  SELECT 1 FROM user_watch_progress uwp_c
+			  JOIN episodes e_c ON e_c.content_id = uwp_c.media_item_id
+			  WHERE uwp_c.user_id = $1
+			    AND uwp_c.profile_id = $2
+			    AND uwp_c.completed = TRUE
+			    AND e_c.series_id = e.series_id
+			    AND uwp_c.updated_at > uwp.updated_at
+			    AND NOT EXISTS (
+				    SELECT 1 FROM user_history_hidden_items hhi_c
+				    WHERE hhi_c.user_id = uwp_c.user_id
+				      AND hhi_c.profile_id = uwp_c.profile_id
+				      AND hhi_c.media_item_id = uwp_c.media_item_id
+				      AND uwp_c.updated_at <= hhi_c.hidden_before
+			    )
+		  )`
 	}
 	if q.SeriesID == "" && len(q.droppedSeriesIDs) > 0 {
 		args = append(args, q.droppedSeriesIDs)
@@ -852,8 +881,8 @@ func buildListResumableFirstEpisodesQuery(q NextUpQuery, inProgressIDs []string)
 		WHERE uwp.user_id = $1
 		  AND uwp.profile_id = $2
 		  AND uwp.position_seconds > 0
-		  AND uwp.media_item_id = ANY($3)%s%s
-		ORDER BY e.series_id, uwp.updated_at DESC`, playable, seriesFilter, completedSeriesGate)
+		  AND uwp.media_item_id = ANY($3)%s%s%s
+		ORDER BY e.series_id, uwp.updated_at DESC`, playable, seriesFilter, dateCutoffFilter, completedSeriesGate)
 
 	return query, args
 }
@@ -862,11 +891,10 @@ func buildListResumableFirstEpisodesQuery(q NextUpQuery, inProgressIDs []string)
 //
 // Two callers, two semantics, one query:
 //
-//   - Global next-up (q.SeriesID == ""): only contribute series the user has
-//     never completed any episode of. Series with completed episodes go
-//     through buildListNextUpQuery's "next unwatched after the last
-//     completed" path; the resumable branch fills the gap for series that
-//     don't have a completed-episode anchor yet.
+//   - Global next-up (q.SeriesID == ""): in default mode, only contribute
+//     series the user has never completed any episode of; with
+//     q.EnableRewatching, also contribute a completed series' newest
+//     mid-rewatch episode when no later completion supersedes it.
 //   - Show-detail tile (q.SeriesID != ""): the in-progress episode wins
 //     unconditionally, even when the user has already completed earlier
 //     episodes in the same series. The completed-then-mid-watching-the-

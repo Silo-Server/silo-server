@@ -4113,6 +4113,18 @@
       "value": "Najprej prikaži nove epizode"
     }
   ],
+  "settingsManifest.ui.next_up_rewatch.description": [
+    {
+      "type": 0,
+      "value": "Ko znova gledate dokončano serijo, naj se epizode v vrsticah Nadaljuj z ogledom in Naslednje epizode še naprej pomikajo naprej."
+    }
+  ],
+  "settingsManifest.ui.next_up_rewatch.label": [
+    {
+      "type": 0,
+      "value": "Prikaži ponovne oglede v vrstici Naslednje epizode"
+    }
+  ],
   "settingsManifest.ui.remember_library_page_state.description": [
     {
       "type": 0,

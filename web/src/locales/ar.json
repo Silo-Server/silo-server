@@ -4161,6 +4161,18 @@
       "value": "عرض الحلقات الجديدة أولًا"
     }
   ],
+  "settingsManifest.ui.next_up_rewatch.description": [
+    {
+      "type": 0,
+      "value": "يواصل التقدّم في الحلقات ضمن «متابعة المشاهدة» و«الحلقات التالية» عندما تعيد مشاهدة مسلسل أكملته."
+    }
+  ],
+  "settingsManifest.ui.next_up_rewatch.label": [
+    {
+      "type": 0,
+      "value": "عرض إعادة المشاهدة في «الحلقات التالية»"
+    }
+  ],
   "settingsManifest.ui.remember_library_page_state.description": [
     {
       "type": 0,

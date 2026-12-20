@@ -4014,6 +4014,18 @@
       "value": "Tampilkan episode baru terlebih dahulu"
     }
   ],
+  "settingsManifest.ui.next_up_rewatch.description": [
+    {
+      "type": 0,
+      "value": "Episode di Lanjutkan menonton dan Episode berikutnya tetap bergeser maju saat Anda menonton ulang serial yang sudah selesai."
+    }
+  ],
+  "settingsManifest.ui.next_up_rewatch.label": [
+    {
+      "type": 0,
+      "value": "Tontonan ulang di Episode berikutnya"
+    }
+  ],
   "settingsManifest.ui.remember_library_page_state.description": [
     {
       "type": 0,

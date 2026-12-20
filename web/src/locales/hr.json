@@ -4080,6 +4080,18 @@
       "value": "Prvo prikaži nove epizode"
     }
   ],
+  "settingsManifest.ui.next_up_rewatch.description": [
+    {
+      "type": 0,
+      "value": "Nastavlja napredovanje epizoda u retcima Nastavi gledati i Sljedeće epizode kada ponovno gledate završenu seriju."
+    }
+  ],
+  "settingsManifest.ui.next_up_rewatch.label": [
+    {
+      "type": 0,
+      "value": "Prikaži ponovna gledanja u retku Sljedeće epizode"
+    }
+  ],
   "settingsManifest.ui.remember_library_page_state.description": [
     {
       "type": 0,

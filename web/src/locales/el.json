@@ -4047,6 +4047,18 @@
       "value": "Εμφάνιση νέων επεισοδίων πρώτα"
     }
   ],
+  "settingsManifest.ui.next_up_rewatch.description": [
+    {
+      "type": 0,
+      "value": "Συνέχιση της προόδου των επεισοδίων στις γραμμές «Συνέχεια παρακολούθησης» και «Επόμενα επεισόδια» όταν βλέπετε ξανά μια σειρά που έχετε ολοκληρώσει."
+    }
+  ],
+  "settingsManifest.ui.next_up_rewatch.label": [
+    {
+      "type": 0,
+      "value": "Εμφάνιση επαναληπτικών προβολών στα Επόμενα επεισόδια"
+    }
+  ],
   "settingsManifest.ui.remember_library_page_state.description": [
     {
       "type": 0,

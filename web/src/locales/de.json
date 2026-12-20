@@ -4055,6 +4055,18 @@
       "value": "Neue Folgen zuerst anzeigen"
     }
   ],
+  "settingsManifest.ui.next_up_rewatch.description": [
+    {
+      "type": 0,
+      "value": "Folgen in Weiterschauen und Nächste Folgen weiter fortsetzen, wenn du eine abgeschlossene Serie erneut ansiehst."
+    }
+  ],
+  "settingsManifest.ui.next_up_rewatch.label": [
+    {
+      "type": 0,
+      "value": "Erneutes Ansehen in Nächste Folgen anzeigen"
+    }
+  ],
   "settingsManifest.ui.remember_library_page_state.description": [
     {
       "type": 0,

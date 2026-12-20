@@ -15,7 +15,7 @@ import { useOptionalAuth } from "@/hooks/useAuth";
 import type { ShortcutTarget } from "@/lib/uiCustomization";
 import { bumpHomeRefreshSignal } from "@/pages/homeSurfaceRefresh";
 import { invalidateAdminDeviceOverrideCounts } from "./admin/userKeys";
-import { deviceKeys, libraryKeys, sectionKeys, settingsKeys } from "./keys";
+import { catalogKeys, deviceKeys, libraryKeys, sectionKeys, settingsKeys } from "./keys";
 import { refreshLocalizedMediaQueries } from "./mediaSurfaceRefresh";
 import { refusedOffline, settingWriteOptions } from "./settingWriteOffline";
 
@@ -446,6 +446,7 @@ const HOME_REFRESH_KEYS: ReadonlySet<string> = new Set([
   SETTING_KEYS.HOME_HIDE_WATCHED_ITEMS,
   SETTING_KEYS.UI_NEXT_UP_MODE,
   SETTING_KEYS.UI_NEXT_UP_NEW_RELEASES_FIRST,
+  SETTING_KEYS.UI_NEXT_UP_REWATCH,
 ]);
 
 // The Next Up settings also shape library pages, where the server adds the
@@ -453,6 +454,7 @@ const HOME_REFRESH_KEYS: ReadonlySet<string> = new Set([
 const LIBRARY_SECTION_REFRESH_KEYS: ReadonlySet<string> = new Set([
   SETTING_KEYS.UI_NEXT_UP_MODE,
   SETTING_KEYS.UI_NEXT_UP_NEW_RELEASES_FIRST,
+  SETTING_KEYS.UI_NEXT_UP_REWATCH,
 ]);
 
 function refreshHomeForSetting(queryClient: ReturnType<typeof useQueryClient>, key?: string) {
@@ -471,10 +473,16 @@ function refreshHomeForSetting(queryClient: ReturnType<typeof useQueryClient>, k
     )
     .then(() => bumpHomeRefreshSignal(queryClient));
   if (!LIBRARY_SECTION_REFRESH_KEYS.has(key)) return home;
-  return Promise.all([
+  const refreshes: Promise<unknown>[] = [
     home,
     queryClient.invalidateQueries({ queryKey: sectionKeys.libraryRoot() }),
-  ]).then(() => undefined);
+  ];
+  if (key === SETTING_KEYS.UI_NEXT_UP_REWATCH) {
+    // Rewatch mode also changes server-resolved series and season play_content_id
+    // across catalog details, seasons, and listings.
+    refreshes.push(queryClient.invalidateQueries({ queryKey: catalogKeys.all }));
+  }
+  return Promise.all(refreshes).then(() => undefined);
 }
 
 // A profile with a library limit gets its hidden libraries left out of the

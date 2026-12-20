@@ -4161,6 +4161,18 @@
       "value": "Сначала новые серии"
     }
   ],
+  "settingsManifest.ui.next_up_rewatch.description": [
+    {
+      "type": 0,
+      "value": "Продолжать показывать следующие серии в рядах «Продолжить просмотр» и «Следующие серии», когда вы заново смотрите уже просмотренный сериал."
+    }
+  ],
+  "settingsManifest.ui.next_up_rewatch.label": [
+    {
+      "type": 0,
+      "value": "Показывать повторные просмотры в ряду «Следующие серии»"
+    }
+  ],
   "settingsManifest.ui.remember_library_page_state.description": [
     {
       "type": 0,

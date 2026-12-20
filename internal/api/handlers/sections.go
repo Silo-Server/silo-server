@@ -1386,13 +1386,20 @@ func (h *SectionHandler) resolveSectionPlayableTargets(ctx context.Context, allI
 	if libraryID != nil && *libraryID > 0 {
 		libraryIDs = []int{*libraryID}
 	}
+	var adminDefaults settingsresolve.ServerSettings
+	if h.fetcher != nil {
+		adminDefaults = h.fetcher.AdminDefaults
+	}
+	profileID := apimw.GetProfileID(ctx)
+	store := h.sectionProgressStore(ctx)
 	resolvedTargets, err := h.playableTargets.ResolvePlayableTargets(ctx, catalog.PlayableTargetQuery{
-		UserID:        apimw.GetUserID(ctx),
-		ProfileID:     apimw.GetProfileID(ctx),
-		LibraryIDs:    libraryIDs,
-		Access:        viewerAccess,
-		Items:         inputs,
-		ProgressStore: h.sectionProgressStore(ctx),
+		UserID:           apimw.GetUserID(ctx),
+		ProfileID:        profileID,
+		LibraryIDs:       libraryIDs,
+		Access:           viewerAccess,
+		Items:            inputs,
+		ProgressStore:    store,
+		EnableRewatching: sections.NextUpRewatch(ctx, store, adminDefaults, profileID),
 	})
 	if err != nil {
 		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "resolving section playable targets", "component", "api", "error", err)

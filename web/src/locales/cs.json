@@ -4113,6 +4113,18 @@
       "value": "Zobrazit nové díly jako první"
     }
   ],
+  "settingsManifest.ui.next_up_rewatch.description": [
+    {
+      "type": 0,
+      "value": "Při opakovaném sledování dokončeného seriálu dál posouvat díly v řádcích Pokračovat ve sledování a Další díly."
+    }
+  ],
+  "settingsManifest.ui.next_up_rewatch.label": [
+    {
+      "type": 0,
+      "value": "Zobrazit opakované sledování v řádku Další díly"
+    }
+  ],
   "settingsManifest.ui.remember_library_page_state.description": [
     {
       "type": 0,

@@ -4047,6 +4047,18 @@
       "value": "Uudet jaksot ensin"
     }
   ],
+  "settingsManifest.ui.next_up_rewatch.description": [
+    {
+      "type": 0,
+      "value": "Jaksot etenevät edelleen riveillä Jatka katsomista ja Seuraavat jaksot, kun katsot loppuun katsotun sarjan uudelleen."
+    }
+  ],
+  "settingsManifest.ui.next_up_rewatch.label": [
+    {
+      "type": 0,
+      "value": "Uudelleenkatselut Seuraavat jaksot -rivillä"
+    }
+  ],
   "settingsManifest.ui.remember_library_page_state.description": [
     {
       "type": 0,

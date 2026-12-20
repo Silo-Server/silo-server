@@ -4014,6 +4014,18 @@
       "value": "แสดงตอนใหม่ก่อน"
     }
   ],
+  "settingsManifest.ui.next_up_rewatch.description": [
+    {
+      "type": 0,
+      "value": "เลื่อนไปยังตอนต่อไปในดูต่อและตอนถัดไปต่อเมื่อคุณดูซีรีส์ที่ดูจบแล้วซ้ำ"
+    }
+  ],
+  "settingsManifest.ui.next_up_rewatch.label": [
+    {
+      "type": 0,
+      "value": "แสดงการดูซ้ำในตอนถัดไป"
+    }
+  ],
   "settingsManifest.ui.remember_library_page_state.description": [
     {
       "type": 0,

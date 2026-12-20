@@ -1127,6 +1127,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			detailSvc,
 			providerIDRepo,
 		)
+		itemsHandler.AdminDefaults = adminDefaults
 		if catalogSearchService != nil {
 			itemsHandler.SetCatalogSearchProvider(catalogSearchService.Provider())
 		}

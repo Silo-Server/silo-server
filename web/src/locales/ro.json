@@ -4080,6 +4080,18 @@
       "value": "Episoade noi mai întâi"
     }
   ],
+  "settingsManifest.ui.next_up_rewatch.description": [
+    {
+      "type": 0,
+      "value": "Episoadele avansează în continuare în Continuați vizionarea și Episoade următoare când revizionați un serial vizionat integral."
+    }
+  ],
+  "settingsManifest.ui.next_up_rewatch.label": [
+    {
+      "type": 0,
+      "value": "Afișarea revizionărilor în Episoade următoare"
+    }
+  ],
   "settingsManifest.ui.remember_library_page_state.description": [
     {
       "type": 0,

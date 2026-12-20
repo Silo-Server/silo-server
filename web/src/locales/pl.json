@@ -4113,6 +4113,18 @@
       "value": "Nowe odcinki na początku"
     }
   ],
+  "settingsManifest.ui.next_up_rewatch.description": [
+    {
+      "type": 0,
+      "value": "Nadal przesuwaj odcinki w rzędach Kontynuuj oglądanie i Następne odcinki, gdy ponownie oglądasz obejrzany już serial."
+    }
+  ],
+  "settingsManifest.ui.next_up_rewatch.label": [
+    {
+      "type": 0,
+      "value": "Pokazuj powtórki w rzędzie Następne odcinki"
+    }
+  ],
   "settingsManifest.ui.remember_library_page_state.description": [
     {
       "type": 0,

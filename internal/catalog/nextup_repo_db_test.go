@@ -394,3 +394,326 @@ func TestResumableNextUpWaitsForAccessibleFilePostgres(t *testing.T) {
 		t.Errorf("Next Up = %v, want the visible series' second episode", rows)
 	}
 }
+
+type rewatchTestSeed struct {
+	unfinished       string
+	unfinishedPaused string
+	midRewatch       string
+	want             map[string]string
+}
+
+type rewatchSeeder struct {
+	f       nextUpSpecialsFixture
+	histSeq int
+}
+
+func (s *rewatchSeeder) epID(series string, season, episode int) string {
+	return fmt.Sprintf("%s-s%02de%02d", series, season, episode)
+}
+
+func (s *rewatchSeeder) seedEpisodes(t *testing.T, series string, eps ...nextUpTestEpisode) {
+	t.Helper()
+	s.f.exec(t, `INSERT INTO media_items (content_id,type,title) VALUES ($1,'series',$1)`, series)
+	for _, ep := range eps {
+		id := s.epID(series, ep.season, ep.number)
+		s.f.exec(t, `INSERT INTO episodes (content_id,series_id,season_number,episode_number,title) VALUES ($1,$2,$3,$4,$1)`, id, series, ep.season, ep.number)
+		s.f.exec(t, `INSERT INTO media_files (episode_id,media_folder_id,file_path) VALUES ($1,$2,$3)`, id, s.f.folder, "/"+id)
+	}
+}
+
+func (s *rewatchSeeder) setProgress(t *testing.T, id string, pos float64, completed bool, at time.Time) {
+	t.Helper()
+	s.f.exec(t, `INSERT INTO user_watch_progress (user_id,profile_id,media_item_id,position_seconds,completed,updated_at)
+		VALUES ($1,$2,$3,$4,$5,$6)
+		ON CONFLICT (user_id,profile_id,media_item_id) DO UPDATE SET
+			position_seconds = EXCLUDED.position_seconds,
+			completed = EXCLUDED.completed,
+			updated_at = EXCLUDED.updated_at`,
+		s.f.userID, s.f.profileID, id, pos, completed, at)
+}
+
+func (s *rewatchSeeder) complete(t *testing.T, id, source string, at time.Time) {
+	t.Helper()
+	s.setProgress(t, id, 0, true, at)
+	s.histSeq++
+	s.f.exec(t, `INSERT INTO user_watch_history (id,user_id,profile_id,media_item_id,watched_at,duration_seconds,completed,source)
+		VALUES ($1,$2,$3,$4,$5,1800,true,$6)`,
+		fmt.Sprintf("%s-h-%d", s.f.prefix, s.histSeq), s.f.userID, s.f.profileID, id, at, source)
+}
+
+func (s *rewatchSeeder) hideBefore(t *testing.T, id string, before time.Time) {
+	t.Helper()
+	s.f.exec(t, `INSERT INTO user_history_hidden_items (user_id,profile_id,media_item_id,hidden_before)
+		VALUES ($1,$2,$3,$4)
+		ON CONFLICT (user_id,profile_id,media_item_id) DO UPDATE SET hidden_before = GREATEST(user_history_hidden_items.hidden_before, EXCLUDED.hidden_before)`,
+		s.f.userID, s.f.profileID, id, before)
+}
+
+func seedNextUpRewatchExtraSeries(t *testing.T, s *rewatchSeeder, base time.Time, want map[string]string) string {
+	t.Helper()
+	e1, e2, e3 := nextUpTestEpisode{1, 1, false}, nextUpTestEpisode{1, 2, false}, nextUpTestEpisode{1, 3, false}
+
+	// Unwatched-then-bulk-marked: old history is behind hidden_before, so bulk manual mark must not start rewatch.
+	sUnmarkBulk := s.f.prefix + "-unmark-bulk"
+	s.seedEpisodes(t, sUnmarkBulk, e1, e2, e3)
+	s.complete(t, s.epID(sUnmarkBulk, 1, 1), "playback", base)
+	s.complete(t, s.epID(sUnmarkBulk, 1, 2), "playback", base.Add(time.Hour))
+	s.complete(t, s.epID(sUnmarkBulk, 1, 3), "playback", base.Add(2*time.Hour))
+	s.hideBefore(t, s.epID(sUnmarkBulk, 1, 1), base.Add(12*time.Hour))
+	s.complete(t, s.epID(sUnmarkBulk, 1, 1), "manual", base.Add(24*time.Hour))
+	want[sUnmarkBulk] = ""
+
+	// Unfinished show with an earlier unwatched gap (E1 unwatched, E2+E3 watched, E2 replayed): must not return watched E3.
+	sEarlierGap := s.f.prefix + "-earlier-gap"
+	s.seedEpisodes(t, sEarlierGap, e1, e2, e3)
+	s.complete(t, s.epID(sEarlierGap, 1, 2), "playback", base)
+	s.complete(t, s.epID(sEarlierGap, 1, 3), "playback", base.Add(time.Hour))
+	s.complete(t, s.epID(sEarlierGap, 1, 2), "playback", base.Add(24*time.Hour))
+	want[sEarlierGap] = ""
+
+	// Watching a skipped earlier episode for the very first time must not start a rewatch of E2.
+	sFirstWatchEarlier := s.f.prefix + "-first-earlier"
+	s.seedEpisodes(t, sFirstWatchEarlier, e1, e2, e3)
+	s.complete(t, s.epID(sFirstWatchEarlier, 1, 2), "playback", base)
+	s.complete(t, s.epID(sFirstWatchEarlier, 1, 3), "playback", base.Add(time.Hour))
+	s.complete(t, s.epID(sFirstWatchEarlier, 1, 1), "playback", base.Add(24*time.Hour))
+	want[sFirstWatchEarlier] = ""
+
+	// Immediate successor E2 paused earlier, then E1 replayed: must hold back rather than skipping E2 to E3.
+	sPausedSuccessor := s.f.prefix + "-paused-next"
+	s.seedEpisodes(t, sPausedSuccessor, e1, e2, e3)
+	s.complete(t, s.epID(sPausedSuccessor, 1, 1), "playback", base)
+	s.complete(t, s.epID(sPausedSuccessor, 1, 2), "playback", base.Add(time.Hour))
+	s.complete(t, s.epID(sPausedSuccessor, 1, 3), "playback", base.Add(2*time.Hour))
+	s.setProgress(t, s.epID(sPausedSuccessor, 1, 2), 400, true, base.Add(12*time.Hour))
+	s.complete(t, s.epID(sPausedSuccessor, 1, 1), "playback", base.Add(24*time.Hour))
+	want[sPausedSuccessor] = ""
+
+	// Unfinished series with E1 paused during rewatch while E3 is unwatched: must keep returning E3 (default & rewatch).
+	sUnfinishedPaused := s.f.prefix + "-unfin-paused"
+	s.seedEpisodes(t, sUnfinishedPaused, e1, e2, e3)
+	s.complete(t, s.epID(sUnfinishedPaused, 1, 1), "playback", base)
+	s.complete(t, s.epID(sUnfinishedPaused, 1, 2), "playback", base.Add(time.Hour))
+	s.setProgress(t, s.epID(sUnfinishedPaused, 1, 1), 300, true, base.Add(24*time.Hour))
+	want[sUnfinishedPaused] = s.epID(sUnfinishedPaused, 1, 3)
+
+	return sUnfinishedPaused
+}
+
+func seedNextUpRewatchSeries(t *testing.T, f nextUpSpecialsFixture, base time.Time) rewatchTestSeed {
+	t.Helper()
+	s := &rewatchSeeder{f: f}
+	e1, e2, e3, sp1 := nextUpTestEpisode{1, 1, false}, nextUpTestEpisode{1, 2, false}, nextUpTestEpisode{1, 3, false}, nextUpTestEpisode{0, 1, false}
+
+	sPlayback := f.prefix + "-playback"
+	s.seedEpisodes(t, sPlayback, e1, e2, e3)
+	s.complete(t, s.epID(sPlayback, 1, 1), "playback", base)
+	s.complete(t, s.epID(sPlayback, 1, 2), "playback", base.Add(time.Hour))
+	s.complete(t, s.epID(sPlayback, 1, 3), "playback", base.Add(2*time.Hour))
+	s.complete(t, s.epID(sPlayback, 1, 1), "playback", base.Add(24*time.Hour))
+
+	sFinale := f.prefix + "-finale"
+	s.seedEpisodes(t, sFinale, e1, e2)
+	s.complete(t, s.epID(sFinale, 1, 1), "playback", base)
+	s.complete(t, s.epID(sFinale, 1, 2), "playback", base.Add(time.Hour))
+	s.complete(t, s.epID(sFinale, 1, 2), "playback", base.Add(24*time.Hour))
+
+	sUnfinished := f.prefix + "-unfinished"
+	s.seedEpisodes(t, sUnfinished, e1, e2, e3)
+	s.complete(t, s.epID(sUnfinished, 1, 1), "playback", base)
+	s.complete(t, s.epID(sUnfinished, 1, 2), "playback", base.Add(time.Hour))
+	s.complete(t, s.epID(sUnfinished, 1, 1), "playback", base.Add(24*time.Hour))
+
+	sMidRewatch := f.prefix + "-mid"
+	s.seedEpisodes(t, sMidRewatch, e1, e2)
+	s.complete(t, s.epID(sMidRewatch, 1, 1), "playback", base)
+	s.complete(t, s.epID(sMidRewatch, 1, 2), "playback", base.Add(time.Hour))
+	s.setProgress(t, s.epID(sMidRewatch, 1, 1), 600, true, base.Add(24*time.Hour))
+
+	sCleared := f.prefix + "-cleared"
+	s.seedEpisodes(t, sCleared, e1, e2, e3)
+	s.complete(t, s.epID(sCleared, 1, 1), "playback", base)
+	s.complete(t, s.epID(sCleared, 1, 2), "playback", base.Add(time.Hour))
+	s.complete(t, s.epID(sCleared, 1, 3), "playback", base.Add(2*time.Hour))
+	s.setProgress(t, s.epID(sCleared, 1, 1), 0, true, base.Add(24*time.Hour))
+
+	sBulkManual := f.prefix + "-bulk-manual"
+	s.seedEpisodes(t, sBulkManual, e1, e2, e3)
+	s.complete(t, s.epID(sBulkManual, 1, 2), "playback", base)
+	s.complete(t, s.epID(sBulkManual, 1, 3), "playback", base.Add(time.Hour))
+	s.complete(t, s.epID(sBulkManual, 1, 1), "manual", base.Add(24*time.Hour))
+
+	sManualRewatch := f.prefix + "-manual-rewatch"
+	s.seedEpisodes(t, sManualRewatch, e1, e2)
+	s.complete(t, s.epID(sManualRewatch, 1, 1), "playback", base)
+	s.complete(t, s.epID(sManualRewatch, 1, 2), "playback", base.Add(time.Hour))
+	s.complete(t, s.epID(sManualRewatch, 1, 1), "manual", base.Add(24*time.Hour))
+
+	sImported := f.prefix + "-imported"
+	s.seedEpisodes(t, sImported, e1, e2)
+	s.complete(t, s.epID(sImported, 1, 2), "import", base)
+	s.complete(t, s.epID(sImported, 1, 1), "import", base.Add(24*time.Hour))
+
+	sSpecialDone := f.prefix + "-special-done"
+	s.seedEpisodes(t, sSpecialDone, sp1, e1, e2)
+	s.complete(t, s.epID(sSpecialDone, 1, 1), "playback", base)
+	s.complete(t, s.epID(sSpecialDone, 1, 2), "playback", base.Add(time.Hour))
+	s.complete(t, s.epID(sSpecialDone, 0, 1), "playback", base.Add(24*time.Hour))
+
+	sSpecialMid := f.prefix + "-special-mid"
+	s.seedEpisodes(t, sSpecialMid, sp1, e1, e2, e3)
+	s.complete(t, s.epID(sSpecialMid, 1, 1), "playback", base)
+	s.complete(t, s.epID(sSpecialMid, 1, 2), "playback", base.Add(time.Hour))
+	s.complete(t, s.epID(sSpecialMid, 1, 3), "playback", base.Add(2*time.Hour))
+	s.complete(t, s.epID(sSpecialMid, 1, 1), "playback", base.Add(24*time.Hour))
+	s.complete(t, s.epID(sSpecialMid, 0, 1), "playback", base.Add(25*time.Hour))
+
+	want := map[string]string{
+		sPlayback: s.epID(sPlayback, 1, 2), sFinale: "", sUnfinished: s.epID(sUnfinished, 1, 3),
+		sMidRewatch: "", sCleared: "", sBulkManual: "", sManualRewatch: s.epID(sManualRewatch, 1, 2),
+		sImported: "", sSpecialDone: "", sSpecialMid: s.epID(sSpecialMid, 1, 2),
+	}
+	sUnfinishedPaused := seedNextUpRewatchExtraSeries(t, s, base, want)
+
+	return rewatchTestSeed{
+		unfinished:       sUnfinished,
+		unfinishedPaused: sUnfinishedPaused,
+		midRewatch:       sMidRewatch,
+		want:             want,
+	}
+}
+
+func TestNextUpRewatchPostgres(t *testing.T) {
+	ctx := t.Context()
+	f := newNextUpSpecialsFixture(t)
+	repo := NewNextUpRepository(f.pool, pgstore.NewPostgresProvider(f.pool))
+	base := time.Date(2026, 1, 10, 12, 0, 0, 0, time.UTC)
+	seed := seedNextUpRewatchSeries(t, f, base)
+
+	// Default (EnableRewatching=false): both unfinished series appear (including the one with a paused E1 rewatch).
+	offGlobal, err := repo.ListNextUp(ctx, NextUpQuery{UserID: f.userID, ProfileID: f.profileID, Limit: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotOff := make(map[string]string, len(offGlobal))
+	for _, r := range offGlobal {
+		gotOff[r.SeriesID] = r.ContentID
+	}
+	wantOff := map[string]string{
+		seed.unfinished:       seed.unfinished + "-s01e03",
+		seed.unfinishedPaused: seed.unfinishedPaused + "-s01e03",
+	}
+	if len(gotOff) != len(wantOff) || gotOff[seed.unfinished] != wantOff[seed.unfinished] || gotOff[seed.unfinishedPaused] != wantOff[seed.unfinishedPaused] {
+		t.Fatalf("EnableRewatching=false global = %v, want %v", gotOff, wantOff)
+	}
+
+	// EnableRewatching=true, EnableResumable=false: check both global and series-scoped.
+	onGlobal, err := repo.ListNextUp(ctx, NextUpQuery{UserID: f.userID, ProfileID: f.profileID, Limit: 20, EnableRewatching: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotGlobal := make(map[string]string, len(onGlobal))
+	for _, r := range onGlobal {
+		gotGlobal[r.SeriesID] = r.ContentID
+	}
+	for series, want := range seed.want {
+		scoped, err := repo.ListNextUp(ctx, NextUpQuery{
+			UserID: f.userID, ProfileID: f.profileID, SeriesID: series, Limit: 5, EnableRewatching: true,
+		})
+		if err != nil {
+			t.Fatalf("series-scoped %s: %v", series, err)
+		}
+		var gotScoped string
+		if len(scoped) > 0 {
+			gotScoped = scoped[0].ContentID
+		}
+		if gotScoped != want || gotGlobal[series] != want {
+			t.Errorf("%s: got scoped=%q global=%q, want %q", series, gotScoped, gotGlobal[series], want)
+		}
+	}
+
+	// EnableRewatching=true, EnableResumable=true: mid-episode rewatch returns S01E01 (resumable),
+	// and respects DateCutoff.
+	wantMid := seed.midRewatch + "-s01e01"
+	onResumableGlobal, err := repo.ListNextUp(ctx, NextUpQuery{
+		UserID: f.userID, ProfileID: f.profileID, Limit: 20, EnableRewatching: true, EnableResumable: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var foundMidGlobal *NextUpResult
+	for i := range onResumableGlobal {
+		if onResumableGlobal[i].SeriesID == seed.midRewatch {
+			foundMidGlobal = &onResumableGlobal[i]
+		}
+	}
+	if foundMidGlobal == nil || foundMidGlobal.ContentID != wantMid || !foundMidGlobal.IsResumable {
+		t.Errorf("mid-rewatch global resumable = %+v, want resumable %s", foundMidGlobal, wantMid)
+	}
+	cutoffAfter := base.Add(48 * time.Hour)
+	cutoffGlobal, err := repo.ListNextUp(ctx, NextUpQuery{
+		UserID: f.userID, ProfileID: f.profileID, Limit: 20, EnableRewatching: true, EnableResumable: true, DateCutoff: &cutoffAfter,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range cutoffGlobal {
+		if r.SeriesID == seed.midRewatch {
+			t.Errorf("mid-rewatch must be excluded when older than DateCutoff, got %+v", r)
+		}
+	}
+	onResumableScoped, err := repo.ListNextUp(ctx, NextUpQuery{
+		UserID: f.userID, ProfileID: f.profileID, SeriesID: seed.midRewatch, Limit: 5, EnableRewatching: true, EnableResumable: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(onResumableScoped) != 1 || onResumableScoped[0].ContentID != wantMid || !onResumableScoped[0].IsResumable {
+		t.Errorf("mid-rewatch scoped resumable = %+v, want resumable %s", onResumableScoped, wantMid)
+	}
+	assertQualityCappedRewatch(t, ctx, f, repo, base)
+}
+
+func assertQualityCappedRewatch(t *testing.T, ctx context.Context, f nextUpSpecialsFixture, repo *NextUpRepository, base time.Time) {
+	t.Helper()
+	// Inaccessible unwatched episode (exceeds quality ceiling) must not block rewatch of accessible episodes.
+	sCap := f.prefix + "-quality-cap"
+	s := &rewatchSeeder{f: f, histSeq: 900}
+	s.seedEpisodes(t, sCap, nextUpTestEpisode{1, 1, false}, nextUpTestEpisode{1, 2, false}, nextUpTestEpisode{1, 3, false})
+	f.exec(t, `UPDATE media_files SET resolution = '2160p' WHERE episode_id = $1`, s.epID(sCap, 1, 1))
+	f.exec(t, `UPDATE media_files SET resolution = '1080p' WHERE episode_id IN ($1, $2)`, s.epID(sCap, 1, 2), s.epID(sCap, 1, 3))
+	s.complete(t, s.epID(sCap, 1, 2), "playback", base)
+	s.complete(t, s.epID(sCap, 1, 3), "playback", base.Add(time.Hour))
+	s.complete(t, s.epID(sCap, 1, 2), "playback", base.Add(24*time.Hour))
+	capped, err := repo.ListNextUp(ctx, NextUpQuery{
+		UserID: f.userID, ProfileID: f.profileID, SeriesID: sCap, Limit: 5,
+		EnableRewatching: true, AccessFilter: AccessFilter{MaxPlaybackQuality: "1080p"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantCapped := s.epID(sCap, 1, 3)
+	if len(capped) != 1 || capped[0].ContentID != wantCapped {
+		t.Errorf("quality-capped rewatch = %+v, want %s", capped, wantCapped)
+	}
+
+	// Trailing inaccessible episode (E3 exceeds quality ceiling) must not shadow valid rewatch E2 after replaying E1.
+	sTrail := f.prefix + "-quality-trail"
+	s.seedEpisodes(t, sTrail, nextUpTestEpisode{1, 1, false}, nextUpTestEpisode{1, 2, false}, nextUpTestEpisode{1, 3, false})
+	f.exec(t, `UPDATE media_files SET resolution = '1080p' WHERE episode_id IN ($1, $2)`, s.epID(sTrail, 1, 1), s.epID(sTrail, 1, 2))
+	f.exec(t, `UPDATE media_files SET resolution = '2160p' WHERE episode_id = $1`, s.epID(sTrail, 1, 3))
+	s.complete(t, s.epID(sTrail, 1, 1), "playback", base)
+	s.complete(t, s.epID(sTrail, 1, 2), "playback", base.Add(time.Hour))
+	s.complete(t, s.epID(sTrail, 1, 1), "playback", base.Add(24*time.Hour))
+	trailed, err := repo.ListNextUp(ctx, NextUpQuery{
+		UserID: f.userID, ProfileID: f.profileID, SeriesID: sTrail, Limit: 5,
+		EnableRewatching: true, AccessFilter: AccessFilter{MaxPlaybackQuality: "1080p"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantTrailed := s.epID(sTrail, 1, 2)
+	if len(trailed) != 1 || trailed[0].ContentID != wantTrailed {
+		t.Errorf("trailing quality-capped rewatch = %+v, want %s", trailed, wantTrailed)
+	}
+}

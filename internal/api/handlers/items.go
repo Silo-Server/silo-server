@@ -26,6 +26,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/overlays"
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
 	"github.com/Silo-Server/silo-server/internal/sections"
+	"github.com/Silo-Server/silo-server/internal/settingsresolve"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/watchstate"
 	"github.com/Silo-Server/silo-server/internal/watchsync"
@@ -118,6 +119,7 @@ type ItemsHandler struct {
 	EventsHub                *evt.Hub
 	UserRepo                 *auth.UserRepository
 	AccessGroups             access.GroupPolicyProvider // optional; resolves inherited library access when no scope is in context
+	AdminDefaults            settingsresolve.ServerSettings
 	MarkerPopulation         MarkerPopulationService
 	MarkerFileResolver       FilePathResolver
 	MarkerImageURLs          interface {
@@ -634,12 +636,13 @@ func (h *ItemsHandler) resolvePlayableTargets(ctx context.Context, v ItemViewer,
 	}
 	store, _, _ := h.viewerUserStore(ctx, v)
 	targets, err := h.playableTargets.ResolveTargets(ctx, catalog.PlayableTargetQuery{
-		UserID:        v.accountID(ctx),
-		ProfileID:     v.ProfileID,
-		LibraryIDs:    libraryIDs,
-		Access:        filter,
-		Items:         inputs,
-		ProgressStore: store,
+		UserID:           v.accountID(ctx),
+		ProfileID:        v.ProfileID,
+		LibraryIDs:       libraryIDs,
+		Access:           filter,
+		Items:            inputs,
+		ProgressStore:    store,
+		EnableRewatching: sections.NextUpRewatch(ctx, store, h.AdminDefaults, v.ProfileID),
 	})
 	if err != nil {
 		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "resolving playable poster targets", "component", "api", "error", err)

@@ -4096,6 +4096,18 @@
       "value": "Vispirms rādīt jaunās epizodes"
     }
   ],
+  "settingsManifest.ui.next_up_rewatch.description": [
+    {
+      "type": 0,
+      "value": "Turpināt virzīt epizodes rindās „Turpināt skatīties” un „Nākamās epizodes”, kad atkārtoti skatāties pabeigtu seriālu."
+    }
+  ],
+  "settingsManifest.ui.next_up_rewatch.label": [
+    {
+      "type": 0,
+      "value": "Rādīt atkārtotas skatīšanās sadaļā „Nākamās epizodes”"
+    }
+  ],
   "settingsManifest.ui.remember_library_page_state.description": [
     {
       "type": 0,

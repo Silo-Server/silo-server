@@ -4067,6 +4067,18 @@
       "value": "Yeni bölümleri önce göster"
     }
   ],
+  "settingsManifest.ui.next_up_rewatch.description": [
+    {
+      "type": 0,
+      "value": "Tamamlanmış bir diziyi tekrar izlediğinizde “İzlemeye devam et” ve “Sıradaki bölümler” satırlarında bölümler ilerlemeye devam eder."
+    }
+  ],
+  "settingsManifest.ui.next_up_rewatch.label": [
+    {
+      "type": 0,
+      "value": "Tekrar izlemeleri “Sıradaki bölümler” satırında göster"
+    }
+  ],
   "settingsManifest.ui.remember_library_page_state.description": [
     {
       "type": 0,

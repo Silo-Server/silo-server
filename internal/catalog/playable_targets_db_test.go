@@ -717,3 +717,137 @@ func (c *writeCountingConn) Write(b []byte) (int, error) {
 	c.writes.Add(1)
 	return c.Conn.Write(b)
 }
+
+func TestPlayableTargetsRewatchPostgres(t *testing.T) {
+	ctx := t.Context()
+	f := newNextUpSpecialsFixture(t)
+	series := f.prefix + "-series"
+	ep1 := series + "-s01e01"
+	ep2 := series + "-s01e02"
+	ep3 := series + "-s01e03"
+	sp1 := series + "-s00e01"
+	seasonID := series + "-S01"
+
+	f.exec(t, `INSERT INTO media_items (content_id,type,title) VALUES ($1,'series',$1)`, series)
+	f.exec(t, `INSERT INTO episodes (content_id,series_id,season_number,episode_number,title) VALUES ($1,$2,0,1,$1)`, sp1, series)
+	f.exec(t, `INSERT INTO media_files (episode_id,media_folder_id,file_path) VALUES ($1,$2,$3)`, sp1, f.folder, "/"+sp1)
+	for n, id := range []string{ep1, ep2, ep3} {
+		f.exec(t, `INSERT INTO episodes (content_id,series_id,season_number,episode_number,title) VALUES ($1,$2,1,$3,$1)`, id, series, n+1)
+		f.exec(t, `INSERT INTO media_files (episode_id,media_folder_id,file_path) VALUES ($1,$2,$3)`, id, f.folder, "/"+id)
+	}
+
+	base := time.Date(2026, 2, 1, 12, 0, 0, 0, time.UTC)
+	for i, id := range []string{ep1, ep2, ep3} {
+		at := base.Add(time.Duration(i) * time.Hour)
+		f.exec(t, `INSERT INTO user_watch_progress (user_id,profile_id,media_item_id,position_seconds,completed,updated_at) VALUES ($1,$2,$3,0,true,$4)`,
+			f.userID, f.profileID, id, at)
+		f.exec(t, `INSERT INTO user_watch_history (id,user_id,profile_id,media_item_id,watched_at,duration_seconds,completed,source) VALUES ($1,$2,$3,$4,$5,1800,true,'playback')`,
+			fmt.Sprintf("%s-init-%d", f.prefix, i), f.userID, f.profileID, id, at)
+	}
+
+	progressStore, err := pgstore.NewPostgresProvider(f.pool).ForUser(ctx, f.userID)
+	if err != nil {
+		t.Fatalf("create progress store: %v", err)
+	}
+	generalStore := generalPathProgressStore{delegate: progressStore}
+	resolver := NewPlayableTargetResolver(f.pool)
+	seasonNum := 1
+	seriesInput := PlayableTargetInput{ContentID: series, Type: "series"}
+	seasonInput := PlayableTargetInput{ContentID: seasonID, Type: "season", SeriesID: series, SeasonNumber: &seasonNum}
+
+	resolveBoth := func(enableRewatching bool, label, wantSeries, wantSeason string) {
+		t.Helper()
+		for _, path := range []struct {
+			name  string
+			store PlayableTargetProgressStore
+		}{
+			{"postgres", progressStore},
+			{"general", generalStore},
+		} {
+			targets, err := resolver.Resolve(ctx, PlayableTargetQuery{
+				UserID:           f.userID,
+				ProfileID:        f.profileID,
+				Access:           AccessFilter{AllowedLibraryIDs: []int{f.folder}},
+				Items:            []PlayableTargetInput{seriesInput, seasonInput},
+				ProgressStore:    path.store,
+				EnableRewatching: enableRewatching,
+			})
+			if err != nil {
+				t.Fatalf("%s (%s, rewatch=%v): %v", label, path.name, enableRewatching, err)
+			}
+			if targets[seriesInput.Key()] != wantSeries || targets[seasonInput.Key()] != wantSeason {
+				t.Fatalf("%s (%s, rewatch=%v): series=%q season=%q, want series=%q season=%q",
+					label, path.name, enableRewatching, targets[seriesInput.Key()], targets[seasonInput.Key()], wantSeries, wantSeason)
+			}
+		}
+	}
+
+	// Simulate ClearResumePosition on E1 without a rewatch completion:
+	// series falls back to unwatched special S00E01, season falls back to S01E01.
+	f.exec(t, `UPDATE user_watch_progress SET updated_at = $4 WHERE user_id=$1 AND profile_id=$2 AND media_item_id=$3`,
+		f.userID, f.profileID, ep1, base.Add(24*time.Hour))
+	resolveBoth(true, "after ClearResumePosition", sp1, ep1)
+
+	// Real playback rewatch of E1:
+	// EnableRewatching=false keeps unwatched special S00E01 / S01E01;
+	// EnableRewatching=true advances both series and season to S01E02 (not S00E01).
+	rewatchAt := base.Add(48 * time.Hour)
+	f.exec(t, `UPDATE user_watch_progress SET updated_at = $4, position_seconds = 0 WHERE user_id=$1 AND profile_id=$2 AND media_item_id=$3`,
+		f.userID, f.profileID, ep1, rewatchAt)
+	f.exec(t, `INSERT INTO user_watch_history (id,user_id,profile_id,media_item_id,watched_at,duration_seconds,completed,source) VALUES ($1,$2,$3,$4,$5,1800,true,'playback')`,
+		f.prefix+"-rewatch-1", f.userID, f.profileID, ep1, rewatchAt)
+	resolveBoth(false, "EnableRewatching=false", sp1, ep1)
+	resolveBoth(true, "EnableRewatching=true after E1 rewatch", ep2, ep2)
+
+	// Mid-episode rewatch of E2 -> EnableRewatching=true resumes E2.
+	f.exec(t, `UPDATE user_watch_progress SET position_seconds = 300, updated_at = $4 WHERE user_id=$1 AND profile_id=$2 AND media_item_id=$3`,
+		f.userID, f.profileID, ep2, rewatchAt.Add(10*time.Minute))
+	resolveBoth(true, "mid-rewatch E2", ep2, ep2)
+
+	// Stale paused rewatch on E1 superseded by newer rewatch completion of E2 -> advances to E3 (both paths).
+	f.exec(t, `UPDATE user_watch_progress SET position_seconds = 200, updated_at = $4 WHERE user_id=$1 AND profile_id=$2 AND media_item_id=$3`,
+		f.userID, f.profileID, ep1, rewatchAt.Add(20*time.Minute))
+	e2RewatchAt := rewatchAt.Add(30 * time.Minute)
+	f.exec(t, `UPDATE user_watch_progress SET position_seconds = 0, updated_at = $4 WHERE user_id=$1 AND profile_id=$2 AND media_item_id=$3`,
+		f.userID, f.profileID, ep2, e2RewatchAt)
+	f.exec(t, `INSERT INTO user_watch_history (id,user_id,profile_id,media_item_id,watched_at,duration_seconds,completed,source) VALUES ($1,$2,$3,$4,$5,1800,true,'playback')`,
+		f.prefix+"-rewatch-2", f.userID, f.profileID, ep2, e2RewatchAt)
+	resolveBoth(true, "stale E1 resume superseded by E2 rewatch", ep3, ep3)
+
+	// Missing anchor file: lose E2's file (with E1 resume cleared) -> both postgres and general agree
+	// (E1 was itself rewatched at rewatchAt > E3's initial watch, so both advance to E3; then removing
+	// E1's rewatch history leaves only E2 rewatched, and both fall back to sp1 / ep1).
+	f.exec(t, `UPDATE user_watch_progress SET position_seconds = 0 WHERE user_id=$1 AND profile_id=$2 AND media_item_id=$3`,
+		f.userID, f.profileID, ep1)
+	f.exec(t, `UPDATE media_files SET missing_since = NOW() WHERE episode_id = $1`, ep2)
+	resolveBoth(true, "anchor E2 file missing with prior E1 rewatch", ep3, ep3)
+	f.exec(t, `DELETE FROM user_watch_history WHERE id = $1`, f.prefix+"-rewatch-1")
+	resolveBoth(true, "anchor E2 file missing without prior E1 rewatch", sp1, ep1)
+	assertSpecialsOnlyFallbackRewatch(t, f, series, sp1, ep1, ep3, base, resolveBoth)
+}
+
+func assertSpecialsOnlyFallbackRewatch(
+	t *testing.T,
+	f nextUpSpecialsFixture,
+	series, sp1, ep1, ep3 string,
+	base time.Time,
+	resolveBoth func(enableRewatching bool, label, wantSeries, wantSeason string),
+) {
+	t.Helper()
+	// All regular episodes lose files while two specials remain playable and S00E01 is rewatched -> both paths advance to S00E02.
+	sp2 := series + "-s00e02"
+	f.exec(t, `INSERT INTO episodes (content_id,series_id,season_number,episode_number,title) VALUES ($1,$2,0,2,$1)`, sp2, series)
+	f.exec(t, `INSERT INTO media_files (episode_id,media_folder_id,file_path) VALUES ($1,$2,$3)`, sp2, f.folder, "/"+sp2)
+	f.exec(t, `UPDATE media_files SET missing_since = NOW() WHERE episode_id IN ($1, $2)`, ep1, ep3)
+	for i, sp := range []string{sp1, sp2} {
+		at := base.Add(time.Duration(i) * time.Hour)
+		f.exec(t, `INSERT INTO user_watch_progress (user_id,profile_id,media_item_id,position_seconds,completed,updated_at) VALUES ($1,$2,$3,0,true,$4)`, f.userID, f.profileID, sp, at)
+		f.exec(t, `INSERT INTO user_watch_history (id,user_id,profile_id,media_item_id,watched_at,duration_seconds,completed,source) VALUES ($1,$2,$3,$4,$5,1800,true,'playback')`,
+			fmt.Sprintf("%s-sp-init-%d", f.prefix, i), f.userID, f.profileID, sp, at)
+	}
+	spRewatchAt := base.Add(72 * time.Hour)
+	f.exec(t, `UPDATE user_watch_progress SET updated_at = $4 WHERE user_id=$1 AND profile_id=$2 AND media_item_id=$3`, f.userID, f.profileID, sp1, spRewatchAt)
+	f.exec(t, `INSERT INTO user_watch_history (id,user_id,profile_id,media_item_id,watched_at,duration_seconds,completed,source) VALUES ($1,$2,$3,$4,$5,1800,true,'playback')`,
+		f.prefix+"-sp-rewatch-1", f.userID, f.profileID, sp1, spRewatchAt)
+	resolveBoth(true, "only specials playable after regular files missing", sp2, "")
+}

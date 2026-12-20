@@ -14,8 +14,10 @@ import { useHomeLayoutExport } from "@/hooks/queries/homeRows/useHomeLayoutExpor
 import { useProfileHomeRowsAdapter } from "@/hooks/queries/homeRows/useProfileHomeRowsAdapter";
 import { useUserLibraries } from "@/hooks/queries/libraries";
 import {
+  settingsCapabilitiesSupportKey,
   useEffectiveSettings,
   useSetSettingValue,
+  useSettingsCapabilities,
   type SettingIdentity,
 } from "@/hooks/queries/settingValues";
 import { useProfileDefaultWriter } from "@/hooks/queries/profileDefaults";
@@ -41,10 +43,14 @@ import { toast } from "sonner";
 import { holdsCollections } from "@/lib/sectionTypes";
 
 const PROFILE_SCOPE: SettingIdentity = { scope: "profile" };
-const HOME_PREFERENCE_KEYS = [
+const BASE_HOME_PREFERENCE_KEYS = [
   SETTING_KEYS.HOME_HIDE_WATCHED_ITEMS,
   SETTING_KEYS.UI_NEXT_UP_MODE,
   SETTING_KEYS.UI_NEXT_UP_NEW_RELEASES_FIRST,
+] as const;
+const HOME_PREFERENCE_KEYS_WITH_REWATCH = [
+  ...BASE_HOME_PREFERENCE_KEYS,
+  SETTING_KEYS.UI_NEXT_UP_REWATCH,
 ] as const;
 
 /**
@@ -93,12 +99,20 @@ export default function HomeScreenSettings() {
   // Set when a confirmed delete takes away the control that opened its dialog.
   const removedOpener = useRef(false);
 
-  const homePreferences = useEffectiveSettings({ keys: HOME_PREFERENCE_KEYS });
+  const settingsCapabilities = useSettingsCapabilities();
+  const supportsRewatchNextUp = settingsCapabilitiesSupportKey(
+    settingsCapabilities.data,
+    SETTING_KEYS.UI_NEXT_UP_REWATCH,
+  );
+  const homePreferences = useEffectiveSettings({
+    keys: supportsRewatchNextUp ? HOME_PREFERENCE_KEYS_WITH_REWATCH : BASE_HOME_PREFERENCE_KEYS,
+  });
   const saveHomePreference = useSetSettingValue();
   const hideWatchedItems =
     homePreferences.data?.[SETTING_KEYS.HOME_HIDE_WATCHED_ITEMS]?.value === true;
   const newReleasesFirst =
     homePreferences.data?.[SETTING_KEYS.UI_NEXT_UP_NEW_RELEASES_FIRST]?.value === true;
+  const rewatchNextUp = homePreferences.data?.[SETTING_KEYS.UI_NEXT_UP_REWATCH]?.value === true;
   // Next up is device-overridable, so it saves through the writer that also
   // clears a device row shadowing the profile's choice.
   const nextUpWriter = useProfileDefaultWriter(homePreferences.data);
@@ -286,6 +300,17 @@ export default function HomeScreenSettings() {
     );
   }
 
+  function handleRewatchNextUpChange(enabled: boolean) {
+    saveHomePreference.mutate(
+      {
+        key: SETTING_KEYS.UI_NEXT_UP_REWATCH,
+        value: enabled,
+        identity: PROFILE_SCOPE,
+      },
+      { onError: () => toast.error(t("web.settings.homeScreen.saveFailed")) },
+    );
+  }
+
   function handleHideWatchedItemsChange(enabled: boolean) {
     saveHomePreference.mutate(
       { key: SETTING_KEYS.HOME_HIDE_WATCHED_ITEMS, value: enabled, identity: PROFILE_SCOPE },
@@ -338,6 +363,13 @@ export default function HomeScreenSettings() {
         onNewReleasesFirstReset={() =>
           resetToServerDefault(SETTING_KEYS.UI_NEXT_UP_NEW_RELEASES_FIRST)
         }
+        rewatchNextUp={rewatchNextUp}
+        rewatchNextUpChosen={
+          homePreferences.data?.[SETTING_KEYS.UI_NEXT_UP_REWATCH]?.source === "profile"
+        }
+        showRewatchNextUp={supportsRewatchNextUp}
+        onRewatchNextUpChange={handleRewatchNextUpChange}
+        onRewatchNextUpReset={() => resetToServerDefault(SETTING_KEYS.UI_NEXT_UP_REWATCH)}
         hideWatched={hideWatchedItems}
         onHideWatchedChange={handleHideWatchedItemsChange}
         loaded={homePreferences.data !== undefined}
