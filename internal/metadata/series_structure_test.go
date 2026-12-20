@@ -509,6 +509,36 @@ func TestMergeSeriesStructure_AlternateOrderPlaces(t *testing.T) {
 			},
 			want: []string{"t3", ""},
 		},
+		{
+			// Where S1E1 falls in the default order is unknown, so the
+			// gap before the shared ID can't be counted.
+			name: "gap past an episode without default numbers",
+			tmdb: []EpisodeResult{
+				{SeasonNumber: 1, EpisodeNumber: 1, AirDate: "2024-03-07"},
+				{SeasonNumber: 1, EpisodeNumber: 2, AirDate: "2024-03-14", DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(2)},
+				{SeasonNumber: 1, EpisodeNumber: 3, AirDate: "2024-03-21", DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(3), ProviderIDs: map[string]string{"imdb": "tt3"}},
+			},
+			tvdb: []EpisodeResult{
+				datedEpisode(1, 1, "2024-03-08", map[string]string{"tvdb": "t1"}),
+				datedEpisode(1, 3, "2024-03-22", map[string]string{"tvdb": "t3", "imdb": "tt3"}),
+			},
+			want: []string{"", "", "t3"},
+		},
+		{
+			// TMDB lists default S1E1 twice, so that place names neither.
+			name: "place two episodes share",
+			tmdb: []EpisodeResult{
+				{SeasonNumber: 1, EpisodeNumber: 1, AirDate: "2024-03-07", DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(3), ProviderIDs: map[string]string{"imdb": "tt3"}},
+				{SeasonNumber: 1, EpisodeNumber: 2, AirDate: "2024-03-14", DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(1)},
+				{SeasonNumber: 1, EpisodeNumber: 3, AirDate: "2024-03-21", DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(1)},
+			},
+			tvdb: []EpisodeResult{
+				datedEpisode(1, 1, "2024-03-15", map[string]string{"tvdb": "t1"}),
+				datedEpisode(1, 2, "2024-03-22", map[string]string{"tvdb": "t2"}),
+				datedEpisode(1, 3, "2024-03-08", map[string]string{"tvdb": "t3", "imdb": "tt3"}),
+			},
+			want: []string{"t3", "", ""},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tmdb := providerStructure{slug: "tmdb", episodes: tc.tmdb}

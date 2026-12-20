@@ -299,7 +299,8 @@ func searchStructureProvider(providers []providerStructure, episodeChain []strin
 // The other provider numbers its episodes in its default order, so passes 2
 // to 5 read a structure episode's numbers and order as its place in its own
 // provider's default order (bridgePlaces): in a DVD order, the same numbers
-// can name another episode.
+// can name another episode. Passes 4 and 5 run only when every structure
+// episode has a place of its own.
 //
 // Anything else stays unmatched: a wrong match would put one episode's data,
 // and later its watch history, on another.
@@ -343,7 +344,7 @@ func bridgeEpisodes(structure []*EpisodeResult, other []EpisodeResult) map[int]*
 			otherByDate[date] = append(otherByDate[date], i)
 		}
 	}
-	places := bridgePlaces(structure)
+	places, complete := bridgePlaces(structure)
 	for date, indexes := range otherByDate {
 		targets := structureByDate[date]
 		if len(targets) != len(indexes) {
@@ -369,50 +370,52 @@ func bridgeEpisodes(structure []*EpisodeResult, other []EpisodeResult) map[int]*
 		}
 	}
 
-	pairSameNumbers(placeIndex(places), other, matched, taken, pair, func(episode, target *EpisodeResult) bool {
+	byPlace := make(map[episodeResultKey]*EpisodeResult, len(places))
+	for episode, place := range places {
+		byPlace[place] = episode
+	}
+	pairSameNumbers(byPlace, other, matched, taken, pair, func(episode, target *EpisodeResult) bool {
 		date := episodeAirDate(episode.AirDate)
 		return date != "" && episodeAirDate(target.AirDate) == date
 	})
 
-	bridgeGaps(places, other, matched, taken, pair)
-	bridgeDayApart(places, other, matched, taken, pair)
+	// Passes 4 and 5 count and position the whole listing, which an episode
+	// without a place of its own leaves unknown.
+	if complete {
+		bridgeGaps(places, other, matched, taken, pair)
+		bridgeDayApart(places, byPlace, other, matched, taken, pair)
+	}
 	return matched
 }
 
-// bridgePlaces gives each structure episode its place in its provider's
+// bridgePlaces gives structure episodes their places in their provider's
 // default order (defaultPlace), the numbering other providers use. A provider
 // answering for another order gives each episode its default numbers, so when
-// any episode has them, one without them has no default place and is left
-// out: its own numbers belong to the other order. Two episodes can still share
-// a place, which then names neither (placeIndex).
-func bridgePlaces(structure []*EpisodeResult) map[*EpisodeResult]episodeResultKey {
+// any episode has them, one without them has no place: its own numbers belong
+// to the other order. A place two episodes share names neither, so neither
+// gets it. complete reports whether every episode has a place of its own.
+func bridgePlaces(structure []*EpisodeResult) (places map[*EpisodeResult]episodeResultKey, complete bool) {
 	hasDefault := func(episode *EpisodeResult) bool {
 		return episode.DefaultSeasonNumber != nil && episode.DefaultEpisodeNumber != nil
 	}
 	otherOrder := slices.ContainsFunc(structure, hasDefault)
-	places := make(map[*EpisodeResult]episodeResultKey, len(structure))
+	places = make(map[*EpisodeResult]episodeResultKey, len(structure))
+	holders := make(map[episodeResultKey]int, len(structure))
 	for _, episode := range structure {
 		if otherOrder && !hasDefault(episode) {
 			continue
 		}
 		season, number := defaultPlace(*episode)
-		places[episode] = episodeResultKey{seasonNumber: season, episodeNumber: number}
+		place := episodeResultKey{seasonNumber: season, episodeNumber: number}
+		places[episode] = place
+		holders[place]++
 	}
-	return places
-}
-
-// placeIndex looks structure episodes up by place. A place two episodes share
-// maps to nil, so it pairs with neither.
-func placeIndex(places map[*EpisodeResult]episodeResultKey) map[episodeResultKey]*EpisodeResult {
-	index := make(map[episodeResultKey]*EpisodeResult, len(places))
 	for episode, place := range places {
-		if _, shared := index[place]; shared {
-			index[place] = nil
-			continue
+		if holders[place] > 1 {
+			delete(places, episode)
 		}
-		index[place] = episode
 	}
-	return index
+	return places, len(places) == len(structure)
 }
 
 // placedRun sorts episodes by place and reports whether each has one and
@@ -455,15 +458,12 @@ func pairSameNumbers(byNumbers map[episodeResultKey]*EpisodeResult, other []Epis
 // match always wins. It pairs only in regular seasons where both providers
 // list the same places, each once, and no match pairs different places in
 // either season: a provider that splits or merges an episode numbers the rest
-// of that season apart, and providers number specials independently. A match
-// whose structure episode has no place counts as one that pairs apart.
-func bridgeDayApart(places map[*EpisodeResult]episodeResultKey, other []EpisodeResult,
-	matched map[int]*EpisodeResult, taken map[*EpisodeResult]bool, pair func(int, *EpisodeResult)) {
+// of that season apart, and providers number specials independently.
+func bridgeDayApart(places map[*EpisodeResult]episodeResultKey, byPlace map[episodeResultKey]*EpisodeResult,
+	other []EpisodeResult, matched map[int]*EpisodeResult, taken map[*EpisodeResult]bool, pair func(int, *EpisodeResult)) {
 	listed := make(map[episodeResultKey][2]int) // times structure and other list each place
-	for _, place := range places {
-		n := listed[place]
-		n[0]++
-		listed[place] = n
+	for place := range byPlace {
+		listed[place] = [2]int{1, 0}
 	}
 	for _, episode := range other {
 		key := episodeResultKey{seasonNumber: episode.SeasonNumber, episodeNumber: episode.EpisodeNumber}
@@ -478,15 +478,13 @@ func bridgeDayApart(places map[*EpisodeResult]episodeResultKey, other []EpisodeR
 		}
 	}
 	for i, target := range matched {
-		place, ok := places[target]
-		if !ok || other[i].SeasonNumber != place.seasonNumber || other[i].EpisodeNumber != place.episodeNumber {
+		place := places[target]
+		if other[i].SeasonNumber != place.seasonNumber || other[i].EpisodeNumber != place.episodeNumber {
 			numberedApart[other[i].SeasonNumber] = true
-			if ok {
-				numberedApart[place.seasonNumber] = true
-			}
+			numberedApart[place.seasonNumber] = true
 		}
 	}
-	pairSameNumbers(placeIndex(places), other, matched, taken, pair, func(episode, target *EpisodeResult) bool {
+	pairSameNumbers(byPlace, other, matched, taken, pair, func(episode, target *EpisodeResult) bool {
 		season := episode.SeasonNumber
 		return season > 0 && !numberedApart[season] && airDatesWithinADay(episode.AirDate, target.AirDate)
 	})
