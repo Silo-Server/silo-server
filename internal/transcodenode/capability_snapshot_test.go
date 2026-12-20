@@ -256,7 +256,7 @@ func TestHWCapabilitiesServeValidatedRoutesDuringVulkanRetry(t *testing.T) {
 		<-time.After(unsettledCapabilitySnapshotTTL)
 
 		var builds atomic.Int32
-		release := make(chan struct{})
+		release := make(chan struct{}, 1)
 		defer close(release)
 		s.capabilityBuildAdmitted = func() {
 			builds.Add(1)
@@ -286,5 +286,12 @@ func TestHWCapabilitiesServeValidatedRoutesDuringVulkanRetry(t *testing.T) {
 		if builds.Load() != 1 {
 			t.Fatalf("started %d rebuilds, want one shared retry", builds.Load())
 		}
+
+		// A tick also saw the retry due, but the request finished it
+		// before the tick could claim the refresh.
+		release <- struct{}{}
+		synctest.Wait()
+		s.capabilityBuildAdmitted = func() { t.Fatal("a stale tick rebuilt the new snapshot") }
+		s.refreshCapabilitySnapshot(t.Context())
 	})
 }

@@ -132,6 +132,9 @@ func testVAAPISharedSDR(t *testing.T, device, filters string) {
 			if strings.Contains(args, "tonemap_vaapi=") {
 				fallback = true
 			}
+			if !fallback && strings.Contains(args, VAAPIFilter(SourceSDRBT709)) {
+				return nil, context.DeadlineExceeded
+			}
 			if !fallback && !strings.Contains(args, "libplacebo=") {
 				return nil, errors.New("temporary SDR failure")
 			}
@@ -285,6 +288,18 @@ func testVulkanTimeouts(t *testing.T, device, filters string) {
 // The worker can retry Vulkan while starting a recipe from its last
 // report. Keep those routes usable even when the refresh itself fails.
 func TestProbeAvailableKeepsValidatedRoutesDuringVulkanRetry(t *testing.T) {
+	for name, failure := range map[string]error{
+		"listing deadline": context.DeadlineExceeded,
+		"listing failed":   errors.New("FFmpeg exited"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			testFailedVulkanRefresh(t, failure)
+		})
+	}
+}
+
+func testFailedVulkanRefresh(t *testing.T, failure error) {
+	t.Helper()
 	resetProbeCache(t)
 	const device = "/dev/dri/renderD999"
 	caps := ProbeResult{Capabilities: Capabilities{
@@ -304,8 +319,9 @@ func TestProbeAvailableKeepsValidatedRoutesDuringVulkanRetry(t *testing.T) {
 			if slices.Contains(args, "-filters") {
 				close(started)
 				<-release
+				return nil, failure
 			}
-			return nil, context.DeadlineExceeded
+			return nil, nil
 		}
 		_, err := probeCached(t.Context(), "/ffmpeg-retry", BackendVAAPI, device, run, time.Now)
 		done <- err
@@ -338,8 +354,8 @@ func TestProbeAvailableKeepsValidatedRoutesDuringVulkanRetry(t *testing.T) {
 		t.Errorf("canceled caller received a partial inventory: %v, %v", got, err)
 	}
 	close(release)
-	if err := <-done; !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("fresh probe returned %v, want its own deadline", err)
+	if err := <-done; !errors.Is(err, failure) {
+		t.Errorf("fresh probe returned %v, want %v", err, failure)
 	}
 	check("after failed retry")
 }

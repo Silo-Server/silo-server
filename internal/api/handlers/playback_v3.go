@@ -1942,16 +1942,20 @@ func (h *PlaybackHandler) transcodeEligibilityV3(ctx context.Context, result pla
 			if !hasAllStringsV3(entry.transportFeatures, playback.HLSSubtitleRenditionTransportFeaturesV3(result)) {
 				continue
 			}
+			if planRequiresToneMapV3(result.Plan) {
+				// A move skips the initial inventory pass. Retry in the background
+				// even if the worker couldn't advertise any tone mapping yet.
+				if entry.toneMapRetryDue(time.Now()) {
+					h.refreshRemoteCapabilitiesV3(v3NodeCapabilityKey{target: nodeauth.TargetTranscode, url: nodepool.NormalizeNodeURL(nodeURL)})
+				}
+				if !entry.toneMapCapabilities.Supports(result.ToneMapMode, result.ToneMapSourceKind) {
+					continue
+				}
+			}
 			// A rehomed rendition whose plan record is gone has no plan to
 			// check transformations against, as at that session's own start.
 			if result.Plan != nil && validateAdvertisedTransformationsV3(result.Plan, entry.transformations) != nil {
 				continue
-			}
-			if planRequiresToneMapV3(result.Plan) {
-				capabilities, err := h.remoteToneMapCapabilitiesV3(ctx, nodeURL, "", "")
-				if err != nil || !capabilities.Supports(result.ToneMapMode, result.ToneMapSourceKind) {
-					continue
-				}
 			}
 			capable[nodeURL] = struct{}{}
 		}

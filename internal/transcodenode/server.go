@@ -701,7 +701,7 @@ func (s *Server) cachedCapabilitySnapshot(key transcodeCapabilityKey) (playback.
 	if !now.Before(snap.refreshAt) && snap.info.VulkanTimedOut() && s.capabilityRefreshing.CompareAndSwap(false, true) {
 		// The build has its own deadline and serves later clients even
 		// after the request that noticed the retry has gone away.
-		go s.runCapabilityRefresh(context.Background())
+		go s.runCapabilityRefresh(context.Background(), false)
 	}
 	return snap.info, true
 }
@@ -1913,7 +1913,9 @@ func (s *Server) StartCapabilitySnapshots(ctx context.Context, ready <-chan stru
 			case <-ready:
 			}
 		}
-		s.refreshCapabilitySnapshot(ctx)
+		if s.capabilityRefreshing.CompareAndSwap(false, true) {
+			s.runCapabilityRefresh(ctx, true)
+		}
 		ticker := time.NewTicker(unsettledCapabilityRefreshInterval)
 		defer ticker.Stop()
 		for {
@@ -1921,9 +1923,7 @@ func (s *Server) StartCapabilitySnapshots(ctx context.Context, ready <-chan stru
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				if s.capabilitySnapshotDue(time.Now()) {
-					s.refreshCapabilitySnapshot(ctx)
-				}
+				s.refreshCapabilitySnapshot(ctx)
 			}
 		}
 	}()
@@ -1947,12 +1947,17 @@ func (s *Server) capabilitySnapshotDue(now time.Time) bool {
 
 func (s *Server) refreshCapabilitySnapshot(ctx context.Context) {
 	if s.capabilityRefreshing.CompareAndSwap(false, true) {
-		s.runCapabilityRefresh(ctx)
+		s.runCapabilityRefresh(ctx, false)
 	}
 }
 
-func (s *Server) runCapabilityRefresh(ctx context.Context) {
+func (s *Server) runCapabilityRefresh(ctx context.Context, startup bool) {
 	defer s.capabilityRefreshing.Store(false)
+	// A refresh may have finished between a request reading the snapshot
+	// and claiming the retry. Only startup always rebuilds.
+	if !startup && !s.capabilitySnapshotDue(time.Now()) {
+		return
+	}
 	snap := s.cachedCapability.Load()
 	previous := s.storedCapabilityHash()
 	info, err := s.buildCapabilitySnapshot(ctx)

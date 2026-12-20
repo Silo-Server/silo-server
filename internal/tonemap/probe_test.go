@@ -258,7 +258,8 @@ func TestProbeCallerCancellationDoesNotCancelSharedProbe(t *testing.T) {
 		}
 		select {
 		case <-release:
-			return nil, errors.New("unavailable")
+			// The command completed, but listed no usable filters.
+			return nil, nil
 		case <-ctx.Done():
 			sharedCancelled.Store(true)
 			return nil, ctx.Err()

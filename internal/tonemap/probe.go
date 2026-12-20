@@ -229,69 +229,91 @@ func probeWithRunner(
 	run CommandRunner,
 	checkDeviceAccess bool,
 ) (ProbeResult, hardwareProbeVerdict, bool, error) {
-	var transientErr error
-	timedOut := ""
-	dolbyVisionUnsettled := false
-	var vulkanTried, vulkanTimeouts []SourceKind
-	trackingRunner := func(commandCtx context.Context, kind SourceKind, name string, args ...string) ([]byte, error) {
-		output, err := run(commandCtx, name, args...)
-		commandErr := commandCtx.Err()
-		if commandErr == nil && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
-			commandErr = err
+	commands := &inventoryRunner{run: run}
+	capabilities, verdict, err := probeInventory(ctx, ffmpegPath, hardwareBackend, hardwareDevice, commands, checkDeviceAccess)
+	if err := errors.Join(commands.unfinished, ctx.Err()); err != nil {
+		verdict.timedOut = commands.timedOut
+		if verdict.timedOut == "" {
+			verdict.timedOut = "the probe as a whole"
 		}
-		// A slow Vulkan start says nothing about software, other HDR
-		// kinds or VAAPI without Vulkan. This includes the optional RPU
-		// conversion, whose own timeout needs the same short retry.
-		if slices.Contains(args, vulkanDeviceArg) {
-			vulkanTried = append(vulkanTried, kind)
-			if errors.Is(commandErr, context.DeadlineExceeded) && ctx.Err() == nil {
-				vulkanTimeouts = append(vulkanTimeouts, kind)
-				return output, commandErr
-			}
-		}
-		if err != nil && kind == SourceDolbyVision && ctx.Err() == nil {
-			if !hasToken(output, "option 'apply_dovi'") && !hasToken(output, "option 'apply_dolbyvision'") {
-				dolbyVisionUnsettled = true
-			}
-			return output, err
-		}
-		if commandErr != nil {
-			transientErr = errors.Join(transientErr, commandErr)
-			if timedOut == "" {
-				timedOut = probeCommandKind(args)
-			}
-		}
-		return output, err
+		return ProbeResult{}, verdict, false, err
 	}
-	capabilities, verdict := probeInventory(ctx, ffmpegPath, hardwareBackend, hardwareDevice, trackingRunner, checkDeviceAccess)
-	transientErr = errors.Join(transientErr, ctx.Err())
-	if transientErr != nil {
-		if timedOut == "" {
-			timedOut = "the probe as a whole"
+	if err != nil {
+		return ProbeResult{}, verdict, false, err
+	}
+	for _, check := range commands.sharedSDR {
+		if check.deadline != nil {
+			verdict.timedOut = "hardware test conversion"
+			return ProbeResult{}, verdict, false, check.deadline
 		}
-		return ProbeResult{}, hardwareProbeVerdict{filter: verdict.filter, timedOut: timedOut}, false, transientErr
 	}
 	result := ProbeResult{Capabilities: capabilities}
-	if len(vulkanTimeouts) > 0 {
+	if len(commands.vulkanTimeouts) > 0 {
 		// With a listed fallback, an opening PQ timeout skips the rest
 		// of the Vulkan checks. They need a retry too. A conversion that
 		// actually ran and was refused has a definitive answer.
 		for _, kind := range smokeKindsForFilter(HardwareFilterLibplacebo) {
-			if slices.Contains(vulkanTimeouts, kind) || !slices.Contains(vulkanTried, kind) {
+			if slices.Contains(commands.vulkanTimeouts, kind) || !slices.Contains(commands.vulkanTried, kind) {
 				result.MarkVulkanTimeout(kind)
 			}
 		}
 	}
-	return result, verdict, dolbyVisionUnsettled, nil
+	return result, verdict, commands.dolbyVisionUnsettled, nil
 }
 
-// inventoryRunner identifies a failed conversion by its input kind without
-// parsing FFmpeg filter strings. Listing commands have no source kind.
-type inventoryRunner func(context.Context, SourceKind, string, ...string) ([]byte, error)
+// inventoryRunner records the outcome of one probe. Listing commands have
+// no source kind. Only the two AMD filters share SDR checks.
+type inventoryRunner struct {
+	run                         CommandRunner
+	unfinished                  error
+	timedOut                    string
+	dolbyVisionUnsettled        bool
+	vulkanTried, vulkanTimeouts []SourceKind
+	sharedSDR                   []sdrCheck
+}
 
-func (run inventoryRunner) forKind(kind SourceKind) CommandRunner {
+func (r *inventoryRunner) forKind(kind SourceKind) CommandRunner {
 	return func(ctx context.Context, name string, args ...string) ([]byte, error) {
-		return run(ctx, kind, name, args...)
+		var check *sdrCheck
+		if r.sharedSDR != nil && IsSDRSource(kind) {
+			check = r.sdrCheck(args)
+			if check.passed {
+				return nil, ctx.Err()
+			}
+		}
+		output, err := r.run(ctx, name, args...)
+		commandErr := ctx.Err()
+		if commandErr == nil && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
+			commandErr = err
+		}
+		if check != nil && commandErr == nil && err == nil {
+			check.passed = true
+			check.deadline = nil
+		}
+		if slices.Contains(args, vulkanDeviceArg) {
+			r.vulkanTried = append(r.vulkanTried, kind)
+			if errors.Is(commandErr, context.DeadlineExceeded) {
+				r.vulkanTimeouts = append(r.vulkanTimeouts, kind)
+				return output, commandErr
+			}
+		}
+		if check != nil && errors.Is(commandErr, context.DeadlineExceeded) {
+			check.deadline = commandErr
+			return output, commandErr
+		}
+		if err != nil && kind == SourceDolbyVision {
+			if !hasToken(output, "option 'apply_dovi'") && !hasToken(output, "option 'apply_dolbyvision'") {
+				r.dolbyVisionUnsettled = true
+			}
+			return output, err
+		}
+		if commandErr != nil {
+			r.unfinished = errors.Join(r.unfinished, commandErr)
+			if r.timedOut == "" {
+				r.timedOut = probeCommandKind(args)
+			}
+		}
+		return output, err
 	}
 }
 
@@ -553,9 +575,9 @@ func probeCommandKind(args []string) string {
 func probeInventory(
 	ctx context.Context,
 	ffmpegPath, hardwareBackend, hardwareDevice string,
-	run inventoryRunner,
+	run *inventoryRunner,
 	checkDeviceAccess bool,
-) (Capabilities, hardwareProbeVerdict) {
+) (Capabilities, hardwareProbeVerdict, error) {
 	if strings.TrimSpace(ffmpegPath) == "" {
 		ffmpegPath = "ffmpeg"
 	}
@@ -565,13 +587,11 @@ func probeInventory(
 	filters, filterErr := runBounded(ctx, run.forKind(""), ffmpegPath, ffmpegHideBannerArg, "-filters")
 	encoders, encoderErr := runBounded(ctx, run.forKind(""), ffmpegPath, ffmpegHideBannerArg, "-encoders")
 	if filterErr != nil || encoderErr != nil {
-		verdict.failure = "could not list FFmpeg filters and encoders"
-		return Capabilities{}, verdict
+		return nil, verdict, fmt.Errorf("list FFmpeg filters and encoders: %w", errors.Join(filterErr, encoderErr))
 	}
 	fixturePath, cleanupFixture, fixtureErr := writeDecodeProbeFixture()
 	if fixtureErr != nil {
-		verdict.failure = "could not write the probe's test frame"
-		return Capabilities{}, verdict
+		return nil, verdict, fmt.Errorf("write tone-map test frame: %w", fixtureErr)
 	}
 	defer cleanupFixture()
 
@@ -585,12 +605,12 @@ func probeInventory(
 	if hwOK {
 		capabilities = append(capabilities, hwCap)
 	}
-	return capabilities, verdict
+	return capabilities, verdict, nil
 }
 
 func probeSoftwareCapability(
 	ctx context.Context,
-	run inventoryRunner,
+	run *inventoryRunner,
 	ffmpegPath, fixturePath string,
 	filters, encoders []byte,
 ) (Capability, bool) {
@@ -625,7 +645,7 @@ func probeSoftwareCapability(
 
 func probeHardwareCapability(
 	ctx context.Context,
-	run inventoryRunner,
+	run *inventoryRunner,
 	ffmpegPath, fixturePath, backend string,
 	devices []string,
 	filters, encoders []byte,
@@ -642,7 +662,7 @@ func probeHardwareCapability(
 	}
 	shareSDR := len(listed) == 2 && IsVulkanFilter(listed[0]) && listed[1] == HardwareFilterVAAPI
 	if shareSDR {
-		run = reuseValidatedSDR(run)
+		run.sharedSDR = make([]sdrCheck, 0, 2*len(devices))
 	}
 	verdict.listed = true
 	selectedFilter := ""
@@ -677,25 +697,22 @@ func probeHardwareCapability(
 	return Capability{Mode: ModeHardware, Backend: backend, Filter: selectedFilter, SourceKinds: selectedKinds}, verdict, true
 }
 
-// The AMD filters use the same VAAPI command for SDR. Within this probe,
-// repeat only failed checks. The arguments include the device and graph.
-func reuseValidatedSDR(run inventoryRunner) inventoryRunner {
-	var passed [][]string
-	return func(ctx context.Context, kind SourceKind, name string, args ...string) ([]byte, error) {
-		if !IsSDRSource(kind) {
-			return run(ctx, kind, name, args...)
+// The arguments identify both the device and the graph. Only a successful
+// repeat of the identical command can settle an earlier SDR deadline.
+type sdrCheck struct {
+	args     []string
+	passed   bool
+	deadline error
+}
+
+func (r *inventoryRunner) sdrCheck(args []string) *sdrCheck {
+	for i := range r.sharedSDR {
+		if slices.Equal(r.sharedSDR[i].args, args) {
+			return &r.sharedSDR[i]
 		}
-		for _, previous := range passed {
-			if slices.Equal(args, previous) {
-				return nil, ctx.Err()
-			}
-		}
-		output, err := run(ctx, kind, name, args...)
-		if err == nil {
-			passed = append(passed, args)
-		}
-		return output, err
 	}
+	r.sharedSDR = append(r.sharedSDR, sdrCheck{args: args})
+	return &r.sharedSDR[len(r.sharedSDR)-1]
 }
 
 func withValidatedSDR(kinds, other []SourceKind) []SourceKind {
@@ -811,7 +828,7 @@ func warnIfDRMVendorUnreadable(ctx context.Context, filter, device string) {
 // hardwareSmokeSourceKinds returns only source kinds converted successfully on
 // every configured device accessible to this process so the advertised union
 // is safe for later selection, and the first failed conversion's error line.
-func hardwareSmokeSourceKinds(ctx context.Context, run inventoryRunner, ffmpegPath, fixturePath, backend, filter string, devices []string, shortCircuitOnFirstFailure bool) ([]SourceKind, string) {
+func hardwareSmokeSourceKinds(ctx context.Context, run *inventoryRunner, ffmpegPath, fixturePath, backend, filter string, devices []string, shortCircuitOnFirstFailure bool) ([]SourceKind, string) {
 	if len(devices) == 0 {
 		return nil, "configured hardware device is not accessible on this node"
 	}
@@ -836,7 +853,7 @@ func hardwareSmokeSourceKinds(ctx context.Context, run inventoryRunner, ffmpegPa
 	return hardwareSmokeAcrossDevices(ctx, run, ffmpegPath, fixturePath, backend, filter, devices, validated, shortCircuitOnFirstFailure)
 }
 
-func hardwareSmokeAcrossDevices(ctx context.Context, run inventoryRunner, ffmpegPath, fixturePath, backend, filter string, devices []string, validated []SourceKind, shortCircuitOnFirstFailure bool) ([]SourceKind, string) {
+func hardwareSmokeAcrossDevices(ctx context.Context, run *inventoryRunner, ffmpegPath, fixturePath, backend, filter string, devices []string, validated []SourceKind, shortCircuitOnFirstFailure bool) ([]SourceKind, string) {
 	firstFailure := ""
 	for _, device := range devices {
 		warnIfDRMVendorUnreadable(ctx, filter, device)
@@ -1035,7 +1052,7 @@ func requiredSourceKinds(filter string) []SourceKind {
 // so fallback probing does not multiply the command budget.
 func smokeSourceKinds(
 	ctx context.Context,
-	run inventoryRunner,
+	run *inventoryRunner,
 	ffmpegPath string,
 	commandTimeout time.Duration,
 	candidates []SourceKind,
@@ -1146,9 +1163,8 @@ func logProbeResult(ctx context.Context, cacheKey, ffmpegPath, hardwareBackend, 
 	slog.InfoContext(ctx, "tone-map probe finished", attrs...)
 }
 
-// logProbeUnfinished records a probe that ran out of time. Nothing is cached
-// then, so the next request that needs tone mapping probes again; the line is
-// logged once per distinct failure for the same reason logProbeResult is.
+// logProbeUnfinished records each distinct setup failure or deadline once.
+// An incomplete probe cannot replace a verified inventory.
 func logProbeUnfinished(ctx context.Context, cacheKey, ffmpegPath, hardwareBackend, hardwareDevice string, verdict hardwareProbeVerdict, err error) {
 	backend := strings.ToLower(strings.TrimSpace(hardwareBackend))
 	device := strings.TrimSpace(hardwareDevice)
@@ -1159,7 +1175,7 @@ func logProbeUnfinished(ctx context.Context, cacheKey, ffmpegPath, hardwareBacke
 	if previous, loaded := probeResultLogged.Swap(cacheKey+"\x00unfinished", summary); loaded && previous == summary {
 		return
 	}
-	slog.WarnContext(ctx, "tone-map probe did not finish in time, so it runs again on the next request that needs tone mapping",
+	slog.WarnContext(ctx, "tone-map probe did not finish",
 		"component", "tonemap", "ffmpeg", ffmpegPath, "hardware_backend", backend, "hardware_device", device,
 		"hardware_filter", verdict.filter, "timed_out", verdict.timedOut, "error", errText)
 }
