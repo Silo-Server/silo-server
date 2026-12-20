@@ -111,7 +111,8 @@ func (d *DurableCompatPlaybackStore) ClaimNativeSessionExpiry(ctx context.Contex
 	}
 	defer rows.Close()
 	result := make(map[string]bool)
-	var retired [][2]string
+	type retiredPlay struct{ id, token, upstream string }
+	var retired []retiredPlay
 	for rows.Next() {
 		var id, compatID, token string
 		if err := rows.Scan(&id, &compatID, &token); err != nil {
@@ -119,15 +120,24 @@ func (d *DurableCompatPlaybackStore) ClaimNativeSessionExpiry(ctx context.Contex
 		}
 		result[id] = true
 		if compatID != "" {
-			retired = append(retired, [2]string{compatID, token})
+			retired = append(retired, retiredPlay{compatID, token, id})
 		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	// Keep an owner-only copy for late stop reports if the next read fails.
+	// Only the bindings actually retired by this claim may become terminal.
+	d.cacheMutationMu.Lock()
+	defer d.cacheMutationMu.Unlock()
 	for _, row := range retired {
-		d.invalidateValidation(row[0], row[1])
-		d.bumpCacheGenerations(row[0], row[1])
+		if play, ok := d.mem.Get(row.id); ok && play.CompatToken == row.token && play.UpstreamSessionID == row.upstream {
+			_ = d.mem.HideFromRouting(row.id, row.token)
+			d.clearPendingUpdates(row.id)
+			d.clearUnpersisted(row.id)
+		}
+		d.invalidateValidation(row.id, row.token)
+		d.bumpCacheGenerations(row.id, row.token)
 	}
 	return result, nil
 }

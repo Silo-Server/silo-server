@@ -1032,12 +1032,45 @@ func TestDurableCompatPlaybackStoreRetireLeavesMovedPlay(t *testing.T) {
 		})
 	}
 
-	t.Run("expiry hook after direct play moved", func(t *testing.T) {
-		id, old, next := t.Name(), uuid.NewString(), uuid.NewString()
+	t.Run("retired grant still accepts the owner final report offline", func(t *testing.T) {
+		id, old := t.Name(), uuid.NewString()
 		session := playback.Session{ID: old, UserID: 1, ProfileID: "profile", IsJellyfinCompat: true}
 		stale.Put(PlaybackSession{ID: id, CompatToken: id, UserID: PseudoUserID(session.UserID, session.ProfileID).String(),
 			UpstreamSessionID: old, UpstreamPlayMethod: "direct"})
 		t.Cleanup(func() { stale.Delete(id) })
+		claimed, err := stale.ClaimNativeSessionExpiry(t.Context(), []playback.SessionExpiryCandidate{{Session: session, InactiveBefore: time.Now()}})
+		if err != nil || !claimed[old] {
+			t.Fatalf("claim: %v, %v", claimed, err)
+		}
+		stale.ExpireUpstreamSession(old)
+		stale.pool = newUnreachableCompatPool(t)
+		defer func() { stale.pool = pool }()
+		if _, ok := stale.Get(id); ok {
+			t.Fatal("retired play still routes")
+		}
+		if _, ok := stale.GetFinalizable(id, "other"); ok {
+			t.Fatal("wrong owner can finalize")
+		}
+		if play, ok := stale.GetFinalizable(id, id); !ok || !play.Terminal || play.UpstreamSessionID != old {
+			t.Fatal("lost the retired play during a database outage")
+		}
+	})
+
+	t.Run("expiry hook after direct play moved", func(t *testing.T) {
+		id, old, next := t.Name(), uuid.NewString(), uuid.NewString()
+		session := playback.Session{ID: old, UserID: 1, ProfileID: "profile", IsJellyfinCompat: true}
+		stale.Put(PlaybackSession{ID: id, CompatToken: id, UserID: PseudoUserID(session.UserID, session.ProfileID).String(),
+			StaticSourceID: "source"})
+		t.Cleanup(func() { stale.Delete(id) })
+		// The initial insert committed but the reply was lost. The later
+		// successful attach proves the grant exists on both replicas.
+		stale.markUnpersisted(id)
+		if err := stale.Update(id, func(play *PlaybackSession) error {
+			play.UpstreamSessionID, play.UpstreamPlayMethod = old, "direct"
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
 		if err := mover.Update(id, func(play *PlaybackSession) error {
 			play.UpstreamSessionID = next
 			return nil

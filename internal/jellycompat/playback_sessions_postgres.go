@@ -1120,6 +1120,8 @@ func (d *DurableCompatPlaybackStore) Update(id string, fn func(*PlaybackSession)
 	if committed != nil {
 		// Refresh the cache from the DB-authoritative committed row so the cache
 		// reflects any concurrent writer's fields that fn merged on top of.
+		// A successful update resolves an uncertain initial Put.
+		d.clearUnpersisted(committed.ID)
 		d.mem.Put(*committed)
 		d.markIDValidated(committed.ID)
 		if len(pending) > 0 {
