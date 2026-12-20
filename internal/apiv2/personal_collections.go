@@ -672,8 +672,7 @@ func (reg *Registry) getCollectionCapabilities(ctx context.Context, _ *Capabilit
 	_, hasBatch := reg.deps.PersonalCollections.(personalCollectionItemsPatcher)
 	body := CollectionCapabilities{
 		Groups: features.Groups, LoginSharing: true, Imports: features.Imports, Artwork: features.Artwork, ItemReorder: features.ItemReorder,
-		ItemsBatch:          hasBatch,
-		MaxItemsPerPatch:    handlers.PersonalCollectionMaxPatchItems,
+		ItemsBatch:          hasBatch && demoAllows(ctx, reg.deps.DemoSettings),
 		ImportSources:       collectionImportSources(features.Imports),
 		DisplayFilterFields: NonNil(v.DisplayFilterFields),
 		DisplayFilterPresets: CollectionDisplayFilterPresets{
@@ -692,6 +691,9 @@ func (reg *Registry) getCollectionCapabilities(ctx context.Context, _ *Capabilit
 		ContainsItem:              true,
 		PreviewPosters:            true,
 		PosterCollages:            v.PosterCollages && features.Artwork,
+	}
+	if body.ItemsBatch {
+		body.MaxItemsPerPatch = handlers.PersonalCollectionMaxPatchItems
 	}
 	reg.collectionWritesForSession(ctx, &body)
 	return &CollectionCapabilitiesOutput{Body: body}, nil

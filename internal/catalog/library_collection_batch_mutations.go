@@ -12,6 +12,7 @@ import (
 
 // ManualItemsReplaceResult summarizes a guarded manual collection replacement.
 type ManualItemsReplaceResult struct {
+	Revision  int64
 	ItemCount int
 	Matched   int
 	Dropped   int
@@ -81,7 +82,8 @@ func eligibleManualItemsInTx(ctx context.Context, tx pgx.Tx, collectionID string
 // the collection's current libraries is revalidated inside the transaction.
 func (r *LibraryCollectionRepository) ReplaceManualItems(ctx context.Context, collectionID string, orderedMediaItemIDs []string, expected *int64) (ManualItemsReplaceResult, error) {
 	var out ManualItemsReplaceResult
-	err := (libraryCollectionMutation{pool: r.pool, collectionID: collectionID}).run(ctx, expected, func(tx pgx.Tx) error {
+	mutation := libraryCollectionMutation{pool: r.pool, collectionID: collectionID, committedRevision: &out.Revision}
+	err := mutation.run(ctx, expected, func(tx pgx.Tx) error {
 		out = ManualItemsReplaceResult{}
 		legacyLibraryID, err := lockManualLibraryCollection(ctx, tx, collectionID)
 		if err != nil {
@@ -101,6 +103,12 @@ func (r *LibraryCollectionRepository) ReplaceManualItems(ctx context.Context, co
 		eligibleIDs, eligiblePositions, err := eligibleManualItemsInTx(ctx, tx, collectionID, legacyLibraryID, orderedMediaItemIDs)
 		if err != nil {
 			return err
+		}
+
+		// A scanner can unlink every resolved title before this transaction.
+		// Only an explicitly empty replacement may clear the collection.
+		if len(orderedMediaItemIDs) != 0 && len(eligibleIDs) == 0 {
+			return ErrLibraryCollectionItemNotFound
 		}
 
 		deleted, err := tx.Exec(ctx, `

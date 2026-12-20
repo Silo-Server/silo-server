@@ -135,6 +135,10 @@ func TestLibraryCollectionManualBatchOpsDB(t *testing.T) {
 	}
 
 	wildcard := int64(-1)
+	// All requested items became ineligible after reference resolution.
+	if _, err := f.repo.ReplaceManualItems(ctx, f.colID, []string{f.id("other")}, &wildcard); !errors.Is(err, ErrLibraryCollectionItemNotFound) {
+		t.Fatalf("nonempty replacement with no eligible items: %v", err)
+	}
 	cleared, err := f.repo.ReplaceManualItems(ctx, f.colID, nil, &wildcard)
 	if err != nil || cleared.ItemCount != 0 || cleared.Removed != 2 {
 		t.Fatalf("clear result = %+v err=%v", cleared, err)

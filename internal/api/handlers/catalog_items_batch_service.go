@@ -2,6 +2,8 @@ package handlers
 
 import (
 	"context"
+	"errors"
+	"maps"
 	"net/http"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -36,22 +38,14 @@ func (h *CatalogResourceHandler) ItemCardsBatch(ctx context.Context, v ItemViewe
 		return CatalogItemsBatchResult{}, apiError(http.StatusServiceUnavailable, "unavailable", "Catalog items are unavailable")
 	}
 
-	details, err := h.items.detailSvc.GetCatalogBatchCardsByIDs(ctx, ids, v.Access)
+	details, err := h.loadBatchCards(ctx, v, ids)
 	if err != nil {
 		return CatalogItemsBatchResult{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to load catalog items")
 	}
-
-	remaining := make([]string, 0)
-	for _, id := range ids {
-		if _, ok := details[id]; !ok {
-			remaining = append(remaining, id)
-		}
+	userStates, err := h.batchResolveCardUserStates(ctx, v, details)
+	if err != nil {
+		return CatalogItemsBatchResult{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to load catalog item state")
 	}
-	if len(remaining) > 0 {
-		h.fillBatchSyntheticSeasons(ctx, v, remaining, details)
-	}
-
-	userStates := h.batchResolveCardUserStates(ctx, v, details)
 	out := CatalogItemsBatchResult{
 		Items:      make([]CatalogItemBatchCard, 0, len(details)),
 		MissingIDs: make([]string, 0),
@@ -73,32 +67,73 @@ func (h *CatalogResourceHandler) ItemCardsBatch(ctx context.Context, v ItemViewe
 			card.WatchedCount = st.WatchedCount
 			card.UnplayedCount = st.UnplayedCount
 		}
+		// A synthetic season has no season_id to join against. Its detail
+		// already counted episodes by series and season number instead.
+		if rollup := d.SeasonUserData; rollup != nil && d.UserState != nil {
+			d.UserState.Played = rollup.Played
+			card.WatchedCount = &rollup.WatchedCount
+			card.UnplayedCount = &rollup.UnplayedCount
+		}
 		out.Items = append(out.Items, card)
 	}
 	return out, nil
 }
 
-func (h *CatalogResourceHandler) fillBatchSyntheticSeasons(ctx context.Context, v ItemViewer, remaining []string, details map[string]*catalog.ItemDetail) {
-	for _, id := range remaining {
-		if _, found := details[id]; found {
+// As in individual reads, library_id selects presentation. Retry only
+// misses together, preserving the viewer's library and maturity limits.
+func (h *CatalogResourceHandler) loadBatchCards(ctx context.Context, v ItemViewer, ids []string) (map[string]*catalog.ItemDetail, error) {
+	details, err := h.items.detailSvc.GetCatalogBatchCardsByIDs(ctx, ids, v.Access)
+	if v.Access.PresentationLibraryID != nil && errors.Is(err, catalog.ErrItemNotFound) {
+		v.Access = v.Access.WithoutPresentationLibrary()
+		details, err = h.items.detailSvc.GetCatalogBatchCardsByIDs(ctx, ids, v.Access)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if v.Access.PresentationLibraryID != nil && len(details) < len(ids) {
+		var missing []string
+		for _, id := range ids {
+			if details[id] == nil {
+				missing = append(missing, id)
+			}
+		}
+		fallback, err := h.items.detailSvc.GetCatalogBatchCardsByIDs(ctx, missing, v.Access.WithoutPresentationLibrary())
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(details, fallback)
+	}
+	for _, id := range ids {
+		if details[id] != nil {
 			continue
 		}
 		if _, _, ok := parseSyntheticSeasonID(id); !ok {
 			continue
 		}
-		if d, err := h.syntheticSeasonDetail(ctx, v, id); err == nil && d != nil {
-			details[id] = d
+		d, err := h.syntheticSeasonDetail(ctx, v, id)
+		if errors.Is(err, catalog.ErrItemNotFound) && v.Access.PresentationLibraryID != nil {
+			plain := v
+			plain.Access = v.Access.WithoutPresentationLibrary()
+			d, err = h.syntheticSeasonDetail(ctx, plain, id)
 		}
+		if errors.Is(err, catalog.ErrItemNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		details[id] = d
 	}
+	return details, nil
 }
 
-func (h *CatalogResourceHandler) batchResolveCardUserStates(ctx context.Context, v ItemViewer, details map[string]*catalog.ItemDetail) map[string]*itemUserStateResponse {
+func (h *CatalogResourceHandler) batchResolveCardUserStates(ctx context.Context, v ItemViewer, details map[string]*catalog.ItemDetail) (map[string]*itemUserStateResponse, error) {
 	if len(details) == 0 {
-		return nil
+		return nil, nil
 	}
 	store, profileID, ok := h.items.viewerUserStore(ctx, v)
 	if !ok {
-		return nil
+		return nil, nil
 	}
 	mediaItems := make([]*models.MediaItem, 0, len(details))
 	for _, d := range details {
@@ -106,12 +141,8 @@ func (h *CatalogResourceHandler) batchResolveCardUserStates(ctx context.Context,
 			mediaItems = append(mediaItems, &models.MediaItem{ContentID: d.ContentID, Type: d.Type})
 		}
 	}
-	states, err := resolveItemUserStatesWithOptions(ctx, store, profileID, h.items.episodeRepo, mediaItems, itemUserStateOptions{
+	return resolveItemUserStatesWithOptions(ctx, store, profileID, h.items.episodeRepo, mediaItems, itemUserStateOptions{
 		UserID:             v.accountID(ctx),
 		EbookProgressStore: h.items.ebookProgressStore,
 	})
-	if err != nil {
-		return nil
-	}
-	return states
 }

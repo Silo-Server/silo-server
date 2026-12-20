@@ -57929,7 +57929,7 @@
             "type": "array"
           },
           "remove": {
-            "description": "Catalog item ids to remove; absent or inaccessible ids succeed without changing anything",
+            "description": "Catalog item ids to remove; a stored member can be removed even when it is no longer visible, and an absent id has no effect",
             "items": {
               "description": "Opaque identifier",
               "examples": [
@@ -214999,6 +214999,7 @@
           "collections"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-demo-restricted": true,
         "x-silo-origin-decisions": {
           "granted_app": {
             "verdict": "allowed",

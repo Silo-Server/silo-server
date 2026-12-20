@@ -46,6 +46,16 @@ func TestPersonalCollectionPatchEndpoint(t *testing.T) {
 		t.Fatalf("caps = %+v, want items_batch=true max=500", caps)
 	}
 
+	deps.DemoSettings = fakeSettings{demo: true}
+	demo := newTestHandler(t, deps)
+	if rec := do(t, demo, http.MethodPatch, Prefix+"/collections/c1/items", `{"add":["m1"]}`, headers); !isDemoRefusal(rec) || svc.calls != 0 {
+		t.Errorf("demo patch status=%d calls=%d, want refusal before writing", rec.Code, svc.calls)
+	}
+	rec := do(t, demo, http.MethodGet, Prefix+"/collections/capabilities", "", headers)
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &caps) != nil || caps.ItemsBatch || caps.MaxItemsPerPatch != 0 {
+		t.Errorf("demo capabilities offered a collection write: %s", rec.Body)
+	}
+
 	// Empty, duplicate, and overlapping deltas fail with 422 before hitting service.
 	for _, body := range []string{
 		`{}`,

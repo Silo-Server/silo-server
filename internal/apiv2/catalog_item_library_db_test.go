@@ -2,6 +2,7 @@ package apiv2
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -102,9 +103,30 @@ func TestItemReadsIgnoreLibraryWithoutTheItemDB(t *testing.T) {
 		}
 	}
 
+	checkBatch := func(want ...string) {
+		t.Helper()
+		body := fmt.Sprintf(`{"library_id":"%d","ids":["%s","%s","%s","%s"]}`, tvLib, movie, series, season, episode)
+		rec := do(t, h, http.MethodPost, Prefix+"/catalog/items/batch", body, viewerHeaders())
+		var batch CatalogItemsBatchResult
+		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &batch) != nil {
+			t.Fatalf("batch status %d: %s", rec.Code, rec.Body)
+		}
+		if len(batch.Items) != len(want) || len(batch.MissingIDs) != 4-len(want) {
+			t.Errorf("batch returned %d items, missing %v, want %v", len(batch.Items), batch.MissingIDs, want)
+			return
+		}
+		for i, id := range want {
+			if batch.Items[i].ContentID != id {
+				t.Errorf("card %d = %v, want %s", i, batch.Items[i].ContentID, id)
+			}
+		}
+	}
+	checkBatch(movie, series, season, episode)
+
 	// A viewer who may open only the movie library sees the movie under
 	// either library and the series under none.
 	access.allowed = []int{movieLib}
+	checkBatch(movie)
 	for _, path := range reads[:3] {
 		if got := status(path, tvLib); got != http.StatusOK {
 			t.Errorf("movie-library viewer, %s in the TV library: status %d, want 200", path, got)

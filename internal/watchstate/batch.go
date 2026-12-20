@@ -10,10 +10,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
-// ErrWatchedExpansionLimitExceeded reports that expanding parent targets
-// exceeded the caller's leaf limit.
-var ErrWatchedExpansionLimitExceeded = errors.New("watched expansion limit exceeded")
-
 // ApplyManualWatchedBatch marks watchedTargets watched and clears unwatchedIDs
 // inside one atomic store transaction. Both leaf sets must be disjoint.
 func (s *Service) ApplyManualWatchedBatch(
@@ -35,16 +31,9 @@ func (s *Service) ApplyManualWatchedBatch(
 		at = time.Now().UTC()
 	}
 
-	remainingWatched, err := s.dropCompletedTargets(ctx, store, profileID, watchedTargets)
-	if err != nil {
-		return ManualMarkResult{}, err
-	}
-	unwatchedIDs = compactItemIDs(unwatchedIDs)
-	if len(remainingWatched) == 0 && len(unwatchedIDs) == 0 {
-		return ManualMarkResult{}, nil
-	}
-
-	batchTargets, entries := s.buildManualWatchedBatch(ctx, profileID, remainingWatched, at)
+	// Completion can change before the mixed write obtains its profile lock.
+	// Both stores skip completed targets inside the same transaction as clears.
+	batchTargets, entries := s.buildManualWatchedBatch(ctx, profileID, watchedTargets, at)
 
 	applier, ok := store.(userstore.WatchedBatchApplier)
 	if !ok {
@@ -103,17 +92,8 @@ func (s *Service) buildManualWatchedBatch(
 	return batchTargets, entries
 }
 
-// WatchedItemIDsLimited returns the subset of ids that the profile has visible
-// history or resume progress for, stopping early with
-// ErrWatchedExpansionLimitExceeded as soon as more than limit matches exist.
-func (s *Service) WatchedItemIDsLimited(
-	ctx context.Context,
-	userID int,
-	profileID string,
-	ids []string,
-	limit int,
-) ([]string, error) {
-	ids = compactItemIDs(ids)
+// WatchedItemIDs filters one page of fileless episodes for an unwatch.
+func (s *Service) WatchedItemIDs(ctx context.Context, userID int, profileID string, ids []string) ([]string, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
@@ -121,31 +101,5 @@ func (s *Service) WatchedItemIDsLimited(
 	if err != nil {
 		return nil, err
 	}
-	var watched []string
-	for start := 0; start < len(ids); start += watchedItemIDBatch {
-		batch := ids[start:min(start+watchedItemIDBatch, len(ids))]
-		groups := make(map[string][]string, len(batch))
-		for _, id := range batch {
-			groups[id] = []string{id}
-		}
-		withHistory, err := store.LatestHistoryIDs(ctx, profileID, groups)
-		if err != nil {
-			return nil, err
-		}
-		withProgress, err := store.ListProgressByMediaItems(ctx, profileID, batch)
-		if err != nil {
-			return nil, err
-		}
-		for _, id := range batch {
-			_, history := withHistory[id]
-			_, progress := withProgress[id]
-			if history || progress {
-				watched = append(watched, id)
-				if limit >= 0 && len(watched) > limit {
-					return nil, ErrWatchedExpansionLimitExceeded
-				}
-			}
-		}
-	}
-	return watched, nil
+	return WatchedItemIDs(ctx, store, profileID, ids)
 }

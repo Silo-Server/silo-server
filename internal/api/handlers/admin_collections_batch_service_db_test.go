@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -66,25 +65,19 @@ func TestAdminCollectionBatchServiceValidationAndSyncDB(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = repo.Delete(context.Background(), col.ID) })
 
-	// Non-empty replace matching nothing must fail (wipe guard).
-	if _, err := h.ReplaceAdminCollectionItems(WithAdminCollectionExpectedRevision(ctx, -1), col.ID, []AdminCollectionItemRef{{ImdbID: "tt0000000"}}); err == nil {
-		t.Fatal("expected 422 wipe guard when non-empty payload matches nothing")
-	}
-
-	// Duplicate resolved alias (imdb + tmdb pointing to cid1) must fail.
 	var batchErr *AdminCollectionBatchError
-	_, err = h.ReplaceAdminCollectionItems(WithAdminCollectionExpectedRevision(ctx, -1), col.ID, []AdminCollectionItemRef{
-		{ImdbID: imdb1},
-		{TmdbID: tmdb1, MediaType: "movie"},
-	})
-	if !errors.As(err, &batchErr) || batchErr.Code != "duplicate" {
-		t.Fatalf("alias duplicate err = %v, want duplicate batch error", err)
-	}
-
-	// Ambiguous external ID within same library must fail.
-	_, err = h.ReplaceAdminCollectionItems(WithAdminCollectionExpectedRevision(ctx, -1), col.ID, []AdminCollectionItemRef{{ImdbID: imdbDup}})
-	if !errors.As(err, &batchErr) || batchErr.Code != "ambiguous" {
-		t.Fatalf("ambiguous err = %v, want ambiguous batch error", err)
+	for _, tc := range []struct {
+		code string
+		refs []AdminCollectionItemRef
+	}{
+		{"invalid", []AdminCollectionItemRef{{ImdbID: "tt0000000"}}},
+		{"duplicate", []AdminCollectionItemRef{{ImdbID: imdb1}, {TmdbID: tmdb1, MediaType: "movie"}}},
+		{"ambiguous", []AdminCollectionItemRef{{ImdbID: imdbDup}}},
+	} {
+		_, err = h.ReplaceAdminCollectionItems(WithAdminCollectionExpectedRevision(ctx, -1), col.ID, tc.refs)
+		if !errors.As(err, &batchErr) || batchErr.Code != tc.code {
+			t.Fatalf("expected %s, got %v", tc.code, err)
+		}
 	}
 
 	// Order-preserving replace with tolerated missing ref.
@@ -103,17 +96,20 @@ func TestAdminCollectionBatchServiceValidationAndSyncDB(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list items: %v", err)
 	}
-	if !slices.Equal([]string{items[0].MediaItemID, items[1].MediaItemID}, []string{cid2, cid1}) {
-		t.Fatalf("order = [%s, %s], want [%s, %s]", items[0].MediaItemID, items[1].MediaItemID, cid2, cid1)
+	if len(items) != 2 || items[0].MediaItemID != cid2 || items[1].MediaItemID != cid1 {
+		t.Fatalf("order = %+v, want [%s, %s]", items, cid2, cid1)
 	}
 
 	// Overlap between add (by imdb) and remove (by content_id) must fail before writes.
-	_, err = h.PatchAdminCollectionItems(ctx, col.ID, []AdminCollectionItemRef{{ImdbID: imdb1}}, []AdminCollectionItemRef{{ContentID: cid1}})
-	if !errors.As(err, &batchErr) || batchErr.Code != "conflict" {
-		t.Fatalf("overlap err = %v, want conflict batch error", err)
+	_, err = h.PatchAdminCollectionItems(ctx, col.ID, []AdminCollectionItemRef{{ImdbID: imdb1}}, []AdminCollectionItemRef{{ImdbID: "tt0000000"}, {ContentID: cid1}})
+	if !errors.As(err, &batchErr) || batchErr.Code != "conflict" || batchErr.Location != "body.remove[1]" {
+		t.Errorf("overlap err = %v, want conflict on second removal", err)
 	}
 
-	// Clean patch adds cid3 and removes cid2.
+	// Remove a stale membership by ID after the title leaves the library.
+	if _, err := pool.Exec(ctx, `DELETE FROM media_item_libraries WHERE content_id=$1`, cid2); err != nil {
+		t.Fatal(err)
+	}
 	patchRes, err := h.PatchAdminCollectionItems(ctx, col.ID, []AdminCollectionItemRef{{ContentID: cid3}}, []AdminCollectionItemRef{{ContentID: cid2}})
 	if err != nil {
 		t.Fatalf("patch failed: %v", err)

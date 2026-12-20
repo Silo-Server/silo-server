@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -88,10 +89,18 @@ func TestDetailServiceGetItemCardsByIDsDB(t *testing.T) {
 	}
 
 	svc := NewDetailService(NewItemRepository(pool), episodes, seasons, nil, nil)
+	svc.seasonLocRepo = NewSeasonLocalizationRepository(pool)
+	svc.episodeLocRepo = NewEpisodeLocalizationRepository(pool)
+	if err := svc.seasonLocRepo.Upsert(ctx, &models.SeasonLocalization{SeasonContentID: seasonID, Language: "fr", Title: "Saison 1", PosterPath: "p/s1-fr.jpg"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.episodeLocRepo.Upsert(ctx, &models.EpisodeLocalization{EpisodeContentID: epID, Language: "fr", Title: "Pilote", Overview: "Résumé"}); err != nil {
+		t.Fatal(err)
+	}
 	resolver := &countingCardImageResolver{}
 	svc.SetImageResolver(resolver)
 
-	cards, err := svc.GetCatalogBatchCardsByIDs(ctx, []string{movieID, seriesID, seasonID, epID, hiddenMovieID}, AccessFilter{AllowedLibraryIDs: []int{visLib}})
+	cards, err := svc.GetCatalogBatchCardsByIDs(ctx, []string{movieID, seriesID, seasonID, epID, hiddenMovieID}, AccessFilter{AllowedLibraryIDs: []int{visLib}, PresentationLanguage: "fr"})
 	if err != nil {
 		t.Fatalf("GetItemCardsByIDs: %v", err)
 	}
@@ -108,6 +117,9 @@ func TestDetailServiceGetItemCardsByIDsDB(t *testing.T) {
 	}
 	if cards[epID].Type != "episode" || cards[epID].SeriesID != seriesID {
 		t.Fatalf("episode card = %+v", cards[epID])
+	}
+	if cards[seasonID].Title != "Saison 1" || !strings.HasSuffix(cards[seasonID].PosterURL, "p/s1-fr.jpg") || cards[epID].Title != "Pilote" || cards[epID].Overview != "Résumé" {
+		t.Errorf("localized season/episode = %q %q %q %q", cards[seasonID].Title, cards[seasonID].PosterURL, cards[epID].Title, cards[epID].Overview)
 	}
 	if resolver.singleCalls != 0 {
 		t.Fatalf("single image presign calls = %d, want 0 (must batch)", resolver.singleCalls)

@@ -2,8 +2,8 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"net/http"
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -45,6 +45,7 @@ type AdminCollectionUnmatchedItem struct {
 // AdminCollectionItemsSyncResult summarizes a replace or patch of a manual
 // admin collection's items.
 type AdminCollectionItemsSyncResult struct {
+	Revision        int64
 	ItemCount       int
 	Matched         int
 	Unmatched       int
@@ -124,11 +125,14 @@ func dedupeTrimmed(in []string) []string {
 	return out
 }
 
+// For removals, added contains the resolved additions in the same patch.
+// Check overlap before compacting unmatched references so errors name the input index.
 func (h *LibraryCollectionHandler) resolveCollectionRefs(
 	ctx context.Context,
 	libraryIDs []int,
 	refs []AdminCollectionItemRef,
 	locPrefix string,
+	added map[string]bool,
 ) (orderedIDs []string, unmatched int, sample []AdminCollectionUnmatchedItem, err error) {
 	sample = []AdminCollectionUnmatchedItem{}
 	if len(refs) == 0 {
@@ -157,14 +161,14 @@ func (h *LibraryCollectionHandler) resolveCollectionRefs(
 		}
 	}
 
-	contentFound := make(map[string]struct{}, len(contentIDs))
-	if uniq := dedupeTrimmed(contentIDs); len(uniq) > 0 {
-		items, err := h.itemRepo.GetByIDsWithAccess(ctx, uniq, catalog.AccessFilter{AllowedLibraryIDs: libraryIDs})
+	// A direct removal may name a stored member that has since left the
+	// library, just as in RemoveAdminCollectionItem. External IDs always
+	// resolve in the collection's libraries.
+	var contentFound map[string]bool
+	if added == nil {
+		contentFound, err = h.itemRepo.EnsureAccessibleIDs(ctx, dedupeTrimmed(contentIDs), catalog.AccessFilter{AllowedLibraryIDs: libraryIDs})
 		if err != nil {
 			return nil, 0, nil, err
-		}
-		for _, item := range items {
-			contentFound[item.ContentID] = struct{}{}
 		}
 	}
 
@@ -200,6 +204,13 @@ func (h *LibraryCollectionHandler) resolveCollectionRefs(
 			}
 			continue
 		}
+		if added[cid] {
+			return nil, 0, nil, &AdminCollectionBatchError{
+				Location: loc,
+				Code:     adminCollectionBatchCodeConflict,
+				Detail:   "cannot both add and remove the same catalog item in one request",
+			}
+		}
 		if _, dup := seenResolved[cid]; dup {
 			return nil, 0, nil, &AdminCollectionBatchError{
 				Location: loc,
@@ -213,11 +224,11 @@ func (h *LibraryCollectionHandler) resolveCollectionRefs(
 	return orderedIDs, unmatched, sample, nil
 }
 
-func matchCollectionRef(ref AdminCollectionItemRef, contentFound map[string]struct{}, ext overlays.ExternalRefMatches) (cid string, ambiguous bool, label string) {
+func matchCollectionRef(ref AdminCollectionItemRef, contentFound map[string]bool, ext overlays.ExternalRefMatches) (cid string, ambiguous bool, label string) {
 	switch {
 	case strings.TrimSpace(ref.ContentID) != "":
 		k := strings.TrimSpace(ref.ContentID)
-		if _, ok := contentFound[k]; ok {
+		if contentFound == nil || contentFound[k] {
 			return k, false, k
 		}
 		return "", false, k
@@ -268,18 +279,17 @@ func (h *LibraryCollectionHandler) ReplaceAdminCollectionItems(ctx context.Conte
 	if len(libIDs) == 0 {
 		libIDs = []int{c.LibraryID}
 	}
-	orderedIDs, unmatched, sample, err := h.resolveCollectionRefs(ctx, libIDs, refs, "body.items")
+	orderedIDs, unmatched, sample, err := h.resolveCollectionRefs(ctx, libIDs, refs, "body.items", nil)
 	if err != nil {
 		return AdminCollectionItemsSyncResult{}, err
 	}
 	if len(refs) > 0 && len(orderedIDs) == 0 {
-		return AdminCollectionItemsSyncResult{}, &AdminCollectionBatchError{
-			Location: "body.items",
-			Code:     adminCollectionBatchCodeInvalid,
-			Detail:   "none of the requested items matched this collection's libraries; send an empty array to clear it",
-		}
+		return AdminCollectionItemsSyncResult{}, noCollectionMatches()
 	}
 	res, err := h.repo.ReplaceManualItems(ctx, id, orderedIDs, adminCollectionExpectedRevision(ctx))
+	if errors.Is(err, catalog.ErrLibraryCollectionItemNotFound) {
+		return AdminCollectionItemsSyncResult{}, noCollectionMatches()
+	}
 	if err != nil {
 		return AdminCollectionItemsSyncResult{}, err
 	}
@@ -287,12 +297,21 @@ func (h *LibraryCollectionHandler) ReplaceAdminCollectionItems(ctx context.Conte
 		h.service.MaybeGenerateCollage(ctx, id)
 	}
 	return AdminCollectionItemsSyncResult{
+		Revision:        res.Revision,
 		ItemCount:       res.ItemCount,
 		Matched:         res.Matched,
 		Unmatched:       unmatched + res.Dropped,
 		Removed:         res.Removed,
 		UnmatchedSample: sample,
 	}, nil
+}
+
+func noCollectionMatches() error {
+	return &AdminCollectionBatchError{
+		Location: "body.items",
+		Code:     adminCollectionBatchCodeInvalid,
+		Detail:   "none of the requested items matched this collection's libraries; send an empty array to clear it",
+	}
 }
 
 // PatchAdminCollectionItems incrementally adds and removes manual memberships
@@ -314,27 +333,17 @@ func (h *LibraryCollectionHandler) PatchAdminCollectionItems(ctx context.Context
 	if len(libIDs) == 0 {
 		libIDs = []int{c.LibraryID}
 	}
-	addIDs, addUnmatched, addSample, err := h.resolveCollectionRefs(ctx, libIDs, addRefs, "body.add")
+	addIDs, addUnmatched, addSample, err := h.resolveCollectionRefs(ctx, libIDs, addRefs, "body.add", nil)
 	if err != nil {
 		return AdminCollectionItemsSyncResult{}, err
 	}
-	removeIDs, removeUnmatched, removeSample, err := h.resolveCollectionRefs(ctx, libIDs, removeRefs, "body.remove")
-	if err != nil {
-		return AdminCollectionItemsSyncResult{}, err
-	}
-
-	addSet := make(map[string]struct{}, len(addIDs))
+	addSet := make(map[string]bool, len(addIDs))
 	for _, cid := range addIDs {
-		addSet[cid] = struct{}{}
+		addSet[cid] = true
 	}
-	for i, cid := range removeIDs {
-		if _, overlap := addSet[cid]; overlap {
-			return AdminCollectionItemsSyncResult{}, &AdminCollectionBatchError{
-				Location: fmt.Sprintf("body.remove[%d]", i),
-				Code:     adminCollectionBatchCodeConflict,
-				Detail:   "cannot both add and remove the same catalog item in one request",
-			}
-		}
+	removeIDs, removeUnmatched, removeSample, err := h.resolveCollectionRefs(ctx, libIDs, removeRefs, "body.remove", addSet)
+	if err != nil {
+		return AdminCollectionItemsSyncResult{}, err
 	}
 
 	res, err := h.repo.PatchManualItems(ctx, id, addIDs, removeIDs)
@@ -365,6 +374,3 @@ func (h *LibraryCollectionHandler) PatchAdminCollectionItems(ctx context.Context
 func AdminCollectionExpectedRevisionForTest(ctx context.Context) *int64 {
 	return adminCollectionExpectedRevision(ctx)
 }
-
-// Keep http import referenced for consistent error status constants if extended.
-var _ = http.StatusUnprocessableEntity

@@ -58,10 +58,10 @@ with `Cache-Control: private, no-cache`. It does not answer a conditional `If-No
 with `304`, so a client compares the `ETag` (or the capability document's `contract_etag`)
 itself and re-fetches.
 
-`GET /api/v2/settings/contract/capabilities` returns eleven settings-specific members plus the
-common `revision`, `state` and `allowed` fields. The previous numeric `revision` is now
-`manifest_revision`; string `revision` identifies the complete authorized capability document.
-All fourteen fields are present, and `scopes` and `client_families` are never null. This capability
+`GET /api/v2/settings/contract/capabilities` reports settings features alongside the
+common `revision`, `state` and `allowed` fields. The numeric `manifest_revision` identifies
+the settings manifest. The string `revision` identifies the complete authorized capability
+document. The `scopes` and `client_families` arrays are never null. This capability
 read supports `ETag` and `If-None-Match` revalidation with `Cache-Control: private, no-cache`;
 a matching authorized representation returns a bodyless `304`.
 
@@ -87,6 +87,7 @@ is illustrative):
     "web"
   ],
   "supports_batched_effective": true,
+  "supports_batched_writes": true,
   "supports_idempotent_writes": true,
   "supports_atomic_shortcuts": true,
   "supports_device_rename": true,
@@ -206,6 +207,18 @@ after the event, so a client that keeps what it read should read once more after
 applies the same value wherever it reads the setting itself, such as the Next Up row and ordering in
 home sections and in Jellyfin `/Shows/NextUp`.
 
+### Batch writes
+
+When `supports_batched_writes` is true, `PUT /api/v2/settings/values/batch` accepts
+an `entries` array with 1 to 200 writes or clears. Each entry names a `key`, a
+`scope`, any identifiers the scope needs, and either a `value` or `"delete": true`.
+The response lists the resulting values in request order. The flag describes server
+support. A session may read the contract without permission to write settings.
+
+The same profile and device checks apply as for a single write. If two entries address
+the same stored value or any entry fails validation, the server rejects the entire
+batch. Use the dedicated shortcut operation for `nav.shortcuts`.
+
 ### Batch effective resolution
 
 `POST /api/v2/settings/values/effective` resolves one bounded list of keys under several content
@@ -310,7 +323,8 @@ An empty `contexts` list is refused at the schema (`resolve_effective_settings_c
 
 A key the settings contract does not define is request input, not a missing resource, so the
 server answers `422` `validation_failed` at the key's declared location: `query.keys` on the list
-and effective GETs, `body.keys` on the batch POST, `path.key` on the single-key operations. The
+and effective GETs, `body.keys` on the batch POST, `body.entries[i].key` on the batch PUT, and
+`path.key` on writes to an individual key. The
 same rule covers the whole-document refusal of `nav.shortcuts` on `updateSettingValue` and
 `deleteSettingValue` and every other rejected request member.
 

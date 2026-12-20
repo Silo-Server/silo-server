@@ -13,16 +13,17 @@ import (
 
 type fakeAdminCollectionsBatch struct {
 	*fakeAdminCollections
-	replaceCalls int
-	patchCalls   int
-	lastReplace  []handlers.AdminCollectionItemRef
-	lastAdd      []handlers.AdminCollectionItemRef
-	lastRemove   []handlers.AdminCollectionItemRef
-	lastExpected *int64
-	replaceErr   error
-	patchErr     error
-	replaceRes   handlers.AdminCollectionItemsSyncResult
-	patchRes     handlers.AdminCollectionItemsSyncResult
+	interveningEdit bool
+	replaceCalls    int
+	patchCalls      int
+	lastReplace     []handlers.AdminCollectionItemRef
+	lastAdd         []handlers.AdminCollectionItemRef
+	lastRemove      []handlers.AdminCollectionItemRef
+	lastExpected    *int64
+	replaceErr      error
+	patchErr        error
+	replaceRes      handlers.AdminCollectionItemsSyncResult
+	patchRes        handlers.AdminCollectionItemsSyncResult
 }
 
 func (f *fakeAdminCollectionsBatch) AdminCollectionItemsOrder(_ context.Context, id string) (handlers.AdminCollectionOrderView, error) {
@@ -51,6 +52,10 @@ func (f *fakeAdminCollectionsBatch) ReplaceAdminCollectionItems(ctx context.Cont
 		return handlers.AdminCollectionItemsSyncResult{}, err
 	}
 	f.revision++
+	f.replaceRes.Revision = f.revision
+	if f.interveningEdit {
+		f.revision++
+	}
 	return f.replaceRes, nil
 }
 
@@ -130,6 +135,16 @@ func TestAdminCollectionBatchReplaceAndPatch(t *testing.T) {
 	if body.ItemCount != 2 || body.Matched != 2 || body.Unmatched != 1 || body.Removed != 1 {
 		t.Fatalf("replace body = %+v", body)
 	}
+
+	// Another editor adds a member after commit but before PUT returns.
+	svc.interveningEdit = true
+	stale := do(t, h, http.MethodPut, Prefix+"/admin/collections/c1/items", `{"items":[{"content_id":"m1"}]}`, with(bearer(adminToken), "If-Match", newETag))
+	if stale.Code != http.StatusOK || stale.Header().Get("ETag") == "" {
+		t.Fatalf("replace: %d %s", stale.Code, stale.Body)
+	}
+	svc.interveningEdit = false
+	retry := do(t, h, http.MethodPut, Prefix+"/admin/collections/c1/items", `{"items":[]}`, with(bearer(adminToken), "If-Match", stale.Header().Get("ETag")))
+	requireProblem(t, retry, TypePreconditionFailed)
 
 	// Wildcard If-Match: * with explicit empty array clears cleanly.
 	wildcardHeaders := with(bearer(adminToken), "If-Match", "*")

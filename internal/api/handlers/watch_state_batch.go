@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"time"
 
@@ -444,34 +443,30 @@ func (h *ItemsHandler) collectParentUnwatchedLeaves(
 	if h.episodeRepo == nil {
 		return apiError(http.StatusNotFound, "not_found", "Item not found")
 	}
-	withFile, fileless, truncated, err := h.episodeRepo.PartitionIDsByParentsLimited(ctx, seriesIDs, seasonIDs, collector.limit)
-	if err != nil {
-		return apiError(http.StatusInternalServerError, "internal_error", "Failed to expand unwatched targets")
-	}
-	if truncated {
-		return apiError(http.StatusUnprocessableEntity, "invalid_watch_target",
-			"Expanded watched batch exceeds the 5,000-item limit.")
-	}
-	for _, id := range withFile {
-		if err := collector.add(id); err != nil {
-			return err
+	// Release the catalog connection before reading watch state. The two
+	// stores may share a pool. Only distinct leaves consume the budget.
+	for after := ""; ; {
+		withFile, fileless, next, err := h.episodeRepo.EpisodeAvailabilityPage(ctx, seriesIDs, seasonIDs, after)
+		if err != nil {
+			return apiError(http.StatusInternalServerError, "internal_error", "Failed to expand unwatched targets")
 		}
-	}
-	if len(fileless) == 0 {
-		return nil
-	}
-	watchedFileless, err := h.watchState.WatchedItemIDsLimited(ctx, userID, profileID, fileless, collector.limit-len(collector.leaves))
-	if errors.Is(err, watchstate.ErrWatchedExpansionLimitExceeded) {
-		return apiError(http.StatusUnprocessableEntity, "invalid_watch_target",
-			"Expanded watched batch exceeds the 5,000-item limit.")
-	}
-	if err != nil {
-		return apiError(http.StatusInternalServerError, "internal_error", "Failed to expand unwatched targets")
-	}
-	for _, id := range watchedFileless {
-		if err := collector.add(id); err != nil {
-			return err
+		for _, id := range withFile {
+			if err := collector.add(id); err != nil {
+				return err
+			}
 		}
+		watched, err := h.watchState.WatchedItemIDs(ctx, userID, profileID, fileless)
+		if err != nil {
+			return apiError(http.StatusInternalServerError, "internal_error", "Failed to expand unwatched targets")
+		}
+		for _, id := range watched {
+			if err := collector.add(id); err != nil {
+				return err
+			}
+		}
+		if next == "" {
+			return nil
+		}
+		after = next
 	}
-	return nil
 }

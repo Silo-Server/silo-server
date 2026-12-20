@@ -1243,47 +1243,35 @@ func (r *EpisodeRepository) ListAvailableByParentsLimited(ctx context.Context, s
 	return episodes, false, nil
 }
 
-// PartitionIDsByParentsLimited splits episodes across seriesIDs and seasonIDs
-// into available (withFile, bounded inside SQL to withFileLimit) and fileless
-// IDs. When available episodes exceed withFileLimit, truncated is true and
-// fileless IDs are not loaded.
-func (r *EpisodeRepository) PartitionIDsByParentsLimited(ctx context.Context, seriesIDs, seasonIDs []string, withFileLimit int) (withFile, fileless []string, truncated bool, err error) {
-	if len(seriesIDs) == 0 && len(seasonIDs) == 0 {
-		return nil, nil, false, nil
-	}
-	if withFileLimit < 0 {
-		return nil, nil, true, nil
-	}
-	availRows, err := r.pool.Query(ctx, `SELECT content_id
+// EpisodeAvailabilityPage classifies each episode in the same statement
+// that selects its ID. Paging by ID, independent of file availability, keeps
+// a concurrent file link from moving an episode past the cursor.
+func (r *EpisodeRepository) EpisodeAvailabilityPage(ctx context.Context, seriesIDs, seasonIDs []string, after string) (withFile, fileless []string, next string, err error) {
+	rows, err := r.pool.Query(ctx, `SELECT content_id, `+episodeAvailabilityPredicate+`
 		FROM episodes
 		WHERE (series_id = ANY($1::text[]) OR season_id = ANY($2::text[]))
-		  AND `+episodeAvailabilityPredicate+`
-		ORDER BY series_id ASC, season_number ASC, episode_number ASC
-		LIMIT $3`, seriesIDs, seasonIDs, withFileLimit+1)
+		  AND content_id > $3
+		ORDER BY content_id LIMIT $4`, seriesIDs, seasonIDs, after, MaxEpisodePageSize)
 	if err != nil {
-		return nil, nil, false, fmt.Errorf("listing available episode ids by parents: %w", err)
+		return nil, nil, "", fmt.Errorf("listing episode availability: %w", err)
 	}
-	withFile, err = pgx.CollectRows(availRows, pgx.RowTo[string])
-	if err != nil {
-		return nil, nil, false, fmt.Errorf("scanning available episode ids by parents: %w", err)
+	defer rows.Close()
+	var id string
+	for rows.Next() {
+		var available bool
+		if err := rows.Scan(&id, &available); err != nil {
+			return nil, nil, "", fmt.Errorf("scanning episode availability: %w", err)
+		}
+		if available {
+			withFile = append(withFile, id)
+		} else {
+			fileless = append(fileless, id)
+		}
 	}
-	if len(withFile) > withFileLimit {
-		return nil, nil, true, nil
+	if len(withFile)+len(fileless) == MaxEpisodePageSize {
+		next = id
 	}
-
-	filelessRows, err := r.pool.Query(ctx, `SELECT content_id
-		FROM episodes
-		WHERE (series_id = ANY($1::text[]) OR season_id = ANY($2::text[]))
-		  AND NOT (`+episodeAvailabilityPredicate+`)
-		ORDER BY series_id ASC, season_number ASC, episode_number ASC`, seriesIDs, seasonIDs)
-	if err != nil {
-		return nil, nil, false, fmt.Errorf("listing fileless episode ids by parents: %w", err)
-	}
-	fileless, err = pgx.CollectRows(filelessRows, pgx.RowTo[string])
-	if err != nil {
-		return nil, nil, false, fmt.Errorf("scanning fileless episode ids by parents: %w", err)
-	}
-	return withFile, fileless, false, nil
+	return withFile, fileless, next, rows.Err()
 }
 
 func (r *EpisodeRepository) partitionIDs(ctx context.Context, parentColumn, parentID string) (withFile, fileless []string, err error) {

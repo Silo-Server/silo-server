@@ -207,13 +207,25 @@ admin binds a key to a profile under the same rules as everyone else.
 User keys share the `standard` rate tier; only an admin changes a key's tier.
 The Jellyfin, Audiobookshelf and plugin surfaces refuse them, as they refuse every scoped key.
 
+## Batch operations and existing keys
+
+The server applies the current scope table to existing keys. Keys with
+`catalog:read`, `watch:write`, `notifications`, `admin:monitor:read` or
+`admin:catalog:paths` can use the corresponding batch operations below without
+rotation. The same role, profile and path restrictions apply. Clients choose
+when to send batch requests.
+
+Capability responses may gain optional fields. Scripts that validate responses
+against a local schema should refresh it or tolerate unknown response fields.
+Treat a missing batch flag as unsupported.
+
 ## User scopes
 
 | Scope | Admits (under `/api/v2`) |
 |---|---|
 | `catalog:read` | `/user/libraries`, home and library layouts and rows, `/catalog` reads including `POST /catalog/query`, `POST /catalog/letters` and `POST /catalog/items/batch`, people, seasons and episodes |
 | `watch:read` | `/history`, `/progress`, progress snapshots, `/favorites`, `/ratings`, `/watchlist`, `/not-interested`, and `/profile/export` |
-| `watch:write` | `POST` and `DELETE /watched/{id}`, `PATCH /watched`, `POST /sync/progress`, `POST /history/remove`, `DELETE /progress/{id}/position`, single and batch `PATCH` writes to favorites, ratings, hidden titles and watchlist entries for titles in the library. `POST /profile/import` stays outside it, because an import also overwrites the profile's settings and notification preferences |
+| `watch:write` | `POST` and `DELETE /watched/{id}`, `PATCH /watched`, `POST /sync/progress`, `POST /history/remove`, `DELETE /progress/{id}/position`, single `PUT` and `DELETE` operations and batch `PATCH` writes to favorites, ratings, hidden titles and watchlist entries for titles in the library. `POST /profile/import` stays outside it, because an import also overwrites the profile's settings and notification preferences |
 | `notifications` | `GET /notifications`, `/notifications/sync`, `/notifications/unread-count`, `/notifications/capabilities`, and marking read with `POST /notifications/{id}/read`, `POST /notifications/read` and `/notifications/read-all`. No preferences, webhooks, email, Discord or push registrations |
 | `requests` | Request discovery and search, and reading, creating, following, cancelling and removing requests as the profile's own session can: the account's requests, or only the profile's own when it is blocked from requests. Also adding and removing watchlist titles that are not in the library (`PUT` and `DELETE /watchlist/titles/{media_type}/{tmdb_id}`), which can create or withdraw a request |
 | `libraries:read` | See [Restricted discovery scopes](#restricted-discovery-scopes) |

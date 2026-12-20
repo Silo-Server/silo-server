@@ -2,7 +2,6 @@ package apiv2
 
 import (
 	"context"
-	"net/http"
 	"strconv"
 	"strings"
 
@@ -17,31 +16,13 @@ type personalCollectionItemsPatcher interface {
 // PersonalCollectionItemsPatchBody is the patchCollectionItems body.
 type PersonalCollectionItemsPatchBody struct {
 	Add    []ID `json:"add,omitempty" maxItems:"500" doc:"Catalog item ids to add after existing members; add and remove combined hold at most 500 unique ids"`
-	Remove []ID `json:"remove,omitempty" maxItems:"500" doc:"Catalog item ids to remove; absent or inaccessible ids succeed without changing anything"`
+	Remove []ID `json:"remove,omitempty" maxItems:"500" doc:"Catalog item ids to remove; a stored member can be removed even when it is no longer visible, and an absent id has no effect"`
 }
 
 // PersonalCollectionItemsPatchInput is the patchCollectionItems request.
 type PersonalCollectionItemsPatchInput struct {
 	ID   ID `path:"id" example:"01J9Z8C3W4R5T6Y7U8I9O0P1Q4"`
 	Body PersonalCollectionItemsPatchBody
-}
-
-func registerPersonalCollectionBatch(reg *Registry) {
-	op := func(method, path, id, summary string) Operation {
-		o := Operation{
-			Operation:     humaOp(method, Prefix+path, id, "collections", summary),
-			Class:         ClassProfileScoped,
-			ServiceBacked: true,
-			RetrySafety:   RetrySafetyNaturalIdempotent,
-		}
-		o.DefaultStatus = http.StatusNoContent
-		return o
-	}
-	Register(reg, withOrigins(
-		declareConflict(op(http.MethodPatch, "/collections/{id}/items", "patchCollectionItems",
-			"Atomically add and remove items on the creator's manual personal collection."), collectionNotManualDescription),
-		grantedCollectionWrite,
-	), reg.patchPersonalCollectionItems)
 }
 
 func validateStringIDDelta(addIDs, removeIDs []ID, maxCombined int, addField, removeField string) (add, remove []string, prob *Problem) {

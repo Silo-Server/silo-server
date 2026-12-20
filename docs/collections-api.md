@@ -69,8 +69,10 @@ creator's manual collection in one transaction, returning `204 No Content`.
 Check `items_batch` and `max_items_per_patch` on
 `GET /api/v2/collections/capabilities`. Duplicate or overlapping IDs answer
 `422`. Every `add` title must be accessible to the creator or the entire
-request answers `404` with no changes; `remove` silently drops absent or
-inaccessible IDs without disclosing whether a hidden title was stored.
+request answers `404` with no changes. Like a single removal, `remove` deletes a
+stored membership even if the title has since become inaccessible. An absent
+membership has no effect. Both outcomes return `204`. Demo visitors cannot edit
+collection membership.
 
 ## Posters
 

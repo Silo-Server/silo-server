@@ -1345,38 +1345,15 @@ func (reg *Registry) updateSettingValues(ctx context.Context, in *UserSettingBat
 }
 
 func userSettingBatchProblem(err error) *Problem {
-	var entryErr *handlers.SettingBatchEntryError
-	if errors.As(err, &entryErr) && entryErr.Err != nil {
-		if p := userSettingBatchEntryProblem(entryErr); p != nil {
-			return p
+	// Keep self-service authorization and missing resource errors. Unknown
+	// setting keys are validation failures indexed like other batch fields.
+	var entry *handlers.SettingBatchEntryError
+	if errors.As(err, &entry) && entry.Err != nil {
+		if entry.Err.Status == http.StatusForbidden || (entry.Err.Status == http.StatusNotFound && entry.Err.Field != fieldKey) {
+			return serviceProblem(entry.Err)
 		}
 	}
-	var apiErr *handlers.APIError
-	if errors.As(err, &apiErr) && apiErr.Status == http.StatusNotImplemented {
-		return NewProblem(TypeCapabilityUnsupported, apiErr.Message)
-	}
-	return settingValueProblem(err, map[string]string{"entries": "body.entries"})
-}
-
-func userSettingBatchEntryProblem(entryErr *handlers.SettingBatchEntryError) *Problem {
-	if entryErr.Err.Status == http.StatusForbidden || entryErr.Err.Status == http.StatusNotFound {
-		return settingValueProblem(entryErr.Err, nil)
-	}
-	if entryErr.Err.Status >= http.StatusInternalServerError {
-		return nil
-	}
-	entry := "body.entries[" + strconv.Itoa(entryErr.Index) + "]"
-	locate := func(field string) string {
-		if adminBatchEntryFields[field] {
-			return entry + "." + field
-		}
-		return entry
-	}
-	var members handlers.SettingMemberErrors
-	if !errors.As(entryErr.Err, &members) {
-		members = handlers.SettingMemberErrors{entryErr.Err}
-	}
-	return settingMemberProblem(members, locate)
+	return adminSettingBatchProblem(err)
 }
 
 func (reg *Registry) updatePluginSettings(ctx context.Context, in *PluginSettingsWriteInput) (*PluginSettingsOutput, error) {

@@ -1639,7 +1639,9 @@ Provenance does not depend on the viewer's spoiler preferences.
 
 `POST /api/v2/catalog/items/batch` (`getCatalogItemsBatch`) fetches up to 100
 unique catalog item cards in request order, supporting movies, series, seasons,
-episodes, audiobooks, ebooks, and manga. Cards carry viewer `user_state`
+episodes, audiobooks, ebooks, and manga. A `library_id` selects the presentation
+for titles in that library. Other accessible titles use their default presentation.
+Cards carry viewer `user_state`
 (`played`, `is_favorite`, `in_watchlist`, `not_interested`, and `watched_count`
 / `unplayed_count` on series and seasons) plus custom overlays. Any requested
 ID that does not exist or that the viewer cannot access is returned in
@@ -1675,12 +1677,16 @@ operations. Check `items_batch`, `max_items_per_replace` (5,000), and
   plus `type` (`movie` or `series`), resolved within the collection's libraries.
   Ambiguous references, duplicate resolved targets, and non-empty payloads that
   match nothing answer `422` without changing the collection; missing external
-  references are reported in `unmatched` and `unmatched_sample`.
+  references are reported in `unmatched` and `unmatched_sample`. A successful
+  replacement returns the ETag of its own commit. If a later edit changes the
+  order or membership, using that ETag for the next replacement returns `412`.
 - `PATCH /api/v2/admin/collections/{id}/items` (`patchAdminCollectionItems`)
   incrementally adds and removes up to 1,000 combined `add` and `remove`
   references in one unguarded, idempotent transaction. Overlapping resolved
   targets between `add` and `remove`, duplicate resolved entries, and ambiguous
-  references answer `422`. Absent removals are idempotent no-ops.
+  references answer `422`. A direct `content_id` can remove a stored member
+  after the title leaves the collection's libraries. External references still
+  resolve within those libraries. Removing an absent member has no effect.
 
 ## Server smart collection libraries
 

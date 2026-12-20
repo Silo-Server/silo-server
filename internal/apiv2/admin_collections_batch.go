@@ -181,12 +181,10 @@ func (reg *Registry) replaceAdminCollectionItems(ctx context.Context, in *AdminC
 	if err != nil {
 		return nil, adminCollectionBatchError(err)
 	}
-	after, err := reg.deps.AdminCollections.AdminCollectionItemsOrder(ctx, string(in.ID))
-	if err != nil {
-		return nil, adminCollectionError(err)
-	}
+	// An intervening edit must invalidate this response's ETag. Use the
+	// revision from the write, not one sampled after the transaction.
 	return &AdminCollectionItemsReplaceOutput{
-		ETag: adminCollectionTag(ctx, "items-order", string(in.ID), after.Revision).String(),
+		ETag: adminCollectionTag(ctx, "items-order", string(in.ID), res.Revision).String(),
 		Body: adminCollectionSyncResultOf(res),
 	}, nil
 }

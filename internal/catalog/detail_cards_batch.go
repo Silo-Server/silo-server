@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/artworkkey"
@@ -72,6 +73,14 @@ func (s *DetailService) GetCatalogBatchCardsByIDs(ctx context.Context, contentID
 		return nil, err
 	}
 
+	seasons, err = s.LocalizeSeasonModels(ctx, seasons, filter)
+	if err != nil {
+		return nil, fmt.Errorf("localizing season cards: %w", err)
+	}
+	episodes, err = s.LocalizeEpisodeModels(ctx, episodes, filter)
+	if err != nil {
+		return nil, fmt.Errorf("localizing episode cards: %w", err)
+	}
 	art := s.presignBatchCardArtwork(ctx, localizedMedia, seasons, episodes, filter)
 
 	for _, item := range visible {
@@ -84,16 +93,10 @@ func (s *DetailService) GetCatalogBatchCardsByIDs(ctx context.Context, contentID
 	}
 	for _, season := range seasons {
 		parent := localizedMedia[season.SeriesID]
-		if parent == nil {
-			continue
-		}
 		result[season.ContentID] = buildSeasonCardDetail(season, parent, art)
 	}
 	for _, ep := range episodes {
 		parent := localizedMedia[ep.SeriesID]
-		if parent == nil {
-			continue
-		}
 		result[ep.ContentID] = buildEpisodeCardDetail(ep, parent, art)
 	}
 	return result, nil
@@ -175,6 +178,9 @@ func (s *DetailService) loadBatchChildCardTargets(
 			parentsByID[p.ContentID] = p
 		}
 	}
+	// Only localize and sign artwork for children of visible series.
+	seasons = slices.DeleteFunc(seasons, func(season *models.Season) bool { return season == nil || parentsByID[season.SeriesID] == nil })
+	episodes = slices.DeleteFunc(episodes, func(ep *models.Episode) bool { return ep == nil || parentsByID[ep.SeriesID] == nil })
 	return seasons, episodes, parentsByID, nil
 }
 
@@ -326,29 +332,30 @@ func buildSeasonCardDetail(season *models.Season, parent *models.MediaItem, art 
 		airDate = &formatted
 	}
 	return &ItemDetail{
-		ContentID:             season.ContentID,
-		Type:                  cardTypeSeason,
-		Title:                 title,
-		Overview:              season.Overview,
-		AirDate:               airDate,
-		SeriesID:              parent.ContentID,
-		SeriesTitle:           parent.Title,
-		SeasonNumber:          &sn,
-		IsSpecials:            season.SeasonNumber == 0,
-		ContentRating:         parent.ContentRating,
-		AdvisoryAge:           parent.AdvisoryAge,
-		AdvisorySource:        parent.AdvisorySource,
-		EpisodeLabels:         parent.EpisodeLabels,
-		PosterURL:             art.posters[season.PosterPath],
-		PosterThumbhash:       season.PosterThumbhash,
-		BackdropURL:           art.backdrops[backdropPath],
-		BackdropThumbhash:     backdropThumb,
-		SeriesPosterURL:       art.posters[parent.PosterPath],
-		SeriesPosterThumbhash: parent.PosterThumbhash,
-		SeriesBackdropURL:     art.backdrops[parent.BackdropPath],
-		ImdbID:                season.ImdbID,
-		TmdbID:                season.TmdbID,
-		TvdbID:                season.TvdbID,
+		ContentID:               season.ContentID,
+		Type:                    cardTypeSeason,
+		Title:                   title,
+		MachineTranslatedFields: season.MachineTranslatedFields,
+		Overview:                season.Overview,
+		AirDate:                 airDate,
+		SeriesID:                parent.ContentID,
+		SeriesTitle:             parent.Title,
+		SeasonNumber:            &sn,
+		IsSpecials:              season.SeasonNumber == 0,
+		ContentRating:           parent.ContentRating,
+		AdvisoryAge:             parent.AdvisoryAge,
+		AdvisorySource:          parent.AdvisorySource,
+		EpisodeLabels:           parent.EpisodeLabels,
+		PosterURL:               art.posters[season.PosterPath],
+		PosterThumbhash:         season.PosterThumbhash,
+		BackdropURL:             art.backdrops[backdropPath],
+		BackdropThumbhash:       backdropThumb,
+		SeriesPosterURL:         art.posters[parent.PosterPath],
+		SeriesPosterThumbhash:   parent.PosterThumbhash,
+		SeriesBackdropURL:       art.backdrops[parent.BackdropPath],
+		ImdbID:                  season.ImdbID,
+		TmdbID:                  season.TmdbID,
+		TvdbID:                  season.TvdbID,
 	}
 }
 
@@ -360,28 +367,30 @@ func buildEpisodeCardDetail(ep *models.Episode, parent *models.MediaItem, art ba
 		airDate = &formatted
 	}
 	return &ItemDetail{
-		ContentID:               ep.ContentID,
-		Type:                    detailTypeEpisode,
-		Title:                   ep.Title,
-		Overview:                ep.Overview,
-		Runtime:                 ep.Runtime,
-		AirDate:                 airDate,
-		SeriesID:                parent.ContentID,
-		SeriesTitle:             parent.Title,
-		SeasonNumber:            &sn,
-		EpisodeNumber:           &en,
-		ContentRating:           parent.ContentRating,
-		AdvisoryAge:             parent.AdvisoryAge,
-		AdvisorySource:          parent.AdvisorySource,
-		EpisodeLabels:           parent.EpisodeLabels,
-		PosterURL:               art.stills[ep.StillPath],
-		PosterThumbhash:         ep.StillThumbhash,
-		SeriesPosterURL:         art.posters[parent.PosterPath],
-		SeriesPosterThumbhash:   parent.PosterThumbhash,
-		SeriesBackdropURL:       art.backdrops[parent.BackdropPath],
-		SeriesBackdropThumbhash: parent.BackdropThumbhash,
-		ImdbID:                  ep.ImdbID,
-		TmdbID:                  ep.TmdbID,
-		TvdbID:                  ep.TvdbID,
+		ContentID:                  ep.ContentID,
+		Type:                       detailTypeEpisode,
+		Title:                      ep.Title,
+		MachineTranslatedFields:    ep.MachineTranslatedFields,
+		PendingTranslationLanguage: ep.PendingTranslationLanguage,
+		Overview:                   ep.Overview,
+		Runtime:                    ep.Runtime,
+		AirDate:                    airDate,
+		SeriesID:                   parent.ContentID,
+		SeriesTitle:                parent.Title,
+		SeasonNumber:               &sn,
+		EpisodeNumber:              &en,
+		ContentRating:              parent.ContentRating,
+		AdvisoryAge:                parent.AdvisoryAge,
+		AdvisorySource:             parent.AdvisorySource,
+		EpisodeLabels:              parent.EpisodeLabels,
+		PosterURL:                  art.stills[ep.StillPath],
+		PosterThumbhash:            ep.StillThumbhash,
+		SeriesPosterURL:            art.posters[parent.PosterPath],
+		SeriesPosterThumbhash:      parent.PosterThumbhash,
+		SeriesBackdropURL:          art.backdrops[parent.BackdropPath],
+		SeriesBackdropThumbhash:    parent.BackdropThumbhash,
+		ImdbID:                     ep.ImdbID,
+		TmdbID:                     ep.TmdbID,
+		TvdbID:                     ep.TvdbID,
 	}
 }

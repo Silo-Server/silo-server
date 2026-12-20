@@ -182,7 +182,22 @@ func TestApplyWatchedBatchDB(t *testing.T) {
 	}
 	assertWatchedProgressState(t, ctx, f.store, f.profileID, []string{f.movie1, f.ep1, f.ep2}, []string{f.movie2})
 
-	// 5. Unwatching series clears all its episodes atomically.
+	// A watched episode without a file can occur both directly and under
+	// its series. Two distinct episodes must fit a two-episode budget.
+	if _, err := pool.Exec(ctx, "DELETE FROM episode_libraries WHERE episode_id=$1", f.ep1); err != nil {
+		t.Fatal(err)
+	}
+	ids := []string{f.ep1, f.seriesID}
+	targets, err := f.h.lookupWatchedTargetsBatch(ctx, ids, f.allFilter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leaves, err := f.h.expandUnwatchedBatchLeaves(ctx, f.userID, f.profileID, ids, targets, f.allFilter, 2)
+	if err != nil || len(leaves) != 2 {
+		t.Errorf("unwatch leaves=%v, err=%v", leaves, err)
+	}
+
+	// Unwatching the series also clears the historical episode.
 	if err := f.h.ApplyWatchedBatch(ctx, f.userID, f.profileID, []string{f.movie2}, []string{f.seriesID}, f.allFilter); err != nil {
 		t.Fatalf("ApplyWatchedBatch unwatch series: %v", err)
 	}

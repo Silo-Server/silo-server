@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -857,6 +858,7 @@ func (f *fakeSettingValuesSeam) BatchSettingValues(_ context.Context, _ int, ent
 	if f.err != nil {
 		return nil, f.err
 	}
+	values, revision := maps.Clone(f.values), f.revision
 	out := make([]handlers.ExplicitSettingValueView, 0, len(entries))
 	for i, entry := range entries {
 		id, apiErr := f.identity(entry.Identity)
@@ -874,18 +876,19 @@ func (f *fakeSettingValuesSeam) BatchSettingValues(_ context.Context, _ int, ent
 			ClientFamily: id.ClientFamily, DeviceID: id.DeviceID, LibraryID: id.LibraryID, SeriesID: id.SeriesID,
 		}
 		if entry.Delete {
-			delete(f.values, settingRowKey(id))
+			delete(values, settingRowKey(id))
 		} else {
 			if len(entry.Value) == 0 {
 				return nil, &handlers.SettingBatchEntryError{Index: i, Err: settingAPIError(400, "bad_request", "value", "value is required")}
 			}
-			f.revision++
-			id.Value, id.Revision, id.UpdatedAt = entry.Value, f.revision, fixedTime().Format(time.RFC3339Nano)
-			f.values[settingRowKey(id)] = id
+			revision++
+			id.Value, id.Revision, id.UpdatedAt = entry.Value, revision, fixedTime().Format(time.RFC3339Nano)
+			values[settingRowKey(id)] = id
 			view.IsSet, view.Value, view.Revision, view.UpdatedAt = true, id.Value, id.Revision, id.UpdatedAt
 		}
 		out = append(out, view)
 	}
+	f.values, f.revision = values, revision
 	return out, nil
 }
 

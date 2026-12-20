@@ -154,8 +154,9 @@ answers `204 No Content`. Request bodies supply `watched` and/or `unwatched`
 arrays of catalog IDs (combined count 1..100, unique, non-overlapping).
 
 Seasons and series expand to their episodes, including historical watched
-fileless episodes on `unwatched`, bounded inside queries to at most 5,000
-expanded leaf items across both sets combined. Direct movie, episode, and
+fileless episodes on `unwatched`. The server reads availability in bounded pages
+and accepts at most 5,000 distinct expanded items across both sets combined.
+An episode named directly and through its parent on the same side counts once. Direct movie, episode, and
 audiobook targets in `watched` preserve rewatch recording semantics, whereas
 episodes expanded from a season or series leave active rewatch positions alone.
 Any unknown or inaccessible target fails atomically with `404`; ebooks,

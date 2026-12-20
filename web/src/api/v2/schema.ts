@@ -40382,7 +40382,7 @@ export interface components {
     PersonalCollectionItemsPatchBody: {
       /** @description Catalog item ids to add after existing members; add and remove combined hold at most 500 unique ids */
       add?: string[];
-      /** @description Catalog item ids to remove; absent or inaccessible ids succeed without changing anything */
+      /** @description Catalog item ids to remove; a stored member can be removed even when it is no longer visible, and an absent id has no effect */
       remove?: string[];
     };
     PersonalCollectionPosterForm: {

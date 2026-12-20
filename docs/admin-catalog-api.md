@@ -39,7 +39,9 @@ directory returns not found.
 `POST /api/v2/admin/catalog/items/lookup` (`lookupAdminCatalogItems`) resolves
 up to 200 internal or external references (`content_id`, `imdb_id`, `tvdb_id`,
 or `tmdb_id` with `type` `movie` or `series`) in request order, optionally
-scoped to `library_id`. Unresolved or ambiguous references are returned in
+scoped to `library_id`. Each title appears once, at its first match. If several
+references identify the same title, the result positions can differ from the
+request positions. Unresolved or ambiguous references are returned in
 `unmatched` correlated by zero-based request `index`. `include_people` and
 `include_file_paths` follow the same rules as `listAdminCatalogItems`
 (`include_file_paths` requires a login session, an unscoped key, or

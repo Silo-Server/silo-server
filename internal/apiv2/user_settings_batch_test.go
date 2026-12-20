@@ -34,6 +34,10 @@ func TestUpdateSettingValuesBatchEndpoint(t *testing.T) {
 		t.Fatalf("other profile status = %d, want 403; body=%s", rec.Code, rec.Body.String())
 	}
 
+	bad := do(t, h, http.MethodPut, Prefix+"/settings/values/batch",
+		`{"entries":[{"key":"ui.theme","scope":"profile","value":"dark"},{"key":"unknown.setting","scope":"profile","value":"any"}]}`, viewer)
+	requireProblemAt(t, requireProblem(t, bad, TypeValidationFailed), "body.entries[1].key", codeInvalid)
+
 	// Valid batch write + delete -> 200 with ordered items.
 	rec := do(t, h, http.MethodPut, Prefix+"/settings/values/batch",
 		`{"entries":[{"key":"ui.theme","scope":"profile","value":"dark"},{"key":"ui.theme","scope":"account","delete":true}]}`, viewer)
