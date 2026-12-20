@@ -453,6 +453,11 @@ export default function LibraryBrowse({
           error={browsePartlyFailed ? catalogQuery.error : lettersQuery.error}
           onRetry={retryBrowse}
           sticky={browsePartlyFailed ? "library" : undefined}
+          // Stay clear of the letter rail, as the grid below does; a stuck
+          // notice would otherwise sit under it.
+          className={
+            reservesLetterBar ? (letterBarColumns === 1 ? "me-6 sm:me-9" : "me-14") : undefined
+          }
           // A retry while offline pauses and settles only on reconnect, so the
           // button is busy only while a read really runs.
           retrying={retrying && (catalogQuery.isFetching || lettersQuery.isFetching)}
@@ -465,9 +470,9 @@ export default function LibraryBrowse({
           title={t("web.library.browse.loadFailed")}
           description={loadErrorDescription(catalogQuery.error)}
           onRetry={retryBrowse}
-          // A retry while offline pauses with the first page and settles only
-          // on reconnect, so keep the button usable until a fetch really runs.
-          retrying={retrying && !catalogQuery.isPaused}
+          // A retry while offline pauses and settles only on reconnect, so
+          // keep the button usable until a fetch really runs.
+          retrying={retrying && catalogQuery.isFetching}
         />
       ) : (
         <div

@@ -43,6 +43,9 @@ export default function RefreshFailedNotice({
   return (
     <div
       role="alert"
+      // A pinned notice covers the top of the page like a sticky header, so a
+      // grid's jump lands its row below it (ItemGrid's stickyHeaderInset).
+      data-sticky-header={sticky ? "" : undefined}
       className={cn(
         "surface-panel flex flex-wrap items-center justify-between gap-3 rounded-[1.4rem] border-0 px-5 py-4",
         sticky && [STICKY_CLASS, STICKY_WIDE_TOP[sticky]],
