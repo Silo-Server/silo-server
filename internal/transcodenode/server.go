@@ -1880,9 +1880,20 @@ func (s *Server) handleHWCapabilities(w http.ResponseWriter, r *http.Request) {
 }
 
 func writeHWCapabilities(w http.ResponseWriter, r *http.Request, info playback.HWAccelInfo) {
-	for _, kind := range tonemap.AllSourceKinds() {
-		if info.VulkanTimedOutFor(kind) {
-			w.Header().Add(toneMapProbeTimeoutHeader, string(kind))
+	if info.VulkanTimedOut() {
+		w.Header().Set("Cache-Control", "no-store")
+		acceptsTimeouts := r.Header.Get(acceptToneMapTimeoutsHeader) == "1"
+		for _, kind := range tonemap.AllSourceKinds() {
+			if !info.VulkanTimedOutFor(kind) {
+				continue
+			}
+			if acceptsTimeouts {
+				w.Header().Add(toneMapProbeTimeoutHeader, string(kind))
+			} else if !info.ToneMapCapabilities.Supports(tonemap.ModeHardware, kind) {
+				// An older API would cache the missing route as unsupported.
+				http.Error(w, "tone-map capability probe unavailable", http.StatusServiceUnavailable)
+				return
+			}
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")

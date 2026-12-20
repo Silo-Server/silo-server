@@ -2891,8 +2891,10 @@ on every device. HDR results remain specific to each filter.
 
 If a Vulkan conversion exceeds its command deadline, the probe keeps the
 capabilities that passed. The next lookup after 15 seconds runs the checks
-again. A deadline for the whole probe still invalidates the result. The live
-worker response on `/hw-capabilities` lists the affected source kinds in
+again. A deadline for the whole probe still invalidates the result. The API
+sends `X-Silo-Accept-Tone-Map-Timeouts: 1` when it requests a transcode
+node's [capability report](../transcode-node-api.md#capability-reports).
+The live response lists the affected source kinds in
 `X-Silo-Tone-Map-Probe-Timeout`. The header can repeat or contain a comma
 separated list. It includes checks skipped after the opening PQ timeout and
 excludes conversions the driver refused. A missing route is retryable for a

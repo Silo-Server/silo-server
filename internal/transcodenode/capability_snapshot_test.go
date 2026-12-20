@@ -237,6 +237,35 @@ func TestHWCapabilitiesReportsPendingVulkanWithoutAnExecutor(t *testing.T) {
 	}
 }
 
+// An older API caches a 200 as a settled result. Software PQ cannot satisfy
+// a hardware recipe, but a verified VAAPI fallback can.
+func TestHWCapabilitiesWithoutTimeoutSupport(t *testing.T) {
+	s := newProbingTestServer(t)
+	info := playback.HWAccelInfo{ToneMapCapabilities: tonemap.Capabilities{
+		{Mode: tonemap.ModeSoftware, Backend: tonemap.BackendSoftware, SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ}},
+	}}
+	info.MarkVulkanTimeout(tonemap.SourcePQ)
+	fetch := func() *httptest.ResponseRecorder {
+		s.storeCapabilitySnapshotLocked(s.currentCapabilityKey(), info, "")
+		req := httptest.NewRequest(http.MethodGet, "/hw-capabilities", nil)
+		nodeauthtest.Sign(t, req, testNodeKey)
+		rec := httptest.NewRecorder()
+		s.Handler().ServeHTTP(rec, req)
+		return rec
+	}
+	if rec := fetch(); rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("pending hardware PQ: got %d, want 503", rec.Code)
+	}
+	info.ToneMapCapabilities = append(info.ToneMapCapabilities, tonemap.Capability{
+		Mode: tonemap.ModeHardware, Backend: tonemap.BackendVAAPI, Filter: tonemap.HardwareFilterVAAPI, SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ},
+	})
+	var got playback.HWAccelInfo
+	if rec := fetch(); rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &got) != nil ||
+		!got.ToneMapCapabilities.Supports(tonemap.ModeHardware, tonemap.SourcePQ) {
+		t.Fatalf("lost the verified fallback: %d %s", rec.Code, rec.Body)
+	}
+}
+
 // The worker must still answer a new client's first request while it retries
 // a missing Vulkan conversion, even without the scheduled refresh loop.
 func TestHWCapabilitiesServeValidatedRoutesDuringVulkanRetry(t *testing.T) {
@@ -266,7 +295,9 @@ func TestHWCapabilitiesServeValidatedRoutesDuringVulkanRetry(t *testing.T) {
 			result := make(chan *httptest.ResponseRecorder, 1)
 			go func() {
 				rec := httptest.NewRecorder()
-				s.handleHWCapabilities(rec, httptest.NewRequest(http.MethodGet, "/hw-capabilities", nil))
+				req := httptest.NewRequest(http.MethodGet, "/hw-capabilities", nil)
+				req.Header.Set("X-Silo-Accept-Tone-Map-Timeouts", "1")
+				s.handleHWCapabilities(rec, req)
 				result <- rec
 			}()
 			synctest.Wait()

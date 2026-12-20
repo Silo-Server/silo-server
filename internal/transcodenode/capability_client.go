@@ -18,8 +18,12 @@ import (
 
 const maxHWCapabilitiesResponseBytes = 1 << 20
 
-// A partial probe affects retries, not the durable capability report or hash.
-const toneMapProbeTimeoutHeader = "X-Silo-Tone-Map-Probe-Timeout"
+// Only readers that understand the live retry hint can use partial reports.
+// Neither header changes the stored report or its hash.
+const (
+	acceptToneMapTimeoutsHeader = "X-Silo-Accept-Tone-Map-Timeouts"
+	toneMapProbeTimeoutHeader   = "X-Silo-Tone-Map-Probe-Timeout"
+)
 
 // FetchHWCapabilities performs the authenticated capability request to the
 // worker of kind target at nodeURL with redirect refusal and a bounded
@@ -50,6 +54,9 @@ func FetchHWCapabilitiesPayload(ctx context.Context, baseClient *http.Client, no
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(nodeURL, "/")+"/hw-capabilities", nil)
 	if err != nil {
 		return playback.HWAccelInfo{}, nil, 0, logredact.SanitizeURLError(err)
+	}
+	if target == nodeauth.TargetTranscode {
+		request.Header.Set(acceptToneMapTimeoutsHeader, "1")
 	}
 	if err := nodeauth.SignWith(request, target, nodeURL, keys); err != nil {
 		return playback.HWAccelInfo{}, nil, 0, err

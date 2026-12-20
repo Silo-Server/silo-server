@@ -25,6 +25,8 @@ compare the declared handler and authorization with the source route inventory
 and validate real status responses against the listener-specific schemas. Worker
 bearer failures remain `text/plain`; they are not native API Problem Details.
 Hardware capability responses use the existing `playback.HWAccelInfo` shape.
+See [transcode node capability reports](../transcode-node-api.md#capability-reports)
+for the request and response headers used during Vulkan retries.
 
 Describing a worker operation does not change its routing, middleware, execution,
 or delivery authorization. Root probe readiness and wire-generation acceptance remain separate from hardware capability
