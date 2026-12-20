@@ -13,6 +13,9 @@ import (
 
 type HistoryImportHandler struct {
 	service *historyimport.Service
+	// importProviders lists the installed watch providers that can import
+	// history, for the onboarding offer (SetImportProviders).
+	importProviders func() []string
 }
 
 func NewHistoryImportHandler(service *historyimport.Service) *HistoryImportHandler {
