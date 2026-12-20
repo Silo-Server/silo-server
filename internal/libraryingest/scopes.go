@@ -1,8 +1,7 @@
 package libraryingest
 
 import (
-	"path/filepath"
-	"strings"
+	"slices"
 
 	"github.com/Silo-Server/silo-server/internal/scanner"
 )
@@ -25,12 +24,5 @@ func onlineScopes(scopes []string, result *scanner.ScanResult) []string {
 }
 
 func underAnyRoot(path string, roots []string) bool {
-	path = filepath.Clean(path)
-	for _, root := range roots {
-		root = filepath.Clean(root)
-		if path == root || strings.HasPrefix(path, strings.TrimSuffix(root, string(filepath.Separator))+string(filepath.Separator)) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(roots, func(root string) bool { return isSameOrDescendant(root, path) })
 }

@@ -1968,6 +1968,11 @@
 # versions span folders still finds the themes of the one that has them.
 ./internal/themesongs TestResolveFindsThemesInOneOfAnItemsFoldersDB
 
+# Theme discovery after a full scan never lists a root the scan found
+# unreachable, which on a hung mount blocks until it answers, and keeps the
+# cached themes of the owners it skips.
+./internal/scanner TestThemeDiscoveryLeavesOfflineRootsUnreadDB
+
 # Item detail reads the viewer's per-item state in one batch: each part equals
 # its single-item read, and a promotable watchlist title still reports
 # in_watchlist after the batch read the watchlist first.
