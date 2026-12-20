@@ -71,8 +71,10 @@ func (h *CatalogResourceHandler) ItemCardsBatch(ctx context.Context, v ItemViewe
 		// already counted episodes by series and season number instead.
 		if rollup := d.SeasonUserData; rollup != nil && d.UserState != nil {
 			d.UserState.Played = rollup.Played
-			card.WatchedCount = &rollup.WatchedCount
-			card.UnplayedCount = &rollup.UnplayedCount
+			if !rollup.Played {
+				card.WatchedCount = &rollup.WatchedCount
+				card.UnplayedCount = &rollup.UnplayedCount
+			}
 		}
 		out.Items = append(out.Items, card)
 	}
@@ -122,18 +124,26 @@ func (h *CatalogResourceHandler) loadBatchCards(ctx context.Context, v ItemViewe
 		if err != nil {
 			return nil, err
 		}
+		// Detail reads tolerate missing progress. A batch must not report
+		// an unplayed season when the profile's progress could not be read.
+		if d.SeasonUserData == nil && h.items.storeProvider != nil {
+			return nil, errors.New("synthetic season progress unavailable")
+		}
 		details[id] = d
 	}
 	return details, nil
 }
 
 func (h *CatalogResourceHandler) batchResolveCardUserStates(ctx context.Context, v ItemViewer, details map[string]*catalog.ItemDetail) (map[string]*itemUserStateResponse, error) {
-	if len(details) == 0 {
+	if len(details) == 0 || h.items.storeProvider == nil {
 		return nil, nil
 	}
-	store, profileID, ok := h.items.viewerUserStore(ctx, v)
-	if !ok {
-		return nil, nil
+	store, err := h.items.storeProvider.ForUser(ctx, v.accountID(ctx))
+	if err != nil {
+		return nil, err
+	}
+	if store == nil {
+		return nil, errors.New("catalog viewer store unavailable")
 	}
 	mediaItems := make([]*models.MediaItem, 0, len(details))
 	for _, d := range details {
@@ -141,7 +151,7 @@ func (h *CatalogResourceHandler) batchResolveCardUserStates(ctx context.Context,
 			mediaItems = append(mediaItems, &models.MediaItem{ContentID: d.ContentID, Type: d.Type})
 		}
 	}
-	return resolveItemUserStatesWithOptions(ctx, store, profileID, h.items.episodeRepo, mediaItems, itemUserStateOptions{
+	return resolveItemUserStatesWithOptions(ctx, store, v.ProfileID, h.items.episodeRepo, mediaItems, itemUserStateOptions{
 		UserID:             v.accountID(ctx),
 		EbookProgressStore: h.items.ebookProgressStore,
 	})
