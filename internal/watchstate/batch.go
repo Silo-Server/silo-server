@@ -10,17 +10,17 @@ import (
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
-// ApplyManualWatchedBatch marks watchedTargets watched and clears unwatchedIDs
+// ApplyManualWatchedBatch marks watchedTargets watched and resolves clears
 // inside one atomic store transaction. Both leaf sets must be disjoint.
 func (s *Service) ApplyManualWatchedBatch(
 	ctx context.Context,
 	userID int,
 	profileID string,
 	watchedTargets []LeafWatchTarget,
-	unwatchedIDs []string,
+	resolve userstore.ResolveUnwatched,
 	at time.Time,
 ) (ManualMarkResult, error) {
-	if len(watchedTargets) == 0 && len(unwatchedIDs) == 0 {
+	if len(watchedTargets) == 0 && resolve == nil {
 		return ManualMarkResult{}, nil
 	}
 	store, err := s.storeForUser(ctx, userID)
@@ -39,7 +39,8 @@ func (s *Service) ApplyManualWatchedBatch(
 	if !ok {
 		return ManualMarkResult{}, errors.New("atomic mixed watched batch is unavailable")
 	}
-	written, err := applier.ApplyWatchedBatch(ctx, profileID, batchTargets, entries, unwatchedIDs, at)
+	applied, err := applier.ApplyWatchedBatch(ctx, profileID, batchTargets, entries, resolve, at)
+	written := applied.Entries
 	result := ManualMarkResult{Entries: written}
 	if err != nil {
 		return result, err
@@ -90,16 +91,4 @@ func (s *Service) buildManualWatchedBatch(
 		})
 	}
 	return batchTargets, entries
-}
-
-// WatchedItemIDs filters one page of fileless episodes for an unwatch.
-func (s *Service) WatchedItemIDs(ctx context.Context, userID int, profileID string, ids []string) ([]string, error) {
-	if len(ids) == 0 {
-		return nil, nil
-	}
-	store, err := s.storeForUser(ctx, userID)
-	if err != nil {
-		return nil, err
-	}
-	return WatchedItemIDs(ctx, store, profileID, ids)
 }

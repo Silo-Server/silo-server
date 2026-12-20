@@ -1246,8 +1246,13 @@ func (r *EpisodeRepository) ListAvailableByParentsLimited(ctx context.Context, s
 // EpisodeAvailabilityPage classifies each episode in the same statement
 // that selects its ID. Paging by ID, independent of file availability, keeps
 // a concurrent file link from moving an episode past the cursor.
-func (r *EpisodeRepository) EpisodeAvailabilityPage(ctx context.Context, seriesIDs, seasonIDs []string, after string) (withFile, fileless []string, next string, err error) {
-	rows, err := r.pool.Query(ctx, `SELECT content_id, `+episodeAvailabilityPredicate+`
+func (r *EpisodeRepository) EpisodeAvailabilityPage(ctx context.Context, seriesIDs, seasonIDs []string, after string, pool *pgxpool.Pool, tx pgx.Tx) (withFile, fileless []string, next string, err error) {
+	// The profile store may use the catalog pool, another database or SQLite.
+	var db rowQuerier = r.pool
+	if tx != nil && pool == r.pool {
+		db = tx
+	}
+	rows, err := db.Query(ctx, `SELECT content_id, `+episodeAvailabilityPredicate+`
 		FROM episodes
 		WHERE (series_id = ANY($1::text[]) OR season_id = ANY($2::text[]))
 		  AND content_id > $3

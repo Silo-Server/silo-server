@@ -127,9 +127,9 @@ func dedupeTrimmed(in []string) []string {
 
 // For removals, added contains the resolved additions in the same patch.
 // Check overlap before compacting unmatched references so errors name the input index.
-func (h *LibraryCollectionHandler) resolveCollectionRefs(
+func resolveCollectionRefs(
 	ctx context.Context,
-	libraryIDs []int,
+	lookup catalog.ManualItemLookup,
 	refs []AdminCollectionItemRef,
 	locPrefix string,
 	added map[string]bool,
@@ -166,7 +166,7 @@ func (h *LibraryCollectionHandler) resolveCollectionRefs(
 	// resolve in the collection's libraries.
 	var contentFound map[string]bool
 	if added == nil {
-		contentFound, err = h.itemRepo.EnsureAccessibleIDs(ctx, dedupeTrimmed(contentIDs), catalog.AccessFilter{AllowedLibraryIDs: libraryIDs})
+		contentFound, err = lookup.AccessibleIDs(ctx, dedupeTrimmed(contentIDs))
 		if err != nil {
 			return nil, 0, nil, err
 		}
@@ -174,12 +174,12 @@ func (h *LibraryCollectionHandler) resolveCollectionRefs(
 
 	var ext overlays.ExternalRefMatches
 	if len(imdbIDs) > 0 || len(tvdbIDs) > 0 || len(tmdbMovies) > 0 || len(tmdbSeries) > 0 {
-		ext, err = h.repo.ResolveExternalRefsInLibraries(ctx, overlays.ExternalRefBatch{
+		ext, err = lookup.ResolveExternalRefs(ctx, overlays.ExternalRefBatch{
 			IMDbIDs:       dedupeTrimmed(imdbIDs),
 			TVDBIDs:       dedupeTrimmed(tvdbIDs),
 			TMDBMovieIDs:  dedupeTrimmed(tmdbMovies),
 			TMDBSeriesIDs: dedupeTrimmed(tmdbSeries),
-		}, libraryIDs)
+		})
 		if err != nil {
 			return nil, 0, nil, err
 		}
@@ -271,22 +271,18 @@ func (h *LibraryCollectionHandler) ReplaceAdminCollectionItems(ctx context.Conte
 			Detail:   fmt.Sprintf("at most %d items per replace request", AdminCollectionMaxReplaceItems),
 		}
 	}
-	c, err := h.adminManualCollection(ctx, id)
-	if err != nil {
-		return AdminCollectionItemsSyncResult{}, err
-	}
-	libIDs := c.LibraryIDs
-	if len(libIDs) == 0 {
-		libIDs = []int{c.LibraryID}
-	}
-	orderedIDs, unmatched, sample, err := h.resolveCollectionRefs(ctx, libIDs, refs, "body.items", nil)
-	if err != nil {
-		return AdminCollectionItemsSyncResult{}, err
-	}
-	if len(refs) > 0 && len(orderedIDs) == 0 {
-		return AdminCollectionItemsSyncResult{}, noCollectionMatches()
-	}
-	res, err := h.repo.ReplaceManualItems(ctx, id, orderedIDs, adminCollectionExpectedRevision(ctx))
+	var unmatched int
+	var sample []AdminCollectionUnmatchedItem
+	res, err := h.repo.ReplaceManualItems(ctx, id, adminCollectionExpectedRevision(ctx), func(lookup catalog.ManualItemLookup) ([]string, error) {
+		// Resolve again on every serialization retry, including wildcard writes.
+		var ids []string
+		var err error
+		ids, unmatched, sample, err = resolveCollectionRefs(ctx, lookup, refs, "body.items", nil)
+		if err == nil && len(refs) > 0 && len(ids) == 0 {
+			return nil, noCollectionMatches()
+		}
+		return ids, err
+	})
 	if errors.Is(err, catalog.ErrLibraryCollectionItemNotFound) {
 		return AdminCollectionItemsSyncResult{}, noCollectionMatches()
 	}
@@ -325,28 +321,20 @@ func (h *LibraryCollectionHandler) PatchAdminCollectionItems(ctx context.Context
 			Detail:   fmt.Sprintf("add and remove combined must contain between 1 and %d entries", AdminCollectionMaxPatchItems),
 		}
 	}
-	c, err := h.adminManualCollection(ctx, id)
-	if err != nil {
-		return AdminCollectionItemsSyncResult{}, err
-	}
-	libIDs := c.LibraryIDs
-	if len(libIDs) == 0 {
-		libIDs = []int{c.LibraryID}
-	}
-	addIDs, addUnmatched, addSample, err := h.resolveCollectionRefs(ctx, libIDs, addRefs, "body.add", nil)
-	if err != nil {
-		return AdminCollectionItemsSyncResult{}, err
-	}
-	addSet := make(map[string]bool, len(addIDs))
-	for _, cid := range addIDs {
-		addSet[cid] = true
-	}
-	removeIDs, removeUnmatched, removeSample, err := h.resolveCollectionRefs(ctx, libIDs, removeRefs, "body.remove", addSet)
-	if err != nil {
-		return AdminCollectionItemsSyncResult{}, err
-	}
-
-	res, err := h.repo.PatchManualItems(ctx, id, addIDs, removeIDs)
+	var addUnmatched, removeUnmatched int
+	var addSample, removeSample []AdminCollectionUnmatchedItem
+	res, err := h.repo.PatchManualItems(ctx, id, func(lookup catalog.ManualItemLookup) (addIDs, removeIDs []string, err error) {
+		addIDs, addUnmatched, addSample, err = resolveCollectionRefs(ctx, lookup, addRefs, "body.add", nil)
+		if err != nil {
+			return nil, nil, err
+		}
+		addSet := make(map[string]bool, len(addIDs))
+		for _, cid := range addIDs {
+			addSet[cid] = true
+		}
+		removeIDs, removeUnmatched, removeSample, err = resolveCollectionRefs(ctx, lookup, removeRefs, "body.remove", addSet)
+		return addIDs, removeIDs, err
+	})
 	if err != nil {
 		return AdminCollectionItemsSyncResult{}, err
 	}

@@ -386,7 +386,7 @@ type interleavedWatchedStore struct {
 	beforeWrite func()
 }
 
-func (s interleavedWatchedStore) ApplyWatchedBatch(ctx context.Context, profileID string, targets []userstore.MarkWatchedTarget, entries []userstore.WatchHistoryEntry, unwatched []string, at time.Time) ([]userstore.WatchHistoryEntry, error) {
+func (s interleavedWatchedStore) ApplyWatchedBatch(ctx context.Context, profileID string, targets []userstore.MarkWatchedTarget, entries []userstore.WatchHistoryEntry, unwatched userstore.ResolveUnwatched, at time.Time) (userstore.WatchedBatchResult, error) {
 	s.beforeWrite()
 	return s.UserStore.(userstore.WatchedBatchApplier).ApplyWatchedBatch(ctx, profileID, targets, entries, unwatched, at)
 }
@@ -403,12 +403,12 @@ func TestMixedWatchedBatchAfterConcurrentClear(t *testing.T) {
 		t.Fatal(err)
 	}
 	other := interleavedWatchedStore{store, func() {
-		if _, err := svc.ApplyManualWatchedBatch(ctx, 1, profile, mark("y"), []string{"x"}, time.Now()); err != nil {
+		if _, err := svc.ApplyManualWatchedBatch(ctx, 1, profile, mark("y"), userstore.UnwatchIDs("x"), time.Now()); err != nil {
 			t.Fatal(err)
 		}
 	}}
 	last := NewService(testStoreProvider{store: other})
-	if _, err := last.ApplyManualWatchedBatch(ctx, 1, profile, mark("x"), []string{"y"}, time.Now()); err != nil {
+	if _, err := last.ApplyManualWatchedBatch(ctx, 1, profile, mark("x"), userstore.UnwatchIDs("y"), time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	end, err := store.ListProgressByMediaItems(ctx, profile, []string{"x", "y"})

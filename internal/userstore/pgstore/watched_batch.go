@@ -21,6 +21,11 @@ const (
 	pgDeadlockWatchedBatch         = "40P01"
 )
 
+type watchedBatchReader struct {
+	db     preferenceSettingsExecutor
+	userID int
+}
+
 // ApplyWatchedBatch applies watched marks and unwatched clears for one profile
 // inside a single atomic transaction. It acquires the profile history cutoff
 // lock first so concurrent reversed or overlapping mixed batches serialize
@@ -30,29 +35,22 @@ func (s *PostgresUserStore) ApplyWatchedBatch(
 	profileID string,
 	watchedTargets []userstore.MarkWatchedTarget,
 	watchedEntries []userstore.WatchHistoryEntry,
-	unwatchedIDs []string,
+	resolve userstore.ResolveUnwatched,
 	clearedAt time.Time,
-) ([]userstore.WatchHistoryEntry, error) {
-	hasWatched := hasNonBlankWatchedTarget(watchedTargets)
-	cleanUnwatched := compactMediaItemIDs(unwatchedIDs)
-	if !hasWatched && len(cleanUnwatched) == 0 {
-		return nil, nil
-	}
-	slices.Sort(cleanUnwatched)
-
+) (userstore.WatchedBatchResult, error) {
 	var lastErr error
 	for attempt := 0; attempt < maxWatchedBatchDeadlockRetries; attempt++ {
-		written, err := s.applyWatchedBatchOnce(ctx, profileID, watchedTargets, watchedEntries, cleanUnwatched, clearedAt)
+		result, err := s.applyWatchedBatchOnce(ctx, profileID, watchedTargets, watchedEntries, resolve, clearedAt)
 		if err == nil {
-			return written, nil
+			return result, nil
 		}
 		var pgErr *pgconn.PgError
 		if !errors.As(err, &pgErr) || pgErr.Code != pgDeadlockWatchedBatch {
-			return nil, err
+			return userstore.WatchedBatchResult{}, err
 		}
 		lastErr = err
 	}
-	return nil, lastErr
+	return userstore.WatchedBatchResult{}, lastErr
 }
 
 func (s *PostgresUserStore) applyWatchedBatchOnce(
@@ -60,36 +58,44 @@ func (s *PostgresUserStore) applyWatchedBatchOnce(
 	profileID string,
 	watchedTargets []userstore.MarkWatchedTarget,
 	watchedEntries []userstore.WatchHistoryEntry,
-	unwatchedIDs []string,
+	resolve userstore.ResolveUnwatched,
 	clearedAt time.Time,
-) ([]userstore.WatchHistoryEntry, error) {
+) (userstore.WatchedBatchResult, error) {
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
-		return nil, fmt.Errorf("begin apply watched batch: %w", err)
+		return userstore.WatchedBatchResult{}, fmt.Errorf("begin apply watched batch: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	if err := LockHistoryCutoff(ctx, tx, s.userID, profileID); err != nil {
-		return nil, err
+		return userstore.WatchedBatchResult{}, err
 	}
 
-	var written []userstore.WatchHistoryEntry
-	if hasNonBlankWatchedTarget(watchedTargets) {
-		written, err = s.markWatchedBatchTx(ctx, tx, profileID, watchedTargets, watchedEntries, nil)
+	var result userstore.WatchedBatchResult
+	if resolve != nil {
+		ids, err := resolve(userstore.UnwatchReader{WatchedItemReader: watchedBatchReader{db: tx, userID: s.userID}, Pool: s.pool, Tx: tx})
 		if err != nil {
-			return nil, err
+			return userstore.WatchedBatchResult{}, err
+		}
+		result.ClearedIDs = compactMediaItemIDs(ids)
+		slices.Sort(result.ClearedIDs)
+	}
+	if hasNonBlankWatchedTarget(watchedTargets) {
+		result.Entries, err = s.markWatchedBatchTx(ctx, tx, profileID, watchedTargets, watchedEntries, nil)
+		if err != nil {
+			return userstore.WatchedBatchResult{}, err
 		}
 	}
-	if len(unwatchedIDs) > 0 {
-		if err := s.clearWatchedState(ctx, tx, profileID, unwatchedIDs, clearedAt); err != nil {
-			return nil, err
+	if len(result.ClearedIDs) > 0 {
+		if err := s.clearWatchedState(ctx, tx, profileID, result.ClearedIDs, clearedAt); err != nil {
+			return userstore.WatchedBatchResult{}, err
 		}
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		return nil, fmt.Errorf("commit apply watched batch: %w", err)
+		return userstore.WatchedBatchResult{}, fmt.Errorf("commit apply watched batch: %w", err)
 	}
-	return written, nil
+	return result, nil
 }
 
 func hasNonBlankWatchedTarget(targets []userstore.MarkWatchedTarget) bool {

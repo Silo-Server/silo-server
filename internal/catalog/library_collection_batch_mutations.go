@@ -29,10 +29,28 @@ type ManualItemsPatchResult struct {
 	Dropped        int
 }
 
-// ResolveExternalRefsInLibraries resolves external provider references scoped
-// to libraryIDs using the repository's connection pool.
-func (r *LibraryCollectionRepository) ResolveExternalRefsInLibraries(ctx context.Context, req overlays.ExternalRefBatch, libraryIDs []int) (overlays.ExternalRefMatches, error) {
-	return NewOverlayRefResolver(r.pool).ResolveExternalRefsInLibraries(ctx, req, libraryIDs)
+// ManualItemLookup resolves references in the locked collection's current
+// scope. It is valid only for the duration of the mutation callback.
+type ManualItemLookup struct {
+	tx         pgx.Tx
+	libraryIDs []int
+}
+
+func manualItemLookup(ctx context.Context, tx pgx.Tx, id string, legacyLibraryID int) (ManualItemLookup, error) {
+	var ids []int
+	err := tx.QueryRow(ctx, `SELECT ARRAY(SELECT library_id FROM library_collection_libraries WHERE collection_id=$1)`, id).Scan(&ids)
+	if len(ids) == 0 {
+		ids = []int{legacyLibraryID}
+	}
+	return ManualItemLookup{tx: tx, libraryIDs: ids}, err
+}
+
+func (l ManualItemLookup) AccessibleIDs(ctx context.Context, ids []string) (map[string]bool, error) {
+	return ensureAccessibleIDs(ctx, l.tx, ids, AccessFilter{AllowedLibraryIDs: l.libraryIDs})
+}
+
+func (l ManualItemLookup) ResolveExternalRefs(ctx context.Context, req overlays.ExternalRefBatch) (overlays.ExternalRefMatches, error) {
+	return (&OverlayRefResolver{db: l.tx}).ResolveExternalRefsInLibraries(ctx, req, l.libraryIDs)
 }
 
 func eligibleManualItemsInTx(ctx context.Context, tx pgx.Tx, collectionID string, legacyLibraryID int, orderedMediaItemIDs []string) ([]string, []int, error) {
@@ -80,7 +98,7 @@ func eligibleManualItemsInTx(ctx context.Context, tx pgx.Tx, collectionID string
 // member locks. When expected is non-nil, the collection revision must match
 // (or *expected == -1 for an explicit wildcard overwrite). Eligibility against
 // the collection's current libraries is revalidated inside the transaction.
-func (r *LibraryCollectionRepository) ReplaceManualItems(ctx context.Context, collectionID string, orderedMediaItemIDs []string, expected *int64) (ManualItemsReplaceResult, error) {
+func (r *LibraryCollectionRepository) ReplaceManualItems(ctx context.Context, collectionID string, expected *int64, resolve func(ManualItemLookup) ([]string, error)) (ManualItemsReplaceResult, error) {
 	var out ManualItemsReplaceResult
 	mutation := libraryCollectionMutation{pool: r.pool, collectionID: collectionID, committedRevision: &out.Revision}
 	err := mutation.run(ctx, expected, func(tx pgx.Tx) error {
@@ -89,6 +107,15 @@ func (r *LibraryCollectionRepository) ReplaceManualItems(ctx context.Context, co
 		if err != nil {
 			return err
 		}
+		lookup, err := manualItemLookup(ctx, tx, collectionID, legacyLibraryID)
+		if err != nil {
+			return err
+		}
+		orderedMediaItemIDs, err := resolve(lookup)
+		if err != nil {
+			return err
+		}
+
 		// Lock existing member rows in sorted order before the first write to
 		// prevent lock-order inversions with concurrent item deletions.
 		if _, err := tx.Exec(ctx, `
@@ -171,7 +198,7 @@ func (r *LibraryCollectionRepository) ReplaceManualItems(ctx context.Context, co
 // Additions are validated against current library bindings under the parent
 // lock and appended after existing items in requested order; existing items
 // keep their positions. Absent removals are idempotent no-ops.
-func (r *LibraryCollectionRepository) PatchManualItems(ctx context.Context, collectionID string, addIDs, removeIDs []string) (ManualItemsPatchResult, error) {
+func (r *LibraryCollectionRepository) PatchManualItems(ctx context.Context, collectionID string, resolve func(ManualItemLookup) (addIDs, removeIDs []string, err error)) (ManualItemsPatchResult, error) {
 	var out ManualItemsPatchResult
 	err := (libraryCollectionMutation{pool: r.pool, collectionID: collectionID}).run(ctx, nil, func(tx pgx.Tx) error {
 		out = ManualItemsPatchResult{}
@@ -180,20 +207,17 @@ func (r *LibraryCollectionRepository) PatchManualItems(ctx context.Context, coll
 			return err
 		}
 
-		lockIDs := make([]string, 0, len(addIDs)+len(removeIDs))
-		lockIDs = append(lockIDs, addIDs...)
-		lockIDs = append(lockIDs, removeIDs...)
-		slices.Sort(lockIDs)
-		lockIDs = slices.Compact(lockIDs)
-		if len(lockIDs) > 0 {
-			if _, err := tx.Exec(ctx, `
-				SELECT 1 FROM library_collection_items
-				WHERE collection_id = $1 AND media_item_id = ANY($2::text[])
-				ORDER BY media_item_id
-				FOR UPDATE
-			`, collectionID, lockIDs); err != nil {
-				return fmt.Errorf("locking patched collection items: %w", err)
-			}
+		lookup, err := manualItemLookup(ctx, tx, collectionID, legacyLibraryID)
+		if err != nil {
+			return err
+		}
+		addIDs, removeIDs, err := resolve(lookup)
+		if err != nil {
+			return err
+		}
+
+		if err := lockPatchedMembers(ctx, tx, collectionID, slices.Concat(addIDs, removeIDs)); err != nil {
+			return err
 		}
 
 		var removedCount int64
@@ -271,4 +295,20 @@ func (r *LibraryCollectionRepository) PatchManualItems(ctx context.Context, coll
 		return nil
 	})
 	return out, err
+}
+
+// The query locks each matching row once, in a stable order across edits.
+func lockPatchedMembers(ctx context.Context, tx pgx.Tx, collectionID string, ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `
+        SELECT 1 FROM library_collection_items
+        WHERE collection_id = $1 AND media_item_id = ANY($2::text[])
+        ORDER BY media_item_id
+        FOR UPDATE
+    `, collectionID, ids); err != nil {
+		return fmt.Errorf("locking patched collection items: %w", err)
+	}
+	return nil
 }

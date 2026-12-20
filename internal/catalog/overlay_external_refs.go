@@ -15,12 +15,15 @@ import (
 // against the catalog for overlays.ExternalRefResolver, without a package
 // cycle between catalog and overlays.
 type OverlayRefResolver struct {
-	Pool *pgxpool.Pool
+	db rowQuerier
 }
 
 // NewOverlayRefResolver constructs a resolver backed by pool.
 func NewOverlayRefResolver(pool *pgxpool.Pool) *OverlayRefResolver {
-	return &OverlayRefResolver{Pool: pool}
+	if pool == nil {
+		return &OverlayRefResolver{}
+	}
+	return &OverlayRefResolver{db: pool}
 }
 
 // ResolveExternalRefs resolves IMDb, TVDB, and typed TMDB identifiers across
@@ -45,7 +48,7 @@ func (c *OverlayRefResolver) ResolveExternalRefsInLibraries(ctx context.Context,
 		AmbiguousTMDBMovie:  map[string]bool{},
 		AmbiguousTMDBSeries: map[string]bool{},
 	}
-	if c == nil || c.Pool == nil {
+	if c == nil || c.db == nil {
 		return out, nil
 	}
 	if err := c.resolveExtColumn(ctx, "imdb_id", "imdb", "", req.IMDbIDs, libraryIDs, out.ByIMDb, out.AmbiguousIMDb); err != nil {
@@ -128,7 +131,7 @@ func (c *OverlayRefResolver) resolveExtColumn(ctx context.Context, col, provider
 			args = []any{ids, provider}
 		}
 	}
-	rows, err := c.Pool.Query(ctx, query, args...)
+	rows, err := c.db.Query(ctx, query, args...)
 	if err != nil {
 		return fmt.Errorf("resolving %s references: %w", col, err)
 	}
@@ -211,7 +214,7 @@ func (c *OverlayRefResolver) resolveTMDBColumn(ctx context.Context, mediaType st
 }
 
 func (c *OverlayRefResolver) scanSluggedTMDBMatches(ctx context.Context, query string, args []any, dst map[string]string, amb map[string]bool) error {
-	rows, err := c.Pool.Query(ctx, query, args...)
+	rows, err := c.db.Query(ctx, query, args...)
 	if err != nil {
 		return fmt.Errorf("resolving legacy slugged tmdb_id references: %w", err)
 	}

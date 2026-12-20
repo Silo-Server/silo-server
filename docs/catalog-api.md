@@ -1674,10 +1674,11 @@ operations. Check `items_batch`, `max_items_per_replace` (5,000), and
   (or `If-Match: *` for intentional automation overwrites). The `items` array is
   required and non-null; pass `[]` explicitly to clear the collection. Each
   entry identifies one title by `content_id`, `imdb_id`, `tvdb_id`, or `tmdb_id`
-  plus `type` (`movie` or `series`), resolved within the collection's libraries.
-  Ambiguous references, duplicate resolved targets, and non-empty payloads that
-  match nothing answer `422` without changing the collection; missing external
-  references are reported in `unmatched` and `unmatched_sample`. A successful
+  plus `type` (`movie` or `series`). The server resolves references inside the
+  transaction using the collection's current libraries. Even with `If-Match: *`,
+  an ambiguous reference, a duplicate target or a nonempty list that matches
+  nothing returns `422` and preserves the existing members. The response reports
+  missing references in `unmatched` and `unmatched_sample`. A successful
   replacement returns the ETag of its own commit. If a later edit changes the
   order or membership, using that ETag for the next replacement returns `412`.
 - `PATCH /api/v2/admin/collections/{id}/items` (`patchAdminCollectionItems`)

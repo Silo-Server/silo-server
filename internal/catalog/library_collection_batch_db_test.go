@@ -99,11 +99,11 @@ func TestLibraryCollectionManualBatchOpsDB(t *testing.T) {
 
 	// Library-scoped external ref resolution avoids false ambiguity from libB.
 	sharedIMDb := fmt.Sprintf("tt%07d", f.suffix%1000000)
-	scoped, err := f.repo.ResolveExternalRefsInLibraries(ctx, overlays.ExternalRefBatch{IMDbIDs: []string{sharedIMDb}}, []int{f.libA})
+	scoped, err := NewOverlayRefResolver(f.pool).ResolveExternalRefsInLibraries(ctx, overlays.ExternalRefBatch{IMDbIDs: []string{sharedIMDb}}, []int{f.libA})
 	if err != nil || scoped.AmbiguousIMDb[sharedIMDb] || scoped.ByIMDb[sharedIMDb] != f.id("a") {
 		t.Fatalf("scoped resolve = %+v, err=%v", scoped, err)
 	}
-	global, err := f.repo.ResolveExternalRefsInLibraries(ctx, overlays.ExternalRefBatch{IMDbIDs: []string{sharedIMDb}}, nil)
+	global, err := NewOverlayRefResolver(f.pool).ResolveExternalRefsInLibraries(ctx, overlays.ExternalRefBatch{IMDbIDs: []string{sharedIMDb}}, nil)
 	if err != nil || !global.AmbiguousIMDb[sharedIMDb] {
 		t.Fatalf("global resolve should mark %s ambiguous, got %+v err=%v", sharedIMDb, global, err)
 	}
@@ -112,15 +112,18 @@ func TestLibraryCollectionManualBatchOpsDB(t *testing.T) {
 	if err := f.pool.QueryRow(ctx, `SELECT revision FROM library_collection_revisions WHERE collection_id = $1`, f.colID).Scan(&rev); err != nil {
 		t.Fatalf("read initial rev: %v", err)
 	}
+	fixed := func(ids ...string) func(ManualItemLookup) ([]string, error) {
+		return func(ManualItemLookup) ([]string, error) { return ids, nil }
+	}
 	wrongRev := rev + 99
-	if _, err := f.repo.ReplaceManualItems(ctx, f.colID, []string{f.id("c"), f.id("a")}, &wrongRev); !errors.Is(err, ErrLibraryCollectionRevisionMismatch) {
+	if _, err := f.repo.ReplaceManualItems(ctx, f.colID, &wrongRev, fixed(f.id("c"), f.id("a"))); !errors.Is(err, ErrLibraryCollectionRevisionMismatch) {
 		t.Fatalf("stale rev err = %v", err)
 	}
-	if _, err := f.repo.ReplaceManualItems(ctx, f.smartID, []string{f.id("a")}, nil); !errors.Is(err, ErrLibraryCollectionNotManual) {
+	if _, err := f.repo.ReplaceManualItems(ctx, f.smartID, nil, fixed(f.id("a"))); !errors.Is(err, ErrLibraryCollectionNotManual) {
 		t.Fatalf("smart replace err = %v", err)
 	}
 
-	rep, err := f.repo.ReplaceManualItems(ctx, f.colID, []string{f.id("c"), f.id("other"), f.id("a")}, &rev)
+	rep, err := f.repo.ReplaceManualItems(ctx, f.colID, &rev, fixed(f.id("c"), f.id("other"), f.id("a")))
 	if err != nil || rep.ItemCount != 2 || rep.Matched != 2 || rep.Dropped != 1 || rep.Removed != 0 {
 		t.Fatalf("replace result = %+v err=%v", rep, err)
 	}
@@ -129,17 +132,19 @@ func TestLibraryCollectionManualBatchOpsDB(t *testing.T) {
 		t.Fatalf("items after replace = %+v err=%v", items, err)
 	}
 
-	patch, err := f.repo.PatchManualItems(ctx, f.colID, []string{f.id("a"), f.id("b"), f.id("other")}, []string{f.id("c"), "nonexistent-id"})
+	patch, err := f.repo.PatchManualItems(ctx, f.colID, func(ManualItemLookup) ([]string, []string, error) {
+		return []string{f.id("a"), f.id("b"), f.id("other")}, []string{f.id("c"), "nonexistent-id"}, nil
+	})
 	if err != nil || patch.ItemCount != 2 || patch.Added != 1 || patch.AlreadyPresent != 1 || patch.Removed != 1 || patch.Dropped != 1 {
 		t.Fatalf("patch result = %+v err=%v", patch, err)
 	}
 
 	wildcard := int64(-1)
 	// All requested items became ineligible after reference resolution.
-	if _, err := f.repo.ReplaceManualItems(ctx, f.colID, []string{f.id("other")}, &wildcard); !errors.Is(err, ErrLibraryCollectionItemNotFound) {
+	if _, err := f.repo.ReplaceManualItems(ctx, f.colID, &wildcard, fixed(f.id("other"))); !errors.Is(err, ErrLibraryCollectionItemNotFound) {
 		t.Fatalf("nonempty replacement with no eligible items: %v", err)
 	}
-	cleared, err := f.repo.ReplaceManualItems(ctx, f.colID, nil, &wildcard)
+	cleared, err := f.repo.ReplaceManualItems(ctx, f.colID, &wildcard, fixed())
 	if err != nil || cleared.ItemCount != 0 || cleared.Removed != 2 {
 		t.Fatalf("clear result = %+v err=%v", cleared, err)
 	}

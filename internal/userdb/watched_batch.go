@@ -10,6 +10,10 @@ import (
 
 var _ userstore.WatchedBatchApplier = (*SQLiteUserStore)(nil)
 
+type watchedBatchReader struct {
+	db preferenceSettingsExecutor
+}
+
 // ApplyWatchedBatch applies watched marks and unwatched clears for one profile
 // inside a single SQLite write transaction.
 func (s *SQLiteUserStore) ApplyWatchedBatch(
@@ -17,9 +21,9 @@ func (s *SQLiteUserStore) ApplyWatchedBatch(
 	profileID string,
 	watchedTargets []userstore.MarkWatchedTarget,
 	watchedEntries []userstore.WatchHistoryEntry,
-	unwatchedIDs []string,
+	resolve userstore.ResolveUnwatched,
 	clearedAt time.Time,
-) ([]userstore.WatchHistoryEntry, error) {
+) (userstore.WatchedBatchResult, error) {
 	hasWatched := false
 	for _, target := range watchedTargets {
 		if strings.TrimSpace(target.MediaItemID) != "" {
@@ -27,33 +31,35 @@ func (s *SQLiteUserStore) ApplyWatchedBatch(
 			break
 		}
 	}
-	cleanUnwatched := compactText(unwatchedIDs)
-	if !hasWatched && len(cleanUnwatched) == 0 {
-		return nil, nil
-	}
-
-	var written []userstore.WatchHistoryEntry
+	var result userstore.WatchedBatchResult
 	err := s.withPlaybackWrite(ctx, func(tx preferenceSettingsExecutor, at time.Time) error {
+		if resolve != nil {
+			ids, err := resolve(userstore.UnwatchReader{WatchedItemReader: watchedBatchReader{db: tx}})
+			if err != nil {
+				return err
+			}
+			result.ClearedIDs = compactText(ids)
+		}
 		if hasWatched {
 			var err error
-			written, err = markWatchedBatchTx(ctx, tx, profileID, watchedTargets, watchedEntries, at, nil)
+			result.Entries, err = markWatchedBatchTx(ctx, tx, profileID, watchedTargets, watchedEntries, at, nil)
 			if err != nil {
 				return err
 			}
 		}
-		if len(cleanUnwatched) > 0 {
+		if len(result.ClearedIDs) > 0 {
 			clearTime := clearedAt
 			if clearTime.IsZero() {
 				clearTime = at
 			}
-			if err := clearWatchedState(ctx, tx, profileID, cleanUnwatched, clearTime); err != nil {
+			if err := clearWatchedState(ctx, tx, profileID, result.ClearedIDs, clearTime); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		return userstore.WatchedBatchResult{}, err
 	}
-	return written, nil
+	return result, nil
 }

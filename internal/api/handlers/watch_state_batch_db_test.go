@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -17,6 +19,36 @@ import (
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 	"github.com/Silo-Server/silo-server/internal/watchstate"
 )
+
+// Commit a competing edit on a different connection immediately before
+// the batch begins its transaction, without depending on goroutine timing.
+type beforeBatchBegin struct {
+	edit func()
+}
+
+func (b *beforeBatchBegin) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	if b.edit != nil && strings.HasPrefix(strings.ToLower(data.SQL), "begin") {
+		edit := b.edit
+		b.edit = nil
+		edit()
+	}
+	return ctx
+}
+
+func (*beforeBatchBegin) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+func interleavedBatchPool(t *testing.T, pool *pgxpool.Pool, edit func()) *pgxpool.Pool {
+	t.Helper()
+	config := pool.Config()
+	config.MaxConns = 1
+	config.ConnConfig.Tracer = &beforeBatchBegin{edit: edit}
+	traced, err := pgxpool.NewWithConfig(t.Context(), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(traced.Close)
+	return traced
+}
 
 type watchedBatchFixture struct {
 	h          *ItemsHandler
@@ -192,7 +224,11 @@ func TestApplyWatchedBatchDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	leaves, err := f.h.expandUnwatchedBatchLeaves(ctx, f.userID, f.profileID, ids, targets, f.allFilter, 2)
+	resolve, err := f.h.prepareUnwatchedBatch(ctx, f.profileID, ids, targets, f.allFilter, 2, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leaves, err := resolve(userstore.UnwatchReader{WatchedItemReader: f.store})
 	if err != nil || len(leaves) != 2 {
 		t.Errorf("unwatch leaves=%v, err=%v", leaves, err)
 	}
@@ -202,4 +238,22 @@ func TestApplyWatchedBatchDB(t *testing.T) {
 		t.Fatalf("ApplyWatchedBatch unwatch series: %v", err)
 	}
 	assertWatchedProgressState(t, ctx, f.store, f.profileID, []string{f.movie2}, []string{f.ep1, f.ep2})
+
+	t.Run("series clear includes a concurrent mark without a file", func(t *testing.T) {
+		// Use an episode with no history so it qualifies only after the competing edit.
+		f := seedWatchedBatchFixture(t, ctx, pool)
+		if _, err := pool.Exec(ctx, "DELETE FROM episode_libraries WHERE episode_id=$1", f.ep1); err != nil {
+			t.Fatal(err)
+		}
+		traced := interleavedBatchPool(t, pool, func() {
+			if err := f.h.ApplyWatchedBatch(ctx, f.userID, f.profileID, []string{f.ep1}, []string{f.movie1}, f.allFilter); err != nil {
+				t.Fatal(err)
+			}
+		})
+		last := &ItemsHandler{itemRepo: catalog.NewItemRepository(traced), episodeRepo: catalog.NewEpisodeRepository(traced), watchState: watchstate.NewService(pgstore.NewPostgresProvider(traced))}
+		if err := last.ApplyWatchedBatch(ctx, f.userID, f.profileID, []string{f.movie1}, []string{f.seriesID}, f.allFilter); err != nil {
+			t.Fatal(err)
+		}
+		assertWatchedProgressState(t, ctx, f.store, f.profileID, []string{f.movie1}, []string{f.ep1})
+	})
 }

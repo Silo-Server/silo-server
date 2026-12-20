@@ -2,11 +2,15 @@ package handlers
 
 import (
 	"context"
+	"errors"
+	"maps"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/watchstate"
 	"github.com/Silo-Server/silo-server/internal/watchsync"
 )
@@ -55,20 +59,15 @@ func (h *ItemsHandler) ApplyWatchedBatch(
 		return err
 	}
 	remaining := MaxWatchedBatchExpandedLeaves - len(watchedLeaves)
-	unwatchedLeaves, err := h.expandUnwatchedBatchLeaves(ctx, userID, profileID, unwatchedIDs, targetsByID, filter, remaining)
+	resolve, err := h.prepareUnwatchedBatch(ctx, profileID, unwatchedIDs, targetsByID, filter, remaining, watchedLeafSet)
 	if err != nil {
 		return err
 	}
-
-	for _, id := range unwatchedLeaves {
-		if _, conflict := watchedLeafSet[id]; conflict {
-			return apiError(http.StatusUnprocessableEntity, "invalid_watch_target",
-				"Watched and unwatched targets overlap after expanding seasons, series, or multi-episode files.")
-		}
-	}
-
-	result, err := h.watchState.ApplyManualWatchedBatch(ctx, userID, profileID, watchedLeaves, unwatchedLeaves, time.Now().UTC())
+	result, err := h.watchState.ApplyManualWatchedBatch(ctx, userID, profileID, watchedLeaves, resolve, time.Now().UTC())
 	if err != nil {
+		if problem, ok := errors.AsType[*APIError](err); ok {
+			return problem
+		}
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to update watched state")
 	}
 
@@ -350,12 +349,17 @@ func (h *ItemsHandler) collectParentWatchedLeaves(
 }
 
 type unwatchedLeafCollector struct {
-	leaves []string
-	seen   map[string]struct{}
-	limit  int
+	watched map[string]int
+	leaves  []string
+	seen    map[string]struct{}
+	limit   int
 }
 
 func (c *unwatchedLeafCollector) add(id string) error {
+	if _, conflict := c.watched[id]; conflict {
+		return apiError(http.StatusUnprocessableEntity, "invalid_watch_target",
+			"Watched and unwatched targets overlap after expanding seasons, series, or multi-episode files.")
+	}
 	if _, ok := c.seen[id]; ok {
 		return nil
 	}
@@ -368,15 +372,15 @@ func (c *unwatchedLeafCollector) add(id string) error {
 	return nil
 }
 
-func (h *ItemsHandler) expandUnwatchedBatchLeaves(
+func (h *ItemsHandler) prepareUnwatchedBatch(
 	ctx context.Context,
-	userID int,
 	profileID string,
 	unwatchedIDs []string,
 	targetsByID map[string]watchedTarget,
 	filter catalog.AccessFilter,
 	limit int,
-) ([]string, error) {
+	watched map[string]int,
+) (userstore.ResolveUnwatched, error) {
 	if len(unwatchedIDs) == 0 {
 		return nil, nil
 	}
@@ -387,19 +391,32 @@ func (h *ItemsHandler) expandUnwatchedBatchLeaves(
 	}
 
 	collector := unwatchedLeafCollector{
-		leaves: make([]string, 0, len(unwatchedIDs)),
-		seen:   make(map[string]struct{}, len(unwatchedIDs)),
-		limit:  limit,
+		watched: watched,
+		leaves:  make([]string, 0, len(unwatchedIDs)),
+		seen:    make(map[string]struct{}, len(unwatchedIDs)),
+		limit:   limit,
 	}
 	for _, id := range unwatchedIDs {
 		if err := h.collectDirectUnwatchedLeaf(ctx, id, targetsByID[id], episodeFiles, filter, &collector); err != nil {
 			return nil, err
 		}
 	}
-	if err := h.collectParentUnwatchedLeaves(ctx, userID, profileID, seriesIDs, seasonIDs, &collector); err != nil {
-		return nil, err
+	if len(seriesIDs) == 0 && len(seasonIDs) == 0 {
+		return userstore.UnwatchIDs(collector.leaves...), nil
 	}
-	return collector.leaves, nil
+
+	// A competing mark can make a fileless episode eligible while this
+	// request waits. Read each page under the profile lock and start every
+	// transaction attempt with only the direct targets.
+	return func(reader userstore.UnwatchReader) ([]string, error) {
+		attempt := collector
+		attempt.seen = maps.Clone(collector.seen)
+		attempt.leaves = slices.Clone(collector.leaves)
+		if err := h.collectParentUnwatchedLeaves(ctx, reader, profileID, seriesIDs, seasonIDs, &attempt); err != nil {
+			return nil, err
+		}
+		return attempt.leaves, nil
+	}, nil
 }
 
 func (h *ItemsHandler) collectDirectUnwatchedLeaf(
@@ -432,21 +449,16 @@ func (h *ItemsHandler) collectDirectUnwatchedLeaf(
 
 func (h *ItemsHandler) collectParentUnwatchedLeaves(
 	ctx context.Context,
-	userID int,
+	reader userstore.UnwatchReader,
 	profileID string,
 	seriesIDs, seasonIDs []string,
 	collector *unwatchedLeafCollector,
 ) error {
-	if len(seriesIDs) == 0 && len(seasonIDs) == 0 {
-		return nil
-	}
 	if h.episodeRepo == nil {
 		return apiError(http.StatusNotFound, "not_found", "Item not found")
 	}
-	// Release the catalog connection before reading watch state. The two
-	// stores may share a pool. Only distinct leaves consume the budget.
 	for after := ""; ; {
-		withFile, fileless, next, err := h.episodeRepo.EpisodeAvailabilityPage(ctx, seriesIDs, seasonIDs, after)
+		withFile, fileless, next, err := h.episodeRepo.EpisodeAvailabilityPage(ctx, seriesIDs, seasonIDs, after, reader.Pool, reader.Tx)
 		if err != nil {
 			return apiError(http.StatusInternalServerError, "internal_error", "Failed to expand unwatched targets")
 		}
@@ -455,7 +467,7 @@ func (h *ItemsHandler) collectParentUnwatchedLeaves(
 				return err
 			}
 		}
-		watched, err := h.watchState.WatchedItemIDs(ctx, userID, profileID, fileless)
+		watched, err := watchstate.WatchedItemIDs(ctx, reader, profileID, fileless)
 		if err != nil {
 			return apiError(http.StatusInternalServerError, "internal_error", "Failed to expand unwatched targets")
 		}

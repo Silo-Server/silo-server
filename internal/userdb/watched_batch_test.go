@@ -35,17 +35,17 @@ func TestSQLiteApplyWatchedBatch(t *testing.T) {
 	}
 
 	now := time.Now().UTC().Truncate(time.Second)
-	written, err := store.ApplyWatchedBatch(ctx, profileID,
+	applied, err := store.ApplyWatchedBatch(ctx, profileID,
 		[]userstore.MarkWatchedTarget{{MediaItemID: "movie-new", DurationSeconds: 4200, RecordRewatch: true}},
 		[]userstore.WatchHistoryEntry{{ID: "h-new", ProfileID: profileID, MediaItemID: "movie-new", WatchedAt: now.Format(time.RFC3339), DurationSeconds: 4200, Completed: true, Source: userstore.WatchHistorySourceManual}},
-		[]string{"movie-old"},
+		userstore.UnwatchIDs("movie-old"),
 		now,
 	)
 	if err != nil {
 		t.Fatalf("ApplyWatchedBatch: %v", err)
 	}
-	if len(written) != 1 || written[0].MediaItemID != "movie-new" {
-		t.Fatalf("written = %+v, want [movie-new]", written)
+	if len(applied.Entries) != 1 || applied.Entries[0].MediaItemID != "movie-new" {
+		t.Fatalf("written = %+v, want [movie-new]", applied.Entries)
 	}
 	pNew, err := store.GetProgress(ctx, profileID, "movie-new")
 	if err != nil || pNew == nil || !pNew.Completed {

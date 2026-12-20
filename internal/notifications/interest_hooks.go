@@ -702,23 +702,23 @@ func (s *interestTrackingStore) ApplyWatchedBatch(
 	profileID string,
 	watchedTargets []userstore.MarkWatchedTarget,
 	watchedEntries []userstore.WatchHistoryEntry,
-	unwatchedIDs []string,
+	resolve userstore.ResolveUnwatched,
 	clearedAt time.Time,
-) ([]userstore.WatchHistoryEntry, error) {
+) (userstore.WatchedBatchResult, error) {
 	applier, ok := s.UserStore.(userstore.WatchedBatchApplier)
 	if !ok {
-		return nil, errors.New("wrapped user store does not support atomic mixed watched batches")
+		return userstore.WatchedBatchResult{}, errors.New("wrapped user store does not support atomic mixed watched batches")
 	}
-	written, err := applier.ApplyWatchedBatch(ctx, profileID, watchedTargets, watchedEntries, unwatchedIDs, clearedAt)
+	result, err := applier.ApplyWatchedBatch(ctx, profileID, watchedTargets, watchedEntries, resolve, clearedAt)
 	if err == nil {
-		if len(written) > 0 {
-			s.queueItemMutations(profileID, written)
+		if len(result.Entries) > 0 {
+			s.queueItemMutations(profileID, result.Entries)
 		}
-		for _, mediaItemID := range unwatchedIDs {
+		for _, mediaItemID := range result.ClearedIDs {
 			s.updater.QueueItemMutation(s.userID, profileID, mediaItemID)
 		}
 	}
-	return written, err
+	return result, err
 }
 
 // queueItemMutations records one interest mutation per written entry, matching

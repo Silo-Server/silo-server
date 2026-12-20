@@ -153,10 +153,12 @@ watched and/or unwatched for the acting profile in a single transaction and
 answers `204 No Content`. Request bodies supply `watched` and/or `unwatched`
 arrays of catalog IDs (combined count 1..100, unique, non-overlapping).
 
-Seasons and series expand to their episodes, including historical watched
-fileless episodes on `unwatched`. The server reads availability in bounded pages
-and accepts at most 5,000 distinct expanded items across both sets combined.
-An episode named directly and through its parent on the same side counts once. Direct movie, episode, and
+When clearing a season or series, the server includes episodes with files and
+episodes without files that still have visible history or progress. It checks
+that history and progress under the profile write lock before changing any
+titles. The server reads availability in bounded pages and accepts at most
+5,000 distinct expanded items across both sets combined. An episode named
+directly and through its parent on the same side counts once. Direct movie, episode, and
 audiobook targets in `watched` preserve rewatch recording semantics, whereas
 episodes expanded from a season or series leave active rewatch positions alone.
 Any unknown or inaccessible target fails atomically with `404`; ebooks,
