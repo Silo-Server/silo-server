@@ -8,6 +8,35 @@ if ! enabled redis; then
   exec sleep infinity
 fi
 export HOME=/config/redis
+
+# A power cut can leave the newest append-only file ending in zeros: the file
+# grew on disk but its last blocks were never written. Redis then refuses to
+# start, and Silo with it, until someone runs redis-check-aof --fix. Repair
+# only that case, after a backup: the zeros mark writes that never reached the
+# disk, so truncating loses no more than the crash already did. Any other
+# damage is left for an operator, since truncating it could bring back state
+# that later commands revoked.
+repair_power_cut_aof() {
+  local dir=/config/redis/appendonlydir
+  local manifest=$dir/appendonly.aof.manifest incr last backup
+  [[ -f "$manifest" && ! -L "$manifest" ]] || return 0
+  incr=$(awk '$1 == "file" && $NF != "b" && $0 ~ / type i( |$)/ { f = $2 } END { print f }' "$manifest")
+  [[ -n "$incr" && "$incr" != */* && -f "$dir/$incr" && ! -L "$dir/$incr" ]] || return 0
+  last=$(tail -c 1 "$dir/$incr" | od -An -tu1 | tr -d ' ')
+  [[ "$last" == 0 ]] || return 0
+  if (cd "$dir" && s6-setuidgid redis redis-check-aof appendonly.aof.manifest) >/dev/null 2>&1; then
+    return 0
+  fi
+  backup=/config/redis/appendonlydir.before-repair-$(date +%Y%m%d-%H%M%S)
+  warn "redis: $incr ends in zero bytes after an unclean shutdown; repairing it, copy kept in $backup"
+  if ! s6-setuidgid redis cp -a "$dir" "$backup"; then
+    warn "redis: could not back up $dir; not repairing"
+    return 0
+  fi
+  (cd "$dir" && printf 'y\n' | s6-setuidgid redis redis-check-aof --fix appendonly.aof.manifest) |
+    grep -E 'AOF analyzed|truncated|valid' || warn "redis: repair failed; see redis-check-aof"
+}
+repair_power_cut_aof
 # A redis.conf in /config/redis replaces the persistence and logging defaults
 # below. The listener stays on the command line, which overrides the file,
 # because the readiness check and Silo's REDIS_URL both use it.
