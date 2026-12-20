@@ -169,7 +169,7 @@ const testEnvelope = `{"kid":"zT321tSgcB7emUH9k0B0oA","payload":"eyJ9","sig":"c2
 
 const testPersonKey = "FIwawKrmkR0OjLTSmkUnD12un0Ty7HcSwnMuQ-CUsj0"
 
-func appKeyDeps(keys *fakeAppKeys) Dependencies {
+func appKeyDeps(keys AppKeyService) Dependencies {
 	deps := pilotDeps(nil, nil)
 	deps.ServerIdentity = fakeServerIdentity{id: fixtureServerID}
 	deps.AppKeys = keys
@@ -180,6 +180,12 @@ func appKeyDeps(keys *fakeAppKeys) Dependencies {
 // follow the server setting, and name the protocol and the server_id they
 // sign for.
 func TestAppKeyCapabilityFollowsSetting(t *testing.T) {
+	keys := &fakeAppKeys{}
+	sets := &fakeProfileSets{}
+	settings := &fakeSettings{}
+	deps := appKeyDeps(keys)
+	deps.ProfileSet, deps.DemoSettings = sets, settings
+	h := NewHandler(deps)
 	for _, tc := range []struct {
 		name     string
 		enabled  bool
@@ -193,10 +199,8 @@ func TestAppKeyCapabilityFollowsSetting(t *testing.T) {
 		{name: "unsupported store", enabled: true, state: StateAvailable},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			deps := appKeyDeps(&fakeAppKeys{enabled: tc.enabled})
-			deps.ProfileSet = &fakeProfileSets{unsupported: !tc.profiles}
-			deps.DemoSettings = fakeSettings{demo: tc.demo}
-			rec := do(t, NewHandler(deps), http.MethodGet, Prefix+"/auth/keys/capability", "", nil)
+			keys.enabled, sets.unsupported, settings.demo = tc.enabled, !tc.profiles, tc.demo
+			rec := do(t, h, http.MethodGet, Prefix+"/auth/keys/capability", "", nil)
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
 			}
@@ -220,6 +224,15 @@ func TestAppKeyCapabilityFollowsSetting(t *testing.T) {
 // before the service runs; a person's own key list and its revocation stay
 // open, so keys can still be reviewed and revoked.
 func TestAppKeyRoutesFollowTheSwitch(t *testing.T) {
+	keys := &fakeAppKeys{}
+	disabled := NewHandler(appKeyDeps(keys))
+	demo, unread := &fakeAppKeys{enabled: true}, &fakeAppKeys{enabled: true}
+	deps := appKeyDeps(demo)
+	deps.DemoSettings = fakeSettings{demo: true}
+	demoHandler := NewHandler(deps)
+	deps = appKeyDeps(unread)
+	deps.DemoSettings = fakeSettings{err: errors.New("settings unavailable")}
+	unreadHandler := NewHandler(deps)
 	for _, tc := range []struct {
 		method, path, body string
 		headers            map[string]string
@@ -238,8 +251,8 @@ func TestAppKeyRoutesFollowTheSwitch(t *testing.T) {
 		{method: http.MethodPost, path: "/auth/keys/pending/0c5f1a52-7e0c-4f0e-9f43-2f1f6f0c7d11/deny", body: `{}`, headers: bearer(memberToken), open: http.StatusNoContent},
 	} {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
-			keys := &fakeAppKeys{}
-			rec := do(t, NewHandler(appKeyDeps(keys)), tc.method, Prefix+tc.path, tc.body, tc.headers)
+			*keys = fakeAppKeys{}
+			rec := do(t, disabled, tc.method, Prefix+tc.path, tc.body, tc.headers)
 			if tc.open != 0 {
 				if rec.Code != tc.open || keys.calls != 1 {
 					t.Fatalf("status = %d, calls %d: %s", rec.Code, keys.calls, rec.Body.String())
@@ -253,19 +266,15 @@ func TestAppKeyRoutesFollowTheSwitch(t *testing.T) {
 			// A demo server's visitors share one account, so app keys are
 			// off there whatever the setting says: the same routes close,
 			// and the same ones stay open.
-			demo := &fakeAppKeys{enabled: true}
-			deps := appKeyDeps(demo)
-			deps.DemoSettings = fakeSettings{demo: true}
-			requireProblem(t, do(t, NewHandler(deps), tc.method, Prefix+tc.path, tc.body, tc.headers), TypeCapabilityDisabled)
+			demo.calls = 0
+			requireProblem(t, do(t, demoHandler, tc.method, Prefix+tc.path, tc.body, tc.headers), TypeCapabilityDisabled)
 			if demo.calls != 0 {
 				t.Fatalf("service ran %d times in demo mode", demo.calls)
 			}
 			// A demo setting that can't be read closes them too: the
 			// route fails, and the service doesn't run.
-			unread := &fakeAppKeys{enabled: true}
-			deps = appKeyDeps(unread)
-			deps.DemoSettings = fakeSettings{err: errors.New("settings unavailable")}
-			if rec := do(t, NewHandler(deps), tc.method, Prefix+tc.path, tc.body, tc.headers); rec.Code < http.StatusInternalServerError || unread.calls != 0 {
+			unread.calls = 0
+			if rec := do(t, unreadHandler, tc.method, Prefix+tc.path, tc.body, tc.headers); rec.Code < http.StatusInternalServerError || unread.calls != 0 {
 				t.Fatalf("with the demo setting unreadable: status %d, service ran %d times", rec.Code, unread.calls)
 			}
 		})
@@ -280,6 +289,13 @@ func TestAppKeyRoutesFollowTheSwitch(t *testing.T) {
 // account has no person key) and absent (approval_required, and every answer
 // to another app's key, which also gets no email and no creation time).
 func TestAppKeySealedReply(t *testing.T) {
+	keys := &fakeAppKeys{}
+	deps := appKeyDeps(keys)
+	deps.ServerConnections = ServerConnections{
+		LocalTLSPin: "n4bQgYhMfWWaL+qgxVrQFaO/TxsrC4Is0V1sFbDwCgg=",
+		LocalURL:    func() string { return "HTTP://192.168.1.20:8080/" },
+	}
+	h := NewHandler(deps)
 	reply, err := mlkem.GenerateKey768()
 	if err != nil {
 		t.Fatal(err)
@@ -320,13 +336,8 @@ func TestAppKeySealedReply(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			result := tc.result
 			result.ReplyKey, result.Challenge = replyKey, challenge
-			keys := &fakeAppKeys{enabled: true, answer: &handlers.AppKeyAnswer{Result: &result, Tokens: tc.tokens}}
-			deps := appKeyDeps(keys)
-			deps.ServerConnections = ServerConnections{
-				LocalTLSPin: "n4bQgYhMfWWaL+qgxVrQFaO/TxsrC4Is0V1sFbDwCgg=",
-				LocalURL:    func() string { return "HTTP://192.168.1.20:8080/" },
-			}
-			rec := do(t, NewHandler(deps), http.MethodPost, Prefix+"/auth/keys/sign-in", testEnvelope, nil)
+			*keys = fakeAppKeys{enabled: true, answer: &handlers.AppKeyAnswer{Result: &result, Tokens: tc.tokens}}
+			rec := do(t, h, http.MethodPost, Prefix+"/auth/keys/sign-in", testEnvelope, nil)
 			if rec.Code != http.StatusOK || rec.Header().Get("Cache-Control") != "no-store" {
 				t.Fatalf("status = %d, cache %q: %s", rec.Code, rec.Header().Get("Cache-Control"), rec.Body.String())
 			}
@@ -420,6 +431,8 @@ func TestGrantedAppReadsOneAccount(t *testing.T) {
 // type: a bad key or signature can't look like a spent challenge, and a
 // malformed message once signed must not look like a bad signature.
 func TestAppKeyProblems(t *testing.T) {
+	keys := &fakeAppKeys{}
+	h := NewHandler(appKeyDeps(keys))
 	for _, tc := range []struct {
 		err   error
 		want  ProblemType
@@ -456,8 +469,8 @@ func TestAppKeyProblems(t *testing.T) {
 		{err: &appkeys.Error{Code: appkeys.CodeGrantExpired}, want: TypeAppGrantExpired},
 	} {
 		t.Run(tc.want.ID+" "+tc.err.Error(), func(t *testing.T) {
-			keys := &fakeAppKeys{enabled: true, err: tc.err}
-			rec := do(t, NewHandler(appKeyDeps(keys)), http.MethodPost, Prefix+"/auth/keys/sign-in", testEnvelope, nil)
+			*keys = fakeAppKeys{enabled: true, err: tc.err}
+			rec := do(t, h, http.MethodPost, Prefix+"/auth/keys/sign-in", testEnvelope, nil)
 			requireProblem(t, rec, tc.want)
 			if got := rec.Header().Get("Retry-After"); got != tc.retry {
 				t.Fatalf("Retry-After = %q, want %q", got, tc.retry)
@@ -530,6 +543,8 @@ func TestAppKeyOriginRule(t *testing.T) {
 // before a key is looked up: an extra field is 422 validation_failed, and a
 // body that isn't JSON is 400 malformed_request.
 func TestAppKeyEnvelopeIsStrict(t *testing.T) {
+	keys := &fakeAppKeys{}
+	h := NewHandler(appKeyDeps(keys))
 	for _, tc := range []struct {
 		body string
 		want ProblemType
@@ -540,8 +555,8 @@ func TestAppKeyEnvelopeIsStrict(t *testing.T) {
 		{body: `{"KID":"zT321tSgcB7emUH9k0B0oA","Payload":"eyJ9","Sig":"c2ln"}`, want: TypeValidationFailed},
 		{body: `{"kid":"zT321tSgcB7emUH9k0B0oA","payload":"eyJ9","sig":"c2ln","kid":"PgujdSfBbNNyXngLWCsOgw"}`, want: TypeValidationFailed},
 	} {
-		keys := &fakeAppKeys{enabled: true}
-		rec := do(t, NewHandler(appKeyDeps(keys)), http.MethodPost, Prefix+"/auth/keys/sign-in", tc.body, nil)
+		*keys = fakeAppKeys{enabled: true}
+		rec := do(t, h, http.MethodPost, Prefix+"/auth/keys/sign-in", tc.body, nil)
 		requireProblem(t, rec, tc.want)
 		if keys.calls != 0 {
 			t.Fatalf("%s: service ran", tc.body)

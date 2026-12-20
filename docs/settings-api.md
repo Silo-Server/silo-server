@@ -99,13 +99,14 @@ gates the shortcut editor on `supports_atomic_shortcuts`. Read `supports_idempot
 care: no settings write declares `X-Silo-Mutation-Id` (see "Writes have no mutation id" below),
 so a client must not rely on replay semantics while the flag is `true`. The web client masks the
 flag to `false` for exactly this reason. `supports_overlay_images` says the server keeps the card overlay image library
-described under "Overlay configuration" below.
+described under "Overlay configuration" below, and `supports_custom_overlays` says the server supports
+custom card overlays and the `ui.custom_card_overlays` profile override setting (settings manifest revision 38).
 
 ### Overlay configuration
 
 `GET /api/v2/settings/overlay-config` returns the server-wide card overlay defaults: `enabled`,
 `defaults` (the administrator's `ui.card_overlays` document as a JSON string, absent when none
-is set), `quick_actions_enabled` and `quick_actions_default`, and two more members:
+is set), `quick_actions_enabled` and `quick_actions_default`, and three more members:
 
 - `images` lists the card overlay image library in upload order, always present and possibly
   empty. Each entry has `ref`, `name`, `url`, `width` and `height`. A card overlay document names
@@ -114,9 +115,14 @@ is set), `quick_actions_enabled` and `quick_actions_default`, and two more membe
   of failing the configuration every card depends on.
 - `image_uploads_available` says whether the server has the asset storage
   `uploadAdminOverlayImage` needs. Without it the library stays empty.
+- `custom_overlays` lists the viewer-safe definitions of server-defined custom card overlays in
+  display order (omitting admin-only fields such as `collection_id`, `managed_by`, counts,
+  and status diagnostics). Profiles store sparse per-overlay overrides
+  under `ui.custom_card_overlays`.
 
-Administrators manage the library with `uploadAdminOverlayImage` and `deleteAdminOverlayImage`;
-see [admin-api.md](admin-api.md#card-overlay-images).
+Administrators manage the image library and custom overlays under `/api/v2/admin/overlay-images`
+and `/api/v2/admin/overlays`; see [admin-api.md](admin-api.md#card-overlay-images) and
+[admin-api.md](admin-api.md#custom-card-overlays).
 
 ### Query parameters are repeated, not comma-separated
 
@@ -798,6 +804,11 @@ return `x-silo-original` for an explicit null because writing an empty string cl
 The series endpoint requires a saved audio track preference. Without one it returns `404`,
 even if the client set a language through the generic settings API. Use `getSettingValue`
 with `scope=profile_series` and `series_id` to read that override independently.
+
+Manifest revision 36 adds `tvos` to the `platforms` of `playback.connection_path`, so Apple TV
+offers the same Automatic and Direct only choice as iOS, macOS, Android and Android TV. The key's
+values, scope and default are unchanged. `platforms` only tells a client whether to show a
+control. Enrollment never read it and accepts either connection path from any device.
 
 ### Explicit values
 

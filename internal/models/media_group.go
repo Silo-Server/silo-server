@@ -138,6 +138,19 @@ type MovieMatchJob struct {
 	File           *MediaFile
 	LeaseToken     string
 	RerunRequested bool
+	ExtrasOnly     bool
+}
+
+// MovieExtraBatch identifies the queue row handing its paths to the scanner.
+// A failed match releases its lease, so its update time identifies that attempt.
+// A batch without a file ID holds no claim: its row is gone.
+type MovieExtraBatch struct {
+	FormerOwners []string
+	UpdatedAt    time.Time
+	FolderID     int
+	FileID       int
+	LeaseToken   string
+	Paths        []string
 }
 
 // MovieMatchQueueEntry represents one pending or parked movie-file job.

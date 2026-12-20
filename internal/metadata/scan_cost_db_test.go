@@ -113,9 +113,10 @@ func scanCostNewClone(t testing.TB) (*pgxpool.Config, func()) {
 	defer admin.Close()
 	create := "CREATE DATABASE " + pgx.Identifier{name}.Sanitize()
 	if copyTemplate {
-		create += " TEMPLATE " + pgx.Identifier{sourceName}.Sanitize()
-	}
-	if _, err := admin.Exec(ctx, create); err != nil {
+		if err := scanCostCreateFromTemplate(ctx, adminConfig.ConnConfig, name, sourceName); err != nil {
+			t.Fatalf("create scan-cost database %s (copy of template %t, from %s): %v", name, copyTemplate, sourceName, err)
+		}
+	} else if _, err := admin.Exec(ctx, create); err != nil {
 		t.Fatalf("create scan-cost database %s (copy of template %t, from %s): %v", name, copyTemplate, sourceName, err)
 	}
 	cleanup := func() {
@@ -143,6 +144,41 @@ func scanCostNewClone(t testing.TB) (*pgxpool.Config, func()) {
 		}
 	}
 	return clone, cleanup
+}
+
+// scanCostCreateFromTemplate clones sourceName on a dedicated maintenance
+// connection while holding the same per-template advisory lock used by dbpins
+// and backuptest, retrying briefly on SQLSTATE 55006 if another session touches
+// the template concurrently.
+func scanCostCreateFromTemplate(ctx context.Context, connCfg *pgx.ConnConfig, name, sourceName string) error {
+	conn, err := pgx.ConnectConfig(ctx, connCfg.Copy())
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close(context.Background()) }()
+	if _, err := conn.Exec(ctx, "SELECT pg_advisory_lock(hashtext($1)::bigint)", sourceName); err != nil {
+		return err
+	}
+	createSQL := "CREATE DATABASE " + pgx.Identifier{name}.Sanitize() + " TEMPLATE " + pgx.Identifier{sourceName}.Sanitize()
+	const maxAttempts = 40
+	for attempt := range maxAttempts {
+		_, err = conn.Exec(ctx, createSQL)
+		if err == nil {
+			return nil
+		}
+		var pgErr *pgconn.PgError
+		if !errors.As(err, &pgErr) || pgErr.Code != "55006" || attempt == maxAttempts-1 {
+			return err
+		}
+		timer := time.NewTimer(50 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
+	return nil
 }
 
 // scanCostMigrate prepares the empty database config names the way the CI

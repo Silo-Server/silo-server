@@ -267,6 +267,7 @@ func TestFullRestoreOntoAnotherServerDB(t *testing.T) {
 		{name: "backup without key tables", noKeys: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			source, sourceURL := backuptest.Database(t)
 			dbExec(t, source, `INSERT INTO server_settings (key, value) VALUES ($1, $2)`, serveridentity.Key, keyBackupServerID)
 			if tc.noKeys {
@@ -492,6 +493,7 @@ func TestFullRestoreCarriesAppKeysOnlyOntoTheSameAccountDB(t *testing.T) {
 		{name: "fresh id, same install", sameKeys: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			server := newSameAccountServer(t, testTools(t))
 			var first, second keyHolder
 			server.with(t, func(pool *pgxpool.Pool) { first = seedKeyHolder(t, pool, "first", "user") })

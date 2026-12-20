@@ -167,7 +167,7 @@ func (failingPlaybackFileVersionFetcher) GetByEpisodeID(context.Context, string)
 func TestPersistStopAndHistoryMultipartLookupFailureIsRetried(t *testing.T) {
 	handler, _ := newMultipartPersistHandler(t, splitEpisodeParts())
 	handler.FileVersionFetcher = failingPlaybackFileVersionFetcher{}
-	result := handler.persistStopAndHistory(withNativeStopHistory(context.Background(), "session-1", "stop-1"), &playback.Session{
+	result := handler.persistStopAndHistory(withNativeStop(context.Background(), "session-1", playback.StopReceiptV3{StopID: "stop-1"}), &playback.Session{
 		ID: "session-1", UserID: 1, ProfileID: "profile-1", MediaFileID: 42, Position: 35,
 	})
 	if result.WatchStateErr == nil {

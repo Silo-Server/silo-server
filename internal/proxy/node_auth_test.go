@@ -1,43 +1,77 @@
 package proxy
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
+	"github.com/Silo-Server/silo-server/internal/nodepool"
 )
 
-// The proxy's admin routes admit only signed requests, plus the previous
-// release's bearer while a deployment upgrades.
-func TestProxyAdminRoutesRequireASignature(t *testing.T) {
-	const secret = "proxy-admin-secret"
-	server := newCapabilityProxyServer(t, secret)
-	status := func(r *http.Request) int {
+func testNodeKey(t *testing.T, nodeID int) string {
+	t.Helper()
+	key, err := nodepool.GenerateNodeKey(nodeID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key
+}
+
+// A proxy's admin routes accept a request an API server signed with the
+// proxy's own node key and nothing else: another node's key, an unsigned
+// request and the key sent as a bearer are refused, and health says the
+// proxy verifies with its key. A proxy that was given no key refuses every
+// admin request and does not say so.
+func TestProxyAdminRoutesAcceptOnlyTheProxysOwnKey(t *testing.T) {
+	own, other := testNodeKey(t, 11), testNodeKey(t, 12)
+	server := newCapabilityProxyServer(t, "unused")
+	server.SetOwnNodeKey(own)
+	serve := func(r *http.Request) *httptest.ResponseRecorder {
 		recorder := httptest.NewRecorder()
 		server.Handler().ServeHTTP(recorder, r)
-		return recorder.Code
+		return recorder
+	}
+	signedWith := func(key string) int {
+		r := httptest.NewRequest(http.MethodGet, "/status", nil)
+		nodeauthtest.Sign(t, r, key)
+		return serve(r).Code
+	}
+	nodeKeyAuth := func() bool {
+		var health struct {
+			NodeKeyAuth bool `json:"node_key_auth"`
+		}
+		if err := json.Unmarshal(serve(httptest.NewRequest(http.MethodGet, "/api/v1/health", nil)).Body.Bytes(), &health); err != nil {
+			t.Fatal(err)
+		}
+		return health.NodeKeyAuth
 	}
 
-	signed := httptest.NewRequest(http.MethodGet, "/status", nil)
-	nodeauthtest.Sign(t, signed, secret)
-	if code := status(signed); code != http.StatusOK {
-		t.Fatalf("signed request: status %d, want 200", code)
+	if code := signedWith(own); code != http.StatusOK {
+		t.Fatalf("signed with the proxy's own key: %d, want 200", code)
 	}
-	if code := status(httptest.NewRequest(http.MethodGet, "/status", nil)); code != http.StatusUnauthorized {
-		t.Fatalf("unsigned request: status %d, want 401", code)
+	if code := signedWith(other); code != http.StatusUnauthorized {
+		t.Fatalf("signed with another node's key: %d, want 401", code)
 	}
-	wrong := httptest.NewRequest(http.MethodGet, "/status", nil)
-	wrong.Header.Set("Authorization", "Bearer not-the-secret")
-	if code := status(wrong); code != http.StatusUnauthorized {
-		t.Fatalf("wrong bearer: status %d, want 401", code)
+	if code := serve(httptest.NewRequest(http.MethodGet, "/status", nil)).Code; code != http.StatusUnauthorized {
+		t.Fatalf("unsigned request: %d, want 401", code)
+	}
+	bearer := httptest.NewRequest(http.MethodGet, "/status", nil)
+	bearer.Header.Set("Authorization", "Bearer "+own)
+	if code := serve(bearer).Code; code != http.StatusUnauthorized {
+		t.Fatalf("the proxy's own key as a bearer: %d, want 401", code)
+	}
+	if !nodeKeyAuth() {
+		t.Fatal("health does not say node_key_auth for a proxy that holds its key")
 	}
 
-	// Remove with the legacy bearer in nodeauth.Verify.
-	legacy := httptest.NewRequest(http.MethodGet, "/status", nil)
-	legacy.Header.Set("Authorization", "Bearer "+secret)
-	if code := status(legacy); code != http.StatusOK {
-		t.Fatalf("legacy bearer during the upgrade window: status %d, want 200", code)
+	server.SetOwnNodeKey("")
+	if code := signedWith(own); code != http.StatusUnauthorized {
+		t.Fatalf("a proxy without a key answered a signed request %d, want 401", code)
+	}
+	if nodeKeyAuth() {
+		t.Fatal("health says node_key_auth for a proxy without a key")
 	}
 }
 

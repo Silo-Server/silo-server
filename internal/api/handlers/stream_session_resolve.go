@@ -60,7 +60,7 @@ func (h *StreamHandler) resolveLiveStreamSession(w http.ResponseWriter, r *http.
 }
 
 func (h *StreamHandler) loadReconstructCardForStream(w http.ResponseWriter, r *http.Request, sessionID string, userID int) (*playback.RecipeCard, *streamtoken.Claims, bool) {
-	loadCard, verifiedClaims := verifiedStreamCardFromToken(r.URL.Query().Get(streamTokenParam), sessionID, h.JWTSecret)
+	loadCard, verifiedClaims := h.verifiedStreamCard(r.URL.Query().Get(streamTokenParam), sessionID)
 	if loadCard == nil {
 		var recipeErr error
 		loadCard, recipeErr = h.storedSessionRecipeV3(r.Context(), sessionID, userID)

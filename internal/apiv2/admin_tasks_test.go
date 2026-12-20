@@ -206,6 +206,10 @@ func TestImageCacheCleanupJobCanBeCanceled(t *testing.T) {
 // Every job the admin job resources report as cancelable must be accepted by
 // cancelAdminJob, and every job they report as not cancelable must be refused.
 func TestAdminJobCancelableMatchesCancelEndpoint(t *testing.T) {
+	jobs := &fakeStorageTransitionJobs{}
+	deps, _ := libraryDeps(t)
+	deps.AdminTaskJobs = jobs
+	h := newTestHandler(t, deps)
 	for jobType, cancelable := range map[string]bool{
 		adminjob.JobTypeLibraryRefresh:      true,
 		adminjob.JobTypeStorageTransition:   true,
@@ -218,9 +222,7 @@ func TestAdminJobCancelableMatchesCancelEndpoint(t *testing.T) {
 	} {
 		t.Run(jobType, func(t *testing.T) {
 			job := &models.AdminJob{ID: "job", JobType: jobType, Status: adminjob.StatusRunning, RequestedAt: fixedTime()}
-			deps, _ := libraryDeps(t)
-			deps.AdminTaskJobs = &fakeStorageTransitionJobs{job: job}
-			h := newTestHandler(t, deps)
+			jobs.job = job
 
 			var page Collection[AdminTaskJob]
 			list := do(t, h, http.MethodGet, Prefix+"/admin/jobs", "", bearer(adminToken))

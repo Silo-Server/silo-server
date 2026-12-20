@@ -6,6 +6,8 @@
 ./internal/scanbench TestLiveArtworkLargeSelectionDB
 
 # Library visibility, rating ceilings, mixed catalogs, and section results.
+./internal/catalog TestExcludedCustomTagsHideTitlesPostgres
+./internal/catalog TestCustomTagsSurviveMetadataRefreshPostgres
 ./internal/catalog TestDualLibraryItemDeniedByDisabledLibraryDB
 ./internal/catalog TestEpisodeOpensUnderEveryLibraryOfItsSeriesDB
 ./internal/catalog TestGetBySeriesAndFileNumberDB
@@ -122,6 +124,11 @@
 ./internal/scanner TestScanLeavesOutFilesWithoutVideoDB
 ./internal/scanner TestScanFileRetiresFileWithoutVideoDB
 ./internal/scanner TestMatchLinkRefusedAfterRetitleDB
+./internal/metadata TestFieldsOnlyWriteAfterExtraConversionDB
+./internal/metadata TestFirstScanAttachesTrailerAfterMovieMatchDB
+./internal/metadata TestFirstScanAttachesTrailerWithIndependentMovieLeaseDB
+./internal/metadata TestStrayEpisodeLeavesFolderExtraToMovieDB
+./internal/metadata TestSkippedEpisodeHandsFolderExtraToMovieDB
 ./internal/metadata TestSkeletonUndoFollowsTheLinkDB
 ./internal/metadata TestConfirmedGroupRelinksCurrentFileDB
 ./internal/metadata TestEpisodeLinkFollowsSameTitleMoveDB
@@ -183,6 +190,7 @@
 
 # A watched special does not anchor Next Up for a series with regular seasons.
 ./internal/catalog TestNextUpSkipsSpecialAnchorsPostgres
+./internal/catalog TestResumableNextUpWaitsForAccessibleFilePostgres
 
 # A finished regular episode does not push a half-watched special off Continue Watching.
 ./internal/catalog TestSupersededSpecialsNeedALaterSpecialPostgres
@@ -359,6 +367,9 @@
 # A batched full scan finds the cataloged rows of extras, which it reads by
 # path after the primary files, instead of taking them for new files.
 ./internal/scanner TestFullScanInBatchesFindsCatalogedExtrasDB
+./internal/scanner TestDeferredExtraConversionDB
+./internal/scanner TestSharedExtraWaitsForPendingVersionDB
+./internal/scanner TestUnqueuedMovieOwnsFolderExtraOnlyInMixedLibraryDB
 
 # A batched full scan whose later batch read fails reconciles nothing: no file
 # is marked missing and no snapshot is rewritten from the partial walk.
@@ -1116,6 +1127,8 @@
 ./internal/api/handlers TestEbookReaderPurgeProfileDB
 ./internal/userstore/pgstore TestPostgresMarkWatchedBatch
 ./internal/userstore/pgstore TestPostgresProgressHints
+./internal/userstore/pgstore TestPostgresExpiryOrder
+./internal/userstore/pgstore TestPostgresMergeKeepsANewerSample
 ./internal/userstore/pgstore TestPostgresUnmarkKeepsHistory
 ./internal/userstore/pgstore TestPostgresImportedCompletionAfterSameSecondPartial
 ./internal/userstore/pgstore TestPostgresAtomicJellycompatProgress
@@ -1200,6 +1213,8 @@
 ./internal/api/handlers TestLifecycleSweepSelectsWhatItCanEndDB
 ./internal/api/handlers TestLifecycleSweepPassesLiveJellyfinPlaysDB
 ./internal/api/handlers TestLifecycleSweepBacksOffFailedEndsDB
+./internal/api/handlers TestLifecycleSweepExpiryKeepsANewerResumePointDB
+./internal/api/handlers TestLifecycleSweepRecoversExpiryWithoutSampleDB
 ./internal/api/handlers TestPausedTimeoutSweepEndsPausedSessionsDB
 ./internal/api/handlers TestPausedTimeoutSweepDropsCopyItCannotFinishDB
 ./internal/api/handlers TestPausedTimeoutSweepDropsCopiesStoppedElsewhereDB
@@ -1263,6 +1278,9 @@
 
 # Stored sidecar subtitles take the scanner's reading of their names.
 ./internal/database TestPostgresExternalSubtitleNameBackfill
+
+# Progress dated ahead of the clock before resume ordering accepts the next sample.
+./internal/database TestUpgradeOrdersFutureDatedProgressAtTheUpgrade
 
 # Stored content-rating ages take what access.Normalize resolves now.
 ./internal/database TestPostgresContentRatingAgeRederive
@@ -1449,6 +1467,7 @@
 # reset, build-time access, exclusion set, profile purge, and section fill.
 ./internal/api/handlers TestLibrarySectionItemsAnswersAnErrorWhenTheFetchFailsDB
 ./internal/api/handlers TestRecentlyAddedItemsKeepsTheViewersLibrariesDB
+./internal/api/handlers TestTasteSeedRechecksCachedTitlesDB
 ./internal/api/handlers TestWatchedFilterDoesNotFallBackToPostgres
 ./internal/historyimport TestImportRunReportsSignalChangesOncePostgres
 ./internal/metadata TestMergeKeepsTheSourceEmbeddingPostgres
@@ -1535,6 +1554,7 @@
 ./internal/recommendations TestSimilarUsersReadsEveryLikePostgres
 ./internal/recommendations TestTasteProfileSummaryGenresComeFromTheClustersPostgres
 ./internal/recommendations TestTasteSeedPickerInterleavesGenresPostgres
+./internal/recommendations TestTasteSeedMixPostgres
 ./internal/recommendations TestTopGenresRankByCrowdThenCatalogPostgres
 ./internal/recommendations TestTVLibrarySectionFillsFromTheMainRowTailPostgres
 ./internal/sections TestRecommendationSectionsTakeTheServedRowTitlePostgres
@@ -1633,8 +1653,9 @@
 # update, a seek replay never records a limit, a later replan plans under the
 # stored limit, a start or replan reports the limit only when it lowered the
 # plan, the connection budget honours the administrator cap, a plan summary
-# keeps the delivery of the plan it reports after a replan replaced it, and a
-# slow delivery lookup does not cost the summary its write.
+# keeps the delivery of the plan it reports after a replan replaced it, a
+# slow delivery lookup does not cost the summary its write, and a playback
+# sample alone on a direct connection does not cap an Auto start.
 ./internal/playback/connectionstore TestStoreLifecycle
 ./internal/playback/connectionstore TestReadingsDB
 ./internal/catalog TestSourceBitratePercentileDB
@@ -1647,6 +1668,7 @@
 ./internal/api/handlers TestAutoKeepsPlayableAudioAfterConnectionReadingDB
 ./internal/api/handlers TestAdminPeerNamesQueryCountDB
 ./internal/api/handlers TestDirectStartPassesUseMediaHostKeyDB
+./internal/api/handlers TestDirectStartLoneSampleDoesNotCapAutoDB
 ./internal/api/handlers TestDirectStartClearRemovesTheServingConnectionsLimitDB
 ./internal/api/handlers TestSourceRefusedRecoveryPlansUnderTheServingHostsKeyDB
 ./internal/api/handlers TestProbeReceiptRecordsUnderReceiptKeyDB
@@ -1656,6 +1678,9 @@
 ./internal/playback/planstore TestAttemptPlanAttributionHistoryDB
 ./internal/playback/planstore TestAttemptPlanIdentitySupersededAcrossReadoptionDB
 ./internal/playback/planstore TestProgressCommitsLifecycleStateDB
+./internal/playback/planstore TestProgressAcceptTimeFollowsTheLockHolderDB
+./internal/playback/planstore TestMarkWatchedOrdersAfterBlockedBatchDB
+./internal/playback/planstore TestReplayedProgressDoesNotWaitOnTheAttemptLockDB
 ./internal/playback/planstore TestWatchPartyPreparationDB
 ./internal/playback/planstore TestExpireStalledDB
 ./internal/playback/planstore TestProgressSaveSkipsBusyPlayDB
@@ -1784,6 +1809,7 @@
 # A BoxSet listed or played without SortBy follows the order the native API
 # resolves for the viewer, and never a rating the administrator hides.
 ./internal/jellycompat TestBoxSetChildrenResolvedOrderDB
+./internal/jellycompat TestParentResumeRequiresPresentEpisodeFileDB
 
 # A server set up before the setup wizard saved its marker sharing choice keeps
 # sharing by default; a database with no account waits for the wizard.
@@ -1910,6 +1936,10 @@
 
 # Household PIN proof must still match when the protected write transaction starts.
 ./internal/userstore/pgstore TestPostgresProfilePINRevisionTransactions
+
+# A profile's excluded tags round-trip through PostgreSQL: an empty list clears
+# them, and a write that leaves them out keeps them.
+./internal/userstore/pgstore TestPostgresProfileExcludedTags
 
 # Personal collection list reads remember counts and collages with no source
 # until the membership revision or the viewer's access changes.
@@ -2136,10 +2166,18 @@
 # Node declarations: a declaration writes its fields and sets env_managed to
 # exactly their names without moving the admin revision or pool generation on
 # its own; administrator updates that change a declared field are refused and
-# ones that restate it pass; a taken URL is refused. A proxy registers itself
-# only when asked to, and a node cannot declare a proxy's address.
+# ones that restate it pass; a taken URL is refused. A node cannot declare a
+# proxy's address.
 ./internal/nodepool TestNodeDeclarationsLockFieldsDB
-./internal/nodepool TestProxyDeclarationsDB
+./internal/nodepool TestNodeCannotDeclareAProxysURLDB
+
+# A proxy's declaration over its key never sets public_url or group, malformed
+# values included, and never raises a cap. It locks only the caps the row took;
+# a public_url or group lock left from before proxies worked from their keys is
+# released.
+./internal/nodepool TestSignedProxyDeclarationIgnoresPublicURLDB
+./internal/nodepool TestSignedDeclarationClearsDatabaseOriginLockDB
+./internal/nodepool TestSignedProxyDeclarationCannotMoveGroupOrRaiseCapsDB
 
 # Declared transcode nodes: an API server creates the declared rows with their
 # keys and owns them (no rewrite on repeat, rotation, admin key issue and delete
@@ -2167,6 +2205,10 @@
 ./internal/nodecontrol TestRequireNodeWithTheCredentialRegistryDB
 ./internal/opslog TestInsertNodeBatchStampsTheNodeAndClearsABadAddressDB
 ./internal/opslog TestInsertNodeBatchClampsTimestampsDB
+
+# A proxy's own receipt key is looked up in the real credential registry and
+# never answers with a transcode node's key.
+./internal/api TestPlaybackHandlerChecksProxyReceiptsWithTheKeyRegistryDB
 
 # The operational log row cap keeps the newest rows across a timestamp tie.
 ./internal/opslog TestRowCapKeepsNewestRowsAcrossTimestampTieDB
@@ -2541,3 +2583,11 @@
 ./internal/userstore/pgstore TestPartyHistoryAndProfileRemovalDB
 ./internal/watchtogether TestPartyHistoryRemovalOrdersPendingCheckpointPG
 ./internal/watchtogether TestPendingSQLiteRemovalCannotResurfacePG
+
+# Open media responses end when the login session behind them is revoked or expires.
+./internal/auth TestLiveSessionsDB
+
+# Custom card overlays: CRUD/ETag isolation, diff-only explicit item sync,
+# external ID resolution, live collection badges, and viewer access scoping.
+./internal/overlays TestCustomOverlayCRUDAndItemsSyncDB
+./internal/overlays TestCustomOverlayCollectionSourceDB

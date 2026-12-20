@@ -238,7 +238,10 @@ func (s *TranscodeSession) subtitleSegmentSource(segNum int) (file string, ready
 	sampledLive := s.liveSubtitleFileLocked()
 	s.mu.Unlock()
 	liveHead, liveOK := s.liveProducedHead()
-	prefetch := (!liveOK || segNum > liveHead+maxSequentialMissingSegments+1) && s.videoPrefetchWaits(segNum)
+	prefetch := false
+	if !liveOK || segNum > liveHead+maxSequentialMissingSegments+1 {
+		prefetch, _ = s.videoPrefetchWaits(segNum)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.liveSubtitleFileLocked() != sampledLive {

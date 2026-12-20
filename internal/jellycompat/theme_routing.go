@@ -20,6 +20,7 @@ func compatThemeRouter(deps Dependencies, playbackHandler *PlaybackHandler) *the
 			}
 			return deps.JWTSecret
 		},
+		Tokens: deps.StreamTokens,
 		Policy: func() config.PlaybackRoutingPolicy { return playbackHandler.playbackRoutingPolicy() },
 		LocalConversion: func(ctx context.Context) bool {
 			registry, err := playbackHandler.localAudioTransformationRegistry(ctx)

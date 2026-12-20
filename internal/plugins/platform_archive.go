@@ -44,7 +44,7 @@ func (e *foreignBuildError) Unwrap() error { return e.err }
 // host's platform. A cache that can fetch this platform's build (an API
 // server's) checks before running the binary (Ensure), whether or not it has
 // its own root; a manifest read runs nothing and reads the same manifest from
-// any platform's build. A cache that can't (a proxy node's) always checks.
+// any platform's build. A cache that can't (no catalog) always checks.
 func (c *ArchiveCache) checksPlatform(trustVerified bool) bool {
 	if c.platforms != nil {
 		return !trustVerified

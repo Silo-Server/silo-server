@@ -133,6 +133,7 @@ func (reg *Registry) listNotInterested(ctx context.Context, cursors *Cursors, in
 	if p != nil {
 		return nil, p
 	}
+	reg.attachCustomOverlaysFromContext(ctx, catalogItemPtrs(items)...)
 	return &NotInterestedCollectionOutput{Body: NotInterestedCollection{Collection: Paginated(items, next)}}, nil
 }
 
