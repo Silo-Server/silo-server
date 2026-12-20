@@ -60,8 +60,11 @@ func StartDependency(ctx context.Context, dependency, role, operation string) (c
 	var span trace.Span
 	if budget, ok := ctx.Value(dependencySpanBudgetKey{}).(*dependencySpanBudget); ok && !budget.take() {
 		// Hide the parent's span so callers cannot annotate it in place of
-		// the dependency span; the trace stays the same for any child.
-		ctx = trace.ContextWithSpanContext(ctx, trace.SpanContextFromContext(ctx))
+		// the dependency span. Keep the trace ID for log correlation, but clear
+		// the sampled flag: a worker node that receives this context through
+		// InjectTrusted would otherwise keep adding spans to the trace.
+		parent := trace.SpanContextFromContext(ctx)
+		ctx = trace.ContextWithSpanContext(ctx, parent.WithTraceFlags(parent.TraceFlags().WithSampled(false)))
 	} else {
 		ctx, span = otel.Tracer("silo/dependencies").Start(ctx, dependency+"."+operation,
 			trace.WithSpanKind(trace.SpanKindClient))
