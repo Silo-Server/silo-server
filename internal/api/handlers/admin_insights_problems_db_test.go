@@ -270,6 +270,18 @@ func TestAdminInsightsProblemsClassifierDB(t *testing.T) {
 	}
 	out := f.read(t, AdminInsightsProblemsQuery{})
 	checkProblemsGroups(t, out, cases, total)
+	// Grouping changes only the groups. Play-method grouping takes the plan-level
+	// SQL, where every plan matches without a method filter, and each other
+	// grouping carries its own columns through the session-level SQL.
+	for _, groupBy := range []string{InsightsProblemsGroupPlayMethod, InsightsProblemsGroupPlatform, InsightsProblemsGroupDevice} {
+		got := f.read(t, AdminInsightsProblemsQuery{GroupBy: groupBy})
+		got.Coverage.RefusalsSince = out.Coverage.RefusalsSince // set from each read's clock
+		if !reflect.DeepEqual(got.Coverage, out.Coverage) || got.Totals != out.Totals || got.ProblemsTotal != out.ProblemsTotal ||
+			!reflect.DeepEqual(got.Problems, out.Problems) || !reflect.DeepEqual(got.Timeline, out.Timeline) {
+			t.Errorf("grouped by %s: coverage %+v, totals %+v, %d problems; want the default read's %+v, %+v, %d and the same rows and timeline",
+				groupBy, got.Coverage, got.Totals, got.ProblemsTotal, out.Coverage, out.Totals, out.ProblemsTotal)
+		}
+	}
 	var heavy, problems []string
 	for _, row := range out.Problems {
 		if row.Kind == InsightsProblemKindHeavyBuffering {
@@ -313,6 +325,9 @@ func TestAdminInsightsProblemsClassifierDB(t *testing.T) {
 			got := f.read(t, AdminInsightsProblemsQuery{DeviceModel: model, GroupBy: InsightsProblemsGroupDevice})
 			if got.Coverage.Sessions != want || (want != 0 && (len(got.Groups) != 1 || got.Groups[0].Key != model)) {
 				t.Errorf("device %q: got %v, want %d sessions in that group", model, got.Groups, want)
+			}
+			if byClient := f.read(t, AdminInsightsProblemsQuery{DeviceModel: model}); byClient.Coverage.Sessions != want {
+				t.Errorf("device %q grouped by client: %d sessions, want %d", model, byClient.Coverage.Sessions, want)
 			}
 		}
 	})
