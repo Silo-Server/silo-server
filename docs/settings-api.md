@@ -742,6 +742,8 @@ unchanged. On `web` and `phone` the sheet carries:
 A narrow race remains when another client finishes the multi-step tour for the same
 profile while the web sheet is open. The sheet's deferred `playback_preferences` write
 lands, and its progress write then fails the revision check, so no settings are saved.
+Next on the first step runs the same check (progress with `last_step` only) before it
+saves anything.
 The deferred task can then show "Finish setting up" on the next Home visit. That card
 reopens the sheet with the current values and can be dismissed. The deferral isn't
 retracted, because tasks never move backwards and retracting it could erase a
@@ -760,10 +762,14 @@ Phone and web show the introduction as up to three steps, in this order:
 3. Pick favorites: `favorites` in `actions`.
 
 A missing action leaves its step out. Every step offers:
-- its own action (Next on step 1, the action's screen on steps 2 and 3), which
-  records the step's task as `answered`. The task for step 1 is
-  `playback_preferences`, and Next saves the choices in the order described
-  below, without progress `completed`, which comes at the end.
+- its own action. On step 1 that is Next, which saves the choices in the
+  order described below and records `playback_preferences` `answered`. In
+  place of progress `completed` it writes progress `{tour_id, last_step:
+  "introduction"}` with the state's validator before any choice, so an
+  introduction finished on another device answers 412 and nothing is saved.
+  On step 2 the action leaves for the history import: the introduction ends
+  (progress `completed`) and history import records `watch_history`
+  `answered` when an import actually starts. On step 3 it is Pick favorites.
 - **Not now**, which records the step's task as `dismissed` and moves on. On
   the last step shown it ends the introduction the way Start watching does.
 - **Start watching**, which ends the introduction at once with progress
@@ -772,6 +778,12 @@ A missing action leaves its step out. Every step offers:
   saves the choices, under the rules below.
 
 Closing the introduction (Escape, the close control, a back gesture) is Skip.
+
+An introduction left on any step (`done: false` with a `last_step`, not
+skipped) is interrupted, whatever its tasks say: Home offers "Finish setting
+up" until the card is dismissed. Opening it resumes at the first step whose
+task is neither `answered` nor `dismissed`; with none left it writes progress
+`completed` and closes.
 The web opens Pick favorites by ending the introduction with progress
 `completed` and then going to the picker, which records `favorites`
 `answered` when the person adds one.
@@ -781,9 +793,9 @@ The sheet finishes with the existing progress write: Start watching sends
 Start watching. `GET /onboarding/state` `done` stays the profile's single
 "introduction finished or skipped" flag for every surface. The web writes
 `last_step: "introduction"` when it shows the sheet, so a profile that is not
-done but has a `last_step` left the introduction unanswered; the web then offers
-a "Finish setting up" card on Home instead of showing the sheet again. An
-explicit Skip is done and gets no card.
+done but has a `last_step` left the introduction unfinished; the web then offers
+a "Finish setting up" card on Home instead of showing the sheet again, even
+when the first step was answered. An explicit Skip is done and gets no card.
 
 With both choices at the values read (and none `resolved: false`), there is
 nothing to save: Start watching writes progress `completed` and then

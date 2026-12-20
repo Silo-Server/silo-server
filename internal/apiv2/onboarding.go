@@ -30,7 +30,8 @@ type OnboardingService interface {
 // OnboardingWatchHistory says whether the compact introduction offers the
 // active profile its Bring your watch history step, and the web route that
 // starts it. History import implements it; without it (nil) the step is
-// never offered.
+// never offered. It must answer false for a child profile: children are never
+// offered history import.
 type OnboardingWatchHistory interface {
 	OnboardingWatchHistoryOffer(ctx context.Context, userID int, profileID string) (route string, offered bool)
 }

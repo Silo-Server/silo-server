@@ -17,7 +17,7 @@ import { useSetSettingValue } from "@/hooks/queries/settingValues";
 import { useT } from "@/i18n";
 import { SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
 import { IntroPlaybackStep } from "./IntroPlaybackStep";
-import { WatchHistoryStep } from "./IntroWatchHistoryStep";
+import { WATCH_HISTORY_STEP_TITLE, WatchHistoryStep } from "./IntroWatchHistoryStep";
 import { introSteps } from "./introSteps";
 
 /** The step ID the web records as last_step when the sheet is shown. */
@@ -54,6 +54,21 @@ interface IntroSheetProps {
    * shows again.
    */
   suspended?: boolean;
+  /**
+   * The task IDs already answered or dismissed. Resuming an interrupted
+   * introduction starts at the first step not among them; when none is
+   * left, the sheet only finishes the introduction and closes.
+   */
+  closedSteps?: readonly string[];
+}
+
+/** Runs cb after two animation frames, so the frame that shows a step is past. */
+function afterTwoFrames(cb: () => void) {
+  const frame =
+    typeof requestAnimationFrame === "function"
+      ? requestAnimationFrame
+      : (next: () => void) => setTimeout(next, 16);
+  frame(() => frame(cb));
 }
 
 /**
@@ -73,6 +88,7 @@ export function IntroSheet({
   onClose,
   onSkip,
   suspended = false,
+  closedSteps,
 }: IntroSheetProps) {
   const t = useT();
   const navigate = useNavigate();
@@ -84,7 +100,12 @@ export function IntroSheet({
   const primaryRef = useRef<HTMLButtonElement>(null);
 
   const steps = useRef(introSteps(sheet)).current;
-  const [stepIndex, setStepIndex] = useState(0);
+  // Where this opening starts: the first open step when resuming.
+  const startIndex = useRef(
+    mode === "resume" && closedSteps ? steps.findIndex((id) => !closedSteps.includes(id)) : 0,
+  ).current;
+  const nothingLeft = startIndex === -1;
+  const [stepIndex, setStepIndex] = useState(Math.max(startIndex, 0));
   const step = steps[stepIndex] ?? "playback_preferences";
   const isLast = stepIndex >= steps.length - 1;
 
@@ -121,10 +142,19 @@ export function IntroSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per sheet, when first visible
   }, [suspended]);
 
+  // A step just shown ignores clicks until two frames have passed, so the
+  // second click of a quick double click (or a key held down) can't land on
+  // the next step's button. inFlight does the same while a write runs.
+  const settling = useRef(false);
+  const inFlight = useRef(false);
   // Each new step takes focus on its main action.
   useEffect(() => {
-    if (stepIndex > 0) primaryRef.current?.focus();
-  }, [stepIndex]);
+    if (stepIndex === Math.max(startIndex, 0)) return;
+    primaryRef.current?.focus();
+    afterTwoFrames(() => {
+      settling.current = false;
+    });
+  }, [stepIndex, startIndex]);
 
   // The profile the sheet was opened for. Every write below goes to it, and
   // the sequence stops if the session has moved to another profile.
@@ -176,7 +206,8 @@ export function IntroSheet({
 
   /** Runs one write sequence; a failure shows the error and stops the sheet. */
   async function run(sequence: () => Promise<void>) {
-    if (failed) return;
+    if (failed || inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
     try {
       if (seen.current && !(await seen.current)) return;
@@ -185,6 +216,7 @@ export function IntroSheet({
     } catch {
       setFailed(true);
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }
@@ -198,9 +230,10 @@ export function IntroSheet({
   // at any step can recover from:
   //  1. playback_preferences deferred: never weaker than a stored answer, so
   //     it only marks the choices as owed;
-  //  2. with complete (Start watching), the introduction completed, before
-  //     any choice is saved, so a refused write (a stale validator) saves
-  //     nothing;
+  //  2. progress, before any choice is saved, so a refused write (a stale
+  //     validator: the introduction finished on another device) saves
+  //     nothing. Start watching writes it completed; Next writes only
+  //     last_step, the same revision check without finishing;
   //  3. the choices, to the profile the sheet was opened for;
   //  4. playback_preferences answered.
   // If 3 or 4 fails, the task stays deferred and Home offers "Finish setting
@@ -213,6 +246,9 @@ export function IntroSheet({
       await writeTask.mutateAsync({ id: "playback_preferences", state: "deferred" });
     }
     if (complete) await completeIntroduction();
+    else if (mode !== "replay") {
+      await progress.mutateAsync({ tour_id: tourId, last_step: INTRODUCTION_STEP });
+    }
     await saveChoices(writes);
     requireAuthority();
     if (tasks) {
@@ -231,7 +267,19 @@ export function IntroSheet({
     if (route) navigate(route);
   }
 
-  const advance = () => setStepIndex((index) => index + 1);
+  const advance = () => {
+    settling.current = true;
+    setStepIndex((index) => index + 1);
+  };
+
+  /**
+   * A step button's click: ignored while a write runs, while a step has
+   * just appeared, and as the second click of a double click.
+   */
+  const guarded = (handler: () => void) => (event: React.MouseEvent) => {
+    if (event.detail > 1 || settling.current || inFlight.current) return;
+    handler();
+  };
 
   /** Start watching, from any step. */
   const startWatching = () =>
@@ -262,15 +310,11 @@ export function IntroSheet({
       else advance();
     });
 
-  /** A step's own action was taken (watch history); see WatchHistoryStepProps. */
-  const answered = (options?: { leave?: string }) =>
-    run(async () => {
-      if (tasks) {
-        void writeTask.mutateAsync({ id: step, state: "answered" }).catch(() => undefined);
-      }
-      if (options?.leave || isLast) await end(options?.leave);
-      else advance();
-    });
+  /** The watch history step leaves for the import; see WatchHistoryStepProps. */
+  const leaveForImport = (route: string) => {
+    if (settling.current || inFlight.current) return;
+    void run(() => end(route));
+  };
 
   async function skip() {
     if (requireAck) return;
@@ -298,6 +342,31 @@ export function IntroSheet({
   const locked = busy || failed;
   const favorites = action("favorites");
   const history = action("watch_history");
+  const heading =
+    step === "favorites"
+      ? t("web.onboarding.sheet.favoritesTitle")
+      : step === "watch_history" && WATCH_HISTORY_STEP_TITLE
+        ? t(WATCH_HISTORY_STEP_TITLE)
+        : title;
+  const stepCount =
+    steps.length > 1
+      ? t("web.ui.stepDialog.stepCount", { step: stepIndex + 1, total: steps.length })
+      : null;
+  // A later step is announced: its count and heading. The first one is read
+  // as the dialog opens (its title, described by the count).
+  const announcement = stepIndex !== Math.max(startIndex, 0) ? `${stepCount ?? ""} ${heading}` : "";
+
+  // Nothing left to resume: finish the introduction, show nothing.
+  const finishing = useRef(false);
+  useEffect(() => {
+    if (!nothingLeft || finishing.current) return;
+    finishing.current = true;
+    void completeIntroduction()
+      .catch(() => undefined)
+      .finally(onClose);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when opened with nothing left
+  }, [nothingLeft]);
+  if (nothingLeft) return null;
 
   return (
     <DialogPrimitive.Root
@@ -310,7 +379,12 @@ export function IntroSheet({
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4 backdrop-blur-xl">
           <DialogPrimitive.Content
-            aria-describedby={undefined}
+            // One step has no count to describe it.
+            {...(stepCount ? {} : { "aria-describedby": undefined })}
+            onKeyDownCapture={(e) => {
+              // A key held down repeats its click; only the first counts.
+              if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
+            }}
             onOpenAutoFocus={(e) => {
               e.preventDefault();
               primaryRef.current?.focus();
@@ -329,13 +403,16 @@ export function IntroSheet({
                 <X className="size-4" aria-hidden="true" />
               </button>
             )}
-            {steps.length > 1 ? (
-              <p className="text-muted-foreground mb-1 text-xs font-medium">
-                {t("web.ui.stepDialog.stepCount", { step: stepIndex + 1, total: steps.length })}
-              </p>
+            {stepCount ? (
+              <DialogPrimitive.Description className="text-muted-foreground mb-1 text-xs font-medium">
+                {stepCount}
+              </DialogPrimitive.Description>
             ) : null}
+            <p className="sr-only" aria-live="polite">
+              {announcement}
+            </p>
             <DialogPrimitive.Title className="pe-8 text-xl font-bold tracking-tight sm:text-2xl">
-              {step === "favorites" ? t("web.onboarding.sheet.favoritesTitle") : title}
+              {heading}
             </DialogPrimitive.Title>
             {step === "playback_preferences" ? (
               <>
@@ -359,9 +436,8 @@ export function IntroSheet({
               <WatchHistoryStep
                 route={history?.route}
                 busy={locked}
-                onAnswered={(options) => void answered(options)}
-                onNotNow={() => void notNow()}
-                onStartWatching={() => void startWatching()}
+                primaryRef={primaryRef}
+                onLeaveForImport={leaveForImport}
               />
             ) : null}
             {step === "favorites" ? (
@@ -385,14 +461,18 @@ export function IntroSheet({
                 variant="ghost"
                 size="sm"
                 disabled={locked}
-                onClick={() => void notNow()}
+                onClick={guarded(() => void notNow())}
                 className="text-muted-foreground"
               >
                 {t("web.onboarding.sheet.notNow")}
               </Button>
               <div className="flex flex-wrap items-center gap-2">
                 {step === "playback_preferences" && isLast ? (
-                  <Button ref={primaryRef} disabled={locked} onClick={() => void startWatching()}>
+                  <Button
+                    ref={primaryRef}
+                    disabled={locked}
+                    onClick={guarded(() => void startWatching())}
+                  >
                     {t("web.onboarding.sheet.start")}
                   </Button>
                 ) : (
@@ -400,12 +480,16 @@ export function IntroSheet({
                     <Button
                       variant="outline"
                       disabled={locked}
-                      onClick={() => void startWatching()}
+                      onClick={guarded(() => void startWatching())}
                     >
                       {t("web.onboarding.sheet.start")}
                     </Button>
                     {step === "playback_preferences" ? (
-                      <Button ref={primaryRef} disabled={locked} onClick={() => void next()}>
+                      <Button
+                        ref={primaryRef}
+                        disabled={locked}
+                        onClick={guarded(() => void next())}
+                      >
                         {t("web.onboarding.tour.next")}
                       </Button>
                     ) : null}
@@ -413,7 +497,9 @@ export function IntroSheet({
                       <Button
                         ref={primaryRef}
                         disabled={locked}
-                        onClick={() => void run(() => end(favorites?.route ?? "/taste-seed"))}
+                        onClick={guarded(
+                          () => void run(() => end(favorites?.route ?? "/taste-seed")),
+                        )}
                       >
                         {t("web.onboarding.sheet.pickFavorites")}
                       </Button>

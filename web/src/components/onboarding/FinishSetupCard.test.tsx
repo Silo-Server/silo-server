@@ -13,6 +13,7 @@ const fixture = vi.hoisted(() => ({
   write: vi.fn(),
   flow: {} as Record<string, unknown>,
   audiobook: null as { activeRequest: object } | null,
+  closedSteps: undefined as readonly string[] | undefined,
 }));
 
 vi.mock("@/hooks/useCurrentProfile", () => ({
@@ -25,8 +26,15 @@ vi.mock("@/pages/audiobooks/player/audiobookPlaybackContext", () => ({
 vi.mock("./IntroSheet", async () => {
   const { useState } = await import("react");
   return {
-    IntroSheet: ({ suspended }: { suspended?: boolean }) => {
+    IntroSheet: ({
+      suspended,
+      closedSteps,
+    }: {
+      suspended?: boolean;
+      closedSteps?: readonly string[];
+    }) => {
       const [draft, setDraft] = useState("");
+      fixture.closedSteps = closedSteps;
       if (suspended) return null;
       return (
         <div role="dialog" aria-label="Introduction">
@@ -59,10 +67,11 @@ describe("finishSetupReason", () => {
       null,
     ],
     [
-      "interrupted, answered elsewhere",
+      // Next answered step 1, then the person left on a later step.
+      "interrupted after answering the first step",
       { done: false, last_step: "introduction" },
       [task("playback_preferences", "answered", "web")],
-      null,
+      "interrupted",
     ],
     [
       "skipped, then a TV deferred preferences",
@@ -156,6 +165,26 @@ describe("FinishSetupCard", () => {
       </MemoryRouter>,
     );
     expect(await screen.findByRole("dialog", { name: "Introduction" })).toBeInTheDocument();
+  });
+
+  it("resumes past the steps already answered or dismissed", async () => {
+    fixture.state = { done: false, last_step: "introduction" };
+    fixture.tasks = [
+      task("playback_preferences", "answered", "web"),
+      task("watch_history", "dismissed"),
+      task("favorites", "deferred"),
+    ];
+    fixture.flow = {
+      isFetching: false,
+      isSuccess: true,
+      dataUpdatedAt: Number.MAX_SAFE_INTEGER,
+      data: { tour_id: "core-2026-07", steps: [{ id: "introduction", kind: "sheet" }] },
+      refetch: vi.fn(),
+    };
+    renderCard();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("dialog", { name: "Introduction" })).toBeInTheDocument();
+    expect(fixture.closedSteps).toEqual(["playback_preferences", "watch_history"]);
   });
 
   it("doesn't open the sheet after being dismissed while it loads", async () => {
