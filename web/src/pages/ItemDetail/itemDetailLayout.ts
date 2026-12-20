@@ -66,6 +66,19 @@ export function resolveLeafPrimaryAction(
   };
 }
 
+/**
+ * An episode's own title, or undefined when it has none or only the English
+ * default the server stores for an untitled episode ("Episode N"). Callers
+ * then show the episode code or a translated label instead.
+ */
+export function episodeOwnTitle(episodeNumber: number, title?: string): string | undefined {
+  const trimmed = title?.trim();
+  if (!trimmed || trimmed === `Episode ${episodeNumber}`) {
+    return undefined;
+  }
+  return trimmed;
+}
+
 /** Watched progress for a season card, e.g. "1 of 2 episodes". */
 export function formatSeasonProgress(season: Season, watchedCount: number): string {
   return t("web.detail.seasons.watchedProgress", {
