@@ -42,3 +42,28 @@ func TestDefaultOrderMarking(t *testing.T) {
 		})
 	}
 }
+
+func TestDefaultOrderPluginPriority(t *testing.T) {
+	chain := []Provider{&languageTextProvider{slug: "plugin"}, &languageTextProvider{slug: "tvdb"}}
+	for _, tc := range []struct {
+		name   string
+		result providerStructure
+		want   string
+	}{
+		{"empty artwork plugin", providerStructure{seasonsAuthoritative: true}, "tvdb"},
+		{"failed episode fetch", providerStructure{seasonsAuthoritative: true, failed: true}, "plugin"},
+		{"unknown seasons", providerStructure{}, "plugin"},
+		{"season without episodes", providerStructure{seasonsAuthoritative: true, seasons: []SeasonResult{{SeasonNumber: 1}}}, "plugin"},
+		{"plugin numbers the series", providerStructure{seasonsAuthoritative: true, episodes: []EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 1}}}, "plugin"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			full := newProviderStructures()
+			full.episodeChain = []string{"plugin", "tvdb"}
+			tc.result.slug = "plugin"
+			*full.of("plugin", false) = tc.result
+			if got := firstRemoteEpisodeProvider(chain, full); got != tc.want {
+				t.Fatalf("preferred provider = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

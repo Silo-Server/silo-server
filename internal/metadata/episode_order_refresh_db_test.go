@@ -510,7 +510,7 @@ func TestDefaultOrderRefreshUnlistsStaleSecondaryEpisodesDB(t *testing.T) {
 				{SeasonNumber: 1, EpisodeNumber: 1, Title: "Ep 1", AirDate: "2024-10-03", ProviderIDs: map[string]string{"tvdb": "t1" + fx.tvdbID}},
 				{SeasonNumber: 2, EpisodeNumber: 1, Title: "TBA", AirDate: "2099-12-07", ProviderIDs: map[string]string{"tvdb": "t21" + fx.tvdbID}},
 			},
-			"fr": nil,
+			"fr": {{SeasonNumber: 1, EpisodeNumber: 8, Title: "Episode 8 FR", ProviderIDs: map[string]string{"tvdb": "t8" + fx.tvdbID}}},
 		},
 	}
 	tmdb := &languageTextProvider{
@@ -533,10 +533,12 @@ func TestDefaultOrderRefreshUnlistsStaleSecondaryEpisodesDB(t *testing.T) {
 		},
 	}
 
-	refreshSeriesWith(t, f, fx.series, tvdb, tmdb)
+	// An artwork plugin implements the episode RPCs but supplies no numbering.
+	art := &languageTextProvider{slug: "artwork", types: []string{"series"}}
+	refreshSeriesWith(t, f, fx.series, art, tvdb, tmdb)
 	if _, err := f.service.ProcessWithProviders(ctx, ProcessRequest{
 		ContentID: fx.series, Language: "fr", Mode: ModeScheduledRefresh,
-	}, []Provider{tvdb, tmdb}); err != nil {
+	}, []Provider{art, tvdb, tmdb}); err != nil {
 		t.Fatalf("fr localization refresh: %v", err)
 	}
 
@@ -557,6 +559,7 @@ func TestDefaultOrderRefreshUnlistsStaleSecondaryEpisodesDB(t *testing.T) {
 	checkUnlisted(1, 4, true, "fileless TMDB S1E4, stored by the merge")
 	checkUnlisted(1, 3, false, "TMDB S1E3 with a file")
 	checkUnlisted(1, 6, true, "TMDB S1E6 a French pass created")
+	checkUnlisted(1, 8, true, "TVDB S1E8 only returned during localization")
 	var stamped int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM episodes WHERE series_id = $1 AND provider_numbering IS NOT NULL`, fx.series).
 		Scan(&stamped); err != nil {

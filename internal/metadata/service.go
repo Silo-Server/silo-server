@@ -2812,11 +2812,17 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			// explicit order, the calendar and air dates follow the
 			// provider that numbers the series.
 			if !explicitOrder {
-				preferred, err := s.seriesDefaultStructureProvider(ctx, req.ContentID, episodeChain)
+				chain, err := s.seriesDefaultStructureChain(ctx, req.ContentID, episodeChain)
 				if err != nil {
 					return nil, err
 				}
+				preferred := firstRemoteEpisodeProvider(chain, nil)
 				structure.defaultOrder, structure.defaultListing = defaultOrderMarking(structures, preferred)
+				if structures.emptyPlugin(preferred) {
+					// A numbering plugin may have no translations. Only the
+					// canonical write can adopt another provider's listing.
+					_, structure.canonicalFallback = defaultOrderMarking(structures, firstRemoteEpisodeProvider(chain, structures))
+				}
 			}
 		}
 		ctx = withEpisodeStructure(ctx, structure)
@@ -7925,6 +7931,8 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		switch {
 		case !isCanonicalWrite:
 			err = s.unlistCreatedEpisodes(ctx, seriesID, createdIDs, structure.defaultListing)
+		case structure.canonicalFallback != nil:
+			err = s.reconcileDefaultOrderListing(ctx, seriesID, *structure.canonicalFallback, false)
 		case structure.defaultListing != nil:
 			err = s.reconcileDefaultOrderListing(ctx, seriesID, *structure.defaultListing, false)
 		}

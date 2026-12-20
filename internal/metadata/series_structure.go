@@ -209,8 +209,9 @@ type episodeStructure struct {
 	// canonical write marks the series' rows by it
 	// (reconcileDefaultOrderListing), and a localization write the rows it
 	// created (unlistCreatedEpisodes).
-	defaultOrder   bool
-	defaultListing *defaultOrderListing
+	defaultOrder      bool
+	defaultListing    *defaultOrderListing
+	canonicalFallback *defaultOrderListing
 }
 
 func withEpisodeStructure(ctx context.Context, structure episodeStructure) context.Context {

@@ -60,7 +60,7 @@ func defaultOrderListingFor(structures *providerStructures, preferred string) (d
 // Do not use the refresh cache or skip a provider on a resolution failure.
 func (s *MetadataService) DefaultEpisodeProvider(rows []catalog.EpisodeProvider) (string, error) {
 	if len(s.staticProviders) != 0 {
-		return firstRemoteEpisodeProvider(s.staticProviders), nil
+		return firstRemoteEpisodeProvider(s.staticProviders, nil), nil
 	}
 	rows = slices.DeleteFunc(rows, func(row catalog.EpisodeProvider) bool {
 		return row.Fallback && !providerEligibleForFallback(row.Metadata, "episode")
@@ -98,22 +98,35 @@ func (s *MetadataService) DefaultEpisodeProvider(rows []catalog.EpisodeProvider)
 		if !ok {
 			return "", fmt.Errorf("unknown built-in episode provider %q", row.Slug)
 		}
-		if slug := firstRemoteEpisodeProvider([]Provider{provider}); slug != "" {
+		if slug := firstRemoteEpisodeProvider([]Provider{provider}, nil); slug != "" {
 			return slug, nil
 		}
 	}
 	return "", nil
 }
 
-// firstRemoteEpisodeProvider is the first remote episode provider of chain,
-// or empty. Unlike firstEpisodeOrderProvider it counts any provider, a plugin
-// included: the merge by number puts the first one's episodes first.
-func firstRemoteEpisodeProvider(chain []Provider) string {
+// A plugin can implement both RPCs just to supply artwork. Skip it only
+// when a full refresh got no seasons or episodes from it. A scoped refresh
+// cannot tell whether it numbers other seasons. TVDB and TMDB can be empty
+// in one language even when they number the series in another.
+func (full *providerStructures) emptyPlugin(slug string) bool {
+	if full == nil || isEpisodeOrderProvider(slug) || !numberingProviderAnswered(full, slug) {
+		return false
+	}
+	i, ok := full.index[slug]
+	if !ok {
+		return false
+	}
+	p := &full.list[i]
+	return p.seasonsAuthoritative && len(p.seasons) == 0 && len(p.episodes) == 0
+}
+
+func firstRemoteEpisodeProvider(chain []Provider, full *providerStructures) string {
 	for _, p := range chain {
 		if _, local := p.(IdentityHintProvider); local {
 			continue
 		}
-		if _, ok := p.(EpisodeProvider); ok {
+		if _, ok := p.(EpisodeProvider); ok && !full.emptyPlugin(p.Slug()) {
 			return p.Slug()
 		}
 	}
@@ -243,34 +256,31 @@ func (s *MetadataService) unlistCreatedEpisodes(ctx context.Context, seriesID st
 	return tx.Commit(ctx)
 }
 
-// seriesDefaultStructureProvider is the provider that numbers a series
-// without an explicit order: the first remote episode provider of the
-// combined chain of its enabled libraries, in library order (as
-// resolveLibrariesChain merges them), so refreshes through each of its
-// libraries agree. A series in one library uses chain, that library's.
-func (s *MetadataService) seriesDefaultStructureProvider(ctx context.Context, contentID string, chain []Provider) (string, error) {
+// Select providers in the same library order even when only one of the
+// series' libraries requested the refresh.
+func (s *MetadataService) seriesDefaultStructureChain(ctx context.Context, contentID string, chain []Provider) ([]Provider, error) {
 	if s == nil || s.libraryRepo == nil || contentID == "" {
-		return firstRemoteEpisodeProvider(chain), nil
+		return chain, nil
 	}
 	folderIDs, err := s.libraryRepo.GetFolderIDsForItem(ctx, contentID)
 	if err != nil {
-		return "", fmt.Errorf("loading libraries for the default structure provider: %w", err)
+		return nil, fmt.Errorf("loading libraries for the default structure provider: %w", err)
 	}
 	folderIDs, err = s.enabledChainScopeFolders(ctx, folderIDs)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if len(folderIDs) <= 1 {
-		return firstRemoteEpisodeProvider(chain), nil
+		return chain, nil
 	}
 	combined, err := s.resolveLibrariesChain(ctx, folderIDs, "episode")
 	if err != nil {
-		return "", fmt.Errorf("resolving the combined episode chain: %w", err)
+		return nil, fmt.Errorf("resolving the combined episode chain: %w", err)
 	}
-	if slug := firstRemoteEpisodeProvider(combined); slug != "" {
-		return slug, nil
+	if firstRemoteEpisodeProvider(combined, nil) != "" {
+		return combined, nil
 	}
-	return firstRemoteEpisodeProvider(chain), nil
+	return chain, nil
 }
 
 // scopedDefaultOrder is what a season or episode refresh needs to mark the
@@ -299,10 +309,11 @@ func (s *MetadataService) scopedDefaultOrderFor(ctx context.Context, seriesID st
 	if err != nil || explicit {
 		return scopedDefaultOrder{}, err
 	}
-	preferred, err := s.seriesDefaultStructureProvider(ctx, seriesID, chain)
+	chain, err = s.seriesDefaultStructureChain(ctx, seriesID, chain)
 	if err != nil {
 		return scopedDefaultOrder{}, err
 	}
+	preferred := firstRemoteEpisodeProvider(chain, nil)
 	// Without the provider in the Seasons chain, a full refresh may never
 	// have fetched its other seasons, so hiding another numbering's rows
 	// could hide episodes it has under seasons not stored.
