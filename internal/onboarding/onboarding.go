@@ -74,9 +74,9 @@ type Step struct {
 	// The fields below appear only on the compact flow's sheet step.
 	// Settings are the playback choices, each with the profile's value.
 	Settings []SettingSpec `json:"settings,omitempty"`
-	// Actions lists the optional actions offered under the sheet on phone
-	// and web; an empty list means none.
-	Actions []SheetAction `json:"actions,omitzero"`
+	// Actions lists the introduction's optional steps on phone and web, in
+	// step order; an empty list means none.
+	Actions []SheetAction `json:"actions,omitzero" doc:"Phone and web only: the introduction's optional steps, in the order to show them after the playback settings (step 1): watch_history (Bring your watch history), then favorites (Pick favorites). Each is present only when this profile is offered it; route is the web route that performs it, and native clients open their own screen by id. An empty list means only the playback settings are shown."`
 	// WelcomeMessage is the administrator's welcome text, empty when unset.
 	WelcomeMessage *string `json:"welcome_message,omitempty"`
 	// RequireAck asks phone and web to offer no Skip, so the welcome is

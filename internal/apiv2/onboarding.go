@@ -22,10 +22,19 @@ type OnboardingService interface {
 	ReadOnboardingProgress(context.Context, int, string) (*userstore.OnboardingProgress, error)
 	PeekOnboardingProgress(ctx context.Context, userID int, profileID string) (*userstore.OnboardingProgress, error)
 	SaveOnboardingProgress(context.Context, int, string, string, bool, bool, int64) (*userstore.OnboardingProgress, error)
-	ReadCompactOnboardingFlow(ctx context.Context, userID int, profileID, surface string, prefs onboarding.CompactPreferences, hasTitles func(context.Context) bool) (onboarding.Flow, error)
+	ReadCompactOnboardingFlow(ctx context.Context, userID int, profileID, surface string, prefs onboarding.CompactPreferences, offers onboarding.CompactOffers) (onboarding.Flow, error)
 	ListOnboardingTasks(ctx context.Context, userID int, profileID string) ([]userstore.OnboardingTask, error)
 	SaveOnboardingTask(ctx context.Context, userID int, profileID, taskID, scope, state, surface string) (*userstore.OnboardingTask, error)
 }
+
+// OnboardingWatchHistory says whether the compact introduction offers the
+// active profile its Bring your watch history step, and the web route that
+// starts it. History import implements it; without it (nil) the step is
+// never offered.
+type OnboardingWatchHistory interface {
+	OnboardingWatchHistoryOffer(ctx context.Context, userID int, profileID string) (route string, offered bool)
+}
+
 type OnboardingFlowInput struct {
 	Surface string `query:"surface" default:"web" enum:"web,phone,tv"`
 	Format  string `query:"format" enum:"compact" doc:"compact returns the one-sheet introduction (a single sheet step) instead of the multi-step tour. Check compact_flow on GET /onboarding/capabilities first."`
@@ -283,7 +292,14 @@ func (reg *Registry) compactOnboardingFlow(ctx context.Context, in *OnboardingFl
 			return nil, p
 		}
 	}
-	flow, err := reg.deps.Onboarding.ReadCompactOnboardingFlow(ctx, claimsFrom(ctx).UserID, profileFrom(ctx), in.Surface, prefs, reg.onboardingHasTitles)
+	offers := onboarding.CompactOffers{HasTitles: reg.onboardingHasTitles}
+	if history := reg.deps.OnboardingWatchHistory; history != nil {
+		userID, profileID := claimsFrom(ctx).UserID, profileFrom(ctx)
+		offers.WatchHistory = func(ctx context.Context) (string, bool) {
+			return history.OnboardingWatchHistoryOffer(ctx, userID, profileID)
+		}
+	}
+	flow, err := reg.deps.Onboarding.ReadCompactOnboardingFlow(ctx, claimsFrom(ctx).UserID, profileFrom(ctx), in.Surface, prefs, offers)
 	if err != nil {
 		return nil, serviceProblem(err)
 	}

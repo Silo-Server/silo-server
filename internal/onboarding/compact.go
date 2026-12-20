@@ -18,12 +18,23 @@ const KindSheet = "sheet"
 const StepIDIntroduction = "introduction"
 
 // Sheet action IDs. Each is present only when it is allowed for the profile.
+// The sheet lists them in the introduction's step order, after the playback
+// settings (step 1): watch history (step 2), then favorites (step 3).
 const (
-	ActionFavorites = "favorites"
-	// ActionWatchHistory is reserved for history import; the compact flow
-	// does not offer it yet.
+	ActionFavorites    = "favorites"
 	ActionWatchHistory = "watch_history"
 )
+
+// CompactOffers says which optional steps the compact introduction offers
+// the active profile. A nil function offers nothing.
+type CompactOffers struct {
+	// HasTitles reports whether the profile can see a title to pick as a
+	// favorite; it is consulted only when recommendations are on.
+	HasTitles func(context.Context) bool
+	// WatchHistory reports whether the profile may bring its watch history
+	// in, and the web route that starts it. History import offers it.
+	WatchHistory func(context.Context) (route string, offered bool)
+}
 
 // SheetAction is one optional action under the compact sheet. Route is the
 // web route that performs it; native clients open their own screen by ID.
@@ -58,12 +69,10 @@ type CompactPreferences struct {
 
 // CompactFlowFor returns the one-step compact introduction for a surface.
 // Phone and web get the quality and subtitle choices prefilled with the
-// profile's effective values, the optional actions, the admin welcome
-// message and whether it must be acknowledged. TV gets the welcome message
-// and whether to mention favorites. hasTitles reports whether the profile can
-// see any title to pick as a favorite; it is consulted only when
-// recommendations are on, and a nil check means no titles.
-func CompactFlowFor(ctx context.Context, gates Gates, surface string, prefs CompactPreferences, hasTitles func(context.Context) bool) Flow {
+// profile's effective values, the optional actions in step order, the admin
+// welcome message and whether it must be acknowledged. TV gets the welcome
+// message and whether to mention favorites.
+func CompactFlowFor(ctx context.Context, gates Gates, surface string, prefs CompactPreferences, offers CompactOffers) Flow {
 	recommendations := gates.enabled(ctx, gateRecommendations)
 	sheet := Step{ID: StepIDIntroduction, Kind: KindSheet, WelcomeMessage: new("")}
 	if surface == SurfaceTV {
@@ -76,7 +85,12 @@ func CompactFlowFor(ctx context.Context, gates Gates, surface string, prefs Comp
 		withValue(subtitleSetting(), prefs.SubtitleMode),
 	}
 	sheet.Actions = []SheetAction{}
-	if recommendations && hasTitles != nil && hasTitles(ctx) {
+	if offers.WatchHistory != nil {
+		if route, ok := offers.WatchHistory(ctx); ok {
+			sheet.Actions = append(sheet.Actions, SheetAction{ID: ActionWatchHistory, Route: route})
+		}
+	}
+	if recommendations && offers.HasTitles != nil && offers.HasTitles(ctx) {
 		sheet.Actions = append(sheet.Actions, SheetAction{ID: ActionFavorites, Route: tasteSeedRoute})
 	}
 	return Flow{Version: Version, TourID: TourID, Steps: []Step{sheet}}

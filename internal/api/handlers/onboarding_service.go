@@ -101,9 +101,8 @@ func (h *OnboardingHandler) SaveOnboardingProgress(ctx context.Context, userID i
 
 // ReadCompactOnboardingFlow returns the one-sheet introduction for the
 // active profile, prefilled with its effective playback preferences, which
-// the caller resolves. hasTitles reports whether the profile can see a title
-// to pick as a favorite.
-func (h *OnboardingHandler) ReadCompactOnboardingFlow(ctx context.Context, userID int, profileID, surface string, prefs onboarding.CompactPreferences, hasTitles func(context.Context) bool) (onboarding.Flow, error) {
+// the caller resolves. offers says which optional steps the profile gets.
+func (h *OnboardingHandler) ReadCompactOnboardingFlow(ctx context.Context, userID int, profileID, surface string, prefs onboarding.CompactPreferences, offers onboarding.CompactOffers) (onboarding.Flow, error) {
 	store, err := h.storeProvider.ForUser(ctx, userID)
 	if err != nil {
 		return onboarding.Flow{}, err
@@ -115,7 +114,7 @@ func (h *OnboardingHandler) ReadCompactOnboardingFlow(ctx context.Context, userI
 	if profile == nil {
 		return onboarding.Flow{}, apiError(http.StatusNotFound, "not_found", "Profile not found")
 	}
-	return onboarding.CompactFlowFor(ctx, h.gates, surface, prefs, hasTitles), nil
+	return onboarding.CompactFlowFor(ctx, h.gates, surface, prefs, offers), nil
 }
 
 // onboardingTaskStore keeps per-profile onboarding tasks. SaveOnboardingTask
