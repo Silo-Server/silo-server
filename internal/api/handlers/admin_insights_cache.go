@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -631,8 +632,13 @@ func (p *AdminInsightsProvider) Titles(ctx context.Context, q AdminInsightsTitle
 	})
 }
 
-// Problems caches a preset range with no client, platform, device, method or
-// reason filter, per group_by; every other read goes to the database.
+func insightsProblemsCacheKey(q AdminInsightsProblemsQuery, groupBy string) string {
+	return fmt.Sprintf("%sproblems:v3:%s:g=%s:legacy=%t", adminInsightsCacheKeyPrefix,
+		insightsScopeKey(q.AdminInsightsWindowQuery), groupBy, q.Legacy)
+}
+
+// Problems shares one bounded first page across all combinations of list sizes.
+// The original report has different cutoff semantics, so it gets its own entry.
 func (p *AdminInsightsProvider) Problems(ctx context.Context, q AdminInsightsProblemsQuery) (*AdminInsightsProblems, error) {
 	if p == nil || p.pool == nil {
 		return nil, ErrAdminDashboardUnavailable
@@ -644,10 +650,24 @@ func (p *AdminInsightsProvider) Problems(ctx context.Context, q AdminInsightsPro
 	if err != nil {
 		return nil, err
 	}
-	key := fmt.Sprintf("%sproblems:%s:g=%s", adminInsightsCacheKeyPrefix, insightsScopeKey(q.AdminInsightsWindowQuery), groupBy)
-	return cachedInsightsRead(ctx, p, key, func(ctx context.Context) (*AdminInsightsProblems, error) {
-		return queryAdminInsightsProblems(ctx, p.pool, q)
+	q.normalizeLimits()
+	key := insightsProblemsCacheKey(q, groupBy)
+	full, err := cachedInsightsRead(ctx, p, key, func(ctx context.Context) (*AdminInsightsProblems, error) {
+		fill := q
+		fill.GroupsLimit, fill.ProblemsLimit, fill.RefusalsLimit = insightsProblemsMaxGroups, insightsProblemsMaxProblems, insightsProblemsMaxRefusals
+		return queryAdminInsightsProblems(ctx, p.pool, fill)
 	})
+	if err != nil {
+		return nil, err
+	}
+	page := *full
+	page.Groups = slices.Clone(full.Groups[:min(len(full.Groups), q.GroupsLimit)])
+	page.Problems = slices.Clone(full.Problems[:min(len(full.Problems), q.ProblemsLimit)])
+	page.Refusals = slices.Clone(full.Refusals[:min(len(full.Refusals), q.RefusalsLimit)])
+	page.GroupsTruncated = int64(len(page.Groups)) < page.GroupsTotal
+	page.ProblemsTruncated = int64(len(page.Problems)) < page.ProblemsTotal
+	page.RefusalsTruncated = int64(len(page.Refusals)) < page.RefusalsTotal
+	return &page, nil
 }
 
 func (p *AdminInsightsProvider) Library(ctx context.Context, q AdminInsightsWindowQuery) (*AdminInsightsLibrary, error) {

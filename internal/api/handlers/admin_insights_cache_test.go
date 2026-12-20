@@ -11,6 +11,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/Silo-Server/silo-server/internal/cache"
 )
 
@@ -698,4 +700,43 @@ func TestAdminInsightsQueuedRefreshesAreCapped(t *testing.T) {
 			t.Fatalf("queued refreshes = %d, want %d", queued, adminInsightsMaxQueuedRefreshes)
 		}
 	})
+}
+
+func TestProblemsFirstPageSharesCachedRowsAcrossLimits(t *testing.T) {
+	p := newInsightsCacheHarness(t).p
+	// A miss must fail instead of reading a database.
+	pool, err := pgxpool.New(t.Context(), "postgres://localhost/unused")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool.Close()
+	p.pool = pool
+	q := AdminInsightsProblemsQuery{GroupBy: InsightsProblemsGroupClient}
+	q.normalizeLimits()
+	_, err = cachedInsightsRead(t.Context(), p, insightsProblemsCacheKey(q, q.GroupBy), func(context.Context) (*AdminInsightsProblems, error) {
+		return &AdminInsightsProblems{
+			Groups: make([]AdminInsightsProblemsGroup, 3), GroupsTotal: 3,
+			Problems: make([]AdminInsightsProblemSession, 2), ProblemsTotal: 2,
+			Refusals: make([]AdminInsightsProblemRefusal, insightsProblemsMaxRefusals), RefusalsTotal: insightsProblemsMaxRefusals + 1, RefusalsTruncated: true,
+		}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	small := q
+	small.GroupsLimit, small.ProblemsLimit, small.RefusalsLimit = 1, 2, 3
+	got, err := p.Problems(t.Context(), small)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Groups) != 1 || !got.GroupsTruncated || len(got.Problems) != 2 || got.ProblemsTruncated || len(got.Refusals) != 3 || !got.RefusalsTruncated {
+		t.Fatal("first page did not apply each list's limit and remaining rows")
+	}
+	full, err := p.Problems(t.Context(), q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(full.Groups) != 3 || full.GroupsTruncated || len(full.Refusals) != insightsProblemsMaxRefusals || !full.RefusalsTruncated {
+		t.Fatal("smaller request changed the cached rows or truncation flags")
+	}
 }

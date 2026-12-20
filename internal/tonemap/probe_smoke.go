@@ -53,9 +53,8 @@ func hardwareSmokeArgs(fixturePath, backend, filter, hardwareDevice string, kind
 			"-hwaccel", BackendVAAPI, "-hwaccel_output_format", BackendVAAPI,
 		)
 	case BackendVAAPI:
-		base = append(base, VAAPIInitDeviceArgs("va", device)...)
-		base = append(base, VAAPIOpenCLInitArgs("va", filter, kind)...)
-		base = append(base, "-filter_hw_device", "va", "-hwaccel", BackendVAAPI, "-hwaccel_output_format", BackendVAAPI)
+		base = append(base, VAAPIToneMapDeviceArgs("va", device, filter, kind)...)
+		base = append(base, "-hwaccel", BackendVAAPI, "-hwaccel_output_format", BackendVAAPI)
 	case BackendNVENC:
 		cudaDevice := device
 		if cudaDevice == "" {
@@ -94,6 +93,8 @@ func hardwareSmokeFilter(backend, filter string, kind SourceKind, sourceVideoBit
 		return IntelFilter(filter, kind, 0) + "," + QSVInteropFilter() + "," + HDRMetadataRemovalFilter()
 	case IsOpenCLFilter(filter):
 		return IntelFilter(filter, kind, 0) + "," + HDRMetadataRemovalFilter()
+	case VulkanToneMaps(filter, kind):
+		return VulkanFilter(kind, 0) + "," + HDRMetadataRemovalFilter()
 	default:
 		return VAAPIFilter(kind) + "," + HDRMetadataRemovalFilter()
 	}
