@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router";
 import { readAppCodeStatus, type AppCodeStatus, type SessionAppCode } from "@/api/v2/appCodes";
 import { v2, V2ProblemError } from "@/api/v2/request";
 import { SessionCodeStep } from "@/components/appKeys/AppCodeStep";
+import { ownDevicesPath } from "@/components/appKeys/devicePaths";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 
@@ -130,6 +132,25 @@ export function SetupCodeStep({ appCode, expiresAt, onRenew, renewing }: Props) 
       {!remove.isSuccess && (
         <p className="text-muted-foreground text-sm">
           {t("web.settings.setupDevice.usedBy", { device })}
+        </p>
+      )}
+      {remove.isSuccess && !used.session && (
+        // The undo removes the device, not what it set up while signed in.
+        // A session a setup code opened can set nothing up.
+        <p className="text-sm">
+          {t("web.settings.setupDevice.removedLeftover", {
+            device,
+            devices: (chunks) => (
+              <Link to={ownDevicesPath()} className="underline underline-offset-4">
+                {chunks}
+              </Link>
+            ),
+            sessions: (chunks) => (
+              <Link to="/settings/sessions" className="underline underline-offset-4">
+                {chunks}
+              </Link>
+            ),
+          })}
         </p>
       )}
       {remove.data?.person_key_replaced && (

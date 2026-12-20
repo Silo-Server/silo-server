@@ -163227,6 +163227,48 @@
       "value": "\u202E was removed and signed out.\u202C"
     }
   ],
+  "web.settings.setupDevice.removedLeftover": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAnything \u202C"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "\u202E set up while it was signed in, such as other devices or API keys, wasn’t removed. Check \u202C"
+    },
+    {
+      "type": 8,
+      "value": "devices",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202EYour Devices\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E and \u202C"
+    },
+    {
+      "type": 8,
+      "value": "sessions",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202ESigned-in sessions\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
   "web.settings.setupDevice.title": [
     {
       "type": 0,

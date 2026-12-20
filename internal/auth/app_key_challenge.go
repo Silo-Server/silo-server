@@ -107,8 +107,13 @@ func (c *KeyChallenges) DeleteExpiredChallenges(ctx context.Context) (int, error
 	// other expired codes for the name, holding the first while it waits on
 	// the second, so a cleanup that waited could close a cycle with it. A
 	// row it skips is being deleted by that request, or goes next hour.
+	// A redeemed session code stays for AppCodeStatusRetention after its
+	// redeem, past its expiry, so the panel that showed it can still say
+	// which device used it and undo it (getAppCodeStatus, undoAppCodeSetup).
 	codes, err := c.pool.Exec(ctx, `DELETE FROM auth_app_codes WHERE code_hash IN (
-		SELECT code_hash FROM auth_app_codes WHERE expires_at < NOW() FOR UPDATE SKIP LOCKED)`)
+		SELECT code_hash FROM auth_app_codes WHERE expires_at < NOW()
+			AND NOT (kind = 'session' AND redeemed_at IS NOT NULL AND redeemed_at > NOW() - make_interval(secs => $1))
+		FOR UPDATE SKIP LOCKED)`, AppCodeStatusRetention.Seconds())
 	if err != nil {
 		return int(tag.RowsAffected() + grants.RowsAffected()), fmt.Errorf("deleting expired app codes: %w", err)
 	}

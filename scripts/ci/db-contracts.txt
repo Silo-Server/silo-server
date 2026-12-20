@@ -551,6 +551,8 @@
 ./internal/auth TestSetupCodeSignInAuditDB
 ./internal/api/handlers TestUndoSetupCodeAnnouncesEndedSessionDB
 ./migrations TestSetupCodeSessionSignInMigrationPostgres
+./internal/auth TestPreviewAppCodeProviderOutageDB
+./internal/auth TestAppCodeStatusRetentionDB
 ./internal/auth TestRedeemSignInLinkDB
 ./internal/auth TestRedeemSignInLinkConcurrentDB
 ./internal/auth TestRedeemSignInLinkAdministratorDB

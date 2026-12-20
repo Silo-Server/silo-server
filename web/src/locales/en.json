@@ -155663,6 +155663,48 @@
       "value": " was removed and signed out."
     }
   ],
+  "web.settings.setupDevice.removedLeftover": [
+    {
+      "type": 0,
+      "value": "Anything "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " set up while it was signed in, such as other devices or API keys, wasn’t removed. Check "
+    },
+    {
+      "type": 8,
+      "value": "devices",
+      "children": [
+        {
+          "type": 0,
+          "value": "Your Devices"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " and "
+    },
+    {
+      "type": 8,
+      "value": "sessions",
+      "children": [
+        {
+          "type": 0,
+          "value": "Signed-in sessions"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
   "web.settings.setupDevice.title": [
     {
       "type": 0,

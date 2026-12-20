@@ -24,6 +24,11 @@ import (
 // outlives its invitation.
 const AppCodeLifetime = 10 * time.Minute
 
+// AppCodeStatusRetention is how long a redeemed session code's row stays
+// after its redeem, even past its expiry, so the issuing session's status
+// read and undo still work for a code used near the end of its ten minutes.
+const AppCodeStatusRetention = time.Hour
+
 // App code kinds (auth_app_codes.kind).
 const (
 	appCodeKindJoin       = "join"
@@ -780,16 +785,18 @@ func (a *AppKeySignIn) UndoSetupAppCode(ctx context.Context, claims *Claims, han
 		if err != nil {
 			return err
 		}
-		var revoked []string
-		for _, device := range devices {
-			gone, err := revokeDeviceKeyTx(ctx, tx, claims.UserID, device)
-			if errors.Is(err, ErrAppKeyNotFound) {
-				continue
-			}
+		// The key rows first, then every session they opened with one
+		// ender in id order (lockSessionsInOrder's rule), so the undo can't
+		// deadlock with another path that ends several sessions.
+		revoked, err := revokeSetupDeviceRowsTx(ctx, tx, claims.UserID, devices)
+		if err != nil {
+			return err
+		}
+		if len(revoked) > 0 {
+			gone, err := endDeviceKeySessions(ctx, tx, claims.UserID, revoked)
 			if err != nil {
 				return err
 			}
-			revoked = append(revoked, device)
 			ended = append(ended, gone...)
 		}
 		var personRevoked bool
@@ -812,8 +819,11 @@ func (a *AppKeySignIn) UndoSetupAppCode(ctx context.Context, claims *Claims, han
 				return fmt.Errorf("checking the account's person key: %w", err)
 			}
 		}
-		// now(), the clock person key rows take created_at from.
-		if _, err := tx.Exec(ctx, `UPDATE auth_app_codes SET undone_at = COALESCE(undone_at, now())
+		// clock_timestamp(), read after the account lock: a key that
+		// replaced the person key while this undo waited for the lock
+		// started its transaction after this one did, so now() would stamp
+		// the undo before it and a retry would stop reporting it.
+		if _, err := tx.Exec(ctx, `UPDATE auth_app_codes SET undone_at = COALESCE(undone_at, clock_timestamp())
 			WHERE handle = $1`, id); err != nil {
 			return fmt.Errorf("recording the undo: %w", err)
 		}
@@ -848,7 +858,7 @@ func undoSetupCodeSessionTx(ctx context.Context, tx pgx.Tx, userID int, handle u
 	if err != nil {
 		return nil, nil, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE auth_app_codes SET undone_at = COALESCE(undone_at, now())
+	if _, err := tx.Exec(ctx, `UPDATE auth_app_codes SET undone_at = COALESCE(undone_at, clock_timestamp())
 		WHERE handle = $1`, handle); err != nil {
 		return nil, nil, fmt.Errorf("recording the undo: %w", err)
 	}
@@ -881,6 +891,26 @@ func endSetupCodeSessionTx(ctx context.Context, tx pgx.Tx, userID int, sessionID
 		return nil, fmt.Errorf("ending the setup code's session: %w", err)
 	}
 	return ended, nil
+}
+
+// revokeSetupDeviceRowsTx revokes the device key rows an undo names, in id
+// order, and answers the ones it revoked; a key gone since is skipped. tx
+// holds the account row lock. Their sessions are ended afterwards with one
+// endDeviceKeySessions call.
+func revokeSetupDeviceRowsTx(ctx context.Context, tx pgx.Tx, userID int, devices []string) ([]string, error) {
+	var revoked []string
+	for _, device := range devices {
+		if _, err := lockDeviceKey(ctx, tx, userID, device); errors.Is(err, ErrAppKeyNotFound) {
+			continue
+		} else if err != nil {
+			return nil, err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE auth_device_keys SET revoked_at = COALESCE(revoked_at, NOW()) WHERE id = $1`, device); err != nil {
+			return nil, fmt.Errorf("revoking device key: %w", err)
+		}
+		revoked = append(revoked, device)
+	}
+	return revoked, nil
 }
 
 // liveSetupDevices lists the still-live device keys an undo revokes: the
