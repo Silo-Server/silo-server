@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -297,16 +298,24 @@ func TestSetupCodeSessionIsLimitedDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	claims := &Claims{UserID: user.ID, Role: user.Role, SessionID: pair.SessionID, TokenType: TokenTypeAccess}
-	for _, action := range []SessionAction{ActionManageKeys, ActionReadKeys, ActionApproveDeviceSignIn, ActionIssueCredential} {
-		if err := SessionAllows(ctx, env.pool, claims, action); !errors.Is(err, ErrSessionNotAllowed) {
-			t.Errorf("action %d: %v", action, err)
+	// Its refusals are ErrSetupCodeSessionNotAllowed, which is also
+	// ErrSessionNotAllowed, so every existing check still holds.
+	setupRefusal := func(what string, err error) {
+		t.Helper()
+		if !errors.Is(err, ErrSetupCodeSessionNotAllowed) || !errors.Is(err, ErrSessionNotAllowed) {
+			t.Errorf("%s: %v", what, err)
 		}
 	}
-	if err := SessionMayIssueCredential(ctx, env.pool, claims); !errors.Is(err, ErrSessionNotAllowed) {
-		t.Errorf("credential: %v", err)
+	for _, action := range []SessionAction{ActionManageKeys, ActionReadKeys, ActionApproveDeviceSignIn, ActionIssueCredential} {
+		setupRefusal(fmt.Sprintf("action %d", action), SessionAllows(ctx, env.pool, claims, action))
 	}
-	if _, err := env.signIn.IssueSessionAppCode(ctx, claims, ActingProfile{}, AppCodePurposeSetup); !errors.Is(err, ErrSessionNotAllowed) {
-		t.Errorf("issue from the code's session: %v", err)
+	setupRefusal("credential", SessionMayIssueCredential(ctx, env.pool, claims))
+	_, err = env.signIn.IssueSessionAppCode(ctx, claims, ActingProfile{}, AppCodePurposeSetup)
+	setupRefusal("issue from the code's session", err)
+	// A device sign-in's session keeps the plain refusal.
+	device := env.loginSession(t, user, models.SessionOpenedDeviceLogin, nil)
+	if err := SessionAllows(ctx, env.pool, device, ActionManageKeys); !errors.Is(err, ErrSessionNotAllowed) || errors.Is(err, ErrSetupCodeSessionNotAllowed) {
+		t.Errorf("device sign-in: %v", err)
 	}
 	if limited, err := env.svc.SessionLimitedToItself(ctx, pair.SessionID); err != nil || !limited {
 		t.Errorf("limited = %v, %v", limited, err)

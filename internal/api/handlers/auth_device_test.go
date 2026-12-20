@@ -26,3 +26,22 @@ func TestDeviceDecisionRevokedSessionResponse(t *testing.T) {
 		t.Fatalf("response = %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+// A setup code's session gets its own code; every other origin keeps
+// forbidden. Both keep the cause, so errors.Is(err, ErrSessionNotAllowed)
+// still holds.
+func TestDeviceDecisionSetupCodeSessionCode(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		err  error
+		code string
+	}{
+		{auth.ErrSetupCodeSessionNotAllowed, SetupCodeSessionNotAllowedCode},
+		{auth.ErrSessionNotAllowed, "forbidden"},
+	} {
+		got := deviceDecisionError(tc.err)
+		if got.Status != http.StatusForbidden || got.Code != tc.code || !errors.Is(got, auth.ErrSessionNotAllowed) {
+			t.Errorf("%v: %d %q", tc.err, got.Status, got.Code)
+		}
+	}
+}

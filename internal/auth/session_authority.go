@@ -24,6 +24,23 @@ var ErrSessionNotAllowed = errors.New("this sign-in cannot make that change")
 // is not open to the administrator.
 var ErrActingAsAccount = fmt.Errorf("%w: an administrator acting as the account", ErrSessionNotAllowed)
 
+// ErrSetupCodeSessionNotAllowed is ErrSessionNotAllowed for a session a
+// setup code opened (models.SessionOpenedSetupCode): it may do nothing that
+// outlives it (SessionOrigin.Allows). errors.Is matches both; a caller that
+// tells the person what to do next checks this one first, since the answer
+// is to sign the app in another way, not to sign in again here.
+var ErrSetupCodeSessionNotAllowed = fmt.Errorf("%w: a session a setup code opened", ErrSessionNotAllowed)
+
+// originRefusal is the refusal for a session whose origin may not take an
+// action: ErrSetupCodeSessionNotAllowed for a setup code's session,
+// ErrSessionNotAllowed for every other.
+func originRefusal(origin SessionOrigin) error {
+	if origin.OpenedVia == models.SessionOpenedSetupCode {
+		return ErrSetupCodeSessionNotAllowed
+	}
+	return ErrSessionNotAllowed
+}
+
 // NotOwnSessionError is the refusal for claims that are not the account's
 // own login session (Claims.IsOwnLoginSession): ErrActingAsAccount for an
 // administrator acting as the account, ErrSessionNotAllowed otherwise.
@@ -194,7 +211,7 @@ func refuseGrantSession(ctx context.Context, db rowQuerier, claims *Claims, acti
 		return err
 	}
 	if !origin.Allows(action) {
-		return ErrSessionNotAllowed
+		return originRefusal(origin)
 	}
 	return nil
 }
@@ -219,7 +236,7 @@ func allowedSessionOrigin(ctx context.Context, db rowQuerier, claims *Claims, ac
 		return SessionOrigin{}, err
 	}
 	if !origin.Allows(action) {
-		return SessionOrigin{}, ErrSessionNotAllowed
+		return SessionOrigin{}, originRefusal(origin)
 	}
 	return origin, nil
 }

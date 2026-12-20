@@ -68,13 +68,13 @@ const ownKeySessionRule = "Only the account's own login session: an API key and 
 
 func registerAppKeyManagement(reg *Registry) {
 	list := humaOp(http.MethodGet, Prefix+"/auth/keys", "listAppKeys", "app-keys", "List the signed-in account's app keys.")
-	list.Description = pendingSessionRule + " The list names every device the person signed in, so a TV's or another app's session can't read it. Answers while auth.app_key_sign_in is off, so keys can still be reviewed and revoked." + demoVisitorKeyListRule
+	list.Description = pendingSessionRule + " The list names every device the person signed in, so a TV's or another app's session can't read it. Answers while auth.app_key_sign_in is off, so keys can still be reviewed and revoked." + demoVisitorKeyListRule + setupCodeSessionNote
 	list.Errors = []int{http.StatusForbidden}
 	Register(reg, Operation{Operation: list, Class: ClassAuthenticated, ServiceBacked: true, Origins: grantedRefusedSignIn}, reg.listAppKeys)
 
 	revoke := humaOp(http.MethodDelete, Prefix+"/auth/keys/devices/{id}", "revokeAppDeviceKey", "app-keys",
 		"Revoke one of the signed-in account's device keys and end the sessions it opened.")
-	revoke.Description = ownKeySessionRule + " A device may revoke its own key, which ends the session making the request. A session opened by another app's key may revoke only that key, and one opened by device sign-in none (403 permission_denied). Revoking a revoked key changes nothing. Answers while auth.app_key_sign_in is off. Refused in demo mode for a caller who is not an administrator."
+	revoke.Description = ownKeySessionRule + " A device may revoke its own key, which ends the session making the request. A session opened by another app's key may revoke only that key, and one opened by device sign-in none (403 permission_denied). Revoking a revoked key changes nothing. Answers while auth.app_key_sign_in is off. Refused in demo mode for a caller who is not an administrator." + setupCodeSessionNote
 	revoke.DefaultStatus = http.StatusNoContent
 	revoke.Errors = []int{http.StatusForbidden, http.StatusNotFound}
 	// A demo's visitors share one account: revoking a key ends every session
@@ -83,7 +83,7 @@ func registerAppKeyManagement(reg *Registry) {
 
 	replace := humaOp(http.MethodPut, Prefix+"/auth/keys/person", "replacePersonKey", "app-keys",
 		"Replace the signed-in account's person key.")
-	replace.Description = ownKeySessionRule + " A session opened by device sign-in or by another app's key is refused too. When enrollment is closed and no current person key remains, only a session opened by an existing personal device key can set a replacement. Other eligible sessions receive 409 capability_disabled. The old person key is revoked: new devices need the new one, and devices already enrolled keep their own keys. A device the old key introduced that is still waiting for approval is denied with it. Sending the current key again changes nothing; a public key enrolled anywhere else on this server is 409 conflict. 409 capability_disabled while auth.app_key_sign_in is off." + mainProfileRule
+	replace.Description = ownKeySessionRule + " A session opened by device sign-in or by another app's key is refused too. When enrollment is closed and no current person key remains, only a session opened by an existing personal device key can set a replacement. Other eligible sessions receive 409 capability_disabled. The old person key is revoked: new devices need the new one, and devices already enrolled keep their own keys. A device the old key introduced that is still waiting for approval is denied with it. Sending the current key again changes nothing; a public key enrolled anywhere else on this server is 409 conflict. 409 capability_disabled while auth.app_key_sign_in is off." + mainProfileRule + setupCodeSessionNote
 	replace.Errors = []int{http.StatusForbidden, http.StatusConflict}
 	Register(reg, withOrigins(mainProfileOnly(Operation{Operation: replace, RetrySafety: RetrySafetyNaturalIdempotent, ServiceBacked: true, Audited: true}), grantedRefusedSignIn), reg.replacePersonKey)
 }

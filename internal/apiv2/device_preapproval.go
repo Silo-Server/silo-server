@@ -70,7 +70,7 @@ const preapprovalSessionRule = "Only the account's own signed-in session: an API
 func registerDevicePreapprovals(reg *Registry) {
 	create := humaOp(http.MethodPost, Prefix+"/auth/device/preapprove", "preapproveDeviceLogin", "device-login",
 		"Approve a device sign-in in advance for the device holding the secret behind a fingerprint.")
-	create.Description = preapprovalSessionRule + " The sign-in is single use and lasts at most 30 days. An unused approval ends when the approving session expires, signs out or is revoked. A device that already signed in keeps its own session. An account has at most 20 waiting; another is 409 conflict. Refused in demo mode for a caller who is not an administrator, and the capability then reports preapprove false." + mainProfileRule
+	create.Description = preapprovalSessionRule + " The sign-in is single use and lasts at most 30 days. An unused approval ends when the approving session expires, signs out or is revoked. A device that already signed in keeps its own session. An account has at most 20 waiting; another is 409 conflict. Refused in demo mode for a caller who is not an administrator, and the capability then reports preapprove false." + mainProfileRule + setupCodeSessionNote
 	create.DefaultStatus = http.StatusCreated
 	create.Errors = []int{http.StatusForbidden, http.StatusConflict}
 	Register(reg, withOrigins(mainProfileOnly(Operation{

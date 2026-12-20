@@ -73,14 +73,19 @@ type AppKeyService interface {
 // keys wired the check cannot run; the server always wires them when it has
 // a database.
 func (reg *Registry) credentialSessionProblem(ctx context.Context, claims *auth.Claims) *Problem {
-	ok, p := reg.sessionMayIssueCredential(ctx, claims)
-	if p != nil {
-		return p
+	if reg.deps.AppKeys == nil {
+		return nil
 	}
-	if !ok {
+	err := reg.deps.AppKeys.SessionMayIssueCredential(ctx, claims)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, auth.ErrSetupCodeSessionNotAllowed):
+		return NewProblem(TypeSetupCodeSessionNotAllowed, handlers.SetupCodeSessionNotAllowedDetail)
+	case errors.Is(err, auth.ErrSessionNotAllowed):
 		return NewProblem(TypePermissionDenied, handlers.SessionNotAllowedDetail)
 	}
-	return nil
+	return serviceProblem(err)
 }
 
 // sessionMayIssueCredential is credentialSessionProblem for a capability

@@ -293,7 +293,7 @@ const putProfileSetDescription = "Makes the account's household profiles match a
 func registerProfileSet(reg *Registry) {
 	put := humaOp(http.MethodPut, Prefix+"/profiles/set", "putProfileSet", "profiles",
 		"Make the account's household profiles match a versioned profile set.")
-	put.Description = putProfileSetDescription
+	put.Description = putProfileSetDescription + setupCodeSessionNote
 	put.Errors = []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusConflict, http.StatusUnprocessableEntity, http.StatusTooManyRequests, http.StatusNotImplemented}
 	put.Metadata = map[string]any{metaAttachSession: true, metaOptionalViewerScope: true}
 	putOp := Operation{Operation: put, Class: ClassPublic, RetrySafety: RetrySafetyNonRetryable, ServiceBacked: true, Audited: true,
@@ -306,7 +306,7 @@ func registerProfileSet(reg *Registry) {
 	get.Description = "The same sessions as putProfileSet's session form may read it, without the main profile's PIN. An account that never took a set answers version 0, no items, and every profile in local_only. " +
 		"changed_here and deleted_here list edits made on this server outside a set: by account for the account's own sessions, by owner for an administrator. The next accepted newer set settles the account ones (a repeat of the held version settles nothing); edits_token names them: it changes when one is added, settled, or replaced by an owner's edit of the same field, and with no other owner's edit. " +
 		"overrides lists the owner's values, which a set leaves as they are until the account edits that field here, or, for a setting the settings contract mirrors in another key, either key of the pair; hidden_by_owner lists profiles the owner removed, which a set does not bring back. " +
-		"Strong ETag; If-None-Match answers 304. 501 capability_unsupported where profiles are not kept in PostgreSQL."
+		"Strong ETag; If-None-Match answers 304. 501 capability_unsupported where profiles are not kept in PostgreSQL." + setupCodeSessionNote
 	get.Errors = []int{http.StatusForbidden, http.StatusNotImplemented}
 	Register(reg, Operation{Operation: get, Class: ClassProfileScoped, ProfileOptional: true, ServiceBacked: true, Conditional: true, Origins: grantedRefusedProfileSet}, reg.getProfileSet)
 }

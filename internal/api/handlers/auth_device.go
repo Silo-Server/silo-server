@@ -152,6 +152,15 @@ type DeviceLoginDecision struct {
 // account may have neither a password nor a sign-in provider.
 const SessionNotAllowedDetail = "This sign-in can't do that: use one of your own Silo apps, or sign in again another way."
 
+// SetupCodeSessionNotAllowedDetail answers a caller
+// auth.ErrSetupCodeSessionNotAllowed: a session a setup code opened, which
+// may do nothing that outlives it. Its problem type is
+// setup_code_session_not_allowed (v2) and its code the same (v1 shape).
+const SetupCodeSessionNotAllowedDetail = "This app signed in with a setup code, which can't do that. Sign the app in with your password or sign-in provider, or do it from another device."
+
+// SetupCodeSessionNotAllowedCode is the error code of that refusal.
+const SetupCodeSessionNotAllowedCode = "setup_code_session_not_allowed"
+
 // ActingAsAccountDetail answers an administrator acting as the account
 // (auth.ErrActingAsAccount), who cannot sign in again as it.
 const ActingAsAccountDetail = "An administrator acting as this account can't do that; only the account's own sign-in can."
@@ -264,6 +273,8 @@ func deviceDecisionError(err error) *APIError {
 		out = apiError(http.StatusUnauthorized, "unauthorized", "Login session is no longer valid")
 	case errors.Is(err, auth.ErrActingAsAccount):
 		out = apiError(http.StatusForbidden, "forbidden", ActingAsAccountDetail)
+	case errors.Is(err, auth.ErrSetupCodeSessionNotAllowed):
+		out = apiError(http.StatusForbidden, SetupCodeSessionNotAllowedCode, SetupCodeSessionNotAllowedDetail)
 	case errors.Is(err, auth.ErrSessionNotAllowed):
 		out = apiError(http.StatusForbidden, "forbidden", SessionNotAllowedDetail)
 	case errors.Is(err, auth.ErrDeviceLoginPurpose):

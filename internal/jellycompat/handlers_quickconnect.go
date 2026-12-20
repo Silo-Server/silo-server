@@ -196,6 +196,10 @@ func writeAuthorizeError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusUnauthorized, "Unauthorized", "Session expired")
 	case errors.Is(err, auth.ErrUserDisabled), errors.Is(err, auth.ErrDeviceLoginNoProfile):
 		writeError(w, http.StatusForbidden, "Forbidden", "This account cannot authorize devices")
+	case errors.Is(err, auth.ErrSetupCodeSessionNotAllowed):
+		// A session a setup code opened may not let another device in: that
+		// device's session would outlive "Not you? Remove it".
+		writeError(w, http.StatusForbidden, "Forbidden", "This sign-in came from a setup code and can't authorize devices. Sign in another way, or authorize from another device.")
 	default:
 		writeError(w, http.StatusInternalServerError, "ServerError", "Could not authorize the request")
 	}

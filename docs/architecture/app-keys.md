@@ -1199,11 +1199,16 @@ and "Not you? Remove it" only ends the session. So a `setup_code` session may
 not do anything that would outlive it ([Sessions that can't manage
 keys](#sessions-that-cant-manage-keys)): issue app or setup codes, list or
 manage app keys and waiting devices, approve a device sign-in (now or in
-advance), create an API key, link a sign-in provider account or change the
-password. Among the account's sessions it sees and ends only itself, as a
+advance), create an API key, link a sign-in provider account or change or add
+a password. Each refusal has its own problem, 403
+`setup_code_session_not_allowed` (`auth.ErrSetupCodeSessionNotAllowed`, which
+wraps `ErrSessionNotAllowed`), so an app can tell the person to sign in
+another way rather than show a generic refusal. Every other origin keeps
+`permission_denied` ([Setup code sessions](../auth-api.md#setup-code-sessions)).
+Among the account's sessions it sees and ends only itself, as a
 device sign-in's session does. That includes a handoff to a TV
 (`approveDeviceHandoff`) and approving a TV's sign-in code
-(`approveDeviceLogin`): both are 403 `permission_denied`, because the TV's
+(`approveDeviceLogin`): both are 403 `setup_code_session_not_allowed`, because the TV's
 session would outlive "Not you? Remove it". On such a phone the person
 approves the TV from another device, or signs the phone in normally first. Browsing, playback, profiles and settings work
 as in any session. `getAppKeySessionAccess` answers `sign_in_again` for it

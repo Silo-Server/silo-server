@@ -1340,18 +1340,19 @@ func passwordHashBusyProblem() *Problem {
 // externalSignInProblemTypes keeps the external sign-in codes a shared
 // handler reports (handlers.APIError.Code) as their own problem types.
 var externalSignInProblemTypes = map[string]ProblemType{
-	TypeNotPermitted.ID:            TypeNotPermitted,
-	TypeLocalLoginDisabled.ID:      TypeLocalLoginDisabled,
-	TypeProviderPasswordExpired.ID: TypeProviderPasswordExpired,
-	TypeEmailInUse.ID:              TypeEmailInUse,
-	TypeIdentityLinkedElsewhere.ID: TypeIdentityLinkedElsewhere,
-	TypeProviderAlreadyEnabled.ID:  TypeProviderAlreadyEnabled,
-	TypeBreakGlassRequired.ID:      TypeBreakGlassRequired,
-	TypeSignInProviderRequired.ID:  TypeSignInProviderRequired,
-	TypeLastSignInMethod.ID:        TypeLastSignInMethod,
-	TypeProviderUnavailable.ID:     TypeProviderUnavailable,
-	TypeAlreadyLinked.ID:           TypeAlreadyLinked,
-	TypeNetworkIdentityRequired.ID: TypeNetworkIdentityRequired,
+	TypeSetupCodeSessionNotAllowed.ID: TypeSetupCodeSessionNotAllowed,
+	TypeNotPermitted.ID:               TypeNotPermitted,
+	TypeLocalLoginDisabled.ID:         TypeLocalLoginDisabled,
+	TypeProviderPasswordExpired.ID:    TypeProviderPasswordExpired,
+	TypeEmailInUse.ID:                 TypeEmailInUse,
+	TypeIdentityLinkedElsewhere.ID:    TypeIdentityLinkedElsewhere,
+	TypeProviderAlreadyEnabled.ID:     TypeProviderAlreadyEnabled,
+	TypeBreakGlassRequired.ID:         TypeBreakGlassRequired,
+	TypeSignInProviderRequired.ID:     TypeSignInProviderRequired,
+	TypeLastSignInMethod.ID:           TypeLastSignInMethod,
+	TypeProviderUnavailable.ID:        TypeProviderUnavailable,
+	TypeAlreadyLinked.ID:              TypeAlreadyLinked,
+	TypeNetworkIdentityRequired.ID:    TypeNetworkIdentityRequired,
 }
 
 // OAuthService is the slice of *auth.OAuthHandler the OAuth operations use:
