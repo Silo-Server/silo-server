@@ -21477,6 +21477,18 @@
       "value": "\u200F\u202EKeep backups in an S3 bucket\u202C"
     }
   ],
+  "web.admin.backups.schedule.beforeUpgrade": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBack up before upgrades\u202C"
+    }
+  ],
+  "web.admin.backups.schedule.beforeUpgradeDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESaves the database before a new version changes it. Without this copy, a failed upgrade can only go back to the last nightly or manual backup.\u202C"
+    }
+  ],
   "web.admin.backups.schedule.enabled": [
     {
       "type": 0,

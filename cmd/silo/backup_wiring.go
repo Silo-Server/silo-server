@@ -62,7 +62,8 @@ func newBackupService(pool *pgxpool.Pool, bc *config.BootstrapConfig, settings *
 // migrations are pending: the before-upgrade backup, holding the backup lock
 // through the migrations. It runs before this release's schema exists, so
 // it reads the server_settings rows the previous release left, with
-// defaults for the rest and SILO_BACKUP_ENABLED over backup.enabled
+// defaults for the rest and SILO_BACKUP_ENABLED and
+// SILO_BACKUP_BEFORE_UPGRADE over their stored settings
 // (withEnvBackupSettings), and publishes no status.
 func beforeMigrateBackup(bc *config.BootstrapConfig, pool *pgxpool.Pool, cipher *secret.Cipher, wait time.Duration, env config.EnvSettings) func(context.Context) (database.Guard, error) {
 	return func(ctx context.Context) (database.Guard, error) {
@@ -96,30 +97,41 @@ func beforeMigrateBackup(bc *config.BootstrapConfig, pool *pgxpool.Pool, cipher 
 	}
 }
 
-// envBackupEnabled lays SILO_BACKUP_ENABLED over the stored backup.enabled
-// for the backup before migrations, which runs before startup stores the
-// environment's values. Without it, SILO_BACKUP_ENABLED=false set in the same
-// deploy as an upgrade would not skip that backup, nor =true take one. The
-// other SILO_BACKUP_* values wait for startup to store them: that backup holds
+// envBackupSettings lays SILO_BACKUP_ENABLED and SILO_BACKUP_BEFORE_UPGRADE
+// over the stored backup.enabled and backup.before_upgrade for the backup
+// before migrations, which runs before startup stores the environment's
+// values. Without it, either variable set to false in the same deploy as an
+// upgrade would not skip that backup, nor =true take one. The other
+// SILO_BACKUP_* values wait for startup to store them: that backup holds
 // only the database at no scheduled time, and its rotation keeps by the
 // stored count, so a lower SILO_BACKUP_KEEP removes nothing before the
 // migrations succeed.
-type envBackupEnabled struct {
+type envBackupSettings struct {
 	backup.SettingsReader
-	value string
+	values map[string]string
 }
+
+// beforeMigrateEnvKeys are the settings the backup before migrations takes
+// from the environment.
+var beforeMigrateEnvKeys = []string{config.BackupEnabledSettingKey, config.BackupBeforeUpgradeSettingKey}
 
 func withEnvBackupSettings(stored backup.SettingsReader, env config.EnvSettings) backup.SettingsReader {
-	value, ok := env.Values(config.EnvScopeStored)[config.BackupEnabledSettingKey]
-	if !ok {
+	all := env.Values(config.EnvScopeStored)
+	values := map[string]string{}
+	for _, key := range beforeMigrateEnvKeys {
+		if value, ok := all[key]; ok {
+			values[key] = value
+		}
+	}
+	if len(values) == 0 {
 		return stored
 	}
-	return envBackupEnabled{SettingsReader: stored, value: value}
+	return envBackupSettings{SettingsReader: stored, values: values}
 }
 
-func (s envBackupEnabled) Get(ctx context.Context, key string) (string, error) {
-	if key == config.BackupEnabledSettingKey {
-		return s.value, nil
+func (s envBackupSettings) Get(ctx context.Context, key string) (string, error) {
+	if value, ok := s.values[key]; ok {
+		return value, nil
 	}
 	return s.SettingsReader.Get(ctx, key)
 }

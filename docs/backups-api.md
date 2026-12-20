@@ -17,7 +17,7 @@ and uploaded artwork runs as an admin job, from a backup of this server or
 from a restore set [uploaded](#uploads) from another server.
 
 Settings are written through the [admin settings API](admin-settings-api.md):
-`backup.enabled`, `backup.time`, `backup.keep` (1–60),
+`backup.enabled`, `backup.before_upgrade`, `backup.time`, `backup.keep` (1–60),
 `backup.include_intro_fingerprints`, `backup.include_subtitles`,
 `backup.destination` (`default` or `s3`), and the backup bucket's
 `backup.s3.endpoint`, `.region`, `.bucket`, `.key_prefix`, `.access_key`,

@@ -280,6 +280,10 @@ const (
 	// BackupEnabledSettingKey turns the nightly backup on. "Back up now" works
 	// either way.
 	BackupEnabledSettingKey = "backup.enabled"
+	// BackupBeforeUpgradeSettingKey takes a database backup before startup
+	// migrations. It is read before the new release's settings exist, from
+	// the rows the previous release left.
+	BackupBeforeUpgradeSettingKey = "backup.before_upgrade"
 	// BackupTimeSettingKey is the server-local HH:MM the nightly backup starts.
 	BackupTimeSettingKey = "backup.time"
 	// BackupKeepSettingKey is how many nightly and manual backups rotation
@@ -696,6 +700,7 @@ var adminSettingDefaults = map[string]string{
 	PlaybackBandwidthProbeMaxAgeDaysSettingKey: strconv.Itoa(DefaultBandwidthProbeMaxAgeDays),
 
 	BackupEnabledSettingKey:                  "true",
+	BackupBeforeUpgradeSettingKey:            "true",
 	BackupTimeSettingKey:                     DefaultBackupTime,
 	BackupKeepSettingKey:                     strconv.Itoa(DefaultBackupKeep),
 	BackupIncludeIntroFingerprintsSettingKey: "false",
@@ -864,7 +869,7 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 		"s3.public_path_style", "s3.private_path_style", "s3.user_db_path_style",
 		AuthLocalPasswordLoginSettingKey, AuthAppKeySignInSettingKey, AuthEmailAutoMatchSettingKey, AuthUserAPIKeysSettingKey, ServerLANDiscoverySettingKey,
 		AuthPasswordRequireUppercaseSettingKey, AuthPasswordRequireSpecialSettingKey,
-		BackupEnabledSettingKey, BackupIncludeIntroFingerprintsSettingKey, BackupIncludeSubtitlesSettingKey,
+		BackupEnabledSettingKey, BackupBeforeUpgradeSettingKey, BackupIncludeIntroFingerprintsSettingKey, BackupIncludeSubtitlesSettingKey,
 		BackupS3PathStyleSettingKey:
 		return normalizeAdminBool(key, value)
 

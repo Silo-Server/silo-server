@@ -1068,18 +1068,18 @@ func main() {
 	// server's, back up the database when migrations are pending, then
 	// migrate (database.MigrateAtStartup, docs/architecture/backups.md).
 	migrationWait := database.MigrationWait()
-	// That backup takes one setting from the environment, SILO_BACKUP_ENABLED,
-	// on every server that migrates (an API server has already refused an
-	// invalid value), so a migration job's other variables can't stop it or
-	// drop that one.
+	// That backup takes two settings from the environment, SILO_BACKUP_ENABLED
+	// and SILO_BACKUP_BEFORE_UPGRADE, on every server that migrates (an API
+	// server has already refused an invalid value), so a migration job's
+	// other variables can't stop it or drop those.
 	backupEnv, backupEnvErr := config.ReadEnvSettings(func(name string) string {
-		if name == config.BackupEnabledEnvVar {
+		if name == config.BackupEnabledEnvVar || name == config.BackupBeforeUpgradeEnvVar {
 			return os.Getenv(name)
 		}
 		return ""
 	}, nil)
 	if backupEnvErr != nil {
-		slog.Warn("the backup before migrations uses the stored backup.enabled", "error", backupEnvErr)
+		slog.Warn("the backup before migrations uses the stored backup.enabled and backup.before_upgrade", "error", backupEnvErr)
 	}
 	startupMigrations := database.StartupOptions{
 		Wait:          migrationWait,

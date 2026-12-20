@@ -487,6 +487,7 @@ status, size, duration, missing blobs, and what rotation removed.
 | Key | Default | Rule |
 |---|---|---|
 | `backup.enabled` | `true` | boolean |
+| `backup.before_upgrade` | `true` | boolean; read before migrations ([Before upgrades](#before-upgrades)) |
 | `backup.time` | `04:00` | 24-hour `HH:MM` |
 | `backup.keep` | `7` | 1–60 |
 | `backup.include_intro_fingerprints` | `false` | boolean |
@@ -615,9 +616,11 @@ previous release left:
   that is gone.
 - It reads the `server_settings` rows, with defaults for keys the old
   release never wrote: the first upgrade to a release with backups finds no
-  `backup.*` rows and backs up to the default destination. The one
-  setting it takes from the environment is `SILO_BACKUP_ENABLED`, over
-  `backup.enabled`. Blob storage comes
+  `backup.*` rows and backs up to the default destination, and the first
+  upgrade to a release with `backup.before_upgrade` finds no row for it and
+  takes the backup. The settings it takes from the environment are
+  `SILO_BACKUP_ENABLED` over `backup.enabled` and
+  `SILO_BACKUP_BEFORE_UPGRADE` over `backup.before_upgrade`. Blob storage comes
   from the stored settings, as at startup, opened without recording anything.
 - The core inventory checks each table with `to_regclass`, so tables the old
   schema lacks are recorded as absent. `pg_dump` excludes the same table data
@@ -640,8 +643,15 @@ lock still held through `Up`, when:
 - the effective `backup.enabled` is `false`: `SILO_BACKUP_ENABLED` when it is
   set, as it will be once startup stores it, otherwise the stored value. Every
   server that migrates reads that variable, `--migrate-only` included; the
-  other `SILO_BACKUP_*` variables wait for startup, so a lower
-  `SILO_BACKUP_KEEP` rotates nothing away before the migrations succeed;
+  other `SILO_BACKUP_*` variables except `SILO_BACKUP_BEFORE_UPGRADE` wait for
+  startup, so a lower `SILO_BACKUP_KEEP` rotates nothing away before the
+  migrations succeed;
+- the effective `backup.before_upgrade` is `false`, read the same way with
+  `SILO_BACKUP_BEFORE_UPGRADE`. It turns off only this backup, on every
+  upgrade until it is turned back on; nightly and manual backups still run.
+  It suits an install whose database is protected another way (filesystem
+  snapshots, managed point-in-time recovery). Without it, a failed migration
+  goes back to the last nightly or manual backup;
 - the user store is SQLite (backups refuse there, and the upgrade that imports
   it must not be blocked; the warning tells the admin to back up the database
   and the SQLite file themselves);

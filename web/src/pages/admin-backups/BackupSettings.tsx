@@ -22,6 +22,7 @@ import {
 } from "@/pages/admin-settings/SettingField";
 
 import {
+  BACKUP_BEFORE_UPGRADE_KEY,
   BACKUP_CONTENT_KEYS,
   BACKUP_ENABLED_KEY,
   BACKUP_INTRO_KEY,
@@ -97,6 +98,15 @@ export function BackupScheduleSettings({ form }: { form: SettingsForm }) {
             className={cn("border-muted-foreground/25", SETTINGS_NUMBER_WIDTH)}
           />
         </SettingFieldRow>
+        <SettingField
+          label={t("web.admin.backups.schedule.beforeUpgrade")}
+          type="toggle"
+          dirty={form.isDirty(BACKUP_BEFORE_UPGRADE_KEY)}
+          description={t("web.admin.backups.schedule.beforeUpgradeDescription")}
+          value={form.getValue(BACKUP_BEFORE_UPGRADE_KEY)}
+          onChange={(value) => form.setValue(BACKUP_BEFORE_UPGRADE_KEY, value)}
+          managedByEnv={form.envVar(BACKUP_BEFORE_UPGRADE_KEY)}
+        />
       </FieldGroup>
 
       <FieldGroup
