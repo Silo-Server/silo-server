@@ -1474,6 +1474,9 @@
 ./internal/api/handlers TestWatchedFilterDoesNotFallBackToPostgres
 ./internal/historyimport TestImportRunReportsSignalChangesOncePostgres
 ./internal/historyimport TestQueuedPersonalRunRefusedForChildProfileDB
+./internal/historyimport TestCreateRunRefusesChildProfileDB
+./internal/historyimport TestAdmitPersonalProfileDB
+./internal/historyimport TestWatchHistoryOfferForDB
 ./internal/metadata TestMergeKeepsTheSourceEmbeddingPostgres
 ./internal/metadata TestMergeMarksMovedProfilesStalePostgres
 ./internal/recommendations TestCacheRefreshedAtPostgres

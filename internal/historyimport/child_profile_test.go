@@ -8,54 +8,30 @@ import (
 	"slices"
 	"sync/atomic"
 	"testing"
-
-	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
-// childProfileStores answers GetProfile from profiles; every other store
-// method is unused here.
-type childProfileStores struct {
-	profiles map[string]*userstore.Profile
-	err      error
-}
-
-type childProfileStore struct {
-	userstore.UserStore
-	stores *childProfileStores
-}
-
-func (p *childProfileStores) ForUser(context.Context, int) (userstore.UserStore, error) {
-	return childProfileStore{stores: p}, nil
-}
-
-func (p *childProfileStores) Close() error { return nil }
-
-func (s childProfileStore) GetProfile(_ context.Context, id string) (*userstore.Profile, error) {
-	if s.stores.err != nil {
-		return nil, s.stores.err
+// childProfileRepository is the personal queue fixture with account 1's
+// profile "kid" a child profile and "p" not.
+func childProfileRepository(t *testing.T) *Repository {
+	t.Helper()
+	repo := personalQueueRepository(t)
+	if _, err := repo.pool.Exec(t.Context(), `INSERT INTO user_profiles(user_id,id,is_child) VALUES(1,'kid',true)`); err != nil {
+		t.Fatal(err)
 	}
-	return s.stores.profiles[id], nil
-}
-
-func childProfileService() *Service {
-	svc := policyService(PersonalImportsOwnServers)
-	svc.stores = &childProfileStores{profiles: map[string]*userstore.Profile{
-		"kid":   {ID: "kid", IsChild: true},
-		"adult": {ID: "adult"},
-	}}
-	return svc
+	return repo
 }
 
 // A child profile never imports on its own, whatever the policy allows: a
 // run written into one is refused before the named server is contacted.
-func TestCreateRunRefusesChildProfile(t *testing.T) {
+func TestCreateRunRefusesChildProfileDB(t *testing.T) {
 	var requests atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		requests.Add(1)
 		http.NotFound(w, nil)
 	}))
 	defer upstream.Close()
-	svc := childProfileService()
+	svc := policyService(PersonalImportsOwnServers)
+	svc.repo = childProfileRepository(t)
 	svc.jellyfin = NewJellyfinClient()
 	svc.localNetwork = allowLocalNetworkForEveryone()
 	_, err := svc.CreateRun(t.Context(), 1, CreateRunInput{ProfileID: "kid", Source: SourceTypeJellyfin,
@@ -73,21 +49,26 @@ func TestCreateRunRefusesChildProfile(t *testing.T) {
 
 // The account-level paths (source listing, plex.tv and Emby Connect) act as
 // the request's profile: only a child profile is refused, an unknown one is
-// left to the operation, and a failed profile read refuses with the policy's
+// left to the operation, and a failed read refuses with the policy's
 // unavailable error rather than guess.
-func TestAdmitPersonalProfile(t *testing.T) {
-	svc := childProfileService()
+func TestAdmitPersonalProfileDB(t *testing.T) {
+	svc := &Service{repo: childProfileRepository(t)}
 	ctx := t.Context()
 	if err := svc.AdmitPersonalProfile(ctx, 1, "kid"); !errors.Is(err, ErrChildProfileImport) {
 		t.Errorf("child profile: err = %v, want ErrChildProfileImport", err)
 	}
-	for _, id := range []string{"adult", "", "missing"} {
+	for _, id := range []string{"p", "", "missing"} {
 		if err := svc.AdmitPersonalProfile(ctx, 1, id); err != nil {
 			t.Errorf("profile %q: err = %v, want nil", id, err)
 		}
 	}
-	svc.stores.(*childProfileStores).err = errors.New("store down")
-	if err := svc.AdmitPersonalProfile(ctx, 1, "kid"); !errors.Is(err, ErrPersonalPolicyUnavailable) {
+	// Another account's child profile is not this account's.
+	if err := svc.AdmitPersonalProfile(ctx, 2, "kid"); err != nil {
+		t.Errorf("another account's profile ID: err = %v, want nil", err)
+	}
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if err := svc.AdmitPersonalProfile(canceled, 1, "kid"); !errors.Is(err, ErrPersonalPolicyUnavailable) {
 		t.Errorf("failed read: err = %v, want ErrPersonalPolicyUnavailable", err)
 	}
 }
@@ -123,17 +104,22 @@ func TestWatchHistoryOffer(t *testing.T) {
 	}
 }
 
-// A child profile gets no offer, and reading the sources is not needed to
-// say so.
-func TestWatchHistoryOfferForChildProfile(t *testing.T) {
-	svc := childProfileService() // no repository: a source read would panic
-	offer, err := svc.WatchHistoryOfferFor(t.Context(), 1, "kid", []string{"simkl"})
-	if err != nil || offer.Offered {
+// A child profile gets no offer and a policy that's off gets none either;
+// any other profile is offered what the policy and the sources leave.
+func TestWatchHistoryOfferForDB(t *testing.T) {
+	repo := childProfileRepository(t)
+	ctx := t.Context()
+	svc := policyService(PersonalImportsOwnServers)
+	svc.repo = repo
+	if offer, err := svc.WatchHistoryOfferFor(ctx, 1, "kid", []string{"simkl"}); err != nil || offer.Offered {
 		t.Fatalf("child profile: offer = %+v, err = %v; want no offer", offer, err)
 	}
+	if offer, err := svc.WatchHistoryOfferFor(ctx, 1, "p", nil); err != nil || !offer.Offered || !offer.OwnServers {
+		t.Fatalf("own servers allowed: offer = %+v, err = %v; want an offer", offer, err)
+	}
 	off := policyService(PersonalImportsOff)
-	off.stores = svc.stores
-	if offer, err := off.WatchHistoryOfferFor(t.Context(), 1, "adult", []string{"simkl"}); err != nil || offer.Offered {
+	off.repo = repo
+	if offer, err := off.WatchHistoryOfferFor(ctx, 1, "p", []string{"simkl"}); err != nil || offer.Offered {
 		t.Fatalf("policy off: offer = %+v, err = %v; want no offer", offer, err)
 	}
 }
@@ -150,11 +136,14 @@ func TestQueuedPersonalRunRefusedForChildProfileDB(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("queueing the run: %v", err)
 	}
+	if _, err := repo.pool.Exec(ctx, `UPDATE user_profiles SET is_child = true WHERE user_id = 1 AND id = 'p'`); err != nil {
+		t.Fatal(err)
+	}
 	run, claim, err := repo.claimQueuedRun(ctx)
 	if err != nil || run == nil {
 		t.Fatalf("claiming the run: run = %v, err = %v", run, err)
 	}
-	svc := &Service{repo: repo, stores: &childProfileStores{profiles: map[string]*userstore.Profile{"p": {ID: "p", IsChild: true}}}}
+	svc := &Service{repo: repo}
 	if _, err := svc.providerForClaim(ctx, run, claim); !errors.Is(err, ErrChildProfileImport) {
 		t.Fatalf("starting a child profile's queued run: err = %v, want ErrChildProfileImport", err)
 	}

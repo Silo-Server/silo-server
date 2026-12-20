@@ -283,7 +283,7 @@ func TestMappingTargetsInOneRead(t *testing.T) {
 		ALTER TABLE users ADD username text NOT NULL DEFAULT 'household';
 		ALTER TABLE user_profiles ADD name text NOT NULL DEFAULT 'Sam';
 		INSERT INTO users VALUES (2, 'other');
-		INSERT INTO user_profiles VALUES (2, 'p', 'Other Sam'), (1, 'q', 'Lee');
+		INSERT INTO user_profiles(user_id, id, name) VALUES (2, 'p', 'Other Sam'), (1, 'q', 'Lee');
 		UPDATE history_import_user_mappings SET silo_profile_id = 'q' WHERE id = 2`); err != nil {
 		t.Fatal(err)
 	}

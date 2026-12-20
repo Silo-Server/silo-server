@@ -53,21 +53,31 @@ func (s *Service) admitPersonalRun(ctx context.Context, input CreateRunInput) er
 // own ownership check answers it. A failed read refuses with
 // ErrPersonalPolicyUnavailable, so nothing is allowed on a guess.
 func (s *Service) AdmitPersonalProfile(ctx context.Context, userID int, profileID string) error {
-	if s == nil || profileID == "" || s.stores == nil {
+	if s == nil || profileID == "" || s.repo == nil {
 		return nil
 	}
-	store, err := s.stores.ForUser(ctx, userID)
+	child, err := s.repo.profileIsChild(ctx, userID, profileID)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrPersonalPolicyUnavailable, err)
 	}
-	profile, err := store.GetProfile(ctx, profileID)
-	if err != nil {
-		return fmt.Errorf("%w: %w", ErrPersonalPolicyUnavailable, err)
-	}
-	if profile != nil && profile.IsChild {
+	if child {
 		return ErrChildProfileImport
 	}
 	return nil
+}
+
+// profileIsChild reports whether the account's profile is a child profile;
+// false when the account holds no such profile. It reads the same table
+// ProfileExistsForUser does.
+func (r *Repository) profileIsChild(ctx context.Context, userID int, profileID string) (bool, error) {
+	var child bool
+	if err := r.pool.QueryRow(ctx,
+		`SELECT COALESCE((SELECT is_child FROM user_profiles WHERE user_id = $1 AND id = $2), false)`,
+		userID, profileID,
+	).Scan(&child); err != nil {
+		return false, fmt.Errorf("checking for a child profile: %w", err)
+	}
+	return child, nil
 }
 
 // personalRunReadsAdminSource reports whether a personal run reads only a
