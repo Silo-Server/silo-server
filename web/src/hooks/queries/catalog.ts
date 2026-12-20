@@ -3,7 +3,7 @@ import { useQueries, useQuery, useQueryClient, type Query } from "@tanstack/reac
 
 import type { CatalogFiltersResponse, CatalogResponse } from "@/api/types";
 import { catalogFiltersFromV2, catalogItemFromV2 } from "@/api/v2/catalog";
-import { v2, type V2Body, type V2Query, type V2Result } from "@/api/v2/request";
+import { v2, V2ProblemError, type V2Body, type V2Query, type V2Result } from "@/api/v2/request";
 import type { CatalogParams } from "@/hooks/queries/keys";
 import { catalogKeys } from "@/hooks/queries/keys";
 import { artworkQuery, type ArtworkWidthQuery } from "@/lib/artworkWidths";
@@ -582,6 +582,23 @@ export function useCatalogWindow(
     // says nothing about whether the collection or section exists.
     sourceError: page0Result.error,
     refetch: async () => {
+      if (
+        state.source === "section" &&
+        remainingResults.some(
+          ({ error }) => error instanceof V2ProblemError && error.problemType === "invalid_cursor",
+        )
+      ) {
+        // Positions may have changed. Don't retry rejected cursors or use
+        // pages from any older snapshot as placeholders for the new grid.
+        queryClient.removeQueries({
+          queryKey: catalogKeys.list(remainingPageParams),
+          predicate: (query) => (query.queryKey[2] as CatalogParams).offset !== 0,
+        });
+        // Clear the root cursor synchronously so a render during the retry
+        // cannot start more requests against the rejected window.
+        await queryClient.resetQueries({ queryKey: page0Key, exact: true });
+        return;
+      }
       // Page 0 owns the snapshot and total, so refresh it together with every
       // failed visible page. Retrying only page 0 leaves a timed-out later page
       // missing from the grid and immediately recreates the same partial view.

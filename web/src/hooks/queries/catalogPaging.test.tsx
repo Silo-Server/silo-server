@@ -382,6 +382,60 @@ describe("catalog window cursor paging", () => {
     expect(requests[4]?.body.seek).toBeUndefined();
   });
 
+  it("drops old section pages when retrying a rejected cursor", async () => {
+    const { fetchMock, reply } = catalogTransport();
+    const { wrapper, queryClient } = makeClient();
+    const state = createCatalogSearchState("section", { scope: "home", section_id: "recent" });
+    const { result, rerender } = renderHook(
+      ({ end }) => useCatalogWindow(state, { limit: 2, visibleRange: [0, end] }),
+      { wrapper, initialProps: { end: 1 } },
+    );
+    // Page 1 was buffered before the server changed its grouping rule.
+    await waitFor(() => expect(result.current.data.pages.get(1)).toHaveLength(2));
+    let release!: () => void;
+    const replacement = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let rejected = 0;
+    let resumeRoot!: () => void;
+    fetchMock.mockImplementation(async (_url, options) => {
+      const body = JSON.parse(String(options?.body)) as CatalogQueryBody;
+      if (!body.cursor) await new Promise<void>((resolve) => (resumeRoot = resolve));
+      if (body.cursor?.endsWith(":1")) {
+        rejected++;
+        return jsonResponse(
+          {
+            type: "https://siloserver.org/docs/api/v2/problems/invalid_cursor",
+            title: "Invalid cursor",
+            status: 400,
+          },
+          400,
+        );
+      }
+      if (body.cursor) await replacement;
+      return reply(body);
+    });
+    rerender({ end: 4 });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    const oldRequests = rejected;
+    let retry!: Promise<void>;
+    act(() => {
+      retry = result.current.refetch();
+    });
+    await waitFor(() => expect(resumeRoot).toBeDefined());
+    rerender({ end: 4 });
+    await act(async () => {
+      resumeRoot();
+      await retry;
+    });
+    await waitFor(() => expect(result.current.isError).toBe(false));
+    expect(result.current.data.pages.has(1)).toBe(false);
+    expect(rejected).toBe(oldRequests);
+    release();
+    await waitFor(() => expect(result.current.data.pages.get(1)).toHaveLength(2));
+  });
+
   it("keeps showing a loaded page while it reloads under a new snapshot", async () => {
     const { fetchMock, reply } = catalogTransport();
     let releaseHeld: (() => void) | undefined;
