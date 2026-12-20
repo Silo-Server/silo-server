@@ -38,8 +38,8 @@ type AppKeyService interface {
 	// that issued it (getAppCodeStatus).
 	ReadSessionAppCode(ctx context.Context, claims *auth.Claims, handle string) (auth.AppCodeStatus, error)
 	// PreviewAppCode answers who a live code signs in as, without spending
-	// it (previewAppCode); setupOnly answers only a setup code.
-	PreviewAppCode(ctx context.Context, code string, setupOnly bool) (auth.AppCodePreview, error)
+	// it (previewAppCode), for the redeem previewFor names.
+	PreviewAppCode(ctx context.Context, code string, previewFor auth.AppCodePreviewFor) (auth.AppCodePreview, error)
 	// SignInWithSetupCode trades a setup code for a login session
 	// (signInWithAppCode).
 	SignInWithSetupCode(context.Context, auth.SetupCodeSignIn) (handlers.TokenPairView, error)

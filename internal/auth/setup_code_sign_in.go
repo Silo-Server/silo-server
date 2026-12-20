@@ -36,11 +36,6 @@ const (
 	auditFieldEndedLoginSession = "ended_login_session_id"
 )
 
-// SetupCodeSignIns reports whether this server signs an app in with a setup
-// code. It always does: the capability exists so a client can tell this
-// server from one that predates it.
-func (a *AppKeySignIn) SetupCodeSignIns() bool { return true }
-
 // lockSignInChain is lockChain without the app key switch: the provider
 // locks for binding, then the settings lock (shared) with the local password
 // rule read under it, in the order lockChain takes them. A setup code's
@@ -61,16 +56,18 @@ func lockSignInChain(ctx context.Context, tx pgx.Tx, user *models.User, binding 
 	return lockedChain{identityID: identityID, providerSince: providerSince}, policyErr
 }
 
-// setupCodeRefusal reads a refusal of the account or its sign-in policy as
-// the code being no good, the one answer a setup code's redeem and preview
-// give. A failure to read or lock anything stays what it is.
-func setupCodeRefusal(err error) error {
+// codeRefusal reads a refusal of the account or its sign-in policy as the
+// code being no good, the one answer a setup code's sign-in and every
+// preview give. A failure to check stays what it is: a provider that can't
+// be reached (ErrProviderUnavailable, ErrProviderCheckIncomplete), a store
+// that can't be read. The app keeps the code then and may try again.
+func codeRefusal(err error) error {
 	switch {
 	case err == nil:
 		return nil
 	case errors.Is(err, ErrUserDisabled), errors.Is(err, ErrNotFound), errors.Is(err, ErrNotPermitted),
 		errors.Is(err, ErrProviderSignInRequired), errors.Is(err, ErrLocalLoginDisabled),
-		errors.Is(err, ErrProviderUnavailable), errors.Is(err, ErrSessionRevoked):
+		errors.Is(err, ErrSessionRevoked), errors.Is(err, ErrAppKeySignInDisabled):
 		return ErrAppCodeInvalid
 	}
 	return err
@@ -112,14 +109,14 @@ func (a *AppKeySignIn) SignInWithSetupCode(ctx context.Context, in SetupCodeSign
 	binding := KeyBinding{IdentityID: row.identityID, ProviderBound: row.providerBound}
 	expiry, err := a.service.keyProviderExpiry(ctx, *row.userID, binding)
 	if err != nil {
-		return nil, setupCodeRefusal(sessionIdentityGone(err))
+		return nil, codeRefusal(sessionIdentityGone(err))
 	}
 	var pair *TokenPair
 	var audit *auditmutation.Entry
 	err = a.inTx(ctx, func(tx pgx.Tx) error {
 		user, err := lockEnabledUser(ctx, tx, *row.userID)
 		if err != nil {
-			return setupCodeRefusal(err)
+			return codeRefusal(err)
 		}
 		// An administrator is never signed in by a code that may have
 		// traveled in a link. An account that must change a temporary
@@ -133,7 +130,7 @@ func (a *AppKeySignIn) SignInWithSetupCode(ctx context.Context, in SetupCodeSign
 		}
 		chain, err := lockSignInChain(ctx, tx, user, binding)
 		if err != nil {
-			return setupCodeRefusal(sessionIdentityGone(err))
+			return codeRefusal(sessionIdentityGone(err))
 		}
 		// keyProviderExpiry decided before the request waited on the
 		// account lock; a limit that passed meanwhile ends the sign-in.
@@ -194,7 +191,7 @@ func (a *AppKeySignIn) SignInWithSetupCode(ctx context.Context, in SetupCodeSign
 	auditmutation.CommitMutation(ctx, audit)
 	// The request's address is not trusted for the account's password
 	// guesses (trustSignInSource): whoever held the code may not be the
-	// account's owner, and the undo couldn't take that trust back. The
-	// owner's own refreshes of this session trust it as any refresh does.
+	// account's owner, and the undo couldn't take that trust back. Nor do
+	// this session's refreshes (Service.Refresh).
 	return pair, nil
 }

@@ -58,11 +58,11 @@ type fakeAppKeys struct {
 	// previewAppCode.
 	appCodeStatus  auth.AppCodeStatus
 	appCodePreview auth.AppCodePreview
-	// previewSetupOnly is the last previewAppCode's scope; setupSignIn is
-	// the last signInWithAppCode's input, answered with setupSignInView.
-	previewSetupOnly bool
-	setupSignIn      auth.SetupCodeSignIn
-	setupSignInView  handlers.TokenPairView
+	// previewFor is the last previewAppCode's redeem; setupSignIn is the
+	// last signInWithAppCode's input, answered with setupSignInView.
+	previewFor      auth.AppCodePreviewFor
+	setupSignIn     auth.SetupCodeSignIn
+	setupSignInView handlers.TokenPairView
 	// setupSignInDevice is the device the last signInWithAppCode's context
 	// carried from its X-Silo-Device-* headers.
 	setupSignInDevice auth.ClientDevice
@@ -178,9 +178,9 @@ func (f *fakeAppKeys) UndoSetupAppCode(context.Context, *auth.Claims, string) (b
 	return false, f.appCodeErr
 }
 
-func (f *fakeAppKeys) PreviewAppCode(_ context.Context, _ string, setupOnly bool) (auth.AppCodePreview, error) {
+func (f *fakeAppKeys) PreviewAppCode(_ context.Context, _ string, previewFor auth.AppCodePreviewFor) (auth.AppCodePreview, error) {
 	f.calls++
-	f.previewSetupOnly = setupOnly
+	f.previewFor = previewFor
 	if f.appCodeErr != nil {
 		return auth.AppCodePreview{}, f.appCodeErr
 	}

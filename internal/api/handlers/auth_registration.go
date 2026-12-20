@@ -195,8 +195,11 @@ func (h *AuthHandler) RevokeSessionChecked(ctx context.Context, sessionID string
 		if auth.IsSessionNotFound(err) {
 			return apiError(http.StatusNotFound, "not_found", "Session not found")
 		}
+		if errors.Is(err, auth.ErrSetupCodeSessionNotAllowed) {
+			return apiError(http.StatusForbidden, SetupCodeSessionNotAllowedCode, "This app signed in with a setup code, so it can end only its own session. Sign the app in with your password or sign-in provider, or do it from another device.")
+		}
 		if errors.Is(err, auth.ErrSessionOutOfReach) {
-			return apiError(http.StatusForbidden, "permission_denied", "A sign-in made with a device code, by another app or through demo sign-in can end only its own session.")
+			return apiError(http.StatusForbidden, "permission_denied", "A sign-in made with a device code, by another app, through demo sign-in or with a setup code can end only its own session.")
 		}
 		return apiError(http.StatusInternalServerError, "internal_error", "An unexpected error occurred")
 	}

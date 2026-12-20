@@ -215,8 +215,8 @@ func (h *AuthHandler) ReadSessionAppCode(ctx context.Context, claims *auth.Claim
 }
 
 // PreviewAppCode answers who a live code signs in as, without spending it.
-func (h *AuthHandler) PreviewAppCode(ctx context.Context, code string, setupOnly bool) (auth.AppCodePreview, error) {
-	return h.appKeys.PreviewAppCode(ctx, code, setupOnly)
+func (h *AuthHandler) PreviewAppCode(ctx context.Context, code string, previewFor auth.AppCodePreviewFor) (auth.AppCodePreview, error) {
+	return h.appKeys.PreviewAppCode(ctx, code, previewFor)
 }
 
 // SignInWithSetupCode trades a setup code for a login session and answers

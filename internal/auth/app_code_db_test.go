@@ -543,7 +543,7 @@ func TestSetupAppCodeDB(t *testing.T) {
 	if _, err := env.signIn.ReadSessionAppCode(ctx, other, issued.Handle); !errors.Is(err, ErrAppCodeInvalid) {
 		t.Fatalf("another session read the status: %v", err)
 	}
-	preview, err := env.signIn.PreviewAppCode(ctx, issued.Code, false)
+	preview, err := env.signIn.PreviewAppCode(ctx, issued.Code, AppCodePreviewFor{})
 	if err != nil || preview.AccountName != user.Username {
 		t.Fatalf("preview = %+v, %v", preview, err)
 	}
@@ -556,7 +556,7 @@ func TestSetupAppCodeDB(t *testing.T) {
 		status.Device.ID != env.deviceKeyRow(t, device).ID {
 		t.Fatalf("after redeem: %+v, %v", status, err)
 	}
-	if _, err := env.signIn.PreviewAppCode(ctx, issued.Code, false); !errors.Is(err, ErrAppCodeInvalid) {
+	if _, err := env.signIn.PreviewAppCode(ctx, issued.Code, AppCodePreviewFor{}); !errors.Is(err, ErrAppCodeInvalid) {
 		t.Fatalf("preview of a used code: %v", err)
 	}
 
@@ -580,7 +580,7 @@ func TestSetupAppCodeDB(t *testing.T) {
 	if err != nil || adminCode.LinkAllowed || adminCode.Handle == "" {
 		t.Fatalf("admin setup code = %+v, %v", adminCode, err)
 	}
-	if _, err := env.signIn.PreviewAppCode(ctx, adminCode.Code, false); err != nil {
+	if _, err := env.signIn.PreviewAppCode(ctx, adminCode.Code, AppCodePreviewFor{}); err != nil {
 		t.Fatalf("preview of an administrator's scan-only code: %v", err)
 	}
 	if _, _, err := env.redeemCode(t, newTestKey(t), adminCode.Code); err != nil {
@@ -594,7 +594,7 @@ func TestSetupAppCodeDB(t *testing.T) {
 	if _, err := env.pool.Exec(ctx, `UPDATE users SET role = $1 WHERE id = $2`, models.RoleAdmin, promoted.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := env.signIn.PreviewAppCode(ctx, early.Code, false); !errors.Is(err, ErrAppCodeInvalid) {
+	if _, err := env.signIn.PreviewAppCode(ctx, early.Code, AppCodePreviewFor{}); !errors.Is(err, ErrAppCodeInvalid) {
 		t.Fatalf("preview for a promoted account: %v", err)
 	}
 	if _, _, err := env.redeemCode(t, newTestKey(t), early.Code); !errors.Is(err, ErrAppCodeInvalid) {
@@ -616,7 +616,7 @@ func TestPreviewAppCodeAfterSignOutDB(t *testing.T) {
 	if _, err := env.pool.Exec(ctx, `UPDATE auth_sessions SET revoked_at = now() WHERE id = $1`, issuing.SessionID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := env.signIn.PreviewAppCode(ctx, issued.Code, false); !errors.Is(err, ErrAppCodeInvalid) {
+	if _, err := env.signIn.PreviewAppCode(ctx, issued.Code, AppCodePreviewFor{}); !errors.Is(err, ErrAppCodeInvalid) {
 		t.Fatalf("preview after sign-out: %v", err)
 	}
 }
@@ -633,11 +633,11 @@ func TestPreviewAppCodeAfterLocalPasswordsOffDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := env.signIn.PreviewAppCode(ctx, issued.Code, false); err != nil {
+	if _, err := env.signIn.PreviewAppCode(ctx, issued.Code, AppCodePreviewFor{}); err != nil {
 		t.Fatalf("preview while password sign-in is on: %v", err)
 	}
 	env.setSetting(t, config.AuthLocalPasswordLoginSettingKey, "false")
-	if _, err := env.signIn.PreviewAppCode(ctx, issued.Code, false); !errors.Is(err, ErrAppCodeInvalid) {
+	if _, err := env.signIn.PreviewAppCode(ctx, issued.Code, AppCodePreviewFor{}); !errors.Is(err, ErrAppCodeInvalid) {
 		t.Fatalf("preview with password sign-in off: %v", err)
 	}
 	if _, _, err := env.redeemCode(t, newTestKey(t), issued.Code); err == nil {

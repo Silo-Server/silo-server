@@ -77,7 +77,7 @@ func TestSignInWithSetupCodeDB(t *testing.T) {
 	if !issued.LinkAllowed {
 		t.Fatalf("issued = %+v, want a link-allowed code", issued)
 	}
-	if preview, err := env.signIn.PreviewAppCode(ctx, issued.Code, true); err != nil || preview.AccountName != user.Username {
+	if preview, err := env.signIn.PreviewAppCode(ctx, issued.Code, AppCodePreviewFor{SetupOnly: true}); err != nil || preview.AccountName != user.Username {
 		t.Fatalf("preview = %+v, %v", preview, err)
 	}
 	pair, err := env.signInWithCode(t, issued.Code)
@@ -102,7 +102,7 @@ func TestSignInWithSetupCodeDB(t *testing.T) {
 	if _, err := env.signInWithCode(t, issued.Code); !errors.Is(err, ErrAppCodeInvalid) {
 		t.Fatalf("second sign-in: %v", err)
 	}
-	if _, err := env.signIn.PreviewAppCode(ctx, issued.Code, true); !errors.Is(err, ErrAppCodeInvalid) {
+	if _, err := env.signIn.PreviewAppCode(ctx, issued.Code, AppCodePreviewFor{SetupOnly: true}); !errors.Is(err, ErrAppCodeInvalid) {
 		t.Fatalf("preview of a used code: %v", err)
 	}
 	status, err := env.signIn.ReadSessionAppCode(ctx, issuing, issued.Handle)
@@ -219,7 +219,7 @@ func TestSignInWithSetupCodeRefusalsDB(t *testing.T) {
 		user := env.localAccount(t, "setuprefuse-policy", models.RoleUser)
 		issued := env.issueSetupCode(t, env.loginSession(t, user, models.SessionOpenedPassword, nil))
 		env.setSetting(t, config.AuthLocalPasswordLoginSettingKey, "false")
-		if _, err := env.signIn.PreviewAppCode(ctx, issued.Code, true); !errors.Is(err, ErrAppCodeInvalid) {
+		if _, err := env.signIn.PreviewAppCode(ctx, issued.Code, AppCodePreviewFor{SetupOnly: true}); !errors.Is(err, ErrAppCodeInvalid) {
 			t.Fatalf("preview: %v", err)
 		}
 		if _, err := env.signInWithCode(t, issued.Code); !errors.Is(err, ErrAppCodeInvalid) {
@@ -319,6 +319,17 @@ func TestSetupCodeSessionIsLimitedDB(t *testing.T) {
 	}
 	if limited, err := env.svc.SessionLimitedToItself(ctx, pair.SessionID); err != nil || !limited {
 		t.Errorf("limited = %v, %v", limited, err)
+	}
+	// Ending another of the account's sessions is out of its reach, with
+	// its own refusal; a device sign-in's keeps the plain one.
+	other := env.loginSession(t, user, models.SessionOpenedPassword, nil)
+	err = env.svc.RevokeSessionChecked(ctx, pair.SessionID, other.SessionID, user.ID, nil)
+	if !errors.Is(err, ErrSetupCodeSessionOutOfReach) || !errors.Is(err, ErrSessionOutOfReach) || !errors.Is(err, ErrSetupCodeSessionNotAllowed) {
+		t.Errorf("ending another session: %v", err)
+	}
+	tv := env.loginSession(t, user, models.SessionOpenedDeviceLogin, nil)
+	if err := env.svc.RevokeSessionChecked(ctx, tv.SessionID, other.SessionID, user.ID, nil); !errors.Is(err, ErrSessionOutOfReach) || errors.Is(err, ErrSetupCodeSessionNotAllowed) {
+		t.Errorf("a device sign-in ending another session: %v", err)
 	}
 	access, err := ReadSessionKeyAccess(ctx, env.pool, claims)
 	if err != nil || access.List || access.Manage || !access.SignInAgain {
@@ -450,7 +461,7 @@ func TestSetupCodeSignInFollowsTheProviderDB(t *testing.T) {
 			_, _ = env.pool.Exec(context.WithoutCancel(t.Context()), `UPDATE plugin_auth_identities SET last_check_status = $2 WHERE id = $1`,
 				env.identityID, CheckStatusActive)
 		})
-		if _, err := env.signIn.PreviewAppCode(t.Context(), issued.Code, true); !errors.Is(err, ErrAppCodeInvalid) {
+		if _, err := env.signIn.PreviewAppCode(t.Context(), issued.Code, AppCodePreviewFor{Session: true}); !errors.Is(err, ErrAppCodeInvalid) {
 			t.Fatalf("preview: %v", err)
 		}
 		if _, err := env.signInWithCode(t, issued.Code); !errors.Is(err, ErrAppCodeInvalid) {
@@ -459,32 +470,71 @@ func TestSetupCodeSignInFollowsTheProviderDB(t *testing.T) {
 	})
 }
 
-// "Continue as" never offers what the sign-in will refuse: with setupOnly,
-// as a server without app key enrollment previews, an Open in Silo or
-// sign-in link code has no name to show, and neither has a setup code whose
-// account must change a temporary password first.
-func TestPreviewSetupOnlyDB(t *testing.T) {
-	synced := newKeyEnv(t, "setuppreviewsync")
-	synced.setSettingRestored(t, config.AuthAppKeySignInSettingKey, "true")
+// "Continue as" is offered exactly when the redeem the app names would
+// sign it in. With app keys enrolling (Sync on), the app-key preview answers
+// an Open in Silo or sign-in link code, but the session preview never does:
+// signInWithAppCode takes only setup codes. Without enrollment only a setup
+// code previews for either. A temporary password stops the session redeem,
+// not the app-key one.
+func TestPreviewForTheRedeemDB(t *testing.T) {
 	ctx := t.Context()
-	open := synced.issueAppCode(t, synced.loginSession(t, synced.localAccount(t, "setuppreview-open", models.RoleUser), models.SessionOpenedPassword, nil))
-	link := synced.linkCode(t, synced.localAccount(t, "setuppreview-link", models.RoleUser))
-	if link.AppCode == nil {
-		t.Fatalf("no sign-in link code: %+v", link)
-	}
-	for name, code := range map[string]string{"Open in Silo": open, "sign-in link": link.AppCode.Code} {
-		if _, err := synced.signIn.PreviewAppCode(ctx, code, false); err != nil {
-			t.Fatalf("%s, every code: %v", name, err)
+	session := AppCodePreviewFor{Session: true}
+	t.Run("sync on", func(t *testing.T) {
+		synced := newKeyEnv(t, "setuppreviewsync")
+		synced.setSettingRestored(t, config.AuthAppKeySignInSettingKey, "true")
+		open := synced.issueAppCode(t, synced.loginSession(t, synced.localAccount(t, "setuppreview-open", models.RoleUser), models.SessionOpenedPassword, nil))
+		link := synced.linkCode(t, synced.localAccount(t, "setuppreview-link", models.RoleUser))
+		if link.AppCode == nil {
+			t.Fatalf("no sign-in link code: %+v", link)
 		}
-		if _, err := synced.signIn.PreviewAppCode(ctx, code, true); !errors.Is(err, ErrAppCodeInvalid) {
-			t.Fatalf("%s, setup only: %v", name, err)
+		// An administrator's setup request gets an Open in Silo code.
+		admin, err := synced.signIn.IssueSessionAppCode(ctx, synced.loginSession(t, synced.localAccount(t, "setuppreview-admin", models.RoleAdmin), models.SessionOpenedPassword, nil), ActingProfile{}, AppCodePurposeSetup)
+		if err != nil {
+			t.Fatal(err)
 		}
+		for name, code := range map[string]string{"Open in Silo": open, "sign-in link": link.AppCode.Code, "an administrator's": admin.Code} {
+			if _, err := synced.signIn.PreviewAppCode(ctx, code, AppCodePreviewFor{}); err != nil {
+				t.Fatalf("%s, app key: %v", name, err)
+			}
+			if _, err := synced.signIn.PreviewAppCode(ctx, code, session); !errors.Is(err, ErrAppCodeInvalid) {
+				t.Fatalf("%s, session: %v", name, err)
+			}
+		}
+		user := synced.localAccount(t, "setuppreview-temp", models.RoleUser)
+		issued := synced.issueSetupCode(t, synced.loginSession(t, user, models.SessionOpenedPassword, nil))
+		synced.exec(t, `UPDATE users SET password_change_required = true WHERE id = $1`, user.ID)
+		if _, err := synced.signIn.PreviewAppCode(ctx, issued.Code, session); !errors.Is(err, ErrAppCodeInvalid) {
+			t.Fatalf("session preview with a temporary password: %v", err)
+		}
+		if _, err := synced.signIn.PreviewAppCode(ctx, issued.Code, AppCodePreviewFor{}); err != nil {
+			t.Fatalf("app-key preview with a temporary password: %v", err)
+		}
+	})
+	t.Run("sync off", func(t *testing.T) {
+		env := newSetupCodeEnv(t, "setuppreviewnosync")
+		user := env.localAccount(t, "setuppreview-off", models.RoleUser)
+		issued := env.issueSetupCode(t, env.loginSession(t, user, models.SessionOpenedPassword, nil))
+		for name, previewFor := range map[string]AppCodePreviewFor{"session": session, "setup only": {SetupOnly: true}} {
+			if _, err := env.signIn.PreviewAppCode(ctx, issued.Code, previewFor); err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+		}
+	})
+}
+
+// A provider that can't be reached is not a refusal: the preview and the
+// sign-in answer it as it is, and the code stays good.
+func TestCodeRefusalLetsOutagesThrough(t *testing.T) {
+	if got := codeRefusal(ErrProviderUnavailable); !errors.Is(got, ErrProviderUnavailable) || errors.Is(got, ErrAppCodeInvalid) {
+		t.Fatalf("provider unavailable = %v", got)
 	}
-	user := synced.localAccount(t, "setuppreview-temp", models.RoleUser)
-	issued := synced.issueSetupCode(t, synced.loginSession(t, user, models.SessionOpenedPassword, nil))
-	synced.exec(t, `UPDATE users SET password_change_required = true WHERE id = $1`, user.ID)
-	if _, err := synced.signIn.PreviewAppCode(ctx, issued.Code, true); !errors.Is(err, ErrAppCodeInvalid) {
-		t.Fatalf("preview with a temporary password: %v", err)
+	if got := codeRefusal(ErrProviderCheckIncomplete); errors.Is(got, ErrAppCodeInvalid) {
+		t.Fatalf("provider check incomplete = %v", got)
+	}
+	for _, refusal := range []error{ErrNotPermitted, ErrLocalLoginDisabled, ErrUserDisabled, ErrProviderSignInRequired} {
+		if got := codeRefusal(refusal); !errors.Is(got, ErrAppCodeInvalid) {
+			t.Fatalf("%v = %v", refusal, got)
+		}
 	}
 }
 

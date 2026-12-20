@@ -16,6 +16,21 @@ import (
 // that tries to end another session of its account.
 var ErrSessionOutOfReach = errors.New("a session opened by device sign-in, by another app or by demo sign-in can end only itself")
 
+// ErrSetupCodeSessionOutOfReach is ErrSessionOutOfReach for a session a
+// setup code opened; it is also ErrSetupCodeSessionNotAllowed, so its
+// refusal carries that session's own problem. errors.Is matches all three.
+var ErrSetupCodeSessionOutOfReach = setupCodeOutOfReachError{}
+
+type setupCodeOutOfReachError struct{}
+
+func (setupCodeOutOfReachError) Error() string {
+	return "a session a setup code opened can end only itself"
+}
+
+func (setupCodeOutOfReachError) Is(target error) bool {
+	return target == ErrSessionOutOfReach || target == ErrSetupCodeSessionNotAllowed || target == ErrSessionNotAllowed
+}
+
 // tvDevicePlatforms are the X-Silo-Device-Platform and device sign-in
 // device_platform values the TV apps send, lower-cased: Apple TV, Android TV
 // and Roku.

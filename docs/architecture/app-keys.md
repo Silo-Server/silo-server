@@ -1135,10 +1135,17 @@ own provider-bound person key. That refusal fails closed: the app opens
 normal sign-in without the account name. A join code has no account to name, so the preview
 refuses it although redeem accepts it; an app joining through an invitation
 redeems without a preview. The preview reveals nothing beyond what redeeming the code
-would. While the server doesn't enroll app keys (or the app key switch is off),
-only a setup code previews, since it is the only code an app can then redeem;
-every other code is `app_code_invalid`. A setup code's preview applies the
-sign-in policy without reading the app key switch, as its sign-in does. The status read answers a demo visitor `app_code_invalid`: demo
+would. The app names the redeem it will call in `redeem`, and the preview
+applies exactly that redeem's refusals, so "Continue as" is offered only when
+that redeem would sign the app in. With `"session"` it previews for
+`signInWithAppCode`, whatever app key enrollment says: only a setup code,
+under every refusal the sign-in applies (a temporary password included), and
+the sign-in policy without reading the app key switch. With `"app_key"`, or no
+`redeem`, it previews for `redeemAppCode`: while the server doesn't enroll app
+keys (or the app key switch is off) only a setup code previews, and a
+temporary password doesn't stop it, since that redeem doesn't check it. A
+refusal is `app_code_invalid`; a provider or store that can't be checked is
+not a refusal and keeps its own answer (503), so the app keeps the code. The status read answers a demo visitor `app_code_invalid`: demo
 visitors share one account, so a device another visitor set up isn't theirs.
 
 ### Signing in with a setup code
@@ -1170,9 +1177,11 @@ session's code, or a provider refusing the identity). Every refusal is 404
 good for its ten minutes. A failure to ask the sign-in provider about the
 identity (`ErrProviderCheckIncomplete`) or to read the sign-in state
 (`ErrSessionCheckUnavailable`) is not a refusal: it stays 503
-`dependency_unavailable`, the code stays good, and the app may try again. The
-preview refuses an account that must change a temporary password too, so
-"Continue as" never offers a sign-in that will be refused. Open in Silo, sign-in link and join codes are
+`dependency_unavailable`. A provider that can't be reached is 503
+`provider_unavailable`, as `redeemAppCode` answers it. Either way the code
+stays good and the app may try again. A preview with `redeem` `"session"`
+applies the same refusals, so "Continue as" is never offered for a code
+`signInWithAppCode` would refuse. Open in Silo, sign-in link and join codes are
 refused: those enroll keys, and a join creates an account.
 
 The session continues the issuing session's provider identity

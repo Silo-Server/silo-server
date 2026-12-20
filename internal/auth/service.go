@@ -1770,13 +1770,24 @@ func (s *Service) RevokeSessionChecked(ctx context.Context, callerSessionID, ses
 	}
 	return s.revokeSession(ctx, sessionID, userID, func(session *models.AuthSession) error {
 		if limited && session.ID != callerSessionID {
-			return ErrSessionOutOfReach
+			return s.outOfReach(ctx, callerSessionID)
 		}
 		if check != nil {
 			return check(session)
 		}
 		return nil
 	})
+}
+
+// outOfReach is the refusal a session limited to itself gets for another
+// session: ErrSetupCodeSessionOutOfReach when a setup code opened it, so its
+// answer is that session's own problem, ErrSessionOutOfReach otherwise.
+func (s *Service) outOfReach(ctx context.Context, callerSessionID string) error {
+	caller, err := s.sessions.GetByID(ctx, callerSessionID)
+	if err == nil && caller.OpenedVia == models.SessionOpenedSetupCode {
+		return ErrSetupCodeSessionOutOfReach
+	}
+	return ErrSessionOutOfReach
 }
 
 // revokeSession revokes one of userID's sessions; a session of another
