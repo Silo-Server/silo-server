@@ -338,7 +338,9 @@ change, so no play can keep it from the others. For each one this server does no
   fails. The usual stream limits still apply. When a play moves to a different
   upstream session, the old one can expire without retiring the new binding.
   During a rolling upgrade, an older replica can still retire the play from
-  the grant timestamp alone.
+  the grant timestamp alone, and its expiry hook can retire a play that moved
+  to another upstream session, because it hides the play by ID without
+  checking the binding.
 - An Audiobookshelf session ends after 24 hours without a holder.
 - An Audiobookshelf reported play ends 90 seconds after its last report. Closing its
   row is the claim, made only while no report has arrived since the cutoff, so a play
