@@ -3,12 +3,9 @@ package catalog
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -33,16 +30,8 @@ func (r *countingCardImageResolver) ResolveImageURLs(_ context.Context, paths []
 }
 
 func TestDetailServiceGetItemCardsByIDsDB(t *testing.T) {
-	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("SILO_TEST_DATABASE_URL is not set")
-	}
 	ctx := t.Context()
-	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
+	pool := newTestPool(t)
 
 	prefix := fmt.Sprintf("cards-batch-%d", time.Now().UnixNano())
 	movieID, hiddenMovieID := prefix+"-movie", prefix+"-hidden"
@@ -88,6 +77,11 @@ func TestDetailServiceGetItemCardsByIDsDB(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	untitledID := prefix + "-s1e2"
+	if err := episodes.Upsert(ctx, &models.Episode{ContentID: untitledID, SeriesID: seriesID, SeasonID: seasonID, SeasonNumber: 1, EpisodeNumber: 2, Title: "   ", DefaultMetadataLanguage: "en"}); err != nil {
+		t.Fatal(err)
+	}
+
 	svc := NewDetailService(NewItemRepository(pool), episodes, seasons, nil, nil)
 	svc.seasonLocRepo = NewSeasonLocalizationRepository(pool)
 	svc.episodeLocRepo = NewEpisodeLocalizationRepository(pool)
@@ -100,11 +94,11 @@ func TestDetailServiceGetItemCardsByIDsDB(t *testing.T) {
 	resolver := &countingCardImageResolver{}
 	svc.SetImageResolver(resolver)
 
-	cards, err := svc.GetCatalogBatchCardsByIDs(ctx, []string{movieID, seriesID, seasonID, epID, hiddenMovieID}, AccessFilter{AllowedLibraryIDs: []int{visLib}, PresentationLanguage: "fr"})
+	cards, err := svc.GetCatalogBatchCardsByIDs(ctx, []string{movieID, seriesID, seasonID, epID, untitledID, hiddenMovieID}, AccessFilter{AllowedLibraryIDs: []int{visLib}, PresentationLanguage: "fr"})
 	if err != nil {
 		t.Fatalf("GetItemCardsByIDs: %v", err)
 	}
-	for _, want := range []string{movieID, seriesID, seasonID, epID} {
+	for _, want := range []string{movieID, seriesID, seasonID, epID, untitledID} {
 		if cards[want] == nil {
 			t.Fatalf("missing card for %s", want)
 		}
@@ -120,6 +114,9 @@ func TestDetailServiceGetItemCardsByIDsDB(t *testing.T) {
 	}
 	if cards[seasonID].Title != "Saison 1" || !strings.HasSuffix(cards[seasonID].PosterURL, "p/s1-fr.jpg") || cards[epID].Title != "Pilote" || cards[epID].Overview != "Résumé" {
 		t.Errorf("localized season/episode = %q %q %q %q", cards[seasonID].Title, cards[seasonID].PosterURL, cards[epID].Title, cards[epID].Overview)
+	}
+	if got := cards[untitledID].Title; got != "Episode 2" {
+		t.Errorf("untitled episode card = %q, want Episode 2", got)
 	}
 	if resolver.singleCalls != 0 {
 		t.Fatalf("single image presign calls = %d, want 0 (must batch)", resolver.singleCalls)

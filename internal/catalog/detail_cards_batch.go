@@ -369,7 +369,7 @@ func buildEpisodeCardDetail(ep *models.Episode, parent *models.MediaItem, art ba
 	return &ItemDetail{
 		ContentID:                  ep.ContentID,
 		Type:                       detailTypeEpisode,
-		Title:                      ep.Title,
+		Title:                      ep.DisplayTitle(),
 		MachineTranslatedFields:    ep.MachineTranslatedFields,
 		PendingTranslationLanguage: ep.PendingTranslationLanguage,
 		Overview:                   ep.Overview,
