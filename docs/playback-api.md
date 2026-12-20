@@ -87,7 +87,10 @@ served from a remote node can take a different one. `media_path=true`, the form
 picks the egress that the direct-play routing policy would use for the
 caller's network or provider path. When that is a proxy, the answer is `307` to
 the proxy's `/stream/bandwidth-probe/{token}?size=N` with a two-minute token
-valid only for probes; the proxy applies the same limits. When the API serves
+valid only for probes on that proxy; another proxy answers `403`, and that
+proxy answers `503` while it cannot confirm its own identity. The API does not
+send probes to such a proxy, so a `503` is brief; ask the API for a new probe.
+The proxy applies the same limits. When the API serves
 direct play, it sends the bytes itself. When a proxy-only policy has no proxy
 that serves probes, the answer is `503 dependency_unavailable`, never a
 measurement of the API path.
@@ -358,8 +361,8 @@ its place, or the room changes selection.
 
 Progress accepts `{installation_id, sequence, position, is_paused}`. `sequence`
 is a positive 64-bit integer the client allocates once per sample for the
-session. The server applies it with a compare-and-set on the attempt row
-(`UPDATE ... WHERE stopped_at IS NULL AND last_sequence < $sequence`), so a
+session. The server applies it with a compare-and-set on the attempt row (it
+locks and updates the row only `WHERE stopped_at IS NULL AND last_sequence < $sequence`), so a
 higher sequence wins even when `position` moves backward, and no in-memory
 session is required: any replica accepts progress for any live attempt. The
 receipt is `{outcome, accepted?}`, where `accepted` is the latest committed
@@ -377,14 +380,15 @@ receipt is `{outcome, accepted?}`, where `accepted` is the latest committed
 | Attempt ended after 30 minutes without playback progress | 410 `playback_session_ended`, `reason: "no_progress"` |
 | Attempt already stopped otherwise, or unknown | 404 |
 
-An applied sample is persisted through the shared progress writers (resume
-position, scrobbles), from the live session when this replica holds it and from
-the attempt row otherwise. The writers run after the compare-and-set and the
-resume position is last-write-wins, so after writing, the server re-reads the
-row and rewrites if a newer sample landed meanwhile (on this or another
-replica); the stored resume position ends at the row's latest sample. A
-replayed sample persists again, since the client retried because the first
-reply was lost. An attempt started with `progress_persistence: "client"`
+The server persists an applied sample from the live session when this replica
+holds it and from the attempt row otherwise. It checks for a newer sequence
+after writing. A replay retries persistence in case the first write failed,
+using the original acceptance time. Retrying an older heartbeat therefore
+cannot replace a newer seek or completion from another device. An idle or
+paused session that expires without reporting progress leaves the resume
+point alone. The exception is an expiry whose attempt row is missing or
+cannot be read: the server then records the play from its own copy, which
+can save the starting position as progress. An attempt started with `progress_persistence: "client"`
 records no resume position; multi-part audiobooks use it and report their
 global position through `POST /api/v2/sync/progress`.
 
@@ -641,13 +645,25 @@ events never label a sidecar by its file name, for any viewer.
 
 Stop, session expiry or abort, and admin stop or terminate write the
 Redis key `silo:streamauth:<session_id>` with a TTL equal to the stream token
-lifetime. The API checks it before it serves or reconstructs a session, the
-proxy checks it on every token-verified serve, and every relay to a transcode
-node checks it before forwarding, as the API does before a node rebuilds a
-session, so a still-valid token cannot revive a session on any replica. Lookups are cached in
+lifetime. The API checks it before it serves or reconstructs a session, and
+before it relays to a transcode node or lets one rebuild a session, so a
+still-valid token cannot revive a session on any replica. A proxy reads no
+markers: it asks the API about the sessions it serves about once a second
+and refuses or ends the denied ones
+([revocation sync](architecture/proxy-nodes.md#revocation-sync)). The API's lookups are cached in
 process for two seconds. When Redis is unavailable the check fails open with a
 warning: serving never waits on Redis. A deployment without Redis keeps the
 token TTL as its bound.
+
+A direct-play or progressive response that is already being written when the
+marker is written is ended too: at once on the API server that writes the
+marker, within about two seconds on any other API server (each rereads the
+markers of its open responses every two seconds), and on a proxy at its next
+revocation sync. The response breaks off short of its declared length, or
+without its final chunk. The client sees a network error, and its retry gets the answer below.
+The same happens to a response authorized by a login session's own access
+token when the account's login sessions are revoked
+([restart-resilient playback](architecture/restart-resilient-playback.md)).
 
 A media request the marker refuses (stream, HLS manifest and segment, subtitle
 sidecar, font bundle) gets no bytes, and its status says what the player does

@@ -24,6 +24,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/opslog"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/streamtelemetry"
+	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
 
 // NodeDirectory reads stream node rows. *nodepool.Repository implements it.
@@ -98,6 +99,13 @@ type Options struct {
 	// answers 503 to a request that needs a token verified while it is nil or
 	// returns "".
 	StreamSecret func() string
+	// StreamTokens verifies the stream tokens nodes pass through, in the
+	// shared-secret and the Ed25519 format. Nil verifies the shared-secret
+	// format alone, with StreamSecret.
+	StreamTokens streamtoken.Verifier
+	// StreamTokenKeys returns the public Ed25519 stream token keys a proxy's
+	// configuration document carries; nil, or an empty set, carries none.
+	StreamTokenKeys func() streamtoken.KeySet
 	// Recipes is the transport recipe store resolve reads; nil holds none.
 	Recipes RecipeSource
 	// Deny is the playback deny marker store resolve checks; nil denies
@@ -122,6 +130,9 @@ type Options struct {
 	// nothing.
 	StreamEnds StreamEndNoter
 	Transcodes TranscodeSource
+	// Proxy holds the authorities of the routes only proxies call
+	// (self/proxy/); each nil one answers its route 501.
+	Proxy ProxyOptions
 	// Lifetime is the API server's lifetime: when it ends, as graceful
 	// shutdown begins, every source byte response in flight is cut, so a
 	// long read does not hold the shutdown. Nil never cuts them.
@@ -137,12 +148,21 @@ type Server struct {
 	opts    Options
 	now     func() time.Time
 	limiter *nodeLimiter
-	// playbackLimiter is the separate budget of resolve and sources/open.
+	// playbackLimiter is the separate budget of resolve and sources/open,
+	// and of a proxy's relay-permits.
 	playbackLimiter *nodeLimiter
+	// authorizeLimiter, syncLimiter and budgetLimiter are a proxy's budgets
+	// of self/proxy/authorize, self/proxy/sync and
+	// self/proxy/download-budget, each its own.
+	authorizeLimiter *nodeLimiter
+	syncLimiter      *nodeLimiter
+	budgetLimiter    *nodeLimiter
 	// registrationLimiter is the small budget of registration.
 	registrationLimiter *nodeLimiter
 	// logBytes is the byte budget of log batches.
 	logBytes *nodeLimiter
+	// deliveryKeys is the budget of delivery keys proxies' reports create.
+	deliveryKeys *nodeLimiter
 	// warnings throttles the per-node report warnings: a node reports every
 	// second, and during a Redis outage each report would log, and this
 	// server's warnings are captured into the operational log.
@@ -170,15 +190,23 @@ func NewServer(opts Options) *Server {
 	s := &Server{opts: opts, now: time.Now,
 		limiter:             newNodeLimiter(nodeWriteRate, nodeWriteBurst),
 		playbackLimiter:     newNodeLimiter(nodePlaybackRate, nodePlaybackBurst),
+		authorizeLimiter:    newNodeLimiter(proxyAuthorizeRate, proxyAuthorizeBurst),
+		syncLimiter:         newNodeLimiter(proxySyncRate, proxySyncBurst),
+		budgetLimiter:       newNodeLimiter(proxyDownloadBudgetRate, proxyDownloadBudgetBurst),
 		registrationLimiter: newNodeLimiter(nodeRegistrationRate, nodeRegistrationBurst),
 		logBytes:            newNodeLimiter(nodeLogBytesRate, nodeLogBytesBurst),
+		deliveryKeys:        newNodeLimiter(nodeDeliveryKeyRate, nodeDeliveryKeyBurst),
 		warnings:            logthrottle.New[reportWarning](reportWarnInterval),
 		sourceStreamLimit:   maxSourceStreamsPerNode}
 	s.warnings.SetClock(func() time.Time { return s.now() })
 	s.limiter.now = func() time.Time { return s.now() }
 	s.playbackLimiter.now = func() time.Time { return s.now() }
+	s.authorizeLimiter.now = func() time.Time { return s.now() }
+	s.syncLimiter.now = func() time.Time { return s.now() }
+	s.budgetLimiter.now = func() time.Time { return s.now() }
 	s.registrationLimiter.now = func() time.Time { return s.now() }
 	s.logBytes.now = func() time.Time { return s.now() }
+	s.deliveryKeys.now = func() time.Time { return s.now() }
 	return s
 }
 
@@ -194,6 +222,12 @@ func (s *Server) HandleConfig(w http.ResponseWriter, r *http.Request) {
 	doc, err := s.nodeConfig(r.Context(), id)
 	if errors.Is(err, nodepool.ErrNodeNotFound) {
 		http.Error(w, "node not found", http.StatusNotFound)
+		return
+	}
+	if errors.Is(err, errNoStreamTokenKeys) {
+		// The proxy keeps its previous document, keys included, and asks
+		// again at its next poll.
+		http.Error(w, "stream token keys unavailable", http.StatusServiceUnavailable)
 		return
 	}
 	if err != nil {
@@ -215,15 +249,20 @@ func (s *Server) HandleConfig(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// errNoStreamTokenKeys reports that this server holds no stream token signing
+// keys to put in a proxy's document. A document without them would leave the
+// proxy unable to verify any token, so none is served.
+var errNoStreamTokenKeys = errors.New("no stream token keys to publish")
+
 // nodeConfig builds node id's configuration from the server settings and its
-// row's overrides, as a proxy's database watcher (internal/nodeconfig) reads
-// them.
+// row's overrides. A proxy's document also carries the proxy section, with
+// the public stream token keys; a transcode node's never does.
 func (s *Server) nodeConfig(ctx context.Context, id int) (NodeConfig, error) {
 	node, err := s.opts.Nodes.GetByID(ctx, id)
 	if err != nil {
 		return NodeConfig{}, err
 	}
-	if node == nil || node.Type != nodepool.NodeTypeTranscode {
+	if node == nil || !servesConfig(node.Type) {
 		return NodeConfig{}, nodepool.ErrNodeNotFound
 	}
 	settings, err := s.opts.Settings(ctx)
@@ -234,7 +273,31 @@ func (s *Server) nodeConfig(ctx context.Context, id int) (NodeConfig, error) {
 	if err != nil {
 		return NodeConfig{}, err
 	}
-	return buildNodeConfig(node, cfg, settings), nil
+	var proxy *ProxyConfig
+	if node.Type == nodepool.NodeTypeProxy {
+		if proxy, err = s.proxyConfig(cfg); err != nil {
+			return NodeConfig{}, err
+		}
+	}
+	return buildNodeConfig(node, cfg, settings, proxy), nil
+}
+
+// proxyConfig is the proxy section of a proxy's document, with the public
+// stream token keys when this server publishes them.
+func (s *Server) proxyConfig(cfg *config.Config) (*ProxyConfig, error) {
+	proxy := buildProxyConfig(cfg)
+	if s.opts.StreamTokenKeys == nil {
+		return proxy, nil
+	}
+	keys, err := proxyStreamTokenKeys(s.opts.StreamTokenKeys())
+	if err != nil {
+		return nil, err
+	}
+	if keys == nil {
+		return nil, errNoStreamTokenKeys
+	}
+	proxy.StreamTokenKeys = keys
+	return proxy, nil
 }
 
 // nodeSourceAccess is the source access mode a node's document names: the
@@ -246,7 +309,7 @@ func nodeSourceAccess(node *nodepool.Node) string {
 	return nodesource.ModeLocal
 }
 
-func buildNodeConfig(node *nodepool.Node, cfg *config.Config, settings map[string]string) NodeConfig {
+func buildNodeConfig(node *nodepool.Node, cfg *config.Config, settings map[string]string, proxy *ProxyConfig) NodeConfig {
 	artifactDir := cfg.Download.ArtifactDir
 	if node.DownloadArtifactDirOverride != nil {
 		if override := strings.TrimSpace(*node.DownloadArtifactDirOverride); override != "" {
@@ -285,6 +348,7 @@ func buildNodeConfig(node *nodepool.Node, cfg *config.Config, settings map[strin
 			Level: cfg.Server.LogLevel, Format: cfg.Server.LogFormat, Quiet: cfg.Server.LogQuiet,
 			CaptureLevel: captureLevel,
 		},
+		Proxy: proxy,
 	})
 }
 
@@ -365,8 +429,8 @@ func readRequestBody(w http.ResponseWriter, r *http.Request, maxBytes int64) ([]
 
 // HandleReport serves POST /api/internal/nodes/self/report: it fences the
 // report on (boot_id, seq), then replaces the calling node's session records
-// and telemetry snapshot with what it lists. An older or repeated report gets
-// 409 and changes nothing.
+// and telemetry snapshot with what it lists, and writes the delivery records
+// it carries. An older or repeated report gets 409 and changes nothing.
 //
 // Two replicas can pass the fence for consecutive reports and write them in
 // the opposite order; the view is then one report old until the next one
@@ -393,9 +457,13 @@ func (s *Server) HandleReport(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "boot_id must be a positive decimal integer", http.StatusBadRequest)
 		return
 	}
-	if len(report.Sessions) > MaxReportSessions ||
+	if len(report.Sessions) > MaxReportSessions || len(report.Deliveries) > MaxReportDeliveries ||
 		(report.Telemetry != nil && (len(report.Telemetry.Sessions) > MaxReportSessions || len(report.Telemetry.Transfers) > MaxReportTransfers)) {
-		http.Error(w, "report exceeds its session or transfer bound", http.StatusRequestEntityTooLarge)
+		http.Error(w, "report exceeds its session, transfer or delivery bound", http.StatusRequestEntityTooLarge)
+		return
+	}
+	if err := nodesessions.ValidateDeliveries(report.Deliveries); err != nil {
+		s.reportFailed(w, r, id, err, true)
 		return
 	}
 	if s.opts.Redis == nil {
@@ -435,7 +503,8 @@ func (s *Server) HandleReport(w http.ResponseWriter, r *http.Request) {
 		s.reportFailed(w, r, id, err, errors.Is(err, nodesessions.ErrInvalidSession))
 		return
 	}
-	if s.opts.StreamEnds != nil {
+	// A proxy runs no transcode, so a stream end it reports names no file.
+	if s.opts.StreamEnds != nil && node.Type != nodepool.NodeTypeProxy {
 		for _, session := range report.Sessions {
 			if session.StreamEndSeconds <= 0 {
 				continue
@@ -456,9 +525,19 @@ func (s *Server) HandleReport(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Clients reach a transcode node's media through a relay (an API server or
+	// a proxy), which accounts for the delivery itself; only a proxy serves
+	// clients directly, so only its delivery records are written.
+	if node.Type == nodepool.NodeTypeProxy {
+		if err := s.ingestDeliveries(ctx, id, report); err != nil {
+			s.reportFailed(w, r, id, err, errors.Is(err, nodesessions.ErrInvalidDelivery))
+			return
+		}
+	}
 	if report.Truncated && s.shouldWarn(id, "truncated") {
-		slog.WarnContext(ctx, "a transcode node has more sessions or transfers than one report carries; the admin views show its newest only",
-			"component", "nodecontrol", "node_id", id, "max_sessions", MaxReportSessions, "max_transfers", MaxReportTransfers)
+		slog.WarnContext(ctx, "a node has more sessions, transfers or deliveries than one report carries; the admin views show its newest only",
+			"component", "nodecontrol", "node_id", id, "node_type", node.Type,
+			"max_sessions", MaxReportSessions, "max_transfers", MaxReportTransfers, "max_deliveries", MaxReportDeliveries)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

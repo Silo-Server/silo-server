@@ -21,7 +21,8 @@ would compare episode IDs with title IDs and hide allowed episodes. Extras have 
 their own and follow their title.
 
 An allowance lifts only the profile's own maturity limits. Library access,
-hidden libraries and every other restriction still apply, and the API refuses
+hidden libraries, excluded custom tags (`MaturityLimits.ExcludedTags`, which
+`RatingActive` leaves out) and every other restriction still apply, and the API refuses
 an allowance for a title the profile cannot reach through its libraries. Two
 stricter limits also win over it:
 

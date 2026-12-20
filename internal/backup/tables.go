@@ -55,7 +55,7 @@ const tableIntroFingerprints = "media_intro_fingerprints"
 // metadata, accounts and profiles with their data, and configuration.
 var restoredDataTables = strings.Fields(`
 	abs_bookmarks abs_ereader_devices abs_hidden_continue_series access_groups admin_dashboard_layouts admin_playback_history ai_usage_daily anime_ids
-	audiobook_chapter_overrides audiobook_series autoscan_settings autoscan_sources client_diagnostic_reports dashboard_metric_daily
+	audiobook_chapter_overrides audiobook_series autoscan_settings autoscan_sources client_diagnostic_reports custom_overlay_items custom_overlays dashboard_metric_daily
 	dashboard_node_egress_daily download_artifacts
 	download_subscriptions downloaded_subtitles downloads ebook_reader_annotations ebook_reader_config
 	ebook_reader_progress ebook_series embedded_subtitle_tracks episode_availability
