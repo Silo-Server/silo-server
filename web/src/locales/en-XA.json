@@ -150191,6 +150191,12 @@
       "value": "⟦Ƒåṽöŕîţéš šĥåþé ŵĥåţ Šîļö šûĝĝéšţš.~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.onboarding.sheet.favoritesTitle": [
+    {
+      "type": 0,
+      "value": "⟦Þîçķ å ƒéŵ ƒåṽöŕîţéš~~~~~~~~⟧"
+    }
+  ],
   "web.onboarding.sheet.intro": [
     {
       "type": 0,
@@ -150201,6 +150207,12 @@
     {
       "type": 0,
       "value": "⟦Ţĥé îñţŕöđûçţîöñ çöûļđ ñöţ ƀé ļöåđéđ.~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.onboarding.sheet.notNow": [
+    {
+      "type": 0,
+      "value": "⟦Ñöţ ñöŵ~~~⟧"
     }
   ],
   "web.onboarding.sheet.pickFavorites": [

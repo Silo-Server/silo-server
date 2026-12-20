@@ -138143,6 +138143,12 @@
       "value": "Favorites shape what Silo suggests."
     }
   ],
+  "web.onboarding.sheet.favoritesTitle": [
+    {
+      "type": 0,
+      "value": "Pick a few favorites"
+    }
+  ],
   "web.onboarding.sheet.intro": [
     {
       "type": 0,
@@ -138153,6 +138159,12 @@
     {
       "type": 0,
       "value": "The introduction could not be loaded."
+    }
+  ],
+  "web.onboarding.sheet.notNow": [
+    {
+      "type": 0,
+      "value": "Not now"
     }
   ],
   "web.onboarding.sheet.pickFavorites": [
