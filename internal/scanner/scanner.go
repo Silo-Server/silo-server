@@ -2194,13 +2194,19 @@ func (s *Scanner) suspectEmptyRoots(ctx context.Context, folderID int, configure
 	for _, root := range unreachableRoots {
 		unreachableSet[root] = true
 	}
-	emptyRoots := make([]string, 0, len(configuredRoots))
-	var dropped []string
-	probes := rootcheck.ProbeRoots(ctx, configuredRoots)
-	for i, root := range configuredRoots {
-		if unreachableSet[root] {
-			continue
+	// Probe only roots the caller found reachable. A root whose listing hangs
+	// is still in flight, so probing it again would wait out the listing
+	// bound a second time for a result nobody reads.
+	roots := make([]string, 0, len(configuredRoots))
+	for _, root := range configuredRoots {
+		if !unreachableSet[root] {
+			roots = append(roots, root)
 		}
+	}
+	emptyRoots := make([]string, 0, len(roots))
+	var dropped []string
+	probes := rootcheck.ProbeRoots(ctx, roots)
+	for i, root := range roots {
 		switch probe := probes[i]; {
 		case !probe.Reachable:
 			logUnreachableRoot(ctx, folderID, root, probe)
