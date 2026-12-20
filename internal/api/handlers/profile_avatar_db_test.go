@@ -447,7 +447,8 @@ func (w *avdbWorld) endLockBackend(userID int) {
 	ctx := context.Background()
 	var pid int
 	if err := w.env.observer.QueryRow(ctx, `SELECT pid FROM pg_locks
-		WHERE locktype = 'advisory' AND classid::bigint = $1 AND objid::bigint = $2 AND granted`,
+		WHERE locktype = 'advisory' AND objsubid = 1 AND classid::bigint = $1 AND objid::bigint = $2 AND granted
+			AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`,
 		int64(avdbLockClass), int64(userID)).Scan(&pid); err != nil {
 		w.env.t.Fatalf("finding the holder of the avatar lock: %v", err)
 	}
