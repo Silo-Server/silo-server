@@ -2435,6 +2435,8 @@ func TestGetDetailCast(t *testing.T) {
 	}{
 		{name: "series shows the whole run", mediaType: MediaTypeSeries, seriesCast: wholeRun, want: []string{"Long Runner", "Guest Star"}, wantCalls: 1},
 		{name: "series keeps the plain credits when the read fails", mediaType: MediaTypeSeries, seriesCastErr: errors.New("tmdb: HTTP 503"), want: []string{"This Season's Lead"}, wantCalls: 1},
+		// After a failed read, the TMDB client returns an empty cast for a minute.
+		{name: "series keeps the plain credits while a failed read backs off", mediaType: MediaTypeSeries, seriesCast: []tmdb.MediaCastMember{}, want: []string{"This Season's Lead"}, wantCalls: 1},
 		{name: "movie keeps its credits", mediaType: MediaTypeMovie, seriesCast: wholeRun, want: []string{"This Season's Lead"}},
 	}
 	for _, tt := range tests {
