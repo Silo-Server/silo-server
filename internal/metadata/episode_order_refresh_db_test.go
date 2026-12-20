@@ -487,6 +487,46 @@ func seedDefaultOrderAnimeSeries(t *testing.T, pool *pgxpool.Pool, f *identifyLo
 	return fx
 }
 
+func refreshWithChildProvider(t *testing.T, f *identifyLockFixture, series, language string, first, tvdb Provider) {
+	t.Helper()
+	ctx := t.Context()
+	req, err := f.service.prepareProcessRequest(ctx, ProcessRequest{ContentID: series, Language: language, Mode: ModeScheduledRefresh})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.service.processInternal(ctx, req, func(kind string) ([]Provider, error) {
+		if kind == "season" || kind == "episode" {
+			return []Provider{first, tvdb}, nil
+		}
+		return []Provider{tvdb}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A translation can add an episode that no canonical refresh has listed.
+// A plugin without its own ID cannot confirm that number.
+func TestDefaultOrderTranslationWithoutPluginIDDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	f := newIdentifyLockFixture(pool)
+	fx := seedDefaultOrderAnimeSeries(t, pool, f)
+	ctx := t.Context()
+	art := &PluginProvider{capabilityID: "artwork"}
+	tvdb := &languageTextProvider{slug: "tvdb", types: []string{"series"},
+		items:    map[string]*MetadataResult{"fr": {Title: "Blue Box", ProviderIDs: map[string]string{"tvdb": fx.tvdbID}}},
+		seasons:  map[string][]SeasonResult{"fr": {{SeasonNumber: 1}}},
+		episodes: map[string][]EpisodeResult{"fr": {{SeasonNumber: 1, EpisodeNumber: 8, Title: "Episode 8 FR", ProviderIDs: map[string]string{"tvdb": "t8" + fx.tvdbID}}}},
+	}
+	refreshWithChildProvider(t, f, fx.series, "fr", art, tvdb)
+	var hidden bool
+	if err := pool.QueryRow(ctx, "SELECT unlisted FROM episodes WHERE series_id = $1 AND season_number = 1 AND episode_number = 8", fx.series).Scan(&hidden); err != nil {
+		t.Fatal(err)
+	}
+	if !hidden {
+		t.Error("translation published a new fileless episode")
+	}
+}
+
 // Only a confirmed empty result can hand the listing to TVDB. A lock on
 // the stale episode then forces the listing update to fail after child writes.
 func TestDefaultOrderFallbackRequiresCompleteRefreshDB(t *testing.T) {
@@ -513,18 +553,7 @@ func TestDefaultOrderFallbackRequiresCompleteRefreshDB(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fx, tvdb := seed(t)
-			req, err := f.service.prepareProcessRequest(ctx, ProcessRequest{ContentID: fx.series, Language: "en", Mode: ModeScheduledRefresh})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, err := f.service.processInternal(ctx, req, func(kind string) ([]Provider, error) {
-				if kind == "season" || kind == "episode" {
-					return []Provider{tc.provider, tvdb}, nil
-				}
-				return []Provider{tvdb}, nil
-			}); err != nil {
-				t.Fatal(err)
-			}
+			refreshWithChildProvider(t, f, fx.series, "en", tc.provider, tvdb)
 			var hidden bool
 			if err := pool.QueryRow(ctx, "SELECT unlisted FROM episodes WHERE content_id = $1", fx.epS1E2Ghost).Scan(&hidden); err != nil {
 				t.Fatal(err)

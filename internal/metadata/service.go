@@ -2631,6 +2631,9 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		seasonsComplete := true
 		for i, p := range seasonChain {
 			if seasonProviders[i] == nil {
+				if _, plugin := p.(*PluginProvider); plugin {
+					structures.of(p.Slug(), false).missingSeriesID = true
+				}
 				continue
 			}
 			_, isIdentityHinter := p.(IdentityHintProvider)
@@ -2830,12 +2833,13 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				if err != nil {
 					return nil, err
 				}
-				preferred := firstRemoteEpisodeProvider(chain, nil)
+				preferred := firstRemoteEpisodeProvider(chain)
 				structure.defaultOrder, structure.defaultListing = defaultOrderMarking(structures, preferred)
 				if structures.emptyPlugin(preferred) {
 					// A numbering plugin may have no translations. Only the
 					// canonical write can adopt another provider's listing.
-					_, structure.canonicalFallback = defaultOrderMarking(structures, firstRemoteEpisodeProvider(chain, structures))
+					fallback := structures.fallbackProvider(chain, seasonChain, episodeChain)
+					_, structure.canonicalFallback = defaultOrderMarking(structures, fallback)
 				}
 			}
 		}

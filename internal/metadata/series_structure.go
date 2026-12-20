@@ -24,7 +24,8 @@ type providerStructure struct {
 	// seasonsAuthoritative says its seasons call answered, so a season it
 	// doesn't list isn't in its numbering.
 	seasonsAuthoritative bool
-	episodeResponses     int // successful episode calls, excluding scoped 404s
+	missingSeriesID      bool // plugin skipped because it had no series ID
+	episodeResponses     int  // successful episode calls, excluding scoped 404s
 	seasons              []SeasonResult
 	episodes             []EpisodeResult
 }
