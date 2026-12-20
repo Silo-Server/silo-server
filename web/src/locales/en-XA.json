@@ -168889,6 +168889,48 @@
       "value": " ŵåš ŕéɱöṽéđ åñđ šîĝñéđ öûţ.~~~~~~~~~~~~⟧"
     }
   ],
+  "web.settings.setupDevice.removedLeftover": [
+    {
+      "type": 0,
+      "value": "⟦Åñýţĥîñĝ "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " šéţ ûþ ŵĥîļé îţ ŵåš šîĝñéđ îñ, šûçĥ åš öţĥéŕ đéṽîçéš öŕ ÅÞÎ ķéýš, ŵåšñ’ţ ŕéɱöṽéđ. Çĥéçķ "
+    },
+    {
+      "type": 8,
+      "value": "devices",
+      "children": [
+        {
+          "type": 0,
+          "value": "Ýöûŕ Đéṽîçéš"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " åñđ "
+    },
+    {
+      "type": 8,
+      "value": "sessions",
+      "children": [
+        {
+          "type": 0,
+          "value": "Šîĝñéđ-îñ šéššîöñš"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ".~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.settings.setupDevice.title": [
     {
       "type": 0,

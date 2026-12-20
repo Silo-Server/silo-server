@@ -253,6 +253,38 @@ func (e *keyEnv) idOrderCases() []idOrderCase {
 				return endImpersonationsInvolving(ctx, tx, user.ID)
 			}))
 		}},
+		{"undoing a setup code", func(t *testing.T, label string, k int) {
+			// The redeem enrolled the account's person key, so the undo
+			// revokes its device and a second device that key vouched for.
+			// Their sessions interleave in id order: ending them device by
+			// device would take a later id before an earlier one.
+			user := e.localAccount(t, label, models.RoleUser)
+			issuing, issued, _, _, device := setupRedeemed(t, e, user)
+			first := e.deviceKeyRow(t, device).ID
+			var personID string
+			if err := e.pool.QueryRow(t.Context(), `SELECT redeemed_person_key_id::text FROM auth_app_codes WHERE handle = $1`, issued.Handle).Scan(&personID); err != nil {
+				t.Fatal(err)
+			}
+			vouched, err := e.signIn.keys.InsertDeviceKey(t.Context(), NewDeviceKey{UserID: user.ID, PublicKey: newTestKey(t).pub,
+				Kind: models.DeviceKeyKindDevice, Name: "Second", EnrolledVia: models.AppKeyEnrolledIntroduce, PersonKeyID: &personID})
+			if err != nil {
+				t.Fatal(err)
+			}
+			second := vouched.ID
+			n := 0
+			ids := e.storeSessions(t, 8, func(t *testing.T, id string) {
+				key := first
+				if n%2 == 1 {
+					key = second
+				}
+				n++
+				e.sessionOf(user.ID, models.SessionOpenedAppKey, &key, nil)(t, id)
+			})
+			e.requireLocksInIDOrder(t, ids, k, func(ctx context.Context) error {
+				_, err := e.signIn.UndoSetupAppCode(ctx, issuing, issued.Handle)
+				return err
+			})
+		}},
 	}
 }
 

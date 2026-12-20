@@ -664,6 +664,8 @@ func TestUndoSetupAppCodeDB(t *testing.T) {
 		{"replaced twice", undoReportsSuccessiveReplacements},
 		{"an account's own key replaced", undoReportsReplacedAccountKey},
 		{"the undo is audited", undoIsAudited},
+		{"a replacement while the undo waits", undoReportsReplacementWhileWaiting},
+		{"what the device set up stays", undoLeavesWhatTheDeviceSetUp},
 	} {
 		t.Run(tc.name, func(t *testing.T) { tc.run(t, env) })
 	}
@@ -845,4 +847,153 @@ func undoIsAudited(t *testing.T, env *keyEnv) {
 		t.Fatalf("retried undo: %v", err)
 	}
 	audittest.One(t, env.pool, auditmutation.ActionAppCodeSetupUndone, auditmutation.TargetUser, strconv.Itoa(account.ID))
+}
+
+// A key that replaced the person key while the undo waited for the account
+// lock is reported, and so is it when the undo is retried. Regression: the
+// undo stamped undone_at with its transaction's start, before the
+// replacing key's, so the retry took that key for one enrolled after it.
+func undoReportsReplacementWhileWaiting(t *testing.T, env *keyEnv) {
+	ctx := t.Context()
+	account := env.localAccount(t, "setup-undo-waiting", models.RoleUser)
+	issuing, issued, _, scanner, _ := setupRedeemed(t, env, account)
+	hold, err := env.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { rollbackWithin(hold) })
+	// NO KEY UPDATE blocks the undo's account lock but not the key share
+	// the replacing key's insert takes on the account through its FK.
+	if _, err := hold.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR NO KEY UPDATE`, account.ID); err != nil {
+		t.Fatal(err)
+	}
+	type answer struct {
+		replaced bool
+		err      error
+	}
+	done := make(chan answer, 1)
+	go func() {
+		replaced, err := env.signIn.UndoSetupAppCode(ctx, issuing, issued.Handle)
+		done <- answer{replaced, err}
+	}()
+	waitBlockedBy(t, env, hold.Conn().PgConn().PID())
+	// Whoever holds the account now replaces the scanner's key, in a
+	// transaction that starts after the undo's.
+	replace, err := env.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := replace.Exec(ctx, `UPDATE auth_person_keys SET revoked_at = now() WHERE key_id = $1`, scanner.pub.KeyID()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := insertPersonKeyTx(ctx, replace, NewPersonKey{UserID: account.ID, PublicKey: newTestKey(t).pub, EnrolledVia: models.AppKeyEnrolledSession}); err != nil {
+		t.Fatal(err)
+	}
+	if err := replace.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := hold.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-done; got.err != nil || !got.replaced {
+		t.Fatalf("undo = %+v, want the replacement reported", got)
+	}
+	if replaced, err := env.signIn.UndoSetupAppCode(ctx, issuing, issued.Handle); err != nil || !replaced {
+		t.Fatalf("retried undo = %v, %v; want the replacement still reported", replaced, err)
+	}
+}
+
+// The undo removes the device the code enrolled and, when the redeem made
+// the account's person key, that key and the devices it vouched for. It
+// doesn't remove anything the device set up while it was signed in, such
+// as an API key; the panel says so, and the person reviews Your Devices and
+// Signed-in sessions. This pins that limit: the undo tracks no provenance.
+func undoLeavesWhatTheDeviceSetUp(t *testing.T, env *keyEnv) {
+	ctx := t.Context()
+	held := env.localAccount(t, "setup-undo-leaves", models.RoleUser)
+	env.enroll(t, held)
+	issuing, issued, result, _, _ := setupRedeemed(t, env, held)
+	if result.PersonKeyStatus != PersonKeyKept {
+		t.Fatalf("redeem on an account with a person key: %+v", result)
+	}
+	// The device's session creates an API key.
+	key, err := NewAPIKeyRepository(env.pool).Create(ctx, held.ID, "made by the scanned device", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.signIn.UndoSetupAppCode(ctx, issuing, issued.Handle); err != nil {
+		t.Fatalf("undo: %v", err)
+	}
+	var live bool
+	if err := env.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM api_keys WHERE id = $1)`, key.ID).Scan(&live); err != nil {
+		t.Fatal(err)
+	}
+	if !live {
+		t.Fatal("the undo removed an API key; the panel's warning and docs say it doesn't")
+	}
+}
+
+// A sign-in provider that can't be asked is not a refusal: the preview
+// answers it as it is, so the app keeps a code that will work once the
+// provider is back, instead of dropping it as app_code_invalid.
+func TestPreviewAppCodeProviderOutageDB(t *testing.T) {
+	env := newKeyEnv(t, "setupoutage")
+	ctx := t.Context()
+	issued, err := env.signIn.IssueSessionAppCode(ctx, env.loginSession(t, env.user, models.SessionOpenedProvider, &env.identityID), ActingProfile{}, AppCodePurposeSetup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var installation int
+	if err := env.pool.QueryRow(ctx, `SELECT plugin_installation_id FROM plugin_auth_identities WHERE id = $1`, env.identityID).Scan(&installation); err != nil {
+		t.Fatal(err)
+	}
+	env.exec(t, `UPDATE plugin_installations SET enabled = false WHERE id = $1`, installation)
+	t.Cleanup(func() {
+		_, _ = env.pool.Exec(context.WithoutCancel(ctx), `UPDATE plugin_installations SET enabled = true WHERE id = $1`, installation)
+	})
+	if _, err := env.signIn.PreviewAppCode(ctx, issued.Code); !errors.Is(err, ErrProviderUnavailable) || errors.Is(err, ErrAppCodeInvalid) {
+		t.Fatalf("preview during a provider outage: %v", err)
+	}
+}
+
+// A redeemed session code stays for an hour after its redeem, past its
+// expiry, so a code used near the end of its ten minutes keeps its status
+// and undo; an unredeemed expired code, and a redeemed one older than the
+// hour, go.
+func TestAppCodeStatusRetentionDB(t *testing.T) {
+	env := newKeyEnv(t, "appcoderetain")
+	ctx := t.Context()
+	user := env.localAccount(t, "appcoderetain-user", models.RoleUser)
+	row := func(redeemed string) []byte {
+		_, hash, err := newAppCode()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := env.pool.Exec(ctx, `INSERT INTO auth_app_codes (code_hash, kind, user_id, expires_at, redeemed_at)
+			VALUES ($1, $2, $3, NOW() - INTERVAL '1 minute', NOW() - $4::interval)`, hash, appCodeKindSession, user.ID, redeemed); err != nil {
+			t.Fatal(err)
+		}
+		return hash
+	}
+	recent, old := row("2 minutes"), row("2 hours")
+	_, unredeemed, err := newAppCode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	env.exec(t, `INSERT INTO auth_app_codes (code_hash, kind, user_id, expires_at) VALUES ($1, $2, $3, NOW() - INTERVAL '1 minute')`,
+		unredeemed, appCodeKindSession, user.ID)
+	if _, err := NewKeyChallenges(env.pool).DeleteExpiredChallenges(ctx); err != nil {
+		t.Fatal(err)
+	}
+	left := func(hash []byte) bool {
+		var ok bool
+		if err := env.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM auth_app_codes WHERE code_hash = $1)`, hash).Scan(&ok); err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if !left(recent) || left(old) || left(unredeemed) {
+		t.Fatalf("kept: recently redeemed %v (want true), redeemed two hours ago %v, unredeemed %v (want false)",
+			left(recent), left(old), left(unredeemed))
+	}
 }

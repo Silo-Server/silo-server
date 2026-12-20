@@ -536,6 +536,8 @@
 ./internal/auth TestPreviewAppCodeAfterSignOutDB
 ./internal/auth TestPreviewAppCodeAfterLocalPasswordsOffDB
 ./internal/auth TestUndoSetupAppCodeDB
+./internal/auth TestPreviewAppCodeProviderOutageDB
+./internal/auth TestAppCodeStatusRetentionDB
 ./internal/auth TestRedeemSignInLinkDB
 ./internal/auth TestRedeemSignInLinkConcurrentDB
 ./internal/auth TestRedeemSignInLinkAdministratorDB

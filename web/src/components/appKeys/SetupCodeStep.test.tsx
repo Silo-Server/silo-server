@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { SessionAppCode } from "@/api/v2/appCodes";
 import { expectNoLinkCarrying } from "./codeLinkGuard.test-support";
@@ -33,9 +34,11 @@ let client: QueryClient;
 function mount(onRenew = vi.fn(), expiresAt = Date.now() + 600_000) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <QueryClientProvider client={client}>
-      <SetupCodeStep appCode={code} expiresAt={expiresAt} onRenew={onRenew} renewing={false} />
-    </QueryClientProvider>,
+    <MemoryRouter>
+      <QueryClientProvider client={client}>
+        <SetupCodeStep appCode={code} expiresAt={expiresAt} onRenew={onRenew} renewing={false} />
+      </QueryClientProvider>
+    </MemoryRouter>,
   );
   return onRenew;
 }
@@ -88,6 +91,15 @@ it("names the device that used the code and removes it on Not you", async () => 
   expect(
     await screen.findByRole("heading", { name: "Alex's iPhone was removed and signed out." }),
   ).toBeTruthy();
+  // The undo removes the device, not what it set up: the panel says so and
+  // points to where the rest is reviewed.
+  expect(screen.getByText(/set up while it was signed in/)).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Your Devices" }).getAttribute("href")).toBe(
+    "/settings/sessions#devices",
+  );
+  expect(screen.getByRole("link", { name: "Signed-in sessions" }).getAttribute("href")).toBe(
+    "/settings/sessions",
+  );
   fireEvent.click(screen.getByRole("button", { name: "Set up another device" }));
   expect(onRenew).toHaveBeenCalledTimes(1);
 });

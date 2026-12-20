@@ -24,6 +24,11 @@ import (
 // outlives its invitation.
 const AppCodeLifetime = 10 * time.Minute
 
+// AppCodeStatusRetention is how long a redeemed session code's row stays
+// after its redeem, even past its expiry, so the issuing session's status
+// read and undo still work for a code used near the end of its ten minutes.
+const AppCodeStatusRetention = time.Hour
+
 // App code kinds (auth_app_codes.kind).
 const (
 	appCodeKindJoin       = "join"
@@ -694,62 +699,6 @@ func (a *AppKeySignIn) ReadSessionAppCode(ctx context.Context, claims *Claims, h
 	return out, nil
 }
 
-// PreviewAppCode answers who a live session or sign-in link code signs in
-// as, without spending it, so the app can offer "Continue as Alex" before
-// it redeems. A join code has no account yet, and an unknown, used or
-// expired code, are ErrAppCodeInvalid, as redeem answers; so is a setup or
-// sign-in link code whose account is an administrator's, which redeem
-// refuses.
-func (a *AppKeySignIn) PreviewAppCode(ctx context.Context, code string) (AppCodePreview, error) {
-	hash, ok := appCodeHash(code)
-	if !ok {
-		return AppCodePreview{}, ErrAppCodeInvalid
-	}
-	var out AppCodePreview
-	var kind, role string
-	var purpose, sessionID *string
-	var identityID *int64
-	var providerBound, enabled bool
-	var userID int
-	err := a.pool.QueryRow(ctx, `SELECT c.kind, c.purpose, c.expires_at, c.session_id, c.identity_id, c.provider_bound,
-			u.id, u.username, u.role, u.enabled
-		FROM auth_app_codes c JOIN users u ON u.id = c.user_id
-		WHERE c.code_hash = $1 AND c.redeemed_at IS NULL AND c.expires_at > clock_timestamp()
-			AND c.kind IN ($2, $3)`, hash, appCodeKindSession, appCodeKindSignInLink).Scan(
-		&kind, &purpose, &out.ExpiresAt, &sessionID, &identityID, &providerBound, &userID, &out.AccountName, &role, &enabled)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return AppCodePreview{}, ErrAppCodeInvalid
-	}
-	if err != nil {
-		return AppCodePreview{}, fmt.Errorf("previewing app code: %w", err)
-	}
-	linked := kind == appCodeKindSignInLink || derefString(purpose) == AppCodePurposeSetup
-	if !enabled || (linked && role == models.RoleAdmin) {
-		return AppCodePreview{}, ErrAppCodeInvalid
-	}
-	// The preview names the account no sooner than a redeem would sign the
-	// app in: a session code only while the session that issued it is live
-	// under the same provider binding (redeemSession checks it last), and
-	// every code only while the sign-in policy redeem applies still allows
-	// it. A sign-in link's code is unbound, so that is the local password
-	// policy.
-	binding := KeyBinding{}
-	if kind == appCodeKindSession {
-		binding = KeyBinding{IdentityID: identityID, ProviderBound: providerBound}
-		issuing, err := sessionProviderChainOf(ctx, a.pool, derefString(sessionID), userID)
-		if errors.Is(err, ErrSessionRevoked) || (err == nil && !issuing.binding().same(binding)) {
-			return AppCodePreview{}, ErrAppCodeInvalid
-		}
-		if err != nil {
-			return AppCodePreview{}, err
-		}
-	}
-	if err := a.previewSignInPolicy(ctx, userID, binding); err != nil {
-		return AppCodePreview{}, err
-	}
-	return out, nil
-}
-
 // UndoSetupAppCode is "Not you? Remove it" on the panel that showed a
 // session code: from the login session that issued it, it revokes the
 // device key the redeem enrolled and ends its sessions. When that redeem
@@ -799,16 +748,18 @@ func (a *AppKeySignIn) UndoSetupAppCode(ctx context.Context, claims *Claims, han
 		if err != nil {
 			return err
 		}
-		var revoked []string
-		for _, device := range devices {
-			gone, err := revokeDeviceKeyTx(ctx, tx, claims.UserID, device)
-			if errors.Is(err, ErrAppKeyNotFound) {
-				continue
-			}
+		// The key rows first, then every session they opened with one
+		// ender in id order (lockSessionsInOrder's rule), so the undo can't
+		// deadlock with another path that ends several sessions.
+		revoked, err := revokeSetupDeviceRowsTx(ctx, tx, claims.UserID, devices)
+		if err != nil {
+			return err
+		}
+		if len(revoked) > 0 {
+			gone, err := endDeviceKeySessions(ctx, tx, claims.UserID, revoked)
 			if err != nil {
 				return err
 			}
-			revoked = append(revoked, device)
 			ended = append(ended, gone...)
 		}
 		var personRevoked bool
@@ -831,8 +782,11 @@ func (a *AppKeySignIn) UndoSetupAppCode(ctx context.Context, claims *Claims, han
 				return fmt.Errorf("checking the account's person key: %w", err)
 			}
 		}
-		// now(), the clock person key rows take created_at from.
-		if _, err := tx.Exec(ctx, `UPDATE auth_app_codes SET undone_at = COALESCE(undone_at, now())
+		// clock_timestamp(), read after the account lock: a key that
+		// replaced the person key while this undo waited for the lock
+		// started its transaction after this one did, so now() would stamp
+		// the undo before it and a retry would stop reporting it.
+		if _, err := tx.Exec(ctx, `UPDATE auth_app_codes SET undone_at = COALESCE(undone_at, clock_timestamp())
 			WHERE handle = $1`, id); err != nil {
 			return fmt.Errorf("recording the undo: %w", err)
 		}
@@ -858,28 +812,24 @@ func (a *AppKeySignIn) UndoSetupAppCode(ctx context.Context, claims *Claims, han
 	return replaced, nil
 }
 
-// previewSignInPolicy runs the sign-in policy a redeem applies (the provider
-// identity's expiry, then lockChain's local password or provider check under
-// the account lock) in a transaction it always rolls back, so a preview
-// changes nothing. A refusal is ErrAppCodeInvalid, as the redeem's refusal
-// reads to the app, which then opens normal sign-in.
-func (a *AppKeySignIn) previewSignInPolicy(ctx context.Context, userID int, binding KeyBinding) error {
-	if _, err := a.service.keyProviderExpiry(ctx, userID, binding); err != nil {
-		return ErrAppCodeInvalid
+// revokeSetupDeviceRowsTx revokes the device key rows an undo names, in id
+// order, and answers the ones it revoked; a key gone since is skipped. tx
+// holds the account row lock. Their sessions are ended afterwards with one
+// endDeviceKeySessions call.
+func revokeSetupDeviceRowsTx(ctx context.Context, tx pgx.Tx, userID int, devices []string) ([]string, error) {
+	var revoked []string
+	for _, device := range devices {
+		if _, err := lockDeviceKey(ctx, tx, userID, device); errors.Is(err, ErrAppKeyNotFound) {
+			continue
+		} else if err != nil {
+			return nil, err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE auth_device_keys SET revoked_at = COALESCE(revoked_at, NOW()) WHERE id = $1`, device); err != nil {
+			return nil, fmt.Errorf("revoking device key: %w", err)
+		}
+		revoked = append(revoked, device)
 	}
-	tx, err := a.pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("previewing app code: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	user, err := lockEnabledUser(ctx, tx, userID)
-	if err != nil {
-		return ErrAppCodeInvalid
-	}
-	if _, err := lockChain(ctx, tx, user, binding); err != nil {
-		return ErrAppCodeInvalid
-	}
-	return nil
+	return revoked, nil
 }
 
 // liveSetupDevices lists the still-live device keys an undo revokes: the

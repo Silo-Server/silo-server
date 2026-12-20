@@ -1061,8 +1061,8 @@ preview with `app_code_invalid`, as a sign-in link's code is.
 Google Play sees the referrer. The server therefore adds the Play link only
 when the server address looks public: not an IP literal in a private,
 loopback, link-local, shared (100.64.0.0/10) or unspecified range, not a
-single-label name, and not under `local`, `lan`, `home.arpa`, `internal`,
-`localhost` or `ts.net` (D2's default, `addressIsPublic` in
+single-label name or `localhost`, and not under `local`, `lan`,
+`localdomain`, `home.arpa`, `internal`, `localhost` or `ts.net` (D2's default, `addressIsPublic` in
 `internal/apiv2/setup_links.go`). For a private address the person installs
 Silo and reopens the link, so the address stays on the phone. The referrer
 stays under 1 KB; an address long enough to pass that (a long reverse-proxy
@@ -1074,8 +1074,10 @@ path) gets no Play link either.
 other caller. The redeem records the device key it enrolled
 (`redeemed_device_key_id`, with no reference constraint), so the panel can say
 "Alex's iPhone is set up" and offer that key's revoke. The hourly cleanup
-deletes the row after expiry, as before. The read then answers
-`app_code_invalid`, which the panel treats as expired.
+deletes an unredeemed row after its expiry, as before, and a redeemed session
+code's row an hour after its redeem (`AppCodeStatusRetention`), so a code used
+near the end of its ten minutes keeps its status and undo for that hour. The
+read then answers `app_code_invalid`, which the panel treats as expired.
 
 **Its session can undo it.** "Not you? Remove it" (`POST
 /auth/app-codes/{id}/undo`, the issuing session only) revokes the device key
@@ -1084,7 +1086,16 @@ the redeem enrolled the scanner's (`redeemed_person_key_id`), which could
 vouch for further devices; the undo revokes that person key too, with every
 device key it vouched for. A person key the account already held is never
 touched: a person who scanned someone else's code into their own app only
-added a device under the account's key. The redeem records the person key the
+added a device under the account's key.
+
+The undo removes that much and no more. It tracks nothing the device did
+while signed in, so whatever it set up stays: another device it introduced or
+approved (when the account's own person key vouched for it), an API key,
+another app's grant, an app code it issued. The panel says so after a
+removal and links to Your Devices and the signed-in sessions, where the
+person reviews and removes the rest. The undo revokes the key rows
+first and then ends all their sessions with one ender in id order, as every
+path that ends several sessions must. The redeem records the person key the
 device enrolled under (`redeemed_person_key_id`, and
 `redeemed_person_key_created` when the redeem made it). If the account's live
 person key is no longer that one when the undo runs (replaced once or several
@@ -1093,7 +1104,10 @@ held it), the undo can't tell whether the owner or whoever scanned the code
 replaced it. It revokes what the redeem made, leaves the live key alone and
 answers `person_key_replaced: true`; the panel then tells the person to remove
 devices they don't recognize and ask an administrator to reset the account key.
-The first undo stamps `undone_at`, so a key the owner enrolls after it is not
+The first undo stamps `undone_at` with the clock it reads after taking the
+account lock, not its transaction's start, so a key that replaced the person
+key while the undo waited still counts as a replacement on a retry, and a key
+the owner enrolls after it is not
 taken for a replacement when the undo is retried. The undo is audited as
 `user.app_code_setup_undone`, once per call that revoked something. An
 administrator's reset (`revokeAdminUserPersonKey`) acts on whatever key is
@@ -1121,7 +1135,11 @@ redeeming. It answers `app_code_invalid` where redeem would refuse the code,
 including a session code whose issuing session has ended or moved to another
 provider identity, and a code the current sign-in policy refuses (local
 password sign-in turned off since, a provider identity that no longer signs
-in). It runs that policy as redeem does, in a transaction it rolls back.
+in). It runs that policy as redeem does, in a transaction it rolls back. A
+check that can't run is not a refusal: a sign-in provider that can't be
+reached is 503 `provider_unavailable`, an answer that couldn't be applied or
+a store that couldn't be read 503 `dependency_unavailable`, so the app keeps a
+code that may work once the provider is back.
 A sign-in link's code is previewed as unbound, because the preview has no
 person key to choose redeem's binding from. With local password sign-in off,
 it refuses a sign-in link's code that redeem would accept with the account's
