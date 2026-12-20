@@ -37,6 +37,7 @@ type sdrCapabilityState struct {
 	siloScaleVT        uint8
 	vtVBR              uint8
 	qsvVME             uint8
+	amdH264            uint8
 	intelLowPower      uint8
 	qsvNativeDec       uint8
 	qsvVPP             uint8
@@ -82,6 +83,7 @@ var (
 	siloScaleVTSupported          = supportsSiloScaleVT
 	vtVBRSupported                = supportsVideoToolboxVBR
 	qsvSupportsVME                = probeQSVSupportsVME
+	isAMDDRMDevice                = tonemap.IsAMDDRMDevice
 	intelLowPowerSupported        = probeIntelLowPower
 	qsvNativeDecoderSupported     = supportsQSVNativeDecoder
 	qsvVPPCapabilities            = probeQSVVPPCapabilities
@@ -170,6 +172,18 @@ func resolveSDRCapabilitiesContext(ctx context.Context, opts TranscodeOpts) (Tra
 	case transcodeHWQSV:
 		return resolveQSVSDRCapabilities(ctx, opts, bin, codec)
 	case transcodeHWVAAPI:
+		if opts.sdrCaps.amdH264 == sdrCapUnset && codec == transcodeCodecH264 &&
+			!opts.preparedFileEncode && !opts.softwareEncode && opts.TargetBitrateKbps > 0 {
+			device := PickRenderDevice(opts.HWDevice)
+			if device == "" {
+				device = defaultRenderDevicePath
+			}
+			opts.sdrCaps.amdH264 = sdrCapFlag(isAMDDRMDevice(device))
+		}
+		if opts.sdrCaps.amdH264 == sdrCapYes {
+			opts.sdrCaps.qsvVME = sdrCapNo
+			return opts, ctx.Err()
+		}
 		if opts.sdrCaps.qsvVME == sdrCapUnset {
 			opts.sdrCaps.qsvVME = sdrCapFlag(qsvSupportsVME(ctx, bin, opts.HWDevice))
 			if err := ctx.Err(); err != nil {

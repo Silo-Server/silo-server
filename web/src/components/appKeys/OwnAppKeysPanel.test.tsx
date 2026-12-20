@@ -9,6 +9,7 @@ const state = vi.hoisted(() => ({
   impersonating: false,
   primary: true,
   capability: "available",
+  enroll: false,
   capabilityFailed: false,
   refetchCapability: vi.fn(),
   access: { list: true, manage: true, approve: true, sign_in_again: false },
@@ -18,6 +19,7 @@ const state = vi.hoisted(() => ({
 }));
 vi.mock("@/hooks/useAuth", () => ({
   useAuth: () => ({
+    user: { id: 7, username: "sam-login" },
     isImpersonating: state.impersonating,
     profile: { id: "p1", name: "Sam", has_pin: false, is_primary: state.primary },
     selectProfile: vi.fn(),
@@ -29,7 +31,11 @@ vi.mock("@/hooks/queries/appKeySession", () => ({
   useAppKeyCapability: () =>
     state.capabilityFailed
       ? { isSuccess: false, isError: true, isFetching: false, refetch: state.refetchCapability }
-      : { isSuccess: true, isError: false, data: { state: state.capability } },
+      : {
+          isSuccess: true,
+          isError: false,
+          data: { state: state.capability, enroll: state.enroll },
+        },
   useAppKeySessionAccess: (enabled: boolean) => {
     state.accessEnabled.push(enabled);
     return { isPending: false, isError: false, isSuccess: true, data: state.access };
@@ -86,6 +92,7 @@ beforeEach(() => {
   state.impersonating = false;
   state.primary = true;
   state.capability = "available";
+  state.enroll = false;
   state.capabilityFailed = false;
   state.access = { list: true, manage: true, approve: true, sign_in_again: false };
   state.accessEnabled = [];
@@ -167,6 +174,7 @@ it.each([
   state.access = { list: true, manage: true, approve: row.approve, sign_in_again: false };
   mount();
   expect(screen.getByRole("button", { name: "Deny New phone" })).toBeTruthy();
+  expect(screen.queryByText(/Your Silo app sets one up/)).toBeNull();
   expect(Boolean(screen.queryByRole("button", { name: "Approve New phone" }))).toBe(row.shown);
   expect(
     Boolean(
@@ -272,24 +280,35 @@ it.each([
   expect(screen.queryByText("No devices use the Silo app on your account.")).toBeNull();
 });
 
-it("explains what happens to saved downloads before a connected app is removed", () => {
-  const data = keysResult(false);
-  state.useOwnAppKeys.mockReturnValue({
-    ...data,
-    keys: {
-      ...data.keys,
-      data: {
-        person_key: null,
-        devices: [
-          { ...waitingPhone, kind: "app", status: "active", enrolled_by: "grant", name: "Player" },
-        ],
+it.each([true, false])(
+  "explains download removal for a connected app (enrollment: %s)",
+  (enroll) => {
+    state.enroll = enroll;
+    const data = keysResult(false);
+    state.useOwnAppKeys.mockReturnValue({
+      ...data,
+      keys: {
+        ...data.keys,
+        data: {
+          person_key: null,
+          devices: [
+            {
+              ...waitingPhone,
+              kind: "app",
+              status: "active",
+              enrolled_by: "grant",
+              name: "Player",
+            },
+          ],
+        },
       },
-    },
-  });
-  mount();
-  fireEvent.click(screen.getByRole("button", { name: "Remove Player" }));
-  expect(screen.getByRole("alertdialog")).toHaveTextContent(
-    "Removing Player signs it out and stops future downloads. Files already saved may remain on the device.",
-  );
-  expect(mutation.mutateAsync).not.toHaveBeenCalled();
-});
+    });
+    mount();
+    fireEvent.click(screen.getByRole("button", { name: "Remove Player" }));
+    expect(screen.getByRole("alertdialog").textContent?.includes("sam-login")).toBe(enroll);
+    expect(screen.getByRole("alertdialog")).toHaveTextContent(
+      "Removing Player signs it out and stops future downloads. Files already saved may remain on the device.",
+    );
+    expect(mutation.mutateAsync).not.toHaveBeenCalled();
+  },
+);

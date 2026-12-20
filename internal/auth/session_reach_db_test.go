@@ -424,7 +424,7 @@ func TestFlagOnlySessionUnlocksNothingDB(t *testing.T) {
 // id.
 func storeSessionDeviceKey(t *testing.T, pool *pgxpool.Pool, userID int, sessionID, enrolledVia string) string {
 	t.Helper()
-	publicKey := make([]byte, 65)
+	publicKey := make([]byte, 32)
 	if _, err := rand.Read(publicKey); err != nil {
 		t.Fatal(err)
 	}

@@ -92,6 +92,8 @@ beforeEach(() => {
   apply = vi.fn<Apply>().mockResolvedValue(undefined);
   vi.mocked(v2).mockImplementation(((op: string) => {
     switch (op) {
+      case "GET /api/v2/auth/keys/capability":
+        return Promise.resolve({ state: "available", app_codes: true });
       case "GET /api/v2/admin/sign-in/accounts-at-risk": {
         const answer = atRiskAnswers[Math.min(atRiskReads, atRiskAnswers.length - 1)]!;
         atRiskReads++;
@@ -213,6 +215,7 @@ describe("turning Silo app sign-in off", () => {
     );
 
     const linkDialog = await screen.findByRole("dialog", { name: "Sign-in link for person5" });
+    expect(await within(linkDialog).findByText(/a code for the Silo app/)).toBeVisible();
     await user.click(within(linkDialog).getByRole("button", { name: "Create link" }));
     await user.click(await within(linkDialog).findByRole("button", { name: "Done" }));
 

@@ -24,6 +24,7 @@ vi.mock("@/hooks/queries/account", () => ({
   }),
 }));
 
+vi.mock("@/components/appKeys/OpenInSiloSection", () => ({ OpenInSiloSection: () => null }));
 // The Sign-in section has its own tests (AccountSignInSection.test.tsx).
 vi.mock("./AccountSignInSection", () => ({ AccountSignInSection: () => null }));
 // The Silo app sentence asks the server whether app keys are on; it has no say here.

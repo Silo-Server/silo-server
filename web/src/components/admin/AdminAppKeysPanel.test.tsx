@@ -27,10 +27,18 @@ const mocks = vi.hoisted(() => ({
   refetch: vi.fn(),
   revokeDevice: vi.fn(),
   capability: "available",
+  capabilityStatus: "success",
+  refreshCapability: vi.fn(),
 }));
 const idle = { isPending: false, mutateAsync: vi.fn() };
 vi.mock("@/hooks/queries/appKeys", () => ({
-  useAppKeyCapability: () => ({ data: { state: mocks.capability } }),
+  useAppKeyCapability: () => ({
+    data: mocks.capabilityStatus === "pending" ? undefined : { state: mocks.capability },
+    isPending: mocks.capabilityStatus === "pending",
+    isError: mocks.capabilityStatus === "error",
+    isSuccess: mocks.capabilityStatus === "success",
+    refetch: mocks.refreshCapability,
+  }),
 }));
 vi.mock("@/hooks/queries/admin/appKeys", () => ({
   useAdminAppKeys: () => ({
@@ -78,7 +86,11 @@ vi.mock("@/hooks/queries/admin/appKeys", () => ({
     withdraw: idle,
   }),
 }));
-beforeEach(() => mocks.revokeDevice.mockReset());
+beforeEach(() => {
+  mocks.revokeDevice.mockReset();
+  mocks.capabilityStatus = "success";
+  mocks.refreshCapability.mockClear();
+});
 afterEach(cleanup);
 
 // The server refuses an admin acting on another admin's or the Owner's keys;
@@ -118,6 +130,7 @@ it("shows the address each key was added from, and none when it is unknown", () 
   );
   const shown = [...container.querySelectorAll("bdi")].map((el) => el.parentElement?.textContent);
   expect(shown).toHaveLength(2);
+  expect(screen.queryByText(/The Silo app uses this key/)).toBeNull();
   expect(shown[0]).toBe("From 203.0.113.7");
   expect(shown[1]).toMatch(/ · From 198\.51\.100\.24$/);
 });
@@ -165,4 +178,27 @@ it("lets the admin retry a failed refresh and resumes the selected removal", asy
   rerender(panel());
   expect(screen.getByRole("alertdialog")).toHaveTextContent("Example Player");
   expect(mocks.revokeDevice).not.toHaveBeenCalled();
+});
+
+it("keeps device controls while sign-in settings load or fail and refreshes both", async () => {
+  const viewer = userEvent.setup();
+  const panel = () => (
+    <AdminAppKeysPanel user={{ id: 2, username: "Sam", enabled: true }} manageable />
+  );
+  mocks.capabilityStatus = "pending";
+  const { rerender } = render(panel(), { wrapper: MemoryRouter });
+  expect(screen.getByRole("status")).toHaveTextContent("Loading sign-in settings");
+
+  mocks.capabilityStatus = "error";
+  rerender(panel());
+  expect(screen.getByRole("alert")).toHaveTextContent("Sign-in settings could not be loaded");
+  expect(screen.queryByText(/it signs back in with its key/)).toBeNull();
+  expect(screen.getByRole("button", { name: "Remove Old laptop" })).toBeEnabled();
+  await viewer.click(screen.getByRole("button", { name: "Refresh Silo app devices" }));
+  expect(mocks.refreshCapability).toHaveBeenCalledOnce();
+
+  mocks.capabilityStatus = "success";
+  rerender(panel());
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByText(/it signs back in with its key/)).toBeVisible();
 });

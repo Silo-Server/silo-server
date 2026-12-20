@@ -116,12 +116,10 @@ func (reg *Registry) otherDevicesRule(ctx context.Context) (string, func(context
 // appKeyDomain names the capability in its problems.
 const appKeyDomain = "app key sign-in"
 
-// Suites the app key operations speak. Signed requests use ES256 over
-// P-256; replies that carry session tokens are sealed with an ECDH P-256
-// key agreement, HKDF-SHA256 and AES-256-GCM.
+// Both suites are mandatory for Sync v2.
 const (
-	appKeySignatureSuite   = "ES256"
-	appKeySealedReplySuite = "P256-HKDF-SHA256-AES256GCM"
+	appKeySignatureSuite   = "ML-DSA-44-SHA256-KID"
+	appKeySealedReplySuite = "MLKEM768-HKDF-SHA256-AES256GCM"
 )
 
 // Rate-limit buckets. Every signed request that can open a session spends
@@ -134,7 +132,7 @@ const (
 // AppKeyCapability is the app key capability document.
 type AppKeyCapability struct {
 	Capability
-	Protocol          string   `json:"protocol" enum:"silo-sync-v1" doc:"The app key protocol this server speaks" example:"silo-sync-v1"`
+	Protocol          string   `json:"protocol" enum:"silo-sync-v2" doc:"The app key protocol this server speaks" example:"silo-sync-v2"`
 	ServerID          string   `json:"server_id" doc:"This server's identity, which every signed payload names (getServerIdentity)" example:"3f2a9d5e-6b1c-4c7e-9a0d-2f4b8c1e7a35"`
 	Introduce         bool     `json:"introduce" doc:"Whether a person key can introduce a new device key and open its first session" example:"true"`
 	SignIn            bool     `json:"sign_in" doc:"Whether an enrolled device key can open a login session" example:"true"`
@@ -144,8 +142,8 @@ type AppKeyCapability struct {
 	SignInLinks       bool     `json:"sign_in_links" doc:"Whether an administrator can make single-use sign-in links on this server (createAdminUserSignInLink, redeemSignInLink): the server has a public URL to build them on. Whether one can be made for a given account is that account's too: it must pass password sign-in's server-and-account-state rule (a break-glass account always; any other while the server-wide switch is on and no network sign-in provider refuses it), the admin account view's local_password_allowed; otherwise the refusal is 409 provider_sign_in_required (the switch off) or 403 not_permitted (a network provider's refusal)" example:"true"`
 	ProfileSet        bool     `json:"profile_set" doc:"Whether the account's profile set is available. Check profile_set_v2 before writing" example:"false"`
 	ProfileSetV2      bool     `json:"profile_set_v2" doc:"Supports explicit profile selection, consent, detachment and deletion" example:"true"`
-	SignatureSuites   []string `json:"signature_suites" doc:"Signature suites signed requests may use" example:"[\"ES256\"]"`
-	SealedReplySuites []string `json:"sealed_reply_suites" doc:"Suites a sealed reply may use" example:"[\"P256-HKDF-SHA256-AES256GCM\"]"`
+	SignatureSuites   []string `json:"signature_suites" doc:"Signature suites signed requests may use" example:"[\"ML-DSA-44-SHA256-KID\"]"`
+	SealedReplySuites []string `json:"sealed_reply_suites" doc:"Suites a sealed reply may use" example:"[\"MLKEM768-HKDF-SHA256-AES256GCM\"]"`
 }
 
 // AppKeyCapabilityOutput is the getAppKeyCapability response.
@@ -159,7 +157,7 @@ type AppKeyCapabilityOutput struct {
 func registerAppKeys(reg *Registry) {
 	op := humaOp(http.MethodGet, Prefix+"/auth/keys/capability", "getAppKeyCapability", "app-keys",
 		"Describe app key sign-in support.")
-	op.Description = "Public, so an app can ask before it signs in. state is available while the auth.app_key_sign_in server setting is on and disabled while it is off; it is always disabled on a server in demo mode, where every visitor shares one account. Each feature field turns true once this server supports that operation."
+	op.Description = "Public, so an app can ask before it signs in. state is available while the auth.app_key_sign_in server setting is on and disabled while it is off; it is always disabled on a server in demo mode, where every visitor shares one account. Check both state and the operation flag. New setup requires the server to allow enrollment. It can report enroll, app_codes and grants as false while existing devices can still sign in and recover."
 	Register(reg, Operation{Operation: op, Class: ClassPublic, ServiceBacked: true}, reg.getAppKeyCapability)
 	registerAppKeySignIn(reg)
 	registerAppKeyManagement(reg)

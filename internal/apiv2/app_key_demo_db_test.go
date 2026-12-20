@@ -38,7 +38,7 @@ func seedDemoKeyRows(t *testing.T, d *keyRoutesDB, userID int, token string) dem
 	rows := demoKeyRows{active: uuid.NewString(), pending: uuid.NewString(),
 		marks: []string{"Seeded phone " + tag, "Seeded TV " + tag, "Seeded approval " + tag, "198.51.100.77"}}
 	random := func() []byte {
-		b := make([]byte, 65)
+		b := make([]byte, 32)
 		if _, err := rand.Read(b); err != nil {
 			t.Fatal(err)
 		}

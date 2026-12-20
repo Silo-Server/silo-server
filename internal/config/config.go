@@ -492,6 +492,8 @@ type Config struct {
 	ClientIP             ClientIPConfig             `yaml:"-"`
 	TMDBAPIKey           string                     `yaml:"-"`
 	MDBListAPIKey        string                     `yaml:"-"`
+	// SyncEnabled permits new Silo Sync enrollment on this API process.
+	SyncEnabled bool `yaml:"-" json:"-"`
 }
 
 // configRaw is used for initial YAML unmarshaling with string durations.

@@ -200,16 +200,19 @@ that shows playback moving forward:
 
 ### Node records
 
-Proxy nodes apply the media rules and keep two records per session in Redis for 36 minutes
-(`nodesessions.RecordDelivery`): media, and everything else, which is contact only. The
+Proxy nodes apply the media rules and note two records per session
+(`nodesessions.Tracker.RecordDelivery`): media, and everything else, which is
+contact only. They hold no Redis: the records travel in the proxy's report to
+the API ([proxy nodes](proxy-nodes.md#reports)), which writes them to Redis and
+keeps them for 36 minutes. The
 reaper reads them for every session without progress for a minute, and does not end one
 for lack of progress while that read fails. The local five minute slot limit still
-applies during a read failure. A node from before the split writes every
-delivery to the legacy record, which the server reads with its original 6 minute lifetime.
-A server may first check a play with no local copy after 31 minutes, so the new records
-outlast both the progress and paused contact limits. New nodes also write the
-legacy record for media so an older API can still see delivery during an upgrade.
-If only the node loses its Redis connection, the API cannot distinguish an
+applies during a read failure.
+A server may first check a play with no local copy after 31 minutes, so the records
+outlast both the progress and paused contact limits. The server also writes the
+legacy record for media, which it reads with its original 6 minute lifetime, so an
+older API can still see delivery during an upgrade.
+If a proxy's reports stop reaching the server, the API cannot distinguish an
 unreported delivery from a stall.
 
 ### One shared time per play
@@ -342,6 +345,61 @@ before reporting any progress is therefore ended by the sweep, as `expired`.
 An end the sweep makes records history from the row the session stored when it
 started, at the last position the attempt knows; a play whose media file left the
 catalog is recorded without the item and duration only the file gave.
+
+A native session that expires while idle, paused or stalled records its play in history.
+If it never reported progress, expiry leaves the resume point alone. Startup can
+read that position before another device finishes the item and save the attempt
+afterward. Attempt creation therefore cannot date the position.
+
+The attempt store stamps each accepted sample with `accepted_at` after locking
+the attempt. Replays return the original stamp. A replan does not change it.
+The stop receipt copies the stamp to `accepted_sample_at` so another server can
+finish an interrupted expiry. A sample from before stamping began
+can fill a missing position. It cannot replace an existing position because
+its order is unknown. Its session ID and the Unix epoch identify its own
+write if a later threshold change makes the play complete.
+
+Heartbeats and expiry recovery write the resume point and file hints together.
+Both stores compare the original acceptance time with the time of the saved
+position (`resume_at` in Postgres, `resume_at_ns` in SQLite). A later seek wins
+even if the earlier sample is retried or recovered last. A history reset can
+raise `updated_at` to keep the play visible without changing that comparison.
+Writers that replace progress without supplying an ordering time invalidate the
+old sample. Those rows use `updated_at` as a fallback. SQLite compares fractional
+dates when available and keeps an existing position on a whole second tie.
+The upgrade that added the ordering time set it to the upgrade time on rows
+whose `updated_at` was ahead of the clock. Otherwise such a row would refuse
+every new sample until the clock passed its date.
+
+A delayed heartbeat or expiry that reaches the watched threshold still marks
+the item watched. A start position alone never signals completion. Explicit
+stops, resume clears and watched marks use the attempt database clock for
+ordering, including when SQLite stores the profile. SQLite reads that
+clock before reserving the writer. If another connection committed during
+the lookup or the wait for the writer, SQLite releases the writer and
+samples again. After five conflicts the operation returns an error without
+changing progress.
+
+If credits or settings changed since the heartbeat, a replay or expiry clears
+the position only when the session and sample time match. A later rewatch
+keeps its position, timestamp and file hints. The same ordering applies when
+an expired play marks the remaining episodes of a combined file watched.
+
+Offline updates still compare device event dates. Webhook writes also keep
+their original event dates. If the device clock
+runs ahead, the resume ordering time stops at the server write time, so
+a new native seek can take effect immediately. SQLite uses the attempt
+clock here too. The provider reuses a reading across store lookups for events that
+predate it.
+
+If the server cannot confirm that expiry committed,
+it leaves the write to a retry or the lifecycle sweep. Writing the local
+copy as a fresh stop could otherwise prevent recovery of a newer seek.
+If it cannot read the attempt at all, nothing was stopped, and it records
+the expiry from the local copy without the sample-time check. A play
+without a lifecycle row has no other end, so this keeps its history. Here
+the local position can replace a newer seek, as it can for a Jellyfin copy
+or a copy whose attempt has already expired.
 
 **Guarantee.** Every session announced by `session.started` (native or Jellyfin) gets
 an admin history row with an `end_reason` and `lifecycle_seq` within its idle grace

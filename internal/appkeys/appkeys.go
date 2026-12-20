@@ -4,23 +4,19 @@
 package appkeys
 
 import (
-	"crypto/ecdsa"
-	"crypto/elliptic"
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 )
 
-// PublicKeySize is the length of an uncompressed P-256 point: 0x04, then the
-// 32-byte X and Y coordinates.
-const PublicKeySize = 65
+// PublicKeySize is the length of SHA-256 over the ML-DSA-44 verification key.
+const PublicKeySize = sha256.Size
 
 // keyIDSize is how many bytes of the public key's SHA-256 make its key ID.
 const keyIDSize = 16
 
-// ErrInvalidPublicKey is returned for a value that is not the base64url form
-// of an uncompressed P-256 point on the curve.
-var ErrInvalidPublicKey error = &Error{Code: CodeNotAPoint}
+// ErrInvalidPublicKey means the signing commitment has the wrong size or encoding.
+var ErrInvalidPublicKey error = &Error{Code: CodeInvalidCommitment}
 
 // encoding is base64url without padding. Strict refuses an encoding whose
 // unused trailing bits are set, so each key has exactly one spelling.
@@ -44,7 +40,7 @@ func decodeB64(s string) ([]byte, error) {
 // padding.
 var ErrInvalidBase64 = errors.New("appkeys: not base64url")
 
-// PublicKey is a validated P-256 public key in its 65-byte uncompressed form.
+// PublicKey is a commitment to the verification key supplied with each signature.
 type PublicKey struct {
 	raw [PublicKeySize]byte
 }
@@ -61,13 +57,9 @@ func ParsePublicKey(encoded string) (PublicKey, error) {
 	return PublicKeyFromBytes(raw)
 }
 
-// PublicKeyFromBytes validates the 65-byte uncompressed form: the length,
-// the 0x04 prefix, and that the point lies on P-256.
+// PublicKeyFromBytes reads a signing commitment. VerifySignature binds it to the supplied key.
 func PublicKeyFromBytes(raw []byte) (PublicKey, error) {
 	if len(raw) != PublicKeySize {
-		return PublicKey{}, ErrInvalidPublicKey
-	}
-	if _, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), raw); err != nil {
 		return PublicKey{}, ErrInvalidPublicKey
 	}
 	var k PublicKey
@@ -75,7 +67,7 @@ func PublicKeyFromBytes(raw []byte) (PublicKey, error) {
 	return k, nil
 }
 
-// Bytes returns a copy of the 65-byte uncompressed point.
+// Bytes returns a copy of the signing commitment.
 func (k PublicKey) Bytes() []byte {
 	out := make([]byte, PublicKeySize)
 	copy(out, k.raw[:])
@@ -88,7 +80,7 @@ func (k PublicKey) String() string {
 }
 
 // KeyID is the key's identifier: base64url without padding of the first 16
-// bytes of SHA-256 of the 65-byte point.
+// bytes of SHA-256 of the commitment.
 func (k PublicKey) KeyID() string {
 	sum := sha256.Sum256(k.raw[:])
 	return encoding.EncodeToString(sum[:keyIDSize])

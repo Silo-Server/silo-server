@@ -1,8 +1,6 @@
 package auth
 
 import (
-	"crypto/ecdh"
-	"crypto/rand"
 	"errors"
 	"testing"
 	"time"
@@ -15,15 +13,7 @@ import (
 
 func newAppPublicKey(t *testing.T) appkeys.PublicKey {
 	t.Helper()
-	priv, err := ecdh.P256().GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	key, err := appkeys.PublicKeyFromBytes(priv.PublicKey().Bytes())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return key
+	return newTestKey(t).pub
 }
 
 // Revoking a device key must end the sessions it opened on their next check,

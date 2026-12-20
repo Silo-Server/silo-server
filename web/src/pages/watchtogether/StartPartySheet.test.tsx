@@ -40,17 +40,16 @@ vi.mock("@/hooks/queries/settingValues", () => ({
   }),
 }));
 vi.mock("@/hooks/queries/episodes", () => ({
-  useItemEpisodes: (id: string | undefined) =>
+  useSeasonEpisodes: (id: string | undefined, season: number) =>
     useQuery({
-      queryKey: ["episodes", id],
+      queryKey: ["episodes", id, season],
       queryFn: () =>
         new Promise<{ episodes: EpisodeListItem[] }>((resolve) => {
           mocks.resolveEpisodes = resolve;
         }),
-      enabled: !!id,
+      enabled: !!id && season >= 0,
     }),
   useSeasons: vi.fn(),
-  useSeasonEpisodes: vi.fn(),
 }));
 vi.mock("./hooks/useLiveRoomPresence", () => ({
   useLiveRoomPresence: () =>

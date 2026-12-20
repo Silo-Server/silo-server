@@ -719,7 +719,7 @@ func TestProfileSetRepeatCountsPINGuessesDB(t *testing.T) {
 
 func (f *profileSetDBFixture) enroll(t *testing.T, kid string) {
 	t.Helper()
-	public := make([]byte, 65)
+	public := make([]byte, 32)
 	if _, err := rand.Read(public); err != nil {
 		t.Fatal(err)
 	}

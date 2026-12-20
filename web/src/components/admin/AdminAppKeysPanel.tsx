@@ -55,7 +55,9 @@ export function AdminAppKeysPanel({
   const { keys, preapprovals, revokeDevice, revokePersonKey, deny, withdraw } = useAdminAppKeys(
     user.id,
   );
-  const capability = useAppKeyCapability().data?.state;
+  const query = useAppKeyCapability();
+  const capability = query.isSuccess ? query.data.state : undefined;
+  const enrollment = capability === "available" && query.data?.enroll === true;
   // Links from signing out, a password reset or a session row land here.
   useScrollToDevice(!keys.isPending);
   const [selection, setSelection] = useState<Selection | null>(null);
@@ -128,21 +130,41 @@ export function AdminAppKeysPanel({
           size="sm"
           variant="outline"
           onClick={() => {
+            void query.refetch();
             void keys.refetch();
             void preapprovals.refetch();
           }}
-          disabled={keys.isFetching || preapprovals.isFetching}
+          disabled={keys.isFetching || preapprovals.isFetching || query.isFetching}
           aria-label={t(`${S}.refreshLabel`)}
         >
           <RefreshCw className={keys.isFetching ? "animate-spin" : undefined} aria-hidden="true" />
           {t("web.settings.sessions.refresh")}
         </Button>
       </div>
-      {capability && capability !== "available" && (
+      {query.isPending ? (
+        <p role="status" className="text-muted-foreground text-sm">
+          {t("web.settings.accountSignIn.loading")}
+        </p>
+      ) : query.isError ? (
+        <div
+          role="alert"
+          className="surface-panel-subtle flex flex-wrap items-center gap-3 p-3 text-sm"
+        >
+          <p>{t("web.settings.accountSignIn.loadFailed")}</p>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void query.refetch()}
+            disabled={query.isFetching}
+          >
+            {t("common.retry")}
+          </Button>
+        </div>
+      ) : capability && capability !== "available" ? (
         <p className="surface-panel-subtle text-muted-foreground p-3 text-sm">
           {capability === "disabled" ? t(`${P}.off`) : t(`${S}.unavailable`)}
         </p>
-      )}
+      ) : null}
       {keys.isPending ? (
         <p role="status" className="text-muted-foreground flex items-center gap-2 text-sm">
           <Loader2 className="size-4 animate-spin" aria-hidden="true" />
@@ -159,26 +181,37 @@ export function AdminAppKeysPanel({
         <p className="text-muted-foreground py-2 text-sm">{t(`${P}.empty`)}</p>
       ) : (
         <>
-          {data?.person_key && (
+          {(enrollment || data?.person_key) && (
             <SettingsGroup title={t(`${S}.personKey.title`)} flush>
               <div className="flex flex-wrap items-center gap-3 py-2">
                 <KeyRound className="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
                 <p className="min-w-0 flex-1 basis-60 text-sm">
-                  {formatDateTime(data.person_key.enrolled_at, { seconds: false })}
-                  {data.person_key.enrolled_ip_address && (
-                    <span className="text-muted-foreground block text-xs">
-                      {t("web.settings.appKeys.row.enrolledFrom", {
-                        address: <bdi dir="ltr">{data.person_key.enrolled_ip_address}</bdi>,
-                      })}
-                    </span>
+                  {data?.person_key ? (
+                    <>
+                      {enrollment
+                        ? t(`${P}.personKey.description`, {
+                            username,
+                            date: formatDateTime(data.person_key.enrolled_at, { seconds: false }),
+                          })
+                        : formatDateTime(data.person_key.enrolled_at, { seconds: false })}
+                      {data.person_key.enrolled_ip_address && (
+                        <span className="text-muted-foreground block text-xs">
+                          {t("web.settings.appKeys.row.enrolledFrom", {
+                            address: <bdi dir="ltr">{data.person_key.enrolled_ip_address}</bdi>,
+                          })}
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    t(`${P}.personKey.none`, { username })
                   )}
-                  {data.person_key.provider_bound && (
+                  {data?.person_key?.provider_bound && (
                     <Badge variant="outline" className="ms-2">
                       {t("web.settings.appKeys.row.provider")}
                     </Badge>
                   )}
                 </p>
-                {manageable && (
+                {manageable && data?.person_key && (
                   <Button size="sm" variant="outline" onClick={() => open({ kind: "person" })}>
                     {t(`${P}.personKey.remove`)}
                   </Button>

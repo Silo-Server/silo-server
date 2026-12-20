@@ -2,14 +2,11 @@ package appkeys
 
 import (
 	"bytes"
-	"crypto/ecdsa"
-	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
-	"math/big"
 	"time"
 )
 
@@ -19,7 +16,7 @@ type Envelope struct {
 	KeyID string `json:"kid"`
 	// Payload is base64url of the UTF-8 JSON payload, exactly as sent.
 	Payload string `json:"payload"`
-	// Sig is base64url of the 64-byte r || s signature.
+	// Sig is base64url of the ML-DSA-44 verification key and signature.
 	Sig string `json:"sig"`
 	// DeviceSig is the device key's signature over the same bytes, on the
 	// purposes that enroll a device key; nil elsewhere.
@@ -112,21 +109,24 @@ func (e Envelope) VerifySignature(purpose Purpose, key PublicKey) ([]byte, error
 	return payload, nil
 }
 
-// verifyRawSignature checks a base64url r || s ECDSA P-256 signature over
-// SHA-256 of msg. Any valid (r, s) passes, a high s included.
+// Check the signature even when the commitment differs. Unknown key IDs
+// take the same verification path through DecoyVerify.
 func verifyRawSignature(key PublicKey, msg []byte, encodedSig string) bool {
-	sig, err := decodeB64(encodedSig)
-	if err != nil || len(sig) != SignatureSize {
+	if len(encodedSig) != encoding.EncodedLen(SignatureSize) {
 		return false
 	}
-	pub, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), key.raw[:])
+	proof, err := decodeB64(encodedSig)
+	if err != nil || len(proof) != SignatureSize {
+		return false
+	}
+	params := mldsa.MLDSA44()
+	encodedKey := proof[:params.PublicKeySize()]
+	vk, err := mldsa.NewPublicKey(params, encodedKey)
 	if err != nil {
 		return false
 	}
-	digest := sha256.Sum256(msg)
-	r := new(big.Int).SetBytes(sig[:SignatureSize/2])
-	s := new(big.Int).SetBytes(sig[SignatureSize/2:])
-	return ecdsa.Verify(pub, digest[:], r, s)
+	commitment := sha256.Sum256(encodedKey)
+	return mldsa.Verify(vk, msg, proof[len(encodedKey):], nil) == nil && commitment == key.raw
 }
 
 // Verify runs every check of a signed message for one purpose, in the
@@ -249,26 +249,11 @@ func ParseKeyBody(data []byte, purpose Purpose) (PublicKey, Envelope, error) {
 	return key, env, err
 }
 
-// decoyKey is a fixed public key nobody signs with: the P-256 base point.
-var decoyKey = func() PublicKey {
-	raw, err := hex.DecodeString("04" +
-		"6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296" +
-		"4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5")
-	if err != nil {
-		panic(err)
-	}
-	key, err := PublicKeyFromBytes(raw)
-	if err != nil {
-		panic(err)
-	}
-	return key
-}()
-
 // DecoyVerify runs one signature check of env against a key nobody holds. A
 // route calls it when the envelope names a key it doesn't hold, so that
 // refusal takes about as long as a known key's failed signature.
 func DecoyVerify(env Envelope, purpose Purpose) {
-	_ = verifyRawSignature(decoyKey, env.signingInput(purpose), env.Sig)
+	_ = verifyRawSignature(PublicKey{}, env.signingInput(purpose), env.Sig)
 }
 
 // errDuplicateMember is a JSON object that names one member twice.

@@ -25,6 +25,7 @@ const (
 	ProtocolV3                               = 3
 	FeatureBufferingQualityV1                = "buffering_quality_v1"
 	FeatureConnectionSpeedV1                 = "connection_speed_v1"
+	FeatureParallelBandwidthProbeV1          = "parallel_bandwidth_probe_v1"
 	FeatureConnectionRecoveryV1              = "connection_recovery_v1"
 	FeaturePlaybackPlanSummaryV1             = "playback_plan_summary_v1"
 	FeaturePlaybackPlanV3                    = "playback_plan_v3"

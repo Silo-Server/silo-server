@@ -94,7 +94,7 @@ Each API server syncs:
 - before a task binding write on that server returns. The write then
   publishes `cache.EventPluginTasksChanged` on `cache.ChannelAdmin`. It is
   its own event type, so listeners that rebuild on `plugins_changed`, such as
-  proxy nodes and plugin event dispatchers, ignore it;
+  the resident plugins and plugin event dispatchers, ignore it;
 - on every `cache.EventPluginTasksChanged` and `cache.EventPluginsChanged`,
   which lifecycle changes on other servers publish;
 - every `plugins.TaskSyncInterval` (one minute), and 10 seconds after a

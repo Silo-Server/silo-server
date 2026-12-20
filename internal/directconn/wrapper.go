@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/netip"
 	"strings"
+	"time"
 
 	"github.com/darthShadow/shunpike/coordination/protocol"
 	"github.com/darthShadow/shunpike/coordination/server"
@@ -14,10 +15,11 @@ import (
 
 // observedPeer is what the engine knows about the peer of one request.
 type observedPeer struct {
-	Key        protocol.NodeKey
-	Endpoint   netip.AddrPort
-	LocalPort  uint16
-	Generation uint64
+	Key         protocol.NodeKey
+	Endpoint    netip.AddrPort
+	LocalPort   uint16
+	Generation  uint64
+	SettleUntil time.Time
 }
 
 // wrapDirect replaces proxy assertions with the admitted peer's observed path
@@ -48,6 +50,10 @@ func wrapDirect(hostID string, source func(context.Context) observedPeer, lookup
 		r.RemoteAddr = endpoint.String()
 		path := netaccess.Path{Direct: &netaccess.DirectPath{HostID: hostID, PeerKey: peer.String(), DeviceID: string(entry.Ref.Device),
 			UserID: userID, Class: "direct", Policy: policyOf(entry.Policy), LocalPort: observed.LocalPort, PathGeneration: observed.Generation}}
-		next.ServeHTTP(w, r.WithContext(netaccess.WithPath(r.Context(), path)))
+		ctx := netaccess.WithPath(r.Context(), path)
+		if !observed.SettleUntil.IsZero() {
+			ctx = context.WithValue(ctx, settleDeadlineKey{}, observed.SettleUntil)
+		}
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

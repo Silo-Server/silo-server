@@ -1419,6 +1419,27 @@ func (r *EpisodeRepository) ListBySeasonID(ctx context.Context, seasonID string)
 	return scanEpisodes(rows)
 }
 
+// ListFilelessBySeasonID returns the season's listed episodes that have an
+// air date and that no library holds a file for, aired or not, in episode
+// order: the episodes still to come and the aired ones still missing.
+func (r *EpisodeRepository) ListFilelessBySeasonID(ctx context.Context, seasonID string) ([]*models.Episode, error) {
+	query := `SELECT ` + episodeColumns + `
+		FROM episodes
+		WHERE season_id = $1
+		  AND NOT unlisted
+		  AND air_date IS NOT NULL
+		  AND NOT ` + episodeAvailabilityPredicate + `
+		ORDER BY episode_number ASC`
+
+	rows, err := r.pool.Query(ctx, query, seasonID)
+	if err != nil {
+		return nil, fmt.Errorf("listing fileless episodes by season_id: %w", err)
+	}
+	defer rows.Close()
+
+	return scanEpisodes(rows)
+}
+
 func (r *EpisodeRepository) ListBySeasonIDs(ctx context.Context, seasonIDs []string) (map[string][]*models.Episode, error) {
 	result := make(map[string][]*models.Episode, len(seasonIDs))
 	if len(seasonIDs) == 0 {

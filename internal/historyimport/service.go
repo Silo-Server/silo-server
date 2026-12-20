@@ -64,7 +64,7 @@ type Service struct {
 	// seriesDrops and nextUp run the pass hiding the shows a source hid from
 	// its Continue Watching (see SetContinueWatchingStores).
 	seriesDrops SeriesDropStore
-	nextUp      NextUpLister
+	nextUp      NextUpEligibility
 	// now dates the drops that pass writes; nil means time.Now.
 	now func() time.Time
 

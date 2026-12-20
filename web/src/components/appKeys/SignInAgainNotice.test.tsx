@@ -46,3 +46,14 @@ it("offers no action when signing in again would not help", () => {
   expect(screen.getByRole("status")).toHaveTextContent("Manage your devices in the Silo app.");
   expect(screen.queryByRole("button")).toBeNull();
 });
+
+it("keeps the current browser session while explaining app setup", () => {
+  render(
+    <MemoryRouter>
+      <SignInAgainNotice signInAgain preserveSession />
+    </MemoryRouter>,
+  );
+  expect(screen.getByRole("status")).toHaveTextContent("private browser window");
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.queryByRole("link")).toBeNull();
+});
