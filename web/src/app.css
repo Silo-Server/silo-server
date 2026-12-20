@@ -914,10 +914,13 @@ html[data-navigation-direction]::view-transition-new(main-content) {
      --primary (a brand accent may differ). Underline it instead, behind the
      pointer gate the `hover` variant uses at the top of this file. The line
      takes the foreground colour: in the link's own colour, a dark accent
-     would hide it under a title that keeps its own colour. */
+     would hide it under a title that keeps its own colour. A muted link's
+     `hover:text-foreground` is held the same way, so it gets the underline
+     too, unless it already shows a hover background (sidebar items, season
+     pills). */
   html[data-high-contrast="true"]:where([data-fine-pointer="true"]) .hover\:text-primary:hover,
   html[data-high-contrast="true"]:where([data-fine-pointer="true"])
-    a.text-muted-foreground.hover\:text-foreground:hover {
+    a.text-muted-foreground.hover\:text-foreground:not([class*="hover:bg-"]):hover {
     text-decoration-line: underline;
     text-decoration-color: var(--foreground);
   }
