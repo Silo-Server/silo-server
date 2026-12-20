@@ -914,12 +914,15 @@ Which plays this ends is decided by the row's `UpstreamPlayMethod`
   store's expiry claim retires the row in the transaction that lets the
   session expire (`ClaimNativeSessionExpiry`). The expiry hook
   (`ExpireUpstreamSession`) evicts a stale binding if the play moved.
-  The next request loads the new binding. For a play the claim retired,
-  the hook keeps a non-routable copy for the owner's final report even
-  if the next database read fails. Memory-only plays also become terminal
-  locally. For a retired play, a `Static=true` request starts a new one.
-  A request that names the retired play answers `404`, on which the client
-  negotiates again. Left routable, an expired play would be refused at every attempt,
+  The next request loads the new binding. If the cache still records
+  which binding the claim retired, the hook keeps a non-routable copy
+  for the owner's final report. A concurrent cache update or a reset
+  of the generation maps can clear that record before the hook runs.
+  In that case the final report depends on reading the retired row from
+  Postgres. Memory-only plays become terminal locally.
+  For a retired play, a `Static=true` request starts a new one. A request
+  that names the retired play answers `404`, on which the client negotiates
+  again. Left routable, an expired play would be refused at every attempt,
   because a `Static=true` request that names no play is matched to the same
   row again.
 - A request that switches play method or version starts a new upstream

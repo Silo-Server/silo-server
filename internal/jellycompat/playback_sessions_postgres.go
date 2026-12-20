@@ -1264,10 +1264,13 @@ func (d *DurableCompatPlaybackStore) LookupByRoute(compatToken, routeID string) 
 	if cachedOK && !d.shouldRevalidateToken(compatToken) {
 		return cachedSession, cachedSource, true, nil
 	}
-	if err := d.loadByCompatToken(compatToken); err != nil && !cachedOK {
+	err := d.loadByCompatToken(compatToken)
+	// A concurrent refresh can populate a cold route while invalidating
+	// our snapshot. Use the winning cache entry without another DB read.
+	session, source, ok := d.mem.FindByRoute(compatToken, routeID)
+	if err != nil && !cachedOK && !ok {
 		return nil, nil, false, err
 	}
-	session, source, ok := d.mem.FindByRoute(compatToken, routeID)
 	return session, source, ok, nil
 }
 

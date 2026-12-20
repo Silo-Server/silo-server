@@ -1193,6 +1193,33 @@ func TestDurableCompatPlaybackStoreRetireLeavesMovedPlay(t *testing.T) {
 		}
 	})
 
+	t.Run("cold route lookup uses a concurrent refresh", func(t *testing.T) {
+		id := t.Name()
+		mover.Put(PlaybackSession{ID: id, CompatToken: id, RouteItemID: "movie", ClientPlaySessionID: "client"})
+		t.Cleanup(func() { mover.Delete(id) })
+		cfg := pool.Config()
+		// Let another request populate the same cold cache after the first
+		// query completes but before the store applies its snapshot.
+		cfg.ConnConfig.Tracer = afterPlaybackRead(sync.OnceFunc(func() {
+			reader := stale.pool
+			stale.pool = pool
+			defer func() { stale.pool = reader }()
+			if play, _, ok, err := stale.LookupByRoute(id, "movie"); err != nil || !ok || play.ID != id {
+				t.Fatalf("winning lookup: %v, %v", ok, err)
+			}
+		}))
+		reader, err := pgxpool.NewWithConfig(t.Context(), cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer reader.Close()
+		stale.pool = reader
+		defer func() { stale.pool = pool }()
+		if play, _, ok, err := stale.LookupByRoute(id, "movie"); err != nil || !ok || play.ID != id {
+			t.Fatalf("lost the concurrent refresh: %v, %v", ok, err)
+		}
+	})
+
 	t.Run("expired attach cannot replay", func(t *testing.T) {
 		id, old, current := t.Name(), uuid.NewString(), uuid.NewString()
 		stale.Put(PlaybackSession{ID: id, CompatToken: id, UpstreamSessionID: current, UpstreamPlayMethod: "direct"})
