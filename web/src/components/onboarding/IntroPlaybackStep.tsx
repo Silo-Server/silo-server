@@ -43,6 +43,12 @@ export function IntroPlaybackStep({
   const languageValue = subtitleLanguage.data?.[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE]?.value;
   const needsSubtitleLanguage =
     subtitleLanguage.isSuccess && (typeof languageValue !== "string" || languageValue === "");
+  // The highest quality an administrator's limit allows, if any.
+  const qualityOptions = qualitySpec?.options ?? [];
+  const maxIndex = qualitySpec?.max
+    ? qualityOptions.findIndex((option) => option.value === qualitySpec.max)
+    : -1;
+  const maxOption = maxIndex >= 0 ? qualityOptions[maxIndex] : undefined;
 
   return (
     <>
@@ -56,16 +62,23 @@ export function IntroPlaybackStep({
             {t("web.onboarding.sheet.qualityLabel")}
           </legend>
           <div className="bg-secondary inline-flex flex-wrap gap-1 rounded-lg p-1">
-            {(qualitySpec.options ?? []).map((option) => (
+            {(qualitySpec.options ?? []).map((option, index) => (
               <ChoiceButton
                 key={option.value}
                 selected={quality === option.value}
+                // Above the profile's limit: shown, but not a choice.
+                disabled={option.value !== "auto" && maxIndex >= 0 && index > maxIndex}
                 onClick={() => onQuality(option.value)}
               >
                 {option.value === "auto" ? t("web.onboarding.sheet.qualityAuto") : option.label}
               </ChoiceButton>
             ))}
           </div>
+          {maxOption ? (
+            <p className="text-muted-foreground mt-2 text-sm">
+              {t("web.onboarding.sheet.qualityMax", { quality: maxOption.label })}
+            </p>
+          ) : null}
           {qualitySpec.device_override ? <DeviceOverrideNote /> : null}
         </fieldset>
       ) : null}
@@ -141,10 +154,12 @@ function DeviceOverrideNote() {
 
 function ChoiceButton({
   selected,
+  disabled,
   onClick,
   children,
 }: {
   selected: boolean;
+  disabled?: boolean;
   onClick: () => void;
   children: React.ReactNode;
 }) {
@@ -152,9 +167,10 @@ function ChoiceButton({
     <button
       type="button"
       aria-pressed={selected}
+      disabled={disabled}
       onClick={onClick}
       className={cn(
-        "rounded-md px-3.5 py-1.5 text-sm font-medium transition-colors",
+        "rounded-md px-3.5 py-1.5 text-sm font-medium transition-colors disabled:opacity-50",
         selected
           ? "bg-card text-foreground shadow-sm"
           : "text-muted-foreground hover:text-foreground",

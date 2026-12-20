@@ -314,21 +314,24 @@ it("hides while suspended and comes back with the choices made", () => {
   expect(calls.progress).not.toHaveBeenCalled();
 });
 
-// The server couldn't read the stored values, so the defaults shown may not
-// be what is stored: accepting them writes them.
-it("writes an unresolved choice even when it looks unchanged", async () => {
-  const unresolved = {
+// An administrator's limit caps the profile below its stored 4K: the sheet
+// shows the stored choice, higher options can't be picked, and keeping the
+// stored choice writes nothing.
+it("shows a capped quality as stored and keeps it without a write", async () => {
+  const capped = {
     ...sheet,
-    settings: sheet.settings!.map((spec) => ({ ...spec, resolved: false })),
+    settings: sheet.settings!.map((spec, i) =>
+      i === 0 ? { ...spec, value: "2160p", max: "1080p" } : spec,
+    ),
   };
-  const onClose = renderSheet("resume", unresolved);
+  const onClose = renderSheet("resume", capped);
+  expect(screen.getByText("This profile can play up to 1080p.")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "4K" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "4K" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: "1080p" })).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "Start watching" }));
   await waitFor(() => expect(onClose).toHaveBeenCalled());
-  expect(calls.order).toContain("playback.preferred_quality");
-  expect(calls.order).toContain("playback.subtitle_mode");
-  expect(calls.setting).toHaveBeenCalledWith(
-    expect.objectContaining({ key: "playback.preferred_quality", value: "auto" }),
-  );
+  expect(calls.setting).not.toHaveBeenCalled();
 });
 
 it("says when this device keeps its own setting", () => {

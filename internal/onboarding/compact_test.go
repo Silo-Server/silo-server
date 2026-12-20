@@ -9,7 +9,7 @@ import (
 )
 
 func resolved(value string) CompactPreference {
-	return CompactPreference{Value: value, Resolved: true}
+	return CompactPreference{Value: value}
 }
 
 func compactGates(recommendations bool) Gates {
@@ -142,20 +142,31 @@ func TestCompactFlowShowsStoredValuesItDoesNotOffer(t *testing.T) {
 	}
 }
 
-// A value the server couldn't read is marked, so a client writes the accepted
-// choice even if it equals the default shown; a device's own value is marked
-// too. Both stay absent in the common case.
-func TestCompactFlowMarksUnresolvedAndDeviceValues(t *testing.T) {
+// A device's own value and a quality limit are marked on their specs; both
+// stay absent in the common case.
+func TestCompactFlowMarksDeviceValuesAndLimits(t *testing.T) {
 	sheet := sheetOf(t, CompactFlowFor(t.Context(), compactGates(false), SurfaceWeb, CompactPreferences{
-		Quality:      CompactPreference{Value: "1080p", Resolved: true, DeviceOverride: true},
+		Quality:      CompactPreference{Value: "2160p", Max: "1080p", DeviceOverride: true},
 		SubtitleMode: CompactPreference{},
 	}, CompactOffers{}))
 	quality, subtitles := sheet.Settings[0], sheet.Settings[1]
-	if quality.Resolved != nil || !quality.DeviceOverride {
-		t.Errorf("quality resolved %v device_override %t, want absent and true", quality.Resolved, quality.DeviceOverride)
+	if quality.Value != "2160p" || quality.Max != "1080p" || !quality.DeviceOverride {
+		t.Errorf("quality = %+v, want the stored 2160p, max 1080p and the device override", quality)
 	}
-	if subtitles.Resolved == nil || *subtitles.Resolved || subtitles.DeviceOverride || subtitles.Value != valueAuto {
-		t.Errorf("subtitles = %+v, want resolved false at the default and no device override", subtitles)
+	if subtitles.Max != "" || subtitles.DeviceOverride || subtitles.Value != valueAuto {
+		t.Errorf("subtitles = %+v, want the default with no max or device override", subtitles)
+	}
+}
+
+// Settings that couldn't be read are left out rather than shown at their
+// defaults, which a client could write over the stored values.
+func TestCompactFlowLeavesOutUnreadableSettings(t *testing.T) {
+	sheet := sheetOf(t, CompactFlowFor(t.Context(), compactGates(false), SurfaceWeb, CompactPreferences{Unavailable: true}, CompactOffers{}))
+	if sheet.Settings != nil {
+		t.Errorf("settings = %+v, want none", sheet.Settings)
+	}
+	if sheet.Actions == nil || sheet.RequireAck == nil {
+		t.Errorf("sheet = %+v, want the rest of the sheet", sheet)
 	}
 }
 

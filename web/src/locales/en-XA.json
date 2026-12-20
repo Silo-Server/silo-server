@@ -150233,6 +150233,20 @@
       "value": "⟦Ǫûåļîţý ļîɱîţ~~~~~~⟧"
     }
   ],
+  "web.onboarding.sheet.qualityMax": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš þŕöƒîļé çåñ þļåý ûþ ţö "
+    },
+    {
+      "type": 1,
+      "value": "quality"
+    },
+    {
+      "type": 0,
+      "value": ".~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.onboarding.sheet.reload": [
     {
       "type": 0,
@@ -162444,7 +162458,7 @@
   "web.settings.gettingStarted.intro.description": [
     {
       "type": 0,
-      "value": "⟦Ţĥé ŵéļçöɱé, ǫûåļîţý ļîɱîţ åñđ šûƀţîţļéš, öñ öñé šçŕééñ.~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Å ƒéŵ ǫûîçķ šţéþš: þļåýƀåçķ šéţţîñĝš, ýöûŕ ŵåţçĥ ĥîšţöŕý åñđ ƒåṽöŕîţéš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.settings.gettingStarted.intro.replay": [

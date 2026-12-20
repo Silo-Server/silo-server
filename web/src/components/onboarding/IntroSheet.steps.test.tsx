@@ -378,16 +378,23 @@ it("keeps step 1 and owes the choices when a settings write on Next fails", asyn
   expect(calls.order).not.toContain("playback_preferences:answered");
 });
 
-it("writes an unresolved choice on Next even when it looks unchanged", async () => {
-  renderSheet({
-    ...withActions(favorites),
-    settings: base.settings!.map((spec) => ({ ...spec, resolved: false })),
-  });
-  click("Next");
-  await screen.findByText("Step 2 of 2");
-  expect(calls.setting).toHaveBeenCalledWith(
-    expect.objectContaining({ key: "playback.subtitle_mode", value: "auto" }),
-  );
+// The server couldn't read the profile's settings and left them out: there
+// is no playback step, and nothing is written for it.
+it("leaves out the playback step when the server sends no settings", async () => {
+  const { onClose } = renderSheet({ ...withActions(favorites), settings: undefined });
+  expect(screen.getByRole("dialog", { name: "Pick a few favorites" })).toBeInTheDocument();
+  expect(screen.queryByText(/^Step /)).not.toBeInTheDocument();
+  click("Not now");
+  await waitFor(() => expect(onClose).toHaveBeenCalled());
+  expect(calls.order).toEqual(["progress", "favorites:dismissed", "complete"]);
+  expect(calls.setting).not.toHaveBeenCalled();
+});
+
+it("only finishes when the server offers no step at all", async () => {
+  const { onClose } = renderSheet({ ...base, settings: undefined });
+  await waitFor(() => expect(onClose).toHaveBeenCalled());
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(calls.order).toContain("complete");
 });
 
 it("blocks Next when the first display couldn't be recorded", async () => {

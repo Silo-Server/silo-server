@@ -115,10 +115,10 @@ type SettingSpec struct {
 	Label string `json:"label,omitempty"`
 	// Value is the profile's current choice, sent on the compact sheet.
 	Value string `json:"value,omitempty"`
-	// Resolved is false, on the compact sheet, when the server could not
-	// read the profile's value and Value is the default; absent otherwise.
-	// A client then writes the accepted value even if it looks unchanged.
-	Resolved *bool `json:"resolved,omitempty"`
+	// Max is, on the compact sheet's quality spec, the highest quality this
+	// profile may play (its max_playback_quality limit); absent when there
+	// is no limit. Value may be above it: a stored choice outlives a limit.
+	Max string `json:"max,omitempty" doc:"Compact sheet, quality only: the highest quality this profile may play (an administrator's limit). Absent when there is no limit. value may be above it, because a stored choice is kept for when the limit is lifted; a client shows options above max as unavailable."`
 	// DeviceOverride is true, on the compact sheet, when the requesting
 	// device keeps its own value for the key, which a profile-wide choice
 	// doesn't change; absent otherwise.

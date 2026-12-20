@@ -104,7 +104,9 @@ export function IntroSheet({
   const startIndex = useRef(
     mode === "resume" && closedSteps ? steps.findIndex((id) => !closedSteps.includes(id)) : 0,
   ).current;
-  const nothingLeft = startIndex === -1;
+  // Nothing to show (the server left every step out, its settings included
+  // when it couldn't read them), or nothing left to resume.
+  const nothingLeft = steps.length === 0 || startIndex === -1;
   const [stepIndex, setStepIndex] = useState(Math.max(startIndex, 0));
   const step = steps[stepIndex] ?? "playback_preferences";
   const isLast = stepIndex >= steps.length - 1;
@@ -161,19 +163,15 @@ export function IntroSheet({
   const authority = useRef(captureProfileRequestContext());
 
   /**
-   * The settings writes the playback step needs. A value the server couldn't
-   * read (resolved: false) was shown as the default; the stored value may
-   * differ, so the accepted choice is written even when it looks unchanged.
+   * The settings writes the playback step needs: the choices that differ
+   * from the stored values the sheet was opened with.
    */
   function pendingWrites(): [SettingKey, string][] {
     const writes: [SettingKey, string][] = [];
-    if (qualitySpec && (quality !== initial.current.quality || qualitySpec.resolved === false)) {
+    if (qualitySpec && quality !== initial.current.quality) {
       writes.push([QUALITY_KEY, canonicalQuality(quality)]);
     }
-    if (
-      subtitleSpec &&
-      (subtitles !== initial.current.subtitles || subtitleSpec.resolved === false)
-    ) {
+    if (subtitleSpec && subtitles !== initial.current.subtitles) {
       writes.push([SUBTITLE_KEY, subtitles]);
     }
     return writes;

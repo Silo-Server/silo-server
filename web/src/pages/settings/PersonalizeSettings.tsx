@@ -37,7 +37,8 @@ export default function PersonalizeSettings() {
   const compact = capabilities.data?.compact_flow === true;
   const flow = useOnboardingFlow({ enabled: replaying && !compact });
   const intro = useCompactIntroduction();
-  const state = useOnboardingState({ enabled: replaying && compact });
+  // Read on compact servers: the button says Resume for an unfinished one.
+  const state = useOnboardingState({ enabled: compact });
   const compactFailed = replaying && compact && (intro.failed || state.isError);
   const startReplay = () => {
     setReplaying(true);
@@ -88,9 +89,17 @@ export default function PersonalizeSettings() {
           </div>
           <div className="min-w-0 flex-1 space-y-3">
             <div>
-              <h3 className="text-base font-semibold">{t("web.settings.personalize.tourTitle")}</h3>
+              {/* A compact server's replay is the stepped introduction, as on
+                  Getting started; an older server's is the feature tour. */}
+              <h3 className="text-base font-semibold">
+                {compact
+                  ? t("web.settings.gettingStarted.intro.title")
+                  : t("web.settings.personalize.tourTitle")}
+              </h3>
               <p className="text-muted-foreground mt-1 text-sm">
-                {t("web.settings.personalize.tourDescription")}
+                {compact
+                  ? t("web.settings.gettingStarted.intro.description")
+                  : t("web.settings.personalize.tourDescription")}
               </p>
             </div>
             {compactFailed ? (
@@ -114,7 +123,11 @@ export default function PersonalizeSettings() {
                 aria-busy={replaying && compact && intro.loading}
                 onClick={startReplay}
               >
-                {t("web.settings.personalize.startTour")}
+                {!compact
+                  ? t("web.settings.personalize.startTour")
+                  : state.data && !state.data.done
+                    ? t("web.settings.gettingStarted.intro.resume")
+                    : t("web.settings.gettingStarted.intro.replay")}
               </Button>
             )}
           </div>

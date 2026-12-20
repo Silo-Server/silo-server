@@ -61,7 +61,7 @@ function ProfileOnboardingGate({ children }: { children: ReactNode }) {
   const playing = usePlaybackActive();
   const showTour = capabilitiesKnown && !compact && notDone && !playing;
 
-  const sheetSlot = useVisitPrompt("introduction", wantsSheet && !dismissed);
+  const sheetSlot = useVisitPrompt(profile?.id ?? "", "introduction", wantsSheet && !dismissed);
   if (sheetSlot && !sheetChosen) setSheetChosen(true);
   const showSheet = sheetSlot && !dismissed;
 

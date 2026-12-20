@@ -6,7 +6,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
-// onboardingTasksSchema is part of Schema and migration v41. The Postgres
+// onboardingTasksSchema is part of Schema and migration v42. The Postgres
 // store creates the same table in 20261219021615_profile_onboarding_tasks.sql.
 const onboardingTasksSchema = `
 CREATE TABLE IF NOT EXISTS profile_onboarding_tasks (

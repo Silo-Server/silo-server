@@ -298,9 +298,6 @@ func TestOnboardingCompactFlowResolvesRealSettings(t *testing.T) {
 	if here[0].Value != "1080p" || !here[0].DeviceOverride || here[1].Value != "always" || here[1].DeviceOverride {
 		t.Errorf("with the device header: %+v; want the profile-wide 1080p marked as overridden here, and always", here)
 	}
-	if here[0].Resolved != nil || here[1].Resolved != nil {
-		t.Errorf("resolved values carry resolved: %v, %v; want it absent", here[0].Resolved, here[1].Resolved)
-	}
 	elsewhere := specs(owner)
 	if elsewhere[0].Value != "1080p" || elsewhere[0].DeviceOverride || elsewhere[1].Value != "always" {
 		t.Errorf("without a device header: %+v; want the profile-wide 1080p and always, no override", elsewhere)
@@ -356,9 +353,9 @@ func (failingPlaybackSettings) ResolveEffectiveSettings(context.Context, int, ha
 	return nil, errors.New("settings store unreachable")
 }
 
-// The prefill is a convenience: when resolving it fails, the sheet still
-// comes back with each choice at its default, rather than leaving Home with
-// neither the sheet nor the tour.
+// When the profile's settings can't be read, the sheet still comes back
+// (Home keeps its introduction) but without its settings: defaults shown in
+// their place could be written over the stored values.
 func TestOnboardingCompactFlowSurvivesASettingsFailure(t *testing.T) {
 	store := newScopedSectionStore(t, "p-owner")
 	deps := parityDeps(false)
@@ -366,16 +363,8 @@ func TestOnboardingCompactFlowSurvivesASettingsFailure(t *testing.T) {
 	deps.SettingValues = failingPlaybackSettings{}
 	h := newTestHandler(t, deps)
 	rec := do(t, h, http.MethodGet, Prefix+"/onboarding/flow?surface=web&format=compact", "", with(bearer(memberToken), "X-Profile-Id", "p-owner"))
-	flow := decodeOnboarding[onboarding.Flow](t, rec.Code, rec.Body.Bytes())
-	settings := flow.Steps[0].Settings
-	if len(settings) != 2 || settings[0].Value != settings[0].Default || settings[1].Value != settings[1].Default {
-		t.Fatalf("sheet settings after a settings failure = %+v, want each at its default", settings)
-	}
-	// Marked, so the client writes the accepted choice even when it equals
-	// the default shown.
-	for _, spec := range settings {
-		if spec.Resolved == nil || *spec.Resolved {
-			t.Errorf("%s resolved = %v after a settings failure, want false", spec.Key, spec.Resolved)
-		}
+	doc := decodeOnboarding[compactFlowDoc](t, rec.Code, rec.Body.Bytes())
+	if len(doc.Steps) != 1 || doc.Steps[0]["settings"] != nil || doc.Steps[0]["actions"] == nil {
+		t.Fatalf("sheet after a settings failure = %s, want no settings and the rest of the sheet", rec.Body.String())
 	}
 }

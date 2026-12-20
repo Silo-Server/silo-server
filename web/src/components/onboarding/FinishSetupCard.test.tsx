@@ -224,7 +224,7 @@ describe("FinishSetupCard", () => {
     renderCard();
     expect(screen.queryByTestId("finish-setup-card")).not.toBeInTheDocument();
     // The dismissed card keeps the visit's slot: no other prompt takes it.
-    expect(claimVisitPrompt("tip.requests_after_empty_search")).toBe(false);
+    expect(claimVisitPrompt("p1", "tip.requests_after_empty_search")).toBe(false);
   });
 
   it("offers a retry when the sheet's code fails to download", async () => {
@@ -342,7 +342,7 @@ describe("FinishSetupCard", () => {
   it("never stacks on another prompt in the same visit", () => {
     fixture.state = { done: false, last_step: "introduction" };
     fixture.tasks = [];
-    claimVisitPrompt("tip.requests_after_empty_search");
+    claimVisitPrompt("p1", "tip.requests_after_empty_search");
     renderCard();
     expect(screen.queryByTestId("finish-setup-card")).not.toBeInTheDocument();
   });

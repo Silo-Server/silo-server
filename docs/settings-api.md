@@ -713,7 +713,12 @@ unchanged. On `web` and `phone` the sheet carries:
   profile-wide value (the profile's own, else the administrator's default),
   the scope the sheet writes, so what it shows is what a choice changes; a
   value the sheet doesn't offer, such as `480p`, is added to that spec's
-  options. A spec carries `device_override: true` when the request's
+  options. The quality `value` is the stored choice even when an
+  administrator's limit (`max_playback_quality`) caps it, so keeping it writes
+  nothing and the choice takes effect when the limit is lifted. The quality
+  spec then carries `max`, the highest quality the profile may play (for
+  example `"1080p"`), and a client shows the options above it as unavailable;
+  `max` is absent when there is no limit. A spec carries `device_override: true` when the request's
   `X-Silo-Device-Id` names a device with its own value for that key: a
   profile-wide choice won't change what plays there, and a client says so
   (the web links to Settings → Your Devices). The header changes only that
@@ -721,12 +726,13 @@ unchanged. On `web` and `phone` the sheet carries:
   no override was found for that key on the device; the server also leaves it
   out when it couldn't read the device's settings, so absence isn't proof.
   Without the header nothing is marked, and an absent `device_override` says
-  nothing about any device. A missing header
-  is never an error. If resolving the values fails, the sheet
-  is still served with each `value` at its default and `resolved: false`, and
-  the server logs a warning; a client then writes the accepted choice even
-  when it equals the value shown. `resolved` is absent when the value was
-  read. Clients write a choice with `PUT /settings/values/{key}` at profile
+  nothing about any device. A missing header is never an error, and the device
+  headers are read only for `format=compact`: the server reads the first 128
+  characters of the ID, 120 of the name and 40 of the platform, and never
+  refuses a longer one. If the profile's values can't be read, the sheet is
+  served without `settings` and the server logs a warning: a client shows no
+  playback step and writes nothing for it, rather than write defaults over the
+  stored values. Clients write a choice with `PUT /settings/values/{key}` at profile
   scope, which leaves `playback.max_bitrate_kbps` as it is. The legacy
   `quality_preference` profile column isn't what playback reads, so the sheet
   doesn't use it.
@@ -761,7 +767,8 @@ Phone and web show the introduction as up to three steps, in this order:
 2. Bring your watch history: `watch_history` in `actions`.
 3. Pick favorites: `favorites` in `actions`.
 
-A missing action leaves its step out. Every step offers:
+A missing action leaves its step out, and a sheet without `settings` has no
+step 1. With no step at all, the introduction just finishes. Every step offers:
 - its own action. On step 1 that is Next, which saves the choices in the
   order described below and records `playback_preferences` `answered`. In
   place of progress `completed` it writes progress `{tour_id, last_step:
@@ -797,7 +804,7 @@ done but has a `last_step` left the introduction unfinished; the web then offers
 a "Finish setting up" card on Home instead of showing the sheet again, even
 when the first step was answered. An explicit Skip is done and gets no card.
 
-With both choices at the values read (and none `resolved: false`), there is
+With both choices at the values read, there is
 nothing to save: Start watching writes progress `completed` and then
 `playback_preferences` `answered` as a best effort, so a failed task write
 can't hold it up. With something to save, Start watching runs in an order
