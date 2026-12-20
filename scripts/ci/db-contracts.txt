@@ -2382,6 +2382,7 @@
 # move, and reports a renumber that failed. A reordered series whose provider
 # does not answer keeps its episodes.
 ./internal/metadata TestDefaultOrderSeriesMergesProvidersByNumberDB
+./internal/metadata TestDefaultOrderFallbackRequiresCompleteRefreshDB
 ./internal/metadata TestDefaultOrderRefreshUnlistsStaleSecondaryEpisodesDB
 ./internal/metadata TestDefaultOrderListingNeedsTheProvidersSeasonsDB
 ./internal/catalog TestCalendarAndUpcomingSkipUnlistedEpisodesDB

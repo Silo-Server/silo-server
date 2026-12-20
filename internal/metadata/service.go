@@ -528,6 +528,16 @@ func prefetchSearches(ctx context.Context, sharedSem chan struct{}, chain []Prov
 	return outcomes, sent
 }
 
+// PluginProvider cannot fetch seasons or episodes without its own series
+// ID. Its nil result in that case is not an answer from the plugin.
+func seriesEpisodeFetcher(p Provider, ids map[string]string) (EpisodeProvider, bool) {
+	if plugin, ok := p.(*PluginProvider); ok && ids[plugin.Slug()] == "" {
+		return nil, false
+	}
+	ep, ok := p.(EpisodeProvider)
+	return ep, ok
+}
+
 // seasonFetches returns, at each position of chain, the episode provider a
 // series asks for its seasons and the request it sends: base, in the
 // provider's episode ordering. A position holds nil when the provider is not
@@ -537,7 +547,7 @@ func seasonFetches(chain []Provider, skipLocalProvider bool, order episodeOrderS
 	providers := make([]EpisodeProvider, len(chain))
 	reqs := make([]SeasonsRequest, len(chain))
 	for i, p := range chain {
-		ep, ok := p.(EpisodeProvider)
+		ep, ok := seriesEpisodeFetcher(p, base.ProviderIDs)
 		if !ok {
 			continue
 		}
@@ -2676,6 +2686,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			}
 		}
 		sort.Ints(episodeSeasonNumbers)
+		structures.episodeSeasonCount = len(episodeSeasonNumbers)
 		if len(episodeSeasonNumbers) > 0 {
 			episodeChain, err = resolveChain("episode")
 			if err != nil {
@@ -2700,7 +2711,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			fetches := make([]episodeFetch, 0, len(episodeSeasonNumbers)*len(episodeChain))
 			for _, seasonNumber := range episodeSeasonNumbers {
 				for _, p := range episodeChain {
-					ep, ok := p.(EpisodeProvider)
+					ep, ok := seriesEpisodeFetcher(p, accumulatedIDs)
 					if !ok {
 						continue
 					}
@@ -2771,6 +2782,9 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 					markLocalEpisodeTitles(episodes)
 				}
 				structure := structures.of(p.Slug(), isIdentityHinter)
+				if err == nil {
+					structure.episodeResponses++
+				}
 				structure.episodes = append(structure.episodes, episodes...)
 			}
 		}
@@ -7566,7 +7580,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 	// the refresh that save queued applies it.
 	structureKey := episodeStructureOf(ctx).provider
 	renumbered := false
-	var renumberErr error
+	var orderErr error
 	if isCanonicalWrite && len(episodes) > 0 && structureKey != "" {
 		switch err := s.renumberSeriesEpisodes(ctx, seriesID, seasons, episodes, structureKey); {
 		case errors.Is(err, errEpisodeOrderSuperseded):
@@ -7576,7 +7590,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		case err != nil:
 			slog.WarnContext(ctx, "metadata: renumbering episodes failed; episodes left as stored", "component", "metadata",
 				"series_id", seriesID, "error", err)
-			episodes, renumberErr = nil, fmt.Errorf("renumbering episodes: %w", err)
+			episodes, orderErr = nil, fmt.Errorf("renumbering episodes: %w", err)
 		default:
 			renumbered = true
 		}
@@ -7932,7 +7946,9 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		case !isCanonicalWrite:
 			err = s.unlistCreatedEpisodes(ctx, seriesID, createdIDs, structure.defaultListing)
 		case structure.canonicalFallback != nil:
-			err = s.reconcileDefaultOrderListing(ctx, seriesID, *structure.canonicalFallback, false)
+			if err := s.reconcileDefaultOrderListing(ctx, seriesID, *structure.canonicalFallback, false); err != nil {
+				orderErr = fmt.Errorf("applying default-order fallback: %w", err)
+			}
 		case structure.defaultListing != nil:
 			err = s.reconcileDefaultOrderListing(ctx, seriesID, *structure.defaultListing, false)
 		}
@@ -7962,21 +7978,21 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		// they were; the caller fails and the next write or the scan's reconcile
 		// decides again.
 		if queueErr != nil {
-			return seriesChildWrites{}, true, errors.Join(renumberErr, artworkWriteErr, fmt.Errorf("queueing child artwork: %w", queueErr))
+			return seriesChildWrites{}, true, errors.Join(orderErr, artworkWriteErr, fmt.Errorf("queueing child artwork: %w", queueErr))
 		}
 		// A shared child whose row was not written (its upsert failed, or its
 		// artwork-only write) is no child this write applied: the caller must
 		// not advance its fingerprint, and no observation records a decision
 		// its row does not show.
 		if unwritten := childArt.unwritten(); len(unwritten) > 0 {
-			return seriesChildWrites{}, true, errors.Join(renumberErr, artworkWriteErr, fmt.Errorf("writing the rows of shared children %s failed", strings.Join(unwritten, ", ")))
+			return seriesChildWrites{}, true, errors.Join(orderErr, artworkWriteErr, fmt.Errorf("writing the rows of shared children %s failed", strings.Join(unwritten, ", ")))
 		}
 		if err := childArt.commit(ctx); err != nil {
-			return seriesChildWrites{}, true, errors.Join(renumberErr, fmt.Errorf("storing child artwork observations: %w", err))
+			return seriesChildWrites{}, true, errors.Join(orderErr, fmt.Errorf("storing child artwork observations: %w", err))
 		}
 	}
-	if renumberErr != nil {
-		return seriesChildWrites{}, true, renumberErr
+	if orderErr != nil {
+		return seriesChildWrites{}, true, orderErr
 	}
 	return createdChildren, true, nil
 }

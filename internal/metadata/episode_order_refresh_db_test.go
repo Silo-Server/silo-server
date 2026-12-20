@@ -49,11 +49,8 @@ func tvdbAt(t *testing.T, f *identifyLockFixture, series string, n int) string {
 	return episode.TvdbID
 }
 
-// A renumber that fails (here a row lock it cannot take in time) leaves the
-// episodes as stored and fails the refresh, so the job reports it instead of
-// succeeding with the old order still shown.
-func TestRefreshReportsAFailedRenumberDB(t *testing.T) {
-	pool := chainBuiltinTestPool(t)
+func shortLockTimeoutPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
 	config, err := pgxpool.ParseConfig(os.Getenv("SILO_TEST_DATABASE_URL"))
 	if err != nil {
 		t.Fatal(err)
@@ -64,6 +61,15 @@ func TestRefreshReportsAFailedRenumberDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(impatient.Close)
+	return impatient
+}
+
+// A renumber that fails (here a row lock it cannot take in time) leaves the
+// episodes as stored and fails the refresh, so the job reports it instead of
+// succeeding with the old order still shown.
+func TestRefreshReportsAFailedRenumberDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	impatient := shortLockTimeoutPool(t)
 	f := newIdentifyLockFixture(impatient)
 	series, tvdbID, _ := insertRenumberTestSeries(t, pool, 640_000_000, "Locked show")
 	if err := f.providerIDs.ReplaceByContentID(t.Context(), series, map[string]string{"tvdb": tvdbID}); err != nil {
@@ -479,6 +485,68 @@ func seedDefaultOrderAnimeSeries(t *testing.T, pool *pgxpool.Pool, f *identifyLo
 		t.Fatal(err)
 	}
 	return fx
+}
+
+// Only a confirmed empty result can hand the listing to TVDB. A lock on
+// the stale episode then forces the listing update to fail after child writes.
+func TestDefaultOrderFallbackRequiresCompleteRefreshDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	f := newIdentifyLockFixture(shortLockTimeoutPool(t))
+	ctx := t.Context()
+	seed := func(t *testing.T) (defaultOrderAnimeFixture, *languageTextProvider) {
+		t.Helper()
+		fx := seedDefaultOrderAnimeSeries(t, pool, f)
+		tvdb := &languageTextProvider{slug: "tvdb", types: []string{"series"},
+			items:    map[string]*MetadataResult{"en": {Title: "Blue Box", ProviderIDs: map[string]string{"tvdb": fx.tvdbID}}},
+			seasons:  map[string][]SeasonResult{"en": {{SeasonNumber: 1}}},
+			episodes: map[string][]EpisodeResult{"en": {{SeasonNumber: 1, EpisodeNumber: 1, Title: "Ep 1", ProviderIDs: map[string]string{"tvdb": "t1" + fx.tvdbID}}}},
+		}
+		return fx, tvdb
+	}
+	art := &languageTextProvider{slug: "artwork", types: []string{"series"}}
+	for _, tc := range []struct {
+		name     string
+		provider Provider
+	}{
+		{"missing plugin ID", &PluginProvider{capabilityID: "artwork"}},
+		{"episode 404", episodeFailingProvider{art, errors.New("artwork: HTTP 404: not found")}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fx, tvdb := seed(t)
+			req, err := f.service.prepareProcessRequest(ctx, ProcessRequest{ContentID: fx.series, Language: "en", Mode: ModeScheduledRefresh})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.service.processInternal(ctx, req, func(kind string) ([]Provider, error) {
+				if kind == "season" || kind == "episode" {
+					return []Provider{tc.provider, tvdb}, nil
+				}
+				return []Provider{tvdb}, nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			var hidden bool
+			if err := pool.QueryRow(ctx, "SELECT unlisted FROM episodes WHERE content_id = $1", fx.epS1E2Ghost).Scan(&hidden); err != nil {
+				t.Fatal(err)
+			}
+			if hidden {
+				t.Error("unknown plugin response changed the listing")
+			}
+		})
+	}
+	fx, tvdb := seed(t)
+	holder, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Rollback(context.Background()) }()
+	if _, err := holder.Exec(ctx, "SELECT 1 FROM episodes WHERE content_id = $1 FOR UPDATE", fx.epS1E2Ghost); err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.service.ProcessWithProviders(ctx, ProcessRequest{ContentID: fx.series, Language: "en", Mode: ModeScheduledRefresh}, []Provider{art, tvdb})
+	if err == nil || !strings.Contains(err.Error(), "default-order") {
+		t.Errorf("refresh error = %v, want the failed default-order listing", err)
+	}
 }
 
 // A default-order series whose providers number it differently (TMDB keeps

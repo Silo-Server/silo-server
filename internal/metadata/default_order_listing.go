@@ -118,7 +118,8 @@ func (full *providerStructures) emptyPlugin(slug string) bool {
 		return false
 	}
 	p := &full.list[i]
-	return p.seasonsAuthoritative && len(p.seasons) == 0 && len(p.episodes) == 0
+	return p.seasonsAuthoritative && len(p.seasons) == 0 && len(p.episodes) == 0 &&
+		full.episodeSeasonCount > 0 && p.episodeResponses == full.episodeSeasonCount
 }
 
 func firstRemoteEpisodeProvider(chain []Provider, full *providerStructures) string {

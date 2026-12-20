@@ -50,14 +50,16 @@ func TestDefaultOrderPluginPriority(t *testing.T) {
 		result providerStructure
 		want   string
 	}{
-		{"empty artwork plugin", providerStructure{seasonsAuthoritative: true}, "tvdb"},
-		{"failed episode fetch", providerStructure{seasonsAuthoritative: true, failed: true}, "plugin"},
-		{"unknown seasons", providerStructure{}, "plugin"},
-		{"season without episodes", providerStructure{seasonsAuthoritative: true, seasons: []SeasonResult{{SeasonNumber: 1}}}, "plugin"},
-		{"plugin numbers the series", providerStructure{seasonsAuthoritative: true, episodes: []EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 1}}}, "plugin"},
+		{"empty artwork plugin", providerStructure{episodeResponses: 2, seasonsAuthoritative: true}, "tvdb"},
+		{"one season returned 404", providerStructure{seasonsAuthoritative: true, episodeResponses: 1}, "plugin"},
+		{"failed episode fetch", providerStructure{episodeResponses: 2, seasonsAuthoritative: true, failed: true}, "plugin"},
+		{"unknown seasons", providerStructure{episodeResponses: 2}, "plugin"},
+		{"season without episodes", providerStructure{episodeResponses: 2, seasonsAuthoritative: true, seasons: []SeasonResult{{SeasonNumber: 1}}}, "plugin"},
+		{"plugin numbers the series", providerStructure{episodeResponses: 2, seasonsAuthoritative: true, episodes: []EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 1}}}, "plugin"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			full := newProviderStructures()
+			full.episodeSeasonCount = 2
 			full.episodeChain = []string{"plugin", "tvdb"}
 			tc.result.slug = "plugin"
 			*full.of("plugin", false) = tc.result

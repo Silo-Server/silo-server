@@ -24,6 +24,7 @@ type providerStructure struct {
 	// seasonsAuthoritative says its seasons call answered, so a season it
 	// doesn't list isn't in its numbering.
 	seasonsAuthoritative bool
+	episodeResponses     int // successful episode calls, excluding scoped 404s
 	seasons              []SeasonResult
 	episodes             []EpisodeResult
 }
@@ -554,7 +555,8 @@ type providerStructures struct {
 	index map[string]int
 	// episodeChain is the slugs of the Episodes chain, in order: the
 	// providers that may number the series (structureProvider).
-	episodeChain []string
+	episodeChain       []string
+	episodeSeasonCount int // seasons requested from each provider on a full refresh
 }
 
 func newProviderStructures() *providerStructures {
