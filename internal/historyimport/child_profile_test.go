@@ -2,28 +2,58 @@ package historyimport
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"sync/atomic"
 	"testing"
+
+	"github.com/Silo-Server/silo-server/internal/userdb"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
-// childProfileRepository is the personal queue fixture with account 1's
-// profile "kid" a child profile and "p" not.
-func childProfileRepository(t *testing.T) *Repository {
+// sqliteStores serves one account's SQLite user store, the backend
+// userdb.backend=sqlite selects.
+type sqliteStores struct {
+	store userstore.UserStore
+	err   error
+}
+
+func (p *sqliteStores) ForUser(context.Context, int) (userstore.UserStore, error) {
+	if p.err != nil {
+		return nil, p.err
+	}
+	return p.store, nil
+}
+
+func (p *sqliteStores) Close() error { return nil }
+
+// childProfileStores is a SQLite user store with a grown-up profile "p" and
+// a child profile "kid".
+func childProfileStores(t *testing.T) *sqliteStores {
 	t.Helper()
-	repo := personalQueueRepository(t)
-	if _, err := repo.pool.Exec(t.Context(), `INSERT INTO user_profiles(user_id,id,is_child) VALUES(1,'kid',true)`); err != nil {
+	db, err := sql.Open("sqlite3", ":memory:")
+	if err != nil {
 		t.Fatal(err)
 	}
-	return repo
+	t.Cleanup(func() { _ = db.Close() })
+	if err := userdb.InitSchema(db); err != nil {
+		t.Fatal(err)
+	}
+	store := userdb.NewSQLiteUserStore(db)
+	for _, profile := range []userstore.Profile{{ID: "p", Name: "Grown-up", IsPrimary: true}, {ID: "kid", Name: "Kid", IsChild: true}} {
+		if err := store.CreateProfile(t.Context(), profile); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return &sqliteStores{store: store}
 }
 
 // A child profile never imports on its own, whatever the policy allows: a
 // run written into one is refused before the named server is contacted.
-func TestCreateRunRefusesChildProfileDB(t *testing.T) {
+func TestCreateRunRefusesChildProfile(t *testing.T) {
 	var requests atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		requests.Add(1)
@@ -31,7 +61,7 @@ func TestCreateRunRefusesChildProfileDB(t *testing.T) {
 	}))
 	defer upstream.Close()
 	svc := policyService(PersonalImportsOwnServers)
-	svc.repo = childProfileRepository(t)
+	svc.stores = childProfileStores(t)
 	svc.jellyfin = NewJellyfinClient()
 	svc.localNetwork = allowLocalNetworkForEveryone()
 	_, err := svc.CreateRun(t.Context(), 1, CreateRunInput{ProfileID: "kid", Source: SourceTypeJellyfin,
@@ -47,30 +77,57 @@ func TestCreateRunRefusesChildProfileDB(t *testing.T) {
 	}
 }
 
-// The account-level paths (source listing, plex.tv and Emby Connect) act as
-// the request's profile: only a child profile is refused, an unknown one is
-// left to the operation, and a failed read refuses with the policy's
-// unavailable error rather than guess.
-func TestAdmitPersonalProfileDB(t *testing.T) {
-	svc := &Service{repo: childProfileRepository(t)}
+// The rule reads profiles through the user store provider, so it holds on
+// the SQLite backend too: a child profile is refused, an unknown one is left
+// to the operation, a request with no profile is refused on an account that
+// has a child profile, and a failed read refuses rather than guess.
+func TestAdmitPersonalProfileOnSQLite(t *testing.T) {
+	stores := childProfileStores(t)
+	rules := NewProfileRules(stores)
 	ctx := t.Context()
-	if err := svc.AdmitPersonalProfile(ctx, 1, "kid"); !errors.Is(err, ErrChildProfileImport) {
+	if err := rules.AdmitPersonalProfile(ctx, 1, "kid"); !errors.Is(err, ErrChildProfileImport) {
 		t.Errorf("child profile: err = %v, want ErrChildProfileImport", err)
 	}
-	for _, id := range []string{"p", "", "missing"} {
-		if err := svc.AdmitPersonalProfile(ctx, 1, id); err != nil {
+	for _, id := range []string{"p", "missing"} {
+		if err := rules.AdmitPersonalProfile(ctx, 1, id); err != nil {
 			t.Errorf("profile %q: err = %v, want nil", id, err)
 		}
 	}
-	// Another account's child profile is not this account's.
-	if err := svc.AdmitPersonalProfile(ctx, 2, "kid"); err != nil {
-		t.Errorf("another account's profile ID: err = %v, want nil", err)
+	if err := rules.AdmitPersonalProfile(ctx, 1, ""); !errors.Is(err, ErrProfileRequired) {
+		t.Errorf("no profile on an account with a child profile: err = %v, want ErrProfileRequired", err)
 	}
-	canceled, cancel := context.WithCancel(ctx)
-	cancel()
-	if err := svc.AdmitPersonalProfile(canceled, 1, "kid"); !errors.Is(err, ErrPersonalPolicyUnavailable) {
+	stores.err = errors.New("store down")
+	if err := rules.AdmitPersonalProfile(ctx, 1, "kid"); !errors.Is(err, ErrPersonalPolicyUnavailable) {
 		t.Errorf("failed read: err = %v, want ErrPersonalPolicyUnavailable", err)
 	}
+}
+
+// An account with no child profile may act without naming one.
+func TestAdmitPersonalProfileWithoutChildren(t *testing.T) {
+	stores := childProfileStores(t)
+	if _, err := stores.store.DeleteProfile(t.Context(), "kid"); err != nil {
+		t.Fatal(err)
+	}
+	if err := NewProfileRules(stores).AdmitPersonalProfile(t.Context(), 1, ""); err != nil {
+		t.Fatalf("no profile, no child profile: err = %v, want nil", err)
+	}
+}
+
+// Starting an import answers the profile's "Bring your watch history" task,
+// and never weakens an answer already stored.
+func TestRecordWatchHistoryStarted(t *testing.T) {
+	stores := childProfileStores(t)
+	ctx := t.Context()
+	NewProfileRules(stores).RecordWatchHistoryStarted(ctx, 1, "p")
+	list, err := stores.store.(*userdb.SQLiteUserStore).ListOnboardingTasks(ctx, "p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || list[0].TaskID != TaskWatchHistory || list[0].State != "answered" {
+		t.Fatalf("tasks = %+v, want watch_history answered", list)
+	}
+	// A profile that no longer exists records nothing and doesn't fail.
+	NewProfileRules(stores).RecordWatchHistoryStarted(ctx, 1, "gone")
 }
 
 // The introduction offers "Bring your watch history" only when the policy
@@ -104,13 +161,26 @@ func TestWatchHistoryOffer(t *testing.T) {
 	}
 }
 
+// Only the admin sources a person can use on their own count toward the
+// offer: Emby and Plex, not Jellyfin.
+func TestPersonallyUsableSources(t *testing.T) {
+	sources := []Source{{SourceType: SourceTypeEmby}, {SourceType: SourceTypePlex}, {SourceType: SourceTypeJellyfin}}
+	if got := PersonallyUsableSources(sources); got != 2 {
+		t.Fatalf("usable sources = %d, want 2 (Emby and Plex)", got)
+	}
+	if got := PersonallyUsableSources(sources[2:]); got != 0 {
+		t.Fatalf("a Jellyfin source alone counts %d, want 0", got)
+	}
+}
+
 // A child profile gets no offer and a policy that's off gets none either;
 // any other profile is offered what the policy and the sources leave.
 func TestWatchHistoryOfferForDB(t *testing.T) {
-	repo := childProfileRepository(t)
+	repo := personalQueueRepository(t)
+	stores := childProfileStores(t)
 	ctx := t.Context()
 	svc := policyService(PersonalImportsOwnServers)
-	svc.repo = repo
+	svc.repo, svc.stores = repo, stores
 	if offer, err := svc.WatchHistoryOfferFor(ctx, 1, "kid", []string{"simkl"}); err != nil || offer.Offered {
 		t.Fatalf("child profile: offer = %+v, err = %v; want no offer", offer, err)
 	}
@@ -118,7 +188,7 @@ func TestWatchHistoryOfferForDB(t *testing.T) {
 		t.Fatalf("own servers allowed: offer = %+v, err = %v; want an offer", offer, err)
 	}
 	off := policyService(PersonalImportsOff)
-	off.repo = repo
+	off.repo, off.stores = repo, stores
 	if offer, err := off.WatchHistoryOfferFor(ctx, 1, "p", []string{"simkl"}); err != nil || offer.Offered {
 		t.Fatalf("policy off: offer = %+v, err = %v; want no offer", offer, err)
 	}
@@ -130,24 +200,50 @@ func TestWatchHistoryOfferForDB(t *testing.T) {
 func TestQueuedPersonalRunRefusedForChildProfileDB(t *testing.T) {
 	repo := personalQueueRepository(t)
 	ctx := t.Context()
+	if _, err := repo.pool.Exec(ctx, `INSERT INTO user_profiles(user_id,id) VALUES(1,'kid')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.enqueuePersonalRun(ctx, personalRunAdmission{
+		UserID: 1, ProfileID: "kid", SourceType: SourceTypeJellyfin, ConnectionMode: ConnectionModeCustom,
+		Credentials: personalRunCredentials{BaseURL: "http://jellyfin.example", ExternalUserID: "external", ServerToken: "token"},
+	}); err != nil {
+		t.Fatalf("queueing the run: %v", err)
+	}
+	run, claim, err := repo.claimQueuedRun(ctx)
+	if err != nil || run == nil {
+		t.Fatalf("claiming the run: run = %v, err = %v", run, err)
+	}
+	svc := &Service{repo: repo, stores: childProfileStores(t)}
+	if _, err := svc.providerForClaim(ctx, run, claim); !errors.Is(err, ErrChildProfileImport) {
+		t.Fatalf("starting a child profile's queued run: err = %v, want ErrChildProfileImport", err)
+	}
+	if got := userFacingRunError(ExecutionSummary{}, ErrChildProfileImport); got != ChildProfileImportMessage {
+		t.Fatalf("the failed run reads %q, want the child profile message", got)
+	}
+	// The run monitor shows the same text, not the generic failure.
+	if got := PublicRun(Run{ErrorMessage: ChildProfileImportMessage}).ErrorMessage; got != ChildProfileImportMessage {
+		t.Fatalf("PublicRun shows %q, want the child profile message", got)
+	}
+}
+
+// A personal run queued before the admin turned personal imports off fails
+// when it starts.
+func TestQueuedPersonalRunRefusedAfterPolicyTightenedDB(t *testing.T) {
+	repo := personalQueueRepository(t)
+	ctx := t.Context()
 	if _, err := repo.enqueuePersonalRun(ctx, personalRunAdmission{
 		UserID: 1, ProfileID: "p", SourceType: SourceTypeJellyfin, ConnectionMode: ConnectionModeCustom,
 		Credentials: personalRunCredentials{BaseURL: "http://jellyfin.example", ExternalUserID: "external", ServerToken: "token"},
 	}); err != nil {
 		t.Fatalf("queueing the run: %v", err)
 	}
-	if _, err := repo.pool.Exec(ctx, `UPDATE user_profiles SET is_child = true WHERE user_id = 1 AND id = 'p'`); err != nil {
-		t.Fatal(err)
-	}
 	run, claim, err := repo.claimQueuedRun(ctx)
 	if err != nil || run == nil {
 		t.Fatalf("claiming the run: run = %v, err = %v", run, err)
 	}
-	svc := &Service{repo: repo}
-	if _, err := svc.providerForClaim(ctx, run, claim); !errors.Is(err, ErrChildProfileImport) {
-		t.Fatalf("starting a child profile's queued run: err = %v, want ErrChildProfileImport", err)
-	}
-	if got := userFacingRunError(ExecutionSummary{}, ErrChildProfileImport); got != ChildProfileImportMessage {
-		t.Fatalf("the failed run reads %q, want the child profile message", got)
+	svc := policyService(PersonalImportsOff)
+	svc.repo = repo
+	if _, err := svc.providerForClaim(ctx, run, claim); !errors.Is(err, ErrPersonalImportsOff) {
+		t.Fatalf("starting a queued run after personal imports were turned off: err = %v, want ErrPersonalImportsOff", err)
 	}
 }

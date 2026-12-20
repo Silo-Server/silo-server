@@ -2,6 +2,8 @@ package watchsync
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
 )
 
@@ -18,6 +20,32 @@ func (s *Service) SetImportPolicy(policy ImportPolicy) {
 	if s != nil {
 		s.importPolicy = policy
 	}
+}
+
+var (
+	// ErrProviderImportNotAllowed refuses turning an import on for a
+	// provider the personal import policy doesn't allow: personal imports
+	// are off, or the admin blocked the provider.
+	ErrProviderImportNotAllowed = errors.New("this server doesn't allow importing watch history from this provider")
+	// ErrImportPolicyUnavailable: the import policy could not be read, so
+	// nothing that depends on it was changed.
+	ErrImportPolicyUnavailable = errors.New("the import policy could not be read")
+)
+
+// admitProviderImport refuses turning an import on for provider when the
+// policy doesn't allow importing from it.
+func (s *Service) admitProviderImport(ctx context.Context, provider string) error {
+	if s.importPolicy == nil {
+		return nil
+	}
+	allowed, err := s.importPolicy.ProviderImportAllowed(ctx, provider)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrImportPolicyUnavailable, err)
+	}
+	if !allowed {
+		return ErrProviderImportNotAllowed
+	}
+	return nil
 }
 
 // importAllowed reports whether a sync may import from provider. It reads the
@@ -125,4 +153,18 @@ func (s *Service) refuseManualImport(ctx context.Context, userID int, profileID,
 		return nil
 	}
 	return refusal
+}
+
+// importStartRecorder records that a profile started bringing its watch
+// history in (historyimport.ProfileRules.RecordWatchHistoryStarted).
+type importStartRecorder interface {
+	RecordWatchHistoryStarted(ctx context.Context, userID int, profileID string)
+}
+
+// recordImportStarted records it through the profile import policy when the
+// policy can; best effort.
+func (s *Service) recordImportStarted(ctx context.Context, userID int, profileID string) {
+	if recorder, ok := s.profileImports.(importStartRecorder); ok {
+		recorder.RecordWatchHistoryStarted(ctx, userID, profileID)
+	}
 }

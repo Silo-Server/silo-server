@@ -2,7 +2,6 @@ package historyimport
 
 import (
 	"context"
-	"fmt"
 )
 
 // The Service's side of the personal import policy (personal_policy.go):
@@ -47,47 +46,36 @@ func (s *Service) admitPersonalRun(ctx context.Context, input CreateRunInput) er
 }
 
 // AdmitPersonalProfile refuses a personal import operation that acts as,
-// or writes into, a child profile of the account (ErrChildProfileImport).
-// profileID "" is the account acting with no profile, which a child profile
-// can't be. A profile the account doesn't hold passes here; the operation's
-// own ownership check answers it. A failed read refuses with
-// ErrPersonalPolicyUnavailable, so nothing is allowed on a guess.
+// or writes into, a child profile of the account (ProfileRules).
 func (s *Service) AdmitPersonalProfile(ctx context.Context, userID int, profileID string) error {
 	if s == nil {
 		return nil
 	}
-	return s.repo.AdmitPersonalProfile(ctx, userID, profileID)
+	return s.profileRules().AdmitPersonalProfile(ctx, userID, profileID)
 }
 
-// AdmitPersonalProfile is Service.AdmitPersonalProfile on the repository
-// alone, for the watch-provider syncs (watchsync.ProfileImportPolicy), which
-// apply the same child-profile rule.
-func (r *Repository) AdmitPersonalProfile(ctx context.Context, userID int, profileID string) error {
-	if r == nil || profileID == "" {
-		return nil
+// RecordWatchHistoryStarted records the profile's onboarding task
+// "watch_history" as answered (ProfileRules.RecordWatchHistoryStarted).
+func (s *Service) RecordWatchHistoryStarted(ctx context.Context, userID int, profileID string) {
+	if s != nil {
+		s.profileRules().RecordWatchHistoryStarted(ctx, userID, profileID)
 	}
-	child, err := r.profileIsChild(ctx, userID, profileID)
-	if err != nil {
-		return fmt.Errorf("%w: %w", ErrPersonalPolicyUnavailable, err)
-	}
-	if child {
-		return ErrChildProfileImport
-	}
-	return nil
 }
 
-// profileIsChild reports whether the account's profile is a child profile;
-// false when the account holds no such profile. It reads the same table
-// ProfileExistsForUser does.
-func (r *Repository) profileIsChild(ctx context.Context, userID int, profileID string) (bool, error) {
-	var child bool
-	if err := r.pool.QueryRow(ctx,
-		`SELECT COALESCE((SELECT is_child FROM user_profiles WHERE user_id = $1 AND id = $2), false)`,
-		userID, profileID,
-	).Scan(&child); err != nil {
-		return false, fmt.Errorf("checking for a child profile: %w", err)
+// profileRules is the installed rules, else the rules on the service's own
+// user stores.
+func (s *Service) profileRules() profileRuler {
+	if s.rules != nil {
+		return s.rules
 	}
-	return child, nil
+	return NewProfileRules(s.stores)
+}
+
+// profileRuler is what the service needs of ProfileRules; tests that don't
+// keep whole profiles replace it.
+type profileRuler interface {
+	AdmitPersonalProfile(ctx context.Context, userID int, profileID string) error
+	RecordWatchHistoryStarted(ctx context.Context, userID int, profileID string)
 }
 
 // personalRunReadsAdminSource reports whether a personal run reads only a

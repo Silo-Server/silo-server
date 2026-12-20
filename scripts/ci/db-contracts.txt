@@ -1474,11 +1474,11 @@
 ./internal/api/handlers TestWatchedFilterDoesNotFallBackToPostgres
 ./internal/historyimport TestImportRunReportsSignalChangesOncePostgres
 ./internal/historyimport TestQueuedPersonalRunRefusedForChildProfileDB
-./internal/historyimport TestCreateRunRefusesChildProfileDB
-./internal/historyimport TestAdmitPersonalProfileDB
 ./internal/historyimport TestWatchHistoryOfferForDB
 ./internal/historyimport TestPlexAdminSourceRunFromSignInSessionDB
 ./internal/historyimport TestPlexAdminSourceSessionRefusalsDB
+./internal/historyimport TestPlexAdminSourceRunFromRealPinUnderAdminSourcesDB
+./internal/historyimport TestQueuedPersonalRunRefusedAfterPolicyTightenedDB
 ./internal/api/handlers TestOnboardingWatchHistoryOfferRefusesChildProfileDB
 ./internal/metadata TestMergeKeepsTheSourceEmbeddingPostgres
 ./internal/metadata TestMergeMarksMovedProfilesStalePostgres

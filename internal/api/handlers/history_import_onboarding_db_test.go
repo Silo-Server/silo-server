@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/historyimport"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
 // The introduction's "Bring your watch history" offer, through the real
@@ -39,7 +40,7 @@ func TestOnboardingWatchHistoryOfferRefusesChildProfileDB(t *testing.T) {
 	}
 
 	offerWith := func(mode string) *HistoryImportHandler {
-		svc := historyimport.NewService(ctx, historyimport.NewRepository(pool, nil), nil)
+		svc := historyimport.NewService(ctx, historyimport.NewRepository(pool, nil), pgstore.NewPostgresProvider(pool))
 		svc.SetPersonalPolicy(historyimport.NewPersonalPolicyReader(offerSettings{historyimport.SettingPersonalImports: mode}))
 		h := NewHistoryImportHandler(svc)
 		h.SetImportProviders(func() []string { return []string{"simkl"} })

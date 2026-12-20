@@ -226,6 +226,9 @@ func runLimitsImport(t *testing.T, repo *Repository, input CreateRunInput, disco
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
 	service := NewService(ctx, repo, pgstore.NewPostgresProvider(repo.pool))
+	// The fixture keeps only the profile columns these runs write through,
+	// not the whole profile the child-profile rule reads.
+	service.rules = allowEveryProfile{}
 	service.SetLocalNetworkAccess(NewLocalNetworkAccess(nil, repo))
 	// These runs check response limits and persistence against local fixtures.
 	service.emby.limiter = nil
@@ -410,3 +413,9 @@ func TestImportRunFailsOnExpandingSourceListing(t *testing.T) {
 		})
 	}
 }
+
+// allowEveryProfile admits every profile and records nothing.
+type allowEveryProfile struct{}
+
+func (allowEveryProfile) AdmitPersonalProfile(context.Context, int, string) error { return nil }
+func (allowEveryProfile) RecordWatchHistoryStarted(context.Context, int, string)  {}

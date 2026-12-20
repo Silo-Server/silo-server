@@ -290,8 +290,12 @@ func (s *Service) UpdateConnectionConditional(ctx context.Context, userID int, p
 func (s *Service) updateConnectionSettings(ctx context.Context, userID int, profileID, providerKey string, expected *ConnectionVersion, update ConnectionUpdate) (ConnectionStatus, error) {
 	// A child profile never imports on its own: turning an import on is
 	// refused; turning one off, exports and scrobbling are not.
+	// Neither may a provider the import policy doesn't allow.
 	if enablesImport(update) {
 		if err := s.admitProfileImports(ctx, userID, profileID); err != nil {
+			return ConnectionStatus{}, err
+		}
+		if err := s.admitProviderImport(ctx, providerKey); err != nil {
 			return ConnectionStatus{}, err
 		}
 	}
@@ -319,6 +323,9 @@ func (s *Service) updateConnectionSettings(ctx context.Context, userID int, prof
 	})
 	if err != nil {
 		return ConnectionStatus{}, err
+	}
+	if enablesImport(update) {
+		s.recordImportStarted(ctx, userID, profileID)
 	}
 	return s.GetConnectionStatus(ctx, userID, profileID, providerKey)
 }
@@ -747,7 +754,14 @@ func (s *Service) persistConnection(
 	conn.LastError = ""
 
 	if !rebound {
-		return s.repo.UpsertConnection(ctx, conn)
+		saved, err := s.repo.UpsertConnection(ctx, conn)
+		// A new connection that imports starts bringing the profile's watch
+		// history in. Only a reconnection can be rebound, so this is the
+		// only path a new connection takes.
+		if err == nil && !ok && importsEnabled(saved) && s.importAllowed(ctx, providerKey) {
+			s.recordImportStarted(ctx, userID, profileID)
+		}
+		return saved, err
 	}
 	// A switch waits for any rating reconciliation of the connection to end,
 	// so no run applies the previous account's ratings after the switch.

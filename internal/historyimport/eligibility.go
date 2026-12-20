@@ -14,7 +14,7 @@ type WatchHistoryOffer struct {
 	// false.
 	Offered bool
 	// AdminSources: people may import from the sources an admin set up, and
-	// at least one is enabled.
+	// at least one they can use on their own (Emby or Plex) is enabled.
 	AdminSources bool
 	// OwnServers: people may sign in to their own Plex, Emby or Jellyfin
 	// server or account.
@@ -59,7 +59,28 @@ func (s *Service) WatchHistoryOfferFor(ctx context.Context, userID int, profileI
 	if err != nil {
 		return WatchHistoryOffer{}, err
 	}
-	return watchHistoryOffer(policy, len(sources), importProviders), nil
+	return watchHistoryOffer(policy, PersonallyUsableSources(sources), importProviders), nil
+}
+
+// PersonalSourceUsable reports whether a person can import from an admin's
+// source of sourceType on their own (createHistoryImportRun with source_id):
+// Emby with their own user name, Plex with their own plex.tv sign-in or
+// token. A Jellyfin source has no such path; only an admin-run import reads
+// it.
+func PersonalSourceUsable(sourceType string) bool {
+	return sourceType == SourceTypeEmby || sourceType == SourceTypePlex
+}
+
+// PersonallyUsableSources counts the sources a person can import from on
+// their own.
+func PersonallyUsableSources(sources []Source) int {
+	n := 0
+	for _, source := range sources {
+		if PersonalSourceUsable(source.SourceType) {
+			n++
+		}
+	}
+	return n
 }
 
 // watchHistoryOffer is WatchHistoryOfferFor's decision for a profile that

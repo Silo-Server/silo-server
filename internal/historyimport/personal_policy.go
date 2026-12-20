@@ -38,6 +38,11 @@ var (
 	// into one. A child profile never imports watch history on its own,
 	// whatever the policy says; an admin-run import may still write into it.
 	ErrChildProfileImport = errors.New("child profiles can't import watch history on their own")
+	// ErrProfileRequired: a personal import operation acting for the
+	// account, with no profile, on an account that has a child profile. The
+	// request must name the profile it acts as, so a child profile can't
+	// leave it out to act as the account.
+	ErrProfileRequired = errors.New("choose a profile before importing watch history")
 )
 
 // Messages for the refusals, safe to show the person who was refused.
@@ -90,9 +95,10 @@ func (p PersonalPolicy) OwnServersAllowed() bool {
 }
 
 // WatchProviderAllowed reports whether people may import history from the
-// watch provider with key.
+// watch provider with key: never while personal imports are off, and not
+// from a provider the admin blocked.
 func (p PersonalPolicy) WatchProviderAllowed(key string) bool {
-	return !p.blockAll && !slices.Contains(p.BlockedWatchProviders, key)
+	return p.AdminSourcesAllowed() && !p.blockAll && !slices.Contains(p.BlockedWatchProviders, key)
 }
 
 // admit checks one personal import against the policy; adminSource reports
@@ -154,6 +160,14 @@ func (r *PersonalPolicyReader) Read(ctx context.Context) (PersonalPolicy, error)
 	if r == nil || r.settings == nil {
 		return DefaultPersonalPolicy(), nil
 	}
+	if many, ok := r.settings.(settingManyReader); ok {
+		// One read, so the two settings come from the same moment.
+		values, err := many.GetMany(ctx, SettingPersonalImports, SettingBlockedWatchProviders)
+		if err != nil {
+			return PersonalPolicy{}, fmt.Errorf("%w: %w", ErrPersonalPolicyUnavailable, err)
+		}
+		return ParsePersonalPolicy(values[SettingPersonalImports], values[SettingBlockedWatchProviders]), nil
+	}
 	mode, err := r.settings.Get(ctx, SettingPersonalImports)
 	if err != nil {
 		return PersonalPolicy{}, fmt.Errorf("%w: %w", ErrPersonalPolicyUnavailable, err)
@@ -163,6 +177,11 @@ func (r *PersonalPolicyReader) Read(ctx context.Context) (PersonalPolicy, error)
 		return PersonalPolicy{}, fmt.Errorf("%w: %w", ErrPersonalPolicyUnavailable, err)
 	}
 	return ParsePersonalPolicy(mode, blocked), nil
+}
+
+// settingManyReader reads several settings in one query.
+type settingManyReader interface {
+	GetMany(ctx context.Context, keys ...string) (map[string]string, error)
 }
 
 // ProviderImportAllowed reports whether people may import history from the

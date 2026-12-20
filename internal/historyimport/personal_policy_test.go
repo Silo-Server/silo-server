@@ -79,8 +79,8 @@ func TestCreateRunRefusedByPolicyContactsNothing(t *testing.T) {
 	}
 }
 
-// Emby Connect and plex.tv sign-ins list the person's own servers, so they
-// need own servers allowed; the admin's source list needs personal imports
+// Emby Connect lists the person's own servers, so it needs own servers
+// allowed; plex.tv sign-in and the admin's source list need personal imports
 // on.
 func TestPersonalSignInsAndSourcesFollowPolicy(t *testing.T) {
 	ctx := t.Context()
@@ -88,8 +88,12 @@ func TestPersonalSignInsAndSourcesFollowPolicy(t *testing.T) {
 		svc := policyService(mode)
 		checks := map[string]error{}
 		_, checks["emby connect"] = svc.LoginConnect(ctx, 1, LoginConnectInput{Username: "u", Password: "p"})
-		_, checks["plex pin"] = svc.CreatePlexPin(ctx, 1)
-		_, checks["plex check"] = svc.CheckPlexPin(ctx, 1, "session")
+		// plex.tv sign-in is also how a person uses an admin's Plex source,
+		// so only personal imports off refuses it.
+		if mode == PersonalImportsOff {
+			_, checks["plex pin"] = svc.CreatePlexPin(ctx, 1)
+			_, checks["plex check"] = svc.CheckPlexPin(ctx, 1, "session")
+		}
 		for name, err := range checks {
 			if _, refused := PersonalPolicyMessage(err); !refused {
 				t.Errorf("mode %q, %s: err = %v, want a policy refusal", mode, name, err)
@@ -114,5 +118,53 @@ func TestPersonalPolicyFailsClosed(t *testing.T) {
 	}
 	if got := ParsePersonalPolicy("", ""); !got.OwnServersAllowed() || !got.WatchProviderAllowed("simkl") {
 		t.Fatalf("unset policy is not today's behavior: %+v", got)
+	}
+}
+
+// Personal imports off means no watch provider either: the policy read,
+// syncs and the connection switches all ask WatchProviderAllowed.
+func TestPersonalImportsOffBlocksWatchProviders(t *testing.T) {
+	if ParsePersonalPolicy(PersonalImportsOff, "").WatchProviderAllowed("simkl") {
+		t.Fatal("a watch provider is allowed with personal imports off")
+	}
+	allowed, err := NewPersonalPolicyReader(policySettings{SettingPersonalImports: PersonalImportsOff}).ProviderImportAllowed(t.Context(), "simkl")
+	if err != nil || allowed {
+		t.Fatalf("provider import with personal imports off: allowed %v, err %v", allowed, err)
+	}
+	if !ParsePersonalPolicy(PersonalImportsAdminSources, "").WatchProviderAllowed("simkl") {
+		t.Fatal("admin_sources blocked an unblocked watch provider")
+	}
+}
+
+// manySettings reads both settings in one call and counts the calls.
+type manySettings struct {
+	values map[string]string
+	calls  int
+}
+
+func (s *manySettings) Get(context.Context, string) (string, error) {
+	return "", errors.New("Get used where GetMany is available")
+}
+
+func (s *manySettings) GetMany(_ context.Context, keys ...string) (map[string]string, error) {
+	s.calls++
+	out := map[string]string{}
+	for _, key := range keys {
+		if value, ok := s.values[key]; ok {
+			out[key] = value
+		}
+	}
+	return out, nil
+}
+
+// The policy's two settings are read in one query when the store can.
+func TestPersonalPolicyReadsBothSettingsAtOnce(t *testing.T) {
+	settings := &manySettings{values: map[string]string{SettingPersonalImports: PersonalImportsAdminSources, SettingBlockedWatchProviders: `["simkl"]`}}
+	policy, err := NewPersonalPolicyReader(settings).Read(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings.calls != 1 || policy.PersonalImports != PersonalImportsAdminSources || policy.WatchProviderAllowed("simkl") {
+		t.Fatalf("calls = %d, policy = %+v; want one read of both settings", settings.calls, policy)
 	}
 }

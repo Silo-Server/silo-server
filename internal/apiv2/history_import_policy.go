@@ -81,7 +81,7 @@ func registerHistoryImportPolicy(reg *Registry) {
 	read := Operation{
 		Operation: humaOp(http.MethodGet, Prefix+"/history-imports/policy", "getHistoryImportPolicy", "history-imports",
 			"Say what the caller may import watch history from on their own under the server's personal import policy."),
-		Class: ClassProfileScoped, ProfileOptional: true, ServiceBacked: true,
+		Class: ClassProfileScoped, ProfileOptional: true, HouseholdProfileGate: true, ServiceBacked: true,
 	}
 	Register(reg, withOrigins(read, grantedRefusedExternalReads), reg.getHistoryImportPolicy)
 
@@ -99,7 +99,8 @@ func registerHistoryImportPolicy(reg *Registry) {
 
 // historyImportPolicyProviders lists the installed watch providers that can
 // import history, with whether policy allows each.
-func (reg *Registry) historyImportPolicyProviders(policy historyimport.PersonalPolicy) []HistoryImportPolicyProvider {
+// A child profile may import from none of them.
+func (reg *Registry) historyImportPolicyProviders(policy historyimport.PersonalPolicy, child bool) []HistoryImportPolicyProvider {
 	out := []HistoryImportPolicyProvider{}
 	if reg.deps.WatchProviders == nil {
 		return out
@@ -108,7 +109,7 @@ func (reg *Registry) historyImportPolicyProviders(policy historyimport.PersonalP
 		if !watchsync.CapabilitiesImport(row.Capabilities) {
 			continue
 		}
-		out = append(out, HistoryImportPolicyProvider{Key: row.Key, DisplayName: row.DisplayName, Allowed: policy.WatchProviderAllowed(row.Key)})
+		out = append(out, HistoryImportPolicyProvider{Key: row.Key, DisplayName: row.DisplayName, Allowed: policy.WatchProviderAllowed(row.Key) && !child})
 	}
 	return out
 }
@@ -140,7 +141,7 @@ func (reg *Registry) getHistoryImportPolicy(ctx context.Context, _ *struct{}) (*
 			PersonalImports:     policy.PersonalImports,
 			AdminSourcesAllowed: policy.AdminSourcesAllowed() && !child,
 			OwnServersAllowed:   policy.OwnServersAllowed() && !child,
-			WatchProviders:      reg.historyImportPolicyProviders(policy),
+			WatchProviders:      reg.historyImportPolicyProviders(policy, child),
 			ChildProfile:        child,
 		},
 	}, nil
@@ -157,7 +158,7 @@ func (reg *Registry) adminHistoryImportPolicyOf(ctx context.Context, effective m
 		Body: AdminHistoryImportPolicy{
 			PersonalImports:       policy.PersonalImports,
 			BlockedWatchProviders: keys,
-			WatchProviders:        reg.historyImportPolicyProviders(policy),
+			WatchProviders:        reg.historyImportPolicyProviders(policy, false),
 		},
 	}
 }

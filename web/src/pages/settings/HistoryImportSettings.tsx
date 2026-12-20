@@ -134,6 +134,9 @@ export default function HistoryImportSettings() {
     () => new Map(profiles.map((item) => [item.id, item.name])),
     [profiles],
   );
+  // A child profile never imports on its own, so it isn't a target here
+  // either; an admin imports for it from Admin > History Import.
+  const importTargets = useMemo(() => profiles.filter((item) => !item.is_child), [profiles]);
   const { data: recentRuns = [] } = useHistoryImportRuns();
   const { data: importCapability } = useHistoryImportCapability();
   // Child profiles never import on their own. Elsewhere the server's policy
@@ -1056,7 +1059,7 @@ export default function HistoryImportSettings() {
                       <SelectValue placeholder={t("web.settings.historyImport.chooseProfile")} />
                     </SelectTrigger>
                     <SelectContent>
-                      {profiles.map((item) => (
+                      {importTargets.map((item) => (
                         <SelectItem key={item.id} value={item.id}>
                           {item.name}
                         </SelectItem>

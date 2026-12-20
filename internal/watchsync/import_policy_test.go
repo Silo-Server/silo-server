@@ -3,8 +3,12 @@ package watchsync
 import (
 	"context"
 	"errors"
+	"slices"
+	"sync"
 	"testing"
+	"time"
 
+	"github.com/Silo-Server/silo-server/internal/historyimport"
 	"github.com/Silo-Server/silo-server/internal/userdb"
 )
 
@@ -166,3 +170,129 @@ func TestNewConnectionForChildProfileStartsWithoutImports(t *testing.T) {
 		t.Fatalf("grown-up's new connection = %+v, want imports on", adult)
 	}
 }
+
+// recordingProfiles is childProfiles that also records which profiles
+// started bringing their watch history in.
+type recordingProfiles struct {
+	childProfiles
+	mu       sync.Mutex
+	recorded []string
+}
+
+func (r *recordingProfiles) RecordWatchHistoryStarted(_ context.Context, _ int, profileID string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.recorded = append(r.recorded, profileID)
+}
+
+// With personal imports off, or the provider blocked, an import can't be
+// turned on; exports can.
+func TestUpdateConnectionRefusesImportThePolicyBlocks(t *testing.T) {
+	for name, policy := range map[string]ImportPolicy{
+		"personal imports off": historyimport.NewPersonalPolicyReader(importSettings{historyimport.SettingPersonalImports: historyimport.PersonalImportsOff}),
+		"provider blocked":     blockedProviders{"trakt": true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := newServiceFakeRepo()
+			service := NewService(repo, NewRegistry())
+			service.SetImportPolicy(policy)
+			repo.connections[connectionKey("trakt", 7, "adult")] = Connection{ID: "conn-adult", Provider: "trakt", UserID: 7, ProfileID: "adult", AccessToken: testAccessToken}
+			on := true
+			if _, err := service.UpdateConnection(context.Background(), 7, "adult", "trakt", ConnectionUpdate{ImportWatchedEnabled: &on}); !errors.Is(err, ErrProviderImportNotAllowed) {
+				t.Fatalf("turning an import on: err = %v, want ErrProviderImportNotAllowed", err)
+			}
+			if _, err := service.UpdateConnection(context.Background(), 7, "adult", "trakt", ConnectionUpdate{ExportWatchedEnabled: &on}); errors.Is(err, ErrProviderImportNotAllowed) {
+				t.Fatalf("turning an export on was refused")
+			}
+		})
+	}
+}
+
+// With personal imports off, a sync imports nothing, whatever the
+// connection's preferences.
+func TestSyncSkipsImportsWithPersonalImportsOff(t *testing.T) {
+	repo := newServiceFakeRepo()
+	progressCalled, fetchCalls := false, 0
+	service := NewService(repo, registryWith(t, rateLimitedImporterStub{progressCalled: &progressCalled, fetchCalls: &fetchCalls})).
+		WithMatcher(matchedMatcherStub{mediaItemID: testMovieMediaID}).
+		WithWatchState(noopWatchState{}).
+		WithUserStoreProvider(staticStoreProvider{store: userdb.NewSQLiteUserStore(openUserDB(t))})
+	service.SetImportPolicy(historyimport.NewPersonalPolicyReader(importSettings{historyimport.SettingPersonalImports: historyimport.PersonalImportsOff}))
+	conn := Connection{ID: "conn-1", Provider: "trakt", UserID: 7, ProfileID: "profile-1", AccessToken: testAccessToken, ImportWatchedEnabled: true, ImportProgressEnabled: true}
+	repo.connections[connectionKey("trakt", 7, "profile-1")] = conn
+	_ = service.SyncConnection(context.Background(), conn, "scheduled")
+	if fetchCalls != 0 || progressCalled {
+		t.Fatalf("watched reads = %d, progress read = %v; want none with personal imports off", fetchCalls, progressCalled)
+	}
+}
+
+// A manual sync of a blocked provider is accepted and runs without its
+// imports: the person can't lift the admin's block, and exports go on.
+func TestManualSyncOfBlockedProviderRunsWithoutImports(t *testing.T) {
+	repo := newServiceFakeRepo()
+	progressCalled, fetchCalls := false, 0
+	service := NewService(repo, registryWith(t, rateLimitedImporterStub{progressCalled: &progressCalled, fetchCalls: &fetchCalls})).
+		WithMatcher(matchedMatcherStub{mediaItemID: testMovieMediaID}).
+		WithWatchState(noopWatchState{}).
+		WithUserStoreProvider(staticStoreProvider{store: userdb.NewSQLiteUserStore(openUserDB(t))})
+	service.SetImportPolicy(blockedProviders{"trakt": true})
+	repo.connections[connectionKey("trakt", 7, "profile-1")] = Connection{ID: "conn-1", Provider: "trakt", UserID: 7, ProfileID: "profile-1", AccessToken: testAccessToken, ImportWatchedEnabled: true}
+
+	result, err := service.RequestManualSync(context.Background(), 7, "profile-1", "trakt")
+	if err != nil {
+		t.Fatalf("manual sync of a blocked provider: %v", err)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		repo.syncRunMu.Lock()
+		done := false
+		for _, run := range repo.syncRuns {
+			if run.ID == result.Run.ID && run.Status != string(SyncRunStatusQueued) && run.Status != string(SyncRunStatusRunning) {
+				done = true
+			}
+		}
+		repo.syncRunMu.Unlock()
+		if done {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the manual sync never finished")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if fetchCalls != 0 || progressCalled {
+		t.Fatalf("watched reads = %d, progress read = %v; want none from a blocked provider", fetchCalls, progressCalled)
+	}
+}
+
+// Turning an import on, or connecting with imports on, starts bringing the
+// profile's watch history in and records it; a child profile's connection,
+// which starts with imports off, records nothing.
+func TestImportStartRecordsWatchHistory(t *testing.T) {
+	repo := newServiceFakeRepo()
+	progressCalled, fetchCalls := false, 0
+	service := NewService(repo, registryWith(t, rateLimitedImporterStub{progressCalled: &progressCalled, fetchCalls: &fetchCalls}))
+	profiles := &recordingProfiles{childProfiles: childProfiles{"kid": true}}
+	service.SetProfileImportPolicy(profiles)
+	ctx := context.Background()
+
+	if _, err := service.persistConnection(ctx, "test", 1, "adult", TokenSet{AccessToken: "a"}, ProviderAccount{ID: "acct"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.persistConnection(ctx, "test", 1, "kid", TokenSet{AccessToken: "a"}, ProviderAccount{ID: "acct"}); err != nil {
+		t.Fatal(err)
+	}
+	repo.connections[connectionKey("trakt", 1, "later")] = Connection{ID: "conn-later", Provider: "trakt", UserID: 1, ProfileID: "later", AccessToken: testAccessToken}
+	on := true
+	if _, err := service.UpdateConnection(ctx, 1, "later", "trakt", ConnectionUpdate{ImportWatchedEnabled: &on}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(profiles.recorded, []string{"adult", "later"}) {
+		t.Fatalf("recorded = %v, want the grown-up's new connection and the import turned on", profiles.recorded)
+	}
+}
+
+// importSettings serves the personal import policy's settings.
+type importSettings map[string]string
+
+func (s importSettings) Get(_ context.Context, key string) (string, error) { return s[key], nil }

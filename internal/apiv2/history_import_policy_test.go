@@ -2,14 +2,18 @@ package apiv2
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/historyimport"
+	"github.com/Silo-Server/silo-server/internal/userdb"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/watchsync"
 )
 
@@ -65,8 +69,9 @@ func TestPersonalImportsLimitedToAdminSources(t *testing.T) {
 		{"/api/v2/history-imports/runs", `{"profile_id":"p-owner","source":"jellyfin","jellyfin_base_url":"https://jf.example.test","jellyfin_username":"u","jellyfin_password":"p"}`},
 		{"/api/v2/history-imports/runs", `{"profile_id":"p-owner","source":"emby","emby_base_url":"https://emby.example.test","username":"u"}`},
 		{"/api/v2/history-imports/runs", `{"profile_id":"p-owner","source":"plex","plex_base_url":"https://8.8.8.8","plex_token":"t"}`},
-		{"/api/v2/history-imports/plex/auth/pin", ``},
-		{"/api/v2/history-imports/plex/auth/check", `{"session_id":"s"}`},
+		// plex.tv sign-in stays open under admin_sources, because an admin's
+		// Plex source needs the person's own token; the run that would use
+		// it for their own server is refused above.
 		{"/api/v2/history-imports/emby-connect/login", `{"username":"u","password":"p"}`},
 	} {
 		requireProblem(t, do(t, h, http.MethodPost, request.path, request.body, mainProfile(memberToken)), TypePersonalImportNotAllowed)
@@ -169,5 +174,94 @@ func TestWatchProviderChildProfileRefusal(t *testing.T) {
 	}
 	if p := watchProviderProblem(fmt.Errorf("%w: db down", historyimport.ErrPersonalPolicyUnavailable)); p.Type != TypeDependencyUnavailable.URI() {
 		t.Fatalf("unreadable profile = %s, want dependency_unavailable", p.Type)
+	}
+}
+
+// childHouseholdImports is the real history import service and seam over a
+// SQLite user store holding the account's primary profile p-owner and a
+// child profile p-kid, with the policy read from settings.
+func childHouseholdImports(t *testing.T, settings map[string]string) Dependencies {
+	t.Helper()
+	db, err := sql.Open("sqlite3", "file:"+strings.NewReplacer("/", "_", " ", "_").Replace(t.Name())+"?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if err := userdb.InitSchema(db); err != nil {
+		t.Fatal(err)
+	}
+	store := userdb.NewSQLiteUserStore(db)
+	for _, profile := range []userstore.Profile{{ID: "p-owner", Name: "Laura", IsPrimary: true}, {ID: "p-kid", Name: "Sam", IsChild: true}} {
+		if err := store.CreateProfile(t.Context(), profile); err != nil {
+			t.Fatal(err)
+		}
+	}
+	svc := historyimport.NewService(context.Background(), nil, directUserStores{store: store})
+	svc.SetPersonalPolicy(historyimport.NewPersonalPolicyReader(policySettingReader(settings)))
+	deps := pilotDeps(nil, nil)
+	deps.CursorSecret = []byte("history-import-cursor-key")
+	deps.HistoryImports = handlers.NewHistoryImportHandler(svc)
+	deps.WatchProviders = policyWatchProviders{}
+	return deps
+}
+
+// The policy read tells a child profile it may import from nothing, watch
+// providers included, through the real service.
+func TestHistoryImportPolicyListsNoProviderForChildProfile(t *testing.T) {
+	h := newTestHandler(t, childHouseholdImports(t, nil))
+	rec := do(t, h, http.MethodGet, "/api/v2/history-imports/policy", "", with(bearer(memberToken), "X-Profile-Id", "p-kid"))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("policy read: %d %s", rec.Code, rec.Body.String())
+	}
+	var got HistoryImportPolicy
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if !got.ChildProfile || len(got.WatchProviders) == 0 {
+		t.Fatalf("policy = %+v, want child_profile and the installed providers", got)
+	}
+	for _, provider := range got.WatchProviders {
+		if provider.Allowed {
+			t.Errorf("provider %s allowed for a child profile", provider.Key)
+		}
+	}
+}
+
+// With personal imports off, no watch provider is allowed either.
+func TestHistoryImportPolicyOffAllowsNoProvider(t *testing.T) {
+	h := newTestHandler(t, policyHistoryImportDeps(map[string]string{historyimport.SettingPersonalImports: historyimport.PersonalImportsOff}))
+	for _, provider := range readHistoryImportPolicy(t, h).WatchProviders {
+		if provider.Allowed {
+			t.Errorf("provider %s allowed with personal imports off", provider.Key)
+		}
+	}
+}
+
+// A primary profile importing into the household's child profile is refused
+// through the real handler and service, before any server is contacted.
+func TestCreateHistoryImportRunIntoChildProfileRefused(t *testing.T) {
+	h := newTestHandler(t, childHouseholdImports(t, nil))
+	body := `{"profile_id":"p-kid","source":"jellyfin","jellyfin_base_url":"https://jf.example.test","jellyfin_username":"u","jellyfin_password":"p"}`
+	p := requireProblem(t, do(t, h, http.MethodPost, "/api/v2/history-imports/runs", body, mainProfile(memberToken)), TypePersonalImportNotAllowed)
+	if p.Detail != historyimport.ChildProfileImportMessage {
+		t.Fatalf("detail = %q, want the child profile message", p.Detail)
+	}
+}
+
+// On an account with a child profile, the account-level personal operations
+// need the acting profile: left out, they answer as the household profile
+// gate does.
+func TestAccountLevelImportsNeedAProfileWithAChildProfile(t *testing.T) {
+	h := newTestHandler(t, childHouseholdImports(t, nil))
+	for _, request := range []struct{ method, path, body string }{
+		{http.MethodGet, "/api/v2/history-imports/sources", ""},
+		{http.MethodGet, "/api/v2/history-imports/policy", ""},
+		{http.MethodPost, "/api/v2/history-imports/plex/auth/pin", ""},
+		{http.MethodPost, "/api/v2/history-imports/emby-connect/login", `{"username":"u","password":"p"}`},
+	} {
+		p := requireProblem(t, do(t, h, request.method, request.path, request.body, bearer(memberToken)), TypeValidationFailed)
+		if len(p.Errors) != 1 || p.Errors[0].Location != locationProfileHeader {
+			t.Errorf("%s %s: errors = %+v, want the missing X-Profile-Id", request.method, request.path, p.Errors)
+		}
 	}
 }

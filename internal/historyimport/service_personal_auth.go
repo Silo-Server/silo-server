@@ -232,3 +232,20 @@ func (s *Service) preparePlexAdminSourceWithSession(ctx context.Context, userID 
 	out.Credentials = personalRunCredentials{BaseURL: source.BaseURL, ServerToken: serverToken, AccountToken: session.AuthToken}
 	return out, nil
 }
+
+func resolveConnectionMode(input CreateRunInput) (string, error) {
+	var modes []string
+	if input.ConnectSessionID != "" {
+		modes = append(modes, ConnectionModeConnect)
+	}
+	if input.SourceID > 0 {
+		modes = append(modes, ConnectionModePredefined)
+	}
+	if strings.TrimSpace(input.ServerURL) != "" {
+		modes = append(modes, ConnectionModeCustom)
+	}
+	if len(modes) != 1 {
+		return "", fmt.Errorf("%w: choose one Emby connection method: Emby Connect, a server URL, or a saved server", ErrInvalidInput)
+	}
+	return modes[0], nil
+}

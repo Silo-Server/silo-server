@@ -487,7 +487,10 @@ func watchProviderProblem(err error) *Problem {
 	if message, refused := historyimport.PersonalPolicyMessage(err); refused {
 		return NewProblem(TypePersonalImportNotAllowed, message)
 	}
-	if errors.Is(err, historyimport.ErrPersonalPolicyUnavailable) {
+	if errors.Is(err, watchsync.ErrProviderImportNotAllowed) {
+		return NewProblem(TypePersonalImportNotAllowed, "This server doesn't allow importing watch history from this provider.")
+	}
+	if errors.Is(err, historyimport.ErrPersonalPolicyUnavailable) || errors.Is(err, watchsync.ErrImportPolicyUnavailable) {
 		return NewProblem(TypeDependencyUnavailable, "Personal imports are unavailable. No import was changed.")
 	}
 	if errors.Is(err, watchsync.ErrSettingsCleanupUnavailable) {

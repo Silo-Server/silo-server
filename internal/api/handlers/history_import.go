@@ -202,6 +202,8 @@ func historyImportAPIError(err error) *APIError {
 		return &APIError{Status: http.StatusForbidden, Code: "forbidden", Message: message, cause: err}
 	}
 	switch {
+	case errors.Is(err, historyimport.ErrProfileRequired):
+		return &APIError{Status: http.StatusBadRequest, Code: policyErrorBadRequest, Message: historyimport.ErrProfileRequired.Error(), cause: err}
 	case errors.Is(err, historyimport.ErrPersonalAdmissionUncertain):
 		return &APIError{Status: http.StatusServiceUnavailable, Code: "dependency_unavailable", Message: historyimport.ErrPersonalAdmissionUncertain.Error(), cause: err}
 	case errors.Is(err, historyimport.ErrPersonalCredentialsUnavailable), errors.Is(err, historyimport.ErrPersonalPolicyUnavailable):

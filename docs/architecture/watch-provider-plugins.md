@@ -217,13 +217,17 @@ remains process-local, without durable replay or exactly-once provider effects.
 An admin can block importing from a provider in the personal import policy
 (`history_import.blocked_watch_providers`, edited with
 `updateAdminHistoryImportPolicy`; see
-[Personal import policy](../admin-api.md#personal-import-policy)). Every sync
+[Personal import policy](../admin-api.md#personal-import-policy)). Turning
+personal imports `off` blocks every provider. Every sync
 run reads the policy when it starts. For a blocked provider the run skips the
 flows that bring data into Silo: watched history, progress, favorites,
 watchlist and ratings imports. Exports, scrobbles, list removals and dropped
 shows continue. The connection's stored preferences are not changed, so
 unblocking the provider resumes imports on the next run. A failed policy read
-skips the imports for that run. People can still connect a blocked provider.
+skips the imports for that run. People can still connect a blocked provider,
+but `updateWatchProviderConnection` refuses to turn one of its imports on with
+`403 personal_import_not_allowed`. A manual sync of a blocked provider runs and
+imports nothing.
 `getHistoryImportPolicy` lists each installed provider that can import and
 whether the policy allows it.
 
@@ -245,6 +249,11 @@ rule history import applies (see
 
 A failed profile read skips the imports for that run, starts a new connection
 with imports off, and answers the two operations `503 dependency_unavailable`.
+
+When a profile's connection starts importing (a new connection with an import
+on, or an import turned on), the server records that profile's onboarding task
+`watch_history` as `answered`, as it does when a personal history import run
+is accepted. The write is best effort and never fails the change.
 
 ## Pending watches
 

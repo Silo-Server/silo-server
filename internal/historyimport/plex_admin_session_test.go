@@ -2,10 +2,15 @@ package historyimport
 
 import (
 	"errors"
+	"io"
+	"net/http"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/Silo-Server/silo-server/internal/userdb"
 )
 
 // plexAdminSessionFixture is the personal queue fixture with an enabled
@@ -45,6 +50,8 @@ var familyServer = PlexServer{Name: "Family Plex", ClientIdentifier: "machine-1"
 // session is spent.
 func TestPlexAdminSourceRunFromSignInSessionDB(t *testing.T) {
 	svc, source := plexAdminSessionFixture(t)
+	stores := childProfileStores(t)
+	svc.stores = stores
 	ctx := t.Context()
 	session := plexSignIn(t, svc, 1, time.Now().Add(10*time.Minute), familyServer)
 
@@ -69,6 +76,11 @@ func TestPlexAdminSourceRunFromSignInSessionDB(t *testing.T) {
 	}
 	if _, err := svc.repo.GetPlexSession(ctx, 1, session.ID); !errors.Is(err, ErrPlexSessionUsed) {
 		t.Fatalf("session after the run: err = %v, want it spent", err)
+	}
+	// The import has started, so "Bring your watch history" is answered.
+	tasks, err := stores.store.(*userdb.SQLiteUserStore).ListOnboardingTasks(ctx, "p")
+	if err != nil || len(tasks) != 1 || tasks[0].TaskID != TaskWatchHistory || tasks[0].State != "answered" {
+		t.Fatalf("onboarding tasks = %+v, err = %v; want watch_history answered", tasks, err)
 	}
 }
 
@@ -99,5 +111,57 @@ func TestPlexAdminSourceSessionRefusalsDB(t *testing.T) {
 	}
 	if _, err := svc.CreateRun(ctx, 1, input(others.ID, "p")); !errors.Is(err, ErrPlexSessionUsed) {
 		t.Errorf("spent session: err = %v, want ErrPlexSessionUsed", err)
+	}
+}
+
+// plexTVStub answers the plex.tv calls of a PIN sign-in: the PIN, its
+// completion and the account's servers, here only the admin's Family Plex.
+type plexTVStub struct{}
+
+func (plexTVStub) RoundTrip(req *http.Request) (*http.Response, error) {
+	body := ""
+	switch {
+	case req.Method == http.MethodPost && req.URL.Path == "/api/v2/pins":
+		body = `{"id":7,"code":"ABCD"}`
+	case req.Method == http.MethodGet && req.URL.Path == "/api/v2/pins/7":
+		body = `{"authToken":"account-token"}`
+	case req.Method == http.MethodGet && req.URL.Path == "/api/v2/resources":
+		body = `[{"name":"Family Plex","provides":"server","clientIdentifier":"machine-1","accessToken":"server-token",
+			"connections":[{"uri":"https://plex.example.test:32400","local":false}]}]`
+	default:
+		return &http.Response{StatusCode: http.StatusNotFound, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{}, Request: req}, nil
+	}
+	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body)),
+		Header: http.Header{"Content-Type": []string{"application/json"}}, Request: req}, nil
+}
+
+// Under admin_sources a person can still sign in to plex.tv, because the
+// admin's Plex source needs their own token: the real PIN steps run, and
+// their session starts a run from that source. A run that uses the same
+// sign-in for the person's own server is still refused.
+func TestPlexAdminSourceRunFromRealPinUnderAdminSourcesDB(t *testing.T) {
+	svc, source := plexAdminSessionFixture(t)
+	svc.plex = NewPlexClient()
+	svc.plex.limiter = nil
+	svc.plex.httpClient = &http.Client{Transport: plexTVStub{}}
+	ctx := t.Context()
+
+	pin, err := svc.CreatePlexPin(ctx, 1)
+	if err != nil {
+		t.Fatalf("plex.tv sign-in under admin_sources: %v", err)
+	}
+	checked, err := svc.CheckPlexPin(ctx, 1, pin.SessionID)
+	if err != nil || !checked.Authenticated {
+		t.Fatalf("completing the sign-in: authenticated %v, err = %v", checked != nil && checked.Authenticated, err)
+	}
+	if _, err := svc.CreateRun(ctx, 1, CreateRunInput{ProfileID: "p", Source: SourceTypePlex, PlexSessionID: pin.SessionID, PlexServerID: "machine-1"}); !errors.Is(err, ErrPersonalSourceNotAllowed) {
+		t.Fatalf("own server under admin_sources: err = %v, want ErrPersonalSourceNotAllowed", err)
+	}
+	run, err := svc.CreateRun(ctx, 1, CreateRunInput{ProfileID: "p", Source: SourceTypePlex, SourceID: source.ID, PlexSessionID: pin.SessionID})
+	if err != nil {
+		t.Fatalf("admin source with the sign-in: %v", err)
+	}
+	if run.ConnectionMode != ConnectionModePredefined {
+		t.Fatalf("connection mode = %q, want predefined", run.ConnectionMode)
 	}
 }

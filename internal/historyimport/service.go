@@ -53,6 +53,8 @@ type Service struct {
 	// personalPolicy decides what people may import from on their own. Nil
 	// is the default policy, which allows everything.
 	personalPolicy *PersonalPolicyReader
+	// rules replaces the profile rules read from stores (profileRules).
+	rules profileRuler
 
 	// runSemaphore limits concurrent run goroutines to maxConcurrentRuns.
 	runSemaphore   chan struct{}
@@ -213,8 +215,8 @@ func (s *Service) LoginConnect(ctx context.Context, userID int, input LoginConne
 }
 
 func (s *Service) CreatePlexPin(ctx context.Context, userID int) (*PlexPinResponse, error) {
-	// A plex.tv sign-in lists the person's own servers.
-	if err := s.admitPersonal(ctx, false); err != nil {
+	// Also used for an admin's Plex source; own-server runs are refused later.
+	if err := s.admitPersonal(ctx, true); err != nil {
 		return nil, err
 	}
 	if err := s.repo.DeleteExpiredPlexSessions(ctx); err != nil {
@@ -248,7 +250,7 @@ func (s *Service) CreatePlexPin(ctx context.Context, userID int) (*PlexPinRespon
 }
 
 func (s *Service) CheckPlexPin(ctx context.Context, userID int, sessionID string) (*PlexCheckResponse, error) {
-	if err := s.admitPersonal(ctx, false); err != nil {
+	if err := s.admitPersonal(ctx, true); err != nil {
 		return nil, err
 	}
 	session, err := s.repo.GetPlexSession(ctx, userID, sessionID)
@@ -337,6 +339,8 @@ func (s *Service) CreateRun(ctx context.Context, userID int, input CreateRunInpu
 	}
 	s.notifyRun(created)
 	s.wakeImportQueue()
+	// The import has started: "Bring your watch history" is answered.
+	s.RecordWatchHistoryStarted(ctx, userID, created.ProfileID)
 	return created, nil
 }
 
@@ -913,23 +917,6 @@ func (s *Service) CreateSource(ctx context.Context, input CreateSourceInput) (*S
 		return nil, err
 	}
 	return s.repo.CreateSource(ctx, input)
-}
-
-func resolveConnectionMode(input CreateRunInput) (string, error) {
-	var modes []string
-	if input.ConnectSessionID != "" {
-		modes = append(modes, ConnectionModeConnect)
-	}
-	if input.SourceID > 0 {
-		modes = append(modes, ConnectionModePredefined)
-	}
-	if strings.TrimSpace(input.ServerURL) != "" {
-		modes = append(modes, ConnectionModeCustom)
-	}
-	if len(modes) != 1 {
-		return "", fmt.Errorf("%w: choose one Emby connection method: Emby Connect, a server URL, or a saved server", ErrInvalidInput)
-	}
-	return modes[0], nil
 }
 
 func recordTitle(record Record) string {
