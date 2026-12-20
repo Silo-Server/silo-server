@@ -286,9 +286,6 @@ each page of unheld sessions in one query.
 - If an end cannot stop its attempt but still records the play as stopped, a copy still
   in contact elsewhere stays until that contact stops or the attempt expires. That
   predates these rules.
-- A Jellyfin candidate whose contact stopped is judged by `UpdatedAt` on the play row.
-  Reports and segments rarely write it, so after a play moves to another server, the old
-  server's copy can still retire it. That predates these rules.
 - A server from before these rules saves no progress time, so while servers of both
   versions run, a newer server can end a play only the older one is serving. An older
   server's sweep can also save contact as progress. That delays an idle play's end, but
@@ -331,6 +328,19 @@ change, so no play can keep it from the others. For each one this server does no
 - A Jellyfin session ends through the shared compatibility expiry claim
   (`ClaimNativeSessionExpiry`), which re-checks under its lock the play's progress,
   after 31 minutes without any, or else the play row's activity. Media from a node counts.
+  For an idle copy, the claim checks shared progress over the idle window or one
+  minute, whichever is longer, to cover periodic saves during buffered playback.
+  A pause on another server gets the session manager’s default 30-minute grace.
+  After a resume the claim allows one minute for the next progress save.
+  A locked lifecycle row defers the claim. Without recent progress or a
+  state change, contact decides.
+  Servers holding the same upstream session keep their local copy when the claim
+  fails. The usual stream limits still apply. When a play moves to a different
+  upstream session, the old one can expire without retiring the new binding.
+  During a rolling upgrade, an older replica can still retire the play from
+  the grant timestamp alone, and its expiry hook can retire a play that moved
+  to another upstream session, because it hides the play by ID without
+  checking the binding.
 - An Audiobookshelf session ends after 24 hours without a holder.
 - An Audiobookshelf reported play ends 90 seconds after its last report. Closing its
   row is the claim, made only while no report has arrived since the cutoff, so a play
