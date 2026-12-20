@@ -11,7 +11,10 @@ import (
 // sysfsRoot is where DRM device facts are read; tests point it at a fixture tree.
 var sysfsRoot = "/sys"
 
-const intelPCIVendorID = "0x8086"
+const (
+	intelPCIVendorID = "0x8086"
+	amdPCIVendorID   = "0x1002"
+)
 
 // vaapiFilterForDevices returns the tone-map filter the VAAPI backend uses for
 // devices. Intel's VAAPI tone mapper turns HLG teal and inverted and crushes PQ
@@ -25,6 +28,26 @@ func vaapiFilterForDevices(devices []string) string {
 		return HardwareFilterOpenCL
 	}
 	return HardwareFilterVAAPI
+}
+
+// vaapiFilterCandidates returns the tone-map filters the VAAPI backend tries
+// on devices, in preference order. AMD's VAAPI driver refuses HDR input to
+// tonemap_vaapi, so when every device is an AMD GPU, libplacebo on Vulkan
+// comes first (VulkanFilter) and tonemap_vaapi stays as the fallback that
+// still converts SDR bases on a host without a Vulkan driver.
+func vaapiFilterCandidates(devices []string) []string {
+	if vaapiFilterForDevices(devices) == HardwareFilterOpenCL {
+		return []string{HardwareFilterSiloOpenCL, HardwareFilterOpenCL}
+	}
+	if len(devices) > 0 && !slices.ContainsFunc(devices, func(device string) bool { return !IsAMDDRMDevice(device) }) {
+		return []string{HardwareFilterLibplacebo, HardwareFilterVAAPI}
+	}
+	return []string{HardwareFilterVAAPI}
+}
+
+// IsAMDDRMDevice reports whether sysfs identifies the render node as an AMD GPU.
+func IsAMDDRMDevice(device string) bool {
+	return strings.EqualFold(drmVendor(device), amdPCIVendorID)
 }
 
 // IsIntelDRMDevice reports whether a DRM render device node belongs to an Intel

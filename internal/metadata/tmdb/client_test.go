@@ -2,17 +2,17 @@ package tmdb
 
 import (
 	"context"
-
 	"errors"
-
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -448,4 +448,113 @@ func TestGetCollectionLanguage(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A series' whole-run cast comes from its aggregate credits: the people in
+// the most episodes first, each with the character they played longest.
+func TestGetSeriesCast(t *testing.T) {
+	// A long run's credits are far larger than the cap on other responses.
+	var longRun strings.Builder
+	longRun.WriteString(`{"cast": [`)
+	for i := range 6000 {
+		fmt.Fprintf(&longRun, `{"id": %d, "name": "Extra %d", "order": %d, "total_episode_count": 1, "roles": [{"character": "Passer-by with a long credit %d", "episode_count": 1}], "profile_path": "/extra-%d.jpg", "known_for_department": "Acting", "original_name": "Extra %d"},`, 100+i, i, 100+i, i, i, i)
+	}
+	longRun.WriteString(castAggregateEntries + `]}`)
+	if longRun.Len() <= maxResponseBody {
+		t.Fatalf("long-run fixture is %d bytes, want more than %d", longRun.Len(), maxResponseBody)
+	}
+	want := []MediaCastMember{
+		{Name: "Long Runner", Character: "Sam", ProfilePath: "/long.jpg", Order: 0},
+		{Name: "Uncredited Role", Order: 1},
+		{Name: "Tie Billed First", Character: "Lee", Order: 2},
+		{Name: "Tie Billed Later", Character: "Pat", Order: 3},
+		{Name: "Guest Star", Character: "Visitor", ProfilePath: "/guest.jpg", Order: 4},
+	}
+
+	for _, tt := range []struct{ name, body string }{
+		{"ordered by episode count", `{"cast": [` + castAggregateEntries + `]}`},
+		{"larger than the usual response cap", longRun.String()},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/tv/1/aggregate_credits" {
+					t.Errorf("unexpected request for %s", r.URL.Path)
+				}
+				_, _ = w.Write([]byte(tt.body))
+			})
+			cast, err := client.GetSeriesCast(context.Background(), 1)
+			if err != nil {
+				t.Fatalf("GetSeriesCast: %v", err)
+			}
+			// The long run adds only one-episode extras after these.
+			if got := cast[:min(len(cast), len(want))]; !slices.Equal(got, want) {
+				t.Errorf("cast = %+v, want %+v", got, want)
+			}
+			if len(cast) > maxCast {
+				t.Errorf("cast holds %d people, want at most %d", len(cast), maxCast)
+			}
+		})
+	}
+}
+
+// Hand-written from TMDB's documented aggregate credits shape.
+const castAggregateEntries = `
+	{"id": 1, "name": "Guest Star", "profile_path": "/guest.jpg", "order": 0, "total_episode_count": 3,
+		"roles": [{"character": "Visitor", "episode_count": 3}]},
+	{"id": 2, "name": "Long Runner", "profile_path": "/long.jpg", "order": 40, "total_episode_count": 5000,
+		"roles": [{"character": "Young Sam", "episode_count": 20}, {"character": "Sam", "episode_count": 4980}]},
+	{"id": 3, "name": "Uncredited Role", "order": 7, "total_episode_count": 900,
+		"roles": [{"character": "", "episode_count": 900}]},
+	{"id": 4, "name": "Tie Billed Later", "order": 9, "total_episode_count": 100,
+		"roles": [{"character": "Pat", "episode_count": 100}]},
+	{"id": 5, "name": "Tie Billed First", "order": 2, "total_episode_count": 100,
+		"roles": [{"character": "Lee", "episode_count": 100}]}`
+
+type stalledCastLimiter struct{ waits atomic.Int32 }
+
+func (l *stalledCastLimiter) Wait(ctx context.Context) error {
+	l.waits.Add(1)
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(10 * time.Second):
+		return errors.New("provider unavailable")
+	}
+}
+
+func TestSeriesCastBackoff(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		limiter := &stalledCastLimiter{}
+		client := NewClientWithLimiter("test-key", limiter)
+		defer client.Close()
+
+		// Leave the rest of a short request deadline for the response.
+		short, stop := context.WithTimeout(t.Context(), time.Second)
+		defer stop()
+		if _, err := client.GetSeriesCast(short, 42); err != nil || limiter.waits.Load() != 0 {
+			t.Errorf("short deadline reached the provider: %v, waits %d", err, limiter.waits.Load())
+		}
+		// A canceled request must leave the next viewer free to fetch the cast.
+		ctx, cancel := context.WithCancel(t.Context())
+		time.AfterFunc(time.Second, cancel)
+		_, _ = client.GetSeriesCast(ctx, 42)
+		synctest.Wait()
+		start := time.Now()
+		if _, err := client.GetSeriesCast(t.Context(), 42); !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("stalled cast lookup returned %v, want deadline exceeded", err)
+		}
+		if elapsed := time.Since(start); elapsed != 5*time.Second {
+			t.Fatalf("cast lookup took %s, want 5s", elapsed)
+		}
+		// The next download poll should get the fallback without waiting again.
+		time.Sleep(30 * time.Second) //nolint:forbidigo // Advance the synctest clock to the next poll.
+		cast, err := client.GetSeriesCast(t.Context(), 42)
+		if len(cast) != 0 || err != nil || limiter.waits.Load() != 2 {
+			t.Fatalf("poll got cast %v, err %v after %d waits", cast, err, limiter.waits.Load())
+		}
+		time.Sleep(31 * time.Second) //nolint:forbidigo // Advance the synctest clock past the failure cache expiry.
+		if _, err := client.GetSeriesCast(t.Context(), 42); err == nil || limiter.waits.Load() != 3 {
+			t.Fatalf("expected a retry after a minute, got %v after %d waits", err, limiter.waits.Load())
+		}
+	})
 }
