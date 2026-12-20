@@ -63,8 +63,9 @@ make dev-backend
 When a migration is pending, the backend backs up the database before applying
 it and refuses to start if it cannot, for example when `pg_dump` 18 is not
 installed (the dev Compose file runs PostgreSQL in a container, so the host may
-have no client). For local development, add `SILO_SKIP_BACKUP_BEFORE_MIGRATE=true`
-to `.env`, or turn off backups (`backup.enabled=false`) on the Backups page. See
+have no client). For local development, add `SILO_BACKUP_BEFORE_UPGRADE=false`
+to `.env`, or turn off **Back up before upgrades** on the Backups page.
+`SILO_SKIP_BACKUP_BEFORE_MIGRATE=true` skips it for one start. See
 [backups](docs/architecture/backups.md#before-upgrades).
 
 The source-built backend listens on `:8080`, while the Vite proxy defaults to

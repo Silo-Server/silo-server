@@ -112,8 +112,40 @@ type envBackupSettings struct {
 }
 
 // beforeMigrateEnvKeys are the settings the backup before migrations takes
-// from the environment.
-var beforeMigrateEnvKeys = []string{config.BackupEnabledSettingKey, config.BackupBeforeUpgradeSettingKey}
+// from the environment, and beforeMigrateEnvVars the variables that set them.
+var (
+	beforeMigrateEnvKeys = []string{config.BackupEnabledSettingKey, config.BackupBeforeUpgradeSettingKey}
+	beforeMigrateEnvVars = []string{config.BackupEnabledEnvVar, config.BackupBeforeUpgradeEnvVar}
+)
+
+// readBeforeMigrateEnv reads the variables the backup before migrations takes
+// from the environment, and only those, so a migration job's other variables
+// can't stop it or drop them. Each is checked on its own: an invalid value is
+// logged and leaves its stored setting in force without dropping the other.
+func readBeforeMigrateEnv(getenv func(string) string) config.EnvSettings {
+	valid := map[string]string{}
+	for _, name := range beforeMigrateEnvVars {
+		value := getenv(name)
+		only := func(n string) string {
+			if n == name {
+				return value
+			}
+			return ""
+		}
+		if _, err := config.ReadEnvSettings(only, nil); err != nil {
+			slog.Warn("the backup before migrations ignores an invalid variable and uses the stored setting", "env", name, "error", err)
+			continue
+		}
+		valid[name] = value
+	}
+	env, err := config.ReadEnvSettings(func(n string) string { return valid[n] }, nil)
+	if err != nil {
+		// Each value passed on its own; nothing else is read.
+		slog.Warn("the backup before migrations uses the stored backup settings", "error", err)
+		return nil
+	}
+	return env
+}
 
 func withEnvBackupSettings(stored backup.SettingsReader, env config.EnvSettings) backup.SettingsReader {
 	all := env.Values(config.EnvScopeStored)

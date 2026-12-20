@@ -1072,15 +1072,7 @@ func main() {
 	// and SILO_BACKUP_BEFORE_UPGRADE, on every server that migrates (an API
 	// server has already refused an invalid value), so a migration job's
 	// other variables can't stop it or drop those.
-	backupEnv, backupEnvErr := config.ReadEnvSettings(func(name string) string {
-		if name == config.BackupEnabledEnvVar || name == config.BackupBeforeUpgradeEnvVar {
-			return os.Getenv(name)
-		}
-		return ""
-	}, nil)
-	if backupEnvErr != nil {
-		slog.Warn("the backup before migrations uses the stored backup.enabled and backup.before_upgrade", "error", backupEnvErr)
-	}
+	backupEnv := readBeforeMigrateEnv(os.Getenv)
 	startupMigrations := database.StartupOptions{
 		Wait:          migrationWait,
 		BeforeMigrate: beforeMigrateBackup(bc, pool, dataCipher, migrationWait, backupEnv),

@@ -2177,6 +2177,7 @@ export type MessageKey =
   | "web.admin.backups.s3.title"
   | "web.admin.backups.schedule.beforeUpgrade"
   | "web.admin.backups.schedule.beforeUpgradeDescription"
+  | "web.admin.backups.schedule.beforeUpgradeNightlyOff"
   | "web.admin.backups.schedule.enabled"
   | "web.admin.backups.schedule.enabledDescription"
   | "web.admin.backups.schedule.first"

@@ -21489,6 +21489,12 @@
       "value": "\u200F\u202ESaves the database before a new version changes it. Without this copy, a failed upgrade can only go back to the last nightly or manual backup.\u202C"
     }
   ],
+  "web.admin.backups.schedule.beforeUpgradeNightlyOff": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENightly backups is off, so Silo takes no backup before upgrades either.\u202C"
+    }
+  ],
   "web.admin.backups.schedule.enabled": [
     {
       "type": 0,

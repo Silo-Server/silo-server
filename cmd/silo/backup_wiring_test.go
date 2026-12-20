@@ -273,21 +273,39 @@ func (s storedBackupSettings) Get(_ context.Context, key string) (string, error)
 
 // SILO_BACKUP_ENABLED and SILO_BACKUP_BEFORE_UPGRADE set in the deploy that
 // also upgrades apply to the backup taken before the migrations, which runs
-// before startup stores them; the other SILO_BACKUP_* variables wait for
-// startup.
+// before startup stores them, each on its own and either way; an invalid one
+// leaves its stored setting without dropping the other. The other
+// SILO_BACKUP_* variables wait for startup: a lower keep must not rotate
+// copies away before the migrations succeed.
 func TestEnvBackupSettingsOverlayStored(t *testing.T) {
-	values := map[string]string{"SILO_BACKUP_ENABLED": "false", "SILO_BACKUP_BEFORE_UPGRADE": "false", "SILO_BACKUP_KEEP": "1"}
-	env, err := config.ReadEnvSettings(func(name string) string { return values[name] }, nil)
-	if err != nil {
-		t.Fatal(err)
+	stored := storedBackupSettings{"backup.enabled": "true", "backup.before_upgrade": "false", "backup.keep": "9"}
+	cases := map[string]struct {
+		env  map[string]string
+		want map[string]string
+	}{
+		"both, with keep": {
+			env:  map[string]string{"SILO_BACKUP_ENABLED": "false", "SILO_BACKUP_BEFORE_UPGRADE": "false", "SILO_BACKUP_KEEP": "1"},
+			want: map[string]string{"backup.enabled": "false", "backup.before_upgrade": "false", "backup.keep": "9"},
+		},
+		"before upgrade alone, on over a stored off": {
+			env:  map[string]string{"SILO_BACKUP_BEFORE_UPGRADE": "true"},
+			want: map[string]string{"backup.enabled": "true", "backup.before_upgrade": "true"},
+		},
+		"an invalid one keeps the other": {
+			env:  map[string]string{"SILO_BACKUP_ENABLED": "false", "SILO_BACKUP_BEFORE_UPGRADE": "maybe"},
+			want: map[string]string{"backup.enabled": "false", "backup.before_upgrade": "false"},
+		},
 	}
-	// Only those two apply before startup stores the rest: a lower keep
-	// must not rotate copies away before the migrations succeed.
-	settings := withEnvBackupSettings(storedBackupSettings{"backup.enabled": "true", "backup.before_upgrade": "true", "backup.keep": "9"}, env)
-	for key, want := range map[string]string{"backup.enabled": "false", "backup.before_upgrade": "false", "backup.keep": "9"} {
-		if got, _ := settings.Get(t.Context(), key); got != want {
-			t.Errorf("%s = %q, want %q", key, got, want)
-		}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			env := readBeforeMigrateEnv(func(name string) string { return tc.env[name] })
+			settings := withEnvBackupSettings(stored, env)
+			for key, want := range tc.want {
+				if got, _ := settings.Get(t.Context(), key); got != want {
+					t.Errorf("%s = %q, want %q", key, got, want)
+				}
+			}
+		})
 	}
 }
 
