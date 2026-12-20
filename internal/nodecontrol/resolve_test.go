@@ -66,6 +66,7 @@ type resolveCore struct {
 	recipes *recipeMap
 	deny    denySet
 	catalog *fakeCatalog
+	server  *Server
 	url     string
 	keys    map[int]string
 }
@@ -94,7 +95,7 @@ func newResolveCore(t *testing.T, nodeURLs map[int]string, recipes RecipeSource)
 	})
 	core := httptest.NewServer(mountForTest(server, c.nodes))
 	t.Cleanup(core.Close)
-	c.url = core.URL
+	c.server, c.url = server, core.URL
 	return c
 }
 

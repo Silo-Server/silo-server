@@ -489,3 +489,8 @@ func TestPostgresCollectionsHolding(t *testing.T) {
 		t.Fatalf("collections holding title = %v, includes another account's %s", got, c.ID)
 	}
 }
+
+func TestPostgresExpiryOrder(t *testing.T) {
+	pool := testPool(t)
+	storetest.RunExpiryOrder(t, newStore(pool, seedTestUser(t, pool, "expiry-order")))
+}

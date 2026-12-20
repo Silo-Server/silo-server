@@ -146,6 +146,11 @@ func (reg *Registry) listHistory(ctx context.Context, cursors *Cursors, in *Hist
 		}
 		items = append(items, card)
 	}
+	ptrs := make([]*CatalogItem, len(items))
+	for i := range items {
+		ptrs[i] = &items[i].CatalogItem
+	}
+	reg.attachCustomOverlaysFromContext(ctx, ptrs...)
 	return &HistoryCollectionOutput{Body: HistoryCollection{Collection: Paginated(items, next)}}, nil
 }
 

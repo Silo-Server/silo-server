@@ -8,18 +8,26 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/directconn"
+	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
+	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
+	"github.com/Silo-Server/silo-server/internal/nodepool/nodepooltest"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/playback/connectionstore"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
+	"github.com/Silo-Server/silo-server/internal/tonemap"
+	"github.com/Silo-Server/silo-server/internal/transcodenode"
 )
 
 // directOnlyContextV3 is ctx carrying the direct state of an enrolled
@@ -553,4 +561,490 @@ func TestSourceRefusedRecoveryPlansUnderTheServingHostsKeyDB(t *testing.T) {
 	if got.BandwidthLimit == nil || got.BandwidthLimit.Kbps != directLimit {
 		t.Fatalf("a recovery served over the direct path carries limit %+v, want the direct key's %d kbps", got.BandwidthLimit, directLimit)
 	}
+}
+
+// A worker that refused the mount gets one start. This start then plays on
+// another executor or ends in a retryable refusal, even if it loses its proxy.
+func TestDirectStartAfterMountRefusal(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		loseProxy      bool
+		softwareStatus int
+		wantPrefix     string
+	}{
+		{"lost proxy", true, http.StatusAccepted, "/"},
+		{"healthy proxy", false, http.StatusAccepted, testLANProxyURL},
+		{"no other worker", false, 0, ""},
+		{"lost proxy and preflight rejection", true, http.StatusUnprocessableEntity, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			response := startAfterWorkerRefusal(t, tc.loseProxy, tc.softwareStatus, false, nodepool.SourceAccessLocal)
+			if tc.wantPrefix == "" {
+				if response.Terminal == nil || response.Terminal.Reason != transcodeStartFailedReasonV3 || !response.Terminal.Retryable {
+					t.Fatalf("want retryable worker refusal, got %+v", response.Terminal)
+				}
+			} else if response.PlaybackPlan == nil || !strings.HasPrefix(response.PlaybackPlan.Stream.URL, tc.wantPrefix) {
+				t.Fatalf("want prefix %q, got plan=%+v terminal=%+v", tc.wantPrefix, response.PlaybackPlan, response.Terminal)
+			}
+		})
+	}
+}
+
+// A worker reading from the core can stage a text track on the next
+// attempt after a temporary read failure. There is no other executor. Its
+// untagged 409 keeps the retry even while the core still records the worker
+// as reading its own mount, as during a source access change.
+func TestDirectStartRetriesRelayedSubtitleStaging(t *testing.T) {
+	for _, recorded := range []string{nodepool.SourceAccessCore, nodepool.SourceAccessLocal} {
+		t.Run(recorded, func(t *testing.T) {
+			response := startAfterWorkerRefusal(t, false, 0, true, recorded)
+			if response.PlaybackPlan == nil || response.PlaybackPlan.Subtitle.Mode != playback.SubtitleBurnInV3 {
+				t.Fatalf("want a playable burn-in after retry, got plan=%+v terminal=%+v", response.PlaybackPlan, response.Terminal)
+			}
+		})
+	}
+}
+
+// startAfterWorkerRefusal starts playback where the hardware worker, which
+// the core records with recordedAccess, refuses its first start: with an
+// untagged 409 for subtitleStaging, otherwise with its mount's tagged 409, or
+// 503 when it also loses the proxy.
+func startAfterWorkerRefusal(t *testing.T, loseProxy bool, softwareStatus int, subtitleStaging bool, recordedAccess string) playback.DecisionResponseV3 {
+	t.Helper()
+	f := newDirectStartV3(t, &directStateV3{enrolled: true, device: directconn.DeviceDirect{Policy: "automatic", APIReady: true, ConnectionKey: "direct:path-1", PathGeneration: 3}}, 1)
+	file := stableToneMapTransportFileV3(t)
+	video := &file.VideoTracks[0]
+	video.Width = 1920
+	video.Height = 1080
+	file.Resolution = "1080p"
+	video.VideoRange = "HDR10"
+	video.VideoRangeType = "HDR10"
+	video.DVProfile = 0
+	video.DVBLCompatID = 0
+	video.DVConfigPresent = false
+	video.DVBLCompatIDPresent = false
+	video.DVBLPresent = false
+	video.DVRPUPresent = false
+	if subtitleStaging {
+		file.SubtitleTracks = []models.SubtitleTrack{{Index: 0, Codec: "ass"}}
+		f.request.SubtitleTrackIndex = new(0)
+	}
+	f.handler.fileResolver = mapPlaybackFileResolver{files: map[int]*models.MediaFile{file.ID: file}}
+	f.handler.FileVersionFetcher = nil
+	f.request.ClientPlaybackContext.Deliveries[playback.DeliveryClassHLSV3] = playback.DeliveryCapabilityV3{Enabled: true, SupportedOnDevice: true, VideoCodecs: []string{"h264"}, AudioDecodeCodecs: []string{"aac"}}
+	f.handler.NodeKeys = nodeauthtest.SameKey("test-secret")
+	f.handler.PlaybackConfig = func() config.PlaybackConfig {
+		return config.PlaybackConfig{TranscodeEnabled: true, HWAccel: playback.HWAccelNone, Routing: config.DefaultPlaybackRoutingPolicy()}
+	}
+	f.handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{config.PlaybackTranscodeSoftwareToneMapSettingKey: "true", config.PlaybackTranscodeHardwareToneMapSettingKey: "true"}}
+	f.handler.v3RouteNodeProbe = func(context.Context, string) bool { return true }
+	registry := playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{
+		{Name: playback.TransformationVideoToH264V3, RecipeVersion: playback.TransformationVideoToH264RecipeVersionV3, Available: true},
+		{Name: playback.TransformationAudioToAACV3, RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3, Available: true},
+		{Name: playback.TransformationHDRToSDRToneMapV3, RecipeVersion: playback.TransformationHDRToSDRToneMapRecipeVersionV3, Available: true},
+	})
+	presetLocalRegistryV3(f.handler, registry.OnlyAdvertised(nil))
+	f.handler.v3ToneMapProbe = func(context.Context, string, string, string) (tonemap.ProbeResult, error) {
+		return tonemap.ProbeResult{}, nil
+	}
+	proxies := nodepool.NewProxyPool()
+	proxies.SetNodes([]*nodepool.Node{{ID: 41, URL: testLANProxyURL, Enabled: true, Healthy: true}})
+	var refusals atomic.Int32
+	refuse := func(w http.ResponseWriter) {
+		refusals.Add(1)
+		switch {
+		case loseProxy:
+			proxies.SetNodes(nil)
+			w.Header().Set(transcodenode.SourceErrorHeader, transcodenode.MountUnresponsiveCode)
+			w.WriteHeader(http.StatusServiceUnavailable)
+		case subtitleStaging:
+			w.WriteHeader(http.StatusConflict)
+		default:
+			w.Header().Set(transcodenode.SourceErrorHeader, transcodenode.MountMismatchCode)
+			w.WriteHeader(http.StatusConflict)
+		}
+	}
+	worker := func(hardware bool) *httptest.Server {
+		caps := tonemap.Capabilities{{Mode: tonemap.ModeSoftware, Backend: tonemap.BackendSoftware, Filter: tonemap.SoftwareFilterBT2390, SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ}}}
+		if hardware {
+			caps = append(caps, tonemap.Capability{Mode: tonemap.ModeHardware, Backend: tonemap.BackendNVENC, Filter: tonemap.HardwareFilterCUDA, SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ}})
+		}
+		node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/hw-capabilities":
+				writeJSON(w, http.StatusOK, playback.HWAccelInfo{Transformations: registry.Advertised(), ToneMapCapabilities: caps})
+			case "/transcode/start":
+				if hardware && (!subtitleStaging || refusals.Load() == 0) {
+					refuse(w)
+					return
+				}
+				if softwareStatus == http.StatusUnprocessableEntity {
+					w.Header().Set(transcodenode.ToneMapExecutionErrorHeader, transcodenode.ToneMapSourcePreflightRejectedCode)
+					w.WriteHeader(softwareStatus)
+					return
+				}
+				writeJSON(w, http.StatusAccepted, transcodenode.TranscodeStartResponse{ThrottleSeconds: playback.DefaultTranscodeThrottleSeconds, ToneMapMode: tonemap.ModeSoftware})
+			default:
+				w.WriteHeader(http.StatusNoContent)
+			}
+		}))
+		t.Cleanup(node.Close)
+		return node
+	}
+	transcodes := nodepooltest.NewTranscodePool()
+	nodes := []*nodepool.Node{{ID: 1, URL: worker(true).URL, SourceAccess: recordedAccess, Enabled: true, Healthy: true}}
+	if softwareStatus != 0 {
+		nodes = append(nodes, &nodepool.Node{ID: 2, URL: worker(false).URL, Enabled: true, Healthy: true})
+	} else {
+		proxyOnlyRoutingV3(f.handler)
+	}
+	transcodes.SetNodes(nodes)
+	f.handler.NodePlanner = nodepool.NewPlanner(proxies, transcodes)
+	response, err := f.handler.StartPlaybackV2(newAuthorizedPlaybackContext(), f.caller, f.request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if refusals.Load() != 1 {
+		t.Fatalf("mount refusals = %d, want one", refusals.Load())
+	}
+	return response
+}
+
+// A device's engine counts its path to the API host as direct before the host
+// does, so a start that asks for direct can find the host's path not ready yet.
+// The start reads the device through AwaitDevice, which waits for the host to
+// confirm a path the device already confirms, and plans on what it then reads:
+// the direct path. So does a replan that asks for direct. A start that asks for
+// regular, a seek re-anchor, which keeps its session's transport, and the probe
+// redirect, which reads no path, never wait.
+func TestDirectStartPlansOnThePathTheReadWaitedFor(t *testing.T) {
+	settled := directconn.DeviceDirect{Policy: directPolicyDirectOnlyV3, APIReady: true, ConnectionKey: "direct:path-1", PathGeneration: 3}
+	state := &directStateV3{enrolled: true, device: directconn.DeviceDirect{Policy: directPolicyDirectOnlyV3}, settled: &settled}
+	f := newDirectStartV3(t, state, 0)
+	started, err := f.handler.StartPlaybackV2(newAuthorizedPlaybackContext(), f.caller, f.request)
+	if err != nil || started.PlaybackPlan == nil {
+		t.Fatalf("start: err=%v", err)
+	}
+	if got := started.PlaybackPlan.MediaTransport; got != playback.MediaTransportDirectV3 {
+		t.Fatalf("direct start whose path settled during the read: media_transport %q, want direct", got)
+	}
+	waited := func() bool {
+		state.mu.Lock()
+		defer state.mu.Unlock()
+		return state.settled == nil
+	}
+	notReady := directconn.DeviceDirect{Policy: directPolicyDirectOnlyV3}
+	recovered := settled
+	state.mu.Lock()
+	state.device, state.settled = notReady, &recovered
+	state.mu.Unlock()
+	request := directReplanRequestV3(f, started.PlaybackPlan, playback.ReplanOperationOutputChangeV3, "direct-output-change", playback.MediaTransportDirectV3)
+	cmd := PlaybackReplanCommand{Request: request, Digest: "direct-output-change-digest"}
+	replanned, err := f.handler.ReplanPlaybackV2(newAuthorizedPlaybackContext(), f.caller, started.SessionID, cmd)
+	if err != nil || replanned.PlaybackPlan == nil || replanned.PlaybackPlan.MediaTransport != playback.MediaTransportDirectV3 {
+		t.Fatalf("direct replan whose path settled during the read: err=%v plan %+v; want a direct plan", err, replanned.PlaybackPlan != nil)
+	}
+	again := settled
+	state.mu.Lock()
+	state.settled = &again
+	state.mu.Unlock()
+	if _, err := f.handler.ReplanPlaybackV2(newAuthorizedPlaybackContext(), f.caller, started.SessionID, cmd); err != nil || waited() {
+		t.Fatalf("a completed replan should replay without waiting: %v", err)
+	}
+	seekAfterStartV3(t, f, started, "direct-seek")
+	if waited() {
+		t.Fatal("a seek re-anchor read the device through the wait")
+	}
+	if _, err := f.handler.PlaybackProbeRedirect(newAuthorizedPlaybackContext(), f.caller.UserID, 1<<20, f.caller.ConnectionDeviceID, playback.MediaTransportDirectV3); err != nil {
+		t.Fatalf("probe redirect: %v", err)
+	}
+	if waited() {
+		t.Fatal("the probe redirect read the device through the wait")
+	}
+
+	regular := newDirectStartV3(t, &directStateV3{enrolled: true, device: directconn.DeviceDirect{Policy: directPolicyDirectOnlyV3}, settled: &settled}, 0)
+	regular.request.MediaTransport = playback.MediaTransportRegularV3
+	regular.start(t)
+	regular.state.mu.Lock()
+	regularWaited := regular.state.settled == nil
+	regular.state.mu.Unlock()
+	if regularWaited {
+		t.Fatal("a start that asked for regular read the device through the wait")
+	}
+}
+
+type duringDirectWait struct {
+	directconn.DirectState
+	run func()
+}
+
+func (s duringDirectWait) PreparePathWait(ctx context.Context, user int, device string) func(context.Context) {
+	s.run()
+	return s.DirectState.PreparePathWait(ctx, user, device)
+}
+
+// The stop can already be durable on another replica while this process still
+// has the session. Even a completed replan must not replay a stopped stream.
+func TestDirectReplanHonorsAStopDuringTheWait(t *testing.T) {
+	f := newDirectStartV3(t, &directStateV3{enrolled: true, device: directconn.DeviceDirect{Policy: "automatic", APIReady: true}}, 0)
+	ctx := newAuthorizedPlaybackContext()
+	started, err := f.handler.StartPlaybackV2(ctx, f.caller, f.request)
+	if err != nil || started.PlaybackPlan == nil {
+		t.Fatalf("start: %v", err)
+	}
+	req := directReplanRequestV3(f, started.PlaybackPlan, playback.ReplanOperationOutputChangeV3, "stop-during-wait", playback.MediaTransportDirectV3)
+	cmd := PlaybackReplanCommand{Request: req, Digest: "stop-during-wait"}
+	f.handler.DirectState = duringDirectWait{f.state, func() {
+		if len(f.handler.v3ReplanSlots) != 0 || len(f.handler.v3ReplanLocks) != 0 {
+			t.Fatal("waiting for a path held a replan slot or lock")
+		}
+		// Another replica completes the same request during the wait.
+		winner := newDirectStartV3(t, f.state, 0).handler
+		winner.PlanStoreV3, winner.sessionMgr = f.handler.PlanStoreV3, f.handler.sessionMgr
+		if got, err := winner.ReplanPlaybackV2(ctx, f.caller, started.SessionID, cmd); err != nil || got.PlaybackPlan == nil {
+			t.Fatalf("concurrent replan: %v", err)
+		}
+		store := f.handler.PlanStoreV3.(playback.ProgressStoreV3)
+		if _, _, err := store.StopAttempt(ctx, started.SessionID, adminStopID(started.SessionID), nil); err != nil {
+			t.Fatal(err)
+		}
+	}}
+	got, err := f.handler.ReplanPlaybackV2(ctx, f.caller, started.SessionID, cmd)
+	if op, ok := errors.AsType[*PlaybackOperationError](err); !ok || op.Status != http.StatusGone || got.PlaybackPlan != nil {
+		t.Fatalf("replay after admin stop: plan %v, error %v, want 410", got.PlaybackPlan != nil, err)
+	}
+}
+
+// A canceled request queued behind a busy session must release its slot even
+// if the first request has yet to release the session.
+func TestDirectReplanCancellationReleasesSlotWhileSessionIsBusy(t *testing.T) {
+	f := newDirectStartV3(t, &directStateV3{enrolled: true}, 0)
+	started, err := f.handler.StartPlaybackV2(newAuthorizedPlaybackContext(), f.caller, f.request)
+	if err != nil || started.PlaybackPlan == nil {
+		t.Fatalf("start: %v", err)
+	}
+	req := directReplanRequestV3(f, started.PlaybackPlan, playback.ReplanOperationOutputChangeV3, "busy-session", playback.MediaTransportDirectV3)
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(newAuthorizedPlaybackContext())
+		defer cancel()
+		h := f.handler
+		unlock, err := h.lockReplanV3(ctx, started.SessionID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() {
+			_, err := h.ReplanPlaybackV2(ctx, f.caller, started.SessionID, PlaybackReplanCommand{Request: req, Digest: "busy-session"})
+			done <- err
+		}()
+		synctest.Wait()
+		if len(h.v3ReplanSlots) != 1 {
+			t.Error("fixture did not queue behind the active replan")
+		}
+		cancel()
+		synctest.Wait()
+		if len(h.v3ReplanSlots) != 0 {
+			t.Error("canceled replan retained its slot")
+		}
+		unlock()
+		if err := <-done; err == nil || len(h.v3ReplanLocks) != 0 {
+			t.Errorf("canceled replan: err %v, locks %d", err, len(h.v3ReplanLocks))
+		}
+	})
+}
+
+// A stale or foreign attempt must not trigger a speculative coordination read.
+// The locked attempt check still owns the response.
+func TestDirectReplanSkipsPreflightForAnotherProfile(t *testing.T) {
+	f := newDirectStartV3(t, &directStateV3{enrolled: true}, 0)
+	ctx := newAuthorizedPlaybackContext()
+	started, err := f.handler.StartPlaybackV2(ctx, f.caller, f.request)
+	if err != nil || started.PlaybackPlan == nil {
+		t.Fatalf("start: %v", err)
+	}
+	req := directReplanRequestV3(f, started.PlaybackPlan, playback.ReplanOperationOutputChangeV3, "wrong-profile", playback.MediaTransportDirectV3)
+	f.handler.DirectState = duringDirectWait{f.state, func() { t.Error("waited for a foreign session") }}
+	other := f.caller
+	other.ProfileID = "profile-2"
+	ctx = apimw.SetProfileID(ctx, other.ProfileID)
+	_, err = f.handler.ReplanPlaybackV2(ctx, other, started.SessionID, PlaybackReplanCommand{Request: req, Digest: "wrong-profile"})
+	if op, ok := errors.AsType[*PlaybackOperationError](err); !ok || op.Status != http.StatusForbidden {
+		t.Fatalf("foreign session: %v, want 403", err)
+	}
+}
+
+// A burst of requests must not create an unbounded number of reads before
+// normal replan admission. The extra request can go straight to admission.
+func TestDirectReplanBoundsPreflightReads(t *testing.T) {
+	f := newDirectStartV3(t, &directStateV3{enrolled: true}, 0)
+	synctest.Test(t, func(t *testing.T) {
+		entered := make(chan struct{}, maxConcurrentReplansV3+1)
+		release := make(chan struct{})
+		f.handler.DirectState = duringDirectWait{f.state, func() {
+			entered <- struct{}{}
+			<-release
+		}}
+		for i := range maxConcurrentReplansV3 + 1 {
+			caller := f.caller
+			caller.ConnectionDeviceID = fmt.Sprintf("tv-%d", i)
+			ctx := playbackCallerSessionRequest(t.Context(), caller, "busy").Context()
+			go f.handler.awaitDirectPathV3(ctx, caller.UserID)
+		}
+		synctest.Wait()
+		if n := len(entered); n != maxConcurrentReplansV3 {
+			t.Errorf("simultaneous coordination reads = %d, want %d", n, maxConcurrentReplansV3)
+		}
+		close(release)
+	})
+}
+
+type waitingDirectPathV3 struct {
+	directconn.DirectState
+	lookups, waits int
+	release        chan struct{}
+}
+
+func (s *waitingDirectPathV3) PreparePathWait(context.Context, int, string) func(context.Context) {
+	s.lookups++
+	return func(context.Context) {
+		s.waits++
+		<-s.release
+	}
+}
+
+// A path confirmation can take much longer than the lookup. A new device
+// still gets a lookup, and a retry can reuse the first device's answer.
+func TestDirectReplanPathWaitReleasesLookupCapacity(t *testing.T) {
+	f := newDirectStartV3(t, &directStateV3{enrolled: true}, 0)
+	synctest.Test(t, func(t *testing.T) {
+		s := &waitingDirectPathV3{DirectState: f.state, release: make(chan struct{})}
+		defer close(s.release)
+		f.handler.DirectState = s
+		start := func(i int) {
+			caller := f.caller
+			caller.ConnectionDeviceID = fmt.Sprintf("tv-%d", i)
+			ctx := playbackCallerSessionRequest(t.Context(), caller, "waiting").Context()
+			go f.handler.awaitDirectPathV3(ctx, caller.UserID)
+			synctest.Wait() // Each caller reaches its path wait before the next starts.
+		}
+		for i := range maxConcurrentReplansV3 {
+			start(i)
+		}
+		start(maxConcurrentReplansV3)
+		start(0)
+		if s.lookups != maxConcurrentReplansV3+1 || s.waits != maxConcurrentReplansV3+2 {
+			t.Errorf("got %d lookups and %d path waits, want one lookup per device and one wait per caller", s.lookups, s.waits)
+		}
+	})
+}
+
+// Identical retries can both pass the initial attempt check. Only one needs
+// to read the device to find out whether the host expects a path.
+func TestDirectReplanRetriesSharePreflight(t *testing.T) {
+	f := newDirectStartV3(t, &directStateV3{enrolled: true}, 0)
+	synctest.Test(t, func(t *testing.T) {
+		entered := make(chan struct{}, 2)
+		release := make(chan struct{})
+		f.handler.DirectState = duringDirectWait{f.state, func() {
+			entered <- struct{}{}
+			<-release
+		}}
+		ctx := playbackCallerSessionRequest(t.Context(), f.caller, "retry").Context()
+		done := make(chan struct{}, 2)
+		for range 2 {
+			go func() {
+				f.handler.awaitDirectPathV3(ctx, f.caller.UserID)
+				done <- struct{}{}
+			}()
+		}
+		synctest.Wait()
+		if len(entered) != 1 || len(done) != 0 {
+			t.Errorf("while lookup pending: %d preliminary reads, %d early returns", len(entered), len(done))
+		}
+		close(release)
+		<-done
+		<-done
+	})
+}
+
+// A store read that loses its caller returns no claim. A live retry can
+// still settle the path once the store answers.
+type pendingDirectLookupV3 struct {
+	directconn.DirectState
+	release chan struct{}
+}
+
+func (s pendingDirectLookupV3) PreparePathWait(ctx context.Context, user int, device string) func(context.Context) {
+	select {
+	case <-ctx.Done():
+		return nil
+	case <-s.release:
+		return s.DirectState.PreparePathWait(ctx, user, device)
+	}
+}
+
+func TestDirectReplanRetryOutlivesCanceledLookup(t *testing.T) {
+	ready := directconn.DeviceDirect{APIReady: true}
+	f := newDirectStartV3(t, &directStateV3{enrolled: true, settled: &ready}, 0)
+	synctest.Test(t, func(t *testing.T) {
+		s := pendingDirectLookupV3{f.state, make(chan struct{})}
+		f.handler.DirectState = s
+		ctx := playbackCallerSessionRequest(t.Context(), f.caller, "retry").Context()
+		owner, cancel := context.WithCancel(ctx)
+		defer cancel()
+		start := func(ctx context.Context) <-chan struct{} {
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				f.handler.awaitDirectPathV3(ctx, f.caller.UserID)
+			}()
+			synctest.Wait()
+			return done
+		}
+		first := start(owner)
+		retry := start(ctx)
+		cancel()
+		<-first
+		synctest.Wait()
+		close(s.release)
+		<-retry
+		if d, _, _ := f.state.Device(ctx, f.caller.UserID, f.caller.ConnectionDeviceID); !d.APIReady {
+			t.Error("the first caller's cancellation prevented the live retry from settling the path")
+		}
+		if len(f.handler.v3DirectPreflights) != 0 {
+			t.Error("completed requests left a preliminary lookup registered")
+		}
+	})
+}
+
+// A speculative read must leave time for the locked read and the decision.
+// Both the caller doing the read and a retry can return to normal admission.
+func TestDirectReplanSlowLookupLeavesTimeForAdmission(t *testing.T) {
+	f := newDirectStartV3(t, &directStateV3{enrolled: true}, 0)
+	synctest.Test(t, func(t *testing.T) {
+		f.handler.DirectState = pendingDirectLookupV3{f.state, make(chan struct{})}
+		ctx := playbackCallerSessionRequest(t.Context(), f.caller, "busy").Context()
+		start := time.Now()
+		done := make(chan time.Duration, 2)
+		for _, limit := range []time.Duration{time.Second, 80 * time.Millisecond} {
+			go func() {
+				request, cancel := context.WithTimeout(ctx, limit)
+				defer cancel()
+				f.handler.awaitDirectPathV3(request, f.caller.UserID)
+				if request.Err() != nil {
+					t.Errorf("preliminary lookup consumed the entire %v request deadline", limit)
+				}
+				done <- time.Since(start)
+			}()
+			synctest.Wait()
+		}
+		for range 2 {
+			if elapsed := <-done; elapsed > 100*time.Millisecond {
+				t.Errorf("stalled lookup delayed admission by %v", elapsed)
+			}
+		}
+		if len(f.handler.v3DirectPreflights) != 0 {
+			t.Error("timed out lookup still registered")
+		}
+	})
 }
