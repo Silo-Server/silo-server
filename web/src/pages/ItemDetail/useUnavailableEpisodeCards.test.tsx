@@ -290,14 +290,14 @@ describe("useUnavailableEpisodeCards", () => {
       labels: undefined,
       stackCaption: "S01E04–E07",
       stackName: "4 missing episodes, S01E04 to S01E07. Show all.",
-      missingName: `S01E04 · Episode 4, missing, aired ${date("2005-04-04")}`,
+      missingName: `S01E04, missing, aired ${date("2005-04-04")}`,
       upcomingName: `S01E09, airs ${date("2999-01-01")}`,
     },
     {
       labels: "air_date",
       stackCaption: `${date("2005-04-04")} – ${date("2005-04-07")}`,
       stackName: `4 missing episodes, ${date("2005-04-04")} to ${date("2005-04-07")}. Show all.`,
-      missingName: `Episode 4, missing, aired ${date("2005-04-04")}`,
+      missingName: `${date("2005-04-04")}, missing, aired ${date("2005-04-04")}`,
       upcomingName: `${date("2999-01-01")}, airs ${date("2999-01-01")}`,
     },
   ])("labels gap cards for episode labels $labels", (row) => {
