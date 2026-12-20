@@ -62,7 +62,8 @@ func StartDependency(ctx context.Context, dependency, role, operation string) (c
 		// Hide the parent's span so callers cannot annotate it in place of
 		// the dependency span. Keep the trace ID for log correlation, but clear
 		// the sampled flag: a worker node that receives this context through
-		// InjectTrusted would otherwise keep adding spans to the trace.
+		// InjectTrusted would otherwise keep adding spans to the trace. Only a
+		// parent-based sampler on the node honors this.
 		parent := trace.SpanContextFromContext(ctx)
 		ctx = trace.ContextWithSpanContext(ctx, parent.WithTraceFlags(parent.TraceFlags().WithSampled(false)))
 	} else {

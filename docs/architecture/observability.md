@@ -545,9 +545,12 @@ keys, object names, URLs, request bodies and arbitrary error messages. Workload
 spans use fixed categories. Asynchronous attempts link an initiating trace when
 available and start their own trace; durable job identity is not a metric label.
 One attempt's trace records at most 1,000 dependency spans. Later calls still
-count in the dependency metrics but add no span, and the trace context they pass
-to a worker node is marked unsampled, so the node adds none either. The work span's
-`silo.work.unrecorded_dependency_spans` attribute gives how many were left out.
+count in the dependency metrics but add no span. The trace context they pass to a
+worker node is marked unsampled, so a node with a parent-based sampler (the
+default) adds none either; `always_on` and `traceidratio` ignore that flag, so
+under those a node keeps adding its own spans. The work span's
+`silo.work.unrecorded_dependency_spans` attribute gives how many calls were left
+out by the time the attempt finished.
 Without that cap, a job that queries once per profile, series or file grows one
 trace past a tracing backend's per-trace limit, and the backend drops the rest of
 the trace, including the work span, which ends last.
