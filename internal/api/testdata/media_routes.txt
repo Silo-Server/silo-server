@@ -245,6 +245,8 @@ GET /api/v2/admin/history-imports/mappings/{id}	non-media
 PUT /api/v2/admin/history-imports/mappings/{id}	non-media
 POST /api/v2/admin/history-imports/mappings/{id}/run	non-media
 POST /api/v2/admin/history-imports/plex/login	non-media
+GET /api/v2/admin/history-imports/policy	non-media
+PUT /api/v2/admin/history-imports/policy	non-media
 GET /api/v2/admin/history-imports/runs	non-media
 GET /api/v2/admin/history-imports/runs/{id}	non-media
 POST /api/v2/admin/history-imports/runs/{id}/cancel	non-media
@@ -888,6 +890,7 @@ GET /api/v2/history-imports/capability	non-media
 POST /api/v2/history-imports/emby-connect/login	non-media
 POST /api/v2/history-imports/plex/auth/check	non-media
 POST /api/v2/history-imports/plex/auth/pin	non-media
+GET /api/v2/history-imports/policy	non-media
 GET /api/v2/history-imports/runs	non-media
 POST /api/v2/history-imports/runs	non-media
 GET /api/v2/history-imports/runs/{id}	non-media
@@ -1509,6 +1512,8 @@ GET /api/v2/admin/history-imports/mappings/{id}	non-media
 PUT /api/v2/admin/history-imports/mappings/{id}	non-media
 POST /api/v2/admin/history-imports/mappings/{id}/run	non-media
 POST /api/v2/admin/history-imports/plex/login	non-media
+GET /api/v2/admin/history-imports/policy	non-media
+PUT /api/v2/admin/history-imports/policy	non-media
 GET /api/v2/admin/history-imports/runs	non-media
 GET /api/v2/admin/history-imports/runs/{id}	non-media
 POST /api/v2/admin/history-imports/runs/{id}/cancel	non-media
@@ -2152,6 +2157,7 @@ GET /api/v2/history-imports/capability	non-media
 POST /api/v2/history-imports/emby-connect/login	non-media
 POST /api/v2/history-imports/plex/auth/check	non-media
 POST /api/v2/history-imports/plex/auth/pin	non-media
+GET /api/v2/history-imports/policy	non-media
 GET /api/v2/history-imports/runs	non-media
 POST /api/v2/history-imports/runs	non-media
 GET /api/v2/history-imports/runs/{id}	non-media
