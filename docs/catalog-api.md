@@ -916,7 +916,10 @@ Recently added TV groups a show's new episodes by arrival time. An episode
 first seen within 2 hours of the show's previous arrival joins that arrival's
 group, so a chain of imports stays one group even when it spans longer than 2
 hours. A group with one episode returns an `episode` card; a larger group
-returns the `series` card, ordered by its newest arrival. Grouping ignores
+returns the `series` card, ordered by its newest arrival. When several groups
+produce the same series card, Home and the section catalog keep the newest
+group and its playback target before counting and paging. Single episodes
+keep their own cards. Grouping ignores
 how the files were scanned: one scan per imported episode, as arr webhooks
 produce, groups the same way as one library scan. On the home row, the
 section's `total_count` is a lower bound: it exceeds `item_limit` when more
