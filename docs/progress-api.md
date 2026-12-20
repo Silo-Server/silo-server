@@ -138,12 +138,30 @@ first request.
 
 Clients detect the operation with `getProgressCapabilities`
 (GET `/api/v2/progress/capabilities`), a profile-scoped capability document
-whose `clear_resume_position` is true when it is served, and whose
+whose `clear_resume_position` is true when it is served, whose
 `mark_watched_records_rewatch` is true when `markWatched` records a rewatch in
-progress. An older server answers that mark with a 204 that records nothing, so
-a client checks the flag before offering Mark Watched on a rewatch. Jellyfin clients
+progress, and whose `batch_watched` is true when `patchWatched` is served. An
+older server answers that mark with a 204 that records nothing, so a client
+checks the flag before offering Mark Watched on a rewatch. Jellyfin clients
 already have the equivalent: `PlaybackPositionTicks` 0 without `Played` on
 `/UserItems/{itemId}/UserData` ([Jellyfin compatibility](jellycompat-api.md)).
+
+## Batch watched and unwatched updates
+
+`patchWatched` (`PATCH /api/v2/watched`) atomically marks up to 100 targets
+watched and/or unwatched for the acting profile in a single transaction and
+answers `204 No Content`. Request bodies supply `watched` and/or `unwatched`
+arrays of catalog IDs (combined count 1..100, unique, non-overlapping).
+
+Seasons and series expand to their episodes, including historical watched
+fileless episodes on `unwatched`, bounded inside queries to at most 5,000
+expanded leaf items across both sets combined. Direct movie, episode, and
+audiobook targets in `watched` preserve rewatch recording semantics, whereas
+episodes expanded from a season or series leave active rewatch positions alone.
+Any unknown or inaccessible target fails atomically with `404`; ebooks,
+exceeding the 5,000-leaf cap, or any overlap between expanded `watched` and
+`unwatched` leaves fails atomically with `422` before any write occurs. The
+operation is `non_retryable` and is admitted by the `watch:write` API key scope.
 
 ## Playback-origin uploads
 

@@ -40,6 +40,7 @@ All paths below are absolute. Errors are RFC 9457 problem documents; a rejected 
 | `getSettingValue`                        | `GET /api/v2/settings/values/{key}`                  |
 | `updateSettingValue`                     | `PUT /api/v2/settings/values/{key}`                  |
 | `deleteSettingValue`                     | `DELETE /api/v2/settings/values/{key}`               |
+| `updateSettingValues`                    | `PUT /api/v2/settings/values/batch`                  |
 
 The admin projection is not part of the settings
 section; it has its own operations, `listAdminUserSettingValues` (`GET /api/v2/admin/users/{id}/settings/values`),

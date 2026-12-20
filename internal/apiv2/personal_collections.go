@@ -134,6 +134,8 @@ type CollectionCapabilities struct {
 	ImportSources             []string                       `json:"import_sources" enum:"mdblist,tmdb,tmdb_list" doc:"Import sources the caller may create a collection from; empty when imports is false" example:"[\"mdblist\",\"tmdb\",\"tmdb_list\"]"`
 	Artwork                   bool                           `json:"artwork" doc:"The caller may upload and remove collection artwork: the acting account supports it and the session may make those operations (false for a session another app's key opened)"`
 	ItemReorder               bool                           `json:"item_reorder" doc:"The caller may reorder collection items: the acting account supports it and the session may make that operation (false for a session another app's key opened)"`
+	ItemsBatch                bool                           `json:"items_batch" required:"false" doc:"patchCollectionItems adds and removes manual personal collection items in one transaction; servers that predate it omit this" example:"true"`
+	MaxItemsPerPatch          int                            `json:"max_items_per_patch" required:"false" doc:"Most combined add and remove entries one patchCollectionItems request accepts; servers that predate it omit this" example:"500"`
 	DisplayFilterFields       []string                       `json:"display_filter_fields" doc:"Catalog query fields a display filter may use" example:"[\"type\",\"watched\"]"`
 	DisplayFilterPresets      CollectionDisplayFilterPresets `json:"display_filter_presets"`
 	CollectionDefaultSort     bool                           `json:"collection_default_sort" example:"true"`
@@ -667,8 +669,11 @@ func (reg *Registry) getCollectionCapabilities(ctx context.Context, _ *Capabilit
 		}
 	}
 	mdblistAccountLists, mdblistConnectable := reg.profileMDBListAccountListsState(ctx)
+	_, hasBatch := reg.deps.PersonalCollections.(personalCollectionItemsPatcher)
 	body := CollectionCapabilities{
 		Groups: features.Groups, LoginSharing: true, Imports: features.Imports, Artwork: features.Artwork, ItemReorder: features.ItemReorder,
+		ItemsBatch:          hasBatch,
+		MaxItemsPerPatch:    handlers.PersonalCollectionMaxPatchItems,
 		ImportSources:       collectionImportSources(features.Imports),
 		DisplayFilterFields: NonNil(v.DisplayFilterFields),
 		DisplayFilterPresets: CollectionDisplayFilterPresets{

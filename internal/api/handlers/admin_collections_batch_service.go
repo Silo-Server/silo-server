@@ -1,0 +1,370 @@
+package handlers
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"strings"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/overlays"
+)
+
+const (
+	// AdminCollectionMaxReplaceItems bounds synchronous full replacement of a
+	// manual admin collection (diff-only unnest SQL under a 4 MiB body cap).
+	AdminCollectionMaxReplaceItems = 5000
+	// AdminCollectionMaxPatchItems bounds combined add and remove entries in one
+	// incremental manual collection patch.
+	AdminCollectionMaxPatchItems = 1000
+	// AdminCollectionMaxUnmatchedSample caps unmatched entries returned in a
+	// sync result.
+	AdminCollectionMaxUnmatchedSample = 25
+	adminCollectionBatchCodeInvalid   = "invalid"
+	adminCollectionBatchCodeConflict  = "conflict"
+)
+
+// AdminCollectionItemRef identifies one catalog item by content_id, imdb_id,
+// tvdb_id, or typed tmdb_id.
+type AdminCollectionItemRef struct {
+	ContentID string
+	ImdbID    string
+	TvdbID    string
+	TmdbID    string
+	MediaType string
+}
+
+// AdminCollectionUnmatchedItem records one reference that could not be matched
+// to a title in the collection's libraries.
+type AdminCollectionUnmatchedItem struct {
+	Index  int
+	Reason string
+	Ref    string
+}
+
+// AdminCollectionItemsSyncResult summarizes a replace or patch of a manual
+// admin collection's items.
+type AdminCollectionItemsSyncResult struct {
+	ItemCount       int
+	Matched         int
+	Unmatched       int
+	Removed         int
+	UnmatchedSample []AdminCollectionUnmatchedItem
+}
+
+// AdminCollectionBatchError carries an indexed validation refusal back to v2.
+type AdminCollectionBatchError struct {
+	Location string
+	Code     string
+	Detail   string
+}
+
+func (e *AdminCollectionBatchError) Error() string {
+	return fmt.Sprintf("%s: %s", e.Location, e.Detail)
+}
+
+func validateAdminCollectionItemRef(ref AdminCollectionItemRef, loc string) error {
+	count := 0
+	for _, v := range []string{ref.ContentID, ref.ImdbID, ref.TvdbID, ref.TmdbID} {
+		if strings.TrimSpace(v) != "" {
+			count++
+		}
+	}
+	if count != 1 {
+		return &AdminCollectionBatchError{
+			Location: loc,
+			Code:     adminCollectionBatchCodeInvalid,
+			Detail:   "specify exactly one of content_id, imdb_id, tvdb_id, or tmdb_id",
+		}
+	}
+	if strings.TrimSpace(ref.TmdbID) != "" {
+		mt := strings.ToLower(strings.TrimSpace(ref.MediaType))
+		if mt != catalog.AdminCatalogTypeMovie && mt != catalog.AdminCatalogTypeSeries {
+			return &AdminCollectionBatchError{
+				Location: loc + ".type",
+				Code:     adminCollectionBatchCodeInvalid,
+				Detail:   "type must be movie or series when matching by tmdb_id",
+			}
+		}
+	} else if strings.TrimSpace(ref.MediaType) != "" {
+		return &AdminCollectionBatchError{
+			Location: loc + ".type",
+			Code:     adminCollectionBatchCodeInvalid,
+			Detail:   "type is only allowed with tmdb_id",
+		}
+	}
+	return nil
+}
+
+func normalizeCollectionTMDBID(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	end := 0
+	for end < len(trimmed) && trimmed[end] >= '0' && trimmed[end] <= '9' {
+		end++
+	}
+	if end > 0 && (end == len(trimmed) || trimmed[end] == '-') {
+		return trimmed[:end]
+	}
+	return trimmed
+}
+
+func dedupeTrimmed(in []string) []string {
+	if len(in) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(in))
+	out := make([]string, 0, len(in))
+	for _, s := range in {
+		if _, ok := seen[s]; ok {
+			continue
+		}
+		seen[s] = struct{}{}
+		out = append(out, s)
+	}
+	return out
+}
+
+func (h *LibraryCollectionHandler) resolveCollectionRefs(
+	ctx context.Context,
+	libraryIDs []int,
+	refs []AdminCollectionItemRef,
+	locPrefix string,
+) (orderedIDs []string, unmatched int, sample []AdminCollectionUnmatchedItem, err error) {
+	sample = []AdminCollectionUnmatchedItem{}
+	if len(refs) == 0 {
+		return nil, 0, sample, nil
+	}
+	var contentIDs, imdbIDs, tvdbIDs, tmdbMovies, tmdbSeries []string
+	for i, ref := range refs {
+		loc := fmt.Sprintf("%s[%d]", locPrefix, i)
+		if err := validateAdminCollectionItemRef(ref, loc); err != nil {
+			return nil, 0, nil, err
+		}
+		switch {
+		case strings.TrimSpace(ref.ContentID) != "":
+			contentIDs = append(contentIDs, strings.TrimSpace(ref.ContentID))
+		case strings.TrimSpace(ref.ImdbID) != "":
+			imdbIDs = append(imdbIDs, strings.ToLower(strings.TrimSpace(ref.ImdbID)))
+		case strings.TrimSpace(ref.TvdbID) != "":
+			tvdbIDs = append(tvdbIDs, strings.TrimSpace(ref.TvdbID))
+		case strings.TrimSpace(ref.TmdbID) != "":
+			norm := normalizeCollectionTMDBID(ref.TmdbID)
+			if strings.EqualFold(strings.TrimSpace(ref.MediaType), catalog.AdminCatalogTypeMovie) {
+				tmdbMovies = append(tmdbMovies, norm)
+			} else {
+				tmdbSeries = append(tmdbSeries, norm)
+			}
+		}
+	}
+
+	contentFound := make(map[string]struct{}, len(contentIDs))
+	if uniq := dedupeTrimmed(contentIDs); len(uniq) > 0 {
+		items, err := h.itemRepo.GetByIDsWithAccess(ctx, uniq, catalog.AccessFilter{AllowedLibraryIDs: libraryIDs})
+		if err != nil {
+			return nil, 0, nil, err
+		}
+		for _, item := range items {
+			contentFound[item.ContentID] = struct{}{}
+		}
+	}
+
+	var ext overlays.ExternalRefMatches
+	if len(imdbIDs) > 0 || len(tvdbIDs) > 0 || len(tmdbMovies) > 0 || len(tmdbSeries) > 0 {
+		ext, err = h.repo.ResolveExternalRefsInLibraries(ctx, overlays.ExternalRefBatch{
+			IMDbIDs:       dedupeTrimmed(imdbIDs),
+			TVDBIDs:       dedupeTrimmed(tvdbIDs),
+			TMDBMovieIDs:  dedupeTrimmed(tmdbMovies),
+			TMDBSeriesIDs: dedupeTrimmed(tmdbSeries),
+		}, libraryIDs)
+		if err != nil {
+			return nil, 0, nil, err
+		}
+	}
+
+	orderedIDs = make([]string, 0, len(refs))
+	seenResolved := make(map[string]int, len(refs))
+	for i, ref := range refs {
+		loc := fmt.Sprintf("%s[%d]", locPrefix, i)
+		cid, ambiguous, refLabel := matchCollectionRef(ref, contentFound, ext)
+		if ambiguous {
+			return nil, 0, nil, &AdminCollectionBatchError{
+				Location: loc,
+				Code:     "ambiguous",
+				Detail:   fmt.Sprintf("reference %s matches multiple catalog items in this collection's libraries", refLabel),
+			}
+		}
+		if cid == "" {
+			unmatched++
+			if len(sample) < AdminCollectionMaxUnmatchedSample {
+				sample = append(sample, AdminCollectionUnmatchedItem{Index: i, Reason: "not_found", Ref: refLabel})
+			}
+			continue
+		}
+		if _, dup := seenResolved[cid]; dup {
+			return nil, 0, nil, &AdminCollectionBatchError{
+				Location: loc,
+				Code:     "duplicate",
+				Detail:   "resolves to the same catalog item as an earlier entry",
+			}
+		}
+		seenResolved[cid] = i
+		orderedIDs = append(orderedIDs, cid)
+	}
+	return orderedIDs, unmatched, sample, nil
+}
+
+func matchCollectionRef(ref AdminCollectionItemRef, contentFound map[string]struct{}, ext overlays.ExternalRefMatches) (cid string, ambiguous bool, label string) {
+	switch {
+	case strings.TrimSpace(ref.ContentID) != "":
+		k := strings.TrimSpace(ref.ContentID)
+		if _, ok := contentFound[k]; ok {
+			return k, false, k
+		}
+		return "", false, k
+	case strings.TrimSpace(ref.ImdbID) != "":
+		k := strings.ToLower(strings.TrimSpace(ref.ImdbID))
+		if ext.AmbiguousIMDb[k] {
+			return "", true, "imdb:" + k
+		}
+		return ext.ByIMDb[k], false, "imdb:" + k
+	case strings.TrimSpace(ref.TvdbID) != "":
+		k := strings.TrimSpace(ref.TvdbID)
+		if ext.AmbiguousTVDB[k] {
+			return "", true, "tvdb:" + k
+		}
+		return ext.ByTVDB[k], false, "tvdb:" + k
+	default:
+		k := normalizeCollectionTMDBID(ref.TmdbID)
+		mt := strings.ToLower(strings.TrimSpace(ref.MediaType))
+		by, amb := ext.ByTMDBSeries, ext.AmbiguousTMDBSeries
+		if mt == catalog.AdminCatalogTypeMovie {
+			by, amb = ext.ByTMDBMovie, ext.AmbiguousTMDBMovie
+		}
+		if amb[k] {
+			return "", true, "tmdb:" + mt + ":" + k
+		}
+		return by[k], false, "tmdb:" + mt + ":" + k
+	}
+}
+
+// ReplaceAdminCollectionItems replaces the complete manual membership of an
+// admin collection in requested order. Unmatched external references are
+// tolerated and reported, except when a non-empty list matches nothing (to
+// prevent accidental wipes) or any reference is ambiguous or resolves to a
+// duplicate target.
+func (h *LibraryCollectionHandler) ReplaceAdminCollectionItems(ctx context.Context, id string, refs []AdminCollectionItemRef) (AdminCollectionItemsSyncResult, error) {
+	if len(refs) > AdminCollectionMaxReplaceItems {
+		return AdminCollectionItemsSyncResult{}, &AdminCollectionBatchError{
+			Location: "body.items",
+			Code:     adminCollectionBatchCodeInvalid,
+			Detail:   fmt.Sprintf("at most %d items per replace request", AdminCollectionMaxReplaceItems),
+		}
+	}
+	c, err := h.adminManualCollection(ctx, id)
+	if err != nil {
+		return AdminCollectionItemsSyncResult{}, err
+	}
+	libIDs := c.LibraryIDs
+	if len(libIDs) == 0 {
+		libIDs = []int{c.LibraryID}
+	}
+	orderedIDs, unmatched, sample, err := h.resolveCollectionRefs(ctx, libIDs, refs, "body.items")
+	if err != nil {
+		return AdminCollectionItemsSyncResult{}, err
+	}
+	if len(refs) > 0 && len(orderedIDs) == 0 {
+		return AdminCollectionItemsSyncResult{}, &AdminCollectionBatchError{
+			Location: "body.items",
+			Code:     adminCollectionBatchCodeInvalid,
+			Detail:   "none of the requested items matched this collection's libraries; send an empty array to clear it",
+		}
+	}
+	res, err := h.repo.ReplaceManualItems(ctx, id, orderedIDs, adminCollectionExpectedRevision(ctx))
+	if err != nil {
+		return AdminCollectionItemsSyncResult{}, err
+	}
+	if h.service != nil {
+		h.service.MaybeGenerateCollage(ctx, id)
+	}
+	return AdminCollectionItemsSyncResult{
+		ItemCount:       res.ItemCount,
+		Matched:         res.Matched,
+		Unmatched:       unmatched + res.Dropped,
+		Removed:         res.Removed,
+		UnmatchedSample: sample,
+	}, nil
+}
+
+// PatchAdminCollectionItems incrementally adds and removes manual memberships
+// on an admin collection in one transaction.
+func (h *LibraryCollectionHandler) PatchAdminCollectionItems(ctx context.Context, id string, addRefs, removeRefs []AdminCollectionItemRef) (AdminCollectionItemsSyncResult, error) {
+	total := len(addRefs) + len(removeRefs)
+	if total == 0 || total > AdminCollectionMaxPatchItems {
+		return AdminCollectionItemsSyncResult{}, &AdminCollectionBatchError{
+			Location: "body",
+			Code:     adminCollectionBatchCodeInvalid,
+			Detail:   fmt.Sprintf("add and remove combined must contain between 1 and %d entries", AdminCollectionMaxPatchItems),
+		}
+	}
+	c, err := h.adminManualCollection(ctx, id)
+	if err != nil {
+		return AdminCollectionItemsSyncResult{}, err
+	}
+	libIDs := c.LibraryIDs
+	if len(libIDs) == 0 {
+		libIDs = []int{c.LibraryID}
+	}
+	addIDs, addUnmatched, addSample, err := h.resolveCollectionRefs(ctx, libIDs, addRefs, "body.add")
+	if err != nil {
+		return AdminCollectionItemsSyncResult{}, err
+	}
+	removeIDs, removeUnmatched, removeSample, err := h.resolveCollectionRefs(ctx, libIDs, removeRefs, "body.remove")
+	if err != nil {
+		return AdminCollectionItemsSyncResult{}, err
+	}
+
+	addSet := make(map[string]struct{}, len(addIDs))
+	for _, cid := range addIDs {
+		addSet[cid] = struct{}{}
+	}
+	for i, cid := range removeIDs {
+		if _, overlap := addSet[cid]; overlap {
+			return AdminCollectionItemsSyncResult{}, &AdminCollectionBatchError{
+				Location: fmt.Sprintf("body.remove[%d]", i),
+				Code:     adminCollectionBatchCodeConflict,
+				Detail:   "cannot both add and remove the same catalog item in one request",
+			}
+		}
+	}
+
+	res, err := h.repo.PatchManualItems(ctx, id, addIDs, removeIDs)
+	if err != nil {
+		return AdminCollectionItemsSyncResult{}, err
+	}
+	if h.service != nil && (res.Added > 0 || res.Removed > 0) {
+		h.service.MaybeGenerateCollage(ctx, id)
+	}
+	sample := append([]AdminCollectionUnmatchedItem{}, addSample...)
+	for _, u := range removeSample {
+		if len(sample) >= AdminCollectionMaxUnmatchedSample {
+			break
+		}
+		sample = append(sample, u)
+	}
+	return AdminCollectionItemsSyncResult{
+		ItemCount:       res.ItemCount,
+		Matched:         res.Matched,
+		Unmatched:       addUnmatched + removeUnmatched + res.Dropped,
+		Removed:         res.Removed,
+		UnmatchedSample: sample,
+	}, nil
+}
+
+// AdminCollectionExpectedRevisionForTest exposes the context revision for
+// cross-package tests.
+func AdminCollectionExpectedRevisionForTest(ctx context.Context) *int64 {
+	return adminCollectionExpectedRevision(ctx)
+}
+
+// Keep http import referenced for consistent error status constants if extended.
+var _ = http.StatusUnprocessableEntity

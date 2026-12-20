@@ -92,6 +92,7 @@ type SettingsContractCapabilities struct {
 	SupportsDeviceRename     bool     `json:"supports_device_rename" doc:"Whether updateDevice can give a device a custom name, which listDevices returns as custom_name" example:"true"`
 	SupportsOverlayImages    bool     `json:"supports_overlay_images" doc:"Whether this server keeps a card overlay image library: getOverlayConfig lists it and card overlay documents may name its images" example:"true"`
 	SupportsCustomOverlays   bool     `json:"supports_custom_overlays" required:"false" doc:"Whether this server supports server-defined custom card overlays listed by getOverlayConfig and profile overrides in ui.custom_card_overlays. Servers that predate them omit this; read an absent value as false" example:"true"`
+	SupportsBatchedWrites    bool     `json:"supports_batched_writes,omitempty" required:"false" doc:"Whether updateSettingValues (PUT /api/v2/settings/values/batch) is served to atomically write or clear up to 200 setting entries in one transaction" example:"true"`
 }
 
 // SettingsContractCapabilitiesOutput is the getSettingsContractCapabilities
@@ -424,6 +425,18 @@ func registerSettings(reg *Registry) {
 		Origins:       grantedSettingsRead,
 	}, reg.getSettingValue)
 
+	batchWrite := humaOp(http.MethodPut, Prefix+"/settings/values/batch", "updateSettingValues", "settings",
+		"Atomically store and/or clear up to 200 setting values for the acting profile (or another profile the household parent may manage) in a single transaction. Every entry is authorized through the same self-service scope, profile, and device checks as updateSettingValue.")
+	batchWrite.Errors = []int{http.StatusNotImplemented}
+	Register(reg, Operation{
+		Operation:      batchWrite,
+		RetrySafety:    RetrySafetyNaturalIdempotent,
+		Class:          ClassProfileScoped,
+		DemoRestricted: true,
+		ServiceBacked:  true,
+		Origins:        grantedRefusedSettingByKey,
+	}, reg.updateSettingValues)
+
 	Register(reg, Operation{
 		RetrySafety: RetrySafetyNaturalIdempotent,
 		Operation: humaOp(http.MethodPut, Prefix+"/settings/values/{key}", "updateSettingValue", "settings",
@@ -487,6 +500,7 @@ func (reg *Registry) getSettingsContractCapabilities(ctx context.Context, _ *Cap
 		SupportsDeviceRename:     reg.deps.DeviceSettings != nil,
 		SupportsOverlayImages:    reg.deps.OverlayImages != nil,
 		SupportsCustomOverlays:   reg.deps.CustomOverlays != nil,
+		SupportsBatchedWrites:    reg.deps.SettingValues != nil,
 	}}, nil
 }
 
@@ -817,6 +831,30 @@ type SettingValueWrite struct {
 type SettingValueWriteInput struct {
 	SettingKeyInput
 	Body SettingValueWrite
+}
+
+// UserSettingBatchEntry is one write or clear in updateSettingValues.
+type UserSettingBatchEntry struct {
+	Key          string    `json:"key" minLength:"1" maxLength:"128" doc:"The setting key from the settings contract" example:"ui.theme"`
+	Scope        string    `json:"scope" required:"true" enum:"account,profile,profile_client,profile_device,profile_library,profile_series" doc:"The scope to address" example:"profile"`
+	ProfileID    ID        `json:"profile_id,omitempty" doc:"Optional target profile; defaults to X-Profile-Id and requires household-parent authority for another profile"`
+	ClientFamily string    `json:"client_family,omitempty" enum:"tv,mobile,tablet,desktop,web" doc:"Client family for profile_client; defaults to X-Silo-Client-Family when omitted"`
+	DeviceID     string    `json:"device_id,omitempty" maxLength:"128" doc:"Target registered device for profile_device; defaults to X-Silo-Device-Id when omitted"`
+	LibraryID    ID        `json:"library_id,omitempty" doc:"Target library for profile_library"`
+	SeriesID     string    `json:"series_id,omitempty" maxLength:"128" doc:"Target series for profile_series"`
+	Value        JSONValue `json:"value,omitempty" doc:"Value to store; required unless delete is true"`
+	Delete       bool      `json:"delete,omitempty" doc:"Clear the stored value at this scope instead of writing value"`
+}
+
+// UserSettingBatchInput is the updateSettingValues request.
+type UserSettingBatchInput struct {
+	ClientFamily   string `header:"X-Silo-Client-Family" enum:"tv,mobile,tablet,desktop,web" doc:"Default client family for profile_client entries"`
+	DeviceHeader   string `header:"X-Silo-Device-Id" maxLength:"128" doc:"Default stable device identifier for profile_device entries"`
+	DeviceName     string `header:"X-Silo-Device-Name" maxLength:"120" doc:"Optional display name recorded on the device registry"`
+	DevicePlatform string `header:"X-Silo-Device-Platform" maxLength:"40" doc:"Optional platform recorded on the device registry"`
+	Body           struct {
+		Entries []UserSettingBatchEntry `json:"entries" minItems:"1" maxItems:"200" doc:"Setting writes and/or clears to apply atomically (1..200)"`
+	}
 }
 
 // SettingValuesInput is the listSettingValues request: several keys at one
@@ -1256,6 +1294,89 @@ func (reg *Registry) updateNavigationShortcut(ctx context.Context, in *Navigatio
 		return nil, p
 	}
 	return &SettingValueOutput{Body: body}, nil
+}
+
+func (reg *Registry) updateSettingValues(ctx context.Context, in *UserSettingBatchInput) (*SettingValueCollectionOutput, error) {
+	userID, p := reg.settingValuesReady(ctx)
+	if p != nil {
+		return nil, p
+	}
+	activeProfile := profileFrom(ctx)
+	device := handlers.NewDeviceMetadata(in.DeviceHeader, in.DeviceName, in.DevicePlatform)
+	verify := verifyHouseholdProfile(ctx)
+	entries := make([]handlers.UserSettingBatchEntry, 0, len(in.Body.Entries))
+	for _, e := range in.Body.Entries {
+		clientFamily := e.ClientFamily
+		if clientFamily == "" {
+			clientFamily = in.ClientFamily
+		}
+		entries = append(entries, handlers.UserSettingBatchEntry{
+			Identity: handlers.SettingIdentityRequest{
+				Key:             e.Key,
+				Scope:           e.Scope,
+				ActiveProfileID: activeProfile,
+				ProfileID:       string(e.ProfileID),
+				DeviceID:        e.DeviceID,
+				Device:          device,
+				ClientFamily:    clientFamily,
+				LibraryID:       string(e.LibraryID),
+				SeriesID:        e.SeriesID,
+				VerifyProfile:   verify,
+			},
+			Value:  json.RawMessage(e.Value),
+			Delete: e.Delete,
+		})
+	}
+	views, err := reg.deps.SettingValues.BatchSettingValues(ctx, userID, entries)
+	if err != nil {
+		return nil, userSettingBatchProblem(err)
+	}
+	items := make([]ExplicitSettingValue, 0, len(views))
+	for _, v := range views {
+		item, p := explicitSettingValueOf(v)
+		if p != nil {
+			return nil, p
+		}
+		items = append(items, item)
+	}
+	return &SettingValueCollectionOutput{Body: SettingValueCollection{
+		Collection: NewCollection(items), Revision: reg.deps.SettingValues.ContractRevision(),
+	}}, nil
+}
+
+func userSettingBatchProblem(err error) *Problem {
+	var entryErr *handlers.SettingBatchEntryError
+	if errors.As(err, &entryErr) && entryErr.Err != nil {
+		if p := userSettingBatchEntryProblem(entryErr); p != nil {
+			return p
+		}
+	}
+	var apiErr *handlers.APIError
+	if errors.As(err, &apiErr) && apiErr.Status == http.StatusNotImplemented {
+		return NewProblem(TypeCapabilityUnsupported, apiErr.Message)
+	}
+	return settingValueProblem(err, map[string]string{"entries": "body.entries"})
+}
+
+func userSettingBatchEntryProblem(entryErr *handlers.SettingBatchEntryError) *Problem {
+	if entryErr.Err.Status == http.StatusForbidden || entryErr.Err.Status == http.StatusNotFound {
+		return settingValueProblem(entryErr.Err, nil)
+	}
+	if entryErr.Err.Status >= http.StatusInternalServerError {
+		return nil
+	}
+	entry := "body.entries[" + strconv.Itoa(entryErr.Index) + "]"
+	locate := func(field string) string {
+		if adminBatchEntryFields[field] {
+			return entry + "." + field
+		}
+		return entry
+	}
+	var members handlers.SettingMemberErrors
+	if !errors.As(entryErr.Err, &members) {
+		members = handlers.SettingMemberErrors{entryErr.Err}
+	}
+	return settingMemberProblem(members, locate)
 }
 
 func (reg *Registry) updatePluginSettings(ctx context.Context, in *PluginSettingsWriteInput) (*PluginSettingsOutput, error) {

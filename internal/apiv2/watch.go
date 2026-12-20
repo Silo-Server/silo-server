@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	catalogpkg "github.com/Silo-Server/silo-server/internal/catalog"
@@ -265,6 +266,15 @@ type WatchedInput struct {
 	ID ID `path:"id" doc:"A movie, audiobook, ebook, episode, season or series; a season or series expands to its episodes" example:"movie:heat-1995"`
 }
 
+// PatchWatchedInput updates watched and unwatched state for up to 100 targets
+// in one atomic request.
+type PatchWatchedInput struct {
+	Body struct {
+		Watched   []ID `json:"watched,omitempty" maxItems:"100" doc:"Movies, episodes, audiobooks, seasons or series to mark watched; seasons and series expand to their episodes (up to 5,000 expanded leaves total across watched and unwatched). Ebooks are rejected."`
+		Unwatched []ID `json:"unwatched,omitempty" maxItems:"100" doc:"Movies, episodes, audiobooks, seasons or series to mark unwatched; seasons and series clear their episodes (up to 5,000 expanded leaves total across watched and unwatched). Ebooks are rejected."`
+	}
+}
+
 func registerWatch(reg *Registry) {
 	Register(reg, Operation{
 		Operation: humaOp(http.MethodGet, Prefix+"/watch/{id}", "getWatchState", "watch",
@@ -293,6 +303,11 @@ func registerWatch(reg *Registry) {
 	Register(reg, Operation{Operation: unmark, Class: ClassProfileScoped, ServiceBacked: true, RetrySafety: RetrySafetyNonRetryable, Origins: grantedProfileState}, func(ctx context.Context, in *WatchedInput) (*struct{}, error) {
 		return reg.setWatched(ctx, in, false)
 	})
+
+	patch := humaOp(http.MethodPatch, Prefix+"/watched", "patchWatched", "watch",
+		"Atomically mark up to 100 movies, episodes, audiobooks, seasons or series watched and/or unwatched for the acting profile in one transaction. Seasons and series expand to at most 5,000 leaf items combined. Overlapping targets (including after expansion) and ebooks are rejected with 422 before any write.")
+	patch.DefaultStatus = http.StatusNoContent
+	Register(reg, Operation{Operation: patch, Class: ClassProfileScoped, ServiceBacked: true, RetrySafety: RetrySafetyNonRetryable, Origins: grantedProfileState}, reg.patchWatched)
 }
 
 // getWatchState accepts an episode under its series' library. A series (not
@@ -375,6 +390,85 @@ func (reg *Registry) setWatched(ctx context.Context, in *WatchedInput, played bo
 		return nil, serviceProblem(err)
 	}
 	return nil, nil
+}
+
+func (reg *Registry) patchWatched(ctx context.Context, in *PatchWatchedInput) (*struct{}, error) {
+	if reg.deps.Watch == nil {
+		return nil, unavailable("watch")
+	}
+	userID, profileID, p := viewerIdentity(ctx)
+	if p != nil {
+		return nil, p
+	}
+	watchedIDs, unwatchedIDs, valErr := validatePatchWatchedBody(in.Body.Watched, in.Body.Unwatched)
+	if valErr != nil {
+		return nil, valErr
+	}
+	filter, err := reg.deps.Watch.ContextAccessFilter(ctx, handlers.AccessFilterOptions{})
+	if err != nil {
+		return nil, NewProblem(TypeInternalError, "An unexpected error occurred.")
+	}
+	if err := reg.deps.Watch.ApplyWatchedBatch(ctx, userID, profileID, watchedIDs, unwatchedIDs, filter); err != nil {
+		return nil, watchTargetProblem(err, locationBody)
+	}
+	return nil, nil
+}
+
+const watchBatchErrEmptyItemID = "Item ID must not be empty."
+
+func validatePatchWatchedBody(watched, unwatched []ID) ([]string, []string, *Problem) {
+	total := len(watched) + len(unwatched)
+	if total == 0 {
+		return nil, nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
+			WithErrors(ProblemError{Location: locationBody, Code: codeInvalid, Detail: "Provide at least one item in watched or unwatched."})
+	}
+	if total > handlers.MaxWatchedBatchTargets {
+		return nil, nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
+			WithErrors(ProblemError{Location: locationBody, Code: codeInvalid, Detail: "Combined watched and unwatched targets must not exceed 100."})
+	}
+
+	var errs []ProblemError
+	watchedSet := make(map[string]struct{}, len(watched))
+	watchedOut := make([]string, 0, len(watched))
+	for i, raw := range watched {
+		id := strings.TrimSpace(string(raw))
+		loc := "body.watched[" + strconv.Itoa(i) + "]"
+		if id == "" {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: watchBatchErrEmptyItemID})
+			continue
+		}
+		if _, dup := watchedSet[id]; dup {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: "Duplicate item ID in watched."})
+			continue
+		}
+		watchedSet[id] = struct{}{}
+		watchedOut = append(watchedOut, id)
+	}
+
+	unwatchedSet := make(map[string]struct{}, len(unwatched))
+	unwatchedOut := make([]string, 0, len(unwatched))
+	for i, raw := range unwatched {
+		id := strings.TrimSpace(string(raw))
+		loc := "body.unwatched[" + strconv.Itoa(i) + "]"
+		if id == "" {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: watchBatchErrEmptyItemID})
+			continue
+		}
+		if _, dup := unwatchedSet[id]; dup {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: "Duplicate item ID in unwatched."})
+			continue
+		}
+		if _, overlap := watchedSet[id]; overlap {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: "Item ID cannot appear in both watched and unwatched."})
+			continue
+		}
+		unwatchedSet[id] = struct{}{}
+		unwatchedOut = append(unwatchedOut, id)
+	}
+	if len(errs) > 0 {
+		return nil, nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").WithErrors(errs...)
+	}
+	return watchedOut, unwatchedOut, nil
 }
 
 func watchDetailOf(d *catalogpkg.WatchDetail) WatchDetail {
@@ -562,6 +656,7 @@ type WatchService interface {
 	ContextAccessFilter(ctx context.Context, opts handlers.AccessFilterOptions) (catalogpkg.AccessFilter, error)
 	WatchDetail(ctx context.Context, userID int, profileID, contentID string, filter catalogpkg.AccessFilter) (*catalogpkg.WatchDetail, error)
 	SetWatchedState(ctx context.Context, userID int, profileID, contentID string, played, recordRewatch bool, filter catalogpkg.AccessFilter) (handlers.WatchedStateView, error)
+	ApplyWatchedBatch(ctx context.Context, userID int, profileID string, watchedIDs, unwatchedIDs []string, filter catalogpkg.AccessFilter) error
 	ClearResumePosition(ctx context.Context, userID int, profileID, contentID string, filter catalogpkg.AccessFilter) error
 }
 

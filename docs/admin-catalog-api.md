@@ -34,6 +34,19 @@ concurrent additions and removals may change later pages. A missing configured
 local seed directory returns an empty listing; a missing explicitly browsed
 directory returns not found.
 
+## Catalog item lookup
+
+`POST /api/v2/admin/catalog/items/lookup` (`lookupAdminCatalogItems`) resolves
+up to 200 internal or external references (`content_id`, `imdb_id`, `tvdb_id`,
+or `tmdb_id` with `type` `movie` or `series`) in request order, optionally
+scoped to `library_id`. Unresolved or ambiguous references are returned in
+`unmatched` correlated by zero-based request `index`. `include_people` and
+`include_file_paths` follow the same rules as `listAdminCatalogItems`
+(`include_file_paths` requires a login session, an unscoped key, or
+`admin:catalog:paths`). Admitted to `admin:monitor:read` and
+`admin:catalog:paths`, and advertised by `item_lookup` and
+`item_lookup_max_items` on `GET /api/v2/admin/catalog/capabilities`.
+
 ## Catalog item listing
 
 `GET /api/v2/admin/catalog/items` (`listAdminCatalogItems`) lets an administrator,

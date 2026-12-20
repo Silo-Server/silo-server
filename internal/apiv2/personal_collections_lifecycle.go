@@ -190,6 +190,7 @@ func registerPersonalCollectionLifecycle(reg *Registry) {
 	Register(reg, withOrigins(noContent(http.MethodDelete, "/collections/{id}", "deleteCollection", "Delete the creator's collection."), grantedCollectionWrite), reg.deletePersonalCollection)
 	Register(reg, withOrigins(declareConflict(noContent(http.MethodPut, "/collections/{id}/items/{item_id}", "addCollectionItem", "Add an item to the creator's manual collection."), collectionNotManualDescription), grantedCollectionWrite), reg.addPersonalCollectionItem)
 	Register(reg, withOrigins(declareConflict(noContent(http.MethodDelete, "/collections/{id}/items/{item_id}", "removeCollectionItem", "Remove an item from the creator's manual collection."), collectionNotManualDescription), grantedCollectionWrite), reg.removePersonalCollectionItem)
+	registerPersonalCollectionBatch(reg)
 	Register(reg, withOrigins(op(http.MethodPut, "/collections/{id}/items/order", "reorderCollectionItems", "Replace the manual collection item order."), grantedCollectionWrite), reg.reorderPersonalCollectionItems)
 	preview := op(http.MethodPost, "/collections/preview", "previewCollection", "Preview a smart query within the acting profile's access.")
 	preview.RetrySafety = RetrySafetyNaturalIdempotent

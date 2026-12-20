@@ -61,6 +61,17 @@ A smart collection needs at least one complete rule: `createCollection`, and an
 `422 validation_failed` at `body.query_definition.groups` without one (see
 [catalog-api.md](catalog-api.md#rule-fields-and-operators)).
 
+## Bulk manual membership
+
+`PATCH /api/v2/collections/{id}/items` (`patchCollectionItems`) atomically adds
+and removes up to 500 combined `add` and `remove` catalog item IDs on the
+creator's manual collection in one transaction, returning `204 No Content`.
+Check `items_batch` and `max_items_per_patch` on
+`GET /api/v2/collections/capabilities`. Duplicate or overlapping IDs answer
+`422`. Every `add` title must be accessible to the creator or the entire
+request answers `404` with no changes; `remove` silently drops absent or
+inaccessible IDs without disclosing whether a hidden title was stored.
+
 ## Posters
 
 A collection's poster is an image its creator uploaded (`uploadCollectionPoster`), linked

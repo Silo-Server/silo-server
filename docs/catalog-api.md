@@ -1635,6 +1635,18 @@ the URL actually displayed, including when falling back from a backdrop to a pos
 `GET /api/v2/images/capabilities` advertises `episode_still_provenance: true`.
 Provenance does not depend on the viewer's spoiler preferences.
 
+## Batch catalog card fetch
+
+`POST /api/v2/catalog/items/batch` (`getCatalogItemsBatch`) fetches up to 100
+unique catalog item cards in request order, supporting movies, series, seasons,
+episodes, audiobooks, ebooks, and manga. Cards carry viewer `user_state`
+(`played`, `is_favorite`, `in_watchlist`, `not_interested`, and `watched_count`
+/ `unplayed_count` on series and seasons) plus custom overlays. Any requested
+ID that does not exist or that the viewer cannot access is returned in
+`missing_ids` without distinguishing hidden from absent titles. Admitted to
+`catalog:read` API keys and advertised by `items_batch` on
+`GET /api/v2/catalog/search/capabilities`.
+
 ## Collection membership titles
 
 `GET /api/v2/collections/{id}/items` and
@@ -1645,6 +1657,30 @@ fall back to the ID when the title is absent. Personal membership pages hydrate
 titles through the existing viewer access filter; admin pages require acting
 administrator access. Membership identity, ordering and cursor revision checks
 are unchanged.
+
+## Bulk manual admin collection membership
+
+Manual administrator collections support bulk membership updates alongside the
+single-item `PUT` and `DELETE /api/v2/admin/collections/{id}/items/{item_id}`
+operations. Check `items_batch`, `max_items_per_replace` (5,000), and
+`max_items_per_patch` (1,000) in `GET /api/v2/admin/collections/capabilities`.
+
+- `PUT /api/v2/admin/collections/{id}/items` (`replaceAdminCollectionItems`)
+  replaces a manual collection's complete membership in requested order using
+  diff-only SQL under a 4 MiB body cap. It is guarded by `If-Match` against the
+  `items-order` validator from `GET /api/v2/admin/collections/{id}/items/order`
+  (or `If-Match: *` for intentional automation overwrites). The `items` array is
+  required and non-null; pass `[]` explicitly to clear the collection. Each
+  entry identifies one title by `content_id`, `imdb_id`, `tvdb_id`, or `tmdb_id`
+  plus `type` (`movie` or `series`), resolved within the collection's libraries.
+  Ambiguous references, duplicate resolved targets, and non-empty payloads that
+  match nothing answer `422` without changing the collection; missing external
+  references are reported in `unmatched` and `unmatched_sample`.
+- `PATCH /api/v2/admin/collections/{id}/items` (`patchAdminCollectionItems`)
+  incrementally adds and removes up to 1,000 combined `add` and `remove`
+  references in one unguarded, idempotent transaction. Overlapping resolved
+  targets between `add` and `remove`, duplicate resolved entries, and ambiguous
+  references answer `422`. Absent removals are idempotent no-ops.
 
 ## Server smart collection libraries
 
