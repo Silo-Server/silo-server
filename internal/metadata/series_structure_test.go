@@ -471,6 +471,59 @@ func TestMergeSeriesStructure_AlternateOrderUsesDefaultNumbers(t *testing.T) {
 	}
 }
 
+// TMDB's DVD order again, where only a default-order place says which TVDB
+// episode is which.
+func TestMergeSeriesStructure_AlternateOrderPlaces(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		tmdb, tvdb []EpisodeResult
+		want       []string // TVDB ID of TMDB S1E1, S1E2, ...
+	}{
+		{
+			// TVDB dates the swapped pair a day later, so only the gap
+			// before the shared ID pairs it.
+			name: "gap before a matched episode",
+			tmdb: []EpisodeResult{
+				{SeasonNumber: 1, EpisodeNumber: 1, AirDate: "2024-03-07", DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(2)},
+				{SeasonNumber: 1, EpisodeNumber: 2, AirDate: "2024-03-07", DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(1)},
+				{SeasonNumber: 1, EpisodeNumber: 3, AirDate: "2024-03-14", DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(3), ProviderIDs: map[string]string{"imdb": "tt3"}},
+			},
+			tvdb: []EpisodeResult{
+				datedEpisode(1, 1, "2024-03-08", map[string]string{"tvdb": "t1"}),
+				datedEpisode(1, 2, "2024-03-08", map[string]string{"tvdb": "t2"}),
+				datedEpisode(1, 3, "2024-03-15", map[string]string{"tvdb": "t3", "imdb": "tt3"}),
+			},
+			want: []string{"t2", "t1", "t3"},
+		},
+		{
+			// TMDB gives S1E2 no default numbers, so its place is unknown:
+			// its own numbers belong to the other order.
+			name: "episode without default numbers",
+			tmdb: []EpisodeResult{
+				{SeasonNumber: 1, EpisodeNumber: 1, AirDate: "2024-03-07", DefaultSeasonNumber: intRef(1), DefaultEpisodeNumber: intRef(3)},
+				{SeasonNumber: 1, EpisodeNumber: 2, AirDate: "2024-03-07"},
+			},
+			tvdb: []EpisodeResult{
+				datedEpisode(1, 3, "2024-03-07", map[string]string{"tvdb": "t3"}),
+				datedEpisode(1, 4, "2024-03-07", map[string]string{"tvdb": "t4"}),
+			},
+			want: []string{"t3", ""},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tmdb := providerStructure{slug: "tmdb", episodes: tc.tmdb}
+			tvdb := providerStructure{slug: "tvdb", episodes: tc.tvdb}
+			_, episodes, _ := mergeSeriesStructure([]providerStructure{tmdb, tvdb}, []string{"tmdb", "tvdb"}, "tmdb", "en")
+			got := episodesByKey(episodes)
+			for i, want := range tc.want {
+				if id := got[structureKey{1, i + 1}].ProviderIDs["tvdb"]; id != want {
+					t.Errorf("S1E%d tvdb = %q, want %q", i+1, id, want)
+				}
+			}
+		})
+	}
+}
+
 // A bridged episode fills empty fields, but never the structure provider's
 // numbers: season 0 (specials) is a number, not an empty field. One Piece's
 // "Dream 9" special is TVDB S0E39 and TMDB S15E?; it must stay S0E39.
