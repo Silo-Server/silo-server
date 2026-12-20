@@ -71,6 +71,38 @@ type EpisodeProvider struct {
 func ReadSeasonRequestOrder(ctx context.Context, db interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }, seriesID string) (SeasonRequestOrder, error) {
+	order, err := readEpisodeOrder(ctx, db, seriesID)
+	if order.Provider != "" {
+		order.chain = ""
+		order.UsesFallback = false
+	}
+	order.Renumbered = order.Renumbered || (order.Provider != "" && order.Provider != seasonProviderTMDB)
+	return order, err
+}
+
+// ReadEpisodeProviders returns the configured candidates even when a saved
+// provider makes the chain irrelevant to season requests.
+func ReadEpisodeProviders(ctx context.Context, tx pgx.Tx, seriesID string) ([]EpisodeProvider, error) {
+	order, err := readEpisodeOrder(ctx, tx, seriesID)
+	if err != nil {
+		return nil, err
+	}
+	return order.providers()
+}
+
+func (order SeasonRequestOrder) providers() ([]EpisodeProvider, error) {
+	var rows []EpisodeProvider
+	if order.chain != "" {
+		if err := json.Unmarshal([]byte(order.chain), &rows); err != nil {
+			return nil, err
+		}
+	}
+	return rows, nil
+}
+
+func readEpisodeOrder(ctx context.Context, db interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, seriesID string) (SeasonRequestOrder, error) {
 	var order SeasonRequestOrder
 	err := db.QueryRow(ctx, `
 		WITH folders AS (
@@ -110,11 +142,6 @@ func ReadSeasonRequestOrder(ctx context.Context, db interface {
 		    EXISTS (SELECT 1 FROM fallback),
 		    COALESCE((SELECT json_agg(c ORDER BY folder, priority, installation, slug)::text
 		              FROM candidates c), '')`, seriesID).Scan(&order.Revision, &order.Renumbered, &order.Provider, &order.UsesFallback, &order.chain)
-	if order.Provider != "" {
-		order.chain = ""
-		order.UsesFallback = false
-	}
-	order.Renumbered = order.Renumbered || (order.Provider != "" && order.Provider != seasonProviderTMDB)
 	return order, err
 }
 
@@ -125,11 +152,9 @@ func (r *ItemRepository) SeasonRequestOrder(ctx context.Context, seriesID string
 	}
 	// Resolve only what the insert will compare. A second query could see
 	// a temporary chain change that gets reverted before insertion.
-	var candidates []EpisodeProvider
-	if order.chain != "" {
-		if err := json.Unmarshal([]byte(order.chain), &candidates); err != nil {
-			return order, err
-		}
+	candidates, err := order.providers()
+	if err != nil {
+		return order, err
 	}
 	provider, err := defaultProvider(candidates)
 	order.Renumbered = provider != "" && provider != seasonProviderTMDB

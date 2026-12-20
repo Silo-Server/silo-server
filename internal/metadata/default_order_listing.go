@@ -24,6 +24,7 @@ import (
 // it returned episodes for, and, when its seasons call answered, every season
 // it shows (nil otherwise).
 type defaultOrderListing struct {
+	fallbackChain []capabilityKey
 	listed        []EpisodeResult
 	loadedSeasons []int32
 	shownSeasons  []int32
@@ -62,6 +63,22 @@ func (s *MetadataService) DefaultEpisodeProvider(rows []catalog.EpisodeProvider)
 	if len(s.staticProviders) != 0 {
 		return firstRemoteEpisodeProvider(s.staticProviders), nil
 	}
+	for _, row := range orderedEpisodeProviders(rows) {
+		if !row.Builtin {
+			return row.Slug, nil
+		}
+		provider, ok := builtinProvider(row.Slug)
+		if !ok {
+			return "", fmt.Errorf("unknown built-in episode provider %q", row.Slug)
+		}
+		if slug := firstRemoteEpisodeProvider([]Provider{provider}); slug != "" {
+			return slug, nil
+		}
+	}
+	return "", nil
+}
+
+func orderedEpisodeProviders(rows []catalog.EpisodeProvider) []catalog.EpisodeProvider {
 	rows = slices.DeleteFunc(rows, func(row catalog.EpisodeProvider) bool {
 		return row.Fallback && !providerEligibleForFallback(row.Metadata, "episode")
 	})
@@ -90,19 +107,44 @@ func (s *MetadataService) DefaultEpisodeProvider(rows []catalog.EpisodeProvider)
 		}
 		return cmp.Compare(a.Priority, b.Priority)
 	})
-	for _, row := range rows {
-		if !row.Builtin {
-			return row.Slug, nil
-		}
-		provider, ok := builtinProvider(row.Slug)
-		if !ok {
-			return "", fmt.Errorf("unknown built-in episode provider %q", row.Slug)
-		}
-		if slug := firstRemoteEpisodeProvider([]Provider{provider}); slug != "" {
-			return slug, nil
+	return rows
+}
+
+// Builtins supply local data. Only plugins compete to number the series.
+func episodePluginKeys(chain []Provider) []capabilityKey {
+	var keys []capabilityKey
+	for _, p := range chain {
+		if plugin, ok := p.(*PluginProvider); ok {
+			keys = append(keys, chainProviderKey(plugin))
 		}
 	}
-	return "", nil
+	return keys
+}
+
+// Chain edits do not change the episode order revision. Hold the same
+// library rows SetChainTx locks while checking the selection and marking.
+func fallbackChainCurrent(ctx context.Context, tx pgx.Tx, seriesID string, expected []capabilityKey) (bool, error) {
+	if _, err := tx.Exec(ctx, `
+		SELECT f.id FROM media_folders f
+		JOIN media_item_libraries mil ON mil.media_folder_id = f.id
+		WHERE mil.content_id = $1 ORDER BY f.id FOR SHARE OF f`, seriesID); err != nil {
+		return false, err
+	}
+	rows, err := catalog.ReadEpisodeProviders(ctx, tx, seriesID)
+	if err != nil {
+		return false, err
+	}
+	var current []capabilityKey
+	for _, row := range orderedEpisodeProviders(rows) {
+		if row.Builtin {
+			continue
+		}
+		key := capabilityKey{installationID: row.Installation, capabilityID: row.Slug}
+		if !slices.Contains(current, key) {
+			current = append(current, key)
+		}
+	}
+	return slices.Equal(current, expected), nil
 }
 
 // A plugin can implement both RPCs just to supply artwork. Skip it only
@@ -416,6 +458,15 @@ func (s *MetadataService) reconcileDefaultOrderListing(ctx context.Context, seri
 			return nil
 		}
 		return err
+	}
+	if len(listing.fallbackChain) != 0 {
+		current, err := fallbackChainCurrent(ctx, tx, seriesID, listing.fallbackChain)
+		if err != nil {
+			return fmt.Errorf("checking fallback episode providers: %w", err)
+		}
+		if !current {
+			return nil
+		}
 	}
 	marked, err := markDefaultListedEpisodes(ctx, tx, seriesID, listing)
 	if err != nil || marked == 0 {

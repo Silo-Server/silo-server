@@ -2840,6 +2840,9 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 					// canonical write can adopt another provider's listing.
 					fallback := structures.fallbackProvider(chain, seasonChain, episodeChain)
 					_, structure.canonicalFallback = defaultOrderMarking(structures, fallback)
+					if listing := structure.canonicalFallback; listing != nil {
+						listing.fallbackChain = episodePluginKeys(chain)
+					}
 				}
 			}
 		}

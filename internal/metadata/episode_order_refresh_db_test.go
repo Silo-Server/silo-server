@@ -538,6 +538,56 @@ func seedDefaultOrderFallback(t *testing.T, pool *pgxpool.Pool, f *identifyLockF
 	return fx, tvdb
 }
 
+func TestDefaultOrderFallbackChecksChainDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	f := newIdentifyLockFixture(pool)
+	fx, _ := seedDefaultOrderFallback(t, pool, f)
+	ctx := t.Context()
+	var folder int
+	if err := pool.QueryRow(ctx, "SELECT media_folder_id FROM media_item_libraries WHERE content_id = $1", fx.series).Scan(&folder); err != nil {
+		t.Fatal(err)
+	}
+	art := insertTestInstallation(t, pool, "plugin", true)
+	tvdb := insertTestInstallation(t, pool, "plugin", true)
+	tmdb := insertTestInstallation(t, pool, "plugin", true)
+	entries := []ChainEntry{
+		{PluginInstallationID: art, CapabilityID: "artwork", ContentLevel: "episode", Enabled: true, Priority: 1},
+		{PluginInstallationID: tvdb, CapabilityID: "tvdb", ContentLevel: "episode", Enabled: true, Priority: 2},
+		{PluginInstallationID: tmdb, CapabilityID: "tmdb", ContentLevel: "episode", Enabled: true, Priority: 3},
+	}
+	repo := NewChainRepository(pool)
+	if err := repo.SetChain(ctx, folder, entries); err != nil {
+		t.Fatal(err)
+	}
+	chain, err := ResolveChain(ctx, folder, "episode", repo, stubMetadataResolver{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	listing := defaultOrderListing{
+		fallbackChain: episodePluginKeys(chain),
+		listed:        []EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 1}},
+		loadedSeasons: []int32{1},
+	}
+	// Move TMDB ahead of TVDB after selection, then restore the original chain.
+	for _, wantHidden := range []bool{false, true} {
+		entries[1], entries[2] = entries[2], entries[1]
+		entries[1].Priority, entries[2].Priority = 2, 3
+		if err := repo.SetChain(ctx, folder, entries); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.service.reconcileDefaultOrderListing(ctx, fx.series, listing, true); err != nil {
+			t.Fatal(err)
+		}
+		var hidden bool
+		if err := pool.QueryRow(ctx, "SELECT unlisted FROM episodes WHERE content_id = $1", fx.epS1E2Ghost).Scan(&hidden); err != nil {
+			t.Fatal(err)
+		}
+		if hidden != wantHidden {
+			t.Fatalf("unlisted = %v, want %v with %s second", hidden, wantHidden, entries[1].CapabilityID)
+		}
+	}
+}
+
 // Identify can merge two series after the source library selected a
 // fallback. That listing has no authority over the survivor's other rows.
 func TestDefaultOrderFallbackDoesNotFollowMergeDB(t *testing.T) {
