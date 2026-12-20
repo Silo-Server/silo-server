@@ -298751,6 +298751,16 @@
         }
       },
       {
+        "parameters": [
+          {
+            "description": "Send 1 to accept verified routes while Vulkan checks are pending. Otherwise a missing hardware route awaiting a retry returns 503.",
+            "in": "header",
+            "name": "X-Silo-Accept-Tone-Map-Timeouts",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "listener": "transcode_node",
         "method": "GET",
         "path": "/hw-capabilities",
@@ -298765,7 +298775,15 @@
                 }
               }
             },
-            "description": "OK"
+            "description": "OK",
+            "headers": {
+              "X-Silo-Tone-Map-Probe-Timeout": {
+                "description": "Source kinds awaiting a Vulkan retry. The header may repeat or list several kinds separated by commas.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "401": {
             "content": {

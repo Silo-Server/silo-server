@@ -151,9 +151,14 @@ type v3NodeCapabilityKey struct {
 type v3NodeCapabilityCache struct {
 	transformations     []playback.TransformationV3
 	transportFeatures   []string
-	toneMapCapabilities tonemap.Capabilities
+	toneMapCapabilities tonemap.ProbeResult
 	err                 error
 	expiresAt           time.Time
+	toneMapRetryAt      time.Time
+}
+
+func (entry v3NodeCapabilityCache) toneMapRetryDue(now time.Time) bool {
+	return !entry.toneMapRetryAt.IsZero() && !now.Before(entry.toneMapRetryAt)
 }
 
 type preparedTransportV3 struct {
@@ -560,25 +565,25 @@ func (h *PlaybackHandler) probedTransformationRegistryV3(ctx context.Context) (*
 	return registry, err
 }
 
-// localToneMapCapabilitiesV3 returns a defensive copy of the capabilities
-// validated for the current local FFmpeg, backend, and device configuration.
-func (h *PlaybackHandler) localToneMapCapabilitiesV3(ctx context.Context) (tonemap.Capabilities, error) {
+// localToneMapCapabilitiesV3 returns the validated routes and pending checks
+// for the current local FFmpeg, backend, and device configuration.
+func (h *PlaybackHandler) localToneMapCapabilitiesV3(ctx context.Context) (tonemap.ProbeResult, error) {
 	cfg := h.playbackConfig()
 	ffmpegPath := playback.ResolveFFmpegPath(cfg.FFmpegPath)
 	hwDevice := strings.TrimSpace(cfg.HWDevice)
 	resolved := playback.ResolveHWAccelWithFFmpegContext(ctx, cfg.HWAccel, cfg.FFmpegPath, hwDevice)
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return tonemap.ProbeResult{}, err
 	}
-	probe := tonemap.Probe
+	probe := tonemap.ProbeAvailable
 	if h.v3ToneMapProbe != nil {
 		probe = h.v3ToneMapProbe
 	}
-	capabilities, err := probe(ctx, ffmpegPath, resolved, playback.ToneMapProbeDevice(hwDevice, resolved))
-	return append(tonemap.Capabilities(nil), capabilities...), err
+	result, err := probe(ctx, ffmpegPath, resolved, playback.ToneMapProbeDevice(hwDevice, resolved))
+	return result.Clone(), err
 }
 
-func (h *PlaybackHandler) localToneMapCapabilitiesForTransportV3(ctx context.Context) (tonemap.Capabilities, error) {
+func (h *PlaybackHandler) localToneMapCapabilitiesForTransportV3(ctx context.Context) (tonemap.ProbeResult, error) {
 	probeCtx, cancel := context.WithTimeout(ctx, h.localToneMapProbeTimeoutV3())
 	defer cancel()
 	return h.localToneMapCapabilitiesV3(probeCtx)
@@ -735,6 +740,10 @@ func (h *PlaybackHandler) lookupRemoteCapabilitiesV3(ctx context.Context, target
 		h.refreshRemoteCapabilitiesV3(key)
 		return entry, nil
 	}
+	return h.loadRemoteCapabilitiesV3(ctx, key)
+}
+
+func (h *PlaybackHandler) loadRemoteCapabilitiesV3(ctx context.Context, key v3NodeCapabilityKey) (v3NodeCapabilityCache, error) {
 	if err := ctx.Err(); err != nil {
 		return v3NodeCapabilityCache{}, err
 	}
@@ -749,7 +758,7 @@ func (h *PlaybackHandler) lookupRemoteCapabilitiesV3(ctx context.Context, target
 	// fetchRemoteCapabilitiesOnceV3 bounds each attempt with the node's own
 	// probe budget.
 	fetchCtx := context.WithoutCancel(ctx)
-	flightKey := fmt.Sprintf("%d|%s|%d", target, nodeURL, h.nodeCapabilityInvalidationsV3(nodeURL))
+	flightKey := fmt.Sprintf("%d|%s|%d", key.target, key.url, h.nodeCapabilityInvalidationsV3(key.url))
 	ch := h.v3NodeCapFlight.DoChan(flightKey, func() (result any, err error) {
 		// DoChan re-panics on a goroutine of its own, where no recoverer
 		// runs; turn a panic into this fetch's error instead.
@@ -763,7 +772,8 @@ func (h *PlaybackHandler) lookupRemoteCapabilitiesV3(ctx context.Context, target
 		h.v3NodeCapabilitiesMu.Lock()
 		current, currentOK := h.v3NodeCapabilities[key]
 		h.v3NodeCapabilitiesMu.Unlock()
-		if currentOK && current.err == nil && time.Now().Before(current.expiresAt) {
+		now := time.Now()
+		if currentOK && current.err == nil && now.Before(current.expiresAt) && !current.toneMapRetryDue(now) {
 			return current, nil
 		}
 		return h.fetchRemoteCapabilitiesOnceV3(fetchCtx, key)
@@ -831,6 +841,11 @@ func (h *PlaybackHandler) fetchRemoteCapabilitiesOnceV3(ctx context.Context, key
 			return v3NodeCapabilityCache{}, err
 		}
 		if current, currentOK := h.v3NodeCapabilities[key]; currentOK && current.err == nil && completedAt.Before(current.expiresAt) {
+			if current.toneMapRetryDue(completedAt) {
+				// Back off the failed retry without extending the report.
+				current.toneMapRetryAt = completedAt.Add(v3NodeCapabilityErrorTTL)
+				h.v3NodeCapabilities[key] = current
+			}
 			h.v3NodeCapabilitiesMu.Unlock()
 			return current, nil
 		}
@@ -841,8 +856,12 @@ func (h *PlaybackHandler) fetchRemoteCapabilitiesOnceV3(ctx context.Context, key
 	entry := v3NodeCapabilityCache{
 		transformations:     append([]playback.TransformationV3(nil), info.Transformations...),
 		transportFeatures:   append([]string(nil), info.TransportFeatures...),
-		toneMapCapabilities: append(tonemap.Capabilities(nil), info.ToneMapCapabilities...),
+		toneMapCapabilities: info.ToneMapProbe(),
 		expiresAt:           completedAt.Add(v3NodeCapabilityTTL),
+	}
+	if entry.toneMapCapabilities.VulkanTimedOut() {
+		// Remux and other validated features keep their normal lifetime.
+		entry.toneMapRetryAt = completedAt.Add(v3NodeCapabilityErrorTTL)
 	}
 	h.v3NodeCapabilitiesMu.Lock()
 	// Recorded even when the entry below is discarded as overtaken: what the
@@ -958,7 +977,7 @@ func (h *PlaybackHandler) runCapabilityRefreshV3(key v3NodeCapabilityKey) {
 		for {
 			invalidations := h.nodeCapabilityInvalidationsV3(nodeURL)
 			ctx, cancel := context.WithTimeout(context.Background(), h.remoteToneMapProbeTimeoutV3(nodeURL))
-			_, err := h.lookupRemoteCapabilitiesV3(ctx, key.target, nodeURL, false)
+			_, err := h.loadRemoteCapabilitiesV3(ctx, key)
 			cancel()
 			if err != nil {
 				slog.Debug("protocol v3 background node capability refresh failed", "component", "api", "node", logredact.SanitizeURL(nodeURL), "error", err)
@@ -1045,15 +1064,23 @@ func (h *PlaybackHandler) warmPlaybackCapabilitiesV3(ctx context.Context) {
 	group.Wait()
 }
 
-// remoteToneMapCapabilitiesV3 returns a defensive copy of one transcode node's
-// validated tone-map inventory; planning lookups may honor the negative cache.
-// Tone mapping runs only on transcode nodes, so every caller holds one.
-func (h *PlaybackHandler) remoteToneMapCapabilitiesV3(ctx context.Context, nodeURL string, planning bool) (tonemap.Capabilities, error) {
-	entry, err := h.lookupRemoteCapabilitiesV3(ctx, nodeauth.TargetTranscode, nodeURL, planning)
-	if err != nil {
-		return nil, err
+// remoteToneMapCapabilitiesV3 reads the transcode node's inventory. Planning
+// passes no mode and can use a stale report. A transport requires an unexpired
+// report but only waits on a Vulkan retry for the specific route it needs.
+func (h *PlaybackHandler) remoteToneMapCapabilitiesV3(ctx context.Context, nodeURL string, mode tonemap.Mode, kind tonemap.SourceKind) (tonemap.ProbeResult, error) {
+	entry, err := h.lookupRemoteCapabilitiesV3(ctx, nodeauth.TargetTranscode, nodeURL, mode == "")
+	if err == nil && entry.toneMapRetryDue(time.Now()) {
+		key := v3NodeCapabilityKey{target: nodeauth.TargetTranscode, url: nodepool.NormalizeNodeURL(nodeURL)}
+		if entry.toneMapCapabilities.ExecutorPending(mode, kind) {
+			entry, err = h.loadRemoteCapabilitiesV3(ctx, key)
+		} else {
+			h.refreshRemoteCapabilitiesV3(key)
+		}
 	}
-	return append(tonemap.Capabilities(nil), entry.toneMapCapabilities...), nil
+	if err != nil {
+		return tonemap.ProbeResult{}, err
+	}
+	return entry.toneMapCapabilities.Clone(), nil
 }
 
 // transcodeNodeEnumeratorV3 exposes the pooled transcode nodes whose
@@ -1111,7 +1138,7 @@ func (h *PlaybackHandler) proxyEgressOriginsAvailableV3() bool {
 // capabilities from the union advertised by local and pooled-node executors.
 type hlsToneMapCapabilityInventoryV3 struct {
 	local                    tonemap.Capabilities
-	union                    tonemap.Capabilities
+	union                    tonemap.ProbeResult
 	localTranscodeFallbackOK bool
 }
 
@@ -1121,18 +1148,18 @@ type hlsToneMapCapabilityInventoryV3 struct {
 // device have validated an executor in that mode. Planning and transport-time
 // validation must share this view or a locally planned recipe can be rejected
 // before FFmpeg starts.
-func (h *PlaybackHandler) localHLSExecutionRegistryV3(ctx context.Context) (*playback.TransformationRegistryV3, error) {
+func (h *PlaybackHandler) localHLSExecutionRegistryV3(ctx context.Context, mode tonemap.Mode) (*playback.TransformationRegistryV3, tonemap.ProbeResult, error) {
 	settings := h.plannerSettingsV3(ctx)
 	policy := tonemap.NewPolicy(settings.HardwareToneMapEnabled, settings.SoftwareToneMapEnabled)
-	inventory := hlsToneMapCapabilityInventoryV3{}
-	if policy != tonemap.PolicyNone {
-		var err error
-		inventory.localTranscodeFallbackOK, inventory.local, err = h.localHLSToneMapCapabilitiesForTransportV3(ctx)
-		if err != nil {
-			return nil, err
-		}
+	if !policy.Allows(mode) || !localHLSVideoRouteAllowedV3(ctx, h.playbackRoutingPolicyForContextV3(ctx)) {
+		return h.transformationRegistryV3(ctx), tonemap.ProbeResult{}, nil
 	}
-	return h.localHLSExecutionRegistryWithInputsV3(ctx, settings, inventory), nil
+	probe, err := h.localToneMapCapabilitiesForTransportV3(ctx)
+	if err != nil {
+		return nil, tonemap.ProbeResult{}, err
+	}
+	inventory := hlsToneMapCapabilityInventoryV3{localTranscodeFallbackOK: true, local: probe.Capabilities}
+	return h.localHLSExecutionRegistryWithInputsV3(ctx, settings, inventory), probe, nil
 }
 
 // localHLSExecutionRegistryWithInputsV3 builds the local HLS execution
@@ -1286,14 +1313,6 @@ func (h *PlaybackHandler) hlsPlanningRegistryWithInputsForClientV3(
 	return local.WithAdvertised(merged)
 }
 
-func (h *PlaybackHandler) localHLSToneMapCapabilitiesForTransportV3(ctx context.Context) (bool, tonemap.Capabilities, error) {
-	if !localHLSVideoRouteAllowedV3(ctx, h.playbackRoutingPolicyForContextV3(ctx)) {
-		return false, nil, nil
-	}
-	capabilities, err := h.localToneMapCapabilitiesForTransportV3(ctx)
-	return true, capabilities, err
-}
-
 func localHLSVideoRouteAllowedV3(ctx context.Context, policy config.PlaybackRoutingPolicy) bool {
 	return localHLSRouteAllowedV3(ctx, noderouting.WorkloadVideoTranscode, policy)
 }
@@ -1348,8 +1367,8 @@ func (h *PlaybackHandler) hlsToneMapCapabilityInventoryForClientV3(
 	defer cancel()
 
 	type capabilityResult struct {
-		capabilities tonemap.Capabilities
-		err          error
+		probe tonemap.ProbeResult
+		err   error
 	}
 	var localResult capabilityResult
 	var localWG sync.WaitGroup
@@ -1357,7 +1376,7 @@ func (h *PlaybackHandler) hlsToneMapCapabilityInventoryForClientV3(
 		localWG.Add(1)
 		go func() {
 			defer localWG.Done()
-			localResult.capabilities, localResult.err = h.localToneMapCapabilitiesV3(fetchCtx)
+			localResult.probe, localResult.err = h.localToneMapCapabilitiesV3(fetchCtx)
 		}()
 	}
 
@@ -1371,13 +1390,13 @@ func (h *PlaybackHandler) hlsToneMapCapabilityInventoryForClientV3(
 		wg.Add(1)
 		go func(i int, nodeURL string) {
 			defer wg.Done()
-			remote, err := h.remoteToneMapCapabilitiesV3(fetchCtx, nodeURL, true)
+			remote, err := h.remoteToneMapCapabilitiesV3(fetchCtx, nodeURL, "", "")
 			results[i].err = err
 			if err != nil {
 				slog.DebugContext(ctx, "protocol v3 node tone-map capability unavailable for planning", "component", "api", "node", logredact.SanitizeURL(nodeURL), "error", err)
 				return
 			}
-			results[i].capabilities = remote
+			results[i].probe = remote
 		}(i, nodeURL)
 	}
 	wg.Wait()
@@ -1389,8 +1408,8 @@ func (h *PlaybackHandler) hlsToneMapCapabilityInventoryForClientV3(
 		if localResult.err != nil {
 			probeErr = errors.Join(probeErr, localResult.err)
 		} else {
-			inventory.local = localResult.capabilities
-			inventory.union = append(inventory.union, localResult.capabilities...)
+			inventory.local = localResult.probe.Capabilities
+			inventory.union.Merge(localResult.probe)
 		}
 	}
 	for _, remote := range results {
@@ -1398,7 +1417,7 @@ func (h *PlaybackHandler) hlsToneMapCapabilityInventoryForClientV3(
 			probeErr = errors.Join(probeErr, remote.err)
 			continue
 		}
-		inventory.union = append(inventory.union, remote.capabilities...)
+		inventory.union.Merge(remote.probe)
 	}
 	return inventory, probeErr
 }
@@ -1669,7 +1688,12 @@ func (snapshot *hlsPlanningSnapshotV3) hlsVideoRegistry() *playback.Transformati
 
 func (snapshot *hlsPlanningSnapshotV3) toneMapCapabilities() tonemap.Capabilities {
 	snapshot.resolveInventory()
-	return snapshot.inventory.union
+	// A nil slice asks the planner to fall back to the local inventory.
+	// A pending probe with no validated routes must keep the pool empty.
+	if snapshot.inventory.union.Capabilities == nil && snapshot.inventory.union.VulkanTimedOut() {
+		return tonemap.Capabilities{}
+	}
+	return snapshot.inventory.union.Capabilities
 }
 
 func (snapshot *hlsPlanningSnapshotV3) capabilityError() error {
@@ -1756,6 +1780,10 @@ func (h *PlaybackHandler) planPlaybackWithCapabilitiesV3(ctx context.Context, in
 		result = playback.PlanPlaybackV3(input)
 	}
 	if result.ToneMapDependentRefusal() {
+		policy := tonemap.NewPolicy(input.Settings.HardwareToneMapEnabled, input.Settings.SoftwareToneMapEnabled)
+		if snapshot.inventory.union.ProbePending(policy, tonemap.ResolveSource(tonemap.MetadataForFile(fileForToneMap)).Kind) {
+			return result, context.DeadlineExceeded
+		}
 		return result, snapshot.capabilityError()
 	}
 	return result, nil
@@ -1914,16 +1942,20 @@ func (h *PlaybackHandler) transcodeEligibilityV3(ctx context.Context, result pla
 			if !hasAllStringsV3(entry.transportFeatures, playback.HLSSubtitleRenditionTransportFeaturesV3(result)) {
 				continue
 			}
+			if planRequiresToneMapV3(result.Plan) {
+				// A move skips the initial inventory pass. Retry in the background
+				// even if the worker couldn't advertise any tone mapping yet.
+				if entry.toneMapRetryDue(time.Now()) {
+					h.refreshRemoteCapabilitiesV3(v3NodeCapabilityKey{target: nodeauth.TargetTranscode, url: nodepool.NormalizeNodeURL(nodeURL)})
+				}
+				if !entry.toneMapCapabilities.Supports(result.ToneMapMode, result.ToneMapSourceKind) {
+					continue
+				}
+			}
 			// A rehomed rendition whose plan record is gone has no plan to
 			// check transformations against, as at that session's own start.
 			if result.Plan != nil && validateAdvertisedTransformationsV3(result.Plan, entry.transformations) != nil {
 				continue
-			}
-			if planRequiresToneMapV3(result.Plan) {
-				capabilities, err := h.remoteToneMapCapabilitiesV3(ctx, nodeURL, true)
-				if err != nil || !capabilities.Supports(result.ToneMapMode, result.ToneMapSourceKind) {
-					continue
-				}
 			}
 			capable[nodeURL] = struct{}{}
 		}
@@ -1968,14 +2000,18 @@ func planRequiresToneMapV3(plan *playback.PlanV3) bool {
 	return false
 }
 
-// validateToneMapExecutorV3 confirms that the selected executor still supports
-// the exact mode and source kind frozen by planning.
-func validateToneMapExecutorV3(result playback.PlannerResultV3, capabilities tonemap.Capabilities) error {
-	if !planRequiresToneMapV3(result.Plan) {
-		return nil
+// A pending hardware conversion can make a recipe retryable only when the
+// executor already supports the other transformations the plan requires.
+func validateTransportExecutorV3(result playback.PlannerResultV3, advertised []playback.TransformationV3, probe tonemap.ProbeResult) error {
+	requiresToneMap := planRequiresToneMapV3(result.Plan)
+	pending := requiresToneMap && probe.ExecutorPending(result.ToneMapMode, result.ToneMapSourceKind)
+	if err := validateRequiredTransformationsV3(result.Plan, advertised, pending); err != nil {
+		return err
 	}
-	if result.ToneMapMode == "" || result.ToneMapSourceKind == "" ||
-		!capabilities.Supports(result.ToneMapMode, result.ToneMapSourceKind) {
+	if pending {
+		return context.DeadlineExceeded
+	}
+	if requiresToneMap && !probe.Supports(result.ToneMapMode, result.ToneMapSourceKind) {
 		return fmt.Errorf("executor lacks %s %s tone mapping", result.ToneMapMode, result.ToneMapSourceKind)
 	}
 	return nil
@@ -1986,6 +2022,10 @@ func validateToneMapExecutorV3(result playback.PlannerResultV3, capabilities ton
 // version — by the executor under consideration (a pooled node's capability
 // response or the local registry's Advertised set).
 func validateAdvertisedTransformationsV3(plan *playback.PlanV3, advertised []playback.TransformationV3) error {
+	return validateRequiredTransformationsV3(plan, advertised, false)
+}
+
+func validateRequiredTransformationsV3(plan *playback.PlanV3, advertised []playback.TransformationV3, toneMapPending bool) error {
 	available := make(map[string]string, len(advertised))
 	for _, transformation := range advertised {
 		available[strings.ToLower(strings.TrimSpace(transformation.Name))] = strings.TrimSpace(transformation.RecipeVersion)
@@ -1998,6 +2038,10 @@ func validateAdvertisedTransformationsV3(plan *playback.PlanV3, advertised []pla
 			continue
 		}
 		version, ok := available[strings.ToLower(strings.TrimSpace(required.Name))]
+		if !ok && toneMapPending && required.Name == playback.TransformationHDRToSDRToneMapV3 &&
+			required.RecipeVersion == playback.TransformationHDRToSDRToneMapRecipeVersionV3 {
+			continue
+		}
 		if !ok || version != strings.TrimSpace(required.RecipeVersion) {
 			return fmt.Errorf("executor lacks transformation %s@%s", required.Name, required.RecipeVersion)
 		}
@@ -3294,21 +3338,18 @@ func (h *PlaybackHandler) prepareTransportWithPolicyAndExclusionsV3(
 
 		plan := decision.Plan
 		nodeURL := plan.TranscodeNode.URL
-		transformations, capabilityErr := h.remoteTransformationsV3(r.Context(), nodeauth.TargetTranscode, nodeURL)
-		// A failed capability read may be transient; only a node whose
-		// advertised capabilities rule the recipe out is ineligible.
+		var probe tonemap.ProbeResult
+		var capabilityErr error
+		if planRequiresToneMapV3(result.Plan) {
+			probe, capabilityErr = h.remoteToneMapCapabilitiesV3(r.Context(), nodeURL, result.ToneMapMode, result.ToneMapSourceKind)
+		}
 		ineligible := false
 		if capabilityErr == nil {
-			capabilityErr = validateAdvertisedTransformationsV3(result.Plan, transformations)
-			ineligible = capabilityErr != nil
-		}
-		if capabilityErr == nil && planRequiresToneMapV3(result.Plan) {
-			capabilities, err := h.remoteToneMapCapabilitiesV3(r.Context(), nodeURL, false)
-			if err != nil {
-				capabilityErr = err
-			} else {
-				capabilityErr = validateToneMapExecutorV3(result, capabilities)
-				ineligible = capabilityErr != nil
+			transformations, err := h.remoteTransformationsV3(r.Context(), nodeauth.TargetTranscode, nodeURL)
+			capabilityErr = err
+			if err == nil {
+				capabilityErr = validateTransportExecutorV3(result, transformations, probe)
+				ineligible = capabilityErr != nil && !errors.Is(capabilityErr, context.DeadlineExceeded)
 			}
 		}
 		if capabilityErr != nil {
@@ -3422,28 +3463,19 @@ func (h *PlaybackHandler) validateLocalTransportCapabilitiesV3(ctx context.Conte
 	// Only a tone-mapped recipe depends on the tone-map probe. Any other recipe
 	// is checked against the base registry, so an SDR transcode never waits on
 	// a cold probe or fails when one times out.
-	requiresToneMap := planRequiresToneMapV3(result.Plan)
 	localRegistry, registryErr := h.probedTransformationRegistryV3(ctx)
-	if requiresToneMap {
-		var capabilityErr error
-		localRegistry, capabilityErr = h.localHLSExecutionRegistryV3(ctx)
-		if capabilityErr != nil {
-			return &transportErrorV3{reason: capabilityUnavailableReasonV3, message: "Local transcode capability validation is temporarily unavailable.", retryable: true, cause: capabilityErr}
+	var probe tonemap.ProbeResult
+	if planRequiresToneMapV3(result.Plan) {
+		var err error
+		localRegistry, probe, err = h.localHLSExecutionRegistryV3(ctx, result.ToneMapMode)
+		if err != nil {
+			return &transportErrorV3{reason: capabilityUnavailableReasonV3, message: "Local transcode capability validation is temporarily unavailable.", retryable: true, cause: err}
 		}
 	}
-	if err := validateAdvertisedTransformationsV3(result.Plan, localRegistry.Advertised()); err != nil {
-		// A mismatch read from a failed probe may clear on a retry.
-		return &transportErrorV3{reason: capabilityUnavailableReasonV3, message: "No available transcode executor can run the selected playback recipe.", retryable: true, cause: errors.Join(err, registryErr), executorIneligible: registryErr == nil}
-	}
-	if !requiresToneMap {
-		return nil
-	}
-	capabilities, capabilityErr := h.localToneMapCapabilitiesForTransportV3(ctx)
-	if capabilityErr != nil {
-		return &transportErrorV3{reason: capabilityUnavailableReasonV3, message: "Local tone-map capability validation is temporarily unavailable.", retryable: true, cause: capabilityErr}
-	}
-	if err := validateToneMapExecutorV3(result, capabilities); err != nil {
-		return &transportErrorV3{reason: capabilityUnavailableReasonV3, message: "No available transcode executor can run the selected tone-map recipe.", retryable: true, cause: err, executorIneligible: true}
+	if err := validateTransportExecutorV3(result, localRegistry.Advertised(), probe); err != nil {
+		// A mismatch read from a failed or incomplete probe may clear on retry.
+		ineligible := registryErr == nil && !errors.Is(err, context.DeadlineExceeded)
+		return &transportErrorV3{reason: capabilityUnavailableReasonV3, message: "No available transcode executor can run the selected playback recipe.", retryable: true, cause: errors.Join(err, registryErr), executorIneligible: ineligible}
 	}
 	return nil
 }
@@ -4863,6 +4895,9 @@ func (h *PlaybackHandler) prepareLocalTransportV3(r *http.Request, session *play
 		opts.ToneMapDVBLPresent = sourceMetadata.ToneMapDVBLPresent
 		opts.ToneMapDVRPUPresent = sourceMetadata.ToneMapDVRPUPresent
 		capabilities, capabilityErr := h.localToneMapCapabilitiesForTransportV3(r.Context())
+		if capabilityErr == nil && capabilities.ExecutorPending(opts.ToneMapMode, opts.ToneMapSourceKind) {
+			capabilityErr = context.DeadlineExceeded
+		}
 		if capabilityErr != nil {
 			unlock()
 			return preparedTransportV3{}, &transportErrorV3{reason: transcodeStartFailedReasonV3, message: "Local tone-map capability validation is temporarily unavailable.", retryable: true, cause: capabilityErr}
@@ -5125,9 +5160,9 @@ func (h *PlaybackHandler) prepareRemoteTransportV3(r *http.Request, session *pla
 	hwAccel := node.EffectiveHWAccel(h.playbackConfig().HWAccel)
 	toneMapFilter := ""
 	if result.ToneMapMode != "" {
-		capabilities, err := h.remoteToneMapCapabilitiesV3(r.Context(), node.URL, false)
+		capabilities, err := h.remoteToneMapCapabilitiesV3(r.Context(), node.URL, result.ToneMapMode, result.ToneMapSourceKind)
 		if err != nil || !capabilities.Supports(result.ToneMapMode, result.ToneMapSourceKind) {
-			return preparedTransportV3{}, &transportErrorV3{reason: capabilityUnavailableReasonV3, message: "The selected node cannot run the tone-map recipe.", retryable: true, cause: err, executorIneligible: err == nil}
+			return preparedTransportV3{}, &transportErrorV3{reason: capabilityUnavailableReasonV3, message: "The selected node cannot run the tone-map recipe.", retryable: true, cause: err, executorIneligible: err == nil && !capabilities.ExecutorPending(result.ToneMapMode, result.ToneMapSourceKind)}
 		}
 		toneMapFilter = capabilities.FilterFor(result.ToneMapMode, result.ToneMapSourceKind)
 		if result.ToneMapMode == tonemap.ModeHardware {
