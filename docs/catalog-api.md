@@ -925,6 +925,11 @@ produce, groups the same way as one library scan. On the home row, the
 section's `total_count` is a lower bound: it exceeds `item_limit` when more
 cards exist. The catalog view reports the exact count.
 
+The change to unique series cards invalidates existing `source=section`
+cursors across upgrades and rollbacks, including cursors for other section
+types. On `400 invalid_cursor`, discard the section's cached pages and both
+cursors, then request the first page again.
+
 Replacing a title's file keeps its added date. A quality upgrade deletes the
 old release before importing the new one under a new name, so the title is
 briefly absent; if the replacement arrives within the server's file removal

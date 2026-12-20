@@ -1058,6 +1058,12 @@ func (reg *Registry) browseCatalog(ctx context.Context, cursors *Cursors, svc Ca
 	}
 	values.Del("include_total")
 	values.Set("limit", strconv.Itoa(in.Limit))
+	// Section IDs are opaque until Browse resolves them. Version section
+	// cursors here so upgrades and rollbacks can't mix TV arrival positions
+	// with unique card positions, even on a window jump.
+	if req.Source == catalogpkg.CatalogSourceSection {
+		values.Set("section_paging", "2")
+	}
 	scope := CursorScope{
 		OperationID: operationID,
 		Security:    security,

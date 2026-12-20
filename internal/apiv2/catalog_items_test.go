@@ -2,6 +2,7 @@ package apiv2
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -277,4 +278,43 @@ func catalogDeps(t *testing.T) (Dependencies, *fakeCatalog) {
 	fake := &fakeCatalog{}
 	deps.CatalogAccess, deps.CatalogBrowse, deps.CatalogItems = fake, fake, fake
 	return deps, fake
+}
+
+// A window position counted in arrival groups can skip a card after an
+// upgrade. A rollback must reject a continuation counted in unique cards too.
+func TestCatalogSectionCursorsAcrossGroupingChange(t *testing.T) {
+	cursors := NewCursors([]byte("catalog-cursor-key"))
+	legacy := CursorScope{
+		OperationID: opListCatalogItems,
+		Security:    "viewer",
+		Filter:      "limit=1&scope=home&section_id=recent&source=section&group=&image_size=",
+		Sort:        ",",
+		Tiebreaker:  tiebreakerOffset,
+	}
+	in := CatalogBrowseInput{Source: "section", Scope: "home", SectionID: "recent", LimitParam: LimitParam{Limit: 1}}
+	browse := func(cursor string, seek int) (*CatalogBrowseOutput, error) {
+		in.Cursor, in.Seek = cursor, seek
+		return new(Registry).browseCatalog(t.Context(), cursors, &fakeCatalog{}, handlers.ItemViewer{}, legacy.Security, &in)
+	}
+	oldWindow, err := cursors.Encode(legacy, catalogBrowsePosition{Snapshot: "2026-01-02T03:04:05Z"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := browse(oldWindow, 2); err == nil {
+		t.Error("accepted a window from before series deduplication")
+	} else if p, ok := errors.AsType[*Problem](err); !ok || p.Type != TypeInvalidCursor.URI() {
+		t.Fatalf("legacy window: %v", err)
+	}
+	first, err := browse("", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for cursor, seek := range map[string]int{first.Body.WindowCursor: 2, first.Body.Page.NextCursor: 0} {
+		if p := cursors.Decode(legacy, cursor, new(catalogBrowsePosition)); p == nil {
+			t.Error("old server accepted a unique-card cursor")
+		}
+		if _, err := browse(cursor, seek); err != nil {
+			t.Fatalf("current cursor with seek=%d: %v", seek, err)
+		}
+	}
 }
