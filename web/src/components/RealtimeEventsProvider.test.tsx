@@ -1,4 +1,5 @@
 import { useCreateHistoryImportRun, useHistoryImportRun } from "@/hooks/queries/history-import";
+import { tasteSeedItemsKey } from "@/hooks/queries/tasteSeed";
 import { useAdminHistoryImportRuns } from "@/hooks/queries/admin/history-import-admin";
 import { adminImportScope } from "@/api/v2/adminHistoryImports";
 import { adminSessionsKey } from "@/api/v2/adminSessionsCache";
@@ -1135,6 +1136,8 @@ describe("RealtimeEventsProvider", () => {
     const homeRow = sectionKeys.homeItems("continue-watching");
     const refreshSignal = mediaSurfaceKeys.refreshSignal();
     queryClient.setQueryData(homeRow, { items: [] });
+    const picker = tasteSeedItemsKey(captureProfileRequestContext());
+    queryClient.setQueryData(picker, { pages: [] });
     render(
       <QueryClientProvider client={queryClient}>
         <RealtimeEventsProvider>
@@ -1163,6 +1166,8 @@ describe("RealtimeEventsProvider", () => {
     });
     expect(queryClient.getQueryData(refreshSignal)).toBe(1);
     expect(queryClient.getQueryState(homeRow)?.isInvalidated).toBe(true);
+    // A playback tick must not restart every page of the favorites picker.
+    expect(queryClient.getQueryState(picker)?.isInvalidated).toBe(false);
   });
 
   it.each([
@@ -2114,15 +2119,18 @@ describe("RealtimeEventsProvider", () => {
       expect(FakeWebSocket.instances).toHaveLength(2);
     });
 
-    it("keeps cached data and the usual backoff on an ordinary close", async () => {
+    it("drops offscreen picker cards across a socket gap and keeps the usual backoff", async () => {
       // No jitter taken off: the first reconnect waits the whole second.
       const random = vi.spyOn(Math, "random").mockReturnValue(0);
       onTestFinished(() => random.mockRestore());
       const queryClient = await renderWithAccessData();
+      const picker = tasteSeedItemsKey(captureProfileRequestContext());
+      queryClient.setQueryData(picker, { pages: ["before the drop"] });
 
       await act(async () => {
         FakeWebSocket.instances[0]!.emitClose();
       });
+      expect(queryClient.getQueryData(picker)).toBeUndefined();
       expect(invalidated(queryClient)).toEqual([false, false, false, false]);
       expect(mockState.refreshAccount).not.toHaveBeenCalled();
 
@@ -2134,6 +2142,9 @@ describe("RealtimeEventsProvider", () => {
         vi.advanceTimersByTime(1);
       });
       expect(FakeWebSocket.instances).toHaveLength(2);
+      queryClient.setQueryData(picker, { pages: ["during the gap"] });
+      await act(async () => FakeWebSocket.instances[1]!.onopen?.());
+      expect(queryClient.getQueryData(picker)).toBeUndefined();
     });
 
     it.each([

@@ -285,7 +285,7 @@ func (h *PlaybackHandler) relayOrRehomeTranscode(
 	if card == nil {
 		// A live session is served without decoding its token, so the recipe the
 		// client carries has not been read yet.
-		card, _ = verifiedStreamCardFromToken(streamTokenFromRequest(r), session.ID, h.JWTSecret)
+		card, _ = h.verifiedStreamCard(streamTokenFromRequest(r), session.ID)
 	}
 	moveErr := h.tm.RehomeTranscode(r.Context(), session.ID, func(ctx context.Context) error {
 		return h.moveTranscodeOffNodeV3(ctx, session.ID, dead, card, requestedSegment)
@@ -631,7 +631,7 @@ func (h *PlaybackHandler) moveTranscodeToNodeV3(
 	hwAccel := node.EffectiveHWAccel(h.playbackConfig().HWAccel)
 	toneMapFilter := ""
 	if card.ToneMapMode != "" {
-		capabilities, err := h.remoteToneMapCapabilitiesV3(ctx, node.URL, false)
+		capabilities, err := h.remoteToneMapCapabilitiesV3(ctx, node.URL, card.ToneMapMode, card.ToneMapSourceKind)
 		if err != nil {
 			return err
 		}

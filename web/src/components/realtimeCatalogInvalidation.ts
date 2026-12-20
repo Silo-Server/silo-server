@@ -106,6 +106,8 @@ export function invalidateAccessDependentState(
 ) {
   // A failed refresh may otherwise keep rows from the previous access rules.
   void queryClient.resetQueries({ queryKey: recKeys.discover() });
+  // A prefetched picker can still be off screen when access changes.
+  void queryClient.resetQueries({ queryKey: recKeys.tasteSeedItems() });
   // Lists showing titles the viewer may no longer see refresh now, without
   // waiting for a page still on its first read.
   invalidateCatalogState(queryClient, {

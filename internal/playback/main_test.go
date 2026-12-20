@@ -19,6 +19,7 @@ func TestMain(m *testing.M) {
 	siloScaleCUDASupported = func(context.Context, string) bool { return false }
 	siloScaleVTSupported = func(context.Context, string) bool { return false }
 	vtVBRSupported = func(context.Context, string) bool { return false }
+	isAMDDRMDevice = func(string) bool { return false }
 	qsvSupportsVME = func(context.Context, string, string) bool { return false }
 	intelLowPowerSupported = func(context.Context, string, string, string, string) bool { return true }
 	qsvNativeDecoderSupported = func(context.Context, string, string) bool { return true }
