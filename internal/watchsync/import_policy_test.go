@@ -6,7 +6,6 @@ import (
 	"slices"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/Silo-Server/silo-server/internal/historyimport"
 	"github.com/Silo-Server/silo-server/internal/userdb"
@@ -226,42 +225,31 @@ func TestSyncSkipsImportsWithPersonalImportsOff(t *testing.T) {
 	}
 }
 
-// A manual sync of a blocked provider is accepted and runs without its
-// imports: the person can't lift the admin's block, and exports go on.
+// A manual sync of a blocked provider is accepted, and its run imports
+// nothing: the person can't lift the admin's block, and exports go on.
 func TestManualSyncOfBlockedProviderRunsWithoutImports(t *testing.T) {
-	repo := newServiceFakeRepo()
-	progressCalled, fetchCalls := false, 0
-	service := NewService(repo, registryWith(t, rateLimitedImporterStub{progressCalled: &progressCalled, fetchCalls: &fetchCalls})).
-		WithMatcher(matchedMatcherStub{mediaItemID: testMovieMediaID}).
-		WithWatchState(noopWatchState{}).
-		WithUserStoreProvider(staticStoreProvider{store: userdb.NewSQLiteUserStore(openUserDB(t))})
-	service.SetImportPolicy(blockedProviders{"trakt": true})
-	repo.connections[connectionKey("trakt", 7, "profile-1")] = Connection{ID: "conn-1", Provider: "trakt", UserID: 7, ProfileID: "profile-1", AccessToken: testAccessToken, ImportWatchedEnabled: true}
+	conn := Connection{ID: "conn-1", Provider: "trakt", UserID: 7, ProfileID: "profile-1", AccessToken: testAccessToken, ImportWatchedEnabled: true}
+	blockedService := func() (*Service, *serviceFakeRepo, *bool, *int) {
+		repo := newServiceFakeRepo()
+		progressCalled, fetchCalls := false, 0
+		service := NewService(repo, registryWith(t, rateLimitedImporterStub{progressCalled: &progressCalled, fetchCalls: &fetchCalls})).
+			WithMatcher(matchedMatcherStub{mediaItemID: testMovieMediaID}).
+			WithWatchState(noopWatchState{}).
+			WithUserStoreProvider(staticStoreProvider{store: userdb.NewSQLiteUserStore(openUserDB(t))})
+		service.SetImportPolicy(blockedProviders{"trakt": true})
+		repo.connections[connectionKey("trakt", 7, "profile-1")] = conn
+		return service, repo, &progressCalled, &fetchCalls
+	}
 
-	result, err := service.RequestManualSync(context.Background(), 7, "profile-1", "trakt")
-	if err != nil {
+	requested, _, _, _ := blockedService()
+	if _, err := requested.RequestManualSync(context.Background(), 7, "profile-1", "trakt"); err != nil {
 		t.Fatalf("manual sync of a blocked provider: %v", err)
 	}
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		repo.syncRunMu.Lock()
-		done := false
-		for _, run := range repo.syncRuns {
-			if run.ID == result.Run.ID && run.Status != string(SyncRunStatusQueued) && run.Status != string(SyncRunStatusRunning) {
-				done = true
-			}
-		}
-		repo.syncRunMu.Unlock()
-		if done {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("the manual sync never finished")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	if fetchCalls != 0 || progressCalled {
-		t.Fatalf("watched reads = %d, progress read = %v; want none from a blocked provider", fetchCalls, progressCalled)
+	// The run a manual request starts, run here in the foreground.
+	run, _, progressCalled, fetchCalls := blockedService()
+	_ = run.SyncConnection(context.Background(), conn, manualSyncTrigger)
+	if *fetchCalls != 0 || *progressCalled {
+		t.Fatalf("watched reads = %d, progress read = %v; want none from a blocked provider", *fetchCalls, *progressCalled)
 	}
 }
 

@@ -119,7 +119,7 @@ func TestPlexAdminSourceSessionRefusalsDB(t *testing.T) {
 type plexTVStub struct{}
 
 func (plexTVStub) RoundTrip(req *http.Request) (*http.Response, error) {
-	body := ""
+	var body string
 	switch {
 	case req.Method == http.MethodPost && req.URL.Path == "/api/v2/pins":
 		body = `{"id":7,"code":"ABCD"}`
