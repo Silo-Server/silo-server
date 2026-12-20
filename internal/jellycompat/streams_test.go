@@ -326,11 +326,11 @@ func TestEnsureTranscodeSessionGivesSoftwareFallbackFreshManifestBudget(t *testi
 		}},
 		TranscodeDir: t.TempDir(), FFmpegPath: ffmpegPath, HWAccel: tonemap.BackendVideoToolbox,
 		tm: keyedTranscodeManager(),
-		compatToneMapProbe: func(context.Context, string, string, string) (tonemap.Capabilities, error) {
-			return tonemap.Capabilities{
+		compatToneMapProbe: func(context.Context, string, string, string) (tonemap.ProbeResult, error) {
+			return tonemap.ProbeResult{Capabilities: tonemap.Capabilities{
 				{Mode: tonemap.ModeHardware, Backend: tonemap.BackendVideoToolbox, Filter: tonemap.HardwareFilterVideoToolbox, SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ}},
 				{Mode: tonemap.ModeSoftware, Backend: tonemap.BackendSoftware, Filter: tonemap.SoftwareFilterBT2390, SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ}},
-			}, nil
+			}}, nil
 		},
 	}
 

@@ -170,6 +170,8 @@ type HWAccelInfo struct {
 	Transformations     []TransformationV3   `json:"transformations,omitempty"`
 	TransportFeatures   []string             `json:"transport_features,omitempty"`
 	ToneMapCapabilities tonemap.Capabilities `json:"tone_map_capabilities,omitempty"`
+	// Only the live worker header carries pending Vulkan conversions.
+	tonemap.VulkanTimeouts `json:"-"`
 	// BootID is this host's kernel boot identity (Linux only). Paired with a
 	// render device's PCI address it distinguishes "same GPU, same boot" from
 	// "same device path on a host that rebooted or was replaced".
@@ -191,6 +193,11 @@ type HWAccelInfo struct {
 	// ProbeRequestTimeoutMillis is the caller-side budget for this node's
 	// effective tone-map probe matrix, including endpoint and transport slack.
 	ProbeRequestTimeoutMillis int64 `json:"probe_request_timeout_ms,omitempty"`
+}
+
+// ToneMapProbe joins the worker's validated routes and live retry status.
+func (info HWAccelInfo) ToneMapProbe() tonemap.ProbeResult {
+	return tonemap.ProbeResult{Capabilities: info.ToneMapCapabilities, VulkanTimeouts: info.VulkanTimeouts}
 }
 
 const probeRequestMinTimeout = 5 * time.Second

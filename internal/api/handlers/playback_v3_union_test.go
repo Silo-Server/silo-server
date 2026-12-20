@@ -125,14 +125,14 @@ func TestLocalToneMapCapabilitiesV3DoesNotSerializeCallers(t *testing.T) {
 	started := make(chan struct{})
 	release := make(chan struct{})
 	var calls atomic.Int32
-	handler.v3ToneMapProbe = func(ctx context.Context, _, _, _ string) (tonemap.Capabilities, error) {
+	handler.v3ToneMapProbe = func(ctx context.Context, _, _, _ string) (tonemap.ProbeResult, error) {
 		if calls.Add(1) == 1 {
 			close(started)
 			<-release
-			return nil, nil
+			return tonemap.ProbeResult{}, nil
 		}
 		<-ctx.Done()
-		return nil, ctx.Err()
+		return tonemap.ProbeResult{}, ctx.Err()
 	}
 
 	firstDone := make(chan struct{})
@@ -325,11 +325,11 @@ func TestNVENCSDRBaseInitialAndThawedRecipeUseIdenticalFFmpegArgs(t *testing.T) 
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{
 		config.PlaybackTranscodeHardwareToneMapSettingKey: "true",
 	}}
-	handler.v3ToneMapProbe = func(context.Context, string, string, string) (tonemap.Capabilities, error) {
-		return tonemap.Capabilities{{
+	handler.v3ToneMapProbe = func(context.Context, string, string, string) (tonemap.ProbeResult, error) {
+		return tonemap.ProbeResult{Capabilities: tonemap.Capabilities{{
 			Mode: tonemap.ModeHardware, Backend: tonemap.BackendNVENC, Filter: tonemap.HardwareFilterCUDA,
 			SourceKinds: []tonemap.SourceKind{tonemap.SourceSDRBT709},
-		}}, nil
+		}}}, nil
 	}
 	presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{
 		{Name: playback.TransformationVideoToH264V3, RecipeVersion: playback.TransformationVideoToH264RecipeVersionV3, Available: true},
@@ -559,9 +559,9 @@ func TestPlanPlaybackWithCapabilitiesV3SkipsToneMapProbeForSDR(t *testing.T) {
 		config.PlaybackTranscodeSoftwareToneMapSettingKey: "true",
 	}}
 	toneMapProbeCalls := 0
-	handler.v3ToneMapProbe = func(context.Context, string, string, string) (tonemap.Capabilities, error) {
+	handler.v3ToneMapProbe = func(context.Context, string, string, string) (tonemap.ProbeResult, error) {
 		toneMapProbeCalls++
-		return nil, nil
+		return tonemap.ProbeResult{}, nil
 	}
 	localReg := playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{
 		{Name: playback.TransformationVideoToH264V3, RecipeVersion: playback.TransformationVideoToH264RecipeVersionV3, Available: true},

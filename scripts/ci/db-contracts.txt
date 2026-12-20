@@ -6,6 +6,8 @@
 ./internal/scanbench TestLiveArtworkLargeSelectionDB
 
 # Library visibility, rating ceilings, mixed catalogs, and section results.
+./internal/catalog TestExcludedCustomTagsHideTitlesPostgres
+./internal/catalog TestCustomTagsSurviveMetadataRefreshPostgres
 ./internal/catalog TestDualLibraryItemDeniedByDisabledLibraryDB
 ./internal/catalog TestEpisodeOpensUnderEveryLibraryOfItsSeriesDB
 ./internal/catalog TestGetBySeriesAndFileNumberDB
@@ -122,6 +124,11 @@
 ./internal/scanner TestScanLeavesOutFilesWithoutVideoDB
 ./internal/scanner TestScanFileRetiresFileWithoutVideoDB
 ./internal/scanner TestMatchLinkRefusedAfterRetitleDB
+./internal/metadata TestFieldsOnlyWriteAfterExtraConversionDB
+./internal/metadata TestFirstScanAttachesTrailerAfterMovieMatchDB
+./internal/metadata TestFirstScanAttachesTrailerWithIndependentMovieLeaseDB
+./internal/metadata TestStrayEpisodeLeavesFolderExtraToMovieDB
+./internal/metadata TestSkippedEpisodeHandsFolderExtraToMovieDB
 ./internal/metadata TestSkeletonUndoFollowsTheLinkDB
 ./internal/metadata TestConfirmedGroupRelinksCurrentFileDB
 ./internal/metadata TestEpisodeLinkFollowsSameTitleMoveDB
@@ -183,6 +190,7 @@
 
 # A watched special does not anchor Next Up for a series with regular seasons.
 ./internal/catalog TestNextUpSkipsSpecialAnchorsPostgres
+./internal/catalog TestResumableNextUpWaitsForAccessibleFilePostgres
 
 # A finished regular episode does not push a half-watched special off Continue Watching.
 ./internal/catalog TestSupersededSpecialsNeedALaterSpecialPostgres
@@ -359,6 +367,9 @@
 # A batched full scan finds the cataloged rows of extras, which it reads by
 # path after the primary files, instead of taking them for new files.
 ./internal/scanner TestFullScanInBatchesFindsCatalogedExtrasDB
+./internal/scanner TestDeferredExtraConversionDB
+./internal/scanner TestSharedExtraWaitsForPendingVersionDB
+./internal/scanner TestUnqueuedMovieOwnsFolderExtraOnlyInMixedLibraryDB
 
 # A batched full scan whose later batch read fails reconciles nothing: no file
 # is marked missing and no snapshot is rewritten from the partial walk.
@@ -1119,6 +1130,8 @@
 ./internal/api/handlers TestEbookReaderPurgeProfileDB
 ./internal/userstore/pgstore TestPostgresMarkWatchedBatch
 ./internal/userstore/pgstore TestPostgresProgressHints
+./internal/userstore/pgstore TestPostgresExpiryOrder
+./internal/userstore/pgstore TestPostgresMergeKeepsANewerSample
 ./internal/userstore/pgstore TestPostgresUnmarkKeepsHistory
 ./internal/userstore/pgstore TestPostgresImportedCompletionAfterSameSecondPartial
 ./internal/userstore/pgstore TestPostgresAtomicJellycompatProgress
@@ -1203,6 +1216,8 @@
 ./internal/api/handlers TestLifecycleSweepSelectsWhatItCanEndDB
 ./internal/api/handlers TestLifecycleSweepPassesLiveJellyfinPlaysDB
 ./internal/api/handlers TestLifecycleSweepBacksOffFailedEndsDB
+./internal/api/handlers TestLifecycleSweepExpiryKeepsANewerResumePointDB
+./internal/api/handlers TestLifecycleSweepRecoversExpiryWithoutSampleDB
 ./internal/api/handlers TestPausedTimeoutSweepEndsPausedSessionsDB
 ./internal/api/handlers TestPausedTimeoutSweepDropsCopyItCannotFinishDB
 ./internal/api/handlers TestPausedTimeoutSweepDropsCopiesStoppedElsewhereDB
@@ -1266,6 +1281,9 @@
 
 # Stored sidecar subtitles take the scanner's reading of their names.
 ./internal/database TestPostgresExternalSubtitleNameBackfill
+
+# Progress dated ahead of the clock before resume ordering accepts the next sample.
+./internal/database TestUpgradeOrdersFutureDatedProgressAtTheUpgrade
 
 # Stored content-rating ages take what access.Normalize resolves now.
 ./internal/database TestPostgresContentRatingAgeRederive
@@ -1663,6 +1681,9 @@
 ./internal/playback/planstore TestAttemptPlanAttributionHistoryDB
 ./internal/playback/planstore TestAttemptPlanIdentitySupersededAcrossReadoptionDB
 ./internal/playback/planstore TestProgressCommitsLifecycleStateDB
+./internal/playback/planstore TestProgressAcceptTimeFollowsTheLockHolderDB
+./internal/playback/planstore TestMarkWatchedOrdersAfterBlockedBatchDB
+./internal/playback/planstore TestReplayedProgressDoesNotWaitOnTheAttemptLockDB
 ./internal/playback/planstore TestWatchPartyPreparationDB
 ./internal/playback/planstore TestExpireStalledDB
 ./internal/playback/planstore TestProgressSaveSkipsBusyPlayDB
@@ -1791,6 +1812,7 @@
 # A BoxSet listed or played without SortBy follows the order the native API
 # resolves for the viewer, and never a rating the administrator hides.
 ./internal/jellycompat TestBoxSetChildrenResolvedOrderDB
+./internal/jellycompat TestParentResumeRequiresPresentEpisodeFileDB
 
 # A server set up before the setup wizard saved its marker sharing choice keeps
 # sharing by default; a database with no account waits for the wizard.
@@ -1917,6 +1939,10 @@
 
 # Household PIN proof must still match when the protected write transaction starts.
 ./internal/userstore/pgstore TestPostgresProfilePINRevisionTransactions
+
+# A profile's excluded tags round-trip through PostgreSQL: an empty list clears
+# them, and a write that leaves them out keeps them.
+./internal/userstore/pgstore TestPostgresProfileExcludedTags
 
 # Personal collection list reads remember counts and collages with no source
 # until the membership revision or the viewer's access changes.

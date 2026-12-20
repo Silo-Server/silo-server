@@ -1915,7 +1915,11 @@ HDR, 4K, or transcode-policy reason — deselecting the subtitle restores playba
 
 *Subtitle policy:* `subtitle_burn_in_source_unsupported`,
 `subtitle_codec_unsupported`, `subtitle_track_invalid`,
-`subtitle_track_unavailable`, `subtitle_unavailable_in_version`.
+`subtitle_track_unavailable`. Version fallback passes over a version when the
+selected subtitle is invalid, or when the downloaded subtitles of that version
+or of the file the selection comes from can't be listed. Earlier servers refused such a version with `subtitle_unavailable_in_version`,
+which clients still handle. A version without an equivalent subtitle still
+plays with subtitles off (§6).
 
 *Transport and session:* `internal_error`, `session_expired`,
 `subtitle_artifact_unavailable`, `capacity_unavailable`,
@@ -2484,7 +2488,10 @@ When a planner terminal permits media-version fallback, start and replan order
 same-edition candidates with non-4K versions first, then continue through the
 remaining candidates until one produces a plan. A refused lower-resolution
 candidate therefore does not hide a later 4K version that can direct-play or
-remux without video encoding.
+remux without video encoding. If no alternate plays, start and replan report
+the refusal and retryability of the file that triggered the alternate search.
+On a replan this can be the mounted version. If the planner tries that file
+again without a lower version, the final attempt determines the refusal.
 
 Playback uses the same edition alias groups as the native catalog. It checks
 the viewer's live, authorized file inventory and stored durations before
@@ -2510,7 +2517,10 @@ rung. `auto` returns to the 4K version unless a bandwidth estimate, cap or
 device limit needs a lower quality; that reduction also comes from the lower
 version, transcoded to fit, rather than the 4K source at original quality.
 When no version can play the reduction, the 4K version plans as though it had
-no lower version. The menu stays the same while the lower version plays. It
+no lower version. If that final attempt fails, its refusal replaces the
+`no_alternate_version` refusal that sent playback to the lower version.
+
+The menu stays the same while the lower version plays. It
 needs HLS and transcoding enabled on the server; otherwise the menu stays as
 it was. With transcoding off, for the server or the viewer's account, a source
 that needs a transcode is refused with `transcoding_disabled`, and the
@@ -2850,7 +2860,7 @@ tone-map smoke probe is lazy and cached by binary, backend, and device:
 | `audio_to_eac3`, `audio_to_ac3` | `ffmpeg -encoders` contains the `eac3` / `ac3` encoder and a bounded silent-frame smoke test encodes 48 kHz 5.1 at 640 kbps into fragmented MP4 |
 | `video_to_h264` | `ffmpeg -encoders` contains any of `libx264`, `h264_qsv`, `h264_vaapi`, `h264_nvenc`, `h264_videotoolbox` |
 | `video_to_hevc` | `ffmpeg -encoders` contains `libx265` and a bounded one-frame `libx265` 8-bit SDR encode succeeds; the transcode backend probe validates a hardware HEVC encoder before that backend is selected |
-| `hdr_to_sdr_tonemap` | A bounded decode → BT.709 H.264 encode succeeds for the advertised PQ, BT.2100 HLG, legacy HLG, BT.709 SDR-base, and/or BT.2020 SDR-base source kinds on the real software, VAAPI/QSV, or NVENC executor. The Dolby Vision kind is smoke-tested only on executors whose filter applies an RPU (`tonemapx`, `tonemap_opencl`, `tonemap_cuda`, each run with `apply_dovi=1`), and the full-range PQ kind only on the software executor (`tonemapx` or the Hable fallback) |
+| `hdr_to_sdr_tonemap` | A bounded decode → BT.709 H.264 encode succeeds for the advertised PQ, BT.2100 HLG, legacy HLG, BT.709 SDR-base, and/or BT.2020 SDR-base source kinds on the real software, VAAPI/QSV, or NVENC executor. The Dolby Vision kind is smoke-tested only on executors whose filter applies an RPU (`tonemapx`, `tonemap_opencl`, `tonemap_cuda`, each run with `apply_dovi=1`, and `libplacebo`, run with `apply_dolbyvision=1`), and the full-range PQ kind only on the software executor (`tonemapx` or the Hable fallback) |
 
 The administrator inventory (`GET /api/v2/admin/system/hw-accel`, §2.1)
 reports the union of currently eligible local and pooled executors;
@@ -2862,23 +2872,63 @@ When its device list includes an Intel GPU (PCI vendor `0x8086` in sysfs), the
 VAAPI executor tone maps HDR with `tonemap_opencl`, the graph QSV uses, and
 hands the frames straight to the VAAPI encoder: Intel's `tonemap_vaapi` turns
 HLG teal and inverted and crushes PQ midtones. FFmpeg maps VAAPI frames to OpenCL only on Intel, so a
-non-Intel device in the same list fails the HDR smoke. Lists without an Intel
-GPU keep `tonemap_vaapi`, as does a device whose vendor can't be read. The
-executor's advertised filter names the choice.
+non-Intel device in the same list fails the HDR smoke. When every device is an
+AMD GPU (PCI vendor `0x1002`), the VAAPI executor tone maps HDR with
+`libplacebo` on the GPU's Vulkan device: AMD's VAAPI driver refuses HDR input
+to `tonemap_vaapi`. The frames are scaled on VAAPI, imported into `libplacebo`
+as DRM PRIME frames, and returned to VAAPI as limited-range NV12 for the
+encoder. A `dolby_vision` source is scaled by `libplacebo` instead, after it
+applies the RPU. The driver has no `overlay_vaapi`, so subtitle burn-in
+downloads the tone-mapped frames and composites on the CPU. A host without a
+Vulkan driver for the GPU fails the `libplacebo` smoke and falls back to
+`tonemap_vaapi`, which converts SDR bases only. Every other device list,
+including a device whose vendor Silo cannot read, keeps `tonemap_vaapi`. The
+executor advertises the selected filter. On AMD the two filters use the
+same VAAPI graph for SDR bases. During one probe the fallback reuses a
+successful SDR conversion on the same device and retries failed conversions.
+Before comparing filters, Silo credits both with each SDR kind that passed
+on every device. HDR results remain specific to each filter.
+
+If a Vulkan conversion exceeds its command deadline, the probe keeps the
+capabilities that passed. The next lookup after 15 seconds runs the checks
+again. A deadline for the whole probe still invalidates the result. The API
+sends `X-Silo-Accept-Tone-Map-Timeouts: 1` when it requests a transcode
+node's [capability report](../transcode-node-api.md#capability-reports).
+The live response lists the affected source kinds in
+`X-Silo-Tone-Map-Probe-Timeout`. The header can repeat or contain a comma
+separated list. It includes checks skipped after the opening PQ timeout and
+excludes conversions the driver refused. A missing route is retryable for a
+listed kind when policy allows hardware and no allowed route can play it.
+The header stays out of the stored capability report and its hash.
+Even if no tone mapping conversion passes, the worker sends this header
+and reports independently verified features such as prepared tracks and
+audio boost. It advertises HDR to SDR conversion only after a route passes.
+
+The early retry applies only to tone mapping. During a retry, playback and
+downloads can use the routes that passed, including software for a source
+whose hardware conversion timed out. A worker can serve its existing
+report to a new client while rebuilding it. The worker keeps a partial
+Vulkan snapshot for at most 15 minutes. A configuration change or manual
+probe invalidates it sooner. A failed rebuild cannot extend its lifetime.
+The API and download manager each start their own cache interval when
+they receive a report.
+
 Dolby Vision compatibility IDs `1` through `6` resolve to their declared
 standards-compatible base layer: `1` and `6` are PQ, `2` is BT.709 SDR, `3` is
 legacy BT.709-gamut HLG, `4` is BT.2100 HLG, and `5` is BT.2020 SDR.
 Every executor converts that base layer, not the picture the stream's RPU
 describes. Left at their default, `tonemap_opencl` and `tonemap_cuda` reshape
 an HDR base through any single-layer RPU, `tonemap_opencl` only on some GPU
-models, so their graphs set `apply_dovi=0`; `tonemapx` reshapes only through a
+models, so their graphs set `apply_dovi=0`, and `libplacebo` does the same, so
+its graph sets `apply_dolbyvision=0`; `tonemapx` reshapes only through a
 Profile 5 style RPU and keeps its default.
 A plain HLG source resolves to BT.2100 HLG, or to the BT.709-gamut HLG kind
 when its primaries and matrix are both tagged BT.709.
 Profile 5 and ID `0` carry a base only the stream's RPU can map to PQ, so they
 resolve to the `dolby_vision` source kind. Only executors that apply the RPU
-advertise it: software `tonemapx`, `tonemap_opencl` on QSV and Intel VAAPI, and
-NVENC `tonemap_cuda`. VAAPI `tonemap_vaapi` and VideoToolbox `scale_vt` cannot,
+advertise it: software `tonemapx`, `tonemap_opencl` on QSV and Intel VAAPI,
+`libplacebo` on AMD VAAPI, and NVENC `tonemap_cuda`. VAAPI `tonemap_vaapi` and
+VideoToolbox `scale_vt` cannot,
 so a pool of those executors still refuses these sources with
 `hdr_transcode_unsupported`. A source without an RPU, or with a declared absent
 base layer, remains unsupported. Profile 5 is accepted from its configuration
@@ -2888,9 +2938,9 @@ both the PQ transfer and Dolby Vision metadata; an untagged base can be plain
 SDR, which the RPU path renders blown out. The `dolby_vision` kind is not part of an executor's
 complete inventory, so a `tonemapx` build that refuses `apply_dovi` keeps its
 other kinds cached. A `tonemap_opencl` or `tonemap_cuda` build that refuses it
-converts no HDR kind, because their HDR graphs always set the option. A
-`dolby_vision` smoke that fails for any other reason is
-retried after five minutes instead of being cached.
+converts no HDR kind, because their HDR graphs always set the option. A Vulkan deadline on
+the `dolby_vision` smoke uses the same 15 second retry as other Vulkan
+deadlines. Other transient Dolby Vision failures retry after five minutes.
 A PQ base whose range is full (`pc`) resolves to the `pq_full_range` kind.
 The range is the first decoded frame's `frame_color_range` when it is
 explicit, and the stream tag otherwise (a track whose frame was not read

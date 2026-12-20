@@ -608,8 +608,8 @@ var (
 // playlist, and keeps running. The fake ffprobe reports source's video track.
 func useLocalToneMapFFmpeg(t *testing.T, handler *PlaybackHandler, source PlaybackMediaSource, prelude string, probed ...tonemap.Capability) {
 	t.Helper()
-	handler.compatToneMapProbe = func(context.Context, string, string, string) (tonemap.Capabilities, error) {
-		return append(tonemap.Capabilities(nil), probed...), nil
+	handler.compatToneMapProbe = func(context.Context, string, string, string) (tonemap.ProbeResult, error) {
+		return tonemap.ProbeResult{Capabilities: append(tonemap.Capabilities(nil), probed...)}, nil
 	}
 	handler.TranscodeDir = t.TempDir()
 	handler.FFmpegPath = filepath.Join(t.TempDir(), "ffmpeg")

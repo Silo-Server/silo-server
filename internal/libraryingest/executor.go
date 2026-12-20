@@ -25,6 +25,7 @@ type Scanner interface {
 	ScanFolder(ctx context.Context, folder *models.MediaFolder) (*scanner.ScanResult, error)
 	ScanSubtree(ctx context.Context, folder *models.MediaFolder, subtreePath string) (*scanner.ScanResult, error)
 	ScanFile(ctx context.Context, filePath string, folder *models.MediaFolder) error
+	RetryDeferredExtras(ctx context.Context, folder *models.MediaFolder, result *scanner.ScanResult) error
 	FinalizeVariantsByPathPrefix(ctx context.Context, folder *models.MediaFolder, pathPrefix string) error
 	ObserveFileRoot(ctx context.Context, folderID int, filePath, libraryType string, libraryRoots ...string) (scanner.RootObservation, bool, error)
 }
@@ -464,6 +465,13 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 			}
 		}
 	}
+	if err := e.scanner.RetryDeferredExtras(scanCtx, folder, scanResult); err != nil {
+		slog.WarnContext(scanCtx, "library ingest: retrying deferred extras failed", "component", "libraryingest",
+			"folder_id", folder.ID, "error", err)
+	}
+	if err := scanCtx.Err(); err != nil {
+		return result, err
+	}
 	e.checkLocalSidecars(scanCtx, folder, matchScopes, scanResult, result)
 	e.checkTrickplaySidecars(scanCtx, folder, scanResult)
 
@@ -473,11 +481,8 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 		}
 	}
 
-	// Content availability runs after matching/reconcile so releases are tied
-	// to resolved items. It runs detached: the detector is best-effort with
-	// its own deadline (it detaches from scanCtx internally, surviving its
-	// cancellation), and a slow pass must not delay scan completion or the
-	// serialized scan queue.
+	// Check availability after matching so releases have resolved items.
+	// The detector detaches from scanCtx and uses its own deadline.
 	if e.availability != nil {
 		lk := librarykind.Of(folder.Type)
 		// Audiobook/ebook are dedicated library types, never part of "mixed"

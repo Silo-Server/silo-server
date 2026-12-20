@@ -131,7 +131,7 @@ RUN sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.li
       libopus0 libshaderc1 libsvtav1enc2 libtheora0 libva2 libva-drm2 \
       libvorbis0a libvorbisenc2 libvpx9 libvulkan1 libwebp7 libwebpmux3 \
       libx264-164 libx265-215 libxml2 libzimg2 libzvbi0t64 \
-      ocl-icd-libopencl1 mesa-va-drivers && \
+      ocl-icd-libopencl1 mesa-va-drivers mesa-vulkan-drivers && \
     if [ "${TARGETARCH}" = "amd64" ]; then \
       apt-get install -y --no-install-recommends libvpl2 libmfx-gen1.2 intel-media-va-driver-non-free; \
     fi && \

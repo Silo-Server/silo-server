@@ -121149,6 +121149,12 @@
       "value": "国を追加…"
     }
   ],
+  "web.item.editMetadata.addCustomTag": [
+    {
+      "type": 0,
+      "value": "タグを追加…"
+    }
+  ],
   "web.item.editMetadata.addGenre": [
     {
       "type": 0,
@@ -121195,6 +121201,18 @@
     {
       "type": 0,
       "value": "国"
+    }
+  ],
+  "web.item.editMetadata.customTags": [
+    {
+      "type": 0,
+      "value": "カスタムタグ"
+    }
+  ],
+  "web.item.editMetadata.customTagsHint": [
+    {
+      "type": 0,
+      "value": "独自のラベルです。メタデータを更新しても変更されません。プロフィールでは、これらのタグが付いたタイトルを非表示にできます。"
     }
   ],
   "web.item.editMetadata.episodeNumber": [
@@ -129023,6 +129041,12 @@
       "value": "コレクションのタイトルを許可できませんでした"
     }
   ],
+  "web.profiles.allowances.hiddenByTag": [
+    {
+      "type": 0,
+      "value": "タグにより非表示"
+    }
+  ],
   "web.profiles.allowances.noLibraryAccess": [
     {
       "type": 0,
@@ -129693,6 +129717,24 @@
       "value": "プロフィールのアバターをアップロードするには、非公開のS3アバターストレージを設定してください。"
     }
   ],
+  "web.profiles.excludedTags.hint": [
+    {
+      "type": 0,
+      "value": "このプロフィールでは、これらのカスタムタグのいずれかが付いたタイトルを表示・再生できません。"
+    }
+  ],
+  "web.profiles.excludedTags.required": [
+    {
+      "type": 0,
+      "value": "タグを1つ以上選択してください。"
+    }
+  ],
+  "web.profiles.excludedTags.title": [
+    {
+      "type": 0,
+      "value": "タグ付きのタイトルを非表示"
+    }
+  ],
   "web.profiles.helpers.access.advisoryAgeMax": [
     {
       "type": 0,
@@ -129731,6 +129773,32 @@
     {
       "type": 0,
       "value": "画質制限なし"
+    }
+  ],
+  "web.profiles.helpers.access.hiddenTags": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "タグ"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "件を非表示"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.libraries": [

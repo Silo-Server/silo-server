@@ -146462,6 +146462,12 @@
       "value": "Pievienot valsti…"
     }
   ],
+  "web.item.editMetadata.addCustomTag": [
+    {
+      "type": 0,
+      "value": "Pievienot birku…"
+    }
+  ],
   "web.item.editMetadata.addGenre": [
     {
       "type": 0,
@@ -146508,6 +146514,18 @@
     {
       "type": 0,
       "value": "Valstis"
+    }
+  ],
+  "web.item.editMetadata.customTags": [
+    {
+      "type": 0,
+      "value": "Pielāgotās birkas"
+    }
+  ],
+  "web.item.editMetadata.customTagsHint": [
+    {
+      "type": 0,
+      "value": "Jūsu pašu etiķetes. Metadatu atsvaidzināšana tās nekad nemaina, un profils var paslēpt vienumus, kuriem tās ir."
     }
   ],
   "web.item.editMetadata.episodeNumber": [
@@ -155604,6 +155622,12 @@
       "value": "Neizdevās atļaut kolekcijas nosaukumus"
     }
   ],
+  "web.profiles.allowances.hiddenByTag": [
+    {
+      "type": 0,
+      "value": "Paslēpts ar birku"
+    }
+  ],
   "web.profiles.allowances.noLibraryAccess": [
     {
       "type": 0,
@@ -156426,6 +156450,24 @@
       "value": "Konfigurējiet privātu S3 avatāru krātuvi, lai iespējotu augšupielādētus profilu avatārus."
     }
   ],
+  "web.profiles.excludedTags.hint": [
+    {
+      "type": 0,
+      "value": "Šis profils nevar redzēt vai atskaņot vienumus, kuriem ir kāda no šīm pielāgotajām birkām."
+    }
+  ],
+  "web.profiles.excludedTags.required": [
+    {
+      "type": 0,
+      "value": "Izvēlieties vismaz vienu birku."
+    }
+  ],
+  "web.profiles.excludedTags.title": [
+    {
+      "type": 0,
+      "value": "Paslēpt vienumus ar birkām"
+    }
+  ],
   "web.profiles.helpers.access.advisoryAgeMax": [
     {
       "type": 0,
@@ -156460,6 +156502,64 @@
     {
       "type": 0,
       "value": "Jebkura kvalitāte"
+    }
+  ],
+  "web.profiles.helpers.access.hiddenTags": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Paslēpj vienumus ar "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " birkām"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Paslēpj vienumus ar "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " birku"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Paslēpj vienumus ar "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " birkām"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.helpers.access.libraries": [
