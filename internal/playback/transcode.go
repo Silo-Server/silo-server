@@ -2324,6 +2324,17 @@ func appendVAAPIVideoArgs(args []string, opts TranscodeOpts, preset string, isHE
 }
 
 func appendVAAPILivePresetArgs(args []string, opts TranscodeOpts, preset string, isHEVC bool) []string {
+	if opts.sdrCaps.amdH264 == sdrCapYes {
+		// Mesa encodes the preset in bits 1–2, pre-encoding in bit 3,
+		// and the custom setting flag in bit 0. Level 1 enables adaptive
+		// quantization and lost detail on Radeon. Keep Balanced unchanged.
+		switch preset {
+		case TranscodePresetSpeed:
+			return append(args, "-quality", "3", "-bf", "0")
+		case TranscodePresetQuality:
+			return append(args, "-quality", "13")
+		}
+	}
 	if !qsvVMEActive(opts) {
 		switch preset {
 		case TranscodePresetSpeed:

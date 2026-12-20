@@ -39,13 +39,14 @@ func vaapiFilterCandidates(devices []string) []string {
 	if vaapiFilterForDevices(devices) == HardwareFilterOpenCL {
 		return []string{HardwareFilterSiloOpenCL, HardwareFilterOpenCL}
 	}
-	if len(devices) > 0 && !slices.ContainsFunc(devices, func(device string) bool { return !isAMDDRMDevice(device) }) {
+	if len(devices) > 0 && !slices.ContainsFunc(devices, func(device string) bool { return !IsAMDDRMDevice(device) }) {
 		return []string{HardwareFilterLibplacebo, HardwareFilterVAAPI}
 	}
 	return []string{HardwareFilterVAAPI}
 }
 
-func isAMDDRMDevice(device string) bool {
+// IsAMDDRMDevice reports whether sysfs identifies the render node as an AMD GPU.
+func IsAMDDRMDevice(device string) bool {
 	return strings.EqualFold(drmVendor(device), amdPCIVendorID)
 }
 
