@@ -214,6 +214,17 @@ func qsvSDRBaseOpts() TranscodeOpts {
 	}
 }
 
+// VP9 uses VAAPI decode. At the same height, 1917 pixels must
+// round to 1918 instead of being cropped to 1916 by the encoder.
+func TestQSVScalesOddWidthAtSourceHeight(t *testing.T) {
+	opts := qsvSDRBaseOpts()
+	opts.SourceVideoCodec = "vp9"
+	opts.SourceVideoWidth = 1917
+	opts.TargetResolution = "1080p"
+	assertTokens(t, strings.Join(buildFFmpegArgs(opts), " "),
+		[]string{"-vf scale_vaapi=w=-2:h=1080:format=nv12"}, nil)
+}
+
 func TestSDRPresetsIntelQSVArcDGPU(t *testing.T) {
 	base := qsvSDRBaseOpts()
 
@@ -716,7 +727,7 @@ func TestSDRPresetsCPUH264(t *testing.T) {
 	lowArgs := strings.Join(buildFFmpegArgs(low), " ")
 	assertTokens(t, lowArgs,
 		[]string{
-			"-c:v libx264 -preset superfast -crf 23 -pix_fmt yuv420p -profile:v high -level 4.1 -x264-params open-gop=0:mbtree=1:rc-lookahead=10:trellis=1:aq-mode=2:aq-strength=0.8:deblock=-1,-1 -maxrate 2000k -bufsize 4000k",
+			"-c:v libx264 -preset superfast -crf 23 -pix_fmt yuv420p -profile:v high -x264-params open-gop=0:mbtree=1:rc-lookahead=10:trellis=1:aq-mode=2:aq-strength=0.8:deblock=-1,-1 -maxrate 2000k -bufsize 4000k",
 			"-vf silo_scale=w=-2:h=720:algo=lanczos:format=yuv420p",
 		},
 		[]string{"bwdif", "sliced-threads=1", "rc-lookahead=0"},
@@ -730,14 +741,14 @@ func TestSDRPresetsCPUH264(t *testing.T) {
 	med := base
 	med.TranscodePreset = TranscodePresetBalanced
 	assertTokens(t, strings.Join(buildFFmpegArgs(med), " "),
-		[]string{"-c:v libx264 -preset faster -crf 22 -pix_fmt yuv420p -profile:v high -level 4.1 -x264-params open-gop=0:mbtree=1:rc-lookahead=15:trellis=1:aq-mode=2:aq-strength=0.8:deblock=-1,-1"},
+		[]string{"-c:v libx264 -preset faster -crf 22 -pix_fmt yuv420p -profile:v high -x264-params open-gop=0:mbtree=1:rc-lookahead=15:trellis=1:aq-mode=2:aq-strength=0.8:deblock=-1,-1"},
 		[]string{"bwdif"},
 	)
 
 	hi := base
 	hi.TranscodePreset = TranscodePresetQuality
 	assertTokens(t, strings.Join(buildFFmpegArgs(hi), " "),
-		[]string{"-c:v libx264 -preset medium -crf 21 -pix_fmt yuv420p -profile:v high -level 4.1 -x264-params open-gop=0:mbtree=1:rc-lookahead=25:trellis=1:aq-mode=2:aq-strength=0.8:deblock=-1,-1"},
+		[]string{"-c:v libx264 -preset medium -crf 21 -pix_fmt yuv420p -profile:v high -x264-params open-gop=0:mbtree=1:rc-lookahead=25:trellis=1:aq-mode=2:aq-strength=0.8:deblock=-1,-1"},
 		[]string{"bwdif"},
 	)
 
@@ -1277,7 +1288,7 @@ func hdrToneMapPresetCases(vtFFmpeg string) []hdrToneMapCase {
 				ToneMapSourceKind: tonemap.SourcePQ, ToneMapFilter: tonemap.SoftwareFilterBT2390,
 			},
 			want:   []string{"-c:v libx264 -preset superfast -crf 23", "-x264-params sync-lookahead=0:rc-lookahead=0:sliced-threads=1"},
-			forbid: []string{"-preset medium", "-crf 21", "rc-lookahead=25", "trellis=1"},
+			forbid: []string{"-preset medium", "-crf 21", "rc-lookahead=25", "trellis=1", "-level "},
 		},
 		{
 			name: "CPU software tone-map seek restart keeps restartX264Params",

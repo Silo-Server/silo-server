@@ -698,6 +698,8 @@ var capabilityMembers = map[string]capabilityMember{
 	"getCollectionCapabilities import_sources":                    {governs: collectionImportOperations},
 	"getCollectionCapabilities sync_schedule_editable":            {governs: []string{"updateCollection"}},
 	"getCollectionCapabilities item_reorder":                      {governs: []string{"reorderCollectionItems"}},
+	"getCollectionCapabilities items_batch":                       {governs: []string{"patchCollectionItems"}},
+	"getCollectionCapabilities max_items_per_patch":               {governs: []string{"patchCollectionItems"}},
 	"getCollectionCapabilities create_description":                {governs: []string{"createCollection"}},
 	"getCollectionCapabilities artwork":                           {governs: []string{"uploadCollectionPoster", "deleteCollectionImage"}},
 	"getCollectionCapabilities collection_sort_preferences":       {governs: []string{"setCollectionSortPreference", "clearCollectionSortPreference"}},
