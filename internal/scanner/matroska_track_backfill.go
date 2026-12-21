@@ -38,13 +38,13 @@ const (
 )
 
 // matroskaBackfillTrackCodecs are the subtitle codecs, as FFmpeg names them,
-// of the tracks a read can give an ID to: the two a client plays from the
-// stream by Matroska track number (today Android, which renders these two),
-// and none, a CodecID FFprobe doesn't recognize, which the match turns into
-// a track the server reads through the index (matroska.IndexOnlySubtitleCodec).
-// A file whose tracks without an ID are all other codecs, such as PGS, gains
-// nothing from a read. A file skipped for its codecs has no check, so adding
-// a codec here makes it a candidate without a version bump.
+// that still require a container track ID even when hearing_impaired is
+// already true: the two a client plays from the stream by Matroska track
+// number (today Android, which renders these two), and none, a CodecID FFprobe
+// doesn't recognize, which the match turns into a track the server reads
+// through the index (matroska.IndexOnlySubtitleCodec). Files with other
+// codecs, such as PGS, are still read once while any subtitle track is not
+// marked hearing_impaired, so FlagHearingImpaired is backfilled too.
 var matroskaBackfillTrackCodecs = []string{ffmpegCodecSubRip, ffmpegCodecASS, ""}
 
 // SQL shared by the statements that record a check. matroskaTrackProbeMD5
@@ -337,7 +337,7 @@ func (b *MatroskaTrackBackfiller) backfillFile(ctx context.Context, c matroskaTr
 
 	subtitles := make([]matroskaSubtitleStream, len(c.subtitleTracks))
 	for i, track := range c.subtitleTracks {
-		subtitles[i] = matroskaSubtitleStream{Index: track.Index, Codec: track.Codec}
+		subtitles[i] = matroskaSubtitleStream{Index: track.Index, Codec: track.Codec, IndexOnly: track.IndexOnly}
 	}
 	matches, err := matroskaSubtitleTrackIDs(tracks, c.videoTracks, c.audioTracks, subtitles)
 	if err != nil {

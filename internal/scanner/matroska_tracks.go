@@ -28,10 +28,12 @@ import (
 // to server-side extraction.
 
 // matroskaSubtitleStream is the part of a probed subtitle stream the match
-// checks: its FFmpeg stream index and FFmpeg codec name.
+// checks: its FFmpeg stream index, FFmpeg codec name, and whether it was
+// already matched as an index-only track.
 type matroskaSubtitleStream struct {
-	Index int
-	Codec string
+	Index     int
+	Codec     string
+	IndexOnly bool
 }
 
 var errMatroskaLayoutMismatch = errors.New("matroska tracks do not match the probed streams")
@@ -153,8 +155,11 @@ func matroskaSubtitleTrackIDs(tracks []mediaprobe.MatroskaTrack, videoStreams, a
 		codec := matroska.FFmpegSubtitleCodec(track.CodecID)
 		if codec == "" {
 			// FFmpeg probes a CodecID it doesn't recognize as a stream with
-			// no codec, so only such a stream corroborates it.
-			if indexCodec := matroska.IndexOnlySubtitleCodec(track.CodecID); indexCodec != "" && sub.Codec == "" {
+			// no codec, so an unbackfilled probe has an empty codec; a stored
+			// row already matched through the index carries IndexOnly and the
+			// index codec name.
+			if indexCodec := matroska.IndexOnlySubtitleCodec(track.CodecID); indexCodec != "" &&
+				(sub.Codec == "" || (sub.IndexOnly && strings.EqualFold(sub.Codec, indexCodec))) {
 				matches[i] = matroskaSubtitleMatch{
 					ID:              strconv.FormatUint(track.Number, 10),
 					Codec:           indexCodec,
@@ -312,7 +317,7 @@ func mergeMatroskaSubtitleTracks(tracks []mediaprobe.MatroskaTrack, probe *Probe
 	}
 	subtitles := make([]matroskaSubtitleStream, len(probe.SubtitleTracks))
 	for i, track := range probe.SubtitleTracks {
-		subtitles[i] = matroskaSubtitleStream{Index: track.Index, Codec: track.Codec}
+		subtitles[i] = matroskaSubtitleStream{Index: track.Index, Codec: track.Codec, IndexOnly: track.IndexOnly}
 	}
 	matches, err := matroskaSubtitleTrackIDs(tracks, len(probe.VideoTracks), len(probe.AudioTracks), subtitles)
 	if err != nil {
