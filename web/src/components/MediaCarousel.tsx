@@ -285,6 +285,7 @@ export default function MediaCarousel({
     compact ? "text-muted-foreground tracking-[0.18em] uppercase" : "text-foreground tracking-tight"
   }`;
   const hasExploreAll = Boolean(viewAllHref || onViewAll);
+  const isPlaceholder = loading && !title;
   const headerGap = compact ? "mb-2" : "mb-5";
   const slideGap = compact ? "gap-3" : "gap-4 lg:gap-5";
   const listClassName = `embla__container flex cursor-grab list-none ${slideGap}${containerPadX}`;
@@ -313,6 +314,7 @@ export default function MediaCarousel({
     // cancelled by the negative margin, keeps the top of header focus rings
     // and hit areas inside the clip.
     <section
+      inert={isPlaceholder}
       className="section-row media-carousel group/carousel relative isolate -mt-2 pt-2"
       style={
         {
@@ -330,7 +332,9 @@ export default function MediaCarousel({
             The column fills the row but never gets narrower than an action, so
             "Explore all" moves to its own line before it would crowd the pin. */}
         <div className={`min-w-10 grow basis-0 ${titleSize}`}>
-          {titleHref ? (
+          {isPlaceholder ? (
+            <Skeleton className="h-lh w-48 max-w-full" />
+          ) : titleHref ? (
             <Link to={titleHref} className="group/title">
               {/* The heading and "View" set their own colors, so without "View"
                   an underline is the only hover cue. */}

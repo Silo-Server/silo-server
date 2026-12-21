@@ -319,7 +319,12 @@ export default function LibraryRecommended({
             />
           );
         }
-        return <SectionLoadingRow key={slot.layout.id} title={sectionTitle(slot.layout)} />;
+        // The items response supplies the final heading, including any fallback.
+        return (
+          <MediaCarousel key={slot.layout.id} title="" loading>
+            {null}
+          </MediaCarousel>
+        );
       })}
 
       {/* Pinned Collections */}
@@ -413,14 +418,6 @@ function NoSectionsState() {
         </Link>
       </div>
     </div>
-  );
-}
-
-function SectionLoadingRow({ title }: { title: string }) {
-  return (
-    <MediaCarousel title={title} loading>
-      {null}
-    </MediaCarousel>
   );
 }
 
