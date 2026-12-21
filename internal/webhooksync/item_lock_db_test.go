@@ -7,7 +7,7 @@ import (
 )
 
 // A delivery gives up on an item another one never lets go of, changes
-// nothing, and applies when it is sent again after the lock is free.
+// no watch state, and applies when it is sent again after the lock is free.
 func TestWebhookDeliveryGivesUpOnHeldItemDB(t *testing.T) {
 	f := newOrderFixture(t, 2)
 	at := time.Date(2026, 4, 7, 12, 0, 0, 0, time.UTC)
@@ -30,4 +30,18 @@ func TestWebhookDeliveryGivesUpOnHeldItemDB(t *testing.T) {
 		t.Errorf("delivery after the lock was released: result %+v, err %v; want applied", result, err)
 	}
 	f.requireState(t, 0, "watched", at)
+}
+
+// A delivery that lost its lock session cannot save an older event over a
+// newer one.
+func TestItemStateKeepsNewerEventDB(t *testing.T) {
+	f := newOrderFixture(t, 1)
+	repo := f.node(t, f.pool, nil).repo
+	newer := time.Date(2026, 4, 7, 12, 0, 0, 0, time.UTC)
+	for _, at := range []time.Time{newer, newer.Add(-time.Minute)} {
+		if err := repo.UpsertItemState(t.Context(), ItemState{ConnectionID: f.connectionID, ExternalUserID: "external-user", ExternalItemID: f.item(0), LastEventAt: at}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.requireState(t, 0, "none", newer)
 }
