@@ -129791,6 +129791,174 @@
       "value": "\u200F\u202ELibraries\u202C"
     }
   ],
+  "web.home.addRow.libraryChoice.allHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEverything you can watch\u202C"
+    }
+  ],
+  "web.home.addRow.libraryChoice.allLeftOut": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis leaves out every library, so the row would be empty. Untick at least one.\u202C"
+    }
+  ],
+  "web.home.addRow.libraryChoice.except": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAll except\u202C"
+    }
+  ],
+  "web.home.addRow.libraryChoice.exceptHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETitles that are also in another library still show.\u202C"
+    }
+  ],
+  "web.home.addRow.libraryChoice.exceptHelpEmpty": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETick the libraries to leave out of this row.\u202C"
+    }
+  ],
+  "web.home.addRow.libraryChoice.exceptHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELeave some libraries out\u202C"
+    }
+  ],
+  "web.home.addRow.libraryChoice.homeNote": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": "\u202E is already left out of Home in your Home Screen settings.\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": "\u202E are already left out of Home in your Home Screen settings.\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.home.addRow.libraryChoice.leaveOutLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELibraries to leave out\u202C"
+    }
+  ],
+  "web.home.addRow.libraryChoice.leftOut": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELeft out of Home\u202C"
+    }
+  ],
+  "web.home.addRow.libraryChoice.nextUp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAlso applies to Next Up.\u202C"
+    }
+  ],
+  "web.home.addRow.libraryChoice.notForNow": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EThis row won’t show for now, because \u202C"
+            },
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": "\u202E is left out of Home.\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EThis row won’t show for now, because \u202C"
+            },
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": "\u202E are left out of Home.\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.home.addRow.libraryChoice.only": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOnly these\u202C"
+    }
+  ],
+  "web.home.addRow.libraryChoice.onlyHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShow just the ones you pick\u202C"
+    }
+  ],
+  "web.home.addRow.libraryChoice.pickOne": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPick at least one library to show.\u202C"
+    }
+  ],
+  "web.home.addRow.libraryChoice.showLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELibraries to show\u202C"
+    }
+  ],
+  "web.home.addRow.libraryChoice.unavailable": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis row won’t show for now, because none of its libraries are available.\u202C"
+    }
+  ],
   "web.home.addRow.livePreview": [
     {
       "type": 0,
@@ -131143,6 +131311,82 @@
       }
     }
   ],
+  "web.home.addRow.rules.sentenceScope": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 8,
+      "value": "w",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202EShow\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 8,
+      "value": "scope",
+      "children": []
+    },
+    {
+      "type": 5,
+      "value": "rules",
+      "options": {
+        "yes": {
+          "value": [
+            {
+              "type": 8,
+              "value": "break",
+              "children": []
+            },
+            {
+              "type": 8,
+              "value": "w",
+              "children": [
+                {
+                  "type": 0,
+                  "value": "\u202Ethat match\u202C"
+                }
+              ]
+            },
+            {
+              "type": 0,
+              "value": " "
+            },
+            {
+              "type": 8,
+              "value": "match",
+              "children": []
+            },
+            {
+              "type": 0,
+              "value": " "
+            },
+            {
+              "type": 8,
+              "value": "w",
+              "children": [
+                {
+                  "type": 0,
+                  "value": "\u202Eof these:\u202C"
+                }
+              ]
+            }
+          ]
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
   "web.home.addRow.rules.whatCollectionShows": [
     {
       "type": 0,
@@ -131519,6 +131763,18 @@
     {
       "type": 0,
       "value": "\u200F\u202EManaged by this server. What it shows can’t be changed here; add a row of your own to choose what it shows.\u202C"
+    }
+  ],
+  "web.home.addRow.shows.serverNoteKindLibraries": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EManaged by this server. You can change its kind, libraries and name here.\u202C"
+    }
+  ],
+  "web.home.addRow.shows.serverNoteLibraries": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EManaged by this server. You can change its libraries and name here.\u202C"
     }
   ],
   "web.home.continueWatching.episodeLabel": [
@@ -132395,6 +132651,150 @@
     {
       "type": 0,
       "value": "\u202E).\u202C"
+    }
+  ],
+  "web.home.preferences.librariesChange": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChange\u202C"
+    }
+  ],
+  "web.home.preferences.librariesChangeLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChange libraries on Home\u202C"
+    }
+  ],
+  "web.home.preferences.librariesDialogHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETick the libraries to leave out of every Home row. Changes apply only to this profile.\u202C"
+    }
+  ],
+  "web.home.preferences.librariesDialogNote": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYou can still open these libraries from the menu and find their titles in search. Titles that are also in another library still show.\u202C"
+    }
+  ],
+  "web.home.preferences.librariesEmpty": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis leaves out every library, so Home would be empty. Untick at least one.\u202C"
+    }
+  ],
+  "web.home.preferences.librariesLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELibraries on Home\u202C"
+    }
+  ],
+  "web.home.preferences.librariesRowsGone": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E row won’t show\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E rows won’t show\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.home.preferences.librariesRowsGoneHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 1,
+              "value": "rows"
+            },
+            {
+              "type": 0,
+              "value": "\u202E. It has nothing else to show.\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 1,
+              "value": "rows"
+            },
+            {
+              "type": 0,
+              "value": "\u202E. They have nothing else to show.\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.home.preferences.librariesSaved": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "libraries"
+    },
+    {
+      "type": 0,
+      "value": "\u202E left out of Home.\u202C"
+    }
+  ],
+  "web.home.preferences.librariesSavedAll": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAll libraries are back on Home.\u202C"
+    }
+  ],
+  "web.home.preferences.librariesUndo": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUndo\u202C"
     }
   ],
   "web.home.preferences.newReleasesFirstHelp": [
@@ -133352,6 +133752,26 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.home.rows.describe.librariesExcept": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAll except \u202C"
+    },
+    {
+      "type": 1,
+      "value": "libraries"
+    }
+  ],
+  "web.home.rows.describe.librariesOnly": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOnly \u202C"
+    },
+    {
+      "type": 1,
+      "value": "libraries"
+    }
+  ],
   "web.home.rows.describe.moodPick": [
     {
       "type": 0,
@@ -133438,6 +133858,26 @@
     {
       "type": 0,
       "value": "\u200F\u202EThe next episode of every show each viewer follows\u202C"
+    }
+  ],
+  "web.home.rows.describe.notShowingLeftOut": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENot showing · \u202C"
+    },
+    {
+      "type": 1,
+      "value": "libraries"
+    },
+    {
+      "type": 0,
+      "value": "\u202E left out of Home\u202C"
+    }
+  ],
+  "web.home.rows.describe.notShowingUnavailable": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENot showing · None of its libraries are available\u202C"
     }
   ],
   "web.home.rows.describe.ownBecauseYouWatched": [
@@ -133530,6 +133970,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EA random mix\u202C"
+    }
+  ],
+  "web.home.rows.describe.recentlyAdded": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENewest additions\u202C"
     }
   ],
   "web.home.rows.describe.recentlyAddedAll": [

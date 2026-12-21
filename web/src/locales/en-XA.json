@@ -134239,6 +134239,174 @@
       "value": "⟦Ļîƀŕåŕîéš~~~~⟧"
     }
   ],
+  "web.home.addRow.libraryChoice.allHint": [
+    {
+      "type": 0,
+      "value": "⟦Éṽéŕýţĥîñĝ ýöû çåñ ŵåţçĥ~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.addRow.libraryChoice.allLeftOut": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš ļéåṽéš öûţ éṽéŕý ļîƀŕåŕý, šö ţĥé ŕöŵ ŵöûļđ ƀé éɱþţý. Ûñţîçķ åţ ļéåšţ öñé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.addRow.libraryChoice.except": [
+    {
+      "type": 0,
+      "value": "⟦Åļļ éẋçéþţ~~~~⟧"
+    }
+  ],
+  "web.home.addRow.libraryChoice.exceptHelp": [
+    {
+      "type": 0,
+      "value": "⟦Ţîţļéš ţĥåţ åŕé åļšö îñ åñöţĥéŕ ļîƀŕåŕý šţîļļ šĥöŵ.~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.addRow.libraryChoice.exceptHelpEmpty": [
+    {
+      "type": 0,
+      "value": "⟦Ţîçķ ţĥé ļîƀŕåŕîéš ţö ļéåṽé öûţ öƒ ţĥîš ŕöŵ.~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.addRow.libraryChoice.exceptHint": [
+    {
+      "type": 0,
+      "value": "⟦Ļéåṽé šöɱé ļîƀŕåŕîéš öûţ~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.addRow.libraryChoice.homeNote": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " îš åļŕéåđý ļéƒţ öûţ öƒ Ĥöɱé îñ ýöûŕ Ĥöɱé Šçŕééñ šéţţîñĝš.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " åŕé åļŕéåđý ļéƒţ öûţ öƒ Ĥöɱé îñ ýöûŕ Ĥöɱé Šçŕééñ šéţţîñĝš.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.home.addRow.libraryChoice.leaveOutLabel": [
+    {
+      "type": 0,
+      "value": "⟦Ļîƀŕåŕîéš ţö ļéåṽé öûţ~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.addRow.libraryChoice.leftOut": [
+    {
+      "type": 0,
+      "value": "⟦Ļéƒţ öûţ öƒ Ĥöɱé~~~~~~~⟧"
+    }
+  ],
+  "web.home.addRow.libraryChoice.nextUp": [
+    {
+      "type": 0,
+      "value": "⟦Åļšö åþþļîéš ţö Ñéẋţ Ûþ.~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.addRow.libraryChoice.notForNow": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Ţĥîš ŕöŵ ŵöñ’ţ šĥöŵ ƒöŕ ñöŵ, ƀéçåûšé "
+            },
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " îš ļéƒţ öûţ öƒ Ĥöɱé.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Ţĥîš ŕöŵ ŵöñ’ţ šĥöŵ ƒöŕ ñöŵ, ƀéçåûšé "
+            },
+            {
+              "type": 1,
+              "value": "libraries"
+            },
+            {
+              "type": 0,
+              "value": " åŕé ļéƒţ öûţ öƒ Ĥöɱé.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.home.addRow.libraryChoice.only": [
+    {
+      "type": 0,
+      "value": "⟦Öñļý ţĥéšé~~~~⟧"
+    }
+  ],
+  "web.home.addRow.libraryChoice.onlyHint": [
+    {
+      "type": 0,
+      "value": "⟦Šĥöŵ ĵûšţ ţĥé öñéš ýöû þîçķ~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.addRow.libraryChoice.pickOne": [
+    {
+      "type": 0,
+      "value": "⟦Þîçķ åţ ļéåšţ öñé ļîƀŕåŕý ţö šĥöŵ.~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.addRow.libraryChoice.showLabel": [
+    {
+      "type": 0,
+      "value": "⟦Ļîƀŕåŕîéš ţö šĥöŵ~~~~~~~⟧"
+    }
+  ],
+  "web.home.addRow.libraryChoice.unavailable": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš ŕöŵ ŵöñ’ţ šĥöŵ ƒöŕ ñöŵ, ƀéçåûšé ñöñé öƒ îţš ļîƀŕåŕîéš åŕé åṽåîļåƀļé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.home.addRow.livePreview": [
     {
       "type": 0,
@@ -135655,6 +135823,86 @@
       "value": "~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.home.addRow.rules.sentenceScope": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 8,
+      "value": "w",
+      "children": [
+        {
+          "type": 0,
+          "value": "Šĥöŵ"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 8,
+      "value": "scope",
+      "children": []
+    },
+    {
+      "type": 5,
+      "value": "rules",
+      "options": {
+        "yes": {
+          "value": [
+            {
+              "type": 8,
+              "value": "break",
+              "children": []
+            },
+            {
+              "type": 8,
+              "value": "w",
+              "children": [
+                {
+                  "type": 0,
+                  "value": "ţĥåţ ɱåţçĥ"
+                }
+              ]
+            },
+            {
+              "type": 0,
+              "value": " "
+            },
+            {
+              "type": 8,
+              "value": "match",
+              "children": []
+            },
+            {
+              "type": 0,
+              "value": " "
+            },
+            {
+              "type": 8,
+              "value": "w",
+              "children": [
+                {
+                  "type": 0,
+                  "value": "öƒ ţĥéšé:"
+                }
+              ]
+            }
+          ]
+        },
+        "other": {
+          "value": []
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~~⟧"
+    }
+  ],
   "web.home.addRow.rules.whatCollectionShows": [
     {
       "type": 0,
@@ -136059,6 +136307,18 @@
     {
       "type": 0,
       "value": "⟦Ṁåñåĝéđ ƀý ţĥîš šéŕṽéŕ. Ŵĥåţ îţ šĥöŵš çåñ’ţ ƀé çĥåñĝéđ ĥéŕé; åđđ å ŕöŵ öƒ ýöûŕ öŵñ ţö çĥööšé ŵĥåţ îţ šĥöŵš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.addRow.shows.serverNoteKindLibraries": [
+    {
+      "type": 0,
+      "value": "⟦Ṁåñåĝéđ ƀý ţĥîš šéŕṽéŕ. Ýöû çåñ çĥåñĝé îţš ķîñđ, ļîƀŕåŕîéš åñđ ñåɱé ĥéŕé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.addRow.shows.serverNoteLibraries": [
+    {
+      "type": 0,
+      "value": "⟦Ṁåñåĝéđ ƀý ţĥîš šéŕṽéŕ. Ýöû çåñ çĥåñĝé îţš ļîƀŕåŕîéš åñđ ñåɱé ĥéŕé.~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.home.continueWatching.episodeLabel": [
@@ -136975,6 +137235,150 @@
     {
       "type": 0,
       "value": ").~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.preferences.librariesChange": [
+    {
+      "type": 0,
+      "value": "⟦Çĥåñĝé~~~⟧"
+    }
+  ],
+  "web.home.preferences.librariesChangeLabel": [
+    {
+      "type": 0,
+      "value": "⟦Çĥåñĝé ļîƀŕåŕîéš öñ Ĥöɱé~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.preferences.librariesDialogHelp": [
+    {
+      "type": 0,
+      "value": "⟦Ţîçķ ţĥé ļîƀŕåŕîéš ţö ļéåṽé öûţ öƒ éṽéŕý Ĥöɱé ŕöŵ. Çĥåñĝéš åþþļý öñļý ţö ţĥîš þŕöƒîļé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.preferences.librariesDialogNote": [
+    {
+      "type": 0,
+      "value": "⟦Ýöû çåñ šţîļļ öþéñ ţĥéšé ļîƀŕåŕîéš ƒŕöɱ ţĥé ɱéñû åñđ ƒîñđ ţĥéîŕ ţîţļéš îñ šéåŕçĥ. Ţîţļéš ţĥåţ åŕé åļšö îñ åñöţĥéŕ ļîƀŕåŕý šţîļļ šĥöŵ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.preferences.librariesEmpty": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš ļéåṽéš öûţ éṽéŕý ļîƀŕåŕý, šö Ĥöɱé ŵöûļđ ƀé éɱþţý. Ûñţîçķ åţ ļéåšţ öñé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.preferences.librariesLabel": [
+    {
+      "type": 0,
+      "value": "⟦Ļîƀŕåŕîéš öñ Ĥöɱé~~~~~~~⟧"
+    }
+  ],
+  "web.home.preferences.librariesRowsGone": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ŕöŵ ŵöñ’ţ šĥöŵ~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ŕöŵš ŵöñ’ţ šĥöŵ~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.home.preferences.librariesRowsGoneHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "rows"
+            },
+            {
+              "type": 0,
+              "value": ". Îţ ĥåš ñöţĥîñĝ éļšé ţö šĥöŵ.~~~~~~~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "rows"
+            },
+            {
+              "type": 0,
+              "value": ". Ţĥéý ĥåṽé ñöţĥîñĝ éļšé ţö šĥöŵ.~~~~~~~~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.home.preferences.librariesSaved": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "libraries"
+    },
+    {
+      "type": 0,
+      "value": " ļéƒţ öûţ öƒ Ĥöɱé.~~~~~~~~⟧"
+    }
+  ],
+  "web.home.preferences.librariesSavedAll": [
+    {
+      "type": 0,
+      "value": "⟦Åļļ ļîƀŕåŕîéš åŕé ƀåçķ öñ Ĥöɱé.~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.preferences.librariesUndo": [
+    {
+      "type": 0,
+      "value": "⟦Ûñđö~~⟧"
     }
   ],
   "web.home.preferences.newReleasesFirstHelp": [
@@ -137960,6 +138364,34 @@
       "value": "~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.home.rows.describe.librariesExcept": [
+    {
+      "type": 0,
+      "value": "⟦Åļļ éẋçéþţ "
+    },
+    {
+      "type": 1,
+      "value": "libraries"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~⟧"
+    }
+  ],
+  "web.home.rows.describe.librariesOnly": [
+    {
+      "type": 0,
+      "value": "⟦Öñļý "
+    },
+    {
+      "type": 1,
+      "value": "libraries"
+    },
+    {
+      "type": 0,
+      "value": "~~⟧"
+    }
+  ],
   "web.home.rows.describe.moodPick": [
     {
       "type": 0,
@@ -138052,6 +138484,26 @@
       "value": "⟦Ţĥé ñéẋţ éþîšöđé öƒ éṽéŕý šĥöŵ éåçĥ ṽîéŵéŕ ƒöļļöŵš~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.home.rows.describe.notShowingLeftOut": [
+    {
+      "type": 0,
+      "value": "⟦Ñöţ šĥöŵîñĝ · "
+    },
+    {
+      "type": 1,
+      "value": "libraries"
+    },
+    {
+      "type": 0,
+      "value": " ļéƒţ öûţ öƒ Ĥöɱé~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.home.rows.describe.notShowingUnavailable": [
+    {
+      "type": 0,
+      "value": "⟦Ñöţ šĥöŵîñĝ · Ñöñé öƒ îţš ļîƀŕåŕîéš åŕé åṽåîļåƀļé~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.home.rows.describe.ownBecauseYouWatched": [
     {
       "type": 0,
@@ -138142,6 +138594,12 @@
     {
       "type": 0,
       "value": "⟦Å ŕåñđöɱ ɱîẋ~~~~~⟧"
+    }
+  ],
+  "web.home.rows.describe.recentlyAdded": [
+    {
+      "type": 0,
+      "value": "⟦Ñéŵéšţ åđđîţîöñš~~~~~~~⟧"
     }
   ],
   "web.home.rows.describe.recentlyAddedAll": [
