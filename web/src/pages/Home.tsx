@@ -37,7 +37,7 @@ import { isFirefoxEngine, isWebKitEngine } from "@/hooks/useImmediateSidebarColl
 import { prefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { SIDEBAR_DETAILS_REVEAL_DEADLINE_MS } from "@/components/sidebarItemNavigation";
 import { markCriticalContentLoaded } from "@/lib/startupPriority";
-import { homeBannerHint } from "@/utils/storage";
+import { homeBannerHint, storage } from "@/utils/storage";
 
 const MAX_CONCURRENT_SECTION_REQUESTS = 5;
 const EAGER_HOME_ROW_COUNT = 2;
@@ -370,10 +370,13 @@ export default function Home() {
   const hasHeroSlot = heroSlot !== null;
   // Remember whether this profile's Home has a banner once that is settled,
   // so the next cold load's skeleton reserves one only when it will be drawn.
+  // The profile is the one Home opened with: another tab can change the stored
+  // one while this Home is still loading.
+  const [profileId] = useState(() => storage.get(storage.KEYS.PROFILE_ID));
   const heroSettled = data !== undefined && viewModel.hero?.state !== "loading";
   useEffect(() => {
-    if (heroSettled) homeBannerHint.set(hasHeroSlot);
-  }, [heroSettled, hasHeroSlot]);
+    if (heroSettled) homeBannerHint.set(profileId, hasHeroSlot);
+  }, [heroSettled, hasHeroSlot, profileId]);
   const posterSize = cardPresentation.poster_size;
   // Rows count toward the eager budget by layout position: a loading or
   // failed row still holds its place on screen, a row that came back empty
@@ -381,7 +384,7 @@ export default function Home() {
   let layoutRowIndex = 0;
 
   if (isLoading && !data) {
-    return <HomePageSkeleton banner={homeBannerHint.get()} posterSize={posterSize} />;
+    return <HomePageSkeleton banner={homeBannerHint.get(profileId)} posterSize={posterSize} />;
   }
 
   if (isError && !data) {

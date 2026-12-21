@@ -209,13 +209,10 @@ const HOME_BANNER_PREFIX = "silo-home-banner:";
  * layout has none.
  */
 export const homeBannerHint = {
-  /** For the selected profile; false with no profile selected. */
-  get(): boolean {
-    const profileId = get(STORAGE_KEYS.PROFILE_ID);
+  get(profileId: string | null): boolean {
     return profileId !== null && getRaw(`${HOME_BANNER_PREFIX}${profileId}`) === "1";
   },
-  set(shown: boolean): void {
-    const profileId = get(STORAGE_KEYS.PROFILE_ID);
+  set(profileId: string | null, shown: boolean): void {
     if (profileId === null) return;
     if (shown) setRaw(`${HOME_BANNER_PREFIX}${profileId}`, "1");
     else removeRaw(`${HOME_BANNER_PREFIX}${profileId}`);
