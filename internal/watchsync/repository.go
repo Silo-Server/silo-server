@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/secret"
 )
 
@@ -1264,7 +1265,7 @@ func (r *PostgresRepository) ClearDroppedSyncStates(ctx context.Context, connect
 
 func (r *PostgresRepository) GetMediaDuration(ctx context.Context, mediaItemID string) (float64, error) {
 	var duration float64
-	err := r.pool.QueryRow(ctx, mediaDurationQuery, mediaItemID).Scan(&duration)
+	err := r.pool.QueryRow(ctx, mediaDurationQuery, []string{mediaItemID}).Scan(&duration)
 	if err != nil {
 		return 0, fmt.Errorf("get media duration: %w", err)
 	}
@@ -1337,10 +1338,19 @@ func (r *PostgresRepository) GetMediaTitles(ctx context.Context, mediaItemIDs []
 	return result, nil
 }
 
-const mediaDurationQuery = `
+// mediaDurationQuery reads the longest present file of a movie, or of an
+// episode. An episode's file stores its series in content_id and the episode
+// in episode_id, and a multi-episode file links only its first episode, so an
+// episode's files come from catalog.ServedEpisodeFilesSQL. $1 holds one ID.
+var mediaDurationQuery = `
 		SELECT COALESCE(MAX(duration), 0)
 		FROM media_files
-		WHERE content_id = $1 AND missing_since IS NULL
+		WHERE id IN (
+			SELECT id FROM media_files
+			WHERE content_id = ANY($1::text[]) AND episode_id IS NULL AND missing_since IS NULL
+			UNION
+			SELECT served.file_id FROM (` + catalog.ServedEpisodeFilesSQL + `) served(episode_id, file_id)
+		)
 	`
 
 func (r *PostgresRepository) UpsertHistoryExports(ctx context.Context, exports []HistoryExport) error {
