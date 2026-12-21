@@ -95,6 +95,59 @@ func TestStartReadyTranscodeRejectsEmptyVideo(t *testing.T) {
 	}
 }
 
+func TestWaitForGenerationManifestChecksEncoderExit(t *testing.T) {
+	for _, tc := range []struct {
+		name, playlist string
+		final          bool
+	}{
+		{"growing", strings.TrimSuffix(startupTestManifest, "#EXT-X-ENDLIST\n"), false},
+		{"final", startupTestManifest, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			opts := startupTestOpts()
+			opts.FastStart = true
+			dir := t.TempDir()
+			session := fakeStartupSession(t, opts, dir, false, true)
+			writeManifestFixture(t, dir, tc.playlist, "seg_00000.ts")
+
+			_, err := session.WaitForGenerationManifest(0)
+			if (tc.final && !errors.Is(err, ErrManifestNotReady)) || (!tc.final && err != nil) {
+				t.Errorf("while encoding: got %v, final %t", err, tc.final)
+			}
+			session.running = false
+			session.waitErr = errors.New("decoder failed")
+			_, _ = session.stderr.Write([]byte("Hardware is lacking required capabilities"))
+			if _, err := session.WaitForGenerationManifest(0); !errors.Is(err, ErrTranscodeFailed) || !IsHardwareDecodeUnsupported(err) {
+				t.Errorf("after failure: got %v, want a decoder retry", err)
+			}
+			if _, err := session.GetManifest(); err != nil {
+				t.Errorf("ordinary read lost the existing segment: %v", err)
+			}
+		})
+	}
+}
+
+// The monitor can record a clean exit after the last poll but before
+// timeout. It closes Done later, after writing the exit log.
+func TestGenerationManifestCleanExitBetweenPolls(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		opts := startupTestOpts()
+		opts.FastStart = true
+		dir := t.TempDir()
+		session := fakeStartupSession(t, opts, dir, false, true)
+		session.done = make(chan struct{})
+		writeManifestFixture(t, dir, startupTestManifest, "seg_00000.ts")
+		time.AfterFunc(outputPollInterval/4, func() {
+			session.mu.Lock()
+			session.running = false
+			session.mu.Unlock()
+		})
+		if _, err := session.WaitForGenerationManifest(outputPollInterval / 2); err != nil {
+			t.Fatalf("clean exit missed before timeout: %v", err)
+		}
+	})
+}
+
 func TestStartReadyTranscodeSpawnErrorIsTerminal(t *testing.T) {
 	spawnErr := errors.New("mkdir failed")
 	for name, failOn := range map[string]int{"first attempt": 1, "after an exit": 2} {

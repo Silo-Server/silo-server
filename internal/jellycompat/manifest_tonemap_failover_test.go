@@ -3,6 +3,7 @@ package jellycompat
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -412,6 +413,7 @@ func TestEnsureTranscodeSessionReadyHardwareYieldsPublicationToSoftwareWinner(t 
 
 			hardware, software := testPQHardwareToneMap, testPQSoftwareToneMap
 			handler, _, _, baseStore, source := newManifestToneMapFailoverHandler(t, "http://unused.invalid", true)
+			source.Version.Duration = 0 // Use the encoder's playlist.
 			handler.HWAccel = tonemap.BackendQSV
 			useLocalToneMapFFmpeg(t, handler, source, "", hardware, software)
 
@@ -455,6 +457,19 @@ func TestEnsureTranscodeSessionReadyHardwareYieldsPublicationToSoftwareWinner(t 
 			case <-hardwareReady:
 			case <-time.After(6 * time.Second):
 				t.Fatal("hardware caller did not pass manifest readiness")
+			}
+
+			// A second request must not advertise the last hardware cut while
+			// the software replacement can still change the same segment URL.
+			playlist := filepath.Join(handler.TranscodeDir, "upstream-1", "stream.m3u8")
+			if err := os.WriteFile(playlist, []byte("#EXTM3U\n#EXTINF:1,\nseg_00000.m4s\n#EXT-X-ENDLIST\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			manifest := func() ([]byte, error) {
+				return handler.ensureTranscodeManifest(t.Context(), &Session{StreamAppUserID: 7, ProfileID: "profile-1"}, "play-1", source)
+			}
+			if got, err := manifest(); len(got) != 0 || !errors.Is(err, playback.ErrManifestNotReady) {
+				t.Errorf("overlapping manifest = %q, %v, want a retry", got, err)
 			}
 
 			softwareResult := make(chan result, 1)
@@ -502,6 +517,9 @@ func TestEnsureTranscodeSessionReadyHardwareYieldsPublicationToSoftwareWinner(t 
 			stored, ok := store.Get("play-1")
 			if !ok || stored.Recipe == nil || stored.Recipe.ToneMapMode != tonemap.ModeSoftware {
 				t.Fatalf("stored recipe = %+v, found=%v, want software winner", stored.Recipe, ok)
+			}
+			if got, err := manifest(); err != nil || !strings.Contains(string(got), "#EXTINF:2,\nseg_00000.m4s") {
+				t.Fatalf("retry after fallback = %q, %v", got, err)
 			}
 			confirmed, err := sessionMgr.GetSession("upstream-1")
 			if err != nil || confirmed.ToneMapMode != tonemap.ModeSoftware {

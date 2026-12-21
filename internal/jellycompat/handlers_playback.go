@@ -456,6 +456,9 @@ type PlaybackHandler struct {
 	compatAudioRegistry      *playback.TransformationRegistryV3
 	compatAudioRegistryPath  string
 	compatAudioRegistryProbe func(context.Context, string, tonemap.Capabilities) (*playback.TransformationRegistryV3, error)
+	// compatLocalStarts maps each upstream ID to the first attempt of a
+	// local start until its owner publishes the winning recipe or fails.
+	compatLocalStarts sync.Map
 	// compatLocalTranscodeReady is a test seam invoked after manifest readiness
 	// and before lifecycle-locked publication. Production leaves it nil.
 	compatLocalTranscodeReady func(*playback.TranscodeSession)

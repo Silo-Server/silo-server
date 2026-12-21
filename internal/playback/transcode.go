@@ -4306,6 +4306,8 @@ func (s *TranscodeSession) GetManifest() ([]byte, error) {
 	return s.getManifest(false)
 }
 
+var errFinalPlaylistPending = fmt.Errorf("%w: waiting for the final encoder status", ErrManifestNotReady)
+
 // getManifest implements GetManifest. With currentGeneration set, the
 // stream.m3u8 an earlier generation left in a reused output directory is
 // treated as absent: it says nothing about whether this process can produce
@@ -4334,7 +4336,13 @@ func (s *TranscodeSession) getManifest(currentGeneration bool) ([]byte, error) {
 	// An encoder can exit cleanly after writing audio but no pictures.
 	// Accept a short final segment only if this generation produced media.
 	if currentGeneration && s.opts.FastStart && !s.opts.AudioOnly && !audiobookHLS(s.opts) && !strings.EqualFold(s.opts.TargetCodecVideo, "copy") {
-		if !positiveFirstDuration(data) || (!s.running && !startupFilesReady(data, s.outputDir, 1)) {
+		// FFmpeg can flush a final playlist before reporting a failure.
+		// With partial_hls it can instead leave the last complete cut.
+		// A failed generation cannot establish readiness in either case.
+		if s.running && bytes.HasSuffix(bytes.TrimSpace(data), []byte("\n#EXT-X-ENDLIST")) {
+			return nil, errFinalPlaylistPending
+		}
+		if s.waitErr != nil || !positiveFirstDuration(data) || (!s.running && !startupFilesReady(data, s.outputDir, 1)) {
 			return nil, s.startupMediaErrorLocked()
 		}
 	}
@@ -4490,6 +4498,11 @@ func (s *TranscodeSession) waitForManifest(ctx context.Context, timeout time.Dur
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		case <-deadline:
+			// A clean exit may land between the final poll and the
+			// deadline. Recheck once without waiting on exit logging.
+			if errors.Is(err, errFinalPlaylistPending) && ctx.Err() == nil && !s.IsRunning() {
+				return s.getManifest(true)
+			}
 			return nil, s.manifestTimeoutError(timeout)
 		case <-time.After(outputPollInterval):
 		}
