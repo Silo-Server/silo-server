@@ -1,0 +1,168 @@
+import { useRef, useState } from "react";
+import { Link } from "react-router";
+import { toast } from "sonner";
+import type { AdminRequestSystem, RequestSystemRef } from "@/api/adminRequestSystem";
+import { isRequestEditorConflict } from "@/api/v2/adminRequests";
+import { v2ErrorText } from "@/api/v2/request";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { Button } from "@/components/ui/button";
+import { useUpdateAdminRequestSystem } from "@/hooks/queries/admin/requestSystem";
+import { useT } from "@/i18n";
+import { FieldGroup } from "./FieldGroup";
+import { SettingField, SettingFieldStatus } from "./SettingField";
+
+const BUILT_IN = "built-in";
+
+function refValue(ref: RequestSystemRef | null): string {
+  return ref ? `${ref.plugin_id}/${ref.capability_id}` : BUILT_IN;
+}
+
+/**
+ * What runs media requests: Silo's built-in system or a plugin. A choice is
+ * asked about and saved on its own, apart from the page's staged settings.
+ */
+export function RequestSystemGroup({ system }: { system: AdminRequestSystem }) {
+  const t = useT();
+  const update = useUpdateAdminRequestSystem();
+  // undefined while nothing is asked; null asks about the built-in system.
+  const [asked, setAsked] = useState<RequestSystemRef | null | undefined>(undefined);
+  const [error, setError] = useState<string | null>(null);
+  // Set as the confirm button is pressed, which would also close the dialog.
+  const switching = useRef(false);
+
+  const { active, available } = system;
+  const builtInName = t("web.admin.settings.requests.system.builtIn");
+  const optionOf = (ref: RequestSystemRef | null) =>
+    available.find((option) => refValue(option) === refValue(ref));
+  const nameOf = (ref: RequestSystemRef | null) =>
+    ref ? (optionOf(ref)?.name ?? ref.plugin_id) : builtInName;
+  const current = active ? optionOf(active) : undefined;
+
+  function failure(cause: unknown): string {
+    return isRequestEditorConflict(cause)
+      ? t("web.admin.settings.requests.system.conflict")
+      : v2ErrorText(cause, t("web.admin.settings.requests.system.saveFailed"));
+  }
+
+  async function switchTo(next: RequestSystemRef | null) {
+    setError(null);
+    switching.current = true;
+    try {
+      await update.mutateAsync({
+        current: system,
+        // Another plugin gets to see addresses only once someone says so again.
+        change: {
+          active: next && { plugin_id: next.plugin_id, capability_id: next.capability_id },
+          share_requester_email: false,
+        },
+      });
+      setAsked(undefined);
+      toast.success(t("web.admin.settings.requests.system.saved"));
+    } catch (cause) {
+      setError(failure(cause));
+    } finally {
+      switching.current = false;
+    }
+  }
+
+  async function shareEmail(share: boolean) {
+    try {
+      await update.mutateAsync({
+        current: system,
+        change: { active, share_requester_email: share },
+      });
+      toast.success(t("web.admin.settings.requests.system.shareEmailSaved"));
+    } catch (cause) {
+      toast.error(failure(cause));
+    }
+  }
+
+  return (
+    <FieldGroup label={t("web.admin.settings.requests.system.label")}>
+      <SettingField
+        label={t("web.admin.settings.requests.system.choice")}
+        type="select"
+        description={t("web.admin.settings.requests.system.choiceDescription")}
+        options={[
+          { value: BUILT_IN, label: builtInName },
+          ...available.map((option) => ({ value: refValue(option), label: option.name })),
+          // A plugin that is gone still has the requests until another choice is made.
+          ...(active && !current
+            ? [
+                {
+                  value: refValue(active),
+                  label: t("web.admin.settings.requests.system.missing", {
+                    plugin: active.plugin_id,
+                  }),
+                },
+              ]
+            : []),
+        ]}
+        value={refValue(active)}
+        onChange={(value) => {
+          if (value === refValue(active)) return;
+          setError(null);
+          setAsked(available.find((option) => refValue(option) === value) ?? null);
+        }}
+        disabled={update.isPending}
+        status={
+          active && !system.ready ? (
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <SettingFieldStatus tone="warn">
+                {system.problem
+                  ? t("web.admin.settings.requests.system.notReady", {
+                      name: nameOf(active),
+                      problem: system.problem,
+                    })
+                  : t("web.admin.settings.requests.system.notReadyNoReason", {
+                      name: nameOf(active),
+                    })}
+              </SettingFieldStatus>
+              <Button asChild variant="link" size="sm" className="h-auto p-0">
+                <Link to={`/admin/plugins/${encodeURIComponent(active.plugin_id)}`}>
+                  {t("web.admin.settings.requests.system.openSettings")}
+                </Link>
+              </Button>
+            </span>
+          ) : undefined
+        }
+      />
+      {current?.uses_requester_email ? (
+        <SettingField
+          label={t("web.admin.settings.requests.system.shareEmail")}
+          type="toggle"
+          description={t("web.admin.settings.requests.system.shareEmailDescription", {
+            name: current.name,
+          })}
+          value={String(system.share_requester_email)}
+          onChange={(value) => void shareEmail(value === "true")}
+          disabled={update.isPending}
+        />
+      ) : null}
+      <ConfirmDialog
+        open={asked !== undefined}
+        onOpenChange={(open) => {
+          // It stays open until the plugin has answered, to show a refusal.
+          if (!open && !switching.current) setAsked(undefined);
+        }}
+        title={t("web.admin.settings.requests.system.confirmTitle", {
+          name: nameOf(asked ?? null),
+        })}
+        description={
+          <>
+            {t("web.admin.settings.requests.system.confirmNew", { name: nameOf(asked ?? null) })}{" "}
+            {active
+              ? t("web.admin.settings.requests.system.confirmStayPlugin", { name: nameOf(active) })
+              : t("web.admin.settings.requests.system.confirmStayBuiltIn")}
+          </>
+        }
+        confirmLabel={t("web.admin.settings.requests.system.confirm")}
+        onConfirm={() => {
+          if (asked !== undefined) void switchTo(asked);
+        }}
+        isPending={update.isPending}
+        error={error}
+      />
+    </FieldGroup>
+  );
+}

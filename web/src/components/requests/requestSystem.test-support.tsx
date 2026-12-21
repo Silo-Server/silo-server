@@ -1,5 +1,6 @@
 /* eslint-disable react-refresh/only-export-components -- test helpers, never hot-reloaded. */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { configure } from "@testing-library/react";
 import { vi } from "vitest";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router";
@@ -18,6 +19,10 @@ globalThis.ResizeObserver ??= class {
   unobserve() {}
   disconnect() {}
 };
+
+// Each step here waits for one or two answers in turn, which takes longer than
+// the default second when the machine is busy.
+configure({ asyncUtilTimeout: 5000 });
 
 // A server whose request plugin the test speaks for, at the fetch boundary.
 

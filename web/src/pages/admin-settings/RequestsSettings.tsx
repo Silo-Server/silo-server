@@ -4,7 +4,9 @@ import { toast } from "sonner";
 
 import type { RequestSettings } from "@/api/types";
 import { isRequestEditorConflict } from "@/api/v2/adminRequests";
+import { readableErrorText } from "@/api/v2/request";
 import { EditorConflict } from "@/components/admin/EditorConflict";
+import { useStagedRequestPermissions } from "@/components/admin/useStagedRequestPermissions";
 import { SettingsPageHeader } from "@/components/settings/SettingsPageHeader";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -16,14 +18,17 @@ import {
   useRequestSettings,
   useUpdateRequestSettings,
 } from "@/hooks/queries/admin/requests";
+import { useAdminRequestSystem } from "@/hooks/queries/admin/requestSystem";
 import { useReportUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { useT } from "@/i18n";
 import { SaveBar } from "@/components/SaveBar";
 
 import { FieldGroup } from "./FieldGroup";
+import { RequestPermissionsGroup } from "./RequestPermissionsGroup";
 import { RequestRoutingGroup } from "./RequestRouting";
 import { RequestServersGroup } from "./RequestServers";
 import { requestRouterInstallations } from "./requestServerModel";
+import { RequestSystemGroup } from "./RequestSystemGroup";
 import { SettingField, SettingFieldStatus } from "./SettingField";
 import { useStagedDraft } from "./useStagedDraft";
 
@@ -94,7 +99,8 @@ function PageSkeleton() {
 
 /**
  * Settings → Requests: whether and how people request titles, the servers
- * requests go to, and the rules that pick a server for each title.
+ * requests go to, and the rules that pick a server for each title. While a
+ * plugin runs requests, its permissions take the place of servers and rules.
  */
 export default function RequestsSettings() {
   const t = useT();
@@ -122,6 +128,9 @@ function RequestsSettingsContent({ routing }: { routing: boolean }) {
   const serversQuery = useRequestIntegrations();
   const installationsQuery = useAdminPluginInstallations();
   const updateSettings = useUpdateRequestSettings();
+  const system = useAdminRequestSystem().data;
+  const plugin = system?.active ?? undefined;
+  const permissions = useStagedRequestPermissions(plugin, { kind: "server" });
   const installations = useMemo(
     () => requestRouterInstallations(installationsQuery.data ?? []),
     [installationsQuery.data],
@@ -140,9 +149,10 @@ function RequestsSettingsContent({ routing }: { routing: boolean }) {
   const windowInvalid =
     windowDays === null && general.draft?.window_days !== baseGeneral?.window_days;
 
-  const dirtyCount = general.changes;
+  const dirtyCount = general.changes + permissions.changes;
   useReportUnsavedChanges(dirtyCount > 0);
-  const saveable = general.changes > 0 && !generalConflict && !maxInvalid && !windowInvalid;
+  const saveable =
+    dirtyCount > 0 && !generalConflict && !maxInvalid && !windowInvalid && !permissions.blocked;
 
   function editGeneral(change: Partial<GeneralDraft>) {
     general.update((current) => ({ ...current, ...change }));
@@ -171,11 +181,27 @@ function RequestsSettingsContent({ routing }: { routing: boolean }) {
     }
   }
 
-  // The save bar covers General only; routing saves as it goes.
+  async function savePermissions() {
+    if (permissions.changes === 0) return;
+    try {
+      await permissions.save();
+    } catch (error) {
+      // A conflict shows its own notice at the fields.
+      if (isRequestEditorConflict(error)) return;
+      toast.error(
+        t("web.admin.settings.requests.permissions.saveFailed", {
+          reason: readableErrorText(error, ""),
+        }),
+      );
+    }
+  }
+
+  // The save bar covers General and a plugin's permissions; routing and the
+  // choice of request system save as they go.
   async function saveAll() {
     setSaving(true);
     try {
-      await saveGeneral();
+      await Promise.all([saveGeneral(), savePermissions()]);
     } finally {
       setSaving(false);
     }
@@ -186,6 +212,7 @@ function RequestsSettingsContent({ routing }: { routing: boolean }) {
   function discardAll() {
     general.reset();
     setGeneralConflict(false);
+    permissions.discard();
   }
 
   async function reloadGeneral() {
@@ -221,6 +248,10 @@ function RequestsSettingsContent({ routing }: { routing: boolean }) {
       />
 
       <div className="flex-1 space-y-5">
+        {/* Without a plugin to choose there is nothing to decide. */}
+        {system && (system.active || system.available.length > 0) ? (
+          <RequestSystemGroup system={system} />
+        ) : null}
         {/* Locked while the save bar is saving: a save adopts what the server
             returned, which would drop an edit made in the meantime. */}
         <fieldset disabled={saving} className="min-w-0">
@@ -308,14 +339,17 @@ function RequestsSettingsContent({ routing }: { routing: boolean }) {
                     dirty={draft.watchlist_requests !== baseGeneral.watchlist_requests}
                   />
                 ) : null}
-                <SettingField
-                  label={t("web.admin.settings.requests.general.forceDual")}
-                  type="toggle"
-                  description={t("web.admin.settings.requests.general.forceDualDescription")}
-                  value={String(draft.force_dual_quality)}
-                  onChange={(value) => editGeneral({ force_dual_quality: value === "true" })}
-                  dirty={draft.force_dual_quality !== baseGeneral.force_dual_quality}
-                />
+                {/* What the built-in system orders; a plugin decides that itself. */}
+                {!plugin ? (
+                  <SettingField
+                    label={t("web.admin.settings.requests.general.forceDual")}
+                    type="toggle"
+                    description={t("web.admin.settings.requests.general.forceDualDescription")}
+                    value={String(draft.force_dual_quality)}
+                    onChange={(value) => editGeneral({ force_dual_quality: value === "true" })}
+                    dirty={draft.force_dual_quality !== baseGeneral.force_dual_quality}
+                  />
+                ) : null}
                 {generalConflict ? (
                   <div className="py-3.5">
                     <EditorConflict onReload={reloadGeneral} />
@@ -326,17 +360,21 @@ function RequestsSettingsContent({ routing }: { routing: boolean }) {
           </FieldGroup>
         </fieldset>
 
-        <RequestServersGroup
-          servers={servers}
-          serversLoading={serversQuery.isLoading}
-          serversError={serversQuery.isError && !serversQuery.data}
-          installations={installations}
-          installationsLoading={installationsQuery.isLoading}
-          routes={routes}
-          routing={routing}
-        />
+        {plugin ? (
+          <RequestPermissionsGroup system={plugin} staged={permissions} />
+        ) : (
+          <RequestServersGroup
+            servers={servers}
+            serversLoading={serversQuery.isLoading}
+            serversError={serversQuery.isError && !serversQuery.data}
+            installations={installations}
+            installationsLoading={installationsQuery.isLoading}
+            routes={routes}
+            routing={routing}
+          />
+        )}
 
-        {routing ? (
+        {routing && !plugin ? (
           <RequestRoutingGroup
             routes={routes}
             routesLoading={routesQuery.isLoading}

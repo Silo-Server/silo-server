@@ -3,8 +3,11 @@ import { Link, Navigate, useSearchParams } from "react-router";
 import { Settings2 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/page/PageHeader";
+import { RequestSystemOffline } from "@/components/requests/RequestSystemOffline";
+import { RequestSystemQueue } from "@/components/requests/RequestSystemQueue";
 import { Button } from "@/components/ui/button";
 import { useAdminRequestCapabilities } from "@/hooks/queries/admin/requests";
+import { useRequestSystemStatus } from "@/hooks/queries/useRequestSystem";
 import { useT } from "@/i18n";
 import { RequestQueue } from "@/pages/admin-requests/RequestQueue";
 import { EmptyPanel, RowsSkeleton } from "@/pages/admin-requests/queueParts";
@@ -48,7 +51,8 @@ function MovedTab({ tab, to }: { tab: string; to: string }) {
 function RequestQueuePage() {
   const t = useT();
   const capabilities = useAdminRequestCapabilities();
-  if (capabilities.isLoading) return <RowsSkeleton />;
+  const system = useRequestSystemStatus();
+  if (capabilities.isLoading || system.isLoading) return <RowsSkeleton />;
   if (!capabilities.data?.available) {
     return (
       <EmptyPanel
@@ -73,7 +77,25 @@ function RequestQueuePage() {
         }
       />
 
-      <RequestQueue />
+      {system.data?.active ? (
+        <>
+          <RequestSystemOffline status={system.data} />
+          {system.data.approves.length > 0 ? <RequestSystemQueue /> : null}
+          <section aria-labelledby="built-in-requests" className="space-y-4 border-t pt-6">
+            <div>
+              <h2 id="built-in-requests" className="text-lg font-semibold">
+                {t("web.admin.requests.page.system.earlierTitle")}
+              </h2>
+              <p className="text-muted-foreground text-sm">
+                {t("web.admin.requests.page.system.earlierDetail")}
+              </p>
+            </div>
+            <RequestQueue />
+          </section>
+        </>
+      ) : (
+        <RequestQueue />
+      )}
     </div>
   );
 }

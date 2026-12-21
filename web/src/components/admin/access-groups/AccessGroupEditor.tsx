@@ -78,6 +78,10 @@ import { LimitField, StreamBitrateLimitField, ToggleRow } from "./AccessGroupFie
 import { AccessGroupMembers } from "./AccessGroupMembers";
 import { AccessGroupPermissionsSection } from "./AccessGroupPermissionsSection";
 import { AccessGroupSaveBar } from "./AccessGroupSaveBar";
+import {
+  AccessGroupRequestPermissions,
+  useGroupRequestPermissions,
+} from "./AccessGroupRequestPermissions";
 
 // Tailwind's lg breakpoint: the editor's bottom button row from here up, the
 // pinned save bar below. Tests have no matchMedia and get the button row.
@@ -194,6 +198,7 @@ export function AccessGroupEditor({
   const updateGroupLimit = useUpdateRequestGroupLimit();
   const [limitConflict, setLimitConflict] = useState(false);
   const [limitError, setLimitError] = useState("");
+  const requestPermissions = useGroupRequestPermissions(Number(group.id), editor.profileContext);
   const limitErrors = requestLimit.draft ? requestLimitErrors(requestLimit.draft) : {};
   const limitBlocksSave =
     requestLimit.changes > 0 && (limitConflict || hasRequestLimitErrors(limitErrors));
@@ -242,10 +247,11 @@ export function AccessGroupEditor({
   const dirty =
     draftBody === null ||
     !sameGroupBody(draftBody, storedGroupBody(group)) ||
-    requestLimit.changes > 0;
+    requestLimit.changes > 0 ||
+    requestPermissions.changes > 0;
 
   async function save() {
-    if (busy.current || conflict || limitBlocksSave) return;
+    if (busy.current || conflict || limitBlocksSave || requestPermissions.blocked) return;
     if (draftBody === null) return;
     busy.current = true;
     setError("");
@@ -275,7 +281,7 @@ export function AccessGroupEditor({
           }),
         );
       }
-      onSaved();
+      if (requestPermissions.changes === 0 || (await requestPermissions.save())) onSaved();
     } catch (err) {
       if (isRequestEditorConflict(err)) setLimitConflict(true);
       const reason = err instanceof Error ? err.message : t("web.admin.access.groups.saveFailed");
@@ -309,6 +315,7 @@ export function AccessGroupEditor({
     setRequestsAllowed(group.requests_allowed);
     setIsDefault(group.is_default);
     requestLimit.reset();
+    requestPermissions.discard();
     setDraftGeneration((generation) => generation + 1);
     // Messages about the thrown-away edit go with it. A stale group stays
     // flagged: its Reload notice is still the way forward.
@@ -332,16 +339,16 @@ export function AccessGroupEditor({
     }
   }
 
-  const saving = updateGroup.isPending || updateGroupLimit.isPending;
+  const saving = updateGroup.isPending || updateGroupLimit.isPending || requestPermissions.isSaving;
   const saveDisabled =
-    updateGroup.isPending ||
-    updateGroupLimit.isPending ||
+    saving ||
     deleteGroup.isPending ||
     conflict ||
     reloading ||
     !bitrateLimitsValid ||
     maxProfiles === null ||
-    limitBlocksSave;
+    limitBlocksSave ||
+    requestPermissions.blocked;
   const saveLabel = saving
     ? t("web.admin.access.groups.saving")
     : t("web.admin.access.groups.save");
@@ -628,6 +635,7 @@ export function AccessGroupEditor({
               {t("web.admin.access.groups.requests.loading")}
             </p>
           )}
+          <AccessGroupRequestPermissions staged={requestPermissions} />
           {!barVisible && limitMessages}
         </section>
 
