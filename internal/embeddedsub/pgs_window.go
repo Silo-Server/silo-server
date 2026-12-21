@@ -12,8 +12,8 @@ const (
 	// MaxPGSLeadIn is how far before a window's first packet its PGS lead-in
 	// may start; a window cut from a cached .sup counts from its position.
 	MaxPGSLeadIn = maxLookback
-	// pgsLeadInWait bounds the time spent reading a lead-in, so that slow
-	// storage costs the window its lead-in, not the window itself.
+	// pgsLeadInWait bounds how long a window waits for its lead-in, so that
+	// slow storage costs it the lead-in, not the window itself.
 	pgsLeadInWait = 3 * time.Second
 
 	pgsCodecID          = "S_HDMV/PGS"
@@ -56,17 +56,22 @@ func needsPGSLeadIn(window []Packet) bool {
 	return false
 }
 
+// pgsLeadInTime is how long a window waits for its lead-in.
+func pgsLeadInTime(ctx context.Context) time.Duration {
+	if deadline, ok := ctx.Deadline(); ok {
+		return min(pgsLeadInWait, time.Until(deadline)/2)
+	}
+	return pgsLeadInWait
+}
+
 // pgsLeadIn returns the packets from the last one a decoder can start from
 // up to the window's first packet. read holds the packets already read, and
 // done the cues they came from. It returns nil when it finds none within
-// MaxPGSLeadIn, pgsLeadInWait and the read's budgets: the window is still
-// good from its next epoch on.
-func (m *matroskaRead) pgsLeadIn(ctx context.Context, first Packet, read []Packet, done []bool, concurrency int) (leadIn []Packet, cuesRead int) {
-	wait := pgsLeadInWait
-	if deadline, ok := ctx.Deadline(); ok {
-		wait = min(wait, time.Until(deadline)/2)
-	}
-	ctx, cancel := context.WithTimeout(ctx, wait)
+// MaxPGSLeadIn, wait and the read's budgets: the window is still good from its
+// next epoch on. A damaged or unread cue only rules out what is behind it.
+func (m *matroskaRead) pgsLeadIn(ctx context.Context, wait time.Duration, first Packet, read []Packet, done []bool, concurrency int) (leadIn []Packet, cuesRead int) {
+	// The last quarter is for reads already sent to finish in.
+	ctx, cancel := context.WithTimeout(ctx, wait-wait/4)
 	defer cancel()
 
 	// The cues from the window's first packet back, latest first.
@@ -84,7 +89,7 @@ func (m *matroskaRead) pgsLeadIn(ctx context.Context, first Packet, read []Packe
 		return compareCues(cues[b], cues[a])
 	})
 
-	next := 0
+	next, failed := 0, false
 	for batch := concurrency; ; batch *= 2 {
 		for next < len(before) && done[before[next]] {
 			next++
@@ -95,7 +100,7 @@ func (m *matroskaRead) pgsLeadIn(ctx context.Context, first Packet, read []Packe
 				return leadIn, cuesRead
 			}
 		}
-		if next == len(before) {
+		if failed || next == len(before) {
 			return nil, cuesRead
 		}
 		var sel []int
@@ -105,22 +110,31 @@ func (m *matroskaRead) pgsLeadIn(ctx context.Context, first Packet, read []Packe
 			}
 			if !done[i] {
 				sel = append(sel, i)
-				done[i] = true
 			}
 		}
 		if m.budget.take(len(sel)*cueMetadataBytes) != nil {
 			return nil, cuesRead
 		}
-		results, err := m.readCues(ctx, sel, concurrency)
-		if err != nil {
-			return nil, cuesRead
-		}
+		jobs := m.jobs(sel)
+		// Kept here too, since a batch cut short returns no results.
+		results := make([]jobResult, len(jobs))
+		intact := make([]bool, len(jobs))
+		_, err := runPacketJobs(ctx, len(jobs), concurrency, func(jobCtx context.Context, j int) jobResult {
+			results[j] = m.do(jobCtx, jobs[j])
+			intact[j] = results[j].err == nil && len(results[j].damage) == 0
+			return results[j]
+		})
+		failed = err != nil
 		cuesRead += len(sel)
-		for _, jr := range results {
-			if jr.err != nil || len(jr.damage) > 0 {
-				return nil, cuesRead
+		for j, jr := range results {
+			if !intact[j] {
+				failed = true
+				break
 			}
 			read = append(read, jr.packets...)
+			for _, i := range jobs[j].cues {
+				done[i] = true
+			}
 		}
 	}
 }

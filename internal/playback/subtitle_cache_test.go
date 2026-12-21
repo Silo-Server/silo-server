@@ -681,10 +681,11 @@ func TestServeSUPExtractWindowedStartsAtDecoderReset(t *testing.T) {
 		{"open to the end", 1090, 0, 1000, 0},
 		{"too far into an epoch", 990, 600, 990, 600},
 		{"before the first set", 50, 600, 0, 650},
+		{"past a cut-off last header", 1200, 600, 1000, 800},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, source := newTestCache(t)
-			fillEntry(t, c, source, 0, string(track))
+			fillEntry(t, c, source, 0, string(track)+"PG\x00")
 			req := httptest.NewRequest(http.MethodGet, "/sub.sup", nil)
 			var got StreamExtractOpts
 			err := c.ServeSUPExtract(httptest.NewRecorder(), req, windowedSupOpts(source, 0, tc.position, tc.duration), func(_ context.Context, opts StreamExtractOpts) error {

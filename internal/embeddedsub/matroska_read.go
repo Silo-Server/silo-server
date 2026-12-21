@@ -117,7 +117,10 @@ func readMatroskaPackets(ctx context.Context, r *fileReader, b *budget, idx *Ind
 		for _, i := range sel {
 			done[i] = true
 		}
-		results, err := m.readCues(ctx, sel, concurrency)
+		jobs := m.jobs(sel)
+		results, err := runPacketJobs(ctx, len(jobs), concurrency, func(jobCtx context.Context, j int) jobResult {
+			return m.do(jobCtx, jobs[j])
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -153,20 +156,32 @@ func readMatroskaPackets(ctx context.Context, r *fileReader, b *budget, idx *Ind
 		res.Packets = windowPackets(slices.Clone(read), t.sortedCueTimes(), from, to)
 	}
 	sortPackets(res.Packets)
+	m.countClusters(&res.Stats)
+	var damaged error
+	if len(damage) > 0 {
+		damaged = &DamagedError{Cues: len(damage), First: damage[0]}
+	}
 	if !whole && t.CodecID == pgsCodecID && needsPGSLeadIn(res.Packets) {
-		leadIn, cues := m.pgsLeadIn(ctx, res.Packets[0], read, done, concurrency)
-		res.Packets = append(leadIn, res.Packets...)
+		wait := pgsLeadInTime(ctx)
+		if opts.early != nil {
+			window := *res
+			opts.early(&window, damaged, wait)
+		}
+		leadIn, cues := m.pgsLeadIn(ctx, wait, res.Packets[0], read, done, concurrency)
+		// A new slice: the caller may already have the window's.
+		res.Packets = slices.Concat(leadIn, res.Packets)
 		sortPackets(res.Packets)
 		res.Stats.Cues += cues
+		m.countClusters(&res.Stats)
 	}
+	return res, damaged
+}
+
+func (m *matroskaRead) countClusters(stats *ReadStats) {
 	m.mu.Lock()
-	res.Stats.Clusters = len(m.heads)
-	res.Stats.ScannedClusters = m.scanned
-	m.mu.Unlock()
-	if len(damage) > 0 {
-		return res, &DamagedError{Cues: len(damage), First: damage[0]}
-	}
-	return res, nil
+	defer m.mu.Unlock()
+	stats.Clusters = len(m.heads)
+	stats.ScannedClusters = m.scanned
 }
 
 func cmp0[T comparable](v, def T) T {
@@ -199,14 +214,6 @@ func (m *matroskaRead) jobs(sel []int) []job {
 		jobs = append(jobs, job{cues: []int{i}, scan: true})
 	}
 	return jobs
-}
-
-// readCues reads the packets of the selected cues, in the order of their jobs.
-func (m *matroskaRead) readCues(ctx context.Context, sel []int, concurrency int) ([]jobResult, error) {
-	jobs := m.jobs(sel)
-	return runPacketJobs(ctx, len(jobs), concurrency, func(jobCtx context.Context, j int) jobResult {
-		return m.do(jobCtx, jobs[j])
-	})
 }
 
 func (m *matroskaRead) do(ctx context.Context, j job) jobResult {

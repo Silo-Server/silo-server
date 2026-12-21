@@ -260,7 +260,7 @@ func readSupDecoderReset(path string, position float64) (reset float64, ok bool)
 	)
 	for {
 		n, err := f.ReadAt(head[:], offset)
-		if n == 0 && errors.Is(err, io.EOF) {
+		if n < supSegmentHeaderBytes && errors.Is(err, io.EOF) {
 			break
 		}
 		kind, at, size, err := parseSupSegmentHeader(head[:n])

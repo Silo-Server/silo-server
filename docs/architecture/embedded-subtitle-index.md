@@ -92,8 +92,10 @@ When a PGS window opens on such a set, the read goes on backwards to the last
 epoch start or acquisition point, where a decoder can start, and returns the
 packets from there. This lead-in is bounded to 10 minutes, 3 seconds of
 reading (or half of what is left before the caller's deadline) and the read's
-own memory and I/O budgets. Past any of them, or past a damaged block, the window is
-returned without it. A window cut from the cached `.sup` starts at the same
+own memory and I/O budgets. When one of them, or a damaged block, comes before
+the set a decoder can start from, the window is returned without a lead-in. A
+read still stalled when the time is up finishes in the background and keeps its
+packet-read slot. A window cut from the cached `.sup` starts at the same
 kind of set, within 10 minutes and 16 MiB. A window FFmpeg demuxes from the
 source starts where it was asked to, with no lead-in.
 

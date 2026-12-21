@@ -285479,7 +285479,7 @@
             }
           },
           {
-            "description": "PGS: opt into a positioned window instead of the whole track.",
+            "description": "PGS: opt into a positioned window instead of the whole track. It can begin with display sets from before position that the screen at position needs.",
             "in": "query",
             "name": "windowed",
             "schema": {
@@ -285766,7 +285766,7 @@
             }
           },
           {
-            "description": "PGS: opt into a positioned window instead of the whole track.",
+            "description": "PGS: opt into a positioned window instead of the whole track. It can begin with display sets from before position that the screen at position needs.",
             "in": "query",
             "name": "windowed",
             "schema": {
