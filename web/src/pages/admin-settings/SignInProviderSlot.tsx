@@ -60,27 +60,26 @@ function signInModeOf(installation: PluginInstallation): SignInMode {
   return mode === "oauth" ? "oauth" : mode === "credentials" ? "credentials" : "other";
 }
 
-const PROTOCOL_NAME: Record<SignInMode, string | null> = {
-  oauth: "OpenID Connect",
-  credentials: "LDAP",
-  other: null,
-};
+// The sign-in mode describes the login flow. Other plugins can use the same
+// flow without supporting OIDC client registration or an LDAP directory.
+function protocolFor(installation: PluginInstallation) {
+  switch (installation.plugin_id) {
+    case "silo.auth.oidc":
+      return {
+        name: "OpenID Connect",
+        examples: "authentik, Authelia, Keycloak, Pocket ID, Zitadel, Entra ID…",
+      };
+    case "silo.auth.ldap":
+      return { name: "LDAP", examples: "Active Directory, lldap, FreeIPA, OpenLDAP…" };
+  }
+}
 
-const PROTOCOL_EXAMPLES: Record<SignInMode, string> = {
-  oauth: "authentik, Authelia, Keycloak, Pocket ID, Zitadel, Entra ID…",
-  credentials: "Active Directory, lldap, FreeIPA, OpenLDAP…",
-  other: "",
-};
-
-/**
- * What the page calls a sign-in plugin: its protocol ("OpenID Connect") when
- * it is the only one installed for that protocol, else the plugin's name.
- */
 function providerTitle(installation: PluginInstallation, all: PluginInstallation[]): string {
+  const protocol = protocolFor(installation);
+  if (!protocol) return authProviderName(installation);
   const mode = signInModeOf(installation);
-  const protocol = PROTOCOL_NAME[mode];
   const sameMode = all.filter((candidate) => signInModeOf(candidate) === mode).length;
-  return protocol && sameMode === 1 ? protocol : authProviderName(installation);
+  return sameMode === 1 ? protocol.name : authProviderName(installation);
 }
 
 type ProviderState = { word: string; tone: "ok" | "warn" | "off" };
@@ -133,7 +132,7 @@ function CopyField({
   /** The copy button's accessible name. */
   copyLabel: string;
   value: string;
-  description: string;
+  description?: string;
 }) {
   const t = useT();
   const valueId = useId();
@@ -175,7 +174,7 @@ function CopyField({
         readOnly
         rows={Math.max(1, Math.ceil(value.length / 34))}
         value={value}
-        aria-describedby={descriptionId}
+        aria-describedby={description ? descriptionId : undefined}
         onFocus={(event) => event.currentTarget.select()}
         className={cn(
           SETTINGS_CONTROL_WIDTH,
@@ -587,53 +586,58 @@ function ProviderPanel({
   );
 
   const steps: { key: string; title: string; description?: string; body: ReactNode }[] = [];
-  if (mode === "oauth") {
+  const oidc = installation.plugin_id === "silo.auth.oidc";
+  const redirectFields =
+    mode === "oauth" ? (
+      <>
+        {!publicUrlSet || callbackPending ? (
+          <div className="py-3.5">
+            <SettingFieldStatus tone="warn">
+              <span>
+                {t("web.admin.settings.signIn.provider.register.publicUrlMissing", {
+                  link: (chunks) => (
+                    <Link to="/admin/settings/general" className="underline underline-offset-4">
+                      {chunks}
+                    </Link>
+                  ),
+                })}
+              </span>
+            </SettingFieldStatus>
+          </div>
+        ) : null}
+        {callbackManaged ? (
+          <p className="settings-field-note text-muted-foreground py-2 text-xs">
+            {t("web.admin.plugins.provisioning.managed")}
+          </p>
+        ) : null}
+        {callbackUrl ? (
+          <CopyField
+            label={t("web.admin.settings.signIn.provider.register.redirectUri")}
+            copyLabel={t("web.admin.settings.signIn.provider.register.redirectUriCopy")}
+            value={callbackUrl}
+            description={t("web.admin.settings.signIn.provider.register.redirectUriDescription")}
+          />
+        ) : null}
+        {postLogoutUrl ? (
+          <CopyField
+            label={t("web.admin.settings.signIn.provider.register.postLogoutUri")}
+            copyLabel={t("web.admin.settings.signIn.provider.register.postLogoutUriCopy")}
+            value={postLogoutUrl}
+            description={
+              oidc
+                ? t("web.admin.settings.signIn.provider.register.postLogoutUriDescription")
+                : undefined
+            }
+          />
+        ) : null}
+      </>
+    ) : null;
+  if (oidc && redirectFields) {
     steps.push({
       key: "register",
       title: t("web.admin.settings.signIn.provider.register.title"),
       description: t("web.admin.settings.signIn.provider.register.description"),
-      body: (
-        <>
-          {!publicUrlSet || callbackPending ? (
-            <div className="py-3.5">
-              <SettingFieldStatus tone="warn">
-                <span>
-                  {t("web.admin.settings.signIn.provider.register.publicUrlMissing", {
-                    link: (chunks) => (
-                      <Link to="/admin/settings/general" className="underline underline-offset-4">
-                        {chunks}
-                      </Link>
-                    ),
-                  })}
-                </span>
-              </SettingFieldStatus>
-            </div>
-          ) : null}
-          {callbackManaged ? (
-            <p className="settings-field-note text-muted-foreground py-2 text-xs">
-              {t("web.admin.plugins.provisioning.managed")}
-            </p>
-          ) : null}
-          {callbackUrl ? (
-            <CopyField
-              label={t("web.admin.settings.signIn.provider.register.redirectUri")}
-              copyLabel={t("web.admin.settings.signIn.provider.register.redirectUriCopy")}
-              value={callbackUrl}
-              description={t("web.admin.settings.signIn.provider.register.redirectUriDescription")}
-            />
-          ) : null}
-          {postLogoutUrl ? (
-            <CopyField
-              label={t("web.admin.settings.signIn.provider.register.postLogoutUri")}
-              copyLabel={t("web.admin.settings.signIn.provider.register.postLogoutUriCopy")}
-              value={postLogoutUrl}
-              description={t(
-                "web.admin.settings.signIn.provider.register.postLogoutUriDescription",
-              )}
-            />
-          ) : null}
-        </>
-      ),
+      body: redirectFields,
     });
   }
   layout.steps.forEach((group, index) => {
@@ -802,7 +806,7 @@ function ProviderPanel({
     <section aria-labelledby={headingId} className="pb-1" data-testid="sign-in-provider">
       <div className="flex flex-wrap items-start justify-between gap-3 pt-5">
         <div className="min-w-0 space-y-1">
-          <h3 id={headingId} className="text-base font-semibold">
+          <h3 id={headingId} className="text-base font-semibold wrap-anywhere">
             {title}
           </h3>
           <p className="text-muted-foreground flex items-center gap-1.5 text-sm">
@@ -875,6 +879,7 @@ function ProviderPanel({
         </p>
       ) : null}
 
+      {!oidc && redirectFields ? <div className="settings-field-list">{redirectFields}</div> : null}
       {steps.map((step, index) => (
         <Step key={step.key} number={index + 1} title={step.title} description={step.description}>
           {step.body}
@@ -1087,7 +1092,8 @@ export function SignInProviderSlot({
       return {
         id: installation.id as Selection,
         title: providerTitle(installation, candidates),
-        detail: PROTOCOL_EXAMPLES[signInModeOf(installation)] || authProviderName(installation),
+        detail:
+          protocolFor(installation)?.examples || installation.presentation?.summary?.trim() || "",
         state: providerState(installation, missingSignInSetup(layout), t),
       };
     }),
@@ -1117,7 +1123,7 @@ export function SignInProviderSlot({
               aria-pressed={on}
               onClick={() => setPicked(choice.id)}
               className={cn(
-                "bg-muted/20 hover:bg-muted/40 rounded-xl border px-3.5 py-3 text-start transition-colors",
+                "bg-muted/20 hover:bg-muted/40 rounded-xl border px-3.5 py-3 text-start wrap-anywhere transition-colors",
                 on
                   ? "border-[var(--settings-accent)] ring-1 ring-[var(--settings-accent)]"
                   : "border-border",
@@ -1132,9 +1138,11 @@ export function SignInProviderSlot({
                   </span>
                 ) : null}
               </span>
-              <span className="text-muted-foreground mt-1 block text-xs leading-snug">
-                {choice.detail}
-              </span>
+              {choice.detail && (
+                <span className="text-muted-foreground mt-1 block text-xs leading-snug">
+                  {choice.detail}
+                </span>
+              )}
             </button>
           );
         })}

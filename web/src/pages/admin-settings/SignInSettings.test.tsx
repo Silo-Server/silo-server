@@ -585,6 +585,29 @@ describe("SignInSettings network sign-in", () => {
 });
 
 describe("SignInSettings guided setup", () => {
+  it("offers a third-party OAuth plugin's callback without prescribing OIDC registration", async () => {
+    const plugin = oidcInstallation({ plugin_id: "example.auth.stream" });
+    state.installations = [
+      {
+        ...plugin,
+        presentation: {
+          ...plugin.presentation!,
+          display_name: "Stream sign-in",
+          summary: "Sign in with your Stream account.",
+        },
+      },
+    ];
+    mount();
+
+    expect(providerChoice(/Stream sign-in/)).toHaveTextContent("Sign in with your Stream account.");
+    const panel = within(providerPanel("Stream sign-in"));
+    expect(panel.queryByText(/Register Silo at your provider/)).toBeNull();
+    await userEvent.setup().click(panel.getByRole("button", { name: "Copy redirect URI" }));
+    expect(state.copy).toHaveBeenCalledWith(
+      "https://silo.example.test/api/v2/auth/oauth/5/callback",
+    );
+  });
+
   it("opens an Advanced section that holds a required field still missing", () => {
     const installation = sectionedOidc({ global_configs: [] });
     const connection = installation.global_config_schema[0]!;
