@@ -34,6 +34,10 @@ const (
 	setupCodeRedeemSession  = "session"
 	// auditFieldEndedLoginSession is the session undoing a setup code ended.
 	auditFieldEndedLoginSession = "ended_login_session_id"
+	// auditFieldEndedApprovedSessions are the sessions the undo ended
+	// because that session let them in: a TV sign-in or a playback handoff
+	// it approved, and on from those.
+	auditFieldEndedApprovedSessions = "ended_approved_session_ids"
 )
 
 // lockSignInChain is lockChain without the app key switch: the provider

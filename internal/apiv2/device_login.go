@@ -245,7 +245,7 @@ const deviceDecisionSessionRule = "Only a signed-in login session decides: an AP
 
 // deviceApprovalOriginRule is how an approval reads the approving session's
 // origin (auth.ActionApproveDeviceSignIn).
-const deviceApprovalOriginRule = " A session another app opened with its key is 403 permission_denied as well: the device's session would outlive revoking that app's key. A session a setup code opened (signInWithAppCode) is 403 setup_code_session_not_allowed, for the same reason with \"Not you? Remove it\": the person signs the phone in with a password or the sign-in provider, or approves from another device. A missing verified profile stays 403 permission_denied."
+const deviceApprovalOriginRule = " A session another app opened with its key is 403 permission_denied as well: the device's session would outlive revoking that app's key. A session a setup code opened (signInWithAppCode) may approve for its own account: the request and the session the device collects record it as the approver, and \"Not you? Remove it\" (undoAppCodeSetup) ends that session too. A missing verified profile stays 403 permission_denied."
 
 // deviceDecisionClaims admits only a login session to a device decision
 // (handlers.deviceDecisionSessionError has the reasons).

@@ -1225,6 +1225,11 @@ type sessionProviderChain struct {
 	// may manage the account's keys (SessionOrigin.Allows(ActionManageKeys)).
 	// A device sign-in it approves records it (approver_manages_keys).
 	managesKeys bool
+	// sessionID is the approving login session, set by
+	// approvingProviderChain. The request and the session the device
+	// collects record it (approved_by_session_id), so "Not you? Remove it"
+	// on a setup code's session can end what that session let in.
+	sessionID string
 }
 
 // sessionProviderChainOf returns the provider chain of the session

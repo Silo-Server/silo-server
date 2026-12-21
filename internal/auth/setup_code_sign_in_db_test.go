@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -286,8 +287,9 @@ func TestSignInWithSetupCodeKeepsProviderBindingDB(t *testing.T) {
 
 // A setup code may have traveled in a link, so its session may leave
 // nothing behind that outlives it: it can't issue another code, read or
-// manage keys, approve a device sign-in or be handed a credential, and it
-// sees only itself among the account's sessions.
+// manage keys, or be handed a credential, and it sees only itself among the
+// account's sessions. It may approve a device sign-in, which "Not you?
+// Remove it" ends with it (TestSetupCodeSessionApprovalsAreUndoneDB).
 func TestSetupCodeSessionIsLimitedDB(t *testing.T) {
 	env := newSetupCodeEnv(t, "setuplimited")
 	ctx := t.Context()
@@ -306,8 +308,11 @@ func TestSetupCodeSessionIsLimitedDB(t *testing.T) {
 			t.Errorf("%s: %v", what, err)
 		}
 	}
-	for _, action := range []SessionAction{ActionManageKeys, ActionReadKeys, ActionApproveDeviceSignIn, ActionIssueCredential} {
+	for _, action := range []SessionAction{ActionManageKeys, ActionReadKeys, ActionIssueCredential} {
 		setupRefusal(fmt.Sprintf("action %d", action), SessionAllows(ctx, env.pool, claims, action))
+	}
+	if err := SessionAllows(ctx, env.pool, claims, ActionApproveDeviceSignIn); err != nil {
+		t.Errorf("approving a device sign-in: %v", err)
 	}
 	setupRefusal("credential", SessionMayIssueCredential(ctx, env.pool, claims))
 	_, err = env.signIn.IssueSessionAppCode(ctx, claims, ActingProfile{}, AppCodePurposeSetup)
@@ -606,5 +611,134 @@ func TestSetupCodeSignInAuditDB(t *testing.T) {
 	}
 	if strings.Contains(row.Raw, issued.Code) {
 		t.Fatalf("the audit row carries the code: %s", row.Raw)
+	}
+}
+
+// The phone a setup code signed in may set up the first TV and hand
+// playback to one, and "Not you? Remove it" undoes all of it: the phone's
+// session, the TV it approved, a device that TV approved in turn, the
+// handoff, and an approval no device has collected yet. Quick Connect and
+// approving in advance stay refused. What another session approved is left
+// alone, and the audit names what ended.
+func TestSetupCodeSessionApprovalsAreUndoneDB(t *testing.T) {
+	env := newSetupCodeEnv(t, "setupapprove")
+	ctx := t.Context()
+	issuing := env.loginSession(t, env.user, models.SessionOpenedProvider, &env.identityID)
+	issued := env.issueSetupCode(t, issuing)
+	pair, err := env.signInWithCode(t, issued.Code)
+	if err != nil {
+		t.Fatalf("sign in: %v", err)
+	}
+	phone := &Claims{UserID: env.user.ID, Role: env.user.Role, SessionID: pair.SessionID, TokenType: TokenTypeAccess}
+	devices := NewDeviceLoginService(env.pool, NewUserRepository(env.pool), env.jwt, env.svc.sessions, nil, nil)
+	t.Cleanup(func() {
+		_, _ = env.pool.Exec(context.WithoutCancel(ctx), `DELETE FROM device_login_requests WHERE device_name LIKE 'setupapprove-%'`)
+	})
+	start := func(name string) *DeviceLoginStartResult {
+		t.Helper()
+		started, err := devices.Start(ctx, DeviceLoginStartInput{DeviceName: "setupapprove-" + name + "-" + env.suffix, DevicePlatform: "tvos"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return started
+	}
+	approveAndCollect := func(name string, approver *Claims) *Claims {
+		t.Helper()
+		started := start(name)
+		if err := devices.Approve(WithClaims(ctx, approver), DeviceLoginLookupInput{UserCode: started.UserCode}, env.user.ID); err != nil {
+			t.Fatalf("approve %s: %v", name, err)
+		}
+		poll, err := devices.Poll(ctx, started.DeviceCode, "")
+		if err != nil || poll.TokenPair == nil {
+			t.Fatalf("collect %s: %+v, %v", name, poll, err)
+		}
+		return &Claims{UserID: env.user.ID, Role: env.user.Role, SessionID: poll.TokenPair.SessionID, TokenType: TokenTypeAccess}
+	}
+	approvedBy := func(sessionID string) string {
+		t.Helper()
+		var by *string
+		if err := env.pool.QueryRow(ctx, `SELECT approved_by_session_id FROM auth_sessions WHERE id = $1`, sessionID).Scan(&by); err != nil {
+			t.Fatal(err)
+		}
+		if by == nil {
+			return ""
+		}
+		return *by
+	}
+
+	tv := approveAndCollect("tv", phone)
+	if got := approvedBy(tv.SessionID); got != phone.SessionID {
+		t.Fatalf("the TV's session was approved by %q, want the phone's %s", got, phone.SessionID)
+	}
+	nextTV := approveAndCollect("next", tv)
+	pending := start("pending")
+	if err := devices.Approve(WithClaims(ctx, phone), DeviceLoginLookupInput{UserCode: pending.UserCode}, env.user.ID); err != nil {
+		t.Fatalf("approve without collecting: %v", err)
+	}
+	handoffs, handoffStart, profileID := revocationDevice(t, env.recheckEnv, DeviceLoginPurposeRemote)
+	if err := approveRevocationDevice(WithClaims(ctx, phone), handoffs, handoffStart, env.user.ID, profileID); err != nil {
+		t.Fatalf("approve the handoff: %v", err)
+	}
+	handoffPoll, err := handoffs.Poll(ctx, handoffStart.DeviceCode, "")
+	if err != nil || handoffPoll.TokenPair == nil {
+		t.Fatalf("collect the handoff: %+v, %v", handoffPoll, err)
+	}
+	handoff := handoffPoll.TokenPair.SessionID
+	quick, err := handoffs.StartQuickConnect(ctx, QuickConnectStartInput{DeviceName: "setupapprove-quick-" + env.suffix, AppName: "Jellyfin Web"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := handoffs.ApproveForProfile(WithClaims(ctx, phone), DeviceLoginLookupInput{UserCode: quick.Code, AccountID: env.user.ID}, env.user.ID, profileID); !errors.Is(err, ErrSetupCodeSessionNotAllowed) {
+		t.Errorf("Quick Connect from the phone: %v, want ErrSetupCodeSessionNotAllowed", err)
+	}
+	if _, err := devices.Preapprove(WithClaims(ctx, phone), DevicePreapprovalInput{DeviceName: "setupapprove-ahead", Binding: strings.Repeat("A", 43)}, env.user.ID); !errors.Is(err, ErrSetupCodeSessionNotAllowed) {
+		t.Errorf("approving in advance from the phone: %v, want ErrSetupCodeSessionNotAllowed", err)
+	}
+	// Another session's TV is not the phone's to undo.
+	other := approveAndCollect("other", issuing)
+
+	checkSetupUndone(t, env, issuing, issued, []string{phone.SessionID, tv.SessionID, nextTV.SessionID, handoff},
+		[]string{issuing.SessionID, other.SessionID}, func() (*DeviceLoginPollResult, error) { return devices.Poll(ctx, pending.DeviceCode, "") })
+}
+
+// checkSetupUndone undoes issued from issuing and checks the undo ended
+// exactly want, the phone's session (want[0]) first, left keep live, denied
+// the uncollected approval pollPending collects, and audited what ended.
+func checkSetupUndone(t *testing.T, env *keyEnv, issuing *Claims, issued IssuedAppCode, want, keep []string, pollPending func() (*DeviceLoginPollResult, error)) {
+	t.Helper()
+	ctx := t.Context()
+	undoCtx := env.addedCtx(t, "/api/v2/auth/app-codes/{id}/undo", &env.user.ID)
+	_, ended, err := env.signIn.UndoSetupAppCode(undoCtx, issuing, issued.Handle)
+	if err != nil {
+		t.Fatalf("undo: %v", err)
+	}
+	if len(ended) != len(want) || ended[0] != want[0] {
+		t.Fatalf("ended = %v, want the phone's session first, then %v", ended, want[1:])
+	}
+	for _, id := range want {
+		if !slices.Contains(ended, id) {
+			t.Errorf("ended = %v, missing %s", ended, id)
+		}
+		if live, err := env.svc.LoginSessionActive(ctx, id); err != nil || live {
+			t.Errorf("session %s is live after the undo: %v, %v", id, live, err)
+		}
+	}
+	for _, id := range keep {
+		if live, err := env.svc.LoginSessionActive(ctx, id); err != nil || !live {
+			t.Errorf("the undo ended %s, which the phone didn't let in: %v, %v", id, live, err)
+		}
+	}
+	if poll, err := pollPending(); err != nil || poll.TokenPair != nil || poll.Status != DeviceLoginStatusDenied {
+		t.Errorf("the uncollected approval after the undo: %+v, %v; want denied", poll, err)
+	}
+	row := audittest.One(t, env.pool, auditmutation.ActionAppCodeSetupUndone, auditmutation.TargetUser, strconv.Itoa(env.user.ID))
+	if got := audittest.Value(row.Change(t, auditFieldEndedLoginSession).Before); got != `"`+want[0]+`"` {
+		t.Errorf("audited ended session = %s, want %s", got, want[0])
+	}
+	approvedAudit := audittest.Value(row.Change(t, auditFieldEndedApprovedSessions).Before)
+	for _, id := range want[1:] {
+		if !strings.Contains(approvedAudit, id) {
+			t.Errorf("audited approved sessions = %s, missing %s", approvedAudit, id)
+		}
 	}
 }

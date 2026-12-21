@@ -851,8 +851,9 @@ func (a *AppKeySignIn) UndoSetupAppCode(ctx context.Context, claims *Claims, han
 
 // undoSetupCodeSessionTx undoes a setup code traded for a session
 // (SignInWithSetupCode), which enrolled no key: it ends that session, as
-// signing it out from the session list would, marks the code undone, and
-// records the undo only when the session was still live.
+// signing it out from the session list would, with every session it let in
+// (endSetupCodeSessionTx), marks the code undone, and records the undo only
+// when it ended something.
 func undoSetupCodeSessionTx(ctx context.Context, tx pgx.Tx, userID int, handle uuid.UUID, sessionID string) ([]string, *auditmutation.Entry, error) {
 	ended, err := endSetupCodeSessionTx(ctx, tx, userID, sessionID)
 	if err != nil {
@@ -865,30 +866,59 @@ func undoSetupCodeSessionTx(ctx context.Context, tx pgx.Tx, userID int, handle u
 	if len(ended) == 0 {
 		return nil, nil, nil
 	}
+	before := map[string]any{}
+	var approved []string
+	for _, id := range ended {
+		if id == sessionID {
+			before[auditFieldEndedLoginSession] = id
+		} else {
+			approved = append(approved, id)
+		}
+	}
+	if len(approved) > 0 {
+		before[auditFieldEndedApprovedSessions] = approved
+	}
 	audit, err := auditmutation.RecordMutation(ctx, tx, auditmutation.ActionAppCodeSetupUndone, auditmutation.TargetUser,
-		strconv.Itoa(userID), http.StatusOK,
-		auditmutation.Changes(map[string]any{auditFieldEndedLoginSession: ended[0]}, nil))
+		strconv.Itoa(userID), http.StatusOK, auditmutation.Changes(before, nil))
 	return ended, audit, err
 }
 
-// endSetupCodeSessionTx ends the login session a setup code opened, in tx,
-// which holds the account row lock, taking the provider identities before
-// the session as every path that ends sessions does. It answers the session
-// when it was live, and nothing for one already ended or expired.
+// setupCodeSessionTreeSQL lists the setup code's session ($1) of account
+// $2 and every session it let in: a device sign-in or playback handoff it
+// approved (approved_by_session_id), and on from those, live or not, so a
+// session a revoked TV approved is still found.
+const setupCodeSessionTreeSQL = `WITH RECURSIVE tree AS (
+		SELECT id FROM auth_sessions WHERE id = $1 AND user_id = $2
+		UNION
+		SELECT s.id FROM auth_sessions s JOIN tree t ON s.approved_by_session_id = t.id WHERE s.user_id = $2
+	) SELECT id FROM tree`
+
+// endSetupCodeSessionTx undoes everything a setup code's session did, in
+// tx, which holds the account row lock (a device collecting an approval
+// takes it too, so none slips in between). It takes the provider identities
+// before the sessions, as every path that ends sessions does, then ends the
+// session and every session it let in (setupCodeSessionTreeSQL), and denies
+// any approval one of them made that no device has collected yet. It answers
+// the sessions it ended, the setup code's own first when it was live.
 func endSetupCodeSessionTx(ctx context.Context, tx pgx.Tx, userID int, sessionID string) ([]string, error) {
 	if err := lockIdentitiesBeforeSessions(ctx, tx, userID, false); err != nil {
 		return nil, err
 	}
-	if err := lockSessionsInOrder(ctx, tx, `s.id = $1 AND s.user_id = $2 AND s.revoked_at IS NULL`, sessionID, userID); err != nil {
+	if err := lockSessionsInOrder(ctx, tx, `s.id IN (`+setupCodeSessionTreeSQL+`) AND s.revoked_at IS NULL`, sessionID, userID); err != nil {
 		return nil, err
 	}
 	var ended []string
 	if err := tx.QueryRow(ctx, `WITH ended AS (
 			UPDATE auth_sessions SET revoked_at = NOW()
-			WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > NOW() RETURNING id
+			WHERE id IN (`+setupCodeSessionTreeSQL+`) AND revoked_at IS NULL AND expires_at > NOW() RETURNING id
 		)
-		SELECT COALESCE(array_agg(id), '{}') FROM ended`, sessionID, userID).Scan(&ended); err != nil {
-		return nil, fmt.Errorf("ending the setup code's session: %w", err)
+		SELECT COALESCE(array_agg(id ORDER BY id <> $1, id), '{}') FROM ended`, sessionID, userID).Scan(&ended); err != nil {
+		return nil, fmt.Errorf("ending the setup code's sessions: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE device_login_requests SET status = $3, denied_at = NOW(), updated_at = NOW()
+		WHERE approved_by_session_id IN (`+setupCodeSessionTreeSQL+`) AND status = $4`,
+		sessionID, userID, DeviceLoginStatusDenied, DeviceLoginStatusApproved); err != nil {
+		return nil, fmt.Errorf("withdrawing the setup code's approvals: %w", err)
 	}
 	return ended, nil
 }

@@ -543,6 +543,7 @@
 ./internal/auth TestSignInWithSetupCodeRefusesOtherCodesDB
 ./internal/auth TestSignInWithSetupCodeKeepsProviderBindingDB
 ./internal/auth TestSetupCodeSessionIsLimitedDB
+./internal/auth TestSetupCodeSessionApprovalsAreUndoneDB
 ./internal/auth TestSetupCodeSignInTrustAndRefreshDB
 ./internal/auth TestSetupCodeSignInConcurrentDB
 ./internal/auth TestSetupCodeSignInFollowsTheProviderDB

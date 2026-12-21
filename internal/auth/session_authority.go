@@ -154,9 +154,13 @@ func ReadSessionOrigin(ctx context.Context, db rowQuerier, claims *Claims) (Sess
 // demo session too (DeviceLoginService.Approve). The refusal follows from the
 // recorded kind alone, never from the demo setting, so it holds while demo
 // mode is on, after it is turned off, and when the setting cannot be read.
-// A session a setup code opened (models.SessionOpenedSetupCode) may do none
-// of them: whoever held the code from a link could otherwise keep access
-// after the person ends the session from the panel that showed it.
+// A session a setup code opened (models.SessionOpenedSetupCode) may only
+// approve a device sign-in or a playback handoff for its own account, so the
+// first TV can be set up from the phone: whoever held the code from a link
+// could otherwise keep access after the person ends the session from the
+// panel that showed it, and "Not you? Remove it" ends what it approved too
+// (the sessions record approved_by_session_id). Approving in advance needs
+// ActionManageKeys, and Quick Connect is refused by DeviceLoginService.
 // ActionManageKeys and ActionReadKeys also refuse a session opened by device
 // sign-in (a TV or shared device holds it, not the person's own app), and
 // one with no record of how it was opened: only a session the person opened
@@ -173,8 +177,9 @@ func (o SessionOrigin) Allows(action SessionAction) bool {
 	if o.OpenedVia == models.SessionOpenedSetupCode {
 		// Its code may have traveled in a link: everything that leaves
 		// access behind once "Not you? Remove it" ends the session is
-		// refused, a device sign-in it would approve included.
-		return false
+		// refused. A device it approves is traced back to it and ended
+		// with it, so that approval is allowed.
+		return action == ActionApproveDeviceSignIn
 	}
 	if action == ActionApproveDeviceSignIn || action == ActionIssueCredential {
 		// These predate the record of how sessions are opened: every
