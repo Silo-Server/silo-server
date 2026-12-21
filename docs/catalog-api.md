@@ -123,29 +123,29 @@ Two settings decide which libraries a Home row of titles draws from. A client of
   row. `{"mode":"all"}` shows every library, `{"mode":"except","library_ids":[3,7]}` all but those,
   and `{"mode":"only","library_ids":[1]}` just those. `except` and `only` take 1 to 512 unique
   positive ids and `all` takes none. An `except` row shows libraries added later; an `only` row does
-  not. An invalid choice, or one on a row of collections, is refused with `invalid_config`.
+  not. An invalid choice, or one on a row of collections, is refused with 422 `validation_failed`.
 - **Libraries on Home** is the profile setting `ui.home_libraries`. The libraries it lists are left
   out of every Home row of titles, also rows added later, and it wins over a row's `only`.
 
 A title is left out only when every copy the viewer can open is in a library left out. Neither
 setting widens access: a library the viewer cannot open adds nothing, and ids of deleted libraries
-are ignored. Once a row or the profile leaves a library out, a library also has to be able to hold
-the row's media type to count: a row of movies has nothing left when only TV libraries remain. A
-mixed library can hold any type. A row left with no library is absent from the layout, the aggregate
-read and `getHomeSectionItems`, and browsing it as a catalog section answers not found; its Explore all page
-otherwise shows the same libraries as the row. Episode cards follow the episode's own files, not the
+are ignored. Once a row has an `except` or `only` choice, or the profile leaves a library out, a
+library also has to be able to hold the row's media type to count: a row of movies has nothing left
+when only TV libraries remain. A mixed library can hold any type. A row left with no library is
+absent from the layout, the aggregate read and `getHomeSectionItems`, and browsing it as a catalog
+section answers not found; its Explore all page otherwise shows the same libraries as the row. Episode cards follow the episode's own files, not the
 series' libraries. A row that shows a collection the viewer may see still shows it, with the titles
 in the row's libraries.
 
 With `library_choice` present, the server ignores the config's older include keys
-(`filter_library_id`, `filter_library_ids` and `library_ids`). Without it they work as before.
+(`filter_library_id`, `filter_library_ids` and `library_ids`). Without it they apply.
 
 A profile override of an admin row whose `config` holds only `library_choice` keeps following the
 administrator's other settings of that row. Any other override config replaces the admin config
-whole, as before. `getProfileSectionSettings` returns the merged config, which may still carry the
-ignored include keys, and `listProfileSectionOverrides` the saved one. It also keeps a row that the
-profile itself limited to libraries it can no longer open, so the profile can change it. A row the
-administrator limited to such libraries stays out.
+whole. `getProfileSectionSettings` returns the merged config, which may still carry the ignored
+include keys, and `listProfileSectionOverrides` the saved one. `getProfileSectionSettings` also keeps
+a row that the profile itself limited to libraries it can no longer open, so the profile can change
+it. A row the administrator limited to such libraries stays out.
 
 The separate Next Up row follows the choice of the page's first Continue Watching row, also while the
 profile hides or removes that row, so a client keeps `library_choice` on the hidden or removed

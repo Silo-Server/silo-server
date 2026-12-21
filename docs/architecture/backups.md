@@ -1152,10 +1152,10 @@ template) is created and noted, and does not sync until one is set.
 
 A page section maps its library page and every library its configuration
 names (`library_ids`, `filter_library_ids`, `filter_library_id`,
-`generated_library_id`, `library_id`, and a `library_choice` of `only` some
-libraries) through the library map; one naming a
-library that is neither here nor restorable cannot be chosen. A `library_choice`
-of all `except` some drops the ones that are not here. A collection
+`generated_library_id`, `library_id`, and the libraries of an `only`
+`library_choice`) through the library map; one naming a library that is
+neither here nor restorable cannot be chosen. An `except` `library_choice`
+drops the libraries that are not here. A collection
 it names is mapped through the collections section: a manual collection by
 name in its mapped library, a template collection by its remapped
 management key, and, on the server that took the backup, one the set does
