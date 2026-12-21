@@ -99,10 +99,18 @@ func (s *PostgresUserStore) updateWatchlistBatchOnce(
 
 	var removed []string
 	if len(removeIDs) > 0 {
+		// A promotion inserts the watchlist entry before recording the
+		// arrival. Delete both while a replacement still waits on our row.
 		rows, err := tx.Query(ctx, `
-			DELETE FROM user_watchlist
-			WHERE user_id = $1 AND profile_id = $2 AND media_item_id = ANY($3::text[])
-			RETURNING media_item_id`,
+			WITH removed AS (
+				DELETE FROM user_watchlist
+				WHERE user_id = $1 AND profile_id = $2 AND media_item_id = ANY($3::text[])
+				RETURNING media_item_id
+			), forgotten AS (
+				DELETE FROM watchlist_title_promotions p USING removed r
+				WHERE p.user_id = $1 AND p.profile_id = $2 AND p.media_item_id = r.media_item_id
+			)
+			SELECT media_item_id FROM removed`,
 			s.userID, profileID, removeIDs,
 		)
 		if err != nil {

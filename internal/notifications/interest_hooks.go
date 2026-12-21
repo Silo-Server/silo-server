@@ -453,9 +453,8 @@ func (s *interestTrackingStore) afterWatchlistRemoval(ctx context.Context, profi
 	return removed, err
 }
 
-// UpdateWatchlistBatch forwards the atomic watchlist batch update and forgets
-// any promotion records for every item that was actually removed so arrival
-// notices are not sent for titles the profile took off its watchlist.
+// UpdateWatchlistBatch leaves promotion cleanup to the store and arrival
+// lookup. Deleting by item after commit can erase a subsequent promotion.
 func (s *interestTrackingStore) UpdateWatchlistBatch(
 	ctx context.Context,
 	profileID string,
@@ -466,16 +465,7 @@ func (s *interestTrackingStore) UpdateWatchlistBatch(
 	if !ok {
 		return nil, nil, errors.New("wrapped user store does not support atomic watchlist batch updates")
 	}
-	added, removed, err := updater.UpdateWatchlistBatch(ctx, profileID, addIDs, removeIDs, addedAt)
-	if err == nil && len(removed) > 0 && s.system != nil && s.system.pool != nil {
-		for _, mediaItemID := range removed {
-			if forgetErr := watchlist.ForgetPromotion(ctx, s.system.pool, s.userID, profileID, mediaItemID); forgetErr != nil {
-				slog.WarnContext(ctx, "forget watchlist promotion failed", "component", "notifications",
-					"user_id", s.userID, "profile_id", profileID, "error", forgetErr)
-			}
-		}
-	}
-	return added, removed, err
+	return updater.UpdateWatchlistBatch(ctx, profileID, addIDs, removeIDs, addedAt)
 }
 
 // --- Progress: queue on transitions and new watch sessions only.

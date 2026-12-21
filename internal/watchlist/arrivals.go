@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/contentid"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 // Waiter is a profile whose watchlist held a title the library did not have
@@ -34,9 +36,12 @@ type Querier interface {
 }
 
 // Arrivals finds the profiles waiting for a catalog item. The notification
-// system tells them the title arrived. It holds no state: its reads run on
-// the caller's querier.
-type Arrivals struct{}
+// system tells them the title arrived.
+type Arrivals struct {
+	// ExternalStores verifies promoted entries when the profile watchlist
+	// lives outside the PostgreSQL transaction, as it does with SQLite.
+	ExternalStores userstore.UserStoreProvider
+}
 
 // WaitingFor returns, for each of the catalog items, the profiles waiting for
 // it. Items no profile waits for are absent. Only an item created at or after
@@ -54,9 +59,8 @@ type Arrivals struct{}
 //     predates the item.
 //
 // The second rule keeps a profile that reads its watchlist between the item's
-// arrival and the notification fanout from losing the notice. It reads the
-// promotion record rather than the library watchlist, which may live in a
-// per-user SQLite store this query cannot reach.
+// arrival and the notification fanout from losing the notice. For SQLite
+// the record is a candidate until the profile store confirms it.
 //
 // contentIDs is expected to be one fanout claim's items (at most 100): they
 // go to the database as one array, and each arrived item costs its own reads.
@@ -70,7 +74,7 @@ func (a *Arrivals) WaitingFor(ctx context.Context, q Querier, contentIDs []strin
 		return nil, err
 	}
 	for _, contentID := range arrived {
-		waiters, err := waitingFor(ctx, q, contentID)
+		waiters, err := a.waitingFor(ctx, q, contentID)
 		if err != nil {
 			return nil, err
 		}
@@ -162,7 +166,7 @@ func ForgetPromotion(ctx context.Context, q Querier, userID int, profileID, cont
 	return nil
 }
 
-func waitingFor(ctx context.Context, q Querier, contentID string) ([]Waiter, error) {
+func (a *Arrivals) waitingFor(ctx context.Context, q Querier, contentID string) ([]Waiter, error) {
 	mediaType, itemAliases, err := catalog.ItemProviderAliasesOn(ctx, q, contentID)
 	if err != nil || len(itemAliases) == 0 {
 		return nil, err
@@ -175,7 +179,25 @@ func waitingFor(ctx context.Context, q Querier, contentID string) ([]Waiter, err
 	if err != nil {
 		return nil, err
 	}
-	return append(waiters, promoted...), nil
+	if a.ExternalStores == nil {
+		return append(waiters, promoted...), nil
+	}
+	// SQLite removals cannot commit a PostgreSQL delete. An ordinary add
+	// after removal can even reuse added_at, but never the promotion source.
+	for _, w := range promoted {
+		store, err := a.ExternalStores.ForUser(ctx, w.UserID)
+		if err != nil {
+			return nil, fmt.Errorf("opening watchlist for arrival: %w", err)
+		}
+		entry, err := store.GetWatchlistEntry(ctx, w.ProfileID, contentID)
+		if err != nil {
+			return nil, fmt.Errorf("checking watchlist promotion: %w", err)
+		}
+		if entry != nil && strings.HasPrefix(entry.Version, promotionSourcePrefix) {
+			waiters = append(waiters, w)
+		}
+	}
+	return waiters, nil
 }
 
 // unpromotedWaiters returns the profiles with a title entry, added before the

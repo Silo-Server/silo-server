@@ -19,8 +19,7 @@ const MaxWatchlistBatchItems = 100
 // profile's watchlist. Every ID in addIDs must be visible to the viewer
 // (including episodes authorized via their parent series); any missing or
 // inaccessible add target fails atomically with 404 before any write.
-// Removals are access-independent, silent when absent, and forget watchlist
-// promotion records through the user-store decorator.
+// Removals are access-independent and silent when absent.
 func (h *PersonalDataHandler) PatchWatchlist(ctx context.Context, viewer PersonalListViewer, addIDs, removeIDs []string) error {
 	store, err := h.storeProvider.ForUser(ctx, viewer.UserID)
 	if err != nil {

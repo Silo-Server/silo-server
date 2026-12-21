@@ -405,19 +405,22 @@ waiting profile:
   library).
 - An entry promotion already moved onto the library watchlist. A profile that
   reads its watchlist between the arrival and the fanout (the settle delay)
-  promotes its entry first. The library watchlist can live in the per-user
-  SQLite store, which fanout cannot query, so promotion records the move in
+  promotes its entry first. Promotion records the move in
   `watchlist_title_promotions` in its own transaction, keeping the entry's
-  `added_at` and every TMDB ID the title held, so a request made under a
-  former ID is still found. A record counts when that `added_at` predates the item's
-  `created_at`. Notification retention deletes records promoted before the
-  staleness horizon, which can no longer match; deleting a profile deletes
-  its records, and so does taking the item off the library watchlist, by
-  any path, through the notification system's user store wrapper
-  (`interest_hooks.go`).
+  `added_at` and every TMDB ID the title held so a request made under a
+  former ID is still found. A record counts when that `added_at` predates the
+  item's `created_at`.
 
-The lookups run on the fanout transaction, and each item's waiters are checked
-in one batch. Each is told unless:
+A PostgreSQL watchlist batch deletes the promotion records for removed entries
+in the same transaction. A SQLite batch commits in the profile store. For
+those profiles, fanout checks that the current watchlist entry still comes
+from a title promotion. Removing the item or adding it again manually stops
+the previous notice. A later promotion replaces the old date and aliases.
+Retention removes records past the staleness horizon. Deleting a profile
+also deletes its records. Individual removals continue to use the notification
+system's user store wrapper.
+
+Fanout checks each item's waiting profiles together. Each is told unless:
 
 - its notifications are off (the master switch; there is no per-type switch),
 - it may not open the item (the access check episodes use, against any

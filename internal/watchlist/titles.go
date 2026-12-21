@@ -326,8 +326,10 @@ func (o *Observation) PromotionSource() string {
 	return promotionSource(o.Title.ID, o.EntryVersion)
 }
 
+const promotionSourcePrefix = "title:"
+
 func promotionSource(titleID int64, version string) string {
-	return fmt.Sprintf("title:%d:%s", titleID, version)
+	return fmt.Sprintf(promotionSourcePrefix+"%d:%s", titleID, version)
 }
 
 // Observe returns nil when no watchlist tracks this title.
@@ -559,23 +561,42 @@ func (s *Titles) promoteOne(ctx context.Context, store promotionStore, v Viewer,
 	addToLibrary := func(conn *pgx.Conn, addedAt time.Time) (bool, error) {
 		// Reuse the title transaction for stores on this pool. Acquiring a
 		// second connection here would block forever on a pool of one.
+		shared := false
 		if s.binder != nil {
 			if bound, ok := s.binder.BindSession(s.repo.pool, conn, v.UserID); ok {
 				store = bound
+				shared = true
+			}
+		}
+		if !shared {
+			// Different pending titles can resolve to the same item. Order
+			// their promotions even if a SQLite removal separates the inserts.
+			if _, err := conn.Exec(ctx, `SELECT pg_advisory_xact_lock($1::integer,
+				hashtext('watchlist-promotion:' || $2 || ':' || $3))`, v.UserID, v.ProfileID, contentID); err != nil {
+				return false, fmt.Errorf("locking watchlist promotion: %w", err)
 			}
 		}
 		inserted, err := store.AddPromotedWatchlistEntry(ctx, v.ProfileID, contentID, addedAt, source)
 		if err != nil {
 			return false, fmt.Errorf("adding promoted watchlist item: %w", err)
 		}
-		if inserted {
-			return true, nil
+		if !inserted {
+			existing, err := store.GetWatchlistEntry(ctx, v.ProfileID, contentID)
+			if err != nil {
+				return false, fmt.Errorf("reading promoted watchlist item: %w", err)
+			}
+			if existing == nil || existing.Version != source {
+				return false, nil
+			}
 		}
-		existing, err := store.GetWatchlistEntry(ctx, v.ProfileID, contentID)
-		if err != nil {
-			return false, fmt.Errorf("reading promoted watchlist item: %w", err)
+		if !shared {
+			// A SQLite batch may have removed an earlier entry. Replace its
+			// date and aliases in this promotion's transaction, also on retry.
+			if err := ForgetPromotion(ctx, conn, v.UserID, v.ProfileID, contentID); err != nil {
+				return false, err
+			}
 		}
-		return existing != nil && existing.Version == source, nil
+		return true, nil
 	}
 	return s.repo.promoteEntry(ctx, v.UserID, v.ProfileID, titleID, contentID, version, addToLibrary)
 }

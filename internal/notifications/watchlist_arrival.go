@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/oklog/ulid/v2"
 
 	"github.com/Silo-Server/silo-server/internal/requests"
@@ -57,6 +58,11 @@ type requestWaiters interface {
 func (s *System) SetWatchlistArrivals(waiters *watchlist.Arrivals, requestRepo *requests.Repository) {
 	if s == nil || s.Fanout == nil || waiters == nil {
 		return
+	}
+	// PostgreSQL removes the arrival record in the watchlist transaction.
+	// Only consult a separate store here: the fanout already holds a connection.
+	if shared, ok := s.stores.(interface{ StoresAccountsIn(*pgxpool.Pool) bool }); !ok || !shared.StoresAccountsIn(s.pool) {
+		waiters.ExternalStores = s.stores
 	}
 	s.Fanout.watchlist = waiters
 	if requestRepo != nil {

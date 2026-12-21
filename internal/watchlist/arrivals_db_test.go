@@ -107,6 +107,15 @@ func TestArrivalFindsAnEntryPromotedOutsidePostgresDB(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// An earlier SQLite batch removed a different entry for the same
+	// item. Its aliases must not suppress this arrival through a request
+	// for a title the profile no longer follows.
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO watchlist_title_promotions (user_id, profile_id, media_item_id, title_added_at, title_tmdb_ids)
+		VALUES ($1, $2, $3, now() - interval '1 day', ARRAY[$4::integer])`, user, profile, movie, tmdbID+2); err != nil {
+		t.Fatal(err)
+	}
+
 	viewer := Viewer{UserID: user, ProfileID: profile, Access: catalog.AccessFilter{UserID: user, ProfileID: profile, AllowedLibraryIDs: []int{folder}}}
 	promoted, err := titles.PromoteProfile(ctx, viewer)
 	if err != nil {

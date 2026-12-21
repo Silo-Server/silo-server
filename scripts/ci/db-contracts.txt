@@ -2649,6 +2649,8 @@
 ./internal/catalog TestLibraryCollectionManualBatchOpsDB
 ./internal/catalog TestRatingsRepoPatchBatchDB
 ./internal/notifications TestDeliveryRepositoryMarkReadBatchDB
+./internal/notifications TestInterestTrackingStoreUpdateWatchlistBatchForgetsPromotionsDB
+./internal/notifications TestWatchlistArrivalAfterSQLiteBatchRemovalDB
 ./internal/userstore/pgstore TestTitleAllowancesPatchBatchDB
 ./internal/userstore/pgstore TestPostgresCollectionPatchDB
 ./internal/userstore/pgstore TestPostgresUpdateFavoritesBatchAtomicAndConcurrent

@@ -9,6 +9,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/requests"
+	"github.com/Silo-Server/silo-server/internal/userdb"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/watchlist"
 )
 
@@ -118,6 +120,49 @@ func TestWatchlistArrivalTellsEachWatcherOnce(t *testing.T) {
 	}
 	if got := arrivals(); len(got) != 0 {
 		t.Fatalf("watchlist arrivals after retention past the horizon = %v, want none", got)
+	}
+}
+
+// A SQLite batch can commit even if the server stops before any PostgreSQL
+// cleanup. Only a current promotion still qualifies for an arrival.
+func TestWatchlistArrivalAfterSQLiteBatchRemovalDB(t *testing.T) {
+	ctx := t.Context()
+	pool := inboxPageDB(t)
+	c := seedAccessCatalog(t, pool)
+	seedFanoutEvent(t, pool, c, nil)
+	seedWatchlistArrival(t, pool, c)
+	if _, err := pool.Exec(ctx, `
+		WITH cleared AS (DELETE FROM user_watchlist_titles)
+		INSERT INTO watchlist_title_promotions (user_id, profile_id, media_item_id, title_added_at)
+			VALUES (1, 'gone', $1, now() - interval '1 day'), (1, 'readded', $1, now() - interval '1 day')`, c.series); err != nil {
+		t.Fatal(err)
+	}
+	store := userdb.NewSQLiteUserStore(openUserDB(t))
+	at := time.Now().UTC().Add(-24 * time.Hour)
+	for _, profile := range []string{"promoted", "gone", "readded"} {
+		if err := store.CreateProfile(ctx, userstore.Profile{ID: profile, Name: profile}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.AddPromotedWatchlistEntry(ctx, profile, c.series, at, "title:1:2"); err != nil {
+			t.Fatal(err)
+		}
+		if profile != "promoted" {
+			if _, _, err := store.UpdateWatchlistBatch(ctx, profile, nil, []string{c.series}, at); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if _, err := store.AddToWatchlistAt(ctx, "readded", c.series, at); err != nil {
+		t.Fatal(err)
+	}
+	worker := newAccessFanoutWorker(pool, scopeByProfile{"promoted": {}, "gone": {}, "readded": {}})
+	system := &System{pool: pool, Fanout: worker, stores: preferenceTransactionTestProvider{store: store}}
+	system.SetWatchlistArrivals(&watchlist.Arrivals{}, nil)
+	if _, err := worker.processBatch(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := deliveryRecipientsByAccount(t, pool, `type = 'watchlist.available'`); !slices.Equal(got, []string{"1/promoted"}) {
+		t.Fatalf("watchlist arrivals = %v, want only the still promoted entry", got)
 	}
 }
 

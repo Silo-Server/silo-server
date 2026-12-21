@@ -1,96 +1,69 @@
 package notifications
 
 import (
-	"context"
-	"fmt"
-	"os"
+	"slices"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
 func TestInterestTrackingStoreUpdateWatchlistBatchForgetsPromotionsDB(t *testing.T) {
-	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("SILO_TEST_DATABASE_URL is not set")
-	}
 	ctx := t.Context()
-	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-
-	prefix := fmt.Sprintf("wl-promo-batch-%d", time.Now().UnixNano())
-	var userID int
-	if err := pool.QueryRow(ctx, `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`, prefix).Scan(&userID); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		bg := context.Background()
-		_, _ = pool.Exec(bg, `DELETE FROM watchlist_title_promotions WHERE user_id = $1`, userID)
-		_, _ = pool.Exec(bg, `DELETE FROM user_watchlist WHERE user_id = $1`, userID)
-		_, _ = pool.Exec(bg, `DELETE FROM user_profiles WHERE user_id = $1`, userID)
-		_, _ = pool.Exec(bg, `DELETE FROM users WHERE id = $1`, userID)
-	})
-
-	provider := pgstore.NewPostgresProvider(pool)
-	wrappedProvider := WrapUserStoreProvider(provider, &System{pool: pool})
-	store, err := wrappedProvider.ForUser(ctx, userID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	const profileID = "p-promo"
-	if err := store.CreateProfile(ctx, userstore.Profile{ID: profileID, Name: "Promo"}); err != nil {
-		t.Fatal(err)
-	}
-
-	itemRemoved := prefix + "-removed"
-	itemKept := prefix + "-kept"
-	now := time.Now().UTC().Truncate(time.Second)
-	if _, err := store.AddToWatchlistAt(ctx, profileID, itemRemoved, now); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.AddToWatchlistAt(ctx, profileID, itemKept, now); err != nil {
-		t.Fatal(err)
-	}
-	for _, item := range []string{itemRemoved, itemKept} {
-		if _, err := pool.Exec(ctx, `
+	pool := schemaDB(t, "watchlist_batch_")
+	// Reject the first cleanup. The second time, simulate another promotion
+	// at commit, before control returns to the notification wrapper.
+	if _, err := pool.Exec(ctx, `
+		CREATE TABLE user_watchlist (LIKE public.user_watchlist INCLUDING ALL);
+		CREATE TABLE watchlist_title_promotions (LIKE public.watchlist_title_promotions INCLUDING ALL);
+		INSERT INTO user_watchlist (user_id, profile_id, media_item_id, added_at)
+			VALUES (1, 'p', 'removed', now()), (1, 'p', 'again', now()), (1, 'p', 'kept', now());
+		INSERT INTO watchlist_title_promotions (user_id, profile_id, media_item_id, title_added_at)
+			SELECT user_id, profile_id, media_item_id, added_at FROM user_watchlist;
+		CREATE FUNCTION reject_cleanup() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN RAISE EXCEPTION 'cleanup failed'; END $$;
+		CREATE TRIGGER reject_cleanup BEFORE DELETE ON watchlist_title_promotions
+			FOR EACH ROW EXECUTE FUNCTION reject_cleanup();
+		CREATE FUNCTION promote_again() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			INSERT INTO user_watchlist (user_id, profile_id, media_item_id, added_at, promotion_source)
+				VALUES (1, 'p', 'again', now(), 'title:42:2');
 			INSERT INTO watchlist_title_promotions (user_id, profile_id, media_item_id, title_added_at)
-			VALUES ($1, $2, $3, $4)`,
-			userID, profileID, item, now,
-		); err != nil {
-			t.Fatal(err)
-		}
+				VALUES (1, 'p', 'again', now()) ON CONFLICT DO NOTHING;
+			RETURN NULL;
+		END $$;
+		CREATE CONSTRAINT TRIGGER promote_again AFTER DELETE ON user_watchlist
+			DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (OLD.media_item_id = 'again')
+			EXECUTE FUNCTION promote_again();`); err != nil {
+		t.Fatal(err)
 	}
-
-	updater, ok := store.(userstore.WatchlistBatchUpdater)
-	if !ok {
-		t.Fatal("wrapped store does not implement WatchlistBatchUpdater")
-	}
-	added, removed, err := updater.UpdateWatchlistBatch(ctx, profileID, []string{prefix + "-added"}, []string{itemRemoved}, now.Add(time.Second))
+	provider := WrapUserStoreProvider(pgstore.NewPostgresProvider(pool), &System{pool: pool})
+	store, err := provider.ForUser(ctx, 1)
 	if err != nil {
-		t.Fatalf("UpdateWatchlistBatch: %v", err)
-	}
-	if len(added) != 1 || len(removed) != 1 || removed[0] != itemRemoved {
-		t.Fatalf("added=%v removed=%v", added, removed)
-	}
-
-	var removedPromoCount, keptPromoCount int
-	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM watchlist_title_promotions WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3`, userID, profileID, itemRemoved).Scan(&removedPromoCount); err != nil {
 		t.Fatal(err)
 	}
-	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM watchlist_title_promotions WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3`, userID, profileID, itemKept).Scan(&keptPromoCount); err != nil {
+	update := store.(userstore.WatchlistBatchUpdater)
+	remove := []string{"removed", "again"}
+	if _, _, err := update.UpdateWatchlistBatch(ctx, "p", []string{"added"}, remove, time.Now()); err == nil {
+		t.Error("batch succeeded despite a failed promotion cleanup")
+	}
+	if _, err := pool.Exec(ctx, `DROP TRIGGER reject_cleanup ON watchlist_title_promotions`); err != nil {
 		t.Fatal(err)
 	}
-	if removedPromoCount != 0 {
-		t.Fatalf("expected promotion record for removed item to be forgotten, found %d", removedPromoCount)
+	added, removed, err := update.UpdateWatchlistBatch(ctx, "p", []string{"added"}, remove, time.Now())
+	slices.Sort(removed)
+	if err != nil || !slices.Equal(added, []string{"added"}) || !slices.Equal(removed, []string{"again", "removed"}) {
+		t.Errorf("retry after failed cleanup: added=%v removed=%v err=%v", added, removed, err)
 	}
-	if keptPromoCount != 1 {
-		t.Fatalf("expected promotion record for kept item to remain, found %d", keptPromoCount)
+	rows, err := pool.Query(ctx, `SELECT media_item_id FROM watchlist_title_promotions ORDER BY media_item_id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil || !slices.Equal(got, []string{"again", "kept"}) {
+		t.Fatalf("remaining promotions = %v, want the new and untouched promotions, err=%v", got, err)
 	}
 }
