@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -851,6 +852,44 @@ func (f *fakeSettingValuesSeam) DeleteSettingValue(_ context.Context, _ int, req
 	}
 	delete(f.values, settingRowKey(id))
 	return nil
+}
+
+func (f *fakeSettingValuesSeam) BatchSettingValues(_ context.Context, _ int, entries []handlers.UserSettingBatchEntry) ([]handlers.ExplicitSettingValueView, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	values, revision := maps.Clone(f.values), f.revision
+	out := make([]handlers.ExplicitSettingValueView, 0, len(entries))
+	for i, entry := range entries {
+		id, apiErr := f.identity(entry.Identity)
+		if apiErr != nil {
+			return nil, &handlers.SettingBatchEntryError{Index: i, Err: apiErr}
+		}
+		if entry.Identity.ProfileID != "" && entry.Identity.ProfileID != entry.Identity.ActiveProfileID {
+			return nil, &handlers.SettingBatchEntryError{Index: i, Err: &handlers.APIError{Status: http.StatusForbidden, Code: "forbidden", Message: "Cannot act for another profile"}}
+		}
+		if id.Key == "nav.shortcuts" {
+			return nil, &handlers.SettingBatchEntryError{Index: i, Err: settingAPIError(400, "atomic_update_required", "key", "nav.shortcuts is updated through the item route")}
+		}
+		view := handlers.ExplicitSettingValueView{
+			Key: id.Key, Scope: id.Scope, ProfileID: id.ProfileID,
+			ClientFamily: id.ClientFamily, DeviceID: id.DeviceID, LibraryID: id.LibraryID, SeriesID: id.SeriesID,
+		}
+		if entry.Delete {
+			delete(values, settingRowKey(id))
+		} else {
+			if len(entry.Value) == 0 {
+				return nil, &handlers.SettingBatchEntryError{Index: i, Err: settingAPIError(400, "bad_request", "value", "value is required")}
+			}
+			revision++
+			id.Value, id.Revision, id.UpdatedAt = entry.Value, revision, fixedTime().Format(time.RFC3339Nano)
+			values[settingRowKey(id)] = id
+			view.IsSet, view.Value, view.Revision, view.UpdatedAt = true, id.Value, id.Revision, id.UpdatedAt
+		}
+		out = append(out, view)
+	}
+	f.values, f.revision = values, revision
+	return out, nil
 }
 
 func (f *fakeSettingValuesSeam) SetNavigationShortcut(_ context.Context, _ int, profileID string, item json.RawMessage, present bool) (handlers.SettingValueView, error) {

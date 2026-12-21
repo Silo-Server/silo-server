@@ -207,14 +207,26 @@ admin binds a key to a profile under the same rules as everyone else.
 User keys share the `standard` rate tier; only an admin changes a key's tier.
 The Jellyfin, Audiobookshelf and plugin surfaces refuse them, as they refuse every scoped key.
 
+## Batch operations and existing keys
+
+The server applies the current scope table to existing keys. Keys with
+`catalog:read`, `watch:write`, `notifications`, `admin:monitor:read` or
+`admin:catalog:paths` can use the corresponding batch operations below without
+rotation. The same role, profile and path restrictions apply. Clients choose
+when to send batch requests.
+
+Capability responses may gain optional fields. Scripts that validate responses
+against a local schema should refresh it or tolerate unknown response fields.
+Treat a missing batch flag as unsupported.
+
 ## User scopes
 
 | Scope | Admits (under `/api/v2`) |
 |---|---|
-| `catalog:read` | `/user/libraries`, home and library layouts and rows, `/catalog` reads including `POST /catalog/query` and `/catalog/letters`, people, seasons and episodes |
+| `catalog:read` | `/user/libraries`, home and library layouts and rows, `/catalog` reads including `POST /catalog/query`, `POST /catalog/letters` and `POST /catalog/items/batch`, people, seasons and episodes |
 | `watch:read` | `/history`, `/progress`, progress snapshots, `/favorites`, `/ratings`, `/watchlist`, `/not-interested`, and `/profile/export` |
-| `watch:write` | `POST` and `DELETE /watched/{id}`, `POST /sync/progress`, `POST /history/remove`, `DELETE /progress/{id}/position`, writes to favorites, ratings, hidden titles and watchlist entries for titles in the library. `POST /profile/import` stays outside it, because an import also overwrites the profile's settings and notification preferences |
-| `notifications` | `GET /notifications`, `/notifications/sync`, `/notifications/unread-count`, `/notifications/capabilities`, and marking read with `POST /notifications/{id}/read` and `/notifications/read-all`. No preferences, webhooks, email, Discord or push registrations |
+| `watch:write` | `POST` and `DELETE /watched/{id}`, `PATCH /watched`, `POST /sync/progress`, `POST /history/remove`, `DELETE /progress/{id}/position`, single `PUT` and `DELETE` operations and batch `PATCH` writes to favorites, ratings, hidden titles and watchlist entries for titles in the library. `POST /profile/import` stays outside it, because an import also overwrites the profile's settings and notification preferences |
+| `notifications` | `GET /notifications`, `/notifications/sync`, `/notifications/unread-count`, `/notifications/capabilities`, and marking read with `POST /notifications/{id}/read`, `POST /notifications/read` and `/notifications/read-all`. No preferences, webhooks, email, Discord or push registrations |
 | `requests` | Request discovery and search, and reading, creating, following, cancelling and removing requests as the profile's own session can: the account's requests, or only the profile's own when it is blocked from requests. Also adding and removing watchlist titles that are not in the library (`PUT` and `DELETE /watchlist/titles/{media_type}/{tmdb_id}`), which can create or withdraw a request |
 | `libraries:read` | See [Restricted discovery scopes](#restricted-discovery-scopes) |
 
@@ -253,7 +265,7 @@ key owned by an administrator account; on any other account it answers
 `403 permission_denied`. `/events/capabilities` is not an admin operation and
 answers any owner.
 
-`admin:monitor:read` admits these reads, all `GET`:
+`admin:monitor:read` admits these reads (`GET` unless noted):
 
 | Area | Paths under `/api/v2` |
 |---|---|
@@ -263,7 +275,7 @@ answers any owner.
 | Devices and addresses | `/admin/devices`, `/admin/devices/capabilities`, `/admin/ips` |
 | Downloads | `/admin/downloads/entries`, `/admin/downloads/devices`, `/admin/downloads/storage/capabilities`, `/admin/downloads/preparations`, `/admin/downloads/preparations/capabilities` |
 | Hosts and nodes | `/admin/system/resources`, `/admin/system/resources/capabilities`, `/admin/nodes/summary`, `/admin/nodes/capabilities`, `/admin/server/status` |
-| Catalog | `/admin/catalog/items`, `/admin/catalog/capabilities` |
+| Catalog | `/admin/catalog/items`, `/admin/catalog/capabilities`, `POST /admin/catalog/items/lookup` |
 | Media requests | `/admin/requests`, `/admin/requests/counts`, `/admin/requests/capabilities`, `/admin/requests/{id}/events`, `/admin/requests/{id}/poster` |
 
 The scope never returns filesystem paths, node addresses, storage keys, setting
@@ -275,7 +287,7 @@ requests switch, so a monitor can tell a disabled feature from an empty queue. F
 reads withhold details from scoped keys:
 
 - `/admin/system/resources` omits each disk's `path`.
-- `/admin/catalog/items` refuses `include_file_paths` with `403` unless the key
+- `/admin/catalog/items` and `POST /admin/catalog/items/lookup` refuse `include_file_paths` with `403` unless the key
   also holds `admin:catalog:paths`.
 - `/admin/downloads/preparations` omits each job's `error`.
 - `/admin/requests` omits `last_error` on each request and its targets, and
@@ -317,8 +329,8 @@ public route and needs no key, because cards load images by URL.
 
 ## Catalog paths scope
 
-`admin:catalog:paths` admits `GET /api/v2/admin/catalog/items` and
-`/admin/catalog/capabilities`, and lets the listing answer `include_file_paths`
+`admin:catalog:paths` admits `GET /api/v2/admin/catalog/items`,
+`GET /api/v2/admin/catalog/capabilities`, and `POST /api/v2/admin/catalog/items/lookup`, and lets them answer `include_file_paths`
 with each file's path on the server, for a tool that mirrors the library and
 matches its files. It requires a key owned by an administrator account, like
 the monitoring scopes. It grants nothing else: combine it with
