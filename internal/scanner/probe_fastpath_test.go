@@ -145,15 +145,20 @@ func TestFFprobeVersionWithoutPatchNumber(t *testing.T) {
 	}
 }
 
-func TestLargeMatroskaKeepsOpeningMetadataAndChecksTail(t *testing.T) {
-	ffmpeg, ffprobe := containerProbeTools(t)
+func probeCapability(t *testing.T, ffprobe, field string) bool {
+	t.Helper()
 	capability, err := exec.CommandContext(t.Context(), ffprobe, "-v", "error",
-		"-show_entries", "program_version=silo_metadata_first", "-of", "default=nw=1:nk=1").Output()
+		"-show_entries", "program_version="+field, "-of", "default=nw=1:nk=1").Output()
 	if err != nil {
 		t.Fatal(err)
 	}
+	return strings.TrimSpace(string(capability)) == "1"
+}
+
+func TestLargeMatroskaKeepsOpeningMetadataAndChecksTail(t *testing.T) {
+	ffmpeg, ffprobe := containerProbeTools(t)
 	want := 2
-	if strings.TrimSpace(string(capability)) == "1" {
+	if probeCapability(t, ffprobe, "silo_metadata_first") {
 		want = 1
 	}
 	path := filepath.Join(t.TempDir(), "large.mkv")
@@ -242,7 +247,7 @@ func TestProbeContainerPQKeepsFrameProbe(t *testing.T) {
 	requireProbeEncoder(t, ffmpeg, "libx265")
 	path := filepath.Join(t.TempDir(), "pq.mp4")
 	encodeProbeFixture(t, ffmpeg, path, "libx265", "aac", []string{
-		"-x265-params", "pools=1:bframes=0:log-level=error:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc", "-pix_fmt", "yuv420p10le",
+		"-t", "8", "-x265-params", "pools=1:bframes=0:log-level=error:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc", "-pix_fmt", "yuv420p10le",
 		"-color_trc", "smpte2084", "-color_primaries", "bt2020", "-colorspace", "bt2020nc",
 	})
 	if streamOnly := tryContainerProbe(t.Context(), ffprobe, path, false); streamOnly == nil ||
@@ -254,6 +259,19 @@ func TestProbeContainerPQKeepsFrameProbe(t *testing.T) {
 		t.Fatal("PQ scan skipped FFprobe's first-frame check")
 	}
 	assertProbeProcesses(t, ffprobe, path, 1) // Only the first frame needs FFprobe.
+
+	t.Run("Matroska with a large indexed tail", func(t *testing.T) {
+		mkv := filepath.Join(t.TempDir(), "large.mkv")
+		runProbeFixtureFFmpeg(t, ffmpeg, "-i", path, "-c:v", "copy", "-c:a", "pcm_s32le", "-ar", "192000", "-ac", "2", mkv)
+		assertContainerTail(t, mkv, false)
+		got := assertContainerProbeParity(t, ffprobe, mkv, false)
+		if got.VideoTracks[0].FrameColorRange != "tv" || got.VideoTracks[0].HDR10PlusUnchecked {
+			t.Fatalf("missing first frame facts: %+v", got.VideoTracks[0])
+		}
+		if probeCapability(t, ffprobe, "silo_pq_frame") {
+			assertProbeProcesses(t, ffprobe, mkv, 1)
+		}
+	})
 
 	// Code point 22 has two names. The native path must return FFprobe's
 	// spelling so a scan does not change the stream signature.

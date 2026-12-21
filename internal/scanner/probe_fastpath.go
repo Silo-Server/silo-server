@@ -49,6 +49,7 @@ type preverifiedTail struct {
 	end    float64
 	whole  bool
 	seek   float64
+	readPQ bool
 }
 
 func (t preverifiedTail) sameFile(ctx context.Context, path string) bool {
@@ -90,7 +91,9 @@ func tryContainerProbeWithTail(ctx context.Context, ffprobePath, path string, li
 		return nil, preverifiedTail{}, errContainerProbe
 	}
 	if revision.metadataFirst && result.PacketSeek > 0 {
-		return nil, preverifiedTail{info: info, format: format, seek: result.PacketSeek}, errContainerProbe
+		return nil, preverifiedTail{
+			info: info, format: format, seek: result.PacketSeek, readPQ: readFrameSideData && revision.pqFrame,
+		}, errContainerProbe
 	}
 	if !result.Whole && result.Probe == nil {
 		return nil, preverifiedTail{}, errContainerProbe
@@ -115,7 +118,7 @@ func tryContainerProbeWithTail(ctx context.Context, ffprobePath, path string, li
 			if format != mediaprobe.MP4Format || s.CodecName != "hevc" || len(s.SideDataList) != 0 {
 				return nil, tail, errContainerProbe
 			}
-			if err := applyPrimaryVideoFrameSideData(ctx, ffprobePath, path, p.Streams); err != nil {
+			if err := applyPrimaryVideoFrameSideData(ctx, ffprobePath, path, p.Streams, nil); err != nil {
 				return nil, preverifiedTail{}, err
 			}
 			if !tail.sameFile(ctx, path) {
@@ -171,6 +174,7 @@ type ffprobeRevision struct {
 	info          os.FileInfo
 	refs          int
 	metadataFirst bool
+	pqFrame       bool
 	ok            bool
 }
 
@@ -202,7 +206,7 @@ func readFFprobeRevision(ctx context.Context, path string) (*ffprobeRevision, bo
 		if nativeFFprobeBinary(resolved, info) {
 			out := &cappedBuffer{limit: 16 << 10}
 			cmd := fspath.CommandContext(checkCtx, fspath.Encode(resolved), "-v", "error", "-of", "json",
-				"-show_entries", "program_version=version,silo_metadata_first")
+				"-show_entries", "program_version=version,silo_metadata_first,silo_pq_frame")
 			cmd.Stdout, cmd.WaitDelay = out, 100*time.Millisecond
 			err := cmd.Run()
 			processmetrics.Record(processmetrics.Probe, cmd.ProcessState, err, checkCtx.Err())
@@ -213,11 +217,13 @@ func readFFprobeRevision(ctx context.Context, path string) (*ffprobeRevision, bo
 				Program struct {
 					Version       string `json:"version"`
 					MetadataFirst int    `json:"silo_metadata_first"`
+					PQFrame       int    `json:"silo_pq_frame"`
 				} `json:"program_version"`
 			}
 			if json.Unmarshal(out.buf.Bytes(), &result) == nil {
 				revision.refs, revision.ok = parseFFprobeDecoderRefs(result.Program.Version)
 				revision.metadataFirst = result.Program.MetadataFirst == 1
+				revision.pqFrame = result.Program.PQFrame == 1
 			}
 		}
 		lastFFprobeRevision.Store(revision)
