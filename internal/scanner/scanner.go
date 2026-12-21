@@ -1310,7 +1310,7 @@ func (s *Scanner) scanPaths(
 	var pending []string
 	workerCtx := context.WithValue(ctx, batchConfirmationKey{}, true)
 	process := func(ctx context.Context, path string) {
-		action, updateReasons, processErr := s.processFile(ctx, path, folder, existingByPath, existingContentStatuses, rootInference.Assignments[path], groupInference.Assignments[path], subtitleCache, "")
+		action, updateReasons, processErr := s.processFileWithRetry(ctx, path, folder, existingByPath, existingContentStatuses, rootInference.Assignments[path], groupInference.Assignments[path], subtitleCache, "")
 		if processErr != nil {
 			conflicts.record(processErr, rootInference.Assignments[path].RootPath, groupInference.Assignments[path])
 			slog.ErrorContext(ctx, "scanner: file processing failed", "component", "scanner", "path", path, "error", processErr)
@@ -3314,7 +3314,7 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 	}
 	ctx = withScopedScan(ctx, false)
 	scanID := rand.Text()
-	action, reasons, err := s.processFile(ctx, filePath, folder, existingByPath, existingContentStatuses,
+	action, reasons, err := s.processFileWithRetry(ctx, filePath, folder, existingByPath, existingContentStatuses,
 		rootInference.Assignments[cleanFile], groupInference.Assignments[cleanFile], newExternalSubtitleDirCache(folder.Type), scanID)
 	if err != nil {
 		return err
@@ -3589,6 +3589,35 @@ const (
 	actionNoVideoRetired
 )
 
+// processFileWithRetry retries a stale metadata update once and counts
+// the file only when its last attempt finishes.
+func (s *Scanner) processFileWithRetry(
+	ctx context.Context,
+	filePath string,
+	folder *models.MediaFolder,
+	existingByPath map[string]*scanStateFile,
+	existingContentStatuses map[string]string,
+	assignment fileRootAssignment,
+	groupAssignment fileGroupAssignment,
+	subtitleCache *externalSubtitleDirCache,
+	scanID string,
+) (fileAction, []string, error) {
+	action, reasons, err := s.processFile(ctx, filePath, folder, existingByPath, existingContentStatuses,
+		assignment, groupAssignment, subtitleCache, scanID)
+	if changed, ok := errors.AsType[*scanRevisionChangedError](err); ok {
+		// A concurrent inventory could have marked the row missing while
+		// we listed its subtitles. Stat the file and check its sidecars
+		// again before deciding whether to restore it.
+		fresh := map[string]*scanStateFile{filePath: changed.current}
+		action, reasons, err = s.processFile(ctx, filePath, folder, fresh, existingContentStatuses,
+			assignment, groupAssignment, newExternalSubtitleDirCache(folder.Type), scanID)
+	}
+	if action != actionConfirm {
+		observeFile(action, err)
+	}
+	return action, reasons, err
+}
+
 // processFile handles a single file: checks if it changed, gathers hints,
 // probes it, and upserts it.
 func (s *Scanner) processFile(
@@ -3601,12 +3630,7 @@ func (s *Scanner) processFile(
 	groupAssignment fileGroupAssignment,
 	subtitleCache *externalSubtitleDirCache,
 	scanID string,
-) (resultAction fileAction, resultWarnings []string, resultErr error) {
-	defer func() {
-		if resultAction != actionConfirm {
-			observeFile(resultAction, resultErr)
-		}
-	}()
+) (fileAction, []string, error) {
 	// A full scan can start after this stat but before confirmation. Bound
 	// immediate sightings by database time before the stat, including retries
 	// of a failed batch. Workers in a batch get their timestamp at recheck.
@@ -3733,34 +3757,34 @@ func (s *Scanner) processFile(
 			updateReasons = append(updateReasons, "was_missing")
 		}
 
-		// Metadata-only fast path: when the only thing that changed is the
-		// derived identity/grouping (root or content-group-key reassignment),
-		// the media bytes are untouched and existing probe data is still valid.
-		// Rewrite just the identity columns in place — no ffprobe, no OSHash,
-		// no probe-column churn. This decouples identity/grouping-scheme changes
-		// from probing: a library-wide group-key scheme bump (see #319) converges
-		// the stored keys on the next scan without a full-library ffprobe storm.
-		if identityOnlyFastPathEligible(existing, updateReasons) {
-			mf := models.MediaFile{
-				MediaFolderID: folder.ID,
-				FilePath:      filePath,
-			}
+		// Sidecars and grouping changes leave the video's own probe, hash
+		// and markers valid. Use the same guarded write after a failed repair.
+		persistMetadata := func(withSubtitles bool) (bool, error) {
+			mf := models.MediaFile{MediaFolderID: folder.ID, FilePath: filePath}
 			identity.populate(&mf, groupAssignment)
-			applied, persistErr := persistIdentityUpdate(&mf,
-				func(file models.MediaFile) (int, error) { return s.fileRepo.UpdateIdentity(ctx, existing, file) },
+			update := s.fileRepo.UpdateIdentity
+			if withSubtitles {
+				subs, err := externalSubsToStore()
+				if err != nil {
+					return false, err
+				}
+				mf.ExternalSubtitles = subs
+				update = s.fileRepo.UpdateIdentityAndExternalSubtitles
+			}
+			return persistIdentityUpdate(&mf,
+				func(file models.MediaFile) (int, error) { return update(ctx, existing, file) },
 				func(file *models.MediaFile) error { return s.enqueueMetadataWork(ctx, folder, file) },
 			)
-			switch {
-			case persistErr != nil:
+		}
+		if withSubtitles, ok := metadataOnlyUpdate(existing, updateReasons); ok {
+			applied, persistErr := persistMetadata(withSubtitles)
+			if persistErr != nil {
 				return 0, nil, fmt.Errorf("persisting identity update for file %s: %w", filePath, persistErr)
-			case applied:
-				return actionUpdated, updateReasons, nil
-			default:
-				// The row vanished between the scan-state snapshot and this
-				// write (concurrent delete). Fall through to the full path,
-				// whose upsert re-ingests the file in this scan — the old
-				// behavior before the fast path existed.
 			}
+			if applied {
+				return actionUpdated, updateReasons, nil
+			}
+			// A concurrent delete removed the row. Reimport the file below.
 		}
 
 		action := actionUpdated
@@ -3789,19 +3813,7 @@ func (s *Scanner) processFile(
 			// standing rejection has no probe_repair reason, so every reason
 			// it has is an identity or subtitle change to write.
 			if rejectionStands || len(updateReasons) > 1 {
-				mf := models.MediaFile{MediaFolderID: folder.ID, FilePath: filePath}
-				identity.populate(&mf, groupAssignment)
-				externalSubtitles, err := externalSubsToStore()
-				if err != nil {
-					return 0, nil, err
-				}
-				mf.ExternalSubtitles = externalSubtitles
-				applied, persistErr := persistIdentityUpdate(&mf,
-					func(file models.MediaFile) (int, error) {
-						return s.fileRepo.UpdateIdentityAndExternalSubtitles(ctx, existing, file)
-					},
-					func(file *models.MediaFile) error { return s.enqueueMetadataWork(ctx, folder, file) },
-				)
+				applied, persistErr := persistMetadata(true)
 				switch {
 				case persistErr != nil:
 					return 0, nil, fmt.Errorf("persisting identity update for file %s: %w", filePath, persistErr)
@@ -4057,41 +4069,33 @@ func (identity *scanFileIdentity) populate(mf *models.MediaFile, groupAssignment
 	}
 }
 
-// identityOnlyUpdateReasons reports whether every update reason is a pure
-// identity/grouping reclassification (root or content-group-key reassignment)
-// that can be persisted without re-probing the media bytes. Any other reason —
-// size/mtime change, a reappeared file, missing-probe repair, or a subtitle
-// sidecar change — needs the full update path that re-reads the file. Returns
-// false for an empty slice (nothing to update).
-func identityOnlyUpdateReasons(reasons []string) bool {
-	if len(reasons) == 0 {
-		return false
+const (
+	externalSubtitleChanged = "external_subtitle_changed"
+	externalSubtitleMissing = "external_subtitle_missing"
+)
+
+// metadataOnlyUpdate reports whether to write the subtitle list and whether
+// the scan can use a metadata update. A full upsert clears extra linkage when
+// a file becomes primary content and fills a missing OSHash and its markers.
+func metadataOnlyUpdate(existing *scanStateFile, reasons []string) (withSubtitles, ok bool) {
+	if len(reasons) == 0 || existing.ExtraID != "" || existing.FileHash == "" {
+		return false, false
 	}
 	for _, reason := range reasons {
 		switch reason {
 		case "group_assignment_changed", "root_assignment_changed":
+		case externalSubtitleChanged, externalSubtitleMissing:
+			// A standing rejection suppresses the probe_repair reason.
+			// Keep the chance to confirm or clear it on a sidecar rescan.
+			if existing.ProbeFailedAt != nil || existing.ProbeUpdatedAt == nil {
+				return false, false
+			}
+			withSubtitles = true
 		default:
-			return false
+			return false, false
 		}
 	}
-	return true
-}
-
-// identityOnlyFastPathEligible reports whether an existing row may take the
-// metadata-only update path (UpdateIdentity, no probe) for the given reasons.
-// Beyond the reasons being pure identity/grouping reassignments, the row
-// itself must not need the full path's side effects:
-//
-//   - A row still linked as an extra is being reclassified as primary content
-//     (extras never reach processFile); only the full upsert clears the extra
-//     linkage so the file can re-enter matching.
-//   - A row without an OSHash needs the full path once — it backfills the hash
-//     and fetches the hash-keyed S3 intro/credits markers, which no later scan
-//     reason would ever repair.
-func identityOnlyFastPathEligible(existing *scanStateFile, reasons []string) bool {
-	return identityOnlyUpdateReasons(reasons) &&
-		existing.ExtraID == "" &&
-		existing.FileHash != ""
+	return withSubtitles, true
 }
 
 // scanStateUpdateReasons lists why a scan must write an existing file's row.
@@ -4129,15 +4133,22 @@ func scanStateUpdateReasons(
 	if existing.MissingSince != nil {
 		reasons = append(reasons, "was_missing")
 	}
-	if scanStateNeedsProbeRepair(existing, fileSize, fileModifiedAt, canRepairProbe) {
-		reasons = append(reasons, "probe_repair")
-	}
+	sidecarReason := ""
 	if externalSubtitlesChecked {
 		if !sameStringSet(existing.ExternalSubtitlePaths, currentExternalSubtitlePaths) {
-			reasons = append(reasons, "external_subtitle_changed")
+			sidecarReason = externalSubtitleChanged
 		}
 	} else if hasMissingExternalSubtitlePath(existing.ExternalSubtitlePaths) {
-		reasons = append(reasons, "external_subtitle_missing")
+		sidecarReason = externalSubtitleMissing
+	}
+	// A sidecar change used to repair missing color range. Keep that
+	// opportunity without probing every legacy row on an ordinary scan.
+	if scanStateNeedsProbeRepair(existing, fileSize, fileModifiedAt, canRepairProbe) ||
+		(sidecarReason != "" && canRepairProbe && existing.MissingColorRange && !probeRejectionStands(existing, fileSize, fileModifiedAt)) {
+		reasons = append(reasons, "probe_repair")
+	}
+	if sidecarReason != "" {
+		reasons = append(reasons, sidecarReason)
 	}
 	if existing.transferFrom != 0 || scanStateRootAssignmentChanged(existing, identity) {
 		reasons = append(reasons, "root_assignment_changed")
@@ -4401,7 +4412,7 @@ func shouldPreserveExistingProbeAfterProbeFailure(updateReasons []string, probe 
 		switch reason {
 		case "probe_repair":
 			foundRepair = true
-		case "group_assignment_changed", "root_assignment_changed", "external_subtitle_changed", "external_subtitle_missing":
+		case "group_assignment_changed", "root_assignment_changed", externalSubtitleChanged, externalSubtitleMissing:
 		default:
 			return false
 		}
