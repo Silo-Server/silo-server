@@ -34,6 +34,10 @@ type CompactOffers struct {
 	// WatchHistory reports whether the profile may bring its watch history
 	// in, and the web route that starts it. History import offers it.
 	WatchHistory func(context.Context) (route string, offered bool)
+	// SkipMarkers reports whether the server has intro and recap markers, so
+	// the How you watch step offers to skip them. Without markers there is
+	// nothing to skip, and the choice is left out.
+	SkipMarkers func(context.Context) (intro, recap bool)
 }
 
 // SheetAction is one optional action under the compact sheet. Route is the
@@ -48,32 +52,35 @@ type SheetAction struct {
 type CompactPreference struct {
 	// Value is the profile-wide value (profile scope, else the
 	// administrator's default, else the contract default), the scope the
-	// sheet writes, as stored: a limit doesn't change it. Empty means the
-	// spec's default.
+	// sheet writes. Empty means unset: the spec's default, or for a language
+	// its unset choice (Original language, no subtitle language).
 	Value string
-	// Max is the highest value a limit lets the profile play, or empty.
-	Max string
 	// DeviceOverride is true when the requesting device has its own value
 	// for the key, which a profile-wide choice doesn't change.
 	DeviceOverride bool
 }
 
-// CompactPreferences are the profile's quality limit
-// (playback.preferred_quality) and subtitle mode (playback.subtitle_mode).
+// CompactPreferences are the profile's choices the How you watch step
+// (step 1) shows: audio language, subtitle mode and language, and whether
+// intros and recaps are skipped. Quality is deliberately absent: the
+// introduction never asks about it, so nobody is nudged off Auto.
 // Unavailable means they couldn't be read: the sheet then leaves its
-// settings out, so a client shows no playback step and writes nothing over
-// a stored value it never saw.
+// settings out, so a client shows no step 1 and writes nothing over a
+// stored value it never saw.
 type CompactPreferences struct {
-	Quality      CompactPreference
-	SubtitleMode CompactPreference
-	Unavailable  bool
+	AudioLanguage    CompactPreference
+	SubtitleMode     CompactPreference
+	SubtitleLanguage CompactPreference
+	IntroSkip        CompactPreference
+	RecapSkip        CompactPreference
+	Unavailable      bool
 }
 
 // CompactFlowFor returns the one-step compact introduction for a surface.
-// Phone and web get the quality and subtitle choices prefilled with the
-// profile's effective values, the optional actions in step order, the admin
-// welcome message and whether it must be acknowledged. TV gets the welcome
-// message and whether to mention favorites.
+// Phone and web get the How you watch choices prefilled with the profile's
+// effective values, the optional actions in step order, the admin welcome
+// message and whether it must be acknowledged. TV gets the welcome message
+// and whether to mention favorites.
 func CompactFlowFor(ctx context.Context, gates Gates, surface string, prefs CompactPreferences, offers CompactOffers) Flow {
 	recommendations := gates.enabled(ctx, gateRecommendations)
 	sheet := Step{ID: StepIDIntroduction, Kind: KindSheet, WelcomeMessage: new("")}
@@ -83,10 +90,7 @@ func CompactFlowFor(ctx context.Context, gates Gates, surface string, prefs Comp
 	}
 	sheet.RequireAck = new(false)
 	if !prefs.Unavailable {
-		sheet.Settings = []SettingSpec{
-			withValue(qualitySetting(), prefs.Quality),
-			withValue(subtitleSetting(), prefs.SubtitleMode),
-		}
+		sheet.Settings = howYouWatchSettings(ctx, prefs, offers)
 	}
 	sheet.Actions = []SheetAction{}
 	if offers.WatchHistory != nil {
@@ -100,47 +104,87 @@ func CompactFlowFor(ctx context.Context, gates Gates, surface string, prefs Comp
 	return Flow{Version: Version, TourID: TourID, Steps: []Step{sheet}}
 }
 
+// howYouWatchSettings are step 1's specs: the languages and subtitles, then
+// a skip switch for each kind of marker the server has.
+func howYouWatchSettings(ctx context.Context, prefs CompactPreferences, offers CompactOffers) []SettingSpec {
+	settings := []SettingSpec{
+		withValue(audioLanguageSetting(), prefs.AudioLanguage),
+		withValue(subtitleSetting(), prefs.SubtitleMode),
+		withValue(subtitleLanguageSetting(), prefs.SubtitleLanguage),
+	}
+	if offers.SkipMarkers == nil {
+		return settings
+	}
+	intro, recap := offers.SkipMarkers(ctx)
+	if intro {
+		settings = append(settings, withValue(introSkipSetting(), prefs.IntroSkip))
+	}
+	if recap {
+		settings = append(settings, withValue(recapSkipSetting(), prefs.RecapSkip))
+	}
+	return settings
+}
+
 // The sheet writes the canonical settings playback reads, through
 // PUT /settings/values/{key} at profile scope. The legacy profile columns
 // the full tour writes are not what playback resolves.
 const (
-	settingPreferredQuality = "playback.preferred_quality"
-	settingSubtitleMode     = "playback.subtitle_mode"
+	SettingAudioLanguage    = "playback.audio_language"
+	SettingSubtitleMode     = "playback.subtitle_mode"
+	SettingSubtitleLanguage = "playback.subtitle_language"
+	// SettingIntroSkip is the intro skip mode, which replaced the deprecated
+	// playback.auto_skip_intro boolean (always is what true meant).
+	SettingIntroSkip = "playback.intro_skip_mode"
+	SettingRecapSkip = "playback.auto_skip_recap"
 )
 
-// playback.preferred_quality values the sheet offers.
+// Controls the compact sheet uses beyond the tour's segmented and select.
 const (
-	quality720p  = "720p"
-	quality1080p = "1080p"
-	quality2160p = "2160p"
+	// ControlLanguage is a language picker over the settings manifest's
+	// option set named by option_set, plus an unset choice named by
+	// unset_label. An unset value is absent.
+	ControlLanguage = "language"
+	// ControlToggle is a switch between a spec's two options: the first is
+	// off, the second is on. A value that is neither shows as off and is
+	// kept unless the person turns the switch on.
+	ControlToggle = "toggle"
 )
 
-// qualityLabels names every playback.preferred_quality value, so a stored
-// value the sheet doesn't offer still shows as itself.
-var qualityLabels = map[string]string{
-	valueAuto: "Auto", "480p": "480p", quality720p: quality720p, quality1080p: quality1080p, quality2160p: "4K", "original": "Original quality",
+func audioLanguageSetting() SettingSpec {
+	return SettingSpec{
+		Target: TargetSetting, Key: SettingAudioLanguage, Control: ControlLanguage,
+		OptionSet: "playback_audio_languages", UnsetLabel: "Original language",
+	}
 }
 
-func qualitySetting() SettingSpec {
+func subtitleLanguageSetting() SettingSpec {
 	return SettingSpec{
-		Target:  TargetSetting,
-		Key:     settingPreferredQuality,
-		Control: "segmented",
-		Options: []SettingOption{
-			{Value: valueAuto, Label: qualityLabels[valueAuto]},
-			{Value: quality720p, Label: qualityLabels[quality720p]},
-			{Value: quality1080p, Label: qualityLabels[quality1080p]},
-			{Value: quality2160p, Label: qualityLabels[quality2160p]},
-		},
-		Default: valueAuto,
+		Target: TargetSetting, Key: SettingSubtitleLanguage, Control: ControlLanguage,
+		OptionSet: "playback_subtitle_languages", UnsetLabel: "None",
 	}
 }
 
 func subtitleSetting() SettingSpec {
 	spec := tourSetting(stepIDSubtitles)
-	spec.Target, spec.Key = TargetSetting, settingSubtitleMode
+	spec.Target, spec.Key = TargetSetting, SettingSubtitleMode
 	spec.Options = append([]SettingOption(nil), spec.Options...)
 	return spec
+}
+
+func introSkipSetting() SettingSpec {
+	return SettingSpec{
+		Target: TargetSetting, Key: SettingIntroSkip, Control: ControlToggle, Label: "Skip intros",
+		Options: []SettingOption{{Value: "ask", Label: "Ask to skip"}, {Value: "always", Label: "Skip automatically"}},
+		Default: "ask",
+	}
+}
+
+func recapSkipSetting() SettingSpec {
+	return SettingSpec{
+		Target: TargetSetting, Key: SettingRecapSkip, Control: ControlToggle, Label: "Skip recaps",
+		Options: []SettingOption{{Value: "false", Label: "Off"}, {Value: "true", Label: "On"}},
+		Default: "false",
+	}
 }
 
 // tourSetting returns a copy of a tour step's setting so the compact sheet
@@ -154,27 +198,26 @@ func tourSetting(stepID string) SettingSpec {
 	panic("onboarding: tour has no setting step " + stepID)
 }
 
-// withValue prefills a spec. An empty value means the default; a value the
-// spec doesn't offer is added as an option, so the sheet shows the profile's
-// real choice instead of selecting nothing.
+// withValue prefills a spec. An empty value means the default (a language
+// stays unset). A select value the spec doesn't offer is added as an option,
+// so the sheet shows the profile's real choice instead of selecting nothing;
+// a toggle keeps its two options and shows any other value as off.
 func withValue(spec SettingSpec, pref CompactPreference) SettingSpec {
 	spec.DeviceOverride = pref.DeviceOverride
-	spec.Max = pref.Max
 	value := pref.Value
 	if value == "" {
 		value = spec.Default
 	}
 	spec.Value = value
+	if spec.Control == ControlLanguage || spec.Control == ControlToggle || value == "" {
+		return spec
+	}
 	for _, option := range spec.Options {
 		if option.Value == value {
 			return spec
 		}
 	}
-	label := qualityLabels[value]
-	if spec.Key != settingPreferredQuality || label == "" {
-		label = value
-	}
-	spec.Options = append(append([]SettingOption(nil), spec.Options...), SettingOption{Value: value, Label: label})
+	spec.Options = append(append([]SettingOption(nil), spec.Options...), SettingOption{Value: value, Label: value})
 	return spec
 }
 

@@ -15,21 +15,14 @@ import { useOnboardingProgress, useWriteOnboardingTask } from "@/hooks/queries/o
 import { settingValueFromString } from "@/hooks/queries/admin/users";
 import { useSetSettingValue } from "@/hooks/queries/settingValues";
 import { useT } from "@/i18n";
-import { SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
+import type { SettingKey } from "@/lib/settingsContract";
+import { HOW_YOU_WATCH_KEYS, type HowYouWatchKey } from "./howYouWatch";
 import { IntroPlaybackStep } from "./IntroPlaybackStep";
 import { WATCH_HISTORY_STEP_TITLE, WatchHistoryStep } from "./IntroWatchHistoryStep";
 import { introSteps } from "./introSteps";
 
 /** The step ID the web records as last_step when the sheet is shown. */
 export const INTRODUCTION_STEP = "introduction";
-
-const QUALITY_KEY = SETTING_KEYS.PLAYBACK_PREFERRED_QUALITY;
-const SUBTITLE_KEY = SETTING_KEYS.PLAYBACK_SUBTITLE_MODE;
-
-/** The legacy spelling of 2160p, which the canonical setting refuses. */
-function canonicalQuality(value: string): string {
-  return value === "4k" ? "2160p" : value;
-}
 
 type SheetMode =
   /** Shown on Home to a profile that has never seen it. */
@@ -73,7 +66,7 @@ function afterTwoFrames(cb: () => void) {
 
 /**
  * The introduction on phone-sized and larger web screens: up to three steps,
- * playback settings, then bringing watch history, then picking favorites,
+ * how you watch, then bringing watch history, then picking favorites,
  * each left out when the server doesn't offer it. Every step has Not now
  * (record the step dismissed, go on) and Start watching (finish the
  * introduction now). Closing it is Skip, which saves nothing. A replay writes
@@ -111,15 +104,19 @@ export function IntroSheet({
   const step = steps[stepIndex] ?? "playback_preferences";
   const isLast = stepIndex >= steps.length - 1;
 
-  const settings = sheet.settings ?? [];
-  const qualitySpec = settings.find((spec) => spec.key === QUALITY_KEY);
-  const subtitleSpec = settings.find((spec) => spec.key === SUBTITLE_KEY);
-  const initial = useRef({
-    quality: qualitySpec?.value ?? "",
-    subtitles: subtitleSpec?.value ?? "",
-  });
-  const [quality, setQuality] = useState(initial.current.quality);
-  const [subtitles, setSubtitles] = useState(initial.current.subtitles);
+  // Step 1's specs: the How you watch keys this build knows. The server
+  // never sends quality, and a key this build doesn't know is left alone.
+  const settings = (sheet.settings ?? []).filter((spec) =>
+    (HOW_YOU_WATCH_KEYS as readonly string[]).includes(spec.key),
+  );
+  const initial = useRef(
+    Object.fromEntries(settings.map((spec) => [spec.key, spec.value ?? ""])) as Partial<
+      Record<HowYouWatchKey, string>
+    >,
+  );
+  const [values, setValues] = useState(initial.current);
+  const choose = (key: HowYouWatchKey, value: string) =>
+    setValues((current) => ({ ...current, [key]: value }));
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const requireAck = sheet.require_ack === true;
@@ -163,16 +160,15 @@ export function IntroSheet({
   const authority = useRef(captureProfileRequestContext());
 
   /**
-   * The settings writes the playback step needs: the choices that differ
+   * The settings writes the How you watch step needs: the choices that differ
    * from the stored values the sheet was opened with.
    */
   function pendingWrites(): [SettingKey, string][] {
     const writes: [SettingKey, string][] = [];
-    if (qualitySpec && quality !== initial.current.quality) {
-      writes.push([QUALITY_KEY, canonicalQuality(quality)]);
-    }
-    if (subtitleSpec && subtitles !== initial.current.subtitles) {
-      writes.push([SUBTITLE_KEY, subtitles]);
+    for (const spec of settings) {
+      const key = spec.key as HowYouWatchKey;
+      const value = values[key] ?? "";
+      if (value !== (initial.current[key] ?? "")) writes.push([key, value]);
     }
     return writes;
   }
@@ -180,8 +176,8 @@ export function IntroSheet({
   async function saveChoices(writes: [SettingKey, string][]) {
     const profileContext = authority.current;
     if (!profileContext) throw new StaleApiRequestContextError();
-    // Only the resolution changes; the bitrate settings keep their values.
-    // Each write refreshes the effective values playback reads.
+    // Each write refreshes the effective values playback reads. An unset
+    // language ("") is written as null.
     for (const [key, value] of writes) {
       if (!isCapturedProfileAuthorityActive(profileContext)) {
         throw new StaleApiRequestContextError();
@@ -224,7 +220,7 @@ export function IntroSheet({
     return progress.mutateAsync({ tour_id: tourId, last_step: INTRODUCTION_STEP, completed: true });
   }
 
-  // The playback step's choices. With choices to save, in an order a failure
+  // The How you watch step's choices. With choices to save, in an order a failure
   // at any step can recover from:
   //  1. playback_preferences deferred: never weaker than a stored answer, so
   //     it only marks the choices as owed;
@@ -291,7 +287,7 @@ export function IntroSheet({
       }
     });
 
-  /** Next, on the playback step: save the choices, then the next step. */
+  /** Next, on the How you watch step: save the choices, then the next step. */
   const next = () =>
     run(async () => {
       await savePlayback(false);
@@ -420,12 +416,10 @@ export function IntroSheet({
                   </p>
                 ) : null}
                 <IntroPlaybackStep
-                  qualitySpec={qualitySpec}
-                  subtitleSpec={subtitleSpec}
-                  quality={quality}
-                  subtitles={subtitles}
-                  onQuality={setQuality}
-                  onSubtitles={setSubtitles}
+                  specs={settings}
+                  values={values}
+                  initial={initial.current}
+                  onChange={choose}
                   disabled={locked}
                 />
               </>

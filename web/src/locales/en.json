@@ -138054,7 +138054,7 @@
   "web.onboarding.finishSetup.body": [
     {
       "type": 0,
-      "value": "Choose your quality and subtitles once, and they follow you to every screen."
+      "value": "Choose your languages and subtitles once, and they follow you to every screen."
     }
   ],
   "web.onboarding.finishSetup.dismiss": [
@@ -138117,6 +138117,12 @@
       "value": "Who's watching?"
     }
   ],
+  "web.onboarding.sheet.audioLanguageLabel": [
+    {
+      "type": 0,
+      "value": "Audio language"
+    }
+  ],
   "web.onboarding.sheet.deviceOverride": [
     {
       "type": 0,
@@ -138149,6 +138155,12 @@
       "value": "Pick a few favorites"
     }
   ],
+  "web.onboarding.sheet.howYouWatch": [
+    {
+      "type": 0,
+      "value": "How you watch"
+    }
+  ],
   "web.onboarding.sheet.intro": [
     {
       "type": 0,
@@ -138173,32 +138185,6 @@
       "value": "Pick favorites"
     }
   ],
-  "web.onboarding.sheet.qualityAuto": [
-    {
-      "type": 0,
-      "value": "Auto"
-    }
-  ],
-  "web.onboarding.sheet.qualityLabel": [
-    {
-      "type": 0,
-      "value": "Quality limit"
-    }
-  ],
-  "web.onboarding.sheet.qualityMax": [
-    {
-      "type": 0,
-      "value": "This profile can play up to "
-    },
-    {
-      "type": 1,
-      "value": "quality"
-    },
-    {
-      "type": 0,
-      "value": "."
-    }
-  ],
   "web.onboarding.sheet.reload": [
     {
       "type": 0,
@@ -138217,30 +138203,34 @@
       "value": "Skip"
     }
   ],
+  "web.onboarding.sheet.skipIntros": [
+    {
+      "type": 0,
+      "value": "Skip intros automatically"
+    }
+  ],
+  "web.onboarding.sheet.skipLabel": [
+    {
+      "type": 0,
+      "value": "Skip intros and recaps"
+    }
+  ],
+  "web.onboarding.sheet.skipRecaps": [
+    {
+      "type": 0,
+      "value": "Skip recaps automatically"
+    }
+  ],
   "web.onboarding.sheet.start": [
     {
       "type": 0,
       "value": "Start watching"
     }
   ],
-  "web.onboarding.sheet.subtitleLanguageHint": [
+  "web.onboarding.sheet.subtitleLanguageLabel": [
     {
       "type": 0,
-      "value": "Silo turns subtitles on in your subtitle language. Choose one in "
-    },
-    {
-      "type": 8,
-      "value": "link",
-      "children": [
-        {
-          "type": 0,
-          "value": "Language & Subtitles"
-        }
-      ]
-    },
-    {
-      "type": 0,
-      "value": "."
+      "value": "Subtitle language"
     }
   ],
   "web.onboarding.sheet.subtitles.always": [
@@ -149578,7 +149568,7 @@
   "web.settings.gettingStarted.playback.description": [
     {
       "type": 0,
-      "value": "Quality, subtitles and the rest of how Silo plays things."
+      "value": "Languages, subtitles and the rest of how Silo plays things."
     }
   ],
   "web.settings.gettingStarted.playback.open": [

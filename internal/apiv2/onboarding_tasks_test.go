@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
@@ -15,12 +16,17 @@ import (
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
-// effectivePlaybackSettings resolves every profile's quality and subtitle
-// mode as an administrator default would: 480p and always.
+// effectivePlaybackSettings resolves every profile's How you watch settings
+// as an administrator default would: the original-language alias, subtitles
+// always on in English, intros skipped and recaps not. The quality value is
+// there to show the sheet never shows it.
 type effectivePlaybackSettings struct{ SettingValuesService }
 
 func (effectivePlaybackSettings) ResolveEffectiveSettings(_ context.Context, _ int, q handlers.EffectiveSettingsQuery) ([]handlers.EffectiveSettingValueView, error) {
-	values := map[string]string{"playback.preferred_quality": `"480p"`, "playback.subtitle_mode": `"always"`}
+	values := map[string]string{
+		"playback.preferred_quality": `"480p"`, "playback.audio_language": `"x-silo-original"`, "playback.subtitle_mode": `"always"`,
+		"playback.subtitle_language": `"en"`, "playback.intro_skip_mode": `"always"`, "playback.auto_skip_recap": `false`,
+	}
 	var out []handlers.EffectiveSettingValueView
 	for _, key := range q.Keys {
 		out = append(out, handlers.EffectiveSettingValueView{Key: key, Value: json.RawMessage(values[key]), Source: "admin_default"})
@@ -165,10 +171,15 @@ func TestOnboardingCompactFlow(t *testing.T) {
 	}
 	var settings []onboarding.SettingSpec
 	// The effective canonical values, not the legacy profile columns.
-	if err := json.Unmarshal(sheet["settings"], &settings); err != nil || len(settings) != 2 ||
-		settings[0].Key != "playback.preferred_quality" || settings[0].Value != "480p" ||
-		settings[1].Key != "playback.subtitle_mode" || settings[1].Value != "always" {
-		t.Errorf("web sheet settings = %s, want the effective 480p and always", sheet["settings"])
+	// The original-language alias reads as unset; quality is never shown.
+	if err := json.Unmarshal(sheet["settings"], &settings); err != nil || len(settings) != 3 ||
+		settings[0].Key != "playback.audio_language" || settings[0].Value != "" ||
+		settings[1].Key != "playback.subtitle_mode" || settings[1].Value != "always" ||
+		settings[2].Key != "playback.subtitle_language" || settings[2].Value != "en" {
+		t.Errorf("web sheet settings = %s, want original audio, always and en", sheet["settings"])
+	}
+	if strings.Contains(string(sheet["settings"]), "quality") {
+		t.Errorf("web sheet settings = %s, want no quality", sheet["settings"])
 	}
 	var actions []onboarding.SheetAction
 	if err := json.Unmarshal(sheet["actions"], &actions); err != nil {
@@ -272,6 +283,7 @@ func TestOnboardingCompactFlowResolvesRealSettings(t *testing.T) {
 	deps := parityDeps(false)
 	deps.Onboarding = handlers.NewOnboardingHandler(scopedSectionStores{store}, onboarding.Gates{}, noInvitationTour{})
 	deps.SettingValues = handlers.NewSettingValuesHandler(scopedSectionStores{store}, contract)
+	deps.OnboardingSkipMarkers = skipMarkers{intro: true, recap: true}
 	h := newTestHandler(t, deps)
 	owner := with(bearer(memberToken), "X-Profile-Id", "p-owner")
 	device := with(owner, "X-Silo-Device-Id", "laptop-1")
@@ -282,9 +294,10 @@ func TestOnboardingCompactFlowResolvesRealSettings(t *testing.T) {
 			t.Fatalf("write %s at %s: %d %s", key, scope, rec.Code, rec.Body.String())
 		}
 	}
-	write(owner, "profile", "playback.preferred_quality", `"1080p"`)
+	write(owner, "profile", "playback.audio_language", `"fr"`)
 	write(owner, "profile", "playback.subtitle_mode", `"always"`)
-	write(device, "profile_device", "playback.preferred_quality", `"720p"`)
+	write(owner, "profile", "playback.auto_skip_recap", `true`)
+	write(device, "profile_device", "playback.audio_language", `"de"`)
 
 	specs := func(headers map[string]string) []onboarding.SettingSpec {
 		t.Helper()
@@ -295,12 +308,17 @@ func TestOnboardingCompactFlowResolvesRealSettings(t *testing.T) {
 	// The sheet writes profile-wide, so it shows the profile-wide values and
 	// marks the key this device keeps its own value for.
 	here := specs(device)
-	if here[0].Value != "1080p" || !here[0].DeviceOverride || here[1].Value != "always" || here[1].DeviceOverride {
-		t.Errorf("with the device header: %+v; want the profile-wide 1080p marked as overridden here, and always", here)
+	if len(here) != 5 || here[0].Value != "fr" || !here[0].DeviceOverride || here[1].Value != "always" || here[1].DeviceOverride {
+		t.Errorf("with the device header: %+v; want the profile-wide fr marked as overridden here, and always", here)
 	}
 	elsewhere := specs(owner)
-	if elsewhere[0].Value != "1080p" || elsewhere[0].DeviceOverride || elsewhere[1].Value != "always" {
-		t.Errorf("without a device header: %+v; want the profile-wide 1080p and always, no override", elsewhere)
+	if len(elsewhere) != 5 || elsewhere[0].Value != "fr" || elsewhere[0].DeviceOverride || elsewhere[1].Value != "always" {
+		t.Errorf("without a device header: %+v; want the profile-wide fr and always, no override", elsewhere)
+	}
+	// Unset and boolean values through the real resolution: no subtitle
+	// language, the default intro skip mode, and recaps skipped.
+	if len(elsewhere) == 5 && (elsewhere[2].Value != "" || elsewhere[3].Value != "ask" || elsewhere[4].Value != "true") {
+		t.Errorf("without a device header: %+v; want no subtitle language, ask and true", elsewhere)
 	}
 }
 

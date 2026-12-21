@@ -150102,7 +150102,7 @@
   "web.onboarding.finishSetup.body": [
     {
       "type": 0,
-      "value": "⟦Çĥööšé ýöûŕ ǫûåļîţý åñđ šûƀţîţļéš öñçé, åñđ ţĥéý ƒöļļöŵ ýöû ţö éṽéŕý šçŕééñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Çĥööšé ýöûŕ ļåñĝûåĝéš åñđ šûƀţîţļéš öñçé, åñđ ţĥéý ƒöļļöŵ ýöû ţö éṽéŕý šçŕééñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.onboarding.finishSetup.dismiss": [
@@ -150165,6 +150165,12 @@
       "value": "⟦Ŵĥö'š ŵåţçĥîñĝ?~~~~~~⟧"
     }
   ],
+  "web.onboarding.sheet.audioLanguageLabel": [
+    {
+      "type": 0,
+      "value": "⟦Åûđîö ļåñĝûåĝé~~~~~~⟧"
+    }
+  ],
   "web.onboarding.sheet.deviceOverride": [
     {
       "type": 0,
@@ -150197,6 +150203,12 @@
       "value": "⟦Þîçķ å ƒéŵ ƒåṽöŕîţéš~~~~~~~~⟧"
     }
   ],
+  "web.onboarding.sheet.howYouWatch": [
+    {
+      "type": 0,
+      "value": "⟦Ĥöŵ ýöû ŵåţçĥ~~~~~~⟧"
+    }
+  ],
   "web.onboarding.sheet.intro": [
     {
       "type": 0,
@@ -150221,32 +150233,6 @@
       "value": "⟦Þîçķ ƒåṽöŕîţéš~~~~~~⟧"
     }
   ],
-  "web.onboarding.sheet.qualityAuto": [
-    {
-      "type": 0,
-      "value": "⟦Åûţö~~⟧"
-    }
-  ],
-  "web.onboarding.sheet.qualityLabel": [
-    {
-      "type": 0,
-      "value": "⟦Ǫûåļîţý ļîɱîţ~~~~~~⟧"
-    }
-  ],
-  "web.onboarding.sheet.qualityMax": [
-    {
-      "type": 0,
-      "value": "⟦Ţĥîš þŕöƒîļé çåñ þļåý ûþ ţö "
-    },
-    {
-      "type": 1,
-      "value": "quality"
-    },
-    {
-      "type": 0,
-      "value": ".~~~~~~~~~~~~⟧"
-    }
-  ],
   "web.onboarding.sheet.reload": [
     {
       "type": 0,
@@ -150265,30 +150251,34 @@
       "value": "⟦Šķîþ~~⟧"
     }
   ],
+  "web.onboarding.sheet.skipIntros": [
+    {
+      "type": 0,
+      "value": "⟦Šķîþ îñţŕöš åûţöɱåţîçåļļý~~~~~~~~~~⟧"
+    }
+  ],
+  "web.onboarding.sheet.skipLabel": [
+    {
+      "type": 0,
+      "value": "⟦Šķîþ îñţŕöš åñđ ŕéçåþš~~~~~~~~~⟧"
+    }
+  ],
+  "web.onboarding.sheet.skipRecaps": [
+    {
+      "type": 0,
+      "value": "⟦Šķîþ ŕéçåþš åûţöɱåţîçåļļý~~~~~~~~~~⟧"
+    }
+  ],
   "web.onboarding.sheet.start": [
     {
       "type": 0,
       "value": "⟦Šţåŕţ ŵåţçĥîñĝ~~~~~~⟧"
     }
   ],
-  "web.onboarding.sheet.subtitleLanguageHint": [
+  "web.onboarding.sheet.subtitleLanguageLabel": [
     {
       "type": 0,
-      "value": "⟦Šîļö ţûŕñš šûƀţîţļéš öñ îñ ýöûŕ šûƀţîţļé ļåñĝûåĝé. Çĥööšé öñé îñ "
-    },
-    {
-      "type": 8,
-      "value": "link",
-      "children": [
-        {
-          "type": 0,
-          "value": "Ļåñĝûåĝé & Šûƀţîţļéš"
-        }
-      ]
-    },
-    {
-      "type": 0,
-      "value": ".~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Šûƀţîţļé ļåñĝûåĝé~~~~~~~⟧"
     }
   ],
   "web.onboarding.sheet.subtitles.always": [
@@ -162482,7 +162472,7 @@
   "web.settings.gettingStarted.playback.description": [
     {
       "type": 0,
-      "value": "⟦Ǫûåļîţý, šûƀţîţļéš åñđ ţĥé ŕéšţ öƒ ĥöŵ Šîļö þļåýš ţĥîñĝš.~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ļåñĝûåĝéš, šûƀţîţļéš åñđ ţĥé ŕéšţ öƒ ĥöŵ Šîļö þļåýš ţĥîñĝš.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.settings.gettingStarted.playback.open": [

@@ -10,7 +10,6 @@ const calls = vi.hoisted(() => ({
   setting: vi.fn(),
   order: [] as string[],
   authorityActive: true,
-  subtitleLanguage: "en" as string | null,
 }));
 const snapshot = vi.hoisted(() => ({ profileId: "p1", accessToken: "a", profileToken: null }));
 
@@ -29,10 +28,6 @@ vi.mock("@/hooks/queries/onboarding", () => ({
 }));
 vi.mock("@/hooks/queries/settingValues", () => ({
   useSetSettingValue: () => ({ mutateAsync: calls.setting }),
-  useEffectiveSettings: () => ({
-    isSuccess: true,
-    data: { "playback.subtitle_language": { value: calls.subtitleLanguage } },
-  }),
 }));
 
 const sheet: OnboardingStep = {
@@ -44,16 +39,10 @@ const sheet: OnboardingStep = {
   settings: [
     {
       target: "setting",
-      key: "playback.preferred_quality",
-      control: "segmented",
-      default: "auto",
-      value: "auto",
-      options: [
-        { value: "auto", label: "Auto" },
-        { value: "720p", label: "720p" },
-        { value: "1080p", label: "1080p" },
-        { value: "2160p", label: "4K" },
-      ],
+      key: "playback.audio_language",
+      control: "language",
+      option_set: "playback_audio_languages",
+      unset_label: "Original language",
     },
     {
       target: "setting",
@@ -65,6 +54,38 @@ const sheet: OnboardingStep = {
         { value: "auto", label: "Only for foreign audio" },
         { value: "always", label: "Always on" },
         { value: "off", label: "Off unless I turn them on" },
+      ],
+    },
+    {
+      target: "setting",
+      key: "playback.subtitle_language",
+      control: "language",
+      option_set: "playback_subtitle_languages",
+      unset_label: "None",
+      value: "en",
+    },
+    {
+      target: "setting",
+      key: "playback.intro_skip_mode",
+      control: "toggle",
+      label: "Skip intros",
+      default: "ask",
+      value: "ask",
+      options: [
+        { value: "ask", label: "Ask to skip" },
+        { value: "always", label: "Skip automatically" },
+      ],
+    },
+    {
+      target: "setting",
+      key: "playback.auto_skip_recap",
+      control: "toggle",
+      label: "Skip recaps",
+      default: "false",
+      value: "false",
+      options: [
+        { value: "false", label: "Off" },
+        { value: "true", label: "On" },
       ],
     },
   ],
@@ -87,7 +108,6 @@ function renderSheet(
 beforeEach(() => {
   calls.order = [];
   calls.authorityActive = true;
-  calls.subtitleLanguage = "en";
   calls.task.mockImplementation(({ state }: { state: string }) => {
     calls.order.push(`task:${state}`);
     return Promise.resolve({});
@@ -118,24 +138,30 @@ it("greets the profile, finishes, then saves its choices to the settings playbac
     }),
   );
 
-  fireEvent.click(screen.getByRole("button", { name: "4K" }));
+  // How you watch: languages, subtitles and skips, and never quality.
+  expect(screen.getByRole("heading", { name: "How you watch" })).toBeInTheDocument();
+  expect(screen.getByLabelText("Audio language")).toHaveTextContent("Original language");
+  expect(screen.getByLabelText("Subtitle language")).toHaveTextContent("English");
+  expect(screen.queryByText(/quality/i)).not.toBeInTheDocument();
+
   fireEvent.click(screen.getByRole("radio", { name: "Always on" }));
+  fireEvent.click(screen.getByRole("switch", { name: "Skip recaps automatically" }));
   fireEvent.click(screen.getByRole("button", { name: "Start watching" }));
 
   await waitFor(() => expect(onClose).toHaveBeenCalled());
-  expect(calls.setting).toHaveBeenCalledWith({
-    key: "playback.preferred_quality",
-    value: "2160p",
-    identity: { scope: "profile" },
-    profileContext: snapshot,
-  });
   expect(calls.setting).toHaveBeenCalledWith({
     key: "playback.subtitle_mode",
     value: "always",
     identity: { scope: "profile" },
     profileContext: snapshot,
   });
-  // Nothing else, such as the bitrate, is written.
+  expect(calls.setting).toHaveBeenCalledWith({
+    key: "playback.auto_skip_recap",
+    value: true,
+    identity: { scope: "profile" },
+    profileContext: snapshot,
+  });
+  // Only the choices that changed are written.
   expect(calls.setting).toHaveBeenCalledTimes(2);
   expect(calls.progress).toHaveBeenLastCalledWith({
     tour_id: "core-2026-07",
@@ -148,8 +174,8 @@ it("greets the profile, finishes, then saves its choices to the settings playbac
     "progress",
     "task:deferred",
     "complete",
-    "playback.preferred_quality",
     "playback.subtitle_mode",
+    "playback.auto_skip_recap",
     "task:answered",
   ]);
 });
@@ -185,18 +211,14 @@ it("locks the choices while saving and after a failure", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Start watching" }));
   await screen.findByRole("alert");
   expect(screen.getByRole("radio", { name: "Off unless I turn them on" })).toBeDisabled();
-  expect(screen.getByRole("button", { name: "4K" })).toBeDisabled();
+  expect(screen.getByRole("switch", { name: "Skip intros automatically" })).toBeDisabled();
 });
 
-it("points to Language & Subtitles when the profile has no subtitle language", () => {
-  calls.subtitleLanguage = null;
+it("asks for a subtitle language only while subtitles can show", () => {
   renderSheet("resume");
-  expect(screen.getByRole("link", { name: "Language & Subtitles" })).toHaveAttribute(
-    "href",
-    "/settings/subtitle-appearance",
-  );
+  expect(screen.getByLabelText("Subtitle language")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("radio", { name: "Off unless I turn them on" }));
-  expect(screen.queryByRole("link", { name: "Language & Subtitles" })).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("Subtitle language")).not.toBeInTheDocument();
 });
 
 it("does nothing more once the session moved to another profile", async () => {
@@ -245,8 +267,8 @@ it("stops when the profile changes between two writes", async () => {
     return Promise.resolve({});
   });
   const onClose = renderSheet("resume");
-  fireEvent.click(screen.getByRole("button", { name: "4K" }));
   fireEvent.click(screen.getByRole("radio", { name: "Always on" }));
+  fireEvent.click(screen.getByRole("switch", { name: "Skip intros automatically" }));
   fireEvent.click(screen.getByRole("button", { name: "Start watching" }));
   expect(await screen.findByRole("alert")).toBeInTheDocument();
   expect(calls.setting).toHaveBeenCalledTimes(1);
@@ -314,24 +336,34 @@ it("hides while suspended and comes back with the choices made", () => {
   expect(calls.progress).not.toHaveBeenCalled();
 });
 
-// An administrator's limit caps the profile below its stored 4K: the sheet
-// shows the stored choice, higher options can't be picked, and keeping the
-// stored choice writes nothing.
-it("shows a capped quality as stored and keeps it without a write", async () => {
-  const capped = {
+// A profile that never wants the Skip Intro prompt ("never") sees the switch
+// off. Turning it on and off again keeps "never" and writes nothing.
+it("keeps an intro skip mode the switch doesn't name", async () => {
+  const never = {
     ...sheet,
-    settings: sheet.settings!.map((spec, i) =>
-      i === 0 ? { ...spec, value: "2160p", max: "1080p" } : spec,
+    settings: sheet.settings!.map((spec) =>
+      spec.key === "playback.intro_skip_mode" ? { ...spec, value: "never" } : spec,
     ),
   };
-  const onClose = renderSheet("resume", capped);
-  expect(screen.getByText("This profile can play up to 1080p.")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "4K" })).toBeDisabled();
-  expect(screen.getByRole("button", { name: "4K" })).toHaveAttribute("aria-pressed", "true");
-  expect(screen.getByRole("button", { name: "1080p" })).toBeEnabled();
+  const onClose = renderSheet("resume", never);
+  const skip = screen.getByRole("switch", { name: "Skip intros automatically" });
+  expect(skip).not.toBeChecked();
+  fireEvent.click(skip);
+  expect(skip).toBeChecked();
+  fireEvent.click(skip);
   fireEvent.click(screen.getByRole("button", { name: "Start watching" }));
   await waitFor(() => expect(onClose).toHaveBeenCalled());
   expect(calls.setting).not.toHaveBeenCalled();
+});
+
+// Without markers the server leaves the skips out, and so does the sheet.
+it("shows no skip switches when the server offers none", () => {
+  renderSheet("resume", {
+    ...sheet,
+    settings: sheet.settings!.filter((spec) => spec.control !== "toggle"),
+  });
+  expect(screen.queryByText("Skip intros and recaps")).not.toBeInTheDocument();
+  expect(screen.queryByRole("switch")).not.toBeInTheDocument();
 });
 
 it("says when this device keeps its own setting", () => {
@@ -373,7 +405,7 @@ it("records the first display only once the sheet is visible", () => {
   });
 });
 
-// With both choices at the values read there is nothing to save, so a task
+// With every choice at the value read there is nothing to save, so a task
 // write that fails can't hold up Start watching.
 it("finishes without the task writes when nothing needs saving", async () => {
   calls.task.mockImplementation(({ state }: { state: string }) => {

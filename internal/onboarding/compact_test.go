@@ -31,10 +31,19 @@ func sheetOf(t *testing.T, flow Flow) Step {
 	return flow.Steps[0]
 }
 
-// Phone and web get the playback choices with the profile's values; TV
-// gets only the welcome text and the favorites hint.
+// keysOf lists a sheet's setting keys in order.
+func keysOf(specs []SettingSpec) []string {
+	keys := make([]string, 0, len(specs))
+	for _, spec := range specs {
+		keys = append(keys, spec.Key)
+	}
+	return keys
+}
+
+// Phone and web get the How you watch choices with the profile's values and
+// never quality; TV gets only the welcome text and the favorites hint.
 func TestCompactFlowPerSurface(t *testing.T) {
-	profile := CompactPreferences{Quality: resolved("1080p"), SubtitleMode: resolved("")}
+	profile := CompactPreferences{AudioLanguage: resolved("ja"), SubtitleMode: resolved(""), SubtitleLanguage: resolved("en")}
 	for _, surface := range []string{SurfaceWeb, SurfacePhone} {
 		sheet := sheetOf(t, CompactFlowFor(t.Context(), compactGates(true), surface, profile, CompactOffers{}))
 		if sheet.WelcomeMessage == nil || *sheet.WelcomeMessage != "" || sheet.RequireAck == nil || *sheet.RequireAck {
@@ -43,12 +52,19 @@ func TestCompactFlowPerSurface(t *testing.T) {
 		if sheet.FavoritesHint != nil {
 			t.Errorf("%s: favorites_hint is for TV only", surface)
 		}
-		if len(sheet.Settings) != 2 ||
-			sheet.Settings[0].Key != "playback.preferred_quality" || sheet.Settings[0].Value != "1080p" ||
-			sheet.Settings[0].Target != TargetSetting ||
-			sheet.Settings[1].Key != "playback.subtitle_mode" || sheet.Settings[1].Value != valueAuto ||
-			sheet.Settings[1].Target != TargetSetting {
-			t.Errorf("%s: settings = %+v, want quality 1080p and subtitles defaulting to auto", surface, sheet.Settings)
+		want := []string{SettingAudioLanguage, SettingSubtitleMode, SettingSubtitleLanguage}
+		if got := keysOf(sheet.Settings); !slices.Equal(got, want) {
+			t.Fatalf("%s: settings keys = %v, want %v (no quality)", surface, got, want)
+		}
+		audio, mode, language := sheet.Settings[0], sheet.Settings[1], sheet.Settings[2]
+		if audio.Value != "ja" || audio.Control != ControlLanguage || audio.OptionSet != "playback_audio_languages" || audio.UnsetLabel != "Original language" || audio.Target != TargetSetting {
+			t.Errorf("%s: audio = %+v, want a ja language picker over playback_audio_languages", surface, audio)
+		}
+		if mode.Value != valueAuto || mode.Target != TargetSetting {
+			t.Errorf("%s: subtitle mode = %+v, want the default auto", surface, mode)
+		}
+		if language.Value != "en" || language.Control != ControlLanguage || language.OptionSet != "playback_subtitle_languages" || language.UnsetLabel != "None" {
+			t.Errorf("%s: subtitle language = %+v, want an en language picker over playback_subtitle_languages", surface, language)
 		}
 		if sheet.Actions == nil {
 			t.Errorf("%s: actions must be a list, even when empty", surface)
@@ -64,6 +80,55 @@ func TestCompactFlowPerSurface(t *testing.T) {
 	tvOff := sheetOf(t, CompactFlowFor(t.Context(), compactGates(false), SurfaceTV, profile, CompactOffers{}))
 	if tvOff.FavoritesHint == nil || *tvOff.FavoritesHint {
 		t.Errorf("tv without recommendations: favorites_hint %v, want false", tvOff.FavoritesHint)
+	}
+}
+
+// An unset language is sent without a value, so a client selects its unset
+// choice (Original language, no subtitle language).
+func TestCompactFlowUnsetLanguagesHaveNoValue(t *testing.T) {
+	sheet := sheetOf(t, CompactFlowFor(t.Context(), compactGates(false), SurfaceWeb, CompactPreferences{}, CompactOffers{}))
+	for _, spec := range []SettingSpec{sheet.Settings[0], sheet.Settings[2]} {
+		if spec.Value != "" || len(spec.Options) != 0 {
+			t.Errorf("%s = %+v, want no value and no options", spec.Key, spec)
+		}
+	}
+}
+
+// Skipping intros and recaps is offered only for the kinds of marker the
+// server has: without markers there is nothing to skip.
+func TestCompactFlowOffersSkipsOnlyWithMarkers(t *testing.T) {
+	prefs := CompactPreferences{IntroSkip: resolved("always"), RecapSkip: resolved("")}
+	for _, tc := range []struct {
+		intro, recap bool
+		want         []string
+	}{
+		{false, false, nil},
+		{true, false, []string{SettingIntroSkip}},
+		{false, true, []string{SettingRecapSkip}},
+		{true, true, []string{SettingIntroSkip, SettingRecapSkip}},
+	} {
+		markers := func(context.Context) (bool, bool) { return tc.intro, tc.recap }
+		sheet := sheetOf(t, CompactFlowFor(t.Context(), compactGates(false), SurfaceWeb, prefs, CompactOffers{SkipMarkers: markers}))
+		if got := keysOf(sheet.Settings)[3:]; !slices.Equal(got, tc.want) && (len(got) != 0 || len(tc.want) != 0) {
+			t.Errorf("intro %t recap %t: skip settings = %v, want %v", tc.intro, tc.recap, got, tc.want)
+		}
+		for _, spec := range sheet.Settings[3:] {
+			if spec.Control != ControlToggle || len(spec.Options) != 2 || spec.Label == "" {
+				t.Errorf("%s = %+v, want a labeled toggle with off and on", spec.Key, spec)
+			}
+			want := map[string]string{SettingIntroSkip: "always", SettingRecapSkip: "false"}[spec.Key]
+			if spec.Value != want {
+				t.Errorf("%s value = %q, want %q", spec.Key, spec.Value, want)
+			}
+		}
+	}
+	// TV is unchanged, and unreadable settings leave the skips out too.
+	markers := func(context.Context) (bool, bool) { return true, true }
+	if tv := sheetOf(t, CompactFlowFor(t.Context(), compactGates(false), SurfaceTV, prefs, CompactOffers{SkipMarkers: markers})); tv.Settings != nil {
+		t.Errorf("tv settings = %+v, want none", tv.Settings)
+	}
+	if sheet := sheetOf(t, CompactFlowFor(t.Context(), compactGates(false), SurfaceWeb, CompactPreferences{Unavailable: true}, CompactOffers{SkipMarkers: markers})); sheet.Settings != nil {
+		t.Errorf("unreadable settings = %+v, want none", sheet.Settings)
 	}
 }
 
@@ -125,16 +190,18 @@ func TestTaskScope(t *testing.T) {
 	}
 }
 
-// A stored value the sheet doesn't offer (480p, a legacy subtitle mode) is
-// added as an option, so the sheet shows the profile's real choice.
+// A stored subtitle mode the sheet doesn't offer (a legacy mode) is added as
+// an option, so the sheet shows the profile's real choice. A toggle keeps its
+// two options and carries any other value (intro skip "never") as it is.
 func TestCompactFlowShowsStoredValuesItDoesNotOffer(t *testing.T) {
-	sheet := sheetOf(t, CompactFlowFor(t.Context(), compactGates(false), SurfaceWeb, CompactPreferences{Quality: resolved("480p"), SubtitleMode: resolved("forced_only")}, CompactOffers{}))
-	for i, want := range []string{"480p", "forced_only"} {
-		spec := sheet.Settings[i]
-		last := spec.Options[len(spec.Options)-1]
-		if spec.Value != want || last.Value != want {
-			t.Errorf("%s: value %q, options %+v; want %q offered", spec.Key, spec.Value, spec.Options, want)
-		}
+	markers := func(context.Context) (bool, bool) { return true, false }
+	sheet := sheetOf(t, CompactFlowFor(t.Context(), compactGates(false), SurfaceWeb, CompactPreferences{SubtitleMode: resolved("forced_only"), IntroSkip: resolved("never")}, CompactOffers{SkipMarkers: markers}))
+	mode := sheet.Settings[1]
+	if last := mode.Options[len(mode.Options)-1]; mode.Value != "forced_only" || last.Value != "forced_only" {
+		t.Errorf("subtitle mode: value %q, options %+v; want forced_only offered", mode.Value, mode.Options)
+	}
+	if skip := sheet.Settings[3]; skip.Value != "never" || len(skip.Options) != 2 {
+		t.Errorf("intro skip = %+v, want never kept with its two options", skip)
 	}
 	// The tour's own options are untouched.
 	if tour := tourSetting(stepIDSubtitles); len(tour.Options) != 3 {
@@ -142,19 +209,18 @@ func TestCompactFlowShowsStoredValuesItDoesNotOffer(t *testing.T) {
 	}
 }
 
-// A device's own value and a quality limit are marked on their specs; both
-// stay absent in the common case.
-func TestCompactFlowMarksDeviceValuesAndLimits(t *testing.T) {
+// A device's own value is marked on its spec, and stays absent in the common
+// case.
+func TestCompactFlowMarksDeviceValues(t *testing.T) {
 	sheet := sheetOf(t, CompactFlowFor(t.Context(), compactGates(false), SurfaceWeb, CompactPreferences{
-		Quality:      CompactPreference{Value: "2160p", Max: "1080p", DeviceOverride: true},
-		SubtitleMode: CompactPreference{},
+		AudioLanguage: CompactPreference{Value: "fr", DeviceOverride: true},
 	}, CompactOffers{}))
-	quality, subtitles := sheet.Settings[0], sheet.Settings[1]
-	if quality.Value != "2160p" || quality.Max != "1080p" || !quality.DeviceOverride {
-		t.Errorf("quality = %+v, want the stored 2160p, max 1080p and the device override", quality)
+	audio, subtitles := sheet.Settings[0], sheet.Settings[1]
+	if audio.Value != "fr" || !audio.DeviceOverride {
+		t.Errorf("audio = %+v, want fr and the device override", audio)
 	}
-	if subtitles.Max != "" || subtitles.DeviceOverride || subtitles.Value != valueAuto {
-		t.Errorf("subtitles = %+v, want the default with no max or device override", subtitles)
+	if subtitles.DeviceOverride || subtitles.Value != valueAuto {
+		t.Errorf("subtitles = %+v, want the default with no device override", subtitles)
 	}
 }
 

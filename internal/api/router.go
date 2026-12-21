@@ -3685,6 +3685,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 	}
 	if onboardingHandler != nil {
 		v2deps.Onboarding = onboardingHandler
+		if deps.DB != nil {
+			v2deps.OnboardingSkipMarkers = intromarkers.NewSkipMarkerPresence(deps.DB)
+		}
 	}
 	if historyImportHandler != nil {
 		v2deps.HistoryImports = historyImportHandler
