@@ -412,10 +412,24 @@ export function useMyMediaRequests(
 
 /** What a season's missing episode cards offer for requesting the season. */
 export type SeasonRequest =
-  | { kind: "requestable"; pending: boolean; request: () => void }
-  | { kind: "requested" }
+  | {
+      kind: "requestable";
+      pending: boolean;
+      request: () => void;
+      /** What `request` sends, for a request system with a form of its own. */
+      body?: V2Body<"POST /api/v2/requests">;
+      tmdbID?: number;
+    }
+  /** `label` replaces "Requested" with the request system's own words. */
+  | { kind: "requested"; tmdbID?: number; label?: string }
   /** Someone else's request covers the season: the viewer can follow it. */
-  | { kind: "followable"; following: boolean; pending: boolean; toggle: () => void }
+  | {
+      kind: "followable";
+      following: boolean;
+      pending: boolean;
+      toggle: () => void;
+      tmdbID?: number;
+    }
   | { kind: "none" };
 
 const NO_SEASON_REQUEST: SeasonRequest = { kind: "none" };
@@ -661,9 +675,12 @@ export function useSeasonRequest(
     const tmdbId = answer.tmdb_id;
     // Only someone else's request can be followed; an answer that does not say
     // whose it is reads plain Requested.
-    if (answer.requested_by_viewer !== false || !tmdbId) return SEASON_REQUESTED;
+    if (answer.requested_by_viewer !== false || !tmdbId) {
+      return { kind: "requested", tmdbID: tmdbId };
+    }
     return {
       kind: "followable",
+      tmdbID: tmdbId,
       following: answer.following,
       pending: followPending,
       toggle: () => {
@@ -683,6 +700,8 @@ export function useSeasonRequest(
   const body = answer.request;
   return {
     kind: "requestable",
+    body,
+    tmdbID: body.tmdb_id,
     pending: false,
     request: () => {
       if (sendingFor.current === seriesId) return;

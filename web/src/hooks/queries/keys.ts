@@ -188,6 +188,12 @@ export const requestKeys = {
   detailAll: () => ["requests", "detail"] as const,
   mineAll: () => ["requests", "mine"] as const,
   searchAll: () => ["requests", "search"] as const,
+  // Requests run by a plugin. Under "requests", so every request action and a
+  // profile switch refresh or drop them with the rest.
+  systemStatus: () => ["requests", "system", "status"] as const,
+  systemTitle: (mediaType: string, tmdbID: number) =>
+    ["requests", "system", "title", mediaType, tmdbID] as const,
+  systemRecords: (view: string) => ["requests", "system", "records", view] as const,
 };
 
 /** Issues. Profile-scoped: a profile switch drops everything under "issues". */

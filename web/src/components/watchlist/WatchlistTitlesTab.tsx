@@ -7,6 +7,7 @@ import ViewTransitionLink from "@/components/ViewTransitionLink";
 import WatchlistTitleCard from "@/components/watchlist/WatchlistTitleCard";
 import { useOverlayPrefs } from "@/hooks/useOverlayPrefs";
 import { useAppLanguage, useT } from "@/i18n";
+import { useRequestAction } from "@/hooks/useRequestAction";
 import { useSubmitMediaRequest } from "@/hooks/useSubmitMediaRequest";
 import { useWatchlistTitleToggle } from "@/hooks/useWatchlistTitleToggle";
 import { cardGridClasses } from "@/lib/uiCustomization";
@@ -42,6 +43,7 @@ export default function WatchlistTitlesTab({
   const language = useAppLanguage();
   const { prefs: overlayPrefs } = useOverlayPrefs();
   const { submit, isSubmitting } = useSubmitMediaRequest();
+  const controls = useRequestAction();
   const watchlist = useWatchlistTitleToggle();
   const entries = useMemo(() => {
     const now = new Date();
@@ -107,29 +109,40 @@ export default function WatchlistTitlesTab({
         </ViewTransitionLink>
       </section>
       <div className={cardGridClasses("large")}>
-        {entries.map(({ title, status }) => (
-          <WatchlistTitleCard
-            key={`${title.media_type}-${title.tmdb_id}`}
-            title={title}
-            status={status}
-            overlayPrefs={overlayPrefs}
-            onRequest={() =>
-              submit({
-                media_type: title.media_type,
-                tmdb_id: title.tmdb_id,
-                title: title.title,
-                year: title.year,
-                poster_path: title.poster_path,
-                availability: "missing",
-                request: title.request,
-              })
-            }
-            isRequesting={isSubmitting(title)}
-            onRemove={() => watchlist.toggle({ ...title, in_watchlist: true })}
-            isRemoving={watchlist.isPending(title)}
-          />
-        ))}
+        {entries.map(({ title, status }) => {
+          const target = {
+            type: "create",
+            mediaType: title.media_type,
+            tmdbID: title.tmdb_id,
+            title: title.title,
+          } as const;
+          return (
+            <WatchlistTitleCard
+              key={`${title.media_type}-${title.tmdb_id}`}
+              title={title}
+              status={status}
+              overlayPrefs={overlayPrefs}
+              onRequest={() =>
+                controls.request(target, () =>
+                  submit({
+                    media_type: title.media_type,
+                    tmdb_id: title.tmdb_id,
+                    title: title.title,
+                    year: title.year,
+                    poster_path: title.poster_path,
+                    availability: "missing",
+                    request: title.request,
+                  }),
+                )
+              }
+              isRequesting={isSubmitting(title) || controls.isPending(target)}
+              onRemove={() => watchlist.toggle({ ...title, in_watchlist: true })}
+              isRemoving={watchlist.isPending(title)}
+            />
+          );
+        })}
       </div>
+      {controls.dialog}
     </div>
   );
 }

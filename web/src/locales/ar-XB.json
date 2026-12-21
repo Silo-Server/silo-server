@@ -125073,6 +125073,12 @@
       "value": "\u200F\u202EReport an Issue\u202C"
     }
   ],
+  "web.detail.actions.request": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest\u202C"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -152323,6 +152329,270 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.requests.system.actionFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThat didn’t go through. Try again.\u202C"
+    }
+  ],
+  "web.requests.system.actionFor": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "action"
+    },
+    {
+      "type": 0,
+      "value": "\u202E: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.system.allEmpty": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThere are no requests yet.\u202C"
+    }
+  ],
+  "web.requests.system.allIntro": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEvery request on this server, newest first.\u202C"
+    }
+  ],
+  "web.requests.system.another": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMake another request\u202C"
+    }
+  ],
+  "web.requests.system.cannotFinish": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis request needs a choice this page can’t show, so it can’t be finished here.\u202C"
+    }
+  ],
+  "web.requests.system.choose": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose…\u202C"
+    }
+  ],
+  "web.requests.system.chooseError": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose an option.\u202C"
+    }
+  ],
+  "web.requests.system.earlier": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEarlier requests\u202C"
+    }
+  ],
+  "web.requests.system.earlierFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t check for earlier requests.\u202C"
+    }
+  ],
+  "web.requests.system.earlierIntro": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMade before this server changed how it runs requests. They are still on their way.\u202C"
+    }
+  ],
+  "web.requests.system.enterError": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEnter a value.\u202C"
+    }
+  ],
+  "web.requests.system.formOutdated": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe form changed. Check your choices and send it again.\u202C"
+    }
+  ],
+  "web.requests.system.loadMoreFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t load more requests.\u202C"
+    }
+  ],
+  "web.requests.system.loading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELoading requests…\u202C"
+    }
+  ],
+  "web.requests.system.noOptions": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThere is nothing you can choose here.\u202C"
+    }
+  ],
+  "web.requests.system.notReady": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequests are unavailable right now\u202C"
+    }
+  ],
+  "web.requests.system.offline": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E isn’t available right now. You can see requests, but not make or change them.\u202C"
+    }
+  ],
+  "web.requests.system.offlineUnnamed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe request system isn’t available right now. You can see requests, but not make or change them.\u202C"
+    }
+  ],
+  "web.requests.system.phase.attention": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENeeds attention\u202C"
+    }
+  ],
+  "web.requests.system.phase.done": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDone\u202C"
+    }
+  ],
+  "web.requests.system.phase.ended": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEnded\u202C"
+    }
+  ],
+  "web.requests.system.phase.removed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERemoved\u202C"
+    }
+  ],
+  "web.requests.system.phase.waiting": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWaiting\u202C"
+    }
+  ],
+  "web.requests.system.phase.working": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIn progress\u202C"
+    }
+  ],
+  "web.requests.system.queue": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EQueue\u202C"
+    }
+  ],
+  "web.requests.system.queueEmpty": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENothing is waiting for approval.\u202C"
+    }
+  ],
+  "web.requests.system.queueFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t load the requests.\u202C"
+    }
+  ],
+  "web.requests.system.queueIntro": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequests that wait for your decision, newest first.\u202C"
+    }
+  ],
+  "web.requests.system.recordChanged": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis request has changed since you opened it. Check it and try again.\u202C"
+    }
+  ],
+  "web.requests.system.requestedBy": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequested by \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.requests.system.required": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequired\u202C"
+    }
+  ],
+  "web.requests.system.show": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequests to show\u202C"
+    }
+  ],
+  "web.requests.system.unconfirmed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWe couldn’t confirm that it went through. Trying again won’t send it twice.\u202C"
+    }
+  ],
+  "web.requests.system.updated": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest updated\u202C"
+    }
+  ],
+  "web.requests.system.updatingForm": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUpdating the form…\u202C"
+    }
+  ],
+  "web.requests.system.viewAll": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAll requests\u202C"
+    }
+  ],
+  "web.requests.system.viewWaiting": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWaiting for approval\u202C"
+    }
+  ],
+  "web.requests.system.yoursIntro": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequests from your account, newest first.\u202C"
+    }
+  ],
+  "web.requests.system.yoursIntroProfile": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequests this profile made, newest first.\u202C"
     }
   ],
   "web.requests.title": [

@@ -64,6 +64,9 @@ vi.mock("@/hooks/queries/useRequests", () => ({
       : { kind: mocks.state };
   },
 }));
+vi.mock("./usePluginSeasonRequest", () => ({
+  usePluginSeasonRequest: (request: unknown) => request,
+}));
 vi.mock("@/hooks/useEpisodeSpoilerPrefs", () => ({
   useEpisodeSpoilerPrefs: () => mocks.spoilers,
 }));

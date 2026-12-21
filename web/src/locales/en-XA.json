@@ -129285,6 +129285,12 @@
       "value": "⟦Ŕéþöŕţ åñ Îššûé~~~~~~⟧"
     }
   ],
+  "web.detail.actions.request": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéǫûéšţ~~~⟧"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -157687,6 +157693,278 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.requests.system.actionFailed": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥåţ đîđñ’ţ ĝö ţĥŕöûĝĥ. Ţŕý åĝåîñ.~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.requests.system.actionFor": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "action"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "~⟧"
+    }
+  ],
+  "web.requests.system.allEmpty": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥéŕé åŕé ñö ŕéǫûéšţš ýéţ.~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.requests.system.allIntro": [
+    {
+      "type": 0,
+      "value": "⟦Éṽéŕý ŕéǫûéšţ öñ ţĥîš šéŕṽéŕ, ñéŵéšţ ƒîŕšţ.~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.requests.system.another": [
+    {
+      "type": 0,
+      "value": "⟦Ṁåķé åñöţĥéŕ ŕéǫûéšţ~~~~~~~~⟧"
+    }
+  ],
+  "web.requests.system.cannotFinish": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš ŕéǫûéšţ ñééđš å çĥöîçé ţĥîš þåĝé çåñ’ţ šĥöŵ, šö îţ çåñ’ţ ƀé ƒîñîšĥéđ ĥéŕé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.requests.system.choose": [
+    {
+      "type": 0,
+      "value": "⟦Çĥööšé…~~~⟧"
+    }
+  ],
+  "web.requests.system.chooseError": [
+    {
+      "type": 0,
+      "value": "⟦Çĥööšé åñ öþţîöñ.~~~~~~~⟧"
+    }
+  ],
+  "web.requests.system.earlier": [
+    {
+      "type": 0,
+      "value": "⟦Éåŕļîéŕ ŕéǫûéšţš~~~~~~~⟧"
+    }
+  ],
+  "web.requests.system.earlierFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ çĥéçķ ƒöŕ éåŕļîéŕ ŕéǫûéšţš.~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.requests.system.earlierIntro": [
+    {
+      "type": 0,
+      "value": "⟦Ṁåđé ƀéƒöŕé ţĥîš šéŕṽéŕ çĥåñĝéđ ĥöŵ îţ ŕûñš ŕéǫûéšţš. Ţĥéý åŕé šţîļļ öñ ţĥéîŕ ŵåý.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.requests.system.enterError": [
+    {
+      "type": 0,
+      "value": "⟦Éñţéŕ å ṽåļûé.~~~~~~⟧"
+    }
+  ],
+  "web.requests.system.formOutdated": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé ƒöŕɱ çĥåñĝéđ. Çĥéçķ ýöûŕ çĥöîçéš åñđ šéñđ îţ åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.requests.system.loadMoreFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ ļöåđ ɱöŕé ŕéǫûéšţš.~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.requests.system.loading": [
+    {
+      "type": 0,
+      "value": "⟦Ļöåđîñĝ ŕéǫûéšţš…~~~~~~~⟧"
+    }
+  ],
+  "web.requests.system.noOptions": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥéŕé îš ñöţĥîñĝ ýöû çåñ çĥööšé ĥéŕé.~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.requests.system.notReady": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéǫûéšţš åŕé ûñåṽåîļåƀļé ŕîĝĥţ ñöŵ~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.requests.system.offline": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " îšñ’ţ åṽåîļåƀļé ŕîĝĥţ ñöŵ. Ýöû çåñ šéé ŕéǫûéšţš, ƀûţ ñöţ ɱåķé öŕ çĥåñĝé ţĥéɱ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.requests.system.offlineUnnamed": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé ŕéǫûéšţ šýšţéɱ îšñ’ţ åṽåîļåƀļé ŕîĝĥţ ñöŵ. Ýöû çåñ šéé ŕéǫûéšţš, ƀûţ ñöţ ɱåķé öŕ çĥåñĝé ţĥéɱ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.requests.system.phase.attention": [
+    {
+      "type": 0,
+      "value": "⟦Ñééđš åţţéñţîöñ~~~~~~⟧"
+    }
+  ],
+  "web.requests.system.phase.done": [
+    {
+      "type": 0,
+      "value": "⟦Đöñé~~⟧"
+    }
+  ],
+  "web.requests.system.phase.ended": [
+    {
+      "type": 0,
+      "value": "⟦Éñđéđ~~⟧"
+    }
+  ],
+  "web.requests.system.phase.removed": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéɱöṽéđ~~~⟧"
+    }
+  ],
+  "web.requests.system.phase.waiting": [
+    {
+      "type": 0,
+      "value": "⟦Ŵåîţîñĝ~~~⟧"
+    }
+  ],
+  "web.requests.system.phase.working": [
+    {
+      "type": 0,
+      "value": "⟦Îñ þŕöĝŕéšš~~~~~⟧"
+    }
+  ],
+  "web.requests.system.queue": [
+    {
+      "type": 0,
+      "value": "⟦Ǫûéûé~~⟧"
+    }
+  ],
+  "web.requests.system.queueEmpty": [
+    {
+      "type": 0,
+      "value": "⟦Ñöţĥîñĝ îš ŵåîţîñĝ ƒöŕ åþþŕöṽåļ.~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.requests.system.queueFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ ļöåđ ţĥé ŕéǫûéšţš.~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.requests.system.queueIntro": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéǫûéšţš ţĥåţ ŵåîţ ƒöŕ ýöûŕ đéçîšîöñ, ñéŵéšţ ƒîŕšţ.~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.requests.system.recordChanged": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš ŕéǫûéšţ ĥåš çĥåñĝéđ šîñçé ýöû öþéñéđ îţ. Çĥéçķ îţ åñđ ţŕý åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.requests.system.requestedBy": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéǫûéšţéđ ƀý "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~⟧"
+    }
+  ],
+  "web.requests.system.required": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéǫûîŕéđ~~~~⟧"
+    }
+  ],
+  "web.requests.system.show": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéǫûéšţš ţö šĥöŵ~~~~~~~⟧"
+    }
+  ],
+  "web.requests.system.unconfirmed": [
+    {
+      "type": 0,
+      "value": "⟦Ŵé çöûļđñ’ţ çöñƒîŕɱ ţĥåţ îţ ŵéñţ ţĥŕöûĝĥ. Ţŕýîñĝ åĝåîñ ŵöñ’ţ šéñđ îţ ţŵîçé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.requests.system.updated": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéǫûéšţ ûþđåţéđ~~~~~~⟧"
+    }
+  ],
+  "web.requests.system.updatingForm": [
+    {
+      "type": 0,
+      "value": "⟦Ûþđåţîñĝ ţĥé ƒöŕɱ…~~~~~~~~⟧"
+    }
+  ],
+  "web.requests.system.viewAll": [
+    {
+      "type": 0,
+      "value": "⟦Åļļ ŕéǫûéšţš~~~~~⟧"
+    }
+  ],
+  "web.requests.system.viewWaiting": [
+    {
+      "type": 0,
+      "value": "⟦Ŵåîţîñĝ ƒöŕ åþþŕöṽåļ~~~~~~~~⟧"
+    }
+  ],
+  "web.requests.system.yoursIntro": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéǫûéšţš ƒŕöɱ ýöûŕ åççöûñţ, ñéŵéšţ ƒîŕšţ.~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.requests.system.yoursIntroProfile": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéǫûéšţš ţĥîš þŕöƒîļé ɱåđé, ñéŵéšţ ƒîŕšţ.~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.requests.title": [

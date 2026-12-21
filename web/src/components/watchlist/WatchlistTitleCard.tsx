@@ -8,6 +8,7 @@ import CardOverlays from "@/components/overlays/CardOverlays";
 import { RequestDownloadBar } from "@/components/overlays/RequestDownloadBar";
 import { RequestAction, WatchlistAction } from "@/components/RequestPosterCard";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
+import { usePluginTitle } from "@/hooks/queries/useRequestSystem";
 import { numberText, useT } from "@/i18n";
 import {
   formatMediaType,
@@ -20,6 +21,7 @@ import {
   requestDownloadBarPercent,
   type CardOverlayPrefs,
 } from "@/lib/overlays";
+import { isOpenRecord } from "@/lib/requestSystem";
 import { cn } from "@/lib/utils";
 import type { WatchlistTitleStatus } from "@/lib/watchlistTitles";
 
@@ -31,7 +33,7 @@ import type { WatchlistTitleStatus } from "@/lib/watchlistTitles";
  */
 export default function WatchlistTitleCard({
   title,
-  status,
+  status: titleStatus,
   overlayPrefs,
   onRequest,
   isRequesting = false,
@@ -50,6 +52,22 @@ export default function WatchlistTitleCard({
   isRemoving?: boolean;
 }) {
   const t = useT();
+  const plugin = usePluginTitle(title);
+  // A plugin that runs requests says in its own words where the title stands.
+  // A title TMDB lost has to be found again first.
+  const status: WatchlistTitleStatus =
+    plugin && !titleStatus.attention
+      ? {
+          ...titleStatus,
+          ...(plugin.record && {
+            badge: plugin.record.label,
+            badgeIcon: null,
+            caption: plugin.record.label,
+          }),
+          requestable:
+            plugin.requestable && !(plugin.record !== undefined && isOpenRecord(plugin.record)),
+        }
+      : titleStatus;
   const href = requestDetailHref(title.media_type, title.tmdb_id);
   const meta = [formatMediaType(title.media_type), title.year ? numberText(title.year) : null]
     .filter(Boolean)
