@@ -31,6 +31,7 @@ import { isFirefoxEngine, isWebKitEngine } from "@/hooks/useImmediateSidebarColl
 import { prefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { SIDEBAR_DETAILS_REVEAL_DEADLINE_MS } from "@/components/sidebarItemNavigation";
 import { markCriticalContentLoaded } from "@/lib/startupPriority";
+import { homeBannerHint } from "@/utils/storage";
 
 const MAX_CONCURRENT_SECTION_REQUESTS = 5;
 const SKELETON_CARD_COUNT = 7;
@@ -63,9 +64,26 @@ export default function Home() {
     .join("|");
   const cacheResetKey = `${homeRefreshSignal}:${layoutResetKey}`;
   const [initialCachedSections] = useState(() => readCachedHomeSections(queryClient, layout));
+  // Home mounted while the sidebar is still collapsed for a title's details,
+  // so it opens again as Home appears. Only then do cached rows wait out
+  // Home's first commit (see DeferredHomeSection): rows another screen loaded
+  // a moment ago, such as the profile picker, draw at once.
+  const [sidebarReturning] = useState(sidebarVisuallyCollapsed);
   const cacheResetKeyRef = useRef(cacheResetKey);
 
   const [loadedSections, setLoadedSections] = useState(initialCachedSections);
+  // Rows the layout brought are cached by the time it arrives. Read them in
+  // the render that first draws the layout, not in the effect below, which
+  // runs after the browser may have painted those rows as loading and then
+  // removed the empty ones, moving every row below.
+  const [readCacheFor, setReadCacheFor] = useState(cacheResetKey);
+  if (readCacheFor !== cacheResetKey) {
+    setReadCacheFor(cacheResetKey);
+    const cachedSections = readCachedHomeSections(queryClient, layout);
+    setLoadedSections((current) =>
+      mapsHaveSameEntries(current, cachedSections) ? current : cachedSections,
+    );
+  }
   const [failedIds, setFailedIds] = useState<Set<string>>(new Set());
   const [inFlightIds, setInFlightIds] = useState<Set<string>>(new Set());
   const [completedIds, setCompletedIds] = useState<Set<string>>(() =>
@@ -339,6 +357,12 @@ export default function Home() {
   };
   const heroSlot = renderHeroSlot(viewModel.hero, retrySection, refreshSection, sectionTitle, t);
   const hasHeroSlot = heroSlot !== null;
+  // Remember whether this profile's Home has a banner once that is settled,
+  // so the next cold load's skeleton reserves one only when it will be drawn.
+  const heroSettled = data !== undefined && viewModel.hero?.state !== "loading";
+  useEffect(() => {
+    if (heroSettled) homeBannerHint.set(hasHeroSlot);
+  }, [heroSettled, hasHeroSlot]);
   const rowPlaceholderHeight = carouselIntrinsicHeight(cardPresentation.poster_size);
   // Rows count toward the eager budget by layout position: a loading or
   // failed row still holds its place on screen, a row that came back empty
@@ -346,7 +370,7 @@ export default function Home() {
   let layoutRowIndex = 0;
 
   if (isLoading && !data) {
-    return <HomePageSkeleton />;
+    return <HomePageSkeleton banner={homeBannerHint.get()} />;
   }
 
   if (isError && !data) {
@@ -386,7 +410,7 @@ export default function Home() {
                 key={slot.layout.id}
                 section={slot.section}
                 eager={rowIndex < EAGER_HOME_ROW_COUNT}
-                deferFirstCommit={initialCachedSections.has(slot.layout.id)}
+                deferFirstCommit={sidebarReturning && initialCachedSections.has(slot.layout.id)}
                 priority={rowIndex === 0 && !hasHeroSlot}
                 onNearEnd={completeSection}
                 restorationReady={rowRestorationReady}
@@ -524,6 +548,14 @@ function shouldWaitForSidebarReturn(): boolean {
     (isWebKitEngine(userAgent) || isFirefoxEngine(userAgent)) &&
     window.matchMedia(DESKTOP_SIDEBAR_QUERY).matches &&
     !prefersReducedMotion() &&
+    sidebarVisuallyCollapsed()
+  );
+}
+
+/** The sidebar is collapsed for a title's details (Layout publishes this). */
+function sidebarVisuallyCollapsed(): boolean {
+  return (
+    typeof document !== "undefined" &&
     document.documentElement.dataset.sidebarVisualCollapsed === "true"
   );
 }
@@ -655,10 +687,10 @@ function renderHeroSlot(
   return <Skeleton className={`${HERO_BANNER_SIZE} w-full rounded-[1.8rem]`} />;
 }
 
-function HomePageSkeleton() {
+function HomePageSkeleton({ banner }: { banner: boolean }) {
   return (
     <div className="space-y-8 py-4">
-      <Skeleton className={`${HERO_BANNER_SIZE} w-full rounded-[1.8rem]`} />
+      {banner && <Skeleton className={`${HERO_BANNER_SIZE} w-full rounded-[1.8rem]`} />}
       {Array.from({ length: 3 }).map((_, i) => (
         <div key={i} className="space-y-3 px-4 sm:px-6 lg:px-12">
           <Skeleton className="h-6 w-48" />
