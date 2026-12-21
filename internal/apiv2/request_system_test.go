@@ -62,7 +62,9 @@ func (f *fakeRequestSystem) Status(_ context.Context, viewer portal.Viewer) (*po
 	if err := f.ready(viewer); err != nil {
 		return nil, err
 	}
-	return &portal.Status{System: &portal.System{Name: "Example Requests", MediaTypes: []string{"movie", "series"}, Ready: true}, Allowed: true, Approves: []string{"movie"}}, nil
+	return &portal.Status{System: &portal.System{
+		Owner: requestsystem.Owner{PluginID: "silo.requests.example", CapabilityID: "requests"}, Name: "Example Requests", MediaTypes: []string{"movie", "series"}, Ready: true,
+	}, Allowed: true, Approves: []string{"movie"}, Waiting: 3}, nil
 }
 
 func (f *fakeRequestSystem) Titles(_ context.Context, viewer portal.Viewer, titles []*pluginv1.RequestTitle) ([]portal.Title, error) {

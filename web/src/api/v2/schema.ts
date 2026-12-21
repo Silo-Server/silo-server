@@ -44219,6 +44219,8 @@ export interface components {
       allowed: boolean;
       /** @description Media types whose requests the viewer may approve or decline. Empty hides the queue */
       approves: string[];
+      /** @example requests */
+      capability_id?: string;
       /** @description Kinds of title that can be requested: movie, series */
       media_types: string[];
       /**
@@ -44226,6 +44228,11 @@ export interface components {
        * @example Silo Requests
        */
       name: string;
+      /**
+       * @description With capability_id, names the active request system to the request permission operations
+       * @example silo.requests
+       */
+      plugin_id?: string;
       /** @description False while the plugin is not set up or not running. Requests can still be read */
       ready: boolean;
       /** @description Opaque revision of this document */
@@ -44241,6 +44248,12 @@ export interface components {
        * @example 1
        */
       vocabulary: number;
+      /**
+       * Format: int64
+       * @description How many requests wait for the viewer to approve or decline them
+       * @example 3
+       */
+      waiting: number;
     };
     RequestSystemTitle: {
       media_type: string;

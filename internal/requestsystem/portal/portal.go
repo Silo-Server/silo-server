@@ -13,6 +13,7 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
+	contract "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/requestsystem"
 
 	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
 	"github.com/Silo-Server/silo-server/internal/requestsystem"
@@ -77,6 +78,9 @@ type Access interface {
 	CheckTitleAccess(ctx context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, tmdbID int) error
 	SeesHousehold(ctx context.Context, viewer mediarequests.Viewer) (bool, error)
 	CheckTitleRequest(ctx context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, tmdbID int) (*mediarequests.RequestTitle, error)
+	// WatchlistRequestStates tells which titles the built-in system has an
+	// open request for.
+	WatchlistRequestStates(ctx context.Context, viewer mediarequests.Viewer, titles []mediarequests.WatchlistTitle) (map[mediarequests.WatchlistKey]mediarequests.RequestState, error)
 }
 
 // Permissions says what a person holds. It must agree with what the store
@@ -100,6 +104,7 @@ type Records interface {
 	GetRecords(ctx context.Context, owner requestsystem.Owner, ids []string) ([]*pluginv1.RequestRecord, error)
 	TitleRecords(ctx context.Context, owner requestsystem.Owner, titles []*pluginv1.RequestTitle) ([][]*pluginv1.RequestRecord, error)
 	ListRecords(ctx context.Context, owner requestsystem.Owner, filter requestsystem.ListFilter, after *requestsystem.Cursor, limit int) ([]*pluginv1.RequestRecord, *requestsystem.Cursor, error)
+	CountRecords(ctx context.Context, owner requestsystem.Owner, filter requestsystem.ListFilter) (int, error)
 	Sources(ctx context.Context, owner requestsystem.Owner, ids []string) (map[string]requestsystem.Source, error)
 	Answered(ctx context.Context, owner requestsystem.Owner, req *pluginv1.RequestActionRequest, source requestsystem.Source) (*pluginv1.RequestActionResponse, error)
 	Act(ctx context.Context, owner requestsystem.Owner, plugin requestsystem.Plugin, req *pluginv1.RequestActionRequest, source requestsystem.Source) (*pluginv1.RequestActionResponse, error)
@@ -217,6 +222,8 @@ type Status struct {
 	Allowed bool
 	// Approves lists the media types whose requests the viewer may decide on.
 	Approves []string
+	// Waiting is how many requests wait for their decision.
+	Waiting int
 }
 
 // Status reports the active system and what the viewer may do with it.
@@ -234,6 +241,15 @@ func (s *Service) Status(ctx context.Context, viewer Viewer) (*Status, error) {
 		out.Allowed = out.Allowed || grants.has(mediaType, requestsystem.PermissionRequest)
 		if mayApprove(grants, mediaType) {
 			out.Approves = append(out.Approves, mediaType)
+		}
+	}
+	if len(out.Approves) > 0 {
+		filter, err := s.filter(ctx, system, viewer, grants, ViewQueue)
+		if err != nil {
+			return nil, err
+		}
+		if out.Waiting, err = s.records.CountRecords(ctx, system.Owner, filter); err != nil {
+			return nil, err
 		}
 	}
 	if out.Allowed {
@@ -552,6 +568,11 @@ func (s *Service) Act(ctx context.Context, viewer Viewer, action Action) (*plugi
 	} else {
 		mediaType, grants, err = s.recordToChange(ctx, system, viewer, action)
 	}
+	if errors.Is(err, mediarequests.ErrAlreadyRequested) {
+		return &pluginv1.RequestActionResponse{Result: &pluginv1.RequestActionResponse_Refused{
+			Refused: &pluginv1.RequestRefused{Code: contract.RefusedRequested, Message: "This title is already requested."},
+		}}, nil
+	}
 	if errors.Is(err, errNotOffered) {
 		return &pluginv1.RequestActionResponse{Result: &pluginv1.RequestActionResponse_Stale{
 			Stale: &pluginv1.RequestStale{RecordId: action.RecordID},
@@ -601,6 +622,14 @@ func (s *Service) titleToRequest(ctx context.Context, system *System, viewer Vie
 	}
 	if !grants.has(action.MediaType, requestsystem.PermissionRequest) {
 		return nil, nil, ErrForbidden
+	}
+	// The built-in system finishes what it had open when the plugin took over.
+	open, err := s.access.WatchlistRequestStates(ctx, viewer.Viewer, []mediarequests.WatchlistTitle{{MediaType: title.MediaType, TMDBID: action.TMDBID}})
+	if err != nil {
+		return nil, nil, err
+	}
+	if open[mediarequests.WatchlistKey{MediaType: title.MediaType, TMDBID: action.TMDBID}].Status != "" {
+		return nil, nil, mediarequests.ErrAlreadyRequested
 	}
 	return title, grants, nil
 }

@@ -235,24 +235,11 @@ func (s *Service) CreateRequest(ctx context.Context, viewer mediarequests.Viewer
 }
 
 func (s *Service) create(ctx context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, tmdbID int, seasons []int, origin string) (string, error) {
-	// The built-in system may still be finishing one for the title.
-	state, err := s.builtInState(ctx, viewer, mediaType, tmdbID)
-	if err != nil {
-		return "", err
-	}
-	if state.Status != "" {
-		return "", mediarequests.ErrAlreadyRequested
-	}
 	action := portal.Action{ID: "create", Kind: kindCreate, MediaType: string(mediaType), TMDBID: tmdbID, Origin: origin}
 	for _, season := range seasons {
 		action.Seasons = append(action.Seasons, int32(season)) //nolint:gosec // validated by the API
 	}
 	return s.perform(ctx, viewer, action)
-}
-
-func (s *Service) builtInState(ctx context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, tmdbID int) (mediarequests.RequestState, error) {
-	states, err := s.builtIn.WatchlistRequestStates(ctx, viewer, []mediarequests.WatchlistTitle{{MediaType: mediaType, TMDBID: tmdbID}})
-	return states[mediarequests.WatchlistKey{MediaType: mediaType, TMDBID: tmdbID}], err
 }
 
 // GetRequest reads a request of either system.

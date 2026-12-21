@@ -183,8 +183,7 @@ func TestOlderClientsReadStates(t *testing.T) {
 	}
 }
 
-// A create goes to the active system, unless the built-in one still has the
-// title: two systems must not order it both.
+// A create goes to the system that runs requests, and to no other.
 func TestCreateGoesToOneSystem(t *testing.T) {
 	b := &both{response: done(recordID(1)), records: map[int][]*portal.Record{1: {record(1, waiting, pending)}}}
 	got, err := b.service().CreateRequest(t.Context(), me, mediarequests.CreateRequestInput{MediaType: movie, TMDBID: 1})
@@ -194,11 +193,6 @@ func TestCreateGoesToOneSystem(t *testing.T) {
 	sent := b.acted[0]
 	if sent.Interactive || sent.SubmissionID == "" || sent.TMDBID != 1 || sent.Origin != "direct" {
 		t.Errorf("sent %+v", sent)
-	}
-
-	b = &both{old: map[int]mediarequests.RequestState{1: {Status: mediarequests.StatusQueued}}}
-	if _, err := b.service().CreateRequest(t.Context(), me, mediarequests.CreateRequestInput{MediaType: movie, TMDBID: 1}); !errors.Is(err, mediarequests.ErrAlreadyRequested) || len(b.acted) != 0 {
-		t.Errorf("a title the built-in system still has = %v, sent %v", err, b.acted)
 	}
 
 	b = &both{inactive: true}

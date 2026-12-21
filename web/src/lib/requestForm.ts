@@ -81,7 +81,11 @@ function isEmpty(value: RequestFieldValue | undefined): boolean {
   return typeof value === "string" ? value.trim() === "" : Array.isArray(value) && !value.length;
 }
 
-/** The values to send: only fields on the form, and none left empty. */
+/**
+ * The values to send: only fields on the form, and none left empty. A list is
+ * always sent, so the plugin can tell one the person emptied from one it was
+ * not told about.
+ */
 export function submittedValues(
   form: RequestSystemForm,
   values: RequestFormValues,
@@ -89,6 +93,7 @@ export function submittedValues(
   return Object.fromEntries(
     form.fields.flatMap((field) => {
       const value = isInputField(field) ? values[field.id] : undefined;
+      if (field.type === "multiselect") return [[field.id, value ?? []]];
       return value === undefined || isEmpty(value) ? [] : [[field.id, value]];
     }),
   );

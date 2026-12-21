@@ -48,10 +48,13 @@ export function systemStatus(change: Partial<RequestSystemStatus> = {}): Request
     allowed: true,
     active: true,
     name: "Plugin",
+    plugin_id: "a.plugin",
+    capability_id: "requests",
     vocabulary: 1,
     media_types: ["movie", "series"],
     ready: true,
     approves: [],
+    waiting: 0,
     ...change,
   };
 }

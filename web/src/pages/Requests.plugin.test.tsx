@@ -78,10 +78,11 @@ describe("Requests while a plugin runs them", () => {
     };
     const server = requestServer({
       ...routes,
-      "GET /request-system/status": () => json(systemStatus({ approves: ["movie"] })),
+      "GET /request-system/status": () => json(systemStatus({ approves: ["movie"], waiting: 1 })),
     });
     open("queue");
     expect(await screen.findByText("Sam")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /^Queue/ })).toHaveTextContent("1, 1 needs approval");
     expect(screen.getByRole("button", { name: "Allow it: Requested Movie" })).toBeInTheDocument();
     const list = server.calls.find((call) => call.route === "GET /request-system/requests");
     expect(list?.url.searchParams.get("view")).toBe("queue");

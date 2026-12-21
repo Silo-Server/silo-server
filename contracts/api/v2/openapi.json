@@ -65911,6 +65911,12 @@
             },
             "type": "array"
           },
+          "capability_id": {
+            "examples": [
+              "requests"
+            ],
+            "type": "string"
+          },
           "media_types": {
             "description": "Kinds of title that can be requested: movie, series",
             "items": {
@@ -65922,6 +65928,13 @@
             "description": "The active request system's name",
             "examples": [
               "Silo Requests"
+            ],
+            "type": "string"
+          },
+          "plugin_id": {
+            "description": "With capability_id, names the active request system to the request permission operations",
+            "examples": [
+              "silo.requests"
             ],
             "type": "string"
           },
@@ -65950,6 +65963,14 @@
             ],
             "format": "int64",
             "type": "integer"
+          },
+          "waiting": {
+            "description": "How many requests wait for the viewer to approve or decline them",
+            "examples": [
+              3
+            ],
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
@@ -65959,6 +65980,7 @@
           "media_types",
           "ready",
           "approves",
+          "waiting",
           "revision",
           "state",
           "allowed"

@@ -12,6 +12,7 @@ import RequestPosterCard from "@/components/RequestPosterCard";
 import { PluginRequests } from "@/components/requests/PluginRequests";
 import { RequestSystemOffline } from "@/components/requests/RequestSystemOffline";
 import { RequestSystemQueue } from "@/components/requests/RequestSystemQueue";
+import { WaitingRequestsText } from "@/components/requests/WaitingRequestsText";
 import { RequestStatusBadge } from "@/components/RequestStatusBadge";
 import SearchBar from "@/components/SearchBar";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
@@ -140,6 +141,7 @@ function RequestsTabs({ mayRequest }: { mayRequest: boolean }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const system = useRequestSystemStatus();
   const showQueue = (system.data?.approves.length ?? 0) > 0;
+  const waiting = system.data?.waiting ?? 0;
   const requestedTab = normalizeRequestTab(searchParams.get("tab"));
   // Keep a linked queue open until the status says whose it is.
   const mayShow = {
@@ -207,6 +209,11 @@ function RequestsTabs({ mayRequest }: { mayRequest: boolean }) {
             {showQueue ? (
               <TabsTrigger value="queue" className="flex-none px-3">
                 {t("web.requests.system.queue")}
+                {waiting > 0 ? (
+                  <span className="bg-primary text-primary-foreground ms-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[0.625rem] font-semibold tabular-nums">
+                    <WaitingRequestsText count={waiting} />
+                  </span>
+                ) : null}
               </TabsTrigger>
             ) : null}
           </TabsList>

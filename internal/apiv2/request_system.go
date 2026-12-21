@@ -30,6 +30,11 @@ const (
 	opPerformRequestAction     = "performRequestAction"
 
 	requestSystemVocabulary = 1
+
+	requestSystemSort       = "created_at:desc"
+	requestSystemTiebreaker = "id:desc"
+
+	requestActionCreate = "create"
 )
 
 // RequestSystemService is the slice of *portal.Service the operations use.
@@ -43,12 +48,15 @@ type RequestSystemService interface {
 
 type RequestSystemStatus struct {
 	Capability
-	Active     bool     `json:"active" doc:"Whether a plugin runs requests on this server. When false, the /requests operations are the request system and the others here answer 409 capability_disabled"`
-	Name       string   `json:"name" doc:"The active request system's name" example:"Silo Requests"`
-	Vocabulary int      `json:"vocabulary" doc:"Newest form vocabulary this server speaks" example:"1"`
-	MediaTypes []string `json:"media_types" doc:"Kinds of title that can be requested: movie, series"`
-	Ready      bool     `json:"ready" doc:"False while the plugin is not set up or not running. Requests can still be read"`
-	Approves   []string `json:"approves" doc:"Media types whose requests the viewer may approve or decline. Empty hides the queue"`
+	Active       bool     `json:"active" doc:"Whether a plugin runs requests on this server. When false, the /requests operations are the request system and the others here answer 409 capability_disabled"`
+	Name         string   `json:"name" doc:"The active request system's name" example:"Silo Requests"`
+	PluginID     string   `json:"plugin_id,omitempty" doc:"With capability_id, names the active request system to the request permission operations" example:"silo.requests"`
+	CapabilityID string   `json:"capability_id,omitempty" example:"requests"`
+	Vocabulary   int      `json:"vocabulary" doc:"Newest form vocabulary this server speaks" example:"1"`
+	MediaTypes   []string `json:"media_types" doc:"Kinds of title that can be requested: movie, series"`
+	Ready        bool     `json:"ready" doc:"False while the plugin is not set up or not running. Requests can still be read"`
+	Approves     []string `json:"approves" doc:"Media types whose requests the viewer may approve or decline. Empty hides the queue"`
+	Waiting      int      `json:"waiting" doc:"How many requests wait for the viewer to approve or decline them" example:"3"`
 }
 
 type RequestSystemStatusOutput struct {
@@ -293,6 +301,7 @@ func (reg *Registry) getRequestSystemStatus(ctx context.Context, _ *CapabilityIn
 	}
 	out.Capability = Capability{State: enabledCapabilityState(true), Allowed: &status.Allowed}
 	out.Active, out.Name, out.Ready = true, status.System.Name, status.System.Ready
+	out.PluginID, out.CapabilityID, out.Waiting = status.System.Owner.PluginID, status.System.Owner.CapabilityID, status.Waiting
 	out.MediaTypes, out.Approves = NonNil(status.System.MediaTypes), NonNil(status.Approves)
 	return &RequestSystemStatusOutput{Body: out}, nil
 }
@@ -334,7 +343,7 @@ func (reg *Registry) listRequestSystemRecords(ctx context.Context, cursors *Curs
 	}
 	scope := CursorScope{
 		OperationID: opListRequestSystemRecords, Security: strconv.Itoa(viewer.UserID) + "/" + viewer.ProfileID, Filter: in.View,
-		Sort: "created_at:desc", Tiebreaker: "id:desc",
+		Sort: requestSystemSort, Tiebreaker: requestSystemTiebreaker,
 	}
 	var after *requestsystem.Cursor
 	if in.Cursor != "" {
@@ -377,12 +386,12 @@ func (reg *Registry) getRequestSystemRecord(ctx context.Context, in *RequestSyst
 }
 
 var requestActionKinds = map[string]pluginv1.RequestActionKind{
-	"create":  pluginv1.RequestActionKind_REQUEST_ACTION_KIND_CREATE,
-	"approve": pluginv1.RequestActionKind_REQUEST_ACTION_KIND_APPROVE,
-	"decline": pluginv1.RequestActionKind_REQUEST_ACTION_KIND_DECLINE,
-	"cancel":  pluginv1.RequestActionKind_REQUEST_ACTION_KIND_CANCEL,
-	"retry":   pluginv1.RequestActionKind_REQUEST_ACTION_KIND_RETRY,
-	"other":   pluginv1.RequestActionKind_REQUEST_ACTION_KIND_OTHER,
+	requestActionCreate: pluginv1.RequestActionKind_REQUEST_ACTION_KIND_CREATE,
+	"approve":           pluginv1.RequestActionKind_REQUEST_ACTION_KIND_APPROVE,
+	"decline":           pluginv1.RequestActionKind_REQUEST_ACTION_KIND_DECLINE,
+	"cancel":            pluginv1.RequestActionKind_REQUEST_ACTION_KIND_CANCEL,
+	"retry":             pluginv1.RequestActionKind_REQUEST_ACTION_KIND_RETRY,
+	"other":             pluginv1.RequestActionKind_REQUEST_ACTION_KIND_OTHER,
 }
 
 func (reg *Registry) performRequestAction(ctx context.Context, in *RequestSystemActionInput) (*RequestSystemActionOutput, error) {
@@ -394,9 +403,9 @@ func (reg *Registry) performRequestAction(ctx context.Context, in *RequestSystem
 	switch {
 	case body.SubmissionID == "" && !body.Preview:
 		return nil, validationProblem("body.submission_id", "required", "Send a submission_id unless preview is set.")
-	case body.Kind == "create" && (body.MediaType == "" || body.TMDBID == 0):
+	case body.Kind == requestActionCreate && (body.MediaType == "" || body.TMDBID == 0):
 		return nil, validationProblem("body.tmdb_id", "required", "A create names a title with media_type and tmdb_id.")
-	case body.Kind != "create" && body.RecordID == "":
+	case body.Kind != requestActionCreate && body.RecordID == "":
 		return nil, validationProblem("body.record_id", "required", "Name the request.")
 	}
 	action := portal.Action{
@@ -419,7 +428,7 @@ func (reg *Registry) performRequestAction(ctx context.Context, in *RequestSystem
 	}
 	viewer.Locale = firstLanguage(in.Language)
 	if body.Vocabulary > 0 {
-		viewer.Vocabulary = uint32(min(body.Vocabulary, requestSystemVocabulary)) //nolint:gosec // small and positive
+		viewer.Vocabulary = uint32(min(body.Vocabulary, requestSystemVocabulary))
 	}
 	response, err := svc.Act(ctx, viewer, action)
 	if err != nil {

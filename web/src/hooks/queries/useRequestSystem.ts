@@ -23,6 +23,8 @@ import { useMyMediaRequests } from "./useRequests";
 // Reads for requests run by a plugin. While the built-in system runs, only the
 // status is read, and none of the other queries here start.
 
+const STATUS_POLL_INTERVAL = 60_000;
+
 /** Rows per page of a request list. */
 const RECORDS_PAGE_SIZE = 25;
 
@@ -42,11 +44,18 @@ function titleQuery(ref: RequestTitleRef) {
 
 /** Whether a plugin runs requests, and what the viewer may do with it. */
 export function useRequestSystemStatus(
-  options: { enabled?: boolean; refetchOnMount?: boolean } = {},
+  options: {
+    enabled?: boolean;
+    refetchOnMount?: boolean;
+    /** Reads it again every minute for someone who approves, for a count that stays on screen. */
+    poll?: boolean;
+  } = {},
 ) {
   return useQuery({
     ...statusQuery,
     enabled: options.enabled ?? true,
+    refetchInterval: (query) =>
+      options.poll && query.state.data?.approves.length ? STATUS_POLL_INTERVAL : false,
     ...(options.refetchOnMount !== undefined && { refetchOnMount: options.refetchOnMount }),
   });
 }

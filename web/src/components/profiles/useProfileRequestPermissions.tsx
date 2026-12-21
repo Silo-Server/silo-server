@@ -4,13 +4,13 @@ import {
   getProfileRequestPermissions,
   putProfileRequestPermissions,
   type RequestPermissionSettings,
+  type RequestSystemRef,
 } from "@/api/adminRequestSystem";
 import { isNotFoundProblem, V2ProblemError, v2ErrorText } from "@/api/v2/request";
 import { RequestPermissionFields } from "@/components/requests/RequestPermissionFields";
 import { Button } from "@/components/ui/button";
-import { useAdminRequestSystem } from "@/hooks/queries/admin/requestSystem";
 import { requestKeys } from "@/hooks/queries/keys";
-import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
+import { useRequestSystemStatus } from "@/hooks/queries/useRequestSystem";
 import { useT } from "@/i18n";
 import {
   changedPermissions,
@@ -35,14 +35,10 @@ function countChanges(draft: PermissionDrafts, base: PermissionDrafts): number {
   return changedPermissions(draft, base).length;
 }
 
-/**
- * The plugin whose permissions a household can narrow. The profile operations
- * need its plugin and capability, which only an administrator can read so
- * far: another household's main profile doesn't get this part.
- */
-function useHouseholdRequestSystem(enabled: boolean) {
-  const actingAdmin = useIsActingAdmin();
-  return useAdminRequestSystem({ enabled: enabled && actingAdmin }).data?.active ?? undefined;
+/** The plugin whose permissions a household can narrow. */
+function useHouseholdRequestSystem(enabled: boolean): RequestSystemRef | undefined {
+  const { plugin_id, capability_id } = useRequestSystemStatus({ enabled }).data ?? {};
+  return plugin_id && capability_id ? { plugin_id, capability_id } : undefined;
 }
 
 /**

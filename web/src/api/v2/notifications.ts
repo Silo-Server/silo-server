@@ -36,6 +36,7 @@ function notification(
       "media_type",
       "title",
       "reason",
+      "message",
       "activity_id",
       "issue_id",
       "report_id",

@@ -119,6 +119,25 @@ describe("requesting a title", () => {
     expect(server.actions()[1]!.values).toEqual({ note: "hello" });
   });
 
+  it("sends a list the person emptied, not one it leaves out", async () => {
+    const seasons = field({
+      id: "seasons",
+      type: "multiselect",
+      default: ["2"],
+      options: [
+        { value: "1", label: "Season 1" },
+        { value: "2", label: "Season 2" },
+      ],
+    });
+    const server = plugin([formResult([seasons])], [done]);
+    const user = open();
+    await user.click(screen.getByText("Go"));
+    await user.click(await screen.findByRole("checkbox", { name: "Season 2" }));
+    await user.click(screen.getByRole("button", { name: "Send it" }));
+    await waitFor(() => expect(server.actions()).toHaveLength(2));
+    expect(server.actions()[1]!.values).toEqual({ seasons: [] });
+  });
+
   it("can't finish a form with an unknown required field", async () => {
     const server = plugin([
       formResult([field({ id: "future", type: "hologram", required: true }), note]),

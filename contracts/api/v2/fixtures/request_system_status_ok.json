@@ -1,9 +1,11 @@
 {
-  "revision": "3edeef5dc0f7e5c48d812f15b75d9f9161456d2e7c87db01ebe05bf7cefc1a8e",
+  "revision": "c6d9c3ca79cfd032e127e17e60ec5207b4310922bd4d138dfa6fd032ca65df01",
   "state": "available",
   "allowed": true,
   "active": true,
   "name": "Example Requests",
+  "plugin_id": "silo.requests.example",
+  "capability_id": "requests",
   "vocabulary": 1,
   "media_types": [
     "movie",
@@ -12,5 +14,6 @@
   "ready": true,
   "approves": [
     "movie"
-  ]
+  ],
+  "waiting": 3
 }

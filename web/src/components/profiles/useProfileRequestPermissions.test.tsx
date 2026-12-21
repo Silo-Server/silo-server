@@ -4,12 +4,10 @@ import {
   json,
   RequestTestApp,
   requestServer,
+  systemStatus,
 } from "@/components/requests/requestSystem.test-support";
 import { useProfileRequestPermissions } from "./useProfileRequestPermissions";
 
-vi.mock("@/hooks/useIsActingAdmin", () => ({ useIsActingAdmin: () => true }));
-
-const plugin = { plugin_id: "a.plugin", capability_id: "requests" };
 const PATH = "/profiles/child/request-permissions/a.plugin/requests";
 
 function Editor() {
@@ -33,10 +31,7 @@ afterEach(() => {
 
 it("only offers a profile stricter levels, and saves them with the profile", async () => {
   const server = requestServer({
-    "GET /admin/request-system": () =>
-      json({ active: plugin, available: [], ready: true, share_requester_email: false }, 200, {
-        ETag: '"s"',
-      }),
+    "GET /request-system/status": () => json(systemStatus()),
     [`GET ${PATH}`]: () =>
       json(
         {

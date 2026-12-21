@@ -1,5 +1,5 @@
 {
-  "revision": "7a1da5aefebda3339d33fac83dcd202690d53310b2c7f90d8f96574e8f758ea4",
+  "revision": "2ce80a10578d12ab4eac35da8edb278aa7f48d5bdb65b6b32bd6f9f0aaf86c6e",
   "state": "not_configured",
   "allowed": false,
   "active": false,
@@ -7,5 +7,6 @@
   "vocabulary": 1,
   "media_types": [],
   "ready": false,
-  "approves": []
+  "approves": [],
+  "waiting": 0
 }

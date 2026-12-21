@@ -454,6 +454,9 @@ func TestListsAndTitlesDB(t *testing.T) {
 		if got := list(tc.filter); !slices.Equal(got, tc.want) {
 			t.Errorf("%s = %v, want %v", name, got, tc.want)
 		}
+		if n, err := w.store.CountRecords(t.Context(), w.owner, tc.filter); err != nil || n != len(tc.want) {
+			t.Errorf("%s: %d records, %v; want %d", name, n, err, len(tc.want))
+		}
 	}
 
 	titles, err := w.store.TitleRecords(t.Context(), w.owner, []*pluginv1.RequestTitle{

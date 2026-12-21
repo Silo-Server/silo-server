@@ -3170,6 +3170,8 @@ export interface NotificationReasonFlags {
   reason?: string;
   /** request.fulfilled sent to a profile that followed the title, not requested it. */
   follower?: boolean;
+  /** request.* from a request plugin: its own words for what happened. */
+  message?: string;
   // issue.resolved / issue.dismissed / issue.reply: the report it is about.
   // title, the season and episode, and note are present only while the
   // recipient can still open the title.

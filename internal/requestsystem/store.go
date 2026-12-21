@@ -325,24 +325,27 @@ type Cursor struct {
 	ID        string
 }
 
-// ListRecords returns the owner's records, newest first, after the cursor,
-// and the cursor of the next page, nil on the last. It reads no private data.
-func (s *Store) ListRecords(ctx context.Context, owner Owner, filter ListFilter, after *Cursor, limit int) ([]*pluginv1.RequestRecord, *Cursor, error) {
-	if limit < 1 || limit > MaxPage {
-		return nil, nil, ErrTooMany
+// matching is a WHERE over request_system_records r.
+type matching struct {
+	where []string
+	args  []any
+}
+
+func (m *matching) add(condition string, values ...any) {
+	for _, value := range values {
+		m.args = append(m.args, value)
+		condition = strings.Replace(condition, "?", "$"+strconv.Itoa(len(m.args)), 1)
 	}
+	m.where = append(m.where, condition)
+}
+
+func (filter ListFilter) of(owner Owner) (*matching, error) {
 	if filter.ProfileID != "" && filter.AccountID == 0 {
-		return nil, nil, errors.New("a profile filter needs its account")
+		return nil, errors.New("a profile filter needs its account")
 	}
-	where := []string{"r.plugin_id = $1", "r.capability_id = $2"}
-	args := []any{owner.PluginID, owner.CapabilityID}
-	add := func(condition string, values ...any) {
-		for _, value := range values {
-			args = append(args, value)
-			condition = strings.Replace(condition, "?", fmt.Sprintf("$%d", len(args)), 1)
-		}
-		where = append(where, condition)
-	}
+	out := &matching{}
+	add := out.add
+	add("r.plugin_id = ? AND r.capability_id = ?", owner.PluginID, owner.CapabilityID)
 	if filter.AccountID != 0 {
 		add("r.user_id = ?", filter.AccountID)
 	}
@@ -364,14 +367,40 @@ func (s *Store) ListRecords(ctx context.Context, owner Owner, filter ListFilter,
 	if filter.OpenOnly {
 		add(openPhases)
 	}
-	if after != nil {
-		add("(r.created_at, r.id) < (?, ?)", after.CreatedAt, after.ID)
+	return out, nil
+}
+
+// CountRecords returns how many of the owner's records match.
+func (s *Store) CountRecords(ctx context.Context, owner Owner, filter ListFilter) (int, error) {
+	match, err := filter.of(owner)
+	if err != nil {
+		return 0, err
 	}
-	args = append(args, limit+1)
+	var count int
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM request_system_records r WHERE `+strings.Join(match.where, " AND "), match.args...).Scan(&count); err != nil {
+		return 0, fmt.Errorf("counting request records: %w", err)
+	}
+	return count, nil
+}
+
+// ListRecords returns the owner's records, newest first, after the cursor,
+// and the cursor of the next page, nil on the last. It reads no private data.
+func (s *Store) ListRecords(ctx context.Context, owner Owner, filter ListFilter, after *Cursor, limit int) ([]*pluginv1.RequestRecord, *Cursor, error) {
+	if limit < 1 || limit > MaxPage {
+		return nil, nil, ErrTooMany
+	}
+	match, err := filter.of(owner)
+	if err != nil {
+		return nil, nil, err
+	}
+	if after != nil {
+		match.add("(r.created_at, r.id) < (?, ?)", after.CreatedAt, after.ID)
+	}
+	args := append(match.args, limit+1)
 	rows, err := s.pool.Query(ctx, `
 		SELECT `+recordColumns+`
 		FROM request_system_records r
-		WHERE `+strings.Join(where, " AND ")+`
+		WHERE `+strings.Join(match.where, " AND ")+`
 		ORDER BY r.created_at DESC, r.id DESC
 		LIMIT $`+strconv.Itoa(len(args)), args...)
 	if err != nil {

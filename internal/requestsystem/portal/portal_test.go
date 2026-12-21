@@ -3,6 +3,7 @@ package portal_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -42,6 +43,7 @@ type desk struct {
 	// that only looked.
 	acted, asked []*pluginv1.RequestActionRequest
 	answered     *pluginv1.RequestActionResponse
+	builtIn      mediarequests.Status // of the built-in system's request for every title
 }
 
 func (d *desk) Active(context.Context) (*portal.System, error) { return d.system, nil }
@@ -92,6 +94,15 @@ func (d *desk) ListRecords(_ context.Context, _ requestsystem.Owner, filter requ
 	return slices.DeleteFunc(slices.Clone(d.records), func(r *pluginv1.RequestRecord) bool {
 		return filter.ProfileID != "" && r.GetProfileId() != filter.ProfileID
 	}), nil, nil
+}
+func (d *desk) CountRecords(_ context.Context, _ requestsystem.Owner, filter requestsystem.ListFilter) (int, error) {
+	if !filter.OpenOnly || filter.Approval != pluginv1.RequestApproval_REQUEST_APPROVAL_PENDING || !slices.Equal(filter.MediaTypes, []string{"movie"}) {
+		return 0, fmt.Errorf("counted %+v", filter)
+	}
+	return len(d.records), nil
+}
+func (d *desk) WatchlistRequestStates(_ context.Context, _ mediarequests.Viewer, titles []mediarequests.WatchlistTitle) (map[mediarequests.WatchlistKey]mediarequests.RequestState, error) {
+	return map[mediarequests.WatchlistKey]mediarequests.RequestState{{MediaType: titles[0].MediaType, TMDBID: titles[0].TMDBID}: {Status: d.builtIn}}, nil
 }
 func (d *desk) Answered(context.Context, requestsystem.Owner, *pluginv1.RequestActionRequest, requestsystem.Source) (*pluginv1.RequestActionResponse, error) {
 	return d.answered, nil
@@ -294,6 +305,33 @@ func TestActionNotOfferedIsStale(t *testing.T) {
 	}
 	if len(d.acted) != 0 {
 		t.Fatalf("forwarded %v", d.acted)
+	}
+}
+
+// The built-in system finishes what it had open when a plugin took over. Two
+// systems must not order one title.
+func TestTitleOfTheBuiltInSystemIsTaken(t *testing.T) {
+	d, s := newDesk()
+	d.builtIn = mediarequests.StatusQueued
+	for _, preview := range []bool{true, false} {
+		response, err := s.Act(t.Context(), viewer(requester, "one"), portal.Action{ID: "create", Kind: create, MediaType: "movie", TMDBID: 1, Preview: preview, SubmissionID: "submission"})
+		if err != nil || response.GetRefused().GetCode() != "already_requested" || response.GetRefused().GetMessage() == "" {
+			t.Errorf("preview %v = %v, %v; want a refusal", preview, response, err)
+		}
+	}
+	if len(d.acted)+len(d.asked) != 0 {
+		t.Fatalf("the plugin was called: %v %v", d.acted, d.asked)
+	}
+}
+
+// An approver sees how many requests wait for them, and nobody else does.
+func TestStatusCountsWhatWaits(t *testing.T) {
+	d, s := newDesk()
+	for who, want := range map[int]int{requester: 0, approver: len(d.records)} {
+		status, err := s.Status(t.Context(), viewer(who, "one"))
+		if err != nil || status.Waiting != want {
+			t.Errorf("account %d: %+v, %v; want %d waiting", who, status, err, want)
+		}
 	}
 }
 
