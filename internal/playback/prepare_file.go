@@ -174,6 +174,7 @@ func downloadFrame(source SourceDescriptorV3, class int) (int, int) {
 // the source's own. fits is false when even the smallest class is too large
 // for the decoder: the ladder does not go below it.
 func downloadLadderClass(source SourceDescriptorV3, decoder downloadDecoder, capKbps int, codec string, maxHeight int) (class int, fits bool) {
+	source.FrameRate = PlausibleFrameRate(source.FrameRate)
 	budget := capKbps
 	if decoder.maxBitrateKbps > 0 {
 		budget = min(budget, decoder.maxBitrateKbps)
