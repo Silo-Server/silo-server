@@ -421,22 +421,20 @@ func (a *Arrivals) promotedWaiters(ctx context.Context, q Querier, contentID, me
 		if len(only) > 0 && !slices.Contains(only, ArrivalRetry{ContentID: contentID, UserID: w.UserID, ProfileID: w.ProfileID}) {
 			continue
 		}
-		if a.ExternalStores != nil {
-			current, err := a.currentPromotion(ctx, w, contentID, source, addedAt)
-			if err != nil {
-				if ctx.Err() != nil {
-					return nil, ctx.Err()
-				}
-				slog.WarnContext(ctx, "deferring watchlist arrival", "component", "notifications", "user_id", w.UserID, "error", err)
-				failedUsers = append(failedUsers, w.UserID)
-				failedProfiles = append(failedProfiles, w.ProfileID)
-				failedSources = append(failedSources, source)
-				promotedTimes = append(promotedTimes, promotedAt)
-				continue
+		current, err := a.currentPromotion(ctx, w, contentID, source, addedAt)
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
 			}
-			if !current {
-				continue
-			}
+			slog.WarnContext(ctx, "deferring watchlist arrival", "component", "notifications", "user_id", w.UserID, "error", err)
+			failedUsers = append(failedUsers, w.UserID)
+			failedProfiles = append(failedProfiles, w.ProfileID)
+			failedSources = append(failedSources, source)
+			promotedTimes = append(promotedTimes, promotedAt)
+			continue
+		}
+		if !current {
+			continue
 		}
 		w.TMDBIDs = currentFirst(itemTMDBIDs, currentTMDB)
 		for _, id := range titleTMDBIDs {
@@ -470,6 +468,10 @@ func (a *Arrivals) promotedWaiters(ctx context.Context, q Querier, contentID, me
 // A SQLite insert can commit before its PostgreSQL promotion. Two entries
 // can have the same added_at, so match the exact source whenever recorded.
 func (a *Arrivals) currentPromotion(ctx context.Context, w Waiter, contentID string, source *string, addedAt time.Time) (bool, error) {
+	if a.ExternalStores == nil {
+		// PostgreSQL batches remove the promotion and the entry together.
+		return true, nil
+	}
 	store, err := a.ExternalStores.ForUser(ctx, w.UserID)
 	if err != nil {
 		return false, fmt.Errorf("opening watchlist for arrival: %w", err)
