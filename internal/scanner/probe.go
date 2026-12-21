@@ -195,7 +195,7 @@ func probeMediaFile(ctx context.Context, ffprobePath string, filePath string, li
 		preverified.format = mediaprobe.MP4Format
 	}
 	if !limits.unsettledTailFails && preverified.info != nil && !preverified.sameFile(ctx, filePath) {
-		if preverified.format == mediaprobe.MP4Format {
+		if preverified.format == mediaprobe.MP4Format && preverified.changed(ctx, filePath) {
 			return nil, errMP4Changed
 		}
 		preverified = preverifiedTail{}
@@ -229,7 +229,7 @@ func probeMediaFile(ctx context.Context, ffprobePath string, filePath string, li
 		}
 	}
 
-	if indexedMP4 && !preverified.sameFile(ctx, filePath) {
+	if indexedMP4 && preverified.changed(ctx, filePath) {
 		return nil, errMP4Changed
 	}
 	probe := convertProbeDataForKind(raw, forceAudioDetails)

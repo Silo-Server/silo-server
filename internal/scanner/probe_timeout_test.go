@@ -167,3 +167,43 @@ func TestDelayedMP4RecoveryRespectsCallerDeadline(t *testing.T) {
 		t.Errorf("scan deadline returned %v", err)
 	}
 }
+
+// SMB, FUSE and mergerfs can renumber an unchanged file. That must not throw
+// away a finished probe, which would store the file without codec or tracks.
+func TestMP4ProbeSurvivesARenumberedFile(t *testing.T) {
+	ffmpeg, installed := containerProbeTools(t)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "movie.mp4")
+	encodeProbeFixture(t, ffmpeg, path, "libx264", "aac", []string{"-movflags", "+faststart"})
+	ffprobe := filepath.Join(dir, "ffprobe")
+	// Give the file a new inode with the same bytes, size and time after
+	// each read. Keep the old one linked so its number is not reused.
+	writeFakeTool(t, ffprobe, `#!/bin/sh
+"`+installed+`" "$@"
+status=$?
+ln "`+path+`" "`+path+`.$$" && cp -p "`+path+`" "`+path+`.next" && mv "`+path+`.next" "`+path+`"
+exit $status
+`)
+	probe, err := probeMarkedFileStreamsOnly(t.Context(), ffprobe, path)
+	if err != nil {
+		t.Fatalf("a new inode discarded the probe: %v", err)
+	}
+	if len(probe.VideoTracks) != 1 || len(probe.AudioTracks) != 1 {
+		t.Fatalf("probe = %d video and %d audio tracks, want one of each", len(probe.VideoTracks), len(probe.AudioTracks))
+	}
+	// Different content still has to be probed again.
+	info, err := probeFileInfo(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opening := preverifiedTail{info: info}
+	if later := info.ModTime().Add(time.Minute); os.Chtimes(path, later, later) != nil || !opening.changed(t.Context(), path) {
+		t.Error("missed a new modification time")
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if opening.changed(t.Context(), path) {
+		t.Error("a failed stat counted as a change")
+	}
+}
