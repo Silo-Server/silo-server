@@ -410,6 +410,9 @@ func TestApproversAndAdministratorsDB(t *testing.T) {
 	w.set(scope{}, limited(say(uhd, movie, off), 0, 7))
 	w.want("approval", admin, movie, uhd, dub)
 	w.want("no "+uhd, adminChild, movie, uhd)
+	w.set(scope{}, limited(say(uhd, movie, approval), 0, 7))
+	w.want("approval", adminChild, movie, uhd)
+	w.want("limit "+uhd, who, movie, uhd)
 	w.set(account(admin), limited(say(uhd, movie, approval), 0, 7), say(uhd, series, off))
 	w.want("approval", admin, movie, uhd)
 	w.want("no "+uhd, admin, series, uhd)
@@ -502,6 +505,37 @@ func TestSettingChangedWhileWaitingDB(t *testing.T) {
 	}
 	if got := w.decide(admin, record); got != "allowed" {
 		t.Fatalf("approving it = %q", got)
+	}
+
+	// Allowed when it was made and in need of approval by the plugin's next
+	// commit: back to the approvers, whichever scope says so.
+	stricter := map[string]func(){
+		"the permission": func() { w.set(account(who), say(uhd, movie, approval)) },
+		"the profile":    func() { w.set(profile(who), say(uhd, movie, approval)) },
+		"every request":  func() { w.server(true, false, 1000) },
+	}
+	for name, change := range stricter {
+		w.set(account(who), say(uhd, movie, allowed))
+		w.set(profile(who))
+		w.server(true, true, 1000)
+		record := w.fresh(movie, uhd)
+		record, got := w.commitAs(w.owner, w.act(w.owner, who, kindCreate, record), record)
+		if got != "allowed" {
+			t.Fatalf("%s: an allowed request = %q", name, got)
+		}
+		change()
+		started := proto.CloneOf(record)
+		started.Phase = working
+		if _, got := w.commitAs(w.owner, "", started); got != pluginv1.RequestCommitProblemCode_REQUEST_COMMIT_PROBLEM_CODE_APPROVAL.String() {
+			t.Fatalf("%s: starting it now = %q, want it to need approval", name, got)
+		}
+		record, got = w.commitAs(w.owner, "", record)
+		if got != "approval" {
+			t.Fatalf("%s: the next commit left it %q, want it pending", name, got)
+		}
+		if got := w.decide(admin, record); got != "allowed" {
+			t.Fatalf("%s: approving it = %q", name, got)
+		}
 	}
 }
 
@@ -636,6 +670,25 @@ func TestEffectiveMatchesCommitDB(t *testing.T) {
 	w.want("allowed", parent, movie)
 	check(parent, series, "request", allowed, 0)
 	w.want("limit request", parent, series)
+
+	// Limits lowered below what was used leave nothing, and never less.
+	w.server(true, true, 2)
+	w.set(account(parent), limited(say(uhd, movie, allowed), 1, 30), limited(say(dub, series, allowed), 0, 30))
+	for _, who := range []person{parent, child} {
+		check(who, movie, "request", allowed, 0)
+		check(who, series, "request", allowed, 0)
+		check(who, movie, uhd, allowed, 0)
+		check(who, series, dub, allowed, 0)
+		w.want("limit request", who, series)
+	}
+	w.server(true, true, 1000)
+	w.want("limit "+uhd, parent, movie, uhd)
+	w.want("limit "+dub, parent, series, dub)
+	// Raised by one over what was used, there is one.
+	w.set(account(parent), limited(say(uhd, movie, allowed), 4, 30))
+	check(parent, movie, uhd, allowed, 1)
+	w.want("allowed", parent, movie, uhd)
+	w.want("limit "+uhd, parent, movie, uhd)
 }
 
 // Declaring grants nothing, and settings follow the key: a shared one through
