@@ -2,7 +2,7 @@
 //
 // Facts answers what is there now. Watcher notices when it changes for a
 // title someone requested and records an event for the plugin: an addition at
-// once, a loss only after Grace. Notifier tells people about a request.
+// once, a loss only after Grace. Complete says whether a request is satisfied.
 //
 // The watcher compares instead of being told. Files come and go through
 // scans, deleted libraries, manual matches, merges and restores, and a

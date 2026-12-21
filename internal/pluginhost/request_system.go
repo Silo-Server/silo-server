@@ -9,6 +9,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
+	contract "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/requestsystem"
 
 	"github.com/Silo-Server/silo-server/internal/requestsystem"
 )
@@ -25,13 +26,33 @@ type RequestRecordStore interface {
 	Commit(ctx context.Context, owner requestsystem.Owner, req *pluginv1.CommitRequestRecordsRequest) (*pluginv1.CommitRequestRecordsResponse, error)
 }
 
+// RequestLibrary answers GetLibraryFacts. *library.Facts implements it.
+type RequestLibrary interface {
+	GetLibraryFacts(ctx context.Context, req *pluginv1.GetLibraryFactsRequest) (*pluginv1.GetLibraryFactsResponse, error)
+}
+
+// RequestNotifier answers NotifyRequest. *notices.Notifier implements it.
+type RequestNotifier interface {
+	NotifyRequest(ctx context.Context, owner requestsystem.Owner, req *pluginv1.NotifyRequestRequest) error
+}
+
+// RequestServices is everything RequestSystemHost needs, as the value of
+// Config.RequestRecords. Records alone serve the calls about records.
+type RequestServices struct {
+	RequestRecordStore
+	RequestLibrary
+	RequestNotifier
+}
+
 // RequestSystemHostServer answers RequestSystemHost for one plugin instance.
 // Every call works on the records of the owner it was built with.
 type RequestSystemHostServer struct {
 	pluginv1.UnimplementedRequestSystemHostServer
-	records RequestRecordStore
-	owner   requestsystem.Owner
-	logger  hclog.Logger
+	records  RequestRecordStore
+	library  RequestLibrary  // nil when not configured
+	notifier RequestNotifier // nil when not configured
+	owner    requestsystem.Owner
+	logger   hclog.Logger
 }
 
 // requestSystemServer returns the service for one plugin instance, or nil for
@@ -64,7 +85,11 @@ func NewRequestSystemHostServer(records RequestRecordStore, owner requestsystem.
 	if logger == nil {
 		logger = hclog.NewNullLogger()
 	}
-	return &RequestSystemHostServer{records: records, owner: owner, logger: logger}
+	server := &RequestSystemHostServer{records: records, owner: owner, logger: logger}
+	if services, ok := records.(RequestServices); ok {
+		server.records, server.library, server.notifier = services.RequestRecordStore, services.RequestLibrary, services.RequestNotifier
+	}
+	return server
 }
 
 // GetRequestRecords returns the plugin's records with these IDs.
@@ -95,11 +120,44 @@ func (s *RequestSystemHostServer) CommitRequestRecords(ctx context.Context, req 
 	return response, nil
 }
 
+// GetLibraryFacts returns what the library holds of some titles, for the whole
+// server or for one person.
+func (s *RequestSystemHostServer) GetLibraryFacts(ctx context.Context, req *pluginv1.GetLibraryFactsRequest) (*pluginv1.GetLibraryFactsResponse, error) {
+	if s.library == nil {
+		return s.UnimplementedRequestSystemHostServer.GetLibraryFacts(ctx, req)
+	}
+	if (req.GetAccountId() == "") != (req.GetProfileId() == "") {
+		return nil, status.Error(codes.InvalidArgument, "account_id and profile_id go together")
+	}
+	facts, err := s.library.GetLibraryFacts(ctx, req)
+	if err != nil {
+		return nil, s.failure("GetLibraryFacts", err)
+	}
+	return facts, nil
+}
+
+// NotifyRequest tells people about one of the plugin's records.
+func (s *RequestSystemHostServer) NotifyRequest(ctx context.Context, req *pluginv1.NotifyRequestRequest) (*pluginv1.NotifyRequestResponse, error) {
+	if s.notifier == nil {
+		return s.UnimplementedRequestSystemHostServer.NotifyRequest(ctx, req)
+	}
+	if err := contract.ValidateNotification(req); err != nil {
+		return nil, status.Error(codes.InvalidArgument, err.Error())
+	}
+	if err := s.notifier.NotifyRequest(ctx, s.owner, req); err != nil {
+		return nil, s.failure("NotifyRequest", err)
+	}
+	return &pluginv1.NotifyRequestResponse{}, nil
+}
+
 // failure is what the plugin is told. A server fault is logged here and
 // reaches the plugin without its cause.
 func (s *RequestSystemHostServer) failure(call string, err error) error {
 	if _, ok := errors.AsType[*requestsystem.InvalidWriteError](err); ok || errors.Is(err, requestsystem.ErrTooMany) {
 		return status.Error(codes.InvalidArgument, err.Error())
+	}
+	if errors.Is(err, requestsystem.ErrRecordNotFound) {
+		return status.Error(codes.NotFound, err.Error())
 	}
 	if errors.Is(err, requestsystem.ErrActionClosed) || errors.Is(err, requestsystem.ErrActionCommitted) {
 		return status.Error(codes.FailedPrecondition, err.Error())
@@ -108,5 +166,5 @@ func (s *RequestSystemHostServer) failure(call string, err error) error {
 		return status.FromContextError(err).Err()
 	}
 	s.logger.Error("request system host call failed", "call", call, "plugin_id", s.owner.PluginID, "error", err)
-	return status.Error(codes.Internal, "request records are unavailable")
+	return status.Error(codes.Internal, "the request system host is unavailable")
 }

@@ -143,8 +143,8 @@ func TestFactsForAPersonDB(t *testing.T) {
 	}
 	for _, half := range []*pluginv1.GetLibraryFactsRequest{{AccountId: strconv.Itoa(w.who.AccountID)}, {ProfileId: w.who.ProfileID}} {
 		half.Titles = []*pluginv1.RequestTitle{title}
-		if _, err := w.facts.GetLibraryFacts(t.Context(), half); !errors.Is(err, ErrInvalidFactsRequest) {
-			t.Errorf("half a person: %v, want ErrInvalidFactsRequest", err)
+		if _, err := w.facts.GetLibraryFacts(t.Context(), half); !errors.Is(err, ErrHalfPerson) {
+			t.Errorf("half a person: %v, want ErrHalfPerson", err)
 		}
 	}
 }

@@ -26,8 +26,9 @@ const (
 	mediaSeries = "series"
 )
 
-// ErrInvalidFactsRequest reports a call the plugin should not have made.
-var ErrInvalidFactsRequest = errors.New("invalid library facts request")
+// ErrHalfPerson reports a call that names an account or a profile alone. The
+// answer must not fall back to the whole server.
+var ErrHalfPerson = errors.New("account_id and profile_id go together")
 
 // Scopes resolves what a profile may see. *access.Resolver implements it.
 type Scopes interface {
@@ -57,10 +58,10 @@ func NewFacts(pool *pgxpool.Pool, scopes Scopes) *Facts {
 func (f *Facts) GetLibraryFacts(ctx context.Context, req *pluginv1.GetLibraryFactsRequest) (*pluginv1.GetLibraryFactsResponse, error) {
 	titles := req.GetTitles()
 	if len(titles) > contract.MaxFactTitles {
-		return nil, fmt.Errorf("%w: at most %d titles", ErrInvalidFactsRequest, contract.MaxFactTitles)
+		return nil, requestsystem.ErrTooMany
 	}
 	if (req.GetAccountId() == "") != (req.GetProfileId() == "") {
-		return nil, fmt.Errorf("%w: account_id and profile_id go together", ErrInvalidFactsRequest)
+		return nil, ErrHalfPerson
 	}
 	response := &pluginv1.GetLibraryFactsResponse{Titles: make([]*pluginv1.LibraryTitleFacts, len(titles))}
 	for i := range titles {
@@ -72,7 +73,7 @@ func (f *Facts) GetLibraryFacts(ctx context.Context, req *pluginv1.GetLibraryFac
 		account, _ := strconv.Atoi(req.GetAccountId())
 		// Before the transaction: the resolver reads through the pool.
 		var err error
-		viewer, err = resolveScope(ctx, f.pool, f.scopes, requestsystem.Person{AccountID: account, ProfileID: req.GetProfileId()})
+		viewer, err = ScopeOf(ctx, f.pool, f.scopes, requestsystem.Person{AccountID: account, ProfileID: req.GetProfileId()})
 		if err != nil {
 			return nil, err
 		}
@@ -80,8 +81,7 @@ func (f *Facts) GetLibraryFacts(ctx context.Context, req *pluginv1.GetLibraryFac
 			return response, nil
 		}
 	}
-	// One snapshot, so an item merged between two queries is not lost.
-	err := pgx.BeginTxFunc(ctx, f.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+	err := pgx.BeginTxFunc(ctx, f.pool, snapshot, func(tx pgx.Tx) error {
 		holdings, err := read(ctx, tx, titles, viewer)
 		for i := range holdings {
 			response.Titles[i] = holdings[i].facts()
@@ -94,10 +94,28 @@ func (f *Facts) GetLibraryFacts(ctx context.Context, req *pluginv1.GetLibraryFac
 	return response, nil
 }
 
-// resolveScope returns what a profile may see now, or nil for a person who
+// FindFor returns the catalog item a viewer opens for a title, "" when none
+// of its files is there for them.
+func FindFor(ctx context.Context, pool *pgxpool.Pool, title *pluginv1.RequestTitle, viewer *access.Scope) (string, error) {
+	item := ""
+	err := pgx.BeginTxFunc(ctx, pool, snapshot, func(tx pgx.Tx) error {
+		holdings, err := read(ctx, tx, []*pluginv1.RequestTitle{title}, viewer)
+		if err == nil && holdings[0].facts().GetPresent() {
+			item = holdings[0].items[0]
+		}
+		return err
+	})
+	return item, err
+}
+
+// snapshot lets several queries see one state, so an item merged between two
+// of them is not lost.
+var snapshot = pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
+
+// ScopeOf returns what a profile may see now, or nil for a person who
 // does not exist. A scope it could not work out in full is an error, never a
 // wider answer.
-func resolveScope(ctx context.Context, db querier, scopes Scopes, person requestsystem.Person) (*access.Scope, error) {
+func ScopeOf(ctx context.Context, db querier, scopes Scopes, person requestsystem.Person) (*access.Scope, error) {
 	// The resolver answers a missing account with a plain error.
 	var exists bool
 	if err := db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM user_profiles WHERE user_id = $1 AND id = $2)`,

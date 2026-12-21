@@ -55,13 +55,9 @@ func newWorld(t *testing.T) *world {
 		}
 	})
 	w.watcher = NewWatcher(w.pool)
-	w.facts = NewFacts(w.pool, w.scopes())
+	w.facts = NewFacts(w.pool, access.NewResolver(auth.NewUserRepository(w.pool), pgstore.NewPostgresProvider(w.pool), nil))
 	w.who = w.person()
 	return w
-}
-
-func (w *world) scopes() *access.Resolver {
-	return access.NewResolver(auth.NewUserRepository(w.pool), pgstore.NewPostgresProvider(w.pool), nil)
 }
 
 func (w *world) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
