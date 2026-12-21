@@ -408,7 +408,7 @@ export default function Home() {
               />
             );
           }
-          return <SectionLoadingRow key={slot.layout.id} title={sectionTitle(slot.layout)} />;
+          return <SectionLoadingRow key={slot.layout.id} />;
         })}
 
         {layout.length === 0 && !isLoading && (
@@ -660,26 +660,17 @@ function HomePageSkeleton() {
     <div className="space-y-8 py-4">
       <Skeleton className={`${HERO_BANNER_SIZE} w-full rounded-[1.8rem]`} />
       {Array.from({ length: 3 }).map((_, i) => (
-        <div key={i} className="space-y-3 px-4 sm:px-6 lg:px-12">
-          <Skeleton className="h-6 w-48" />
-          <div className="flex gap-4">
-            {Array.from({ length: SKELETON_CARD_COUNT }).map((_, j) => (
-              <Skeleton
-                key={j}
-                className="aspect-[2/3] w-[130px] shrink-0 rounded-lg sm:w-[150px] lg:w-[178px]"
-              />
-            ))}
-          </div>
-        </div>
+        <SectionLoadingRow key={i} />
       ))}
     </div>
   );
 }
 
-function SectionLoadingRow({ title }: { title: string }) {
+// The server can replace the layout title when it selects the items.
+function SectionLoadingRow() {
   return (
-    <section className="space-y-3 px-4 sm:px-6 lg:px-12">
-      <h2 className="text-foreground h-6 text-sm font-semibold">{title}</h2>
+    <section className="space-y-3 px-4 sm:px-6 lg:px-12" aria-hidden="true">
+      <Skeleton className="h-6 w-48" />
       <div className="flex gap-4 overflow-hidden">
         {Array.from({ length: SKELETON_CARD_COUNT }).map((_, index) => (
           <Skeleton
