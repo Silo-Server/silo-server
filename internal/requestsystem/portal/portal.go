@@ -1,0 +1,596 @@
+// Package portal stands between people and the active request system. It says
+// who may see and do what, forwards only what they may do, and answers every
+// read from the stored records, so a page never waits for the plugin.
+package portal
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strconv"
+
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/structpb"
+
+	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
+
+	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
+	"github.com/Silo-Server/silo-server/internal/requestsystem"
+)
+
+const (
+	kindCreate  = pluginv1.RequestActionKind_REQUEST_ACTION_KIND_CREATE
+	kindApprove = pluginv1.RequestActionKind_REQUEST_ACTION_KIND_APPROVE
+	kindDecline = pluginv1.RequestActionKind_REQUEST_ACTION_KIND_DECLINE
+	kindCancel  = pluginv1.RequestActionKind_REQUEST_ACTION_KIND_CANCEL
+	kindRetry   = pluginv1.RequestActionKind_REQUEST_ACTION_KIND_RETRY
+	kindOther   = pluginv1.RequestActionKind_REQUEST_ACTION_KIND_OTHER
+
+	levelApproval = pluginv1.RequestPermissionLevel_REQUEST_PERMISSION_LEVEL_APPROVAL
+	levelAllowed  = pluginv1.RequestPermissionLevel_REQUEST_PERMISSION_LEVEL_ALLOWED
+)
+
+var (
+	// ErrInactive means the built-in request system runs.
+	ErrInactive = errors.New("no request system plugin is active")
+	// ErrNotReady means the active plugin is not set up.
+	ErrNotReady = errors.New("the request system is not set up")
+	// ErrNotFound also covers a request the viewer may not see.
+	ErrNotFound = errors.New("request not found")
+	// ErrForbidden means the viewer lacks the permission.
+	ErrForbidden = errors.New("not allowed to do this with requests")
+	// ErrUnsupported means the system does not take this kind of title.
+	ErrUnsupported = errors.New("the request system does not take this kind of title")
+)
+
+// InvalidError reports values the viewer may not use or the form does not
+// have, by field.
+type InvalidError struct{ Fields map[string]string }
+
+func (e *InvalidError) Error() string { return "a chosen value is not available" }
+
+// System is the active request system as it last described itself.
+type System struct {
+	Owner      requestsystem.Owner
+	Name       string
+	MediaTypes []string
+	Ready      bool
+	Problem    string
+	// ShareEmail is set when the plugin asks for requesters' email addresses
+	// and an administrator allowed it.
+	ShareEmail bool
+}
+
+// Systems finds the active request system.
+type Systems interface {
+	// Active returns nil while the built-in request system runs. It does not
+	// start the plugin.
+	Active(ctx context.Context) (*System, error)
+	// Plugin returns the running plugin, starting it when needed.
+	Plugin(ctx context.Context, owner requestsystem.Owner) (requestsystem.Plugin, error)
+}
+
+// Access is Silo's own say, whichever system runs. *requests.Service
+// implements it.
+type Access interface {
+	CheckRequestAccess(ctx context.Context, viewer mediarequests.Viewer) error
+	CheckTitleRequest(ctx context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, tmdbID int) (*mediarequests.RequestTitle, error)
+}
+
+// Permissions says what a person holds. It must agree with what the store
+// enforces on commit.
+type Permissions interface {
+	Grants(ctx context.Context, owner requestsystem.Owner, person requestsystem.Person, mediaType string) ([]*pluginv1.RequestGrant, error)
+}
+
+// People looks accounts and profiles up.
+type People interface {
+	// Identity fills in who the person is: names, email, groups, and whether
+	// theirs is the household's primary profile.
+	Identity(ctx context.Context, person requestsystem.Person) (*pluginv1.RequestViewer, error)
+	// Names returns what to call each person, by account and profile.
+	Names(ctx context.Context, people []requestsystem.Person) (map[requestsystem.Person]string, error)
+}
+
+// Records is the slice of *requestsystem.Store the portal uses.
+type Records interface {
+	GetRecords(ctx context.Context, owner requestsystem.Owner, ids []string) ([]*pluginv1.RequestRecord, error)
+	TitleRecords(ctx context.Context, owner requestsystem.Owner, titles []*pluginv1.RequestTitle) ([][]*pluginv1.RequestRecord, error)
+	ListRecords(ctx context.Context, owner requestsystem.Owner, filter requestsystem.ListFilter, after *requestsystem.Cursor, limit int) ([]*pluginv1.RequestRecord, *requestsystem.Cursor, error)
+	Act(ctx context.Context, owner requestsystem.Owner, plugin requestsystem.Plugin, req *pluginv1.RequestActionRequest) (*pluginv1.RequestActionResponse, error)
+}
+
+// Service is the portal.
+type Service struct {
+	systems Systems
+	records Records
+	access  Access
+	perms   Permissions
+	people  People
+}
+
+// New builds the portal.
+func New(systems Systems, records Records, access Access, perms Permissions, people People) *Service {
+	return &Service{systems: systems, records: records, access: access, perms: perms, people: people}
+}
+
+// Viewer is who is asking, verified by the caller.
+type Viewer struct {
+	mediarequests.Viewer
+	Locale     string
+	Vocabulary uint32
+}
+
+func (v Viewer) person() requestsystem.Person {
+	return requestsystem.Person{AccountID: v.UserID, ProfileID: v.ProfileID}
+}
+
+// connectedApp reports a session of an app the person connected. It acts for
+// one profile and never as an approver.
+func (v Viewer) connectedApp() bool { return v.GrantedAppKeyID != "" }
+
+func (v Viewer) owns(record *pluginv1.RequestRecord) bool {
+	return record.GetAccountId() == strconv.Itoa(v.UserID) && (!v.connectedApp() || record.GetProfileId() == v.ProfileID)
+}
+
+// held is what the viewer holds for each media type they were asked about.
+type held map[string][]*pluginv1.RequestGrant
+
+func (h held) level(mediaType, key string) pluginv1.RequestPermissionLevel {
+	for _, grant := range h[mediaType] {
+		if grant.GetKey() == key {
+			return grant.GetLevel()
+		}
+	}
+	return 0
+}
+
+func (h held) has(mediaType, key string) bool {
+	level := h.level(mediaType, key)
+	return level == levelAllowed || level == levelApproval
+}
+
+func (s *Service) grants(ctx context.Context, system *System, viewer Viewer, mediaTypes ...string) (held, error) {
+	out := held{}
+	for _, mediaType := range mediaTypes {
+		if _, known := out[mediaType]; known {
+			continue
+		}
+		grants, err := s.perms.Grants(ctx, system.Owner, viewer.person(), mediaType)
+		if err != nil {
+			return nil, err
+		}
+		out[mediaType] = grants
+	}
+	return out, nil
+}
+
+func mayApprove(viewer Viewer, grants held, mediaType string) bool {
+	return !viewer.connectedApp() && grants.level(mediaType, requestsystem.PermissionApprove) == levelAllowed
+}
+
+// Status is what a client needs to know before it offers requests.
+type Status struct {
+	System *System
+	// Allowed says the viewer may ask for something.
+	Allowed bool
+	// Approves lists the media types whose requests the viewer may decide on.
+	Approves []string
+}
+
+// Status reports the active system and what the viewer may do with it.
+func (s *Service) Status(ctx context.Context, viewer Viewer) (*Status, error) {
+	system, err := s.active(ctx)
+	if err != nil {
+		return nil, err
+	}
+	grants, err := s.grants(ctx, system, viewer, system.MediaTypes...)
+	if err != nil {
+		return nil, err
+	}
+	out := &Status{System: system}
+	for _, mediaType := range system.MediaTypes {
+		out.Allowed = out.Allowed || grants.has(mediaType, requestsystem.PermissionRequest)
+		if mayApprove(viewer, grants, mediaType) {
+			out.Approves = append(out.Approves, mediaType)
+		}
+	}
+	if out.Allowed {
+		err := s.access.CheckRequestAccess(ctx, viewer.Viewer)
+		if err != nil && !errors.Is(err, mediarequests.ErrForbidden) && !errors.Is(err, mediarequests.ErrRequestsDisabled) {
+			return nil, err
+		}
+		out.Allowed = err == nil
+	}
+	return out, nil
+}
+
+func (s *Service) active(ctx context.Context) (*System, error) {
+	system, err := s.systems.Active(ctx)
+	if err == nil && system == nil {
+		err = ErrInactive
+	}
+	return system, err
+}
+
+// Record is a request as one viewer may see it.
+type Record struct {
+	*pluginv1.RequestRecord
+	// Mine is set when the viewer's own profile made it.
+	Mine bool
+	// Requester names who made it, for people who see others' requests.
+	Requester string
+}
+
+// show returns the record without the plugin's private data and with only the
+// actions the viewer may take, or nil when they may not see it.
+func (s *Service) show(viewer Viewer, grants held, record *pluginv1.RequestRecord) *Record {
+	if !viewer.owns(record) && !mayApprove(viewer, grants, record.GetTitle().GetMediaType()) {
+		return nil
+	}
+	out := proto.CloneOf(record)
+	out.Data = nil
+	out.UniqueKeys = nil
+	out.DueAt = nil
+	out.Actions = slices.DeleteFunc(out.Actions, func(action *pluginv1.RequestAction) bool {
+		return !mayAct(viewer, grants, record, action)
+	})
+	return &Record{RequestRecord: out, Mine: viewer.owns(record) && record.GetProfileId() == viewer.ProfileID}
+}
+
+// mayAct applies the rule of an action's kind, and the permission it names.
+func mayAct(viewer Viewer, grants held, record *pluginv1.RequestRecord, action *pluginv1.RequestAction) bool {
+	mediaType := record.GetTitle().GetMediaType()
+	approver := mayApprove(viewer, grants, mediaType)
+	switch action.GetKind() {
+	case kindApprove, kindDecline:
+		return approver
+	case kindCancel:
+		return viewer.owns(record) || approver
+	case kindRetry, kindOther:
+		if action.GetKind() == kindOther && action.GetPermission() == "" {
+			return false
+		}
+		return (viewer.owns(record) || approver) && (action.GetPermission() == "" || grants.has(mediaType, action.GetPermission()))
+	}
+	return false
+}
+
+// View is a list of requests.
+type View string
+
+const (
+	// ViewMine lists the household's requests, as the built-in system does.
+	ViewMine View = "mine"
+	// ViewQueue lists what waits for an approver.
+	ViewQueue View = "queue"
+	// ViewAll lists every request, for approvers.
+	ViewAll View = "all"
+)
+
+// List returns one page of a view, newest first.
+func (s *Service) List(ctx context.Context, viewer Viewer, view View, after *requestsystem.Cursor, limit int) ([]*Record, *requestsystem.Cursor, error) {
+	system, err := s.active(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	grants, err := s.grants(ctx, system, viewer, "movie", "series")
+	if err != nil {
+		return nil, nil, err
+	}
+	filter := requestsystem.ListFilter{}
+	if view == ViewMine {
+		filter.AccountID = viewer.UserID
+		if viewer.connectedApp() {
+			filter.ProfileID = viewer.ProfileID
+		}
+	} else {
+		filter.MediaTypes = slices.DeleteFunc([]string{"movie", "series"}, func(mediaType string) bool {
+			return !mayApprove(viewer, grants, mediaType)
+		})
+		if len(filter.MediaTypes) == 0 {
+			return nil, nil, ErrForbidden
+		}
+		if view == ViewQueue {
+			filter.Approval, filter.OpenOnly = pluginv1.RequestApproval_REQUEST_APPROVAL_PENDING, true
+		}
+	}
+	records, next, err := s.records.ListRecords(ctx, system.Owner, filter, after, limit)
+	if err != nil {
+		return nil, nil, err
+	}
+	out := make([]*Record, 0, len(records))
+	for _, record := range records {
+		if shown := s.show(viewer, grants, record); shown != nil {
+			out = append(out, shown)
+		}
+	}
+	return out, next, s.name(ctx, out)
+}
+
+// Get returns one request the viewer may see.
+func (s *Service) Get(ctx context.Context, viewer Viewer, id string) (*Record, error) {
+	system, err := s.active(ctx)
+	if err != nil {
+		return nil, err
+	}
+	_, shown, _, err := s.find(ctx, system, viewer, id)
+	if err != nil {
+		return nil, err
+	}
+	return shown, s.name(ctx, []*Record{shown})
+}
+
+func (s *Service) find(ctx context.Context, system *System, viewer Viewer, id string) (*pluginv1.RequestRecord, *Record, held, error) {
+	records, err := s.records.GetRecords(ctx, system.Owner, []string{id})
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if len(records) == 0 {
+		return nil, nil, nil, ErrNotFound
+	}
+	grants, err := s.grants(ctx, system, viewer, records[0].GetTitle().GetMediaType())
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	shown := s.show(viewer, grants, records[0])
+	if shown == nil {
+		return nil, nil, nil, ErrNotFound
+	}
+	return records[0], shown, grants, nil
+}
+
+func (s *Service) name(ctx context.Context, records []*Record) error {
+	people := make([]requestsystem.Person, len(records))
+	for i, record := range records {
+		account, _ := strconv.Atoi(record.GetAccountId())
+		people[i] = requestsystem.Person{AccountID: account, ProfileID: record.GetProfileId()}
+	}
+	names, err := s.people.Names(ctx, people)
+	if err != nil {
+		return err
+	}
+	for i, record := range records {
+		record.Requester = names[people[i]]
+	}
+	return nil
+}
+
+// Title is what a card or a title page shows about requests.
+type Title struct {
+	// Records are the title's requests, open ones first. One the viewer may
+	// not see in full keeps only its phase, label, seasons and parts.
+	Records []*Record
+	// Requestable says the viewer may ask for the title, or for more of it.
+	// The form then says what is left to ask for.
+	Requestable bool
+}
+
+// Titles answers up to requestsystem.MaxTitles titles in the order given.
+func (s *Service) Titles(ctx context.Context, viewer Viewer, titles []*pluginv1.RequestTitle) ([]Title, error) {
+	system, err := s.active(ctx)
+	if err != nil {
+		return nil, err
+	}
+	found, err := s.records.TitleRecords(ctx, system.Owner, titles)
+	if err != nil {
+		return nil, err
+	}
+	var mediaTypes []string
+	for _, title := range titles {
+		mediaTypes = append(mediaTypes, title.GetMediaType())
+	}
+	grants, err := s.grants(ctx, system, viewer, mediaTypes...)
+	if err != nil {
+		return nil, err
+	}
+	allowed := true
+	if err := s.access.CheckRequestAccess(ctx, viewer.Viewer); errors.Is(err, mediarequests.ErrForbidden) || errors.Is(err, mediarequests.ErrRequestsDisabled) {
+		allowed = false
+	} else if err != nil {
+		return nil, err
+	}
+	out := make([]Title, len(titles))
+	for i, title := range titles {
+		out[i].Requestable = allowed && system.Ready && slices.Contains(system.MediaTypes, title.GetMediaType()) &&
+			grants.has(title.GetMediaType(), requestsystem.PermissionRequest)
+		for _, record := range found[i] {
+			shown := s.show(viewer, grants, record)
+			if shown == nil {
+				// Someone else asked. What is on its way is no secret; who
+				// asked and why it was declined is.
+				if record.GetPhase() == pluginv1.RequestPhase_REQUEST_PHASE_ENDED {
+					continue
+				}
+				shown = &Record{RequestRecord: &pluginv1.RequestRecord{
+					Title: record.GetTitle(), Seasons: record.GetSeasons(), Phase: record.GetPhase(), Label: record.GetLabel(), Parts: record.GetParts(),
+				}}
+			}
+			out[i].Records = append(out[i].Records, shown)
+		}
+	}
+	return out, nil
+}
+
+// Action is one thing a person wants done.
+type Action struct {
+	// SubmissionID names this attempt. A repeated one gets the first result.
+	SubmissionID string
+	ID           string
+	Kind         pluginv1.RequestActionKind
+	// A create names a title.
+	MediaType string
+	TMDBID    int
+	Seasons   []int32
+	// Anything else names a record and the revision that was on screen.
+	RecordID       string
+	RecordRevision int64
+	Values         *structpb.Struct
+	// Preview asks what the action needs and changes nothing.
+	Preview     bool
+	Interactive bool
+	Origin      string
+}
+
+// Act checks the viewer, forwards the action and returns the plugin's answer
+// with only the choices the viewer may make.
+func (s *Service) Act(ctx context.Context, viewer Viewer, action Action) (*pluginv1.RequestActionResponse, error) {
+	system, err := s.active(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !system.Ready {
+		return nil, ErrNotReady
+	}
+	req := &pluginv1.RequestActionRequest{
+		ActionId: action.ID, Kind: action.Kind, Seasons: action.Seasons, Values: action.Values, IdempotencyKey: action.SubmissionID,
+		Interactive: action.Interactive, Origin: action.Origin, Preview: action.Preview,
+	}
+	var grants held
+	mediaType := action.MediaType
+	if action.Kind == kindCreate {
+		if !slices.Contains(system.MediaTypes, mediaType) {
+			return nil, ErrUnsupported
+		}
+		title, err := s.access.CheckTitleRequest(ctx, viewer.Viewer, mediarequests.MediaType(mediaType), action.TMDBID)
+		if err != nil {
+			return nil, err
+		}
+		if grants, err = s.grants(ctx, system, viewer, mediaType); err != nil {
+			return nil, err
+		}
+		if !grants.has(mediaType, requestsystem.PermissionRequest) {
+			return nil, ErrForbidden
+		}
+		req.Title = &pluginv1.RequestTitle{
+			MediaType: string(title.MediaType), Name: title.Name, Year: int32(title.Year), ExternalIds: title.ExternalIDs, //nolint:gosec // a year
+		}
+	} else {
+		var record *pluginv1.RequestRecord
+		if record, _, grants, err = s.find(ctx, system, viewer, action.RecordID); err != nil {
+			return nil, err
+		}
+		mediaType = record.GetTitle().GetMediaType()
+		at := slices.IndexFunc(record.GetActions(), func(offered *pluginv1.RequestAction) bool {
+			return offered.GetId() == action.ID && offered.GetKind() == action.Kind
+		})
+		if at < 0 {
+			// Offered on an older version of the record, or never.
+			return &pluginv1.RequestActionResponse{Result: &pluginv1.RequestActionResponse_Stale{
+				Stale: &pluginv1.RequestStale{RecordId: record.GetId()},
+			}}, nil
+		}
+		if !mayAct(viewer, grants, record, record.GetActions()[at]) {
+			return nil, ErrForbidden
+		}
+		// Asking for more needs what a new request needs. Giving a request up
+		// or deciding on one does not.
+		if viewer.owns(record) && (action.Kind == kindRetry || action.Kind == kindOther) {
+			if err := s.access.CheckRequestAccess(ctx, viewer.Viewer); err != nil {
+				return nil, err
+			}
+		}
+		req.RecordId, req.RecordRevision = record.GetId(), action.RecordRevision
+	}
+	if req.Viewer, err = s.viewer(ctx, system, viewer, grants[mediaType]); err != nil {
+		return nil, err
+	}
+	plugin, err := s.systems.Plugin(ctx, system.Owner)
+	if err != nil {
+		return nil, err
+	}
+	may := func(permission string) bool { return permission == "" || grants.has(mediaType, permission) }
+	if len(action.Values.GetFields()) > 0 && !action.Preview {
+		refused, err := s.checkValues(ctx, system, plugin, req, may)
+		if err != nil || refused != nil {
+			return refused, err
+		}
+	}
+	response, err := s.records.Act(ctx, system.Owner, plugin, req)
+	if err != nil {
+		return nil, err
+	}
+	hideOptions(response.GetForm(), may)
+	return response, nil
+}
+
+func (s *Service) viewer(ctx context.Context, system *System, viewer Viewer, grants []*pluginv1.RequestGrant) (*pluginv1.RequestViewer, error) {
+	out, err := s.people.Identity(ctx, viewer.person())
+	if err != nil {
+		return nil, err
+	}
+	out.AccountId, out.ProfileId, out.Admin = strconv.Itoa(viewer.UserID), viewer.ProfileID, viewer.IsAdmin && !viewer.connectedApp()
+	out.Grants, out.Locale, out.Vocabulary = grants, viewer.Locale, viewer.Vocabulary
+	if !system.ShareEmail {
+		out.Email = ""
+	}
+	return out, nil
+}
+
+// checkValues holds the values against the form the plugin shows this person,
+// so an option they were never offered cannot be sent anyway. The commit
+// checks the permissions of the record as well; this covers what a plugin
+// guards with a permission without putting it in a record.
+func (s *Service) checkValues(ctx context.Context, system *System, plugin requestsystem.Plugin, req *pluginv1.RequestActionRequest, may func(string) bool) (*pluginv1.RequestActionResponse, error) {
+	ask := proto.CloneOf(req)
+	ask.Preview, ask.Interactive, ask.IdempotencyKey = true, true, ""
+	response, err := s.records.Act(ctx, system.Owner, plugin, ask)
+	if err != nil {
+		return nil, err
+	}
+	form := response.GetForm()
+	if form == nil {
+		return response, nil // refused, stale or invalid already
+	}
+	problems := map[string]string{}
+	for id, value := range req.GetValues().GetFields() {
+		at := slices.IndexFunc(form.GetFields(), func(field *pluginv1.RequestField) bool { return field.GetId() == id })
+		if at < 0 {
+			problems[id] = "This choice is not available."
+			continue
+		}
+		for _, chosen := range chosenOptions(value) {
+			option := slices.IndexFunc(form.GetFields()[at].GetOptions(), func(o *pluginv1.RequestFieldOption) bool { return o.GetValue() == chosen })
+			if len(form.GetFields()[at].GetOptions()) > 0 && (option < 0 || !may(form.GetFields()[at].GetOptions()[option].GetPermission())) {
+				problems[id] = "This choice is not available."
+			}
+		}
+	}
+	if len(problems) > 0 {
+		return nil, &InvalidError{Fields: problems}
+	}
+	return nil, nil
+}
+
+func chosenOptions(value *structpb.Value) []string {
+	if list := value.GetListValue(); list != nil {
+		out := make([]string, len(list.GetValues()))
+		for i, item := range list.GetValues() {
+			out[i] = item.GetStringValue()
+		}
+		return out
+	}
+	if _, ok := value.GetKind().(*structpb.Value_StringValue); ok {
+		return []string{value.GetStringValue()}
+	}
+	return nil
+}
+
+// hideOptions removes the choices the viewer may not make. A default that
+// went with them is cleared, so a client cannot submit it unseen.
+func hideOptions(form *pluginv1.RequestForm, may func(string) bool) {
+	for _, field := range form.GetFields() {
+		if len(field.GetOptions()) == 0 {
+			continue
+		}
+		field.Options = slices.DeleteFunc(field.Options, func(option *pluginv1.RequestFieldOption) bool { return !may(option.GetPermission()) })
+		offered := func(value string) bool {
+			return slices.ContainsFunc(field.Options, func(option *pluginv1.RequestFieldOption) bool { return option.GetValue() == value })
+		}
+		if list := field.GetDefaultValue().GetListValue(); list != nil {
+			list.Values = slices.DeleteFunc(list.Values, func(item *structpb.Value) bool { return !offered(item.GetStringValue()) })
+		} else if field.GetDefaultValue() != nil && !offered(field.GetDefaultValue().GetStringValue()) {
+			field.DefaultValue = nil
+		}
+	}
+}

@@ -43,6 +43,7 @@ type pluginClient interface {
 	NetworkAccessProvider(capabilityID string) (*pluginhost.NetworkAccessProviderClient, error)
 	NotificationChannel(capabilityID string) (*pluginhost.NotificationChannelClient, error)
 	IssueTracker(capabilityID string) (*pluginhost.IssueTrackerClient, error)
+	RequestSystem(capabilityID string) (*pluginhost.RequestSystemClient, error)
 	ConfigurationChecks() (*pluginhost.ConfigurationChecksClient, error)
 }
 

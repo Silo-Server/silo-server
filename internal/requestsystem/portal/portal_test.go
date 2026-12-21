@@ -1,0 +1,304 @@
+package portal_test
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/structpb"
+
+	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
+
+	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
+	"github.com/Silo-Server/silo-server/internal/requestsystem"
+	"github.com/Silo-Server/silo-server/internal/requestsystem/portal"
+)
+
+const (
+	allowed = pluginv1.RequestPermissionLevel_REQUEST_PERMISSION_LEVEL_ALLOWED
+
+	create  = pluginv1.RequestActionKind_REQUEST_ACTION_KIND_CREATE
+	approve = pluginv1.RequestActionKind_REQUEST_ACTION_KIND_APPROVE
+	cancel  = pluginv1.RequestActionKind_REQUEST_ACTION_KIND_CANCEL
+	retry   = pluginv1.RequestActionKind_REQUEST_ACTION_KIND_RETRY
+	other   = pluginv1.RequestActionKind_REQUEST_ACTION_KIND_OTHER
+)
+
+// desk fakes everything around the portal: one active system, the records in
+// it, what each account holds, and a plugin that answers with form.
+type desk struct {
+	system  *portal.System
+	records []*pluginv1.RequestRecord
+	holds   map[int][]string // permission keys by account
+	refuse  error            // Silo's own check
+	form    *pluginv1.RequestForm
+	// acted are the calls that would have changed something, asked the ones
+	// that only looked.
+	acted, asked []*pluginv1.RequestActionRequest
+}
+
+func (d *desk) Active(context.Context) (*portal.System, error) { return d.system, nil }
+func (d *desk) Plugin(context.Context, requestsystem.Owner) (requestsystem.Plugin, error) {
+	return nil, nil
+}
+func (d *desk) CheckRequestAccess(context.Context, mediarequests.Viewer) error { return d.refuse }
+func (d *desk) CheckTitleRequest(_ context.Context, _ mediarequests.Viewer, media mediarequests.MediaType, _ int) (*mediarequests.RequestTitle, error) {
+	if d.refuse != nil {
+		return nil, d.refuse
+	}
+	return &mediarequests.RequestTitle{MediaType: media, Name: "Silo's name", Year: 2026, ExternalIDs: map[string]string{"tmdb": "1"}}, nil
+}
+func (d *desk) Grants(_ context.Context, _ requestsystem.Owner, person requestsystem.Person, _ string) ([]*pluginv1.RequestGrant, error) {
+	var out []*pluginv1.RequestGrant
+	for _, key := range d.holds[person.AccountID] {
+		out = append(out, &pluginv1.RequestGrant{Key: key, Level: allowed})
+	}
+	return out, nil
+}
+func (d *desk) Identity(context.Context, requestsystem.Person) (*pluginv1.RequestViewer, error) {
+	return &pluginv1.RequestViewer{DisplayName: "Someone", Email: "someone@example.test"}, nil
+}
+func (d *desk) Names(context.Context, []requestsystem.Person) (map[requestsystem.Person]string, error) {
+	return nil, nil
+}
+func (d *desk) GetRecords(_ context.Context, _ requestsystem.Owner, ids []string) ([]*pluginv1.RequestRecord, error) {
+	return slices.DeleteFunc(slices.Clone(d.records), func(r *pluginv1.RequestRecord) bool { return !slices.Contains(ids, r.GetId()) }), nil
+}
+func (d *desk) TitleRecords(_ context.Context, _ requestsystem.Owner, titles []*pluginv1.RequestTitle) ([][]*pluginv1.RequestRecord, error) {
+	return slices.Repeat([][]*pluginv1.RequestRecord{d.records}, len(titles)), nil
+}
+func (d *desk) ListRecords(_ context.Context, _ requestsystem.Owner, filter requestsystem.ListFilter, _ *requestsystem.Cursor, _ int) ([]*pluginv1.RequestRecord, *requestsystem.Cursor, error) {
+	return slices.DeleteFunc(slices.Clone(d.records), func(r *pluginv1.RequestRecord) bool {
+		return filter.ProfileID != "" && r.GetProfileId() != filter.ProfileID
+	}), nil, nil
+}
+func (d *desk) Act(_ context.Context, _ requestsystem.Owner, _ requestsystem.Plugin, req *pluginv1.RequestActionRequest) (*pluginv1.RequestActionResponse, error) {
+	if req.GetPreview() {
+		d.asked = append(d.asked, req)
+		return &pluginv1.RequestActionResponse{Result: &pluginv1.RequestActionResponse_Form{Form: proto.CloneOf(d.form)}}, nil
+	}
+	d.acted = append(d.acted, req)
+	return &pluginv1.RequestActionResponse{Result: &pluginv1.RequestActionResponse_Done{Done: &pluginv1.RequestDone{}}}, nil
+}
+
+const (
+	requester = 1
+	stranger  = 2
+	approver  = 3
+	admin     = 4
+)
+
+func newDesk() (*desk, *portal.Service) {
+	d := &desk{
+		system: &portal.System{Owner: requestsystem.Owner{PluginID: "p", CapabilityID: "c"}, MediaTypes: []string{"movie"}, Ready: true},
+		holds: map[int][]string{
+			requester: {"request", "vote"}, stranger: {"request", "vote"}, approver: {"request.approve"}, admin: {"request", "request.4k", "request.approve", "vote"},
+		},
+		form: &pluginv1.RequestForm{Fields: []*pluginv1.RequestField{{
+			Id: "version", Type: "select", DefaultValue: structpb.NewStringValue("4k"), Options: []*pluginv1.RequestFieldOption{
+				{Value: "standard", Label: "Standard"}, {Value: "4k", Label: "4K", Permission: "request.4k"},
+			},
+		}}},
+	}
+	d.records = []*pluginv1.RequestRecord{{
+		Id: "r1", Revision: 3, AccountId: "1", ProfileId: "one", Title: &pluginv1.RequestTitle{MediaType: "movie", Name: "Film"},
+		Phase: pluginv1.RequestPhase_REQUEST_PHASE_WAITING, Label: "Waiting for approval", Reason: "private words", Data: []byte("secret"),
+		Actions: []*pluginv1.RequestAction{
+			{Id: "approve", Kind: approve}, {Id: "cancel", Kind: cancel}, {Id: "retry", Kind: retry},
+			{Id: "vote", Kind: other, Permission: "vote"}, {Id: "upgrade", Kind: other, Permission: "request.4k"}, {Id: "unguarded", Kind: other},
+		},
+	}}
+	return d, portal.New(d, d, d, d, d)
+}
+
+func viewer(account int, profile string) portal.Viewer {
+	return portal.Viewer{Viewer: mediarequests.Viewer{UserID: account, ProfileID: profile, IsAdmin: account == admin}}
+}
+
+func app(account int, profile string) portal.Viewer {
+	v := viewer(account, profile)
+	v.GrantedAppKeyID = "app"
+	return v
+}
+
+// Each person sees and may take the actions that are theirs, and what they
+// are not shown they cannot take either.
+func TestActionsByPerson(t *testing.T) {
+	all := []string{"approve", "cancel", "retry", "vote", "upgrade", "unguarded"}
+	for name, tc := range map[string]struct {
+		who  portal.Viewer
+		sees bool
+		may  []string
+	}{
+		"requester":                     {viewer(requester, "one"), true, []string{"cancel", "retry", "vote"}},
+		"another profile, same account": {viewer(requester, "two"), true, []string{"cancel", "retry", "vote"}},
+		"stranger":                      {viewer(stranger, "one"), false, nil},
+		"approver, not an admin":        {viewer(approver, "one"), true, []string{"approve", "cancel", "retry"}},
+		"admin":                         {viewer(admin, "one"), true, []string{"approve", "cancel", "retry", "vote", "upgrade"}},
+		"app of the requester":          {app(requester, "one"), true, []string{"cancel", "retry", "vote"}},
+		"app of another profile":        {app(requester, "two"), false, nil},
+		"app of an admin":               {app(admin, "one"), false, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d, s := newDesk()
+			record, err := s.Get(t.Context(), tc.who, "r1")
+			if !tc.sees {
+				if !errors.Is(err, portal.ErrNotFound) {
+					t.Fatalf("Get = %v, %v; want not found", record, err)
+				}
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			var shown []string
+			if record != nil {
+				if len(record.GetData()) != 0 {
+					t.Error("the plugin's private data left the server")
+				}
+				for _, action := range record.GetActions() {
+					shown = append(shown, action.GetId())
+				}
+			}
+			if !slices.Equal(shown, tc.may) {
+				t.Errorf("shown %v, want %v", shown, tc.may)
+			}
+			for _, id := range all {
+				kind := d.records[0].GetActions()[slices.Index(all, id)].GetKind()
+				before := len(d.acted)
+				_, err := s.Act(t.Context(), tc.who, portal.Action{SubmissionID: "submission", ID: id, Kind: kind, RecordID: "r1", RecordRevision: 3})
+				if forwarded := len(d.acted) > before; forwarded != slices.Contains(tc.may, id) || forwarded != (err == nil) {
+					t.Errorf("%s: forwarded %v, error %v", id, forwarded, err)
+				}
+			}
+		})
+	}
+}
+
+// An action the record does not offer is not forwarded, whatever it claims to
+// be: an approve sent as a cancel would pass the wrong rule.
+func TestActionNotOfferedIsStale(t *testing.T) {
+	d, s := newDesk()
+	for _, action := range []portal.Action{
+		{ID: "approve", Kind: cancel, RecordID: "r1"}, {ID: "delete", Kind: cancel, RecordID: "r1"},
+	} {
+		response, err := s.Act(t.Context(), viewer(requester, "one"), action)
+		if err != nil || response.GetStale().GetRecordId() != "r1" {
+			t.Errorf("Act(%s as %s) = %v, %v; want stale", action.ID, action.Kind, response, err)
+		}
+	}
+	if len(d.acted) != 0 {
+		t.Fatalf("forwarded %v", d.acted)
+	}
+}
+
+// Someone who may only have Standard is not shown 4K, is not left with 4K as
+// a hidden default, and cannot send it anyway.
+func TestOptionsNeedTheirPermission(t *testing.T) {
+	d, s := newDesk()
+	ask := portal.Action{ID: "create", Kind: create, MediaType: "movie", TMDBID: 1, Preview: true, Interactive: true}
+	response, err := s.Act(t.Context(), viewer(requester, "one"), ask)
+	if err != nil {
+		t.Fatal(err)
+	}
+	field := response.GetForm().GetFields()[0]
+	if len(field.GetOptions()) != 1 || field.GetOptions()[0].GetValue() != "standard" || field.GetDefaultValue() != nil {
+		t.Fatalf("form = %v, want Standard alone and no default", field)
+	}
+
+	send := ask
+	send.Preview, send.SubmissionID = false, "submission"
+	for value, ok := range map[string]bool{"standard": true, "4k": false, "8k": false} {
+		send.Values = &structpb.Struct{Fields: map[string]*structpb.Value{"version": structpb.NewStringValue(value)}}
+		before := len(d.acted)
+		_, err := s.Act(t.Context(), viewer(requester, "one"), send)
+		_, invalid := errors.AsType[*portal.InvalidError](err)
+		if forwarded := len(d.acted) > before; forwarded != ok || invalid == ok {
+			t.Errorf("%s: forwarded %v, error %v", value, forwarded, err)
+		}
+	}
+	send.Values = &structpb.Struct{Fields: map[string]*structpb.Value{"version": structpb.NewStringValue("4k")}}
+	if _, err := s.Act(t.Context(), viewer(admin, "one"), send); err != nil {
+		t.Errorf("4K by someone who holds it: %v", err)
+	}
+	send.Values = &structpb.Struct{Fields: map[string]*structpb.Value{"version": structpb.NewListValue(&structpb.ListValue{
+		Values: []*structpb.Value{structpb.NewStringValue("standard"), structpb.NewStringValue("4k")},
+	})}}
+	if _, err := s.Act(t.Context(), viewer(requester, "one"), send); err == nil {
+		t.Error("4K among several choices was accepted")
+	}
+}
+
+// What Silo refuses never reaches the plugin, and what does carries Silo's own
+// facts about the title and the person.
+func TestCreateIsCheckedFirst(t *testing.T) {
+	ask := portal.Action{SubmissionID: "submission", ID: "create", Kind: create, MediaType: "movie", TMDBID: 1}
+	for name, change := range map[string]func(*desk, *portal.Action){
+		"rating limit or blocked profile": func(d *desk, _ *portal.Action) { d.refuse = mediarequests.ErrForbidden },
+		"requests are off":                func(d *desk, _ *portal.Action) { d.refuse = mediarequests.ErrRequestsDisabled },
+		"no request permission":           func(d *desk, _ *portal.Action) { d.holds[requester] = nil },
+		"unsupported kind of title":       func(_ *desk, a *portal.Action) { a.MediaType = "series" },
+		"plugin not set up":               func(d *desk, _ *portal.Action) { d.system.Ready = false },
+		"built-in system active":          func(d *desk, _ *portal.Action) { d.system = nil },
+	} {
+		t.Run(name, func(t *testing.T) {
+			d, s := newDesk()
+			action := ask
+			change(d, &action)
+			if _, err := s.Act(t.Context(), viewer(requester, "one"), action); err == nil || len(d.acted)+len(d.asked) != 0 {
+				t.Fatalf("error %v, forwarded %d", err, len(d.acted)+len(d.asked))
+			}
+		})
+	}
+
+	d, s := newDesk()
+	if _, err := s.Act(t.Context(), viewer(requester, "one"), ask); err != nil {
+		t.Fatal(err)
+	}
+	sent := d.acted[0]
+	if sent.GetTitle().GetName() != "Silo's name" || sent.GetViewer().GetAccountId() != "1" || sent.GetViewer().GetProfileId() != "one" {
+		t.Fatalf("sent %v", sent)
+	}
+	if sent.GetViewer().GetEmail() != "" {
+		t.Error("an email address was shared without permission")
+	}
+	d.system.ShareEmail = true
+	if _, err := s.Act(t.Context(), viewer(requester, "one"), ask); err != nil || d.acted[1].GetViewer().GetEmail() == "" {
+		t.Errorf("email with permission = %q, %v", d.acted[1].GetViewer().GetEmail(), err)
+	}
+}
+
+// A person can still withdraw a request after losing access, and cannot use
+// it to ask for more.
+func TestLosingAccessLeavesCancel(t *testing.T) {
+	d, s := newDesk()
+	d.refuse = mediarequests.ErrForbidden
+	if _, err := s.Act(t.Context(), viewer(requester, "one"), portal.Action{ID: "cancel", Kind: cancel, RecordID: "r1"}); err != nil {
+		t.Errorf("cancel: %v", err)
+	}
+	if _, err := s.Act(t.Context(), viewer(requester, "one"), portal.Action{ID: "retry", Kind: retry, RecordID: "r1"}); !errors.Is(err, mediarequests.ErrForbidden) {
+		t.Errorf("retry = %v, want forbidden", err)
+	}
+}
+
+// Everyone learns that a title is on its way. Who asked, why it was declined
+// and what can be done about it stay with those who may see the request.
+func TestTitlesHideWhoAsked(t *testing.T) {
+	d, s := newDesk()
+	titles := []*pluginv1.RequestTitle{{MediaType: "movie", ExternalIds: map[string]string{"tmdb": "1"}}}
+	got, err := s.Titles(t.Context(), viewer(stranger, "one"), titles)
+	if err != nil || len(got[0].Records) != 1 {
+		t.Fatalf("Titles = %v, %v", got, err)
+	}
+	shown := got[0].Records[0]
+	if shown.GetLabel() == "" || shown.GetId() != "" || shown.GetAccountId() != "" || shown.GetReason() != "" || len(shown.GetActions()) != 0 || shown.Mine {
+		t.Fatalf("a stranger is shown %v", shown)
+	}
+	d.records[0].Phase = pluginv1.RequestPhase_REQUEST_PHASE_ENDED
+	if got, err = s.Titles(t.Context(), viewer(stranger, "one"), titles); err != nil || len(got[0].Records) != 0 || !got[0].Requestable {
+		t.Fatalf("a declined request of someone else = %+v, %v", got, err)
+	}
+	if _, _, err := s.List(t.Context(), viewer(stranger, "one"), portal.ViewQueue, nil, 10); !errors.Is(err, portal.ErrForbidden) {
+		t.Errorf("the queue for a stranger = %v, want forbidden", err)
+	}
+}

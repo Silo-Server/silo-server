@@ -200,6 +200,10 @@ func newAction(req *pluginv1.RequestActionRequest) (*action, error) {
 	// grants and locale may change between two tries of the same one.
 	same := proto.CloneOf(req)
 	same.ActToken = ""
+	if tmdb := same.GetTitle().GetExternalIds()["tmdb"]; tmdb != "" {
+		// Its name and other IDs come from lookups that can change or fail.
+		same.Title = &pluginv1.RequestTitle{MediaType: same.GetTitle().GetMediaType(), ExternalIds: map[string]string{"tmdb": tmdb}}
+	}
 	same.Viewer = &pluginv1.RequestViewer{AccountId: req.GetViewer().GetAccountId(), ProfileId: req.GetViewer().GetProfileId()}
 	canonical, err := proto.MarshalOptions{Deterministic: true}.Marshal(same)
 	if err != nil {

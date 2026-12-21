@@ -6,6 +6,9 @@ var (
 	ErrInvalidMediaType = errors.New("invalid media type")
 	ErrInvalidInput     = errors.New("invalid request input")
 	ErrRequestsDisabled = errors.New("requests are disabled")
+	// ErrTitleUnavailable means the metadata service does not know the title
+	// or did not answer.
+	ErrTitleUnavailable = errors.New("title details are unavailable")
 	ErrUserBlocked      = errors.New("user is blocked from requesting")
 	ErrQuotaExceeded    = errors.New("request quota exceeded")
 	ErrAlreadyAvailable = errors.New("media is already available")

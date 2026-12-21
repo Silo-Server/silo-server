@@ -275,6 +275,8 @@ type ListFilter struct {
 	AccountID int
 	ProfileID string // of AccountID
 	Approval  pluginv1.RequestApproval
+	// MediaTypes keeps records of these types; nil keeps all.
+	MediaTypes []string
 	// OpenOnly leaves out done, ended and removed records. A request that was
 	// canceled while it waited for approval still says pending, so a list of
 	// what needs an approver sets both.
@@ -315,6 +317,9 @@ func (s *Store) ListRecords(ctx context.Context, owner Owner, filter ListFilter,
 	}
 	if filter.Approval != approvalUnset {
 		add("r.approval = ?", approvalText(filter.Approval))
+	}
+	if filter.MediaTypes != nil {
+		add("r.media_type = ANY(?)", filter.MediaTypes)
 	}
 	if filter.OpenOnly {
 		add(openPhases)

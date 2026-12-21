@@ -391,6 +391,10 @@ func (f *fakePluginClient) IssueTracker(string) (*pluginhost.IssueTrackerClient,
 	return nil, nil
 }
 
+func (f *fakePluginClient) RequestSystem(string) (*pluginhost.RequestSystemClient, error) {
+	return nil, nil
+}
+
 func (f *fakePluginClient) ConfigurationChecks() (*pluginhost.ConfigurationChecksClient, error) {
 	if f.configurationCheckErr != nil {
 		return nil, f.configurationCheckErr
