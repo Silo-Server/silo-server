@@ -123,7 +123,7 @@ var stricterFlags = func() []stricterFlag {
 		// Outbound integrations, with credentials restored beside them.
 		flag("history_import_sources", columnEnabled, false, "history import source"),
 		flag("request_integrations", columnEnabled, false, "request integration"),
-		flag("request_system_settings", "share_requester_email", false, "sharing requesters' email addresses with the request system"),
+		flag("request_system_settings", "share_requester_email", false, "requester email sharing"),
 		flag("issue_tracker_connections", columnEnabled, false, "issue tracker connection"),
 		flag("issue_tracker_connections", "match_by_email", false, "issue tracker email matching"),
 		flag("issue_tracker_connections", "relay_comments", false, "issue tracker comment sharing"),
