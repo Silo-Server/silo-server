@@ -211,6 +211,9 @@ type preparedTimelineV3 struct {
 	copySeekAnchorResolved bool
 }
 
+// playbackStartTimingsV3 collects how long each stage of a start took. Stages
+// that run at the same time each report their own duration, so the stages can
+// add up to more than the total.
 type playbackStartTimingsV3 struct {
 	started time.Time
 	last    time.Time
@@ -222,10 +225,32 @@ func newPlaybackStartTimingsV3() *playbackStartTimingsV3 {
 	return &playbackStartTimingsV3{started: now, last: now}
 }
 
+// mark records a stage that ran on its own since the previous one.
 func (t *playbackStartTimingsV3) mark(stage string) {
+	t.markWithRead(stage, 0)
+}
+
+// markWithRead is mark for a stage whose read ran alongside others and had
+// already finished, taking read, before the previous stage was recorded.
+func (t *playbackStartTimingsV3) markWithRead(stage string, read time.Duration) {
 	now := time.Now()
-	t.attrs = append(t.attrs, stage+"_ms", now.Sub(t.last).Milliseconds())
+	t.attrs = append(t.attrs, stage+"_ms", (now.Sub(t.last) + read).Milliseconds())
 	t.last = now
+}
+
+// recordParallel records a stage that ran alongside others and took took. Call
+// it once they have all finished: the next mark counts from here, not from
+// before the wait.
+func (t *playbackStartTimingsV3) recordParallel(stage string, took time.Duration) {
+	t.attrs = append(t.attrs, stage+"_ms", took.Milliseconds())
+	t.last = time.Now()
+}
+
+// timeReadV3 starts timing a read; the function it returns stores the elapsed
+// time in took.
+func timeReadV3(took *time.Duration) func() {
+	started := time.Now()
+	return func() { *took = time.Since(started) }
 }
 
 func (t *playbackStartTimingsV3) log(ctx context.Context, attemptID string) {
@@ -2423,6 +2448,8 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		settingsErr   error
 		direct        *directRequestV3
 		wave1         sync.WaitGroup
+
+		directTook, fileLoadTook, settingsTook time.Duration
 	)
 	attemptLooked := make(chan struct{})
 	go func() {
@@ -2437,17 +2464,21 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	wave1.Add(3)
 	go func() {
 		defer wave1.Done()
+		defer timeReadV3(&directTook)()
 		direct = h.readDirectRequestV3(speculativeCtx, userID, req.MediaTransport, true)
 	}()
 	go func() {
 		defer wave1.Done()
+		defer timeReadV3(&fileLoadTook)()
 		requestedFile, fileErr = h.loadAuthorizedFile(r.WithContext(speculativeCtx), req.FileID)
 	}()
 	go func() {
 		defer wave1.Done()
+		defer timeReadV3(&settingsTook)()
 		settings, settingsErr = h.plannerSettingsV3Result(speculativeCtx)
 	}()
 	<-attemptLooked
+	timings.mark("idempotency")
 	if lookupErr == nil {
 		cancelSpeculative()
 		return h.replayExistingStartAttemptV3(r.Context(), userID, profileID, req, requestDigests, existing)
@@ -2457,8 +2488,9 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		return playback.DecisionResponseV3{}, playbackOperationError(http.StatusInternalServerError, "internal_error", "Failed to check playback attempt idempotency")
 	}
 	wave1.Wait()
+	timings.recordParallel("direct_state", directTook)
+	timings.recordParallel("planner_settings", settingsTook)
 	directCtx := attachDirectRequestV3(r.Context(), direct)
-	timings.mark("idempotency")
 	r = r.WithContext(withServerBitrateCapV3(directCtx, requestBitrateCapV3(directCtx)))
 	if fileErr != nil {
 		return playback.DecisionResponseV3{}, playbackFileOperationError(fileErr)
@@ -2468,7 +2500,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		return playback.DecisionResponseV3{}, err
 	}
 	requestedFile = h.ensurePlaybackProbe(r.Context(), requestedFile)
-	timings.mark("file_load_probe")
+	timings.markWithRead("file_load_probe", fileLoadTook)
 	// The exact app identity is logged with every decision so a route or
 	// terminal reported against one build is attributable without asking the
 	// user which version they are running. It is read before the first
@@ -2497,16 +2529,20 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		resumePos      *float64
 		resumeErr      error
 		wave2          sync.WaitGroup
+
+		prefAudioTook, preflightTook, resumeTook time.Duration
 	)
 	wave2.Add(1)
 	go func() {
 		defer wave2.Done()
+		defer timeReadV3(&preflightTook)()
 		preflightErr = preflightPlaybackFile(r.Context(), effectiveFile, h.MissingMarker, h.EventsHub)
 	}()
 	if needAudioPref {
 		wave2.Add(1)
 		go func() {
 			defer wave2.Done()
+			defer timeReadV3(&prefAudioTook)()
 			prefAudioIndex, prefSaved, prefAudioErr = h.preferredAudioTrackIndexV3(r.Context(), userID, profileID, deviceID, requestedFile)
 		}()
 	}
@@ -2514,10 +2550,13 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		wave2.Add(1)
 		go func() {
 			defer wave2.Done()
+			defer timeReadV3(&resumeTook)()
 			resumePos, resumeErr = h.resumePositionV3(r.Context(), userID, profileID, effectiveFile)
 		}()
 	}
 	wave2.Wait()
+	timings.recordParallel("audio_preference", prefAudioTook)
+	timings.recordParallel("file_preflight", preflightTook)
 
 	// serverAudio marks a track the server chose by preference alone, which
 	// the request's capabilities may still refine below.
@@ -2529,12 +2568,9 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		audioIndex = prefAudioIndex
 		serverAudio = !prefSaved
 	}
-	timings.mark("audio_preference")
-	timings.mark("planner_settings")
 	if preflightErr != nil {
 		return playback.DecisionResponseV3{}, playbackPreflightOperationError(preflightErr)
 	}
-	timings.mark("file_preflight")
 	// preferredAudio is that choice before the refinement, which a later
 	// switch to another version refines again on that version.
 	preferredAudio := audioIndex
@@ -2558,7 +2594,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 			return playback.DecisionResponseV3{}, opErr
 		}
 	}
-	timings.mark("resume")
+	timings.markWithRead("resume", resumeTook)
 	// If resume selected a specific presentation part, alternate playback must
 	// stay on that same part. Sibling parts are not interchangeable versions.
 	alternateBase := requestedFile
