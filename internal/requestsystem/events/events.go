@@ -100,13 +100,16 @@ func WatchlistRemoved(ctx context.Context, db Execer, owner requestsystem.Owner,
 	// One event per request's title, named as the plugin named it.
 	if _, err := db.Exec(ctx, `
 		INSERT INTO request_system_events (plugin_id, capability_id, kind, subject, user_id, profile_id, title)
-		SELECT DISTINCT ON (r.title_keys) $1, $2, '`+kindWatchlistRemoved+`',
-			$3::int || ':' || $4 || ':' || md5(array_to_string(r.title_keys, E'\n')), $3, $4,
-			jsonb_build_object('mediaType', r.media_type, 'externalIds', r.external_ids, 'name', r.name, 'year', r.year)
-		FROM request_system_records r
-		WHERE r.plugin_id = $1 AND r.capability_id = $2 AND r.user_id = $3 AND r.profile_id = $4
-		  AND r.title_keys && $5 AND r.phase <> 'ended'
-		ORDER BY r.title_keys, r.created_at DESC`+replaceWaiting,
+		SELECT $1, $2, '`+kindWatchlistRemoved+`', $3::int || ':' || $4 || ':' || md5(array_to_string(r.title_keys, E'\n')), $3, $4, r.title
+		FROM (
+			SELECT DISTINCT ON (title_keys) title_keys,
+				jsonb_build_object('mediaType', media_type, 'externalIds', external_ids, 'name', name, 'year', year) AS title
+			FROM request_system_records
+			WHERE plugin_id = $1 AND capability_id = $2 AND user_id = $3 AND profile_id = $4
+			  AND title_keys && $5 AND phase <> 'ended'
+			ORDER BY title_keys, created_at DESC
+		) r
+		ORDER BY 4`+replaceWaiting,
 		owner.PluginID, owner.CapabilityID, person.AccountID, person.ProfileID, keys); err != nil {
 		return fmt.Errorf("recording a watchlist removal: %w", err)
 	}
@@ -136,7 +139,11 @@ func (o *Outbox) KeepOnly(ctx context.Context, active *requestsystem.Owner) erro
 		owner = *active
 	}
 	for _, table := range []string{"request_system_events", "request_system_library", "request_system_turns"} {
-		if _, err := o.pool.Exec(ctx, `DELETE FROM `+table+` WHERE (plugin_id, capability_id) <> ($1, $2)`,
+		// A locked row belongs to someone who is about to be done with it.
+		if _, err := o.pool.Exec(ctx, `
+			DELETE FROM `+table+` t USING (
+				SELECT ctid FROM `+table+` WHERE (plugin_id, capability_id) <> ($1, $2) FOR UPDATE SKIP LOCKED
+			) old WHERE t.ctid = old.ctid`,
 			owner.PluginID, owner.CapabilityID); err != nil {
 			return fmt.Errorf("forgetting events of inactive request plugins: %w", err)
 		}

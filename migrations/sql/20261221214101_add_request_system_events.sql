@@ -63,6 +63,7 @@ CREATE TABLE request_system_events (
     CONSTRAINT request_system_events_subject_key UNIQUE (plugin_id, capability_id, kind, subject)
 );
 CREATE INDEX request_system_events_retry_idx ON request_system_events (plugin_id, capability_id, retry_at);
+CREATE INDEX request_system_events_person_idx ON request_system_events (user_id) WHERE user_id IS NOT NULL;
 
 -- Who was told what about a record. Kept as long as the record: the inbox
 -- rows expire before a long series is finished.
@@ -71,9 +72,14 @@ CREATE TABLE request_system_notices (
     dedupe_key text NOT NULL,
     user_id integer NOT NULL,
     profile_id text NOT NULL,
-    kind text NOT NULL,
+    told_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (record_id, dedupe_key, user_id, profile_id)
 );
+-- The inbox row and its place here are written one after the other. This
+-- keeps a call repeated in between from adding a second row.
+CREATE UNIQUE INDEX notification_deliveries_request_record_key
+    ON notification_deliveries (user_id, profile_id, (reason_flags ->> 'record_id'), (reason_flags ->> 'dedupe_key'))
+    WHERE reason_flags ? 'record_id';
 
 -- Tells the plugins that hold requests of a person who is being deleted. A
 -- trigger covers every way to delete one. It runs before the row goes, holding
@@ -101,8 +107,12 @@ BEGIN
         WHERE r.user_id = account AND (profile = '' OR r.profile_id = profile)
     ON CONFLICT (plugin_id, capability_id, kind, subject) DO UPDATE
         SET id = gen_random_uuid()::text, created_at = now(), attempts = 0, retry_at = now();
-    DELETE FROM public.request_system_events e
-        WHERE e.kind = 'watchlist_removed' AND e.user_id = account AND (profile = '' OR e.profile_id = profile);
+    -- Locked in the order a delivery locks them (events.Outbox).
+    DELETE FROM public.request_system_events e USING (
+        SELECT id FROM public.request_system_events
+        WHERE kind = 'watchlist_removed' AND user_id = account AND (profile = '' OR profile_id = profile)
+        ORDER BY kind, subject FOR UPDATE
+    ) gone WHERE e.id = gone.id;
     RETURN OLD;
 END
 $$;
@@ -117,6 +127,7 @@ CREATE TRIGGER user_profiles_request_system_person_removed
 DROP TRIGGER user_profiles_request_system_person_removed ON public.user_profiles;
 DROP TRIGGER users_request_system_person_removed ON public.users;
 DROP FUNCTION public.request_system_person_removed();
+DROP INDEX notification_deliveries_request_record_key;
 DROP TABLE request_system_notices;
 DROP TABLE request_system_events;
 DROP TABLE request_system_library;
