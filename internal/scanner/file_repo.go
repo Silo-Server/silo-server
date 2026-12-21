@@ -1117,6 +1117,111 @@ func (r *FileRepository) MarkProbeFailed(ctx context.Context, fileID int, probed
 	return nil
 }
 
+// SaveProbeRepair locks the media_files row for fileID, passes the latest
+// committed row to build, and persists the returned probe fields in the same
+// transaction when build reports that a write is still needed. Locking the row
+// serializes the read-reconcile-write against concurrent HDR10+ backfill
+// updates and other row writers so neither discards the other's committed
+// metadata, and updates only probe-owned columns.
+func (r *FileRepository) SaveProbeRepair(
+	ctx context.Context,
+	fileID int,
+	build func(latest *models.MediaFile) (*models.MediaFile, bool),
+) (*models.MediaFile, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("beginning probe repair transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	latest, err := scanMediaFile(tx.QueryRow(
+		ctx,
+		`SELECT `+fileColumns+` FROM media_files WHERE id = $1 FOR NO KEY UPDATE`,
+		fileID,
+	))
+	if err != nil {
+		return nil, err
+	}
+
+	updated, apply := build(latest)
+	if !apply || updated == nil {
+		return latest, nil
+	}
+
+	saved, err := r.updateProbeRepairTx(ctx, tx, *updated)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("committing probe repair: %w", err)
+	}
+	return saved, nil
+}
+
+func (r *FileRepository) updateProbeRepairTx(ctx context.Context, tx pgx.Tx, mf models.MediaFile) (*models.MediaFile, error) {
+	videoTracksJSON, err := serializeJSONB(mf.VideoTracks)
+	if err != nil {
+		return nil, fmt.Errorf("marshaling video_tracks: %w", err)
+	}
+	audioTracksJSON, err := serializeJSONB(mf.AudioTracks)
+	if err != nil {
+		return nil, fmt.Errorf("marshaling audio_tracks: %w", err)
+	}
+	subtitleTracksJSON, err := serializeJSONB(mf.SubtitleTracks)
+	if err != nil {
+		return nil, fmt.Errorf("marshaling subtitle_tracks: %w", err)
+	}
+	chaptersJSON, err := serializeJSONB(mf.Chapters)
+	if err != nil {
+		return nil, fmt.Errorf("marshaling chapters: %w", err)
+	}
+	audioDetailsJSON, err := serializeJSONB(mf.AudioDetails)
+	if err != nil {
+		return nil, fmt.Errorf("marshaling audio_details: %w", err)
+	}
+
+	return scanMediaFile(tx.QueryRow(ctx, `
+		UPDATE media_files
+		SET codec_video = $2,
+		    codec_audio = $3,
+		    resolution = $4,
+		    audio_channels = $5,
+		    hdr = $6,
+		    container = $7,
+		    duration = $8,
+		    precise_duration = $9,
+		    audio_details = $10,
+		    bitrate = $11,
+		    video_tracks = $12,
+		    audio_tracks = $13,
+		    subtitle_tracks = $14,
+		    chapters = $15,
+		    probe_source = $16,
+		    probe_updated_at = $17,
+		    probe_failed_at = NULL,
+		    updated_at = NOW()
+		WHERE id = $1
+		RETURNING `+fileColumns,
+		mf.ID,
+		nilIfEmpty(mf.CodecVideo),
+		nilIfEmpty(mf.CodecAudio),
+		nilIfEmpty(mf.Resolution),
+		nilIfZero(mf.AudioChannels),
+		mf.HDR,
+		nilIfEmpty(mf.Container),
+		nilIfZero(mf.Duration),
+		nilIfZeroFloat(mf.PreciseDuration),
+		audioDetailsJSON,
+		nilIfZero(mf.Bitrate),
+		videoTracksJSON,
+		audioTracksJSON,
+		subtitleTracksJSON,
+		chaptersJSON,
+		nilIfEmpty(mf.ProbeSource),
+		mf.ProbeUpdatedAt,
+	))
+}
+
 // ShortenDuration lowers a file's stored duration from from, the duration the
 // transcode was planned with, to seconds, where it found the media ends, and
 // reports whether it did. A row whose duration is no longer from, or that was
