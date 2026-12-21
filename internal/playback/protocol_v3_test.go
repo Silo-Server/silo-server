@@ -1819,20 +1819,25 @@ func TestPlanPlaybackV3AudioOnlyRemuxesForeignContainerAndTerminals(t *testing.T
 
 // A rounded width can exceed the decoder limit by two pixels. In that
 // case keep both the requested ceiling and the decoder's bitrate limit.
-func TestExplicitQualityDescribesEncodedFrame(t *testing.T) {
+func TestTranscodeQualityDescribesEncodedFrame(t *testing.T) {
 	for _, tc := range []struct {
 		quality                              string
 		sourceWidth, sourceHeight, fps       int
 		maxWidth, maxHeight, maxFPS, maxKbps int
-		width, height                        int
+		width, height, kbps                  int
+		active                               string
 	}{
-		{"480p", 1920, 1080, 24, 1920, 1080, 60, 8000, 854, 480},
-		{QualityRung480pLowV3, 1920, 1080, 24, 852, 480, 30, 600, 850, 478},
-		{QualityRung360pV3, 1920, 1078, 24, 640, 360, 30, 3000, 638, 358},
-		{QualityRung1080pLowV3, 1920, 1079, 24, 1920, 1080, 60, 8000, 1918, 1078},
-		{QualityRung2160pLowV3, 4096, 2161, 24, 4096, 2160, 30, 40000, 3840, 2026},
-		{"480p", 1912, 1080, 60, 1280, 640, 30, 900, 846, 478},
-		{"480p", 1920, 1080, 24, 640, 360, 30, 300, 640, 360},
+		{"480p", 1920, 1080, 24, 1920, 1080, 60, 8000, 854, 480, 1500, "480p"},
+		{QualityRung480pLowV3, 1920, 1080, 24, 852, 480, 30, 600, 850, 478, 600, QualityRung480pLowV3},
+		{QualityRung360pV3, 1920, 1078, 24, 640, 360, 30, 3000, 638, 358, 300, QualityRung360pV3},
+		{QualityRung1080pLowV3, 1920, 1079, 24, 1920, 1080, 60, 8000, 1918, 1078, 3000, QualityRung1080pLowV3},
+		{QualityRung2160pLowV3, 4096, 2161, 24, 4096, 2160, 30, 40000, 3840, 2026, 10000, QualityRung2160pLowV3},
+		{"480p", 1912, 1080, 60, 1280, 640, 30, 900, 846, 478, 900, "480p"},
+		{"480p", 1920, 1080, 24, 640, 360, 30, 300, 640, 360, 300, QualityRung360pV3},
+		{"480p", 1920, 1080, 24, 640, 360, 30, 600, 640, 360, 600, "480p"},
+		{QualityAutoV3, 1920, 1080, 24, 852, 480, 30, 600, 850, 478, 600, ""},
+		{"480p", 1920, 1078, 24, 854, 480, 30, 1500, 852, 478, 1500, "480p"},
+		{QualityRung720pMediumV3, 1920, 1918, 24, 720, 720, 30, 3000, 718, 718, 2000, QualityRung720pMediumV3},
 	} {
 		t.Run(tc.quality, func(t *testing.T) {
 			in := hevcTranscodePlannerInputV3(false, false, false)
@@ -1856,11 +1861,11 @@ func TestExplicitQualityDescribesEncodedFrame(t *testing.T) {
 			if optionalValueV3(recipe.Width) != tc.width || optionalValueV3(recipe.Height) != tc.height || result.TargetResolution != heightLabel(tc.height) {
 				t.Errorf("planned %dx%d at %q, want %dx%d", optionalValueV3(recipe.Width), optionalValueV3(recipe.Height), result.TargetResolution, tc.width, tc.height)
 			}
-			if tc.maxKbps == 300 && result.Plan.ActiveQuality != QualityRung360pV3 {
-				t.Errorf("expected the delivered 360p menu entry, got %q", result.Plan.ActiveQuality)
+			if result.Plan.ActiveQuality != tc.active {
+				t.Errorf("active quality = %q, want %q", result.Plan.ActiveQuality, tc.active)
 			}
-			if result.TargetBitrateKbps > tc.maxKbps {
-				t.Errorf("video rate %d exceeds decoder limit %d", result.TargetBitrateKbps, tc.maxKbps)
+			if result.TargetBitrateKbps != tc.kbps || optionalValueV3(recipe.BitrateKbps) != tc.kbps {
+				t.Errorf("target and recipe bitrates = %d and %d, want %d", result.TargetBitrateKbps, optionalValueV3(recipe.BitrateKbps), tc.kbps)
 			}
 		})
 	}

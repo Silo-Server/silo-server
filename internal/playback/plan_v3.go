@@ -325,12 +325,16 @@ func activeQualityV3(request StartRequestV3, plan PlanV3) string {
 	playsLowerVersion := !encodes && plan.EffectiveMediaFileID != plan.RequestedMediaFileID
 	width, height := optionalValueV3(plan.EffectiveRecipe.Width), optionalValueV3(plan.EffectiveRecipe.Height)
 	class := ladderClassForSize(width, height)
-	// The menu reaches 360p even though the automatic ladder stops at 480p.
+	bitrate := optionalValueV3(plan.EffectiveRecipe.BitrateKbps)
+	// The ladder stops at 480p. Only switch to the extra 360p menu
+	// entry when its rate matches too. At 600 kbps a decoder can limit
+	// a 480p choice to 640x360 and still leave 360p as a lower choice.
 	if encodes && width > 0 && height > 0 && width <= 640 && height <= 360 &&
 		(plan.Source.Width > 640 || plan.Source.Height > 360) {
-		class = 360
+		if rung, ok := ladderRungForLabelV3(QualityRung360pV3); ok && bitrate == rung.BitrateKbps {
+			class = rung.Height
+		}
 	}
-	bitrate := optionalValueV3(plan.EffectiveRecipe.BitrateKbps)
 	delivered := func(quality AvailableQualityV3) bool {
 		if _, rung := ladderRungForLabelV3(quality.Label); rung {
 			return encodes && class > 0 && quality.Height == class && quality.BitrateKbps == bitrate
@@ -589,9 +593,9 @@ func applyAudioOnlyAACConversionV3(plan *PlanV3, targetChannels, targetBitrateKb
 
 // h264BoundedQualityV3 fits a transcode target to the client's attested
 // H.264 decoders. An encode that no decoder takes, scaled or a same-size
-// codec conversion, steps down the ladder until its fitted size does,
-// stopping at the smallest class since H.264 is the universal HLS output. A
-// decoder takes a class only when its bitrate limit earns that class on the
+// codec conversion, steps down the ladder and then fits a smaller frame
+// if the last class is still too large. A decoder takes a class only
+// when its bitrate limit earns that class on the
 // ladder, so a 1080p decoder limited to 3 Mbps gets 720p, as downloads do.
 // The bitrate then stays within the limit of a decoder that takes the output.
 func h264BoundedQualityV3(request StartRequestV3, quality QualityResultV3, source SourceDescriptorV3) QualityResultV3 {
@@ -630,8 +634,8 @@ func h264BoundedQualityV3(request StartRequestV3, quality QualityResultV3, sourc
 				width = class.Width
 			}
 			last := i == len(classes)-1
-			if last && quality.ExplicitRung && !quality.PreservesSource && source.Width > 0 && source.Height > 0 {
-				width, height = fitExplicitFloorV3(source, min(height, quality.Height), class.Height, anyTakes)
+			if last && source.Width > 0 && source.Height > 0 {
+				width, height = fitH264FloorV3(source, min(height, quality.Height), class.Height, anyTakes)
 			}
 			if last || anyTakes(width, height, class.Height) {
 				quality.Label, quality.Width, quality.Height, quality.Class = heightLabel(height), width, height, class.Height
@@ -647,12 +651,49 @@ func h264BoundedQualityV3(request StartRequestV3, quality QualityResultV3, sourc
 			continue
 		}
 		if decoder.MaxBitrateKbps <= 0 {
-			return quality
+			limit = 0
+			break
 		}
 		limit = max(limit, decoder.MaxBitrateKbps)
 	}
 	if limit > 0 && (quality.BitrateKbps <= 0 || quality.BitrateKbps > limit) {
 		quality.BitrateKbps = limit
+	}
+	return fitSilo7WidthV3(source, quality, func(width int) bool {
+		for _, decoder := range decoders {
+			if takes(decoder, width, quality.Height) &&
+				(decoder.MaxBitrateKbps <= 0 || quality.BitrateKbps <= decoder.MaxBitrateKbps) {
+				return true
+			}
+		}
+		return false
+	})
+}
+
+// Silo FFmpeg through silo7 rounds w=-2 to a whole pixel first, then
+// up to an even width. At the decoder limit those two extra pixels can
+// make the stream unplayable. Keep rotation in the filter and step down
+// only when the wider frame would exceed the decoder's limits.
+func fitSilo7WidthV3(source SourceDescriptorV3, quality QualityResultV3, accepts func(int) bool) QualityResultV3 {
+	if source.Width <= 0 || source.Height <= 0 || quality.Width <= 0 || quality.Height < 4 {
+		return quality
+	}
+	silo7Width := func(height int) int {
+		pixels := (source.Width*height + source.Height/2) / source.Height
+		return (pixels + 1) &^ 1
+	}
+	if width := silo7Width(quality.Height); width <= quality.Width || accepts(width) {
+		return quality
+	}
+	// The planned even width already fits. Stop as soon as both
+	// scalers fit that width. Requiring them to agree can cost hundreds
+	// of lines on a nearly square picture.
+	for height := quality.Height - 2; height >= 2; height -= 2 {
+		if silo7Width(height) <= quality.Width {
+			quality.Label, quality.Height = heightLabel(height), height
+			quality.Width = scaledEvenWidth(source.Width, source.Height, height)
+			break
+		}
 	}
 	return quality
 }
@@ -660,7 +701,7 @@ func h264BoundedQualityV3(request StartRequestV3, quality QualityResultV3, sourc
 // The last ladder box can still exceed a decoder's width or macroblock
 // rate. Find the largest even height it accepts without increasing the
 // requested height. A smaller frame never needs more macroblocks.
-func fitExplicitFloorV3(source SourceDescriptorV3, height, class int, takes func(int, int, int) bool) (int, int) {
+func fitH264FloorV3(source SourceDescriptorV3, height, class int, takes func(int, int, int) bool) (int, int) {
 	steps := sort.Search(height/2, func(i int) bool {
 		h := 2 * (i + 1)
 		return !takes(max(2, scaledEvenWidth(source.Width, source.Height, h)), h, class)
