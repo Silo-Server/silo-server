@@ -2122,7 +2122,7 @@ func appendToneMapCPUCodecArgs(args []string, opts TranscodeOpts, codec, preset 
 	if opts.FastStart {
 		x264Params = fastStartX264Params
 	}
-	return append(args, "-level", "4.1", "-x264-params", x264Params)
+	return append(args, "-x264-params", x264Params)
 }
 
 func appendToneMapVideoArgs(args []string, opts TranscodeOpts, codec string, hasBitrateCap bool) []string {
@@ -2510,8 +2510,6 @@ func appendCPUHEVCVideoArgs(args []string, opts TranscodeOpts, preset string, en
 
 func appendCPUH264VideoArgs(args []string, opts TranscodeOpts, preset string) []string {
 	if opts.preparedFileEncode {
-		// Level 4.1 caps H.264 at 1080p30; a download may be 4K or 60 fps,
-		// so libx264 picks the level from the actual output instead.
 		return append(args, "-c:v", "libx264", "-preset", encoderPresetMedium, "-crf", "23", "-pix_fmt", "yuv420p", "-profile:v", "high")
 	}
 	x264Preset, crf, lookahead := "faster", "22", 15
@@ -2528,7 +2526,6 @@ func appendCPUH264VideoArgs(args []string, opts TranscodeOpts, preset string) []
 		"-crf", crf,
 		"-pix_fmt", "yuv420p",
 		"-profile:v", "high",
-		"-level", "4.1",
 		"-x264-params", x264Params,
 	)
 }

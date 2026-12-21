@@ -1870,3 +1870,39 @@ func TestTranscodeQualityDescribesEncodedFrame(t *testing.T) {
 		})
 	}
 }
+
+func TestH264TranscodeFitsDecoderLevel(t *testing.T) {
+	for _, tc := range []struct {
+		quality                               string
+		sourceWidth, sourceHeight, sourceKbps int
+		level, width, height, kbps            int
+	}{
+		{QualityAutoV3, 1080, 1920, 8000, 40, 1080, 1920, 8000},
+		{QualityRung1080pHighV3, 3840, 1608, 30000, 41, 1920, 804, 10000},
+		{QualityRung1080pHighV3, 2048, 858, 30000, 40, 2048, 858, 10000},
+		{QualityRung360pV3, 3840, 1608, 30000, 22, 702, 294, 300},
+		{QualityRung360pV3, 3840, 1608, 30000, 11, 268, 112, 240},
+	} {
+		in := hevcTranscodePlannerInputV3(false, false, false)
+		in.Settings.Allow4KTranscode = true
+		track := &in.EffectiveFile.VideoTracks[0]
+		in.EffectiveFile.Bitrate = tc.sourceKbps
+		track.Width, track.Height, track.Bitrate = tc.sourceWidth, tc.sourceHeight, tc.sourceKbps
+		in.Request.QualityPreference = tc.quality
+		in.Request.Capabilities.MaxResolution = ""
+		in.Request.BandwidthEstimateKbps = nil
+		in.Request.Capabilities.CodecsVideo = []string{"h264"}
+		in.Request.Capabilities.VideoDecode = []VideoDecodeCapabilityV3{
+			{Codec: "h264", Profiles: []string{"high"}, Levels: []int{tc.level}, BitDepths: []int{8}, Hardware: true},
+			{Codec: "h264", Profiles: []string{"main"}, Levels: []int{51}, BitDepths: []int{8}, Hardware: true},
+		}
+		result := PlanPlaybackV3(in)
+		if result.Plan == nil || result.TargetVideoCodec != "h264" {
+			t.Fatal(ExplainPlannerResultV3(result))
+		}
+		recipe := result.Plan.EffectiveRecipe
+		if optionalValueV3(recipe.Width) != tc.width || optionalValueV3(recipe.Height) != tc.height || result.TargetBitrateKbps != tc.kbps {
+			t.Errorf("level %d received %dx%d at %d kbps, want %dx%d at %d", tc.level, optionalValueV3(recipe.Width), optionalValueV3(recipe.Height), result.TargetBitrateKbps, tc.width, tc.height, tc.kbps)
+		}
+	}
+}
