@@ -2663,3 +2663,26 @@
 # external ID resolution, live collection badges, and viewer access scoping.
 ./internal/overlays TestCustomOverlayCRUDAndItemsSyncDB
 ./internal/overlays TestCustomOverlayCollectionSourceDB
+
+# Requests stored for a request_system.v1 plugin: approval, limits, unique keys,
+# repeated actions, due claims, deletions, and isolation between plugins.
+./internal/requestsystem TestLimitRaceDB
+./internal/requestsystem TestTitleRaceDB
+./internal/requestsystem TestUniqueKeysFollowOpenRecordsDB
+./internal/requestsystem TestStaleRevisionDB
+./internal/requestsystem TestApprovalCannotBeBypassedDB
+./internal/requestsystem TestApprovalCoversWhatWasSeenDB
+./internal/requestsystem TestDeclineStandsDB
+./internal/requestsystem TestPermissionLostWhileWaitingDB
+./internal/requestsystem TestCreateBelongsToTheViewerDB
+./internal/requestsystem TestLimitSlotsDB
+./internal/requestsystem TestDeliveredAndEndedStayOverDB
+./internal/requestsystem TestCommitAndDeletionTakeTurnsDB
+./internal/requestsystem TestConcurrentWritersDoNotDeadlockDB
+./internal/requestsystem TestRepeatedKeyAfterACrashDB
+./internal/requestsystem TestFinishActionKeepsTheFirstResultDB
+./internal/requestsystem TestConcurrentKeyRunsOnceDB
+./internal/requestsystem TestDueClaimsDB
+./internal/requestsystem TestDeletedPeopleTakeTheirRecordsDB
+./internal/requestsystem TestRecordsBelongToThePluginDB
+./internal/requestsystem TestListsAndTitlesDB
