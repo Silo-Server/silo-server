@@ -3,6 +3,8 @@ package playback
 import (
 	"context"
 	"fmt"
+	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/tonemap"
@@ -30,31 +32,33 @@ func arcSubtitleScale(opts TranscodeOpts, device string, height int) bool {
 		isArcA310(device)
 }
 
-func qsvSubtitleScaleCapability(ctx context.Context, bin string, opts TranscodeOpts) (scale uint8, singleThread bool) {
-	_, height, ok := sdrTextDownscaleSize(opts)
+func qsvSubtitleScaleCapability(ctx context.Context, bin string, opts TranscodeOpts) (scale uint8, singleThread bool, images *qsvSubtitleImages) {
+	width, height, ok := sdrTextDownscaleSize(opts)
 	if !ok || opts.SourceVideoHeight < 2*height {
-		return sdrCapNo, false
+		return sdrCapNo, false, nil
 	}
 	device := PickRenderDevice(opts.HWDevice)
 	active := hwDeviceActiveCount(device) // Includes this launch.
 	arc := active <= 4 && arcSubtitleScale(opts, device, height)
 	if device == "" || (active > 1 && !arc) {
-		return sdrCapNo, false
+		return sdrCapNo, false, nil
 	}
 	// Check the transfer and download on this driver, not just the listing.
 	format := tonemap.SurfaceDownloadPixelFormat(opts.SourceVideoBitDepth)
-	if ffmpegHasCachedFilter(ctx, bin, siloScaleOpenCLFilterName) &&
-		probeQSVSubtitleScale(ctx, bin, device, format, true) {
-		return sdrCapYes, arc
+	if ffmpegHasCachedFilter(ctx, bin, siloScaleOpenCLFilterName) {
+		result := probeQSVSubtitleScale(ctx, bin, device, format, true)
+		if result.available && result.qsvImages.accepts(width, opts.SourceVideoHeight) {
+			return sdrCapYes, arc, result.qsvImages
+		}
 	}
 	if arc && ctx.Err() == nil && ffmpegHasCachedFilter(ctx, bin, "scale_vaapi") &&
-		probeQSVSubtitleScale(ctx, bin, device, format, false) {
-		return qsvSubtitleVAAPI, true
+		probeQSVSubtitleScale(ctx, bin, device, format, false).available {
+		return qsvSubtitleVAAPI, true, nil
 	}
-	return sdrCapNo, false
+	return sdrCapNo, false, nil
 }
 
-func probeQSVSubtitleScale(ctx context.Context, bin, device, format string, openCL bool) bool {
+func probeQSVSubtitleScale(ctx context.Context, bin, device, format string, openCL bool) hwProbeResult {
 	key := "qsv:subtitle_scale:" + format
 	if !openCL {
 		key = "qsv:subtitle_vaapi"
@@ -77,9 +81,40 @@ func probeQSVSubtitleScale(ctx context.Context, bin, device, format string, open
 			if err != nil {
 				return hwProbeResult{reason: FormatFFmpegProbeFailure(err, output)}
 			}
+			if openCL {
+				return hwProbeResult{available: true, qsvImages: &qsvSubtitleImages{}}
+			}
 			return hwProbeResult{available: true}
 		},
 	}
-	available, _ := cachedHardwareProbeContext(ctx, key, bin, device, probe)
-	return available
+	return hardwareProbeVerdict(ctx, key, bin, device, probe)
+}
+
+// OpenCL scales horizontally into an image at output width by input
+// height. A small successful probe cannot cover every allocation. Keep
+// one recent failure per probe so a different size can still use the GPU.
+// An old process can only affect the probe that chose its filter.
+type qsvSubtitleImages struct {
+	last atomic.Pointer[qsvImageFailure]
+}
+
+type qsvImageFailure struct {
+	width, height int
+	until         time.Time
+}
+
+func (images *qsvSubtitleImages) accepts(width, height int) bool {
+	last := images.last.Load()
+	return last == nil || last.width != width || last.height != height || !hwProbeNow().Before(last.until)
+}
+
+func (images *qsvSubtitleImages) recordFailure(opts TranscodeOpts, stderr string) {
+	if !strings.Contains(stderr, "silo_scale_opencl: alloc horiz_y_img failed:") &&
+		!strings.Contains(stderr, "silo_scale_opencl: alloc horiz_uv_img failed:") {
+		return
+	}
+	width, _, ok := sdrTextDownscaleSize(opts)
+	if ok {
+		images.last.Store(&qsvImageFailure{width: width, height: opts.SourceVideoHeight, until: time.Now().Add(hwProbeNegativeTTL)})
+	}
 }

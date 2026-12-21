@@ -21,6 +21,7 @@ func withSDRCapabilitySeams(t *testing.T, configure func()) {
 	prevScaleVT := siloScaleVTSupported
 	prevVTVBR := vtVBRSupported
 	prevAMD := isAMDDRMDevice
+	prevRadeon := isRadeon780M
 	prevQSVVME := qsvSupportsVME
 	prevIntelLP := intelLowPowerSupported
 	prevQSVNativeDec := qsvNativeDecoderSupported
@@ -35,6 +36,7 @@ func withSDRCapabilitySeams(t *testing.T, configure func()) {
 		siloScaleVTSupported = prevScaleVT
 		vtVBRSupported = prevVTVBR
 		isAMDDRMDevice = prevAMD
+		isRadeon780M = prevRadeon
 		qsvSupportsVME = prevQSVVME
 		intelLowPowerSupported = prevIntelLP
 		qsvNativeDecoderSupported = prevQSVNativeDec
@@ -448,6 +450,66 @@ func TestAMDVAAPILiveDecode(t *testing.T) {
 	}
 }
 
+func TestAMDVAAPICaptionThreads(t *testing.T) {
+	withSDRCapabilitySeams(t, func() {
+		isAMDDRMDevice = func(string) bool { return true }
+		isRadeon780M = func(device string) bool { return device == "/dev/dri/renderD129" }
+	})
+	opts := qsvSDRBaseOpts()
+	opts.HWAccel, opts.HWDevice = transcodeHWVAAPI, "/dev/dri/renderD129"
+	opts.vaapiRateControl = vaapiRateControlVBR
+	opts.SourceVideoWidth, opts.SourceVideoHeight, opts.SourceVideoProfile = 3840, 2160, "Main"
+	opts.SourceFrameRate, opts.TargetBitrateKbps = 24000.0/1001, 2000
+	opts.SubtitleBurnIn, opts.SubtitleCodec = true, "ass"
+	args := strings.Join(buildFFmpegArgs(opts), " ")
+	assertTokens(t, args, []string{"-threads:v 1 -filter_threads 4", "hwdownload,format=nv12,format=yuv420p,scale=-2:720,subtitles=", "h264_vaapi"}, nil)
+	for _, change := range []func(*TranscodeOpts){
+		func(o *TranscodeOpts) { o.HWDevice = "/dev/dri/renderD128" },
+		func(o *TranscodeOpts) {
+			o.SourceVideoCodec, o.SourceVideoProfile, o.SourceVideoBitDepth = transcodeCodecHEVC, "Main 10", 10
+		},
+		func(o *TranscodeOpts) { o.SoftwareVideoDecode = true },
+		func(o *TranscodeOpts) { o.SourceFrameRate = 60 },
+		func(o *TranscodeOpts) { o.TargetBitrateKbps = 5000 },
+		func(o *TranscodeOpts) { o.TargetResolution = "1080p" },
+		func(o *TranscodeOpts) { o.SourceVideoProgressive = false },
+		func(o *TranscodeOpts) { o.vaapiRateControl = vaapiRateControlCBR },
+		func(o *TranscodeOpts) { o.TranscodePreset = TranscodePresetQuality },
+		func(o *TranscodeOpts) { o.SubtitleBurnIn = false },
+	} {
+		other := opts
+		change(&other)
+		assertTokens(t, strings.Join(buildFFmpegArgs(other), " "), nil, []string{"-filter_threads 4"})
+	}
+	t.Run("reuse after a new device or cap", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("POSIX shell fake FFmpeg")
+		}
+		opts.FFmpegPath, _ = hevcEncoderTestFFmpeg(t, true, true)
+		opts.InputPath = filepath.Join(t.TempDir(), "input.mkv")
+		start := func(o TranscodeOpts, want bool) TranscodeOpts {
+			t.Helper()
+			o.OutputDir = t.TempDir()
+			s, err := StartTranscode(t.Context(), o)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = s.Close() }()
+			<-s.Done()
+			if strings.Contains(strings.Join(s.cmd.Args, " "), "-filter_threads 4") != want {
+				t.Errorf("unexpected caption worker limit for %s at %d kbps", o.HWDevice, o.TargetBitrateKbps)
+			}
+			return s.Opts()
+		}
+		first := start(opts, true)
+		other := first
+		other.HWDevice = "/dev/dri/renderD128"
+		start(other, false)
+		first.TargetBitrateKbps = 0
+		start(first, false)
+	})
+}
+
 func TestAMDVAAPIBitmapBurnIn(t *testing.T) {
 	withSDRCapabilitySeams(t, func() {
 		isAMDDRMDevice = func(string) bool { return true }
@@ -749,6 +811,10 @@ case " $* " in
     fi
     exit 0
     ;;
+  *silo_scale_opencl*w=1280*h=720*stream.m3u8*)
+    echo "silo_scale_opencl: alloc horiz_y_img failed: -40" >&2
+    exit 1
+    ;;
   *silo_scale_opencl*)
     test "$mode" = "silo6"
     exit $?
@@ -865,6 +931,45 @@ func TestQSVTextSubtitleScalerRequiresAvailableDevice(t *testing.T) {
 	}
 	<-s.Done()
 	assertTokens(t, strings.Join(s.cmd.Args, " "), []string{scaler, "-noautoscale"}, nil)
+}
+
+func TestQSVSubtitleImageRetry(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell script fake ffmpeg")
+	}
+	bin, mode, _ := writeSDRProbeFakeFFmpeg(t)
+	t.Cleanup(InvalidateHWProbeCache)
+	if err := os.WriteFile(mode, []byte("silo6"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	opts := qsvSDRBaseOpts()
+	opts.FFmpegPath, opts.OutputDir, opts.HWDevice = bin, t.TempDir(), os.DevNull
+	opts.SourceVideoWidth, opts.SourceVideoHeight, opts.SourceVideoProfile = 3840, 2160, "High"
+	opts.SubtitleBurnIn, opts.SubtitleCodec = true, "ass"
+	s, err := StartTranscode(t.Context(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	<-s.Done()
+	if s.WaitError() == nil || !strings.Contains(s.stderr.String(), "alloc horiz_y_img failed:") {
+		t.Fatalf("expected an OpenCL allocation failure, got %v", s.WaitError())
+	}
+	check := func(target string, want bool) {
+		t.Helper()
+		opts.TargetResolution = target
+		args := strings.Join(buildFFmpegArgs(opts), " ")
+		if strings.Contains(args, "silo_scale_opencl=") != want {
+			t.Errorf("%s: want OpenCL = %t, got %s", target, want, args)
+		}
+	}
+	check("720p", false)
+	check("1080p", true)
+	before := hwProbeNow
+	t.Cleanup(func() { hwProbeNow = before })
+	later := time.Now().Add(hwProbeNegativeTTL + time.Second)
+	hwProbeNow = func() time.Time { return later }
+	check("720p", true)
 }
 
 func TestQSVSharedSubtitleScaler(t *testing.T) {

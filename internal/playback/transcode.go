@@ -879,6 +879,10 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 	s.mu.Lock()
 	s.running = false
 	s.waitErr = waitErr
+	if waitErr != nil && ctx.Err() == nil && run.HWAccel == transcodeHWQSV &&
+		run.sdrCaps.qsvImages != nil && s.stderr != nil {
+		run.sdrCaps.qsvImages.recordFailure(run, s.stderr.String())
+	}
 	if endedCleanly {
 		s.learnStreamEndLocked(run, inherited, startedAt)
 	}
@@ -1857,7 +1861,9 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 			args = append(args, "-hwaccel", "vaapi", "-hwaccel_output_format", "vaapi")
 			// One host thread reduces decoder buffering for film. At 60 fps it
 			// delayed the first HLS segment on Radeon, so retain auto threading.
-			if opts.sdrCaps.amdVAAPI == sdrCapYes && opts.SourceVideoProgressive &&
+			if opts.sdrCaps.amdTextThreads {
+				args = append(args, "-threads:v", "1", "-filter_threads", "4")
+			} else if opts.sdrCaps.amdVAAPI == sdrCapYes && opts.SourceVideoProgressive &&
 				opts.SourceFrameRate > 0 && opts.SourceFrameRate <= 30 &&
 				!opts.SubtitleBurnIn && isAVCOrHEVCSource(opts.SourceVideoCodec) {
 				args = append(args, "-threads:v", "1")
@@ -6216,7 +6222,7 @@ func (s *TranscodeSession) restart(
 	// viewer may have joined or left since the previous generation.
 	if opts.HWAccel == transcodeHWQSV {
 		opts.sdrCaps.qsvDecodeAhead = sdrCapFlag(qsvDecodeAhead(opts, effectiveTargetVideoCodec(opts)))
-		opts.sdrCaps.qsvSubtitleScale, opts.sdrCaps.qsvOneThread = qsvSubtitleScaleCapability(context.WithoutCancel(ctx), ResolveFFmpegPath(opts.FFmpegPath), opts)
+		opts.sdrCaps.qsvSubtitleScale, opts.sdrCaps.qsvOneThread, opts.sdrCaps.qsvImages = qsvSubtitleScaleCapability(context.WithoutCancel(ctx), ResolveFFmpegPath(opts.FFmpegPath), opts)
 	}
 	args := buildFFmpegArgs(opts)
 	bin := opts.FFmpegPath

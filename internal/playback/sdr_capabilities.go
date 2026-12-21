@@ -37,10 +37,12 @@ type sdrCapabilityState struct {
 	siloScaleCUDA      uint8
 	qsvSubtitleScale   uint8
 	qsvOneThread       bool
+	qsvImages          *qsvSubtitleImages
 	siloScaleVT        uint8
 	vtVBR              uint8
 	qsvVME             uint8
 	amdVAAPI           uint8
+	amdTextThreads     bool
 	intelLowPower      uint8
 	qsvNativeDec       uint8
 	qsvVPP             uint8
@@ -88,6 +90,7 @@ var (
 	vtVBRSupported                = supportsVideoToolboxVBR
 	qsvSupportsVME                = probeQSVSupportsVME
 	isAMDDRMDevice                = tonemap.IsAMDDRMDevice
+	isRadeon780M                  = tonemap.IsRadeon780M
 	isArcA310                     = tonemap.IsArcA310
 	intelLowPowerSupported        = probeIntelLowPower
 	qsvNativeDecoderSupported     = supportsQSVNativeDecoder
@@ -185,6 +188,7 @@ func resolveSDRCapabilitiesContext(ctx context.Context, opts TranscodeOpts) (Tra
 				device = defaultRenderDevicePath
 			}
 			opts.sdrCaps.amdVAAPI = sdrCapFlag(isAMDDRMDevice(device))
+			opts.sdrCaps.amdTextThreads = opts.sdrCaps.amdVAAPI == sdrCapYes && radeonAVCTextThreads(opts, device)
 		}
 		if opts.sdrCaps.amdVAAPI == sdrCapYes {
 			// Radeon cannot composite with overlay_vaapi. Keep the hardware
@@ -225,9 +229,20 @@ func needIntelLowPowerProbe(opts TranscodeOpts, codec string) bool {
 		qsvVMEActive(opts)
 }
 
+// Four concurrent caption jobs used less CPU time on the Radeon 780M
+// with one decoder thread and four filter threads. Keep the existing scaler.
+func radeonAVCTextThreads(opts TranscodeOpts, device string) bool {
+	_, height, ok := sdrTextDownscaleSize(opts)
+	return ok && height == 720 && opts.SourceVideoWidth == 3840 && opts.SourceVideoHeight == 2160 &&
+		opts.SourceFrameRate >= 23 && opts.SourceFrameRate <= 24 &&
+		normalizeCodecV3(opts.SourceVideoCodec) == transcodeCodecH264 && effectiveTargetVideoCodec(opts) == transcodeCodecH264 &&
+		NormalizeTranscodePreset(opts.TranscodePreset) == TranscodePresetBalanced && opts.vaapiRateControl == vaapiRateControlVBR &&
+		opts.TargetBitrateKbps >= 1000 && opts.TargetBitrateKbps <= 4000 && isRadeon780M(device)
+}
+
 func resolveQSVSDRCapabilities(ctx context.Context, opts TranscodeOpts, bin, codec string) (TranscodeOpts, error) {
 	if opts.sdrCaps.qsvSubtitleScale == sdrCapUnset {
-		opts.sdrCaps.qsvSubtitleScale, opts.sdrCaps.qsvOneThread = qsvSubtitleScaleCapability(ctx, bin, opts)
+		opts.sdrCaps.qsvSubtitleScale, opts.sdrCaps.qsvOneThread, opts.sdrCaps.qsvImages = qsvSubtitleScaleCapability(ctx, bin, opts)
 		if err := ctx.Err(); err != nil {
 			return opts, err
 		}

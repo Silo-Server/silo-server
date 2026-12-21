@@ -18,7 +18,8 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-func TestArcA310RequiresTheSelectedDeviceRevision(t *testing.T) {
+func renderDeviceFixture(t *testing.T) func(string, string) {
+	t.Helper()
 	number, ok := charDeviceNumber(os.DevNull)
 	if !ok {
 		t.Skip("no character device number on this platform")
@@ -30,12 +31,16 @@ func TestArcA310RequiresTheSelectedDeviceRevision(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	write := func(name, value string) {
+	return func(name, value string) {
 		t.Helper()
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(value+"\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
+}
+
+func TestArcA310RequiresTheSelectedDeviceRevision(t *testing.T) {
+	write := renderDeviceFixture(t)
 	write("vendor", intelPCIVendorID)
 	write("device", "0x56A6")
 	if IsArcA310(os.DevNull) {
@@ -391,4 +396,18 @@ func testFailedVulkanRefresh(t *testing.T, failure error) {
 		t.Errorf("fresh probe returned %v, want %v", err, failure)
 	}
 	check("after failed retry")
+}
+
+func TestRadeon780MRequiresTheSelectedDeviceRevision(t *testing.T) {
+	write := renderDeviceFixture(t)
+	write("vendor", amdPCIVendorID)
+	write("device", "0x1900")
+	write("revision", "0xB3")
+	if !IsRadeon780M(os.DevNull) || IsRadeon780M(os.DevNull+","+os.DevNull) {
+		t.Fatal("only the concrete render device can qualify")
+	}
+	write("revision", "0xb2")
+	if IsRadeon780M(os.DevNull) {
+		t.Fatal("enabled an unverified revision")
+	}
 }
