@@ -28718,7 +28718,7 @@ export interface components {
       pattern?: string;
     };
     AdminSection: {
-      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. */
+      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. When getHomeCapabilities reports library_choice, a Home section of titles also takes library_choice, {"mode": "all" | "except" | "only", "library_ids": [integer]}, which replaces any library filter the config holds. */
       config: {
         [key: string]: unknown;
       };
@@ -28770,7 +28770,7 @@ export interface components {
       web_only: boolean;
     };
     AdminSectionBulkCreate: {
-      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. */
+      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. When getHomeCapabilities reports library_choice, a Home section of titles also takes library_choice, {"mode": "all" | "except" | "only", "library_ids": [integer]}, which replaces any library filter the config holds. */
       config?: {
         [key: string]: unknown;
       };
@@ -28808,7 +28808,7 @@ export interface components {
       web_only: boolean;
     };
     AdminSectionCreate: {
-      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. */
+      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. When getHomeCapabilities reports library_choice, a Home section of titles also takes library_choice, {"mode": "all" | "except" | "only", "library_ids": [integer]}, which replaces any library filter the config holds. */
       config?: {
         [key: string]: unknown;
       };
@@ -28850,7 +28850,7 @@ export interface components {
       ordered_ids: string[];
     };
     AdminSectionPreview: {
-      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. */
+      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. When getHomeCapabilities reports library_choice, a Home section of titles also takes library_choice, {"mode": "all" | "except" | "only", "library_ids": [integer]}, which replaces any library filter the config holds. */
       config?: {
         [key: string]: unknown;
       };
@@ -28875,7 +28875,7 @@ export interface components {
       total_count: number;
     };
     AdminSectionUpdate: {
-      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. */
+      /** @description A recipe's configuration document; its keys are fixed by the recipe named in section_type. When getHomeCapabilities reports library_choice, a Home section of titles also takes library_choice, {"mode": "all" | "except" | "only", "library_ids": [integer]}, which replaces any library filter the config holds. */
       config?: {
         [key: string]: unknown;
       };
@@ -36805,6 +36805,11 @@ export interface components {
        * @example 4
        */
       include_items_max?: number;
+      /**
+       * @description Home sections of titles take a library_choice in their config, a profile override whose config holds only library_choice keeps the section's other settings, and Home applies the profile setting ui.home_libraries. Send library_choice only when this is true. Absent when the home sections service is not configured, and on a server that predates library choices
+       * @example true
+       */
+      library_choice?: boolean;
       /** @description Opaque revision of this document */
       revision: string;
       /**
@@ -44137,7 +44142,7 @@ export interface components {
       overrides: components["schemas"]["SectionOverrideWrite"][];
     };
     SectionOverrideWrite: {
-      /** @description Legacy config override; {} saves an explicitly empty one, omitted saves none. Validated by the recipe on a profile-built section */
+      /** @description Legacy config override; {} saves an explicitly empty one, omitted saves none. An override of an admin section holding only library_choice changes the section's libraries and keeps the rest of its config; any other replaces the config whole. Validated by the recipe on a profile-built section */
       config?: {
         [key: string]: unknown;
       };

@@ -1,10 +1,11 @@
 {
-  "revision": "be2a4fe5bdcd7b22b4b2d694b2d8d7b6288736ee6c6620f40482ee682c189620",
+  "revision": "4c024f5a37bec72a12c3c5c6872d89f53eda663daef23ba060423f7f0e0b0afd",
   "state": "available",
   "allowed": true,
   "include_items_max": 4,
   "section_item_limit_max": 100,
   "row_item_limit_max": 100,
   "collection_rows": true,
+  "library_choice": true,
   "section_title_keys": true
 }

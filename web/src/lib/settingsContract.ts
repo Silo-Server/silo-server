@@ -9,7 +9,7 @@
  */
 
 export const SETTINGS_API_VERSION = 1;
-export const SETTINGS_REVISION = 38;
+export const SETTINGS_REVISION = 39;
 
 export interface SettingSuggestedOption {
   value: string;
@@ -329,6 +329,8 @@ export const SETTING_KEYS = {
   UI_DISABLED_LIBRARY_IDS: "ui.disabled_library_ids",
   /** High contrast */
   UI_HIGH_CONTRAST: "ui.high_contrast",
+  /** Libraries on Home */
+  UI_HOME_LIBRARIES: "ui.home_libraries",
   /** Library order */
   UI_LIBRARY_ORDER: "ui.library_order",
   /** Remembered library view */
@@ -1654,6 +1656,22 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     category: "appearance",
     control: "switch",
     platforms: ["web"],
+  },
+  "ui.home_libraries": {
+    key: "ui.home_libraries",
+    type: "object",
+    nullable: false,
+    persistence: "remote",
+    introducedIn: 39,
+    scopes: ["profile"],
+    scopeIntroducedIn: [39],
+    resolutionOrder: ["profile", "default"],
+    defaultValue: { exclude_library_ids: [] },
+    serverLocal: true,
+    label: "Libraries on Home",
+    description: "Libraries left out of every Home row of titles, including rows added later.",
+    category: "navigation",
+    platforms: ["web", "ios", "tvos", "macos", "android", "android_tv"],
   },
   "ui.library_order": {
     key: "ui.library_order",

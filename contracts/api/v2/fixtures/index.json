@@ -8503,7 +8503,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"e77118ae6a2649ae25baba0f650bd324b8bc731fa5e8775ff165ade34686e8d8\""
+        "ETag": "W/\"4ea703f7d1dabad3396247a90b6f31502eb99de578202fa3389a1511b69b394b\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/HomeCapabilities",

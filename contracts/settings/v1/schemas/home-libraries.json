@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://silo-server.dev/contracts/settings/v1/schemas/home-libraries.json",
+  "title": "Libraries on Home",
+  "description": "The libraries a profile leaves out of every Home row of titles.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["exclude_library_ids"],
+  "properties": {
+    "exclude_library_ids": {
+      "type": "array",
+      "maxItems": 512,
+      "uniqueItems": true,
+      "items": {
+        "type": "integer",
+        "minimum": 1
+      }
+    }
+  }
+}
