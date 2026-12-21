@@ -1,42 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PageToWorkerMessage, WorkerToPageMessage } from "./protocol";
 import type { EngineSourceSpec } from "./source";
+import {
+  closedGop,
+  file,
+  FIRST_TIMESTAMP,
+  type Packet,
+  READ_CANCELLED,
+  resetFile,
+} from "./engine.worker.test-support";
 
-interface Packet {
-  timestamp: number;
-  duration: number;
-  type: "key" | "delta";
-  data: Uint8Array;
-  /** An IDR, the only H.264 key Mediabunny verifies on Chromium. */
-  idr?: boolean;
-}
-
-/** A file whose packets start at 10 s, one key packet per second. */
-const FIRST_TIMESTAMP = 10;
-const closedGop: Packet[] = Array.from({ length: 12 }, (_, second) => ({
-  timestamp: FIRST_TIMESTAMP + second,
-  duration: 1,
-  type: "key" as const,
-  data: new Uint8Array(1),
-}));
-const file = vi.hoisted(() => ({
-  packets: [] as Packet[],
-  description: undefined as Uint8Array | undefined,
-  transfer: undefined as string | undefined,
-  firstFrame: null as VideoFrame | null,
-  secondVideo: false,
-  hevc: null as [number, number] | null,
-  audio: null as { codec: string | null; id?: string; packets?: Packet[] } | null,
-  keyLookups: [] as number[],
-  /** Holds the next key lookup until the range reader's seek rejects it. */
-  holdNextLookup: false,
-  held: null as ((error: unknown) => void) | null,
-  lookupErrors: [] as unknown[],
-  /** The options of the latest `CustomSource` the worker built. */
-  customSourceOptions: null as Record<string, unknown> | null,
-}));
-/** The range reader's cancellation error, shared by the fake reader and the assertions. */
-const READ_CANCELLED = vi.hoisted(() => new Error("The read was cancelled by a seek"));
 const openSoftware = vi.hoisted(() => vi.fn());
 vi.mock("./softwareHEVC", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./softwareHEVC")>()),
@@ -77,147 +50,12 @@ const openGop: Packet[] = (() => {
   return out;
 })();
 
-vi.mock("mediabunny", () => {
-  class Input {
-    async getVideoTracks() {
-      const first = {
-        getDecoderConfig: async () => ({
-          codec: file.hevc ? "hvc1.1.6.L90.B0" : "avc1.640028",
-          description: file.hevc ? new Uint8Array(23) : file.description,
-          colorSpace: { transfer: file.transfer },
-        }),
-        getCodec: async () => (file.hevc ? "hevc" : "avc"),
-        getInternalCodecId: async () => (file.hevc ? "hvc1" : "avc1"),
-        getCodedWidth: async () => file.hevc?.[0] ?? 320,
-        getCodedHeight: async () => file.hevc?.[1] ?? 180,
-        getDisplayWidth: async () => 320,
-        getDisplayHeight: async () => 180,
-        getRotation: async () => 0,
-        getFlip: async () => false,
-      };
-      return file.secondVideo ? [first, { ...first, getCodedWidth: async () => 640 }] : [first];
-    }
-    async getPrimaryVideoTrack() {
-      return (await this.getVideoTracks()).at(-1);
-    }
-    async getAudioTracks() {
-      if (!file.audio) return [];
-      const audio = file.audio;
-      return [
-        {
-          getCodec: async () => audio.codec,
-          getInternalCodecId: async () => audio.id,
-          getSampleRate: async () => (audio.id === "mlpa" ? 48_000 / 65_536 : 48_000),
-          getNumberOfChannels: async () => 6,
-          audio: true,
-        },
-      ];
-    }
-    async getFirstTimestamp() {
-      return FIRST_TIMESTAMP;
-    }
-    async computeDuration() {
-      return FIRST_TIMESTAMP + 12;
-    }
-  }
-  class EncodedPacketSink {
-    constructor(private track: { audio?: boolean }) {}
-
-    async getPacket() {
-      return file.audio?.packets?.[0];
-    }
-    async getFirstPacket() {
-      return file.audio?.packets?.[0] ?? null;
-    }
-    async getKeyPacket(timestamp: number, options?: { verifyKeyPackets?: boolean }) {
-      file.keyLookups.push(timestamp);
-      if (file.holdNextLookup) {
-        file.holdNextLookup = false;
-        try {
-          await new Promise((_, reject) => (file.held = reject));
-        } catch (error) {
-          file.lookupErrors.push(error);
-          throw error;
-        }
-      }
-      // On Chromium, Mediabunny verifies only IDR slices as H.264 keys.
-      const verified = options?.verifyKeyPackets === true && file.description !== undefined;
-      return (
-        [...file.packets]
-          .reverse()
-          .find(
-            (packet) =>
-              packet.type === "key" &&
-              packet.timestamp <= timestamp &&
-              (!verified || packet.idr === true),
-          ) ?? null
-      );
-    }
-    async getFirstKeyPacket(options?: { verifyKeyPackets?: boolean }) {
-      let key = file.packets.find((packet) => packet.type === "key") ?? null;
-      // Verified, it walks forward key by key to an IDR, as on Chromium.
-      if (options?.verifyKeyPackets === true && file.description !== undefined) {
-        while (key && !key.idr) key = await this.getNextKeyPacket(key);
-      }
-      return key;
-    }
-    async getNextKeyPacket(after: Packet) {
-      file.keyLookups.push(after.timestamp);
-      const keys = file.packets.filter((packet) => packet.type === "key");
-      return keys[keys.indexOf(after) + 1] ?? null;
-    }
-    async *packets(start: Packet) {
-      const packets = this.track.audio ? file.audio!.packets! : file.packets;
-      yield* packets.slice(packets.indexOf(start));
-    }
-  }
-  return {
-    ALL_FORMATS: [],
-    Input,
-    EncodedPacketSink,
-    UrlSource: class {},
-    CustomSource: class {
-      constructor(options: Record<string, unknown>) {
-        file.customSourceOptions = options;
-      }
-    },
-  };
-});
-/**
- * A reader that opens ranged and, as the real one errors its streams, rejects the held read at
- * `seek()` with its cancellation error, then resolves one macrotask later.
- */
-vi.mock("./rangeReader", () => ({
-  READ_CANCELLED,
-  RangeReader: class {
-    async open() {
-      return { mode: "ranged", size: 1 };
-    }
-    seek() {
-      file.held?.(READ_CANCELLED);
-      file.held = null;
-      return new Promise<void>((resolve) => setTimeout(resolve, 0));
-    }
-    dispose() {}
-  },
-}));
 vi.mock("./wasm/silo-audio-decoders.wasm?url", () => ({ default: "" }));
 
 describe("engine worker", () => {
   beforeEach(() => {
-    file.packets = closedGop;
-    file.description = undefined;
-    file.transfer = undefined;
-    file.firstFrame = null;
-    file.secondVideo = false;
-    file.hevc = null;
+    resetFile();
     openSoftware.mockReset();
-    file.audio = null;
-    file.keyLookups = [];
-    file.holdNextLookup = false;
-    file.held = null;
-    file.lookupErrors = [];
-    file.customSourceOptions = null;
   });
 
   afterEach(() => {
@@ -267,7 +105,9 @@ describe("engine worker", () => {
             this.init.error(new Error("Decoding error."));
           }
         }
-        flush = async () => {};
+        flush = async () => {
+          if (file.flushFrame) this.init.output(file.flushFrame);
+        };
         close() {}
       },
     );
@@ -319,6 +159,10 @@ describe("engine worker", () => {
     return { posted, send };
   }
 
+  function waitForVideoEnd(posted: WorkerToPageMessage[], generation: number) {
+    return vi.waitFor(() => expect(posted).toContainEqual({ type: "video-ended", generation }));
+  }
+
   it("uses the planned first stream even when a larger secondary stream ranks higher", async () => {
     file.secondVideo = true;
     stubDecoder();
@@ -327,6 +171,46 @@ describe("engine worker", () => {
       info: { video: { codedWidth: 320 } },
     });
   });
+
+  it.each([
+    ["h264", 1080],
+    ["hevc", 1080],
+    ["h264", 1088],
+  ] as const)(
+    "checks the decoded crop of a padded %s track with %i visible rows",
+    async (codec, rows) => {
+      file.secondVideo = true;
+      if (codec === "hevc") file.hevc = [1920, 1088];
+      else file.avc = [1920, 1088];
+      const close = vi.fn();
+      file.firstFrame = {
+        timestamp: 0,
+        duration: 1_000_000,
+        visibleRect: { width: 1920, height: rows },
+        displayWidth: 1920,
+        displayHeight: 1080,
+        close,
+      } as unknown as VideoFrame;
+      stubDecoder();
+      const { posted, send } = await openWorker({
+        video: { ...defaultVideo, codec, width: 1920, height: 1080 },
+      });
+      expect(posted.some((m) => m.type === "ready")).toBe(true);
+      send({ type: "start", generation: 1, position: 0 });
+      if (rows === 1080) {
+        await vi.waitFor(() => expect(posted.some((m) => m.type === "video-ended")).toBe(true));
+        expect(posted.find((m) => m.type === "frame")?.frame).toBe(file.firstFrame);
+      } else {
+        await vi.waitFor(() =>
+          expect(posted.find((m) => m.type === "error")).toMatchObject({
+            classification: "browser_engine_video_unsupported",
+          }),
+        );
+        expect(posted.some((m) => m.type === "frame")).toBe(false);
+        expect(close).toHaveBeenCalledOnce();
+      }
+    },
+  );
 
   describe("software HEVC", () => {
     const video = { ...defaultVideo, codec: "hevc", softwareHEVC: true };
@@ -339,6 +223,67 @@ describe("engine worker", () => {
     function picture(timestamp: number, duration: number) {
       return { kind: "frame", frame: { timestamp, duration, close: vi.fn() } };
     }
+
+    it("returns only the last picture when software resumes in an audio tail", async () => {
+      const a = picture(10_000_000, 1_000_000);
+      const b = picture(11_000_000, 1_000_000);
+      openSoftware.mockResolvedValue({ decode: () => [], flush: () => [a, b], close: vi.fn() });
+      const { posted, send } = await openWorker({ video });
+      send({ type: "start", generation: 1, position: 12 });
+      await waitForVideoEnd(posted, 1);
+      expect(posted.filter((m) => m.type === "frame").map((m) => m.frame)).toEqual([b.frame]);
+      expect(a.frame.close).toHaveBeenCalledOnce();
+    });
+
+    it("starts in an audio tail with the last HDR picture still owned by the page", async () => {
+      const { planePool } = await import("./planeCopy");
+      const first = { timestamp: 9, duration: 1, buffer: new ArrayBuffer(32) };
+      const last = { timestamp: 10, duration: 1, buffer: new ArrayBuffer(32) };
+      openSoftware.mockResolvedValue({
+        decode: () => [],
+        flush: () => [first, last].map((planes) => ({ kind: "planes", planes })),
+        close: vi.fn(),
+      });
+      const { posted, send } = await openWorker({ video: { ...video, transfer: "pq" } });
+      send({ type: "start", generation: 1, position: 11.5 });
+      await waitForVideoEnd(posted, 1);
+      const pictures = posted.filter((m) => m.type === "planes");
+      expect(pictures).toHaveLength(1);
+      expect(pictures[0]!.planes).toBe(last);
+      expect(planePool).toHaveLength(1);
+      expect(planePool[0]).toBe(first.buffer);
+    });
+
+    it("releases held preroll on seek even if the old packet read has not finished", async () => {
+      const { EncodedPacketSink } = await import("mediabunny");
+      let finishRead!: () => void;
+      const reading = new Promise<void>((resolve) => (finishRead = resolve));
+      const waiting = vi.fn();
+      vi.spyOn(EncodedPacketSink.prototype, "packets").mockImplementationOnce(
+        async function* (start) {
+          yield start!;
+          waiting();
+          await reading;
+        },
+      );
+      const old = picture(9_000_000, 1_000_000);
+      const early = picture(0, 1_000_000);
+      const current = picture(1_000_000, 1_000_000);
+      openSoftware
+        .mockResolvedValueOnce({ decode: () => [old], flush: () => [], close: vi.fn() })
+        .mockResolvedValueOnce({ decode: () => [], flush: () => [early, current], close: vi.fn() });
+      const { posted, send } = await openWorker({ video });
+      send({ type: "start", generation: 1, position: 11 });
+      await vi.waitFor(() => expect(waiting).toHaveBeenCalled());
+      expect.soft(old.frame.close).not.toHaveBeenCalled();
+      send({ type: "start", generation: 2, position: 1 });
+      expect.soft(old.frame.close).toHaveBeenCalledOnce();
+      finishRead();
+      await waitForVideoEnd(posted, 2);
+      expect(old.frame.close).toHaveBeenCalledOnce();
+      expect(early.frame.close).toHaveBeenCalledOnce();
+      expect(posted.filter((m) => m.type === "frame").map((m) => m.frame)).toEqual([current.frame]);
+    });
 
     it("refuses a track whose dimensions differ from the approved plan", async () => {
       const { posted } = await openWorker({ video: { ...video, width: 300 } });
@@ -450,6 +395,49 @@ describe("engine worker", () => {
     expect(posted.find((m) => m.type === "error")).toMatchObject({
       classification: "browser_engine_video_unsupported",
     });
+  });
+
+  it.each([0.99, 2])("drains only the last WebCodecs picture at %s s", async (position) => {
+    stubDecoder();
+    const early = { timestamp: 0, duration: 500_000, close: vi.fn() } as unknown as VideoFrame;
+    const last = { timestamp: 500_000, duration: 500_000, close: vi.fn() } as unknown as VideoFrame;
+    file.firstFrame = early;
+    const { posted, send } = await openWorker();
+    file.flushFrame = last;
+    send({ type: "start", generation: 1, position });
+    await waitForVideoEnd(posted, 1);
+    expect(posted.filter((m) => m.type === "frame").map((m) => m.frame)).toEqual([last]);
+    expect(early.close).toHaveBeenCalledOnce();
+    expect(last.close).not.toHaveBeenCalled();
+  });
+
+  it("releases WebCodecs preroll on a seek during a suspended packet read", async () => {
+    const { EncodedPacketSink } = await import("mediabunny");
+    let resume!: () => void;
+    const reading = new Promise<void>((resolve) => (resume = resolve));
+    const waiting = vi.fn();
+    vi.spyOn(EncodedPacketSink.prototype, "packets").mockImplementationOnce(
+      async function* (start) {
+        yield start!;
+        waiting();
+        await reading;
+      },
+    );
+    stubDecoder();
+    const old = { timestamp: 0, duration: 500_000, close: vi.fn() } as unknown as VideoFrame;
+    file.firstFrame = old;
+    const { posted, send } = await openWorker();
+    send({ type: "start", generation: 1, position: 2 });
+    await vi.waitFor(() => expect(waiting).toHaveBeenCalled());
+    expect.soft(old.close).not.toHaveBeenCalled();
+    const current = { timestamp: 0, duration: 500_000, close: vi.fn() } as unknown as VideoFrame;
+    file.firstFrame = current;
+    send({ type: "start", generation: 2, position: 0 });
+    expect.soft(old.close).toHaveBeenCalledOnce();
+    resume();
+    await waitForVideoEnd(posted, 2);
+    expect(old.close).toHaveBeenCalledOnce();
+    expect(posted.filter((m) => m.type === "frame").map((m) => m.frame)).toEqual([current]);
   });
 
   it("keeps the full-range flag with the original high-bit-depth planes", async () => {

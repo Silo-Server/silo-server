@@ -34,7 +34,7 @@ vi.mock("./audioOutput", () => ({
     })),
   },
 }));
-import type { PageToWorkerMessage, WorkerToPageMessage } from "./protocol";
+import type { EngineMediaInfo, PageToWorkerMessage, WorkerToPageMessage } from "./protocol";
 import type { EngineSourceSpec } from "./source";
 
 class FakeWorker {
@@ -153,7 +153,11 @@ describe("EnginePlayer", () => {
     return { player, worker, onFailure };
   }
 
-  async function open(worker: FakeWorker, withAudio = false) {
+  async function open(
+    worker: FakeWorker,
+    withAudio = false,
+    layout: Partial<EngineMediaInfo["video"]> = {},
+  ) {
     worker.emit({
       type: "ready",
       info: {
@@ -166,6 +170,7 @@ describe("EnginePlayer", () => {
           rotation: 0,
           flip: false,
           color: DEFAULT_PICTURE_COLOR,
+          ...layout,
         },
         audio: withAudio ? { sampleRate: 48_000, channels: 6 } : null,
       },
@@ -194,6 +199,26 @@ describe("EnginePlayer", () => {
     expect(player.readyState).toBe(4);
     player.destroy();
   });
+
+  it.each([
+    [0, 1920, 1088, 1920, 1080],
+    [90, 1088, 1920, 1080, 1920],
+    [0, 1920, 1440, 1920, 1440],
+  ] as const)(
+    "sizes a cropped picture at %i° with a %i×%i container display",
+    async (rotation, displayWidth, displayHeight, width, height) => {
+      const { player, worker } = start();
+      await open(worker, false, { codedHeight: 1088, displayWidth, displayHeight, rotation });
+      const frame = Object.assign(fakeFrame(0), { visibleRect: { width: 1920, height: 1080 } });
+      const presented = vi.fn();
+      player.requestVideoFrameCallback(presented);
+      worker.emit({ type: "frame", generation: worker.generation, frame });
+      await settle();
+      expect([player.videoWidth, player.videoHeight]).toEqual([width, height]);
+      expect(presented.mock.calls[0]?.[1]).toMatchObject({ width, height });
+      player.destroy();
+    },
+  );
 
   it("reports a failed read from its source as a stalled media element does", async () => {
     const { player, worker } = start();
@@ -628,6 +653,60 @@ describe("EnginePlayer", () => {
     player.destroy();
   });
 
+  it.each([true, false])(
+    "gives interrupted audio a fresh deadline on resume (presentation ticks during interruption: %s)",
+    async (ticks) => {
+      audioOutput.state = "running";
+      const { player, worker, onFailure } = start();
+      await open(worker, true);
+      feed(worker, 0.2);
+      await settle();
+      const create = vi.mocked(EngineAudioOutput.create);
+      const audio: EngineAudioOutput = await create.mock.results.at(-1)!.value;
+      const { EngineAudioOutput: Output } =
+        await vi.importActual<typeof import("./audioOutput")>("./audioOutput");
+      // The last output timestamp remains unchanged while the OS holds audio.
+      Object.assign(audio.context, {
+        currentTime: 1.01,
+        outputLatency: 0.01,
+        getOutputTimestamp: () => ({ contextTime: 1, performanceTime: 1000 }),
+      });
+      audio.audibleContextTime = Output.prototype.audibleContextTime.bind(audio);
+      const changeState = (state: AudioContextState) => {
+        audioOutput.state = state;
+        audio.context.onstatechange?.(new Event("statechange"));
+      };
+      const time = vi.spyOn(performance, "now").mockReturnValue(1_000);
+      await player.play();
+      create.mock.lastCall![2]({
+        type: "clock",
+        generation: worker.generation,
+        contextTime: 1,
+        mediaTime: 0.08,
+        advancing: true,
+        rate: 1,
+      });
+      const generation = worker.generation;
+      changeState("interrupted");
+      time.mockReturnValue(22_000);
+      if (ticks) await settle();
+      changeState("running");
+      document.dispatchEvent(new Event("visibilitychange"));
+      await settle();
+      expect(onFailure).not.toHaveBeenCalled();
+      expect(player.paused).toBe(false);
+      expect(player.currentTime).toBeCloseTo(0.08);
+      expect(worker.generation).toBe(generation);
+      // A later worklet stall still fails over.
+      time.mockReturnValue(43_000);
+      await settle();
+      expect(onFailure).toHaveBeenCalledWith(
+        expect.objectContaining({ classification: "browser_engine_audio_output_failed" }),
+      );
+      player.destroy();
+    },
+  );
+
   it("fails over immediately if the worklet crashes before playback starts", async () => {
     const { player, worker, onFailure } = start();
     await open(worker, true);
@@ -895,6 +974,117 @@ describe("EnginePlayer", () => {
     player.destroy();
     expect(frame.close).toHaveBeenCalledTimes(1);
     expect(presenter.destroy).toHaveBeenCalled();
+  });
+
+  function pendingDraws({ presenter } = fakePresenter()) {
+    const pending: Array<(error: string | null) => void> = [];
+    presenter.draw.mockImplementation((_picture, _size, _viewport, validate) => {
+      if (!validate) return true;
+      pending.push(validate);
+      return "validating";
+    });
+    return pending;
+  }
+
+  it("redraws a paused first picture resized during GPU validation", async () => {
+    let resize!: (entries: unknown[]) => void;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: typeof resize) {
+          resize = callback;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const gpu = fakePresenter();
+    const pending = pendingDraws(gpu);
+    const { player, worker } = hdrPlayer("hdr");
+    await open(worker);
+    feed(worker, 0.2);
+    await settle();
+    resize([{ devicePixelContentBoxSize: [{ inlineSize: 1280, blockSize: 720 }] }]);
+    pending[0]!(null);
+    expect(gpu.presenter.draw.mock.lastCall![2].devicePixels).toEqual({ width: 1280, height: 720 });
+    expect(player.getVideoPlaybackQuality().totalVideoFrames).toBe(1);
+    player.destroy();
+  });
+
+  it("holds the last validated picture if a newer seek returns no video", async () => {
+    const gpu = fakePresenter();
+    const pending = pendingDraws(gpu);
+    const { player, worker } = hdrPlayer("hdr");
+    await open(worker);
+    feed(worker, 0.2);
+    await settle();
+    pending[0]!(null);
+    player.seek(1);
+    feed(worker, 0.2, 1);
+    await settle();
+    player.seek(10);
+    worker.emit({ type: "video-ended", generation: worker.generation });
+    pending[1]!("superseded");
+    await settle();
+    expect(player.seeking).toBe(false);
+    expect(gpu.presenter.draw.mock.lastCall![0].timestamp).toBe(0);
+    const raf = vi.spyOn(globalThis, "requestAnimationFrame");
+    await vi.advanceTimersByTimeAsync(500);
+    expect(raf).not.toHaveBeenCalled();
+    player.destroy();
+  });
+
+  it("does not announce a first picture that fails GPU validation", async () => {
+    const pending = pendingDraws();
+    const { player, worker, onOutput, onFailure } = hdrPlayer("hdr");
+    await open(worker);
+    const callback = vi.fn();
+    player.requestVideoFrameCallback(callback);
+    const first = fakeFrame(0);
+    worker.emit({ type: "frame", generation: worker.generation, frame: first });
+    worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(0.04) });
+    await settle();
+    expect(player.readyState).toBe(1);
+    expect(pending).toHaveLength(1);
+    pending[0]!("Invalid BindGroup");
+    expect(onFailure).toHaveBeenCalledWith(
+      expect.objectContaining({ classification: "browser_engine_presentation_failed" }),
+    );
+    expect(events).not.toContain("canplay");
+    expect(onOutput).not.toHaveBeenCalled();
+    expect(callback).not.toHaveBeenCalled();
+    expect(player.getVideoPlaybackQuality().totalVideoFrames).toBe(0);
+    player.destroy();
+    expect(first.close).toHaveBeenCalledOnce();
+  });
+
+  it("only accepts the validation of the current seek and pipelines later pictures", async () => {
+    const pending = pendingDraws();
+    const { player, worker, onOutput, onFailure } = hdrPlayer("hdr");
+    await open(worker);
+    const callback = vi.fn();
+    player.requestVideoFrameCallback(callback);
+    feed(worker, 0.2);
+    await settle();
+    player.seek(3);
+    feed(worker, 0.2, 3);
+    await settle();
+    expect(player.seeking).toBe(true);
+    pending[0]!("superseded");
+    expect(onFailure).not.toHaveBeenCalled();
+    expect(callback).not.toHaveBeenCalled();
+    pending[1]!(null);
+    await settle();
+    expect(player.seeking).toBe(false);
+    expect(onOutput).toHaveBeenCalledOnce();
+    expect(callback).toHaveBeenCalledExactlyOnceWith(
+      expect.any(Number),
+      expect.objectContaining({ mediaTime: 3 }),
+    );
+    await player.play();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(player.getVideoPlaybackQuality().totalVideoFrames).toBeGreaterThan(1);
+    player.destroy();
   });
 
   it("waits for a successful first draw after GPU loss before declaring playback ready", async () => {

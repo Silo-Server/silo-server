@@ -3,6 +3,7 @@
  * paths produce planar samples at player time and share the same output mix.
  */
 import type { EncodedPacket, InputAudioTrack, InputVideoTrack } from "mediabunny";
+import type { EngineSourceSpec } from "./source";
 import type { EngineMediaInfo } from "./protocol";
 import wasmUrl from "./wasm/silo-audio-decoders.wasm?url";
 import {
@@ -17,7 +18,12 @@ import {
   type PCMFormat,
   type PreviousAudioFrame,
 } from "./audioMix";
-import { isFFmpegAudioCodec, type FFmpegAudioCodec } from "./codecs";
+import {
+  isFFmpegAudioCodec,
+  type FFmpegAudioCodec,
+  SOFTWARE_HEVC_LIMITS,
+  THREADED_HEVC_LIMITS,
+} from "./codecs";
 import {
   FFmpegAudioDecoder,
   loadFFmpegAudioDecoders,
@@ -248,4 +254,40 @@ export function createAudioMixer(position: number, output: AudioFacts) {
     if (samples.length === 0) return;
     return { timestamp, samples };
   };
+}
+
+/** The scanner reports visible pixels. A container can include the last
+ * coding block's padding. Only the decoder can confirm that crop. */
+export function matchVideoTrack(
+  video: EngineSourceSpec["video"],
+  codec: string | null,
+  codedWidth: number,
+  codedHeight: number,
+  count: number,
+): "match" | "check-crop" | null {
+  if (codec !== video.codec) return null;
+  const { width, height, threadedHEVC, softwareHEVC } = video;
+  if (!softwareHEVC) {
+    const sameSize =
+      (width <= 0 || codedWidth === width) && (height <= 0 || codedHeight === height);
+    if (count === 1 || sameSize) return "match";
+    // H.264 can code pairs of macroblock rows. HEVC uses blocks up to 64 pixels.
+    const block = codec === "h264" ? 32 : codec === "hevc" ? 64 : 0;
+    const fits = (visible: number, coded: number) =>
+      visible > 0 && coded >= visible && coded - visible < block;
+    return fits(width, codedWidth) && fits(height, codedHeight) ? "check-crop" : null;
+  }
+  // The software decoder verifies the visible dimensions in FFmpeg.
+  const limits = threadedHEVC ? THREADED_HEVC_LIMITS : SOFTWARE_HEVC_LIMITS;
+  const padded =
+    (height === 1080 && codedHeight === 1088) || (height === 2160 && codedHeight === 2176);
+  return codec === "hevc" &&
+    width > 0 &&
+    width === codedWidth &&
+    width <= limits.max_width &&
+    height > 0 &&
+    height <= limits.max_height &&
+    (height === codedHeight || padded)
+    ? "match"
+    : null;
 }

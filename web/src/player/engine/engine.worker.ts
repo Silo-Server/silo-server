@@ -25,16 +25,18 @@ import {
   createAudioDecoder,
   createAudioMixer,
   readAudioFacts,
+  matchVideoTrack,
   serverVideoCodec,
   toBytes,
   type AudioDecoderAdapter,
   type AudioFacts,
   type DecodedAudio,
 } from "./decoderAdapters";
-import { isFFmpegAudioCodec, SOFTWARE_HEVC_LIMITS, THREADED_HEVC_LIMITS } from "./codecs";
+import { isFFmpegAudioCodec } from "./codecs";
 import { avcLengthSize } from "./h264";
 import { type HevcPreparation, prepareHevcAccessUnit, prepareHevcTrack } from "./hevc";
 import { createMeteredFetch } from "./mediaFetch";
+import { findStartPacket, PacketReadError, readPackets } from "./packetReader";
 import { IMPORT_COLOR_TAG, pictureColorOf } from "./pictureColor";
 import {
   ENGINE_READ_FAILED,
@@ -48,7 +50,7 @@ import { RangeReader } from "./rangeReader";
 import { openReaderSource } from "./readerSource";
 import { redactStreamUrls, type EngineSourceSpec } from "./source";
 import { copyPlanes, planePool, RAW_PLANE_FORMATS } from "./planeCopy";
-import type { SoftwareHEVCConfig, SoftwareHEVCDecoder, SoftwareHEVCFrame } from "./softwareHEVC";
+import type { SoftwareHEVCConfig, SoftwareHEVCFrame } from "./softwareHEVC";
 import { videoStarts, type VideoStart } from "./videoStart";
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
@@ -110,6 +112,7 @@ let audioTrack: InputAudioTrack | null = null;
 /** Audio track facts, read once with Mediabunny's async getters. */
 let audioFacts: AudioFacts | null = null;
 let videoConfig: VideoDecoderConfig | null = null;
+let verifyVideoCrop = false;
 let softwareConfig: SoftwareHEVCConfig | null = null;
 /**
  * Container time at player position 0. The server counts positions from the
@@ -129,8 +132,8 @@ let framesInFlight = 0;
 let audioPostedSeconds = 0;
 let audioConsumedSeconds = 0;
 const waker = new Waker();
-let activeVideoDecoder: VideoDecoder | null = null;
-let activeSoftwareDecoder: SoftwareHEVCDecoder | null = null;
+let closeWebCodecsVideo: (() => void) | null = null;
+let closeSoftwareVideo: (() => void) | null = null;
 let terminateThreads: (() => void) | undefined;
 let activeAudioDecoder: AudioDecoderAdapter | null = null;
 
@@ -142,12 +145,21 @@ const metered = createMeteredFetch(post);
 
 function fail(run: number | null, error: unknown, fallback: string): void {
   if (run !== null && run !== generation) return;
-  const classification = error instanceof EngineFailure ? error.classification : fallback;
+  let classification = fallback;
+  if (error instanceof EngineFailure) classification = error.classification;
+  else if (error instanceof PacketReadError) classification = ENGINE_FAILURES.read;
   const message = redactStreamUrls(
     error instanceof Error ? error.message : String(error),
     source?.url,
   );
   post({ type: "error", generation: run, classification, message });
+}
+
+function wrongVideoTrack(): EngineFailure {
+  return new EngineFailure(
+    ENGINE_FAILURES.videoUnsupported,
+    "The first video track does not match the planned stream.",
+  );
 }
 
 async function open(spec: EngineSourceSpec): Promise<void> {
@@ -196,28 +208,15 @@ async function open(spec: EngineSourceSpec): Promise<void> {
   const codedHeight = await videoTrack.getCodedHeight();
   const software = spec.video.softwareHEVC;
   const { width, height, threadedHEVC } = spec.video;
-  const limits = threadedHEVC ? THREADED_HEVC_LIMITS : SOFTWARE_HEVC_LIMITS;
-  // A coding block can extend beyond the visible frame. FFmpeg verifies
-  // the cropped dimensions against the plan before returning any samples.
-  const padded =
-    software &&
-    ((height === 1080 && codedHeight === 1088) || (height === 2160 && codedHeight === 2176));
-  if (
-    videoCodec !== spec.video.codec ||
-    (software &&
-      (videoCodec !== "hevc" ||
-        width <= 0 ||
-        height <= 0 ||
-        width > limits.max_width ||
-        height > limits.max_height)) ||
-    ((software || videoTracks.length > 1) &&
-      ((width > 0 && codedWidth !== width) || (height > 0 && codedHeight !== height && !padded)))
-  ) {
-    throw new EngineFailure(
-      ENGINE_FAILURES.videoUnsupported,
-      "The first video track does not match the planned stream.",
-    );
-  }
+  const match = matchVideoTrack(
+    spec.video,
+    videoCodec,
+    codedWidth,
+    codedHeight,
+    videoTracks.length,
+  );
+  if (!match) throw wrongVideoTrack();
+  verifyVideoCrop = match === "check-crop";
 
   if (spec.audio) {
     const tracks = await input.getAudioTracks();
@@ -335,11 +334,10 @@ function playerTime(packet: EncodedPacket): number {
 }
 
 function stopRun(): void {
-  const video = activeVideoDecoder;
-  activeVideoDecoder = null;
-  if (video && video.state !== "closed") video.close();
-  activeSoftwareDecoder?.close();
-  activeSoftwareDecoder = null;
+  closeWebCodecsVideo?.();
+  closeWebCodecsVideo = null;
+  closeSoftwareVideo?.();
+  closeSoftwareVideo = null;
   const audio = activeAudioDecoder;
   activeAudioDecoder = null;
   audio?.close();
@@ -379,53 +377,6 @@ function startPumps(run: number, position: number): void {
     void runAudio(run, position).catch((error: unknown) =>
       fail(run, error, ENGINE_FAILURES.audioDecode),
     );
-  }
-}
-
-function readFailure(kind: "video" | "audio", error: unknown): EngineFailure {
-  return new EngineFailure(ENGINE_FAILURES.read, `Reading ${kind} failed: ${String(error)}`);
-}
-
-/**
- * Finds where a run starts. The lookup reads the file, so its failure is a
- * read failure like any other, not a decoder one.
- */
-async function findStartPacket<T>(
-  kind: "video" | "audio",
-  lookup: () => Promise<T | null>,
-): Promise<T | null> {
-  try {
-    return await lookup();
-  } catch (error) {
-    throw readFailure(kind, error);
-  }
-}
-
-/**
- * The packets from `start` on, with a failed read reported as a read failure.
- * Only the reads: an error the caller raises while handling a packet, such as
- * a decoder rejecting it, keeps its own classification, so a bad packet fails
- * over to another route instead of reconnecting to the same one.
- */
-async function* readPackets(
-  kind: "video" | "audio",
-  sink: EncodedPacketSink,
-  start: EncodedPacket,
-): AsyncGenerator<EncodedPacket> {
-  const packets = sink.packets(start)[Symbol.asyncIterator]();
-  try {
-    while (true) {
-      let next: IteratorResult<EncodedPacket>;
-      try {
-        next = await packets.next();
-      } catch (error) {
-        throw readFailure(kind, error);
-      }
-      if (next.done) return;
-      yield next.value;
-    }
-  } finally {
-    await packets.return?.();
   }
 }
 
@@ -484,9 +435,32 @@ async function decodeSoftwareVideo(
     decoder.close();
     return;
   }
-  activeSoftwareDecoder = decoder;
   const budget = new HEVCDecodeBudget();
   let packetsWithoutOutput = 0;
+  // A resume in an audio tail needs a first picture to become playable.
+  // Keep the last preroll picture until a newer picture arrives or we drain.
+  let preroll: SoftwareHEVCFrame | undefined;
+  let sentPicture = false;
+  const releasePreroll = () => {
+    if (preroll) discardSoftwareFrame(preroll);
+    preroll = undefined;
+  };
+  // A seek can cancel this run while its next packet read is still pending.
+  const close = () => {
+    releasePreroll();
+    decoder.close();
+  };
+  closeSoftwareVideo = close;
+
+  const sendPicture = (picture: SoftwareHEVCFrame) => {
+    if (picture.kind === "planes") {
+      post({ type: "planes", generation: run, planes: picture.planes }, [picture.planes.buffer]);
+    } else {
+      post({ type: "frame", generation: run, frame: picture.frame }, [picture.frame]);
+    }
+    framesInFlight++;
+    sentPicture = true;
+  };
 
   let workSinceYield = 0;
   const deliver = async (submit: () => Iterable<SoftwareHEVCFrame>) => {
@@ -516,18 +490,13 @@ async function decodeSoftwareVideo(
         const duration =
           picture.kind === "frame" ? (picture.frame.duration ?? 0) / 1e6 : picture.planes.duration;
         budget.record(elapsed, pts);
+        releasePreroll();
         if (pts < position && pts + duration <= position) {
-          discardSoftwareFrame(picture);
+          if (!sentPicture) preroll = picture;
+          else discardSoftwareFrame(picture);
           continue;
         }
-        if (picture.kind === "planes") {
-          post({ type: "planes", generation: run, planes: picture.planes }, [
-            picture.planes.buffer,
-          ]);
-        } else {
-          post({ type: "frame", generation: run, frame: picture.frame }, [picture.frame]);
-        }
-        framesInFlight++;
+        sendPicture(picture);
       } catch (error) {
         discardSoftwareFrame(picture);
         throw error;
@@ -555,11 +524,15 @@ async function decodeSoftwareVideo(
     await deliver(() => decoder.flush());
     if (run !== generation) return;
     if (!budget.produced) throw new Error("HEVC decoder produced no pictures.");
+    if (preroll) {
+      sendPicture(preroll);
+      preroll = undefined;
+    }
     post({ type: "video-ended", generation: run });
   } finally {
-    if (activeSoftwareDecoder === decoder) {
-      activeSoftwareDecoder = null;
-      decoder.close();
+    if (closeSoftwareVideo === close) {
+      closeSoftwareVideo = null;
+      close();
     }
   }
 }
@@ -583,46 +556,69 @@ async function decodeVideo(
   const skipBefore = start.recoveryPoint ? startPacket.timestamp : -Infinity;
   let decodedPicture = false;
   let rejected = false;
+  let cropMismatch = false;
 
   // Frames are handed over strictly in output order; copying planes is async.
   let delivery = Promise.resolve();
   const usePlanes = source!.video.transfer !== "sdr";
-  const decoder = new VideoDecoder({
-    output: (frame) => {
-      decodedPicture = true;
+  let preroll: VideoFrame | null = null;
+  let sentPicture = false;
+  const deliver = (frame: VideoFrame) => {
+    sentPicture = true;
+    preroll = null;
+    framesInFlight += 1;
+    delivery = delivery.then(async () => {
       if (run !== generation) {
         frame.close();
         return;
       }
-      const end = (frame.timestamp + (frame.duration ?? 0)) / 1e6;
-      if (end <= position - 0.001) {
-        // Decoded only as a reference for the frames after the seek target.
+      if (usePlanes && frame.format && RAW_PLANE_FORMATS.test(frame.format)) {
+        try {
+          const planes = await copyPlanes(frame);
+          frame.close();
+          if (run !== generation) {
+            planePool.push(planes.buffer);
+            return;
+          }
+          post({ type: "planes", generation: run, planes }, [planes.buffer]);
+          return;
+        } catch {
+          // Some GPU-backed frames report a format they cannot copy; fall
+          // through and hand the frame over for import instead.
+        }
+      }
+      post({ type: "frame", generation: run, frame }, [frame]);
+    });
+  };
+  const decoder = new VideoDecoder({
+    output: (frame) => {
+      if (run !== generation) {
         frame.close();
         return;
       }
-      framesInFlight += 1;
-      delivery = delivery.then(async () => {
-        if (run !== generation) {
-          frame.close();
-          return;
-        }
-        if (usePlanes && frame.format && RAW_PLANE_FORMATS.test(frame.format)) {
-          try {
-            const planes = await copyPlanes(frame);
-            frame.close();
-            if (run !== generation) {
-              planePool.push(planes.buffer);
-              return;
-            }
-            post({ type: "planes", generation: run, planes }, [planes.buffer]);
-            return;
-          } catch {
-            // Some GPU-backed frames report a format they cannot copy; fall
-            // through and hand the frame over for import instead.
-          }
-        }
-        post({ type: "frame", generation: run, frame }, [frame]);
-      });
+      // visibleRect is in source pixels, before rotation or pixel aspect ratio.
+      if (
+        !decodedPicture &&
+        verifyVideoCrop &&
+        (frame.visibleRect?.width !== source!.video.width ||
+          frame.visibleRect.height !== source!.video.height)
+      ) {
+        cropMismatch = true;
+        frame.close();
+        decoder.close();
+        waker.wake();
+        fail(run, wrongVideoTrack(), "");
+        return;
+      }
+      decodedPicture = true;
+      preroll?.close();
+      if ((frame.timestamp + (frame.duration ?? 0)) / 1e6 <= position - 0.001) {
+        // Keep a picture if the resume position falls in an audio-only tail.
+        if (sentPicture) frame.close();
+        else preroll = frame;
+        return;
+      }
+      deliver(frame);
     },
     error: (error) => {
       if (start.recoveryPoint && !decodedPicture && run === generation) {
@@ -633,7 +629,10 @@ async function decodeVideo(
       fail(run, error, ENGINE_FAILURES.videoDecode);
     },
   });
-  activeVideoDecoder = decoder;
+  closeWebCodecsVideo = () => {
+    preroll?.close();
+    if (decoder.state !== "closed") decoder.close();
+  };
   decoder.addEventListener("dequeue", () => waker.wake());
   decoder.configure(config);
 
@@ -670,9 +669,11 @@ async function decodeVideo(
   try {
     await decoder.flush();
   } catch (error) {
+    if (cropMismatch) return "done"; // Closing on the first output aborts an in-flight flush.
     if (rejected) return "rejected";
     throw error;
   }
+  if (run === generation && preroll) deliver(preroll);
   await delivery;
   if (run === generation) post({ type: "video-ended", generation: run });
   return "done";
