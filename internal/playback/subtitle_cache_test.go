@@ -2,6 +2,7 @@ package playback
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -650,6 +651,54 @@ func TestServeSUPExtractWindowedUsesCachedTrack(t *testing.T) {
 	}
 	if !info.ModTime().After(old.Add(time.Minute)) {
 		t.Fatalf("windowed serve must bump LRU recency: mtime = %v", info.ModTime())
+	}
+}
+
+// A window cut from the cached track must start at the last display set a PGS
+// decoder can start from, or the screen up at the seek point can't be drawn
+// (#2459), and still end where the client asked.
+func TestServeSUPExtractWindowedStartsAtDecoderReset(t *testing.T) {
+	// Epochs start at 100 s and 1000 s; every other set is a normal one.
+	var cues []float64
+	for at := 100.0; at <= 1100; at += 20 {
+		cues = append(cues, at)
+	}
+	track := testSupStream(cues, 0)
+	for offset, n := 0, 0; offset < len(track); offset += 13 + int(binary.BigEndian.Uint16(track[offset+11:])) {
+		if track[offset+10] == 0x16 {
+			if at := cues[n]; at != 100 && at != 1000 {
+				track[offset+13+7] = 0
+			}
+			n++
+		}
+	}
+	for _, tc := range []struct {
+		name                       string
+		position, duration         float64
+		wantPosition, wantDuration float64
+	}{
+		{"inside an epoch", 1090, 600, 1000, 690},
+		{"open to the end", 1090, 0, 1000, 0},
+		{"too far into an epoch", 990, 600, 990, 600},
+		{"before the first set", 50, 600, 0, 650},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, source := newTestCache(t)
+			fillEntry(t, c, source, 0, string(track))
+			req := httptest.NewRequest(http.MethodGet, "/sub.sup", nil)
+			var got StreamExtractOpts
+			err := c.ServeSUPExtract(httptest.NewRecorder(), req, windowedSupOpts(source, 0, tc.position, tc.duration), func(_ context.Context, opts StreamExtractOpts) error {
+				got = opts
+				return nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.SeekSeconds != tc.wantPosition || got.DurationSeconds != tc.wantDuration {
+				t.Fatalf("window at %gs for %gs read from %gs for %gs, want %gs for %gs", tc.position, tc.duration,
+					got.SeekSeconds, got.DurationSeconds, tc.wantPosition, tc.wantDuration)
+			}
+		})
 	}
 }
 

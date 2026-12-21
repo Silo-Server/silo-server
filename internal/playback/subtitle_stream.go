@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/embeddedsub"
 	"github.com/Silo-Server/silo-server/internal/fspath"
 )
 
@@ -209,6 +210,74 @@ func windowFromCachedSup(opts StreamExtractOpts, firstCue float64) StreamExtract
 	return opts
 }
 
+// windowFromDecoderReset moves a windowed extract from a cached .sup back to
+// the last display set at or before the window's start that a PGS decoder can
+// start from, so the screen up at that point can be drawn. The window's end
+// stays where it was. A reset further back than embeddedsub.MaxPGSLeadIn or
+// embeddedsub.WindowMaxBytes, as an index-read window allows, is left out: the
+// window then starts where it was asked to.
+func windowFromDecoderReset(opts StreamExtractOpts) StreamExtractOpts {
+	if opts.SeekSeconds <= 0 {
+		return opts
+	}
+	reset, err := readSupDecoderReset(opts.InputPath, opts.SeekSeconds)
+	if err != nil || reset < 0 || opts.SeekSeconds-reset > embeddedsub.MaxPGSLeadIn.Seconds() {
+		return opts
+	}
+	if opts.DurationSeconds > 0 {
+		opts.DurationSeconds += opts.SeekSeconds - reset
+	}
+	opts.SeekSeconds = reset
+	return opts
+}
+
+const supSegmentHeaderBytes = 13
+
+// readSupDecoderReset returns the time, in seconds, of the last display set in
+// a .sup file that starts at or before position and that a decoder can start
+// from, or -1 when there is none within embeddedsub.WindowMaxBytes. It reads
+// the segments' headers and the start of each presentation composition.
+func readSupDecoderReset(path string, position float64) (float64, error) {
+	f, err := fspath.Open(path)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = f.Close() }()
+	const pcsType, pcsBytes = 0x16, 8
+	var (
+		head            [supSegmentHeaderBytes + pcsBytes]byte
+		reset           = -1.0
+		offset, resetAt int64
+	)
+	for {
+		n, err := f.ReadAt(head[:], offset)
+		if n < supSegmentHeaderBytes {
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			return 0, err
+		}
+		if head[0] != 'P' || head[1] != 'G' {
+			return 0, errors.New("not a .sup stream")
+		}
+		size := int64(binary.BigEndian.Uint16(head[11:13]))
+		if head[10] == pcsType {
+			at := float64(binary.BigEndian.Uint32(head[2:6])) / 90000
+			if at > position {
+				break
+			}
+			if embeddedsub.PGSDecoderReset(head[supSegmentHeaderBytes:n]) {
+				reset, resetAt = at, offset
+			}
+		}
+		offset += supSegmentHeaderBytes + size
+	}
+	if offset-resetAt > embeddedsub.WindowMaxBytes {
+		return -1, nil
+	}
+	return reset, nil
+}
+
 // readSupFirstCue returns the time, in seconds, of the first segment in a
 // .sup file.
 func readSupFirstCue(path string) (float64, error) {
@@ -217,7 +286,7 @@ func readSupFirstCue(path string) (float64, error) {
 		return 0, err
 	}
 	defer func() { _ = f.Close() }()
-	header := make([]byte, 13)
+	header := make([]byte, supSegmentHeaderBytes)
 	if _, err := io.ReadFull(f, header); err != nil {
 		return 0, err
 	}

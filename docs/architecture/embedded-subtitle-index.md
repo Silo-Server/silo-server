@@ -87,6 +87,17 @@ packet that started earlier than any packet read can still be missed. The
 frames of a laced block are kept or dropped together, since FFmpeg converts
 each frame with the ones after it in view.
 
+A PGS display set can place objects that an earlier set of its epoch defined.
+When a PGS window opens on such a set, the read goes on backwards to the last
+epoch start or acquisition point, where a decoder can start, and returns the
+packets from there. This lead-in is bounded to 10 minutes, 3 seconds of
+reading (or half of what is left before the caller's deadline) and the read's
+own memory and I/O budgets. Past any of them, or past a damaged block, the window is
+returned without it. A window cut from the cached `.sup` starts at the same
+kind of set, within 10 minutes and 16 MiB. A window FFmpeg demuxes from the
+source starts where it was asked to, because the file has no usable index to
+look back through.
+
 ## Use
 
 An `Index` is immutable and safe for concurrent use; `Cache` keeps them by

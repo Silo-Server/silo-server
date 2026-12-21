@@ -256,6 +256,12 @@ func runPacketRead(ctx context.Context, key packetReadKey, read func() (*Result,
 // within the lookback (see ReadOptions.Lookback): a sign that shows for
 // minutes may be missed.
 //
+// A window of a PGS track that opens on a display set placing objects an
+// earlier one defined also gets the packets back to the last epoch start or
+// acquisition point, so a decoder can draw it. That lead-in is best effort:
+// one further back than MaxPGSLeadIn, or one the read has no time or memory
+// left for, is left out.
+//
 // When ctx ends ReadPackets returns at once; reads already issued finish in
 // the background and keep their slot until every worker exits. At most eight
 // packet operations run process-wide, with one per file version/track/window;

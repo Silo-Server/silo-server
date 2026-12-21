@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"slices"
 	"sync"
 	"time"
 
@@ -150,10 +151,19 @@ func readMatroskaPackets(ctx context.Context, r *fileReader, b *budget, idx *Ind
 		}
 		lookback = min(longest, maxLookback)
 	}
-	if !whole {
-		res.Packets = windowPackets(res.Packets, t.sortedCueTimes(), from, to)
+	if whole {
+		sortPackets(res.Packets)
+	} else {
+		read := res.Packets
+		res.Packets = windowPackets(slices.Clone(read), t.sortedCueTimes(), from, to)
+		sortPackets(res.Packets)
+		if t.CodecID == pgsCodecID && needsPGSLeadIn(res.Packets) {
+			leadIn, cues := m.pgsLeadIn(ctx, res.Packets[0], read, done, concurrency)
+			res.Packets = append(leadIn, res.Packets...)
+			sortPackets(res.Packets)
+			res.Stats.Cues += cues
+		}
 	}
-	sortPackets(res.Packets)
 	m.mu.Lock()
 	res.Stats.Clusters = len(m.heads)
 	res.Stats.ScannedClusters = m.scanned
