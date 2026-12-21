@@ -41,8 +41,9 @@ func TestProfileSectionSettingsRejectInaccessibleLibrary(t *testing.T) {
 // TestScopedSaveKeepsRowsOutsideTheEditorsRead walks the sequence that lost
 // overrides: the editor reads settings while an admin row is off and while two
 // rows are in a library the viewer cannot see, then saves. A save that lists
-// some of those rows must keep the saved override of every row it leaves out. It catches a save that replaces the whole page, and a write-time
-// check of the admin row's enabled flag (the row is back on at save time).
+// some of those rows must keep the saved override of every row it leaves out.
+// It catches a save that replaces the whole page, and a write-time check of the
+// admin row's enabled flag (the row is back on at save time).
 func TestScopedSaveKeepsRowsOutsideTheEditorsRead(t *testing.T) {
 	const profileID = "p-1"
 	hiddenLibraryConfig := json.RawMessage(`{"filter_library_ids":[9]}`)
@@ -82,12 +83,11 @@ func TestScopedSaveKeepsRowsOutsideTheEditorsRead(t *testing.T) {
 	if !slices.Equal(listed, []string{"adm-b", "ov-d"}) {
 		t.Fatalf("settings read lists %v, want adm-b and the profile's own D (A is off; the administrator put C in a library the viewer cannot see)", listed)
 	}
-	listed = listed[:1]
 
 	// A is back on before the save, which lists only B.
 	rowA.Enabled = true
 	q := SectionOverridesQuery{UserID: 1, ProfileID: profileID, Scope: "home"}
-	if err := h.SaveProfileOverrides(t.Context(), q, listed, []SectionOverrideWrite{{SectionID: "adm-b", Hidden: true}}); err != nil {
+	if err := h.SaveProfileOverrides(t.Context(), q, []string{"adm-b"}, []SectionOverrideWrite{{SectionID: "adm-b", Hidden: true}}); err != nil {
 		t.Fatalf("scoped save: %v", err)
 	}
 

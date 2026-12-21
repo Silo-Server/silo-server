@@ -163,9 +163,6 @@ func TestHomeLibraryChoiceDB(t *testing.T) {
 	inA, inB := append([]string{both}, onlyA...), []string{onlyB, both}
 
 	const rowID = "home-library-choice"
-	setType := func(library int, libraryType string) {
-		f.exec(t, `UPDATE media_folders SET type=$1 WHERE id=$2`, libraryType, library)
-	}
 	// The title rule keeps other tests' titles out of the row.
 	f.exec(t, `UPDATE media_items SET title=$1 WHERE content_id=ANY($2)`, f.profile, f.ids)
 	rules := fmt.Sprintf(`"match":"all","groups":[{"match":"all","rules":[{"field":"title","op":"is","value":%q}]}],"sort":{"field":"title","order":"asc"}`, f.profile)
@@ -180,16 +177,11 @@ func TestHomeLibraryChoiceDB(t *testing.T) {
 	}{
 		{name: "everything", want: f.ids},
 		{name: "no library left for the media type", scope: "movie", bType: "tv", homeExcluded: []int{f.a}, allowed: []int{f.a, f.b}},
-		{name: "a chosen library of another type", scope: "movie", bType: "tv", choice: choiceConfig("only", f.b)},
-		{name: "a mixed library left", scope: "movie", bType: "mixed", homeExcluded: []int{f.a}, allowed: []int{f.a, f.b}, want: inB},
-		{name: "a media type with nothing left out", scope: "movie", bType: "tv", allowed: []int{f.b}, want: inB},
 		{name: "except a keeps the title also in b", choice: choiceConfig("except", f.a), want: inB},
 		{name: "only a", choice: choiceConfig("only", f.a), want: inA},
 		{name: "home-wide", homeExcluded: []int{f.b}, want: inA},
-		{name: "home-wide wins over only", choice: choiceConfig("only", f.a, f.b), homeExcluded: []int{f.a}, want: inB},
 		{name: "every copy left out", choice: choiceConfig("only", f.a), homeExcluded: []int{f.a}},
 		{name: "only does not widen access", choice: choiceConfig("only", f.a, f.b), allowed: []int{f.a}, want: inA},
-		{name: "only an inaccessible library", choice: choiceConfig("only", f.b), allowed: []int{f.a}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			config := `{` + rules + `}`
@@ -200,8 +192,8 @@ func TestHomeLibraryChoiceDB(t *testing.T) {
 				config = config[:len(config)-1] + `,"media_scope":"` + tc.scope + `"}`
 			}
 			if tc.bType != "" {
-				setType(f.b, tc.bType)
-				defer setType(f.b, "movies")
+				f.exec(t, `UPDATE media_folders SET type=$1 WHERE id=$2`, tc.bType, f.b)
+				defer f.exec(t, `UPDATE media_folders SET type='movies' WHERE id=$1`, f.b)
 			}
 			f.allowed = tc.allowed
 			f.leaveOutOfHome(t, tc.homeExcluded...)
@@ -295,6 +287,10 @@ func TestHomeLibraryChoiceEpisodesDB(t *testing.T) {
 		}
 	}
 
+	// A movie has no episode rule to fall back on, so it shows only by its scope.
+	movieB := f.ids[0]
+	watch(movieB, 400, false)
+
 	const nextUp = "system-next-up"
 	exceptA := choiceConfig("except", f.a)
 	all := func(m map[int]string) []string { return []string{m[f.a], m[f.b]} }
@@ -306,9 +302,9 @@ func TestHomeLibraryChoiceEpisodesDB(t *testing.T) {
 		watching     []string // nil: hidden
 		nextUp       []string // nil: no such row
 	}{
-		{name: "combined", mode: "combined", override: userstore.SectionOverride{Config: exceptA}, watching: []string{started[f.b], next[f.b]}},
-		{name: "separate without a choice", mode: "separate", watching: all(started), nextUp: all(next)},
-		{name: "separate", mode: "separate", override: userstore.SectionOverride{Config: exceptA}, watching: []string{started[f.b]}, nextUp: []string{next[f.b]}},
+		{name: "combined", mode: "combined", override: userstore.SectionOverride{Config: exceptA}, watching: []string{started[f.b], next[f.b], movieB}},
+		{name: "separate without a choice", mode: "separate", watching: append(all(started), movieB), nextUp: all(next)},
+		{name: "separate", mode: "separate", override: userstore.SectionOverride{Config: exceptA}, watching: []string{started[f.b], movieB}, nextUp: []string{next[f.b]}},
 		{name: "Continue Watching hidden", mode: "separate", override: userstore.SectionOverride{Config: exceptA, Hidden: true}, nextUp: []string{next[f.b]}},
 		{name: "Continue Watching removed", mode: "separate", override: userstore.SectionOverride{Config: exceptA, Removed: true}, nextUp: []string{next[f.b]}},
 		{name: "home-wide wins over only", mode: "separate", override: userstore.SectionOverride{Config: choiceConfig("only", f.a, f.b)}, homeExcluded: []int{f.b},

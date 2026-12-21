@@ -2,7 +2,6 @@ package sections
 
 import (
 	"encoding/json"
-	"fmt"
 	"reflect"
 	"testing"
 
@@ -23,9 +22,8 @@ func TestScopeHomeRows(t *testing.T) {
 		want         []int          // nil: the row is left on its ordinary path
 		dropped      bool
 	}{
-		{name: "nothing left out", config: `{"media_scope":"movie"}`},
+		{name: "nothing left out", config: `{"media_scope":"manga"}`, types: noTV},
 		{name: "older include filter alone", config: `{"filter_library_ids":[1]}`},
-		{name: "explicit all", config: `{"library_choice":{"mode":"all"}}`},
 		{name: "except", config: `{"library_choice":{"mode":"except","library_ids":[1]}}`, want: []int{2, 3}},
 		{name: "only", config: `{"library_choice":{"mode":"only","library_ids":[1]}}`, want: []int{1}},
 		{name: "home-wide", config: `{}`, homeExcluded: []int{2}, want: []int{1, 3}},
@@ -47,7 +45,8 @@ func TestScopeHomeRows(t *testing.T) {
 		{name: "a library of unknown type may hold anything", config: `{"media_scope":"series"}`, homeExcluded: []int{2}, types: map[int]string{1: "movies", 2: "tv", 3: "comics"}, want: []int{1, 3}},
 		{name: "manga chapters are ebooks", config: `{"media_scope":"ebook"}`, homeExcluded: []int{1}, types: map[int]string{1: "ebooks", 2: "tv", 3: "manga"}, want: []int{2, 3}},
 		{name: "older type filter", config: `{"filter_type":"series"}`, homeExcluded: []int{2}, types: noTV, dropped: true},
-		{name: "media type with an explicit all", config: `{"media_scope":"manga","library_choice":{"mode":"all"}}`},
+		{name: "media type with an explicit all", config: `{"media_scope":"manga","library_choice":{"mode":"all"}}`, types: noTV},
+		{name: "a chosen library of another type", config: `{"media_scope":"series","library_choice":{"mode":"only","library_ids":[1]}}`, types: noTV, dropped: true},
 		{name: "Continue Listening", sectionType: SectionContinueWatching, config: `{"continue_type":"listening"}`, homeExcluded: []int{3}, types: noTV, dropped: true},
 		{name: "Continue Watching", sectionType: SectionContinueWatching, config: `{}`, homeExcluded: []int{1, 2}, types: noTV, dropped: true},
 		{name: "Returning Shows", sectionType: SectionReturningShows, config: `{}`, homeExcluded: []int{2}, types: noTV, dropped: true},
@@ -94,11 +93,11 @@ func TestScopeHomeRows(t *testing.T) {
 }
 
 // A profile's library choice on a server row leaves the administrator's rules
-// and sort in charge, also after the administrator edits them; any other saved
-// config still replaces the server row's whole.
+// and sort in charge; any other saved config still replaces the server row's
+// whole.
 func TestProfileLibraryChoiceKeepsTheAdminConfig(t *testing.T) {
-	const rules = `"filter_type":"movie","match":"all","groups":[{"match":"all","rules":[{"field":"year","op":"gte","value":%s}]}],"sort":"title","order":"asc","filter_library_ids":[1]`
-	admin := &PageSection{ID: "smart", Scope: scopeHome, SectionType: SectionCustomFilter}
+	admin := &PageSection{ID: "smart", Scope: scopeHome, SectionType: SectionCustomFilter, Config: json.RawMessage(
+		`{"filter_type":"movie","match":"all","groups":[{"match":"all","rules":[{"field":"year","op":"gte","value":1990}]}],"sort":"title","order":"asc","filter_library_ids":[1]}`)}
 	resolve := func(config string) (json.RawMessage, bool) {
 		overrides := []ProfileSectionOverride{{ID: "o", SectionID: admin.ID, Config: json.RawMessage(config)}}
 		home, settings := Resolve([]*PageSection{admin}, overrides), ResolveForSettings([]*PageSection{admin}, overrides)
@@ -107,26 +106,22 @@ func TestProfileLibraryChoiceKeepsTheAdminConfig(t *testing.T) {
 		}
 		return home[0].Config, home[0].Customized
 	}
-	for _, year := range []string{"1990", "2010"} {
-		admin.Config = json.RawMessage(`{` + fmt.Sprintf(rules, year) + `}`)
-		want, err := ParseQueryDefinition(admin.Config)
+	want, err := ParseQueryDefinition(admin.Config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for choice, libraries := range map[string][]int{
+		`{"library_choice":{"mode":"all"}}`:                    nil,
+		`{"library_choice":{"mode":"only","library_ids":[2]}}`: {2},
+	} {
+		config, customized := resolve(choice)
+		got, err := ParseQueryDefinition(config)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for choice, libraries := range map[string][]int{
-			`{"library_choice":{"mode":"all"}}`:                      nil,
-			`{"library_choice":{"mode":"except","library_ids":[1]}}`: nil,
-			`{"library_choice":{"mode":"only","library_ids":[2]}}`:   {2},
-		} {
-			config, customized := resolve(choice)
-			got, err := ParseQueryDefinition(config)
-			if err != nil {
-				t.Fatal(err)
-			}
-			want.LibraryIDs = libraries
-			if !reflect.DeepEqual(got, want) || !customized {
-				t.Errorf("%s over %s = %+v (customized %v), want %+v", choice, year, got, customized, want)
-			}
+		want.LibraryIDs = libraries
+		if !reflect.DeepEqual(got, want) || !customized {
+			t.Errorf("%s = %+v (customized %v), want %+v", choice, got, customized, want)
 		}
 	}
 

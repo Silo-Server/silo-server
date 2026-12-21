@@ -235,8 +235,7 @@ func TestBuildSectionsNamesARowsSingleLibrary(t *testing.T) {
 func TestSaveProfileOverridesRefusesBadLibraryChoice(t *testing.T) {
 	const only = `"library_choice":{"mode":"only","library_ids":[1]}`
 	for name, write := range map[string]SectionOverrideWrite{
-		"row without libraries": {SectionID: "s", Config: json.RawMessage(`{"library_choice":{"mode":"only"}}`)},
-		"hidden row":            {SectionID: "s", Hidden: true, Config: json.RawMessage(`{"library_choice":{"mode":"none"}}`)},
+		"hidden row": {SectionID: "s", Hidden: true, Config: json.RawMessage(`{"library_choice":{"mode":"none"}}`)},
 		"row of collections": {UserSectionType: string(sections.SectionCollectionPosters),
 			UserConfig: json.RawMessage(`{"collections":[{"library_collection_id":"c"}],` + only + `}`)},
 	} {

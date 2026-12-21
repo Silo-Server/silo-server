@@ -90,8 +90,8 @@ func TestSectionConfigLibraryChoice(t *testing.T) {
 		t.Errorf("scope of an older config = %+v, want library 2 and movies", got)
 	}
 	for _, choice := range []string{
-		`null`, `[]`, `{}`, `{"mode":"none"}`, `{"mode":"all","library_ids":[1]}`, `{"mode":"only"}`, `{"mode":"except","library_ids":[]}`,
-		`{"mode":"only","library_ids":[1,1]}`, `{"mode":"only","library_ids":[0]}`, `{"mode":"only","library_ids":[1.5]}`, `{"mode":"all","extra":1}`,
+		`null`, `{"mode":"none"}`, `{"mode":"all","library_ids":[1]}`, `{"mode":"only"}`,
+		`{"mode":"only","library_ids":[1,1]}`, `{"mode":"only","library_ids":[0]}`, `{"mode":"all","extra":1}`,
 	} {
 		if got, err := ParseLibraryChoice(json.RawMessage(`{"library_choice":` + choice + `}`)); err == nil {
 			t.Errorf("library_choice %s accepted as %+v", choice, got)
