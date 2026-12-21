@@ -72,6 +72,7 @@ export class HEVCDecodeBudget {
   private windowStart = 0;
   private count = 0;
   private decodeMs = 0;
+  private msSincePicture = 0;
   private warmed = false;
   private slowWindows = 0;
 
@@ -81,8 +82,11 @@ export class HEVCDecodeBudget {
 
   record(elapsed: number, pts?: number): void {
     this.decodeMs += elapsed;
-    if (this.decodeMs > 1500) throw new Error("Software HEVC decoding is too slow.");
+    // Bound gaps between pictures independently of the 12-picture throughput window.
+    this.msSincePicture += elapsed;
+    if (this.msSincePicture > 1500) throw new Error("Software HEVC decoding is too slow.");
     if (pts === undefined) return;
+    this.msSincePicture = 0;
     if (!Number.isFinite(pts) || pts < this.lastPTS) {
       throw new Error("Invalid HEVC presentation time.");
     }

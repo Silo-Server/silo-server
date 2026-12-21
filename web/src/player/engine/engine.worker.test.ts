@@ -306,8 +306,14 @@ describe("engine worker", () => {
       expect(posted.filter((m) => m.type === "frame").map((m) => m.frame)).toEqual([current.frame]);
     });
 
-    it("refuses a track whose dimensions differ from the approved plan", async () => {
-      const { posted } = await openWorker({ video: { ...video, width: 300 } });
+    it("accepts a software HEVC track with padding inside the last coding block", async () => {
+      file.hevc = [1280, 832];
+      const { posted } = await openWorker({ video: { ...video, width: 1278, height: 800 } });
+      expect(posted[0]?.type).toBe("ready");
+    });
+
+    it("refuses a track a full coding block wider than the approved plan", async () => {
+      const { posted } = await openWorker({ video: { ...video, width: 256 } });
       expect(posted.find((m) => m.type === "error")).toMatchObject({
         classification: "browser_engine_video_unsupported",
       });
@@ -349,12 +355,12 @@ describe("engine worker", () => {
       expect(posted.some((m) => m.type === "video-ended" && m.generation === 1)).toBe(false);
     });
 
-    it.each(["corrupt", "empty", "over 30 fps", "sustained overload", "slow warmup"])(
+    it.each(["corrupt", "empty", "over 30 fps", "sustained overload", "slow warmup", "1 fps"])(
       "checks the software decode budget for %s",
       async (reason) => {
         let now = 0;
         vi.spyOn(performance, "now").mockImplementation(() => now);
-        const fps = reason === "over 30 fps" ? 60 : 24;
+        const fps = reason === "1 fps" ? 1 : reason === "over 30 fps" ? 60 : 24;
         file.packets = Array.from({ length: 40 }, (_, index) => ({
           timestamp: FIRST_TIMESTAMP + index / fps,
           duration: 1 / fps,
@@ -366,6 +372,7 @@ describe("engine worker", () => {
             if (reason === "corrupt") throw new Error("broken packet");
             if (reason === "sustained overload" || (reason === "slow warmup" && pts < 800_000))
               now += 50;
+            if (reason === "1 fps") now += 400;
             return reason === "empty" ? [] : [picture(pts, duration)];
           },
           flush: () => [],
@@ -373,12 +380,14 @@ describe("engine worker", () => {
         });
         const { posted, send } = await openWorker({ video });
         // All pictures are preroll, so the worker can hit a limit without waiting on the page.
-        send({ type: "start", generation: 1, position: 2 });
+        send({ type: "start", generation: 1, position: Math.ceil(file.packets.length / fps) });
         await vi.waitFor(() =>
           expect(posted.some((m) => m.type === "error" || m.type === "video-ended")).toBe(true),
         );
         const expected =
-          reason === "slow warmup" ? [] : [{ classification: "browser_engine_video_unsupported" }];
+          reason === "slow warmup" || reason === "1 fps"
+            ? []
+            : [{ classification: "browser_engine_video_unsupported" }];
         expect(posted.filter((m) => m.type === "error")).toMatchObject(expected);
         expect(posted.some((m) => m.type === "video-ended")).toBe(!expected.length);
       },

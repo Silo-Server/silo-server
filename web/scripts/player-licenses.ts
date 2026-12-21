@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { Uint8ArrayReader, Uint8ArrayWriter, ZipWriter } from "@zip.js/zip.js";
 import type { Plugin } from "vite";
@@ -15,35 +15,79 @@ function sha256(bytes: Uint8Array) {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
-// Build from the same patched package, bridges and decoder inputs as the app.
-// Keep the list explicit so local build outputs never become public downloads.
+// Use only named recipe inputs. A checksum file must never control which
+// files the server offers for download.
+const builds = [
+  { recipe: "audio-decoders", modules: ["silo-audio-decoders"], patches: [] },
+  {
+    recipe: "hevc-decoder",
+    modules: ["silo-hevc-decoder", "silo-hevc-decoder-mt"],
+    patches: ["sao.patch"],
+  },
+];
+
+export function decoderMaterials(root: string) {
+  const files = new Map<string, Buffer>();
+  const modules = new Map<string, string>();
+  const modifications: string[] = [];
+  function source(file: string) {
+    const key = `web/${file}`;
+    const bytes = files.get(key) ?? readFileSync(path.join(root, file));
+    files.set(key, bytes);
+    return bytes;
+  }
+
+  if (sha256(source(ffmpeg)) !== ffmpegDigest) {
+    throw new Error("FFmpeg source archive checksum mismatch");
+  }
+  for (const build of builds) {
+    const dir = `wasm/${build.recipe}`;
+    const revision = `${wasm}/silo-${build.recipe}.ffmpeg-revision`;
+    if (source(revision).toString().trim() !== "1041abdc962f4cc4f394aa8de9dc5236c0c3b9e7") {
+      throw new Error(`Update the corresponding FFmpeg source for ${revision}`);
+    }
+    const inputs = [
+      ffmpeg,
+      "wasm/build-decoder.sh",
+      `${dir}/build.sh`,
+      `${dir}/bridge.c`,
+      ...build.patches.map((patch) => `${dir}/${patch}`),
+    ];
+    const patch = `${dir}/ffmpeg.patch`;
+    if (existsSync(path.join(root, patch))) {
+      inputs.push(patch);
+      modifications.push(`web/${patch}`);
+    }
+    const expected = inputs.map((file) => `${sha256(source(file))}  ${file}`);
+    for (const name of build.modules) {
+      for (const extension of ["mjs", "wasm"]) {
+        const file = `${wasm}/${name}.${extension}`;
+        const digest = sha256(readFileSync(path.join(root, file)));
+        expected.push(`${digest}  ${file}`);
+        if (extension === "wasm") modules.set(name, digest);
+      }
+    }
+
+    // Compare against the compiler run before pairing a module with its source.
+    const sums = `${dir}/SHA256SUMS`;
+    if (
+      !existsSync(path.join(root, sums)) ||
+      source(sums).toString().trimEnd().split(/\r?\n/).sort().join("\n") !==
+        expected.sort().join("\n")
+    ) {
+      throw new Error(
+        `Source or output changed for silo-${build.recipe}. Rebuild with bash web/${dir}/build.sh`,
+      );
+    }
+  }
+  return { files, modules, modifications };
+}
+
 async function playerMaterials(root: string) {
   const read = (file: string) => readFileSync(path.join(root, file));
-  const files = new Map<string, Uint8Array>();
-  for (const file of [
-    ffmpeg,
-    "wasm/README.txt",
-    "wasm/build-decoder.sh",
-    "wasm/audio-decoders/build.sh",
-    "wasm/audio-decoders/bridge.c",
-    "wasm/hevc-decoder/build.sh",
-    "wasm/hevc-decoder/bridge.c",
-    "wasm/hevc-decoder/sao.patch",
-    "patches/mediabunny@1.62.1.patch",
-    `${wasm}/silo-audio-decoders.ffmpeg-revision`,
-    `${wasm}/silo-hevc-decoder.ffmpeg-revision`,
-  ]) {
-    const bytes = read(file);
-    if (file === ffmpeg && sha256(bytes) !== ffmpegDigest) {
-      throw new Error("FFmpeg source archive checksum mismatch");
-    }
-    if (
-      file.endsWith(".ffmpeg-revision") &&
-      bytes.toString().trim() !== "1041abdc962f4cc4f394aa8de9dc5236c0c3b9e7"
-    ) {
-      throw new Error(`Update the corresponding FFmpeg source for ${file}`);
-    }
-    files.set(`web/${file}`, bytes);
+  const { files, modules, modifications } = decoderMaterials(root);
+  for (const file of ["wasm/README.txt", ".prettierrc", "patches/mediabunny@1.62.1.patch"]) {
+    files.set(`web/${file}`, read(file));
   }
 
   const sources = readdirSync(path.join(root, bunny, "src"), {
@@ -64,10 +108,10 @@ async function playerMaterials(root: string) {
     files.set(`mediabunny/${file}`, read(`${bunny}/${file}`));
   }
 
-  const lines = [read("wasm/README.txt").toString(), "SHA-256 of the decoder modules"];
-  for (const name of ["silo-audio-decoders", "silo-hevc-decoder", "silo-hevc-decoder-mt"]) {
-    lines.push(`${sha256(read(`${wasm}/${name}.wasm`))}  ${name}.wasm`);
-  }
+  const lines = [read("wasm/README.txt").toString()];
+  for (const patch of modifications) lines.push(`Additional FFmpeg changes in ${patch}`);
+  lines.push("SHA-256 of the decoder modules");
+  for (const [name, digest] of modules) lines.push(`${digest}  ${name}.wasm`);
   lines.push(read(`${bunny}/LICENSE`).toString());
   const hlsNotice = read("node_modules/hls.js/LICENSE");
   files.set("hls.js/LICENSE", hlsNotice);
