@@ -9,7 +9,7 @@
     "dev": "vite",
     "test": "vitest run",
     "build": "node scripts/typecheck.mjs && vite build",
-    "budget:check": "node scripts/check-bundle-budget.mjs",
+    "budget:check": "node scripts/check-bundle-budget.mjs && node scripts/check-player-licenses.mjs",
     "preview": "vite preview",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",

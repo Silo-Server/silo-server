@@ -10,12 +10,9 @@ const VIDEO_CODEC_MAP: Record<string, string> = {
   vp9: "vp09.00.10.08",
 };
 
-// Probes per bit depth for codecs whose higher-depth profile browsers often
-// refuse. Firefox and Safari decode H.264 High but not High 10, which a bare
-// "h264" claim would cover; Chromium decodes both.
-const VIDEO_BIT_DEPTH_PROBES: Record<string, Record<number, string>> = {
-  h264: { 8: "avc1.640028", 10: "avc1.6e0028" },
-};
+// The ordinary H.264 probe covers 8-bit High. High 10 needs its own answer
+// from each playback path, including for SDR sources.
+const H264_HIGH_10 = 'video/mp4; codecs="avc1.6e0028"';
 
 // Silo's native Dolby Vision remux recipe preserves the DOVI configuration
 // record under a dvh1 sample entry — the one Apple's HLS authoring spec calls
@@ -400,14 +397,6 @@ export function probeWebCapabilities(): WebCapabilityProbe {
     if (testMediaSourceType(mime)) mseCodecsVideo.push(name);
   }
 
-  const videoBitDepths: Record<string, number[]> = {};
-  for (const [name, probes] of Object.entries(VIDEO_BIT_DEPTH_PROBES)) {
-    if (!codecsVideo.includes(name)) continue;
-    videoBitDepths[name] = Object.entries(probes)
-      .filter(([, codec]) => testMediaType(`video/mp4; codecs="${codec}"`))
-      .map(([depth]) => Number(depth));
-  }
-
   // Test audio codecs.
   for (const [name, mimeTypes] of Object.entries(AUDIO_CODEC_MAP)) {
     if (mimeTypes.some(testMediaSourceType)) mseCodecsAudio.push(name);
@@ -468,7 +457,8 @@ export function probeWebCapabilities(): WebCapabilityProbe {
     containers,
     codecsVideo,
     progressiveCodecsVideo,
-    videoBitDepths,
+    h264High10: codecsVideo.includes("h264") && testMediaType(H264_HIGH_10),
+    mseH264High10: mseCodecsVideo.includes("h264") && testMediaSourceType(H264_HIGH_10),
     codecsAudio,
     progressiveCodecsAudio,
     mseCodecsAudio,

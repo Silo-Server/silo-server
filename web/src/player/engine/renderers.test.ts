@@ -971,6 +971,29 @@ describe("extended canvas presentation", () => {
     expect(device.destroyed).toBe(true);
   });
 
+  it("only confirms the first draw on the device that still owns the canvas", async () => {
+    const first = new FakeDevice();
+    const replacement = new FakeDevice();
+    devices.push(first, replacement);
+    const on = events();
+    const hdr = await create(on);
+    const confirm = vi.fn();
+    let complete!: (result: { message: string } | null) => void;
+    first.pendingPop = new Promise((resolve) => (complete = resolve));
+    expect(hdr.draw(planes(), size, viewport, confirm)).toBe("validating");
+    first.lose();
+    await vi.waitFor(() => expect(on.onRestored).toHaveBeenCalledOnce());
+    complete(null);
+    await settle();
+    expect(confirm).not.toHaveBeenCalled();
+    replacement.scopeErrors = [{ message: "Invalid BindGroup" }];
+    expect(hdr.draw(planes(), size, viewport, confirm)).toBe("validating");
+    await settle();
+    expect(confirm).toHaveBeenCalledExactlyOnceWith("Invalid BindGroup");
+    expect(on.onFailure).not.toHaveBeenCalled();
+    hdr.destroy();
+  });
+
   it("does not trust an sRGB tag on a packed RGB decode for extended output", async () => {
     const device = new FakeDevice();
     devices.push(device);

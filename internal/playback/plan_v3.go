@@ -1807,6 +1807,12 @@ func deliverySupportsPlanV3(request StartRequestV3, deliveryClass string, plan P
 	if video != "" && (explicit || len(capability.VideoCodecs) > 0) && !containsFoldV3(capability.VideoCodecs, video) {
 		return false
 	}
+	// A video copy keeps the source depth even when the audio changes.
+	// The H.264 transcode always produces 8-bit video.
+	if video == transcodeCodecH264 && plan.Delivery != DeliveryTranscodeHLSV3 && plan.Source.BitDepth != 8 &&
+		webPlaybackV3(request) && HasFeatureV3(capability.Features, FeatureH2648BitOnlyV3) {
+		return false
+	}
 	// The web player probes native HDR10 only for HEVC Main 10. Its AV1
 	// and VP9 claims can still support a client-managed original.
 	if explicit && plan.Claims.Video.HDR10 && video != transcodeCodecHEVC && webPlaybackV3(request) {

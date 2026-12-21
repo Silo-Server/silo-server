@@ -245,6 +245,17 @@ describe("browser decode engine capabilities", () => {
     expect(deliveries.hls?.video_codecs).toEqual(["h264", "av1"]);
   });
 
+  it("identifies originals whose High 10 decoder needs a native container and audio", () => {
+    const native = { ...probe, h264High10: true };
+    expect(buildDeliveriesV3(native, "test", engine).original_http?.validated_claims).toContain(
+      "native_only_h264_high10_v1",
+    );
+    const both = { ...engine, hdrVideoCodecs: ["h264"] };
+    expect(buildDeliveriesV3(native, "test", both).original_http?.validated_claims).not.toContain(
+      "native_only_h264_high10_v1",
+    );
+  });
+
   it("claims managed range only when WebGPU can tone-map", () => {
     const deliveries = buildDeliveriesV3(probe, "test", { ...engine, hdr: false });
     expect(deliveries.original_http?.validated_claims).toEqual(["client_selected_audio_track_v1"]);
@@ -288,7 +299,9 @@ describe("browser decode engine capabilities", () => {
       }),
     );
     const native = { ...probe, progressiveCodecsVideo: ["hevc"] };
-    expect(buildClientCapabilitiesV3(native, software).video_decode).toBeUndefined();
+    expect(buildClientCapabilitiesV3(native, software).video_decode ?? []).not.toContainEqual(
+      expect.objectContaining({ codec: "hevc" }),
+    );
     const deliveries = buildDeliveriesV3(probe, "Linux", software);
     expect(deliveries.original_http?.video_codecs).toContain("hevc");
     expect(deliveries.progressive?.video_codecs).not.toContain("hevc");

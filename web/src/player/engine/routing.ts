@@ -9,6 +9,7 @@ export interface NativeOriginalSupport {
   containers: string[];
   videoCodecs: string[];
   audioCodecs: string[];
+  h264High10?: boolean;
 }
 
 export type OriginalPlaybackRoute =
@@ -171,6 +172,7 @@ export function resolveOriginalPlaybackRoute(input: {
   const defaultOrdinal = containerDefaultAudioOrdinal(audioTracks);
   const audioOrdinal = plan.selected_tracks.audio?.index ?? defaultOrdinal;
   const transfer = engineTransferForPlan(plan);
+  const high10 = videoCodec === "h264" && plan.source.bit_depth === 10;
 
   // Native Dolby Vision is independent of base-layer compatibility (notably
   // Profile 5). A promised native presentation must never fall through to
@@ -186,6 +188,7 @@ export function resolveOriginalPlaybackRoute(input: {
   const nativePlays =
     native.containers.includes(container) &&
     native.videoCodecs.includes(videoCodec) &&
+    (!high10 || native.h264High10) &&
     nativeRange &&
     (audioCodec === "" || native.audioCodecs.includes(audioCodec)) &&
     audioOrdinal === defaultOrdinal;
@@ -207,8 +210,8 @@ export function resolveOriginalPlaybackRoute(input: {
   if (transfer === null) {
     return unsupported("The browser engine cannot present this dynamic range.");
   }
-  if (transfer !== "sdr" && !engine.hdrVideoCodecs.includes(videoCodec)) {
-    return unsupported("The browser decoder cannot handle this HDR profile.");
+  if ((high10 || transfer !== "sdr") && !engine.hdrVideoCodecs.includes(videoCodec)) {
+    return unsupported("The browser decoder cannot handle this video profile.");
   }
   if (transfer !== "sdr" && !engine.hdr) {
     return unsupported("HDR needs a working WebGPU presenter, which this browser does not have.");

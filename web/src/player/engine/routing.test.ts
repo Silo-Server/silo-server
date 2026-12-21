@@ -53,6 +53,20 @@ function originalPlan(overrides: {
 }
 
 describe("resolveOriginalPlaybackRoute", () => {
+  it("checks H.264 High 10 even on SDR before choosing a player for the original", () => {
+    const input = {
+      plan: originalPlan({ source: { bit_depth: 10, video_profile: "High 10" } }),
+      streamUrl: "/file",
+      native: { ...native, h264High10: false },
+      engine: { ...engine, hdrVideoCodecs: ["h264"] },
+      audioTracks: [],
+    };
+    expect(resolveOriginalPlaybackRoute(input).kind).toBe("engine");
+    expect(resolveOriginalPlaybackRoute({ ...input, engine }).kind).toBe("unsupported");
+    input.native.h264High10 = true;
+    expect(resolveOriginalPlaybackRoute(input).kind).toBe("native");
+  });
+
   it("retains native HEVC at 4K and only offloads bounded originals to software", () => {
     const plan = originalPlan({
       source: {

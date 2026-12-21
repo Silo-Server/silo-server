@@ -157,8 +157,9 @@ export class EnginePlayer {
   private generation = 0;
   private queue: QueuedPicture[] = [];
   private shown: QueuedPicture | null = null;
-  /** The front picture is still queued until the presenter gets a new device. */
-  private awaitingDevice = false;
+  /** The front picture is queued for GPU validation or device replacement. */
+  private awaitingDraw = false;
+  private redrawAfterValidation = false;
   private presentedFrames = 0;
   private decoderRestarts = 0;
   private recovering = false;
@@ -574,6 +575,7 @@ export class EnginePlayer {
           return;
         }
         this.queue.push(picture);
+        if (!this.shown && this.queue.length === 1) this.applyDecodedCrop(picture);
         // A hidden tab presents on a slow timer, and each picture held for it
         // keeps the decoder waiting for a credit. Releasing due pictures as
         // they arrive keeps video up with fast playback.
@@ -637,7 +639,7 @@ export class EnginePlayer {
               {
                 onFailure: (reason) => this.fail(ENGINE_PAGE_FAILURES.presentation, reason),
                 onRestored: () => {
-                  this.awaitingDevice = false;
+                  this.awaitingDraw = false;
                   this.relayout();
                 },
               },
@@ -677,6 +679,13 @@ export class EnginePlayer {
         this.audio = null;
         return;
       }
+      // The page can miss every presentation tick during an OS interruption.
+      // Give the worklet time to report again once the context resumes.
+      this.audio.context.onstatechange = () => {
+        if (this.audioClockAt === null || this.audio?.context.state !== "running") return;
+        this.audioClockAt = performance.now();
+        this.waitingSince = null;
+      };
       this.audio.setVolume(this.volumeValue, this.mutedValue);
       this.audio.setRate(this.rateValue);
       const port = this.audio.connect();
@@ -784,7 +793,8 @@ export class EnginePlayer {
     this.seekTarget = position;
     for (const picture of this.queue) this.release(picture);
     this.queue = [];
-    this.awaitingDevice = false;
+    const restorePicture = this.awaitingDraw && this.shown;
+    this.awaitingDraw = false;
     this.videoEnded = false;
     this.audioEnded = false;
     this.audioDrained = false;
@@ -794,6 +804,9 @@ export class EnginePlayer {
     this.audio?.setPlaying(false);
     this.audio?.setGeneration(this.generation, position);
     this.post({ type: "start", generation: this.generation, position });
+    // The cancelled draw may have covered the previous picture. The new
+    // seek may finish without another picture if only audio remains.
+    if (restorePicture) this.relayout();
   }
 
   private release(picture: QueuedPicture): void {
@@ -809,13 +822,23 @@ export class EnginePlayer {
   }
 
   private present(picture: QueuedPicture): boolean {
+    this.redrawAfterValidation = false;
     const size = this.pictureSize(picture);
     try {
-      if (this.renderer!.draw(picture, size, this.viewport()) === false) {
-        // Retry the first frame after a device loss. During playback, a
-        // newer frame may already be due by the time the device returns.
+      // Only the first picture of a run gates readiness. Later WebGPU
+      // submissions stay pipelined and report failures through the renderer.
+      const first = this.shown?.generation !== picture.generation;
+      const result = this.renderer!.draw(
+        picture,
+        size,
+        this.viewport(),
+        first ? (error) => this.validated(picture, size, error) : undefined,
+      );
+      if (result === false || result === "validating") {
+        // A seek or teardown can release this picture normally. A device
+        // replacement retries it when the presenter signals restoration.
         this.queue.unshift(picture);
-        this.awaitingDevice = true;
+        this.awaitingDraw = true;
         return false;
       }
     } catch (error) {
@@ -823,11 +846,29 @@ export class EnginePlayer {
       this.fail(ENGINE_PAGE_FAILURES.presentation, `Drawing a frame failed: ${String(error)}`);
       return false;
     }
+    this.presented(picture, size);
+    return true;
+  }
+
+  private validated(picture: QueuedPicture, size: PictureSize, error: string | null): void {
+    if (this.stopped || this.queue[0] !== picture) return;
+    if (error !== null) {
+      this.fail(ENGINE_PAGE_FAILURES.presentation, `Drawing a frame failed: ${error}`);
+      return;
+    }
+    this.awaitingDraw = false;
+    this.queue.shift();
+    this.presented(picture, size);
+    if (this.redrawAfterValidation) this.relayout();
+    if (!this.stopped) this.settleReadiness();
+  }
+
+  private presented(picture: QueuedPicture, size: PictureSize): void {
     if (this.shown) this.release(this.shown);
     this.shown = picture;
     this.presentedFrames += 1;
     if (picture.generation === this.generation) this.recovering = false;
-    if (this.callbacks.size === 0) return true;
+    if (this.callbacks.size === 0) return;
     const callbacks = this.callbacks;
     this.callbacks = new Map();
     const now = performance.now();
@@ -847,7 +888,6 @@ export class EnginePlayer {
         console.error("[engine] requestVideoFrameCallback handler failed", error);
       }
     }
-    return true;
   }
 
   private viewport(): Viewport {
@@ -883,6 +923,25 @@ export class EnginePlayer {
     this.relayout();
   };
 
+  /** Some containers include coding padding in the display box. Keep any
+   * deliberate aspect ratio and apply the track rotation to the visible pixels. */
+  private applyDecodedCrop(picture: QueuedPicture): void {
+    const video = this.info!.video;
+    const rect = picture.kind === "frame" ? picture.frame.visibleRect : picture.planes;
+    const { width, height } = this.source.video;
+    if (!rect || rect.width !== width || rect.height !== height) return;
+    if (width === video.codedWidth && height === video.codedHeight) return;
+    const sideways = video.rotation % 180 !== 0;
+    if (
+      video.displayWidth !== (sideways ? video.codedHeight : video.codedWidth) ||
+      video.displayHeight !== (sideways ? video.codedWidth : video.codedHeight)
+    )
+      return;
+    video.displayWidth = sideways ? height : width;
+    video.displayHeight = sideways ? width : height;
+    this.dispatch("resize");
+  }
+
   private pictureSize(picture: QueuedPicture): PictureSize {
     const video = this.info?.video;
     if (video && video.displayWidth > 0) {
@@ -912,7 +971,7 @@ export class EnginePlayer {
       this.pausedValue &&
       !this.seekingValue &&
       this.shown !== null &&
-      this.shown.generation === this.generation
+      (this.shown.generation === this.generation || (this.videoEnded && this.queue.length === 0))
     );
   }
 
@@ -936,6 +995,7 @@ export class EnginePlayer {
     if (this.failed) return;
     const clock = this.clock;
     if (!clock) return;
+    if (this.audioClockAt !== null && this.audio?.context.state === "interrupted") return;
     if (this.waitingValue && !this.pausedValue && !this.seekingValue) {
       this.waitingSince ??= performance.now();
       if (performance.now() - this.waitingSince > STALL_TIMEOUT_MS) {
@@ -951,7 +1011,7 @@ export class EnginePlayer {
         return;
       }
     }
-    if (this.awaitingDevice) return;
+    if (this.awaitingDraw) return;
     const firstOfGeneration = !this.shown || this.shown.generation !== this.generation;
     if (firstOfGeneration) {
       const first = this.queue.shift();
@@ -1199,6 +1259,10 @@ export class EnginePlayer {
 
   private relayout(): void {
     this.readFit();
+    if (this.awaitingDraw) {
+      this.redrawAfterValidation = true;
+      return;
+    }
     if (this.shown && this.renderer && !this.stopped) {
       // While paused no later frame would repaint, so a failure here counts.
       try {
