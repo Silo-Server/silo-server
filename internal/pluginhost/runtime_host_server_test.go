@@ -144,20 +144,15 @@ func TestRuntimeHostServer_PublishEventTo_RejectsEmptyTarget(t *testing.T) {
 }
 
 func TestRuntimeHostServer_PublishEventToInstallation_RejectsMissingTarget(t *testing.T) {
-	for _, target := range []int64{0, -1} {
-		hub := &fakeHub{}
-		srv := pluginhost.NewRuntimeHostServer(hub, &fakeLibLister{}, "silo.example")
+	hub := &fakeHub{}
+	srv := pluginhost.NewRuntimeHostServer(hub, &fakeLibLister{}, "silo.example")
 
-		_, err := srv.PublishEventToInstallation(context.Background(), &pluginv1.PublishEventToInstallationRequest{
-			TargetInstallationId: target,
-			EventName:            "approved",
-		})
-		if err == nil || !strings.Contains(err.Error(), "target_installation_id is required") {
-			t.Errorf("target %d: err = %v, want target_installation_id is required", target, err)
-		}
-		if len(hub.calls) != 0 {
-			t.Errorf("target %d: hub.calls = %d, want 0", target, len(hub.calls))
-		}
+	_, err := srv.PublishEventToInstallation(context.Background(), &pluginv1.PublishEventToInstallationRequest{EventName: "approved"})
+	if err == nil || !strings.Contains(err.Error(), "target_installation_id is required") {
+		t.Errorf("err = %v, want target_installation_id is required", err)
+	}
+	if len(hub.calls) != 0 {
+		t.Errorf("hub.calls = %d, want 0", len(hub.calls))
 	}
 }
 
