@@ -124,7 +124,7 @@ func live(t *testing.T, d *day, then func(r *Runner)) {
 }
 
 func pass(d time.Duration) {
-	time.Sleep(d)
+	time.Sleep(d) //nolint:forbidigo // synctest fake clock: sleeping advances time; nothing waits on the real clock.
 	synctest.Wait()
 }
 
