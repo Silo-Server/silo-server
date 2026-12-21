@@ -57,6 +57,9 @@ type Scope struct {
 	// HideWatchedItemsOnHome is the profile's resolved home.hide_watched_items,
 	// set together with NextUpMode in the same way.
 	HideWatchedItemsOnHome bool `json:"-"`
+	// HomeExcludedLibraryIDs is the profile's resolved ui.home_libraries, set
+	// together with NextUpMode in the same way. It grants and denies nothing.
+	HomeExcludedLibraryIDs []int `json:"-"`
 	// CardAvailability is the profile's resolved choice to draw the
 	// availability poster badge (see ViewerPreferences.CardAvailability), set
 	// together with NextUpMode in the same way.
