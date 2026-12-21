@@ -1152,8 +1152,10 @@ template) is created and noted, and does not sync until one is set.
 
 A page section maps its library page and every library its configuration
 names (`library_ids`, `filter_library_ids`, `filter_library_id`,
-`generated_library_id`, `library_id`) through the library map; one naming a
-library that is neither here nor restorable cannot be chosen. A collection
+`generated_library_id`, `library_id`, and a `library_choice` of `only` some
+libraries) through the library map; one naming a
+library that is neither here nor restorable cannot be chosen. A `library_choice`
+of all `except` some drops the ones that are not here. A collection
 it names is mapped through the collections section: a manual collection by
 name in its mapped library, a template collection by its remapped
 management key, and, on the server that took the backup, one the set does
@@ -1568,7 +1570,7 @@ compared as the settings contract normalizes it, as the backup's value is
 does not rewrite it either), and a page layout here is compared without the
 overrides a backup cannot carry (an override of a section that is gone, or
 one the reader would refuse); an import leaves such a page as it is. A
-library id list here (`ui.disabled_library_ids`, `ui.library_order`) is
+library id list here (`ui.disabled_library_ids`, `ui.library_order`, `ui.home_libraries`) is
 compared without the ids of libraries deleted since, which the backup's list
 no longer names; the import then leaves it as it is too. The comparisons
 pass whole documents as arrays, from a few entries to tens of thousands, so

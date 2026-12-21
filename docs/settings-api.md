@@ -825,6 +825,12 @@ offers the same Automatic and Direct only choice as iOS, macOS, Android and Andr
 values, scope and default are unchanged. `platforms` only tells a client whether to show a
 control. Enrollment never read it and accepts either connection path from any device.
 
+Manifest revision 39 adds `ui.home_libraries`, a `profile` setting naming the libraries a profile
+leaves out of Home: `{"exclude_library_ids":[3,7]}`, with at most 512 unique positive ids. The default
+is an empty list. It narrows Home rows only and changes no access; see
+[Libraries a Home row shows](catalog-api.md#libraries-a-home-row-shows). It is `server_local`. Offer
+it only when `getHomeCapabilities` reports `library_choice`.
+
 ### Explicit values
 
 Use the explicit operations to edit or clear one scope, without resolving

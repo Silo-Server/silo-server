@@ -89,7 +89,8 @@ The mark says the value names something that exists only on the server that
 stores it: a library, a section, a collection, or an image an administrator
 uploaded there. The same value on another server names something else or
 nothing. From revision 32 five keys carry it: `ui.disabled_library_ids`,
-`ui.library_order`, `ui.sidebar_pins`, `nav.shortcuts` and `ui.card_overlays`.
+`ui.library_order`, `ui.sidebar_pins`, `nav.shortcuts` and `ui.card_overlays`. Revision 39
+adds a sixth, `ui.home_libraries`.
 
 - A client must not carry a `server_local` value from one server to another.
   An app that copies a profile's settings between servers leaves these keys
