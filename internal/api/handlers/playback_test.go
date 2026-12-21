@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -582,7 +583,12 @@ func writePlaybackTestMediaFile(t *testing.T, name string) string {
 }
 
 type recordingMissingMarker struct {
-	ids []int
+	roots []string
+	ids   []int
+}
+
+func (m *recordingMissingMarker) LibraryRoots(context.Context, int) ([]string, error) {
+	return m.roots, nil
 }
 
 func (m *recordingMissingMarker) MarkMissing(_ context.Context, id int, _ string, _ time.Time) error {
@@ -1360,31 +1366,76 @@ func TestStartPlaybackV2ResumePolicyAppliesOnlyToAnOmittedStartPosition(t *testi
 }
 
 // A missing backing file is not something a client can be handed a plan for,
-// and it must not leave a session behind that nothing will ever stop.
+// and it must not leave a session behind that nothing will ever stop. The file
+// is marked missing only when its library root shows it was deleted: under a
+// root that is gone or empty, as a lost mount leaves it, the title stays listed.
 func TestStartPlaybackV2MarksMissingFileAndSkipsSessionCreation(t *testing.T) {
-	sessionMgr := playback.NewSessionManager(0, 0)
-	marker := &recordingMissingMarker{}
-	file := v3HandlerFixtureFile(t)
-	file.FilePath = filepath.Join(t.TempDir(), "missing.mkv")
-
-	handler := newKeyedPlaybackHandler(sessionMgr, testPlaybackFileResolver{file: file})
-	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{}}
-	handler.ItemAccess = allowAllPlaybackItemAccess{}
-	handler.MissingMarker = marker
-
-	req := httptest.NewRequest(http.MethodPost, "/api/v2/playback/start",
-		strings.NewReader(marshalV3StartRequest(t, v3HandlerStartRequest()))).WithContext(newAuthorizedPlaybackContext())
-	rr := httptest.NewRecorder()
-	serveStartPlaybackV2(t, handler, rr, req)
-
-	if rr.Code != http.StatusNotFound {
-		t.Fatalf("status = %d, body = %s", rr.Code, rr.Body.String())
+	healthyRoot, emptyRoot := t.TempDir(), t.TempDir()
+	if err := os.Mkdir(filepath.Join(healthyRoot, "Other Movie"), 0o755); err != nil {
+		t.Fatal(err)
 	}
-	if got := len(sessionMgr.AllSessions()); got != 0 {
-		t.Fatalf("session count = %d, want 0", got)
+	for _, tc := range []struct {
+		name       string
+		root       string
+		wantMarked []int
+	}{
+		{"root still has other entries", healthyRoot, []int{42}},
+		{"root is empty", emptyRoot, nil},
+		{"root is gone", filepath.Join(emptyRoot, "unmounted"), nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sessionMgr := playback.NewSessionManager(0, 0)
+			// Another library root being offline says nothing about this file.
+			marker := &recordingMissingMarker{roots: []string{"/nonexistent/other-root", tc.root}}
+			file := v3HandlerFixtureFile(t)
+			file.FilePath = filepath.Join(tc.root, "Movie", "missing.mkv")
+
+			handler := newKeyedPlaybackHandler(sessionMgr, testPlaybackFileResolver{file: file})
+			handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{}}
+			handler.ItemAccess = allowAllPlaybackItemAccess{}
+			handler.MissingMarker = marker
+
+			req := httptest.NewRequest(http.MethodPost, "/api/v2/playback/start",
+				strings.NewReader(marshalV3StartRequest(t, v3HandlerStartRequest()))).WithContext(newAuthorizedPlaybackContext())
+			rr := httptest.NewRecorder()
+			serveStartPlaybackV2(t, handler, rr, req)
+
+			if rr.Code != http.StatusNotFound {
+				t.Fatalf("status = %d, body = %s", rr.Code, rr.Body.String())
+			}
+			if got := len(sessionMgr.AllSessions()); got != 0 {
+				t.Fatalf("session count = %d, want 0", got)
+			}
+			if !slices.Equal(marker.ids, tc.wantMarked) {
+				t.Fatalf("marked ids = %v, want %v", marker.ids, tc.wantMarked)
+			}
+		})
 	}
-	if len(marker.ids) != 1 || marker.ids[0] != 42 {
-		t.Fatalf("marked ids = %v, want [42]", marker.ids)
+}
+
+// returningFileMarker is a library whose mount comes back, with the file on it,
+// while the preflight is checking the library's roots.
+type returningFileMarker struct {
+	recordingMissingMarker
+	filePath string
+}
+
+func (m *returningFileMarker) LibraryRoots(ctx context.Context, folderID int) ([]string, error) {
+	if err := os.WriteFile(m.filePath, []byte("video"), 0o644); err != nil {
+		return nil, err
+	}
+	return m.recordingMissingMarker.LibraryRoots(ctx, folderID)
+}
+
+func TestPreflightPlaybackFileKeepsFileThatReturnsDuringRootCheck(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "movie.mkv")
+	marker := &returningFileMarker{recordingMissingMarker: recordingMissingMarker{roots: []string{root}}, filePath: path}
+	if err := preflightPlaybackFile(t.Context(), &models.MediaFile{ID: 42, FilePath: path}, marker, nil); err != nil {
+		t.Fatalf("preflight error = %v, want the returned file to play", err)
+	}
+	if len(marker.ids) != 0 {
+		t.Fatalf("marked ids = %v, want none", marker.ids)
 	}
 }
 

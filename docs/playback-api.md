@@ -268,7 +268,9 @@ rescanned. The server records the rejection on the media file during a scan or
 a playback-time probe repair, and a later successful probe clears it. The
 rejection only refers to that file: with alternate versions allowed, the server
 tries the item's other versions the viewer may play (library access and
-playback-quality ceiling) before answering `source_unreadable`.
+playback-quality ceiling) before answering `source_unreadable`. It does the same
+when the requested file can't be found because its storage may be offline, and
+answers `404` when none of them plays.
 Season episode listings mark such files with `unreadable: true` (see
 [Catalog API](catalog-api.md#episode-files)).
 

@@ -2147,11 +2147,12 @@ func (h *PlaybackHandler) planStartPassV3(r *http.Request, keys keyPassV3, req p
 	}
 	pass.learnedLimit = learnedLimit
 	pass.planning = planningV3{plannerRequestedFile: requestedFile, settings: settings}
-	// When admission would refuse audio conversion, try the server's
-	// preference on each candidate before discarding it. Otherwise only
-	// the winning version needs its audio refined.
+	// When admission would refuse audio conversion, or the requested version
+	// is out of reach and was never refined, try the server's preference on
+	// each candidate before discarding it. Otherwise only the winning version
+	// needs its audio refined.
 	refineAudio := serverAudio && settingsErr == nil
-	if refineAudio && settings.ViewerAudioTranscodeDisabled {
+	if refineAudio && (settings.ViewerAudioTranscodeDisabled || sourceOutOfReachV3(r.Context(), effectiveFile)) {
 		pass.planning.preferredAudio = &preferredAudio
 	}
 	bufferedBase := effectiveFile
@@ -2192,12 +2193,17 @@ func (h *PlaybackHandler) alternateStartAudioV3(ctx context.Context, p planningV
 // reason another version can avoid and the request allows other versions, the
 // first authorized version of alternateBase that plans replaces it, with the
 // warnings that choice adds. A refusal that stands is planned once more as
-// though the item had no lower version.
+// though the item had no lower version. An effectiveFile that is out of reach
+// counts as refused and is never planned.
 func (h *PlaybackHandler) planStartV3(r *http.Request, p planningV3, req playback.StartRequestV3, alternateBase, effectiveFile *models.MediaFile, audioIndex int) (alternateCandidateV3, []playback.DegradationWarningV3) {
 	ctx := r.Context()
 	requestedFile := p.plannerRequestedFile
 	input := h.plannerInputV3(ctx, p, req, effectiveFile, audioIndex)
-	result, toneMapCapabilityErr := h.planPlaybackWithCapabilitiesV3(ctx, input)
+	outOfReach := sourceOutOfReachV3(ctx, effectiveFile)
+	result, toneMapCapabilityErr := outOfReachResultV3(), error(nil)
+	if !outOfReach {
+		result, toneMapCapabilityErr = h.planPlaybackWithCapabilitiesV3(ctx, input)
+	}
 	planned := alternateCandidateV3{file: effectiveFile, request: req, audioIndex: audioIndex, result: result, toneMapErr: toneMapCapabilityErr}
 	var warnings []playback.DegradationWarningV3
 	if req.AllowsAlternateVersions() && result.AnotherVersionMayPlay() {
@@ -2224,7 +2230,7 @@ func (h *PlaybackHandler) planStartV3(r *http.Request, p planningV3, req playbac
 			warnings = append(warnings, playback.SubtitleTrackUnavailableWarningV3())
 		}
 	}
-	if planned.result.Terminal != nil {
+	if planned.result.Terminal != nil && !outOfReach {
 		if fallback := h.planWithoutLowerVersionV3(ctx, input); fallback != nil {
 			return *fallback, nil
 		}
@@ -2388,7 +2394,7 @@ func (h *PlaybackHandler) startPlaybackWithRetryV3(r *http.Request, body []byte)
 }
 
 func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byte) (playback.DecisionResponseV3, error) {
-	r = r.WithContext(withDownloadedSubtitlesCacheV3(withPlaybackRoutingPolicySnapshotV3(r.Context(), h.playbackRoutingPolicyV3())))
+	r = r.WithContext(withSourceReachV3(withDownloadedSubtitlesCacheV3(withPlaybackRoutingPolicySnapshotV3(r.Context(), h.playbackRoutingPolicyV3()))))
 	timings := newPlaybackStartTimingsV3()
 	var req playback.StartRequestV3
 	defer func() { timings.log(r.Context(), req.PlaybackAttemptID) }()
@@ -2531,14 +2537,14 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	}
 	timings.mark("audio_preference")
 	timings.mark("planner_settings")
-	if preflightErr != nil {
+	if preflightErr != nil && !h.canStartAnotherVersionV3(r, req, requestedFile, preflightErr) {
 		return playback.DecisionResponseV3{}, playbackPreflightOperationError(preflightErr)
 	}
 	timings.mark("file_preflight")
 	// preferredAudio is that choice before the refinement, which a later
 	// switch to another version refines again on that version.
 	preferredAudio := audioIndex
-	if serverAudio && settingsErr == nil {
+	if serverAudio && settingsErr == nil && preflightErr == nil {
 		audioIndex = h.playableStartAudioV3(r.Context(), req, requestedFile, requestedFile, audioIndex, settings)
 		timings.mark("audio_capabilities")
 	}
@@ -2588,6 +2594,10 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 	warnings = append(warnings, pass.warnings...)
 	timings.mark("planning")
 	result := pass.result
+	if result.Terminal != nil && preflightErr != nil && sourceOutOfReachV3(r.Context(), effectiveFile) {
+		// No other version plays either.
+		return playback.DecisionResponseV3{}, playbackPreflightOperationError(preflightErr)
+	}
 	refusalSubject := startRefusalSubjectV3{client: clientInfo, mediaItemID: playbackProgressTarget(effectiveFile), settingsDependent: result.SettingsDependentRefusal}
 	if result.Terminal != nil {
 		slog.InfoContext(r.Context(), "playback plan decided", append([]any{
@@ -6519,7 +6529,7 @@ func (h *PlaybackHandler) executeReplanWithRetryV3(r *http.Request, record *play
 func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.AttemptRecordV3, req playback.ReplanRequestV3) (playback.DecisionResponseV3, playback.AttemptRecordV3, *preparedTransportV3, *transportErrorV3) {
 	r = r.WithContext(withPlaybackRoutingPolicySnapshotV3(r.Context(), h.playbackRoutingPolicyV3()))
 	r = r.WithContext(withServerBitrateCapV3(r.Context(), record.ServerBitrateCapKbps))
-	r = r.WithContext(withCueIndexReadsV3(r.Context()))
+	r = r.WithContext(withSourceReachV3(withCueIndexReadsV3(r.Context())))
 	audioDegraded := false
 	subtitleDegraded := false
 	// subtitleNotShown marks a subtitle the effective file has but cannot
