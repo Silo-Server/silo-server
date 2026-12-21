@@ -152,6 +152,32 @@ describe("probeEngineCapabilities", () => {
     });
   });
 
+  it("uses a ten-bit decoder answer that arrives after the grace from the next probe on", async () => {
+    vi.useFakeTimers();
+    presenter.probe.mockResolvedValue(true);
+    stubRuntime({ requestAdapter: async () => hardware });
+    vi.stubGlobal("VideoDecoder", {
+      isConfigSupported: ({ codec }: VideoDecoderConfig) =>
+        new Promise((resolve) =>
+          setTimeout(() => resolve({ supported: true }), codec === "av01.0.08M.10" ? 1_500 : 0),
+        ),
+    });
+    const first = probeEngineCapabilities();
+    await vi.advanceTimersByTimeAsync(HDR_CHECK_GRACE_MS);
+    expect((await first)?.hdrVideoCodecs).not.toContain("av1");
+    await vi.advanceTimersByTimeAsync(500);
+    expect((await probeEngineCapabilities())?.hdrVideoCodecs).toContain("av1");
+  });
+
+  it("checks the extended canvas once it has worked, not for every player", async () => {
+    stubRuntime({ requestAdapter: async () => hardware });
+    presenter.extended.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    await expect(probeExtendedOutput()).resolves.toBe(false);
+    await expect(probeExtendedOutput()).resolves.toBe(true);
+    await expect(probeExtendedOutput()).resolves.toBe(true);
+    expect(presenter.extended).toHaveBeenCalledTimes(2);
+  });
+
   it("keeps an adopted engine available while the new output is still being checked", async () => {
     stubRuntime({ requestAdapter: async () => hardware });
     presenter.probe.mockResolvedValue(true);

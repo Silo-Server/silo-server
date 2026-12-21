@@ -127,6 +127,9 @@ let presenterVerdict: boolean | undefined;
 /** The HDR check found a hardware adapter, even if only after its deadline. */
 let hardwareAdapter = false;
 
+/** Codecs the browser decodes at ten bits, including answers that came after the grace. */
+const tenBitCodecs = new Set<string>();
+
 /** The HDR answer as it stands: the full check's, else whether there is a hardware adapter. */
 function hdrAnswer(): boolean {
   return presenterVerdict ?? hardwareAdapter;
@@ -179,15 +182,21 @@ async function supportsHDRPresentation(): Promise<boolean> {
   return withDeadline(Promise.race([check, afterGrace]), PROBE_TIMEOUT_MS, hdrAnswer);
 }
 
-/** Recheck the current output, separately from the page's SDR presenter.
- * A missing or late answer can never enable an extended output. */
+/** The extended canvas worked on this GPU. Whether the display shows it is the caller's check. */
+let extendedOutput = false;
+
+/** Check extended output separately from the page's SDR presenter. A missing
+ * or late answer can never enable it, and only success is kept, so playback
+ * starts on an HDR display do not each wait for the GPU. */
 export async function probeExtendedOutput(): Promise<boolean> {
+  if (extendedOutput) return true;
   if (!runtimeAvailable() || !navigator.gpu) return false;
   const check = async () => {
     const adapter = await navigator.gpu.requestAdapter();
     if (!adapter || isSoftwareAdapter(adapter)) return false;
     const { probeExtendedCanvas } = await import("./renderers");
-    return probeExtendedCanvas(adapter);
+    extendedOutput = await probeExtendedCanvas(adapter);
+    return extendedOutput;
   };
   return withDeadline(
     check().catch(() => false),
@@ -196,8 +205,8 @@ export async function probeExtendedOutput(): Promise<boolean> {
   );
 }
 
-async function probeCodecs(): Promise<Omit<EngineCapabilities, "hdr"> | null> {
-  const [videoResults, audioResults, highDepth] = await Promise.all([
+async function probeCodecs(): Promise<Omit<EngineCapabilities, "hdr" | "hdrVideoCodecs"> | null> {
+  const [videoResults, audioResults] = await Promise.all([
     Promise.all(
       Object.entries(VIDEO_PROBES).map(
         async ([codec, config]) => [codec, await supportsVideo(config)] as const,
@@ -209,14 +218,14 @@ async function probeCodecs(): Promise<Omit<EngineCapabilities, "hdr"> | null> {
       ),
     ),
     Promise.all(
-      Object.entries(HDR_VIDEO_PROBES).map(async ([name, codec]) =>
-        (await withDeadline(
-          supportsVideo({ codec, codedWidth: 1920, codedHeight: 1080 }),
+      Object.entries(HDR_VIDEO_PROBES).map(([name, codec]) =>
+        withDeadline(
+          supportsVideo({ codec, codedWidth: 1920, codedHeight: 1080 }).then((ok) => {
+            if (ok) tenBitCodecs.add(name);
+          }),
           HDR_CHECK_GRACE_MS,
-          () => false,
-        ))
-          ? name
-          : null,
+          () => {},
+        ),
       ),
     ),
   ]);
@@ -225,7 +234,6 @@ async function probeCodecs(): Promise<Omit<EngineCapabilities, "hdr"> | null> {
   return {
     containers: [...ENGINE_CONTAINERS],
     videoCodecs,
-    hdrVideoCodecs: videoCodecs.filter((codec) => highDepth.includes(codec)),
     audioCodecs: [
       ...audioResults.filter(([, ok]) => ok).map(([codec]) => codec),
       ...FFMPEG_AUDIO_CODECS,
@@ -242,7 +250,15 @@ async function probe(): Promise<EngineCapabilities | null> {
     PROBE_TIMEOUT_MS,
     () => null,
   );
-  return codecs && { ...codecs, hdr: await hdr };
+  return codecs && withLateAnswers({ ...codecs, hdr: await hdr, hdrVideoCodecs: [] });
+}
+
+/** Brings a probe up to date with the answers that can still arrive once it has settled. */
+function withLateAnswers(probed: EngineCapabilities): EngineCapabilities {
+  const hdr = hdrAnswer();
+  const hdrVideoCodecs = probed.videoCodecs.filter((codec) => tenBitCodecs.has(codec));
+  if (probed.hdr === hdr && probed.hdrVideoCodecs.length === hdrVideoCodecs.length) return probed;
+  return { ...probed, hdr, hdrVideoCodecs };
 }
 
 let probePromise: Promise<EngineCapabilities | null> | null = null;
@@ -255,18 +271,13 @@ export function getCachedEngineCapabilities(): {
   capabilities: EngineCapabilities | null;
 } {
   if (!capabilitiesResolved) return { settled: false, capabilities: null };
-  const hdr = hdrAnswer();
-  const capabilities =
-    cachedCapabilities && cachedCapabilities.hdr !== hdr
-      ? { ...cachedCapabilities, hdr }
-      : cachedCapabilities;
-  return { settled: true, capabilities };
+  return { settled: true, capabilities: cachedCapabilities && withLateAnswers(cachedCapabilities) };
 }
 
 /**
  * Probes once per page; the answers do not change while the page lives,
- * except that an HDR check still running at playback start settles `hdr` for
- * the calls after it (the player calls this each time it opens).
+ * except that an HDR or ten-bit decoder check still running at playback start
+ * settles for the calls after it (the player calls this each time it opens).
  */
 export function probeEngineCapabilities(): Promise<EngineCapabilities | null> {
   probePromise ??= probe()
@@ -276,10 +287,7 @@ export function probeEngineCapabilities(): Promise<EngineCapabilities | null> {
       capabilitiesResolved = true;
       return result;
     });
-  return probePromise.then((capabilities) => {
-    const hdr = hdrAnswer();
-    return capabilities && capabilities.hdr !== hdr ? { ...capabilities, hdr } : capabilities;
-  });
+  return probePromise.then((capabilities) => capabilities && withLateAnswers(capabilities));
 }
 
 export function resetEngineCapabilitiesForTests(): void {
@@ -288,4 +296,6 @@ export function resetEngineCapabilitiesForTests(): void {
   capabilitiesResolved = false;
   presenterVerdict = undefined;
   hardwareAdapter = false;
+  extendedOutput = false;
+  tenBitCodecs.clear();
 }
