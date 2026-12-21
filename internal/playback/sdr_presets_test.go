@@ -1018,6 +1018,10 @@ func TestQSVSharedSubtitleScaler(t *testing.T) {
 		t.Cleanup(countHWDeviceWorkload(opts.HWDevice))
 	}
 	check(opts, true)
+	main10 := opts
+	main10.SourceVideoCodec, main10.SourceVideoProfile, main10.SourceVideoBitDepth = transcodeCodecHEVC, "Main 10", 10
+	assertTokens(t, strings.Join(buildFFmpegArgs(main10), " "),
+		[]string{"scale_vaapi=w=1920:h=1080", "scale=1280:720:flags=lanczos", "-threads:v:0 1"}, []string{"opencl"})
 
 	// Without a working OpenCL transfer, keep the intermediate resize
 	// only if VAAPI can actually download its result on this device.
@@ -1037,6 +1041,11 @@ func TestQSVSharedSubtitleScaler(t *testing.T) {
 			}
 			chosen.gpuSubtitleScaleFailed = true
 			args = strings.Join(buildFFmpegArgs(chosen), " ")
+			// A working NV12 probe does not prove P010 input can be resized.
+			if err := os.WriteFile(mode, []byte("broken-vaapi"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			assertTokens(t, strings.Join(buildFFmpegArgs(main10), " "), []string{"hwdownload,format=p010le"}, []string{"scale_vaapi", "opencl"})
 		}
 		assertTokens(t, args, []string{"hwdownload,format=nv12,format=yuv420p,scale=-2:720,subtitles="}, []string{"scale_vaapi", "opencl", "-threads:v:0 1", "-noautoscale"})
 	}

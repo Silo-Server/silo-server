@@ -11,7 +11,7 @@ import (
 )
 
 // qsvSubtitleScale normally describes OpenCL support. The A310 can
-// use a partial VAAPI resize when the OpenCL transfer is unavailable.
+// use a partial VAAPI resize when sharing a device or without OpenCL.
 const qsvSubtitleVAAPI uint8 = 3
 
 // The A310 moves a quarter as many pixels when it halves each dimension
@@ -26,10 +26,11 @@ func qsvSubtitleScaleFilter(format string, width, height int) string {
 // Scaling before download keeps concurrent caption jobs from transferring
 // full 4K pictures on the Arc A310. Integrated GPUs can stall under that load.
 func arcSubtitleScale(opts TranscodeOpts, device string, height int) bool {
+	codec := normalizeCodecV3(opts.SourceVideoCodec)
 	return opts.SourceFrameRate > 0 && opts.SourceFrameRate <= 30 &&
 		opts.SourceVideoWidth == 3840 && opts.SourceVideoHeight == 2160 && height == 720 &&
-		normalizeCodecV3(opts.SourceVideoCodec) == transcodeCodecH264 && effectiveTargetVideoCodec(opts) == transcodeCodecH264 &&
-		isArcA310(device)
+		(codec == transcodeCodecH264 || codec == transcodeCodecHEVC && opts.SourceVideoBitDepth == 10) &&
+		effectiveTargetVideoCodec(opts) == transcodeCodecH264 && isArcA310(device)
 }
 
 func qsvSubtitleScaleCapability(ctx context.Context, bin string, opts TranscodeOpts) (scale uint8, singleThread bool, images *qsvSubtitleImages) {
@@ -45,10 +46,13 @@ func qsvSubtitleScaleCapability(ctx context.Context, bin string, opts TranscodeO
 	}
 	// Check the transfer and download on this driver, not just the listing.
 	format := tonemap.SurfaceDownloadPixelFormat(opts.SourceVideoBitDepth)
-	if ffmpegHasCachedFilter(ctx, bin, siloScaleOpenCLFilterName) {
+	// Simultaneous OpenCL transfers of 4K P010 frames can stall on the A310.
+	// Keep OpenCL for a single job and for shared AVC inputs.
+	arcAVC := arc && opts.SourceVideoBitDepth == 8
+	if (active <= 1 || arcAVC) && ffmpegHasCachedFilter(ctx, bin, siloScaleOpenCLFilterName) {
 		result := probeQSVSubtitleScale(ctx, bin, device, format, true)
 		if result.available && result.qsvImages.accepts(width, opts.SourceVideoHeight) {
-			return sdrCapYes, arc, result.qsvImages
+			return sdrCapYes, arcAVC, result.qsvImages
 		}
 	}
 	if arc && ctx.Err() == nil && ffmpegHasCachedFilter(ctx, bin, "scale_vaapi") &&
@@ -61,7 +65,7 @@ func qsvSubtitleScaleCapability(ctx context.Context, bin string, opts TranscodeO
 func probeQSVSubtitleScale(ctx context.Context, bin, device, format string, openCL bool) hwProbeResult {
 	key := "qsv:subtitle_scale:" + format
 	if !openCL {
-		key = "qsv:subtitle_vaapi"
+		key = "qsv:subtitle_vaapi:" + format
 	}
 	probe := hwBackendProbe{
 		commandCount: 1,
