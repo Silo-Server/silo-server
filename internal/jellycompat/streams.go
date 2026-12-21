@@ -3263,14 +3263,25 @@ func (h *PlaybackHandler) ensureTranscodeManifestWithToneMapMode(
 		return nil, err
 	}
 
+	// Registration lets Stop and concurrent readers find a process that
+	// startup may still replace. Let readers retry until its recipe is saved.
+	if _, starting := h.compatLocalStarts.Load(playSession.UpstreamSessionID); starting {
+		return nil, playback.ErrManifestNotReady
+	}
+
 	// Encoded video uses a synthetic VOD manifest when its segment count stays
 	// bounded. Copy video must expose FFmpeg's real keyframe-aligned durations;
 	// longer encoded media also uses the bounded real playlist.
-	if shouldGenerateCompatFullManifest(source, h.compatSegmentDuration()) {
-		return nil, nil
+	var manifest []byte
+	if !shouldGenerateCompatFullManifest(source, h.compatSegmentDuration()) {
+		manifest, err = transcodeSession.BuildSourceAlignedPlaybackManifest("", "")
 	}
 
-	manifest, err := transcodeSession.BuildSourceAlignedPlaybackManifest("", "")
+	// A stop or a fallback can retire the session during adoption or the
+	// playlist read. A late reader must not serve it or close its successor.
+	if h.tm.GetTranscodeSession(playSession.UpstreamSessionID) != transcodeSession {
+		return nil, playback.ErrManifestNotReady
+	}
 	if err != nil {
 		h.teardownPlaySession(ctx, playSession, nil, nil)
 		return nil, err
@@ -3503,6 +3514,10 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 		unlock()
 		return nil, err
 	}
+	// Mark the start before registration. Keep the same marker across
+	// retries and leave a superseding start's marker alone.
+	h.compatLocalStarts.Store(upstreamSessionID, transcodeSession)
+	defer h.compatLocalStarts.CompareAndDelete(upstreamSessionID, transcodeSession)
 	if !h.tm.RegisterTranscodeSession(upstreamSessionID, transcodeSession) {
 		unlock()
 		return nil, context.Canceled

@@ -30,6 +30,10 @@ var vaapiCappedModes = []string{vaapiRateControlVBR, vaapiRateControlCBR}
 // recipe cards never freeze it. A canceled context is returned so the caller
 // stops before launching FFmpeg.
 func resolveVAAPIRateControl(ctx context.Context, opts TranscodeOpts) (TranscodeOpts, error) {
+	// A new launch can select another device or change the cap. A
+	// prepared file must not inherit the live caption thread limit.
+	opts.sdrCaps.amdVAAPI = sdrCapUnset
+	opts.sdrCaps.amdTextThreads = false
 	opts.vaapiRateControl = ""
 	if opts.HWAccel != transcodeHWVAAPI || opts.TargetBitrateKbps <= 0 || opts.softwareEncode {
 		return opts, nil

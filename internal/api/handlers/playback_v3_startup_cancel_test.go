@@ -67,9 +67,13 @@ func TestPrepareLocalTransportV3ExpiredSubtitleRetry(t *testing.T) {
 case " $* " in
   *" -filters "*) echo ' ... silo_scale_cuda V->V'; exit 0;;
   *" -f null "*) exit 0;;
+esac
+# Even a failed FFmpeg run can leave a final playlist and a short segment.
+echo segment > seg_00000.ts
+printf '#EXTM3U\n#EXTINF:2,\nseg_00000.ts\n#EXT-X-ENDLIST\n' > stream.m3u8
+case " $* " in
   *silo_scale_cuda=*) echo '[Parsed_silo_scale_cuda_0 @ 0x1] failed' >&2; exit 1;;
 esac
-echo '#EXTM3U' > stream.m3u8
 `
 		if err := os.WriteFile(ffmpeg, []byte(script), 0o700); err != nil {
 			t.Fatal(err)

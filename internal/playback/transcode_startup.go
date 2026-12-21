@@ -396,6 +396,11 @@ func gpuSubtitleScaleFailure(opts TranscodeOpts, stderr string) bool {
 		}
 		filter = siloScaleCUDAFilterName
 	case transcodeHWQSV:
+		if opts.sdrCaps.qsvSubtitleScale == qsvSubtitleVAAPI {
+			// Either half of the two stage resize can fail at startup.
+			return stderrMentionsFilter(stderr, "scale_vaapi") || stderrMentionsFilter(stderr, "hwdownload") ||
+				stderrMentionsFilter(stderr, "scale")
+		}
 		if opts.sdrCaps.qsvSubtitleScale != sdrCapYes {
 			return false
 		}

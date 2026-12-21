@@ -42,7 +42,13 @@ func checkHEVCMode(ctx context.Context, opts TranscodeOpts) (TranscodeOpts, bool
 		// A restart can select a different device from the last generation.
 		opts.sdrCaps.nvencHEVCSplitEnc = sdrCapUnset
 		opts.sdrCaps.nvencHEVCQualityTF = sdrCapUnset
-		opts, _ = resolveNVENCSDRCapabilities(ctx, opts, ResolveFFmpegPath(opts.FFmpegPath), transcodeCodecHEVC)
+		bin := ResolveFFmpegPath(opts.FFmpegPath)
+		opts, _ = resolveNVENCSDRCapabilities(ctx, opts, bin, transcodeCodecHEVC)
+		if opts.sdrCaps.nvencHEVCSplitEnc == sdrCapNo {
+			// With one engine FFmpeg can finish the probe in auto mode.
+			// A failed command never establishes a hardware limit.
+			return opts, cachedHardwareLimit(nvencHEVCSplitEncProbeBackend, bin, opts.HWDevice)
+		}
 		return opts, opts.sdrCaps.nvencHEVCSplitEnc == sdrCapYes || opts.sdrCaps.nvencHEVCQualityTF == sdrCapYes
 	}
 	return opts, false
