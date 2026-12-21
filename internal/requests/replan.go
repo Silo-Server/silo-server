@@ -77,6 +77,9 @@ func (s *Service) retryChangedPlan(ctx context.Context, repo *Repository, id str
 	if original := req.RequesterChoices.OriginalIntent; original != nil {
 		req.RequesterChoices.Intent = original
 	}
+	if original := req.RequesterChoices.OriginalResults; len(original) != 0 {
+		req.RequesterChoices.RequiredResults = original
+	}
 	jobs, planned, err := s.planOrders(ctx, *req, fc)
 	if err != nil || !planned {
 		return nil, errOrderPlanChanged

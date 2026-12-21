@@ -32,6 +32,7 @@ import {
 } from "@/hooks/queries/admin/requests";
 import { useDebounce } from "@/hooks/useDebounce";
 import { useT, type MessageKey, type Translate } from "@/i18n";
+import { requestActionTitle } from "@/lib/requestOptions";
 import { cn } from "@/lib/utils";
 import { RequestQueueRow } from "./RequestQueueRow";
 import type { RequestQueueActionHandlers } from "./RequestActionButtons";
@@ -200,7 +201,8 @@ export function RequestQueue() {
           if (
             !capabilities.data?.request_options_supported &&
             !request.options?.length &&
-            !request.requested_version
+            !request.requested_version &&
+            !request.result_labels?.length
           ) {
             return track(request, action, () => approve.mutateAsync({ id: request.id }));
           }
@@ -439,7 +441,7 @@ function reasonDialogText(t: Translate, prompt: ReasonPrompt | null) {
     return {
       title: t("web.admin.requests.reasonDialog.close.title"),
       description: t("web.admin.requests.reasonDialog.close.description", {
-        title: prompt.request.title,
+        title: requestActionTitle(prompt.request),
       }),
       confirmLabel: t("web.admin.requests.reasonDialog.close.confirm"),
     };
@@ -448,7 +450,7 @@ function reasonDialogText(t: Translate, prompt: ReasonPrompt | null) {
     return {
       title: t("web.admin.requests.reasonDialog.cancel.title"),
       description: t("web.admin.requests.reasonDialog.cancel.description", {
-        title: prompt.request.title,
+        title: requestActionTitle(prompt.request),
       }),
       confirmLabel: t("web.admin.requests.reasonDialog.cancel.confirm"),
     };
@@ -456,7 +458,9 @@ function reasonDialogText(t: Translate, prompt: ReasonPrompt | null) {
   return {
     title: t("web.admin.requests.reasonDialog.decline.title"),
     description: prompt
-      ? t("web.admin.requests.reasonDialog.decline.description", { title: prompt.request.title })
+      ? t("web.admin.requests.reasonDialog.decline.description", {
+          title: requestActionTitle(prompt.request),
+        })
       : "",
     confirmLabel: t("web.admin.requests.reasonDialog.decline.confirm"),
   };

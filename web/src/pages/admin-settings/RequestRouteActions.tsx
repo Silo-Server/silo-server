@@ -1,8 +1,8 @@
 import { useId, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
-import { describeRequestIntegrationV2 } from "@/api/v2/adminRequests";
-import { adminKeys } from "@/hooks/queries/keys";
+import { requestDescriptionQuery } from "@/hooks/queries/admin/requests";
+import { isLegacyArr, isLegacySeerr, isLegacyProfileKey } from "@/lib/adminRequestRouterLegacy";
 import { useT } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,12 +19,17 @@ import { DestinationOverrides } from "./RequestRouteFields";
 import type { RoutingScope } from "./RequestRuleEditor";
 import { actionVersion, type RouteActions } from "./requestRoutingModel";
 import { RequestRouteDestinationSummary } from "./RequestRouteDestinationSummary";
-import { isQualityProfileKey, profileKey, serverInstallation } from "./requestServerModel";
+import {
+  profileKey,
+  serverInstallation,
+  resultsOnly,
+  supportsResultSelection,
+} from "./requestServerModel";
 
 type Action = RouteActions[number];
 
 const noServer = "__none__";
-const selectableSlots = ["standard", "uhd"];
+const legacySlots = ["standard", "uhd"];
 
 export function ActionSummary({ actions, scope }: { actions: RouteActions; scope: RoutingScope }) {
   return actions.map((action) => <ActionLine key={action.slot} action={action} scope={scope} />);
@@ -36,18 +41,12 @@ function useDescription(
   server: RoutingScope["servers"][number] | undefined,
   mediaType: RoutingScope["mediaType"],
 ) {
-  return useQuery({
-    queryKey: [
-      ...adminKeys.requestIntegrationOptions(server?.id ?? ""),
-      "description",
-      mediaType,
-      server?.etag,
-    ],
-    queryFn: () => describeRequestIntegrationV2(server!.id, {}, mediaType),
-    enabled: !!server,
-    retry: false,
-    staleTime: 30000,
-  });
+  return useQuery(requestDescriptionQuery(server, mediaType));
+}
+
+function supportsResults(scope: RoutingScope, id: string | undefined) {
+  const server = scope.allServers.find((s) => s.id === id);
+  return server && supportsResultSelection(server, scope.installations);
 }
 
 function ActionLine({ action, scope }: { action: Action; scope: RoutingScope }) {
@@ -112,8 +111,20 @@ function ActionDestination({
   );
   const serverPolicy = catalog && selected?.profile_policies?.[profileKey(catalog)];
   const rule = action.profile_policy?.allowed ? action.profile_policy : undefined;
-  const alternate = Object.keys(action.overrides ?? {}).some((key) => key.endsWith("_server_id"));
-  const profileKeyName = probe.data?.route_fields?.find(isQualityProfileKey);
+  const variant = variants.find((item) => item.id === action.variant_id);
+  const negotiated = supportsResults(scope, selected?.id) || !!variant?.result_ref;
+  const selectable = negotiated ? variant?.requestable === true : legacySlots.includes(action.slot);
+  const legacySeerr = !negotiated && isLegacySeerr(selected);
+  const alternate =
+    legacySeerr && Object.keys(action.overrides ?? {}).some((key) => key.endsWith("_server_id"));
+  const profileKeyName = probe.data?.route_controls?.find(
+    (field) =>
+      field.role === "profile" ||
+      (!field.role &&
+        !negotiated &&
+        (legacySeerr || isLegacyArr(selected)) &&
+        isLegacyProfileKey(field.key)),
+  )?.key;
   const preset = profileKeyName && action.overrides?.[profileKeyName];
   const profiles =
     catalog && !alternate && (!serverPolicy || serverPolicy.source === catalog.source)
@@ -128,7 +139,8 @@ function ActionDestination({
   const controls = probe.data?.route_controls?.flatMap((field) => {
     // Profile IDs are meaningful only on the server that supplied them.
     // Keep an old override visible until the admin can clear it.
-    if ((serverPolicy || rule) && !alternate && field.key.endsWith("_server_id")) return [];
+    if (legacySeerr && (serverPolicy || rule) && !alternate && field.key.endsWith("_server_id"))
+      return [];
     if (field.key !== profileKeyName) return [field];
     if (rule && !preset) return [];
     if (!profiles) return [field];
@@ -153,6 +165,7 @@ function ActionDestination({
                 ...action,
                 integration_id: value === noServer ? "" : value,
                 variant_id: "",
+                explicit_only: undefined,
                 profile_policy: undefined,
                 overrides: {},
               })
@@ -188,6 +201,11 @@ function ActionDestination({
               onChange({
                 ...action,
                 variant_id: value,
+                slot: action.slot || (negotiated ? value : ""),
+                explicit_only:
+                  negotiated && !variants.find((item) => item.id === value)?.requestable
+                    ? undefined
+                    : action.explicit_only,
                 overrides: {},
                 profile_policy: undefined,
               })
@@ -217,6 +235,15 @@ function ActionDestination({
           </Select>
         </div>
       </div>
+      {scope.versionsSupported && !action.required && (selectable || action.explicit_only) ? (
+        <label className="flex items-center gap-2 text-sm">
+          <Checkbox
+            checked={action.explicit_only === true}
+            onCheckedChange={(checked) => onChange({ ...action, explicit_only: checked === true })}
+          />
+          {t("web.requests.versions.onDemand")}
+        </label>
+      ) : null}
       {probe.isError ? (
         <p role="alert" className="text-destructive text-xs">
           {t("web.admin.settings.requests.destination.optionsFailed", {
@@ -236,7 +263,7 @@ function ActionDestination({
           }
           installations={scope.installations}
           allowedFields={probe.data.route_fields}
-          routeControls={controls}
+          routeControls={controls ?? (negotiated ? [] : undefined)}
           overrides={action.overrides ?? {}}
           onChange={(overrides) => onChange({ ...action, overrides })}
           errors={{}}
@@ -281,11 +308,13 @@ function ActionDestination({
 
 export function RequestRouteActions({
   actions,
+  hasLegacyDestinations = false,
   scope,
   onChange,
   children,
 }: {
   actions: RouteActions | undefined;
+  hasLegacyDestinations?: boolean;
   scope: RoutingScope;
   onChange: (actions: RouteActions) => void;
   children: ReactNode;
@@ -294,16 +323,19 @@ export function RequestRouteActions({
   const listId = useId();
   const list = actions ?? [];
   if (!scope.planning && !list.length) return children;
+  const hasResults = resultsOnly(scope.servers, scope.installations);
   const slots = Array.from(
     new Set([
-      ...selectableSlots,
+      ...(hasResults ? [] : legacySlots),
       ...[...scope.rules, scope.fallback].flatMap(
         (route) => route?.actions?.map((a) => a.slot) ?? [],
       ),
     ]),
   );
   function add() {
-    const slot = slots.find((name) => !list.some((a) => a.slot === name)) ?? "";
+    // New providers name their results. A slot can still be shared across
+    // rules by choosing it from the existing names.
+    const slot = hasResults ? "" : (slots.find((name) => !list.some((a) => a.slot === name)) ?? "");
     onChange([...list, { slot, required: true, skip: false }]);
   }
   function move(index: number, offset: number) {
@@ -314,7 +346,7 @@ export function RequestRouteActions({
   }
   return (
     <div className="space-y-3">
-      {!list.length ? children : null}
+      {!list.length && (!hasResults || hasLegacyDestinations) ? children : null}
       <datalist id={listId}>
         {slots.map((name) => (
           <option key={name} value={name} />
@@ -331,7 +363,9 @@ export function RequestRouteActions({
             <div className="flex flex-wrap items-end justify-end gap-1">
               <label className="grid min-w-0 flex-1 gap-1 text-xs max-sm:basis-full">
                 {t("web.admin.settings.requests.ruleEditor.name")}
-                {action.explicit_only ? (
+                {action.explicit_only &&
+                !supportsResults(scope, action.integration_id) &&
+                legacySlots.includes(action.slot) ? (
                   <Select value={action.slot} onValueChange={(slot) => update({ ...action, slot })}>
                     <SelectTrigger
                       aria-label={t("web.admin.settings.requests.ruleEditor.name")}
@@ -340,7 +374,7 @@ export function RequestRouteActions({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {selectableSlots.map((slot) => (
+                      {legacySlots.map((slot) => (
                         <SelectItem key={slot} value={slot}>
                           {slot}
                         </SelectItem>
@@ -413,20 +447,6 @@ export function RequestRouteActions({
                     }
                   />
                   {t("web.admin.plugins.settings.required")}
-                </label>
-              ) : null}
-              {scope.versionsSupported &&
-              selectableSlots.includes(action.slot) &&
-              !action.skip &&
-              !action.required ? (
-                <label className="flex items-center gap-2">
-                  <Checkbox
-                    checked={action.explicit_only === true}
-                    onCheckedChange={(checked) =>
-                      update({ ...action, explicit_only: checked === true })
-                    }
-                  />
-                  {t("web.requests.versions.onDemand")}
                 </label>
               ) : null}
             </div>

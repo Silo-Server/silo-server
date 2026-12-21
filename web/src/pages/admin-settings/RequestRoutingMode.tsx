@@ -18,11 +18,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-import { serverKind } from "./requestServerModel";
+import { serverKind } from "@/lib/adminRequestRouterLegacy";
 
-const MEDIA_TYPES: readonly { value: RequestRouteMediaType; label: MessageKey; kind: string }[] = [
-  { value: "movie", label: "web.admin.settings.requests.routingMode.movies", kind: "Radarr" },
-  { value: "series", label: "web.admin.settings.requests.routingMode.series", kind: "Sonarr" },
+const MEDIA_TYPES: readonly { value: RequestRouteMediaType; label: MessageKey }[] = [
+  { value: "movie", label: "web.admin.settings.requests.routingMode.movies" },
+  { value: "series", label: "web.admin.settings.requests.routingMode.series" },
 ];
 
 /** Standard or Advanced. Standard is offered only while the servers allow it. */
@@ -82,7 +82,7 @@ export function RoutingModeChoice({
             <span>
               {t("web.admin.settings.requests.routingMode.advanced")}
               <span className="text-muted-foreground block text-xs">
-                {t("web.admin.settings.requests.routingMode.advancedDescription")}
+                {t("web.admin.settings.requests.routing.priorityHint")}
               </span>
             </span>
           </DropdownMenuRadioItem>
@@ -146,24 +146,14 @@ export function StandardRoutingSummary({
           const destination = routing.standard.find((d) => d.media_type === type.value);
           const hd = name(destination?.hd_integration_id);
           const uhd = name(destination?.uhd_integration_id);
-          const problem = t(
-            uhd
-              ? "web.admin.settings.requests.routingMode.onlyUhdServer"
-              : "web.admin.settings.requests.routingMode.noServer",
-            { kind: type.kind },
-          );
           return (
             <li key={type.value} className="border-border/70 rounded-lg border px-3 py-2 text-sm">
-              <span className="font-medium">{t(type.label)}</span>
-              {hd ? (
-                <>
-                  {" → "}
-                  {hd}
-                </>
-              ) : (
-                <span className="text-muted-foreground"> {problem}</span>
-              )}
-              {hd || uhd ? (
+              {t("web.admin.settings.requests.preview.tierLine", {
+                tier: t(type.label),
+                outcome: hd ?? t("web.admin.settings.requests.preview.outcomeNone"),
+                label: (chunks) => <span className="font-medium">{chunks}</span>,
+              })}
+              {uhd || isArr(destination?.hd_integration_id) ? (
                 <span className="text-muted-foreground block text-xs">
                   {uhd
                     ? t("web.admin.settings.requests.routingMode.uhdServer", { server: uhd })

@@ -89,6 +89,30 @@ func TestAuthorityComparisonCoversEveryField(t *testing.T) {
 	}
 }
 
+func TestRestoreRequestResultAuthority(t *testing.T) {
+	const result = "result-04010fea5c12d404dfddd93420261007"
+	policy := func(allow, review bool) requests.EffectivePolicy {
+		settings := requests.Settings{RequestsEnabled: true, VersionPolicy: &requests.VersionPolicy{
+			Results: map[string]requests.VersionRule{result: {Allowed: &allow, RequireApproval: &review}},
+		}}
+		return requests.LayeredPolicy(settings, true, nil, nil, true)
+	}
+	blocked, manual, automatic := policy(false, false), policy(true, true), policy(true, false)
+	if !requestsWider(manual, blocked) || !requestsWider(automatic, manual) {
+		t.Error("a new provider result or removed approval would carry credentials")
+	}
+	if requestsWider(blocked, manual) || requestsWider(manual, automatic) {
+		t.Error("a tighter result policy was treated as a wider grant")
+	}
+	// Removing the result rule may restore access through an older tier.
+	blocked.Versions.Standard.Allowed = true
+	legacy := blocked
+	legacy.Versions.Results = nil
+	if !requestsWider(legacy, blocked) {
+		t.Error("removing a block reactivated a legacy tier grant")
+	}
+}
+
 // TestProfileComparisonCoversEveryField: every field of a stored profile is
 // a protection or restriction profileLimits compares, or is named as no
 // authority with why; each, lifted, widens the account.

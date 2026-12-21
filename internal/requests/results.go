@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 
 	v1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 	"github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/fulfillment"
@@ -17,8 +18,46 @@ type resultRequirement struct {
 	PluginID     string                    `json:"plugin_id"`
 	CapabilityID string                    `json:"capability_id"`
 	ResultID     string                    `json:"result_id,omitempty"`
+	Label        string                    `json:"label,omitempty"`
 	Attributes   *v1.FulfillmentAttributes `json:"attributes,omitempty"`
 	unsupported  json.RawMessage
+}
+
+// Only the provider and capability define the namespace of a result.
+// A form token separately binds the destination, requester and title.
+func resultRef(in Integration, resultID string) string {
+	if in.PluginID == "" || in.CapabilityID == "" || resultID == "" {
+		return ""
+	}
+	return "result-" + optionID(in.PluginID, in.CapabilityID, resultID)
+}
+
+func safeResultLabel(in Integration, v *v1.FulfillmentVariant) string {
+	label := strings.TrimSpace(safeOptionLabel(v.GetLabel(), ""))
+	if label == "" || privateOptionLabel(in, label, in.BaseURL) || rejectCredentialEcho(in.APIKeyRef, label) != nil {
+		return ""
+	}
+	return label
+}
+
+func (f RouterFeatures) matchesProvider(in Integration) bool {
+	return f.PluginID == "" || in.PluginID == "" || f.PluginID == in.PluginID
+}
+
+func (c RequesterChoices) ResultLabels() []string {
+	if intent := c.Intent; intent != nil {
+		if intent.ResultLabel == "" {
+			return nil
+		}
+		return append([]string{intent.ResultLabel}, intent.Includes...)
+	}
+	var labels []string
+	for _, r := range c.RequiredResults {
+		if r.Label != "" {
+			labels = append(labels, r.Label)
+		}
+	}
+	return labels
 }
 
 // Keep newer requirements intact on older workers. One unreadable result
@@ -74,6 +113,9 @@ func (s *Service) hasResultProvider(ctx context.Context, fc *fulfillContext, req
 		if err != nil {
 			return false, err
 		}
+		if !f.matchesProvider(in) {
+			return false, errPlanUnavailable
+		}
 		if f.SupportsResults {
 			return true, nil
 		}
@@ -125,6 +167,9 @@ func addRequirement(results []resultRequirement, r resultRequirement) ([]resultR
 
 func (c *optionCatalog) requireResult(in Integration, variant *v1.FulfillmentVariant) error {
 	r := resultRequirement{PluginID: in.PluginID, CapabilityID: in.CapabilityID, ResultID: variant.ResultId, Attributes: variant.Attributes}
+	if in.supportsResults {
+		r.Label = safeResultLabel(in, variant)
+	}
 	// A mixed plan must include the legacy provider's promised copy too.
 	if !in.supportsResults && variant.Is_4K && r.Attributes.GetHeight() == 0 {
 		r.Attributes = proto.CloneOf(r.Attributes)

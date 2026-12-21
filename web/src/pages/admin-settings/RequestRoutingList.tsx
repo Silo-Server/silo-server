@@ -1,3 +1,4 @@
+import { isLegacyArr } from "@/lib/adminRequestRouterLegacy";
 import { createPortal } from "react-dom";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { DndContext, type Announcements, type UniqueIdentifier } from "@dnd-kit/core";
@@ -55,10 +56,9 @@ import {
   singleFallbackServer,
   ruleSentence,
   sameDestination,
-  SERVER_NAMED_OVERRIDES,
   serverOverrideFields,
 } from "./requestRoutingModel";
-import { serverFitsTier } from "./requestServerModel";
+import { serverFitsTier, resultsOnly } from "./requestServerModel";
 import {
   animeSeriesTypeTiers,
   fixLabel,
@@ -67,8 +67,6 @@ import {
   type RoutingWarningFix,
   type RoutingWarningInput,
 } from "./requestRoutingWarnings";
-
-const KIND_NAMES = { movie: "Radarr", series: "Sonarr" } as const;
 
 type DialogState =
   | { kind: "add" }
@@ -91,17 +89,21 @@ function LegacyDestination({
 }) {
   const t = useT();
   const server = scope.allServers.find((candidate) => candidate.id === dest.integration_id);
-  const needsNames = Object.keys(dest.overrides ?? {}).some((key) =>
-    SERVER_NAMED_OVERRIDES.has(key),
+  const fields = server ? serverOverrideFields(server, scope.installations) : [];
+  const needsNames = fields.some(
+    (field) => field.dynamic_options && Object.hasOwn(dest.overrides ?? {}, field.key),
   );
   const options = useRequestIntegrationOptions(needsNames && server ? server.id : undefined);
-  const fields = server ? serverOverrideFields(server, scope.installations) : [];
   const label = t(
     uhd
       ? "web.admin.settings.requests.destination.uhdVersion"
       : "web.admin.settings.requests.destination.hdVersion",
   );
-  const overrides = overridesSummary(dest.overrides, { options: options.data, fields });
+  const overrides = overridesSummary(dest.overrides, {
+    options: options.data,
+    fields,
+    legacy: isLegacyArr(server),
+  });
   return (
     <RequestRouteDestinationSummary
       server={server}
@@ -420,35 +422,37 @@ function FallbackRow({
             <p className="text-muted-foreground text-xs">
               {t("web.admin.settings.requests.list.fallbackChoose", mediaType)}
             </p>
-            <Select
-              value=""
-              disabled={save.isPending || busy}
-              onValueChange={(id) =>
-                save.mutate({
-                  route: fallback,
-                  body: fallbackBody(fallback, {
-                    hd: { integration_id: id, overrides: {} },
-                    uhd: { integration_id: "", overrides: {} },
-                  }),
-                })
-              }
-            >
-              <SelectTrigger
-                aria-label={t("web.admin.settings.requests.list.fallbackServer")}
-                className="w-full sm:w-64"
+            {scope.planning && resultsOnly(scope.servers, scope.installations) ? null : (
+              <Select
+                value=""
+                disabled={save.isPending || busy}
+                onValueChange={(id) =>
+                  save.mutate({
+                    route: fallback,
+                    body: fallbackBody(fallback, {
+                      hd: { integration_id: id, overrides: {} },
+                      uhd: { integration_id: "", overrides: {} },
+                    }),
+                  })
+                }
               >
-                <SelectValue placeholder={t("web.admin.settings.requests.shared.chooseServer")} />
-              </SelectTrigger>
-              <SelectContent>
-                {scope.servers
-                  .filter((server) => serverFitsTier(server, "hd"))
-                  .map((server) => (
-                    <SelectItem key={server.id} value={server.id}>
-                      {server.name}
-                    </SelectItem>
-                  ))}
-              </SelectContent>
-            </Select>
+                <SelectTrigger
+                  aria-label={t("web.admin.settings.requests.list.fallbackServer")}
+                  className="w-full sm:w-64"
+                >
+                  <SelectValue placeholder={t("web.admin.settings.requests.shared.chooseServer")} />
+                </SelectTrigger>
+                <SelectContent>
+                  {scope.servers
+                    .filter((server) => serverFitsTier(server, "hd"))
+                    .map((server) => (
+                      <SelectItem key={server.id} value={server.id}>
+                        {server.name}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+            )}
             {scope.planning ? (
               <Button type="button" variant="outline" size="sm" onClick={onEdit}>
                 {t("web.admin.requests.queue.column.actions")}
@@ -575,12 +579,19 @@ export function RequestRoutingList({
   const deleting = deletingId ? rules.find((rule) => rule.id === deletingId) : undefined;
   const editing = dialog?.kind === "edit" ? rules.find((rule) => rule.id === dialog.id) : undefined;
   const fallbackReady = Boolean(fallback?.hd.integration_id || fallback?.actions?.length);
-  const kindName = KIND_NAMES[mediaType];
 
   if (scope.servers.length === 0 && rules.length === 0) {
     return (
       <p className="text-muted-foreground py-3.5 text-sm">
-        {t("web.admin.settings.requests.list.noServers", { kind: kindName, media_type: mediaType })}
+        {t("web.admin.settings.requests.preview.tierLine", {
+          tier: t(
+            mediaType === "movie"
+              ? "web.admin.settings.requests.routingMode.movies"
+              : "web.admin.settings.requests.routingMode.series",
+          ),
+          outcome: t("web.admin.settings.requests.preview.outcomeNone"),
+          label: (chunks) => <span className="font-medium">{chunks}</span>,
+        })}
       </p>
     );
   }
@@ -636,7 +647,7 @@ export function RequestRoutingList({
                     index={index}
                     count={rules.length}
                     scope={scope}
-                    warnings={rule.actions?.length ? [] : (warnings.get(rule.id) ?? [])}
+                    warnings={warnings.get(rule.id) ?? []}
                     highlighted={highlight === rule.id}
                     busy={busy}
                     onEdit={() => setDialog({ kind: "edit", id: rule.id })}
@@ -655,7 +666,7 @@ export function RequestRoutingList({
 
         <FallbackRow
           scope={scope}
-          warnings={fallback && !fallback.actions?.length ? (warnings.get(fallback.id) ?? []) : []}
+          warnings={fallback ? (warnings.get(fallback.id) ?? []) : []}
           busy={busy}
           onEdit={() => setDialog({ kind: "fallback" })}
           onFix={(action) => fix(undefined, action)}

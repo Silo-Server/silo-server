@@ -37,13 +37,6 @@ const (
 	fieldUHD = "uhd"
 )
 
-// routingOwnedConfigKeys are the plugin config keys routing sets itself; a
-// route cannot override them.
-var routingOwnedConfigKeys = []string{
-	configServiceKind, configIsDefault, configIsDefault4K, configIs4K,
-	configAnimeEnabled, "anime_root_folder", "anime_quality_profile_id", "anime_tags",
-}
-
 var (
 	languageCode = regexp.MustCompile(`^[a-z]{2,3}$`)
 	countryCode  = regexp.MustCompile(`^[A-Z]{2}$`)
@@ -318,6 +311,7 @@ func (s *Service) PreviewRoute(ctx context.Context, viewer Viewer, mediaType Med
 	qualities := []Quality{Quality1080p, Quality2160p}
 	decisions, traces := traceRoutes(routes, req, qualities)
 	preview := &RoutePreview{Facts: req.RoutingFacts, Rules: traces}
+	req.IsAnime = req.RoutingFacts.Anime
 	req.Title = detail.Title
 	req.ID = previewRequestID
 	if detail.TVDBID > 0 {
@@ -421,18 +415,6 @@ func (s *Service) routedServerProblem(ctx context.Context, fc *fulfillContext, i
 	return ""
 }
 
-// serverKindMismatch returns a server's type when it cannot take the media
-// type (a Sonarr server for movies, a Radarr server for series), and "" when
-// it can or does not say.
-func serverKindMismatch(in Integration, mediaType MediaType) string {
-	kind, _ := in.PluginConfig[configServiceKind].(string)
-	want := map[MediaType]string{MediaTypeMovie: kindRadarr, MediaTypeSeries: kindSonarr}[mediaType]
-	if kind == "" || want == "" || kind == want {
-		return ""
-	}
-	return kind
-}
-
 // ensureRoutesKeepServerKind refuses to switch a server to a type, or to media
 // types, the routes sending to it cannot use: their requests would fail when
 // sent. Under Advanced it also refuses a 4K switch change that would leave a
@@ -453,16 +435,17 @@ func (s *Service) ensureRoutesKeepServerKind(ctx context.Context, in Integration
 		}
 		checkTier = settings.Mode != RoutingStandard
 	}
+	current, err := s.store.GetIntegration(ctx, in.ID)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return err
+	}
+	if current != nil && in.InstallationID != nil && current.InstallationID != nil && *current.InstallationID == *in.InstallationID {
+		in.PluginID = current.PluginID
+	}
 	fields := routeKindConflicts(in, routes)
-	if checkTier {
-		current, err := s.store.GetIntegration(ctx, in.ID)
-		if err != nil && !errors.Is(err, ErrNotFound) {
-			return err
-		}
-		if current == nil || is4KServer(*current) != is4KServer(in) {
-			if msg := tierConflict(in, routes); msg != "" {
-				fields["plugin_config."+configIs4K] = msg
-			}
+	if checkTier && (current == nil || legacyTierChanged(*current, in)) {
+		if msg := tierConflict(in, routes); msg != "" {
+			fields[legacyTierField(in)] = msg
 		}
 	}
 	if len(fields) == 0 {
@@ -482,7 +465,7 @@ func routeKindConflicts(in Integration, routes []Route) map[string]string {
 		if !r.profilesFit(in) {
 			incompatible = append(incompatible, r.Name)
 		}
-		if r.HD.IntegrationID != in.ID && r.UHD.IntegrationID != in.ID {
+		if r.HD.IntegrationID != in.ID && r.UHD.IntegrationID != in.ID && !slices.ContainsFunc(r.Actions, func(a RouteAction) bool { return !a.Skip && a.IntegrationID == in.ID }) {
 			continue
 		}
 		if serverKindMismatch(in, r.MediaType) != "" {
@@ -497,7 +480,7 @@ func routeKindConflicts(in Integration, routes []Route) map[string]string {
 		fields["profile_policies"] = "Update the quality profiles in these rules first: " + strings.Join(incompatible, ", ")
 	}
 	if len(wrongKind) > 0 {
-		fields["plugin_config."+configServiceKind] = "Routing sends requests of the other media type to this server (" +
+		fields[legacyKindField] = "Routing sends requests of the other media type to this server (" +
 			strings.Join(wrongKind, ", ") + "); change those routes first."
 	}
 	if len(unsupported) > 0 {
@@ -523,6 +506,9 @@ func tierConflict(in Integration, routes []Route) string {
 	}
 	if len(names) == 0 {
 		return ""
+	}
+	if isLegacySeerr(in) {
+		return "Routing sends 4K versions to this server (" + strings.Join(names, ", ") + "). Change those routes first."
 	}
 	if is4KServer(in) {
 		return "Routing sends HD versions to this server (" + strings.Join(names, ", ") +
@@ -599,12 +585,12 @@ func (s *Service) validateRoute(ctx context.Context, route *Route) error {
 	return nil
 }
 
-// tierMismatch explains why a Radarr or Sonarr can't take the HD or 4K
-// version: 4K versions go only to servers marked 4K, and HD versions only to
-// the others. It is empty when the server fits. A server of another plugin
-// (Seerr) has no 4K switch of ours and handles both versions itself, so it
-// fits either.
+// A tier constraint comes from an existing provider contract. Other
+// providers validate their own destination settings.
 func tierMismatch(in Integration, uhd bool) string {
+	if uhd && isLegacySeerr(in) && !in.supportsResults && !legacySupportsUHD(in) {
+		return in.Name + " does not support separate 4K requests."
+	}
 	if selfRouted(in) {
 		return ""
 	}
@@ -621,13 +607,7 @@ func tierMismatch(in Integration, uhd bool) string {
 // version: it is the other type of server, doesn't take the media type, or is
 // on the other side of the 4K switch. It is empty when the server fits.
 func destinationMismatch(in Integration, mediaType MediaType, uhd bool) string {
-	if kind, _ := in.PluginConfig[configServiceKind].(string); kind != "" {
-		wantKind := map[MediaType]string{MediaTypeMovie: kindRadarr, MediaTypeSeries: kindSonarr}[mediaType]
-		if wantKind != "" && kind != wantKind {
-			return fmt.Sprintf("%s is a %s server; %s need %s.", in.Name, kindLabel(kind), mediaTypePlural(mediaType), kindLabel(wantKind))
-		}
-	}
-	if mediaType != "" && !integrationSupportsMediaType(in, mediaType) {
+	if mediaType != "" && !serverServes(in, mediaType) {
 		return fmt.Sprintf("%s does not take %s.", in.Name, mediaTypePlural(mediaType))
 	}
 	return tierMismatch(in, uhd)
@@ -652,7 +632,7 @@ func validateDestination(field string, dest *RouteDestination, mediaType MediaTy
 	if msg := destinationMismatch(*in, mediaType, field == fieldUHD); msg != "" {
 		fields[field+".integration_id"] = msg
 	}
-	for _, key := range routingOwnedConfigKeys {
+	for _, key := range legacyRoutingKeys(*in) {
 		if _, ok := dest.Overrides[key]; ok {
 			fields[field+".overrides."+key] = "Routing sets " + key + " itself."
 		}
@@ -791,17 +771,6 @@ func conditionsEmpty(c RouteConditions) bool {
 		len(c.ExcludeOriginCountries) + len(c.ExcludeNetworkIDs) + len(c.ExcludeCompanyIDs) +
 		len(c.ExcludeRequesterUserIDs) + len(c.SeriesStatuses) + len(c.ExcludeSeriesStatuses)
 	return c.Anime == nil && lists == 0 && c.YearFrom == 0 && c.YearTo == 0 && c.MaxContentRating == ""
-}
-
-// kindLabel names a server kind as admins see it.
-func kindLabel(kind string) string {
-	switch kind {
-	case kindRadarr:
-		return "Radarr"
-	case kindSonarr:
-		return "Sonarr"
-	}
-	return kind
 }
 
 // maxRouteTitleResults bounds the admin title search.

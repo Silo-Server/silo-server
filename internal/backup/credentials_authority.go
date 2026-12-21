@@ -725,9 +725,7 @@ func requestsWider(restored, live requests.EffectivePolicy) bool {
 		return true
 	case !canRequest(restored):
 		return false
-	case restored.Versions.Standard.Allowed && (!live.Versions.Standard.Allowed || live.Versions.Standard.RequireApproval && !restored.Versions.Standard.RequireApproval):
-		return true
-	case restored.Versions.UHD.Allowed && (!live.Versions.UHD.Allowed || live.Versions.UHD.RequireApproval && !restored.Versions.UHD.RequireApproval):
+	case restored.Versions.WiderThan(live.Versions):
 		return true
 	case restored.AutoApprove && !live.AutoApprove:
 		return true

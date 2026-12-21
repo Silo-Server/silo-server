@@ -2187,9 +2187,13 @@ export interface RequestVersionOffer {
   options: RequestOption[];
 }
 
+/** The result ID is opaque. Only the label and companion labels are display text. */
+export type RequestResultOffer = V2Components["schemas"]["RequestResultOffer"];
+
 export interface RequestSelection {
   id: string;
   version: RequestVersion | "automatic";
+  result_labels?: string[];
   status: string;
   seasons?: number[];
   requested_by_viewer: boolean;
@@ -2203,6 +2207,8 @@ export interface RequestOptionOffer {
   profiles?: RequestCopyProfile[];
   automatic_unavailable?: boolean;
   versions?: RequestVersionOffer[];
+  result_offers?: RequestResultOffer[];
+  result_labels?: string[];
   requested_version?: RequestVersion;
   included_versions?: string[];
   /** Snapshot the approver is confirming, including read-only selections. */
@@ -2226,6 +2232,7 @@ export interface RequestOption {
 
 export interface RequestOptionsToSend {
   intent?: { version: 1; selection: RequestVersion; offer: string };
+  result_intent?: V2Components["schemas"]["RequestResultIntent"];
   options: Record<string, string>;
   options_offer: string;
 }
@@ -2285,6 +2292,7 @@ export interface RequestTarget {
 
 /** integration_kind, external_id, external_status and last_error reach admins only. */
 export interface MediaRequest {
+  result_labels?: string[];
   requested_version?: RequestVersion;
   included_versions?: string[];
   options?: RequestOptionChoice[];
@@ -2343,9 +2351,8 @@ export interface RequestFeatureStatus {
   requests_enabled: boolean;
 }
 
-export type RequestVersionPolicy = Partial<
-  Record<"standard" | "uhd", { allowed?: boolean; require_approval?: boolean }>
->;
+export type RequestVersionRule = V2Components["schemas"]["RequestVersionRule"];
+export type RequestVersionPolicy = V2Components["schemas"]["RequestVersionPolicy"];
 
 export interface RequestSettings {
   version_policy?: RequestVersionPolicy;
@@ -2391,9 +2398,8 @@ export interface RequestIntegration {
   base_url: string;
   api_key_ref?: string;
   has_api_key?: boolean;
-  // Two-tier plugin-driven connection model. Generic fields above are owned by
-  // the host; the arr-specific config now lives in plugin_config. Optional for
-  // backward-compatible reads of legacy rows that predate the refactor.
+  /** Stored provider identity, including when the installation is absent. */
+  plugin_id?: string;
   capability_id?: string;
   installation_id?: number;
   supported_media_types?: string[];
@@ -4227,6 +4233,7 @@ export interface PluginCapability {
     api_key_optional: boolean;
     base_url_optional: boolean;
     fulfillment_revision?: number;
+    supports_results?: boolean;
   };
 }
 

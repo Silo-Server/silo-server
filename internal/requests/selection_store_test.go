@@ -1,11 +1,13 @@
 package requests
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"testing"
 	"time"
 
+	v1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -320,6 +322,105 @@ func TestSelectionReservationsDatabase(t *testing.T) {
 	}
 	if _, err := repo.CreateRequest(ctx, newSelectionRecord("replacement", legacyStandardSlot, 2, 77)); err != nil {
 		t.Fatalf("optional order blocked missing standard: %v", err)
+	}
+
+	t.Run("provider results", testProviderReservations)
+	t.Run("optional order after approval", testOptionalReservation)
+}
+
+func languageSelection(id, lang string, user, title int, seasons ...int) CreateRequestRecord {
+	r := resultRequirement{PluginID: "example.desk", CapabilityID: "languages", ResultID: lang, Label: "Audio " + lang,
+		Attributes: &v1.FulfillmentAttributes{Height: 1080, AudioLanguage: lang}}
+	ref := resultRef(Integration{PluginID: r.PluginID, CapabilityID: r.CapabilityID}, lang)
+	record := newSelectionRecord(id, ref, user, title, seasons...)
+	record.RequesterChoices.Intent.ResultLabel = r.Label
+	record.RequesterChoices.Intent.ResultRefs = []string{ref}
+	record.RequesterChoices.RequiredResults = []resultRequirement{r}
+	return record
+}
+
+func languageOrder(t *testing.T, reqID, key string, result resultRequirement, optional bool) Target {
+	t.Helper()
+	job, err := json.Marshal(plannedJob{PluginID: result.PluginID, Capability: result.CapabilityID, Optional: optional,
+		Job: &v1.FulfillmentJob{Key: key, ResultId: result.ResultID, Attributes: result.Attributes}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Target{RequestID: reqID, Quality: Quality1080p, Status: StatusQueued, Dispatch: dispatchPrepared, OperationKey: key, Job: job}
+}
+
+func testProviderReservations(t *testing.T) {
+	repo, pool := lifecycleTestRepository(t)
+	ctx := t.Context()
+	first := languageSelection("primary", "ja", 1, 125, 1, 2)
+	original, err := repo.CreateRequest(ctx, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	follower := Viewer{UserID: 3, ProfileID: "follower"}
+	if err := repo.FollowSelection(ctx, original.ID, follower); err != nil {
+		t.Fatal(err)
+	}
+	dub := languageSelection("dub", "fr", 2, 125, 2)
+	if _, err := repo.CreateRequest(ctx, dub); err != nil {
+		t.Errorf("distinct languages at the same height conflicted: %v", err)
+	}
+	alias := languageSelection("alias", "ja", 2, 125, 2, 3)
+	if _, err := repo.CreateRequest(ctx, alias); !errors.Is(err, ErrAlreadyRequested) {
+		t.Errorf("duplicate result on overlapping seasons: %v", err)
+	}
+	alias.Input.Seasons = []int{3}
+	if _, err := repo.CreateRequest(ctx, alias); err != nil {
+		t.Fatalf("different season: %v", err)
+	}
+	changed := first.RequesterChoices
+	changed.RequiredResults = dub.RequesterChoices.RequiredResults
+	if _, err := repo.SavePending(ctx, *original, StatusApproved, Viewer{IsAdmin: true}, changed, false); !errors.Is(err, ErrInvalidState) {
+		t.Errorf("approval changed a selected result: %v", err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE media_requests SET outcome='failed' WHERE id='primary'"); err != nil {
+		t.Fatal(err)
+	}
+	other := languageSelection("other", "de", 2, 125, 1, 2)
+	if _, err := repo.CreateRequest(ctx, other); err != nil {
+		t.Fatalf("new language: %v", err)
+	}
+	if _, err := repo.ReopenFailed(ctx, original.ID, Viewer{IsAdmin: true}); err != nil {
+		t.Fatalf("retry beside a different language: %v", err)
+	}
+	got, err := repo.FollowedRequests(ctx, []string{original.ID, other.ID}, follower)
+	if err != nil || !got[original.ID] || got[other.ID] {
+		t.Fatalf("follows changed language: %v, %v", got, err)
+	}
+}
+
+func testOptionalReservation(t *testing.T) {
+	repo, _ := lifecycleTestRepository(t)
+	ctx := t.Context()
+	first := languageSelection("automatic", "ja", 1, 126)
+	first.RequesterChoices.Intent = nil
+	first.Status = StatusApproved
+	if _, err := repo.CreateRequest(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	claimed, ok, err := repo.ClaimSubmission(ctx, first.ID, time.Minute)
+	if err != nil || !ok {
+		t.Fatalf("claim: %t, %v", ok, err)
+	}
+	dub := languageSelection("dub", "fr", 2, 126)
+	if _, err := repo.CreateRequest(ctx, dub); err != nil {
+		t.Fatal(err)
+	}
+	jobs := []Target{
+		languageOrder(t, first.ID, "required", first.RequesterChoices.RequiredResults[0], false),
+		languageOrder(t, first.ID, "optional", dub.RequesterChoices.RequiredResults[0], true),
+	}
+	if _, err := repo.RecordSubmission(ctx, first.ID, claimLease(*claimed), jobs, Viewer{}); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := repo.ListTargets(ctx, first.ID)
+	if err != nil || len(rows) != 1 || rows[0].OperationKey != "required" {
+		t.Fatalf("duplicated an independently requested optional job: %d, %v", len(rows), err)
 	}
 }
 

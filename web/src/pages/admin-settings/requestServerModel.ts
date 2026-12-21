@@ -6,29 +6,18 @@ import type {
 } from "@/api/types";
 import type { RequestRoute, RequestRouteMediaType, RequestRouting } from "@/api/v2/adminRequests";
 import { t } from "@/i18n";
+import {
+  isLegacySeerr,
+  legacyMediaType,
+  legacySupportsUHD,
+  serverIs4K,
+  serverKind,
+  serviceKindLabel,
+} from "@/lib/adminRequestRouterLegacy";
 import type { Tier } from "./requestRoutingModel";
 
 /** Every request server is fulfilled by a plugin exposing this capability. */
 export const REQUEST_ROUTER_CAPABILITY = "request_router.v1";
-
-/**
- * Plugin config keys that request routing sets itself (the server's
- * `routingOwnedConfigKeys`). The Sonarr/Radarr plugin form still declares
- * them, but once a media type has routes they decide nothing, so the server
- * editor hides them and a route cannot override them.
- */
-export const ROUTING_OWNED_CONFIG_KEYS: readonly string[] = [
-  "is_default",
-  "is_default_4k",
-  "is_4k",
-  "anime_enabled",
-  "anime_root_folder",
-  "anime_quality_profile_id",
-  "anime_tags",
-];
-
-/** The config key naming which *arr a Sonarr/Radarr server is. */
-export const SERVICE_KIND_KEY = "service_kind";
 
 export interface RequestRouterInstallation {
   installationID: number;
@@ -79,10 +68,10 @@ export function serverInstallation(
   capabilityId: string | undefined,
 ): RequestRouterInstallation | undefined {
   if (!installationId) return undefined;
-  return (
-    installations.find(
-      (entry) => entry.installationID === installationId && entry.capability.id === capabilityId,
-    ) ?? installations.find((entry) => entry.installationID === installationId)
+  return installations.find(
+    (entry) =>
+      entry.installationID === installationId &&
+      (!capabilityId || entry.capability.id === capabilityId),
   );
 }
 
@@ -134,72 +123,59 @@ export function applyConnectionSuggestions(
   return Object.keys(patch).length ? { ...current, ...patch } : current;
 }
 
-/** `radarr`, `sonarr`, or "" for a server whose plugin does not say. */
-export function serverKind(server: Pick<RequestIntegration, "plugin_config">): string {
-  const kind = server.plugin_config?.[SERVICE_KIND_KEY];
-  return typeof kind === "string" ? kind.trim().toLowerCase() : "";
-}
-
-const KIND_LABELS: Record<string, string> = { radarr: "Radarr", sonarr: "Sonarr" };
-
-/** "Radarr" or "Sonarr" for those service kinds, otherwise "". */
-export function serviceKindLabel(kind: string): string {
-  return KIND_LABELS[kind] ?? "";
-}
-const KIND_MEDIA_TYPE: Record<string, RequestRouteMediaType> = {
-  radarr: "movie",
-  sonarr: "series",
-};
-
-/** "Radarr", "Sonarr", or the plugin's own name for other request servers. */
 export function serverTypeLabel(
   server: RequestIntegration,
   installations: RequestRouterInstallation[],
 ): string {
-  const kind = serverKind(server);
-  if (KIND_LABELS[kind]) return KIND_LABELS[kind];
+  const kind = serviceKindLabel(serverKind(server));
+  if (kind) return kind;
   const entry = serverInstallation(installations, server.installation_id, server.capability_id);
   return entry
     ? installationOptionLabel(entry)
     : t("web.admin.settings.requests.servers.typeFallback");
 }
 
-/**
- * Whether routing may send a media type to this server: Radarr takes movies
- * and Sonarr series, as the server enforces; a server of another plugin says
- * what it takes through its supported media types.
- */
 export function serverServesMediaType(
   server: RequestIntegration,
   mediaType: RequestRouteMediaType,
 ): boolean {
-  const kind = serverKind(server);
-  if (KIND_MEDIA_TYPE[kind]) return KIND_MEDIA_TYPE[kind] === mediaType;
+  const legacyType = legacyMediaType(server);
   const types = server.supported_media_types ?? [];
-  return types.length === 0 || types.includes(mediaType);
+  return (
+    (!legacyType || legacyType === mediaType) && (types.length === 0 || types.includes(mediaType))
+  );
 }
 
-/**
- * Whether the server is marked 4K ("4K server" on, or the plugin's older 4K
- * default switch). Routing sends 4K versions only to these, and HD versions
- * only to the others.
- */
-export function serverIs4K(server: Pick<RequestIntegration, "plugin_config">): boolean {
-  return ["is_4k", "is_default_4k"].some((key) => {
-    const flag = server.plugin_config?.[key];
-    return flag === true || flag === "true";
-  });
+export function supportsResultSelection(
+  server: RequestIntegration,
+  installations: readonly RequestRouterInstallation[],
+) {
+  const entry = serverInstallation(installations, server.installation_id, server.capability_id);
+  return (
+    !!server.capability_id &&
+    !!entry?.capability.request_router?.supports_results &&
+    (!server.plugin_id || server.plugin_id === entry.pluginID)
+  );
 }
 
-/**
- * Whether routing may send the HD or 4K version to the server, as the server
- * enforces: a Radarr or Sonarr takes 4K versions only when marked 4K and HD
- * versions only when not. A server of another plugin (Seerr) takes either.
- */
+export function resultsOnly(
+  servers: readonly RequestIntegration[],
+  installations: readonly RequestRouterInstallation[],
+) {
+  const enabled = servers.filter((server) => server.enabled);
+  return (
+    enabled.length > 0 && enabled.every((server) => supportsResultSelection(server, installations))
+  );
+}
+
 export function serverFitsTier(
-  server: Pick<RequestIntegration, "plugin_config">,
+  server: RequestIntegration,
   tier: Tier,
+  installations: readonly RequestRouterInstallation[] = [],
 ): boolean {
+  if (isLegacySeerr(server) && tier === "uhd") {
+    return supportsResultSelection(server, installations) || legacySupportsUHD(server);
+  }
   return serverKind(server) === "" || serverIs4K(server) === (tier === "uhd");
 }
 
@@ -273,11 +249,6 @@ export function standardServerUsage(serverId: string, routing: RequestRouting): 
     .join(" · ");
 }
 
-const MEDIA_TYPE_KIND: Record<RequestRouteMediaType, string> = {
-  movie: "radarr",
-  series: "sonarr",
-};
-
 /**
  * The routes that stop a server from being deleted, as the server decides:
  * every route sending to it, except an Everything else that only this server
@@ -291,6 +262,8 @@ export function serverDeleteBlockers(
   servers: readonly RequestIntegration[],
   standard: boolean,
 ): string {
+  const removed = servers.find((server) => server.id === serverId);
+  const tiered = removed && serverKind(removed) !== "";
   return routes
     .filter((route) => {
       if (route.actions?.some((a) => !a.skip && a.integration_id === serverId)) return true;
@@ -305,7 +278,9 @@ export function serverDeleteBlockers(
       const noRules = !routes.some((r) => r.media_type === route.media_type && !r.is_fallback);
       const lastOfKind = !servers.some(
         (server) =>
-          server.id !== serverId && serverKind(server) === MEDIA_TYPE_KIND[route.media_type],
+          server.id !== serverId &&
+          (!tiered || serverKind(server) !== "") &&
+          serverServesMediaType(server, route.media_type),
       );
       return !(onlyThis && noRules && lastOfKind);
     })
@@ -315,8 +290,4 @@ export function serverDeleteBlockers(
 
 export function profileKey(catalog: { media_type: string; variant_id: string }) {
   return `${catalog.media_type}:${catalog.variant_id}`;
-}
-
-export function isQualityProfileKey(key: string) {
-  return key === "profile_id" || key === "quality_profile_id";
 }

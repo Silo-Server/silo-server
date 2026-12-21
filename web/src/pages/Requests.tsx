@@ -13,7 +13,11 @@ import { RequestDownloadProgress } from "@/components/RequestDownloadProgress";
 import { RequestOptionsDialog } from "@/components/RequestOptionsDialog";
 import { useRequestOptionPrompt } from "@/hooks/useRequestOptionPrompt";
 import { listPendingRequestOptionsV2 } from "@/api/v2/requests";
-import { canEditRequestOptions, requestOptionSummary } from "@/lib/requestOptions";
+import {
+  canEditRequestOptions,
+  requestActionTitle,
+  requestOptionSummary,
+} from "@/lib/requestOptions";
 import { useAuth } from "@/hooks/useAuth";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import RequestPosterCard from "@/components/RequestPosterCard";
@@ -342,7 +346,7 @@ function YoursTab({
   const update = useUpdatePendingRequestOptions();
   function editOptions(request: MediaRequest) {
     void edit.start({
-      title: request.title,
+      title: requestActionTitle(request),
       edit: true,
       load: (signal) => listPendingRequestOptionsV2(request.id, signal),
       send: async (chosen) => {
@@ -454,8 +458,7 @@ function YoursTab({
       <RequestOptionsDialog {...edit} />
       <CancelRequestDialog
         title={[
-          cancelTarget?.title,
-          cancelTarget?.requested_version && versionLabel(cancelTarget.requested_version),
+          cancelTarget && requestActionTitle(cancelTarget, versionLabel),
           cancelTarget?.seasons?.length ? formatSeasonList(cancelTarget.seasons) : undefined,
         ]
           .filter(Boolean)
@@ -475,7 +478,9 @@ function YoursTab({
           if (!open) setRemoveTarget(null);
         }}
         title={t("web.requests.remove.title")}
-        description={t("web.requests.remove.description", { title: removeTarget?.title ?? "" })}
+        description={t("web.requests.remove.description", {
+          title: removeTarget ? requestActionTitle(removeTarget) : "",
+        })}
         confirmLabel={t("web.requests.remove.action")}
         cancelLabel={t("web.requests.cancel.keep")}
         variant="destructive"
@@ -512,6 +517,7 @@ function RequestRow({
 }) {
   const t = useT();
   const state = requestDisplayState(request.status, request.outcome, request.state);
+  const title = requestActionTitle(request);
   const href = requestDetailHref(request.media_type, request.tmdb_id);
   const poster = tmdbImageURL(request.poster_path, "w154");
   const MediaIcon = request.media_type === "series" ? Tv : Film;
@@ -634,7 +640,7 @@ function RequestRow({
                 type="button"
                 disabled={isEditing || isCancelling}
                 onClick={onEdit}
-                aria-label={t("web.requests.options.editFor", { title: request.title })}
+                aria-label={t("web.requests.options.editFor", { title })}
               >
                 {t("web.requests.options.edit")}
               </Button>
@@ -646,7 +652,7 @@ function RequestRow({
                 size="sm"
                 onClick={onCancel}
                 disabled={isCancelling || isEditing}
-                aria-label={t("web.requests.cancel.actionFor", { title: request.title })}
+                aria-label={t("web.requests.cancel.actionFor", { title })}
               >
                 {t("web.requests.cancel.action")}
               </Button>
@@ -658,7 +664,7 @@ function RequestRow({
                 size="sm"
                 onClick={onRemove}
                 disabled={isRemoving}
-                aria-label={t("web.requests.remove.actionFor", { title: request.title })}
+                aria-label={t("web.requests.remove.actionFor", { title })}
               >
                 {t("web.requests.remove.action")}
               </Button>

@@ -10,7 +10,7 @@ import { numberText, useT } from "@/i18n";
 import { formatRelativeTime } from "@/lib/date";
 import { formatDateTime } from "@/lib/datetime";
 import { formatMediaType, formatSeasonList, requestDetailHref } from "@/lib/mediaRequests";
-import { requestOptionSummary } from "@/lib/requestOptions";
+import { requestActionTitle, requestOptionSummary } from "@/lib/requestOptions";
 import { cn } from "@/lib/utils";
 import { RequestActionButtons, type RequestQueueActionHandlers } from "./RequestActionButtons";
 import { RequestCopies, VersionSummary } from "./RequestCopies";
@@ -54,7 +54,7 @@ export function RequestQueueRow({
   const userId = request.requested_by_user_id;
   const panelId = useId();
   const targets = request.targets ?? [];
-  const title = request.title;
+  const title = requestActionTitle(request);
   return (
     <li className={cn("border-border bg-card rounded-xl border", selected && "bg-accent/30")}>
       <div
@@ -77,7 +77,7 @@ export function RequestQueueRow({
               to={requestDetailHref(request.media_type, request.tmdb_id)}
               className="font-medium wrap-anywhere hover:underline"
             >
-              {title}
+              {request.title}
             </Link>
             <p className="text-muted-foreground text-xs wrap-anywhere">
               {[

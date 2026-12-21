@@ -3,6 +3,7 @@ import type { LucideIcon } from "lucide-react";
 import type { MediaRequest, RequestTarget } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { useT, type MessageKey } from "@/i18n";
+import { requestActionTitle } from "@/lib/requestOptions";
 import { requestQueueActions, type RequestQueueAction } from "./requestQueueModel";
 
 /** Runs a queue action; decline and cancel ask for an optional reason first. */
@@ -55,7 +56,7 @@ export function RequestActionButtons({
             disabled={disabled}
             aria-label={t("web.admin.requests.action.ariaLabel", {
               action: label,
-              title: request.title,
+              title: requestActionTitle(request),
             })}
             aria-busy={isRunning || undefined}
             onClick={() => handlers.run(action, request)}

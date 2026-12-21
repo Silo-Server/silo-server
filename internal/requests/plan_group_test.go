@@ -112,3 +112,82 @@ func TestPlanGroupWithholdsSiblingKeys(t *testing.T) {
 		t.Fatalf("credentials crossed installation boundary: %v", err)
 	}
 }
+
+// The old Standard route set anime numbering and suppressed the provider's
+// extra preset. Enabling plans must not move shows to another folder or profile.
+type importedSeriesPlanner struct {
+	samplePlanner
+	t *testing.T
+}
+
+func (p importedSeriesPlanner) Plan(ctx context.Context, r *v1.PlanRequest, opts ...grpc.CallOption) (*v1.PlanResponse, error) {
+	if !r.Request.IsAnime {
+		p.t.Error("planner missed the anime classification")
+	}
+	if r.Actions[0].Overrides.AsMap()["series_type"] != "anime" {
+		p.t.Error("lost Standard's anime numbering")
+	}
+	if r.Connections[0].Config.AsMap()["anime_enabled"] != false {
+		p.t.Error("a saved provider preset could replace Standard's folder and profile")
+	}
+	return p.samplePlanner.Plan(ctx, r, opts...)
+}
+
+type negotiatedSeriesPlanner struct{ resultPlanner }
+
+func (p negotiatedSeriesPlanner) ValidateDestination(ctx context.Context, r *v1.ValidateDestinationRequest, opts ...grpc.CallOption) (*v1.ValidateDestinationResponse, error) {
+	if len(r.Action.Overrides.GetFields()) != 0 || r.Connection.Config.AsMap()["anime_enabled"] != true {
+		return nil, errPlanUnavailable
+	}
+	return p.resultPlanner.ValidateDestination(ctx, r, opts...)
+}
+
+func TestImportedStandardSeriesPlan(t *testing.T) {
+	ctx := t.Context()
+	st := newFakeStore()
+	in := routerInst("shows")
+	in.PluginID, in.CapabilityID = "silo.requests.arr", "arr"
+	in.SupportedMediaTypes = []string{"series"}
+	in.PluginConfig = map[string]any{"service_kind": "sonarr", "series_type": "standard", "anime_enabled": true}
+	st.integrations = []Integration{in}
+	st.settings.VersionPolicy = &VersionPolicy{Standard: VersionRule{Allowed: new(true), RequireApproval: new(false)}}
+	detail := &tmdb.MediaDetail{ID: 34, MediaType: "series", TVDBID: 345, KeywordIDs: []int{animeKeywordID}}
+	s := newTestServiceWithTMDB(st, &fakeTMDBClient{detail: detail})
+	s.store = &previewActivationStore{fakeStore: st, settings: RoutingSettings{Mode: RoutingStandard, PlanSeries: true}}
+	p := importedSeriesPlanner{samplePlanner{variants: []*v1.FulfillmentVariant{{Id: "standard", IsDefault: true}}}, t}
+	s.SetRouterProvider(groupingProvider{orderProvider{&fakeRouterProvider{}, p.samplePlanner}, p})
+	preview, err := s.PreviewRoute(ctx, routeAdmin, MediaTypeSeries, detail.ID, 1)
+	if err != nil || !preview.Facts.Anime || len(preview.Jobs) != 1 {
+		t.Fatalf("preview failed: %+v, %v", preview, err)
+	}
+	fc, err := s.newFulfillContext(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := Request{ID: "r", RequestedByUserID: 1, MediaType: MediaTypeSeries, TMDBID: detail.ID, TVDBID: &detail.TVDBID, RoutingFacts: preview.Facts, IsAnime: preview.Facts.Anime}
+	for _, explicit := range []bool{false, true} {
+		if explicit {
+			req.RequesterChoices.Intent = &VersionIntent{Selection: legacyStandardSlot}
+			_, intent, err := fc.versionActions(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.RequesterChoices.Intent = &intent
+		}
+		if jobs, planned, err := s.planOrders(ctx, req, fc); err != nil || !planned || len(jobs) != 1 {
+			t.Fatalf("dispatch plan (explicit=%t): %d, %v", explicit, len(jobs), err)
+		}
+	}
+	if in.PluginConfig["anime_enabled"] != true {
+		t.Fatal("planning mutated the saved preset")
+	}
+
+	// The upgraded provider handles the preset itself. It rejects the
+	// extra override that was necessary for the legacy planner.
+	v := &v1.FulfillmentVariant{Id: "show", ResultId: "episode", IsDefault: true}
+	next := negotiatedSeriesPlanner{resultPlanner{samplePlanner{variants: []*v1.FulfillmentVariant{v}}}}
+	s.SetRouterProvider(resultProvider{groupingProvider{orderProvider{&fakeRouterProvider{}, next.samplePlanner}, next}})
+	if got, err := s.PreviewRoute(ctx, routeAdmin, MediaTypeSeries, detail.ID, 1); err != nil || len(got.Jobs) != 1 {
+		t.Fatalf("negotiated provider rejected a host override: %v", err)
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -386,6 +387,9 @@ func (f *fakeRequests) RequesterOptions(_ context.Context, v mediarequests.Viewe
 		VersionIntent: mediarequests.VersionIntent{Selection: "both"},
 		Profiles:      []mediarequests.RequestProfile{{Version: "standard", Editable: true}, {Version: "uhd", Label: "Ultra-HD"}},
 		Options:       []mediarequests.RequesterOption{{Key: "opaque", Version: "standard", Label: "Quality profile"}},
+	}, {
+		VersionIntent: mediarequests.VersionIntent{Selection: offeredResult, ResultLabel: "Dub", Includes: []string{"Original"}, RequiresApproval: true},
+		Token:         "language", AvailableSeasons: []int{3},
 	}}, Options: []mediarequests.RequesterOption{
 		{Key: "field", Label: "Profile", Destination: "Destination 1", Choices: []mediarequests.RouterOption{{Value: "opaque", Label: "Balanced"}}},
 	}}, nil
@@ -407,6 +411,7 @@ func TestRequestOptionSeasons(t *testing.T) {
 		}
 		Offer    string
 		Versions []RequestVersionOffer
+		Results  []RequestResultOffer `json:"result_offers"`
 		Options  []struct {
 			Key, Destination, Default string
 			Choices                   []struct{ Value string }
@@ -421,6 +426,13 @@ func TestRequestOptionSeasons(t *testing.T) {
 	}
 	if len(body.Versions) != 1 || len(body.Versions[0].Profiles) != 2 || !body.Versions[0].Profiles[0].Editable || body.Versions[0].Profiles[1].Label != "Ultra-HD" || body.Versions[0].Profiles[1].Editable || len(body.Versions[0].Options) != 1 || body.Versions[0].Options[0].Version != "standard" {
 		t.Fatalf("version options: %+v", body.Versions)
+	}
+	want := []RequestResultOffer{{
+		ID: offeredResult, Label: "Dub", Offer: "language", RequiresApproval: true,
+		Includes: []string{"Original"}, AvailableSeasons: []int{3}, Options: []RequestOption{},
+	}}
+	if !reflect.DeepEqual(body.Results, want) {
+		t.Fatalf("missing result options: %+v", body.Results)
 	}
 	for _, suffix := range []string{"1,0", "1,,3", "1,3,garbage"} {
 		requireProblem(t, do(t, h, http.MethodGet, path+suffix, "", requestOwner), TypeValidationFailed)
@@ -441,6 +453,11 @@ func TestRequestOptionVisibility(t *testing.T) {
 	res = do(t, h, "GET", Prefix+"/requests/"+r.ID, "", requestOwner)
 	if res.Code != 200 || strings.Contains(res.Body.String(), "secret") {
 		t.Fatal(res.Code, res.Body.String())
+	}
+	r.RequesterChoices = mediarequests.RequesterChoices{Intent: &mediarequests.VersionIntent{Selection: offeredResult, ResultLabel: "Dub", Includes: []string{"Original"}}}
+	res = do(t, h, "GET", Prefix+"/requests/"+r.ID, "", requestOwner)
+	if res.Code != 200 || !strings.Contains(res.Body.String(), `"result_labels":["Dub","Original"]`) || strings.Contains(res.Body.String(), offeredResult) || strings.Contains(res.Body.String(), `"included_versions"`) {
+		t.Fatalf("provider result leaked into the legacy version fields: %s", res.Body)
 	}
 }
 
@@ -485,6 +502,8 @@ func TestRequestOptionCreate(t *testing.T) {
 	}
 }
 
+const offeredResult = "result-0123456789abcdef0123456789abcdef"
+
 func TestRequestVersionIntent(t *testing.T) {
 	f := fixtureRequests()
 	h := NewHandler(requestDeps(f))
@@ -496,6 +515,18 @@ func TestRequestVersionIntent(t *testing.T) {
 	for _, bad := range []string{strings.Replace(valid, "both", "bad", 1), strings.Replace(valid, "scoped", "", 1), strings.Replace(valid, `"version":1`, `"version":2`, 1)} {
 		requireProblem(t, do(t, h, "POST", Prefix+"/requests", bad, requestOwner), TypeValidationFailed)
 	}
+	const result = `"result_intent":{"id":"` + offeredResult + `","offer":"bound"}`
+	const choice = `{"media_type":"movie","tmdb_id":123,"title":"Film",` + result + `}`
+	res = do(t, h, "POST", Prefix+"/requests", choice, requestOwner)
+	if got := f.lastCreate.Intent; res.Code != http.StatusCreated || got == nil || got.Version != 2 || got.Selection != offeredResult || got.Offer != "bound" {
+		t.Fatal(res.Code, res.Body.String(), got)
+	}
+	for _, body := range []string{strings.TrimSuffix(valid, "}") + "," + result + "}", strings.Replace(choice, offeredResult, "provider-id", 1)} {
+		requireProblem(t, do(t, h, "POST", Prefix+"/requests", body, requestOwner), TypeValidationFailed)
+	}
+	f.err = &mediarequests.ValidationError{FieldErrors: map[string]string{"intent": "Expired offer"}}
+	doc := requireProblem(t, do(t, h, "POST", Prefix+"/requests", choice, requestOwner), TypeValidationFailed)
+	requireProblemAt(t, doc, "body.result_intent", codeInvalid)
 }
 
 func TestPreparedSelectionWithdrawalByProfile(t *testing.T) {
@@ -529,7 +560,7 @@ func TestGrantedAppRequestAttribution(t *testing.T) {
 	if rec.Code != http.StatusCreated || viewer.GrantedAppKeyID == "" || viewer.GrantedAppName != "Example Player" || viewer.ProfileID != "p-owner" {
 		t.Fatalf("create: %d, viewer %+v", rec.Code, viewer)
 	}
-	for _, custom := range []string{`"intent":{"version":1,"selection":"uhd","offer":"stolen"}`, `"options":{"profile":"1"}`, `"options_offer":"stolen"`} {
+	for _, custom := range []string{`"intent":{"version":1,"selection":"uhd","offer":"stolen"}`, `"result_intent":{"id":"` + offeredResult + `","offer":"stolen"}`, `"options":{"profile":"1"}`, `"options_offer":"stolen"`} {
 		body := `{"media_type":"movie","tmdb_id":952,"title":"Example",` + custom + `}`
 		if denied := do(t, h, http.MethodPost, Prefix+"/requests", body, app); denied.Code != http.StatusForbidden {
 			t.Errorf("connected app set %s: %d %s", custom, denied.Code, denied.Body)
@@ -544,7 +575,7 @@ func TestGrantedAppRequestAttribution(t *testing.T) {
 	}
 	rec = do(t, h, http.MethodGet, Prefix+"/requests/status", "", app)
 	var status FeatureStatus
-	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &status) != nil || status.Allowed == nil || !*status.Allowed || status.FollowSupported || status.RemoveFailedSupported || status.WatchlistRequests || status.RequestSelectionsSupported || status.RequestVersionsSupported || status.RequestOptionsSupported {
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &status) != nil || status.Allowed == nil || !*status.Allowed || status.FollowSupported || status.RemoveFailedSupported || status.WatchlistRequests || status.RequestSelectionsSupported || status.RequestVersionsSupported || status.RequestOptionsSupported || status.RequestResultsSupported {
 		t.Fatalf("app status: %d %s", rec.Code, rec.Body.String())
 	}
 	rec = do(t, h, http.MethodPost, Prefix+"/requests/r-1/cancel", "{}", app)

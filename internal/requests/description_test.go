@@ -14,6 +14,27 @@ type describingRouter struct {
 	v1.RequestFulfillmentClient
 }
 
+func TestResultDescriptionUsesSavedOwner(t *testing.T) {
+	svc, st, p := optionFixture()
+	p.variants[0].ResultId, p.variants[0].Requestable = "original", true
+	provider := &roleRouter{optionPlanner: p}
+	svc.SetRouterProvider(resultProvider{groupingProvider{orderProvider{&fakeRouterProvider{}, p.samplePlanner}, provider}})
+	in := &st.integrations[0]
+	in.PluginID = "example.desk"
+	// A saved connection preview sends only the row ID. Its policy key must
+	// match the result reference used when this connection handles a request.
+	d, err := svc.DescribeIntegration(t.Context(), routeAdmin, Integration{ID: in.ID}, MediaTypeMovie)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Variants) != 1 || d.Variants[0].ResultRef != resultRef(*in, "original") || !d.Variants[0].Requestable {
+		t.Fatalf("wrong result reference for a saved connection: %+v", d.Variants)
+	}
+	if len(d.RequesterFields) < 2 || d.RequesterFields[1].Role != "folder" || len(d.RouteControls) != 1 || d.RouteControls[0].Role != "profile" {
+		t.Fatalf("missing field roles: %+v %+v", d.RequesterFields, d.RouteControls)
+	}
+}
+
 func (p describingRouter) RouterFeatures(context.Context, int, string) (RouterFeatures, error) {
 	return RouterFeatures{FulfillmentRevision: 1}, nil
 }

@@ -91,7 +91,7 @@ func (s *Service) RequesterOptions(ctx context.Context, viewer Viewer, media Med
 	if err != nil {
 		return RequesterOffer{}, err
 	}
-	versions := fc.activation.plansActive(input.MediaType) && (policy.Versions.Standard.Allowed || policy.Versions.UHD.Allowed)
+	versions := fc.activation.plansActive(input.MediaType) && (policy.Versions.Standard.Allowed || policy.Versions.UHD.Allowed || policy.Versions.hasResults())
 	active, err := s.activeSelections(ctx, input.MediaType, id)
 	if err != nil {
 		return RequesterOffer{}, err
@@ -192,7 +192,7 @@ func (fc *fulfillContext) optionsEnabled(media MediaType) bool {
 	return fc.restrictedProfiles(media) || slices.ContainsFunc(fc.integrations, func(i Integration) bool { return len(i.RequestOptions) > 0 && eligibleRouterConnection(i, media) })
 }
 
-func (s *Service) requestCatalog(ctx context.Context, req Request, fc *fulfillContext) (optionCatalog, error) {
+func (s *Service) requestCatalog(ctx context.Context, req Request, fc *fulfillContext, preview ...chosenAction) (optionCatalog, error) {
 	if req.RequesterChoices.Intent != nil && req.ID != "" {
 		if err := s.recheckRequestAccess(ctx, req); err != nil {
 			return optionCatalog{}, err
@@ -225,18 +225,26 @@ func (s *Service) requestCatalog(ctx context.Context, req Request, fc *fulfillCo
 	if !ok {
 		return optionCatalog{bindResults: bind}, ErrIntegrationUnreachable
 	}
-	destinations, uhd, err := s.orderDestinations(ctx, req, fc)
+	destinations, uhd, err := s.orderDestinations(ctx, req, fc, preview...)
 	if err != nil || len(destinations) == 0 && req.RequesterChoices.Intent != nil {
 		if req.RequesterChoices.Intent != nil {
 			return optionCatalog{}, errUnavailableVersion
 		}
 		return optionCatalog{bindResults: bind}, ErrIntegrationUnreachable
 	}
+	return fc.destinationCatalog(ctx, resolver, req, destinations, uhd)
+}
+
+// Build the form and verify its promised results against the same destinations.
+func (fc *fulfillContext) destinationCatalog(ctx context.Context, resolver FulfillmentResolver, req Request, destinations []destinationPlan, uhd bool) (optionCatalog, error) {
 	if fc.standardOn {
 		req.Source = Source(RoutingStandard)
 	}
 	var catalog optionCatalog
 	catalog.bindResults = slices.ContainsFunc(destinations, func(d destinationPlan) bool { return d.in.supportsResults })
+	if catalog.bindResults && req.ID != "" && req.RequesterChoices.Intent != nil && len(req.RequesterChoices.RequiredResults) == 0 {
+		return optionCatalog{}, errUnavailableVersion
+	}
 	if uhd && profilePair(destinations) {
 		catalog.profiles = make(map[string]func(context.Context) string)
 	}
@@ -256,7 +264,8 @@ func (s *Service) requestCatalog(ctx context.Context, req Request, fc *fulfillCo
 		// A descriptor alone cannot prove that two connections do not
 		// point at the same backend. Ask each provider to plan the whole set.
 		req.ID = previewRequestID
-		if _, err := planByOwner(ctx, resolver, req, destinations, uhd); err != nil {
+		jobs, err := planByOwner(ctx, resolver, req, destinations, uhd)
+		if err != nil || checkPlannedResults(catalog.required, jobs) != nil {
 			return optionCatalog{}, errUnavailableVersion
 		}
 	}
@@ -533,9 +542,8 @@ func (o optionField) label(index int, admin bool) string {
 	return safeOptionLabel(v.Label, fmt.Sprintf("Option %d", index+1))
 }
 
-// Arr ships quality profiles with paired resolutions. Only accept that
-// slash between complete resolution tokens, never a path separator.
-var pairedResolution = regexp.MustCompile(`(?i)\b(?:480|576|720|1080|2160)p/(?:480|576|720|1080|2160)p\b`)
+// Allow a slash between two resolution labels, never a path separator.
+var pairedResolution = regexp.MustCompile(`(?i)\b[1-9][0-9]{2,4}p/[1-9][0-9]{2,4}p\b`)
 
 func safeOptionLabel(label, fallback string) string {
 	if strings.TrimSpace(label) == "" || strings.ContainsAny(pairedResolution.ReplaceAllString(label, ""), "/\\:@\r\n") || len(label) > 120 {
@@ -549,7 +557,7 @@ func (c *optionCatalog) offer(req Request, viewer Viewer, admin bool) RequesterO
 	token := optionID(viewer, admin, req.ID, req.UpdatedAt, req.MediaType, req.TMDBID, nonNilSeasons(req.Seasons), req.AutomaticSeasons, req.RequestedByUserID, req.RequestedByProfileID, req.RequesterChoices, c)
 	// Even a read-only approval must confirm the same version the
 	// administrator reviewed, including owner edits during an open dialog.
-	if req.RequesterChoices.Intent != nil || admin && (len(req.RequesterChoices.Choices) > 0 || len(c.Fields) > 0) {
+	if req.RequesterChoices.Intent != nil || req.ID != "" && len(req.RequesterChoices.RequiredResults) > 0 || admin && (len(req.RequesterChoices.Choices) > 0 || len(c.Fields) > 0) {
 		out.Saved = req.RequesterChoices
 		out.Token = token
 	}
@@ -630,24 +638,12 @@ func unavailableProfile(f optionField) bool {
 	return f.allows(false) && f.role == fulfillment.FieldRoleProfile && f.Field.Required && len(f.Field.Options) == 0
 }
 
-// Only original revision 1 providers rely on field names. Negotiated
-// providers can use those names for unrelated controls.
-func legacyFieldRole(key string) string {
-	switch key {
-	case "profile_id", "quality_profile_id":
-		return fulfillment.FieldRoleProfile
-	case "root_folder":
-		return fulfillment.FieldRoleFolder
-	}
-	return ""
-}
-
 func (in Integration) fieldRole(d *v1.DescribeConnectionResponse, key string) string {
 	switch role := d.GetFieldRoles()[key]; role {
 	case fulfillment.FieldRoleProfile, fulfillment.FieldRoleFolder:
 		return role
 	case "":
-		if !in.supportsResults {
+		if !in.supportsResults && (isLegacyArr(in) || isLegacySeerr(in)) {
 			return legacyFieldRole(key)
 		}
 	}

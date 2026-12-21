@@ -43,6 +43,7 @@ import {
   rowsToConditions,
   type ConditionRow,
   type RoutingNames,
+  initialRouteActions,
   type RouteActions,
   withRouteActions,
 } from "./requestRoutingModel";
@@ -133,7 +134,9 @@ export function RequestRuleEditor({
   const { mediaType } = scope;
   const [name, setName] = useState(source?.name ?? "");
   const [rows, setRows] = useState<ConditionRow[]>(() => conditionRows(source?.conditions ?? {}));
-  const [actions, setActions] = useState<RouteActions | undefined>(source?.actions);
+  const [actions, setActions] = useState<RouteActions | undefined>(() =>
+    initialRouteActions(scope, source),
+  );
   const [choices, setChoices] = useState(() => initialChoices(source));
   const [etag, setETag] = useState(source?.etag);
   const [conflict, setConflict] = useState(false);
@@ -160,7 +163,7 @@ export function RequestRuleEditor({
     setName(route.name);
     setRows(conditionRows(route.conditions));
     setChoices(initialChoices(route));
-    setActions(route.actions);
+    setActions(initialRouteActions(scope, route));
     setETag(route.etag);
   }
 
@@ -276,6 +279,9 @@ export function RequestRuleEditor({
         <RequestRouteActions
           scope={scope}
           actions={actions}
+          hasLegacyDestinations={Boolean(
+            choices.hd.dest.integration_id || choices.uhd.dest.integration_id || choices.uhd.skip,
+          )}
           onChange={(next) => {
             touched();
             setActions(next);

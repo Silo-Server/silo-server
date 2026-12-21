@@ -15,8 +15,14 @@ import { routingCountryName, routingLanguageName } from "@/lib/requestRoutingOpt
 import { tmdbGenreName } from "@/lib/tmdbGenres";
 
 import {
+  isLegacyArr,
   ROUTING_OWNED_CONFIG_KEYS,
   SERVICE_KIND_KEY,
+  LEGACY_OVERRIDE_LABELS,
+  LEGACY_INLINE_OVERRIDES,
+} from "@/lib/adminRequestRouterLegacy";
+import {
+  resultsOnly,
   serverConfigSchema,
   serverInstallation,
   type RequestRouterInstallation,
@@ -695,36 +701,8 @@ export function autoRuleName(
 /* Destinations                                                              */
 /* ------------------------------------------------------------------------ */
 
-const OVERRIDE_LABELS: Record<string, MessageKey> = {
-  root_folder: "web.admin.settings.requests.model.override.rootFolder",
-  quality_profile_id: "web.admin.settings.requests.model.override.qualityProfile",
-  tags: "web.admin.settings.requests.model.override.tags",
-  series_type: "web.admin.settings.requests.model.override.seriesType",
-  minimum_availability: "web.admin.settings.requests.model.override.minimumAvailability",
-  search_on_add: "web.admin.settings.requests.model.override.searchOnAdd",
-  season_folder: "web.admin.settings.requests.model.override.seasonFolder",
-};
-
-/** The overrides shown on a destination's own rows; the rest go under More settings. */
-const INLINE_OVERRIDES: readonly string[] = ["root_folder", "quality_profile_id", "tags"];
-
-/**
- * Overrides whose value already reads as a name. A root folder's option label
- * adds the free space to the path, which is noise in a summary.
- */
-const SELF_NAMED_OVERRIDES = new Set(["root_folder"]);
-
-/**
- * Override keys whose values are IDs on the server (a quality profile, tags, a
- * Sonarr metadata language), so naming them takes the server's options.
- */
-export const SERVER_NAMED_OVERRIDES: ReadonlySet<string> = new Set([
-  "quality_profile_id",
-  "tags",
-  "metadata_language",
-]);
-
 export interface OverrideNames {
+  legacy?: boolean;
   /** The server's loaded options (root folders, quality profiles, tags), by field key. */
   options?: Readonly<Record<string, readonly { value: string; label: string }[]>>;
   /** The server's plugin form, for field labels and fixed choices. */
@@ -741,25 +719,29 @@ function overrideValueLabel(key: string, value: unknown, names: OverrideNames): 
     );
   }
   const raw = String(value);
-  if (SELF_NAMED_OVERRIDES.has(key)) return raw;
+  if (names.legacy && key === "root_folder") return raw;
   const choices = names.options?.[key] ?? names.fields?.find((f) => f.key === key)?.options;
   return choices?.find((choice) => choice.value === raw)?.label ?? raw;
 }
 
 export function overrideLabel(key: string, names: OverrideNames = {}): string {
-  const own = OVERRIDE_LABELS[key];
+  const own = names.legacy && LEGACY_OVERRIDE_LABELS[key];
   if (own) return t(own);
   return names.fields?.find((field) => field.key === key)?.label ?? key;
 }
 
-function presentOverrides(overrides: Record<string, unknown> | undefined): [string, unknown][] {
+function presentOverrides(
+  overrides: Record<string, unknown> | undefined,
+  legacy?: boolean,
+): [string, unknown][] {
   const entries = Object.entries(overrides ?? {}).filter(
     ([, value]) =>
       value !== undefined && value !== null && !(Array.isArray(value) && value.length === 0),
   );
+  if (!legacy) return entries;
   const rank = (key: string) => {
-    const i = INLINE_OVERRIDES.indexOf(key);
-    return i === -1 ? INLINE_OVERRIDES.length : i;
+    const i = LEGACY_INLINE_OVERRIDES.indexOf(key);
+    return i === -1 ? LEGACY_INLINE_OVERRIDES.length : i;
   };
   return entries.sort(([a], [b]) => rank(a) - rank(b));
 }
@@ -772,7 +754,7 @@ export function overridesSummary(
   overrides: Record<string, unknown> | undefined,
   names: OverrideNames = {},
 ): string {
-  return presentOverrides(overrides)
+  return presentOverrides(overrides, names.legacy)
     .map(([key, value]) =>
       t("web.admin.settings.requests.model.overrideSummaryItem", {
         setting: overrideLabel(key, names),
@@ -793,10 +775,10 @@ export function destinationSentence(
 ): string {
   const server = servers.find((candidate) => candidate.id === dest.integration_id);
   const parts = [server?.name ?? t("web.admin.settings.requests.model.missingServer")];
-  for (const [key, value] of presentOverrides(dest.overrides)) {
+  for (const [key, value] of presentOverrides(dest.overrides, names.legacy)) {
     const label = overrideValueLabel(key, value, names);
     parts.push(
-      INLINE_OVERRIDES.includes(key)
+      names.legacy && LEGACY_INLINE_OVERRIDES.includes(key)
         ? label
         : t("web.admin.settings.requests.model.overrideSetting", {
             setting: overrideLabel(key, names),
@@ -870,15 +852,17 @@ const OVERRIDABLE_CONTROLS = new Set(["SELECT", "MULTI_SELECT", "SWITCH"]);
  */
 export function overrideFields(
   descriptor: PluginAdminForm | undefined,
-  serverConfig: Record<string, unknown>,
+  server: RequestIntegration,
 ): PluginAdminFormField[] {
   if (!descriptor) return [];
+  const legacy = isLegacyArr(server);
   return descriptor.fields.filter(
     (field) =>
+      !field.secret &&
       OVERRIDABLE_CONTROLS.has(field.control) &&
-      field.key !== SERVICE_KIND_KEY &&
-      !ROUTING_OWNED_CONFIG_KEYS.includes(field.key) &&
-      evaluateShowWhen(field.show_when, serverConfig, descriptor.fields),
+      (!legacy ||
+        (field.key !== SERVICE_KIND_KEY && !ROUTING_OWNED_CONFIG_KEYS.includes(field.key))) &&
+      evaluateShowWhen(field.show_when, server.plugin_config ?? {}, descriptor.fields),
   );
 }
 
@@ -888,7 +872,7 @@ export function serverOverrideFields(
   installations: RequestRouterInstallation[],
 ): PluginAdminFormField[] {
   const entry = serverInstallation(installations, server.installation_id, server.capability_id);
-  return overrideFields(serverConfigSchema(entry).descriptor, server.plugin_config ?? {});
+  return overrideFields(serverConfigSchema(entry).descriptor, server);
 }
 
 /** A destination's fields: Folder, Quality and Tags on their own rows, the rest under More settings. */
@@ -896,8 +880,10 @@ export function splitOverrideFields(fields: readonly PluginAdminFormField[]): {
   inline: PluginAdminFormField[];
   more: PluginAdminFormField[];
 } {
-  const inline = INLINE_OVERRIDES.flatMap((key) => fields.filter((field) => field.key === key));
-  const more = fields.filter((field) => !INLINE_OVERRIDES.includes(field.key));
+  const inline = LEGACY_INLINE_OVERRIDES.flatMap((key) =>
+    fields.filter((field) => field.key === key),
+  );
+  const more = fields.filter((field) => !LEGACY_INLINE_OVERRIDES.includes(field.key));
   return { inline, more };
 }
 
@@ -1220,6 +1206,36 @@ export function traceLine(
 }
 
 export type RouteActions = NonNullable<RequestRoute["actions"]>;
+
+/** Preserve saved tier destinations. New rules for providers that describe
+ * results begin with a variant picker, including rules built from presets. */
+export function initialRouteActions(
+  scope: {
+    planning?: boolean;
+    servers: RequestIntegration[];
+    installations: RequestRouterInstallation[];
+  },
+  source?: RequestRoute | null,
+): RouteActions | undefined {
+  if (
+    source?.actions?.length ||
+    source?.hd.integration_id ||
+    source?.uhd.integration_id ||
+    source?.skip_uhd ||
+    !scope.planning ||
+    !resultsOnly(scope.servers, scope.installations)
+  )
+    return source?.actions;
+  const enabled = scope.servers.filter((server) => server.enabled);
+  return [
+    {
+      slot: "",
+      required: true,
+      skip: false,
+      integration_id: enabled.length === 1 ? enabled[0]?.id : undefined,
+    },
+  ];
+}
 
 /** Omitted preserves older clients. An explicit [] switches an existing
  * action rule back to the legacy destinations on the same guarded save. */

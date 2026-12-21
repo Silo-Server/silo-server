@@ -353,6 +353,24 @@ it("shows an exact choice for approval even when the provider has no editable fi
   expect(send).not.toHaveBeenCalled();
 });
 
+it("requires review of a provider result even when there are no editable fields", async () => {
+  const send = vi.fn().mockResolvedValue({});
+  const load = async () => ({
+    offer: "approval",
+    options: [],
+    result_labels: ["French dub", "Commentary"],
+  });
+  render(<Approval load={load} send={send} />);
+  fireEvent.click(screen.getByText("Review"));
+  expect(await screen.findByText("French dub")).toBeVisible();
+  expect(screen.getByText(/Also included/)).toHaveTextContent("Commentary");
+  expect(send).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("Approve"));
+  await waitFor(() =>
+    expect(send).toHaveBeenCalledExactlyOnceWith({ options_offer: "approval", options: {} }),
+  );
+});
+
 it("keeps locked profiles separate from editable folders and preserves unrelated saved choices", async () => {
   const load = async (): Promise<RequestOptionOffer> => ({
     offer: "approval",

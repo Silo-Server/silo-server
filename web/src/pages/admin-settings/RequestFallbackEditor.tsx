@@ -20,6 +20,7 @@ import {
   fallbackBody,
   fourKCaption,
   type DestinationChoice,
+  initialRouteActions,
   type RouteActions,
   withRouteActions,
 } from "./requestRoutingModel";
@@ -47,7 +48,9 @@ export function RequestFallbackEditor({
   route: RequestRoute;
   onDone: () => void;
 }) {
-  const [actions, setActions] = useState<RouteActions | undefined>(route.actions);
+  const [actions, setActions] = useState<RouteActions | undefined>(() =>
+    initialRouteActions(scope, route),
+  );
   const [choices, setChoices] = useState(() => choicesOf(route));
   const [etag, setETag] = useState(route.etag);
   const [conflict, setConflict] = useState(false);
@@ -67,7 +70,7 @@ export function RequestFallbackEditor({
     try {
       const latest = await getAdminRequestRouteV2(route.id);
       setChoices(choicesOf(latest));
-      setActions(latest.actions);
+      setActions(initialRouteActions(scope, latest));
       setETag(latest.etag);
       setConflict(false);
       setFieldErrors({});
@@ -123,6 +126,9 @@ export function RequestFallbackEditor({
       <RequestRouteActions
         scope={scope}
         actions={actions}
+        hasLegacyDestinations={Boolean(
+          choices.hd.dest.integration_id || choices.uhd.dest.integration_id,
+        )}
         onChange={(next) => {
           setFieldErrors({});
           setFormError(null);

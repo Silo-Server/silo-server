@@ -36,7 +36,9 @@ func TestChangePlanActivationDatabase(t *testing.T) {
 	if _, err := enable(); err == nil {
 		t.Fatal("enabled a legacy capability")
 	}
-	exec(`UPDATE plugin_capabilities SET metadata='{"request_router":{"api_key_optional":true,"base_url_optional":true,"fulfillment":{"revision":1}}}'`)
+	// A plugin's private fields cannot opt it into another provider's routing rules.
+	exec(`UPDATE plugin_capabilities SET metadata='{"request_router":{"api_key_optional":true,"base_url_optional":true,"fulfillment":{"revision":1,"features":["results.v1"]}}}';
+ UPDATE request_integrations SET plugin_config='{"service_kind":"ticket","supports_4k":true}'`)
 	active, err := enable()
 	if err != nil || !active.PlanMovies || active.PlanSeries || active.Revision == state.Revision {
 		t.Fatalf("activation: %+v %v", active, err)
@@ -55,7 +57,9 @@ func TestChangePlanActivationDatabase(t *testing.T) {
 		t.Fatal("lost forced dual acquisition")
 	}
 	exec(`UPDATE request_settings SET force_dual_quality=false;
- UPDATE request_integrations SET plugin_config='{"supports_4k":true}'`)
+ UPDATE plugin_installations SET plugin_id='silo.requests.seerr';
+ UPDATE plugin_capabilities SET capability_id='seerr',metadata='{"request_router":{"fulfillment":{"revision":1}}}';
+ UPDATE request_integrations SET plugin_id='',capability_id='seerr',api_key_ref='configured',base_url='http://fixture.invalid',plugin_config='{"supports_4k":true}'`)
 	if _, err := enable(); err == nil {
 		t.Fatal("lost an imported second order")
 	}
@@ -66,14 +70,27 @@ func TestChangePlanActivationDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Do not activate a saved fallback that would discard the standard
+	// job when its second destination turns out to have no matching offer.
+	exec(`UPDATE request_integrations SET plugin_config='{"supports_4k":false}'`)
+	if _, err = enable(); err == nil {
+		t.Fatal("activated an unsupported second destination")
+	}
+	exec(`UPDATE request_integrations SET plugin_config='{"supports_4k":true}'`)
 	if _, err = enable(); err != nil {
 		t.Fatalf("explicit dual route: %v", err)
 	}
 
-	exec(`UPDATE request_routes SET hd_integration_id=NULL,uhd_integration_id=NULL,actions='[{"slot":"default","required":true,"integration_id":"desk","variant_id":"ticket"}]'`)
+	exec(`UPDATE request_routes SET hd_integration_id=NULL,uhd_integration_id=NULL,actions='[{"slot":"default","required":true,"integration_id":"desk","variant_id":"standard"}]';
+ INSERT INTO request_integrations(id,capability_id,enabled,supported_media_types)
+ VALUES ('other','legacy',true,ARRAY['movie'])`)
 	state, err = repo.GetRoutingSettings(ctx)
 	if err != nil {
 		t.Fatal(err)
+	}
+	state, err = enable()
+	if err != nil {
+		t.Fatalf("unrelated legacy provider blocked named actions: %v", err)
 	}
 	if _, err = repo.ChangePlanActivation(ctx, MediaTypeMovie, false, state.Revision); err == nil {
 		t.Fatal("paused a route with no legacy representation")

@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	sdkcapability "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/capability"
+	"github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/fulfillment"
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
@@ -147,6 +148,7 @@ type AdminPluginCapability struct {
 // the flags existed.
 type AdminPluginRequestRouter struct {
 	FulfillmentRevision uint32 `json:"fulfillment_revision,omitempty" doc:"Optional planned request protocol revision declared by this router. Omitted on legacy routers."`
+	SupportsResults     bool   `json:"supports_results,omitempty" doc:"The installed capability supports provider results. Describe the connection to discover its variants."`
 	APIKeyOptional      bool   `json:"api_key_optional" doc:"The plugin works without an API key: a request server for it can be saved and tested without one, and gets requests without one"`
 	BaseURLOptional     bool   `json:"base_url_optional" doc:"The plugin works without a base URL: a request server for it can be saved and tested without one"`
 }
@@ -362,6 +364,7 @@ func adminPluginCapabilitiesOf(views []handlers.PluginCapabilityView) ([]AdminPl
 			capability.RequestRouter = &AdminPluginRequestRouter{
 				APIKeyOptional:      v.RequestRouter.GetApiKeyOptional(),
 				FulfillmentRevision: v.RequestRouter.GetFulfillment().GetRevision(),
+				SupportsResults:     fulfillment.SupportsResults(v.RequestRouter.GetFulfillment()),
 				BaseURLOptional:     v.RequestRouter.GetBaseUrlOptional(),
 			}
 		}

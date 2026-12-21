@@ -181,7 +181,10 @@ func recordOmissions(jobs []Target, omissions []PlanOmission) ([]Target, error) 
 		if frozen.Optional {
 			continue
 		}
-		frozen.Omissions = omissions
+		if len(frozen.Omissions)+len(omissions) > fulfillment.MaxJobs {
+			return nil, errPlanUnavailable
+		}
+		frozen.Omissions = append(frozen.Omissions, omissions...)
 		raw, err := json.Marshal(frozen)
 		if err != nil {
 			return nil, err
@@ -355,6 +358,11 @@ func authorizeOffers(plan *v1.PlanRequest, conn *v1.RouterConnection, desc *v1.D
 		if explicit && len(desc.Variants) > 1 && !v.IsDefault && q == Quality1080p {
 			continue
 		}
+		if plan.Host != nil && plan.Source == string(RoutingStandard) {
+			// Standard generates overrides only for older routers. A
+			// negotiated provider applies its own defaults to the title.
+			d.Overrides = nil
+		}
 		overrides, err := structpb.NewStruct(d.Overrides)
 		if err != nil {
 			return nil, err
@@ -430,7 +438,7 @@ func plannedTargets(req Request, byConnection map[string]*destinationPlan, jobs 
 		if err != nil {
 			return nil, err
 		}
-		t := Target{IntegrationID: in.ID, InstanceName: in.Name, Variant: v.Label, Status: StatusQueued, OperationKey: uuid.NewString(), Job: raw, Dispatch: dispatchPrepared, IsAnime: req.IsAnime}
+		t := Target{IntegrationID: in.ID, InstanceName: in.Name, Variant: safeResultLabel(in, v), Status: StatusQueued, OperationKey: uuid.NewString(), Job: raw, Dispatch: dispatchPrepared, IsAnime: req.IsAnime}
 		switch job.Attributes.GetHeight() {
 		case 1080:
 			t.Quality = Quality1080p
@@ -492,20 +500,37 @@ func (s *Service) planOrders(ctx context.Context, req Request, fc *fulfillContex
 	return jobs, true, nil
 }
 
-// Discovery and submission must resolve the same owners and actions. Discovery
-// stops before planning jobs or validating the current execution settings.
-func (s *Service) orderDestinations(ctx context.Context, req Request, fc *fulfillContext) ([]destinationPlan, bool, error) {
-	routes := fc.routesFor(req.MediaType)
-	var selected []chosenAction
+// Only the current discovery pass may supply a preview. Approval and
+// submission reconstruct the selection from the active routes and compare
+// the destination binding before authorizing any work.
+func (s *Service) selectedOrderActions(ctx context.Context, req Request, fc *fulfillContext, routes []Route, preview []chosenAction) ([]chosenAction, error) {
 	intent := req.RequesterChoices.Intent
-	if intent != nil {
+	switch {
+	case intent == nil:
+		if hasActions(routes) {
+			return selectActions(routes, req), nil
+		}
+		return nil, nil
+	case intent.ResultLabel == "":
 		picks, current, err := fc.versionActions(req)
 		if err != nil || current.Binding != intent.Binding {
-			return nil, false, errUnavailableVersion
+			return nil, errUnavailableVersion
 		}
-		selected = picks
-	} else if hasActions(routes) {
-		selected = selectActions(routes, req)
+		return picks, nil
+	case len(preview) > 0:
+		return preview, nil
+	default:
+		return s.savedResultActions(ctx, req, fc)
+	}
+}
+
+// Discovery and submission must resolve the same owners and actions.
+func (s *Service) orderDestinations(ctx context.Context, req Request, fc *fulfillContext, preview ...chosenAction) ([]destinationPlan, bool, error) {
+	routes := fc.routesFor(req.MediaType)
+	intent := req.RequesterChoices.Intent
+	selected, err := s.selectedOrderActions(ctx, req, fc, routes, preview)
+	if err != nil {
+		return nil, false, err
 	}
 	var eligible []Integration
 	for _, in := range fc.integrations {
@@ -519,6 +544,9 @@ func (s *Service) orderDestinations(ctx context.Context, req Request, fc *fulfil
 		if err != nil {
 			return nil, false, err
 		}
+		if !features.matchesProvider(in) {
+			return nil, false, errPlanUnavailable
+		}
 		if features.FulfillmentRevision == 0 {
 			return nil, false, nil
 		}
@@ -526,6 +554,9 @@ func (s *Service) orderDestinations(ctx context.Context, req Request, fc *fulfil
 			return nil, false, errors.New("unsupported request planning revision")
 		}
 		in.supportsResults = features.SupportsResults
+		if fc.standardOn {
+			in = legacyPlanIntegration(in, req.MediaType)
+		}
 		eligible = append(eligible, in)
 	}
 	if len(eligible) == 0 {
@@ -542,7 +573,7 @@ func (s *Service) orderDestinations(ctx context.Context, req Request, fc *fulfil
 	if hasActions(routes) {
 		return selectedDestinations(eligible, selected, uhd, fc.routingRevisions(req.MediaType))
 	}
-	byID := routeDecisionsByConnection(routes, req, allowed, fc.standardOn)
+	byID := routeDecisionsByConnection(routes, req, allowed)
 	if len(routes) > 0 && len(byID) == 0 {
 		return nil, true, errors.New("no destination selected by routing rules")
 	}
@@ -570,7 +601,7 @@ func (s *Service) orderDestinations(ctx context.Context, req Request, fc *fulfil
 	return destinations, uhd, nil
 }
 
-func routeDecisionsByConnection(routes []Route, req Request, allowed []Quality, standard bool) map[string]map[Quality]RouteDecision {
+func routeDecisionsByConnection(routes []Route, req Request, allowed []Quality) map[string]map[Quality]RouteDecision {
 	byID := map[string]map[Quality]RouteDecision{}
 	if len(routes) == 0 {
 		return byID
@@ -581,9 +612,6 @@ func routeDecisionsByConnection(routes []Route, req Request, allowed []Quality, 
 		}
 		if byID[d.IntegrationID] == nil {
 			byID[d.IntegrationID] = map[Quality]RouteDecision{}
-		}
-		if standard {
-			d.Overrides = nil
 		}
 		byID[d.IntegrationID][q] = d
 	}
@@ -708,7 +736,7 @@ func (s *Service) processOrder(ctx context.Context, repo *Repository, req Reques
 	var host *v1.FulfillmentHost
 	if fulfillment.UsesResults(saved.Job) {
 		features, err := s.routerFeatures(ctx, fc, *in.InstallationID, saved.Capability)
-		if err != nil || !features.SupportsResults {
+		if err != nil || !features.SupportsResults || !features.matchesProvider(*in) {
 			return repo.holdOrder(ctx, t, "The original request provider must support this order before it can be processed.")
 		}
 		host = resultsHost()
@@ -765,6 +793,16 @@ func (s *Service) processOrder(ctx context.Context, repo *Repository, req Reques
 }
 
 func (s *Service) claimOrder(ctx context.Context, repo *Repository, req Request, fc *fulfillContext, t Target, saved plannedJob) (bool, error) {
+	if req.RequesterChoices.Intent != nil && saved.Job.ResultId != "" {
+		// Old tier approvals cannot authorize a result added by a later
+		// plugin upgrade. Check the actual job before claiming the write.
+		job := resultRequirement{PluginID: saved.PluginID, CapabilityID: saved.Capability, ResultID: saved.Job.ResultId, Attributes: saved.Job.Attributes}
+		if !slices.ContainsFunc(req.RequesterChoices.RequiredResults, func(r resultRequirement) bool {
+			return r.sameIdentity(job) && fulfillment.EqualRequirements(r.Attributes, job.Attributes)
+		}) {
+			return false, ErrUserBlocked
+		}
+	}
 	if err := s.recheckRequestAccess(ctx, req); err != nil {
 		if errors.Is(err, errUnavailableVersion) || errors.Is(err, ErrForbidden) {
 			return false, ErrUserBlocked

@@ -1,18 +1,17 @@
 import { useId, type KeyboardEvent } from "react";
 import { RadioCardItem, RadioGroup } from "@/components/ui/radio-group";
-import type { RequestOptionOffer, RequestVersionOffer } from "@/api/types";
+import type { RequestOptionOffer } from "@/api/types";
+import { requestChoiceKey, type RequestChoice } from "@/lib/requestOptions";
 import { useVersionLabel } from "@/hooks/useVersionLabel";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 
-function IncludedVersions({ versions }: { versions?: string[] }) {
+function IncludedVersions({ names }: { names?: string[] }) {
   const t = useT();
-  const label = useVersionLabel();
-  if (!versions?.length) return null;
-  const names = versions.map(label).join(" + ");
+  if (!names?.length) return null;
   return (
-    <p className="text-muted-foreground text-xs">
-      {t("web.requests.versions.included", { names })}
+    <p className="text-muted-foreground text-xs wrap-anywhere">
+      {t("web.requests.versions.included", { names: names.join(" + ") })}
     </p>
   );
 }
@@ -24,27 +23,32 @@ export function RequestedVersion({
 }: {
   compact?: boolean;
   asTerm?: boolean;
-  request: Pick<RequestOptionOffer, "requested_version" | "included_versions">;
+  request: Pick<RequestOptionOffer, "requested_version" | "included_versions" | "result_labels">;
 }) {
   const t = useT();
   const label = useVersionLabel();
-  if (!request.requested_version) return null;
+  const primary =
+    request.result_labels?.[0] ?? (request.requested_version && label(request.requested_version));
+  if (!primary) return null;
+  const included = request.result_labels?.length
+    ? request.result_labels.slice(1)
+    : request.included_versions?.map(label);
   if (compact)
     return (
       <div className="text-muted-foreground text-xs wrap-anywhere">
-        {label(request.requested_version)}
-        <IncludedVersions versions={request.included_versions} />
+        <bdi>{primary}</bdi>
+        <IncludedVersions names={included} />
       </div>
     );
   const title = t("web.requests.versions.requested");
-  const value = <span className="font-medium">{label(request.requested_version)}</span>;
+  const value = <bdi className="min-w-0 font-medium wrap-anywhere">{primary}</bdi>;
   if (asTerm)
     return (
       <>
         <dt className="text-muted-foreground">{title}</dt>
         <dd className="min-w-0 space-y-1 wrap-anywhere">
           {value}
-          <IncludedVersions versions={request.included_versions} />
+          <IncludedVersions names={included} />
         </dd>
       </>
     );
@@ -54,7 +58,7 @@ export function RequestedVersion({
         <span className="text-muted-foreground">{title}</span>
         {value}
       </div>
-      <IncludedVersions versions={request.included_versions} />
+      <IncludedVersions names={included} />
     </div>
   );
 }
@@ -94,8 +98,8 @@ export function RequestVersionPicker({
   disabled,
   stale,
 }: {
-  versions: RequestVersionOffer[];
-  selected?: RequestVersionOffer;
+  versions: RequestChoice[];
+  selected?: RequestChoice;
   onVersion: (value: string) => void;
   disabled?: boolean;
   stale: boolean;
@@ -124,20 +128,23 @@ export function RequestVersionPicker({
       ) : null}
       <RadioGroup
         aria-labelledby={groupId}
-        value={selected?.version ?? ""}
+        value={selected ? requestChoiceKey(selected) : ""}
         onValueChange={onVersion}
         onKeyDownCapture={moveVersion}
         disabled={disabled}
         className="gap-2"
       >
-        {versions.map(({ version }) => {
+        {versions.map((choice) => {
+          const version = requestChoiceKey(choice);
           const hint =
-            version === "both"
-              ? t("web.requests.versions.copies")
-              : version === "uhd"
-                ? t("web.requests.versions.ultra")
-                : t("web.requests.versions.profile");
-          const title = label(version);
+            "id" in choice
+              ? undefined
+              : choice.version === "both"
+                ? t("web.requests.versions.copies")
+                : choice.version === "uhd"
+                  ? t("web.requests.versions.ultra")
+                  : t("web.requests.versions.profile");
+          const title = "id" in choice ? choice.label : label(choice.version);
           return (
             <RadioCardItem
               key={version}
@@ -161,11 +168,13 @@ export function RequestVersionPicker({
             : "group-data-[side=top]/versions:min-h-4",
         )}
       >
-        <IncludedVersions versions={selected?.includes} />
+        <IncludedVersions
+          names={selected && "id" in selected ? selected.includes : selected?.includes?.map(label)}
+        />
         {selected ? (
           <p className="text-muted-foreground text-xs">
             {selected.requires_approval
-              ? selected.version === "both"
+              ? "version" in selected && selected.version === "both"
                 ? t("web.requests.versions.approveBoth")
                 : t("web.requests.versions.approval")
               : t("web.requests.versions.automatic")}

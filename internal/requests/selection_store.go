@@ -93,6 +93,23 @@ func (r *Repository) ListActiveSelections(ctx context.Context, media MediaType, 
 	return out, tx.Commit(ctx)
 }
 
+// Only transfer follows or retire a failed row when this request promises
+// the same results, with the same requirements, over exactly the same scope.
+func sameFollowedSelection(a, b *Request) bool {
+	if !slices.Equal(normalizeSeasons(a.Seasons), normalizeSeasons(b.Seasons)) {
+		return false
+	}
+	left, okA := selectionResults(a, false)
+	right, okB := selectionResults(b, false)
+	if !okA || !okB {
+		return false
+	}
+	if len(left) == 0 && len(right) == 0 {
+		return requestVersion(a, false) == requestVersion(b, false)
+	}
+	return sameResults(left, right)
+}
+
 func checkSelection(ctx context.Context, tx pgx.Tx, candidate *Request, automatic bool) ([]string, error) {
 	var failed []string
 	selections, err := readSelections(ctx, tx, candidate.MediaType, []int{candidate.TMDBID}, true)
@@ -104,8 +121,7 @@ func checkSelection(ctx context.Context, tx pgx.Tx, candidate *Request, automati
 			continue
 		}
 		if other.Outcome == OutcomeFailed {
-			if requestVersion(other, false) == requestVersion(candidate, false) &&
-				slices.Equal(normalizeSeasons(other.Seasons), normalizeSeasons(candidate.Seasons)) {
+			if sameFollowedSelection(other, candidate) {
 				failed = append(failed, other.ID)
 			}
 			continue
@@ -115,4 +131,40 @@ func checkSelection(ctx context.Context, tx pgx.Tx, candidate *Request, automati
 		}
 	}
 	return failed, nil
+}
+
+// Planning can add optional work after approval. Another viewer may have
+// reserved that result in the meantime. Settle ownership under the same
+// title lock as create and retry, before any provider can receive a job.
+func reservePlannedOrders(ctx context.Context, tx pgx.Tx, id string, jobs []Target) ([]Target, error) {
+	req, err := getRequest(ctx, tx, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := lockTitle(ctx, tx, req); err != nil {
+		return nil, err
+	}
+	rows, err := readSelections(ctx, tx, req.MediaType, []int{req.TMDBID}, true)
+	if err != nil {
+		return nil, err
+	}
+	others := slices.DeleteFunc(rows[req.TMDBID], func(r *Request) bool { return r.ID == id || r.Outcome != OutcomeActive })
+	if len(others) == 0 {
+		return jobs, nil
+	}
+	var kept []Target
+	var omitted []PlanOmission
+	for _, t := range jobs {
+		candidate := Request{Seasons: req.Seasons, Targets: []Target{t}}
+		if !conflictsWith(candidate, others) {
+			kept = append(kept, t)
+			continue
+		}
+		order, err := readStoredPlan(t.Job)
+		if err != nil || !order.Optional {
+			return nil, errUnavailableVersion
+		}
+		omitted = append(omitted, PlanOmission{IntegrationID: t.IntegrationID, Variant: t.Variant, Reason: "An active request already covers this copy."})
+	}
+	return recordOmissions(kept, omitted)
 }

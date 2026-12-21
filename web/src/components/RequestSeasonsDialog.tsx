@@ -1,11 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
-import type {
-  RequestMediaDetail,
-  RequestMediaSeason,
-  RequestVersion,
-  RequestVersionOffer,
-} from "@/api/types";
+import type { RequestMediaDetail, RequestMediaSeason } from "@/api/types";
+import { requestChoiceKey, type RequestChoice, type RequestChoiceKey } from "@/lib/requestOptions";
 import { RequestVersionPicker } from "@/components/RequestVersion";
 import { RequestOptionFields } from "@/components/RequestOptionFields";
 import { optionsChanged, useRequestPicks } from "@/hooks/useRequestOptionPrompt";
@@ -42,9 +38,9 @@ import { useT, type Translate } from "@/i18n";
 interface RequestSeasonsDialogProps {
   open: boolean;
   children?: ReactNode;
-  initialVersion?: RequestVersion;
+  initialVersion?: RequestChoiceKey;
   /** A different version can be requested even when the title already plays. */
-  upgrade?: { versions: RequestVersionOffer[]; busy: boolean; refresh: () => unknown };
+  upgrade?: { versions: RequestChoice[]; busy: boolean; refresh: () => unknown };
   onOpenChange: (open: boolean) => void;
   tmdbID: number;
   /** Names the series while its detail loads. */
@@ -83,10 +79,10 @@ export function RequestSeasonsDialog({
 
   // The title offer determines eligible seasons. Only the scoped offer
   // below may supply profile choices and a submission token.
-  const [tier, setTier] = useState(
-    upgrade?.versions.length === 1 ? upgrade.versions[0]?.version : undefined,
+  const [choiceKey, setChoiceKey] = useState<string | undefined>(
+    upgrade?.versions.length === 1 ? requestChoiceKey(upgrade.versions[0]!) : undefined,
   );
-  const version = upgrade?.versions.find((candidate) => candidate.version === tier);
+  const version = upgrade?.versions.find((candidate) => requestChoiceKey(candidate) === choiceKey);
   const availableSeasons = upgrade ? (version?.available_seasons ?? []) : undefined;
   const regular = detail?.seasons ?? [];
   const seasons = availableSeasons
@@ -128,7 +124,7 @@ export function RequestSeasonsDialog({
     settings.offer,
     stale,
     !!upgrade || !!initialVersion || requireVersion,
-    version?.version ?? initialVersion,
+    version ? requestChoiceKey(version) : initialVersion,
   );
 
   const close = (next: boolean) => {
@@ -154,7 +150,7 @@ export function RequestSeasonsDialog({
             reset();
             setStale(true);
             if (upgrade) {
-              setTier(undefined);
+              setChoiceKey(undefined);
               setPicked(null);
               void upgrade.refresh();
             } else void settings.refresh();
@@ -183,7 +179,7 @@ export function RequestSeasonsDialog({
             stale={stale}
             disabled={upgrade.busy || createRequest.isPending}
             onVersion={(value) => {
-              setTier(upgrade.versions.find((v) => v.version === value)?.version);
+              setChoiceKey(value);
               setPicked(null);
               setStale(false);
               reset();

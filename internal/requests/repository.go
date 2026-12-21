@@ -69,6 +69,24 @@ func (r *Repository) UpdateSettings(ctx context.Context, settings Settings) (Set
 	return r.updateSettings(ctx, r.pool, settings, -1, nil)
 }
 
+// Replace only the keys the editor understands, in the same statement that
+// checks the revision. Older editors send tiers without a results map. An
+// explicit empty map clears all results and leaves no empty policy on disk.
+func (p *VersionPolicy) edit() (*VersionPolicy, []string) {
+	if p == nil {
+		return nil, []string{}
+	}
+	keys := []string{"standard", "uhd"}
+	if p.Results == nil {
+		return p, keys
+	}
+	next := *p
+	if len(next.Results) == 0 {
+		next.Results = nil
+	}
+	return &next, append(keys, "results")
+}
+
 // updateSettings writes the settings row when its revision still equals
 // expected (-1 skips the check). A nil watchlist keeps the stored
 // watchlist_requests value, true on a first write.
@@ -80,6 +98,7 @@ func (r *Repository) updateSettings(ctx context.Context, exec requestExecutor, s
 		settings.GlobalMaxRequests = 0
 	}
 
+	policy, keys := settings.VersionPolicy.edit()
 	var s Settings
 	err := exec.QueryRow(ctx, `
 		INSERT INTO request_settings (
@@ -93,13 +112,13 @@ func (r *Repository) updateSettings(ctx context.Context, exec requestExecutor, s
 			global_window_days = EXCLUDED.global_window_days,
 			global_auto_approval_enabled = EXCLUDED.global_auto_approval_enabled,
 			force_dual_quality = EXCLUDED.force_dual_quality,
-			version_policy = COALESCE($8::jsonb, request_settings.version_policy),
+			version_policy = (request_settings.version_policy - $9::text[]) || EXCLUDED.version_policy,
             watchlist_requests = COALESCE($7::boolean, request_settings.watchlist_requests),
 			updated_at = now()
 		WHERE $6::bigint = -1 OR request_settings.revision = $6
 		RETURNING requests_enabled, global_max_requests, global_window_days,
 		          global_auto_approval_enabled, force_dual_quality, watchlist_requests, updated_at, revision, version_policy
-	`, settings.RequestsEnabled, settings.GlobalMaxRequests, settings.GlobalWindowDays, settings.GlobalAutoApprovalEnabled, settings.ForceDualQuality, expected, watchlist, settings.VersionPolicy).
+	`, settings.RequestsEnabled, settings.GlobalMaxRequests, settings.GlobalWindowDays, settings.GlobalAutoApprovalEnabled, settings.ForceDualQuality, expected, watchlist, policy, keys).
 		Scan(&s.RequestsEnabled, &s.GlobalMaxRequests, &s.GlobalWindowDays, &s.GlobalAutoApprovalEnabled, &s.ForceDualQuality, &s.WatchlistRequests, &s.UpdatedAt, &s.Revision, &s.VersionPolicy)
 	if err != nil {
 		return Settings{}, fmt.Errorf("update request settings: %w", err)
@@ -146,6 +165,7 @@ func (r *Repository) upsertUserLimit(ctx context.Context, exec requestExecutor, 
 	}
 	var row UserLimit
 	var scannedMax, scannedWindow sql.NullInt64
+	policy, keys := limit.VersionPolicy.edit()
 	err := exec.QueryRow(ctx, `
 		INSERT INTO request_user_limits (
 			user_id, limit_mode, max_requests, window_days, approval_mode, updated_at, version_policy
@@ -156,11 +176,11 @@ func (r *Repository) upsertUserLimit(ctx context.Context, exec requestExecutor, 
 			max_requests = EXCLUDED.max_requests,
 			window_days = EXCLUDED.window_days,
 			approval_mode = EXCLUDED.approval_mode,
-            version_policy = COALESCE($7::jsonb, request_user_limits.version_policy),
+			version_policy = (request_user_limits.version_policy - $8::text[]) || EXCLUDED.version_policy,
 			updated_at = now()
 		WHERE $6::bigint = -1 OR request_user_limits.revision = $6
 		RETURNING user_id, limit_mode, max_requests, window_days, approval_mode, updated_at, revision, version_policy
-	`, limit.UserID, limit.LimitMode, max, window, limit.ApprovalMode, expected, limit.VersionPolicy).
+	`, limit.UserID, limit.LimitMode, max, window, limit.ApprovalMode, expected, policy, keys).
 		Scan(&row.UserID, &row.LimitMode, &scannedMax, &scannedWindow, &row.ApprovalMode, &row.UpdatedAt, &row.Revision, &row.VersionPolicy)
 	if err != nil {
 		return nil, fmt.Errorf("upsert request user limit: %w", err)
@@ -829,13 +849,16 @@ func sameVersionForReview(prior, next *VersionIntent, approving bool) bool {
 		return prior == next
 	}
 	return prior.Selection == next.Selection && prior.Binding == next.Binding &&
+		prior.ResultLabel == next.ResultLabel && slices.Equal(prior.ResultRefs, next.ResultRefs) &&
 		slices.Equal(prior.Includes, next.Includes) &&
 		(prior.RequiresApproval == next.RequiresApproval || approving && next.RequiresApproval)
 }
 
 func (r *Repository) SavePending(ctx context.Context, prior Request, status Status, actor Viewer, choices RequesterChoices, review bool) (*Request, error) {
 	approving := status == StatusApproved && actor.IsAdmin
-	if !sameVersionForReview(prior.RequesterChoices.Intent, choices.Intent, approving) {
+	sameRequirements := sameResults(prior.RequesterChoices.RequiredResults, choices.RequiredResults)
+	if !sameVersionForReview(prior.RequesterChoices.Intent, choices.Intent, approving) ||
+		!sameRequirements && (prior.RequesterChoices.Intent != nil || len(prior.RequesterChoices.RequiredResults) > 0) {
 		return nil, ErrInvalidState
 	}
 	reserved := prior.RequesterChoices.AutomaticVersion
@@ -848,7 +871,7 @@ func (r *Repository) SavePending(ctx context.Context, prior Request, status Stat
 	}
 	defer tx.Rollback(ctx)
 
-	if choices.AutomaticVersion != reserved {
+	if choices.AutomaticVersion != reserved || !sameRequirements {
 		// A changed automatic route must compete with new admissions before
 		// any selection row is locked. The UPDATE still guards the snapshot.
 		prior.RequesterChoices = choices
@@ -1300,7 +1323,12 @@ func (r *Repository) ListIntegrations(ctx context.Context) ([]Integration, error
 }
 
 func (r *Repository) listIntegrations(ctx context.Context, exec requestExecutor) ([]Integration, error) {
-	rows, err := exec.Query(ctx, `SELECT `+integrationColumns+` FROM request_integrations ORDER BY name`)
+	return r.integrationsExcept(ctx, exec, nil)
+}
+
+func (r *Repository) integrationsExcept(ctx context.Context, exec requestExecutor, exclude *string) ([]Integration, error) {
+	rows, err := exec.Query(ctx, `SELECT `+integrationColumns+` FROM request_integrations
+		WHERE $1::text IS NULL OR id <> $1 ORDER BY name`, exclude)
 	if err != nil {
 		return nil, fmt.Errorf("list request integrations: %w", err)
 	}
@@ -1419,7 +1447,7 @@ func (r *Repository) updateIntegration(ctx context.Context, exec requestExecutor
 			return nil, fmt.Errorf("lock request integration: %w", err)
 		}
 		if hasKey && !sameIntegrationBaseURL(i.BaseURL, storedBaseURL) {
-			return nil, &ValidationError{FieldErrors: map[string]string{fieldAPIKey: integrationKeyReentry}}
+			return nil, &ValidationError{FieldErrors: map[string]string{fieldKeyRef: integrationKeyReentry}}
 		}
 	}
 	row := exec.QueryRow(ctx, `
@@ -1443,10 +1471,8 @@ func (r *Repository) updateIntegration(ctx context.Context, exec requestExecutor
 	return &out, nil
 }
 
-// SaveIntegrationWithDefaults creates/updates the instance in a single
-// transaction. The host no longer enforces a single HD/4K default per kind;
-// the request_router plugin's RouteTargets picks the first is_default
-// connection from plugin_config, so the save path is a plain insert-or-update.
+// SaveIntegrationWithDefaults serializes server edits, fallback creation
+// and routing mode changes under the same advisory lock.
 func (r *Repository) SaveIntegrationWithDefaults(ctx context.Context, in Integration, isCreate bool) (*Integration, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -1458,20 +1484,18 @@ func (r *Repository) SaveIntegrationWithDefaults(ctx context.Context, in Integra
 	if err != nil {
 		return nil, err
 	}
-	var out *Integration
+	var out, created *Integration
 	if isCreate {
 		if err = cfg.validateProfileActivation(in.ProfilePolicies, nil); err != nil {
 			return nil, err
 		}
 		out, err = r.insertIntegration(ctx, tx, in)
-		if err == nil {
-			err = defaultFirstServer(ctx, tx, out)
-		}
+		created = out
 	} else if err = ensureRoutesStillFit(ctx, tx, in, cfg); err == nil {
 		out, err = r.updateIntegration(ctx, tx, in)
 	}
 	if err == nil {
-		err = r.finishServerRouting(ctx, tx, before, cfg.Mode)
+		err = r.finishServerRouting(ctx, tx, before, cfg.Mode, created)
 	}
 	if err != nil {
 		return nil, err
@@ -1482,50 +1506,25 @@ func (r *Repository) SaveIntegrationWithDefaults(ctx context.Context, in Integra
 	return out, nil
 }
 
-// otherServerServes is true when an enabled request server other than $1
-// takes the media type $2 ('movie' or 'series'): one of the matching kind, or
-// a connection of another plugin (Seerr, say) that serves it.
-const otherServerServes = `EXISTS (
-	SELECT 1 FROM request_integrations i
-	WHERE i.id <> $1 AND i.enabled
-	  AND CASE WHEN coalesce(i.plugin_config->>'service_kind', '') <> ''
-	           THEN i.plugin_config->>'service_kind' = CASE $2::text WHEN 'movie' THEN 'radarr' ELSE 'sonarr' END
-	           ELSE cardinality(i.supported_media_types) = 0 OR $2::text = ANY(i.supported_media_types) END)`
-
-// lockServerRouting orders adding and deleting the servers of a kind, so
-// deleting the only Radarr while another is added cannot leave movies with no
-// Everything else.
-func lockServerRouting(ctx context.Context, tx pgx.Tx, kind string) error {
-	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('request-routes-first-server:' || $1))`, kind)
-	return err
-}
-
-// defaultFirstServer makes the first Radarr (Sonarr) server added the
-// destination of Everything else for movies (series), when that media type has
-// none and no other server takes it: a single-server setup then needs no
-// routing. A server flagged 4K is left alone, since Everything else needs an
-// HD server. Later servers change nothing.
-func defaultFirstServer(ctx context.Context, tx pgx.Tx, in *Integration) error {
-	kind, _ := in.PluginConfig[configServiceKind].(string)
-	mediaType := map[string]MediaType{kindRadarr: MediaTypeMovie, kindSonarr: MediaTypeSeries}[kind]
-	if mediaType == "" || !in.Enabled {
+// defaultFirstServer preserves implicit fallback creation for a legacy
+// destination only. All enabled providers count when deciding which
+// media types are already served.
+func defaultFirstServer(ctx context.Context, tx pgx.Tx, in Integration, integrations []Integration) error {
+	media := legacyMediaType(in)
+	if media == "" || !in.Enabled || !serverServes(in, media) || is4KServer(in) {
 		return nil
 	}
-	for _, key := range []string{configIs4K, configIsDefault4K} {
-		if flagged, _ := in.PluginConfig[key].(bool); flagged {
+	for _, other := range integrations {
+		if other.ID != in.ID && other.Enabled && serverServes(other, media) {
 			return nil
 		}
 	}
-	if err := lockServerRouting(ctx, tx, kind); err != nil {
-		return err
-	}
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO request_routes (id, media_type, position, name, is_fallback, hd_integration_id)
-		SELECT $3, $2::text, 1000, $4, true, $1
-		WHERE NOT `+otherServerServes+`
+		VALUES ($1, $2, 1000, $3, true, $4)
 		ON CONFLICT DO NOTHING
-	`, in.ID, mediaType, FallbackRouteID(mediaType), fallbackRouteName); err != nil {
-		return fmt.Errorf("route everything else to the first %s server: %w", kind, err)
+	`, FallbackRouteID(media), media, fallbackRouteName, in.ID); err != nil {
+		return fmt.Errorf("create first request destination: %w", err)
 	}
 	return nil
 }
@@ -1549,10 +1548,10 @@ func (r *Repository) DeleteIntegration(ctx context.Context, id string) error {
 // deleteIntegration deletes a server. The caller holds the routing mode lock,
 // taken before any row lock as every server write does.
 func (r *Repository) deleteIntegration(ctx context.Context, tx pgx.Tx, id string) error {
-	var enabled bool
+	var removed Integration
 	if err := tx.QueryRow(ctx, `
-		SELECT enabled FROM request_integrations WHERE id = $1 FOR UPDATE
-	`, id).Scan(&enabled); err != nil {
+		SELECT enabled, plugin_id, capability_id, plugin_config FROM request_integrations WHERE id = $1 FOR UPDATE
+	`, id).Scan(&removed.Enabled, &removed.PluginID, &removed.CapabilityID, &removed.PluginConfig); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -1581,16 +1580,19 @@ func (r *Repository) deleteIntegration(ctx context.Context, tx pgx.Tx, id string
 		return fmt.Errorf("check integration targets: %w", err)
 	}
 
-	// The last server of its kind can go with the Everything else that
-	// only it served (made for it when it was added), as long as no rule
-	// routes that media type; the media type then has no routing.
-	var kind string
-	if err := tx.QueryRow(ctx, `SELECT coalesce(plugin_config->>'service_kind', '') FROM request_integrations WHERE id = $1`, id).Scan(&kind); err != nil {
-		return fmt.Errorf("read request integration kind: %w", err)
+	// Keep explicit rules when another destination can take this media.
+	// A tier fallback is specific to tiered servers. Removing its last such
+	// server restores provider routing, subject to the delegation check below.
+	remaining, err := r.integrationsExcept(ctx, tx, &id)
+	if err != nil {
+		return err
 	}
-	if kind != "" {
-		if err := lockServerRouting(ctx, tx, kind); err != nil {
-			return err
+	var alone []string
+	for _, media := range standardMediaTypes {
+		if !slices.ContainsFunc(remaining, func(other Integration) bool {
+			return (selfRouted(removed) || !selfRouted(other)) && serverServes(other, media)
+		}) {
+			alone = append(alone, string(media))
 		}
 	}
 	if _, err := tx.Exec(ctx, `
@@ -1600,11 +1602,8 @@ func (r *Repository) deleteIntegration(ctx context.Context, tx pgx.Tx, id string
 		  AND coalesce(f.hd_integration_id, $1) = $1
 		  AND coalesce(f.uhd_integration_id, $1) = $1
 		  AND NOT EXISTS (SELECT 1 FROM request_routes r WHERE r.media_type = f.media_type AND NOT r.is_fallback)
-		  AND NOT EXISTS (
-			SELECT 1 FROM request_integrations i
-			WHERE i.id <> $1
-			  AND i.plugin_config->>'service_kind' = CASE f.media_type WHEN 'movie' THEN 'radarr' ELSE 'sonarr' END)
-	`, id); err != nil {
+		  AND f.media_type = ANY($2) AND f.actions = '[]'::jsonb
+	`, id, alone); err != nil {
 		return fmt.Errorf("clear sole server's route: %w", err)
 	}
 
@@ -1659,7 +1658,7 @@ func (r *Repository) deleteIntegration(ctx context.Context, tx pgx.Tx, id string
 	if liveOrders > 0 {
 		return &InvalidStateError{Detail: "This server has unresolved orders. Restore the original connection and check the orders before deleting it."}
 	}
-	if liveRequests > 0 && enabled && !unbound {
+	if liveRequests > 0 && removed.Enabled && !unbound {
 		detail := "1 request is still in progress on this server. Let it finish, or disable the server first: deleting a disabled server marks it failed so it can be retried."
 		if liveRequests > 1 {
 			detail = strconv.Itoa(liveRequests) + " requests are still in progress on this server. Let them finish, or disable the server first: deleting a disabled server marks them failed so they can be retried."
@@ -1678,10 +1677,6 @@ func (r *Repository) deleteIntegration(ctx context.Context, tx pgx.Tx, id string
 	}
 	// Deleting the sole destination can remove Everything else as well.
 	// Keep both rows if the remaining servers cannot delegate safely.
-	remaining, err := r.listIntegrations(ctx, tx)
-	if err != nil {
-		return err
-	}
 	layout, _ := standardLayout(remaining)
 	return checkProfileDelegation(ctx, tx, routing.Mode, remaining, layout)
 }

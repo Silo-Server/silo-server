@@ -32,6 +32,8 @@ import {
   serverReady,
   serverRouteUsage,
   serverServesMediaType,
+  serverFitsTier,
+  serverTypeLabel,
   type RequestRouterInstallation,
 } from "./requestServerModel";
 
@@ -43,6 +45,8 @@ function server(id: string, name: string, kind: "radarr" | "sonarr", extra = {})
     base_url: "",
     has_api_key: true,
     installation_id: 1,
+    plugin_id: "silo.requests.arr",
+    capability_id: "arr",
     plugin_config: { service_kind: kind },
     ...extra,
   } as RequestIntegration;
@@ -248,6 +252,23 @@ describe("routing warnings", () => {
       routingWarnings(input({ forceDual: true, fallback: fallback("s1", "s2", "series") })).size,
     ).toBe(0);
   });
+
+  it("reports a missing server by custom action even when no legacy tier is set", () => {
+    const custom = {
+      slot: "dub",
+      required: true,
+      skip: false,
+      variant_id: "fr",
+      integration_id: "gone",
+    };
+    const warnings = routingWarnings(
+      input({
+        fallback: { ...fallback(undefined, undefined, "series"), actions: [custom] },
+        forceDual: true,
+      }),
+    );
+    expect(warnings.get("fallback-series")?.map((w) => w.key)).toEqual(["missing-gone"]);
+  });
 });
 
 describe("request routing bodies", () => {
@@ -365,6 +386,22 @@ describe("request servers", () => {
     const other = { supported_media_types: ["series"] } as unknown as RequestIntegration;
     expect(serverServesMediaType(other, "series")).toBe(true);
     expect(serverServesMediaType(other, "movie")).toBe(false);
+    const desk = {
+      ...radarr,
+      supported_media_types: ["series"],
+      plugin_config: { service_kind: "radarr", is_4k: true },
+    };
+    for (const owner of [
+      { plugin_id: "desk" },
+      { capability_id: "desk" },
+      { plugin_id: undefined },
+    ]) {
+      const generic = { ...desk, ...owner };
+      expect(serverServesMediaType(generic, "series")).toBe(true);
+      expect(serverServesMediaType(generic, "movie")).toBe(false);
+      expect(serverFitsTier(generic, "hd")).toBe(true);
+      expect(serverTypeLabel(generic, [])).not.toBe("Radarr");
+    }
   });
 
   it("lists where a server is used", () => {
@@ -432,11 +469,14 @@ describe("request servers", () => {
         },
       ],
     } as unknown as PluginAdminForm;
-    const fields = overrideFields(form, { service_kind: "sonarr" });
+    const fields = overrideFields(form, sonarr);
     expect(fields.map((f) => f.key)).toEqual(["tags", "root_folder", "series_type"]);
     const split = splitOverrideFields(fields);
     expect(split.inline.map((f) => f.key)).toEqual(["root_folder", "tags"]);
     expect(split.more.map((f) => f.key)).toEqual(["series_type"]);
+    const generic = overrideFields(form, { ...sonarr, plugin_id: "unrelated" });
+    expect(generic.map((field) => field.key)).toContain("service_kind");
+    expect(generic.map((field) => field.key)).toContain("is_default");
   });
 });
 

@@ -1,5 +1,4 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { joinList } from "@/lib/appLocale";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { Link } from "react-router";
 
@@ -61,85 +60,45 @@ import {
   useRequestRouting,
   useUpdateRequestIntegration,
 } from "@/hooks/queries/admin/requests";
-import { numberText, useT, type Translate } from "@/i18n";
+import { numberText, useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 import { ServerProfiles } from "./RequestProfilePolicy";
 import { RequestOptionPolicy } from "./RequestOptionPolicy";
 import { RequestServerBadge } from "./RequestServerBadge";
 import { FieldError } from "./RequestRouteFields";
-import { supportedMediaTypesForConfig } from "./requestIntegrationMediaTypes";
+import {
+  detectedService,
+  FOUR_K_KEY,
+  isLegacyArr,
+  isLegacySeerr,
+  legacyConnectedMessage,
+  legacyMediaType,
+  RETIRED_DEFAULT_KEYS,
+  ROUTING_OWNED_CONFIG_KEYS,
+  serverIs4K,
+  serverKind,
+  serviceKindLabel,
+  SERVICE_KIND_KEY,
+} from "@/lib/adminRequestRouterLegacy";
 import {
   applyConnectionSuggestions,
   installationOptionLabel,
   installationOptionValue,
-  ROUTING_OWNED_CONFIG_KEYS,
   serverConfigSchema,
   serverInstallation,
-  serverKind,
   serverDeleteBlockers,
   serverNeedsAPIKey,
   serverNeedsBaseURL,
   serverReady,
   serverRouteUsage,
   serverTypeLabel,
-  serviceKindLabel,
   standardServerUsage,
-  SERVICE_KIND_KEY,
   type RequestRouterInstallation,
 } from "./requestServerModel";
 import { SETTINGS_CONTROL_WIDTH, SettingFieldRow } from "./SettingField";
 
-/** An example address for the URL field. */
-const URL_PLACEHOLDER = "http://192.168.1.10:8989";
-
-/** The plugin config key that marks a server as the 4K one. */
-const FOUR_K_KEY = "is_4k";
-
-/** The plugin's per-kind default switches, which routing replaced. */
-const RETIRED_DEFAULT_KEYS = ["is_default", "is_default_4k"] as const;
-
-/**
- * The service the plugin found at the address, e.g. Sonarr 4.0.14. Plugins
- * that detect it answer one `service_kind` option; older ones answer none.
- */
-function detectedService(options: RequestIntegrationOptions) {
-  const found = options[SERVICE_KIND_KEY];
-  return found?.length === 1 ? found[0] : undefined;
-}
-
-/**
- * The Test result in words. Sonarr and Radarr answer with their quality
- * profiles and root folders; another plugin's options are just counted.
- */
-function connectedMessage(t: Translate, options: RequestIntegrationOptions): string {
-  const profiles = options.quality_profile_id?.length;
-  const folders = options.root_folder?.length;
-  const parts = [
-    profiles !== undefined
-      ? t("web.admin.settings.requests.serverEditor.qualityProfiles", {
-          count: profiles,
-          count_text: profiles,
-        })
-      : null,
-    folders !== undefined
-      ? t("web.admin.settings.requests.serverEditor.rootFolders", {
-          count: folders,
-          count_text: folders,
-        })
-      : null,
-  ].filter((part): part is string => Boolean(part));
-  const detected = detectedService(options);
-  const lead = detected
-    ? t("web.admin.settings.requests.serverEditor.testDetected", { service: detected.label })
-    : t("web.admin.settings.requests.serverEditor.testConnected");
-  return parts.length > 0
-    ? t("web.admin.settings.requests.serverEditor.testResult", {
-        result: lead,
-        details: joinList(parts),
-      })
-    : lead;
-}
+const URL_PLACEHOLDER = "https://example.com";
 
 /**
  * Why a probe failed, in the editor's terms: messages for the URL and API
@@ -614,13 +573,11 @@ export function RequestServerEditor({
   const connectionFields =
     needsBaseURL && needsAPIKey ? "both" : needsBaseURL ? "url" : needsAPIKey ? "key" : "none";
   const fieldTypes = useMemo(() => parseFieldTypes(jsonSchema), [jsonSchema]);
-  // The Sonarr/Radarr plugin's "4K instance" switch. Routing owns the
-  // plugin's other default switches, so the editor shows this one itself.
+  const owner = { plugin_id: selected?.pluginID, capability_id: selected?.capability.id };
+  const legacyArr = !planned && isLegacyArr(owner);
   const offers4K =
-    !planned && Boolean(descriptor?.fields?.some((field) => field.key === FOUR_K_KEY));
-  const is4K = [FOUR_K_KEY, "is_default_4k"].some(
-    (key) => pluginConfig[key] === true || pluginConfig[key] === "true",
-  );
+    legacyArr && Boolean(descriptor?.fields?.some((field) => field.key === FOUR_K_KEY));
+  const is4K = serverIs4K({ ...owner, plugin_config: pluginConfig });
 
   const {
     options,
@@ -656,7 +613,7 @@ export function RequestServerEditor({
   // Both this and detection below update from the latest config, so the
   // first probe's defaults and detected type land together.
   useEffect(() => {
-    if (!descriptor || planned) return;
+    if (!descriptor || !legacyArr) return;
     setPluginConfig((current) => {
       const patch: Record<string, unknown> = {};
       for (const field of descriptor.fields) {
@@ -670,18 +627,18 @@ export function RequestServerEditor({
       }
       return Object.keys(patch).length > 0 ? { ...current, ...patch } : current;
     });
-  }, [options, descriptor, planned]);
+  }, [options, descriptor, legacyArr]);
 
   // A plugin that tells Sonarr from Radarr sets the type from what answered,
   // and names an unnamed server after it. A server routing sends requests to
   // keeps its type; a different answer is only shown as a warning.
-  const detected = planned ? undefined : detectedService(options);
+  const detected = legacyArr ? detectedService(options) : undefined;
   const detectedKind = detected?.value ?? "";
   const kindField = descriptor?.fields.find((field) => field.key === SERVICE_KIND_KEY);
   const detectsKind = Boolean(
     detectedKind && kindField?.options?.some((option) => option.value === detectedKind),
   );
-  const currentKind = serverKind({ plugin_config: pluginConfig });
+  const currentKind = serverKind({ ...owner, plugin_config: pluginConfig });
   const kindMismatch =
     detectsKind && typeLock !== undefined && currentKind !== "" && currentKind !== detectedKind
       ? t("web.admin.settings.requests.serverEditor.kindMismatch", {
@@ -696,7 +653,7 @@ export function RequestServerEditor({
   useEffect(() => {
     if (!detectsKind || typeLock !== undefined) return;
     setPluginConfig((current) =>
-      serverKind({ plugin_config: current }) === detectedKind
+      current[SERVICE_KIND_KEY] === detectedKind
         ? current
         : { ...current, [SERVICE_KIND_KEY]: detectedKind },
     );
@@ -778,9 +735,9 @@ export function RequestServerEditor({
       if (loaded)
         setTest({
           ok: true,
-          message: planned
-            ? t("web.admin.settings.requests.serverEditor.testConnected")
-            : connectedMessage(t, loaded),
+          message: legacyArr
+            ? legacyConnectedMessage(t, loaded)
+            : t("web.admin.settings.requests.serverEditor.testConnected"),
         });
     } catch (error) {
       const problem = probeProblem(error);
@@ -820,11 +777,16 @@ export function RequestServerEditor({
     // server that changes kind would carry its hidden default switches into
     // the other kind, where they can clash with a server the admin cannot fix
     // from here. Routing decides defaults now, so they are dropped.
-    if (!planned && source && serverKind(source) !== serverKind({ plugin_config: nextConfig })) {
+    const nextServer = { ...owner, plugin_config: nextConfig };
+    if (legacyArr && source && serverKind(source) !== serverKind(nextServer)) {
       for (const key of RETIRED_DEFAULT_KEYS) {
         if (nextConfig[key] === true || nextConfig[key] === "true") nextConfig[key] = false;
       }
     }
+    const media = legacyMediaType(nextServer);
+    const sameOwner =
+      source?.installation_id === installationID &&
+      source.capability_id === selected?.capability.id;
     const payload: RequestIntegration = {
       id: form.id,
       etag,
@@ -835,7 +797,8 @@ export function RequestServerEditor({
       capability_id: selected?.capability.id ?? "",
       installation_id: hasInstallation ? installationID : undefined,
       supported_media_types:
-        description?.media_types ?? supportedMediaTypesForConfig(nextConfig, source),
+        description?.media_types ??
+        (media ? [media] : sameOwner ? source.supported_media_types : []),
       plugin_config: nextConfig,
       request_options: policy,
       profile_policies: profiles,
@@ -871,7 +834,9 @@ export function RequestServerEditor({
     ...(installations.length > 1 ? ["installation_id", "capability_id"] : []),
     ...(descriptor?.fields ?? [])
       .map((field) => field.key)
-      .filter((key) => planned || !ROUTING_OWNED_CONFIG_KEYS.includes(key) || key === FOUR_K_KEY),
+      .filter(
+        (key) => !legacyArr || !ROUTING_OWNED_CONFIG_KEYS.includes(key) || key === FOUR_K_KEY,
+      ),
   ]);
   const unshownErrors = Object.entries(fieldErrors).filter(([key]) => !shownKeys.has(key));
   // A refusal with one field error carries that error as its message too; skip
@@ -947,9 +912,9 @@ export function RequestServerEditor({
             value={form.name}
             onChange={(event) => patch({ name: event.target.value })}
             placeholder={
-              typeLabel
+              legacyArr
                 ? t("web.admin.settings.requests.serverEditor.namePlaceholder", { type: typeLabel })
-                : t("web.admin.settings.requests.serverEditor.namePlaceholderRadarr")
+                : typeLabel
             }
             aria-invalid={Boolean(fieldErrors.name)}
             className={SETTINGS_CONTROL_WIDTH}
@@ -991,7 +956,9 @@ export function RequestServerEditor({
             form.has_api_key
               ? t("web.admin.settings.requests.serverEditor.apiKeySaved")
               : needsAPIKey
-                ? t("web.admin.settings.requests.serverEditor.apiKeyHint")
+                ? legacyArr || isLegacySeerr(owner)
+                  ? t("web.admin.settings.requests.serverEditor.apiKeyHint")
+                  : undefined
                 : t("web.admin.settings.requests.serverEditor.apiKeyNotNeeded")
           }
           status={<FieldError>{keyError}</FieldError>}
@@ -1059,8 +1026,8 @@ export function RequestServerEditor({
             errors={schemaErrors}
             onValidityChange={setSchemaValid}
             idPrefix={`server-${form.id || "new"}`}
-            hiddenKeys={planned ? undefined : ROUTING_OWNED_CONFIG_KEYS}
-            lockedKeys={!planned && typeLock ? { [SERVICE_KIND_KEY]: typeLock } : undefined}
+            hiddenKeys={legacyArr ? ROUTING_OWNED_CONFIG_KEYS : undefined}
+            lockedKeys={legacyArr && typeLock ? { [SERVICE_KIND_KEY]: typeLock } : undefined}
             expandSections
           />
           {optionsStatus === "idle" && detected && !test && !kindMismatch ? (
@@ -1082,6 +1049,10 @@ export function RequestServerEditor({
       {description ? (
         <RequestOptionPolicy
           description={description}
+          legacyProfileKeys={
+            !selected?.capability.request_router?.supports_results &&
+            (isLegacyArr(owner) || isLegacySeerr(owner))
+          }
           config={pluginConfig}
           options={options}
           policy={policy}

@@ -25,7 +25,7 @@ import { SaveBar } from "@/components/SaveBar";
 import { FieldGroup } from "./FieldGroup";
 import { RequestRoutingGroup } from "./RequestRouting";
 import { RequestServersGroup } from "./RequestServers";
-import { requestRouterInstallations } from "./requestServerModel";
+import { requestRouterInstallations, resultsOnly, serverInstallation } from "./requestServerModel";
 import { SettingField, SettingFieldStatus } from "./SettingField";
 import { useStagedDraft } from "./useStagedDraft";
 
@@ -213,7 +213,21 @@ function RequestsSettingsContent({ routing }: { routing: boolean }) {
   }
 
   const draft = general.draft;
-  const servers = serversQuery.data ?? [];
+  // Older servers did not expose plugin_id on an integration. Only use an
+  // exact installed capability match when filling that gap.
+  const servers = useMemo(
+    () =>
+      (serversQuery.data ?? []).map((connection) => {
+        if (connection.plugin_id || !connection.capability_id) return connection;
+        const bound = serverInstallation(
+          installations,
+          connection.installation_id,
+          connection.capability_id,
+        );
+        return bound ? { ...connection, plugin_id: bound.pluginID } : connection;
+      }),
+    [serversQuery.data, installations],
+  );
   const routes = routesQuery.data ?? [];
 
   return (
@@ -316,14 +330,18 @@ function RequestsSettingsContent({ routing }: { routing: boolean }) {
                     dirty={draft.watchlist_requests !== baseGeneral.watchlist_requests}
                   />
                 ) : null}
-                <SettingField
-                  label={t("web.admin.settings.requests.general.forceDual")}
-                  type="toggle"
-                  description={t("web.admin.settings.requests.general.forceDualDescription")}
-                  value={String(draft.force_dual_quality)}
-                  onChange={(value) => editGeneral({ force_dual_quality: value === "true" })}
-                  dirty={draft.force_dual_quality !== baseGeneral.force_dual_quality}
-                />
+                {baseGeneral.force_dual_quality ||
+                draft.force_dual_quality ||
+                !resultsOnly(servers, installations) ? (
+                  <SettingField
+                    label={t("web.admin.settings.requests.general.forceDual")}
+                    type="toggle"
+                    description={t("web.admin.settings.requests.general.forceDualDescription")}
+                    value={String(draft.force_dual_quality)}
+                    onChange={(value) => editGeneral({ force_dual_quality: value === "true" })}
+                    dirty={draft.force_dual_quality !== baseGeneral.force_dual_quality}
+                  />
+                ) : null}
                 {generalConflict ? (
                   <div className="py-3.5">
                     <EditorConflict onReload={reloadGeneral} />

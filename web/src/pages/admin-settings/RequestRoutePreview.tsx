@@ -1,3 +1,4 @@
+import { isLegacyArr } from "@/lib/adminRequestRouterLegacy";
 import { useId, useState } from "react";
 import { ChevronRight, Search } from "lucide-react";
 
@@ -29,7 +30,6 @@ import type { RoutingScope } from "./RequestRuleEditor";
 import {
   destinationSentence,
   factsSentence,
-  SERVER_NAMED_OVERRIDES,
   serverOverrideFields,
   traceLine,
   type RoutingNames,
@@ -90,18 +90,18 @@ function TierLine({
 }) {
   const t = useT();
   const server = servers.find((candidate) => candidate.id === tier.integration_id);
-  const needsNames = Object.keys(tier.overrides ?? {}).some((key) =>
-    SERVER_NAMED_OVERRIDES.has(key),
+  const fields = server ? serverOverrideFields(server, installations) : [];
+  const needsNames = fields.some(
+    (field) => field.dynamic_options && Object.hasOwn(tier.overrides ?? {}, field.key),
   );
   const options = useRequestIntegrationOptions(needsNames && server ? server.id : undefined);
-  const fields = server ? serverOverrideFields(server, installations) : [];
   const decider = deciderLabel(t, preview, tier.route_id);
   let outcome: string;
   if (tier.integration_id) {
     const where = destinationSentence(
       { integration_id: tier.integration_id, overrides: tier.overrides },
       server ? servers : [{ id: tier.integration_id, name: tier.integration_name ?? "" }],
-      { options: options.data, fields },
+      { options: options.data, fields, legacy: isLegacyArr(server) },
     );
     outcome = decider
       ? t("web.admin.settings.requests.preview.outcomeDecidedBy", { destination: where, decider })

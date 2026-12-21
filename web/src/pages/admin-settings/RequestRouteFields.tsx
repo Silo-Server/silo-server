@@ -1,3 +1,4 @@
+import { isLegacyArr, serverIs4K } from "@/lib/adminRequestRouterLegacy";
 import { useId, useState, type ReactNode } from "react";
 import { Check, ChevronRight, X } from "lucide-react";
 
@@ -28,7 +29,6 @@ import {
   serverConfigSchema,
   serverFitsTier,
   serverInstallation,
-  serverIs4K,
   type RequestRouterInstallation,
 } from "./requestServerModel";
 
@@ -230,6 +230,7 @@ function overrideValue(value: unknown): string {
 function OverrideField({
   field,
   label,
+  folder,
   serverName,
   serverValue,
   options,
@@ -240,6 +241,7 @@ function OverrideField({
 }: {
   field: PluginAdminFormField;
   label: string;
+  folder: boolean;
   serverName: string;
   serverValue: unknown;
   options: readonly Choice[];
@@ -317,13 +319,12 @@ function OverrideField({
         overrideValue(serverValue));
 
   // Folder paths (with their free space) are long; they get a whole row.
-  const wide = field.key.includes("folder");
   return (
     <StackedField
       label={label}
       htmlFor={controlId}
       error={error}
-      className={wide ? "sm:col-span-2" : undefined}
+      className={folder ? "sm:col-span-2" : undefined}
     >
       <Select
         value={current || SERVER_SETTING}
@@ -406,9 +407,8 @@ export function DestinationOverrides({
     : serverOverrideFields(server, installations).filter(
         (field) => !allowedFields || allowedFields.includes(field.key),
       );
-  const { inline, more } = routeControls
-    ? { inline: fields, more: [] }
-    : splitOverrideFields(fields);
+  const legacy = !routeControls && isLegacyArr(server);
+  const { inline, more } = legacy ? splitOverrideFields(fields) : { inline: fields, more: [] };
   const needsLookup = (field: PluginAdminFormField) =>
     field.dynamic_options && (!routeControls || !field.options?.length);
   const needsOptions = fields.some(needsLookup);
@@ -431,6 +431,11 @@ export function DestinationOverrides({
       key={field.key}
       field={field}
       label={label}
+      folder={
+        legacy
+          ? field.key === "root_folder"
+          : routeControls?.find((item) => item.key === field.key)?.role === "folder"
+      }
       serverName={server.name}
       serverValue={
         (field.key === profileDefault?.key
@@ -462,7 +467,7 @@ export function DestinationOverrides({
       ) : null}
       <div className="grid gap-3 sm:grid-cols-2">
         {inline.map((field) =>
-          row(field, (routeControls && field.label) || overrideLabel(field.key)),
+          row(field, (!legacy && field.label) || overrideLabel(field.key, { legacy })),
         )}
       </div>
       {more.length > 0 ? (
@@ -472,7 +477,7 @@ export function DestinationOverrides({
           forceOpen={moreErrors}
         >
           <div className="grid gap-3 sm:grid-cols-2">
-            {more.map((field) => row(field, field.label || overrideLabel(field.key)))}
+            {more.map((field) => row(field, field.label || overrideLabel(field.key, { legacy })))}
           </div>
         </MoreSettings>
       ) : null}
@@ -588,7 +593,7 @@ export function RouteDestinationEditor({
     ? allServers.find((candidate) => candidate.id === dest.integration_id)
     : undefined;
   const serverChoices: Choice[] = servers
-    .filter((candidate) => serverFitsTier(candidate, tier))
+    .filter((candidate) => serverFitsTier(candidate, tier, installations))
     .map((candidate) => ({
       value: candidate.id,
       label: candidate.enabled
@@ -614,7 +619,9 @@ export function RouteDestinationEditor({
     serverChoices.push({ value: dest.integration_id, label });
   }
   const no4KServers =
-    tier === "uhd" && !servers.some((candidate) => serverFitsTier(candidate, "uhd"));
+    tier === "uhd" &&
+    servers.some(isLegacyArr) &&
+    !servers.some((candidate) => serverFitsTier(candidate, "uhd", installations));
   const selected = skip ? DEST_SKIP : dest.integration_id || (passLabel ? DEST_PASS : "");
   const error = errors[tier] ?? errors[`${tier}.integration_id`];
   const label = t(

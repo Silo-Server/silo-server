@@ -27154,6 +27154,8 @@ export interface components {
        * @description Optional planned request protocol revision declared by this router. Omitted on legacy routers.
        */
       fulfillment_revision?: number;
+      /** @description The installed capability supports provider results. Describe the connection to discover its variants. */
+      supports_results?: boolean;
     };
     AdminPluginRuntime: {
       /** @description Why the process last stopped or failed to start */
@@ -28394,7 +28396,7 @@ export interface components {
        * @example 10
        */
       max_requests: number | null;
-      /** @description Explicit version permissions independent of playback. Omit to preserve the saved policy or send an empty object to clear it. */
+      /** @description Explicit permissions independent of playback. Omit to keep the policy. Supplying a policy replaces its tiers. Supply results to replace the result rules too. */
       version_policy?: components["schemas"]["RequestVersionPolicy"];
       /**
        * Format: int64
@@ -28409,7 +28411,7 @@ export interface components {
       limit_mode: "inherit" | "custom" | "unlimited";
       /** Format: int64 */
       max_requests: number | null;
-      /** @description Explicit version permissions independent of playback. Omit to preserve the saved policy or send an empty object to clear it. */
+      /** @description Explicit permissions independent of playback. Omit to keep the policy. Supplying a policy replaces its tiers. Supply results to replace the result rules too. */
       version_policy?: components["schemas"]["RequestVersionPolicy"];
       /** Format: int64 */
       window_days: number | null;
@@ -28441,6 +28443,8 @@ export interface components {
       plugin_config: {
         [key: string]: unknown;
       };
+      /** @description The installed plugin that owns this connection, when known. */
+      plugin_id?: string;
       /** @description Allowed quality profiles by media_type:variant_id. Omit on update to retain, send an empty object to clear. */
       profile_policies?: {
         [key: string]: components["schemas"]["RequestProfilePolicy"];
@@ -28489,7 +28493,7 @@ export interface components {
       limit_mode: "inherit" | "custom" | "unlimited" | "blocked";
       /** Format: int64 */
       max_requests: number | null;
-      /** @description Explicit version permissions independent of playback. Omit to preserve the saved policy or send an empty object to clear it. */
+      /** @description Explicit permissions independent of playback. Omit to keep the policy. Supplying a policy replaces its tiers. Supply results to replace the result rules too. */
       version_policy?: components["schemas"]["RequestVersionPolicy"];
       /** Format: int64 */
       window_days: number | null;
@@ -28791,7 +28795,7 @@ export interface components {
       /** Format: int64 */
       global_window_days: number;
       requests_enabled: boolean;
-      /** @description Explicit version permissions independent of playback. Omit to preserve the saved policy or send an empty object to clear it. */
+      /** @description Explicit permissions independent of playback. Omit to keep the policy. Supplying a policy replaces its tiers. Supply results to replace the result rules too. */
       version_policy?: components["schemas"]["RequestVersionPolicy"];
       /**
        * @description Adding a title that is not in the library to a watchlist also requests it; absent on update keeps the stored value
@@ -28819,7 +28823,7 @@ export interface components {
        * @example 1
        */
       user_id: string;
-      /** @description Explicit version permissions independent of playback. Omit to preserve the saved policy or send an empty object to clear it. */
+      /** @description Explicit permissions independent of playback. Omit to keep the policy. Supplying a policy replaces its tiers. Supply results to replace the result rules too. */
       version_policy?: components["schemas"]["RequestVersionPolicy"];
       /** Format: int64 */
       window_days: number | null;
@@ -36382,6 +36386,8 @@ export interface components {
       remove_failed_supported: boolean;
       /** @description Whether this viewer can load request settings. Look up choices only for the selected title. */
       request_options_supported?: boolean;
+      /** @description Read result_offers through listRequestOptions and send result_intent on createRequest. */
+      request_results_supported?: boolean;
       /** @description Use listRequestOptions to find additional versions and manage active selections independently on a title. */
       request_selections_supported?: boolean;
       /** @description List the versions available to this viewer for a title through listRequestOptions. */
@@ -37229,11 +37235,20 @@ export interface components {
       key: string;
       label: string;
       options?: components["schemas"]["AdminFormOption"][];
+      /**
+       * @description Identifies the profile selector or a private folder setting.
+       * @enum {string}
+       */
+      role?: "profile" | "folder";
     };
     IntegrationVariant: {
       default: boolean;
       id: string;
       label: string;
+      /** @description The provider permits independent selection of this result, subject to policy. */
+      requestable?: boolean;
+      /** @description Opaque key for this variant's result in version_policy.results. */
+      result_ref?: string;
     };
     InvitationAcceptance: {
       /** @enum {string} */
@@ -38902,6 +38917,8 @@ export interface components {
        * @enum {string}
        */
       requested_version?: "standard" | "uhd" | "both";
+      /** @description Display names of the requested provider result and mandatory companions. */
+      result_labels?: string[];
       /** @description Series season requests: each requested season's episodes, once the series is in the library; empty otherwise */
       season_progress: components["schemas"]["RequestSeasonProgress"][];
       /** @description Series: the requested season numbers; empty means the whole series (requests made through v1 or before season requests) */
@@ -38961,7 +38978,7 @@ export interface components {
       catalog_season_id?: string;
       /** @example tt0113277 */
       imdb_id?: string;
-      /** @description Choose one offered version or set on a new title. Omit for automatic routing. An expired offer returns validation_failed. */
+      /** @description Choose one offered version or set. Mutually exclusive with result_intent. Omit both for automatic routing. */
       intent?: components["schemas"]["RequestVersionIntent"];
       /**
        * @example movie
@@ -38977,6 +38994,8 @@ export interface components {
       overview?: string;
       /** @description TMDB image path */
       poster_path?: string;
+      /** @description Choose one provider result from result_offers for this title and seasons. Mutually exclusive with intent. Refresh stale offers before submitting. */
+      result_intent?: components["schemas"]["RequestResultIntent"];
       /**
        * @description Series only: the season numbers to request, starting at 1 (a season below 1 is refused). Omitted: every aired season not yet complete in the library
        * @example [
@@ -43966,6 +43985,10 @@ export interface components {
       requested_version?: "standard" | "uhd" | "both";
       /** @description The requester must update a setting before this request can be approved. */
       requester_reselection_required?: boolean;
+      /** @description Saved provider result and required companion labels when reviewing an existing request. */
+      result_labels?: string[];
+      /** @description Provider results permitted for this title, requester and season selection. */
+      result_offers?: components["schemas"]["RequestResultOffer"][];
       /** @description Saved settings have expired. Confirm the current offer and any required replacement choices before approving. Removed fields use the current locked settings. */
       review_required?: boolean;
       /** @description Last saved selection labels for this approval, read with the offer. A saved choice may require reselection. */
@@ -44010,6 +44033,30 @@ export interface components {
       /** @description Destination binding from the matching profile catalog. */
       source?: string;
     };
+    RequestResultIntent: {
+      /** @description Use the opaque ID from result_offers for this title. */
+      id: string;
+      /** @description The current offer for this result, profile and season selection. */
+      offer: string;
+    };
+    RequestResultOffer: {
+      /** @description Seasons missing this result. Reload the offer for the selected seasons before submitting. */
+      available_seasons?: number[];
+      /** @description Opaque result reference. Send this value in result_intent.id. */
+      id: string;
+      /** @description Display names of additional results required with this choice. */
+      includes?: string[];
+      /** @description Display name of the result offered by the provider. */
+      label: string;
+      /** @description Token for result_intent.offer and options_offer when selecting settings. */
+      offer: string;
+      /** @description Settings applicable to this offer. */
+      options: components["schemas"]["RequestOption"][];
+      /** @description Profile summaries for applicable copies. */
+      profiles?: components["schemas"]["RequestProfile"][];
+      /** @description Whether an administrator must approve this selection. */
+      requires_approval: boolean;
+    };
     RequestSeasonProgress: {
       /**
        * Format: int64
@@ -44041,6 +44088,8 @@ export interface components {
       id: string;
       /** @description This profile initiated the selection. */
       requested_by_viewer: boolean;
+      /** @description Display names of the results this selection requires. */
+      result_labels?: string[];
       /** @description Explicit seasons in this selection. Omitted for movies or automatic coverage. */
       seasons?: number[];
       /** @description The status of this selection, independent of other versions. */
@@ -44156,6 +44205,10 @@ export interface components {
       version: "standard" | "uhd" | "both";
     };
     RequestVersionPolicy: {
+      /** @description Overrides by opaque result_ref from the integration description. Omit to preserve existing result rules or send an empty object to clear them. */
+      results?: {
+        [key: string]: components["schemas"]["RequestVersionRule"];
+      };
       standard?: components["schemas"]["RequestVersionRule"];
       uhd?: components["schemas"]["RequestVersionRule"];
     };

@@ -7,6 +7,7 @@ import { useCreateRequestRoute } from "@/hooks/queries/admin/requests";
 import { useT } from "@/i18n";
 import { ChoiceCard } from "@/pages/admin/autoscan/ChoiceCard";
 
+import { RequestRouteActions } from "./RequestRouteActions";
 import { RouteDestinationEditor } from "./RequestRouteFields";
 import { EditorErrors, type RoutingScope } from "./RequestRuleEditor";
 import { RuleConditionsEditor } from "./RequestRuleConditions";
@@ -14,6 +15,8 @@ import {
   conditionRows,
   fourKCaption,
   initialChoices,
+  initialRouteActions,
+  withRouteActions,
   offersAnimeSeriesType,
   passThroughLabel,
   ruleBody,
@@ -30,7 +33,7 @@ import {
   type RulePreset,
   type RulePresetId,
 } from "./requestRoutingPresets";
-import { serverKind } from "./requestServerModel";
+import { serverKind } from "@/lib/adminRequestRouterLegacy";
 
 /**
  * "Add a rule": pick a common rule (or a custom one), then, for a common
@@ -123,6 +126,7 @@ function PresetStep({
   const [rows, setRows] = useState<ConditionRow[]>(() => conditionRows(preset.conditions));
   const [changing, setChanging] = useState(false);
   const [choices, setChoices] = useState(() => initialChoices(null));
+  const [actions, setActions] = useState(() => initialRouteActions(scope));
   const [setByPreset, setSetByPreset] = useState<Record<Tier, boolean>>({ hd: false, uhd: false });
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -163,16 +167,19 @@ function PresetStep({
     setFieldErrors({});
     setFormError(null);
     createRoute.mutate(
-      ruleBody(
-        {
-          name: preset.ruleName,
-          enabled: true,
-          conditions: rowsToConditions(rows),
-          hd: choices.hd.dest,
-          uhd: choices.uhd.dest,
-          skipUhd: choices.uhd.skip,
-        },
-        mediaType,
+      withRouteActions(
+        ruleBody(
+          {
+            name: preset.ruleName,
+            enabled: true,
+            conditions: rowsToConditions(rows),
+            hd: choices.hd.dest,
+            uhd: choices.uhd.dest,
+            skipUhd: choices.uhd.skip,
+          },
+          mediaType,
+        ),
+        actions,
       ),
       {
         onSuccess: (saved) => onDone(saved.id),
@@ -247,33 +254,43 @@ function PresetStep({
         />
       ) : null}
 
-      <div className="space-y-3">
-        <RouteDestinationEditor
-          tier="hd"
-          sectionId={`preset-${preset.id}-${mediaType}.hd`}
-          servers={scope.servers}
-          allServers={scope.allServers}
-          installations={scope.installations}
-          value={choices.hd}
-          onChange={(next) => choose("hd", next)}
-          note={note("hd")}
-          errors={fieldErrors}
-        />
-        <RouteDestinationEditor
-          tier="uhd"
-          sectionId={`preset-${preset.id}-${mediaType}.uhd`}
-          servers={scope.servers}
-          allServers={scope.allServers}
-          installations={scope.installations}
-          value={choices.uhd}
-          onChange={(next) => choose("uhd", next)}
-          allowSkip
-          passLabel={passThroughLabel("uhd", [], scope.fallback, scope.allServers)}
-          caption={fourKCaption(scope.forceDual)}
-          note={note("uhd")}
-          errors={fieldErrors}
-        />
-      </div>
+      <RequestRouteActions
+        scope={scope}
+        actions={actions}
+        onChange={(next) => {
+          setFormError(null);
+          setFieldErrors({});
+          setActions(next);
+        }}
+      >
+        <div className="space-y-3">
+          <RouteDestinationEditor
+            tier="hd"
+            sectionId={`preset-${preset.id}-${mediaType}.hd`}
+            servers={scope.servers}
+            allServers={scope.allServers}
+            installations={scope.installations}
+            value={choices.hd}
+            onChange={(next) => choose("hd", next)}
+            note={note("hd")}
+            errors={fieldErrors}
+          />
+          <RouteDestinationEditor
+            tier="uhd"
+            sectionId={`preset-${preset.id}-${mediaType}.uhd`}
+            servers={scope.servers}
+            allServers={scope.allServers}
+            installations={scope.installations}
+            value={choices.uhd}
+            onChange={(next) => choose("uhd", next)}
+            allowSkip
+            passLabel={passThroughLabel("uhd", [], scope.fallback, scope.allServers)}
+            caption={fourKCaption(scope.forceDual)}
+            note={note("uhd")}
+            errors={fieldErrors}
+          />
+        </div>
+      </RequestRouteActions>
 
       <DialogFooter className="gap-2 sm:justify-between">
         <Button type="button" variant="outline" onClick={onBack}>
@@ -282,7 +299,7 @@ function PresetStep({
         <Button
           type="button"
           onClick={add}
-          disabled={createRoute.isPending || !choices.hd.dest.integration_id}
+          disabled={createRoute.isPending || (!actions?.length && !choices.hd.dest.integration_id)}
         >
           {createRoute.isPending
             ? t("web.admin.settings.requests.presets.adding")

@@ -23,7 +23,7 @@ type adminRequestGroups interface {
 // AdminRequestGroupLimit is an access group's request approval and quota. Its
 // members' own limits win over it, and it wins over the server-wide settings.
 type AdminRequestGroupLimit struct {
-	VersionPolicy *RequestVersionPolicy `json:"version_policy,omitempty" doc:"Explicit version permissions independent of playback. Omit to preserve the saved policy or send an empty object to clear it."`
+	VersionPolicy *RequestVersionPolicy `json:"version_policy,omitempty" doc:"Explicit permissions independent of playback. Omit to keep the policy. Supplying a policy replaces its tiers. Supply results to replace the result rules too."`
 	GroupID       ID                    `json:"group_id" example:"2"`
 	LimitMode     string                `json:"limit_mode" enum:"inherit,custom,unlimited" doc:"inherit uses the server-wide limit; custom uses max_requests per window_days" example:"custom"`
 	MaxRequests   *int                  `json:"max_requests" nullable:"true" minimum:"0" example:"10"`
@@ -32,7 +32,7 @@ type AdminRequestGroupLimit struct {
 }
 
 type AdminRequestGroupLimitBody struct {
-	VersionPolicy *RequestVersionPolicy `json:"version_policy,omitempty" doc:"Explicit version permissions independent of playback. Omit to preserve the saved policy or send an empty object to clear it."`
+	VersionPolicy *RequestVersionPolicy `json:"version_policy,omitempty" doc:"Explicit permissions independent of playback. Omit to keep the policy. Supplying a policy replaces its tiers. Supply results to replace the result rules too."`
 	LimitMode     string                `json:"limit_mode" enum:"inherit,custom,unlimited"`
 	MaxRequests   *int                  `json:"max_requests" nullable:"true" minimum:"0"`
 	WindowDays    *int                  `json:"window_days" nullable:"true" minimum:"1"`

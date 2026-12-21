@@ -163,7 +163,13 @@ it("removes the connection default from permissions when a destination overrides
     media_types: ["movie"],
     variants: [{ id: "original", label: "Standard" }],
     requester_fields: [
-      { key: "quality_profile_id", label: "Quality profile", control: "SELECT", options: profiles },
+      {
+        key: "print",
+        role: "profile",
+        label: "Quality profile",
+        control: "SELECT",
+        options: profiles,
+      },
     ],
     profile_catalogs: [
       { media_type: "movie", variant_id: "original", source: "a", profiles, default: "1" },
@@ -176,7 +182,7 @@ it("removes the connection default from permissions when a destination overrides
     base_url: "",
     installation_id: 1,
     capability_id: "orders",
-    plugin_config: { quality_profile_id: 1 },
+    plugin_config: { print: 1 },
   });
   const control = await screen.findByRole("combobox", { name: /Movies · Standard/ });
   expect(screen.getByText("Default · HD-1080p")).toBeVisible();

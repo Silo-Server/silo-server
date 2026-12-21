@@ -236,6 +236,10 @@ type selectionLifecycle struct {
 	following bool
 }
 
+func (*selectionLifecycle) RequestResultsSupported(context.Context, mediarequests.Viewer) bool {
+	return true
+}
+
 func (f *selectionLifecycle) FollowSelection(_ context.Context, v mediarequests.Viewer, id string) error {
 	if v.ProfileID != "p-owner" || id != "r-2" {
 		return mediarequests.ErrForbidden
@@ -264,7 +268,7 @@ func TestRequestSelectionScope(t *testing.T) {
 	h := NewHandler(deps)
 	const base = Prefix + "/requests/selections/"
 	status := do(t, h, "GET", Prefix+"/requests/status", "", requestOwner)
-	if !strings.Contains(status.Body.String(), `"request_selections_supported":true`) {
+	if !strings.Contains(status.Body.String(), `"request_selections_supported":true`) || !strings.Contains(status.Body.String(), `"request_results_supported":true`) {
 		t.Fatalf("status: %s", status.Body)
 	}
 	r := do(t, h, "PUT", base+"r-2/follow", "", requestOwner)

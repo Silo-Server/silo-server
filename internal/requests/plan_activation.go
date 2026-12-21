@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/fulfillment"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -69,15 +70,39 @@ func checkPlanChange(ctx context.Context, tx pgx.Tx, media MediaType, mode Routi
 }
 
 func checkPlanProviders(ctx context.Context, tx pgx.Tx, media MediaType, mode RoutingMode) error {
-	rows, err := tx.Query(ctx, `SELECT i.id, i.installation_id, i.capability_id, i.plugin_config,
+	var routes []Route
+	var named []string
+	if mode == RoutingAdvanced {
+		all, err := listRoutes(ctx, tx)
+		if err != nil {
+			return err
+		}
+		for _, route := range all {
+			if route.MediaType != media || !route.Enabled {
+				continue
+			}
+			routes = append(routes, route)
+			for _, a := range route.Actions {
+				if !a.Skip {
+					named = append(named, a.IntegrationID)
+				}
+			}
+		}
+	}
+
+	// Named actions can reach only their own connections. Other routing
+	// modes use every eligible connection during destination discovery.
+	rows, err := tx.Query(ctx, `SELECT i.id, i.name, i.installation_id, coalesce(p.plugin_id,i.plugin_id), i.capability_id, i.plugin_config,
  coalesce(c.metadata->'request_router'->'fulfillment'->>'revision',''),
+ (c.metadata->'request_router'->'fulfillment'->'features' ? $3) IS TRUE,
  (i.api_key_ref<>'' OR c.metadata->'request_router'->>'api_key_optional'='true') IS TRUE,
  (i.base_url<>'' OR c.metadata->'request_router'->>'base_url_optional'='true') IS TRUE
  FROM request_integrations i
  LEFT JOIN plugin_installations p ON p.id=i.installation_id AND p.enabled AND (i.plugin_id='' OR i.plugin_id=p.plugin_id)
  LEFT JOIN plugin_capabilities c ON c.plugin_installation_id=p.id AND c.capability_type='request_router.v1' AND c.capability_id=i.capability_id
  WHERE i.enabled AND (cardinality(i.supported_media_types)=0 OR $1=ANY(i.supported_media_types))
- ORDER BY i.id`, media)
+ AND ($2::text[] IS NULL OR i.id=ANY($2))
+ ORDER BY i.id`, media, named, fulfillment.ResultsFeature)
 	if err != nil {
 		return err
 	}
@@ -87,8 +112,11 @@ func checkPlanProviders(ctx context.Context, tx pgx.Tx, media MediaType, mode Ro
 		in := Integration{Enabled: true, SupportedMediaTypes: []string{string(media)}}
 		var rev string
 		var keyOK, urlOK bool
-		if err := rows.Scan(&in.ID, &in.InstallationID, &in.CapabilityID, &in.PluginConfig, &rev, &keyOK, &urlOK); err != nil {
+		if err := rows.Scan(&in.ID, &in.Name, &in.InstallationID, &in.PluginID, &in.CapabilityID, &in.PluginConfig, &rev, &in.supportsResults, &keyOK, &urlOK); err != nil {
 			return err
+		}
+		if !serverServes(in, media) {
+			continue
 		}
 		if rev != "1" || !keyOK || !urlOK {
 			return fmt.Errorf("integration %s needs an enabled revision 1 router and its required credentials", in.ID)
@@ -111,17 +139,7 @@ func checkPlanProviders(ctx context.Context, tx pgx.Tx, media MediaType, mode Ro
 		if blocker != "" {
 			return errors.New("review incompatible Standard destinations before enabling request plans")
 		}
-		return checkImportedRoutes(providers, standardRoutes(providers, layout, media), force)
-	}
-	all, err := listRoutes(ctx, tx)
-	if err != nil {
-		return err
-	}
-	var routes []Route
-	for _, route := range all {
-		if route.MediaType == media && route.Enabled {
-			routes = append(routes, route)
-		}
+		routes = standardRoutes(providers, layout, media)
 	}
 	return checkImportedRoutes(providers, routes, force)
 }
@@ -130,11 +148,11 @@ func checkPlanProviders(ctx context.Context, tx pgx.Tx, media MediaType, mode Ro
 // viewer's ceiling. Require a deliberate destination or skip before replacing
 // that behavior with the provider's new default.
 func checkImportedRoutes(providers []Integration, routes []Route, force bool) error {
-	known := map[string]bool{}
+	known := map[string]Integration{}
 	needsChoice := force
 	for _, in := range providers {
-		known[in.ID] = true
-		needsChoice = needsChoice || boolConfig(in.PluginConfig, configSupports4K)
+		known[in.ID] = in
+		needsChoice = needsChoice || legacyAutoSecondCopy(in)
 	}
 	if len(routes) == 0 && len(providers) > 1 {
 		return errors.New("set explicit destinations for multiple request servers")
@@ -151,15 +169,8 @@ func checkImportedRoutes(providers []Integration, routes []Route, force bool) er
 				needsChoice = false
 			}
 		}
-		for _, dest := range []string{route.HD.IntegrationID, route.UHD.IntegrationID} {
-			if dest != "" && !known[dest] {
-				return errors.New("a request route references an unavailable server")
-			}
-		}
-		for _, a := range route.Actions {
-			if !a.Skip && !known[a.IntegrationID] {
-				return errors.New("a request action references an unavailable server")
-			}
+		if err := checkImportedDestinations(route, known); err != nil {
+			return err
 		}
 	}
 	if len(routes) > 0 && !fallback {
@@ -167,6 +178,33 @@ func checkImportedRoutes(providers []Integration, routes []Route, force bool) er
 	}
 	if needsChoice {
 		return errors.New("review dual acquisition and explicitly route or skip the 4K copy before enabling request plans")
+	}
+	return nil
+}
+
+// A destination saved by an older server may no longer offer the
+// configured tier. Check the same restrictions as a route save.
+func checkImportedDestinations(route Route, known map[string]Integration) error {
+	for _, a := range route.Actions {
+		if _, ok := known[a.IntegrationID]; !a.Skip && !ok {
+			return errors.New("a request action references an unavailable server")
+		}
+	}
+	for _, uhd := range []bool{false, true} {
+		id := route.HD.IntegrationID
+		if uhd {
+			id = route.UHD.IntegrationID
+		}
+		if id == "" {
+			continue
+		}
+		in, ok := known[id]
+		if !ok {
+			return errors.New("a request route references an unavailable server")
+		}
+		if problem := destinationMismatch(in, route.MediaType, uhd); problem != "" {
+			return fmt.Errorf("review route %s before enabling request plans: %s", route.ID, problem)
+		}
 	}
 	return nil
 }

@@ -12,14 +12,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Routing mode: Standard sends each media type to its one server, and its 4K
-// copies to its one 4K server, with each server's own settings; the routing
-// rules are kept but paused. Advanced routes with the rules. Standard needs at
-// most one enabled server of each kind per media type (a normal one and a 4K
-// one), both of one service when either is a plugin that routes itself (Seerr),
-// so adding or enabling a server that breaks that turns Advanced on.
-
-// RoutingMode is how requests find their server.
+// RoutingMode chooses between plugin defaults and administrator rules.
+// Standard also preserves old installations with separate tier destinations.
 type RoutingMode string
 
 const (
@@ -68,44 +62,14 @@ type RoutingModeStore interface {
 
 var standardMediaTypes = []MediaType{MediaTypeMovie, MediaTypeSeries}
 
-// serverServes reports whether a server takes a media type: a Radarr or
-// Sonarr by its kind, any other by the media types it lists.
+// Current routers declare their media types. Older tiered connections
+// also choose a single media type in their saved settings.
 func serverServes(in Integration, mediaType MediaType) bool {
-	if kind, _ := in.PluginConfig[configServiceKind].(string); kind != "" {
-		return kind == map[MediaType]string{MediaTypeMovie: kindRadarr, MediaTypeSeries: kindSonarr}[mediaType]
-	}
-	return integrationSupportsMediaType(in, mediaType)
+	return integrationSupportsMediaType(in, mediaType) && serverKindMismatch(in, mediaType) == ""
 }
 
-// is4KServer reports whether a server is marked as the 4K one.
-func is4KServer(in Integration) bool {
-	for _, key := range []string{configIs4K, configIsDefault4K} {
-		switch flagged := in.PluginConfig[key].(type) {
-		case bool:
-			if flagged {
-				return true
-			}
-		case string:
-			if flagged == "true" {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// selfRouted reports whether a server is a plugin that picks its own server
-// (Seerr) rather than a Radarr or Sonarr.
-func selfRouted(in Integration) bool {
-	kind, _ := in.PluginConfig[configServiceKind].(string)
-	return kind == ""
-}
-
-// splitServices reports whether a media type's normal and 4K servers cannot
-// both be used by Standard: when either is a plugin that routes itself, the
-// plugin is handed the whole request with no rule, so both tiers must be its
-// connections. Two Radarrs or Sonarrs are routed tier by tier and may belong
-// to different plugins.
+// A provider choosing among connections must own the complete group.
+// Each explicit tier can instead name its own provider.
 func splitServices(hd, uhd Integration) bool {
 	if !selfRouted(hd) && !selfRouted(uhd) {
 		return false
@@ -192,11 +156,8 @@ func standardRouteID(mediaType MediaType) string { return "standard-" + string(m
 // standardRouteName is how targets and the preview name Standard's route.
 const standardRouteName = "Standard"
 
-// standardRoutes is Standard's routing for a media type as one fallback
-// route: its normal server for HD and its 4K server for 4K, with no
-// overrides; for series, an anime route ahead of it sets Sonarr's anime
-// series type. A media type whose server is not a Radarr or Sonarr gets none, so
-// that plugin keeps routing it itself.
+// A provider chooses its default when there are no routes. Only older
+// tiered connections need the host to synthesize explicit destinations.
 func standardRoutes(integrations []Integration, layout []StandardDestination, mediaType MediaType) []Route {
 	for _, dest := range layout {
 		if dest.MediaType != mediaType {
@@ -216,19 +177,10 @@ func standardRoutes(integrations []Integration, layout []StandardDestination, me
 			UHD: RouteDestination{IntegrationID: dest.UHDIntegrationID},
 		}}
 		if mediaType == MediaTypeSeries {
-			// Anime goes to the same servers with Sonarr's anime series type,
-			// which numbers episodes the way anime releases do; Seerr does
-			// the same. Other settings stay the server's own.
-			anime := func(id string) RouteDestination {
-				if id == "" {
-					return RouteDestination{}
-				}
-				return RouteDestination{IntegrationID: id, Overrides: map[string]any{configSeriesType: seriesTypeAnime}}
-			}
 			routes = append([]Route{{
 				ID: standardRouteID(mediaType) + "-anime", MediaType: mediaType, Position: 0, Name: standardRouteName,
 				Enabled: true, Conditions: RouteConditions{Anime: new(true)},
-				HD: anime(dest.HDIntegrationID), UHD: anime(dest.UHDIntegrationID),
+				HD: legacyAnimeDestination(dest.HDIntegrationID), UHD: legacyAnimeDestination(dest.UHDIntegrationID),
 			}}, routes...)
 		}
 		return routes
@@ -378,20 +330,10 @@ func setRoutingMode(ctx context.Context, tx pgx.Tx, mode RoutingMode) (RoutingSe
 		RETURNING mode, revision, updated_at, plan_movies, plan_series`, mode))
 }
 
-// seedAdvancedFromStandard gives Everything else the servers Standard was
-// using, where it has none, so turning Advanced on sends requests where they
-// went before. That includes a 4K server an admin once cleared from
-// Everything else: Standard was sending 4K copies there since. Only Radarr and
-// Sonarr servers that still take the media type, as saved now, are used; a
-// media type another plugin (Seerr) routed itself stays with that plugin (see
-// ensureSelfRoutedOwnerKept).
-// Each tier is carried on its own, so a server that no longer fits one tier
-// does not drop the other tier's server.
-//
-// A Radarr or Sonarr whose 4K switch changed under Standard can still be a
-// paused route's destination for the other version (see
-// ensureRoutesKeepServerKind). Those destinations are cleared first, so that
-// version falls through to Everything else, which then gets Standard's server.
+// Carry each legacy destination into an empty fallback tier when the
+// administrator reactivates Advanced routing. A paused rule may reference
+// a server whose tier changed. Clear those references before seeding.
+// A saved action list already names its destinations and takes precedence.
 func seedAdvancedFromStandard(ctx context.Context, tx pgx.Tx, layout []StandardDestination, integrations []Integration) error {
 	marked, unmarked := []string{}, []string{}
 	for _, in := range integrations {
@@ -417,8 +359,7 @@ func seedAdvancedFromStandard(ctx context.Context, tx pgx.Tx, layout []StandardD
 			if in.ID != id {
 				continue
 			}
-			kind, _ := in.PluginConfig[configServiceKind].(string)
-			if kind != "" && in.Enabled && serverServes(in, mediaType) && is4KServer(in) == fourK {
+			if !selfRouted(in) && in.Enabled && serverServes(in, mediaType) && is4KServer(in) == fourK {
 				return &id
 			}
 			return nil
@@ -437,8 +378,9 @@ func seedAdvancedFromStandard(ctx context.Context, tx pgx.Tx, layout []StandardD
 			ON CONFLICT (id) DO UPDATE SET
 				hd_integration_id = coalesce(request_routes.hd_integration_id, EXCLUDED.hd_integration_id),
 				uhd_integration_id = coalesce(request_routes.uhd_integration_id, EXCLUDED.uhd_integration_id)
-			WHERE request_routes.hd_integration_id IS NULL
-			   OR (request_routes.uhd_integration_id IS NULL AND EXCLUDED.uhd_integration_id IS NOT NULL AND NOT request_routes.skip_uhd)`,
+			WHERE request_routes.actions = '[]'::jsonb AND (
+				request_routes.hd_integration_id IS NULL
+				OR (request_routes.uhd_integration_id IS NULL AND EXCLUDED.uhd_integration_id IS NOT NULL AND NOT request_routes.skip_uhd))`,
 			FallbackRouteID(dest.MediaType), dest.MediaType, fallbackRouteName, hd, uhd); err != nil {
 			return fmt.Errorf("carry standard routing into everything else: %w", err)
 		}
@@ -476,7 +418,14 @@ func ensureRoutesStillFit(ctx context.Context, tx pgx.Tx, in Integration, cfg Ro
 	// FOR UPDATE before reading the routes: a route save holds its servers
 	// FOR SHARE (ensureDestinationsFit), so one in flight commits first and
 	// its route is read below.
-	err := tx.QueryRow(ctx, `SELECT plugin_config,profile_policies FROM request_integrations WHERE id = $1 FOR UPDATE`, in.ID).Scan(&raw, &stored.ProfilePolicies)
+	// Match the installation binding trigger. The editor cannot supply the
+	// owner, and an unchanged orphan keeps its original plugin ID.
+	err := tx.QueryRow(ctx, `
+		SELECT plugin_config, profile_policies, plugin_id, capability_id,
+			CASE WHEN installation_id IS NOT DISTINCT FROM $2 THEN plugin_id
+			     ELSE coalesce((SELECT plugin_id FROM plugin_installations WHERE id = $2), '') END
+		FROM request_integrations WHERE id = $1 FOR UPDATE`, in.ID, in.InstallationID).
+		Scan(&raw, &stored.ProfilePolicies, &stored.PluginID, &stored.CapabilityID, &in.PluginID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
@@ -496,9 +445,9 @@ func ensureRoutesStillFit(ctx context.Context, tx pgx.Tx, in Integration, cfg Ro
 		return err
 	}
 	fields := routeKindConflicts(in, routes)
-	if cfg.Mode != RoutingStandard && is4KServer(stored) != is4KServer(in) {
+	if cfg.Mode != RoutingStandard && legacyTierChanged(stored, in) {
 		if msg := tierConflict(in, routes); msg != "" {
-			fields["plugin_config."+configIs4K] = msg
+			fields[legacyTierField(in)] = msg
 		}
 	}
 	if len(fields) > 0 {
@@ -511,10 +460,15 @@ func ensureRoutesStillFit(ctx context.Context, tx pgx.Tx, in Integration, cfg Ro
 // type with two servers of a kind, and gives Everything else the servers
 // Standard was using before, so requests keep going where they went. It
 // refuses the save when that cannot be kept for a plugin that routes itself.
-func (r *Repository) finishServerRouting(ctx context.Context, tx pgx.Tx, before []StandardDestination, mode RoutingMode) error {
+func (r *Repository) finishServerRouting(ctx context.Context, tx pgx.Tx, before []StandardDestination, mode RoutingMode, created *Integration) error {
 	integrations, err := r.listIntegrations(ctx, tx)
 	if err != nil {
 		return err
+	}
+	if created != nil {
+		if err := defaultFirstServer(ctx, tx, *created, integrations); err != nil {
+			return err
+		}
 	}
 	layout, blocker := standardLayout(integrations)
 	if mode == RoutingStandard && blocker != "" {
@@ -562,12 +516,9 @@ func checkProfileDelegation(ctx context.Context, tx pgx.Tx, mode RoutingMode, in
 	return nil
 }
 
-// ensureSelfRoutedOwnerKept refuses a save that turns Advanced on when a media
-// type Standard sent to a plugin that picks its own server (Seerr) has no
-// routing rule and would now also be taken by another request service: with no
-// rule, the first of them by name would get its requests. Everything else is
-// not seeded with such a plugin, because a rule sends each tier on its own and
-// would change how the plugin handles 4K and anime; the admin sets it instead.
+// When a server edit enables Advanced routing, a second provider cannot
+// silently take over a previously delegated media type. The administrator
+// must choose its destination first.
 func ensureSelfRoutedOwnerKept(ctx context.Context, tx pgx.Tx, before []StandardDestination, integrations []Integration) error {
 	type service struct {
 		installation int
@@ -576,18 +527,18 @@ func ensureSelfRoutedOwnerKept(ctx context.Context, tx pgx.Tx, before []Standard
 	for _, dest := range before {
 		owners := map[service]bool{}
 		var ownerNames []string
-		selfRouted := false
+		delegated := false
 		for _, in := range integrations {
 			if in.ID != dest.HDIntegrationID && in.ID != dest.UHDIntegrationID || in.InstallationID == nil {
 				continue
 			}
-			if kind, _ := in.PluginConfig[configServiceKind].(string); kind == "" {
-				selfRouted = true
+			if selfRouted(in) {
+				delegated = true
 			}
 			owners[service{*in.InstallationID, in.CapabilityID}] = true
 			ownerNames = append(ownerNames, in.Name)
 		}
-		if !selfRouted {
+		if !delegated {
 			continue
 		}
 		var routed bool

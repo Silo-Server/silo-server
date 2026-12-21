@@ -36,7 +36,12 @@ func (a PluginRequestRouterAdapter) RouterFeatures(ctx context.Context, installa
 	if err != nil {
 		return mediarequests.RouterFeatures{}, err
 	}
+	pluginID, err := a.Svc.InstallationPluginID(ctx, installationID)
+	if err != nil {
+		return mediarequests.RouterFeatures{}, err
+	}
 	return mediarequests.RouterFeatures{
+		PluginID:                pluginID,
 		SupportsSeasons:         descriptor.GetSupportsSeasons(),
 		FulfillmentRevision:     descriptor.GetFulfillment().GetRevision(),
 		SupportsResults:         fulfillment.SupportsResults(descriptor.GetFulfillment()),

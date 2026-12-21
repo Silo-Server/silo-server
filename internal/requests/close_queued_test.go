@@ -42,6 +42,7 @@ func TestCloseQueuedDatabase(t *testing.T) {
 }
 
 func TestCloseQueuedCopyDatabase(t *testing.T) {
+	t.Run("language companions", testCloseLanguageCopy)
 	ctx := t.Context()
 	repo, _ := lifecycleTestRepository(t)
 	svc := NewService(repo, nil, nil)
@@ -82,6 +83,48 @@ func TestCloseQueuedCopyDatabase(t *testing.T) {
 	}
 	if _, err = svc.CloseQueued(ctx, admin, "pair", hd.ID, 0); !errors.Is(err, ErrInvalidState) {
 		t.Fatalf("closed available HD: %v", err)
+	}
+}
+
+func testCloseLanguageCopy(t *testing.T) {
+	ctx := t.Context()
+	repo, _ := lifecycleTestRepository(t)
+	original := languageSelection("primary", "ja", 1, 91)
+	pair := languageSelection("pair", "ja", 1, 91)
+	dub := languageSelection("dub", "fr", 2, 91)
+	pair.RequesterChoices.RequiredResults = append(pair.RequesterChoices.RequiredResults, dub.RequesterChoices.RequiredResults...)
+	pair.RequesterChoices.Intent.Includes = []string{dub.RequesterChoices.Intent.ResultLabel}
+	pair.RequesterChoices.Intent.ResultRefs = append(pair.RequesterChoices.Intent.ResultRefs, dub.RequesterChoices.Intent.Selection)
+	pair.Status = StatusQueued
+	if _, err := repo.CreateRequest(ctx, pair); err != nil {
+		t.Fatal(err)
+	}
+	var firstID int64
+	for _, result := range pair.RequesterChoices.RequiredResults {
+		order := languageOrder(t, pair.ID, result.ResultID, result, false)
+		order.Dispatch = dispatchAccepted
+		row, err := repo.CreateTarget(ctx, order)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if firstID == 0 {
+			firstID = row.ID
+		}
+	}
+	svc := NewService(repo, nil, nil)
+	got, err := svc.CloseQueued(ctx, Viewer{UserID: 3, IsAdmin: true}, pair.ID, firstID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sameResults(got.RequesterChoices.RequiredResults, dub.RequesterChoices.RequiredResults) ||
+		got.RequesterChoices.Intent.Selection != dub.RequesterChoices.Intent.Selection {
+		t.Errorf("closing the original lost its surviving language: %+v", got.RequesterChoices)
+	}
+	if _, err := repo.CreateRequest(ctx, original); err != nil {
+		t.Errorf("closed language still reserved: %v", err)
+	}
+	if _, err := repo.CreateRequest(ctx, dub); !errors.Is(err, ErrAlreadyRequested) {
+		t.Errorf("live dub was released: %v", err)
 	}
 }
 

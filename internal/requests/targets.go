@@ -199,6 +199,12 @@ func (r *Repository) RecordSubmission(ctx context.Context, id string, leaseUntil
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	if len(targets) > 0 && targets[0].OperationKey != "" {
+		targets, err = reservePlannedOrders(ctx, tx, id, targets)
+		if err != nil {
+			return nil, err
+		}
+	}
 	// Releasing the claim also locks the row, so a withdrawal or a newer
 	// claim cannot slip in before the targets land.
 	var claimedID string

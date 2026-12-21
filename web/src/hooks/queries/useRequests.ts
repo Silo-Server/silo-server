@@ -311,6 +311,7 @@ export function useTitleRequestOptions(
     purpose === "selections"
       ? status.data?.request_selections_supported === true
       : status.data?.request_options_supported === true ||
+        status.data?.request_results_supported === true ||
         status.data?.request_versions_supported === true;
   const { profile } = useCurrentProfile();
   const options = useQuery({

@@ -14,6 +14,7 @@ import (
 // folder. Clients receive only labels and opaque, scoped offer references.
 type RequesterChoices struct {
 	RequiredResults  []resultRequirement `json:"required_results,omitempty"`
+	OriginalResults  []resultRequirement `json:"original_results,omitempty"`
 	OriginalIntent   *VersionIntent      `json:"original_intent,omitempty"`
 	AutomaticVersion string              `json:"automatic_version,omitempty"`
 	Intent           *VersionIntent      `json:"intent,omitempty"`

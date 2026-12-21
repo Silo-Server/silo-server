@@ -2,7 +2,8 @@ import type { RequestIntegration } from "@/api/types";
 import { PluginMonogram } from "@/components/admin/plugins/PluginVisuals";
 import { cn } from "@/lib/utils";
 
-import { serverKind, serverTypeLabel, type RequestRouterInstallation } from "./requestServerModel";
+import { serverKind } from "@/lib/adminRequestRouterLegacy";
+import { serverTypeLabel, type RequestRouterInstallation } from "./requestServerModel";
 
 const KIND_CLASSES: Record<string, string> = {
   radarr: "bg-amber-500/20 text-amber-700 dark:text-amber-300",

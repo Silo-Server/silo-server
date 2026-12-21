@@ -2174,17 +2174,33 @@ its own `offer`, `options`, `requires_approval` and any required extras in
 for `options_offer` when sending its settings. On a `body.intent` error, reload
 the offers and ask the requester to choose again.
 
+When `request_results_supported` is true, the same options operation can
+return `result_offers`. Display each offer's `label` and the labels of
+required companions in `includes`. The opaque `id` identifies the result.
+Its `offer` token authorizes choices for this profile, title and season
+selection. Send both values in `result_intent` on create. Use that token
+for `options_offer` if submitting settings from this offer. Sending both
+`intent` and `result_intent` returns 422. On a `body.result_intent` error
+refresh the choices and ask the requester to confirm again.
+
+The server can return both lists. Each result or version includes its own
+approval decision and settings. The selection summaries, request history
+and pending approval views can include `result_labels` for display.
+Show those names when present. Provider result references stay out of
+the version enums that older clients decode.
+
 When `request_selections_supported` is true on `GET /api/v2/requests/status`,
 the same options operation also covers titles already requested or in the
 library. A viewer can follow existing work even without a grant to
 choose a version. The capability alone grants no version choices.
 An `upgrade` requires explicit intent. Only offer entries in
-`versions` for the current title and season scope. Keep playback available
-when the viewer can already watch the title. An empty version list can
+`versions` or `result_offers` for the current title and season scope. Keep playback available
+when the viewer can already watch the title. An empty picker can
 still carry active `selections` to follow or manage. For a series, use
 `available_seasons` on each version to present the missing seasons. Reload
 options with the exact selected seasons before submitting. A version
-label of `automatic` on existing work means the final version is unknown.
+label of `automatic` on existing work can also represent a provider result
+that has no equivalent tier.
 
 Each selection ID identifies one request through approval and retry. A
 single choice of both versions has one ID. Two independent additions have
@@ -2211,7 +2227,7 @@ version is omitted. When only explicit choices remain viable,
 required profile, watchlist requests and older clients that submit without
 an offer or selections go to manual review. No order is sent.
 
-Omit `intent` for the automatic plan and use only the top-level options.
+Omit both `intent` and `result_intent` for the automatic plan and use only the top-level options.
 If `automatic_unavailable` is true, the default plan could not be loaded.
 Only proceed with an explicit choice the requester confirmed. The owner
 and administrators see `requested_version` and any `included_versions` on
@@ -2231,7 +2247,7 @@ default with the offer. An expired selection still requires confirmation.
 
 Before approval, read `GET /api/v2/admin/requests/{id}/options` when
 `request_options_supported` is true on `GET /api/v2/admin/requests/capabilities`
-or the request already carries `options` or `requested_version`. Check saved
+or the request already carries `options`, `requested_version` or `result_labels`. Check saved
 choices even when an administrator has since locked the field. Display
 the fresh `saved` labels returned with this offer. An empty list of editable
 fields can still
@@ -2597,6 +2613,16 @@ acting administrator gate and preserve demo restrictions. Native Apple and Andro
 have no request-administration consumers; the bundled web migrates these workflows.
 Jellyfin compatibility has no corresponding administration contract.
 
+An integration can report the installed owner's `plugin_id`. An installed
+request router with `supports_results` exposes provider results through
+`POST /admin/request-integrations/{id}/describe`. The response identifies
+variants by `id` for routing and their results by opaque `result_ref` for
+policy. A `requestable` result can be selected independently when routing
+and permission allow it. Required companions can have a policy even when
+they cannot be chosen on their own. The optional `role` on a route control,
+requester field or approver field identifies a `profile` or private `folder`
+setting regardless of its key.
+
 When `profile_policies_supported` is true, the integration description
 returns `profile_catalogs` for the reachable destinations. Each entry names
 a media type, plugin variant, opaque source, available profile IDs and
@@ -2689,15 +2715,20 @@ returns 404. Row locks and conditional upserts arbitrate concurrent writers. Exp
 wildcards overwrite atomically; first-party clients never supply them automatically.
 
 Request settings, account limits and group limits expose `version_policy`.
-An omitted policy preserves all overrides on write. An empty object clears
-them. Each of `standard` and `uhd` independently inherits `allowed` and
-`require_approval`. Without a grant the client can use only automatic
+An omitted policy preserves all overrides on write. A supplied policy
+replaces `standard` and `uhd`. It also replaces the provider rules if
+`results` is present. This map accepts up to 256 keys from `result_ref`.
+Send `"version_policy":{"results":{}}` to clear all overrides at this level.
+Each tier and result independently inherits `allowed` and
+`require_approval`. An explicit result choice needs a grant for every
+required companion. When any of them needs review, the whole selection
+requires approval. Without a grant the client can use only automatic
 routing. Without an approval override the usual approval policy applies.
 When the effective ordinary policy requires manual approval at the group
 or account level, only a version override at that level or a narrower
 one can waive it. Ordinary automatic approval does not waive an explicit
 version review requirement.
-An optional `standard` or `uhd` routing action with `explicit_only: true`
+An optional routing action with `explicit_only: true`
 reserves its slot without sending an extra copy on ordinary requests.
 
 The v2 request settings add `watchlist_requests` (default on): whether a
@@ -2732,9 +2763,9 @@ base, https on an http port) or `body.api_key_ref` (missing or rejected key). A
 message the plugin wrote as gRPC `InvalidArgument` or `FailedPrecondition` is
 the problem detail. A server that cannot be reached stays `dependency_unavailable`,
 with a detail naming the cause when known (nothing listening, unknown host,
-timeout, rejected certificate). A plugin may return a single `service_kind`
-option naming the service it found; the Sonarr and Radarr plugin does, and the
-web uses it to set the server type.
+timeout, rejected certificate). The web editor can import the service type
+from the legacy Arr plugin's `service_kind` option. Other providers define
+their own fields and supported media types.
 
 All mutations remain non-retryable after an uncertain response. Approve, retry and
 option loading retain their owning service behavior and may invoke a plugin; they

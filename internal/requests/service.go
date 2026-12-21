@@ -480,7 +480,7 @@ func (s *Service) resolveRouterConnections(ctx context.Context, fc *fulfillConte
 		if !chosen {
 			installationID, capabilityID, chosen = *in.InstallationID, in.CapabilityID, true
 		}
-		conns = append(conns, ResolvedRouterConnection{ID: in.ID, BaseURL: in.BaseURL, APIKey: strings.TrimSpace(in.APIKeyRef), Config: in.PluginConfig})
+		conns = append(conns, ResolvedRouterConnection{legacy: legacyConnectionFor(in), ID: in.ID, BaseURL: in.BaseURL, APIKey: strings.TrimSpace(in.APIKeyRef), Config: in.PluginConfig})
 	}
 	if len(conns) == 0 && readErr != nil {
 		return nil, 0, "", readErr
@@ -521,7 +521,7 @@ const (
 // submission, for the request's last_error.
 func (s *Service) unusableRouterMessage(ctx context.Context, fc *fulfillContext, mediaType MediaType) string {
 	for _, in := range fc.integrations {
-		if !in.Enabled || in.CapabilityID == "" || !integrationSupportsMediaType(in, mediaType) {
+		if !in.Enabled || in.CapabilityID == "" || !serverServes(in, mediaType) {
 			continue
 		}
 		if in.InstallationID == nil {
@@ -562,7 +562,7 @@ func (s *Service) moreSeasonsRequestable(ctx context.Context) (bool, error) {
 // library; a misconfigured connection surfaces as a submission failure instead.
 func routerConfiguredFor(fc *fulfillContext, mediaType MediaType) bool {
 	for _, in := range fc.integrations {
-		if in.Enabled && in.CapabilityID != "" && integrationSupportsMediaType(in, mediaType) {
+		if in.Enabled && in.CapabilityID != "" && serverServes(in, mediaType) {
 			return true
 		}
 	}
@@ -590,7 +590,7 @@ func (s *Service) skippedRouterConnection(ctx context.Context, fc *fulfillContex
 // resolves credentials for the ones it uses.
 func eligibleRouterConnection(in Integration, mediaType MediaType) bool {
 	return in.Enabled && in.CapabilityID != "" && in.InstallationID != nil &&
-		integrationSupportsMediaType(in, mediaType)
+		serverServes(in, mediaType)
 }
 
 func (s *Service) Search(ctx context.Context, viewer Viewer, query string, mediaType MediaType, page int) (*MediaPage, error) {
@@ -1623,6 +1623,9 @@ func (s *Service) UpdateSettings(ctx context.Context, viewer Viewer, settings Se
 	if settings.GlobalMaxRequests < 0 || settings.GlobalWindowDays <= 0 {
 		return Settings{}, fmt.Errorf("%w: invalid request settings", ErrInvalidInput)
 	}
+	if err := settings.VersionPolicy.validate(); err != nil {
+		return Settings{}, err
+	}
 	return s.store.UpdateSettings(ctx, settings)
 }
 
@@ -1795,7 +1798,7 @@ func (s *Service) resolveRetainedSettings(ctx context.Context, in *Integration) 
 	}
 	// Never send a retained credential to a changed or cleared URL.
 	if strings.TrimSpace(stored.APIKeyRef) != "" && !sameIntegrationBaseURL(in.BaseURL, stored.BaseURL) {
-		return &ValidationError{FieldErrors: map[string]string{fieldAPIKey: integrationKeyReentry}}
+		return &ValidationError{FieldErrors: map[string]string{fieldKeyRef: integrationKeyReentry}}
 	}
 	in.APIKeyRef = stored.APIKeyRef
 	if in.PluginConfig == nil {
@@ -1850,9 +1853,7 @@ func validateInstance(in *Integration) error {
 	if in.InstallationID == nil {
 		return fmt.Errorf("%w: installation_id is required", ErrInvalidInput)
 	}
-	// The is_default/is_4k/is_default_4k cross-field consistency check is owned by
-	// the request_router plugin's Validate RPC, which surfaces it as an inline
-	// field error (better UX than a generic host 400). See validateViaPlugin.
+	// The bound provider validates the connection's settings on save.
 	return nil
 }
 
@@ -1899,7 +1900,7 @@ func (s *Service) LoadIntegrationOptions(ctx context.Context, viewer Viewer, int
 		return nil, err
 	}
 	if missing {
-		return nil, probeValidation(&ValidationError{FieldErrors: map[string]string{fieldAPIKey: integrationKeyMissing}})
+		return nil, probeValidation(&ValidationError{FieldErrors: map[string]string{fieldKeyRef: integrationKeyMissing}})
 	}
 	if s.router == nil || integration.InstallationID == nil {
 		return nil, fmt.Errorf("no fulfillment backend configured")
@@ -1912,7 +1913,7 @@ func (s *Service) LoadIntegrationOptions(ctx context.Context, viewer Viewer, int
 	}
 	options, err := s.router.ListConfigOptions(ctx, *integration.InstallationID, integration.CapabilityID, conn)
 	if err != nil {
-		return nil, classifyIntegrationError(err, integration.CapabilityID)
+		return nil, classifyIntegrationError(err)
 	}
 	return options, nil
 }
@@ -1932,12 +1933,12 @@ func (s *Service) testIntegrationConnection(ctx context.Context, integration Int
 	case status.Code(err) == codes.Unimplemented:
 		return nil
 	case err != nil:
-		return classifyIntegrationError(err, integration.CapabilityID)
+		return classifyIntegrationError(err)
 	case !ok:
 		if strings.TrimSpace(message) == "" {
 			message = "connection test failed"
 		}
-		return classifyIntegrationError(errors.New(message), integration.CapabilityID)
+		return classifyIntegrationError(errors.New(message))
 	}
 	return nil
 }
@@ -2037,17 +2038,17 @@ func LayeredPolicy(settings Settings, allowed bool, group *GroupLimit, limit *Us
 	if admin {
 		policy.Unlimited = true
 	}
-	policy.Versions.Standard.RequireApproval = !policy.AutoApprove
-	policy.Versions.UHD.RequireApproval = !policy.AutoApprove
-	policy.Versions.apply(settings.VersionPolicy)
+	if !policy.AutoApprove {
+		policy.Versions.requireApproval()
+	}
+	policy.Versions.apply(settings.VersionPolicy, !policy.AutoApprove)
 	for _, layer := range layers {
 		// A narrower manual approval blocks inherited automatic grants.
 		// Only a version-specific override can relax explicit review.
 		if approval == ApprovalModeManual && layer.ApprovalMode == ApprovalModeManual {
-			policy.Versions.Standard.RequireApproval = true
-			policy.Versions.UHD.RequireApproval = true
+			policy.Versions.requireApproval()
 		}
-		policy.Versions.apply(layer.VersionPolicy)
+		policy.Versions.apply(layer.VersionPolicy, !policy.AutoApprove)
 	}
 
 	return policy
@@ -3066,18 +3067,12 @@ func (s *Service) recordTargets(ctx context.Context, req Request, actor Viewer, 
 	return recorded, err
 }
 
-// connectionKindByID maps each connection id to its plugin-declared service kind
-// (e.g. "radarr"/"sonarr") from PluginConfig["service_kind"], for the
-// integration_kind column on persisted targets. Missing kinds map to "".
+// Keep every connection ID so that recordTargets can reject unknown
+// destinations. Only the legacy routing adapter assigns a service kind.
 func connectionKindByID(conns []ResolvedRouterConnection) map[string]string {
 	out := make(map[string]string, len(conns))
 	for _, c := range conns {
-		out[c.ID] = ""
-		if c.Config != nil {
-			if kind, ok := c.Config["service_kind"].(string); ok {
-				out[c.ID] = kind
-			}
-		}
+		out[c.ID] = c.legacy.kind
 	}
 	return out
 }
@@ -3096,38 +3091,12 @@ func filterUnconfiguredOptionalQualities(qualities []Quality, conns []ResolvedRo
 func routerQualityConfigured(q Quality, conns []ResolvedRouterConnection) bool {
 	usesTieredDefaults := false
 	for _, conn := range conns {
-		if conn.Config == nil {
-			continue
-		}
-		if hasRouterQualityKey(conn.Config) {
-			usesTieredDefaults = true
-		}
-		if q == Quality2160p && (boolConfig(conn.Config, configIsDefault4K) || boolConfig(conn.Config, configSupports4K)) {
+		usesTieredDefaults = usesTieredDefaults || conn.legacy.tiered
+		if q == Quality2160p && conn.legacy.uhd {
 			return true
 		}
 	}
-	// Generic request_router implementations may not expose an HD/4K flag
-	// (arr-style defaults or Seerr's 4K switch). In that case, preserve the
-	// host's requested qualities and let the plugin decide what it can fulfill.
 	return !usesTieredDefaults
-}
-
-func hasRouterQualityKey(config map[string]any) bool {
-	for _, key := range []string{configIsDefault, configIsDefault4K, configIs4K, configSupports4K} {
-		if _, ok := config[key]; ok {
-			return true
-		}
-	}
-	return false
-}
-
-func boolConfig(config map[string]any, key string) bool {
-	v, ok := config[key]
-	if !ok {
-		return false
-	}
-	b, ok := v.(bool)
-	return ok && b
 }
 
 // claimLease returns the lease a claimed request holds, which fences the
@@ -3839,6 +3808,9 @@ func normalizeCreateInput(input CreateRequestInput) (CreateRequestInput, error) 
 func normalizeUserLimit(limit UserLimit) (UserLimit, error) {
 	if limit.UserID <= 0 {
 		return UserLimit{}, fmt.Errorf("%w: invalid user id", ErrInvalidInput)
+	}
+	if err := limit.VersionPolicy.validate(); err != nil {
+		return UserLimit{}, err
 	}
 	switch limit.LimitMode {
 	case "", LimitModeInherit:

@@ -2,6 +2,7 @@ package requests
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"strings"
 
@@ -14,6 +15,7 @@ const versionAutomatic = "automatic"
 // to it. The lifecycle row owns the selection's stable ID, orders and events.
 type RequestSelection struct {
 	ID, Version                             string
+	ResultLabels                            []string
 	Status                                  Status
 	Seasons                                 []int
 	RequestedByViewer, Following, CanCancel bool
@@ -43,6 +45,11 @@ func selectionVersion(req *Request) string {
 
 func requestVersion(req *Request, includeOptional bool) string {
 	if intent := req.RequesterChoices.Intent; intent != nil {
+		// The public version field is an enum. A provider reference or
+		// companion label cannot represent a legacy tier.
+		if intent.Selection != legacyStandardSlot && intent.Selection != versionUHD && intent.Selection != versionBoth {
+			return versionAutomatic
+		}
 		if len(intent.Includes) != 0 {
 			return versionBoth
 		}
@@ -67,7 +74,7 @@ func requestVersion(req *Request, includeOptional bool) string {
 func targetVersion(targets []Target, includeOptional bool) string {
 	var hd, uhd bool
 	for _, t := range targets {
-		if t.Closed || t.Optional && !includeOptional {
+		if t.Closed || t.Optional && (!includeOptional || !isLiveTarget(t)) {
 			continue
 		}
 		switch t.Quality {
@@ -104,14 +111,100 @@ func versionLabel(hd, uhd bool) string {
 	}
 }
 
-// Unknown legacy intent reserves both tiers. An unnamed scope covers all
-// seasons so a more specific request cannot duplicate its work.
-func selectionOverlap(a, b *Request) bool {
-	x, y := selectionVersion(a), selectionVersion(b)
-	if x == versionUHD && y == legacyStandardSlot || x == legacyStandardSlot && y == versionUHD {
-		return false
+// Before planning, the approved requirements reserve the result. Once
+// planned, use the remaining operations, including live optional orders
+// only for duplicate checks. Follows cover required deliveries alone.
+func selectionResults(req *Request, includeOptional bool) ([]resultRequirement, bool) {
+	saved := req.RequesterChoices.RequiredResults
+	if !req.hasPlannedOrders() {
+		if len(saved) == 0 && req.RequesterChoices.Intent != nil && requestVersion(req, false) == versionAutomatic {
+			return nil, false
+		}
+		return saved, !slices.ContainsFunc(saved, func(r resultRequirement) bool { return r.unsupported != nil })
 	}
-	return len(a.Seasons) == 0 || len(b.Seasons) == 0 || slices.ContainsFunc(a.Seasons, func(n int) bool { return slices.Contains(b.Seasons, n) })
+	results, ok := plannedResults(req.Targets, includeOptional)
+	if !ok || len(results) == 0 && len(saved) > 0 {
+		return nil, false
+	}
+	if !slices.ContainsFunc(results, func(r resultRequirement) bool { return r.ResultID != "" }) {
+		return nil, true
+	}
+	return results, true
+}
+
+func plannedResults(targets []Target, includeOptional bool) ([]resultRequirement, bool) {
+	var results []resultRequirement
+	var legacy bool
+	for _, t := range targets {
+		if t.Closed || t.Optional && (!includeOptional || !isLiveTarget(t)) {
+			continue
+		}
+		order, err := readStoredPlan(t.Job)
+		if err != nil {
+			// Earlier hosts stored only the quality and optional flag.
+			var old struct{ Job json.RawMessage }
+			if len(t.Job) != 0 && (json.Unmarshal(t.Job, &old) != nil || old.Job != nil) {
+				return nil, false
+			}
+			legacy = true
+			continue
+		}
+		if order.Job.ResultId != "" && (order.PluginID == "" || order.Capability == "") {
+			return nil, false
+		}
+		results, err = addRequirement(results, resultRequirement{
+			PluginID: order.PluginID, CapabilityID: order.Capability, Label: safeOptionLabel(t.Variant, ""),
+			ResultID: order.Job.ResultId, Attributes: order.Job.Attributes,
+		})
+		if err != nil {
+			return nil, false
+		}
+	}
+	return results, !legacy || len(results) == 0
+}
+
+func (r resultRequirement) selectionRef() string {
+	if r.ResultID == "" {
+		if r.Attributes.GetHeight() >= 2160 {
+			return versionUHD
+		}
+		return legacyStandardSlot
+	}
+	return resultRef(Integration{PluginID: r.PluginID, CapabilityID: r.CapabilityID}, r.ResultID)
+}
+
+// Unreadable or ambiguous reservations cannot establish disjoint work.
+// A changed file requirement under the same result ID still conflicts.
+func shareResult(a, b *Request) bool {
+	left, okA := selectionResults(a, true)
+	right, okB := selectionResults(b, true)
+	if !okA || !okB {
+		return true
+	}
+	if len(left) == 0 && len(right) == 0 {
+		x, y := selectionVersion(a), selectionVersion(b)
+		if x == versionUHD && y == legacyStandardSlot || x == legacyStandardSlot && y == versionUHD {
+			return false
+		}
+		return true
+	}
+	if len(left) == 0 || len(right) == 0 {
+		return true
+	}
+	for _, x := range left {
+		for _, y := range right {
+			if x.ResultID == "" || y.ResultID == "" || x.sameIdentity(y) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// An unnamed scope covers every season.
+func selectionOverlap(a, b *Request) bool {
+	overlap := len(a.Seasons) == 0 || len(b.Seasons) == 0 || slices.ContainsFunc(a.Seasons, func(n int) bool { return slices.Contains(b.Seasons, n) })
+	return overlap && shareResult(a, b)
 }
 
 func (s *Service) selectionSummaries(ctx context.Context, viewer Viewer, rows []*Request) ([]RequestSelection, error) {
@@ -135,7 +228,7 @@ func (s *Service) selectionSummaries(ctx context.Context, viewer Viewer, rows []
 		// A reservation prevents duplicate orders but an administrator
 		// can still approve a different automatic route before planning.
 		version := versionAutomatic
-		if r.RequesterChoices.Intent != nil || len(r.Targets) > 0 {
+		if r.RequesterChoices.Intent != nil || len(r.Targets) > 0 && len(r.RequesterChoices.RequiredResults) == 0 {
 			version = requestVersion(r, false)
 		}
 		withdrawable := r.Status == StatusPending ||
@@ -143,6 +236,7 @@ func (s *Service) selectionSummaries(ctx context.Context, viewer Viewer, rows []
 			r.CanWithdrawPrepared()
 		out = append(out, RequestSelection{
 			ID: r.ID, Version: version, Status: r.Status, Seasons: r.Seasons,
+			ResultLabels:      r.RequesterChoices.ResultLabels(),
 			RequestedByViewer: own, Following: own || follows[r.ID], CanCancel: own && withdrawable,
 		})
 	}
@@ -232,6 +326,17 @@ func (s *Service) existingVersions(ctx context.Context, media MediaType, match P
 }
 
 func (files versionFiles) overlaps(offer VersionOffer, seasons []int) bool {
+	if isResultRef(offer.Selection) {
+		// A required companion may already be present. Its own delivery
+		// check will skip dispatch. Only the primary determines eligibility.
+		i := slices.IndexFunc(offer.required, func(r resultRequirement) bool {
+			return r.selectionRef() == offer.Selection
+		})
+		if i < 0 {
+			return true
+		}
+		offer.required = offer.required[i : i+1]
+	}
 	for _, d := range offer.fileRequirements() {
 		f := files[d]
 		if f.movie || slices.ContainsFunc(seasons, func(n int) bool { return catalogSeasonCounts(f.seasons[n]).Complete() }) {
@@ -369,19 +474,38 @@ func (s *Service) viewerRequests(ctx context.Context, viewer Viewer, media Media
 	return active, following, nil
 }
 
+// Compare each frozen plan once, even for a series with many seasons.
+func availableUpgradeSeasons(req *Request, offer VersionOffer, candidates []int, active []*Request, files versionFiles) []int {
+	blocked := make(map[int]bool)
+	for _, other := range active {
+		if !shareResult(req, other) {
+			continue
+		}
+		if len(other.Seasons) == 0 {
+			return nil
+		}
+		for _, n := range other.Seasons {
+			blocked[n] = true
+		}
+	}
+	var available []int
+	for _, n := range candidates {
+		if !blocked[n] && !files.overlaps(offer, []int{n}) {
+			available = append(available, n)
+		}
+	}
+	return available
+}
+
 // A title-wide series offer lists eligible seasons for each version.
 // With a specific scope the entire selection must be missing.
 func filterUpgradeOffers(req Request, offers []VersionOffer, candidates []int, active []*Request, files versionFiles) []VersionOffer {
 	var out []VersionOffer
 	for _, offer := range offers {
 		req.RequesterChoices.Intent = &offer.VersionIntent
+		req.RequesterChoices.RequiredResults = offer.required
 		if len(candidates) > 0 {
-			for _, n := range candidates {
-				req.Seasons = []int{n}
-				if !conflictsWith(req, active) && !files.overlaps(offer, req.Seasons) {
-					offer.AvailableSeasons = append(offer.AvailableSeasons, n)
-				}
-			}
+			offer.AvailableSeasons = availableUpgradeSeasons(&req, offer, candidates, active, files)
 			if len(offer.AvailableSeasons) == 0 {
 				continue
 			}

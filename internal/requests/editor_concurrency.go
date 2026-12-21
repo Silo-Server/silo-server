@@ -118,7 +118,7 @@ func (r *Repository) UpdateIntegrationConditional(ctx context.Context, in Integr
 	}
 	out, err := r.updateIntegration(ctx, tx, in)
 	if err == nil {
-		err = r.finishServerRouting(ctx, tx, before, cfg.Mode)
+		err = r.finishServerRouting(ctx, tx, before, cfg.Mode, nil)
 	}
 	if err != nil {
 		return nil, err
@@ -158,6 +158,9 @@ func (s *Service) UpdateSettingsConditional(ctx context.Context, v Viewer, in Se
 	}
 	if in.GlobalMaxRequests < 0 || in.GlobalWindowDays <= 0 {
 		return Settings{}, fmt.Errorf("%w: invalid request settings", ErrInvalidInput)
+	}
+	if err := in.VersionPolicy.validate(); err != nil {
+		return Settings{}, err
 	}
 	store, err := s.conditionalStore()
 	if err != nil {

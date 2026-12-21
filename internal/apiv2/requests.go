@@ -188,6 +188,7 @@ type DiscoverBrowsePage struct {
 
 // MediaRequest is one media request.
 type MediaRequest struct {
+	ResultLabels     []string `json:"result_labels,omitempty" doc:"Display names of the requested provider result and mandatory companions."`
 	RequestedVersion string   `json:"requested_version,omitempty" enum:"standard,uhd,both" doc:"Explicit version requested. Absent for automatic routing."`
 	IncludedVersions []string `json:"included_versions,omitempty" doc:"Additional versions required by server policy."`
 
@@ -246,7 +247,8 @@ type MediaRequestCollection struct {
 type MediaRequestCreate struct {
 	CatalogSeasonID string `json:"catalog_season_id,omitempty" doc:"Season item ID supplied by getCatalogItemRequestState. Send it unchanged with the offered title and season. A changed mapping returns 409. Omit for discovery requests."`
 
-	Intent       *RequestVersionIntent `json:"intent,omitempty" doc:"Choose one offered version or set on a new title. Omit for automatic routing. An expired offer returns validation_failed."`
+	Intent       *RequestVersionIntent `json:"intent,omitempty" doc:"Choose one offered version or set. Mutually exclusive with result_intent. Omit both for automatic routing."`
+	ResultIntent *RequestResultIntent  `json:"result_intent,omitempty" doc:"Choose one provider result from result_offers for this title and seasons. Mutually exclusive with intent. Refresh stale offers before submitting."`
 	Options      map[string]string     `json:"options,omitempty" maxProperties:"128" doc:"Opaque field references mapped to selected values from listRequestOptions."`
 	OptionsOffer string                `json:"options_offer,omitempty" maxLength:"64" doc:"The offer returned by listRequestOptions. A stale selection returns validation_failed. Refresh and reselect."`
 	MediaType    string                `json:"media_type" enum:"movie,series" example:"movie"`
@@ -514,8 +516,15 @@ func (reg *Registry) createRequest(ctx context.Context, in *MediaRequestCreateIn
 	if p != nil {
 		return nil, p
 	}
-	if (scopedAPIKey(ctx) || viewer.GrantedAppKeyID != "") && (in.Body.Intent != nil || in.Body.Options != nil || in.Body.OptionsOffer != "") {
+	if (scopedAPIKey(ctx) || viewer.GrantedAppKeyID != "") && (in.Body.Intent != nil || in.Body.ResultIntent != nil || in.Body.Options != nil || in.Body.OptionsOffer != "") {
 		return nil, NewProblem(TypePermissionDenied, "This session cannot choose request settings.")
+	}
+	intent := in.Body.Intent.domain()
+	if result := in.Body.ResultIntent; result != nil {
+		if intent != nil {
+			return nil, NewProblem(TypeValidationFailed, "Choose either a version or a provider result.").WithErrors(ProblemError{Location: "body.result_intent", Code: codeInvalid, Detail: "Cannot combine result_intent and intent."})
+		}
+		intent = &mediarequests.CreateVersionIntent{Version: 2, Selection: result.ID, Offer: result.Offer}
 	}
 	var season *mediarequests.SeasonRequestTitle
 	if id := in.Body.CatalogSeasonID; id != "" {
@@ -534,7 +543,7 @@ func (reg *Registry) createRequest(ctx context.Context, in *MediaRequestCreateIn
 	}
 	req, err := svc.CreateRequest(ctx, viewer, mediarequests.CreateRequestInput{
 		CatalogSeason: season,
-		Intent:        in.Body.Intent.domain(), Options: in.Body.Options,
+		Intent:        intent, Options: in.Body.Options,
 		OptionsOffer: in.Body.OptionsOffer,
 		MediaType:    mediarequests.MediaType(in.Body.MediaType),
 		TMDBID:       in.Body.TMDBID,
@@ -548,9 +557,23 @@ func (reg *Registry) createRequest(ctx context.Context, in *MediaRequestCreateIn
 		Seasons:      in.Body.Seasons,
 	})
 	if err != nil {
-		return nil, requestProblem(err)
+		return nil, createRequestProblem(err, in.Body.ResultIntent != nil)
 	}
 	return &MediaRequestOutput{Body: mediaRequestOf(ctx, req, viewer)}, nil
+}
+
+// Both picker formats share the service's intent validation. Point stale
+// choices at the field the client actually sent.
+func createRequestProblem(err error, result bool) *Problem {
+	p := requestProblem(err)
+	if result {
+		for i := range p.Errors {
+			if p.Errors[i].Location == "body.intent" {
+				p.Errors[i].Location = "body.result_intent"
+			}
+		}
+	}
+	return p
 }
 
 // listMyRequests pages by the last emitted creation time and unique request ID.
@@ -913,10 +936,10 @@ func mediaRequestOf(ctx context.Context, r *mediarequests.Request, viewer mediar
 	owner := viewer.UserID != 0 && viewer.UserID == r.RequestedByUserID
 	mayManage := viewer.IsAdmin || owner
 	if mayManage && !scopedAPIKey(ctx) {
-		if intent := r.RequesterChoices.Intent; intent != nil {
-			out.RequestedVersion = intent.Selection
-			out.IncludedVersions = intent.Includes
+		if viewer.GrantedAppKeyID == "" {
+			out.ResultLabels = r.RequesterChoices.ResultLabels()
 		}
+		out.RequestedVersion, out.IncludedVersions = legacyRequestVersion(r.RequesterChoices.Intent)
 		out.Options = requestOptionChoicesOf(r.RequesterChoices, viewer)
 	}
 	ownsSelection := owner && (r.RequestedByProfileID == "" || viewer.ProfileID == r.RequestedByProfileID)

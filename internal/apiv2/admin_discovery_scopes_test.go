@@ -242,6 +242,7 @@ func TestRequestOptionScope(t *testing.T) {
 		t.Fatal(r.Code, r.Body.String())
 	}
 	requireProblem(t, do(t, h, "POST", path, base+`,"options":{"profile":"pick"},"options_offer":"token"}`, headers), TypePermissionDenied)
+	requireProblem(t, do(t, h, "POST", path, base+`,"result_intent":{"id":"`+offeredResult+`","offer":"token"}}`, headers), TypePermissionDenied)
 	for _, suffix := range []string{"/options/series/123", "/123/options"} {
 		requireProblem(t, do(t, h, "GET", path+suffix, "", headers), TypePermissionDenied)
 	}

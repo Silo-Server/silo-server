@@ -74,7 +74,7 @@ export function RequestOptionsDialog({
             {prompt.edit
               ? t("common.save")
               : (approve ??
-                (fields.version?.version === "both"
+                (fields.version && "version" in fields.version && fields.version.version === "both"
                   ? t("web.requests.versions.requestBoth")
                   : t("web.requests.request")))}
           </Button>

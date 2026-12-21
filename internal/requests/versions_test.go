@@ -21,10 +21,52 @@ func TestVersionPolicyInheritance(t *testing.T) {
 	}
 }
 
+const (
+	originalRef = "result-04010fea5c12d404dfddd93420261007"
+	dubRef      = "result-24010fea5c12d404dfddd93420261007"
+)
+
+func TestResultPolicyInheritance(t *testing.T) {
+	server := Settings{RequestsEnabled: true, GlobalAutoApprovalEnabled: true, VersionPolicy: &VersionPolicy{
+		Results: map[string]VersionRule{
+			originalRef: {Allowed: new(true), RequireApproval: new(false)},
+			dubRef:      {Allowed: new(true)},
+		},
+	}}
+	group := &GroupLimit{ApprovalMode: ApprovalModeManual, VersionPolicy: &VersionPolicy{
+		Results: map[string]VersionRule{dubRef: {Allowed: new(false)}},
+	}}
+	v := LayeredPolicy(server, true, group, nil, false).Versions
+	if !v.hasResults() || !v.Results[originalRef].RequireApproval || v.Results[dubRef].Allowed {
+		t.Fatalf("manual approval and blocked dub: %+v", v.Results)
+	}
+	account := &UserLimit{VersionPolicy: &VersionPolicy{Results: map[string]VersionRule{
+		originalRef: {RequireApproval: new(false)},
+		dubRef:      {Allowed: new(true)},
+	}}}
+	v = LayeredPolicy(server, true, group, account, false).Versions
+	if v.Results[originalRef] != (versionAccess{Allowed: true}) || v.Results[dubRef] != (versionAccess{Allowed: true, RequireApproval: true}) {
+		t.Fatalf("independent account overrides: %+v", v.Results)
+	}
+	v = LayeredPolicy(Settings{}, true, nil, account, false).Versions
+	if v.Results[originalRef].Allowed || !v.Results[dubRef].RequireApproval {
+		t.Fatalf("new results must inherit ordinary approval without implicitly granting access: %+v", v.Results)
+	}
+}
+
+func TestResultPolicyRequiresOpaqueKeys(t *testing.T) {
+	s := newTestService(newFakeStore())
+	bad := Settings{GlobalWindowDays: 7, VersionPolicy: &VersionPolicy{Results: map[string]VersionRule{"French dub": {Allowed: new(true)}}}}
+	_, err := s.UpdateSettings(t.Context(), Viewer{IsAdmin: true}, bad)
+	if e, ok := errors.AsType[*ValidationError](err); !ok || e.FieldErrors["version_policy.results"] == "" {
+		t.Fatalf("saved a label as an authorization key: %v", err)
+	}
+}
+
 func TestVersionPolicyDatabase(t *testing.T) {
 	r := editorTestRepository(t)
 	ctx := t.Context()
-	p := &VersionPolicy{UHD: VersionRule{Allowed: new(true)}}
+	p := &VersionPolicy{UHD: VersionRule{Allowed: new(true)}, Results: map[string]VersionRule{dubRef: {Allowed: new(false)}}}
 	_, err := r.UpdateSettingsConditional(ctx, Settings{RequestsEnabled: true, VersionPolicy: p}, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -52,6 +94,32 @@ func TestVersionPolicyDatabase(t *testing.T) {
 	g, err := r.GetGroupLimit(ctx, 2)
 	if err != nil || g.VersionPolicy == nil || g.VersionPolicy.UHD.Allowed == nil || !*g.VersionPolicy.UHD.Allowed {
 		t.Fatalf("group policy: %+v %v", g, err)
+	}
+
+	// Editors that only understand tiers can clear them without dropping a
+	// result restriction and unexpectedly inheriting a broader grant.
+	got.VersionPolicy, u.VersionPolicy, g.VersionPolicy = &VersionPolicy{}, &VersionPolicy{}, &VersionPolicy{}
+	got, err = r.UpdateSettingsConditional(ctx, got, got.Revision)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err = r.UpsertUserLimitConditional(ctx, *u, u.Revision)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err = r.UpsertGroupLimitConditional(ctx, *g, g.Revision)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for layer, saved := range map[string]*VersionPolicy{"server": got.VersionPolicy, "user": u.VersionPolicy, "group": g.VersionPolicy} {
+		if blocked := saved.Results[dubRef].Allowed; blocked == nil || *blocked || saved.UHD.Allowed != nil {
+			t.Errorf("%s tier edit lost the result block or kept the tier: %+v", layer, saved)
+		}
+	}
+	got.VersionPolicy.Results = map[string]VersionRule{}
+	got, err = r.UpdateSettingsConditional(ctx, got, got.Revision)
+	if err != nil || len(got.VersionPolicy.Results) != 0 {
+		t.Fatalf("clearing result rules: %+v %v", got.VersionPolicy, err)
 	}
 }
 
@@ -340,6 +408,7 @@ func TestStandardAutomaticProfiles(t *testing.T) {
 	st.routes = nil
 	st.settings.VersionPolicy = nil
 	for i := range st.integrations {
+		st.integrations[i].PluginID = "silo.requests.arr"
 		st.integrations[i].PluginConfig = map[string]any{configServiceKind: kindRadarr, configIs4K: i == 1}
 	}
 	st.integrations[1].RequestOptions = nil

@@ -59,10 +59,24 @@ func (p *optionPlanner) DescribeConnection(ctx context.Context, in *v1.DescribeC
 	return d, nil
 }
 
+type optionProvider struct {
+	groupingProvider
+	pluginID string
+}
+
+func (p optionProvider) RouterFeatures(context.Context, int, string) (RouterFeatures, error) {
+	return RouterFeatures{PluginID: p.pluginID, FulfillmentRevision: 1}, nil
+}
+
 func optionFixture() (*Service, *fakeStore, *optionPlanner) {
+	return optionFixtureFor("silo.requests.arr")
+}
+
+func optionFixtureFor(pluginID string) (*Service, *fakeStore, *optionPlanner) {
 	st := newFakeStore()
 	for _, id := range []string{"private-west", "private-east"} {
 		in := routerInst(id)
+		in.PluginID = pluginID
 		in.RequestOptions = map[string]string{"profile_id": "both", "root_folder": "requester"}
 		st.integrations = append(st.integrations, in)
 	}
@@ -70,7 +84,7 @@ func optionFixture() (*Service, *fakeStore, *optionPlanner) {
 	s := newTestService(st)
 	s.store = &previewActivationStore{fakeStore: st, settings: RoutingSettings{Mode: RoutingAdvanced, PlanMovies: true}}
 	p := &optionPlanner{samplePlanner: samplePlanner{variants: []*v1.FulfillmentVariant{{Id: "regular", Label: "Regular", IsDefault: true}}}, version: "1"}
-	s.SetRouterProvider(groupingProvider{orderProvider{&fakeRouterProvider{}, p.samplePlanner}, p})
+	s.SetRouterProvider(optionProvider{groupingProvider{orderProvider{&fakeRouterProvider{}, p.samplePlanner}, p}, pluginID})
 	return s, st, p
 }
 

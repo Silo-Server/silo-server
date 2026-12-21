@@ -115,7 +115,7 @@ func ensureDestinationsFit(ctx context.Context, tx pgx.Tx, route Route) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	rows, err := tx.Query(ctx, `SELECT id, name, supported_media_types, plugin_config, profile_policies FROM request_integrations WHERE id = ANY($1) ORDER BY id FOR SHARE`, ids)
+	rows, err := tx.Query(ctx, `SELECT id, name, supported_media_types, plugin_config, profile_policies, plugin_id, capability_id FROM request_integrations WHERE id = ANY($1) ORDER BY id FOR SHARE`, ids)
 	if err != nil {
 		return fmt.Errorf("lock route servers: %w", err)
 	}
@@ -124,7 +124,7 @@ func ensureDestinationsFit(ctx context.Context, tx pgx.Tx, route Route) error {
 	for rows.Next() {
 		var in Integration
 		var raw []byte
-		if err := rows.Scan(&in.ID, &in.Name, &in.SupportedMediaTypes, &raw, &in.ProfilePolicies); err != nil {
+		if err := rows.Scan(&in.ID, &in.Name, &in.SupportedMediaTypes, &raw, &in.ProfilePolicies, &in.PluginID, &in.CapabilityID); err != nil {
 			return fmt.Errorf("scan route server: %w", err)
 		}
 		if len(raw) > 0 {
@@ -135,7 +135,7 @@ func ensureDestinationsFit(ctx context.Context, tx pgx.Tx, route Route) error {
 		if !route.profilesFit(in) {
 			fields["actions"] = "Choose quality profiles permitted by the server."
 		}
-		if actionIDs[in.ID] && integrationSupportsMediaType(in, route.MediaType) {
+		if actionIDs[in.ID] && serverServes(in, route.MediaType) {
 			delete(actionIDs, in.ID)
 		}
 		for field, uhd := range map[string]bool{fieldHD: false, fieldUHD: true} {

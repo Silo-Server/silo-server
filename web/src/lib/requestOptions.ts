@@ -1,5 +1,12 @@
 import type { Translate } from "@/i18n";
-import type { MediaRequest, RequestOptionOffer, RequestOptionsToSend } from "@/api/types";
+import type {
+  MediaRequest,
+  RequestOptionOffer,
+  RequestOptionsToSend,
+  RequestResultOffer,
+  RequestVersion,
+  RequestVersionOffer,
+} from "@/api/types";
 
 export type RequestOptionPicks = Record<string, string>;
 
@@ -53,10 +60,34 @@ export function requestOptionSummary(choices: NonNullable<MediaRequest["options"
     .join(" / ");
 }
 
-/** Standard alone adds nothing to the title button. A sole 4K offer can
- * still be different from the server's automatic plan. */
-export function canChooseRequestVersion(versions: RequestOptionOffer["versions"]): boolean {
-  return versions?.some(({ version }) => version === "uhd" || version === "both") ?? false;
+/** Several requests can have the same title. Name the selected result when
+ * the action or confirmation appears outside the context of its row. */
+export function requestActionTitle(
+  request: Pick<MediaRequest, "title" | "result_labels" | "requested_version">,
+  versionLabel?: (version: RequestVersion) => string,
+) {
+  const version =
+    request.result_labels?.join(" + ") ||
+    (request.requested_version && versionLabel?.(request.requested_version));
+  return version ? [request.title, version].join(" · ") : request.title;
+}
+
+export type RequestChoice = RequestResultOffer | RequestVersionOffer;
+export type RequestChoiceKey = RequestVersion | `result:${string}`;
+
+// Keep opaque provider IDs separate from legacy values in the picker.
+export function requestChoiceKey(choice: RequestChoice): RequestChoiceKey {
+  return "id" in choice ? `result:${choice.id}` : choice.version;
+}
+
+export function requestChoices(offer?: RequestOptionOffer): RequestChoice[] {
+  return [...(offer?.result_offers ?? []), ...(offer?.versions ?? [])];
+}
+
+/** The legacy Standard default alone adds nothing to the title button.
+ * Even a single provider result may differ from automatic routing. */
+export function canChooseRequestVersion(versions?: RequestChoice[]): boolean {
+  return versions?.some((choice) => "id" in choice || choice.version !== "standard") ?? false;
 }
 
 // Request keys are opaque. Only the built-in captions and numbered placeholders

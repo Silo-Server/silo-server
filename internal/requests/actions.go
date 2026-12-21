@@ -66,8 +66,8 @@ func selectActions(routes []Route, req Request) []chosenAction {
 }
 
 func (a RouteAction) slotError(seen map[string]bool) string {
-	if a.ExplicitOnly && (a.Required || a.Skip || (a.Slot != legacyStandardSlot && a.Slot != versionUHD)) {
-		return "Only optional Standard or 4K orders can be limited to explicit requests."
+	if a.ExplicitOnly && (a.Required || a.Skip) {
+		return "Only optional orders can be limited to explicit requests."
 	}
 	if strings.TrimSpace(a.Slot) == "" || len(a.Slot) > 100 || seen[a.Slot] {
 		return "Choose a unique slot."
@@ -76,7 +76,15 @@ func (a RouteAction) slotError(seen map[string]bool) string {
 }
 
 func (a RouteAction) destinationError(in Integration, media MediaType, desc *IntegrationDescription) string {
-	if desc == nil || !slices.Contains(desc.MediaTypes, string(media)) || !slices.ContainsFunc(desc.Variants, func(v IntegrationVariant) bool { return v.ID == a.VariantID }) {
+	if desc == nil || !slices.Contains(desc.MediaTypes, string(media)) || !slices.ContainsFunc(desc.Variants, func(v IntegrationVariant) bool {
+		if v.ID != a.VariantID || !a.ExplicitOnly {
+			return v.ID == a.VariantID
+		}
+		if desc.host != nil {
+			return v.Requestable
+		}
+		return a.Slot == legacyStandardSlot || a.Slot == versionUHD
+	}) {
 		return "This version is unavailable."
 	}
 	if !a.profilesFit(in, media) || a.ProfilePolicy != nil && !desc.acceptsProfilePolicy(profilePolicyKey(media, a.VariantID), *a.ProfilePolicy) {

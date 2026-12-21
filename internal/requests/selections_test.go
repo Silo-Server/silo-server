@@ -161,6 +161,7 @@ func TestAutomaticReservationAllowsDifferentVersion(t *testing.T) {
 }
 
 func TestSeriesSelectionScopes(t *testing.T) {
+	t.Run("provider result", testResultSeasonUpgrade)
 	s, st, _ := versionsFixture()
 	s.store.(*previewActivationStore).settings.PlanSeries = true
 	st.routes[0].MediaType = MediaTypeSeries
@@ -181,6 +182,30 @@ func TestSeriesSelectionScopes(t *testing.T) {
 	if err != nil || r.Status != StatusPending || !slices.Equal(r.Seasons, []int{1}) {
 		t.Fatalf("season upgrade: %+v %v", r, err)
 	}
+}
+
+func testResultSeasonUpgrade(t *testing.T) {
+	primary := languageSelection("dub", "fr", 1, 125, 1)
+	original := languageSelection("original", "ja", 1, 125, 2)
+	playing := original.RequesterChoices.RequiredResults[0]
+	req := Request{MediaType: MediaTypeSeries, TMDBID: 125}
+	active := []*Request{{ID: "original", Seasons: []int{2}, RequesterChoices: original.RequesterChoices}}
+	offer := VersionOffer{VersionIntent: *primary.RequesterChoices.Intent, required: primary.RequesterChoices.RequiredResults}
+	files := versionFiles{fileRequirement(playing.Attributes, false): {seasons: map[int]catalog.SeasonAvailability{1: {Have: 2, HaveAired: 2, Aired: 2}}}}
+	check := func(want ...int) {
+		t.Helper()
+		got := filterUpgradeOffers(req, []VersionOffer{offer}, []int{1, 2}, active, files)
+		if len(got) != 1 || !slices.Equal(got[0].AvailableSeasons, want) {
+			t.Errorf("available seasons=%v, want %v", got, want)
+		}
+	}
+	check(1, 2)
+	// The original is already present in season 1 and reserved by another
+	// request in season 2. Only the latter blocks it as a companion.
+	offer.required = append(offer.required, playing)
+	offer.Includes = []string{playing.Label}
+	offer.ResultRefs = append(offer.ResultRefs, original.RequesterChoices.Intent.Selection)
+	check(1)
 }
 
 type householdSelections struct {

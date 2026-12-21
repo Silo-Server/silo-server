@@ -11,16 +11,22 @@ afterEach(() => vi.unstubAllGlobals());
 function DestinationEditor({
   mediaType,
   change,
+  selectable = false,
+  seerr = false,
+  savedTier = false,
 }: {
   mediaType: "movie" | "series";
   change: (actions: RouteActions) => void;
+  selectable?: boolean;
+  seerr?: boolean;
+  savedTier?: boolean;
 }) {
   const [actions, setActions] = useState<RouteActions>([
     {
       slot: "original",
       variant_id: "original",
       integration_id: "desk",
-      required: true,
+      required: !selectable,
       skip: false,
     },
   ]);
@@ -30,15 +36,18 @@ function DestinationEditor({
     enabled: true,
     base_url: "",
     installation_id: 1,
-    capability_id: "desk",
+    plugin_id: seerr ? "silo.requests.seerr" : "desk",
+    capability_id: seerr ? "seerr" : "desk",
     profile_policies: { "movie:original": { source: "test", allowed: ["2", "3"], default: "2" } },
   };
   return (
     <RequestRouteActions
-      actions={actions}
+      actions={savedTier ? [] : actions}
+      hasLegacyDestinations={savedTier}
       scope={{
         mediaType,
         planning: true,
+        versionsSupported: true,
         servers: [server],
         allServers: [server],
         rules: [],
@@ -50,15 +59,36 @@ function DestinationEditor({
         installations: [
           {
             installationID: 1,
-            pluginID: "desk",
+            pluginID: server.plugin_id,
             capability: {
-              id: "desk",
+              id: server.capability_id,
               type: "request_router.v1",
               display_name: "Desk",
+              config_schema: [
+                {
+                  key: "connection",
+                  title: "Connection",
+                  required: true,
+                  json_schema: "{}",
+                  admin_form: {
+                    fields: [
+                      {
+                        key: "service_kind",
+                        label: "Connection setting",
+                        control: "SWITCH",
+                        secret: false,
+                        required: false,
+                        multiline: false,
+                      },
+                    ],
+                  },
+                },
+              ],
               request_router: {
                 api_key_optional: true,
                 base_url_optional: true,
                 fulfillment_revision: 1,
+                supports_results: selectable,
               },
             },
           },
@@ -69,10 +99,35 @@ function DestinationEditor({
         change(next);
       }}
     >
-      {null}
+      {savedTier ? <div>Saved destination</div> : null}
     </RequestRouteActions>
   );
 }
+
+it("keeps saved tier destinations editable after a router adopts results", () => {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <DestinationEditor mediaType="movie" change={() => {}} selectable savedTier />
+    </QueryClientProvider>,
+  );
+  expect(screen.getByText("Saved destination")).toBeVisible();
+});
+
+it("does not substitute connection controls for missing provider action controls", async () => {
+  vi.stubGlobal("fetch", async () =>
+    Response.json({
+      variants: [{ id: "original", label: "Original", result_ref: "dub", requestable: true }],
+      route_fields: ["service_kind"],
+    }),
+  );
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <DestinationEditor mediaType="movie" change={() => {}} selectable />
+    </QueryClientProvider>,
+  );
+  await screen.findByRole("checkbox", { name: "Only when selected" });
+  expect(screen.queryByLabelText("Connection setting")).toBeNull();
+});
 
 it("refreshes destination settings when switching media on the same connection", async () => {
   vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
@@ -141,6 +196,52 @@ function optionalCopy(slot: string, explicitOnly: boolean) {
 it("does not offer selection-only delivery for a custom slot", () => {
   optionalCopy("dub", false);
   expect(screen.queryByRole("checkbox", { name: "Only when selected" })).toBeNull();
+});
+
+it("allows selecting and renaming a requestable custom slot and uses the declared profile field", async () => {
+  vi.stubGlobal("fetch", async () =>
+    Response.json({
+      variants: [
+        {
+          id: "original",
+          label: "Original",
+          default: true,
+          result_ref: "result-1",
+          requestable: true,
+        },
+      ],
+      route_fields: ["print", "other_server_id"],
+      route_controls: [
+        { key: "print", role: "profile", control: "NUMBER", label: "Print" },
+        { key: "other_server_id", control: "TEXT", label: "Other" },
+      ],
+      profile_catalogs: [
+        {
+          media_type: "movie",
+          variant_id: "original",
+          source: "test",
+          default: "1",
+          profiles: [
+            { value: "1", label: "Draft" },
+            { value: "2", label: "Final" },
+          ],
+        },
+      ],
+    }),
+  );
+  const change = vi.fn();
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <DestinationEditor mediaType="movie" change={change} selectable />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByRole("combobox", { name: "Print" })).toHaveTextContent("Final");
+  expect(screen.getByRole("textbox", { name: "Other" })).toBeEnabled();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Only when selected" }));
+  fireEvent.change(screen.getByRole("combobox", { name: "Name" }), {
+    target: { value: "subtitle" },
+  });
+  expect(change.mock.lastCall?.[0][0]).toMatchObject({ slot: "subtitle", explicit_only: true });
 });
 
 it("clears the selection-only flag when a copy becomes mandatory", () => {
@@ -237,7 +338,7 @@ it("prevents a route from bypassing the server profile list with a different dow
   );
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <DestinationEditor mediaType="movie" change={() => {}} />
+      <DestinationEditor mediaType="movie" change={() => {}} seerr />
     </QueryClientProvider>,
   );
   await screen.findByRole("combobox", { name: "Available quality profiles" });

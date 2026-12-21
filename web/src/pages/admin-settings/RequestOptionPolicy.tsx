@@ -3,7 +3,7 @@ import type { RequestIntegration, RequestIntegrationOptions } from "@/api/types"
 import type { RequestIntegrationDescription } from "@/api/v2/adminRequests";
 import { ownValue } from "@/components/admin/plugins/schemaFormUtils";
 import { useT } from "@/i18n";
-import { isQualityProfileKey } from "./requestServerModel";
+import { isLegacyProfileKey } from "@/lib/adminRequestRouterLegacy";
 import { SettingField } from "./SettingField";
 
 interface Props {
@@ -12,6 +12,7 @@ interface Props {
   options: RequestIntegrationOptions;
   policy: RequestIntegration["request_options"];
   profilesRestricted: boolean;
+  legacyProfileKeys: boolean;
   onChange: (policy: Record<string, string>) => void;
 }
 
@@ -21,6 +22,7 @@ export function RequestOptionPolicy({
   options,
   policy,
   profilesRestricted,
+  legacyProfileKeys,
   onChange,
 }: Props) {
   const t = useT();
@@ -39,7 +41,7 @@ export function RequestOptionPolicy({
       <h3 className="text-sm font-semibold">{t("web.admin.requests.options.title")}</h3>
       <p className="text-muted-foreground text-sm">{t("web.admin.requests.options.hint")}</p>
       <div>
-        {Array.from(fields.values(), ({ key, label, options: values }) => {
+        {Array.from(fields.values(), ({ key, label, role, options: values }) => {
           const canRequest = request.some((field) => field.key === key);
           const canApprove = approve.some((field) => field.key === key);
           const allowed = [{ value: "locked", label: roles.locked }];
@@ -55,7 +57,8 @@ export function RequestOptionPolicy({
               label={requestFieldLabel(t, label)}
               type="select"
               description={
-                profilesRestricted && isQualityProfileKey(key)
+                profilesRestricted &&
+                (role === "profile" || (!role && legacyProfileKeys && isLegacyProfileKey(key)))
                   ? undefined
                   : name
                     ? t("web.admin.requests.options.default", { value: name })

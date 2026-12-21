@@ -44,6 +44,7 @@ type RequestRemoveInput struct {
 type FeatureStatus struct {
 	RequestSelectionsSupported bool `json:"request_selections_supported,omitempty" doc:"Use listRequestOptions to find additional versions and manage active selections independently on a title."`
 	RequestVersionsSupported   bool `json:"request_versions_supported,omitempty" doc:"List the versions available to this viewer for a title through listRequestOptions."`
+	RequestResultsSupported    bool `json:"request_results_supported,omitempty" doc:"Read result_offers through listRequestOptions and send result_intent on createRequest."`
 	RequestOptionsSupported    bool `json:"request_options_supported,omitempty" doc:"Whether this viewer can load request settings. Look up choices only for the selected title."`
 	Capability
 	RequestsEnabled            bool `json:"requests_enabled"`
@@ -252,6 +253,7 @@ func registerRequestLifecycle(reg *Registry, requests RequestLifecycleService, p
 			RemoveFailedSupported:      reg.memberPermitted(ctx, "getRequestStatus remove_failed_supported"),
 			RequestOptionsSupported:    allowed && reg.memberPermitted(ctx, "getRequestStatus request_options_supported") && requestOptionsSupported(ctx, requests),
 			RequestVersionsSupported:   allowed && reg.memberPermitted(ctx, "getRequestStatus request_versions_supported") && requestVersionsSupported(ctx, requests, viewer),
+			RequestResultsSupported:    allowed && reg.memberPermitted(ctx, "getRequestStatus request_results_supported") && requestResultsSupported(ctx, requests, viewer),
 			RequestSelectionsSupported: allowed && !scopedAPIKey(ctx) && selections != nil && reg.memberPermitted(ctx, "getRequestStatus request_selections_supported"),
 			WatchlistTitlesSupported:   status.RequestsEnabled && !status.ProfileRequestsBlocked && reg.deps.WatchlistTitles != nil && reg.deps.WatchlistRequests != nil,
 			WatchlistRequests:          status.WatchlistRequests && allowed && viewer.GrantedAppKeyID == "",

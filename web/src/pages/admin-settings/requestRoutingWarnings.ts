@@ -14,7 +14,8 @@ import {
   ratingAge,
   type Tier,
 } from "./requestRoutingModel";
-import { serverKind, serverReady, type RequestRouterInstallation } from "./requestServerModel";
+import { serverKind } from "@/lib/adminRequestRouterLegacy";
+import { serverReady, type RequestRouterInstallation } from "./requestServerModel";
 
 /** A one-click fix a warning offers. */
 export type RoutingWarningFix =
@@ -120,6 +121,11 @@ const TIERS: readonly Tier[] = ["hd", "uhd"];
 export function ruleShadows(above: RequestRoute, below: RequestRoute): boolean {
   if (!above.enabled || !below.enabled) return false;
   if (!conditionsCover(above.conditions, below.conditions)) return false;
+  if (below.actions?.length) {
+    return below.actions.every((action) =>
+      above.actions?.some((candidate) => candidate.slot === action.slot),
+    );
+  }
   const decided = TIERS.filter((tier) => decidesTier(below, tier));
   return decided.length > 0 && decided.every((tier) => decidesTier(above, tier));
 }
@@ -132,9 +138,10 @@ const KIND_LABEL: Record<string, string> = { radarr: "Radarr", sonarr: "Sonarr" 
 const WANTED_KIND: Record<RequestRouteMediaType, string> = { movie: "radarr", series: "sonarr" };
 
 function destinationServers(route: RequestRoute): string[] {
-  return [
-    ...new Set([route.hd.integration_id, route.uhd.integration_id].filter(Boolean)),
-  ] as string[];
+  const ids = route.actions?.length
+    ? route.actions.filter((action) => !action.skip).map((action) => action.integration_id)
+    : [route.hd.integration_id, route.uhd.integration_id];
+  return [...new Set(ids.filter((id): id is string => !!id))];
 }
 
 /** Whose requests wait on a server that is off: one rule's, or Everything else's. */
@@ -255,9 +262,9 @@ export function routingWarnings(input: RoutingWarningInput): Map<string, Routing
   });
 
   const fallback = input.fallback;
-  if (fallback?.hd.integration_id) {
+  if (fallback?.hd.integration_id || fallback?.actions?.length) {
     const warnings = serverWarnings(fallback, input, "fallback");
-    if (input.forceDual && !fallback.uhd.integration_id) {
+    if (!fallback.actions?.length && input.forceDual && !fallback.uhd.integration_id) {
       warnings.push({
         key: "force-dual",
         text: t("web.admin.settings.requests.warnings.forceDual"),

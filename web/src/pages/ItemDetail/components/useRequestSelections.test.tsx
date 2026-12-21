@@ -17,6 +17,7 @@ function Title({ series = false }) {
   );
 }
 
+const dubID = "result-00000000000000000000000000000001";
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -81,9 +82,10 @@ it("follows only the other selection and requires an explicit version before cre
   expect(writes).toEqual(["PUT /api/v2/requests/selections/17/follow", "POST /api/v2/requests"]);
 });
 
-it.each(["single", "switch", "removed"])(
+it.each(["single", "switch", "removed", "result", "expired result"])(
   "sends only eligible seasons with a scoped offer in one series dialog (%s)",
   async (mode) => {
+    const result = mode.endsWith("result");
     let body: unknown;
     let submissions = 0;
     vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -93,36 +95,48 @@ it.each(["single", "switch", "removed"])(
       );
       if (url.pathname.endsWith("/status"))
         return Response.json({
-          request_versions_supported: true,
+          request_results_supported: result,
+          request_versions_supported: !result,
           request_selections_supported: true,
         });
-      if (url.pathname.includes("/options/"))
+      if (url.pathname.includes("/options/")) {
+        const scoped = url.searchParams.has("seasons");
+        const secondOnly = url.searchParams.get("seasons") === "2";
+        const copy = {
+          offer: secondOnly ? "second-only" : "unscoped",
+          available_seasons: [2],
+          options: [],
+          requires_approval: true,
+        };
+        const offers = result
+          ? {
+              result_offers: [
+                {
+                  ...copy,
+                  id:
+                    mode === "expired result" && scoped
+                      ? "result-00000000000000000000000000000002"
+                      : dubID,
+                  label: "French dub",
+                },
+              ],
+            }
+          : {
+              versions: [
+                ...(mode === "switch" && !secondOnly
+                  ? [{ ...copy, version: "standard", available_seasons: [1], offer: "standard" }]
+                  : []),
+                { ...copy, version: mode === "removed" && scoped ? "standard" : "uhd" },
+              ],
+            };
         return Response.json({
           upgrade: true,
           automatic_unavailable: true,
           offer: "",
           options: [],
-          versions: [
-            ...(mode === "switch" && url.searchParams.get("seasons") !== "2"
-              ? [
-                  {
-                    version: "standard",
-                    available_seasons: [1],
-                    offer: "standard",
-                    options: [],
-                    requires_approval: false,
-                  },
-                ]
-              : []),
-            {
-              version: mode === "removed" && url.searchParams.has("seasons") ? "standard" : "uhd",
-              offer: url.searchParams.get("seasons") === "2" ? "second-only" : "unscoped",
-              available_seasons: [2],
-              options: [],
-              requires_approval: true,
-            },
-          ],
+          ...offers,
         });
+      }
       if (init?.method === "POST") {
         submissions++;
         body = JSON.parse(String(init.body));
@@ -160,9 +174,9 @@ it.each(["single", "switch", "removed"])(
     }
     expect(await screen.findByRole("switch", { name: "Season 2" })).toBeChecked();
     expect(screen.queryByRole("switch", { name: "Season 1" })).toBeNull();
-    expect(await screen.findByRole("radio", { name: "4K" })).toBeChecked();
+    expect(await screen.findByRole("radio", { name: result ? "French dub" : "4K" })).toBeChecked();
     const submit = await screen.findByRole("button", { name: /Request Season 2/i });
-    if (mode === "removed") {
+    if (mode === "removed" || mode === "expired result") {
       expect(await screen.findByRole("alert")).toBeVisible();
       expect(submit).toBeDisabled();
       expect(submissions).toBe(0);
@@ -175,10 +189,13 @@ it.each(["single", "switch", "removed"])(
     await waitFor(() =>
       expect(body).toMatchObject({
         seasons: [2],
-        intent: { selection: "uhd", offer: "second-only" },
+        ...(result
+          ? { result_intent: { id: dubID, offer: "second-only" } }
+          : { intent: { selection: "uhd", offer: "second-only" } }),
       }),
     );
     expect(submissions).toBe(1);
+    if (result) expect(body).not.toHaveProperty("intent");
   },
 );
 
@@ -286,4 +303,91 @@ it("refreshes the selections when someone else takes the last available version"
   fireEvent.click(screen.getByText("Request 4K"));
   expect(await screen.findByRole("button", { name: /notify/i })).toBeEnabled();
   expect(screen.queryByRole("radio")).toBeNull();
+});
+
+it("refreshes an expired provider result alongside a legacy version before requesting it", async () => {
+  const writes: unknown[] = [];
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = new URL(
+      input instanceof Request ? input.url : String(input),
+      "http://example.test",
+    ).pathname;
+    if (path.endsWith("/status"))
+      return Response.json({ request_selections_supported: true, request_results_supported: true });
+    if (path.includes("/options/"))
+      return Response.json({
+        upgrade: true,
+        automatic_unavailable: true,
+        offer: "",
+        options: [],
+        selections: [
+          {
+            id: "17",
+            status: "queued",
+            version: "automatic",
+            result_labels: ["Original", "Commentary"],
+          },
+        ],
+        versions: [{ version: "uhd", offer: "old-tier", options: [], requires_approval: false }],
+        result_offers: [
+          {
+            id: dubID,
+            offer: writes.length ? "renewed" : "first",
+            label: "French dub",
+            includes: ["Archive copy"],
+            requires_approval: !!writes.length,
+            options: [
+              {
+                key: "private-key",
+                label: "Source",
+                single_profile: true,
+                default: "p",
+                choices: [{ value: "p", label: "Public collection" }],
+              },
+            ],
+          },
+        ],
+      });
+    writes.push(JSON.parse(String(init?.body)));
+    if (writes.length > 1) return Response.json({ id: "18", targets: [] });
+    return Response.json(
+      {
+        type: "https://siloserver.org/problems/validation_failed",
+        title: "Expired",
+        status: 422,
+        detail: "Expired",
+        instance: path,
+        errors: [{ location: "body.result_intent", code: "expired", detail: "Expired" }],
+      },
+      { status: 422, headers: { "Content-Type": "application/problem+json" } },
+    );
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <Title />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(await screen.findByText("Request another version"));
+  expect(screen.getByText(/Original/)).toHaveTextContent("Commentary");
+  expect(screen.queryByText(dubID)).toBeNull();
+  expect(screen.getByRole("radio", { name: "4K" })).toBeEnabled();
+  fireEvent.click(screen.getByRole("radio", { name: "French dub" }));
+  expect(screen.getByText(/Also included/)).toHaveTextContent("Archive copy");
+  expect(screen.getByText("Public collection")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Request" }));
+  expect(await screen.findByRole("alert")).toBeVisible();
+  const submit = screen.getByRole("button", { name: "Request" });
+  expect(submit).toBeDisabled();
+  expect(writes).toHaveLength(1);
+  await waitFor(() => expect(screen.getByRole("radio", { name: "French dub" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("radio", { name: "French dub" }));
+  expect(screen.getByText(/needs admin approval/)).toBeVisible();
+  fireEvent.click(submit);
+  await waitFor(() => expect(writes).toHaveLength(2));
+  expect(writes[1]).toMatchObject({
+    result_intent: { id: dubID, offer: "renewed" },
+    options_offer: "renewed",
+    options: { "private-key": "p" },
+  });
+  expect(writes[1]).not.toHaveProperty("intent");
 });

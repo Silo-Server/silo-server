@@ -146,6 +146,135 @@ func TestPendingResultVerification(t *testing.T) {
 	}
 }
 
+func TestPickProviderResult(t *testing.T) {
+	st := newFakeStore()
+	in := routerInst("desk")
+	in.PluginID, in.CapabilityID = "example.library", "languages"
+	st.integrations = []Integration{in}
+	s := newTestService(st)
+	s.store = &previewActivationStore{fakeStore: st, settings: RoutingSettings{Mode: RoutingStandard, PlanMovies: true}}
+	original := &v1.FulfillmentVariant{Id: "original", ResultId: "ja", Label: "Original", Requestable: true, IsDefault: true, Attributes: &v1.FulfillmentAttributes{Height: 1080, AudioLanguage: "ja"}}
+	dub := &v1.FulfillmentVariant{Id: "dub", ResultId: "fr", Label: "French dub", Requestable: true, Attributes: &v1.FulfillmentAttributes{Height: 1080, AudioLanguage: "fr"}}
+	p := resultPlanner{samplePlanner{variants: []*v1.FulfillmentVariant{original, dub}}}
+	s.SetRouterProvider(resultProvider{groupingProvider{orderProvider{&fakeRouterProvider{}, p.samplePlanner}, p}})
+	ctx := t.Context()
+	viewer := Viewer{UserID: 1, ProfileID: "viewer"}
+	ja, fr := resultRef(in, original.ResultId), resultRef(in, dub.ResultId)
+	grants := map[string]VersionRule{
+		ja: {Allowed: new(true), RequireApproval: new(false)},
+		fr: {Allowed: new(true), RequireApproval: new(true)},
+	}
+	st.settings.VersionPolicy = &VersionPolicy{Results: grants}
+	offers := func(count int) []VersionOffer {
+		t.Helper()
+		got, err := s.RequesterOptions(ctx, viewer, MediaTypeMovie, 550)
+		if err != nil || len(got.Versions) != count {
+			t.Fatalf("want %d independent results, got %+v, %v", count, got.Versions, err)
+		}
+		return got.Versions
+	}
+	versions := offers(2)
+	if versions[0].Selection != ja || versions[0].RequiresApproval || versions[1].Selection != fr || versions[1].ResultLabel != "French dub" || !versions[1].RequiresApproval {
+		t.Fatalf("wrong version policy: %+v", versions)
+	}
+	input := fightClubInput
+	input.Intent = &CreateVersionIntent{Version: 2, Selection: fr, Offer: versions[1].Token}
+	dub.Requestable = false
+	if _, err := s.CreateRequest(ctx, viewer, input); !errors.Is(err, errUnavailableVersion) {
+		t.Fatalf("withdrew offer after discovery: %v", err)
+	}
+	dub.Requestable = true
+	dub.Attributes.AudioLanguage = "de"
+	if _, err := s.CreateRequest(ctx, viewer, input); !errors.Is(err, errUnavailableVersion) {
+		t.Fatalf("changed the language on a stale offer: %v", err)
+	}
+	dub.Attributes.AudioLanguage = "fr"
+	req, err := s.CreateRequest(ctx, viewer, input)
+	if err != nil || req.Status != StatusPending || len(req.RequesterChoices.RequiredResults) != 1 || req.RequesterChoices.RequiredResults[0].ResultID != "fr" {
+		t.Fatalf("wrong order: %+v, %v", req, err)
+	}
+	fc, err := s.newFulfillContext(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs, planned, err := s.planOrders(ctx, *req, fc)
+	if err != nil || !planned || len(jobs) != 1 || jobs[0].Variant != "French dub" {
+		t.Fatalf("explicit order was replaced by the default: %+v, %v", jobs, err)
+	}
+	delete(grants, fr)
+	if !errors.Is(s.recheckRequestAccess(ctx, *req), errUnavailableVersion) {
+		t.Fatal("revoked result permission still permitted dispatch")
+	}
+}
+
+func TestRoutedResultPolicy(t *testing.T) {
+	st := newFakeStore()
+	in := routerInst("desk")
+	in.PluginID, in.CapabilityID = "example.desk", "tickets"
+	st.integrations = []Integration{in}
+	st.routes = []Route{{ID: "r", Enabled: true, IsFallback: true, MediaType: MediaTypeMovie, Actions: []RouteAction{
+		{Slot: "original", VariantID: "original", IntegrationID: in.ID, Required: true},
+		{Slot: "dub", VariantID: "dub", IntegrationID: in.ID, ExplicitOnly: true},
+	}}}
+	s := newTestService(st)
+	s.store = &previewActivationStore{fakeStore: st, settings: RoutingSettings{Mode: RoutingAdvanced, PlanMovies: true}}
+	original := &v1.FulfillmentVariant{Id: "original", ResultId: "original", Label: "Original", IsDefault: true}
+	dub := &v1.FulfillmentVariant{Id: "dub", ResultId: "dub", Label: "Dub", Requestable: true}
+	p := resultPlanner{samplePlanner{variants: []*v1.FulfillmentVariant{original, dub}}}
+	s.SetRouterProvider(resultProvider{groupingProvider{orderProvider{&fakeRouterProvider{}, p.samplePlanner}, p}})
+	ctx := t.Context()
+	if err := s.validateRoute(ctx, &st.routes[0]); err != nil {
+		t.Errorf("rejected a selectable custom action: %v", err)
+	}
+	access := map[string]VersionRule{resultRef(in, dub.ResultId): {Allowed: new(true)}}
+	st.settings.VersionPolicy = &VersionPolicy{Results: access}
+	viewer := Viewer{UserID: 1, ProfileID: "viewer"}
+	if offer, err := s.RequesterOptions(ctx, viewer, MediaTypeMovie, 550); err != nil || len(offer.Versions) != 0 {
+		t.Fatal("offered a version without permission for its companion")
+	}
+	access[resultRef(in, original.ResultId)] = VersionRule{Allowed: new(true), RequireApproval: new(true)}
+	got, err := s.RequesterOptions(ctx, viewer, MediaTypeMovie, 550)
+	if err != nil || len(got.Versions) != 1 || !got.Versions[0].RequiresApproval || len(got.Versions[0].Includes) != 1 || got.Versions[0].Includes[0] != "Original" {
+		t.Fatalf("required companion: %+v, %v", got.Versions, err)
+	}
+	dub.Requestable = false
+	if err := s.validateRoute(ctx, &st.routes[0]); err == nil {
+		t.Error("accepted a non-requestable variant as explicit-only")
+	}
+	// An alternate route can name the same result as the mandatory
+	// default. An explicit pick should create only the required order.
+	dub.Requestable, original.Requestable = true, true
+	dub.ResultId = original.ResultId
+	actions := st.routes[0].Actions
+	actions[0], actions[1] = actions[1], actions[0]
+	aliases, err := s.RequesterOptions(ctx, viewer, MediaTypeMovie, 550)
+	if err != nil || len(aliases.Versions) != 1 || aliases.Versions[0].ResultLabel != "Original" {
+		t.Fatalf("alias shadowed the required default: %+v, %v", aliases.Versions, err)
+	}
+	input := fightClubInput
+	input.Intent = &CreateVersionIntent{Version: 2, Selection: aliases.Versions[0].Selection, Offer: aliases.Versions[0].Token}
+	req, err := s.CreateRequest(ctx, viewer, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fc, err := s.newFulfillContext(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if jobs, _, err := s.planOrders(ctx, *req, fc); err != nil || len(jobs) != 1 {
+		t.Fatalf("duplicate work for an alias: %d jobs, %v", len(jobs), err)
+	}
+}
+
+func TestUnrelatedProviderFields(t *testing.T) {
+	s, st, _ := optionFixtureFor("example.unrelated")
+	in := &st.integrations[0]
+	d, err := s.DescribeIntegration(t.Context(), routeAdmin, *in, MediaTypeMovie)
+	if err != nil || len(d.ProfileCatalogs) != 0 {
+		t.Fatalf("unrelated profile_id became a policy field: %+v, %v", d, err)
+	}
+}
+
 type resultOrders struct {
 	resultPlanner
 	keys []string

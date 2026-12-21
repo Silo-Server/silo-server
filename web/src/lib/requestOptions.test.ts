@@ -52,7 +52,7 @@ it("only lets the requesting profile edit a pending request before any orders ex
   expect(canEditRequestOptions({ ...request, outcome: "cancelled" }, 1, "a")).toBe(false);
 });
 
-it("keeps a standalone 4K option reachable alongside the usual request", () => {
+it("keeps a single provider result or 4K option reachable alongside the usual request", () => {
   const standard = {
     version: "standard" as const,
     offer: "first",
@@ -64,4 +64,15 @@ it("keeps a standalone 4K option reachable alongside the usual request", () => {
   expect(canChooseRequestVersion([standard])).toBe(false);
   expect(canChooseRequestVersion([uhd])).toBe(true);
   expect(canChooseRequestVersion([standard, uhd])).toBe(true);
+  expect(
+    canChooseRequestVersion([
+      {
+        id: "result-00000000000000000000000000000001",
+        label: "French dub",
+        offer: "dub",
+        requires_approval: false,
+        options: [],
+      },
+    ]),
+  ).toBe(true);
 });

@@ -45,16 +45,19 @@ func requestProfiles(profiles []mediarequests.RequestProfile) []RequestProfile {
 // RequestSelection is the viewer-safe summary of a single active selection.
 // Its owner, destination and options stay private.
 type RequestSelection struct {
-	ID                ID     `json:"id" doc:"Stable request ID of this selection. Use this ID for selection actions."`
-	Version           string `json:"version" enum:"standard,uhd,both,automatic" doc:"Effective result, including required copies. Automatic means the exact outcome is not known."`
-	Status            string `json:"status" doc:"The status of this selection, independent of other versions."`
-	Seasons           []int  `json:"seasons,omitempty" doc:"Explicit seasons in this selection. Omitted for movies or automatic coverage."`
-	RequestedByViewer bool   `json:"requested_by_viewer" doc:"This profile initiated the selection."`
-	Following         bool   `json:"following" doc:"This profile requested or follows this result."`
-	CanCancel         bool   `json:"can_cancel" doc:"This profile can withdraw this selection. Rechecked when canceling."`
+	ResultLabels      []string `json:"result_labels,omitempty" doc:"Display names of the results this selection requires."`
+	ID                ID       `json:"id" doc:"Stable request ID of this selection. Use this ID for selection actions."`
+	Version           string   `json:"version" enum:"standard,uhd,both,automatic" doc:"Effective result, including required copies. Automatic means the exact outcome is not known."`
+	Status            string   `json:"status" doc:"The status of this selection, independent of other versions."`
+	Seasons           []int    `json:"seasons,omitempty" doc:"Explicit seasons in this selection. Omitted for movies or automatic coverage."`
+	RequestedByViewer bool     `json:"requested_by_viewer" doc:"This profile initiated the selection."`
+	Following         bool     `json:"following" doc:"This profile requested or follows this result."`
+	CanCancel         bool     `json:"can_cancel" doc:"This profile can withdraw this selection. Rechecked when canceling."`
 }
 
 type RequestOptionList struct {
+	ResultOffers         []RequestResultOffer  `json:"result_offers,omitempty" doc:"Provider results permitted for this title, requester and season selection."`
+	ResultLabels         []string              `json:"result_labels,omitempty" doc:"Saved provider result and required companion labels when reviewing an existing request."`
 	Upgrade              bool                  `json:"upgrade,omitempty" doc:"The title is present or has active work. Only offered versions can be added explicitly."`
 	Selections           []RequestSelection    `json:"selections,omitempty" doc:"Active selections for this title, with profile-specific actions."`
 	Profiles             []RequestProfile      `json:"profiles,omitempty" doc:"Per-copy profile summaries for multi-version requests. Only options carry selectable references."`
@@ -105,13 +108,15 @@ func requestOptionListOf(offer mediarequests.RequesterOffer, err error) (*Reques
 	}
 	out := RequestOptionList{Upgrade: offer.Upgrade, Profiles: requestProfiles(offer.Profiles), AutomaticUnavailable: offer.AutomaticUnavailable, Offer: offer.Token, Options: requestOptionFields(offer.Options)}
 	for _, selection := range offer.Selections {
-		out.Selections = append(out.Selections, RequestSelection{ID: ID(selection.ID), Version: selection.Version, Status: string(selection.Status), Seasons: selection.Seasons, RequestedByViewer: selection.RequestedByViewer, Following: selection.Following, CanCancel: selection.CanCancel})
+		out.Selections = append(out.Selections, RequestSelection{ID: ID(selection.ID), Version: selection.Version, ResultLabels: selection.ResultLabels, Status: string(selection.Status), Seasons: selection.Seasons, RequestedByViewer: selection.RequestedByViewer, Following: selection.Following, CanCancel: selection.CanCancel})
 	}
-	if intent := offer.Saved.Intent; intent != nil {
-		out.RequestedVersion = intent.Selection
-		out.IncludedVersions = intent.Includes
-	}
+	out.ResultLabels = offer.Saved.ResultLabels()
+	out.RequestedVersion, out.IncludedVersions = legacyRequestVersion(offer.Saved.Intent)
 	for _, v := range offer.Versions {
+		if v.ResultLabel != "" {
+			out.ResultOffers = append(out.ResultOffers, RequestResultOffer{ID: v.Selection, Label: v.ResultLabel, Offer: v.Token, Includes: v.Includes, AvailableSeasons: v.AvailableSeasons, Profiles: requestProfiles(v.Profiles), Options: requestOptionFields(v.Options), RequiresApproval: v.RequiresApproval})
+			continue
+		}
 		out.Versions = append(out.Versions, RequestVersionOffer{AvailableSeasons: v.AvailableSeasons, Profiles: requestProfiles(v.Profiles), Version: v.Selection, Offer: v.Token, Options: requestOptionFields(v.Options), RequiresApproval: v.RequiresApproval, Includes: v.Includes})
 	}
 	return &RequestOptionListOutput{Body: out}, nil

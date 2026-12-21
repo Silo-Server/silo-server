@@ -1,8 +1,14 @@
-import { requestOptionsToSend, type RequestOptionPicks } from "@/lib/requestOptions";
+import {
+  requestChoiceKey,
+  requestChoices,
+  requestOptionsToSend,
+  type RequestChoiceKey,
+  type RequestOptionPicks,
+} from "@/lib/requestOptions";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { captureProfileRequestContext, isCapturedProfileAuthorityActive } from "@/api/client";
-import type { RequestOptionOffer, RequestOptionsToSend, RequestVersion } from "@/api/types";
+import type { RequestOptionOffer, RequestOptionsToSend } from "@/api/types";
 import { V2ProblemError } from "@/api/v2/request";
 import { t } from "@/i18n";
 
@@ -32,6 +38,8 @@ export function optionsChanged(error: unknown) {
     error.problem.errors?.some(
       ({ location }) =>
         location === "body.intent" ||
+        location === "body.result_intent" ||
+        location?.startsWith("body.result_intent.") ||
         location === "body.options_offer" ||
         location === "body.options",
     )
@@ -83,7 +91,10 @@ export function useRequestOptionPrompt() {
         return;
       }
       if (!current()) return;
-      if (offer.automatic_unavailable) chooseVersion = true;
+      // Cards without a separate version menu need to expose the provider's
+      // choices here. The title's explicit defaults action stays automatic.
+      const showResults = !intent.action && !intent.edit && offer.result_offers?.length;
+      if (offer.automatic_unavailable || showResults) chooseVersion = true;
       if (
         (intent.edit || (intent.action === "settings" && !chooseVersion)) &&
         !offer.options.length
@@ -95,6 +106,7 @@ export function useRequestOptionPrompt() {
       if (
         !chooseVersion &&
         !offer.requested_version &&
+        !offer.result_labels?.length &&
         !stale &&
         (intent.action === "defaults" ||
           (!intent.edit &&
@@ -148,10 +160,10 @@ export function useRequestPicks(
   source?: RequestOptionOffer,
   stale = false,
   chooseVersion = false,
-  initialVersion?: RequestVersion,
+  initialVersion?: RequestChoiceKey,
 ) {
   const [selected, setSelected] = useState<{ source: RequestOptionOffer; version: string }>();
-  const versions = chooseVersion ? (source?.versions ?? []) : undefined;
+  const versions = chooseVersion ? requestChoices(source) : undefined;
   // Only the requested version travels from the dropdown to the season
   // picker. Its token and settings must come from the current season scope.
   const selection =
@@ -160,7 +172,7 @@ export function useRequestPicks(
       : selected?.source === source
         ? selected?.version
         : undefined;
-  const version = versions?.find((v) => v.version === selection);
+  const version = versions?.find((v) => requestChoiceKey(v) === selection);
   const offer = chooseVersion ? version : source;
   const [picked, setPicked] = useState<{
     offer?: RequestOptionOffer;
@@ -175,13 +187,14 @@ export function useRequestPicks(
   const settings = requestOptionsToSend(offer, picks);
   let chosen = settings;
   if (chooseVersion) {
-    chosen =
-      version?.offer && settings
-        ? {
-            ...settings,
-            intent: { version: 1, selection: version.version, offer: version.offer },
-          }
-        : null;
+    if (!version?.offer || !settings) chosen = null;
+    else if ("id" in version)
+      chosen = { ...settings, result_intent: { id: version.id, offer: version.offer } };
+    else
+      chosen = {
+        ...settings,
+        intent: { version: 1, selection: version.version, offer: version.offer },
+      };
   } else if (source?.requester_reselection_required || (stale && !offer?.offer)) {
     chosen = null;
   }

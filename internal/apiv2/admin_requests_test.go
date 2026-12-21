@@ -350,4 +350,11 @@ func TestRequestVersionPolicy(t *testing.T) {
 		t.Fatal(r.Code, r.Body.String())
 	}
 	requireProblem(t, do(t, h, "PUT", path, strings.Replace(body, "uhd", "invalid", 1), with(actingRequestAdmin, "If-Match", "*")), TypeValidationFailed)
+	const results = `"results":{"` + offeredResult + `":{"allowed":false,"require_approval":true}}`
+	withResults := strings.Replace(body, `"standard"`, results+`,"standard"`, 1)
+	r = do(t, h, "PUT", path, withResults, with(actingRequestAdmin, "If-Match", "*"))
+	if r.Code != 200 || !strings.Contains(r.Body.String(), results) {
+		t.Fatalf("per-result denial lost on round trip: %d %s", r.Code, r.Body)
+	}
+	requireProblem(t, do(t, h, "PUT", path, strings.Replace(withResults, "require_approval", "unknown", 1), with(actingRequestAdmin, "If-Match", "*")), TypeValidationFailed)
 }

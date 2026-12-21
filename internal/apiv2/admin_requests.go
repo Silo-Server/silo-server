@@ -51,7 +51,7 @@ type guardedAdminRequests interface {
 }
 
 type AdminRequestSettings struct {
-	VersionPolicy             *RequestVersionPolicy `json:"version_policy,omitempty" doc:"Explicit version permissions independent of playback. Omit to preserve the saved policy or send an empty object to clear it."`
+	VersionPolicy             *RequestVersionPolicy `json:"version_policy,omitempty" doc:"Explicit permissions independent of playback. Omit to keep the policy. Supplying a policy replaces its tiers. Supply results to replace the result rules too."`
 	RequestsEnabled           bool                  `json:"requests_enabled"`
 	GlobalMaxRequests         int                   `json:"global_max_requests" minimum:"0"`
 	GlobalWindowDays          int                   `json:"global_window_days" minimum:"1"`
@@ -72,7 +72,7 @@ type AdminRequestSettingsInput struct {
 }
 
 type AdminRequestUserLimit struct {
-	VersionPolicy *RequestVersionPolicy `json:"version_policy,omitempty" doc:"Explicit version permissions independent of playback. Omit to preserve the saved policy or send an empty object to clear it."`
+	VersionPolicy *RequestVersionPolicy `json:"version_policy,omitempty" doc:"Explicit permissions independent of playback. Omit to keep the policy. Supplying a policy replaces its tiers. Supply results to replace the result rules too."`
 	UserID        ID                    `json:"user_id"`
 	LimitMode     string                `json:"limit_mode" enum:"inherit,custom,unlimited,blocked"`
 	MaxRequests   *int                  `json:"max_requests" nullable:"true" minimum:"0"`
@@ -80,7 +80,7 @@ type AdminRequestUserLimit struct {
 	ApprovalMode  string                `json:"approval_mode" enum:"inherit,manual,auto,blocked"`
 }
 type AdminRequestLimitBody struct {
-	VersionPolicy *RequestVersionPolicy `json:"version_policy,omitempty" doc:"Explicit version permissions independent of playback. Omit to preserve the saved policy or send an empty object to clear it."`
+	VersionPolicy *RequestVersionPolicy `json:"version_policy,omitempty" doc:"Explicit permissions independent of playback. Omit to keep the policy. Supplying a policy replaces its tiers. Supply results to replace the result rules too."`
 	LimitMode     string                `json:"limit_mode" enum:"inherit,custom,unlimited,blocked"`
 	MaxRequests   *int                  `json:"max_requests" nullable:"true" minimum:"0"`
 	WindowDays    *int                  `json:"window_days" nullable:"true" minimum:"1"`
@@ -141,6 +141,7 @@ type AdminRequestIntegrationBody struct {
 	APIKey              string                          `json:"api_key_ref,omitempty" writeOnly:"true" doc:"New credential; omitted or blank preserves the saved credential on update"`
 }
 type AdminRequestIntegration struct {
+	PluginID            string                          `json:"plugin_id,omitempty" doc:"The installed plugin that owns this connection, when known."`
 	ProfilePolicies     map[string]RequestProfilePolicy `json:"profile_policies,omitempty" maxProperties:"64" doc:"Allowed quality profiles by media_type:variant_id. Omit on update to retain, send an empty object to clear."`
 	RequestOptions      map[string]string               `json:"request_options,omitempty" doc:"Setting keys mapped to requester, approver, or both. Unlisted keys are locked."`
 	ID                  ID                              `json:"id"`
@@ -540,7 +541,7 @@ func adminIntegrationOf(r mediarequests.Integration) AdminRequestIntegration {
 	if r.LastCheckAt != nil {
 		checked = NullableInstant{Time: NewInstant(*r.LastCheckAt), Valid: true}
 	}
-	return AdminRequestIntegration{ProfilePolicies: storedProfilePolicies(r.ProfilePolicies), RequestOptions: r.RequestOptions, ID: ID(r.ID), Name: r.Name, CapabilityID: r.CapabilityID, InstallationID: install, SupportedMediaTypes: types, PluginConfig: config, Enabled: r.Enabled, BaseURL: r.BaseURL, HasAPIKey: strings.TrimSpace(r.APIKeyRef) != "", LastCheckAt: checked, LastCheckStatus: r.LastCheckStatus, LastCheckError: r.LastCheckError, UpdatedAt: NewInstant(r.UpdatedAt)}
+	return AdminRequestIntegration{PluginID: r.PluginID, ProfilePolicies: storedProfilePolicies(r.ProfilePolicies), RequestOptions: r.RequestOptions, ID: ID(r.ID), Name: r.Name, CapabilityID: r.CapabilityID, InstallationID: install, SupportedMediaTypes: types, PluginConfig: config, Enabled: r.Enabled, BaseURL: r.BaseURL, HasAPIKey: strings.TrimSpace(r.APIKeyRef) != "", LastCheckAt: checked, LastCheckStatus: r.LastCheckStatus, LastCheckError: r.LastCheckError, UpdatedAt: NewInstant(r.UpdatedAt)}
 }
 
 // adminRequestBaseURL is the address a v2 probe or save sends on: http://

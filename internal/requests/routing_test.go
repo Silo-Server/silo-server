@@ -3,6 +3,7 @@ package requests
 import (
 	"context"
 	"errors"
+	"maps"
 	"testing"
 	"time"
 )
@@ -34,6 +35,7 @@ func routingStore(facts RoutingFacts) *fakeStore {
 	store := newFakeStore()
 	for _, id := range []string{"radarr-hd", "radarr-4k", "radarr-anime"} {
 		in := routerInst(id)
+		in.PluginID = "silo.requests.arr"
 		in.PluginConfig = map[string]any{"service_kind": "radarr", "root_folder": "/movies", "is_default": false, "anime_enabled": true}
 		if id == "radarr-4k" {
 			in.PluginConfig["is_4k"] = true
@@ -44,6 +46,42 @@ func routingStore(facts RoutingFacts) *fakeStore {
 	store.requests["r1"] = &Request{ID: "r1", MediaType: MediaTypeMovie, TMDBID: 129, Status: StatusApproved,
 		Outcome: OutcomeActive, RequestedByUserID: 7, RoutingFacts: facts, IsAnime: facts.Anime}
 	return store
+}
+
+func TestCustomRouterOwnsItsConfig(t *testing.T) {
+	ctx := t.Context()
+	desk := routerInst("desk")
+	// Capability names and config keys can coincide across installations.
+	desk.PluginID = "example.desk"
+	desk.SupportedMediaTypes = []string{"series"}
+	desk.PluginConfig = map[string]any{"service_kind": "radarr", "is_4k": true, "is_default": false, "anime_enabled": true}
+	fc := &fulfillContext{integrations: []Integration{desk}}
+	layout, reason := standardLayout(fc.integrations)
+	if reason != "" || len(layout) != 1 || layout[0].MediaType != MediaTypeSeries || layout[0].HDIntegrationID != desk.ID ||
+		len(standardRoutes(fc.integrations, layout, MediaTypeSeries)) != 0 {
+		t.Errorf("Standard ignored provider media or replaced its default: %+v %s", layout, reason)
+	}
+	svc := newTestService(newFakeStore())
+	films := routerInstOn("films", 2)
+	films.PluginID = "silo.requests.arr"
+	films.PluginConfig = map[string]any{"service_kind": "radarr"}
+	fc.integrations = []Integration{films, desk}
+	conns, _, _, err := svc.resolveRouterConnections(ctx, fc, MediaTypeSeries)
+	if err != nil || len(conns) != 1 || conns[0].ID != desk.ID || !routerQualityConfigured(Quality2160p, conns) || connectionKindByID(conns)[desk.ID] != "" {
+		t.Errorf("delegated route used provider settings to choose versions or name a target: %v", err)
+	}
+	dest := RouteDestination{IntegrationID: desk.ID, Overrides: map[string]any{"is_default": "custom"}}
+	fields := map[string]string{}
+	validateDestination(fieldHD, &dest, MediaTypeSeries, fc.integrations, fields)
+	if len(fields) > 0 {
+		t.Errorf("rejected a provider's own field: %v", fields)
+	}
+	conn, _, _, err := svc.routedConnection(ctx, fc, RouteDecision{IntegrationID: desk.ID, Overrides: dest.Overrides}, MediaTypeSeries, Quality1080p)
+	expected := maps.Clone(desk.PluginConfig)
+	maps.Copy(expected, dest.Overrides)
+	if err != nil || !maps.Equal(conn.Config, expected) || desk.PluginConfig["is_default"] != false {
+		t.Errorf("route must apply only its own overrides: %+v %v", conn.Config, err)
+	}
 }
 
 func TestSubmitRoutedSendsEachTierToItsServer(t *testing.T) {

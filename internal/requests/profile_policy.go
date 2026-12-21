@@ -313,6 +313,17 @@ func (s *Service) checkProfileSource(ctx context.Context, in Integration, media 
 	if !ok || in.InstallationID == nil {
 		return ErrIntegrationUnreachable
 	}
+	features, err := s.routerFeatures(ctx, &fulfillContext{}, *in.InstallationID, in.CapabilityID)
+	if err != nil || features.FulfillmentRevision != 1 {
+		return ErrIntegrationUnreachable
+	}
+	// The editor sends only the installation and capability. Use the
+	// installed owner for field roles, checking any saved binding first.
+	if in.PluginID == "" {
+		in.PluginID = features.PluginID
+	} else if features.PluginID != "" && in.PluginID != features.PluginID {
+		return ErrInvalidInput
+	}
 	client, err := resolver.FulfillmentClient(ctx, *in.InstallationID, in.CapabilityID)
 	if err != nil {
 		return ErrIntegrationUnreachable
@@ -320,10 +331,6 @@ func (s *Service) checkProfileSource(ctx context.Context, in Integration, media 
 	overrides, err := structpb.NewStruct(a.Overrides)
 	if err != nil {
 		return ErrInvalidInput
-	}
-	features, err := s.routerFeatures(ctx, &fulfillContext{}, *in.InstallationID, in.CapabilityID)
-	if err != nil || features.FulfillmentRevision != 1 {
-		return ErrIntegrationUnreachable
 	}
 	in.supportsResults = features.SupportsResults
 	desc := &IntegrationDescription{host: in.fulfillmentHost()}

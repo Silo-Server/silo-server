@@ -1,5 +1,5 @@
 import { Loader2 } from "lucide-react";
-import type { RequestVersion } from "@/api/types";
+import { requestChoiceKey, type RequestChoiceKey } from "@/lib/requestOptions";
 import { useRequestPicks, type RequestOptionPrompt } from "@/hooks/useRequestOptionPrompt";
 import { useT } from "@/i18n";
 import { RequestOptionFields } from "./RequestOptionFields";
@@ -14,7 +14,7 @@ export function RequestVersionDropdown({
   prompt: RequestOptionPrompt | null;
   busy: boolean;
   inDialog?: boolean;
-  onSeasons?: (version: RequestVersion) => void;
+  onSeasons?: (version: RequestChoiceKey) => void;
 }) {
   const t = useT();
   const { fields, chosen } = useRequestPicks(prompt?.offer, prompt?.stale, prompt?.chooseVersion);
@@ -23,7 +23,7 @@ export function RequestVersionDropdown({
       <Loader2 className="mx-auto my-6 size-5 animate-spin" aria-label={t("common.loading")} />
     );
 
-  const version = fields.version?.version;
+  const version = fields.version && requestChoiceKey(fields.version);
   const label = onSeasons
     ? t("web.requests.versions.chooseSeasons")
     : version === "both"

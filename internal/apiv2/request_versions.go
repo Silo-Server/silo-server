@@ -12,6 +12,11 @@ type RequestVersionIntent struct {
 	Offer     string `json:"offer" minLength:"1" maxLength:"64" doc:"Scoped offer for this version, including any mandatory extra copy."`
 }
 
+type RequestResultIntent struct {
+	ID    string `json:"id" pattern:"^result-[0-9a-f]{32}$" minLength:"39" maxLength:"39" doc:"Use the opaque ID from result_offers for this title."`
+	Offer string `json:"offer" minLength:"1" maxLength:"64" doc:"The current offer for this result, profile and season selection."`
+}
+
 func (in *RequestVersionIntent) domain() *mediarequests.CreateVersionIntent {
 	if in == nil {
 		return nil
@@ -29,6 +34,29 @@ type RequestVersionOffer struct {
 	Includes         []string         `json:"includes,omitempty" doc:"Additional versions required by the server, beyond the requested selection."`
 }
 
+// Older clients decode these values as a closed set. Never send a result
+// reference or a provider's display label in place of a version enum.
+func legacyRequestVersion(intent *mediarequests.VersionIntent) (string, []string) {
+	if intent != nil && intent.ResultLabel == "" {
+		switch intent.Selection {
+		case "standard", "uhd", "both":
+			return intent.Selection, intent.Includes
+		}
+	}
+	return "", nil
+}
+
+type RequestResultOffer struct {
+	ID               string           `json:"id" doc:"Opaque result reference. Send this value in result_intent.id."`
+	Label            string           `json:"label" doc:"Display name of the result offered by the provider."`
+	Offer            string           `json:"offer" doc:"Token for result_intent.offer and options_offer when selecting settings."`
+	Includes         []string         `json:"includes,omitempty" doc:"Display names of additional results required with this choice."`
+	AvailableSeasons []int            `json:"available_seasons,omitempty" doc:"Seasons missing this result. Reload the offer for the selected seasons before submitting."`
+	Options          []RequestOption  `json:"options" doc:"Settings applicable to this offer."`
+	Profiles         []RequestProfile `json:"profiles,omitempty" doc:"Profile summaries for applicable copies."`
+	RequiresApproval bool             `json:"requires_approval" doc:"Whether an administrator must approve this selection."`
+}
+
 type versionSupport interface {
 	RequestVersionsSupported(context.Context, mediarequests.Viewer) bool
 }
@@ -38,9 +66,19 @@ func requestVersionsSupported(ctx context.Context, svc any, v mediarequests.View
 	return ok && !scopedAPIKey(ctx) && s.RequestVersionsSupported(ctx, v)
 }
 
+type resultSupport interface {
+	RequestResultsSupported(context.Context, mediarequests.Viewer) bool
+}
+
+func requestResultsSupported(ctx context.Context, svc any, v mediarequests.Viewer) bool {
+	s, ok := svc.(resultSupport)
+	return ok && !scopedAPIKey(ctx) && v.GrantedAppKeyID == "" && s.RequestResultsSupported(ctx, v)
+}
+
 type RequestVersionPolicy struct {
-	Standard *RequestVersionRule `json:"standard,omitempty"`
-	UHD      *RequestVersionRule `json:"uhd,omitempty"`
+	Standard *RequestVersionRule           `json:"standard,omitempty"`
+	UHD      *RequestVersionRule           `json:"uhd,omitempty"`
+	Results  map[string]RequestVersionRule `json:"results,omitempty" maxProperties:"256" doc:"Overrides by opaque result_ref from the integration description. Omit to preserve existing result rules or send an empty object to clear them."`
 }
 
 type RequestVersionRule struct {
@@ -58,7 +96,14 @@ func versionPolicyOf(policy *mediarequests.VersionPolicy) *RequestVersionPolicy 
 	if policy == nil {
 		return &RequestVersionPolicy{}
 	}
-	return &RequestVersionPolicy{Standard: rule(policy.Standard), UHD: rule(policy.UHD)}
+	out := &RequestVersionPolicy{Standard: rule(policy.Standard), UHD: rule(policy.UHD)}
+	if policy.Results != nil {
+		out.Results = make(map[string]RequestVersionRule, len(policy.Results))
+		for id, r := range policy.Results {
+			out.Results[id] = RequestVersionRule(r)
+		}
+	}
+	return out
 }
 
 func (policy *RequestVersionPolicy) domain() *mediarequests.VersionPolicy {
@@ -71,5 +116,12 @@ func (policy *RequestVersionPolicy) domain() *mediarequests.VersionPolicy {
 		}
 		return mediarequests.VersionRule{Allowed: r.Allowed, RequireApproval: r.RequireApproval}
 	}
-	return &mediarequests.VersionPolicy{Standard: rule(policy.Standard), UHD: rule(policy.UHD)}
+	out := &mediarequests.VersionPolicy{Standard: rule(policy.Standard), UHD: rule(policy.UHD)}
+	if policy.Results != nil {
+		out.Results = make(map[string]mediarequests.VersionRule, len(policy.Results))
+		for id, r := range policy.Results {
+			out.Results[id] = mediarequests.VersionRule(r)
+		}
+	}
+	return out
 }

@@ -4,6 +4,7 @@ import type { MediaRequest, RequestTarget } from "@/api/types";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
+import { requestActionTitle } from "@/lib/requestOptions";
 import type { RequestQueueActionHandlers } from "./RequestActionButtons";
 import { targetServerName } from "./requestQueueModel";
 
@@ -25,7 +26,7 @@ export function CloseQueuedButton({
   const copy =
     target &&
     [target.variant, target.quality, targetServerName(target)].filter(Boolean).join(" · ");
-  const title = request.title;
+  const title = target ? request.title : requestActionTitle(request);
   return (
     <>
       <Button

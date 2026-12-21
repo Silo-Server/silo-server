@@ -3,13 +3,18 @@ package requests
 import (
 	"context"
 	"errors"
+	"regexp"
+	"slices"
+
+	v1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 )
 
 // VersionPolicy grants explicit acquisition separately from playback. Missing
 // values inherit independently. Without a grant only automatic routing applies.
 type VersionPolicy struct {
-	Standard VersionRule `json:"standard,omitzero"`
-	UHD      VersionRule `json:"uhd,omitzero"`
+	Standard VersionRule            `json:"standard,omitzero"`
+	UHD      VersionRule            `json:"uhd,omitzero"`
+	Results  map[string]VersionRule `json:"results,omitzero"`
 }
 type VersionRule struct {
 	Allowed         *bool `json:"allowed,omitempty"`
@@ -21,6 +26,59 @@ type versionAccess struct {
 }
 type versionPermissions struct {
 	Standard, UHD versionAccess
+	Results       map[string]versionAccess
+}
+
+var resultRefPattern = regexp.MustCompile(`^result-[0-9a-f]{32}$`)
+
+func isResultRef(id string) bool { return resultRefPattern.MatchString(id) }
+
+func (p *VersionPolicy) validate() error {
+	if p == nil {
+		return nil
+	}
+	if len(p.Results) > 256 {
+		return &ValidationError{FieldErrors: map[string]string{"version_policy.results": "Choose at most 256 results."}}
+	}
+	for id := range p.Results {
+		if !isResultRef(id) {
+			return &ValidationError{FieldErrors: map[string]string{"version_policy.results": "Use the result reference from the request provider."}}
+		}
+	}
+	return nil
+}
+
+func (v *versionPermissions) hasResults() bool {
+	for _, access := range v.Results {
+		if access.Allowed {
+			return true
+		}
+	}
+	return false
+}
+
+// WiderThan includes a grant for a result the live server never offered,
+// even when the user has unlimited request quota on both servers.
+func (v *versionPermissions) WiderThan(live versionPermissions) bool {
+	wider := func(next, prior versionAccess) bool {
+		return next.Allowed && (!prior.Allowed || prior.RequireApproval && !next.RequireApproval)
+	}
+	if wider(v.Standard, live.Standard) || wider(v.UHD, live.UHD) {
+		return true
+	}
+	for id, access := range v.Results {
+		if wider(access, live.Results[id]) {
+			return true
+		}
+	}
+	// A result rule takes precedence over the old tier grants. Restore
+	// cannot ask a live provider which tier could expose a removed rule.
+	for id, prior := range live.Results {
+		if _, kept := v.Results[id]; !kept && (wider(v.Standard, prior) || wider(v.UHD, prior)) {
+			return true
+		}
+	}
+	return false
 }
 
 func (v *versionAccess) apply(r VersionRule) {
@@ -32,16 +90,39 @@ func (v *versionAccess) apply(r VersionRule) {
 	}
 }
 
-func (v *versionPermissions) apply(p *VersionPolicy) {
-	if p != nil {
-		v.Standard.apply(p.Standard)
-		v.UHD.apply(p.UHD)
+func (v *versionPermissions) requireApproval() {
+	v.Standard.RequireApproval = true
+	v.UHD.RequireApproval = true
+	for id, access := range v.Results {
+		access.RequireApproval = true
+		v.Results[id] = access
+	}
+}
+
+func (v *versionPermissions) apply(p *VersionPolicy, manual bool) {
+	if p == nil {
+		return
+	}
+	v.Standard.apply(p.Standard)
+	v.UHD.apply(p.UHD)
+	if len(p.Results) > 0 && v.Results == nil {
+		v.Results = make(map[string]versionAccess, len(p.Results))
+	}
+	for id, rule := range p.Results {
+		access, inherited := v.Results[id]
+		if !inherited {
+			access.RequireApproval = manual
+		}
+		access.apply(rule)
+		v.Results[id] = access
 	}
 }
 
 // VersionIntent stays with the request through review, re-planning and retry.
 // Binding fingerprints the exact actions without exposing servers to clients.
 type VersionIntent struct {
+	ResultLabel      string   `json:"result_label,omitempty"`
+	ResultRefs       []string `json:"result_refs,omitempty"`
 	Selection        string   `json:"selection"`
 	Includes         []string `json:"includes,omitempty"`
 	RequiresApproval bool     `json:"requires_approval"`
@@ -157,6 +238,12 @@ func (intent *VersionIntent) requiredVersions() (standard, uhd bool) {
 }
 
 func (v *versionPermissions) authorize(intent *VersionIntent) error {
+	if intent.ResultLabel != "" {
+		return v.authorizeResult(intent)
+	}
+	if intent.Selection != legacyStandardSlot && intent.Selection != versionUHD && intent.Selection != versionBoth {
+		return errUnavailableVersion
+	}
 	standard, uhd := intent.requiredVersions()
 	if standard && !v.Standard.Allowed || uhd && !v.UHD.Allowed {
 		return errUnavailableVersion
@@ -172,11 +259,16 @@ func (s *Service) authorizedVersionCatalog(ctx context.Context, req *Request, fc
 		return optionCatalog{}, errUnavailableVersion
 	}
 	req.RequesterChoices.Intent = &intent
-	return s.requestCatalog(ctx, *req, fc)
+	catalog, err := s.requestCatalog(ctx, *req, fc)
+	if err == nil && policy.Versions.hasSpecificPolicy(catalog.required) {
+		// A compatibility slot must not bypass a result's grant or review.
+		return optionCatalog{}, errUnavailableVersion
+	}
+	return catalog, err
 }
 
 func (s *Service) versionOffers(ctx context.Context, req Request, fc *fulfillContext, policy EffectivePolicy, viewer Viewer) []VersionOffer {
-	var versions []VersionOffer
+	versions := s.resultOffers(ctx, req, fc, policy, viewer)
 	for _, selection := range []string{legacyStandardSlot, versionUHD, versionBoth} {
 		catalog, err := s.authorizedVersionCatalog(ctx, &req, fc, policy, selection)
 		if err != nil {
@@ -194,16 +286,46 @@ func (d *destinationPlan) exactVersions(intent *VersionIntent) bool {
 		return false
 	}
 	for id, v := range d.offers {
+		if intent.ResultLabel != "" {
+			ref := resultRef(d.in, v.ResultId)
+			if ref == intent.Selection && !v.Requestable {
+				return false
+			}
+			if ref == "" {
+				ref = d.selected[id].Slot
+			}
+			if !slices.Contains(intent.ResultRefs, ref) {
+				return false
+			}
+			continue
+		}
 		slot := d.selected[id].Slot
 		if v.ResultId != "" && !v.Requestable && (intent.Selection == versionBoth || intent.Selection == slot) {
 			return false
 		}
-		a := v.Attributes
-		if (slot == versionUHD) != isUHDVariant(v) || a.GetDynamicRange() != "" || a.GetEdition() != "" || a.GetAudioLanguage() != "" {
+		if !representsTier(slot, v) {
 			return false
 		}
 	}
 	return true
+}
+
+// An unrestricted provider result accepts a playable copy at any height.
+// Project a negotiated result into an older picker only when its evidence
+// guarantees the tier the viewer would be selecting.
+func representsTier(slot string, v *v1.FulfillmentVariant) bool {
+	a := v.Attributes
+	if a.GetDynamicRange() != "" || a.GetEdition() != "" || a.GetAudioLanguage() != "" {
+		return false
+	}
+	if v.ResultId == "" {
+		return (slot == versionUHD) == isUHDVariant(v)
+	}
+	if slot == versionUHD {
+		return a.GetHeight() == 2160
+	}
+	height := max(a.GetHeight(), a.GetMaxHeight())
+	return slot == legacyStandardSlot && height > 0 && height < 2160
 }
 
 type CreateVersionIntent struct {
@@ -213,14 +335,22 @@ type CreateVersionIntent struct {
 
 func (s *Service) selectVersion(ctx context.Context, req Request, viewer Viewer, policy EffectivePolicy, input CreateRequestInput) (RequesterChoices, bool, error) {
 	pick := input.Intent
-	if pick.Version != 1 || pick.Offer == "" || (input.OptionsOffer != "" && input.OptionsOffer != pick.Offer) || input.WholeSeries || req.Source != SourceDirect {
+	if pick.Offer == "" || (input.OptionsOffer != "" && input.OptionsOffer != pick.Offer) || input.WholeSeries || req.Source != SourceDirect {
 		return RequesterChoices{}, false, errUnavailableVersion
 	}
 	fc, err := s.newFulfillContext(ctx)
 	if err != nil {
 		return RequesterChoices{}, false, err
 	}
-	catalog, err := s.authorizedVersionCatalog(ctx, &req, fc, policy, pick.Selection)
+	var catalog optionCatalog
+	switch pick.Version {
+	case 1:
+		catalog, err = s.authorizedVersionCatalog(ctx, &req, fc, policy, pick.Selection)
+	case 2:
+		catalog, err = s.selectedResultCatalog(ctx, &req, fc, policy, pick.Selection)
+	default:
+		return RequesterChoices{}, false, errUnavailableVersion
+	}
 	if err != nil {
 		return RequesterChoices{}, false, err
 	}
@@ -256,6 +386,12 @@ func (s *Service) recheckRequestAccess(ctx context.Context, req Request) error {
 		return nil
 	}
 	intent := *req.RequesterChoices.Intent
+	if intent.ResultLabel != "" && !intent.matchesResults(req.RequesterChoices.RequiredResults) {
+		return errUnavailableVersion
+	}
+	if intent.ResultLabel == "" && p.Versions.hasSpecificPolicy(req.RequesterChoices.RequiredResults) {
+		return errUnavailableVersion
+	}
 	if err = p.Versions.authorize(&intent); err != nil {
 		return err
 	}

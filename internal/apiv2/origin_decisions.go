@@ -616,6 +616,8 @@ type capabilityMember struct {
 	exempt  string
 }
 
+const listRequestOptionsOperation = "listRequestOptions"
+
 // watchTogetherHostOperations are what managing a room means; transport
 // control is the socket's play, pause and seek for the room, whose operations
 // are the room's start and stop.
@@ -657,8 +659,9 @@ var capabilityMembers = map[string]capabilityMember{
 	"getSubtitleSyncStatus allowed":                        {governs: []string{"startSubtitleSync", "syncStoredSubtitle", "setSubtitleTiming", "setStoredSubtitleTiming"}},
 	"getSubtitleAIStatus allowed":                          {governs: []string{"createSubtitleAIJob", "cancelSubtitleAIJob"}},
 	"getSubtitleProviderStatus allowed":                    {governs: []string{"searchSubtitles", "downloadSubtitle"}},
-	"getRequestStatus request_options_supported":           {governs: []string{"listRequestOptions"}},
-	"getRequestStatus request_versions_supported":          {governs: []string{"listRequestOptions"}},
+	"getRequestStatus request_options_supported":           {governs: []string{listRequestOptionsOperation}},
+	"getRequestStatus request_versions_supported":          {governs: []string{listRequestOptionsOperation}},
+	"getRequestStatus request_results_supported":           {governs: []string{listRequestOptionsOperation}},
 	"getRequestStatus request_selections_supported":        {governs: []string{"followRequestSelection", "unfollowRequestSelection", "cancelRequestSelection"}},
 	"createRequest can_close":                              {governs: []string{opCloseAdminQueuedRequest}},
 	"createRequest targets[].can_close":                    {governs: []string{opCloseAdminQueuedRequest}},

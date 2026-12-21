@@ -27,6 +27,7 @@ export function useSubmitMediaRequest() {
       action === "version" ||
       action === "settings" ||
       status.data?.request_options_supported ||
+      status.data?.request_results_supported ||
       status.data?.request_versions_supported
     ) {
       return options.start({

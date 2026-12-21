@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Layers } from "lucide-react";
 import { useT } from "@/i18n";
 import { useTitleRequestOptions } from "@/hooks/queries/useRequests";
+import { requestChoices } from "@/lib/requestOptions";
 import type { ActionBarSecondaryAction } from "./ActionBar";
 import { SelectionDialog, type Title } from "./SelectionDialog";
 
@@ -19,11 +20,10 @@ export function useRequestSelections(title: Title, enabled = true) {
   const offer = settings.offer;
   const [opened, setOpened] = useState<string>();
   const key = title.media_type + "-" + title.tmdb_id;
-  const label = offer?.versions?.length
-    ? t("web.requests.selections.add")
-    : t("web.requests.selections.view");
+  const hasChoices = requestChoices(offer).length > 0;
+  const label = hasChoices ? t("web.requests.selections.add") : t("web.requests.selections.view");
   const action: ActionBarSecondaryAction | undefined =
-    offer?.upgrade && (offer.selections?.length || offer.versions?.length)
+    offer?.upgrade && (offer.selections?.length || hasChoices)
       ? {
           id: "selections",
           label,

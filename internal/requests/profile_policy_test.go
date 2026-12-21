@@ -236,6 +236,14 @@ func TestProfilePolicyActionSource(t *testing.T) {
 	if err := s.validateRoute(ctx, rule); err != nil {
 		t.Fatalf("same server on rule save: %v", err)
 	}
+	// Existing rows identify their owner. The editor sends only the
+	// installation and capability, so it must use the installed identity.
+	other := west
+	other.PluginID = "example.other"
+	if err := s.checkProfileSource(ctx, other, rule.MediaType, rule.Actions[0]); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("probed an inconsistent owner: %v", err)
+	}
+	west.PluginID = ""
 	if _, err := s.UpdateIntegration(ctx, routeAdmin, west); err != nil {
 		t.Fatalf("same server on integration save: %v", err)
 	}
@@ -419,7 +427,7 @@ func TestDelegatedProfilePolicyDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	in.PluginConfig = map[string]any{"is_4k": true}
+	in.PluginConfig = map[string]any{"is_4k": true, "supports_4k": true}
 	if _, err = repo.UpdateIntegrationConditional(ctx, *in, -1); err != nil {
 		t.Fatal(err)
 	}

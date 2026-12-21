@@ -13,7 +13,7 @@ import {
   Plus,
   X,
 } from "lucide-react";
-import type { MediaRequest, RequestMediaDetail, RequestVersion } from "@/api/types";
+import type { MediaRequest, RequestMediaDetail } from "@/api/types";
 import { CancelRequestDialog } from "@/components/CancelRequestDialog";
 import { RequestDownloadProgress } from "@/components/RequestDownloadProgress";
 import { RequestVersionDropdown } from "@/components/RequestVersionDropdown";
@@ -41,7 +41,12 @@ import {
   type RequestDisplayState,
 } from "@/lib/mediaRequests";
 import { watchlistTitlesAvailable } from "@/lib/watchlistTitles";
-import { canChooseRequestVersion } from "@/lib/requestOptions";
+import {
+  canChooseRequestVersion,
+  requestActionTitle,
+  requestChoices,
+  type RequestChoiceKey,
+} from "@/lib/requestOptions";
 import { useT } from "@/i18n";
 import { useRequestSelections } from "./useRequestSelections";
 import ActionBar, {
@@ -88,7 +93,7 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
   const featureStatus = useRequestFeatureStatus();
   const ownRequest = useOwnCancellableRequest(item);
   const [confirmCancel, setConfirmCancel] = useState(false);
-  const [pickSeasons, setPickSeasons] = useState<"default" | RequestVersion | null>(null);
+  const [pickSeasons, setPickSeasons] = useState<"default" | RequestChoiceKey | null>(null);
   const [dropdown, setDropdown] = useState(false);
   // A series TMDB lists seasons for is requested season by season.
   const seasonPicker = item.media_type === "series" && (item.seasons?.length ?? 0) > 0;
@@ -118,9 +123,10 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
       !selections.action &&
       !inLibrary &&
       (featureStatus.data?.request_versions_supported === true ||
+        featureStatus.data?.request_results_supported === true ||
         (movie && featureStatus.data?.request_options_supported === true)),
   );
-  const versions = canChooseRequestVersion(discovery.offer?.versions);
+  const versions = canChooseRequestVersion(requestChoices(discovery.offer));
   const settings = movie && discovery.offer?.options.some((option) => !option.single_profile);
   const canCustomize = !discovery.failed && (versions || settings);
   const { options } = createRequest;
@@ -133,7 +139,7 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
     if (open) void createRequest.submit(item, versions ? "version" : "settings");
     else options.close();
   }
-  function chooseSeasons(version: RequestVersion) {
+  function chooseSeasons(version: RequestChoiceKey) {
     changeDropdown(false);
     setPickSeasons(version);
   }
@@ -284,7 +290,7 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
       ) : null}
       {ownRequest ? (
         <CancelRequestDialog
-          title={item.title}
+          title={requestActionTitle(ownRequest)}
           open={confirmCancel}
           onOpenChange={setConfirmCancel}
           onConfirm={() => cancelRequest.mutate(ownRequest.id)}

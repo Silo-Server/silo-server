@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import type { CreateMediaRequestInput, RequestOptionOffer, RequestSelection } from "@/api/types";
 import { CancelRequestDialog } from "@/components/CancelRequestDialog";
@@ -21,6 +21,7 @@ import { optionsChanged } from "@/hooks/useRequestOptionPrompt";
 import { useVersionLabel } from "@/hooks/useVersionLabel";
 import { useT } from "@/i18n";
 import { formatSeasonList, formatRequestDisplayState } from "@/lib/mediaRequests";
+import { requestChoices } from "@/lib/requestOptions";
 
 export type Title = Pick<CreateMediaRequestInput, "tmdb_id" | "media_type" | "title" | "year">;
 
@@ -41,18 +42,23 @@ export function SelectionDialog({
   close: () => void;
 }) {
   const t = useT();
+  const selectionID = useId();
   const versionLabel = useVersionLabel();
   const create = useRequestDialogSubmit();
   const cancel = useCancelMediaRequest("selection");
   const toggle = useToggleRequestFollow();
   const [confirm, setConfirm] = useState<RequestSelection>();
-  const [stale, setStale] = useState(false);
+  // A refetch can reuse an identical cached offer. Reset the picker even in
+  // that case so the viewer must confirm a fresh choice after rejection.
+  const [revisions, setRevisions] = useState(0);
+  const versions = requestChoices(offer);
   const busy = refreshing || create.isPending || cancel.isPending || toggle.isPending;
   function summary(selection: RequestSelection) {
     const name =
-      selection.version === "automatic"
+      selection.result_labels?.join(" + ") ||
+      (selection.version === "automatic"
         ? t("web.requests.selections.automatic")
-        : versionLabel(selection.version);
+        : versionLabel(selection.version));
     return selection.seasons?.length
       ? name + SEPARATOR + formatSeasonList(selection.seasons)
       : name;
@@ -62,6 +68,7 @@ export function SelectionDialog({
       {offer.selections?.length ? (
         <ul className="divide-y rounded-lg border">
           {offer.selections.map((selection) => {
+            const summaryID = `${selectionID}-${selection.id}`;
             const state =
               selection.status === "pending" || selection.status === "approved"
                 ? selection.status
@@ -71,8 +78,10 @@ export function SelectionDialog({
                 key={selection.id}
                 className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm"
               >
-                <div>
-                  <p className="font-medium">{summary(selection)}</p>
+                <div className="min-w-0">
+                  <p id={summaryID} className="font-medium wrap-anywhere">
+                    {summary(selection)}
+                  </p>
                   <p className="text-muted-foreground text-xs">
                     {selection.requested_by_viewer
                       ? t("web.requests.selections.yours") + SEPARATOR
@@ -85,6 +94,7 @@ export function SelectionDialog({
                     <Button
                       variant="outline"
                       size="sm"
+                      aria-describedby={summaryID}
                       disabled={busy}
                       onClick={() => setConfirm(selection)}
                     >
@@ -95,6 +105,7 @@ export function SelectionDialog({
                   <Button
                     variant="outline"
                     size="sm"
+                    aria-describedby={summaryID}
                     disabled={busy}
                     aria-pressed={selection.following}
                     onClick={() =>
@@ -124,11 +135,11 @@ export function SelectionDialog({
       )}
     </>
   );
-  if (title.media_type === "series" && offer.versions?.length) {
+  if (title.media_type === "series" && versions.length) {
     return (
       <RequestSeasonsDialog
         open
-        upgrade={{ versions: offer.versions, busy, refresh }}
+        upgrade={{ versions, busy, refresh }}
         tmdbID={title.tmdb_id}
         title={title.title}
         onOpenChange={(open) => {
@@ -152,24 +163,25 @@ export function SelectionDialog({
           <DialogDescription>{title.title}</DialogDescription>
         </DialogHeader>
         {existing}
-        {offer.versions?.length ? (
+        {versions.length ? (
           <RequestVersionDropdown
+            key={revisions}
             inDialog
             busy={busy}
             prompt={{
               title: title.title,
               chooseVersion: true,
               offer,
-              stale,
+              stale: revisions > 0,
               submit: async (chosen) => {
-                if (!chosen?.intent || busy) return;
+                if ((!chosen?.intent && !chosen?.result_intent) || busy) return;
                 create.mutate(
                   { ...title, ...chosen },
                   {
                     onSuccess: close,
                     onError: (error) => {
                       if (optionsChanged(error)) {
-                        setStale(true);
+                        setRevisions((value) => value + 1);
                         void refresh();
                       }
                     },

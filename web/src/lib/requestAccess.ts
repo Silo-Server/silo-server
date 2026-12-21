@@ -3,6 +3,7 @@ import type {
   RequestLimitMode,
   RequestSettings,
   RequestVersionPolicy,
+  RequestVersionRule,
 } from "@/api/types";
 import { t } from "@/i18n";
 
@@ -344,11 +345,11 @@ export function versionPolicyChanged(
   left?: RequestVersionPolicy,
   right?: RequestVersionPolicy,
 ): boolean {
-  return (["standard", "uhd"] as const).some(
-    (v) =>
-      left?.[v]?.allowed !== right?.[v]?.allowed ||
-      left?.[v]?.require_approval !== right?.[v]?.require_approval,
-  );
+  const changed = (a?: RequestVersionRule, b?: RequestVersionRule) =>
+    a?.allowed !== b?.allowed || a?.require_approval !== b?.require_approval;
+  if (changed(left?.standard, right?.standard) || changed(left?.uhd, right?.uhd)) return true;
+  const refs = new Set([...Object.keys(left?.results ?? {}), ...Object.keys(right?.results ?? {})]);
+  return Array.from(refs).some((ref) => changed(left?.results?.[ref], right?.results?.[ref]));
 }
 
 /** How many staged edits differ from `base`; the numbers count only for a custom limit. */

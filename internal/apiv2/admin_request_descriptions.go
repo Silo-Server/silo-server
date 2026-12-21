@@ -35,6 +35,7 @@ type IntegrationDescription struct {
 
 type IntegrationRouteControl struct {
 	Key            string            `json:"key"`
+	Role           string            `json:"role,omitempty" enum:"profile,folder" doc:"Identifies the profile selector or a private folder setting."`
 	Label          string            `json:"label"`
 	Control        string            `json:"control"`
 	DynamicOptions bool              `json:"dynamic_options,omitempty"`
@@ -42,9 +43,11 @@ type IntegrationRouteControl struct {
 }
 
 type IntegrationVariant struct {
-	ID      string `json:"id"`
-	Label   string `json:"label"`
-	Default bool   `json:"default"`
+	ID          string `json:"id"`
+	Label       string `json:"label"`
+	Default     bool   `json:"default"`
+	ResultRef   string `json:"result_ref,omitempty" doc:"Opaque key for this variant's result in version_policy.results."`
+	Requestable bool   `json:"requestable,omitempty" doc:"The provider permits independent selection of this result, subject to policy."`
 }
 
 type AdminRequestDescriptionInput struct {
@@ -93,7 +96,7 @@ func (reg *Registry) describeAdminRequestIntegration(ctx context.Context, in *Ad
 func routeControlsOf(fields []mediarequests.IntegrationRouteControl) []IntegrationRouteControl {
 	var out []IntegrationRouteControl
 	for _, field := range fields {
-		item := IntegrationRouteControl{Key: field.Key, Label: field.Label, Control: field.Control, DynamicOptions: field.DynamicOptions}
+		item := IntegrationRouteControl{Key: field.Key, Role: field.Role, Label: field.Label, Control: field.Control, DynamicOptions: field.DynamicOptions}
 		for _, option := range field.Options {
 			item.Options = append(item.Options, AdminFormOption{Value: option.Value, Label: option.Label})
 		}

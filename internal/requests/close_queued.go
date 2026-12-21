@@ -153,6 +153,11 @@ func (r *Repository) afterClose(ctx context.Context, tx pgx.Tx, req *Request, ta
 		if tag.RowsAffected() == 0 {
 			return cancelClosed(ctx, tx, req)
 		}
+		for i := range remaining {
+			if remaining[i].Status != StatusFailed {
+				remaining[i].Optional = false
+			}
+		}
 	}
 	if err := narrowSelection(ctx, tx, req, remaining); err != nil {
 		return err
@@ -173,13 +178,89 @@ func cancelClosed(ctx context.Context, tx pgx.Tx, req *Request) error {
 // Preserve the original binding for explicit retry planning. Only the
 // surviving versions reserve this title and determine completion.
 func narrowSelection(ctx context.Context, tx pgx.Tx, req *Request, remaining []Target) error {
-	intent := req.RequesterChoices.Intent
-	version := targetVersion(remaining, false)
-	if intent == nil || version == versionAutomatic || version == versionBoth || intent.Selection == version && len(intent.Includes) == 0 {
+	choices := &req.RequesterChoices
+	changed, err := narrowResults(choices, remaining)
+	if err != nil {
+		return err
+	}
+	intent := choices.Intent
+	if intent != nil {
+		next, err := choices.remainingIntent(targetVersion(remaining, false), changed)
+		if err != nil {
+			return err
+		}
+		if next != intent && choices.OriginalIntent == nil {
+			choices.OriginalIntent = intent
+		}
+		choices.Intent = next
+	}
+	if !changed && choices.Intent == intent {
 		return nil
 	}
-	req.RequesterChoices.OriginalIntent = intent
-	req.RequesterChoices.Intent = &VersionIntent{Selection: version, RequiresApproval: intent.RequiresApproval}
-	_, err := tx.Exec(ctx, `UPDATE media_requests SET requester_choices=$2 WHERE id=$1`, req.ID, req.RequesterChoices)
+	_, err = tx.Exec(ctx, `UPDATE media_requests SET requester_choices=$2 WHERE id=$1`, req.ID, req.RequesterChoices)
 	return err
+}
+
+func narrowResults(c *RequesterChoices, remaining []Target) (bool, error) {
+	if len(c.RequiredResults) == 0 {
+		return false, nil
+	}
+	results, ok := plannedResults(remaining, false)
+	if !ok || len(results) == 0 {
+		return false, ErrInvalidState
+	}
+	if sameResults(c.RequiredResults, results) {
+		return false, nil
+	}
+	for i, result := range results {
+		if old := slices.IndexFunc(c.RequiredResults, result.sameIdentity); old >= 0 {
+			results[i].Label = c.RequiredResults[old].Label
+		}
+	}
+	if len(c.OriginalResults) == 0 {
+		c.OriginalResults = c.RequiredResults
+	}
+	c.RequiredResults = results
+	return true, nil
+}
+
+// Keep the selected result first whenever it survives. Closing the primary
+// must also release its unique selection key for a future request.
+func (c RequesterChoices) remainingIntent(tier string, changed bool) (*VersionIntent, error) {
+	if !isResultRef(c.Intent.Selection) {
+		if tier == versionAutomatic || tier == versionBoth || c.Intent.Selection == tier && len(c.Intent.Includes) == 0 {
+			return c.Intent, nil
+		}
+		return &VersionIntent{Selection: tier, RequiresApproval: c.Intent.RequiresApproval}, nil
+	}
+	if !changed {
+		return c.Intent, nil
+	}
+	next := &VersionIntent{RequiresApproval: c.Intent.RequiresApproval}
+	labels := c.ResultLabels()
+	if len(labels) != len(c.Intent.ResultRefs) {
+		return nil, ErrInvalidState
+	}
+	for i, ref := range c.Intent.ResultRefs {
+		if !slices.ContainsFunc(c.RequiredResults, func(r resultRequirement) bool { return r.selectionRef() == ref }) {
+			continue
+		}
+		if next.Selection == "" && isResultRef(ref) {
+			next.Selection, next.ResultLabel = ref, labels[i]
+			continue
+		}
+		next.ResultRefs = append(next.ResultRefs, ref)
+		next.Includes = append(next.Includes, labels[i])
+	}
+	if next.Selection == "" {
+		if len(next.ResultRefs) == 0 || tier == versionAutomatic || !next.matchesResults(c.RequiredResults) {
+			return nil, ErrInvalidState
+		}
+		return &VersionIntent{Selection: tier, RequiresApproval: next.RequiresApproval}, nil
+	}
+	next.ResultRefs = append([]string{next.Selection}, next.ResultRefs...)
+	if !next.matchesResults(c.RequiredResults) {
+		return nil, ErrInvalidState
+	}
+	return next, nil
 }

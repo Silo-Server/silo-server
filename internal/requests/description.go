@@ -38,6 +38,7 @@ type IntegrationDescription struct {
 // IntegrationRouteControl deliberately excludes defaults and execution config.
 type IntegrationRouteControl struct {
 	Key            string         `json:"key"`
+	Role           string         `json:"role,omitempty"`
 	Label          string         `json:"label"`
 	Control        string         `json:"control"`
 	DynamicOptions bool           `json:"dynamic_options,omitempty"`
@@ -45,9 +46,11 @@ type IntegrationRouteControl struct {
 }
 
 type IntegrationVariant struct {
-	ID      string `json:"id"`
-	Label   string `json:"label"`
-	Default bool   `json:"default"`
+	ID          string `json:"id"`
+	Label       string `json:"label"`
+	Default     bool   `json:"default"`
+	ResultRef   string `json:"result_ref,omitempty"`
+	Requestable bool   `json:"requestable,omitempty"`
 }
 
 // DescribeIntegration probes either a new connection or edits to a saved
@@ -67,12 +70,19 @@ func (s *Service) DescribeIntegration(ctx context.Context, viewer Viewer, in Int
 	if err != nil {
 		return nil, ErrIntegrationUnreachable
 	}
+	// Only the saved binding or the installed owner can name a result.
+	// Reject a mismatched installation before sending a saved credential.
+	if in.ID == "" || in.ID == newIntegrationID || in.PluginID == "" {
+		in.PluginID = features.PluginID
+	} else if features.PluginID != "" && in.PluginID != features.PluginID {
+		return nil, ErrInvalidInput
+	}
 	resolver, ok := s.router.(FulfillmentResolver)
 	if !ok || features.FulfillmentRevision != 1 {
 		return nil, ErrInvalidInput
 	}
 	if in.APIKeyRef == "" && !features.APIKeyOptional {
-		return nil, &ValidationError{FieldErrors: map[string]string{fieldAPIKey: integrationKeyMissing}}
+		return nil, &ValidationError{FieldErrors: map[string]string{fieldKeyRef: integrationKeyMissing}}
 	}
 	if in.BaseURL == "" && !features.BaseURLOptional {
 		return nil, &ValidationError{FieldErrors: map[string]string{fieldBaseURL: integrationAddressMessage}}
@@ -93,20 +103,35 @@ func (s *Service) DescribeIntegration(ctx context.Context, viewer Viewer, in Int
 	if err != nil || len(d.GetDiagnostics()) != 0 || fulfillment.ValidateDescriptionForHost(host, d) != nil {
 		return nil, ErrIntegrationUnreachable
 	}
+	out := in.projectDescription(d, host)
+	if len(out.MediaTypes) == 0 {
+		return nil, ErrInvalidInput
+	}
+	out.loadProfileCatalogs(ctx, in, media, client, conn)
+	if err := rejectCredentialEcho(in.APIKeyRef, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (in Integration) projectDescription(d *v1.DescribeConnectionResponse, host *v1.FulfillmentHost) *IntegrationDescription {
 	out := &IntegrationDescription{DisplayName: d.DisplayName, SupportsSeasons: d.SupportsSeasons, SupportsDelegation: d.SupportsDelegation, RouteFields: []string{}, SuggestedConfig: d.GetSuggestedConfig().AsMap()}
 	out.descriptor, out.host = d, host
-	out.RequesterFields = policyFields(d.RequesterFields)
-	out.ApproverFields = policyFields(d.ApproverFields)
+	out.RequesterFields = in.policyFields(d, d.RequesterFields)
+	out.ApproverFields = in.policyFields(d, d.ApproverFields)
 	for _, kind := range d.MediaTypes {
 		if MediaType(kind) == MediaTypeMovie || MediaType(kind) == MediaTypeSeries {
 			out.MediaTypes = append(out.MediaTypes, kind)
 		}
 	}
-	if len(out.MediaTypes) == 0 {
-		return nil, ErrInvalidInput
-	}
 	for _, v := range d.Variants {
-		out.Variants = append(out.Variants, IntegrationVariant{ID: v.Id, Label: v.Label, Default: v.IsDefault})
+		variant := IntegrationVariant{ID: v.Id, Label: v.Label, Default: v.IsDefault}
+		if in.supportsResults {
+			variant.Label = safeResultLabel(in, v)
+			variant.ResultRef = resultRef(in, v.ResultId)
+			variant.Requestable = v.Requestable && variant.ResultRef != "" && variant.Label != ""
+		}
+		out.Variants = append(out.Variants, variant)
 	}
 	for _, field := range d.RouteFields {
 		out.RouteFields = append(out.RouteFields, field.Key)
@@ -116,7 +141,7 @@ func (s *Service) DescribeIntegration(ctx context.Context, viewer Viewer, in Int
 		default:
 			continue
 		}
-		item := IntegrationRouteControl{Key: field.Key, Label: field.Label, Control: control, DynamicOptions: field.DynamicOptions}
+		item := IntegrationRouteControl{Key: field.Key, Role: in.controlRole(d, field.Key), Label: field.Label, Control: control, DynamicOptions: field.DynamicOptions}
 		for _, option := range field.Options {
 			if option.GetValue() != "" {
 				item.Options = append(item.Options, RouterOption{Value: option.Value, Label: option.Label})
@@ -124,11 +149,7 @@ func (s *Service) DescribeIntegration(ctx context.Context, viewer Viewer, in Int
 		}
 		out.RouteControls = append(out.RouteControls, item)
 	}
-	out.loadProfileCatalogs(ctx, in, media, client, conn)
-	if err := rejectCredentialEcho(in.APIKeyRef, out); err != nil {
-		return nil, err
-	}
-	return out, nil
+	return out
 }
 
 // Resolve saved fields only for the same installation and capability.
@@ -149,6 +170,7 @@ func (s *Service) resolveDescriptionDraft(ctx context.Context, in *Integration) 
 	}
 	in.InstallationID = saved.InstallationID
 	in.CapabilityID = saved.CapabilityID
+	in.PluginID = saved.PluginID
 	if in.BaseURL == "" && !in.BaseURLCleared {
 		in.BaseURL = saved.BaseURL
 	}
@@ -175,12 +197,21 @@ func rejectCredentialEcho(credential string, out any) error {
 
 // Connection editing requires field definitions only. The dynamic values can
 // depend on the title and selected route, so they are read by requestCatalog.
-func policyFields(fields []*v1.AdminFormField) []IntegrationRouteControl {
+func (in Integration) policyFields(d *v1.DescribeConnectionResponse, fields []*v1.AdminFormField) []IntegrationRouteControl {
 	out := make([]IntegrationRouteControl, 0, len(fields))
 	for _, f := range fields {
-		out = append(out, IntegrationRouteControl{Key: f.Key, Label: f.Label, Control: "SELECT", DynamicOptions: true})
+		out = append(out, IntegrationRouteControl{Key: f.Key, Role: in.controlRole(d, f.Key), Label: f.Label, Control: "SELECT", DynamicOptions: true})
 	}
 	return out
+}
+
+func (in Integration) controlRole(d *v1.DescribeConnectionResponse, key string) string {
+	switch role := in.fieldRole(d, key); role {
+	case fulfillment.FieldRoleProfile, fulfillment.FieldRoleFolder:
+		return role
+	default:
+		return ""
+	}
 }
 
 func (s *Service) validateOptionPolicy(ctx context.Context, in Integration) error {

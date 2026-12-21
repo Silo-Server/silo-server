@@ -252,47 +252,34 @@ routes on the anime flag stored with the request.
 
 ### Standard and Advanced
 
-`request_routing` holds the routing mode (`internal/requests/routing_mode.go`).
-Advanced routes with the rules above. Standard pauses the rules (they stay
-stored and apply again under Advanced) and sends each media type to its one
-enabled server that is not marked 4K, and its 4K copies to its one enabled
-server marked 4K (the Sonarr/Radarr plugin's `is_4k` switch), with each
-server's own settings: Everything else's overrides do not apply. Anime series
-(see "Routing facts") go to the same servers with Sonarr's anime series type,
-as Seerr sends them. With no server
-marked 4K there is no 4K copy, even with `force_dual_quality`; with only a
-server marked 4K there is no HD copy, and a requester without 4K gets a failed
-HD tier, as under Advanced. A media type
-whose server is another plugin (Seerr) keeps that plugin's own routing. Targets
-record the route as "Standard".
+Standard pauses saved rules. A single provider can choose its own default
+and describe the results a viewer may request. The provider declares the
+media types it serves. Its connection settings are private. A setting
+named `service_kind` or `is_4k` on an unrelated provider has no effect
+on the Standard layout, eligibility or creation of fallback routes.
 
-Standard needs at most one normal and one 4K enabled server per media type,
-counting other plugins that take it. When one of them is a plugin that picks
-its own server (Seerr), both must be connections of that one plugin: Standard
-hands such a plugin the whole request, so a 4K Radarr beside it would never be
-used. Switching to Standard is refused
-otherwise, and adding or enabling a server that breaks the rule turns Advanced
-on in the same transaction, with Everything else given the servers Standard was
-using where it has none, so requests keep going where they went. Only Radarr
-and Sonarr servers that still take the media type after the save are carried
-over; a media type another plugin routed stays with it. When that media type
-has no rule and another plugin installation would now also take it, the save
-is refused: with no rule, the first connection by name would get its requests.
-The admin switches to Advanced and sets Everything else first. Switching to
-Advanced by hand carries servers over the same way. Standard lets a server's
-4K switch change even while a paused route sends it the other version, since
-those routes cannot be edited there; turning Advanced on, either way, first
-clears every route destination whose server no longer fits its version, so that
-version falls through to Everything else and its carried-over server. Nothing switches back to Standard on its own. Every
-server write and mode switch takes one advisory lock first, so a server added
-while Standard is being turned on cannot leave Standard on with two servers of
-a kind; Standard read with two servers anyway routes with the rules. Under
-Standard, Everything else does not keep a server from being deleted (the
-reference is cleared); a paused rule still does. The migration put installs on
-Advanced when Standard would send a request elsewhere (an enabled rule, two
-servers of a kind, or an Everything else with overrides, a 4K server, an HD
-server other than the media type's one Radarr or Sonarr, or no 4K server while
-one marked 4K exists) and everyone else on Standard.
+The compatibility adapter recognizes the original Arr and Seerr plugins
+by their installed plugin and capability IDs. Older Arr connections can
+still designate a server for each quality tier. The older Standard series
+route passes anime numbering while keeping the connection's regular
+profile and folder. A provider that negotiates results receives the anime
+classification and applies its own defaults. Older Seerr connections
+retain their declared support for a second copy. An imported route that
+requires an unsupported destination must be corrected before activation.
+
+Standard requires an unambiguous destination for each media type and
+legacy tier. Connections that delegate routing must belong to one
+installation and capability. Adding a server that would change who owns
+a delegated request requires explicit routing first. Switching to Advanced
+resumes saved rules, removes invalid legacy tier references and carries
+forward applicable defaults into empty fallback destinations. A saved
+action list takes precedence over a synthesized fallback. Server writes
+and routing mode changes hold the same advisory lock.
+
+Offline activation validates stored identities, capabilities and routes.
+It can reject an unavailable required server without contacting a plugin.
+Live validation of variants and settings occurs when the administrator
+saves a route and again when the server plans a request.
 
 ## Explicit versions
 
@@ -301,6 +288,38 @@ title request. Account, group and server grants apply in that order. Playback
 limits do not grant or revoke explicit acquisition. The ordinary automatic
 plan keeps its previous behavior. Request blocking, rating restrictions and
 the account quota apply to both paths.
+
+### Provider choices
+
+A provider can mark a result as independently requestable and supply a
+display label. Silo derives an opaque reference from the plugin ID,
+capability ID and stable result ID. Aliases on different connections share
+a grant. An offer also binds the profile, title, seasons, selected rule,
+destination, settings and file requirements. A stale offer needs fresh
+confirmation. An approved order stays bound to its original destination.
+
+With a single provider and no active rules, any independently requestable
+result with a grant can appear. Under Advanced routing the first matching
+action for each slot determines the candidates. An optional action marked
+`explicit_only` appears only for explicit requests. Mandatory destinations
+are included and disclosed alongside the primary result. A required alias
+takes precedence over an optional alias for the same result.
+
+Administrators edit `version_policy.results` at server, group or account
+scope. Each required result needs permission. Any required review applies
+to the whole request. A specific grant or denial supersedes an equivalent
+tier choice. Older editors can update the tier policy without erasing
+provider rules. Sending an explicit empty results map clears those rules.
+
+A title can have separate requests for different outcomes, such as
+Japanese and French audio at the same resolution. Admission compares
+result identity and season overlap under the title lock. Optional work
+also reserves a result while outstanding. Follows transfer on retry only
+when the required results, file requirements and seasons still match.
+Making an additional selection checks the primary result against the
+library and checks each companion again before contacting a provider.
+
+### Legacy version choices
 
 The planner resolves the first matching action for each slot, including
 skips. A 4K-only choice replaces the primary Standard action. A required
@@ -374,8 +393,8 @@ removes all grants. Existing integrations start with no grants.
 
 Providers can mark form fields with the `profile` and `folder` roles in
 `field_roles`. These identify which setting a profile policy restricts
-and which values need a private display label. Providers using the earlier
-protocol retain support for the original field names.
+and which values need a private display label. The original Arr and Seerr providers retain
+support for their earlier field names.
 
 A profile restriction is independent of permission to edit a field. Each
 media type and variant can have its own list on the integration. A route
