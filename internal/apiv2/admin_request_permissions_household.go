@@ -56,7 +56,7 @@ func registerProfileRequestPermissions(reg *Registry) {
 
 	write := withOrigins(viewerOperation(humaOp(http.MethodPut, path, opUpdateProfileRequestPermissions, "profiles",
 		"Narrow the request permissions of a household profile.")), grantedRefusedHousehold)
-	write.Guarded, write.DemoRestricted, write.RetrySafety = true, true, RetrySafetyNonRetryable
+	write.Guarded, write.DemoRestricted, write.Audited, write.RetrySafety = true, true, true, RetrySafetyNonRetryable
 	write.Description = "A profile can only narrow what its account holds, so level takes inherit, off or approval and limit_mode takes inherit or custom. Its limit counts its own requests, and the account's still applies." + requestPermissionReplaceRule + rule
 	write.Errors = []int{http.StatusNotFound}
 	Register(reg, write, reg.updateProfileRequestPermissions)
