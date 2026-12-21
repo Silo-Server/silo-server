@@ -64,25 +64,25 @@ func TestResetToProvider_SeasonAndEpisodeRows(t *testing.T) {
 			if tc.unlisted {
 				provider.episodesBySeason = nil
 			}
+			exec := func(sql string, args ...any) {
+				t.Helper()
+				if _, err := pool.Exec(t.Context(), sql, args...); err != nil {
+					t.Fatal(err)
+				}
+			}
 			// A German series refreshed through an English library is a write
 			// in another language.
 			folderID := 0
 			if tc.otherLanguage || tc.lentText {
 				folderID = insertTestFolder(t, pool, "series")
-				if _, err := pool.Exec(t.Context(), `UPDATE media_items SET default_metadata_language = 'de' WHERE content_id = $1`, seriesID); err != nil {
-					t.Fatal(err)
-				}
+				exec(`UPDATE media_items SET default_metadata_language = 'de' WHERE content_id = $1`, seriesID)
 				if tc.otherLanguage {
-					if _, err := pool.Exec(t.Context(), `UPDATE episodes SET default_metadata_language = 'de' WHERE series_id = $1`, seriesID); err != nil {
-						t.Fatal(err)
-					}
+					exec(`UPDATE episodes SET default_metadata_language = 'de' WHERE series_id = $1`, seriesID)
 				}
 			}
 			var chainProvider Provider = provider
 			if tc.allLanguages {
-				if _, err := pool.Exec(t.Context(), `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, seriesID, folderID); err != nil {
-					t.Fatal(err)
-				}
+				exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, seriesID, folderID)
 				folderID = 0
 				chainProvider = unlistedInLanguage{provider, "de"}
 			}
