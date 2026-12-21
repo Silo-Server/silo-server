@@ -154,8 +154,7 @@ func yieldBaseText(stored, provider childBaseText, storedLanguage, language stri
 }
 
 // keepSeasonText stores a season's text in language in its localization row,
-// for a base row that is changing language. It reports whether that
-// worked.
+// for a base row that is changing language. It reports whether that worked.
 func (s *MetadataService) keepSeasonText(ctx context.Context, contentID, language, title, overview string) bool {
 	if s.seasonLocalizationRepo == nil {
 		return true
