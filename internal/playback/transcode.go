@@ -165,6 +165,8 @@ type TranscodeOpts struct {
 	// Only the fresh generation can decode High 10 on CUDA. Keep the
 	// identity of the file whose first frame passed the source check.
 	nvdecHigh10 os.FileInfo
+	// On a cold device, verify one rotated frame in the same CUDA context.
+	high10ProbeKey string
 	// gpuCompositeFailed moves NVENC bitmap subtitle burn-in from overlay_cuda
 	// to the CPU composite after a generation that composited on CUDA could
 	// not configure its filter graph (see gpuCompositeFailure). Hardware
@@ -405,6 +407,8 @@ const (
 
 // TranscodeSession manages a running ffmpeg HLS transcode process.
 type TranscodeSession struct {
+	high10Frame          *boundedTailBuffer
+	high10Ready          chan struct{}
 	cmd                  *exec.Cmd
 	cancel               context.CancelFunc
 	opts                 TranscodeOpts
@@ -798,6 +802,12 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		cancel()
 		releaseHWDevice()
 		return nil, fmt.Errorf("create stdin pipe: %w", err)
+	}
+	if opts.high10ProbeKey != "" {
+		s.opts.high10ProbeKey = ""
+		s.high10Frame = newBoundedTailBuffer(512)
+		s.high10Ready = make(chan struct{})
+		cmd.Stdout = high10FrameWriter{s.high10Frame, sync.OnceFunc(func() { close(s.high10Ready) })}
 	}
 	cmd.Dir = opts.OutputDir
 	cmd.Stderr = s.newStderrWriter(ctx, cmd)
@@ -1327,6 +1337,10 @@ func buildFFmpegArgs(opts TranscodeOpts) []string {
 		args = append(args, localMediaInputRestrictions()...)
 	}
 	args = append(args, "-i", opts.InputPath)
+	if opts.high10ProbeKey != "" {
+		args = append(args, "-hwaccel", "cuda", "-hwaccel_device", nvencFilterDeviceAlias, "-hwaccel_output_format", "cuda",
+			high10AutoRotateCUDA, "-threads", "1", "-protocol_whitelist", "data", "-f", "h264", "-i", high10NVDECFixture)
+	}
 	args = append(args, "-map_metadata", "-1")
 	args = append(args, "-map_chapters", "-1")
 	args = appendStreamSelectionArgs(args, opts)
@@ -1453,6 +1467,10 @@ func buildFFmpegArgs(opts TranscodeOpts) []string {
 	}
 	args = append(args, manifestPath)
 	args = appendSubtitleRenditionOutputArgs(args, opts)
+	if opts.high10ProbeKey != "" {
+		args = append(args, "-map", "1:v:0", videoFilterOption, high10ProbeScale,
+			ffmpegVideoFramesArg, "1", "-threads", "1", "-flush_packets", "1", "-f", "framecrc", "pipe:1")
+	}
 
 	return args
 }
@@ -1887,6 +1905,10 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 				args = append(args, "-threads", "1")
 			}
 			return args
+		}
+		if opts.high10ProbeKey != "" {
+			args = append(args, tonemap.CUDADecodeDeviceArgs(nvencFilterDeviceAlias, opts.HWDevice)...)
+			return append(args, high10AutoRotateCUDA, "-abort_on", "partial_hls", "-threads", "1")
 		}
 		args = append(args, "-hwaccel", "cuda", "-hwaccel_output_format", "cuda")
 		if opts.nvdecHigh10 != nil {

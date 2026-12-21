@@ -67,12 +67,19 @@ type AutoTranscodePipeline struct {
 	index    int
 	enabled  bool
 	advanced bool
+
+	// A fresh catalog start may run the decoder check during launch.
+	// Direct callers of Current still get a verified path.
+	confirmHigh10 func() bool
 }
 
 // NewCatalogAutoTranscodePipeline reconsiders a catalog profile's CPU
 // decode default for a fresh local start at the beginning of a file.
 // Frozen plans, workers and reconstructed sessions use NewAutoTranscodePipeline.
 func NewCatalogAutoTranscodePipeline(ctx context.Context, opts TranscodeOpts) *AutoTranscodePipeline {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	p := NewAutoTranscodePipeline(ctx, opts)
 	if !p.Enabled() || p.base.HWAccel != transcodeHWNVENC || !high10NVDECCandidate(p.base) {
 		return p
@@ -81,12 +88,18 @@ func NewCatalogAutoTranscodePipeline(ctx context.Context, opts TranscodeOpts) *A
 		return p
 	}
 	base := p.base
-	if !checkHigh10NVDEC(ctx, &base) {
+	if !checkHigh10Source(ctx, &base) {
 		return p
 	}
 	base.SoftwareVideoDecode = false
 	base.sdrCaps.siloScaleCUDA = sdrCapYes
-	return newResolvedAutoTranscodePipeline(base, p.cache)
+	candidate := newResolvedAutoTranscodePipeline(base, p.cache)
+	if base.high10ProbeKey != "" && candidate.stages[candidate.index] == autoTranscodeFullHardware {
+		candidate.confirmHigh10 = func() bool {
+			return supportsHigh10NVDEC(ctx, base.FFmpegPath, base.HWDevice) && base.high10SourceCurrent(ctx)
+		}
+	}
+	return candidate
 }
 
 // NewAutoTranscodePipeline resolves auto once and prepares the fallback order.
@@ -141,13 +154,10 @@ func high10NVDECCandidate(opts TranscodeOpts) bool {
 // Keep original CPU sizing for a rotated first frame. Do the same for
 // unknown formats and stale dimensions, including when
 // the scanner has no rotation field. Read one frame for H.264 display SEI.
-func checkHigh10NVDEC(ctx context.Context, opts *TranscodeOpts) bool {
-	if ctx == nil {
-		ctx = context.Background()
-	}
+func checkHigh10Source(ctx context.Context, opts *TranscodeOpts) bool {
 	// A known decoder failure applies to every file on this device. Only
 	// run a cold device probe after validating the source below.
-	if high10NVDECUnavailable(opts.FFmpegPath, opts.HWDevice) {
+	if _, unavailable := high10NVDECStatus(opts.FFmpegPath, opts.HWDevice); unavailable {
 		return false
 	}
 	if opts.sdrCaps.siloScaleCUDA == sdrCapNo || !siloScaleCUDASupported(ctx, opts.FFmpegPath) || !ffmpegHasCachedFilter(ctx, opts.FFmpegPath, "transpose_cuda") {
@@ -184,10 +194,14 @@ func checkHigh10NVDEC(ctx context.Context, opts *TranscodeOpts) bool {
 	}
 	if stream.CodecName != transcodeCodecH264 || normalizeVideoProfile(stream.Profile) != high10AVCProfile ||
 		stream.Width != opts.SourceVideoWidth || stream.Height != opts.SourceVideoHeight ||
-		frame.Width != stream.Width || frame.Height != stream.Height || stream.FieldOrder != "progressive" ||
-		!supportsHigh10NVDEC(ctx, opts.FFmpegPath, opts.HWDevice) {
+		frame.Width != stream.Width || frame.Height != stream.Height || stream.FieldOrder != "progressive" {
 		return false
 	}
+	key, unavailable := high10NVDECStatus(opts.FFmpegPath, opts.HWDevice)
+	if unavailable {
+		return false
+	}
+	opts.high10ProbeKey = key
 	opts.nvdecHigh10 = source
 	return opts.high10SourceCurrent(ctx)
 }
@@ -206,6 +220,7 @@ func (opts *TranscodeOpts) high10SourceCurrent(ctx context.Context) bool {
 func (opts *TranscodeOpts) resetHigh10NVDEC() {
 	if opts.nvdecHigh10 != nil {
 		opts.nvdecHigh10 = nil
+		opts.high10ProbeKey = ""
 		opts.SoftwareVideoDecode = true
 		opts.nvencSoftwareDecode = true
 	}
@@ -261,8 +276,23 @@ func (pipeline *AutoTranscodePipeline) Enabled() bool {
 // Current returns the options for the current execution path. A disabled
 // pipeline returns the options it was built from.
 func (pipeline *AutoTranscodePipeline) Current() TranscodeOpts {
+	return pipeline.current(false)
+}
+
+// Only StartReadyTranscode holds the playlist back until FFmpeg has
+// proved rotation. Everyone else needs the standalone decoder check.
+func (pipeline *AutoTranscodePipeline) current(inline bool) TranscodeOpts {
 	if pipeline == nil {
 		return TranscodeOpts{}
+	}
+	if verify := pipeline.confirmHigh10; verify != nil && !inline {
+		// The source guard can already have forced CPU decode before
+		// the first launch. Never rewind a later fallback stage.
+		if pipeline.stages[pipeline.index] == autoTranscodeFullHardware && !verify() {
+			pipeline.useHigh10SoftwareDecode()
+		}
+		pipeline.confirmHigh10 = nil
+		pipeline.base.high10ProbeKey = ""
 	}
 	opts := pipeline.base
 	if !pipeline.enabled {
@@ -271,6 +301,7 @@ func (pipeline *AutoTranscodePipeline) Current() TranscodeOpts {
 	opts.nvencSoftwareDecode = false
 	if pipeline.stages[pipeline.index] != autoTranscodeFullHardware {
 		opts.nvdecHigh10 = nil
+		opts.high10ProbeKey = ""
 	}
 	switch pipeline.stages[pipeline.index] {
 	case autoTranscodeFullHardware:
@@ -283,6 +314,13 @@ func (pipeline *AutoTranscodePipeline) Current() TranscodeOpts {
 		opts.SoftwareVideoDecode = true
 	}
 	return opts
+}
+
+// Reject the provisional decoder without remembering a failure for this
+// file. A standalone probe determines whether the device can be reused.
+func (pipeline *AutoTranscodePipeline) useHigh10SoftwareDecode() {
+	pipeline.base.resetHigh10NVDEC()
+	*pipeline = *newResolvedAutoTranscodePipeline(pipeline.base, pipeline.cache)
 }
 
 // RetryOnCPUComposite keeps GPU decoding and retries just the failed

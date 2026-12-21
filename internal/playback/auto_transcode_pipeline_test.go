@@ -1,6 +1,8 @@
 package playback
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -261,4 +263,123 @@ func TestAutoHigh10RetainsMixedFallback(t *testing.T) {
 	// A saved software decision cannot be lifted by current hardware support.
 	opts.SoftwareVideoDecode = true
 	assertAutoTranscodePath(t, NewAutoTranscodePipeline(t.Context(), opts).Current(), transcodeHWNVENC, true)
+}
+
+func TestAutoHigh10ChecksRotationBeforeServing(t *testing.T) {
+	for _, tc := range []struct {
+		name, proof, packet string
+		replace, mixed      bool
+	}{
+		{"verified", "72x128", "13824, 0x7aa2e446", false, false},
+		{"only a header", "72x128", "", false, true},
+		{"wrong pixels", "72x128", "13824, 0x00000000", false, true},
+		{"short frame", "72x128", "1, 0x7aa2e446", false, true},
+		{"wrong rotation", "228x128", "13824, 0x7aa2e446", false, true},
+		{"replaced during launch", "72x128", "13824, 0x7aa2e446", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			opts, f, _ := autoHigh10Fixture(t, false)
+			opts.OutputDir = filepath.Join(t.TempDir(), "out")
+			if err := os.Rename(f.path, f.path+".probe"); err != nil {
+				t.Fatal(err)
+			}
+			if tc.name == "wrong pixels" {
+				// Model a device that gives the same corrupt frame when
+				// checked independently. A second start must stay mixed.
+				probe, err := os.ReadFile(f.path + ".probe")
+				if err != nil {
+					t.Fatal(err)
+				}
+				corrupt := strings.ReplaceAll(string(probe), "0x7aa2e446", "0x00000000")
+				if err := os.WriteFile(f.path+".probe", []byte(corrupt), 0755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			t.Setenv("SILO_TEST_DIMENSIONS", tc.proof)
+			t.Setenv("SILO_TEST_PACKET", tc.packet)
+			t.Setenv("SILO_TEST_REPLACE", "")
+			if tc.replace {
+				t.Setenv("SILO_TEST_REPLACE", opts.InputPath)
+			}
+			// Even a complete playlist cannot certify the rotation path.
+			script := `#!/bin/sh
+case "$*" in
+  *"-f hls "*) ;;
+  *) exec "$0.probe" "$@" ;;
+esac
+echo segment > seg_00000.ts
+printf '%s' '` + startupTestManifest + `' > stream.m3u8
+case "$*" in
+  *"data:video/h264"*)
+    if test -n "$SILO_TEST_REPLACE"; then echo replacement > "$SILO_TEST_REPLACE"; fi
+    echo "#dimensions 0: $SILO_TEST_DIMENSIONS"
+    if test -n "$SILO_TEST_PACKET"; then echo "0,          0,          0,        1,    $SILO_TEST_PACKET"; fi
+    ;;
+esac
+`
+			if err := os.WriteFile(f.path, []byte(script), 0755); err != nil {
+				t.Fatal(err)
+			}
+			p := NewCatalogAutoTranscodePipeline(t.Context(), opts)
+			session, err := StartReadyTranscode(t.Context(), p, TranscodeStartup{Timeout: time.Second})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = session.Close() })
+			assertAutoTranscodePath(t, session.Opts(), transcodeHWNVENC, tc.mixed)
+			if tc.name == "wrong pixels" {
+				assertAutoTranscodePath(t, NewCatalogAutoTranscodePipeline(t.Context(), opts).Current(), transcodeHWNVENC, true)
+			}
+			if !tc.mixed {
+				assertAutoTranscodePath(t, NewCatalogAutoTranscodePipeline(t.Context(), opts).Current(), transcodeHWNVENC, false)
+				if strings.Contains(fakeFFmpegLog(t, f), "data:video/h264") {
+					t.Fatal("a verified frame should avoid a separate process on both starts")
+				}
+			}
+		})
+	}
+}
+
+func TestAutoHigh10AbandonedStartCannotReturnUnverifiedVideo(t *testing.T) {
+	for _, tc := range []string{"deadline", "cancel after playlist", "spawn failure"} {
+		t.Run(tc, func(t *testing.T) {
+			opts, _, _ := autoHigh10Fixture(t, true)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			p := NewCatalogAutoTranscodePipeline(ctx, opts)
+			attempts := 0
+			startup := TranscodeStartup{Start: func(_ context.Context, current TranscodeOpts) (*TranscodeSession, error) {
+				attempts++
+				switch tc {
+				case "spawn failure":
+					return nil, os.ErrNotExist
+				case "cancel after playlist":
+					dir := t.TempDir()
+					session := fakeStartupSession(t, current, dir, true, false)
+					if err := os.WriteFile(filepath.Join(dir, "seg_00000.ts"), []byte("media"), 0600); err != nil {
+						t.Fatal(err)
+					}
+					cancel()
+					return session, nil
+				default:
+					return fakeStartupSession(t, current, t.TempDir(), false, true), nil
+				}
+			}}
+			if tc == "deadline" {
+				startup.StageDeadline = time.Now().Add(-time.Second)
+			}
+			session, err := StartReadyTranscode(ctx, p, startup)
+			if session != nil || err == nil || attempts != 1 {
+				t.Fatalf("attempts = %d, session = %t, error = %v", attempts, session != nil, err)
+			}
+			var failure *TranscodeStartupError
+			if tc == "deadline" && (!errors.As(err, &failure) || !failure.WasRunning) {
+				t.Fatalf("deadline error = %v", err)
+			}
+			if tc == "cancel after playlist" && !errors.Is(err, context.Canceled) {
+				t.Fatalf("cancellation error = %v", err)
+			}
+			assertAutoTranscodePath(t, p.Current(), transcodeHWNVENC, true)
+		})
+	}
 }

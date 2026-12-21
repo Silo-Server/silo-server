@@ -564,7 +564,7 @@ func writeFakeFFmpegScript(t *testing.T, path, logPath string, probe fakeFFmpegP
 	if probe.high10MissingOption {
 		script += "  *'data:video/h264'*) echo \"Unrecognized option 'silo_autorotate_cuda'\" >&2; exit 1 ;;\n"
 	} else if probe.high10NVDEC {
-		script += "  *'-silo_autorotate_cuda'*'data:video/h264'*) echo '#dimensions 0: 72x128'; echo 'frame=1'; echo 'progress=end'; exit 0 ;;\n"
+		script += "  *'-silo_autorotate_cuda'*'data:video/h264'*) echo '#dimensions 0: 72x128'; echo '0, 0, 0, 1, 13824, 0x7aa2e446'; echo 'frame=1'; echo 'progress=end'; exit 0 ;;\n"
 	}
 	for _, encoder := range []string{"h264_nvenc", "h264_qsv", "h264_vaapi", "h264_videotoolbox", "hevc_videotoolbox"} {
 		script += fmt.Sprintf("  *%s*)\n", encoder)
