@@ -34,6 +34,8 @@ const READINESS_TIMEOUT_MS = 20_000;
  * as a read failure, which reconnects instead of waiting forever.
  */
 const STALL_TIMEOUT_MS = 20_000;
+/** A presentation step this late means the page itself was asleep or frozen. */
+const PAGE_SUSPENDED_MS = 10_000;
 /** While the tab is hidden, due frames are still released at this cadence. */
 const HIDDEN_TICK_MS = 100;
 // Paused with its picture up, the engine has nothing to present, so the loop
@@ -187,6 +189,7 @@ export class EnginePlayer {
   private readinessTimer: ReturnType<typeof setTimeout> | null = null;
   /** When the current wait for data began, while playing; null otherwise. */
   private waitingSince: number | null = null;
+  private lastAdvance = 0;
   private lastTimeupdate = 0;
   private lastProgress = 0;
   private callbacks = new Map<number, VideoFrameRequestCallback>();
@@ -655,13 +658,9 @@ export class EnginePlayer {
         this.audio = null;
         return;
       }
-      // The page can miss every presentation tick during an OS interruption.
-      // Give the worklet time to report again once the context resumes.
-      this.audio.context.onstatechange = () => {
-        if (this.audioClockAt === null || this.audio?.context.state !== "running") return;
-        this.audioClockAt = performance.now();
-        this.waitingSince = null;
-      };
+      // An OS interruption holds the audio without stopping the page. Give
+      // the worklet time to report again in whatever state follows it.
+      this.audio.context.onstatechange = () => this.restartStallTimers();
       this.audio.setVolume(this.volumeValue, this.mutedValue);
       this.audio.setRate(this.rateValue);
       const port = this.audio.connect();
@@ -906,11 +905,20 @@ export class EnginePlayer {
     this.hiddenTimer = null;
   }
 
+  /** Time the page or the audio spent suspended says nothing about the stream. */
+  private restartStallTimers(): void {
+    this.waitingSince = null;
+    if (this.audioClockAt !== null) this.audioClockAt = performance.now();
+  }
+
   /** One presentation step; `draw` is false while the tab is hidden. */
   private advance(draw: boolean): void {
     if (this.failed) return;
     const clock = this.clock;
     if (!clock) return;
+    const steppedAt = performance.now();
+    if (steppedAt - this.lastAdvance > PAGE_SUSPENDED_MS) this.restartStallTimers();
+    this.lastAdvance = steppedAt;
     if (this.audioClockAt !== null && this.audio?.context.state === "interrupted") return;
     if (this.waitingValue && !this.pausedValue && !this.seekingValue) {
       this.waitingSince ??= performance.now();
