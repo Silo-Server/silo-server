@@ -385,7 +385,7 @@ func unpromotedWaiters(ctx context.Context, q Querier, contentID, mediaType stri
 // joined by the IDs the promotion kept from the title.
 func (a *Arrivals) promotedWaiters(ctx context.Context, q Querier, contentID, mediaType string, itemAliases []catalog.ProviderAlias, only []ArrivalRetry) ([]Waiter, error) {
 	rows, err := q.Query(ctx, `
-		SELECT p.user_id, p.profile_id, i.tmdb_id, p.title_tmdb_ids, p.promotion_source, p.title_added_at, p.xmin::text
+		SELECT p.user_id, p.profile_id, i.tmdb_id, p.title_tmdb_ids, p.promotion_source, p.title_added_at, p.promoted_at
 		FROM watchlist_title_promotions p
 		JOIN media_items i ON i.content_id = p.media_item_id
 		WHERE p.media_item_id = $1 AND p.title_added_at < i.created_at AND p.retry_at IS NULL
@@ -406,15 +406,16 @@ func (a *Arrivals) promotedWaiters(ctx context.Context, q Querier, contentID, me
 	}
 	var waiters []Waiter
 	var failedUsers []int
-	var failedProfiles, versions []string
+	var failedProfiles []string
+	var failedSources []*string
+	var promotedTimes []time.Time
 	for rows.Next() {
 		w := Waiter{MediaType: mediaType}
 		var currentTMDB *string
 		var titleTMDBIDs []int
 		var source *string
-		var addedAt time.Time
-		var version string
-		if err := rows.Scan(&w.UserID, &w.ProfileID, &currentTMDB, &titleTMDBIDs, &source, &addedAt, &version); err != nil {
+		var addedAt, promotedAt time.Time
+		if err := rows.Scan(&w.UserID, &w.ProfileID, &currentTMDB, &titleTMDBIDs, &source, &addedAt, &promotedAt); err != nil {
 			return nil, fmt.Errorf("scanning promoted watchlist waiter: %w", err)
 		}
 		if len(only) > 0 && !slices.Contains(only, ArrivalRetry{ContentID: contentID, UserID: w.UserID, ProfileID: w.ProfileID}) {
@@ -429,7 +430,8 @@ func (a *Arrivals) promotedWaiters(ctx context.Context, q Querier, contentID, me
 				slog.WarnContext(ctx, "deferring watchlist arrival", "component", "notifications", "user_id", w.UserID, "error", err)
 				failedUsers = append(failedUsers, w.UserID)
 				failedProfiles = append(failedProfiles, w.ProfileID)
-				versions = append(versions, version)
+				failedSources = append(failedSources, source)
+				promotedTimes = append(promotedTimes, promotedAt)
 				continue
 			}
 			if !current {
@@ -448,12 +450,17 @@ func (a *Arrivals) promotedWaiters(ctx context.Context, q Querier, contentID, me
 		return nil, err
 	}
 	if len(failedUsers) > 0 {
-		// Never defer a successor promotion that replaced the row we read.
+		// Binding a legacy source updates xmin even if the subsequent edit
+		// fails. Keep the retry for that promotion. A new SQLite promotion
+		// creates a fresh row with its own promotion time and source.
 		if _, err := q.Exec(ctx, `
 			UPDATE watchlist_title_promotions p SET retry_at = clock_timestamp() + interval '1 minute'
-			FROM unnest($2::int[], $3::text[], $4::text[]) v(user_id, profile_id, version)
+			FROM unnest($2::int[], $3::text[], $4::text[], $5::timestamptz[])
+			    v(user_id, profile_id, source, promoted_at)
 			WHERE p.media_item_id = $1 AND p.user_id = v.user_id AND p.profile_id = v.profile_id
-			  AND p.xmin::text = v.version`, contentID, failedUsers, failedProfiles, versions); err != nil {
+			  AND p.retry_at IS NULL AND p.promoted_at = v.promoted_at
+			  AND (v.source IS NULL OR p.promotion_source = v.source)`,
+			contentID, failedUsers, failedProfiles, failedSources, promotedTimes); err != nil {
 			return nil, fmt.Errorf("scheduling watchlist arrival retry: %w", err)
 		}
 	}

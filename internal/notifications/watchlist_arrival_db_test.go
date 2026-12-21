@@ -1,6 +1,7 @@
 package notifications
 
 import (
+	"context"
 	"slices"
 	"testing"
 	"time"
@@ -197,21 +198,34 @@ func TestWatchlistArrivalAfterSQLiteBatchRemovalDB(t *testing.T) {
 	}
 }
 
+// Simulate a batch recording the legacy source after fanout read the
+// promotion, then rolling back the profile edit. The entry still qualifies.
+type bindingArrivalStore struct {
+	userstore.UserStore
+	pool *pgxpool.Pool
+}
+
+func (s bindingArrivalStore) GetWatchlistEntry(ctx context.Context, profile, item string) (*userstore.WatchlistEntry, error) {
+	if _, err := s.pool.Exec(ctx, `UPDATE watchlist_title_promotions SET promotion_source = 'title:1:2'
+		WHERE user_id = 1 AND profile_id = $1 AND media_item_id = $2 AND promotion_source IS NULL`, profile, item); err != nil {
+		return nil, err
+	}
+	return s.UserStore.GetWatchlistEntry(ctx, profile, item)
+}
+
 func TestWatchlistArrivalRetriesOnlyUnreadableProfileDB(t *testing.T) {
 	ctx := t.Context()
 	pool := inboxPageDB(t)
 	c := seedAccessCatalog(t, pool)
 	seedFanoutEvent(t, pool, c, []string{"episode"})
 	seedWatchlistArrival(t, pool, c)
-	if _, err := pool.Exec(ctx, `UPDATE watchlist_title_promotions SET promotion_source = 'title:1:2'`); err != nil {
-		t.Fatal(err)
-	}
 	worker := newAccessFanoutWorker(pool, scopeByProfile{"episode": {}, "promoted": {}, "watcher": {}})
 	db := openUserDB(t)
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
-	system := &System{pool: pool, Fanout: worker, stores: preferenceTransactionTestProvider{store: userdb.NewSQLiteUserStore(db)}}
+	closed := bindingArrivalStore{UserStore: userdb.NewSQLiteUserStore(db), pool: pool}
+	system := &System{pool: pool, Fanout: worker, stores: preferenceTransactionTestProvider{store: closed}}
 	system.SetWatchlistArrivals(&watchlist.Arrivals{}, nil)
 	if _, err := worker.processBatch(ctx); err != nil {
 		t.Fatalf("unreadable watchlist blocked the release claim: %v", err)
