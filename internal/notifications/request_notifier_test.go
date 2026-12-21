@@ -2,6 +2,8 @@ package notifications
 
 import (
 	"log/slog"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/requests"
@@ -93,6 +95,31 @@ func TestNotifyFulfilledDeliversOncePerAccountForSharedProfileID(t *testing.T) {
 	}{{1, false, "device-account-1"}, {2, true, "device-account-2"}} {
 		if out[i].userID != want.userID || out[i].follower != want.follower || out[i].device == nil || *out[i].device != want.device {
 			t.Fatalf("delivery %d = {user %d follower %v device %v}, want %+v", i, out[i].userID, out[i].follower, out[i].device, want)
+		}
+	}
+}
+
+// A request plugin's text reaches every channel as plain text.
+func TestRequestPluginNoticeText(t *testing.T) {
+	item := "item-1"
+	flags := `{"record_id":"r1","dedupe_key":"k","title":"Film","media_type":"movie","message":"No room.\n[Click](https://example.test) <b>now</b>"}`
+	for _, row := range []DeliveryRow{
+		{Type: DeliveryTypeRequestUpdate, ReasonFlags: []byte(flags)},
+		{Type: DeliveryTypeRequestDeclined, ReasonFlags: []byte(flags)},
+		{Type: DeliveryTypeRequestFulfilled, ReasonFlags: []byte(flags), SeriesID: &item, SeriesTitle: "Film"},
+	} {
+		display := BuildNotificationDisplay(row)
+		if !strings.Contains(display.Title, "Film") || !strings.HasPrefix(display.Body, "No room.") || display.ThreadID != "request:r1" {
+			t.Errorf("%s: display = %+v", row.Type, display)
+		}
+		email := composeNotificationEmail(ChannelModePerEpisode, []DeliveryRow{row}, emailComposeOptions{})
+		if !strings.Contains(email.HTML, "No room.") || strings.Contains(email.HTML, "<b>now") {
+			t.Errorf("%s: the email does not show the text as it is", row.Type)
+		}
+		embed := buildDiscordDigestEntry(row, false).embed
+		if n := slices.IndexFunc(embed.Fields, func(f discordEmbedField) bool { return f.Name == "Details" }); n < 0 ||
+			!strings.Contains(embed.Fields[n].Value, `\[Click\](https\://`) {
+			t.Errorf("%s: embed fields = %+v", row.Type, embed.Fields)
 		}
 	}
 }
