@@ -842,21 +842,23 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 		}()
 	}
 	waitErr := cmd.Wait()
-	if s.copyGroups != nil && waitErr != nil && ctx.Err() == nil {
-		s.copyGroups.processFailed.Store(true)
+	if groups := s.copyGroups; groups != nil {
+		// A short read can exit zero. A later seek that cancels this
+		// run must not make its incomplete last segment reusable.
+		if waitErr == nil && groups.processFailed.Load() {
+			waitErr = errors.New("keyframe playlist: FFmpeg stopped on a demux error")
+		} else if waitErr != nil && (ctx.Err() == nil || cmd.ProcessState == nil || cmd.ProcessState.Exited()) {
+			// A seek can cancel the monitor after the process has
+			// exited. Preserve its error even if the pipe closed
+			// before the last diagnostic reached the reader.
+			groups.processFailed.Store(true)
+		}
 	}
 	// The child no longer owns the device once Wait returns. Release before
 	// flushing/logging so slow diagnostics cannot make the allocator count a
 	// process that has already exited.
 	releaseHWDevice()
-	demuxError := s.flushStderr(ctx)
 	if processExited != nil {
-		if demuxError && ctx.Err() == nil {
-			s.copyGroups.processFailed.Store(true)
-			if waitErr == nil {
-				waitErr = errors.New("keyframe playlist: FFmpeg stopped on a demux error")
-			}
-		}
 		// The final groups remain to be assembled after FFmpeg exits. Keep
 		// waiters alive and prevent another run from replacing these groups
 		// until the watcher has finished its final scan and stopped.
@@ -877,6 +879,7 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 		groups.finishRun()
 	}
 	processmetrics.Record(processmetrics.Transcode, cmd.ProcessState, waitErr, ctx.Err())
+	demuxError := s.flushStderr(ctx)
 	// FFmpeg that exits 0 without a demux error read its input to the end:
 	// being stopped or replaced kills it, and a failed read logs
 	// ffmpegDemuxErrorLine before an exit 0 that only looks clean.
@@ -6871,7 +6874,6 @@ type ffmpegStderrWriter struct {
 }
 
 func (w *ffmpegStderrWriter) line(line string) {
-	w.demuxError = w.demuxError || strings.Contains(line, ffmpegDemuxErrorLine)
 	w.session.logFFmpegLine(w.ctx, line)
 }
 
@@ -6879,7 +6881,16 @@ func (w *ffmpegStderrWriter) Write(p []byte) (int, error) {
 	if len(p) == 0 {
 		return 0, nil
 	}
+	// The sink can block while the copy assembler serves a playlist.
+	// Check the new bytes first, including a marker split across writes.
+	start := max(0, len(w.partial)-len(ffmpegDemuxErrorLine)+1)
 	w.partial = append(w.partial, p...)
+	if !w.demuxError && bytes.Contains(w.partial[start:], []byte(ffmpegDemuxErrorLine)) {
+		w.demuxError = true
+		if w.session != nil && w.session.copyGroups != nil {
+			w.session.copyGroups.processFailed.Store(true)
+		}
+	}
 	for {
 		idx := bytes.IndexByte(w.partial, '\n')
 		if idx < 0 {

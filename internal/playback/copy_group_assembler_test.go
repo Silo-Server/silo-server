@@ -157,11 +157,13 @@ func TestCopyGroupAssemblerRequiresTheEndOfThePlan(t *testing.T) {
 		last   int
 		reject bool
 		fail   bool
+		demux  bool
 	}{
-		{"FFmpeg cut fewer groups", 1, true, false},
-		{"the last files disappeared", 3, false, false},
-		{"no output", -1, false, false},
-		{"failed process left a playable prefix", 1, false, true},
+		{name: "FFmpeg cut fewer groups", last: 1, reject: true},
+		{name: "the last files disappeared", last: 3},
+		{name: "no output", last: -1},
+		{name: "failed process left a playable prefix", last: 1, fail: true},
+		{name: "exit zero with a final demux error", last: 1, fail: true, demux: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -177,12 +179,27 @@ func TestCopyGroupAssemblerRequiresTheEndOfThePlan(t *testing.T) {
 			program := "true"
 			var paused pausedGroupReader
 			if tc.fail {
-				program = "false"
+				if !tc.demux {
+					program = "false"
+				}
 				writeCopyGroup(t, dir, prefix, 2, 4)
 				paused = pausedGroupReader{a.run.reader, make(chan struct{}), make(chan struct{})}
 				a.run.reader = paused
 			}
 			cmd := exec.CommandContext(t.Context(), program)
+			if tc.demux {
+				// A seek can stop this run before the logger finishes
+				// handling a split line with no trailing newline.
+				stderr := s.newStderrWriter(t.Context(), cmd)
+				_, _ = stderr.Write([]byte("Error during de"))
+				if a.failed() {
+					t.Fatal("incomplete diagnostic marked a healthy run as failed")
+				}
+				_, _ = stderr.Write([]byte("muxing: Input/output error"))
+				if !a.failed() {
+					t.Error("copy remained playable after a demux failure")
+				}
+			}
 			if err := cmd.Start(); err != nil {
 				t.Fatal(err)
 			}
@@ -210,6 +227,33 @@ func TestCopyGroupAssemblerRequiresTheEndOfThePlan(t *testing.T) {
 				t.Fatalf("incomplete playlist still available: %v", err)
 			}
 		})
+	}
+}
+
+// A seek can cancel the monitor while Wait drains a failed process's
+// stderr. Earlier groups are still useful, but the final group can be short.
+func TestCopyGroupAssemblerSeekAfterFailedExit(t *testing.T) {
+	dir := t.TempDir()
+	a, prefix, rejected := rejectableRun(t, dir)
+	writeCopyGroups(t, dir, prefix, 3)
+	if err := a.scan(t.Context(), "", false); err != nil {
+		t.Fatal(err)
+	}
+	if !a.segmentOnDisk(2) {
+		t.Fatal("expected all three segments before the exit report")
+	}
+
+	s := &TranscodeSession{outputDir: dir, opts: plannedOpts(), copyPlan: a.plan, copyGroups: a, running: true, done: make(chan struct{})}
+	cmd := exec.CommandContext(t.Context(), "false")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	// Only the monitor sees cancellation. The process reports its own error.
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	s.monitorFFmpeg(ctx, cmd, s.done, func() {}, s.opts, nil, time.Now())
+	if !a.segmentOnDisk(1) || a.segmentOnDisk(2) || rejected() {
+		t.Fatal("a failed copy must discard just the suspect last segment")
 	}
 }
 
