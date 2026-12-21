@@ -209,11 +209,11 @@ type fallbackText struct {
 	childrenOf     string
 	storedSeasons  map[int]SeasonResult
 	storedEpisodes map[episodeResultKey]EpisodeResult
-	// takenSeasons and takenEpisodes are the stored rows that give up their
-	// text for the text this refresh found (yieldBaseText), with the language
-	// that text is in. It fills a gap only as fallback text.
-	takenSeasons  map[int]string
-	takenEpisodes map[episodeResultKey]string
+	// otherSeasons and otherEpisodes hold the language of the stored rows
+	// whose text is in another language than the requested one. Such a row
+	// gives up its text for the text this refresh finds (yieldBaseText).
+	otherSeasons  map[int]string
+	otherEpisodes map[episodeResultKey]string
 }
 
 // canonicalMetadataLanguage decides which language the item's base row is in
@@ -249,6 +249,18 @@ func childGaps(seasons []SeasonResult, episodes []EpisodeResult, requested strin
 	return seasonGaps, episodeGaps
 }
 
+// seasonAnswered reports whether a season has text in requested. A numbered
+// title is none.
+func seasonAnswered(season SeasonResult, requested string) bool {
+	return (seasonBaseText(&season).hasTitle() && !textMissing(season.Title, season.TitleLanguage, requested)) ||
+		!textMissing(season.Overview, season.OverviewLanguage, requested)
+}
+
+// episodeAnswered is seasonAnswered for an episode.
+func episodeAnswered(episode EpisodeResult, requested string) bool {
+	return !episodeTitleMissing(episode, requested) || !textMissing(episode.Overview, episode.OverviewLanguage, requested)
+}
+
 // blockingStoredText is the stored text that keeps a fetch from being worth
 // it: any text under a fill-empty merge, which mostly keeps it, and real
 // text otherwise, which a stand-in from the provider would only overwrite.
@@ -264,7 +276,7 @@ func (f *fallbackText) blockingStoredText(text string, number int) string {
 func (f *fallbackText) fetchedChildGaps(seasonGaps []SeasonResult, episodeGaps []EpisodeResult, requested string) (seasonGap bool, episodeSeasons []int) {
 	for _, season := range seasonGaps {
 		stored, storedRow := f.storedSeasons[season.SeasonNumber]
-		if f.takenSeasons[season.SeasonNumber] != "" {
+		if f.otherSeasons[season.SeasonNumber] != "" && seasonAnswered(season, requested) {
 			stored, storedRow = SeasonResult{}, false
 		}
 		if f.policy.fetches(textMissing(season.Title, season.TitleLanguage, requested), season.Title,
@@ -281,7 +293,7 @@ func (f *fallbackText) fetchedChildGaps(seasonGaps []SeasonResult, episodeGaps [
 		}
 		key := episodeResultKey{seasonNumber: episode.SeasonNumber, episodeNumber: episode.EpisodeNumber}
 		stored, storedRow := f.storedEpisodes[key]
-		if f.takenEpisodes[key] != "" {
+		if f.otherEpisodes[key] != "" && episodeAnswered(episode, requested) {
 			stored, storedRow = EpisodeResult{}, false
 		}
 		if f.policy.fetches(episodeTitleMissing(episode, requested), episode.Title,
@@ -403,15 +415,11 @@ func fallbackFetchContext(ctx context.Context) (context.Context, context.CancelF
 // with gaps in requested, of the series f.childrenOf. A load failure keeps what
 // loaded: an unknown stored row counts as absent.
 func (s *MetadataService) loadStoredChildren(ctx context.Context, f *fallbackText, seasons []SeasonResult, episodes []EpisodeResult, requested string) {
-	f.storedSeasons, f.takenSeasons = make(map[int]SeasonResult), make(map[int]string)
-	f.storedEpisodes, f.takenEpisodes = make(map[episodeResultKey]EpisodeResult), make(map[episodeResultKey]string)
+	f.storedSeasons, f.otherSeasons = make(map[int]SeasonResult), make(map[int]string)
+	f.storedEpisodes, f.otherEpisodes = make(map[episodeResultKey]EpisodeResult), make(map[episodeResultKey]string)
 	if s.seasonRepo != nil && len(seasons) > 0 {
 		numbers := make([]int32, 0, len(seasons))
-		answered := make(map[int]bool, len(seasons))
-		for i := range seasons {
-			season := seasons[i]
-			answered[season.SeasonNumber] = (seasonBaseText(&season).hasTitle() && !textMissing(season.Title, season.TitleLanguage, requested)) ||
-				!textMissing(season.Overview, season.OverviewLanguage, requested)
+		for _, season := range seasons {
 			if catalog.FitsPostgresInteger(season.SeasonNumber) {
 				numbers = append(numbers, int32(season.SeasonNumber)) //nolint:gosec // FitsPostgresInteger bounds it.
 			}
@@ -419,8 +427,8 @@ func (s *MetadataService) loadStoredChildren(ctx context.Context, f *fallbackTex
 		if rows, err := s.seasonRepo.ListBySeriesAndNumbers(ctx, f.childrenOf, numbers); err == nil {
 			for _, row := range rows {
 				f.storedSeasons[row.SeasonNumber] = seasonResultFromModel(row)
-				if answered[row.SeasonNumber] && inOtherLanguage(row.DefaultMetadataLanguage, requested) {
-					f.takenSeasons[row.SeasonNumber] = row.DefaultMetadataLanguage
+				if inOtherLanguage(row.DefaultMetadataLanguage, requested) {
+					f.otherSeasons[row.SeasonNumber] = row.DefaultMetadataLanguage
 				}
 			}
 		}
@@ -428,10 +436,7 @@ func (s *MetadataService) loadStoredChildren(ctx context.Context, f *fallbackTex
 	if s.episodeRepo != nil && len(episodes) > 0 {
 		seasonNumbers := make([]int32, 0, len(episodes))
 		episodeNumbers := make([]int32, 0, len(episodes))
-		answered := make(map[episodeResultKey]bool, len(episodes))
 		for _, episode := range episodes {
-			answered[episodeResultKey{seasonNumber: episode.SeasonNumber, episodeNumber: episode.EpisodeNumber}] = !episodeTitleMissing(episode, requested) ||
-				!textMissing(episode.Overview, episode.OverviewLanguage, requested)
 			if catalog.FitsPostgresInteger(episode.SeasonNumber) && catalog.FitsPostgresInteger(episode.EpisodeNumber) {
 				seasonNumbers = append(seasonNumbers, int32(episode.SeasonNumber))    //nolint:gosec // FitsPostgresInteger bounds it.
 				episodeNumbers = append(episodeNumbers, int32(episode.EpisodeNumber)) //nolint:gosec // FitsPostgresInteger bounds it.
@@ -441,8 +446,8 @@ func (s *MetadataService) loadStoredChildren(ctx context.Context, f *fallbackTex
 			for _, row := range rows {
 				key := episodeResultKey{seasonNumber: row.SeasonNumber, episodeNumber: row.EpisodeNumber}
 				f.storedEpisodes[key] = episodeResultFromModel(row)
-				if answered[key] && inOtherLanguage(row.DefaultMetadataLanguage, requested) {
-					f.takenEpisodes[key] = row.DefaultMetadataLanguage
+				if inOtherLanguage(row.DefaultMetadataLanguage, requested) {
+					f.otherEpisodes[key] = row.DefaultMetadataLanguage
 				}
 			}
 		}
@@ -702,8 +707,7 @@ func (f *fallbackText) ignoreStoredText() {
 
 // applyToChildren fills season and episode gaps the same way. seriesID is the
 // series the write targets; stored children loaded for another series are
-// not used. A row that gives up text in the fallback language keeps it where
-// the fetch brought none, since later refreshes may not ask again.
+// not used.
 func (f *fallbackText) applyToChildren(seasons []SeasonResult, episodes []EpisodeResult, requested, seriesID string) {
 	if f == nil {
 		return
@@ -716,9 +720,8 @@ func (f *fallbackText) applyToChildren(seasons []SeasonResult, episodes []Episod
 		if keep {
 			stored = f.storedSeasons[season.SeasonNumber]
 		}
-		if baseMetadataLanguage(f.takenSeasons[season.SeasonNumber]) == f.language {
-			found.Title = cmp.Or(found.Title, realStoredText(stored.Title, season.SeasonNumber))
-			found.Overview = cmp.Or(found.Overview, stored.Overview)
+		if language := f.otherSeasons[season.SeasonNumber]; language != "" {
+			f.reuseStoredText(seasonBaseText(season), seasonBaseText(&found), storedSeasonBaseText(&stored), language, seasonAnswered(*season, requested))
 		}
 		fillChildText(&season.Title, &season.TitleLanguage, textMissing(season.Title, season.TitleLanguage, requested),
 			found.Title, realStoredText(stored.Title, season.SeasonNumber), f.language)
@@ -733,15 +736,49 @@ func (f *fallbackText) applyToChildren(seasons []SeasonResult, episodes []Episod
 		if keep {
 			stored = f.storedEpisodes[key]
 		}
-		if baseMetadataLanguage(f.takenEpisodes[key]) == f.language {
-			found.Title = cmp.Or(found.Title, realStoredText(stored.Title, episode.EpisodeNumber))
-			found.Overview = cmp.Or(found.Overview, stored.Overview)
+		if language := f.otherEpisodes[key]; language != "" && !differentEpisodes(stored, *episode) {
+			f.reuseStoredText(episodeBaseText(episode), episodeBaseText(&found), episodeBaseText(&stored), language, episodeAnswered(*episode, requested))
 		}
 		fillChildText(&episode.Title, &episode.TitleLanguage, episodeTitleMissing(*episode, requested),
 			found.Title, realStoredText(stored.Title, episode.EpisodeNumber), f.language)
 		fillChildText(&episode.Overview, &episode.OverviewLanguage, textMissing(episode.Overview, episode.OverviewLanguage, requested),
 			found.Overview, stored.Overview, f.language)
 	}
+}
+
+// reuseStoredText settles what becomes of a stored row's text in another
+// language, storedLanguage, before the row takes text. answered reports whether
+// text has any in the requested language.
+func (f *fallbackText) reuseStoredText(text, found, stored childBaseText, storedLanguage string, answered bool) {
+	switch {
+	case !answered && *found.title == "" && *found.overview == "":
+		// Only the original language is left, which is no reason to give up
+		// stored text: without text, the row stays as it is.
+		if stored.hasText() {
+			*text.title, *text.overview = "", ""
+		}
+	case baseMetadataLanguage(storedLanguage) == f.language:
+		// Text in the fallback language stays where the fetch brought none,
+		// since later refreshes may not ask again.
+		if *found.title == "" && stored.hasTitle() {
+			*found.title = *stored.title
+		}
+		*found.overview = cmp.Or(*found.overview, *stored.overview)
+	}
+}
+
+// differentEpisodes reports whether the provider IDs tell a stored episode from
+// a fetched one with its number: the refresh is about to renumber the series.
+func differentEpisodes(stored, fetched EpisodeResult) bool {
+	if sharesProviderID(stored.ProviderIDs, fetched.ProviderIDs) {
+		return false
+	}
+	for provider, id := range fetched.ProviderIDs {
+		if id != "" && stored.ProviderIDs[provider] != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // fillChildText replaces missing text with fallback text. Without any, text

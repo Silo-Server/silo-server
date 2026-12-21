@@ -3,6 +3,7 @@ package metadata
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -210,43 +211,52 @@ func TestBaseTextWaitsForTheOldTextToBeSaved(t *testing.T) {
 	}
 }
 
-// episodesByLanguage is a provider whose episode differs by language, and that
-// is down in a language it has none for.
-type episodesByLanguage struct {
-	*targetRefreshProvider
-	episodes map[string]EpisodeResult
-}
-
-func (p episodesByLanguage) GetEpisodes(_ context.Context, req EpisodesRequest) ([]EpisodeResult, error) {
-	episode, ok := p.episodes[req.Language]
-	if !ok {
-		return nil, errors.New("tvdb: HTTP 503: service unavailable")
-	}
-	episode.SeasonNumber, episode.EpisodeNumber = 5, 3
-	return []EpisodeResult{episode}, nil
-}
-
 // When the series' own language takes over a row, the fallback language fills
 // what it leaves out, also on a scheduled refresh, which doesn't look for text a
-// row already has. Text in the show's original language is no answer. While the
-// fallback is down, old text in that language still fills the gap, and old text
-// in any other is saved.
+// row already has. Text in the show's original language is no answer, so on its
+// own it takes no row that has text. While the fallback is down, old text in
+// that language still fills the gap, and old text in any other is saved.
 func TestFallbackLanguageFillsRowThatChangesLanguage(t *testing.T) {
+	type row struct{ title, overview, language string }
+	english := []EpisodeResult{{Title: "The Storm", Overview: "The harbor closes."}}
 	title := EpisodeResult{Title: "La tempête"}
-	foreignTitle := EpisodeResult{Title: "嵐", TitleLanguage: "ja", Overview: "Le port ferme."}
+	foreignTitle := EpisodeResult{Title: "嵐", TitleLanguage: "ja"}
+	foreignTitleOnly := EpisodeResult{Title: "嵐", TitleLanguage: "ja", Overview: "Le port ferme."}
+	foreign := EpisodeResult{Title: "嵐", TitleLanguage: "ja", Overview: "港が閉まる。", OverviewLanguage: "ja"}
+	otherEpisode := EpisodeResult{Title: "La tempête", ProviderIDs: map[string]string{"tvdb": "2"}}
 	for _, tc := range []struct {
-		name, oldLanguage string
-		episodes          map[string]EpisodeResult
-		title, overview   string
+		name string
+		// full refreshes the series rather than the episode.
+		full       bool
+		old        row
+		french     EpisodeResult
+		english    []EpisodeResult
+		want       row
+		savedTitle string
 	}{
-		{"fallback up", "de", map[string]EpisodeResult{"fr": title, "en": {Title: "The Storm", Overview: "The harbor closes."}}, "La tempête", "The harbor closes."},
-		{"fallback down, old text in it", "en", map[string]EpisodeResult{"fr": title}, "La tempête", "Old overview."},
-		{"fallback down, original title, old text in it", "en", map[string]EpisodeResult{"fr": foreignTitle}, "Old title", "Le port ferme."},
-		{"fallback down, original title", "de", map[string]EpisodeResult{"fr": foreignTitle}, "Episode 3", "Le port ferme."},
+		{"fallback up", false, row{"Old title", "Old overview.", "de"}, title, english, row{"La tempête", "The harbor closes.", "fr"}, ""},
+		{"fallback down, old text in it", false, row{"Old title", "Old overview.", "en"}, title, nil, row{"La tempête", "Old overview.", "fr"}, ""},
+		{"fallback down, original title, old text in it", false, row{"Old title", "Old overview.", "en"}, foreignTitleOnly, nil, row{"Old title", "Le port ferme.", "fr"}, ""},
+		{"fallback down, original title", false, row{"Old title", "Old overview.", "de"}, foreignTitleOnly, nil, row{"Episode 3", "Le port ferme.", "fr"}, "Old title"},
+		{"fallback down, only original text, old title", false, row{"Old title", "", "en"}, foreign, nil, row{"Old title", "", "en"}, ""},
+		{"series refresh, only an original title, old overview", true, row{"Episode 3", "Old overview.", "en"}, foreignTitle, english, row{"Episode 3", "Old overview.", "en"}, ""},
+		{"fallback down, old text of another episode", false, row{"Old title", "Old overview.", "en"}, otherEpisode, nil, row{"La tempête", "", "fr"}, "Old title"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			provider := episodesByLanguage{&targetRefreshProvider{seasons: []SeasonResult{{SeasonNumber: 5, Title: "Harbor", Overview: "A season."}}}, tc.episodes}
-			h, seriesID, _, _ := seedTargetRefreshHarness(provider.targetRefreshProvider)
+			provider := &languageTextProvider{slug: "tvdb", types: []string{"series"},
+				items:    map[string]*MetadataResult{"fr": {Title: "Le port", Overview: "Une série."}},
+				seasons:  map[string][]SeasonResult{"fr": {{SeasonNumber: 5, Title: "Harbor", Overview: "A season."}}},
+				episodes: map[string][]EpisodeResult{"fr": {tc.french}, "en": tc.english},
+			}
+			if tc.english == nil {
+				provider.failIn = "en"
+			}
+			for _, episodes := range provider.episodes {
+				for i := range episodes {
+					episodes[i].SeasonNumber, episodes[i].EpisodeNumber = 5, 3
+				}
+			}
+			h, seriesID, _, _ := seedTargetRefreshHarness(&targetRefreshProvider{})
 			localizations := newFakeEpisodeLocalizationRepo()
 			h.service.staticProviders = []Provider{provider}
 			h.service.episodeLocalizationRepo = localizations
@@ -261,19 +271,31 @@ func TestFallbackLanguageFillsRowThatChangesLanguage(t *testing.T) {
 				return episode
 			}
 			stored := read()
-			stored.Title, stored.Overview, stored.DefaultMetadataLanguage = "Old title", "Old overview.", tc.oldLanguage
+			stored.Title, stored.Overview, stored.DefaultMetadataLanguage, stored.TvdbID = tc.old.title, tc.old.overview, tc.old.language, "1"
 			if err := h.service.episodeRepo.Upsert(t.Context(), stored); err != nil {
 				t.Fatal(err)
 			}
 
-			if err := h.service.RefreshScheduledTarget(t.Context(), RefreshTargetEpisode, stored.ContentID); err != nil {
+			var err error
+			if tc.full {
+				_, err = h.service.ProcessWithProviders(t.Context(), ProcessRequest{ContentID: seriesID, Language: "fr", Mode: ModeScheduledRefresh}, []Provider{provider})
+			} else {
+				err = h.service.RefreshScheduledTarget(t.Context(), RefreshTargetEpisode, stored.ContentID)
+			}
+			if err != nil {
 				t.Fatal(err)
 			}
-			if got := read(); got.Title != tc.title || got.Overview != tc.overview || got.DefaultMetadataLanguage != "fr" {
-				t.Errorf("episode = %q, %q in %q, want %q, %q in fr", got.Title, got.Overview, got.DefaultMetadataLanguage, tc.title, tc.overview)
+			if !slices.Contains(provider.requested, "fr") {
+				t.Fatal("the refresh asked for no French text")
 			}
-			if old, _ := localizations.Get(t.Context(), stored.ContentID, "de"); tc.oldLanguage == "de" && tc.title == "Episode 3" && (old == nil || old.Title != "Old title") {
-				t.Errorf("German row = %+v, want the old title saved", old)
+			if episode := read(); (row{episode.Title, episode.Overview, episode.DefaultMetadataLanguage}) != tc.want {
+				t.Errorf("episode = %q, %q in %q, want %+v", episode.Title, episode.Overview, episode.DefaultMetadataLanguage, tc.want)
+			}
+			if tc.savedTitle == "" {
+				return
+			}
+			if saved, _ := localizations.Get(t.Context(), stored.ContentID, tc.old.language); saved == nil || saved.Title != tc.savedTitle {
+				t.Errorf("%s row = %+v, want %q saved", tc.old.language, saved, tc.savedTitle)
 			}
 		})
 	}
