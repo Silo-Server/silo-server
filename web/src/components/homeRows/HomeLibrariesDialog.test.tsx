@@ -1,0 +1,56 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { expect, it, vi } from "vitest";
+import type { HomeRow } from "@/lib/homeRows/types";
+import { HomeLibrariesDialog } from "./HomeLibrariesDialog";
+
+const row = (title: string, overrides: Partial<HomeRow> = {}): HomeRow => ({
+  id: title,
+  title,
+  sectionType: "recently_added",
+  config: {},
+  itemLimit: 20,
+  hero: false,
+  shown: true,
+  own: false,
+  ...overrides,
+});
+
+it("names the shown rows that would have nothing left, and never saves an empty Home", async () => {
+  const user = userEvent.setup();
+  const onSave = vi.fn();
+  render(
+    <HomeLibrariesDialog
+      libraries={[
+        { id: 1, name: "Movies" },
+        { id: 2, name: "Anime" },
+      ]}
+      // Library 9 is one this profile can't open right now.
+      excludedIds={[9]}
+      rows={[
+        row("New anime", { config: { filter_library_id: 2 } }),
+        row("Not Movies", { config: { library_choice: { mode: "except", library_ids: [1] } } }),
+        row("Hidden anime", { shown: false, config: { filter_library_id: 2 } }),
+        row("Anime collections", {
+          sectionType: "collection_posters",
+          config: { library_ids: [2] },
+        }),
+        row("Everything"),
+      ]}
+      busy={false}
+      onSave={onSave}
+      onClose={() => {}}
+    />,
+  );
+  const save = screen.getByRole("button", { name: "Save" });
+
+  await user.click(screen.getByRole("checkbox", { name: "Anime" }));
+  expect(screen.getByText(/New anime and Not Movies\. They have/)).toBeInTheDocument();
+
+  await user.click(screen.getByRole("checkbox", { name: "Movies" }));
+  expect(save).toBeDisabled();
+
+  await user.click(screen.getByRole("checkbox", { name: "Movies" }));
+  await user.click(save);
+  expect(onSave).toHaveBeenCalledWith([9, 2]);
+});

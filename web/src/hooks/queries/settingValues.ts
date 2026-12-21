@@ -443,6 +443,7 @@ function shouldReconcileAfterMutationError(error: unknown): boolean {
 // Profile preferences that change which rows Home has, the cards they hold, or
 // their order.
 const HOME_REFRESH_KEYS: ReadonlySet<string> = new Set([
+  SETTING_KEYS.UI_HOME_LIBRARIES,
   SETTING_KEYS.HOME_HIDE_WATCHED_ITEMS,
   SETTING_KEYS.UI_NEXT_UP_MODE,
   SETTING_KEYS.UI_NEXT_UP_NEW_RELEASES_FIRST,
@@ -462,10 +463,11 @@ function refreshHomeForSetting(queryClient: ReturnType<typeof useQueryClient>, k
   const home = queryClient
     .invalidateQueries({ queryKey: sectionKeys.home(), refetchType: "none" })
     // Next up episodes decides which rows Home has (the server adds the Next
-    // Up row), so a mounted Home refetches its layout before its rows reload;
+    // Up row), and so does Libraries on Home (a row with no library left is
+    // gone), so a mounted Home refetches its layout before its rows reload;
     // the reload alone only refreshes the rows the old layout listed.
     .then(() =>
-      key === SETTING_KEYS.UI_NEXT_UP_MODE
+      key === SETTING_KEYS.UI_NEXT_UP_MODE || key === SETTING_KEYS.UI_HOME_LIBRARIES
         ? queryClient.refetchQueries({ queryKey: sectionKeys.homeLayout(), type: "active" })
         : undefined,
     )

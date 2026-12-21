@@ -1,0 +1,115 @@
+import { useId, useState } from "react";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { useT } from "@/i18n";
+import { joinNames } from "@/lib/collections/nameList";
+import {
+  libraryChoiceOf,
+  rowLibraryState,
+  takesLibraryChoice,
+  toggledLibraryIds,
+  type ChoiceLibrary,
+} from "@/lib/homeRows/libraryChoice";
+import type { HomeRow } from "@/lib/homeRows/types";
+import { useHomeRowTitle } from "@/lib/sectionTitle";
+import { LibraryCheckChips } from "./LibraryCheckChips";
+
+/**
+ * "Libraries on Home": the libraries this profile leaves out of every Home
+ * row. Before saving it names the shown rows that would have nothing left.
+ */
+export function HomeLibrariesDialog({
+  libraries,
+  excludedIds,
+  rows,
+  busy,
+  onSave,
+  onClose,
+}: {
+  libraries: readonly ChoiceLibrary[];
+  excludedIds: readonly number[];
+  /** Home's rows, whichever page the settings screen is on. */
+  rows: readonly HomeRow[];
+  busy: boolean;
+  onSave: (excludedIds: number[]) => void;
+  onClose: () => void;
+}) {
+  const t = useT();
+  const rowTitle = useHomeRowTitle();
+  const helpId = useId();
+  const [ids, setIds] = useState<number[]>([...excludedIds]);
+  const nothingLeft =
+    libraries.length > 0 && libraries.every((library) => ids.includes(library.id));
+  const gone = nothingLeft
+    ? []
+    : rows.filter(
+        (row) =>
+          row.shown &&
+          takesLibraryChoice(row.sectionType, "home") &&
+          !rowLibraryState(libraryChoiceOf(row.config), libraries, ids).showing,
+      );
+  return (
+    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+      <DialogContent className="sm:max-w-[640px]">
+        <DialogHeader>
+          <DialogTitle>{t("web.home.preferences.librariesLabel")}</DialogTitle>
+          <DialogDescription>{t("web.home.preferences.librariesDialogHelp")}</DialogDescription>
+        </DialogHeader>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-2.5">
+          <LibraryCheckChips
+            label={t("web.home.addRow.libraryChoice.leaveOutLabel")}
+            describedBy={helpId}
+            libraries={libraries}
+            selectedIds={ids}
+            leavesOut
+            disabled={busy}
+            onToggle={(id, on) => setIds((current) => toggledLibraryIds(current, id, on))}
+          />
+          <p
+            id={helpId}
+            aria-live="polite"
+            className={
+              nothingLeft
+                ? "text-destructive text-[0.8125rem] leading-relaxed"
+                : "text-muted-foreground text-[0.8125rem] leading-relaxed"
+            }
+          >
+            {nothingLeft
+              ? t("web.home.preferences.librariesEmpty")
+              : t("web.home.preferences.librariesDialogNote")}
+          </p>
+        </div>
+        <div aria-live="polite" className="empty:hidden">
+          {gone.length > 0 ? (
+            <div className="border-border bg-accent/40 rounded-xl border p-3.5">
+              <p className="text-sm font-semibold">
+                {t("web.home.preferences.librariesRowsGone", { count: gone.length })}
+              </p>
+              <p className="text-muted-foreground mt-0.5 text-[0.8125rem] leading-relaxed">
+                {t("web.home.preferences.librariesRowsGoneHelp", {
+                  count: gone.length,
+                  rows: joinNames(gone.map((row) => rowTitle(row))),
+                })}
+              </p>
+            </div>
+          ) : null}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" disabled={busy} onClick={onClose}>
+            {t("common.cancel")}
+          </Button>
+          <Button disabled={busy || nothingLeft} onClick={() => onSave(ids)}>
+            {t("common.save")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

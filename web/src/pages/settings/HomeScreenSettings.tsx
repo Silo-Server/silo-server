@@ -1,6 +1,7 @@
 import type { ActionMenuItem } from "@/components/calm/ActionMenu";
 import type { PageMoreMenuItem } from "@/components/calm/PageMoreMenu";
 import { AddRowDialog } from "@/components/homeRows/addRow/AddRowDialog";
+import { HomeLibrariesDialog } from "@/components/homeRows/HomeLibrariesDialog";
 import { HomePreferencesCard } from "@/components/homeRows/HomePreferencesCard";
 import { HomeRowsPage, type SharedRowMenuItems } from "@/components/homeRows/HomeRowsPage";
 import { RemoveRowDialog } from "@/components/homeRows/RemoveRowDialog";
@@ -11,8 +12,13 @@ import { useRowDialog, useRowLinks } from "@/components/homeRows/useRowLinks";
 import { HomeLayoutImportDialog } from "@/components/sections/HomeLayoutTransfer";
 import { Button } from "@/components/ui/button";
 import { useHomeLayoutExport } from "@/hooks/queries/homeRows/useHomeLayoutExport";
-import { useProfileHomeRowsAdapter } from "@/hooks/queries/homeRows/useProfileHomeRowsAdapter";
+import {
+  toHomeRow,
+  useProfileHomeRowsAdapter,
+} from "@/hooks/queries/homeRows/useProfileHomeRowsAdapter";
 import { useUserLibraries } from "@/hooks/queries/libraries";
+import { useProfileSectionSettings } from "@/hooks/queries/sections";
+import { joinNames } from "@/lib/collections/nameList";
 import {
   useEffectiveSettings,
   useSetSettingValue,
@@ -90,6 +96,14 @@ export default function HomeScreenSettings() {
   const landing = useRef<{ ids: string[]; onAdded: (newIds: string[]) => void } | null>(null);
   const [removing, setRemoving] = useState<HomeRow | null>(null);
   const [resetOpen, setResetOpen] = useState(false);
+  const [homeLibrariesOpen, setHomeLibrariesOpen] = useState(false);
+  // The setting is about Home's rows even while a library page is open.
+  const onHome = adapter.page.kind === "home";
+  const homeSettings = useProfileSectionSettings("home");
+  const homePageRows = useMemo(
+    () => (onHome ? adapter.rows : (homeSettings.data?.sections ?? []).map(toHomeRow)),
+    [onHome, adapter.rows, homeSettings.data],
+  );
   // Set when a confirmed delete takes away the control that opened its dialog.
   const removedOpener = useRef(false);
 
@@ -293,6 +307,37 @@ export default function HomeScreenSettings() {
     );
   }
 
+  const { homeLibraries } = adapter;
+  function saveHomeLibraries(excludedIds: number[], undo?: number[]) {
+    saveHomePreference.mutate(
+      {
+        key: SETTING_KEYS.UI_HOME_LIBRARIES,
+        value: { exclude_library_ids: excludedIds },
+        identity: PROFILE_SCOPE,
+      },
+      {
+        onSuccess: () => {
+          setHomeLibrariesOpen(false);
+          const names = (homeLibraries?.libraries ?? [])
+            .filter((library) => excludedIds.includes(library.id))
+            .map((library) => library.name);
+          toast.success(
+            names.length > 0
+              ? t("web.home.preferences.librariesSaved", { libraries: joinNames(names) })
+              : t("web.home.preferences.librariesSavedAll"),
+            undo && {
+              action: {
+                label: t("web.home.preferences.librariesUndo"),
+                onClick: () => saveHomeLibraries(undo),
+              },
+            },
+          );
+        },
+        onError: () => toast.error(t("web.settings.homeScreen.saveFailed")),
+      },
+    );
+  }
+
   let notice = null;
   if (adapter.overridesFailed) {
     notice = (
@@ -326,6 +371,8 @@ export default function HomeScreenSettings() {
       notices={notice}
     >
       <HomePreferencesCard
+        homeLibraries={homeLibraries}
+        onHomeLibrariesChange={() => setHomeLibrariesOpen(true)}
         nextUpMode={nextUpMode}
         nextUpChosen={nextUp?.source === "profile"}
         onNextUpModeChange={handleNextUpModeChange}
@@ -350,6 +397,16 @@ export default function HomeScreenSettings() {
         }
       />
 
+      {homeLibrariesOpen && homeLibraries ? (
+        <HomeLibrariesDialog
+          libraries={homeLibraries.libraries}
+          excludedIds={homeLibraries.homeExcluded}
+          rows={homePageRows}
+          busy={saveHomePreference.isPending}
+          onSave={(ids) => saveHomeLibraries(ids, homeLibraries.homeExcluded)}
+          onClose={() => setHomeLibrariesOpen(false)}
+        />
+      ) : null}
       <RemoveRowDialog
         row={removing}
         page={adapter.page}

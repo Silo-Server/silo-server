@@ -12,6 +12,8 @@ import { Switch } from "@/components/ui/switch";
 import { useT } from "@/i18n";
 import { optionsFor } from "@/lib/settingsDisplay";
 import { SETTING_DEFINITIONS, SETTING_KEYS } from "@/lib/settingsContract";
+import { joinNames } from "@/lib/collections/nameList";
+import type { RowLibraries } from "@/lib/homeRows/types";
 import { nextUpModeLabel } from "./nextUpModeLabel";
 
 const NEXT_UP_MODES = optionsFor(SETTING_DEFINITIONS[SETTING_KEYS.UI_NEXT_UP_MODE]);
@@ -49,6 +51,8 @@ function UseServerDefaultButton({ onClick, disabled }: { onClick: () => void; di
  * Home's rows hold, as opposed to which rows there are.
  */
 export function HomePreferencesCard({
+  homeLibraries,
+  onHomeLibrariesChange,
   nextUpMode,
   nextUpChosen,
   onNextUpModeChange,
@@ -62,6 +66,10 @@ export function HomePreferencesCard({
   loaded,
   disabled,
 }: {
+  /** The profile's libraries and those it left out of Home; absent on a server without the setting. */
+  homeLibraries?: RowLibraries;
+  /** Opens the dialog that changes them. */
+  onHomeLibrariesChange: () => void;
   nextUpMode: string;
   /** Whether the profile stored a choice, which is what a reset can undo. */
   nextUpChosen: boolean;
@@ -83,8 +91,39 @@ export function HomePreferencesCard({
   const hideWatchedId = useId();
   const nextUpModeOption = NEXT_UP_MODES.find((mode) => mode.value === nextUpMode);
 
+  const leftOut = homeLibraries?.libraries.filter((library) =>
+    homeLibraries.homeExcluded.includes(library.id),
+  );
+
   return (
     <div className="surface-panel divide-border/60 divide-y rounded-[22px] px-[22px]">
+      {leftOut ? (
+        <div className="flex items-center justify-between gap-4 py-5">
+          <div className="min-w-0 space-y-1">
+            <p className="text-sm font-semibold">{t("web.home.preferences.librariesLabel")}</p>
+            <p className="text-muted-foreground text-[0.8125rem] leading-relaxed break-words">
+              {leftOut.length > 0 ? (
+                <span className="text-foreground font-medium">
+                  {t("web.home.rows.describe.librariesExcept", {
+                    libraries: joinNames(leftOut.map((library) => library.name)),
+                  })}
+                </span>
+              ) : (
+                t("web.home.addRow.params.allLibraries")
+              )}
+            </p>
+          </div>
+          {/* Not disabled while a preference saves: the dialog gives focus back to it. */}
+          <Button
+            variant="outline"
+            className="shrink-0"
+            aria-label={t("web.home.preferences.librariesChangeLabel")}
+            onClick={onHomeLibrariesChange}
+          >
+            {t("web.home.preferences.librariesChange")}
+          </Button>
+        </div>
+      ) : null}
       <div className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
         <div className="min-w-0 space-y-1">
           <label htmlFor={nextUpId} className="text-sm font-semibold">
