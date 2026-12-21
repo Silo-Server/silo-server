@@ -1835,8 +1835,8 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 		if !opts.SoftwareVideoDecode {
 			args = append(args, "-hwaccel", "vaapi", "-hwaccel_output_format", "vaapi")
 			// Each extra host decode thread retains a 4K surface. Leave
-			// room for concurrent OpenCL subtitle jobs on the A310.
-			if opts.sdrCaps.qsvOneThread && opts.sdrCaps.qsvSubtitleScale == sdrCapYes &&
+			// room for concurrent subtitle jobs on the A310.
+			if opts.sdrCaps.qsvOneThread &&
 				!opts.gpuSubtitleScaleFailed && opts.ToneMapMode == "" {
 				args = append(args, "-threads:v:0", "1")
 			}
@@ -3928,11 +3928,6 @@ func sdrTextDownscaleSize(opts TranscodeOpts) (width, height int, ok bool) {
 	return width, height, ok && width > 0
 }
 
-func qsvSubtitleScaleFilter(format string, width, height int) string {
-	return fmt.Sprintf("scale_vaapi=format=%s,hwmap=derive_device=opencl:mode=read,%s=w=%d:h=%d:algo=lanczos:format=nv12,hwdownload,format=nv12",
-		format, siloScaleOpenCLFilterName, width, height)
-}
-
 // appendSubtitleBurnInArgs scales before rendering text so libass sees
 // the final frame size. Bitmap tracks have a separate overlay graph.
 func appendSubtitleBurnInArgs(args []string, opts TranscodeOpts) []string {
@@ -3945,12 +3940,19 @@ func appendSubtitleBurnInArgs(args []string, opts TranscodeOpts) []string {
 		input := "format=yuv420p"
 		if !opts.SoftwareVideoDecode {
 			input = hwSurfaceToCPUFilter(opts)
-			if downscale && opts.HWAccel == transcodeHWQSV && opts.sdrCaps.qsvSubtitleScale == sdrCapYes {
+			if downscale && opts.HWAccel == transcodeHWQSV {
+				switch opts.sdrCaps.qsvSubtitleScale {
+				case sdrCapYes:
+					input = qsvSubtitleScaleFilter(tonemap.SurfaceDownloadPixelFormat(opts.SourceVideoBitDepth), width, height)
+					scale = ""
+				case qsvSubtitleVAAPI:
+					input, scale = arcSubtitleScaleFilter, ""
+				}
 				// Both dimensions are fixed. An automatic software scaler cannot
 				// accept QSV frames when a size change rebuilds the graph.
-				args = append(args, "-noautoscale")
-				input = qsvSubtitleScaleFilter(tonemap.SurfaceDownloadPixelFormat(opts.SourceVideoBitDepth), width, height)
-				scale = ""
+				if scale == "" {
+					args = append(args, "-noautoscale")
+				}
 			}
 		}
 		upload := "format=nv12,hwupload"

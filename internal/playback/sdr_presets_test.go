@@ -742,8 +742,8 @@ echo 1 >> ` + counterFile + `
 mode="$(cat ` + modeFile + `)"
 case " $* " in
   *" -filters "*)
-    if [ "$mode" = "silo6" ] || [ "$mode" = "broken-opencl" ]; then
-      printf ' ... silo_scale        V->V\n ... silo_scale_cuda   V->V\n ... silo_scale_vt     V->V\n ... silo_scale_opencl V->V\n'
+    if [ "$mode" = "silo6" ] || [ "$mode" = "broken-opencl" ] || [ "$mode" = "broken-vaapi" ]; then
+      printf ' ... silo_scale        V->V\n ... silo_scale_cuda   V->V\n ... silo_scale_vt     V->V\n ... silo_scale_opencl V->V\n ... scale_vaapi V->V\n'
     else
       printf ' ... scale             V->V\n'
     fi
@@ -751,6 +751,10 @@ case " $* " in
     ;;
   *silo_scale_opencl*)
     test "$mode" = "silo6"
+    exit $?
+    ;;
+  *scale_vaapi*)
+    test "$mode" != "broken-vaapi"
     exit $?
     ;;
   *" -decoders "*)
@@ -909,6 +913,32 @@ func TestQSVSharedSubtitleScaler(t *testing.T) {
 		t.Cleanup(countHWDeviceWorkload(opts.HWDevice))
 	}
 	check(opts, true)
+
+	// Without a working OpenCL transfer, keep the intermediate resize
+	// only if VAAPI can actually download its result on this device.
+	for _, driver := range []string{"broken-opencl", "broken-vaapi"} {
+		if err := os.WriteFile(mode, []byte(driver), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		InvalidateHWProbeCache()
+		chosen := resolveSDRCapabilities(opts)
+		args := strings.Join(buildFFmpegArgs(chosen), " ")
+		if driver == "broken-opencl" {
+			assertTokens(t, args, []string{"scale_vaapi=w=1920:h=1080", "scale=1280:720:flags=lanczos,subtitles=", "-threads:v:0 1", "h264_qsv"}, []string{"opencl"})
+			for _, filter := range []string{"scale_vaapi_0", "hwdownload_1", "scale_4"} {
+				if !gpuSubtitleScaleFailure(chosen, "[Parsed_"+filter+" @ 0x1] Failed to configure output pad") {
+					t.Errorf("failure in %s did not allow the original scaler to retry", filter)
+				}
+			}
+			chosen.gpuSubtitleScaleFailed = true
+			args = strings.Join(buildFFmpegArgs(chosen), " ")
+		}
+		assertTokens(t, args, []string{"hwdownload,format=nv12,format=yuv420p,scale=-2:720,subtitles="}, []string{"scale_vaapi", "opencl", "-threads:v:0 1", "-noautoscale"})
+	}
+	if err := os.WriteFile(mode, []byte("silo6"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	InvalidateHWProbeCache()
 	// The fifth job must also count reservations under another name for
 	// the same render node. Non-Linux builds have no DRM device numbers.
 	peer := opts.HWDevice

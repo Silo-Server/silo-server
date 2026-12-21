@@ -471,48 +471,6 @@ func supportsSiloScaleCUDA(ctx context.Context, bin string) bool {
 	return ffmpegHasCachedFilter(ctx, bin, siloScaleCUDAFilterName)
 }
 
-// Scaling before download keeps concurrent caption jobs from transferring
-// full 4K pictures on the Arc A310. Integrated GPUs can stall under that load.
-func arcSubtitleScale(opts TranscodeOpts, device string, height int) bool {
-	return opts.SourceFrameRate > 0 && opts.SourceFrameRate <= 30 &&
-		opts.SourceVideoWidth == 3840 && opts.SourceVideoHeight == 2160 && height == 720 &&
-		normalizeCodecV3(opts.SourceVideoCodec) == transcodeCodecH264 && effectiveTargetVideoCodec(opts) == transcodeCodecH264 &&
-		isArcA310(device)
-}
-
-func qsvSubtitleScaleCapability(ctx context.Context, bin string, opts TranscodeOpts) (scale uint8, singleThread bool) {
-	_, height, ok := sdrTextDownscaleSize(opts)
-	if !ok || opts.SourceVideoHeight < 2*height {
-		return sdrCapNo, false
-	}
-	device := PickRenderDevice(opts.HWDevice)
-	active := hwDeviceActiveCount(device) // Includes this launch.
-	arc := active <= 4 && arcSubtitleScale(opts, device, height)
-	if device == "" || (active > 1 && !arc) || !ffmpegHasCachedFilter(ctx, bin, siloScaleOpenCLFilterName) {
-		return sdrCapNo, false
-	}
-	// Check the transfer and download on this driver, not just the listing.
-	format := tonemap.SurfaceDownloadPixelFormat(opts.SourceVideoBitDepth)
-	probe := hwBackendProbe{
-		commandCount: 1,
-		run: func(probeCtx context.Context, path, dev string, timeout time.Duration) hwProbeResult {
-			args := []string{ffmpegFlagHideBanner, ffmpegFlagLogLevel, ffmpegLogLevelError}
-			args = append(args, tonemap.QSVInitDeviceArgs(dev)...)
-			args = append(args, "-init_hw_device", "opencl=ocl@va", "-filter_hw_device", "va",
-				"-f", ffmpegInputFormatLavfiV3, "-i", "color=s=256x128:d=0.04",
-				videoFilterOption, "format="+format+",hwupload,"+qsvSubtitleScaleFilter(format, 128, 64),
-				"-an", ffmpegVideoFramesArg, "1", "-f", ffmpegNullMuxer, "-")
-			output, err := runFFmpegProbe(probeCtx, timeout, path, args...)
-			if err != nil {
-				return hwProbeResult{reason: FormatFFmpegProbeFailure(err, output)}
-			}
-			return hwProbeResult{available: true}
-		},
-	}
-	available, _ := cachedHardwareProbeContext(ctx, "qsv:subtitle_scale:"+format, bin, device, probe)
-	return sdrCapFlag(available), available && arc
-}
-
 func supportsSiloScaleVT(ctx context.Context, bin string) bool {
 	return ffmpegHasCachedFilter(ctx, bin, siloScaleVTFilterName)
 }
