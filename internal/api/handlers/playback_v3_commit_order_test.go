@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
@@ -18,6 +20,46 @@ type observingSaveAttemptV3 struct {
 
 func (s observingSaveAttemptV3) SaveAttempt(ctx context.Context, record playback.AttemptRecordV3) error {
 	return s.save(ctx, record)
+}
+
+func TestStartPlaybackV2SharedCapacityDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		manager := playback.NewSessionManager(1, 1)
+		var released string
+		manager.SetSharedAdmission(func(context.Context, playback.Session, playback.SessionLimits, bool) (playback.SharedClaim, error) {
+			// The database lock consumed part of the lease.
+			<-time.After(10 * time.Second)
+			return playback.SharedClaim{Release: func() {}}, nil
+		}, func(ctx context.Context, s *playback.Session) {
+			if ctx.Err() != nil {
+				t.Error("cleanup used the expired preparation context")
+			}
+			released = s.ID
+		})
+		handler := newKeyedPlaybackHandler(manager, testPlaybackFileResolver{file: v3HandlerFixtureFile(t)})
+		handler.ItemAccess = allowAllPlaybackItemAccess{}
+		store := handler.PlanStoreV3
+		var sessionID string
+		handler.PlanStoreV3 = observingSaveAttemptV3{PlanStoreV3: store, save: func(ctx context.Context, record playback.AttemptRecordV3) error {
+			if record.SessionID == "" {
+				return store.SaveAttempt(ctx, record)
+			}
+			sessionID = record.SessionID
+			<-time.After(playback.StartupSessionGrace - 10*time.Second)
+			synctest.Wait()
+			if !errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				t.Error("a slow plan could still publish after its reservation expired")
+				return store.SaveAttempt(ctx, record)
+			}
+			return ctx.Err()
+		}}
+		rr := httptest.NewRecorder()
+		serveStartPlaybackV2(t, handler, rr, httptest.NewRequest(http.MethodPost, "/api/v2/playback/start",
+			strings.NewReader(marshalV3StartRequest(t, v3HandlerStartRequest()))).WithContext(newAuthorizedPlaybackContext()))
+		if sessionID == "" || released != sessionID || strings.Contains(rr.Body.String(), `"outcome":"playable"`) {
+			t.Fatalf("expired start %q released %q, response %s", sessionID, released, rr.Body.String())
+		}
+	})
 }
 
 func TestStartPlaybackV2PersistsBeforeTransportPublication(t *testing.T) {

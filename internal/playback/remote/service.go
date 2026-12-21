@@ -23,7 +23,7 @@ type viewer struct {
 
 type waiting struct {
 	changed chan struct{}
-	refs    int
+	logins  map[string]bool
 }
 
 // Service holds only local waiters. The database holds the authoritative
@@ -44,20 +44,27 @@ func New(db *pgxpool.Pool, sessions *playback.SessionManager) *Service {
 	return s
 }
 
-func (s *Service) subscribe(key viewer) (<-chan struct{}, func()) {
+func (s *Service) subscribe(a Actor) (<-chan struct{}, func()) {
+	key := viewer{a.UserID, a.ProfileID}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	w := s.listeners[key]
 	if w == nil {
-		w = &waiting{changed: make(chan struct{})}
+		w = &waiting{changed: make(chan struct{}), logins: make(map[string]bool)}
 		s.listeners[key] = w
 	}
-	w.refs++
+	// A reconnect can arrive before the old poll is canceled. Still
+	// process its player sample, but return the snapshot immediately
+	// instead of starting another database poll for this login.
+	if w.logins[a.LoginID] {
+		return nil, func() {}
+	}
+	w.logins[a.LoginID] = true
 	return w.changed, func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		w.refs--
-		if w.refs == 0 && s.listeners[key] == w {
+		delete(w.logins, a.LoginID)
+		if len(w.logins) == 0 && s.listeners[key] == w {
 			delete(s.listeners, key)
 		}
 	}
@@ -222,8 +229,12 @@ func (s *Service) Sync(ctx context.Context, a Actor, req SyncRequest) (Snapshot,
 	default:
 		return Snapshot{}, ErrInvalid
 	}
-	ch, unsubscribe := s.subscribe(viewer{a.UserID, a.ProfileID})
-	defer unsubscribe()
+	var ch <-chan struct{}
+	if req.WaitMS > 0 {
+		var unsubscribe func()
+		ch, unsubscribe = s.subscribe(a)
+		defer unsubscribe()
+	}
 	result, err := s.change(ctx, a, true, func(tx pgx.Tx, r *room, self string, now int64) error {
 		d := r.Devices[self]
 		name := strings.TrimSpace(req.Name)
@@ -234,7 +245,7 @@ func (s *Service) Sync(ctx context.Context, a Actor, req SyncRequest) (Snapshot,
 		}
 		return r.report(ctx, tx, a, d, req, now)
 	})
-	if err != nil || req.WaitMS == 0 || req.Revision != result.Revision || len(result.Commands) > 0 {
+	if err != nil || ch == nil || req.Revision != result.Revision || len(result.Commands) > 0 {
 		return result, err
 	}
 	if err := s.wait(ctx, a, ch, req); err != nil {

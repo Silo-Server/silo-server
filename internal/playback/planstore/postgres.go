@@ -138,7 +138,7 @@ func (s *Postgres) SaveAttempt(ctx context.Context, record playback.AttemptRecor
 	}
 	if _, err := tx.Exec(ctx, `
 		DELETE FROM playback_v3_attempts
-		WHERE expires_at <= NOW() AND (
+		WHERE expires_at <= NOW() AND NOT `+pendingRemoteStopSQL+` AND (
 			playback_attempt_id = $1 OR session_id = NULLIF($2, '')::uuid
 			OR ($3::text <> '' AND party_preparation_revision IS NOT NULL AND stopped_at IS NULL
 				AND normalized_request #>> '{watch_party_preparation,room_id}' = $3
@@ -799,12 +799,13 @@ func (s *Postgres) RecordStopReceipt(ctx context.Context, sessionID string, rece
 
 func (s *Postgres) ClaimStopFinalization(ctx context.Context, sessionID string, leaseUntil time.Time) (bool, error) {
 	// One UPDATE claims the lease only when nobody finalized and no live
-	// lease exists, so concurrent replays cannot both run the writers.
+	// lease exists. A Remote stop can cross expiry between winning the
+	// attempt and claiming this lease. Only its finalizer needs the row.
 	result, err := s.db.Exec(ctx, `
 		UPDATE playback_v3_attempts
 		SET stop_receipt = jsonb_set(stop_receipt, '{finalizing_until}', to_jsonb($2::timestamptz), true),
 		    updated_at = NOW()
-		WHERE session_id = $1::uuid AND expires_at > NOW() AND stopped_at IS NOT NULL
+		WHERE session_id = $1::uuid AND (expires_at > NOW() OR `+pendingRemoteStopSQL+`) AND stopped_at IS NOT NULL
 		  AND COALESCE((stop_receipt->>'finalized')::boolean, false) = false
 		  AND COALESCE((stop_receipt->>'finalizing_until')::timestamptz, 'epoch'::timestamptz) < NOW()`,
 		sessionID, leaseUntil)
@@ -828,7 +829,7 @@ func (s *Postgres) CleanupExpired(ctx context.Context, now time.Time) (int64, er
 	if _, err := s.db.Exec(ctx, `DELETE FROM playback_route_events WHERE received_at < $1`, now.Add(-30*24*time.Hour)); err != nil {
 		return 0, err
 	}
-	result, err := s.db.Exec(ctx, `DELETE FROM playback_v3_attempts WHERE expires_at <= $1`, now)
+	result, err := s.db.Exec(ctx, `DELETE FROM playback_v3_attempts WHERE expires_at <= $1 AND NOT `+pendingRemoteStopSQL, now)
 	if err != nil {
 		return 0, err
 	}

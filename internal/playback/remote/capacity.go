@@ -72,15 +72,16 @@ func used(ctx context.Context, tx pgx.Tx, user int, excludeSession, excludeSlot 
 	return streams, encoders, err
 }
 
-func (s *Service) admit(ctx context.Context, session playback.Session, limits playback.SessionLimits) (func(playback.PlayMethod), error) {
+func (s *Service) admit(ctx context.Context, session playback.Session, limits playback.SessionLimits, reconstruct bool) (playback.SharedClaim, error) {
 	intent, _ := ctx.Value(attemptKey{}).(launch)
 	var version string
+	var upgraded bool
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		if err := lockAccount(ctx, tx, session.UserID); err != nil {
 			return err
 		}
 		var slot string
-		if intent.id != "" {
+		if intent.id != "" && !reconstruct {
 			var allowed bool
 			err := tx.QueryRow(ctx, `SELECT slot_id::text,user_id=$2 AND profile_id=$3 AND login_id=$4 AND file_id=$5 AND expires_at>clock_timestamp() AND session_id IS NULL
 				FROM playback_remote_capacity WHERE attempt_id=$1 FOR UPDATE`, intent.id, session.UserID, session.ProfileID, intent.login, session.MediaFileID).Scan(&slot, &allowed)
@@ -105,11 +106,26 @@ func (s *Service) admit(ctx context.Context, session playback.Session, limits pl
 			}
 		}
 		if slot != "" {
-			_, err := tx.Exec(ctx, `UPDATE playback_remote_capacity SET session_id=$2,transcode=$3,expires_at=now()+$4::interval WHERE slot_id=$1`, slot, session.ID, transcode, playback.StartupSessionGrace)
-			return err
+			return tx.QueryRow(ctx, `UPDATE playback_remote_capacity SET session_id=$2,transcode=$3,expires_at=now()+$4::interval WHERE slot_id=$1
+				RETURNING xmin::text`, slot, session.ID, transcode, playback.StartupSessionGrace).Scan(&version)
 		}
 		if limits.MaxStreams <= 0 && limits.MaxTranscodes <= 0 {
 			return nil
+		}
+		if reconstruct {
+			// Recovery sees the last published method. Rewriting an active
+			// reservation during a replan would drop its provisional encoder
+			// or invalidate the owner's rollback even if the flag stayed set.
+			var encoder bool
+			err := tx.QueryRow(ctx, `SELECT transcode FROM playback_remote_capacity
+				WHERE session_id=$1 AND expires_at>now() FOR UPDATE`, session.ID).Scan(&encoder)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+			if err == nil && (encoder || !transcode) {
+				return nil
+			}
+			upgraded = err == nil
 		}
 		return tx.QueryRow(ctx, `INSERT INTO playback_remote_capacity(user_id,profile_id,slot_id,session_id,transcode,expires_at)
 			VALUES($1,$2,$3,$3,$4,now()+$5::interval)
@@ -117,23 +133,38 @@ func (s *Service) admit(ctx context.Context, session playback.Session, limits pl
 			RETURNING xmin::text`, session.UserID, session.ProfileID, session.ID, transcode, playback.StartupSessionGrace).Scan(&version)
 	})
 	if err != nil || version == "" {
-		return nil, err
+		return playback.SharedClaim{}, err
 	}
-	// Only undo our transaction's row version. The original stream still
-	// owns its slot, and a later admission on another node may already have
-	// changed that same session's method again.
-	id := session.ID
-	return func(original playback.PlayMethod) {
+	return s.capacityClaim(session.ID, version, upgraded), nil
+}
+
+// Only undo our transaction's row version. The original stream still
+// owns its slot, and a later admission on another node may already have
+// changed that same session's method again.
+func (s *Service) capacityClaim(id, version string, upgraded bool) playback.SharedClaim {
+	restore := func(original playback.PlayMethod) {
 		rollbackCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		if _, err := s.db.Exec(rollbackCtx, `UPDATE playback_remote_capacity SET transcode=$3
 			WHERE session_id=$1 AND xmin::text=$2`, id, version, original == playback.PlayTranscode); err != nil {
 			slog.WarnContext(rollbackCtx, "Failed to restore playback capacity after replan", "error", err)
 		}
-	}, nil
+	}
+	release := func() {
+		if upgraded {
+			restore(playback.PlayDirect)
+			return
+		}
+		s.releaseClaim(context.Background(), id, version)
+	}
+	return playback.SharedClaim{Release: release, Restore: restore}
 }
 
 func (s *Service) release(ctx context.Context, session *playback.Session) {
+	s.releaseClaim(ctx, session.ID, "")
+}
+
+func (s *Service) releaseClaim(ctx context.Context, id, version string) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
 	// Only a rollback before SaveAttempt returns the claim to the command.
@@ -141,11 +172,12 @@ func (s *Service) release(ctx context.Context, session *playback.Session) {
 	// and a late start cannot redeem the same reservation all over again.
 	_, err := s.db.Exec(ctx, `WITH released AS (
 		DELETE FROM playback_remote_capacity WHERE session_id=$1 AND operation_id IS NULL
+		 AND ($2='' OR xmin::text=$2)
 	)
 	UPDATE playback_remote_capacity c SET session_id=NULL,transcode=false
-	WHERE c.session_id=$1 AND c.operation_id IS NOT NULL AND NOT EXISTS (
+	WHERE c.session_id=$1 AND c.operation_id IS NOT NULL AND ($2='' OR c.xmin::text=$2) AND NOT EXISTS (
 	    SELECT FROM playback_v3_attempts a WHERE a.session_id=$1
-	)`, session.ID)
+	)`, id, version)
 	if err != nil {
 		slog.WarnContext(ctx, "Failed to release playback reservation", "error", err)
 	}

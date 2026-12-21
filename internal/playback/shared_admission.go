@@ -1,11 +1,21 @@
 package playback
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
-// SharedAdmission holds capacity on the other API nodes between accepting
-// a local session and publishing its durable playback lifecycle. Its optional
-// rollback restores the previous method if a replacement cannot commit.
-type SharedAdmission func(context.Context, Session, SessionLimits) (rollback func(PlayMethod), err error)
+// SharedAdmission holds capacity on the other API nodes until the session
+// publishes its durable playback lifecycle. A reconstruction may borrow a
+// live claim without changing the owner's reservation.
+type SharedAdmission func(ctx context.Context, session Session, limits SessionLimits, reconstruct bool) (SharedClaim, error)
+
+// SharedClaim only affects the row version acquired by this admission. Both
+// callbacks are nil when no capacity was reserved.
+type SharedClaim struct {
+	Release func()
+	Restore func(PlayMethod)
+}
 
 type replacementReservation struct {
 	method PlayMethod
@@ -19,31 +29,55 @@ func (m *SessionManager) SetSharedAdmission(admit SharedAdmission, release func(
 	m.sharedRelease = release
 }
 
-func (m *SessionManager) admitShared(ctx context.Context, id string, method PlayMethod, limits SessionLimits) error {
+// StartupDeadline bounds transport preparation and durable publication only
+// when a new start actually reserved capacity on other replicas.
+func (s *Session) StartupDeadline() time.Time {
+	return s.sharedStartupUntil
+}
+
+func (m *SessionManager) admitShared(ctx context.Context, session *Session, replacement *replacementReservation, limits SessionLimits) error {
 	m.mu.RLock()
 	admit := m.sharedAdmission
 	if admit == nil {
 		m.mu.RUnlock()
 		return nil
 	}
-	session := m.sessions[id]
-	if session == nil {
+	if m.sessions[session.ID] != session || session.replacement != replacement {
 		m.mu.RUnlock()
 		return ErrSessionNotFound
 	}
 	snapshot := *session
 	m.mu.RUnlock()
 	original := snapshot.PlayMethod
-	snapshot.PlayMethod = method
-	rollback, err := admit(ctx, snapshot, limits)
-	encoderChanged := (original == PlayTranscode) != (method == PlayTranscode)
-	if err != nil || rollback == nil || snapshot.replacement == nil || !encoderChanged {
-		return err
+	if replacement != nil {
+		snapshot.PlayMethod = replacement.method
 	}
+	// Start this clock before the transaction, so waiting for the database
+	// cannot push the local deadline beyond the shared lease.
+	deadline := time.Now().Add(StartupSessionGrace)
+	claim, err := admit(ctx, snapshot, limits, false)
 	m.mu.Lock()
-	if m.sessions[id] == session && session.replacement == snapshot.replacement {
-		session.replacement.undo = func() { rollback(original) }
+	live := m.sessions[snapshot.ID] == session
+	if !live || session.replacement != replacement {
+		m.mu.Unlock()
+		if !live && claim.Release != nil {
+			claim.Release()
+		} else if claim.Restore != nil {
+			claim.Restore(original)
+		}
+		return ErrSessionNotFound
+	}
+	switch {
+	case err != nil && replacement == nil:
+		delete(m.sessions, snapshot.ID)
+		m.stopTransportsLocked(snapshot.ID)
+	case err != nil:
+		session.replacement = nil
+	case replacement == nil && claim.Release != nil:
+		session.sharedStartupUntil = deadline
+	case replacement != nil && claim.Restore != nil && (original == PlayTranscode) != (replacement.method == PlayTranscode):
+		replacement.undo = func() { claim.Restore(original) }
 	}
 	m.mu.Unlock()
-	return nil
+	return err
 }

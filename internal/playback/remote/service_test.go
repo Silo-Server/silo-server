@@ -14,6 +14,39 @@ import (
 	"github.com/Silo-Server/silo-server/internal/playback/planstore"
 )
 
+func TestSyncWaiterScope(t *testing.T) {
+	service := New(nil, nil)
+	phone := Actor{1, "profile", "phone"}
+	tv := Actor{1, "profile", "tv"}
+	first, done := service.subscribe(phone)
+	defer done()
+	duplicate, closeDuplicate := service.subscribe(phone)
+	closeDuplicate()
+	if duplicate != nil {
+		t.Fatal("a second request for the same login would also poll the database")
+	}
+	other, cleanup := service.subscribe(tv)
+	defer cleanup()
+	if first == nil || other == nil {
+		t.Fatal("each login needs its own outstanding wait")
+	}
+	service.notify(viewer{phone.UserID, phone.ProfileID})
+	for _, ch := range []<-chan struct{}{first, other} {
+		select {
+		case <-ch:
+		default:
+			t.Fatal("roster change did not wake both players")
+		}
+	}
+	next, cancel := service.subscribe(phone)
+	cancel()
+	retry, stop := service.subscribe(phone)
+	defer stop()
+	if next == nil || retry == nil {
+		t.Fatal("notification or cancellation left the login unable to wait")
+	}
+}
+
 // Two API instances race to move the same native session. The recipient
 // must acknowledge only the matching attempt, after the original ends.
 func TestRemoteTransferAcrossReplicasDB(t *testing.T) {

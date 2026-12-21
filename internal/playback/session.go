@@ -156,6 +156,8 @@ type Session struct {
 	LastActivityAt             time.Time
 	LastPlaybackAt             time.Time // when the play last made progress; see TouchPlayback and TouchPosition
 	PlanCommittedAt            time.Time // when the current plan reached the client; see StartupSessionGrace
+	sharedStartupUntil         time.Time
+	reconstructionClaim        *SharedClaim
 	activeTransportCount       int
 	replacement                *replacementReservation
 	streamRevision             uint64
@@ -682,8 +684,7 @@ func (m *SessionManager) StartSessionWithFilesContext(
 	if err != nil {
 		return nil, err
 	}
-	if err := m.admitShared(ctx, session.ID, method, limits); err != nil {
-		_ = m.StopSession(session.ID)
+	if err := m.admitShared(ctx, session, nil, limits); err != nil {
 		return nil, err
 	}
 	return session, nil
@@ -872,16 +873,18 @@ func (m *SessionManager) RegisterReconstructedWithLimits(ctx context.Context, s 
 	// Check a missing replica copy against the same account reservations
 	// as a new start. Rebuilding the same session keeps its original slot.
 	m.mu.RLock()
-	existing, admit, release := m.sessions[s.ID], m.sharedAdmission, m.sharedRelease
+	existing, admit := m.sessions[s.ID], m.sharedAdmission
 	m.mu.RUnlock()
 	if existing != nil {
 		return existing, nil
 	}
+	var claim SharedClaim
 	if admit != nil {
 		if err := transcodingDisabledError(s.PlayMethod == PlayTranscode, s.TranscodeAudio, limits); err != nil {
 			return nil, err
 		}
-		if _, err := admit(ctx, *s, limits); err != nil {
+		claim, err = admit(ctx, *s, limits, true)
+		if err != nil {
 			return nil, err
 		}
 	}
@@ -895,10 +898,13 @@ func (m *SessionManager) RegisterReconstructedWithLimits(ctx context.Context, s 
 	// the account lock. Return any provisional claim outside the mutex.
 	if err := m.inlineAdmissionErrorLocked(s.UserID, s.PlayMethod, s.TranscodeAudio, limits); err != nil {
 		m.mu.Unlock()
-		if admit != nil && release != nil {
-			release(ctx, s)
+		if claim.Release != nil {
+			claim.Release()
 		}
 		return nil, err
+	}
+	if admit != nil {
+		s.reconstructionClaim = &claim
 	}
 	m.registerRebuiltLocked(s)
 	m.mu.Unlock()
@@ -937,11 +943,16 @@ func (m *SessionManager) RollbackReconstructedToneMap(expected *Session) bool {
 		return false
 	}
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	if m.sessions[expected.ID] != expected {
+		m.mu.Unlock()
 		return false
 	}
+	claim := expected.reconstructionClaim
 	delete(m.sessions, expected.ID)
+	m.mu.Unlock()
+	if claim != nil && claim.Release != nil {
+		claim.Release()
+	}
 	return true
 }
 
@@ -1067,13 +1078,10 @@ func (m *SessionManager) CheckReplacementAllowed(ctx context.Context, sessionID 
 				m.mu.Unlock()
 				return ErrTooManyTranscodes
 			}
-			stillCurrent.replacement = &replacementReservation{method: method}
+			reservation := &replacementReservation{method: method}
+			stillCurrent.replacement = reservation
 			m.mu.Unlock()
-			if err := m.admitShared(ctx, sessionID, method, limits); err != nil {
-				m.CancelReplacementReservation(sessionID)
-				return err
-			}
-			return nil
+			return m.admitShared(ctx, stillCurrent, reservation, limits)
 		}
 		decision, err := decider(ctx, AdmissionRequest{UserID: userID, Limits: limits, CurrentActiveStreams: otherStreams, CurrentActiveTranscodes: otherTranscodes, RequestedMethod: method, RequiresVideoTranscode: method == PlayTranscode, RequiresAudioTranscode: transcodeAudio})
 		if err != nil {
@@ -1090,13 +1098,10 @@ func (m *SessionManager) CheckReplacementAllowed(ctx context.Context, sessionID 
 		stillCurrent, stillExists := m.sessions[sessionID]
 		countsStable := stillExists && stillCurrent.PlayMethod == currentMethod && otherStreams == m.activeCountExcludingLocked(userID, sessionID) && otherTranscodes == m.transcodeCountExcludingLocked(userID, sessionID)
 		if countsStable {
-			stillCurrent.replacement = &replacementReservation{method: method}
+			reservation := &replacementReservation{method: method}
+			stillCurrent.replacement = reservation
 			m.mu.Unlock()
-			if err := m.admitShared(ctx, sessionID, method, limits); err != nil {
-				m.CancelReplacementReservation(sessionID)
-				return err
-			}
-			return nil
+			return m.admitShared(ctx, stillCurrent, reservation, limits)
 		}
 		m.mu.Unlock()
 	}
@@ -2064,13 +2069,19 @@ func (m *SessionManager) StopSession(sessionID string) error {
 		m.mu.Unlock()
 		return ErrSessionNotFound
 	}
-	release := m.sharedRelease
+	release, claim := m.sharedRelease, session.reconstructionClaim
 	delete(m.sessions, sessionID)
 	m.stopTransportsLocked(sessionID)
 	m.mu.Unlock()
 	// A transport rollback does not emit a finish event. It still needs
 	// to release capacity acquired before the first plan was stored.
-	if release != nil {
+	if claim != nil {
+		// A dropped replica copy only owns capacity it acquired itself.
+		// The original node may still be preparing its next route.
+		if claim.Release != nil {
+			claim.Release()
+		}
+	} else if release != nil {
 		release(context.Background(), session)
 	}
 	return nil

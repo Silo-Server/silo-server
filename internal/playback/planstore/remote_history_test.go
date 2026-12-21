@@ -1,6 +1,7 @@
 package planstore
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -147,6 +148,9 @@ func TestRemoteCheckpointUsesWinningStopDB(t *testing.T) {
 	}
 	// Another replica acknowledged the yield while the finalizer was delayed.
 	sync()
+	if _, err := pool.Exec(ctx, "UPDATE playback_v3_attempts SET expires_at=NOW() WHERE session_id=$1", session); err != nil {
+		t.Fatal(err)
+	}
 	owner, err := plans.RemoteHistory(ctx, attempt.UserID, attempt.ProfileID, session)
 	if err != nil || owner.Accepts(receipt.AcceptedSampleAt) ||
 		!owner.AcceptsStop(receipt.AcceptedSampleAt, stopID) ||
@@ -168,4 +172,65 @@ func TestRemoteCheckpointUsesWinningStopDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(stopID, false)
+}
+
+func TestRemoteHistorySurvivesStopCleanupDB(t *testing.T) {
+	ctx, pool, plans, session := newLifecycleAttemptDB(t)
+	attempt, err := plans.GetAttempt(ctx, session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	viewing := uuid.NewString()
+	if _, err := pool.Exec(ctx, `
+		WITH profile AS (
+			INSERT INTO playback_remote_profiles(user_id,profile_id) VALUES ($1,$2) RETURNING user_id,profile_id
+		)
+		INSERT INTO playback_remote_history(user_id,profile_id,playback_attempt_id,viewing_id,role)
+		SELECT user_id,profile_id,$3,$4,'follower' FROM profile`,
+		attempt.UserID, attempt.ProfileID, attempt.PlaybackAttemptID, viewing); err != nil {
+		t.Fatal(err)
+	}
+	receipt, _, err := plans.StopAttempt(ctx, session, uuid.NewString(), &playback.ProgressSampleV3{Sequence: 1, Position: 600})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Expiry never grants a follower an independent history, even between
+	// accepting the stop and acquiring the lease to run its writers.
+	if _, err := pool.Exec(ctx, "UPDATE playback_v3_attempts SET expires_at=NOW() WHERE session_id=$1", session); err != nil {
+		t.Fatal(err)
+	}
+	sweep := func() {
+		t.Helper()
+		if _, err := plans.CleanupExpired(ctx, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(stage string) {
+		t.Helper()
+		sweep()
+		p, err := plans.RemoteHistory(ctx, attempt.UserID, attempt.ProfileID, session)
+		if err != nil || p.Writer || p.ViewingID != viewing || p.StopID != receipt.StopID {
+			t.Fatalf("%s: follower lost its stop identity: %+v, %v", stage, p, err)
+		}
+	}
+	check("before claim")
+	if won, err := plans.ClaimStopFinalization(ctx, session, time.Now().Add(time.Minute)); err != nil || !won {
+		t.Fatalf("claim after attempt expiry: %t, %v", won, err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE playback_v3_attempts SET stopped_at=NOW()-interval '1 hour' WHERE session_id=$1", session); err != nil {
+		t.Fatal(err)
+	}
+	check("during finalization")
+	if err := plans.SaveAttempt(ctx, *attempt); !errors.Is(err, playback.ErrPlaybackAttemptExistsV3) {
+		t.Fatalf("expired attempt reused during finalization: %v", err)
+	}
+	receipt.Finalized = true
+	if err := plans.RecordStopReceipt(ctx, session, receipt); err != nil {
+		t.Fatal(err)
+	}
+	sweep()
+	var exists bool
+	if err := pool.QueryRow(ctx, "SELECT EXISTS(SELECT FROM playback_v3_attempts WHERE session_id=$1)", session).Scan(&exists); err != nil || exists {
+		t.Fatalf("finalized attempt remained after cleanup: %t, %v", exists, err)
+	}
 }

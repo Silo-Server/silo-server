@@ -96,7 +96,10 @@ URLs, bearer tokens or login IDs between devices. A saved group remembers
 device IDs across temporary absences. A device disappears from the live
 list after 45 seconds without a report.
 
-In the foreground send the last revision with `wait_ms` up to 15000.
+While the app is visible, including Picture in Picture, send the last
+revision with `wait_ms` up to 15000. Keep one wait per login and profile.
+Each API node returns the current snapshot immediately for overlapping
+waits from the same login. Only accept new playback in the foreground.
 Interrupt the wait to report a player change. Refresh after an operation or
 response, ignore older snapshots and stop polling on sign out or profile
 change. Use bounded backoff on transport errors. The server only exposes

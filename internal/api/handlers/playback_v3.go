@@ -2841,6 +2841,16 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 	if err != nil {
 		return playback.DecisionResponseV3{}, sessionStartErrorV3(err)
 	}
+	// A sequence of slow route attempts can outlast a shared reservation.
+	// Bound preparation through SaveAttempt. The durable plan takes over
+	// accounting from there, so publication still uses the original request.
+	request := r
+	deadline := session.StartupDeadline()
+	if !deadline.IsZero() {
+		preparation, cancel := context.WithDeadline(r.Context(), deadline)
+		defer cancel()
+		r = r.WithContext(preparation)
+	}
 	abort := func() { _ = h.stopPlaybackSessionByID(context.WithoutCancel(r.Context()), session.ID, "") }
 	if intent.partyRevision != 0 || playback.IsSurroundBitstreamConversionV3(result.Plan) {
 		// Neither a failed preparation nor a refused surround conversion has
@@ -2939,10 +2949,20 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 		abort()
 		return playback.DecisionResponseV3{}, &transportErrorV3{reason: "internal_error", message: "Failed to commit the live playback session.", cause: err}
 	}
-	if err := h.PlanStoreV3.SaveAttempt(r.Context(), record); err != nil {
+	var saveErr error
+	if !deadline.IsZero() && !time.Now().Before(deadline) {
+		saveErr = context.DeadlineExceeded
+	} else {
+		saveErr = h.PlanStoreV3.SaveAttempt(r.Context(), record)
+	}
+	r = request
+	if saveErr != nil {
 		transport.rollback()
 		abort()
-		return h.replayDuplicateStartV3(r.Context(), userID, profileID, req, requestDigests, err)
+		if !deadline.IsZero() && errors.Is(saveErr, context.DeadlineExceeded) {
+			return playback.DecisionResponseV3{}, &transportErrorV3{reason: routePreparationFailedReasonV3, message: "The playback transport did not become ready in time.", retryable: true, cause: saveErr}
+		}
+		return h.replayDuplicateStartV3(r.Context(), userID, profileID, req, requestDigests, saveErr)
 	}
 	if commitErr := transport.commit(); commitErr != nil {
 		// The attempt owns a durable slot now. Seal a refused preparation

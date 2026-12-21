@@ -1714,9 +1714,11 @@
 ./internal/playback/remote TestReconstructionRespectsOtherReplicaReservationDB
 ./internal/playback/remote TestRejectedReconstructionReturnsProvisionalClaimDB
 ./internal/playback/remote TestReplacementCapacityRollbackDB
+./internal/playback/remote TestStoppedDuringSharedAdmissionDB
 ./internal/playback/remote TestStopEverywhereHistoryDB
 ./internal/playback/planstore TestRemoteHistoryOwnershipDB
 ./internal/playback/planstore TestRemoteCheckpointUsesWinningStopDB
+./internal/playback/planstore TestRemoteHistorySurvivesStopCleanupDB
 
 # Explore all on a row the catalog cannot express as a query pages the row's
 # own fetch past its item limit, on Home and on its library page.
