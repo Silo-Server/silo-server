@@ -2651,6 +2651,7 @@
 ./internal/api/handlers TestApplyWatchedBatchDB
 ./internal/api/handlers TestHomeLibraryChoiceDB
 ./internal/api/handlers TestHomeLibraryChoiceEpisodesDB
+./internal/api/handlers TestHomeRowLibrariesStayWithinAccessDB
 ./internal/catalog TestLookupAdminCatalogItemsDB
 ./internal/catalog TestPatchCustomTagsBatchDB
 ./internal/catalog TestDetailServiceGetItemCardsByIDsDB

@@ -368,10 +368,16 @@ func writeSortedInts(b *strings.Builder, values []int) {
 // catalog.WithDroppedSeriesMemo. A Home row with a LibraryScope is read as if
 // the viewer could open only those of its libraries.
 func (f *Fetcher) FetchOne(ctx context.Context, resolved ResolvedSection, libraryID *int, libraryIDs []int, userID int, profileID string, filter catalog.AccessFilter) (SectionWithItems, error) {
+	if libraryID == nil {
+		// Row queries read libraryIDs in place of the filter's libraries, so
+		// they must never name one the viewer cannot open, nor be missing for a
+		// restricted viewer. Home passes the same list as both.
+		libraryIDs = narrowLibraryScope(libraryIDs, filter.AllowedLibraryIDs)
+	}
 	if resolved.LibraryScope != nil && libraryID == nil {
 		viewer := collectionRailQueryAccess(filter, nil, libraryIDs)
 		resolved.viewerAccess = &viewer
-		libraryIDs = narrowLibraryScope(narrowLibraryScope(resolved.LibraryScope, libraryIDs), filter.AllowedLibraryIDs)
+		libraryIDs = narrowLibraryScope(resolved.LibraryScope, libraryIDs)
 		filter.AllowedLibraryIDs = libraryIDs
 		if len(libraryIDs) == 0 {
 			return SectionWithItems{ResolvedSection: resolved, Items: []*models.MediaItem{}, ItemMeta: map[string]SectionItemMeta{}}, nil
@@ -551,10 +557,13 @@ func (f *Fetcher) fetchContinueWatchingSection(ctx context.Context, resolved Res
 
 	effectiveLibID := libraryID
 	effectiveLibraryIDs := libraryIDs
-	// A LibraryScope already lies within the config's libraries, which would
-	// bring back the ones it leaves out: libraryIDs win over the filter's.
-	if effectiveLibID == nil && len(configLibraryIDs) > 0 && resolved.LibraryScope == nil {
-		effectiveLibraryIDs = configLibraryIDs
+	// The reads below take effectiveLibraryIDs in place of the filter's
+	// libraries, so the row's own libraries only narrow the viewer's.
+	if effectiveLibID == nil && len(configLibraryIDs) > 0 {
+		effectiveLibraryIDs = narrowLibraryScope(configLibraryIDs, libraryIDs)
+		if len(effectiveLibraryIDs) == 0 {
+			return SectionWithItems{ResolvedSection: resolved, Items: []*models.MediaItem{}, ItemMeta: map[string]SectionItemMeta{}}, nil
+		}
 	}
 
 	dismissals := f.listContinueWatchingDismissals(ctx, store, profileID)
