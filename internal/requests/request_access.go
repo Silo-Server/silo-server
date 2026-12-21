@@ -29,21 +29,22 @@ func (s *Service) CheckTitleRequest(ctx context.Context, viewer Viewer, mediaTyp
 	if err := validateViewer(viewer); err != nil {
 		return nil, err
 	}
-	input, err := normalizeCreateInput(CreateRequestInput{MediaType: mediaType, TMDBID: tmdbID})
+	mediaType, err := normalizeMediaType(mediaType)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.CheckTitleAccess(ctx, viewer, input.MediaType, input.TMDBID); err != nil {
+	if err := s.CheckTitleAccess(ctx, viewer, mediaType, tmdbID); err != nil {
 		return nil, err
 	}
-	detail := s.requestDetail(ctx, input.MediaType, input.TMDBID)
+	detail := s.requestDetail(ctx, mediaType, tmdbID)
 	if detail == nil || strings.TrimSpace(detail.Title) == "" {
 		return nil, ErrTitleUnavailable
 	}
+	input := CreateRequestInput{MediaType: mediaType, TMDBID: tmdbID}
 	s.enrichExternalIDs(ctx, &input)
 	out := &RequestTitle{
-		MediaType: input.MediaType, Name: strings.TrimSpace(detail.Title), Year: detail.Year, PosterPath: tmdbImagePathOrEmpty(detail.PosterPath),
-		ExternalIDs: map[string]string{"tmdb": strconv.Itoa(input.TMDBID)}, Seasons: detail.Seasons,
+		MediaType: mediaType, Name: strings.TrimSpace(detail.Title), Year: detail.Year, PosterPath: tmdbImagePathOrEmpty(detail.PosterPath),
+		ExternalIDs: map[string]string{"tmdb": strconv.Itoa(tmdbID)}, Seasons: detail.Seasons,
 	}
 	if input.IMDbID != "" {
 		out.ExternalIDs["imdb"] = input.IMDbID
