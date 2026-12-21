@@ -314,7 +314,7 @@ func (h *PlaybackHandler) SessionStarted(ctx context.Context, session *playback.
 		return
 	}
 	if started {
-		h.publishLifecycle(ctx, t, PlaybackSessionsQuery{Detached: start.LiveRow})
+		h.publishLifecycle(ctx, t, start.LiveRow)
 	}
 }
 
@@ -350,7 +350,7 @@ func (h *PlaybackHandler) SessionPauseReported(ctx context.Context, sessionID st
 		return
 	}
 	if changed {
-		h.publishLifecycle(ctx, t, PlaybackSessionsQuery{SessionID: sessionID})
+		h.publishLifecycle(ctx, t, nil)
 	}
 }
 
@@ -373,7 +373,7 @@ func (h *PlaybackHandler) sessionPauseConfirmed(ctx context.Context, sessionID s
 		return false
 	}
 	if _, ready := h.lifecycleEventsReady(); changed && ready {
-		h.publishLifecycle(ctx, t, PlaybackSessionsQuery{SessionID: sessionID})
+		h.publishLifecycle(ctx, t, nil)
 	}
 	return changed
 }
@@ -390,7 +390,7 @@ func (h *PlaybackHandler) publishSequencedPause(ctx context.Context, sessionID s
 	t := LifecycleTransition{SessionID: sessionID, Seq: change.Seq, At: change.At, State: lifecycleState(change.Paused)}
 	ctx, cancel := lifecycleContext(ctx)
 	defer cancel()
-	h.publishLifecycle(ctx, t, PlaybackSessionsQuery{SessionID: sessionID})
+	h.publishLifecycle(ctx, t, nil)
 }
 
 // noteProgressReceipt counts an applied report as playback progress, and
@@ -470,7 +470,8 @@ func sessionFrontend(session *playback.Session) string {
 	return LifecycleFrontendNative
 }
 
-func (h *PlaybackHandler) publishLifecycle(ctx context.Context, t LifecycleTransition, query PlaybackSessionsQuery) {
+func (h *PlaybackHandler) publishLifecycle(ctx context.Context, t LifecycleTransition, detached json.RawMessage) {
+	query := PlaybackSessionsQuery{SessionID: t.SessionID, Detached: detached}
 	view := PlaybackLifecycleEventView{Transition: t}
 	sessions, err := h.LifecycleViews.ReadAdminPlaybackSessions(ctx, query, "", 1)
 	switch {

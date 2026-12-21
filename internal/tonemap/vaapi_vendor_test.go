@@ -53,6 +53,39 @@ func TestProbeToneMapsAMDVAAPIHDROnVulkan(t *testing.T) {
 		return ProbeWithRunner(context.Background(), "/ffmpeg", BackendVAAPI, device, runner), smokes
 	}
 
+	t.Run("each Vulkan surface needs its own encoded packet", func(t *testing.T) {
+		withVendor(t, amdPCIVendorID)
+		const extra = " .. split V->N\n .. setpts V->V\n .. concat N->N\n"
+		for _, partial := range []bool{false, true} {
+			groups, checks, sdr := 0, 0, 0
+			runner := listingRunner(nil, filters+extra, "h264_vaapi", func(args string) ([]byte, error) {
+				if strings.Contains(args, "-filter_complex") {
+					groups++
+					if !strings.Contains(args, "split=3") || strings.Count(args, "-map ") != 3 {
+						t.Fatal("expected three separate Vulkan outputs")
+					}
+					if partial {
+						return []byte("silo:0:0\nsilo:0:1\nsilo:0:2\n"), nil
+					}
+					return []byte("silo:1:0\nsilo:0:0\nsilo:2:0\n"), nil
+				}
+				if !strings.Contains(args, "vulkan=") {
+					sdr++
+					return nil, nil
+				}
+				checks++
+				if partial && strings.Contains(args, "apply_dolbyvision=1") {
+					return nil, errors.New("no RPU")
+				}
+				return nil, nil
+			})
+			got := ProbeWithRunner(t.Context(), "/ffmpeg", BackendVAAPI, device, runner)
+			if groups != 1 || sdr != 2 || !got.Supports(ModeHardware, SourceSDRBT709) || got.Supports(ModeHardware, SourceDolbyVision) == partial || (!partial && checks != 1) {
+				t.Fatalf("groups %d, individual Vulkan %d, SDR %d, partial %v: %v", groups, checks, sdr, partial, got)
+			}
+		}
+	})
+
 	t.Run("AMD", func(t *testing.T) {
 		withVendor(t, amdPCIVendorID)
 		got, smokes := probe(t, false)

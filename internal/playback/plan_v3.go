@@ -1826,16 +1826,15 @@ func cloneRemuxPlanCandidateV3(plan PlanV3) PlanV3 {
 }
 
 // deliverySupportsAudioClaimV3 narrows a device-wide audio claim to the active
-// delivery when the client supplies scoped decode or passthrough lists. Empty
-// scoped lists retain the legacy fallback because older clients use them to
-// mean "unspecified."
+// delivery when the client supplies scoped decode or passthrough lists.
+// Only legacy clients use two empty lists to mean "unspecified."
 func deliverySupportsAudioClaimV3(request StartRequestV3, deliveryClass, codec string, claim AudioClaimsV3, fallback bool) bool {
 	capability, ok := request.ClientPlaybackContext.Deliveries[deliveryClass]
 	if !ok || !capability.Enabled || !capability.SupportedOnDevice {
 		return false
 	}
-	hasAudioConstraints := len(capability.AudioDecodeCodecs) > 0 || len(capability.AudioPassthroughCodecs) > 0
-	if !hasAudioConstraints {
+	if len(capability.AudioDecodeCodecs) == 0 && len(capability.AudioPassthroughCodecs) == 0 &&
+		!HasFeatureV3(capability.Features, FeatureExplicitCodecListsV3) {
 		return fallback
 	}
 	supportedCodecs := capability.AudioDecodeCodecs
@@ -1895,9 +1894,8 @@ func audioRemuxFitsServerCapV3(input PlannerInputV3, file *models.MediaFile, aac
 }
 
 // deliverySupportsPlanV3 applies the capability limits scoped to the delivery
-// class after a concrete recipe has been built. Empty lists preserve clients
-// that only advertise class availability; non-empty lists are authoritative
-// subsets of the top-level device capabilities.
+// class after a concrete recipe has been built. Older clients may advertise
+// only class availability, leaving the codec lists unspecified.
 func deliverySupportsPlanV3(request StartRequestV3, deliveryClass string, plan PlanV3) bool {
 	capability, ok := request.ClientPlaybackContext.Deliveries[deliveryClass]
 	if !ok || !capability.Enabled || !capability.SupportedOnDevice {
@@ -1906,27 +1904,34 @@ func deliverySupportsPlanV3(request StartRequestV3, deliveryClass string, plan P
 	if len(capability.Containers) > 0 && !containsFoldV3(capability.Containers, plan.Stream.Container) {
 		return false
 	}
-	if codec := strings.TrimSpace(plan.EffectiveRecipe.VideoCodec); codec != "" && len(capability.VideoCodecs) > 0 && !containsFoldV3(capability.VideoCodecs, codec) {
+	explicit := HasFeatureV3(capability.Features, FeatureExplicitCodecListsV3)
+	video := strings.TrimSpace(plan.EffectiveRecipe.VideoCodec)
+	if video != "" && (explicit || len(capability.VideoCodecs) > 0) && !containsFoldV3(capability.VideoCodecs, video) {
 		return false
 	}
-	if codec := strings.TrimSpace(plan.EffectiveRecipe.AudioCodec); codec != "" {
-		hasAudioConstraints := len(capability.AudioDecodeCodecs) > 0 || len(capability.AudioPassthroughCodecs) > 0
-		if hasAudioConstraints {
-			supportedCodecs := capability.AudioDecodeCodecs
-			if plan.Claims.Audio.Passthrough {
-				supportedCodecs = capability.AudioPassthroughCodecs
-			}
-			if !containsFoldV3(supportedCodecs, codec) {
-				return false
-			}
-		}
+	// A video copy keeps the source depth even when the audio changes.
+	// The H.264 transcode always produces 8-bit video.
+	if video == transcodeCodecH264 && plan.Delivery != DeliveryTranscodeHLSV3 && plan.Source.BitDepth != 8 &&
+		webPlaybackV3(request) && HasFeatureV3(capability.Features, FeatureH2648BitOnlyV3) {
+		return false
+	}
+	// The web player probes native HDR10 only for HEVC Main 10. A codec its
+	// presenter handles is played that way instead. For any other codec the
+	// native copy is the only route that keeps HDR.
+	if explicit && plan.Claims.Video.HDR10 && video != transcodeCodecHEVC && webPlaybackV3(request) &&
+		clientManagesOriginalDynamicRangeV3(plan.Source, request) {
+		return false
+	}
+	if codec := strings.TrimSpace(plan.EffectiveRecipe.AudioCodec); codec != "" &&
+		!deliverySupportsAudioClaimV3(request, deliveryClass, codec, plan.Claims.Audio, true) {
+		return false
 	}
 	if plan.EffectiveRecipe.AudioChannels != nil && deliveryExceedsMaxChannelsV3(request, deliveryClass, plan.EffectiveRecipe.AudioCodec, *plan.EffectiveRecipe.AudioChannels) {
 		return false
 	}
 	clientManagedOriginalRange := deliveryClass == DeliveryClassOriginalHTTPV3 &&
-		len(plan.Transformations) == 0 &&
-		containsFoldV3(capability.ValidatedClaims, ClaimClientManagedDynamicRangeV3)
+		plan.DecisionReason == decisionReasonClientManagedDynamicRangeV3 && len(plan.Transformations) == 0 &&
+		clientManagesOriginalDynamicRangeV3(plan.Source, request)
 	if capability.HDRDetails != nil && !hdrDetailsSupportPlanV3(*capability.HDRDetails, plan) && !clientManagedOriginalRange {
 		return false
 	}

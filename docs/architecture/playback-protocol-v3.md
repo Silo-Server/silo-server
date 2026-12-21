@@ -795,30 +795,35 @@ streams remain output-gated. The output snapshot is still retained for plan
 identity, diagnostics, output-change replans, explicit Dolby Vision
 transformation selection, and future server tone-map targeting.
 
-The web client does not promote the generic high-dynamic-range media query to a
-format claim, and it does not gate format claims on it either. Decoder capability
-and active-output HDR are separate facts — browsers tone-map HDR content onto SDR
-outputs, and Safari 26 reports `dynamic-range: standard` even on an XDR display —
-so the media query survives only as the best-effort `hdr` output boolean. Format
-claims come from exact shape probes matched to the bytes the remux delivers:
-HDR10 requires Media Capabilities support for Silo's progressive 2160p HEVC
-Main10, Rec. 2020, PQ, SMPTE ST 2086 shape, probed under exactly the `hvc1`
-sample entry because the explicit v3 HDR10 strip remux labels its output `hvc1`
-(legacy and automatic strip paths retain FFmpeg's default `hev1`). Dolby Vision
-requires a definitive media-element answer for exactly `dvh1.05.06` or
-`dvh1.08.06`, because the preserve remux tags its output `dvh1`. An answer only
-for the other spelling (`hev1`/`dvhe`) is evidence for a file Silo never sends
-and earns no claim. When native HLS is available, these media-element `dvh1` and
-`hvc1` claims are scoped to `hls`, and `progressive` does not inherit them. When
-native HLS is unavailable, they remain scoped to `progressive`; the hls.js MSE
-path does not inherit evidence from a different playback engine.
-`original_http` never receives normalized-remux evidence. An HDR10 claim can
-carry `hdr10_max_width`, `hdr10_max_height`, `hdr10_max_frame_rate`, and
-`hdr10_max_bitrate_kbps`; these ceilings keep a successful format probe from
-admitting an untested stream class. When the viewer turns on the web player's
-browser decode engine, `original_http` instead carries
-`client_managed_dynamic_range_v1` (when its WebGPU presenter passes the probe and the display is SDR) and the engine tone-maps the
-original itself; see [web-decode-engine.md](web-decode-engine.md).
+The web client probes native HEVC Main 10 HDR10 using the `hvc1` PQ,
+Rec. 2020 and SMPTE ST 2086 configuration at 2160p24 and 2160p60.
+A deadline bounds both queries. Firefox on an SDR output also needs a
+tone-mapping route because a positive decode result alone can leave PQ
+codes unmapped. Native Dolby Vision requires a definitive media-element
+answer for `dvh1.05.06` or `dvh1.08.06`. The latter covers Profile 8.1 only.
+Safari uses this evidence for native HLS and declares `native_hls_playback_v1`.
+Other browsers use the evidence for progressive playback. An MSE answer
+cannot by itself authorize a media-element original. The HEVC probe says
+nothing about AV1 or VP9, so a native HDR10 remux of those codecs is offered
+only when the client makes no `client_managed_dynamic_range_<codec>_v1` claim.
+
+A server advertising `codec_managed_dynamic_range_v1` accepts
+`client_managed_dynamic_range_<codec>_v1` on `original_http`, with
+`hevc`, `av1`, `vp9` or `h264` as the codec. The web player sends these
+claims only for tested ten-bit decoders with a suitable presenter.
+Older servers ignore them and may choose a packaged route. The generic
+`client_managed_dynamic_range_v1` remains valid and covers all codecs
+the delivery advertises. A managed original carries no native HDR or
+Dolby Vision claim. Only that candidate can bypass the delivery's native
+range checks. On web, Dolby Vision base playback requires scan-proven
+HEVC Profile 7 with compatibility ID 6 or single-layer Profile 8 with
+ID 1, 2 or 4.
+
+The planner prefers a remux preserving native Dolby Vision over a web
+base layer. It also prefers a native HEVC HDR10 remux that copies both
+tracks on an HDR display or preserves E-AC-3 on native HLS. The managed
+route can then handle a compatible original before a conversion that
+would remove metadata. See [browser presentation](web-decode-engine.md).
 
 ---
 
@@ -877,6 +882,24 @@ Each `deliveries` entry describes one class:
 | `auth_header_refresh` | The client can re-fetch stream auth headers without restarting playback |
 | `validated_claims` | Claims the client asserts it has verified for this class |
 | `transformations` | Client-executed transformations offered for this class (§11) |
+
+The delivery feature `explicit_codec_lists_v1` makes an empty video or audio
+codec list authoritative. Without it, empty lists keep the legacy fallback
+to device-wide support. This matters when only MSE accepts a codec.
+
+The web player lists the H.264 bit depths available across its decoders
+in `video_decode`. On a delivery with `h264_8bit_only_v1`, it accepts only
+8-bit H.264 copies. An 8-bit H.264 transcode remains eligible even when the
+source is High 10. Servers advertise support for this restriction under the
+same feature name. When only the native player accepts High 10, the web
+client adds `native_only_h264_high10_v1` to the original's validated claims.
+It adds `native_only_hevc_v1` when the media element decodes HEVC and
+WebCodecs does not, as in Firefox. Such an original must use a native
+container, native audio and the default audio track. Otherwise the planner
+starts with a remux that copies the video. Servers that do not know the
+HEVC claim offer the original first, and the player rejects it. With older servers the web player retains a native High 10
+claim. Otherwise it limits all paths to 8 bits when any active H.264
+delivery requires it. Older servers cannot express both limits at once.
 
 Both booleans must be true for the class to be eligible; they are separate
 because "the user turned HLS off" and "this device has no HLS player" call for

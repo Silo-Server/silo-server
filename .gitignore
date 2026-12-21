@@ -50,6 +50,7 @@ web/dist/
 web/.bundle-manifest.json
 plugins/metadb/dist/
 web/*.tsbuildinfo
+web/wasm/relinked/
 
 docs/inspiration
 # Agent-authored plans/specs are ephemeral scratch: written here while working,
