@@ -429,7 +429,26 @@ describe("WebGPURenderer", () => {
     gpu?.destroy();
   });
 
+  it("waits for a slow GPU to present HDR, which has no canvas to fall back to", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(navigator.gpu, "requestAdapter").mockImplementationOnce(
+      () =>
+        new Promise((resolve) =>
+          setTimeout(() => resolve(adapter as unknown as GPUAdapter), 6_000),
+        ),
+    );
+    devices.push(new FakeDevice());
+    context2d.getImageData = () => ({ data: [77, 128, 204, 255] });
+    const surface = document.createElement("div");
+    const pending = tryHEVCPresenter(surface, DEFAULT_PICTURE_COLOR, "planes", events(), "pq");
+    await vi.advanceTimersByTimeAsync(6_000);
+    const gpu = await pending;
+    expect(gpu).not.toBeNull();
+    gpu?.destroy();
+  });
+
   it("restores the HEVC filter before drawing a queued HDR picture on a new device", async () => {
+    vi.useFakeTimers();
     const first = new FakeDevice();
     devices.push(first, new FakeDevice());
     const filter = () => ({
@@ -450,9 +469,12 @@ describe("WebGPURenderer", () => {
     if (picture.kind !== "planes") throw new Error();
     picture.planes.sao = { ctuSize: 16, params: new Uint32Array(6) };
     first.lose();
-    await settle();
+    await vi.advanceTimersByTimeAsync(0);
     expect(gpu.draw(picture, size, viewport)).toBe(false);
+    // A cold GPU process can take longer to compile than a first start allows.
+    await vi.advanceTimersByTimeAsync(1_000);
     expect(on.onRestored).not.toHaveBeenCalled();
+    expect(on.onFailure).not.toHaveBeenCalled();
     resolve(after);
     await vi.waitFor(() => expect(on.onRestored).toHaveBeenCalledOnce());
     expect(gpu.draw(picture, size, viewport)).toBe(true);

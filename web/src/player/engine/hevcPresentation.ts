@@ -44,11 +44,15 @@ export async function tryHEVCPresenter(
   };
   let gpu: WebGPURenderer | null = null;
   try {
-    // HDR already requires this device. SDR can fall back much sooner.
-    gpu = await withDeadline(connect(), transfer === "sdr" ? 500 : 4000, () => {
-      expired = true;
-      return null;
-    });
+    // SDR can fall back to the 2D canvas early. HDR has no other presenter,
+    // so only the player's own start deadline bounds it.
+    gpu =
+      transfer === "sdr"
+        ? await withDeadline(connect(), 500, () => {
+            expired = true;
+            return null;
+          })
+        : await connect();
     if (!gpu || failed || (output === "sdr" && !gpu.canComposite())) return null;
     if (mode === "sao") await gpu.prepareSAO().catch(() => {});
     if (failed) return null;

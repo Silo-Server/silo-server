@@ -646,7 +646,7 @@ class GPUPresenter {
     this.upload?.afterSubmit();
   }
 
-  async prepareSAO(): Promise<void> {
+  async prepareSAO(timeoutMs: number): Promise<void> {
     let expired = false;
     const load = async () => {
       const { createSAOFilter } = await import("./hevcSao");
@@ -660,7 +660,7 @@ class GPUPresenter {
       this.sao = filter;
       return true;
     };
-    const ready = await withDeadline(load(), 500, () => {
+    const ready = await withDeadline(load(), timeoutMs, () => {
       expired = true;
       return false;
     });
@@ -1201,11 +1201,12 @@ export class WebGPURenderer implements FrameRenderer, DeviceHolder {
     void this.recover(this.generation, reason);
   }
 
-  /** Only start deferring SAO once the filter has compiled on this device. */
-  async prepareSAO(): Promise<void> {
+  /** Only start deferring SAO once the filter has compiled on this device. A
+   * first start gives up early because FFmpeg can filter instead. */
+  async prepareSAO(timeoutMs = 500): Promise<void> {
     const presenter = this.presenter;
     if (!presenter) throw new Error("HEVC presenter is unavailable");
-    await presenter.prepareSAO();
+    await presenter.prepareSAO(timeoutMs);
     if (presenter !== this.presenter || this.failed) throw new Error("HEVC presenter stopped");
     this.needsSAO = true;
   }
@@ -1273,7 +1274,7 @@ export class WebGPURenderer implements FrameRenderer, DeviceHolder {
       // must not be presented raw while a new device builds its pipelines.
       if (this.needsSAO && this.entry === entry && !this.failed) {
         this.restoringFilter = true;
-        await this.prepareSAO();
+        await this.prepareSAO(DEVICE_RECOVERY_TIMEOUT_MS);
         if (!isCurrent()) return;
         this.restoringFilter = false;
       }
