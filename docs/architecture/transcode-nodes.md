@@ -1521,10 +1521,13 @@ A start gives staging 15 seconds. The read of the whole track is shared by the
 starts staging it and runs for up to 2 minutes, past the start that began it,
 because on storage where each read waits on the network a long styled track
 takes longer than one start's budget. Waiting for a free read slot keeps the
-15-second budget, so a busy process isn't left with reads no start waits for. The packets of a finished read stay in
-the process for 10 minutes, within 128 MiB, keyed by the file's path, size and
-modification time and the track number, so the next start of that track, such
-as the viewer picking it again, stages from memory.
+15 seconds the start began with, less what its index and fonts took, so a busy
+process isn't left with reads no start waits for; a read that gets a slot has
+the full 2 minutes. The packets of a finished read stay in the process for up
+to 10 minutes, within 128 MiB, keyed by the file's path, size and modification
+time and the track number, so the next start of that track, such as the viewer
+picking it again, stages from memory. When newer reads need the room, the
+oldest entries go first, and a start of an evicted track reads it again.
 
 ### Redaction
 

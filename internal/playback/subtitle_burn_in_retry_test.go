@@ -129,3 +129,51 @@ func TestStagedTrackReadStopsWaitingForASlotWithItsStart(t *testing.T) {
 		}
 	})
 }
+
+// TestStagedTrackReadWaitsForASlotOnlyWithinTheStartsBudget pins that the
+// slot wait ends with the deadline the start came with, which its index and
+// fonts have already used part of, and that no read starts once it has.
+func TestStagedTrackReadWaitsForASlotOnlyWithinTheStartsBudget(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var lateReads atomic.Int32
+		restoreRead, restoreCache := readStagedSubtitleTrack, stagedSubtitlePackets
+		t.Cleanup(func() { readStagedSubtitleTrack, stagedSubtitlePackets = restoreRead, restoreCache })
+		stagedSubtitlePackets = newStagedPacketCache(stagedPacketsMaxBytes, stagedPacketsTTL, time.Now)
+		// Fonts took 10 of the start's 15 seconds; a slot frees at 5 s.
+		budget := 5 * time.Second
+		slotFrees := time.Now().Add(budget)
+		readStagedSubtitleTrack = func(context.Context, string, *embeddedsub.Index, uint64) ([]embeddedsub.Packet, error) {
+			if time.Now().Before(slotFrees) {
+				return nil, embeddedsub.ErrReadBusy
+			}
+			lateReads.Add(1)
+			return []embeddedsub.Packet{{Data: []byte("late")}}, nil
+		}
+		idx := &embeddedsub.Index{Size: 1 << 30, ModTime: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)}
+		ctx, cancel := context.WithTimeout(t.Context(), budget)
+		defer cancel()
+		if _, err := readStagedSubtitlePackets(ctx, "/media/show/S01E03.mkv", idx, 3); err == nil {
+			t.Fatal("start staged a track it had no budget left to wait for")
+		}
+		time.Sleep(time.Minute) //nolint:forbidigo // Fake clock inside the synctest bubble.
+		synctest.Wait()
+		if n := lateReads.Load(); n != 0 {
+			t.Fatalf("%d reads started after the start's budget ran out", n)
+		}
+	})
+}
+
+// TestStagedPacketCacheKeepsNoSpareSlots pins that a kept read holds exactly
+// its packets, not the spare capacity it was appended into.
+func TestStagedPacketCacheKeepsNoSpareSlots(t *testing.T) {
+	cache := newStagedPacketCache(stagedPacketsMaxBytes, stagedPacketsTTL, time.Now)
+	packets := make([]embeddedsub.Packet, 1, 64)
+	cache.put("k", packets)
+	kept, ok := cache.get("k")
+	if !ok {
+		t.Fatal("cache dropped the read")
+	}
+	if cap(kept) != 1 {
+		t.Fatalf("cache kept %d packet slots for 1 packet", cap(kept))
+	}
+}

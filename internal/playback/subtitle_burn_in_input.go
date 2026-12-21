@@ -185,6 +185,15 @@ func stageBurnInSubtitleFiles(ctx context.Context, opts TranscodeOpts, idx *embe
 	return err
 }
 
+// readStagedSubtitleTrackWithin gives one read attempt the whole read
+// deadline. A busy slot answers at once, so the wait for a slot never eats
+// into the time of the read that gets one.
+func readStagedSubtitleTrackWithin(ctx context.Context, path string, idx *embeddedsub.Index, number uint64) ([]embeddedsub.Packet, error) {
+	ctx, cancel := context.WithTimeout(ctx, stageSubtitleReadTimeout)
+	defer cancel()
+	return readStagedSubtitleTrack(ctx, path, idx, number)
+}
+
 // readStagedSubtitlePackets reads a whole track through the index, shared
 // with every other start staging it now, or returns the packets a finished
 // read kept. The read runs to its own deadline when the start that began it
@@ -200,14 +209,16 @@ func readStagedSubtitlePackets(ctx context.Context, path string, idx *embeddedsu
 		if packets, ok := stagedSubtitlePackets.get(key); ok {
 			return packets, nil
 		}
-		// Waiting for a read slot keeps the start's own budget: only a read
-		// that got one runs to the longer deadline, so a busy process isn't
-		// left with retries no start waits for.
+		// Waiting for a read slot keeps what is left of the start's own
+		// budget: only a read that got a slot runs to the longer deadline,
+		// so a busy process isn't left with retries no start waits for.
 		admitBy := time.Now().Add(stageSubtitleTimeout)
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stageSubtitleReadTimeout)
-		defer cancel()
+		if deadline, ok := ctx.Deadline(); ok && deadline.Before(admitBy) {
+			admitBy = deadline
+		}
+		detached := context.WithoutCancel(ctx)
 		for {
-			packets, err := readStagedSubtitleTrack(ctx, path, idx, number)
+			packets, err := readStagedSubtitleTrackWithin(detached, path, idx, number)
 			if !errors.Is(err, embeddedsub.ErrReadBusy) {
 				if err != nil {
 					return nil, err
@@ -215,13 +226,13 @@ func readStagedSubtitlePackets(ctx context.Context, path string, idx *embeddedsu
 				stagedSubtitlePackets.put(key, packets)
 				return packets, nil
 			}
-			if !time.Now().Before(admitBy) {
+			wait := time.Until(admitBy)
+			if wait <= 0 {
 				return nil, err
 			}
-			select {
-			case <-ctx.Done():
-				return nil, ctx.Err()
-			case <-time.After(stageSubtitleBusyRetry):
+			<-time.After(min(wait, stageSubtitleBusyRetry))
+			if !time.Now().Before(admitBy) {
+				return nil, err
 			}
 		}
 	})
@@ -329,6 +340,9 @@ func (c *stagedPacketCache) get(key string) ([]embeddedsub.Packet, bool) {
 }
 
 func (c *stagedPacketCache) put(key string, packets []embeddedsub.Packet) {
+	// An exact-length copy frees the spare slots a read appended into, so
+	// the size below is all the entry keeps alive.
+	packets = append(make([]embeddedsub.Packet, 0, len(packets)), packets...)
 	size := stagedPacketBytes(packets)
 	if size > c.maxBytes {
 		return
