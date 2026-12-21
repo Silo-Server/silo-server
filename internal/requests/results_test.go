@@ -286,6 +286,11 @@ func TestForcedPairOnOneConnection(t *testing.T) {
 		t.Errorf("another account's actions changed the fallback: %+v %v", got.Versions, err)
 	}
 	st.settings.ForceDualQuality = true
+	req := Request{MediaType: MediaTypeMovie, TMDBID: 550, RequestedByUserID: viewer.UserID, RequestedByProfileID: viewer.ProfileID, Source: SourceDirect}
+	choices, _, err := s.selectOptions(ctx, req, viewer, false, "", nil)
+	if err != nil || len(choices.RequiredResults) != 2 {
+		t.Errorf("unrelated rule made a forced fallback optional: %+v %v", choices.RequiredResults, err)
+	}
 	rules[hd] = VersionRule{Allowed: new(true)}
 	st.routes = []Route{{ID: "fallback-movie", MediaType: MediaTypeMovie, Enabled: true, IsFallback: true,
 		Actions: []RouteAction{{Slot: legacyStandardSlot, IntegrationID: in.ID, VariantID: "first", Required: true}, {Slot: versionUHD, Skip: true}}}}

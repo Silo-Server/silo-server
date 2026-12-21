@@ -669,21 +669,6 @@ type Integration struct {
 	PluginConfig        map[string]any `json:"plugin_config"`
 }
 
-type FulfillmentResult struct {
-	IntegrationKind string
-	ExternalID      string
-	ExternalStatus  string
-}
-
-type FulfillmentStatus struct {
-	Status          Status
-	Outcome         Outcome
-	IntegrationKind string
-	ExternalID      string
-	ExternalStatus  string
-	Message         string
-}
-
 type ReconcileResult struct {
 	Checked     int `json:"checked"`
 	Submitted   int `json:"submitted"`

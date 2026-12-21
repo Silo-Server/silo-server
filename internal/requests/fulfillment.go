@@ -650,6 +650,13 @@ func planByOwner(ctx context.Context, resolver FulfillmentResolver, req Request,
 }
 
 func selectedDestinations(eligible []Integration, picks []chosenAction, uhd bool, revisions []int64) ([]destinationPlan, bool, error) {
+	// An imported fallback still requires the authorized tier when an
+	// unrelated rule uses named actions. Named variants retain their policy.
+	for i, a := range picks {
+		if a.VariantID == "" && a.Slot == versionUHD && uhd {
+			picks[i].Required = true
+		}
+	}
 	if !slices.ContainsFunc(picks, func(a chosenAction) bool { return a.Required }) {
 		return nil, true, errors.New("no required action was selected")
 	}

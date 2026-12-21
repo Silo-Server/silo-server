@@ -2,21 +2,25 @@ package autoscan
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
-	"github.com/Silo-Server/silo-server/internal/requests/arrclient"
 )
 
 // rootFolderTimeout is generous: Radarr/Sonarr compute unmappedFolders by
 // scanning every root folder (often slow network shares), so a large library's
-// /api/v3/rootfolder can take 20-30s+ — well past arrclient's 30s default.
+// /api/v3/rootfolder can take more than 30 seconds.
 const rootFolderTimeout = 2 * time.Minute
 
 type arrRootFolderClient struct{ httpClient *http.Client }
 
-// NewArrRootFolderClient returns a RootFolderClient backed by the shared arrclient.
+// NewArrRootFolderClient provides the two reads needed for autoscan setup.
 // When no client is given it uses a long timeout, since the root-folder scan is slow.
 func NewArrRootFolderClient(httpClient *http.Client) RootFolderClient {
 	if httpClient == nil {
@@ -26,9 +30,10 @@ func NewArrRootFolderClient(httpClient *http.Client) RootFolderClient {
 }
 
 func (c *arrRootFolderClient) RootFolders(ctx context.Context, baseURL, apiKey string) ([]string, error) {
-	client := arrclient.New(baseURL, apiKey, c.httpClient)
-	folders, err := arrclient.ListRootFolders(ctx, client)
-	if err != nil {
+	var folders []struct {
+		Path string `json:"path"`
+	}
+	if err := getArrJSON(ctx, c.httpClient, baseURL, apiKey, "/api/v3/rootfolder", &folders); err != nil {
 		return nil, err
 	}
 	paths := make([]string, 0, len(folders))
@@ -51,14 +56,50 @@ const statusTimeout = 10 * time.Second
 // a liveness probe).
 func (c *arrRootFolderClient) SystemStatus(ctx context.Context, baseURL, apiKey string) (string, error) {
 	httpClient := &http.Client{Timeout: statusTimeout}
-	client := arrclient.New(baseURL, apiKey, httpClient)
 	var status struct {
 		Version string `json:"version"`
 	}
-	if err := client.GetJSON(ctx, "/api/v3/system/status", &status); err != nil {
+	if err := getArrJSON(ctx, httpClient, baseURL, apiKey, "/api/v3/system/status", &status); err != nil {
 		return "", err
 	}
 	return status.Version, nil
+}
+
+func getArrJSON(ctx context.Context, client *http.Client, baseURL, apiKey, path string, dest any) error {
+	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	apiKey = strings.TrimSpace(apiKey)
+	if baseURL == "" {
+		return errors.New("arr: base url is required")
+	}
+	if apiKey == "" {
+		return errors.New("arr: api key is required")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+path, http.NoBody)
+	if err != nil {
+		return fmt.Errorf("arr: create request: %w", err)
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("X-Api-Key", apiKey)
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("arr: request failed: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	body := io.LimitReader(resp.Body, 1<<20)
+	if resp.StatusCode >= http.StatusBadRequest {
+		raw, _ := io.ReadAll(body)
+		if message := strings.TrimSpace(string(raw)); message != "" {
+			return fmt.Errorf("arr: HTTP %d: %s", resp.StatusCode, message)
+		}
+		return fmt.Errorf("arr: HTTP %d", resp.StatusCode)
+	}
+	if resp.StatusCode == http.StatusNoContent {
+		return nil
+	}
+	if err := json.NewDecoder(body).Decode(dest); err != nil {
+		return fmt.Errorf("arr: decode response: %w", err)
+	}
+	return nil
 }
 
 type catalogFolderLister struct{ repo *catalog.FolderRepository }
