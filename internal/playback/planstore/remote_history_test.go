@@ -213,33 +213,54 @@ func TestRemoteHistorySurvivesStopCleanupDB(t *testing.T) {
 			t.Fatalf("%s: follower lost its stop identity: %+v, %v", stage, p, err)
 		}
 	}
-	check("before claim")
-	if won, err := plans.ClaimStopFinalization(ctx, session, time.Now().Add(time.Minute)); err != nil || !won {
-		t.Fatalf("claim after attempt expiry: %t, %v", won, err)
+	claim := func(want bool) {
+		t.Helper()
+		if won, err := plans.ClaimStopFinalization(ctx, session, time.Now().Add(time.Minute)); err != nil || won != want {
+			t.Fatalf("claim won=%t err=%v, want won=%t", won, err, want)
+		}
 	}
+	replay := func() playback.StopReceiptV3 {
+		t.Helper()
+		got, first, err := plans.StopAttempt(ctx, session, receipt.StopID, nil)
+		if err != nil || first {
+			t.Fatalf("replay first=%t err=%v", first, err)
+		}
+		return got
+	}
+	check("before claim")
+	claim(true)
 	if _, err := pool.Exec(ctx, "UPDATE playback_v3_attempts SET stopped_at=NOW()-interval '1 hour' WHERE session_id=$1", session); err != nil {
 		t.Fatal(err)
 	}
 	check("during finalization")
-	if won, err := plans.ClaimStopFinalization(ctx, session, time.Now().Add(time.Minute)); err != nil || won {
-		t.Errorf("second claim during retained lease: won=%t err=%v", won, err)
-	}
-	if replay, first, err := plans.StopAttempt(ctx, session, receipt.StopID, nil); err != nil || first || replay.FinalizingUntil.IsZero() {
-		t.Errorf("could not replay the retained lease: %+v, %v", replay, err)
+	claim(false)
+	if got := replay(); got.FinalizingUntil.IsZero() {
+		t.Errorf("could not replay the retained lease: %+v", got)
 	}
 	if err := plans.SaveAttempt(ctx, *attempt); !errors.Is(err, playback.ErrPlaybackAttemptExistsV3) {
 		t.Fatalf("expired attempt reused during finalization: %v", err)
 	}
+	// The first replica died. A waiting replica must be able to read the
+	// lapsed lease and take it over even if cleanup runs between the two.
+	lapsed := time.Now().Add(-time.Second).Truncate(time.Microsecond)
+	if _, err := pool.Exec(ctx, `UPDATE playback_v3_attempts
+		SET stop_receipt=jsonb_set(stop_receipt, '{finalizing_until}', to_jsonb($2::timestamptz))
+		WHERE session_id=$1`, session, lapsed); err != nil {
+		t.Fatal(err)
+	}
+	if got := replay(); !got.FinalizingUntil.Equal(lapsed) {
+		t.Errorf("waiter could not read the lapsed lease: %+v", got)
+	}
+	sweep()
+	claim(true)
 	receipt.Finalized = true
 	receipt.HistoryID = uuid.NewString()
 	if err := plans.RecordStopReceipt(ctx, session, receipt); err != nil {
 		t.Fatal(err)
 	}
-	if won, err := plans.ClaimStopFinalization(ctx, session, time.Now().Add(time.Minute)); err != nil || won {
-		t.Errorf("late claim after finalization: won=%t err=%v", won, err)
-	}
-	if replay, first, err := plans.StopAttempt(ctx, session, receipt.StopID, nil); err != nil || first || !replay.Finalized || replay.HistoryID != receipt.HistoryID {
-		t.Errorf("waiter missed the committed history: %+v, %v", replay, err)
+	claim(false)
+	if got := replay(); !got.Finalized || got.HistoryID != receipt.HistoryID {
+		t.Errorf("waiter missed the committed history: %+v", got)
 	}
 	if _, _, err := plans.StopAttempt(ctx, session, uuid.NewString(), nil); !errors.Is(err, playback.ErrSessionNotFound) {
 		t.Errorf("replayed an unrelated stop after expiry: %v", err)
