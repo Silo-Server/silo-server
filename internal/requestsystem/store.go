@@ -299,6 +299,7 @@ type ListFilter struct {
 	// AppKeyID keeps what one connected app made.
 	AppKeyID string
 	Approval pluginv1.RequestApproval
+	Phase    pluginv1.RequestPhase
 	// MediaTypes keeps records of these types; nil keeps all.
 	MediaTypes []string
 	// OpenOnly leaves out done, ended and removed records. A request that was
@@ -341,6 +342,9 @@ func (s *Store) ListRecords(ctx context.Context, owner Owner, filter ListFilter,
 	}
 	if filter.Approval != approvalUnset {
 		add("r.approval = ?", approvalText(filter.Approval))
+	}
+	if filter.Phase != phaseUnset {
+		add("r.phase = ?", phaseText(filter.Phase))
 	}
 	if filter.AppKeyID != "" {
 		add("r.app_key_id = ?", filter.AppKeyID)

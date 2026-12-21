@@ -82,3 +82,12 @@ func (s *Service) CheckRequestAccess(ctx context.Context, viewer Viewer) error {
 	}
 	return s.ensureViewerRequestsAllowed(ctx, viewer)
 }
+
+// AttachLibrary fills in, for requests another system made, what the library
+// holds of their titles: the content ID and the progress of their seasons.
+func (s *Service) AttachLibrary(ctx context.Context, reqs ...*Request) error {
+	if len(reqs) == 0 {
+		return nil
+	}
+	return s.attachLibraryContent(ctx, reqs...)
+}

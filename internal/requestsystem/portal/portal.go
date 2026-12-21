@@ -240,6 +240,25 @@ func (s *Service) Status(ctx context.Context, viewer Viewer) (*Status, error) {
 	return out, nil
 }
 
+// Active returns the active system, nil while the built-in one runs.
+func (s *Service) Active(ctx context.Context) (*System, error) { return s.systems.Active(ctx) }
+
+// Delivered returns the newest delivered requests of one person, or of
+// everyone, without the plugin's private data. It is for lists that show
+// titles, not requests: the caller applies what a viewer may see.
+func (s *Service) Delivered(ctx context.Context, person *requestsystem.Person, limit int) ([]*pluginv1.RequestRecord, error) {
+	system, err := s.active(ctx)
+	if err != nil {
+		return nil, err
+	}
+	filter := requestsystem.ListFilter{Phase: pluginv1.RequestPhase_REQUEST_PHASE_DONE}
+	if person != nil {
+		filter.AccountID, filter.ProfileID = person.AccountID, person.ProfileID
+	}
+	records, _, err := s.records.ListRecords(ctx, system.Owner, filter, nil, limit)
+	return records, err
+}
+
 func (s *Service) active(ctx context.Context) (*System, error) {
 	system, err := s.systems.Active(ctx)
 	if err == nil && system == nil {
