@@ -124,7 +124,7 @@ func TestVAAPIToneMapsHDROnVulkan(t *testing.T) {
 		if decoded := argsFor(kind, true, ""); !strings.Contains(decoded, "-vf format=p010le,"+tonemap.VAAPIDerivedUploadFilter+","+tonemap.VulkanFilter(kind, 1080)) {
 			t.Fatalf("%s software-decode graph does not upload to VAAPI: %s", kind, decoded)
 		}
-		download := tonemap.VulkanDownloadFilter(kind, 1080)
+		download := tonemap.VulkanDownloadFilter(kind, tonemap.VulkanSize{Height: 1080})
 		if strings.Contains(download, "hwdownload") || !strings.HasSuffix(download, ",format=nv12") {
 			t.Fatalf("%s subtitle graph should request NV12 directly from libplacebo: %s", kind, download)
 		}
@@ -132,7 +132,7 @@ func TestVAAPIToneMapsHDROnVulkan(t *testing.T) {
 			t.Fatalf("%s text burn-in graph does not render on the CPU and upload to VAAPI: %s", kind, text)
 		}
 		bitmap := argsFor(kind, false, "dvd_subtitle")
-		wantBitmap := "[0:v:0]" + tonemap.VulkanDownloadFilter(kind, 0) + "[vmain];[vmain][0:s:0]overlay=eof_action=pass,scale=-2:1080,format=nv12," +
+		wantBitmap := "[0:v:0]" + tonemap.VulkanDownloadFilter(kind, tonemap.VulkanSize{}) + "[vmain];[vmain][0:s:0]overlay=eof_action=pass,scale=-2:1080,format=nv12," +
 			tonemap.VAAPIDerivedUploadFilter + "," + metadata + "[vout]"
 		if !strings.Contains(bitmap, "-filter_complex "+wantBitmap+" ") {
 			t.Fatalf("%s bitmap burn-in graph:\n got %s\nwant %s", kind, bitmap, wantBitmap)
@@ -147,6 +147,46 @@ func TestVAAPIToneMapsHDROnVulkan(t *testing.T) {
 	sdr := argsFor(tonemap.SourceSDRBT2020, false, "")
 	if strings.Contains(sdr, "vulkan") || strings.Contains(sdr, tonemap.HardwareFilterLibplacebo) || !strings.Contains(sdr, "-filter_hw_device hw") {
 		t.Fatalf("SDR base layer graph reaches Vulkan: %s", sdr)
+	}
+}
+
+func TestVulkanPreservesVisibleUHDFrame(t *testing.T) {
+	opts := vulkanQueueStartupOpts(t)
+	opts.SourceVideoHeight, opts.TargetResolution = 1600, "1600p"
+	opts.SubtitleBurnIn, opts.SubtitleCodec, opts.SubtitleTrackIndex = true, "ass", 0
+	const frame = "scale_vaapi=w=3840:h=1600:format=p010,hwmap=derive_device=drm"
+	for _, graph := range []string{toneMapScaleFilter(opts), toneMappedTextSubtitleFilter(opts)} {
+		if !strings.Contains(graph, frame) {
+			t.Fatalf("native width depends on decoder padding: %s", graph)
+		}
+	}
+	for _, tc := range []struct{ label, size string }{
+		{"800p", "w=1920:h=800:"},
+		{"1080p", "w=2592:h=1080:"},
+	} {
+		opts.TargetResolution = tc.label
+		for _, graph := range []string{toneMapScaleFilter(opts), toneMappedTextSubtitleFilter(opts)} {
+			if !strings.Contains(graph, "scale_vaapi="+tc.size+"format=p010,") {
+				t.Fatalf("wrong visible film size for %s: %s", tc.label, graph)
+			}
+		}
+	}
+	opts.TargetResolution = "1600p"
+	opts.ToneMapSourceKind = tonemap.SourceDolbyVision
+	opts.ToneMapDVConfigPresent, opts.ToneMapDVBLCompatIDPresent = true, true
+	opts.ToneMapDVBLPresent, opts.ToneMapDVRPUPresent = true, true
+	if graph := toneMapScaleFilter(opts); !strings.Contains(graph, frame) || !strings.Contains(graph, ":apply_dolbyvision=1,") {
+		t.Fatalf("Dolby Vision did not receive the visible source frame: %s", graph)
+	}
+	opts.TargetResolution = "800p"
+	for _, graph := range []string{toneMapScaleFilter(opts), toneMappedTextSubtitleFilter(opts)} {
+		if !strings.Contains(graph, frame) || !strings.Contains(graph, "libplacebo=w=round(iw*800/ih/2)*2:h=800:") {
+			t.Fatalf("expected the visible source size until RPU processing: %s", graph)
+		}
+	}
+	opts.ToneMapPreflightRequired = true
+	if graph := toneMapScaleFilter(opts); !strings.Contains(graph, "scale_vaapi=format=p010,") {
+		t.Fatalf("changed the preflight route: %s", graph)
 	}
 }
 

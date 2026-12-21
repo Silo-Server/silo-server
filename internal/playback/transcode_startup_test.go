@@ -1078,6 +1078,26 @@ func TestVulkanQueueStartupFallback(t *testing.T) {
 	}
 }
 
+func TestVulkanQueueNativeCroppedUHD(t *testing.T) {
+	opts := vulkanQueueStartupOpts(t)
+	for _, h := range []int{1440, 1600, 2158, 2160} {
+		opts.SourceVideoHeight = h
+		// The 4K menu entry retains a scope film's probed height.
+		source := SourceDescriptorV3{Width: opts.SourceVideoWidth, Height: h, BitrateKbps: 40_000}
+		rung, _ := ladderRungForLabelV3(QualityRung2160pMediumV3)
+		opts.TargetResolution = compoundRungQualityResultV3(rung, source, 0, nil).Label
+		if !opts.VulkanQueueCandidate() {
+			t.Fatalf("native %dp film did not qualify", h)
+		}
+	}
+	for _, tc := range []struct{ source, target int }{{1438, 1438}, {1601, 1601}, {2162, 2162}, {1600, 2160}, {1600, 800}} {
+		opts.SourceVideoHeight, opts.TargetResolution = tc.source, heightLabel(tc.target)
+		if opts.VulkanQueueCandidate() {
+			t.Fatalf("unexpected queue from %dp to %dp", tc.source, tc.target)
+		}
+	}
+}
+
 func TestVulkanQueueStartupCleanup(t *testing.T) {
 	for _, cancellation := range []bool{false, true} {
 		synctest.Test(t, func(t *testing.T) {

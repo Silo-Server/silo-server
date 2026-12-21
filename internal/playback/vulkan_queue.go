@@ -11,7 +11,8 @@ import (
 )
 
 // VulkanQueueCandidate limits the extra frame of buffering to fresh local
-// native UHD VAAPI streams. Hardware and FFmpeg checks follow GPU allocation.
+// native UHD VAAPI streams, including films with cropped bars. Hardware
+// and FFmpeg checks follow GPU allocation.
 func (opts TranscodeOpts) VulkanQueueCandidate() bool {
 	const integrated = "integrated"
 	if !opts.FastStart || opts.ExecutionMode != integrated || opts.Reconstructed || opts.AvoidHWDevice != "" ||
@@ -22,7 +23,8 @@ func (opts TranscodeOpts) VulkanQueueCandidate() bool {
 	}
 	if opts.ToneMapMode != tonemap.ModeHardware || !vaapiVulkanToneMap(opts) || opts.ToneMapPreflightRequired ||
 		opts.SoftwareVideoDecode || opts.softwareEncode || !opts.SourceVideoProgressive || !sourceIsHEVCMain10(opts) ||
-		opts.SourceVideoWidth != 3840 || opts.SourceVideoHeight != 2160 || opts.TargetResolution != transcodeResolution2160p ||
+		opts.SourceVideoWidth != 3840 || opts.SourceVideoHeight < 1440 || opts.SourceVideoHeight > 2160 ||
+		opts.SourceVideoHeight%2 != 0 || opts.TargetResolution != heightLabel(opts.SourceVideoHeight) ||
 		opts.TargetBitrateKbps <= 0 || effectiveTargetVideoCodec(opts) != transcodeCodecHEVC {
 		return false
 	}

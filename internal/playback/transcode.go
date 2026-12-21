@@ -3014,11 +3014,8 @@ func toneMapScaleFilter(opts TranscodeOpts) string {
 				return softwareToneMapUploadFilter(opts) + tonemap.IntelFilter(opts.ToneMapFilter, opts.ToneMapSourceKind, height) + "," + tonemap.HDRMetadataRemovalFilter()
 			}
 			if vaapiVulkanToneMap(opts) {
-				height, _ := scaleTargetHeight(opts.TargetResolution)
-				if opts.vulkanQueue {
-					return tonemap.QueuedVulkanFilter(opts.ToneMapSourceKind, height) + "," + tonemap.HDRMetadataRemovalFilter()
-				}
-				return softwareToneMapUploadFilter(opts) + tonemap.VulkanFilter(opts.ToneMapSourceKind, height) + "," + tonemap.HDRMetadataRemovalFilter()
+				filter := tonemap.VulkanPlaybackFilter(opts.ToneMapSourceKind, opts.vulkanSize(), opts.vulkanQueue)
+				return softwareToneMapUploadFilter(opts) + filter + "," + tonemap.HDRMetadataRemovalFilter()
 			}
 			return softwareToneMapUploadFilter(opts) + tonemap.VAAPIFilter(opts.ToneMapSourceKind) + "," + vaapiScaleFilter(opts.TargetResolution) + "," + tonemap.HDRMetadataRemovalFilter()
 		case transcodeHWNVENC:
@@ -3071,8 +3068,7 @@ func toneMappedTextSubtitleFilter(opts TranscodeOpts) string {
 		return softwareToneMapUploadFilter(opts) + intelTextSubtitleFilter(opts.ToneMapFilter, opts.ToneMapSourceKind, opts.TargetResolution) + ",hwdownload,format=nv12," + subFilter + ",format=nv12,hwupload,hwmap=derive_device=qsv:mode=read+write,format=qsv," + tonemap.HDRMetadataRemovalFilter()
 	case transcodeHWVAAPI:
 		if vaapiVulkanToneMap(opts) {
-			height, _ := scaleTargetHeight(opts.TargetResolution)
-			return softwareToneMapUploadFilter(opts) + tonemap.VulkanDownloadFilter(opts.ToneMapSourceKind, height) + "," + subFilter + ",format=nv12," + tonemap.VAAPIDerivedUploadFilter + "," + tonemap.HDRMetadataRemovalFilter()
+			return softwareToneMapUploadFilter(opts) + tonemap.VulkanDownloadFilter(opts.ToneMapSourceKind, opts.vulkanSize()) + "," + subFilter + ",format=nv12," + tonemap.VAAPIDerivedUploadFilter + "," + tonemap.HDRMetadataRemovalFilter()
 		}
 		var filter string
 		if vaapiOpenCLToneMap(opts) {
@@ -3145,7 +3141,7 @@ func appendToneMappedBitmapSubtitleArgs(args []string, opts TranscodeOpts) []str
 			if scaleBeforeOverlay {
 				height, _ = scaleTargetHeight(opts.TargetResolution)
 			}
-			mainFilters := softwareToneMapUploadFilter(opts) + tonemap.VulkanDownloadFilter(opts.ToneMapSourceKind, height)
+			mainFilters := softwareToneMapUploadFilter(opts) + tonemap.VulkanDownloadFilter(opts.ToneMapSourceKind, tonemap.VulkanSize{Height: height})
 			graph = bitmapSubtitleGraph(opts, subInput, mainFilters,
 				joinFilters(after, "format=nv12,"+tonemap.VAAPIDerivedUploadFilter, tonemap.HDRMetadataRemovalFilter()))
 		} else {
@@ -3253,6 +3249,26 @@ func openCLBitmapSubtitleGraph(opts TranscodeOpts, subInput string) string {
 // the probe selects on Intel GPUs.
 func vaapiOpenCLToneMap(opts TranscodeOpts) bool {
 	return opts.HWAccel == transcodeHWVAAPI && tonemap.OpenCLToneMaps(opts.ToneMapFilter, opts.ToneMapSourceKind)
+}
+
+// VAAPI leaves a top crop on the decoded surface. Derive the scaled
+// width from the visible frame instead of including those hidden rows.
+func (opts TranscodeOpts) vulkanSize() tonemap.VulkanSize {
+	height, _ := scaleTargetHeight(opts.TargetResolution)
+	size := tonemap.VulkanSize{Height: height}
+	if opts.SoftwareVideoDecode || opts.softwareEncode || opts.preparedFileEncode || opts.ToneMapPreflightRequired ||
+		!opts.SourceVideoProgressive || !sourceIsHEVCMain10(opts) || !opts.vulkanQueueSource() ||
+		opts.SourceVideoWidth != 3840 || opts.SourceVideoHeight < 1440 || opts.SourceVideoHeight >= 2160 || opts.SourceVideoHeight%2 != 0 ||
+		height == 0 || height > opts.SourceVideoHeight {
+		return size
+	}
+	size.VAAPIHeight = height
+	if opts.ToneMapSourceKind == tonemap.SourceDolbyVision {
+		// Apply the crop only. libplacebo resizes after RPU processing.
+		size.VAAPIHeight = opts.SourceVideoHeight
+	}
+	size.VAAPIWidth = scaledEvenWidth(opts.SourceVideoWidth, opts.SourceVideoHeight, size.VAAPIHeight)
+	return size
 }
 
 // vaapiVulkanToneMap reports whether a VAAPI recipe tone maps on Vulkan, as
