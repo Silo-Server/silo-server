@@ -19,7 +19,7 @@ func TestCommitTakesThePersonFromTheTokenAloneDB(t *testing.T) {
 	record := w.new(who, request(waiting))
 
 	key := uuid.NewString()
-	start, err := w.store.StartAction(t.Context(), w.owner, action(approver, approve, record, key), lease)
+	start, err := w.store.StartAction(t.Context(), w.owner, action(approver, approve, record, key), "", lease)
 	if err != nil {
 		t.Fatal(err)
 	}

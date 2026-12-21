@@ -174,7 +174,7 @@ func TestRequestServerProcess(t *testing.T) {
 			}
 			var response *pluginv1.RequestActionResponse
 			if err == nil {
-				response, err = store.Act(t.Context(), requestOwner, client, req)
+				response, err = store.Act(t.Context(), requestOwner, client, req, "")
 			}
 			if err != nil {
 				r.Error = err.Error()

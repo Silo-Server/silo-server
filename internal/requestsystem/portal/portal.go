@@ -74,6 +74,8 @@ type Systems interface {
 // implements it.
 type Access interface {
 	CheckRequestAccess(ctx context.Context, viewer mediarequests.Viewer) error
+	CheckTitleAccess(ctx context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, tmdbID int) error
+	SeesHousehold(ctx context.Context, viewer mediarequests.Viewer) (bool, error)
 	CheckTitleRequest(ctx context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, tmdbID int) (*mediarequests.RequestTitle, error)
 }
 
@@ -97,7 +99,8 @@ type Records interface {
 	GetRecords(ctx context.Context, owner requestsystem.Owner, ids []string) ([]*pluginv1.RequestRecord, error)
 	TitleRecords(ctx context.Context, owner requestsystem.Owner, titles []*pluginv1.RequestTitle) ([][]*pluginv1.RequestRecord, error)
 	ListRecords(ctx context.Context, owner requestsystem.Owner, filter requestsystem.ListFilter, after *requestsystem.Cursor, limit int) ([]*pluginv1.RequestRecord, *requestsystem.Cursor, error)
-	Act(ctx context.Context, owner requestsystem.Owner, plugin requestsystem.Plugin, req *pluginv1.RequestActionRequest) (*pluginv1.RequestActionResponse, error)
+	MadeByApp(ctx context.Context, owner requestsystem.Owner, appKeyID string, ids []string) (map[string]bool, error)
+	Act(ctx context.Context, owner requestsystem.Owner, plugin requestsystem.Plugin, req *pluginv1.RequestActionRequest, appKeyID string) (*pluginv1.RequestActionResponse, error)
 }
 
 // Service is the portal.
@@ -129,12 +132,40 @@ func (v Viewer) person() requestsystem.Person {
 // one profile and never as an approver.
 func (v Viewer) connectedApp() bool { return v.GrantedAppKeyID != "" }
 
-func (v Viewer) owns(record *pluginv1.RequestRecord) bool {
-	return record.GetAccountId() == strconv.Itoa(v.UserID) && (!v.connectedApp() || record.GetProfileId() == v.ProfileID)
-}
-
 // held is what the viewer holds for each media type they were asked about.
 type held map[string][]*pluginv1.RequestGrant
+
+// reach is which records count as the viewer's own to see and manage.
+type reach struct {
+	viewer    Viewer
+	household bool            // every profile of the account, not just theirs
+	app       map[string]bool // for a connected app, the records it made
+}
+
+func (s *Service) reach(ctx context.Context, system *System, viewer Viewer, records ...*pluginv1.RequestRecord) (reach, error) {
+	out := reach{viewer: viewer}
+	var err error
+	if !viewer.connectedApp() {
+		out.household, err = s.access.SeesHousehold(ctx, viewer.Viewer)
+		return out, err
+	}
+	ids := make([]string, len(records))
+	for i, record := range records {
+		ids[i] = record.GetId()
+	}
+	out.app, err = s.records.MadeByApp(ctx, system.Owner, viewer.GrantedAppKeyID, ids)
+	return out, err
+}
+
+func (r reach) owns(record *pluginv1.RequestRecord) bool {
+	if record.GetAccountId() != strconv.Itoa(r.viewer.UserID) {
+		return false
+	}
+	if r.viewer.connectedApp() && !r.app[record.GetId()] {
+		return false
+	}
+	return r.household || record.GetProfileId() == r.viewer.ProfileID
+}
 
 func (h held) level(mediaType, key string) pluginv1.RequestPermissionLevel {
 	for _, grant := range h[mediaType] {
@@ -224,8 +255,9 @@ type Record struct {
 
 // show returns the record without the plugin's private data and with only the
 // actions the viewer may take, or nil when they may not see it.
-func (s *Service) show(viewer Viewer, grants held, record *pluginv1.RequestRecord) *Record {
-	if !viewer.owns(record) && !mayApprove(viewer, grants, record.GetTitle().GetMediaType()) {
+func (s *Service) show(own reach, grants held, record *pluginv1.RequestRecord) *Record {
+	viewer := own.viewer
+	if !own.owns(record) && !mayApprove(viewer, grants, record.GetTitle().GetMediaType()) {
 		return nil
 	}
 	out := proto.CloneOf(record)
@@ -233,25 +265,25 @@ func (s *Service) show(viewer Viewer, grants held, record *pluginv1.RequestRecor
 	out.UniqueKeys = nil
 	out.DueAt = nil
 	out.Actions = slices.DeleteFunc(out.Actions, func(action *pluginv1.RequestAction) bool {
-		return !mayAct(viewer, grants, record, action)
+		return !mayAct(own, grants, record, action)
 	})
-	return &Record{RequestRecord: out, Mine: viewer.owns(record) && record.GetProfileId() == viewer.ProfileID}
+	return &Record{RequestRecord: out, Mine: own.owns(record) && record.GetProfileId() == viewer.ProfileID}
 }
 
 // mayAct applies the rule of an action's kind, and the permission it names.
-func mayAct(viewer Viewer, grants held, record *pluginv1.RequestRecord, action *pluginv1.RequestAction) bool {
+func mayAct(own reach, grants held, record *pluginv1.RequestRecord, action *pluginv1.RequestAction) bool {
 	mediaType := record.GetTitle().GetMediaType()
-	approver := mayApprove(viewer, grants, mediaType)
+	approver := mayApprove(own.viewer, grants, mediaType)
 	switch action.GetKind() {
 	case kindApprove, kindDecline:
 		return approver
 	case kindCancel:
-		return viewer.owns(record) || approver
+		return own.owns(record) || approver
 	case kindRetry, kindOther:
 		if action.GetKind() == kindOther && action.GetPermission() == "" {
 			return false
 		}
-		return (viewer.owns(record) || approver) && (action.GetPermission() == "" || grants.has(mediaType, action.GetPermission()))
+		return (own.owns(record) || approver) && (action.GetPermission() == "" || grants.has(mediaType, action.GetPermission()))
 	}
 	return false
 }
@@ -260,7 +292,8 @@ func mayAct(viewer Viewer, grants held, record *pluginv1.RequestRecord, action *
 type View string
 
 const (
-	// ViewMine lists the household's requests, as the built-in system does.
+	// ViewMine lists the household's requests, as the built-in system does,
+	// or only the profile's own (see reach).
 	ViewMine View = "mine"
 	// ViewQueue lists what waits for an approver.
 	ViewQueue View = "queue"
@@ -280,8 +313,12 @@ func (s *Service) List(ctx context.Context, viewer Viewer, view View, after *req
 	}
 	filter := requestsystem.ListFilter{}
 	if view == ViewMine {
-		filter.AccountID = viewer.UserID
-		if viewer.connectedApp() {
+		own, err := s.reach(ctx, system, viewer)
+		if err != nil {
+			return nil, nil, err
+		}
+		filter.AccountID, filter.AppKeyID = viewer.UserID, viewer.GrantedAppKeyID
+		if !own.household {
 			filter.ProfileID = viewer.ProfileID
 		}
 	} else {
@@ -299,9 +336,13 @@ func (s *Service) List(ctx context.Context, viewer Viewer, view View, after *req
 	if err != nil {
 		return nil, nil, err
 	}
+	own, err := s.reach(ctx, system, viewer, records...)
+	if err != nil {
+		return nil, nil, err
+	}
 	out := make([]*Record, 0, len(records))
 	for _, record := range records {
-		if shown := s.show(viewer, grants, record); shown != nil {
+		if shown := s.show(own, grants, record); shown != nil {
 			out = append(out, shown)
 		}
 	}
@@ -314,30 +355,34 @@ func (s *Service) Get(ctx context.Context, viewer Viewer, id string) (*Record, e
 	if err != nil {
 		return nil, err
 	}
-	_, shown, _, err := s.find(ctx, system, viewer, id)
+	_, shown, _, _, err := s.find(ctx, system, viewer, id)
 	if err != nil {
 		return nil, err
 	}
 	return shown, s.name(ctx, []*Record{shown})
 }
 
-func (s *Service) find(ctx context.Context, system *System, viewer Viewer, id string) (*pluginv1.RequestRecord, *Record, held, error) {
+func (s *Service) find(ctx context.Context, system *System, viewer Viewer, id string) (*pluginv1.RequestRecord, *Record, held, reach, error) {
 	records, err := s.records.GetRecords(ctx, system.Owner, []string{id})
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, reach{}, err
 	}
 	if len(records) == 0 {
-		return nil, nil, nil, ErrNotFound
+		return nil, nil, nil, reach{}, ErrNotFound
 	}
 	grants, err := s.grants(ctx, system, viewer, records[0].GetTitle().GetMediaType())
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, reach{}, err
 	}
-	shown := s.show(viewer, grants, records[0])
+	own, err := s.reach(ctx, system, viewer, records[0])
+	if err != nil {
+		return nil, nil, nil, reach{}, err
+	}
+	shown := s.show(own, grants, records[0])
 	if shown == nil {
-		return nil, nil, nil, ErrNotFound
+		return nil, nil, nil, reach{}, ErrNotFound
 	}
-	return records[0], shown, grants, nil
+	return records[0], shown, grants, own, nil
 }
 
 func (s *Service) name(ctx context.Context, records []*Record) error {
@@ -390,12 +435,16 @@ func (s *Service) Titles(ctx context.Context, viewer Viewer, titles []*pluginv1.
 	} else if err != nil {
 		return nil, err
 	}
+	own, err := s.reach(ctx, system, viewer, slices.Concat(found...)...)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]Title, len(titles))
 	for i, title := range titles {
 		out[i].Requestable = allowed && system.Ready && slices.Contains(system.MediaTypes, title.GetMediaType()) &&
 			grants.has(title.GetMediaType(), requestsystem.PermissionRequest)
 		for _, record := range found[i] {
-			shown := s.show(viewer, grants, record)
+			shown := s.show(own, grants, record)
 			if shown == nil {
 				// Someone else asked. What is on its way is no secret; who
 				// asked and why it was declined is.
@@ -467,7 +516,8 @@ func (s *Service) Act(ctx context.Context, viewer Viewer, action Action) (*plugi
 		}
 	} else {
 		var record *pluginv1.RequestRecord
-		if record, _, grants, err = s.find(ctx, system, viewer, action.RecordID); err != nil {
+		var own reach
+		if record, _, grants, own, err = s.find(ctx, system, viewer, action.RecordID); err != nil {
 			return nil, err
 		}
 		mediaType = record.GetTitle().GetMediaType()
@@ -480,13 +530,14 @@ func (s *Service) Act(ctx context.Context, viewer Viewer, action Action) (*plugi
 				Stale: &pluginv1.RequestStale{RecordId: record.GetId()},
 			}}, nil
 		}
-		if !mayAct(viewer, grants, record, record.GetActions()[at]) {
+		if !mayAct(own, grants, record, record.GetActions()[at]) {
 			return nil, ErrForbidden
 		}
-		// Asking for more needs what a new request needs. Giving a request up
-		// or deciding on one does not.
-		if viewer.owns(record) && (action.Kind == kindRetry || action.Kind == kindOther) {
-			if err := s.access.CheckRequestAccess(ctx, viewer.Viewer); err != nil {
+		// Asking for more needs what a new request needs, the rating limit
+		// included. Giving a request up or deciding on one does not.
+		if own.owns(record) && (action.Kind == kindRetry || action.Kind == kindOther) {
+			tmdb, _ := strconv.Atoi(record.GetTitle().GetExternalIds()["tmdb"])
+			if err := s.access.CheckTitleAccess(ctx, viewer.Viewer, mediarequests.MediaType(mediaType), tmdb); err != nil {
 				return nil, err
 			}
 		}
@@ -506,7 +557,7 @@ func (s *Service) Act(ctx context.Context, viewer Viewer, action Action) (*plugi
 			return refused, err
 		}
 	}
-	response, err := s.records.Act(ctx, system.Owner, plugin, req)
+	response, err := s.records.Act(ctx, system.Owner, plugin, req, viewer.GrantedAppKeyID)
 	if err != nil {
 		return nil, err
 	}
@@ -534,7 +585,7 @@ func (s *Service) viewer(ctx context.Context, system *System, viewer Viewer, gra
 func (s *Service) checkValues(ctx context.Context, system *System, plugin requestsystem.Plugin, req *pluginv1.RequestActionRequest, may func(string) bool) (*pluginv1.RequestActionResponse, error) {
 	ask := proto.CloneOf(req)
 	ask.Preview, ask.Interactive, ask.IdempotencyKey = true, true, ""
-	response, err := s.records.Act(ctx, system.Owner, plugin, ask)
+	response, err := s.records.Act(ctx, system.Owner, plugin, ask, "")
 	if err != nil {
 		return nil, err
 	}
@@ -549,11 +600,17 @@ func (s *Service) checkValues(ctx context.Context, system *System, plugin reques
 			problems[id] = "This choice is not available."
 			continue
 		}
-		for _, chosen := range chosenOptions(value) {
-			option := slices.IndexFunc(form.GetFields()[at].GetOptions(), func(o *pluginv1.RequestFieldOption) bool { return o.GetValue() == chosen })
-			if len(form.GetFields()[at].GetOptions()) > 0 && (option < 0 || !may(form.GetFields()[at].GetOptions()[option].GetPermission())) {
-				problems[id] = "This choice is not available."
-			}
+		field := form.GetFields()[at]
+		if len(field.GetOptions()) == 0 && field.GetType() != "select" && field.GetType() != "multiselect" {
+			continue
+		}
+		chosen, ok := chosenOptions(value)
+		for _, choice := range chosen {
+			option := slices.IndexFunc(field.GetOptions(), func(o *pluginv1.RequestFieldOption) bool { return o.GetValue() == choice })
+			ok = ok && option >= 0 && field.GetOptions()[option].GetDisabledReason() == "" && may(field.GetOptions()[option].GetPermission())
+		}
+		if !ok {
+			problems[id] = "This choice is not available."
 		}
 	}
 	if len(problems) > 0 {
@@ -562,18 +619,22 @@ func (s *Service) checkValues(ctx context.Context, system *System, plugin reques
 	return nil, nil
 }
 
-func chosenOptions(value *structpb.Value) []string {
+// chosenOptions returns the options a value names. A value that is neither a
+// string nor a list of strings names none a form can offer, and is refused
+// rather than passed on unread.
+func chosenOptions(value *structpb.Value) (chosen []string, ok bool) {
+	items := []*structpb.Value{value}
 	if list := value.GetListValue(); list != nil {
-		out := make([]string, len(list.GetValues()))
-		for i, item := range list.GetValues() {
-			out[i] = item.GetStringValue()
+		items = list.GetValues()
+	}
+	for _, item := range items {
+		text, isText := item.GetKind().(*structpb.Value_StringValue)
+		if !isText {
+			return nil, false
 		}
-		return out
+		chosen = append(chosen, text.StringValue)
 	}
-	if _, ok := value.GetKind().(*structpb.Value_StringValue); ok {
-		return []string{value.GetStringValue()}
-	}
-	return nil
+	return chosen, true
 }
 
 // hideOptions removes the choices the viewer may not make. A default that

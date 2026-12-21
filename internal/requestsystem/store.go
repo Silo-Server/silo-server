@@ -270,11 +270,33 @@ func (s *Store) TitleRecords(ctx context.Context, owner Owner, titles []*pluginv
 	return out, nil
 }
 
+// MadeByApp returns which of these records the connected app made.
+func (s *Store) MadeByApp(ctx context.Context, owner Owner, appKeyID string, ids []string) (map[string]bool, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT id FROM request_system_records
+		WHERE plugin_id = $1 AND capability_id = $2 AND id = ANY($3) AND app_key_id = $4 AND $4 <> ''`,
+		owner.PluginID, owner.CapabilityID, ids, appKeyID)
+	if err != nil {
+		return nil, fmt.Errorf("reading which app made requests: %w", err)
+	}
+	made, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("reading which app made requests: %w", err)
+	}
+	out := make(map[string]bool, len(made))
+	for _, id := range made {
+		out[id] = true
+	}
+	return out, nil
+}
+
 // ListFilter narrows ListRecords. Zero fields do not filter.
 type ListFilter struct {
 	AccountID int
 	ProfileID string // of AccountID
-	Approval  pluginv1.RequestApproval
+	// AppKeyID keeps what one connected app made.
+	AppKeyID string
+	Approval pluginv1.RequestApproval
 	// MediaTypes keeps records of these types; nil keeps all.
 	MediaTypes []string
 	// OpenOnly leaves out done, ended and removed records. A request that was
@@ -317,6 +339,9 @@ func (s *Store) ListRecords(ctx context.Context, owner Owner, filter ListFilter,
 	}
 	if filter.Approval != approvalUnset {
 		add("r.approval = ?", approvalText(filter.Approval))
+	}
+	if filter.AppKeyID != "" {
+		add("r.app_key_id = ?", filter.AppKeyID)
 	}
 	if filter.MediaTypes != nil {
 		add("r.media_type = ANY(?)", filter.MediaTypes)

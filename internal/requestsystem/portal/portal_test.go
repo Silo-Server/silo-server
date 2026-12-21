@@ -33,6 +33,9 @@ type desk struct {
 	records []*pluginv1.RequestRecord
 	holds   map[int][]string // permission keys by account
 	refuse  error            // Silo's own check
+	above   error            // the rating limit on a title
+	alone   bool             // the profile sees only its own requests
+	app     string           // the connected app that made every record
 	form    *pluginv1.RequestForm
 	// acted are the calls that would have changed something, asked the ones
 	// that only looked.
@@ -44,6 +47,19 @@ func (d *desk) Plugin(context.Context, requestsystem.Owner) (requestsystem.Plugi
 	return nil, nil
 }
 func (d *desk) CheckRequestAccess(context.Context, mediarequests.Viewer) error { return d.refuse }
+func (d *desk) CheckTitleAccess(context.Context, mediarequests.Viewer, mediarequests.MediaType, int) error {
+	return errors.Join(d.refuse, d.above)
+}
+func (d *desk) SeesHousehold(context.Context, mediarequests.Viewer) (bool, error) {
+	return !d.alone, nil
+}
+func (d *desk) MadeByApp(_ context.Context, _ requestsystem.Owner, app string, ids []string) (map[string]bool, error) {
+	out := map[string]bool{}
+	for _, id := range ids {
+		out[id] = app == d.app
+	}
+	return out, nil
+}
 func (d *desk) CheckTitleRequest(_ context.Context, _ mediarequests.Viewer, media mediarequests.MediaType, _ int) (*mediarequests.RequestTitle, error) {
 	if d.refuse != nil {
 		return nil, d.refuse
@@ -74,7 +90,7 @@ func (d *desk) ListRecords(_ context.Context, _ requestsystem.Owner, filter requ
 		return filter.ProfileID != "" && r.GetProfileId() != filter.ProfileID
 	}), nil, nil
 }
-func (d *desk) Act(_ context.Context, _ requestsystem.Owner, _ requestsystem.Plugin, req *pluginv1.RequestActionRequest) (*pluginv1.RequestActionResponse, error) {
+func (d *desk) Act(_ context.Context, _ requestsystem.Owner, _ requestsystem.Plugin, req *pluginv1.RequestActionRequest, _ string) (*pluginv1.RequestActionResponse, error) {
 	if req.GetPreview() {
 		d.asked = append(d.asked, req)
 		return &pluginv1.RequestActionResponse{Result: &pluginv1.RequestActionResponse_Form{Form: proto.CloneOf(d.form)}}, nil
@@ -92,6 +108,7 @@ const (
 
 func newDesk() (*desk, *portal.Service) {
 	d := &desk{
+		app:    "app",
 		system: &portal.System{Owner: requestsystem.Owner{PluginID: "p", CapabilityID: "c"}, MediaTypes: []string{"movie"}, Ready: true},
 		holds: map[int][]string{
 			requester: {"request", "vote"}, stranger: {"request", "vote"}, approver: {"request.approve"}, admin: {"request", "request.4k", "request.approve", "vote"},
@@ -175,6 +192,51 @@ func TestActionsByPerson(t *testing.T) {
 	}
 }
 
+// An app a person connected works with what it made itself, not with what they
+// or another app of theirs asked for.
+func TestConnectedAppKeepsToItsOwnRequests(t *testing.T) {
+	d, s := newDesk()
+	d.app = "another app"
+	if record, err := s.Get(t.Context(), app(requester, "one"), "r1"); !errors.Is(err, portal.ErrNotFound) {
+		t.Errorf("Get = %v, %v; want not found", record, err)
+	}
+	if _, err := s.Act(t.Context(), app(requester, "one"), portal.Action{ID: "cancel", Kind: cancel, RecordID: "r1"}); !errors.Is(err, portal.ErrNotFound) || len(d.acted) != 0 {
+		t.Errorf("cancel = %v, want not found", err)
+	}
+	got, err := s.Titles(t.Context(), app(requester, "one"), []*pluginv1.RequestTitle{{MediaType: "movie"}})
+	if err != nil || got[0].Records[0].GetId() != "" {
+		t.Errorf("Titles = %v, %v; want no id", got, err)
+	}
+}
+
+// A blocked or rating limited profile neither sees nor manages what the rest
+// of the household asked for, and asks for no more of a title above its limit.
+func TestLimitedProfileKeepsToItself(t *testing.T) {
+	d, s := newDesk()
+	d.alone = true
+	if _, err := s.Get(t.Context(), viewer(requester, "two"), "r1"); !errors.Is(err, portal.ErrNotFound) {
+		t.Errorf("Get of a sibling's request = %v, want not found", err)
+	}
+	if records, _, err := s.List(t.Context(), viewer(requester, "two"), portal.ViewMine, nil, 10); err != nil || len(records) != 0 {
+		t.Errorf("List = %v, %v; want nothing", records, err)
+	}
+	if _, err := s.Act(t.Context(), viewer(requester, "two"), portal.Action{ID: "cancel", Kind: cancel, RecordID: "r1"}); !errors.Is(err, portal.ErrNotFound) {
+		t.Errorf("cancel of a sibling's request = %v, want not found", err)
+	}
+	d.above = mediarequests.ErrForbidden
+	for id, kind := range map[string]pluginv1.RequestActionKind{"retry": retry, "vote": other} {
+		if _, err := s.Act(t.Context(), viewer(requester, "one"), portal.Action{ID: id, Kind: kind, RecordID: "r1"}); !errors.Is(err, mediarequests.ErrForbidden) {
+			t.Errorf("%s above the rating limit = %v, want forbidden", id, err)
+		}
+	}
+	if len(d.acted) != 0 {
+		t.Fatalf("forwarded %v", d.acted)
+	}
+	if _, err := s.Act(t.Context(), viewer(requester, "one"), portal.Action{ID: "cancel", Kind: cancel, RecordID: "r1"}); err != nil {
+		t.Errorf("cancel of one's own request: %v", err)
+	}
+}
+
 // An action the record does not offer is not forwarded, whatever it claims to
 // be: an approve sent as a cancel would pass the wrong rule.
 func TestActionNotOfferedIsStale(t *testing.T) {
@@ -226,6 +288,21 @@ func TestOptionsNeedTheirPermission(t *testing.T) {
 	})}}
 	if _, err := s.Act(t.Context(), viewer(requester, "one"), send); err == nil {
 		t.Error("4K among several choices was accepted")
+	}
+	// Values no form can offer are refused, not passed on unread.
+	before := len(d.acted)
+	for name, value := range map[string]any{"number": 4, "true": true, "null": nil, "object": map[string]any{"v": "4k"}, "nested": []any{[]any{"4k"}}, "mixed": []any{"standard", 4}} {
+		values, err := structpb.NewStruct(map[string]any{"version": value})
+		if err != nil {
+			t.Fatal(err)
+		}
+		send.Values = values
+		if _, err := s.Act(t.Context(), viewer(admin, "one"), send); err == nil {
+			t.Errorf("a %s was accepted as a version", name)
+		}
+	}
+	if len(d.acted) != before {
+		t.Errorf("forwarded %v", d.acted[before:])
 	}
 }
 

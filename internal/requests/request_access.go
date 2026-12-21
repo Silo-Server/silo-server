@@ -27,10 +27,7 @@ func (s *Service) CheckTitleRequest(ctx context.Context, viewer Viewer, mediaTyp
 	if err != nil {
 		return nil, err
 	}
-	if err := s.CheckRequestAccess(ctx, viewer); err != nil {
-		return nil, err
-	}
-	if err := s.ensureCreateAllowedByCeiling(ctx, viewer, input); err != nil {
+	if err := s.CheckTitleAccess(ctx, viewer, input.MediaType, input.TMDBID); err != nil {
 		return nil, err
 	}
 	detail := s.requestDetail(ctx, input.MediaType, input.TMDBID)
@@ -49,6 +46,31 @@ func (s *Service) CheckTitleRequest(ctx context.Context, viewer Viewer, mediaTyp
 		out.ExternalIDs["tvdb"] = strconv.Itoa(*input.TVDBID)
 	}
 	return out, nil
+}
+
+// CheckTitleAccess is CheckTitleRequest for a title Silo named before: a
+// profile with a rating limit may not ask for more of a title above it.
+func (s *Service) CheckTitleAccess(ctx context.Context, viewer Viewer, mediaType MediaType, tmdbID int) error {
+	if err := s.CheckRequestAccess(ctx, viewer); err != nil {
+		return err
+	}
+	if tmdbID <= 0 {
+		return ErrForbidden
+	}
+	return s.ensureCreateAllowedByCeiling(ctx, viewer, CreateRequestInput{MediaType: mediaType, TMDBID: tmdbID})
+}
+
+// SeesHousehold reports whether the viewer's profile may see and manage the
+// requests of the account's other profiles. One that is blocked from requests
+// or has a rating limit sees only its own: the others may name titles it is
+// kept from.
+func (s *Service) SeesHousehold(ctx context.Context, viewer Viewer) (bool, error) {
+	blocked, err := s.profileRequestsBlocked(ctx, viewer)
+	if err != nil || blocked {
+		return false, err
+	}
+	ceiling, err := s.viewerContentCeiling(ctx, viewer)
+	return ceiling == "", err
 }
 
 // CheckRequestAccess reports whether requests are on and the viewer's account

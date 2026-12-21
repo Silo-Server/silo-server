@@ -184,7 +184,7 @@ func request(phase pluginv1.RequestPhase, permissions ...string) *pluginv1.Reque
 func (w *world) act(who requestsystem.Person, kind pluginv1.RequestActionKind, about *pluginv1.RequestRecord) string {
 	w.t.Helper()
 	key := uuid.NewString()
-	start, err := w.store.StartAction(w.t.Context(), w.owner, action(who, kind, about, key), lease)
+	start, err := w.store.StartAction(w.t.Context(), w.owner, action(who, kind, about, key), "", lease)
 	if err != nil || start.Status != requestsystem.ActionRun {
 		w.t.Fatalf("StartAction = %+v, %v; want run", start, err)
 	}

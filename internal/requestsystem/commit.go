@@ -427,14 +427,14 @@ func (c *commit) write(ctx context.Context, change *effect) error {
 		err = c.tx.QueryRow(ctx, `
 			INSERT INTO request_system_records AS r (id, plugin_id, capability_id, user_id, profile_id, media_type, external_ids,
 				title_keys, name, year, seasons, permissions, approval, approved_permissions, phase, started_at,
-				label, detail, reason, content, unique_keys, due_at, data)
+				label, detail, reason, content, unique_keys, due_at, data, app_key_id)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, CASE WHEN $16 THEN now() END,
-				$17, $18, $19, $20, $21, $22, $23)
+				$17, $18, $19, $20, $21, $22, $23, $24)
 			RETURNING r.revision, r.created_at, r.updated_at`,
 			record.Id, c.owner.PluginID, c.owner.CapabilityID, record.person.AccountID, record.person.ProfileID,
 			title.GetMediaType(), title.GetExternalIds(), record.titleKeys, title.GetName(), title.GetYear(), record.GetSeasons(),
 			record.GetPermissions(), approvalText(record.GetApproval()), record.approved, phaseText(record.GetPhase()), record.started,
-			record.GetLabel(), record.GetDetail(), record.GetReason(), content, record.GetUniqueKeys(), due, sealed).
+			record.GetLabel(), record.GetDetail(), record.GetReason(), content, record.GetUniqueKeys(), due, sealed, c.action.appKeyID).
 			Scan(&record.Revision, &created, &updated)
 	} else {
 		err = c.tx.QueryRow(ctx, `

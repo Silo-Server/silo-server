@@ -9,6 +9,9 @@ CREATE TABLE request_system_records (
     revision bigint NOT NULL DEFAULT 1,
     user_id integer NOT NULL,
     profile_id text NOT NULL,
+    -- The connected app that made it, '' for Silo's own clients. An app sees
+    -- and withdraws only what it made.
+    app_key_id text NOT NULL DEFAULT '',
     media_type text NOT NULL,
     external_ids jsonb NOT NULL,
     -- One "<media type>:<provider>:<id>" per external ID, for title lookups.
@@ -114,6 +117,7 @@ CREATE TABLE request_system_actions (
     idempotency_key text NOT NULL,
     user_id integer NOT NULL,
     profile_id text NOT NULL,
+    app_key_id text NOT NULL DEFAULT '',
     -- SHA-256 of the token of the call being answered; NULL once it ended.
     token_hash bytea,
     kind text NOT NULL,

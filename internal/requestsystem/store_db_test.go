@@ -6,6 +6,7 @@ import (
 	"net"
 	"reflect"
 	"slices"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -49,7 +50,7 @@ func TestRepeatedKeyAfterACrashDB(t *testing.T) {
 	act := action(who, create, request(waiting), key)
 	start := func(req *pluginv1.RequestActionRequest) requestsystem.ActionStart {
 		t.Helper()
-		start, err := other.StartAction(t.Context(), w.owner, req, lease)
+		start, err := other.StartAction(t.Context(), w.owner, req, "", lease)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -97,7 +98,7 @@ func TestRepeatedKeyAfterACrashDB(t *testing.T) {
 		t.Fatalf("%d records for one action", n)
 	}
 
-	if _, err := other.StartAction(t.Context(), w.owner, action(who, create, about(request(waiting), movie("2")), key), lease); !errors.Is(err, requestsystem.ErrKeyReused) {
+	if _, err := other.StartAction(t.Context(), w.owner, action(who, create, about(request(waiting), movie("2")), key), "", lease); !errors.Is(err, requestsystem.ErrKeyReused) {
 		t.Fatalf("key used for another title = %v, want ErrKeyReused", err)
 	}
 	// Someone else's key is their own, and tells them nothing about this one.
@@ -157,7 +158,7 @@ func TestConcurrentKeyRunsOnceDB(t *testing.T) {
 	for i := range runs {
 		_, store := w.server()
 		all.Go(func() {
-			start, err := store.StartAction(t.Context(), w.owner, act, lease)
+			start, err := store.StartAction(t.Context(), w.owner, act, "", lease)
 			if err != nil {
 				t.Errorf("start: %v", err)
 			}
@@ -450,5 +451,31 @@ func TestListsAndTitlesDB(t *testing.T) {
 	}
 	if want := [][]string{{kid.GetId()}, {}, {}, {stranger.GetId(), canceled.GetId()}, {}}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("records by title = %v, want %v", got, want)
+	}
+}
+
+// What a connected app made is told apart from the same person's own requests.
+func TestRecordsRememberTheAppDB(t *testing.T) {
+	w := newWorld(t)
+	who := w.person(basic())
+	made := map[string]string{}
+	for i, app := range []string{"", "app-1", "app-2"} {
+		record := about(request(waiting), movie(strconv.Itoa(i)))
+		start, err := w.store.StartAction(t.Context(), w.owner, action(who, create, record, uuid.NewString()), app, lease)
+		if err != nil {
+			t.Fatal(err)
+		}
+		made[app] = w.must(start.Token, creating(record)).GetId()
+	}
+	all := []string{made[""], made["app-1"], made["app-2"]}
+	for _, app := range []string{"app-1", "app-3", ""} {
+		got, err := w.store.MadeByApp(t.Context(), w.owner, app, all)
+		if err != nil || got[made["app-1"]] != (app == "app-1") || got[made[""]] || got[made["app-2"]] {
+			t.Errorf("MadeByApp(%q) = %v, %v", app, got, err)
+		}
+	}
+	records, _, err := w.store.ListRecords(t.Context(), w.owner, requestsystem.ListFilter{AccountID: who.AccountID, AppKeyID: "app-2"}, nil, 10)
+	if err != nil || !slices.Equal(ids(records), []string{made["app-2"]}) {
+		t.Errorf("ListRecords = %v, %v", ids(records), err)
 	}
 }
