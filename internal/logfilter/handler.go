@@ -20,7 +20,9 @@ type Handler struct {
 
 // New returns a Handler that delegates to inner but silences messages
 // matching any prefix in quietCSV (comma-separated, e.g. "metadata,scanner").
-// A colon+space is appended automatically: "metadata" silences "metadata: ...".
+// A bare prefix matches a whole message or a label followed by a colon or
+// space, at any severity. Use "apiv2 request" to keep "apiv2 handler panic"
+// visible, or "rate:" to mute only messages starting with that literal label.
 // The Handler is always returned (even for an empty quietCSV) so the quiet
 // list can be changed later via SetQuiet.
 func New(inner slog.Handler, quietCSV string) *Handler {
@@ -46,9 +48,11 @@ func parseQuiet(quietCSV string) []string {
 	prefixes := make([]string, 0, len(parts))
 	for _, p := range parts {
 		p = strings.TrimSpace(p)
-		p = strings.TrimSuffix(p, ":")
-		if p != "" {
-			prefixes = append(prefixes, p+":")
+		if label, ok := strings.CutSuffix(p, ":"); ok {
+			p = strings.TrimSpace(label) + ":"
+		}
+		if p != "" && p != ":" {
+			prefixes = append(prefixes, p)
 		}
 	}
 	return prefixes
@@ -61,7 +65,8 @@ func (h *Handler) Enabled(ctx context.Context, level slog.Level) bool {
 func (h *Handler) Handle(ctx context.Context, r slog.Record) error {
 	msg := r.Message
 	for _, prefix := range *h.prefixes.Load() {
-		if strings.HasPrefix(msg, prefix) {
+		rest, ok := strings.CutPrefix(msg, prefix)
+		if ok && (strings.HasSuffix(prefix, ":") || rest == "" || rest[0] == ':' || rest[0] == ' ') {
 			return nil
 		}
 	}
