@@ -533,6 +533,21 @@ func TestProbeContainerPQKeepsFrameProbe(t *testing.T) {
 		}
 	})
 
+	t.Run("MP4 with a large indexed tail", func(t *testing.T) {
+		requireProbeEncoder(t, ffmpeg, "eac3")
+		mp4 := filepath.Join(t.TempDir(), "large.mp4")
+		// A large EAC3 track needs FFprobe for both the opening and the end.
+		runProbeFixtureFFmpeg(t, ffmpeg, "-i", path, "-c:v", "copy", "-c:a", "eac3", "-movflags", "+faststart", mp4)
+		enlargeMP4Media(t, mp4)
+		got := assertContainerProbeParity(t, ffprobe, mp4, false)
+		if got.VideoTracks[0].FrameColorRange != "tv" || got.VideoTracks[0].HDR10PlusUnchecked {
+			t.Fatalf("missing first frame facts: %+v", got.VideoTracks[0])
+		}
+		if probeCapability(t, ffprobe, "silo_tail_packet") && probeCapability(t, ffprobe, "silo_pq_frame") {
+			assertProbeProcesses(t, ffprobe, mp4, 1)
+		}
+	})
+
 	// Code point 22 has two names. The native path must return FFprobe's
 	// spelling so a scan does not change the stream signature.
 	ebu := filepath.Join(t.TempDir(), "ebu.mp4")

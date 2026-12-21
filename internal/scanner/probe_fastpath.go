@@ -103,7 +103,7 @@ func tryContainerProbeWithTail(ctx context.Context, ffprobePath, path string, li
 	if readFrameSideData && revision.tailPacket && result.PacketSeek > 0 {
 		return nil, preverifiedTail{
 			info: info, format: format, seek: result.PacketSeek,
-			readPQ: revision.pqFrame && format == mediaprobe.MatroskaFormat,
+			readPQ: revision.pqFrame,
 		}, errContainerProbe
 	}
 	if !result.Whole && result.Probe == nil {
