@@ -25,14 +25,15 @@ RUN pnpm run build
 FROM scratch AS frontend_dist
 COPY --from=frontend /app/web/dist/. /
 
-# Stage 2: Build Go binary
-# The floating 1.27 tag is deliberate so images get Go patch releases without a manual bump.
-FROM golang:1.27 AS build
+# Match the runtime distribution and keep the native build cached across Go changes.
+FROM golang:1.27-trixie AS libvips
+RUN --mount=type=bind,source=scripts/build-libvips.sh,target=/tmp/build-libvips.sh sh /tmp/build-libvips.sh
+
+FROM libvips AS build
 ENV CGO_ENABLED=1
 ENV GOPROXY=https://proxy.golang.org,direct
 ENV GOPRIVATE=github.com/Silo-Server/*
 ENV GONOSUMDB=github.com/Silo-Server/*
-RUN apt-get update && apt-get install -y --no-install-recommends libvips-dev && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY go.mod go.sum ./
 RUN go mod download
@@ -90,7 +91,7 @@ COPY --from=node_darwin /silo-darwin-arm64 /silo-darwin-arm64
 # CI rebuilds this stage without the layer cache (no-cache-filters: runtime in
 # trusted-linux-build.yml) so every image picks up Debian security updates; the
 # upgrade covers packages already in the base image between Debian's refreshes
-# of the trixie-slim tag. The pinned Intel media packages below are the exception.
+# of the trixie-slim tag. Update the pinned Intel packages and libvips separately.
 FROM debian:trixie-slim AS runtime
 ARG TARGETARCH
 # Debian trixie's Intel media driver cannot encode H.264, HEVC or AV1 on Panther
@@ -131,7 +132,9 @@ RUN apt-get update && \
       > /etc/apt/sources.list.d/pgdg.list && \
     apt-get update && \
     apt-get install -y --no-install-recommends \
-      git libvips42 fonts-noto-core fonts-noto-cjk postgresql-client-18 \
+      git fonts-noto-core fonts-noto-cjk postgresql-client-18 \
+      libcgif0 libexif12 libexpat1 libglib2.0-0t64 libheif1 libhwy1t64 \
+      libimagequant0 libjpeg62-turbo liblcms2-2 libpng16-16t64 librsvg2-2 libtiff6 libwebpdemux2 \
       libass9 libbluray2 libchromaprint1 libdav1d7 libdrm2 \
       libfontconfig1 libfreetype6 libfribidi0 libgmp10 \
       libgnutls30t64 libharfbuzz0b libmp3lame0 libopenmpt0t64 \
@@ -230,6 +233,10 @@ RUN ln -sf ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
 # that Debian removes stops being trusted by npm as well.
 ENV NODE_OPTIONS=--use-openssl-ca
 LABEL io.silo.intel-qsv-runtime="${INTEL_QSV_RUNTIME}"
+COPY --from=libvips /usr/local/lib/libvips.so.42.* /usr/local/lib/
+COPY --from=libvips /usr/local/share/doc/libvips/ /usr/local/share/doc/libvips/
+RUN ldconfig && ldd /usr/local/lib/libvips.so.42 > /tmp/vips-deps && \
+    ! grep -q 'not found' /tmp/vips-deps && rm /tmp/vips-deps
 COPY --from=build /silo /usr/local/bin/silo
 # Not run here: a Mac copies it out to run a transcode node with VideoToolbox.
 COPY --chmod=0755 --from=node_darwin_dist /silo-darwin-arm64 /usr/share/silo/nodes/silo-darwin-arm64
