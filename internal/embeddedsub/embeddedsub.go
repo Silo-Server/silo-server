@@ -25,6 +25,7 @@ import (
 	"math"
 	"slices"
 	"time"
+	"unsafe"
 
 	"github.com/Silo-Server/silo-server/internal/matroska"
 )
@@ -269,6 +270,12 @@ type Packet struct {
 // End is when the packet stops displaying, or PTS when its duration is
 // unknown.
 func (p Packet) End() time.Duration { return p.PTS + p.Duration }
+
+// RetainedBytes is the memory p keeps alive: its own fields and the whole
+// capacity of its payload and BlockAdditional buffers.
+func (p Packet) RetainedBytes() int64 {
+	return int64(unsafe.Sizeof(p)) + int64(cap(p.Data)) + int64(cap(p.addition))
+}
 
 // ReadStats reports what a read cost.
 type ReadStats struct {

@@ -196,6 +196,14 @@ func readStagedSubtitlePackets(ctx context.Context, path string, idx *embeddedsu
 		return packets, nil
 	}
 	read := stagedSubtitleReads.DoChan(key, func() (any, error) {
+		// A read that finished after the check above has kept its packets.
+		if packets, ok := stagedSubtitlePackets.get(key); ok {
+			return packets, nil
+		}
+		// Waiting for a read slot keeps the start's own budget: only a read
+		// that got one runs to the longer deadline, so a busy process isn't
+		// left with retries no start waits for.
+		admitBy := time.Now().Add(stageSubtitleTimeout)
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stageSubtitleReadTimeout)
 		defer cancel()
 		for {
@@ -206,6 +214,9 @@ func readStagedSubtitlePackets(ctx context.Context, path string, idx *embeddedsu
 				}
 				stagedSubtitlePackets.put(key, packets)
 				return packets, nil
+			}
+			if !time.Now().Before(admitBy) {
+				return nil, err
 			}
 			select {
 			case <-ctx.Done():
@@ -352,13 +363,12 @@ func (c *stagedPacketCache) remove(key string) {
 	}
 }
 
-// stagedPacketBytes is the memory packets hold: their payloads and a
-// packet's fixed fields.
+// stagedPacketBytes is the memory packets keep alive, each with the whole
+// capacity of its buffers.
 func stagedPacketBytes(packets []embeddedsub.Packet) int64 {
-	const perPacket = 64
 	var n int64
 	for i := range packets {
-		n += int64(len(packets[i].Data)) + perPacket
+		n += packets[i].RetainedBytes()
 	}
 	return n
 }

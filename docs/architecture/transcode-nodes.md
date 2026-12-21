@@ -1520,7 +1520,8 @@ server. Bitmap burn-in is unaffected.
 A start gives staging 15 seconds. The read of the whole track is shared by the
 starts staging it and runs for up to 2 minutes, past the start that began it,
 because on storage where each read waits on the network a long styled track
-takes longer than one start's budget. The packets of a finished read stay in
+takes longer than one start's budget. Waiting for a free read slot keeps the
+15-second budget, so a busy process isn't left with reads no start waits for. The packets of a finished read stay in
 the process for 10 minutes, within 128 MiB, keyed by the file's path, size and
 modification time and the track number, so the next start of that track, such
 as the viewer picking it again, stages from memory.
