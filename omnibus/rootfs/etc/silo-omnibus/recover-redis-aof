@@ -12,6 +12,16 @@ fail() {
   exit 1
 }
 
+# Confirm separately so an interrupted helper cannot bypass the durability
+# check. Only a real directory created for this layout is a pending marker.
+pending=.aof-repair-pending
+if [[ ${1:-} == --confirm ]]; then
+  [[ ! -L $pending && -d $pending ]] || exit 0
+  sync .
+  rmdir "$pending"
+  exit 0
+fi
+
 # The service holds the Redis lock. Clear only our own staging files, even
 # after a crash between the final rename and normal cleanup.
 stage=.aof-recovery
@@ -58,6 +68,11 @@ while read -r -a fields || {
   files+=("$name")
 done < "$manifest"
 [[ -n $incr && $(tail -c 1 "$incr" | od -An -tu1 | tr -d ' ') == 0 ]] || exit 0
+# Bash read skips NULs and Redis ignores comment contents. Refuse binary
+# manifests before staging a repair or changing the previous backup.
+# shellcheck disable=SC2094 # cmp opens the original read-only.
+tr -d '\000' < "$manifest" | cmp -s - "$manifest" || fail "invalid bytes in AOF manifest"
+if [[ -L $pending || ( -e $pending && ! -d $pending ) ]]; then fail "unsafe pending repair path"; fi
 if [[ -L $backup || ( -e $backup && ! -f $backup ) ]]; then fail "unsafe backup path $backup"; fi
 
 mkdir "$stage"
@@ -109,9 +124,14 @@ if [[ ! $backup -ef $incr ]]; then
 fi
 # Persist the marker with the backup before publishing the replacement.
 # A crash after marker removal can at worst cause another directory sync.
-pending=.aof-repair-pending
-[[ ! -L $pending ]] || fail "unsafe pending repair path"
-[[ -d $pending ]] || mkdir "$pending"
-sync .
-mv -f "$stage/$incr" "$incr"
+created_pending=0
+if [[ ! -d $pending ]]; then
+  mkdir "$pending"
+  created_pending=1
+fi
+if ! sync . || ! mv -f "$stage/$incr" "$incr"; then
+  # Never clear a marker inherited from an interrupted publication.
+  if (( created_pending )); then rmdir "$pending"; fi
+  fail "could not publish the repaired copy of $incr"
+fi
 echo "[omnibus] warning: redis: removed $drop bytes from $incr. Original saved in $PWD/$backup" >&2

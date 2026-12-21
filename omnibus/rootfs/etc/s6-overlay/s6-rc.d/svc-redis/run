@@ -29,6 +29,7 @@ exec_clean '' s6-notifyoncheck -d -n 0 -w 1000 bash -eu -c '
   umask 077
   exec 9<>"$lock"
   umask "$old_umask"
+  if (( EUID == 0 )) && [[ ! -O $lock ]]; then chown root:root "$lock"; fi
   chmod 0600 "$lock"
   flock -n 9 || { echo "[omnibus] redis: data lock unavailable" >&2; exit 1; }
 
@@ -38,19 +39,13 @@ exec_clean '' s6-notifyoncheck -d -n 0 -w 1000 bash -eu -c '
     config=("$HOME/redis.conf")
   else
     config=(--save 60 1000 --appendfsync everysec --logfile "" --loglevel notice)
-    s6-setuidgid redis bash /etc/silo-omnibus/recover-redis-aof ||
+    helper=/etc/silo-omnibus/recover-redis-aof
+    s6-setuidgid redis bash "$helper" ||
       echo "[omnibus] warning: redis: AOF recovery failed. Leaving recovery to Redis." >&2
-
-    # A restart may see a clean tail before the rename is durable. Never
-    # inspect this layout for a deployment that supplies its own redis.conf.
-    dir="$HOME/appendonlydir"
-    if [[ -d "$dir/.aof-repair-pending" ]]; then
-      s6-setuidgid redis sync "$dir" &&
-        s6-setuidgid redis rmdir "$dir/.aof-repair-pending" || {
-          echo "[omnibus] redis: cannot confirm AOF publication, refusing startup" >&2
-          exit 1
-        }
-    fi
+    s6-setuidgid redis bash "$helper" --confirm || {
+      echo "[omnibus] redis: cannot confirm AOF publication, refusing startup" >&2
+      exit 1
+    }
   fi
 
   # Redis closes descriptors above 2 during DEBUG RESTART. The foreground

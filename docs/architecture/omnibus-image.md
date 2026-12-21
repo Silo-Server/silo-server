@@ -137,8 +137,11 @@ With default settings the helper clears stale staging files and syncs the
 repaired copy. It keeps one backup in `appendonlydir/.before-repair`, using
 a hard link where supported and a copy otherwise. It syncs the directory
 with the backup and an empty `.aof-repair-pending` directory before renaming
-the replacement. The launcher syncs the directory after the rename and
-removes the marker. A failed sync blocks startup and retries on restart.
+the replacement. If the pre-rename sync fails, the helper removes only a
+marker it created and leaves the live file for Redis to handle. After the
+rename, the launcher runs the helper again as `redis` to sync the directory
+and remove the marker. A failed post-rename sync blocks startup until the
+next successful confirmation.
 A retained backup alone never blocks a later start.
 
 Older images ignore the lock and pending marker. Stop the previous writer

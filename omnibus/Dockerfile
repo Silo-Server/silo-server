@@ -102,7 +102,7 @@ RUN rm -rf /var/lib/silo && \
 # Check the packaged Redis tools on each target architecture. Run offline
 # as the service account and keep the fixtures out of the image layers.
 RUN --network=none --mount=type=bind,target=/mnt/omnibus \
-    /command/s6-setuidgid redis /bin/bash /mnt/omnibus/tests/redis-aof.sh
+    /bin/bash /mnt/omnibus/tests/redis-aof.sh
 
 COPY rootfs/ /
 

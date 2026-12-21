@@ -4,6 +4,17 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/../rootfs/etc" && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+# Both container entry points start as root. Stage just the test inputs so
+# restrictive host checkout permissions do not prevent the uid change.
+if (( EUID == 0 )); then
+  for file in silo-omnibus/{lib.sh,recover-redis-aof} s6-overlay/s6-rc.d/svc-redis/run; do
+    install -D -m 0644 "$root/$file" "$tmp/rootfs/etc/$file"
+  done
+  install -D -m 0644 "$0" "$tmp/tests/redis-aof.sh"
+  chown -R redis:redis "$tmp"
+  setpriv --reuid=redis --regid=redis --init-groups -- /bin/bash "$tmp/tests/redis-aof.sh"
+  exit 0
+fi
 command -v redis-check-aof >/dev/null
 cd "$tmp"
 cp -R "$root/silo-omnibus" .
@@ -43,13 +54,16 @@ first=$dir/appendonly.aof.1.incr.aof
 last=$dir/appendonly.aof.2.incr.aof
 backup=$dir/.before-repair
 stage=$dir/.aof-recovery
+pending=$dir/.aof-repair-pending
 start() {
   rm -f started
   bash run 2>log || { cat log >&2; exit 1; }
   test -f started
   test -n "$(find .redis.lock -perm 0600)"
 }
-for scenario in zeros postsync dangling unterminated duplicate unsafe linked transaction repeat interrupted healthy middle mixed earlier custom inside partial empty large extended symlink copy syncfail base rdb; do
+for scenario in presync pendinglink pendingfile nulmanifest zeros postsync dangling \
+  unterminated duplicate unsafe linked transaction repeat interrupted healthy middle \
+  mixed earlier custom inside partial empty large extended symlink copy syncfail base rdb; do
   echo "Testing $scenario"
   mkdir -p "$dir"
   manifest=$dir/appendonly.aof.manifest
@@ -60,6 +74,16 @@ for scenario in zeros postsync dangling unterminated duplicate unsafe linked tra
   cp prefix "$first"
   cp prefix "$last"
   case $scenario in
+    presync)
+      cat > ./sync <<'SH'
+#!/bin/sh
+test ! -d "$1"
+SH
+      chmod +x sync
+      ;;
+    pendinglink) ln -s . "$pending" ;;
+    pendingfile) echo occupied > "$pending"; echo previous > "$backup" ;;
+    nulmanifest) { printf '#'; cat zeros; echo; } >> "$manifest" ;;
     copy) printf '#!/bin/sh\nexit 1\n' > ./ln; chmod +x ln ;;
     syncfail) printf '#!/bin/sh\nexit 1\n' > ./sync; chmod +x sync ;;
     rdb)
@@ -91,7 +115,7 @@ for scenario in zeros postsync dangling unterminated duplicate unsafe linked tra
     linked) ln "$last" "$backup" ;;
     symlink) mv "$last" target; ln -s ../../target "$last" ;;
   esac
-  case $scenario in healthy|middle) ;; *) cat zeros >> "$last" ;; esac
+  case $scenario in healthy|middle|pendinglink) ;; *) cat zeros >> "$last" ;; esac
   chmod 0640 "$last"
   if [[ $scenario == symlink ]]; then cp target snapshot; fi
   cp -R redis original
@@ -137,6 +161,14 @@ SH
       test ! -s log
       test ! -e "$stage"
       ;;
+    presync)
+      test ! -e "$pending"
+      cmp "original/${last#redis/}" "$last"
+      rm ./sync
+      start
+      cmp prefix "$last"
+      ;;
+    pendinglink) test -L "$pending"; cmp prefix "$last" ;;
     healthy|middle|custom) test ! -s log; diff -r original redis ;;
     dangling|unsafe)
       test -s log
@@ -159,3 +191,8 @@ exec 8<>.redis.lock
 flock -n 8
 rm -f started
 if bash run || [[ -e started ]]; then echo 'Started during recovery' >&2; exit 1; fi
+test -n "$(find .redis.lock -perm 0600)"
+exec 8>&-
+mv .redis.lock lock-target
+ln -s lock-target .redis.lock
+if bash run || [[ -e started ]]; then echo 'Accepted a symlink as lock' >&2; exit 1; fi
