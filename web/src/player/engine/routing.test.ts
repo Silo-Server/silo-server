@@ -53,6 +53,38 @@ function originalPlan(overrides: {
 }
 
 describe("resolveOriginalPlaybackRoute", () => {
+  it("selects threads only for supported HEVC above the single-thread decoder's limits", () => {
+    const route = (width: number, height: number, rate: number) =>
+      resolveOriginalPlaybackRoute({
+        plan: originalPlan({
+          source: {
+            video_codec: "hevc",
+            width,
+            height,
+            frame_rate: rate,
+            bit_depth: 10,
+            video_profile: "Main 10",
+          },
+          recipe: { video_codec: "hevc" },
+        }),
+        streamUrl: "/file",
+        native,
+        engine: { ...engine, softwareHEVC: true, threadedHEVC: true },
+        audioTracks: [],
+      });
+    expect(route(3840, 2160, 30)).toMatchObject({
+      kind: "engine",
+      source: { video: { softwareHEVC: true, threadedHEVC: true } },
+    });
+    expect(route(1920, 1080, 24)).toMatchObject({
+      kind: "engine",
+      source: { video: { threadedHEVC: false } },
+    });
+    expect(route(3840, 2160, 60).kind).toBe("unsupported");
+    expect(route(4096, 2160, 24).kind).toBe("unsupported");
+    expect(route(3840, 2160, 0).kind).toBe("unsupported");
+  });
+
   it("retains native HEVC at 4K and only offloads bounded originals to software", () => {
     const plan = originalPlan({
       source: {

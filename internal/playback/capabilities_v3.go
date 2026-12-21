@@ -553,14 +553,20 @@ func claimsManagedRangeV3(claims []string, source SourceDescriptorV3) bool {
 		if containsFoldV3(claims, "client_managed_dynamic_range_"+source.VideoCodec+"_v1") {
 			return true
 		}
-		// Software HEVC may be the only decoder the engine can use, even
-		// when the media element can play larger files natively.
-		return source.VideoCodec == transcodeCodecHEVC && containsFoldV3(claims, "client_managed_dynamic_range_hevc_1080p30_v1") &&
-			source.BitDepth == 10 && source.Width <= 1920 && source.Height <= 1080 && source.FrameRate <= 30 &&
-			videoProfileSupportedV3(source.VideoCodec, source.VideoProfile, []string{"main", "main 10", "main10"})
+		if source.VideoCodec != transcodeCodecHEVC || source.BitDepth != 10 {
+			return false
+		}
+		return containsFoldV3(claims, "client_managed_dynamic_range_hevc_1080p30_v1") && softwareHEVCFitsV3(source, 1920, 1080) ||
+			containsFoldV3(claims, "client_managed_dynamic_range_hevc_2160p30_v1") && softwareHEVCFitsV3(source, 3840, 2160)
 	default:
 		return false
 	}
+}
+
+func softwareHEVCFitsV3(source SourceDescriptorV3, width, height int) bool {
+	return source.Width > 0 && source.Width <= width && source.Height > 0 && source.Height <= height &&
+		source.FrameRate > 0 && source.FrameRate <= 30 && (source.BitDepth == 8 || source.BitDepth == 10) &&
+		videoProfileSupportedV3(source.VideoCodec, source.VideoProfile, []string{"main", "main 10", "main10"})
 }
 
 func webPlaybackV3(request StartRequestV3) bool {

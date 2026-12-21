@@ -25,7 +25,7 @@ const file = vi.hoisted(() => ({
   transfer: undefined as string | undefined,
   firstFrame: null as VideoFrame | null,
   secondVideo: false,
-  hevc: false,
+  hevc: null as [number, number] | null,
   audio: null as { codec: string | null; id?: string; packets?: Packet[] } | null,
   keyLookups: [] as number[],
   /** Holds the next key lookup until the range reader's seek rejects it. */
@@ -38,7 +38,10 @@ const file = vi.hoisted(() => ({
 /** The range reader's cancellation error, shared by the fake reader and the assertions. */
 const READ_CANCELLED = vi.hoisted(() => new Error("The read was cancelled by a seek"));
 const openSoftware = vi.hoisted(() => vi.fn());
-vi.mock("./softwareHEVC", () => ({ openSoftwareHEVC: openSoftware }));
+vi.mock("./softwareHEVC", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./softwareHEVC")>()),
+  openSoftwareHEVC: openSoftware,
+}));
 
 /** One length-prefixed (4-byte) access unit from NAL units. */
 function accessUnit(...nals: number[][]): Uint8Array {
@@ -85,8 +88,8 @@ vi.mock("mediabunny", () => {
         }),
         getCodec: async () => (file.hevc ? "hevc" : "avc"),
         getInternalCodecId: async () => (file.hevc ? "hvc1" : "avc1"),
-        getCodedWidth: async () => 320,
-        getCodedHeight: async () => 180,
+        getCodedWidth: async () => file.hevc?.[0] ?? 320,
+        getCodedHeight: async () => file.hevc?.[1] ?? 180,
         getDisplayWidth: async () => 320,
         getDisplayHeight: async () => 180,
         getRotation: async () => 0,
@@ -207,7 +210,7 @@ describe("engine worker", () => {
     file.transfer = undefined;
     file.firstFrame = null;
     file.secondVideo = false;
-    file.hevc = false;
+    file.hevc = null;
     openSoftware.mockReset();
     file.audio = null;
     file.keyLookups = [];
@@ -280,6 +283,14 @@ describe("engine worker", () => {
     return decoded;
   }
 
+  const defaultVideo = {
+    codec: "h264",
+    width: 320,
+    height: 180,
+    transfer: "sdr",
+    stripDolbyVision: false,
+  } as const;
+
   async function openWorker(spec: Partial<EngineSourceSpec> = {}) {
     const posted: WorkerToPageMessage[] = [];
     vi.spyOn(self, "postMessage").mockImplementation((message) =>
@@ -297,7 +308,7 @@ describe("engine worker", () => {
         container: "mkv",
         durationSeconds: null,
         startSeconds: 0,
-        video: { codec: "h264", width: 320, height: 180, transfer: "sdr", stripDolbyVision: false },
+        video: defaultVideo,
         audio: null,
         ...spec,
       },
@@ -318,17 +329,10 @@ describe("engine worker", () => {
   });
 
   describe("software HEVC", () => {
-    const video: EngineSourceSpec["video"] = {
-      codec: "hevc",
-      width: 320,
-      height: 180,
-      transfer: "sdr",
-      stripDolbyVision: false,
-      softwareHEVC: true,
-    };
+    const video = { ...defaultVideo, codec: "hevc", softwareHEVC: true };
 
     beforeEach(() => {
-      file.hevc = true;
+      file.hevc = [320, 180];
       stubDecoder();
     });
 
@@ -343,12 +347,16 @@ describe("engine worker", () => {
       });
     });
 
-    it("waits for frame credits, abandons a blocked generation on seek and drains the new run", async () => {
+    it("drains a padded 4K stream under frame credits and abandons the old decoder on seek", async () => {
+      file.hevc = [3840, 2176];
       const close = vi.fn();
+      let copies = 0;
       openSoftware
         .mockResolvedValueOnce({
-          decode: (_data: Uint8Array, pts: number, duration: number) => [picture(pts, duration)],
-          flush: () => [],
+          decode: () => [],
+          *flush() {
+            while (copies < 12) yield picture(copies++ * 1_000_000, 1_000_000);
+          },
           close,
         })
         .mockResolvedValueOnce({
@@ -356,7 +364,10 @@ describe("engine worker", () => {
           flush: () => [picture(10_000_000, 1_000_000), picture(11_000_000, 1_000_000)],
           close: vi.fn(),
         });
-      const { posted, send } = await openWorker({ video });
+      const { posted, send } = await openWorker({
+        video: { ...video, width: 3840, height: 2160, threadedHEVC: true },
+      });
+      expect(posted[0]?.type).toBe("ready");
       send({ type: "start", generation: 1, position: 0 });
       const frames = () => posted.filter((m) => m.type === "frame");
       await vi.waitFor(() => expect(frames()).toHaveLength(6));
@@ -365,6 +376,7 @@ describe("engine worker", () => {
         expect(posted.some((m) => m.type === "video-ended" && m.generation === 2)).toBe(true),
       );
       expect(close).toHaveBeenCalledOnce();
+      expect(copies).toBe(6);
       expect(frames()).toHaveLength(7);
       expect(frames().at(-1)).toMatchObject({
         generation: 2,
@@ -412,7 +424,7 @@ describe("engine worker", () => {
   it("rejects an unexpected base codec instead of stripping Dolby Vision from the wrong track", async () => {
     stubDecoder();
     const { posted } = await openWorker({
-      video: { codec: "hevc", width: 320, height: 180, transfer: "pq", stripDolbyVision: true },
+      video: { ...defaultVideo, codec: "hevc", transfer: "pq", stripDolbyVision: true },
     });
     expect(posted.find((m) => m.type === "error")).toMatchObject({
       classification: "browser_engine_video_unsupported",
@@ -423,14 +435,7 @@ describe("engine worker", () => {
     file.transfer = "hlg";
     stubDecoder();
     const { posted } = await openWorker({
-      video: {
-        codec: "h264",
-        width: 320,
-        height: 180,
-        transfer: "pq",
-        transferUnknown: true,
-        stripDolbyVision: false,
-      },
+      video: { ...defaultVideo, transfer: "pq", transferUnknown: true },
     });
     expect(posted.find((m) => m.type === "ready")).toMatchObject({
       info: { video: { transfer: "hlg" } },
@@ -440,15 +445,7 @@ describe("engine worker", () => {
   it("does not guess PQ for HDR output when neither the plan nor the stream identifies it", async () => {
     stubDecoder();
     const { posted } = await openWorker({
-      video: {
-        codec: "h264",
-        width: 320,
-        height: 180,
-        transfer: "pq",
-        transferUnknown: true,
-        output: "hdr",
-        stripDolbyVision: false,
-      },
+      video: { ...defaultVideo, transfer: "pq", transferUnknown: true, output: "hdr" },
     });
     expect(posted.find((m) => m.type === "error")).toMatchObject({
       classification: "browser_engine_video_unsupported",
@@ -466,7 +463,7 @@ describe("engine worker", () => {
     } as unknown as VideoFrame;
     stubDecoder();
     const { posted, send } = await openWorker({
-      video: { codec: "h264", width: 320, height: 180, transfer: "pq", stripDolbyVision: false },
+      video: { ...defaultVideo, transfer: "pq" },
     });
     send({ type: "start", generation: 0, position: 0 });
     await vi.waitFor(() => expect(posted.some((m) => m.type === "video-ended")).toBe(true));

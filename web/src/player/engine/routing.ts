@@ -1,7 +1,7 @@
 import type { FailureV3, PlanV3 } from "../protocol-v3";
 import type { PlayerAudioTrack } from "../types";
 import type { EngineCapabilities } from "./capabilities";
-import { SOFTWARE_HEVC_LIMITS } from "./codecs";
+import { SOFTWARE_HEVC_LIMITS, THREADED_HEVC_LIMITS } from "./codecs";
 import type { EngineSourceSpec, EngineTransfer } from "./source";
 
 /** What the browser's own media element accepts for an untouched original. */
@@ -217,12 +217,17 @@ export function resolveOriginalPlaybackRoute(input: {
   // Keep a native HEVC path eligible even if the engine must use software.
   // Validate again against the actual bitstream in the worker.
   const softwareHEVC = videoCodec === "hevc" && engine.softwareHEVC;
+  let threadedHEVC = false;
   if (softwareHEVC) {
     const { width, height, frame_rate, bit_depth, video_profile } = plan.source;
-    const limits = SOFTWARE_HEVC_LIMITS;
+    if (!width || !height || width < 0 || height < 0)
+      return unsupported("The video dimensions are unknown.");
+    threadedHEVC =
+      width > SOFTWARE_HEVC_LIMITS.max_width || height > SOFTWARE_HEVC_LIMITS.max_height;
+    const limits = threadedHEVC ? THREADED_HEVC_LIMITS : SOFTWARE_HEVC_LIMITS;
     if (
-      !width ||
-      !height ||
+      (threadedHEVC &&
+        (!engine.threadedHEVC || native.videoCodecs.includes("hevc") || (frame_rate ?? 0) <= 0)) ||
       width > limits.max_width ||
       height > limits.max_height ||
       (frame_rate ?? 0) > limits.max_frame_rate ||
@@ -246,6 +251,7 @@ export function resolveOriginalPlaybackRoute(input: {
       video: {
         codec: videoCodec,
         softwareHEVC,
+        threadedHEVC,
         width: plan.source.width ?? 0,
         height: plan.source.height ?? 0,
         transfer,

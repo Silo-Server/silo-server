@@ -17,10 +17,11 @@ loads and the player behaves as before.
 The engine adds to the existing `declared`-tier capability block
 (`web/src/player/client-context-v3.ts`). It never changes the evidence tier.
 
-- `original_http` gains the engine's containers (`mkv`, `mp4`), video codecs
-  (whatever WebCodecs reports for H.264, HEVC, AV1, VP9, VP8), and audio codecs
-  (WebCodecs AAC, Opus, MP3, FLAC; the bundled FFmpeg decoders for `ac3`,
-  `eac3`, `dts`, `truehd`, `mlp`; uncompressed PCM).
+- `original_http` gains the engine's containers (`mkv`, `mp4`) and the codecs
+  WebCodecs supports for video (H.264, HEVC, AV1, VP9, VP8) and audio (AAC,
+  Opus, Vorbis, MP3, FLAC). It can also use [software HEVC](#software-hevc),
+  the bundled FFmpeg decoders for `ac3`, `eac3`, `dts`, `truehd` and `mlp`,
+  and uncompressed PCM.
 - The engine claims `client_selected_audio_track_v1` on `original_http`.
   It also names the codecs for which it can present HDR originals, using
   `client_managed_dynamic_range_<codec>_v1` for each tested ten-bit decoder.
@@ -83,7 +84,7 @@ through a successful decode query alone.
 VideoPlayer (page)
   <video>  — no source; keeps every listener, layout and ref
   EnginePlayer (engine/EnginePlayer.ts) — media-element behaviour, clock, rAF presentation
-    ├─ engine.worker.ts — Mediabunny demux over HTTP ranges, WebCodecs video,
+    ├─ engine.worker.ts — Mediabunny demux over HTTP ranges, WebCodecs / FFmpeg WASM video,
     │                     WebCodecs / FFmpeg WASM / PCM audio, downmix; with a
     │                     stripe URL, its range reader (rangeReader.ts) serves
     │                     the ranges through Mediabunny's public CustomSource,
@@ -315,21 +316,40 @@ decoder set, or the bridge; the FFmpeg commit is recorded in
 
 ## Software HEVC
 
-The worker loads the FFmpeg HEVC module only for an eligible original on a
-desktop Linux or Mac browser without HEVC in WebCodecs. It requires SIMD
-WebAssembly, VideoFrame support and at least four logical processors reported
-by the browser. The engine accepts Main and Main 10, 4:2:0, at most 1920×1080
-visible pixels and 30 fps. A coded height of 1088 may include padding. HDR
-requires ten-bit planes. The decoder checks the actual parameter sets and
-decoded frame dimensions, caps its heap at 192 MiB and rejects packets larger
-than 8 MiB.
+The worker loads one FFmpeg module on demand for an eligible original
+when WebCodecs lacks HEVC. Both modules require a secure context, SIMD
+WebAssembly and `VideoFrame`. They accept 4:2:0 Main and Main 10 through
+30 fps. The decoder verifies the parameter sets and decoded dimensions,
+allows padding to 1088 or 2176 coded lines and rejects packets over 8 MiB.
 
-Each seek starts a fresh decoder. The worker checks presentation timestamps
-after reordering, yields between batches and bounds time spent decoding
-without output. After warmup, sustained overload requests another route.
-The adapter sends SDR frames to the 2D canvas and HDR planes to WebGPU.
-When HEVC is available only in software the player also advertises the
-limits in `video_decode`. A working native remux path keeps its own limits.
+- Up to 1920×1080, desktop Linux and macOS browsers reporting at least four
+  logical processors can use a single thread with a 192 MiB heap limit.
+- Above that size, up to 3840×2160, desktop Chromium on Linux can use eight
+  frame threads with a fixed 640 MiB shared heap. This path requires at least
+  eight logical processors, at least 8 GB of device memory when reported,
+  cross-origin isolation and a successful shared WebAssembly memory probe.
+  It applies only when the browser also lacks a native HEVC route.
 
-Rebuild with `web/wasm/hevc-decoder/build.sh`. The module uses the LGPL
-FFmpeg HEVC decoder, separate from the audio decoder bundle.
+The server and Vite send `Document-Isolation-Policy: isolate-and-credentialless`
+on the HTML shell. Browsers that implement it can share memory with the
+decoder workers. It also strips credentials from cross-origin no-CORS requests
+throughout the page, even with browser decoding off. Cross-origin resources
+that require authorization need signed URLs or explicit credentialed CORS.
+If a proxy removes the header or the browser lacks isolation, the player
+keeps its smaller decoder and native routes.
+
+The [delivery claims](playback-protocol-v3.md#4-deliveries) separate software
+limits from native playback. When only software can decode HEVC, the client
+also reports the limits in `video_decode`. A compatible 4K MP4 can play
+natively even with a 1080p worker. For an unsupported container or selected
+audio track, the server can repackage the video and convert audio as needed.
+
+Each seek opens a fresh decoder and reuses the module and thread pool.
+Closing the player releases the pool. The worker checks timestamps in
+presentation order and copies one picture at a time as the page requests
+frames. SDR uses a 2D canvas. HDR still needs ten-bit planes and the WebGPU
+presenter. Startup failure or sustained overload after warmup requests a new
+route. A server conversion can preserve 2160p if the quality setting, server
+policy and available encoders allow it.
+
+Rebuild both LGPL FFmpeg modules with `web/wasm/hevc-decoder/build.sh`.

@@ -208,6 +208,7 @@ func (p *candidatePlannerV3) capRejectsAudioRemuxV3() bool {
 // originalBlockersV3 adds what kept a copyable video from the original route.
 func (p *candidatePlannerV3) originalBlockersV3(reasons adaptationReasonsV3) {
 	f, request := &p.video, p.input.Request
+	reasons.add(f.originalHEVCBlocker, f.originalHEVCBlocker != "")
 	reasons.add(AdaptationAudioChannelsUnsupported, !f.noAudioTrack &&
 		deliveryExceedsMaxChannelsV3(request, DeliveryClassOriginalHTTPV3, p.source.AudioCodec, p.source.AudioChannels))
 	reasons.add(AdaptationAudioTrackSelection, !f.originalAudioOK)

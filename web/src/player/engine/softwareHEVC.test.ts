@@ -1,6 +1,6 @@
 // @vitest-environment node
-import { expect, it } from "vitest";
-import { openSoftwareHEVC, type SoftwareHEVCConfig } from "./softwareHEVC";
+import { expect, it, vi } from "vitest";
+import { openSoftwareHEVC, terminateHEVCThreads, type SoftwareHEVCConfig } from "./softwareHEVC";
 
 // Four synthetic 64x64 full-range Main10 pictures from libx265. The two B
 // pictures arrive out of order, and the final pictures need an explicit drain.
@@ -20,11 +20,42 @@ const packets = [
   "AAAACwAB4CT/+iwX4PPU",
 ].map((value) => Buffer.from(value, "base64"));
 
+it("closes a pool that finishes loading after a threaded start timed out", async () => {
+  const terminateAllThreads = vi.fn();
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => (finish = resolve));
+  vi.doMock("./wasm/silo-hevc-decoder-mt.mjs", () => ({
+    default: async () => {
+      await pending;
+      return { PThread: { terminateAllThreads } };
+    },
+  }));
+  vi.stubGlobal("crossOriginIsolated", true);
+  vi.useFakeTimers();
+  try {
+    const started = expect(openSoftwareHEVC({ ...config, threaded: true })).rejects.toThrow();
+    await vi.advanceTimersByTimeAsync(9_000);
+    await started;
+    terminateHEVCThreads();
+    finish();
+    await vi.dynamicImportSettled();
+    expect(terminateAllThreads).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.doUnmock("./wasm/silo-hevc-decoder-mt.mjs");
+  }
+});
+
+it("fails a threaded start if the worker lacks cross-origin isolation", async () => {
+  await expect(openSoftwareHEVC({ ...config, threaded: true })).rejects.toThrow();
+});
+
 it("drains reordered HEVC pictures with their timestamps, sample precision and range", async () => {
   const decoder = await openSoftwareHEVC(config);
   try {
     const pictures = packets.flatMap((packet, i) =>
-      decoder.decode(packet, [0, 120000, 80000, 40000][i]!, 40000),
+      Array.from(decoder.decode(packet, [0, 120000, 80000, 40000][i]!, 40000)),
     );
     pictures.push(...decoder.flush());
     expect(pictures).toHaveLength(4);
@@ -47,7 +78,7 @@ it("drains reordered HEVC pictures with their timestamps, sample precision and r
 it("rejects a malformed packet or a stream whose dimensions disagree with the plan", async () => {
   const decoder = await openSoftwareHEVC(config);
   try {
-    expect(() => decoder.decode(packets[0]!.subarray(0, 12), 0, 40000)).toThrow();
+    expect(() => Array.from(decoder.decode(packets[0]!.subarray(0, 12), 0, 40000))).toThrow();
   } finally {
     decoder.close();
   }
@@ -65,8 +96,10 @@ it("keeps 8-bit pictures out of the HDR presenter's 16-bit plane uploads", async
   const decoder = await openSoftwareHEVC({ ...config, description });
   try {
     expect(() => {
-      decoder.decode(Buffer.from("AAAAEigBrwa4ZDWIZ/8TCbwsabbHwA==", "base64"), 0, 40000);
-      decoder.flush();
+      Array.from(
+        decoder.decode(Buffer.from("AAAAEigBrwa4ZDWIZ/8TCbwsabbHwA==", "base64"), 0, 40000),
+      );
+      Array.from(decoder.flush());
     }).toThrow();
   } finally {
     decoder.close();

@@ -34,8 +34,10 @@ server instance UUID that diagnostics also report. `protocol_versions` is
 `bandwidth_probe_v1`, `connection_speed_v1` and `parallel_bandwidth_probe_v1`.
 The v3 features `explicit_codec_lists_v1` and `codec_managed_dynamic_range_v1`
 indicate support for authoritative per-delivery codec lists and codec-specific
-presentation claims on original files. These affect start and replan decisions
-without changing the request shape. See [delivery capabilities](architecture/playback-protocol-v3.md#4-deliveries).
+presentation claims on original files. With `bounded_software_hevc_v1`, the
+server also checks that a single player can handle the HEVC dimensions,
+frame rate, container and selected audio. The start and replan requests keep
+their existing shape. See [delivery capabilities](architecture/playback-protocol-v3.md#4-deliveries).
 
 With `connection_speed_v1` the
 response adds `bandwidth_probe_url`, the media-path probe below, on the origin

@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, renameSync, rmdirSync } from "no
 import { readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { promisify } from "node:util";
 import { brotliCompress, constants, gzip } from "node:zlib";
-import { defineConfig, loadEnv, transformWithEsbuild, type Plugin } from "vite";
+import { defineConfig, loadEnv, transformWithEsbuild, type Plugin, type ViteDevServer } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "path";
@@ -468,6 +468,19 @@ function moveManifestOutOfDist(): Plugin {
   };
 }
 
+// Preview serves explicit /index.html requests as static files. SPA routes
+// become /index.html only after Vite runs its fallback middleware.
+function isolateShell({ middlewares }: Pick<ViteDevServer, "middlewares">) {
+  function install() {
+    middlewares.use("/index.html", (_req, res, next) => {
+      res.setHeader("Document-Isolation-Policy", "isolate-and-credentialless");
+      next();
+    });
+  }
+  install();
+  return install;
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
   const apiProxyTarget = env.VITE_API_PROXY_TARGET || "http://localhost:8090";
@@ -501,6 +514,11 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [
+      {
+        name: "isolate-web-app",
+        configureServer: isolateShell,
+        configurePreviewServer: isolateShell,
+      },
       catalogParts(),
       extraTextOutOfLaunchBundle(),
       react(),

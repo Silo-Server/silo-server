@@ -30,6 +30,8 @@ export interface EngineSourceSpec {
     output?: "sdr" | "hdr";
     /** A bounded software decoder for HEVC unavailable in WebCodecs. */
     softwareHEVC?: boolean;
+    /** Use the isolated, bounded thread pool for a software HEVC route. */
+    threadedHEVC?: boolean;
     /**
      * Drop Dolby Vision RPU and enhancement-layer NAL units before decoding,
      * so an ordinary HEVC decoder sees only the base layer.

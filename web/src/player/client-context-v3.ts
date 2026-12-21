@@ -29,7 +29,7 @@ import { onMeteredConnection, readMeasuredBandwidthKbps } from "./bandwidth-prob
 import { detectFormFactor } from "./form-factor";
 import { isSafariBrowserV3 } from "./utils/hlsEngine";
 import { isChromiumUserAgent } from "./utils/browser";
-import { SOFTWARE_HEVC_LIMITS } from "./engine/codecs";
+import { SOFTWARE_HEVC_LIMITS, THREADED_HEVC_LIMITS } from "./engine/codecs";
 import type { EngineCapabilities } from "./engine/capabilities";
 
 /** App version reported to the server for diagnostics. */
@@ -150,12 +150,9 @@ export function buildClientCapabilitiesV3(
   );
   // A device-wide ceiling would also limit native playback and remuxes.
   // The engine independently checks the limit on every software route.
-  const onlySoftwareHEVC =
-    engine?.softwareHEVC &&
-    ![probe.codecsVideo, probe.progressiveCodecsVideo, probe.mseCodecsVideo].some((codecs) =>
-      codecs?.includes("hevc"),
-    );
-  if (onlySoftwareHEVC) videoDecode.push(SOFTWARE_HEVC_LIMITS);
+  const onlySoftwareHEVC = engine?.softwareHEVC && !hasNativeHEVC(probe);
+  if (onlySoftwareHEVC)
+    videoDecode.push(engine.threadedHEVC ? THREADED_HEVC_LIMITS : SOFTWARE_HEVC_LIMITS);
   return {
     video_evidence: "declared",
     audio_evidence: "declared",
@@ -170,6 +167,12 @@ export function buildClientCapabilitiesV3(
     hdr_details: probe.hdrDetails,
     ...(videoDecode.length > 0 ? { video_decode: videoDecode } : {}),
   };
+}
+
+function hasNativeHEVC(probe: WebCapabilityProbe): boolean {
+  return [probe.codecsVideo, probe.progressiveCodecsVideo, probe.mseCodecsVideo].some((codecs) =>
+    codecs?.includes("hevc"),
+  );
 }
 
 function buildDeliveryCapability(
@@ -206,6 +209,9 @@ function engineOriginalOverrides(
   original: Partial<DeliveryCapabilityV3>,
   engine: EngineCapabilities,
 ): Partial<DeliveryCapabilityV3> {
+  // Native HEVC may be confined to MP4 with particular audio codecs.
+  // Keep its remuxes eligible without claiming the engine can decode any size.
+  const size = engine.threadedHEVC && !hasNativeHEVC(probe) ? "2160p30" : "1080p30";
   return {
     ...original,
     containers: union(probe.containers, engine.containers),
@@ -213,10 +219,21 @@ function engineOriginalOverrides(
     audio_decode_codecs: union(probe.codecsAudio, engine.audioCodecs),
     validated_claims: [
       CLAIM_CLIENT_SELECTED_AUDIO_TRACK_V3,
+      ...(engine.softwareHEVC
+        ? [
+            `software_hevc_${size}_v1`,
+            ...probe.codecsAudio
+              .filter((codec) => !engine.audioCodecs.includes(codec))
+              .map((codec) => `native_only_audio_${codec}_v1`),
+          ]
+        : []),
+      ...(engine.softwareHEVC && probe.codecsVideo.includes("hevc")
+        ? ["native_hevc_original_v1"]
+        : []),
       ...(engine.hdr && (!probe.hdr || (probe.graphicsHDR && engine.hdrOutput))
         ? engine.hdrVideoCodecs.map((codec) =>
             codec === "hevc" && engine.softwareHEVC
-              ? "client_managed_dynamic_range_hevc_1080p30_v1"
+              ? `client_managed_dynamic_range_hevc_${size}_v1`
               : `client_managed_dynamic_range_${codec}_v1`,
           )
         : []),

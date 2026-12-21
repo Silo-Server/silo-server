@@ -816,9 +816,11 @@ range checks. On web, Dolby Vision base playback requires scan-proven
 HEVC Profile 7 with compatibility ID 6 or single-layer Profile 8 with
 ID 1, 2 or 4.
 
-The narrower `client_managed_dynamic_range_hevc_1080p30_v1` claim covers
-ten-bit HEVC Main or Main 10 originals through 1920×1080 at 30 fps. This
-bound applies even if the media element can play larger HEVC files.
+The narrower `client_managed_dynamic_range_hevc_1080p30_v1` and
+`client_managed_dynamic_range_hevc_2160p30_v1` claims cover ten-bit HEVC
+Main or Main 10 originals up to 1920×1080 or 3840×2160 respectively at
+30 fps. The presenter cannot raise the decoder's limit, even if the
+media element can play larger HEVC files.
 
 The planner prefers a remux preserving native Dolby Vision over a web
 base layer. It also prefers a native HEVC HDR10 remux that copies both
@@ -847,6 +849,29 @@ inventory, so selecting a non-default audio track does not by itself require
 the server to remux the file. Without the claim, the historical default-track
 gate remains. A claiming client that cannot honor the identity reports a typed
 playback failure so the bounded replan ladder can choose a packaged route.
+
+A server advertising `bounded_software_hevc_v1` distinguishes the web
+player's two decoders on `original_http`. The browser includes one of
+`software_hevc_1080p30_v1` and `software_hevc_2160p30_v1` in that delivery's
+`validated_claims` when its engine needs software HEVC. Both require Main
+or Main 10 with 8 or 10 bits, scanned dimensions up to 1920×1080 or
+3840×2160 respectively, and a known frame rate of at most 30 fps. The
+browser also reports the limits in `video_decode` when it has no native
+HEVC route. HDR playback still requires separate presentation evidence.
+
+For each audio codec the media element can play but the worker cannot
+decode, the browser includes `native_only_audio_<codec>_v1` on the same
+delivery. This rules out combining the worker's HEVC decoder with an
+audio decoder available only to the media element.
+
+Beyond the software limit or with native-only audio, an SDR original requires
+`native_hevc_original_v1` from the media element, the container's default
+audio track and a matching container and codecs in the browser's native
+`progressive` lists. This keeps an MP4 with compatible audio playable
+directly. When only the software decoder could open Matroska or select
+another track, the server can instead copy the video into a supported
+delivery and convert audio if needed. Clients without these claims retain
+their existing routing.
 
 A `server_remux_progressive` stream is forward-only: it has no byte ranges, and
 a request for it always starts at the plan's position. The server closes it

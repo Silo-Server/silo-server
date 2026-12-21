@@ -25,7 +25,7 @@ func hasDegradationWarningV3(warnings []DegradationWarningV3, code string) bool 
 // /api/v2-only features extend the shared list and never reach /api/v1.
 func TestNativeServerFeaturesV3ExtendTheSharedList(t *testing.T) {
 	shared, native := ServerFeaturesV3(), NativeServerFeaturesV3()
-	for _, feature := range []string{FeatureSubripSidecarV3, FeatureHLSCopyMPEGTSV3, FeatureHLSVariableSubstitutionV3, FeaturePausedTimeoutV3, FeatureConnectionRecoveryV1, FeatureExplicitCodecListsV3, FeatureCodecManagedRangeV3} {
+	for _, feature := range []string{FeatureSubripSidecarV3, FeatureHLSCopyMPEGTSV3, FeatureHLSVariableSubstitutionV3, FeaturePausedTimeoutV3, FeatureConnectionRecoveryV1, FeatureExplicitCodecListsV3, FeatureCodecManagedRangeV3, FeatureBoundedSoftwareHEVCV3} {
 		if HasFeatureV3(shared, feature) || !HasFeatureV3(native, feature) {
 			t.Fatalf("%s must be advertised on /api/v2 only: shared=%v native=%v", feature, shared, native)
 		}
@@ -1332,20 +1332,23 @@ func TestPlanPlaybackV3ManagedHEVCLimitLeavesNativeRemuxAvailable(t *testing.T) 
 	req := clientManagedSDRRequestV3()
 	req.ClientPlaybackContext.Device.Platform = "web"
 	direct := req.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3]
-	direct.ValidatedClaims = []string{"client_managed_dynamic_range_hevc_1080p30_v1"}
-	req.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3] = direct
 	req.ClientPlaybackContext.Output.HDRDetails = &HDRCapabilitiesV3{HDR10: true}
 	for _, tc := range []struct {
+		limit                string
 		width, height, depth int
 		fps, profile         string
 		want                 DeliveryV3
 	}{
-		{1920, 1080, 10, "30", "Main 10", DeliveryOriginalHTTPV3},
-		{3840, 2160, 10, "24", "Main10", DeliveryRemuxProgressiveV3},
-		{1920, 1080, 10, "60", "Main10", DeliveryRemuxProgressiveV3},
-		{1920, 1080, 8, "24", "Main", DeliveryRemuxProgressiveV3},
-		{1920, 1080, 10, "24", "Rext", DeliveryRemuxProgressiveV3},
+		{"1080p30", 1920, 1080, 10, "30", "Main 10", DeliveryOriginalHTTPV3},
+		{"1080p30", 3840, 2160, 10, "24", "Main10", DeliveryRemuxProgressiveV3},
+		{"2160p30", 3840, 2160, 10, "30", "Main10", DeliveryOriginalHTTPV3},
+		{"2160p30", 4096, 2160, 10, "24", "Main10", DeliveryRemuxProgressiveV3},
+		{"2160p30", 1920, 1080, 10, "60", "Main10", DeliveryRemuxProgressiveV3},
+		{"2160p30", 1920, 1080, 8, "24", "Main", DeliveryRemuxProgressiveV3},
+		{"2160p30", 1920, 1080, 10, "24", "Rext", DeliveryRemuxProgressiveV3},
 	} {
+		direct.ValidatedClaims = []string{"client_managed_dynamic_range_hevc_" + tc.limit + "_v1"}
+		req.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3] = direct
 		file := detailedFixtureFileV3()
 		v := &file.VideoTracks[0]
 		v.Width, v.Height, v.BitDepth, v.FrameRate, v.Profile = tc.width, tc.height, tc.depth, tc.fps, tc.profile

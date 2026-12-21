@@ -47,6 +47,9 @@ func TestFrontendHandlerSetsSecurityHeadersOnSPAHTML(t *testing.T) {
 			if csp != frontendContentSecurityPolicy {
 				t.Fatalf("csp = %q", csp)
 			}
+			if got := rr.Header().Get("Document-Isolation-Policy"); got != "isolate-and-credentialless" {
+				t.Fatalf("document isolation policy = %q", got)
+			}
 			// A link in the old path form must not hand its token to every
 			// asset and API request as a Referer.
 			if got := rr.Header().Get("Referrer-Policy"); got != "strict-origin" {
@@ -70,6 +73,12 @@ func TestFrontendHandlerSetsSecurityHeadersOnSPAHTML(t *testing.T) {
 				t.Fatalf("x-content-type-options = %q", got)
 			}
 		})
+	}
+
+	asset := httptest.NewRecorder()
+	handler.ServeHTTP(asset, httptest.NewRequest(http.MethodGet, "/assets/app.js", nil))
+	if got := asset.Header().Get("Document-Isolation-Policy"); got != "" {
+		t.Fatalf("static file inherited the shell's document isolation policy: %q", got)
 	}
 }
 

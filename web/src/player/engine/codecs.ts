@@ -34,3 +34,10 @@ export const SOFTWARE_HEVC_LIMITS = {
   max_height: 1080,
   max_frame_rate: 30,
 };
+
+/** The larger decoder uses frame threads and a separate shared heap. */
+export const THREADED_HEVC_LIMITS = {
+  ...SOFTWARE_HEVC_LIMITS,
+  max_width: 3840,
+  max_height: 2160,
+};

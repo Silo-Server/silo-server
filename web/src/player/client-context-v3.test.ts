@@ -295,6 +295,53 @@ describe("browser decode engine capabilities", () => {
     expect(deliveries.hls?.video_codecs).not.toContain("hevc");
   });
 
+  it("limits 4K software claims to originals without granting native or HDR support", () => {
+    const software = { ...engine, softwareHEVC: true, threadedHEVC: true, hdr: false };
+    const caps = buildClientCapabilitiesV3(probe, software);
+    expect(caps.video_decode).toContainEqual(
+      expect.objectContaining({
+        codec: "hevc",
+        hardware: false,
+        max_width: 3840,
+        max_height: 2160,
+        max_frame_rate: 30,
+      }),
+    );
+    const deliveries = buildDeliveriesV3(probe, "Linux", software);
+    expect(deliveries.original_http?.validated_claims).toEqual([
+      "client_selected_audio_track_v1",
+      "software_hevc_2160p30_v1",
+    ]);
+    expect(deliveries.progressive?.video_codecs).not.toContain("hevc");
+    expect(deliveries.hls?.video_codecs).not.toContain("hevc");
+    expect(
+      buildDeliveriesV3(probe, "Linux", { ...software, hdr: true }).original_http?.validated_claims,
+    ).toContain("client_managed_dynamic_range_hevc_2160p30_v1");
+  });
+
+  it("distinguishes a native HEVC original from an engine-only container or audio track", () => {
+    const mixed = { ...probe, codecsVideo: ["hevc"], progressiveCodecsVideo: ["hevc"] };
+    const software = { ...engine, softwareHEVC: true, hdr: false };
+    const deliveries = buildDeliveriesV3(mixed, "Linux", software);
+    expect(deliveries.original_http?.validated_claims).toEqual(
+      expect.arrayContaining(["native_hevc_original_v1", "software_hevc_1080p30_v1"]),
+    );
+    expect(deliveries.progressive?.containers).not.toContain("mkv");
+    expect(deliveries.progressive?.audio_decode_codecs).not.toContain("truehd");
+    const remuxOnly = { ...probe, progressiveCodecsVideo: ["hevc"] };
+    expect(
+      buildDeliveriesV3(remuxOnly, "Linux", software).original_http?.validated_claims,
+    ).not.toContain("native_hevc_original_v1");
+  });
+
+  it("identifies audio that needs the media element when the worker lacks a decoder", () => {
+    const software = { ...engine, softwareHEVC: true, audioCodecs: ["opus"] };
+    const original = buildDeliveriesV3(probe, "Linux", software).original_http;
+    expect(original?.audio_decode_codecs).toContain("aac");
+    expect(original?.validated_claims).toContain("native_only_audio_aac_v1");
+    expect(original?.validated_claims).not.toContain("native_only_audio_opus_v1");
+  });
+
   it("carries the engine codecs in the device-level lists the planner reads first", () => {
     const capabilities = buildClientCapabilitiesV3(probe, engine);
     expect(capabilities.codecs_audio).toContain("truehd");

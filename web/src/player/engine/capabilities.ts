@@ -1,6 +1,7 @@
 /// <reference types="@webgpu/types" />
 import { ENGINE_PCM_CODECS, FFMPEG_AUDIO_CODECS } from "./codecs";
 import { isSoftwareAdapter } from "./gpuAdapter";
+import { isChromiumUserAgent } from "../utils/browser";
 
 /**
  * What the browser decode engine can play on this browser, in the server's
@@ -21,6 +22,8 @@ export interface EngineCapabilities {
   hdrOutput?: boolean;
   /** HEVC on this engine uses the bounded FFmpeg decoder instead of WebCodecs. */
   softwareHEVC?: boolean;
+  /** Eligible for a separate threaded decoder above 1080p. */
+  threadedHEVC?: boolean;
   /**
    * HDR sources can be tone-mapped for the display: the WebGPU presenter
    * compiled and drew through both of its paths, or, when that check was still
@@ -71,6 +74,7 @@ function flacDescription(): Uint8Array {
 const WEBCODECS_AUDIO_PROBES: Record<string, () => AudioDecoderConfig> = {
   aac: () => ({ codec: "mp4a.40.2", sampleRate: 48_000, numberOfChannels: 2 }),
   opus: () => ({ codec: "opus", sampleRate: 48_000, numberOfChannels: 2 }),
+  vorbis: () => ({ codec: "vorbis", sampleRate: 48_000, numberOfChannels: 2 }),
   mp3: () => ({ codec: "mp3", sampleRate: 48_000, numberOfChannels: 2 }),
   flac: () => ({
     codec: "flac",
@@ -211,6 +215,27 @@ function canRunSoftwareHEVC(): boolean {
   return WebAssembly.validate(new Uint8Array(simd));
 }
 
+// A shared WebAssembly heap is usable only in an isolated document. Probe
+// with one page, leaving the full decoder and its memory off the startup path.
+function canRunThreadedHEVC(): boolean {
+  const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+  if (
+    !navigator.userAgent.includes("Linux") ||
+    !isChromiumUserAgent(navigator.userAgent) ||
+    navigator.hardwareConcurrency < 8 ||
+    (memory !== undefined && memory < 8) ||
+    !globalThis.crossOriginIsolated ||
+    typeof SharedArrayBuffer === "undefined"
+  )
+    return false;
+  try {
+    const heap = new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true });
+    return heap.buffer instanceof SharedArrayBuffer;
+  } catch {
+    return false;
+  }
+}
+
 async function probeCodecs(): Promise<Omit<EngineCapabilities, "hdr"> | null> {
   const [videoResults, audioResults, highDepth] = await Promise.all([
     Promise.all(
@@ -246,6 +271,7 @@ async function probeCodecs(): Promise<Omit<EngineCapabilities, "hdr"> | null> {
     containers: [...ENGINE_CONTAINERS],
     videoCodecs,
     softwareHEVC,
+    threadedHEVC: softwareHEVC && canRunThreadedHEVC(),
     hdrVideoCodecs: videoCodecs.filter((codec) => highDepth.includes(codec)),
     audioCodecs: [
       ...audioResults.filter(([, ok]) => ok).map(([codec]) => codec),

@@ -2,6 +2,8 @@ package playback
 
 import (
 	"testing"
+
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 func TestPlanPlaybackV3DirectPlays4KWhen4KTranscodeDisabled(t *testing.T) {
@@ -27,5 +29,94 @@ func TestPlanPlaybackV3DirectPlays4KWhen4KTranscodeDisabled(t *testing.T) {
 	})
 	if result.Plan == nil || result.Plan.Delivery != DeliveryOriginalHTTPV3 {
 		t.Fatalf("a directly playable 4K source was blocked by the transcode policy: %s", ExplainPlannerResultV3(result))
+	}
+}
+
+// The media element and the browser decoder share the original file's
+// capability lists. Neither can play every combination in their union.
+func TestPlanPlaybackV3WebHEVCOriginalUsesOneDecoder(t *testing.T) {
+	for _, tc := range []struct {
+		name, container, audio string
+		selected               int
+		hdr                    bool
+		want                   DeliveryV3
+		convert                bool
+	}{
+		{"native MP4", "mp4", "aac", 0, false, DeliveryOriginalHTTPV3, false},
+		{"engine-only container", "mkv", "aac", 0, false, DeliveryRemuxProgressiveV3, false},
+		{"engine-only audio", "mp4", "truehd", 0, false, DeliveryRemuxProgressiveV3, true},
+		{"alternate audio", "mp4", "aac", 1, false, DeliveryRemuxProgressiveV3, false},
+		{"presenter exceeds decoder", "mp4", "aac", 0, true, DeliveryRemuxProgressiveV3, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			file, req := declaredRemuxFixtureV3(models.AudioTrack{Codec: tc.audio, Channels: 2}, "aac", "hevc", "aac")
+			file.Container, file.FilePath = tc.container, "/media/movie."+tc.container
+			file.AudioTracks = append(file.AudioTracks, models.AudioTrack{Codec: "aac", Channels: 2})
+			req.Capabilities.Containers = []string{"mp4", "mkv"}
+			req.ClientPlaybackContext.Device.Platform = "web"
+			direct := DeliveryCapabilityV3{
+				Enabled: true, SupportedOnDevice: true, Containers: req.Capabilities.Containers,
+				VideoCodecs: []string{"hevc"}, AudioDecodeCodecs: req.Capabilities.CodecsAudio,
+				ValidatedClaims: []string{"software_hevc_1080p30_v1", "native_hevc_original_v1", ClaimClientSelectedAudioTrackV3},
+			}
+			if tc.hdr {
+				file.VideoTracks[0].VideoRange, file.VideoTracks[0].VideoRangeType = "HDR", "HDR10"
+				req.ClientPlaybackContext.Output.HDRDetails = &HDRCapabilitiesV3{HDR10: true}
+				direct.HDRDetails = &HDRCapabilitiesV3{}
+				direct.ValidatedClaims = append(direct.ValidatedClaims, "client_managed_dynamic_range_hevc_2160p30_v1")
+			}
+			req.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3] = direct
+			result := PlanPlaybackV3(PlannerInputV3{
+				Request: req, RequestedFile: file, EffectiveFile: file, AudioTrackIndex: tc.selected,
+				Settings: PlannerSettingsV3{TranscodeEnabled: true}, Registry: testTransformationRegistryV3(),
+			})
+			if result.Plan == nil || result.Plan.Delivery != tc.want || result.TranscodeAudio != tc.convert ||
+				result.Plan.EffectiveRecipe.VideoCodec != "hevc" {
+				t.Fatalf("want %s with video copy and audio conversion %v, got %s", tc.want, tc.convert, ExplainPlannerResultV3(result))
+			}
+		})
+	}
+}
+
+func TestPlanPlaybackV3WebSoftwareHEVCFallsBackAt4K(t *testing.T) {
+	file, req := declaredRemuxFixtureV3(models.AudioTrack{Codec: "aac", Channels: 2}, "aac", "h264", "aac")
+	req.ClientPlaybackContext.Device.Platform = "web"
+	req.Capabilities.CodecsVideo = []string{"hevc", "h264"}
+	req.Capabilities.CodecsAudio = []string{"aac", "vorbis"}
+	progressive := req.ClientPlaybackContext.Deliveries[DeliveryClassProgressiveV3]
+	progressive.VideoCodecs = []string{"h264"}
+	req.ClientPlaybackContext.Deliveries[DeliveryClassProgressiveV3] = progressive
+	req.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3] = DeliveryCapabilityV3{
+		Enabled: true, SupportedOnDevice: true, Containers: []string{"mkv"},
+		VideoCodecs: []string{"hevc"}, AudioDecodeCodecs: req.Capabilities.CodecsAudio,
+		ValidatedClaims: []string{"software_hevc_2160p30_v1", "native_only_audio_vorbis_v1"},
+	}
+	input := PlannerInputV3{
+		Request: req, RequestedFile: file, EffectiveFile: file,
+		Settings: PlannerSettingsV3{TranscodeEnabled: true, Allow4KTranscode: true}, Registry: testTransformationRegistryV3(),
+	}
+	for _, tc := range []struct {
+		width    int
+		fps      string
+		audio    string
+		original bool
+	}{
+		{3840, "30", "aac", true},
+		{3840, "30", "vorbis", false},
+		{3840, "60", "aac", false},
+		{0, "24", "aac", false}, // A resolution label does not prove coded dimensions.
+	} {
+		file.AudioTracks[0].Codec, file.CodecAudio = tc.audio, tc.audio
+		file.VideoTracks[0].Width, file.VideoTracks[0].FrameRate = tc.width, tc.fps
+		plans, _ := replanChainV3(t, input)
+		if tc.original && len(plans) > 0 && plans[0].Delivery == DeliveryOriginalHTTPV3 {
+			plans = plans[1:]
+		} else if tc.original {
+			t.Fatalf("%+v: missing eligible software original", tc)
+		}
+		if len(plans) != 1 || plans[0].Delivery != DeliveryTranscodeHLSV3 || plans[0].EffectiveRecipe.VideoCodec != "h264" ||
+			plans[0].EffectiveRecipe.Height == nil || *plans[0].EffectiveRecipe.Height != 2160 {
+			t.Errorf("%+v: expected only a 2160p H.264 fallback, got %d candidate(s)", tc, len(plans))
+		}
 	}
 }

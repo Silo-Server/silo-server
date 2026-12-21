@@ -80,7 +80,7 @@ const HEVC_REFERENCE_CONFIGURATION = {
 
 const AUDIO_CODEC_MAP: Record<string, string[]> = {
   aac: ['audio/mp4; codecs="mp4a.40.2"', 'video/mp4; codecs="mp4a.40.2"'],
-  mp3: ["audio/mpeg"],
+  mp3: ["audio/mpeg", 'audio/mp4; codecs="mp3"', 'video/mp4; codecs="mp3"'],
   opus: [
     'audio/mp4; codecs="opus"',
     'video/mp4; codecs="opus"',

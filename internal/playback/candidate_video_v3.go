@@ -22,6 +22,7 @@ type videoFactsV3 struct {
 	rangeOK, clientManagedRange, dv8BaseOK             bool
 	dv8BaseRange                                       string
 	audioOK, originalAudioOK, noAudioTrack             bool
+	originalHEVCBlocker                                string
 	audioClaims                                        AudioClaimsV3
 	stripProgressive, stripHLS                         bool
 	stripDeferred                                      bool
@@ -104,10 +105,12 @@ func (p *candidatePlannerV3) videoFacts() *PlannerResultV3 {
 	f.videoOK, f.evidenceInsufficient = videoOK, evidenceInsufficient
 	rangeOK, videoClaims := outputRangeEligibleV3(source, request)
 	f.rangeOK = rangeOK
-	f.clientManagedRange = clientManagesOriginalDynamicRangeV3(source, request)
+	defaultAudio := audioSelectionUsesContainerDefaultV3(file, in.AudioTrackIndex)
+	f.originalHEVCBlocker = p.webHEVCOriginalBlocker(defaultAudio)
+	f.clientManagedRange = f.originalHEVCBlocker == "" && clientManagesOriginalDynamicRangeV3(source, request)
 	f.dv8BaseOK, f.dv8BaseRange = clientDV8BaseLayerFallbackV3(source, request)
 	audioOK, passthrough, audioClaims := audioEligibilityV3(source, request)
-	f.originalAudioOK = audioSelectionUsesContainerDefaultV3(file, in.AudioTrackIndex) || clientSelectsOriginalAudioTrackV3(request)
+	f.originalAudioOK = defaultAudio || clientSelectsOriginalAudioTrackV3(request)
 	// Video-only media has no audio to adapt.
 	f.noAudioTrack = source.AudioCodec == "" && len(file.AudioTracks) == 0
 	if !audioOK && f.noAudioTrack {
@@ -133,6 +136,56 @@ func (p *candidatePlannerV3) videoFacts() *PlannerResultV3 {
 	}
 	p.routeFacts(evidenceInsufficient)
 	return nil
+}
+
+// The web player lists the union of two decoders on original_http. Outside
+// the software decoder's limits the media element must play the file alone.
+// Its container and audio lists are the native progressive probes. Neither
+// an MSE claim nor an HDR-only sample entry proves native original support.
+func (p *candidatePlannerV3) webHEVCOriginalBlocker(defaultAudio bool) string {
+	source, request := p.source, p.input.Request
+	if source.VideoCodec != transcodeCodecHEVC || !webPlaybackV3(request) {
+		return ""
+	}
+	deliveries := request.ClientPlaybackContext.Deliveries
+	claims := deliveries[DeliveryClassOriginalHTTPV3].ValidatedClaims
+	var width, height int
+	switch {
+	case containsFoldV3(claims, "software_hevc_1080p30_v1"):
+		width, height = 1920, 1080
+	case containsFoldV3(claims, "software_hevc_2160p30_v1"):
+		width, height = 3840, 2160
+	default:
+		return ""
+	}
+	// A legacy resolution label can supply estimated dimensions in source.
+	// The software decoder needs the scan's actual width and height.
+	tracks := p.file.VideoTracks
+	softwareVideo := len(tracks) > 0 && tracks[0].Width > 0 && tracks[0].Height > 0 && softwareHEVCFitsV3(source, width, height)
+	nativeOnlyAudio := source.AudioCodec != "" && containsFoldV3(claims, "native_only_audio_"+source.AudioCodec+"_v1")
+	if softwareVideo && !nativeOnlyAudio {
+		return ""
+	}
+	native := deliveries[DeliveryClassProgressiveV3]
+	switch {
+	case !containsFoldV3(claims, "native_hevc_original_v1") || !containsFoldV3(native.VideoCodecs, source.VideoCodec):
+		if softwareVideo {
+			return AdaptationAudioCodecUnsupported
+		}
+		return AdaptationVideoCodecUnsupported
+	case source.DynamicRange != DynamicRangeSDRV3:
+		// Native HDR evidence applies to a packaged stream. A presenter
+		// claim cannot raise the software decoder's limit.
+		return AdaptationDynamicRangeUnsupported
+	case !native.Enabled || !native.SupportedOnDevice || !containsFoldV3(native.Containers, source.Container):
+		return AdaptationContainerUnsupported
+	case !defaultAudio:
+		return AdaptationAudioTrackSelection
+	case source.AudioCodec != "" && !containsFoldV3(native.AudioDecodeCodecs, source.AudioCodec):
+		return AdaptationAudioCodecUnsupported
+	default:
+		return ""
+	}
 }
 
 // dolbyVisionFacts settles which Dolby Vision conversions are open. Each
@@ -354,7 +407,7 @@ func (p *candidatePlannerV3) videoCandidates() []candidateV3 {
 	}
 	sidecar := []candidateSubtitleV3{candidateSidecarV3}
 	hls := []candidateSubtitleV3{candidateOnDemandRenditionsV3, candidatePipelineRenditionV3, candidateSidecarV3}
-	if !f.mustAdapt && !f.sourceFailsOnClient && f.quality.PreservesSource && f.videoOK && f.audioOK && f.originalAudioOK && f.originalSubtitleOK &&
+	if !f.mustAdapt && !f.sourceFailsOnClient && f.quality.PreservesSource && f.videoOK && f.audioOK && f.originalAudioOK && f.originalSubtitleOK && f.originalHEVCBlocker == "" &&
 		containsFoldV3(request.Capabilities.Containers, source.Container) && deliveryAvailableV3(request, DeliveryClassOriginalHTTPV3) {
 		original := func(video candidateVideoV3, ok bool) {
 			add(candidateV3{route: candidateOriginalV3, video: video}, ok, sidecar...)

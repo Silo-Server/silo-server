@@ -27,6 +27,14 @@ it("does not send an MSE-only E-AC-3 track to the media element by itself", () =
   expect(deliveries.original_http?.audio_decode_codecs).not.toContain("eac3");
 });
 
+it("keeps HEVC with MP3 eligible for native MP4 only when the container works", () => {
+  const play = vi.spyOn(HTMLMediaElement.prototype, "canPlayType");
+  play.mockImplementation((type) => (type === "audio/mpeg" ? "probably" : ""));
+  expect(probeWebCapabilities().progressiveCodecsAudio).not.toContain("mp3");
+  play.mockImplementation((type) => (type === 'video/mp4; codecs="mp3"' ? "probably" : ""));
+  expect(probeWebCapabilities().progressiveCodecsAudio).toContain("mp3");
+});
+
 const supported = { supported: true, smooth: true, powerEfficient: true, keySystemAccess: null };
 
 it.each([

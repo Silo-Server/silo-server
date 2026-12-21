@@ -1,9 +1,12 @@
+import { SOFTWARE_HEVC_LIMITS, THREADED_HEVC_LIMITS } from "./codecs";
 import { planeBuffer } from "./planeCopy";
 import type { EnginePlaneFrame } from "./protocol";
 import type { EngineTransfer } from "./source";
-import createSiloHEVCDecoder, { type SiloHEVCModule } from "./wasm/silo-hevc-decoder.mjs";
+import type { SiloHEVCModule } from "./wasm/silo-hevc-decoder.mjs";
+import type { SiloHEVCThreadedModule } from "./wasm/silo-hevc-decoder-mt.mjs";
 
 export interface SoftwareHEVCConfig {
+  threaded?: boolean;
   description: Uint8Array;
   width: number;
   height: number;
@@ -16,17 +19,101 @@ export type SoftwareHEVCFrame =
   | { kind: "planes"; planes: EnginePlaneFrame };
 
 export interface SoftwareHEVCDecoder {
-  decode(data: Uint8Array, ptsUs: number, durationUs: number): SoftwareHEVCFrame[];
-  flush(): SoftwareHEVCFrame[];
+  decode(data: Uint8Array, ptsUs: number, durationUs: number): Iterable<SoftwareHEVCFrame>;
+  flush(): Iterable<SoftwareHEVCFrame>;
   close(): void;
 }
 
-// The worker imports this module only for the software route. Reuse its heap
-// across seeks, each of which gets a fresh libavcodec decoder.
-let modulePromise: Promise<SiloHEVCModule> | undefined;
+// A playback owns one module. Seeks reuse its heap and idle pthreads, but
+// each run opens a new libavcodec decoder to discard its reference pictures.
+let single: Promise<SiloHEVCModule> | undefined;
+let threaded: Promise<SiloHEVCThreadedModule> | undefined;
+let pool: SiloHEVCThreadedModule["PThread"] | undefined;
 
-export async function openSoftwareHEVC(config: SoftwareHEVCConfig): Promise<SoftwareHEVCDecoder> {
+export function terminateHEVCThreads(): void {
+  if (pool) pool.terminateAllThreads();
+  // The last seek can be abandoned during startup, before a pool is ready.
+  else
+    void threaded?.then(
+      (module) => module.PThread.terminateAllThreads(),
+      () => {},
+    );
+  pool = undefined;
+  threaded = undefined;
+}
+
+async function loadThreadedModule(): Promise<SiloHEVCThreadedModule> {
+  if (!globalThis.crossOriginIsolated || typeof SharedArrayBuffer === "undefined") {
+    throw new Error("Threaded HEVC requires cross-origin isolation.");
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    // Fail before the page's startup deadline if a nested worker cannot load.
+    timer = setTimeout(() => reject(new Error("Timed out starting HEVC threads.")), 8_000);
+  });
+  try {
+    const loading = (threaded ??= import("./wasm/silo-hevc-decoder-mt.mjs").then(
+      ({ default: load }) => load(),
+    ));
+    const module = await Promise.race([loading, deadline]);
+    if (threaded !== loading) throw new Error("HEVC threads stopped.");
+    pool = module.PThread;
+    return module;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Time spent submitting, decoding and copying. Reads and frame-credit
+ * waits are outside the sample. A new seek starts a fresh measurement. */
+export class HEVCDecodeBudget {
+  private lastPTS = -Infinity;
+  private windowStart = 0;
+  private count = 0;
+  private decodeMs = 0;
+  private warmed = false;
+  private slowWindows = 0;
+
+  get produced(): boolean {
+    return this.lastPTS !== -Infinity;
+  }
+
+  record(elapsed: number, pts?: number): void {
+    this.decodeMs += elapsed;
+    if (this.decodeMs > 1500) throw new Error("Software HEVC decoding is too slow.");
+    if (pts === undefined) return;
+    if (!Number.isFinite(pts) || pts < this.lastPTS) {
+      throw new Error("Invalid HEVC presentation time.");
+    }
+    this.lastPTS = pts;
+    if (this.count === 0) this.windowStart = pts;
+    if (this.count === 12) {
+      // A fresh decoder fills its reorder buffer and frame-thread queue
+      // before emitting a picture. Ignore only that first timing sample.
+      const seconds = pts - this.windowStart;
+      this.slowWindows = this.warmed && this.decodeMs > seconds * 1000 ? this.slowWindows + 1 : 0;
+      this.warmed = true;
+      // Measure in presentation order. Allow 2 ms for Matroska rounding.
+      if (
+        seconds + 0.002 < this.count / SOFTWARE_HEVC_LIMITS.max_frame_rate ||
+        this.slowWindows >= 2
+      ) {
+        throw new Error("The HEVC frame rate exceeds the software decoder's budget.");
+      }
+      this.windowStart = pts;
+      this.count = 0;
+      this.decodeMs = 0;
+    }
+    this.count++;
+  }
+}
+
+export async function openSoftwareHEVC(
+  config: SoftwareHEVCConfig,
+  cancelled?: () => boolean,
+): Promise<SoftwareHEVCDecoder> {
   const { description, width, height } = config;
+  const limits = config.threaded ? THREADED_HEVC_LIMITS : SOFTWARE_HEVC_LIMITS;
   const profile = description[1]! & 31;
   // hvcC stores both component depths minus eight. The HDR shader uploads
   // 16-bit textures, so 8-bit input is only usable on the SDR canvas.
@@ -43,18 +130,18 @@ export async function openSoftwareHEVC(config: SoftwareHEVCConfig): Promise<Soft
     8 + (description[18]! & 7) !== depth ||
     !Number.isInteger(width) ||
     width <= 0 ||
-    width > 1920 ||
+    width > limits.max_width ||
     !Number.isInteger(height) ||
     height <= 0 ||
-    height > 1088
+    height > limits.max_height
   ) {
     throw new Error("Unsupported HEVC decoder configuration");
   }
-  modulePromise ??= createSiloHEVCDecoder().catch((error: unknown) => {
-    modulePromise = undefined;
-    throw error;
-  });
-  const module = await modulePromise;
+  const module = config.threaded
+    ? await loadThreadedModule()
+    : await (single ??= import("./wasm/silo-hevc-decoder.mjs").then(({ default: load }) => load()));
+  // Multiple seeks can be waiting on the same pool startup.
+  if (cancelled?.()) throw new Error("Superseded HEVC start.");
   const pointer = module._malloc(description.length);
   if (!pointer) throw new Error("HEVC configuration allocation failed");
   let handle: number;
@@ -66,20 +153,16 @@ export async function openSoftwareHEVC(config: SoftwareHEVCConfig): Promise<Soft
   }
   if (!handle) throw new Error("HEVC parameter sets are missing or unsupported");
 
-  function receive(status: number): SoftwareHEVCFrame[] {
+  // The drain can include the whole reorder buffer plus one picture per
+  // frame thread. Yield one at a time so frame credits bound the copies.
+  function* receive(status: number): Generator<SoftwareHEVCFrame> {
     if (status < 0) throw new Error("HEVC decoder rejected the packet");
-    const frames: SoftwareHEVCFrame[] = [];
-    try {
-      for (;;) {
-        const bitDepth = module._hevc_receive(handle);
-        if (bitDepth === 0) return frames;
-        // A conforming HEVC decoded picture buffer holds at most 16 pictures.
-        if (bitDepth !== depth || frames.length >= 16) throw new Error("Invalid HEVC picture");
-        frames.push(copyPicture(module, handle, config, bitDepth));
-      }
-    } catch (error) {
-      for (const picture of frames) if (picture.kind === "frame") picture.frame.close();
-      throw error;
+    const limit = config.threaded ? 24 : 16;
+    for (let count = 0; handle; count++) {
+      const bitDepth = module._hevc_receive(handle);
+      if (bitDepth === 0) return;
+      if (bitDepth !== depth || count >= limit) throw new Error("Invalid HEVC picture");
+      yield copyPicture(module, handle, config, bitDepth);
     }
   }
 

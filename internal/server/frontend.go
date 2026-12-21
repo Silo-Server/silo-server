@@ -255,6 +255,10 @@ func (h *frontendHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Security-Policy", frontendContentSecurityPolicy)
+	// The HEVC decoder shares WebAssembly memory with its worker threads.
+	// Workers inherit the shell's isolation. Cross-origin popups and frames
+	// still work, and cross-origin no-CORS media requests omit credentials.
+	w.Header().Set("Document-Isolation-Policy", "isolate-and-credentialless")
 	// Requests the page makes send only its origin as Referer, never its
 	// path: a password reset or invitation link issued before tokens moved
 	// to the fragment carries its token there.

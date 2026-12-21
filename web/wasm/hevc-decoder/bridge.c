@@ -7,6 +7,18 @@
 #include "libavutil/log.h"
 #include "libavutil/mem.h"
 
+// Keep the small module's limits independent of the threaded decoder. A
+// 64-line coding block can extend below the last visible row.
+#ifdef __EMSCRIPTEN_PTHREADS__
+#define MAX_WIDTH 3840
+#define MAX_CODED_HEIGHT 2176
+#define MAX_VISIBLE_HEIGHT 2160
+#else
+#define MAX_WIDTH 1920
+#define MAX_CODED_HEIGHT 1088
+#define MAX_VISIBLE_HEIGHT 1080
+#endif
+
 typedef struct {
   AVCodecContext *codec;
   AVPacket *packet;
@@ -33,7 +45,7 @@ static int bit_depth(int format) {
 // In-band parameter sets may change after open. Check coded dimensions at
 // allocation as well as the cropped dimensions when the picture is delivered.
 static int get_buffer(AVCodecContext *codec, AVFrame *frame, int flags) {
-  if (!bit_depth(frame->format) || frame->width > 1920 || frame->height > 1088)
+  if (!bit_depth(frame->format) || frame->width > MAX_WIDTH || frame->height > MAX_CODED_HEIGHT)
     return AVERROR_INVALIDDATA;
   return avcodec_default_get_buffer2(codec, frame, flags);
 }
@@ -51,8 +63,13 @@ HevcDecoder *hevc_open(const uint8_t *config, int size, int width, int height) {
   d->frame = av_frame_alloc();
   AVCodecContext *ctx = d->codec;
   if (!ctx || !d->packet || !d->frame) goto fail;
+#ifdef __EMSCRIPTEN_PTHREADS__
+  ctx->thread_count = SILO_HEVC_THREADS;
+  ctx->thread_type = FF_THREAD_FRAME;
+#else
   ctx->thread_count = 1;
-  ctx->max_pixels = 1920 * 1088;
+#endif
+  ctx->max_pixels = MAX_WIDTH * MAX_CODED_HEIGHT;
   ctx->get_buffer2 = get_buffer;
   ctx->err_recognition = AV_EF_EXPLODE;
   ctx->pkt_timebase = (AVRational){1, 1000000};
@@ -61,10 +78,15 @@ HevcDecoder *hevc_open(const uint8_t *config, int size, int width, int height) {
   memcpy(ctx->extradata, config, size);
   ctx->extradata_size = size;
   if (avcodec_open2(ctx, codec, NULL) < 0 || !bit_depth(ctx->pix_fmt) ||
-      ctx->coded_width > 1920 || ctx->coded_height > 1088 ||
-      ctx->width <= 0 || ctx->height <= 0 || ctx->height > 1080 ||
-      ctx->width != width || (ctx->height != height && !(height == 1088 && ctx->height == 1080)))
+      ctx->coded_width > MAX_WIDTH || ctx->coded_height > MAX_CODED_HEIGHT ||
+      ctx->width <= 0 || ctx->height <= 0 || ctx->height > MAX_VISIBLE_HEIGHT ||
+      ctx->width != width || (ctx->height != height &&
+          !(height == MAX_CODED_HEIGHT && ctx->height == MAX_VISIBLE_HEIGHT)))
     goto fail;
+#ifdef __EMSCRIPTEN_PTHREADS__
+  if (ctx->active_thread_type != FF_THREAD_FRAME || ctx->thread_count != SILO_HEVC_THREADS)
+    goto fail;
+#endif
   d->width = ctx->width;
   d->height = ctx->height;
   return d;

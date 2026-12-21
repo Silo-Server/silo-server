@@ -31,7 +31,7 @@ import {
   type AudioFacts,
   type DecodedAudio,
 } from "./decoderAdapters";
-import { isFFmpegAudioCodec } from "./codecs";
+import { isFFmpegAudioCodec, SOFTWARE_HEVC_LIMITS, THREADED_HEVC_LIMITS } from "./codecs";
 import { avcLengthSize } from "./h264";
 import { type HevcPreparation, prepareHevcAccessUnit, prepareHevcTrack } from "./hevc";
 import { createMeteredFetch } from "./mediaFetch";
@@ -131,6 +131,7 @@ let audioConsumedSeconds = 0;
 const waker = new Waker();
 let activeVideoDecoder: VideoDecoder | null = null;
 let activeSoftwareDecoder: SoftwareHEVCDecoder | null = null;
+let terminateThreads: (() => void) | undefined;
 let activeAudioDecoder: AudioDecoderAdapter | null = null;
 
 function post(message: WorkerToPageMessage, transfer: Transferable[] = []): void {
@@ -194,14 +195,21 @@ async function open(spec: EngineSourceSpec): Promise<void> {
   const codedWidth = await videoTrack.getCodedWidth();
   const codedHeight = await videoTrack.getCodedHeight();
   const software = spec.video.softwareHEVC;
-  const { width, height } = spec.video;
-  // Some 1080-line streams pad the last coding block to 1088. The software
-  // decoder still has to prove the visible height from the bitstream.
-  const padded = software && codedHeight === 1088 && height === 1080;
+  const { width, height, threadedHEVC } = spec.video;
+  const limits = threadedHEVC ? THREADED_HEVC_LIMITS : SOFTWARE_HEVC_LIMITS;
+  // A coding block can extend beyond the visible frame. FFmpeg verifies
+  // the cropped dimensions against the plan before returning any samples.
+  const padded =
+    software &&
+    ((height === 1080 && codedHeight === 1088) || (height === 2160 && codedHeight === 2176));
   if (
     videoCodec !== spec.video.codec ||
     (software &&
-      (videoCodec !== "hevc" || width <= 0 || height <= 0 || width > 1920 || height > 1080)) ||
+      (videoCodec !== "hevc" ||
+        width <= 0 ||
+        height <= 0 ||
+        width > limits.max_width ||
+        height > limits.max_height)) ||
     ((software || videoTracks.length > 1) &&
       ((width > 0 && codedWidth !== width) || (height > 0 && codedHeight !== height && !padded)))
   ) {
@@ -281,7 +289,14 @@ async function open(spec: EngineSourceSpec): Promise<void> {
     if (!description) {
       throw new EngineFailure(ENGINE_FAILURES.videoUnsupported, "Missing HEVC configuration.");
     }
-    softwareConfig = { description, width, height, transfer, colorSpace: config.colorSpace };
+    softwareConfig = {
+      description,
+      width,
+      height,
+      transfer,
+      colorSpace: config.colorSpace,
+      threaded: threadedHEVC,
+    };
   } else if (!(await VideoDecoder.isConfigSupported(config)).supported) {
     throw new EngineFailure(
       ENGINE_FAILURES.videoUnsupported,
@@ -460,63 +475,51 @@ async function decodeSoftwareVideo(
   start: EncodedPacket,
   config: SoftwareHEVCConfig,
 ): Promise<void> {
-  const { openSoftwareHEVC } = await import("./softwareHEVC");
+  const { openSoftwareHEVC, terminateHEVCThreads, HEVCDecodeBudget } =
+    await import("./softwareHEVC");
   if (run !== generation) return;
-  const decoder = await openSoftwareHEVC(config);
+  if (config.threaded) terminateThreads = terminateHEVCThreads;
+  const decoder = await openSoftwareHEVC(config, () => run !== generation);
   if (run !== generation) {
     decoder.close();
     return;
   }
   activeSoftwareDecoder = decoder;
-  let decodeMs = 0;
-  let warmed = false;
-  let slowWindows = 0;
-  let windowStart = 0;
-  let count = 0;
-  let lastPTS = -Infinity;
+  const budget = new HEVCDecodeBudget();
   let packetsWithoutOutput = 0;
 
-  const deliver = async (pictures: SoftwareHEVCFrame[]) => {
-    let index = 0;
-    try {
-      // Allow twice the HEVC limit of 16 buffered pictures for reordering.
-      if (pictures.length > 0) packetsWithoutOutput = 0;
-      else if (++packetsWithoutOutput > 32) throw new Error("HEVC decoder produced no pictures.");
-      if (decodeMs > 1500) throw new Error("Software HEVC decoding is too slow.");
-      for (; index < pictures.length; index++) {
-        if (run !== generation) return;
-        const picture = pictures[index]!;
+  let workSinceYield = 0;
+  const deliver = async (submit: () => Iterable<SoftwareHEVCFrame>) => {
+    let frames: Iterator<SoftwareHEVCFrame> | undefined;
+    let produced = false;
+    while (run === generation) {
+      while (run === generation && framesInFlight >= MAX_FRAMES_IN_FLIGHT) await waker.wait();
+      if (run !== generation) return;
+      const before = performance.now();
+      frames ??= submit()[Symbol.iterator]();
+      const next = frames.next();
+      const elapsed = performance.now() - before;
+      workSinceYield += elapsed;
+      if (next.done) {
+        budget.record(elapsed);
+        // Bound reference warmup, including the HEVC frame-thread queue.
+        if (!produced && ++packetsWithoutOutput > 32)
+          throw new Error("HEVC decoder produced no pictures.");
+        return;
+      }
+      produced = true;
+      packetsWithoutOutput = 0;
+      const picture = next.value;
+      try {
         const pts =
           picture.kind === "frame" ? picture.frame.timestamp / 1e6 : picture.planes.timestamp;
         const duration =
           picture.kind === "frame" ? (picture.frame.duration ?? 0) / 1e6 : picture.planes.duration;
-        if (!Number.isFinite(pts) || pts < lastPTS) {
-          throw new Error("Invalid HEVC presentation time.");
-        }
-        lastPTS = pts;
-        // Measure presentation order, not packet order. Allow 2 ms for
-        // Matroska timestamp rounding. Reads and frame-credit waits cost no decode time.
-        if (count === 0) windowStart = pts;
-        if (count === 12) {
-          const seconds = pts - windowStart;
-          // A fresh decoder fills its reorder buffer before emitting a frame.
-          // Ignore that first timing sample, then require sustained overload.
-          slowWindows = warmed && decodeMs > seconds * 1000 ? slowWindows + 1 : 0;
-          warmed = true;
-          if (seconds + 0.002 < count / 30 || slowWindows >= 2) {
-            throw new Error("The HEVC frame rate exceeds the software decoder's budget.");
-          }
-          windowStart = pts;
-          count = 0;
-          decodeMs = 0;
-        }
-        count++;
+        budget.record(elapsed, pts);
         if (pts < position && pts + duration <= position) {
           discardSoftwareFrame(picture);
           continue;
         }
-        while (run === generation && framesInFlight >= MAX_FRAMES_IN_FLIGHT) await waker.wait();
-        if (run !== generation) return;
         if (picture.kind === "planes") {
           post({ type: "planes", generation: run, planes: picture.planes }, [
             picture.planes.buffer,
@@ -525,28 +528,21 @@ async function decodeSoftwareVideo(
           post({ type: "frame", generation: run, frame: picture.frame }, [picture.frame]);
         }
         framesInFlight++;
+      } catch (error) {
+        discardSoftwareFrame(picture);
+        throw error;
       }
-    } finally {
-      // Cancellation or rejection can leave a partially delivered drain.
-      for (; index < pictures.length; index++) discardSoftwareFrame(pictures[index]!);
     }
   };
 
   try {
-    let workSinceYield = 0;
     for await (const packet of readPackets("video", sink, start)) {
-      while (run === generation && framesInFlight >= MAX_FRAMES_IN_FLIGHT) await waker.wait();
       if (run !== generation) return;
       const pts = Math.round(playerTime(packet) * 1e6);
       const duration = Math.round(packet.duration * 1e6);
       // Apply the decoder's size cap before any Dolby Vision preprocessing.
       if (packet.data.byteLength > 8 * 1024 * 1024) throw new Error("Oversized HEVC packet.");
-      const before = performance.now();
-      const pictures = decoder.decode(videoData(packet), pts, duration);
-      const elapsed = performance.now() - before;
-      decodeMs += elapsed;
-      workSinceYield += elapsed;
-      await deliver(pictures);
+      await deliver(() => decoder.decode(videoData(packet), pts, duration));
       if (run !== generation) return;
       // Cached preroll can otherwise monopolize the worker through a long GOP.
       if (workSinceYield > 32) {
@@ -556,9 +552,9 @@ async function decodeSoftwareVideo(
       }
     }
     if (run !== generation) return;
-    await deliver(decoder.flush());
+    await deliver(() => decoder.flush());
     if (run !== generation) return;
-    if (lastPTS === -Infinity) throw new Error("HEVC decoder produced no pictures.");
+    if (!budget.produced) throw new Error("HEVC decoder produced no pictures.");
     post({ type: "video-ended", generation: run });
   } finally {
     if (activeSoftwareDecoder === decoder) {
@@ -780,6 +776,7 @@ scope.onmessage = (event: MessageEvent<PageToWorkerMessage>) => {
     case "close":
       generation += 1;
       stopRun();
+      terminateThreads?.();
       waker.wake();
       // Disposing the Input disposes the reader it reads; this covers a reader no Input owns yet.
       input?.dispose();

@@ -159,6 +159,44 @@ describe("probeEngineCapabilities", () => {
     vi.stubGlobal("VideoDecoder", { isConfigSupported: async () => ({ supported: true }) });
     expect((await probeEngineCapabilities())?.softwareHEVC).toBeFalsy();
   });
+
+  it("offers Vorbis in Matroska only when the worker can decode it", async () => {
+    stubRuntime();
+    vi.stubGlobal("AudioDecoder", {
+      isConfigSupported: async ({ codec }: AudioDecoderConfig) => ({
+        supported: codec === "vorbis",
+      }),
+    });
+    expect((await probeEngineCapabilities())?.audioCodecs).toContain("vorbis");
+    resetEngineCapabilitiesForTests();
+    vi.stubGlobal("AudioDecoder", undefined);
+    expect((await probeEngineCapabilities())?.audioCodecs).not.toContain("vorbis");
+  });
+
+  it("requires isolation, shared memory and enough CPUs for threaded HEVC", async () => {
+    stubRuntime();
+    vi.stubGlobal("VideoFrame", class {});
+    vi.stubGlobal("VideoDecoder", { isConfigSupported: async () => ({ supported: false }) });
+    const linux = {
+      userAgent: "Mozilla/5.0 (X11; Linux x86_64) Chrome/159.0",
+      hardwareConcurrency: 16,
+    };
+    vi.stubGlobal("navigator", linux);
+    vi.stubGlobal("crossOriginIsolated", false);
+    const probe = () => {
+      resetEngineCapabilitiesForTests();
+      return probeEngineCapabilities();
+    };
+    await expect(probe()).resolves.toMatchObject({ softwareHEVC: true, threadedHEVC: false });
+    vi.stubGlobal("crossOriginIsolated", true);
+    await expect(probe()).resolves.toMatchObject({ threadedHEVC: true });
+    vi.stubGlobal("navigator", { ...linux, hardwareConcurrency: 4 });
+    await expect(probe()).resolves.toMatchObject({ softwareHEVC: true, threadedHEVC: false });
+    vi.stubGlobal("navigator", linux);
+    vi.stubGlobal("SharedArrayBuffer", undefined);
+    await expect(probe()).resolves.toMatchObject({ softwareHEVC: true, threadedHEVC: false });
+  });
+
   it("distinguishes 8-bit decoder support from the codecs that can supply HDR pictures", async () => {
     stubRuntime({ requestAdapter: async () => hardware });
     vi.stubGlobal("VideoDecoder", {
