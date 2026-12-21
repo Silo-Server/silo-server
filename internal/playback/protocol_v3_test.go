@@ -2,6 +2,7 @@ package playback
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"reflect"
 	"slices"
@@ -1813,5 +1814,54 @@ func TestPlanPlaybackV3AudioOnlyRemuxesForeignContainerAndTerminals(t *testing.T
 	result = PlanPlaybackV3(PlannerInputV3{Request: req, RequestedFile: unprobed, EffectiveFile: unprobed, AudioTrackIndex: 0, Settings: PlannerSettingsV3{TranscodeEnabled: true}, Registry: testTransformationRegistryV3()})
 	if result.Terminal == nil || result.Terminal.Reason != "source_metadata_incomplete" {
 		t.Fatalf("result = %s", ExplainPlannerResultV3(result))
+	}
+}
+
+// A rounded width can exceed the decoder limit by two pixels. In that
+// case keep both the requested ceiling and the decoder's bitrate limit.
+func TestExplicitQualityDescribesEncodedFrame(t *testing.T) {
+	for _, tc := range []struct {
+		quality                              string
+		sourceWidth, sourceHeight, fps       int
+		maxWidth, maxHeight, maxFPS, maxKbps int
+		width, height                        int
+	}{
+		{"480p", 1920, 1080, 24, 1920, 1080, 60, 8000, 854, 480},
+		{QualityRung480pLowV3, 1920, 1080, 24, 852, 480, 30, 600, 850, 478},
+		{QualityRung360pV3, 1920, 1078, 24, 640, 360, 30, 3000, 638, 358},
+		{QualityRung1080pLowV3, 1920, 1079, 24, 1920, 1080, 60, 8000, 1918, 1078},
+		{QualityRung2160pLowV3, 4096, 2161, 24, 4096, 2160, 30, 40000, 3840, 2026},
+		{"480p", 1912, 1080, 60, 1280, 640, 30, 900, 846, 478},
+		{"480p", 1920, 1080, 24, 640, 360, 30, 300, 640, 360},
+	} {
+		t.Run(tc.quality, func(t *testing.T) {
+			in := hevcTranscodePlannerInputV3(false, false, false)
+			in.Settings.Allow4KTranscode = true
+			in.EffectiveFile.Bitrate = 30000
+			track := &in.EffectiveFile.VideoTracks[0]
+			track.Width, track.Height, track.Bitrate = tc.sourceWidth, tc.sourceHeight, 30000
+			track.FrameRate = fmt.Sprintf("%d/1", tc.fps)
+			in.Request.QualityPreference = tc.quality
+			in.Request.Capabilities.CodecsVideo = []string{"h264"}
+			in.Request.Capabilities.VideoEvidence = EvidenceExactV3
+			in.Request.Capabilities.VideoDecode = []VideoDecodeCapabilityV3{{
+				Codec: "h264", Profiles: []string{"high"}, BitDepths: []int{8}, Hardware: true,
+				MaxWidth: tc.maxWidth, MaxHeight: tc.maxHeight, MaxFrameRate: float64(tc.maxFPS), MaxBitrateKbps: tc.maxKbps,
+			}}
+			result := PlanPlaybackV3(in)
+			if result.Plan == nil || result.PlayMethod != PlayTranscode {
+				t.Fatal(ExplainPlannerResultV3(result))
+			}
+			recipe := result.Plan.EffectiveRecipe
+			if optionalValueV3(recipe.Width) != tc.width || optionalValueV3(recipe.Height) != tc.height || result.TargetResolution != heightLabel(tc.height) {
+				t.Errorf("planned %dx%d at %q, want %dx%d", optionalValueV3(recipe.Width), optionalValueV3(recipe.Height), result.TargetResolution, tc.width, tc.height)
+			}
+			if tc.maxKbps == 300 && result.Plan.ActiveQuality != QualityRung360pV3 {
+				t.Errorf("expected the delivered 360p menu entry, got %q", result.Plan.ActiveQuality)
+			}
+			if result.TargetBitrateKbps > tc.maxKbps {
+				t.Errorf("video rate %d exceeds decoder limit %d", result.TargetBitrateKbps, tc.maxKbps)
+			}
+		})
 	}
 }

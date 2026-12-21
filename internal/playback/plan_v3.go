@@ -323,7 +323,13 @@ func availableQualitiesV3(input PlannerInputV3, source SourceDescriptorV3) []Ava
 func activeQualityV3(request StartRequestV3, plan PlanV3) string {
 	encodes := plan.Delivery == DeliveryTranscodeHLSV3
 	playsLowerVersion := !encodes && plan.EffectiveMediaFileID != plan.RequestedMediaFileID
-	class := ladderClassForSize(optionalValueV3(plan.EffectiveRecipe.Width), optionalValueV3(plan.EffectiveRecipe.Height))
+	width, height := optionalValueV3(plan.EffectiveRecipe.Width), optionalValueV3(plan.EffectiveRecipe.Height)
+	class := ladderClassForSize(width, height)
+	// The menu reaches 360p even though the automatic ladder stops at 480p.
+	if encodes && width > 0 && height > 0 && width <= 640 && height <= 360 &&
+		(plan.Source.Width > 640 || plan.Source.Height > 360) {
+		class = 360
+	}
 	bitrate := optionalValueV3(plan.EffectiveRecipe.BitrateKbps)
 	delivered := func(quality AvailableQualityV3) bool {
 		if _, rung := ladderRungForLabelV3(quality.Label); rung {
@@ -623,7 +629,11 @@ func h264BoundedQualityV3(request StartRequestV3, quality QualityResultV3, sourc
 			if width == 0 {
 				width = class.Width
 			}
-			if anyTakes(width, height, class.Height) || i == len(classes)-1 {
+			last := i == len(classes)-1
+			if last && quality.ExplicitRung && !quality.PreservesSource && source.Width > 0 && source.Height > 0 {
+				width, height = fitExplicitFloorV3(source, min(height, quality.Height), class.Height, anyTakes)
+			}
+			if last || anyTakes(width, height, class.Height) {
 				quality.Label, quality.Width, quality.Height, quality.Class = heightLabel(height), width, height, class.Height
 				quality.BitrateKbps = minPositiveV3(quality.BitrateKbps, ladderClassBitrateKbpsV3(class.Height))
 				quality.PreservesSource = false
@@ -645,6 +655,20 @@ func h264BoundedQualityV3(request StartRequestV3, quality QualityResultV3, sourc
 		quality.BitrateKbps = limit
 	}
 	return quality
+}
+
+// The last ladder box can still exceed a decoder's width or macroblock
+// rate. Find the largest even height it accepts without increasing the
+// requested height. A smaller frame never needs more macroblocks.
+func fitExplicitFloorV3(source SourceDescriptorV3, height, class int, takes func(int, int, int) bool) (int, int) {
+	steps := sort.Search(height/2, func(i int) bool {
+		h := 2 * (i + 1)
+		return !takes(max(2, scaledEvenWidth(source.Width, source.Height, h)), h, class)
+	})
+	if steps > 0 {
+		height = steps * 2
+	}
+	return scaledEvenWidth(source.Width, source.Height, height), height
 }
 
 // attestedH264DecodersV3 lists the 8-bit H.264 decoders strict caps attest:
@@ -1258,17 +1282,22 @@ func compoundRungQualityResultV3(rung ladderRungV3, source SourceDescriptorV3, c
 			Warnings:        warnings,
 		}
 	}
+	// The encoder needs an even height for 4:2:0. Match scale=-2 at that
+	// height so the capability check sees the frame the client receives.
 	width := 0
-	if source.Width > 0 && source.Height > 0 {
-		width = source.Width * height / source.Height
-		width -= width % 2
+	if top := bitrateLadder[0]; height > top.Height {
+		// Fit an oversized source before rounding can hide the excess.
+		width, height = FitLadderBox(source.Width, source.Height, top.Height)
+	} else {
+		height &^= 1
+		if source.Width > 0 && source.Height > 0 {
+			width = scaledEvenWidth(source.Width, source.Height, height)
+		}
 	}
 	if width == 0 {
 		width, _ = dimensionsFromResolutionV3(resolutionLabelV3(height))
 	}
-	// Keep the clamped height exact. The transcoder scales to exactly this
-	// height, so a source crop is preserved even on a lower-class rung.
-	targetLabel := strconv.Itoa(height) + "p"
+	targetLabel := heightLabel(height)
 	return QualityResultV3{
 		Label:             targetLabel,
 		Width:             width,
