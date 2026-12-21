@@ -25,6 +25,80 @@ func enableSiloSubtitlesForTest(t *testing.T) {
 	})
 }
 
+// A short or stale first segment must not bypass the CPU startup buffer.
+// Use a fixed clock so a slow filesystem cannot make the admission expire.
+func TestFastSoftwareStartRequiresACompleteSegmentAndSpareCapacity(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		const first = "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:0\n#EXTINF:2.002,\nseg_00000.ts\n"
+		writeManifestFixture(t, dir, first, "seg_00000.ts")
+		opts := TranscodeOpts{
+			InputPath: "/movie.mkv", HWAccel: HWAccelNone, FastStart: true,
+			SourceVideoCodec: "hevc", SourceVideoProfile: "Main 10", SourceVideoBitDepth: 10,
+			SourceVideoWidth: 1920, SourceVideoHeight: 1080, SourceVideoProgressive: true, SourceFrameRate: 24,
+			TargetCodecVideo: "h264", TargetCodecAudio: "aac", TargetResolution: "720p", TargetBitrateKbps: 2000,
+			SegmentDuration: 2, TotalDuration: 60,
+			sdrCaps: sdrCapabilityState{siloScale: sdrCapYes},
+		}
+		run := func() *TranscodeSession {
+			return &TranscodeSession{opts: opts, running: true, outputDir: dir, generationStartedAt: time.Now()}
+		}
+		release := trackEncoder(opts, func() {})
+		defer release()
+		// An opening of black frames and stereo AAC can be faster to
+		// encode than the first scene that follows it.
+		setSize := func(n int64) {
+			if err := os.Truncate(filepath.Join(dir, "seg_00000.ts"), n); err != nil {
+				t.Fatal(err)
+			}
+		}
+		setSize(61_000)
+		if run().fastSoftwareSegment([]byte(first), 8) {
+			t.Error("a nearly empty opening bypassed the startup buffer")
+		}
+		// At a very low ceiling, the audio and TS overhead alone can
+		// clear the byte threshold without any video motion.
+		limited := run()
+		limited.opts.TargetBitrateKbps = 164
+		limited.opts.TargetAudioBitrateKbps = 64
+		setSize(27_260)
+		if limited.fastSoftwareSegment([]byte(first), 8) {
+			t.Fatal("a constrained stream lost its second segment of headroom")
+		}
+		setSize(520_000)
+		for _, input := range []string{
+			strings.Replace(first, "2.002", "0.25", 1),
+			strings.Replace(first, "2.002", "NaN", 1),
+			strings.Replace(first, "SEQUENCE:0", "SEQUENCE:1", 1),
+			strings.Replace(first, "seg_", "elsewhere/seg_", 1),
+			strings.Replace(first, "seg_", "#EXT-X-GAP\nseg_", 1),
+		} {
+			if run().fastSoftwareSegment([]byte(input), 8) {
+				t.Fatalf("started on an incomplete or stale segment: %s", input)
+			}
+		}
+		s := run()
+		if s.fastSoftwareSegment([]byte(first), 7) {
+			t.Fatal("skipped the buffer on a small CPU")
+		}
+		// An empty backend still encodes with libx264.
+		releaseOther := trackEncoder(TranscodeOpts{TargetCodecVideo: "h264"}, func() {})
+		busy := s.fastSoftwareSegment([]byte(first), 8)
+		releaseOther()
+		if busy || !s.fastSoftwareSegment([]byte(first), 8) {
+			t.Fatal("expected early playback only after the competing encoder stopped")
+		}
+		s.generationStartedAt = time.Now().Add(-time.Minute)
+		if !s.fastSoftwareSegment([]byte(first), 8) {
+			t.Fatal("the advertised segment became unavailable after its admission window")
+		}
+		s.restarting = &restartFlight{}
+		if s.fastSoftwareSegment([]byte(first), 8) {
+			t.Fatal("the old generation was ready during a restart")
+		}
+	})
+}
+
 func TestDiscoverAndResolveFFmpegPathPrefersSiloFFmpeg(t *testing.T) {
 	hasBoth := func(p string) (string, error) {
 		if p == siloFFmpegPath || p == jellyfinFFmpegPath || p == homebrewFFmpegFullAppleSilicon {

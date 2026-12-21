@@ -760,6 +760,10 @@ func ListProgressSince(db *sql.DB, profileID string, cursor int64, limit int) ([
 }
 
 func ListProgressByMediaItems(db *sql.DB, profileID string, mediaItemIDs []string) (map[string]WatchProgress, error) {
+	return (watchedBatchReader{db: db}).ListProgressByMediaItems(context.Background(), profileID, mediaItemIDs)
+}
+
+func (s watchedBatchReader) ListProgressByMediaItems(ctx context.Context, profileID string, mediaItemIDs []string) (map[string]WatchProgress, error) {
 	result := make(map[string]WatchProgress, len(mediaItemIDs))
 	if len(mediaItemIDs) == 0 {
 		return result, nil
@@ -773,7 +777,7 @@ func ListProgressByMediaItems(db *sql.DB, profileID string, mediaItemIDs []strin
 		args = append(args, mediaItemID)
 	}
 
-	rows, err := db.Query(
+	rows, err := s.db.QueryContext(ctx,
 		`SELECT profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at,
 		       last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key
 		FROM watch_progress

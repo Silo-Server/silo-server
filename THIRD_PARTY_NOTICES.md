@@ -3,6 +3,21 @@
 This repository vendors a small amount of third-party and generated asset
 material needed for Silo server builds.
 
+## libvips
+
+The server images dynamically link [libvips 8.19.0](https://github.com/libvips/libvips/releases/tag/v8.19.0)
+under LGPL 2.1 or later. The images include the unmodified source archive,
+license and libnsgif notice in `/usr/local/share/doc/libvips/`. The archive
+includes the Radiance notices in `libvips/colour/float2rad.c` and
+`libvips/foreign/radiance.c`.
+
+The `libvips` stage in `Dockerfile` and `Dockerfile.dev` runs
+`scripts/build-libvips.sh`, which pins the source checksum and build options.
+To rebuild that stage alone, run `docker build --target libvips .`.
+
+This product includes Radiance software (http://radsite.lbl.gov/) developed
+by the Lawrence Berkeley National Laboratory (http://www.lbl.gov/).
+
 ## Jellyfin Web
 
 Silo does not bundle Jellyfin Web in this repository or in the default runtime
@@ -18,24 +33,42 @@ poster artwork. The artwork is intended to use generic original scenes and
 avoid copyrighted movie/show posters, recognizable actors, franchise
 characters, provider logos, and readable in-image third-party branding.
 
+## Browser decoder sources
+
+Each production web build makes the player licenses available at
+`/licenses/player.txt` and the matching source and relinking files at
+`/licenses/player-source.zip`. The [rebuild instructions](web/wasm/README.txt)
+explain how to substitute a modified FFmpeg library. The archive includes
+[FFmpeg 8.1.3](https://ffmpeg.org/releases/ffmpeg-8.1.3.tar.xz), the C bridges,
+build scripts, modified Mediabunny sources, and the license texts and
+notices for the linked libraries and Emscripten runtime.
+
+## hls.js
+
+The browser player uses [hls.js](https://github.com/video-dev/hls.js) to play
+HLS with MediaSource. The player notice includes the installed package's
+copyright and attribution notices and the full Apache License 2.0. The web
+capability probe checks the same browser features and codec combinations as
+the installed hls.js version before choosing a delivery.
+
 ## FFmpeg audio decoders (WebAssembly)
 
 `web/src/player/engine/wasm/silo-audio-decoders.wasm` and its JavaScript glue
-are compiled from FFmpeg (https://ffmpeg.org/), licensed under the GNU Lesser
-General Public License, version 2.1 or later. The build enables only the
-AC-3, E-AC-3, DTS, TrueHD and MLP decoders from `libavcodec` and `libavutil`,
-with no GPL components. The FFmpeg release tag and configure options are in
-`web/wasm/audio-decoders/build.sh`, the exact upstream commit is recorded in
-`web/src/player/engine/wasm/silo-audio-decoders.ffmpeg-revision`, and
-`web/wasm/audio-decoders/bridge.c` is the only code linked against it. The
-corresponding FFmpeg source is available from the FFmpeg project at that tag,
-and the build script reproduces the binary from it.
+use FFmpeg's AC-3, E-AC-3, DTS, TrueHD and MLP decoders under the GNU Lesser
+General Public License, version 2.1 or later. The [build script](web/wasm/audio-decoders/build.sh)
+links `bridge.c` with `libavcodec` and `libavutil` without GPL components.
+The commit corresponding to the included release is recorded in
+`web/src/player/engine/wasm/silo-audio-decoders.ffmpeg-revision`.
 
 ## Mediabunny
 
 The web player's browser decode engine depends on Mediabunny
 (https://github.com/Vanilagy/mediabunny), licensed under the Mozilla Public
-License 2.0, through the `mediabunny` npm package.
+License 2.0, through the `mediabunny` npm package. Silo's modification to the
+MP4 demuxer is available under the same license in
+[`web/patches/mediabunny@1.62.1.patch`](web/patches/mediabunny@1.62.1.patch).
+The patch applies to the [1.62.1 package](https://www.npmjs.com/package/mediabunny/v/1.62.1)
+and includes the TypeScript source change and its JavaScript equivalent.
 
 ## Shunpike and Network Forks
 

@@ -43,6 +43,7 @@ import { useRemuxSeeking } from "../hooks/useRemuxSeeking";
 import { useSubtitleTracks } from "../hooks/useSubtitleTracks";
 import { useASSSubtitles } from "../hooks/useASSSubtitles";
 import { usePGSSubtitles } from "../hooks/usePGSSubtitles";
+import type { BrowserEngineOutput } from "../engine";
 import type { EngineCapabilities } from "../engine/capabilities";
 import {
   pageOriginProtocol,
@@ -661,6 +662,7 @@ export function VideoPlayer({
   // Box under the <video> that holds the browser decode engine's canvas.
   const engineSurfaceRef = useRef<HTMLDivElement>(null);
   const [browserEngineActive, setBrowserEngineActive] = useState(false);
+  const [browserOutput, setBrowserOutput] = useState<BrowserEngineOutput>();
   // The element showing the picture: the engine's visible canvas layer while
   // it decodes, otherwise the <video> itself.
   const getAmbientSource = useCallback((): HTMLVideoElement | HTMLCanvasElement | null => {
@@ -3568,7 +3570,9 @@ export function VideoPlayer({
       } else {
         const routeInput = originalRouteInputRef.current;
         const route =
-          routeInput.browserEngine && routeInput.plan.delivery === "original_http"
+          routeInput.plan.delivery === "original_http" &&
+          (routeInput.browserEngine ||
+            routeInput.plan.decision_reason === "client_managed_dynamic_range")
             ? resolveOriginalPlaybackRoute({
                 plan: routeInput.plan,
                 streamUrl: effectiveStreamUrl,
@@ -3577,7 +3581,7 @@ export function VideoPlayer({
                   videoCodecs: [],
                   audioCodecs: [],
                 },
-                engine: routeInput.browserEngine,
+                engine: routeInput.browserEngine ?? null,
                 audioTracks: routeInput.audioTracks,
                 navigationProtocol: pageOriginProtocol(
                   (
@@ -3618,6 +3622,9 @@ export function VideoPlayer({
               video,
               surface,
               source: { ...route.source, startSeconds: Math.max(0, streamStartPosition()) },
+              onOutput: (output) => {
+                if (!destroyed) setBrowserOutput(output);
+              },
               onMediaData: (request, bytes, first, last, spans) => {
                 if (!destroyed) meter.received((reads[request] ??= {}), bytes, first, last, spans);
               },
@@ -3718,6 +3725,7 @@ export function VideoPlayer({
         engineSession.destroy();
         engineSession = null;
         setBrowserEngineActive(false);
+        setBrowserOutput(undefined);
         setEngineTransportRevision((revision) => revision + 1);
       }
       if (hls) {
@@ -4257,6 +4265,7 @@ export function VideoPlayer({
   const { brightness } = useSubtitleBrightnessSetting();
   const activeDynamicRange = resolveWebSubtitleDynamicRange({
     browserEngineActive,
+    browserEngineOutput: browserOutput?.dynamicRange,
     plan,
     displaySupportsHdr: hdrOutput || hdrVideoOutput,
     isWebKit: typeof navigator !== "undefined" && isWebKitEngine(navigator.userAgent),
@@ -6568,6 +6577,7 @@ export function VideoPlayer({
           currentSourceVersion={effectiveVersion}
           requestedVersion={selectedVersion}
           browserEngine={browserEngineActive}
+          browserOutput={browserOutput}
           onClose={() => setShowPlaybackInfo(false)}
         />
       )}

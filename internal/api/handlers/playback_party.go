@@ -217,7 +217,7 @@ func (h *PlaybackHandler) activatePartyAttempt(ctx context.Context, record *play
 		logComponentKey, playbackLogValueV3, "playback_attempt_id", record.PlaybackAttemptID,
 		"delivery", record.CurrentPlan.Delivery, "preparation_ms", time.Since(record.CreatedAt).Milliseconds())
 	if _, ready := h.lifecycleEventsReady(); ready && transition.Started {
-		h.publishLifecycle(ctx, transition, PlaybackSessionsQuery{Detached: start.LiveRow})
+		h.publishLifecycle(ctx, transition, start.LiveRow)
 	}
 	h.enqueuePlaybackStartSideEffectsV3(ctx, session, file, nil, record.UserID, record.ProfileID, nil, true)
 	return nil

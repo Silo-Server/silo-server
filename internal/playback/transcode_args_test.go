@@ -365,6 +365,35 @@ func TestResolveEffectiveTranscodeHWAccel(t *testing.T) {
 	}
 }
 
+func TestReconstructSkipsUnusedHardwareProbes(t *testing.T) {
+	env := setupHWAccelTest(t)
+	env.addRenderDevice(t, "renderD128", "0x8086")
+	for _, tc := range []struct{ source, target string }{{"h264", "copy"}, {"mpeg4", "h264"}} {
+		ffmpeg := writeFakeFFmpeg(t, successfulQSVProbe())
+		pipeline := NewAutoTranscodePipeline(t.Context(), TranscodeOpts{
+			FFmpegPath: ffmpeg.path, HWAccel: HWAccelAuto,
+			SourceVideoCodec: tc.source, TargetCodecVideo: tc.target,
+		})
+		session, err := StartReconstructTranscode(t.Context(), pipeline, TranscodeStartup{
+			LegacyRetry: TranscodeStartupRetryAccelChange,
+			Start: func(ctx context.Context, opts TranscodeOpts) (*TranscodeSession, error) {
+				return fakeStartupSession(t, normalizeTranscodeOptsContext(ctx, opts), t.TempDir(), true, false), nil
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := session.Opts().HWAccel; got != HWAccelNone {
+			t.Errorf("%s to %s selected %q, want no hardware", tc.source, tc.target, got)
+		}
+		if log, err := os.ReadFile(ffmpeg.logPath); err == nil {
+			t.Errorf("%s to %s ran hardware probes:\n%s", tc.source, tc.target, log)
+		} else if !errors.Is(err, os.ErrNotExist) {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestNormalizeTranscodeOptsVideoToolboxHonorsCallerDeadline(t *testing.T) {
 	setupHWAccelTest(t)
 	ffmpeg := writeFakeFFmpeg(t, fakeFFmpegProbe{hang: true})
@@ -648,8 +677,8 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 			InputPath: "/media/movie.mkv", OutputDir: "/tmp/out", SessionID: "session-start", TargetCodecVideo: "h264", TargetCodecAudio: "aac",
 			SegmentDuration: 2, HWAccel: HWAccelNone, FastStart: true, TargetResolution: "1080p", TargetBitrateKbps: 6000,
 		},
-		want:   []string{"-c:v libx264 -preset faster -crf 22", "-level 4.1 -x264-params open-gop=0:mbtree=1:rc-lookahead=15:trellis=1:aq-mode=2:aq-strength=0.8:deblock=-1,-1 -maxrate 6000k"},
-		forbid: []string{"sliced-threads=1", "rc-lookahead=0"},
+		want:   []string{"-c:v libx264 -preset faster -crf 22", "-x264-params open-gop=0:mbtree=1:rc-lookahead=15:trellis=1:aq-mode=2:aq-strength=0.8:deblock=-1,-1 -maxrate 6000k"},
+		forbid: []string{"sliced-threads=1", "rc-lookahead=0", "-level "},
 	},
 	{
 		name: "software H.264 seek restart keeps balanced x264 tuning",
@@ -657,7 +686,7 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 			InputPath: "/media/movie.mkv", OutputDir: "/tmp/out", SessionID: "session-seek", TargetCodecVideo: "h264", TargetCodecAudio: "aac",
 			SegmentDuration: 2, HWAccel: HWAccelNone, SeekSeconds: 300, StartSegmentNumber: 150, TargetResolution: "1080p", TargetBitrateKbps: 6000,
 		},
-		want:   []string{"-c:v libx264 -preset faster -crf 22", "-level 4.1 -x264-params open-gop=0:mbtree=1:rc-lookahead=15:trellis=1:aq-mode=2:aq-strength=0.8:deblock=-1,-1 -maxrate 6000k"},
+		want:   []string{"-c:v libx264 -preset faster -crf 22", "-x264-params open-gop=0:mbtree=1:rc-lookahead=15:trellis=1:aq-mode=2:aq-strength=0.8:deblock=-1,-1 -maxrate 6000k"},
 		forbid: []string{"-preset veryfast"},
 	},
 	{

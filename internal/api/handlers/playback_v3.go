@@ -4841,9 +4841,12 @@ func (h *PlaybackHandler) startReadyLocalPlaybackTransportV3(ctx context.Context
 
 // newAutoTranscodePipelineV3 prepares the hw_accel=auto fallback order for a
 // local start. The pipeline is disabled for every other request.
-func (h *PlaybackHandler) newAutoTranscodePipelineV3(ctx context.Context, opts playback.TranscodeOpts) *playback.AutoTranscodePipeline {
+func (h *PlaybackHandler) newAutoTranscodePipelineV3(ctx context.Context, opts playback.TranscodeOpts, freshSource bool) *playback.AutoTranscodePipeline {
 	if h.autoTranscodePipelineV3 != nil {
 		return h.autoTranscodePipelineV3(ctx, opts)
+	}
+	if freshSource {
+		return playback.NewCatalogAutoTranscodePipeline(ctx, opts)
 	}
 	return playback.NewAutoTranscodePipeline(ctx, opts)
 }
@@ -4938,20 +4941,24 @@ func (h *PlaybackHandler) prepareLocalTransportV3(r *http.Request, session *play
 	usedToneMapFallback := false
 	var ts *playback.TranscodeSession
 	var startupFailure *localTransportStartupFailureV3
-	if autoPipeline := h.newAutoTranscodePipelineV3(r.Context(), opts); autoPipeline.Enabled() {
+	// Check the requested offset as well as the aligned FFmpeg seek.
+	// A resume within the first segment can align back to zero.
+	freshSource := result.FrozenSourceMetadata == nil && result.Plan.Timeline.SourceStartSeconds == 0
+	autoPipeline := h.newAutoTranscodePipelineV3(r.Context(), opts, freshSource)
+	if autoPipeline.Enabled() {
 		// hw_accel=auto walks GPU decode and encode, CPU decode with GPU
 		// encode, then software, so the legacy retry below never applies. An
 		// enabled pipeline never carries a tone-map recipe.
 		ts, startupFailure = h.startReadyAutoLocalPlaybackTransportV3(r.Context(), autoPipeline, time.Time{})
-		if startupFailure != nil {
-			unlock()
-			if startupFailure.failedToStart {
-				return preparedTransportV3{}, toneMapExecutionTransportErrorV3(startupFailure.cause, "Failed to start the playback transport.")
-			}
-			return preparedTransportV3{}, manifestStartupTransportErrorV3(startupFailure.wasRunning, startupFailure.cause)
-		}
 	} else {
 		ts, startupFailure = h.startReadyLocalPlaybackTransportV3(r.Context(), opts)
+	}
+	if autoPipeline.Enabled() && startupFailure != nil {
+		unlock()
+		if startupFailure.failedToStart {
+			return preparedTransportV3{}, toneMapExecutionTransportErrorV3(startupFailure.cause, "Failed to start the playback transport.")
+		}
+		return preparedTransportV3{}, manifestStartupTransportErrorV3(startupFailure.wasRunning, startupFailure.cause)
 	}
 	if startupFailure != nil && !startupFailure.failedToStart && r.Context().Err() != nil {
 		// The client left while FFmpeg worked toward its first manifest. A

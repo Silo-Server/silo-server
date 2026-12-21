@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -29,6 +30,7 @@ type TitleAllowanceService interface {
 	ServerCollectionsSupported(ctx context.Context, userID int) bool
 	ListAllowedTitles(ctx context.Context, actor handlers.AllowanceActor, profileID string, after *userstore.ListKey, limit int) ([]userstore.TitleAllowance, []handlers.CollectionItemView, error)
 	SetTitleAllowance(ctx context.Context, actor handlers.AllowanceActor, profileID, itemID string, allowed bool) error
+	PatchTitleAllowances(ctx context.Context, actor handlers.AllowanceActor, profileID string, addIDs, removeIDs []string) error
 	TitleAllowanceStates(ctx context.Context, actor handlers.AllowanceActor, itemID string) ([]handlers.ProfileAllowanceState, error)
 	ListAllowedCollections(ctx context.Context, actor handlers.AllowanceActor, profileID string) ([]userstore.CollectionAllowance, error)
 	SetCollectionAllowance(ctx context.Context, actor handlers.AllowanceActor, profileID, collectionID string, allowed bool) error
@@ -41,7 +43,8 @@ type TitleAllowanceService interface {
 // allowances for the signed-in account.
 type TitleAllowanceCapability struct {
 	Capability
-	ServerCollections bool `json:"server_collections" doc:"Whether visible server collections can be allowed live for a limited profile" example:"true"`
+	ServerCollections  bool `json:"server_collections" doc:"Whether visible server collections can be allowed live for a limited profile" example:"true"`
+	BatchAllowedTitles bool `json:"batch_allowed_titles,omitempty" required:"false" doc:"Whether patchAllowedTitles (PATCH /api/v2/profiles/{id}/allowed-titles) is served to atomically add and/or remove up to 100 title allowances in one request" example:"true"`
 }
 
 // TitleAllowanceCapabilityOutput is the getTitleAllowanceCapability response.
@@ -76,6 +79,16 @@ type AllowedTitleCollectionOutput struct {
 type AllowedTitleInput struct {
 	ProfileID ID `path:"id" doc:"Profile identifier" example:"1"`
 	ItemID    ID `path:"item_id" doc:"Catalog item identifier of a movie or series" example:"movie:heat-1995"`
+}
+
+// PatchAllowedTitlesInput atomically allows and/or disallows up to 100 movies
+// or series for one profile.
+type PatchAllowedTitlesInput struct {
+	ProfileID ID `path:"id" doc:"Profile identifier" example:"1"`
+	Body      struct {
+		Add    []ID `json:"add,omitempty" maxItems:"100" doc:"Movie or series IDs to allow above maturity limits (up to 100 combined with remove)"`
+		Remove []ID `json:"remove,omitempty" maxItems:"100" doc:"Title IDs whose individual allowance to remove (up to 100 combined with add)"`
+	}
 }
 
 // TitleAllowanceStatesInput names a movie or series.
@@ -185,6 +198,9 @@ func registerTitleAllowances(reg *Registry) {
 		func(ctx context.Context, in *AllowedTitleInput) (*struct{}, error) {
 			return reg.setTitleAllowance(ctx, in, false)
 		})
+	Register(reg, withOrigins(allowanceMutation(humaOp(http.MethodPatch, Prefix+"/profiles/{id}/allowed-titles", "patchAllowedTitles", "profiles",
+		"Atomically allow and/or disallow up to 100 movies or series for a limited profile in one transaction. Every added title is validated for maturity limits, title type, manager visibility and profile library access before any write; absent removals succeed as no-ops. Household managers only.")), grantedRefusedHousehold),
+		reg.patchAllowedTitles)
 	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/items/{id}/title-allowances", "listTitleAllowanceProfiles", "profiles",
 		"For a movie or series, the standing of every other profile on the account: within its limits, allowed, or above its limits and allowable. An episode or season answers 422 validation_failed with field code not_a_title at path.id. Household managers only.")), grantedRefusedOtherProfiles),
 		reg.listTitleAllowanceProfiles)
@@ -296,8 +312,9 @@ func (reg *Registry) getTitleAllowanceCapability(ctx context.Context, _ *Capabil
 	return &TitleAllowanceCapabilityOutput{
 		CacheControl: cacheControlPrivateNoCache,
 		Body: TitleAllowanceCapability{
-			Capability:        Capability{State: state},
-			ServerCollections: serverCollections,
+			Capability:         Capability{State: state},
+			ServerCollections:  serverCollections,
+			BatchAllowedTitles: state == StateAvailable,
 		},
 	}, nil
 }
@@ -350,6 +367,85 @@ func (reg *Registry) setTitleAllowance(ctx context.Context, in *AllowedTitleInpu
 		return nil, allowanceProblem(err, "path.item_id")
 	}
 	return nil, nil
+}
+
+func (reg *Registry) patchAllowedTitles(ctx context.Context, in *PatchAllowedTitlesInput) (*struct{}, error) {
+	if reg.deps.TitleAllowances == nil {
+		return nil, unavailable("title allowances")
+	}
+	actor, p := reg.allowanceActor(ctx, imagesize.Request{})
+	if p != nil {
+		return nil, p
+	}
+	addIDs, removeIDs, valErr := validateAllowedTitlesDelta(in.Body.Add, in.Body.Remove, handlers.MaxAllowedTitlesBatchItems)
+	if valErr != nil {
+		return nil, valErr
+	}
+	if err := reg.deps.TitleAllowances.PatchTitleAllowances(ctx, actor, string(in.ProfileID), addIDs, removeIDs); err != nil {
+		return nil, allowanceProblem(err, "body.add")
+	}
+	return nil, nil
+}
+
+const (
+	allowBatchErrProvideOne = "Provide at least one item in add or remove."
+	allowBatchErrEmptyID    = "Item ID must not be empty."
+	allowBatchErrDupAdd     = "Duplicate item ID in add."
+	allowBatchErrDupRemove  = "Duplicate item ID in remove."
+	allowBatchErrOverlap    = "Item ID cannot appear in both add and remove."
+)
+
+func validateAllowedTitlesDelta(add, remove []ID, maxTotal int) ([]string, []string, *Problem) {
+	total := len(add) + len(remove)
+	if total == 0 {
+		return nil, nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
+			WithErrors(ProblemError{Location: locationBody, Code: codeInvalid, Detail: allowBatchErrProvideOne})
+	}
+	if total > maxTotal {
+		return nil, nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
+			WithErrors(ProblemError{Location: locationBody, Code: codeInvalid, Detail: "Combined add and remove items must not exceed " + strconv.Itoa(maxTotal) + "."})
+	}
+	var errs []ProblemError
+	addSet := make(map[string]struct{}, len(add))
+	addOut := make([]string, 0, len(add))
+	for i, raw := range add {
+		id := strings.TrimSpace(string(raw))
+		loc := "body.add[" + strconv.Itoa(i) + "]"
+		if id == "" {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: allowBatchErrEmptyID})
+			continue
+		}
+		if _, dup := addSet[id]; dup {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: allowBatchErrDupAdd})
+			continue
+		}
+		addSet[id] = struct{}{}
+		addOut = append(addOut, id)
+	}
+	removeSet := make(map[string]struct{}, len(remove))
+	removeOut := make([]string, 0, len(remove))
+	for i, raw := range remove {
+		id := strings.TrimSpace(string(raw))
+		loc := "body.remove[" + strconv.Itoa(i) + "]"
+		if id == "" {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: allowBatchErrEmptyID})
+			continue
+		}
+		if _, dup := removeSet[id]; dup {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: allowBatchErrDupRemove})
+			continue
+		}
+		if _, overlap := addSet[id]; overlap {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: allowBatchErrOverlap})
+			continue
+		}
+		removeSet[id] = struct{}{}
+		removeOut = append(removeOut, id)
+	}
+	if len(errs) > 0 {
+		return nil, nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").WithErrors(errs...)
+	}
+	return addOut, removeOut, nil
 }
 
 func (reg *Registry) listTitleAllowanceProfiles(ctx context.Context, in *TitleAllowanceStatesInput) (*TitleAllowanceProfileCollectionOutput, error) {
