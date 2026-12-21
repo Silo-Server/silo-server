@@ -230,9 +230,13 @@ export function detectHDRFromMatchMedia(matchMediaFn: typeof matchMedia | undefi
  * content onto SDR outputs. The shape has to decode in real time
  * (decodesInRealTime), checked against a small SDR HEVC reference stream.
  * Resolves to the highest frame rate that does (60 or 24), or 0 when neither
- * does; the answer is the claim's `hdr10_max_frame_rate`.
+ * does; the answer is the claim's `hdr10_max_frame_rate`. After
+ * DECODE_PROBE_TIMEOUT_MS it resolves to what is proven so far; `onAnswer`
+ * gets the browser's full answer whenever it arrives.
  */
-export async function probeHDR10PlaybackSupport(): Promise<number> {
+export async function probeHDR10PlaybackSupport(
+  onAnswer?: (maxFrameRate: number) => void,
+): Promise<number> {
   if (typeof navigator === "undefined" || !navigator.mediaCapabilities) return 0;
 
   // The entire sequence shares one deadline. A stuck 60 fps query must not
@@ -249,7 +253,9 @@ export async function probeHDR10PlaybackSupport(): Promise<number> {
     provenRate = 24;
     return (await decodes(HDR10_PROGRESSIVE_60FPS_CONFIGURATION)) ? 60 : 24;
   };
-  return Promise.race([probe(), deadline]).finally(() => clearTimeout(timer));
+  const answer = probe();
+  if (onAnswer) void answer.then(onAnswer);
+  return Promise.race([answer, deadline]).finally(() => clearTimeout(timer));
 }
 
 // A window can move between prewarming in the shell and opening the player.
@@ -271,11 +277,14 @@ let maxDecodeResolutionAnswer: string | null = null;
 function refreshHDR10Support(): Promise<number> {
   hdr10Output = currentOutput();
   initialHDR10Answer = null;
-  const probe = probeHDR10PlaybackSupport();
-  initialHDR10Probe = probe;
-  void probe.then((answer) => {
+  const adopt = (answer: number) => {
     if (initialHDR10Probe === probe) initialHDR10Answer = answer;
-  });
+  };
+  // The app shell starts this probe while the browser is still starting its
+  // GPU process, so the full answer can arrive after the deadline.
+  const probe = probeHDR10PlaybackSupport(adopt);
+  initialHDR10Probe = probe;
+  void probe.then(adopt);
   return probe;
 }
 
