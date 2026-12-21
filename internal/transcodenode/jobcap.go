@@ -73,6 +73,12 @@ type jobSlot struct {
 func (s *Server) admitJob(kind nodepool.JobKind) (*jobSlot, bool) {
 	s.admission.Lock()
 	defer s.admission.Unlock()
+	return s.admitJobLocked(kind)
+}
+
+// admitJobLocked reserves a job slot under the cap. The caller holds
+// s.admission.
+func (s *Server) admitJobLocked(kind nodepool.JobKind) (*jobSlot, bool) {
 	if s.fullLocked() {
 		return nil, false
 	}
@@ -119,10 +125,18 @@ func (s *Server) countJob(slot *jobSlot, kind nodepool.JobKind) {
 	}
 	s.admission.Lock()
 	defer s.admission.Unlock()
-	if slot.done {
-		return
+	s.countJobLocked(slot, kind)
+}
+
+// countJobLocked moves slot (when non-nil) from admitted to activeJobs and
+// jobKinds. The caller holds s.admission.
+func (s *Server) countJobLocked(slot *jobSlot, kind nodepool.JobKind) {
+	if slot != nil {
+		if slot.done {
+			return
+		}
+		s.unadmitLocked(slot)
 	}
-	s.unadmitLocked(slot)
 	s.activeJobs.Add(1)
 	s.jobKinds.add(kind, 1)
 }
@@ -295,6 +309,38 @@ type continuation struct {
 // a remux it served within continuationWindow. Such work is not refused at
 // the cap; the planner counts it as the same job.
 //
+// runningTransportsLocked counts the HLS sessions and progressive remuxes
+// currently registered for playbackSessionID. The caller holds s.mu (read or
+// write).
+func (s *Server) runningTransportsLocked(playbackSessionID string) int {
+	running := 0
+	for _, identity := range s.identities {
+		if identity.playbackSessionID == playbackSessionID {
+			running++
+		}
+	}
+	for _, remux := range s.progressiveRemuxes {
+		if remux.playbackSessionID == playbackSessionID {
+			running++
+		}
+	}
+	return running
+}
+
+// continuesHeldJobLocked reports whether playbackSessionID currently has a
+// running transport on this node or a progressive remux served within
+// continuationWindow. The caller holds s.mu (read or write) and s.admission.
+func (s *Server) continuesHeldJobLocked(playbackSessionID string, now time.Time) bool {
+	if playbackSessionID == "" {
+		return false
+	}
+	if s.runningTransportsLocked(playbackSessionID) > 0 {
+		return true
+	}
+	last, ok := s.remuxSeen[playbackSessionID]
+	return ok && now.Sub(last) < continuationWindow
+}
+
 // Only one transport may overlap the one it replaces. Both s.mu and
 // s.admission are held together (always in that order) while counting
 // running transports and checking s.continuing, so a concurrent start cannot
@@ -311,21 +357,11 @@ func (s *Server) claimContinuation(playbackSessionID string, now time.Time) (*co
 	defer s.mu.RUnlock()
 	s.admission.Lock()
 	defer s.admission.Unlock()
-	running := 0
-	for _, identity := range s.identities {
-		if identity.playbackSessionID == playbackSessionID {
-			running++
-		}
-	}
-	for _, remux := range s.progressiveRemuxes {
-		if remux.playbackSessionID == playbackSessionID {
-			running++
-		}
-	}
-	if s.continuing[playbackSessionID] > 0 || running > 1 {
+	held := s.runningTransportsLocked(playbackSessionID) + s.continuing[playbackSessionID]
+	switch {
+	case held > 1:
 		return nil, false
-	}
-	if running == 0 {
+	case held == 0:
 		if last, ok := s.remuxSeen[playbackSessionID]; !ok || now.Sub(last) >= continuationWindow {
 			return nil, false
 		}
@@ -352,11 +388,9 @@ func (a startAdmission) release() {
 
 // admitStart admits a start under the job cap. One that replaces a session
 // the node runs, or that holds the overlap allowance of its playback session,
-// continues a job and takes no slot; any other is new work. When hostedID is
-// set, handleStart rechecks under the session lifecycle lock and calls
-// admitStartWithoutHost if the hosted session ended before the lock was taken.
-// release gives back whatever was held and is called once the start has
-// registered its session or failed. It reports false at the cap.
+// continues a job and takes no slot; any other is new work. When hostedID or
+// overlap is set, handleStart rechecks before spawning and atomically at
+// registration so a stale exemption takes a slot or is refused at capacity.
 func (s *Server) admitStart(req TranscodeStartRequest, now time.Time) (startAdmission, bool) {
 	if s.hostsSession(req.SessionID) {
 		return startAdmission{hostedID: true}, true
@@ -375,6 +409,64 @@ func (s *Server) admitStartWithoutHost(req TranscodeStartRequest, now time.Time)
 	return startAdmission{slot: slot}, true
 }
 
+// recheckStartAdmission verifies, once handleStart holds the session
+// lifecycle lock and sees no existing session for req.SessionID, that a
+// continuation or same-ID exemption is still backed by a held job before
+// spawning FFmpeg. If the held job ended, it takes a normal job slot or
+// returns false at capacity.
+func (s *Server) recheckStartAdmission(admission startAdmission, req TranscodeStartRequest, now time.Time) (startAdmission, bool) {
+	if admission.slot != nil {
+		return admission, true
+	}
+	if admission.hostedID {
+		return s.admitStartWithoutHost(req, now)
+	}
+	if admission.overlap != nil {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		s.admission.Lock()
+		defer s.admission.Unlock()
+		if s.continuesHeldJobLocked(req.PlaybackSessionID, now) {
+			return admission, true
+		}
+		admission.overlap.releaseLocked()
+		slot, ok := s.admitJobLocked(startJobKind(req))
+		if !ok {
+			return startAdmission{}, false
+		}
+		return startAdmission{slot: slot}, true
+	}
+	return admission, true
+}
+
+// commitRegistrationLocked atomically hands off a start's or remux's
+// admission to activeJobs in the same critical section that registers the
+// transport. The caller holds s.mu.Lock() and s.admission.Lock().
+//
+// When admitted through an overlap continuation, it verifies that the job
+// being continued is still held; if that job ended before registration, it
+// consumes capacity under the cap or returns false when full.
+func (s *Server) commitRegistrationLocked(slot *jobSlot, overlap *continuation, playbackSessionID string, kind nodepool.JobKind, now time.Time) bool {
+	if slot != nil {
+		s.countJobLocked(slot, kind)
+		return true
+	}
+	if overlap != nil {
+		stillHeld := s.continuesHeldJobLocked(playbackSessionID, now)
+		overlap.releaseLocked()
+		if !stillHeld && s.fullLocked() {
+			return false
+		}
+		s.countJobLocked(nil, kind)
+		return true
+	}
+	if s.fullLocked() {
+		return false
+	}
+	s.countJobLocked(nil, kind)
+	return true
+}
+
 // release gives the allowance back; nil and repeated calls do nothing.
 func (c *continuation) release() {
 	if c == nil {
@@ -382,7 +474,12 @@ func (c *continuation) release() {
 	}
 	c.s.admission.Lock()
 	defer c.s.admission.Unlock()
-	if c.done {
+	c.releaseLocked()
+}
+
+// releaseLocked gives the allowance back. The caller holds c.s.admission.
+func (c *continuation) releaseLocked() {
+	if c == nil || c.done {
 		return
 	}
 	c.done = true
