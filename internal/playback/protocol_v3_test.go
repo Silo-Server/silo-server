@@ -1259,46 +1259,29 @@ func TestPlanPlaybackV3ExplicitEmptyCodecLists(t *testing.T) {
 // native AV1 remux backed by the HEVC probe. Without a presenter that remux
 // is the only route that keeps HDR.
 func TestPlanPlaybackV3WebHDR10ProbeForOtherCodecs(t *testing.T) {
-	for _, tc := range []struct {
-		name   string
-		claims []string
-		want   []DeliveryV3
-	}{
-		{"managed AV1", []string{"client_managed_dynamic_range_av1_v1"}, []DeliveryV3{DeliveryOriginalHTTPV3}},
-		{"no presenter", nil, []DeliveryV3{DeliveryRemuxProgressiveV3}},
+	for want, claims := range map[DeliveryV3][]string{
+		DeliveryOriginalHTTPV3:     {"client_managed_dynamic_range_av1_v1"},
+		DeliveryRemuxProgressiveV3: nil,
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			file := detailedFixtureFileV3()
-			file.VideoTracks[0].Codec = "av1"
-			req := clientManagedSDRRequestV3()
-			req.ClientPlaybackContext.Device.Platform = "web"
-			req.Capabilities.CodecsVideo = []string{"hevc", "av1"}
-			hdr := &HDRCapabilitiesV3{HDR10: true}
-			req.ClientPlaybackContext.Output.HDRDetails = hdr
-			for class, delivery := range req.ClientPlaybackContext.Deliveries {
-				delivery.Features = []string{"explicit_codec_lists_v1"}
-				delivery.VideoCodecs = req.Capabilities.CodecsVideo
-				delivery.AudioDecodeCodecs = []string{"aac"}
-				switch class {
-				case DeliveryClassOriginalHTTPV3:
-					delivery.ValidatedClaims = tc.claims
-					delivery.HDRDetails = &HDRCapabilitiesV3{}
-				case DeliveryClassHLSV3:
-					delivery.HDRDetails = &HDRCapabilitiesV3{}
-				default:
-					delivery.HDRDetails = hdr
-				}
-				req.ClientPlaybackContext.Deliveries[class] = delivery
-			}
-			plans, _ := replanChainV3(t, PlannerInputV3{Request: req, RequestedFile: file, Registry: testTransformationRegistryV3()})
-			got := make([]DeliveryV3, 0, len(plans))
-			for _, plan := range plans {
-				got = append(got, plan.Delivery)
-			}
-			if !slices.Equal(got, tc.want) {
-				t.Fatalf("got routes %v, want %v", got, tc.want)
-			}
-		})
+		file := detailedFixtureFileV3()
+		file.VideoTracks[0].Codec = "av1"
+		req := clientManagedSDRRequestV3()
+		req.ClientPlaybackContext.Device.Platform = "web"
+		req.Capabilities.CodecsVideo = []string{"hevc", "av1"}
+		hdr := &HDRCapabilitiesV3{HDR10: true}
+		req.ClientPlaybackContext.Output.HDRDetails = hdr
+		for class, delivery := range req.ClientPlaybackContext.Deliveries {
+			delivery.Features = []string{"explicit_codec_lists_v1"}
+			delivery.VideoCodecs = req.Capabilities.CodecsVideo
+			delivery.AudioDecodeCodecs = []string{"aac"}
+			delivery.ValidatedClaims = claims
+			delivery.HDRDetails = &HDRCapabilitiesV3{HDR10: class == DeliveryClassProgressiveV3}
+			req.ClientPlaybackContext.Deliveries[class] = delivery
+		}
+		plans, _ := replanChainV3(t, PlannerInputV3{Request: req, RequestedFile: file, Registry: testTransformationRegistryV3()})
+		if len(plans) != 1 || plans[0].Delivery != want {
+			t.Fatalf("claims %v: want only %s, got %d routes", claims, want, len(plans))
+		}
 	}
 }
 
