@@ -628,6 +628,60 @@ describe("EnginePlayer", () => {
     player.destroy();
   });
 
+  it.each([true, false])(
+    "gives interrupted audio a fresh deadline on resume (presentation ticks during interruption: %s)",
+    async (ticks) => {
+      audioOutput.state = "running";
+      const { player, worker, onFailure } = start();
+      await open(worker, true);
+      feed(worker, 0.2);
+      await settle();
+      const create = vi.mocked(EngineAudioOutput.create);
+      const audio: EngineAudioOutput = await create.mock.results.at(-1)!.value;
+      const { EngineAudioOutput: Output } =
+        await vi.importActual<typeof import("./audioOutput")>("./audioOutput");
+      // The last output timestamp remains unchanged while the OS holds audio.
+      Object.assign(audio.context, {
+        currentTime: 1.01,
+        outputLatency: 0.01,
+        getOutputTimestamp: () => ({ contextTime: 1, performanceTime: 1000 }),
+      });
+      audio.audibleContextTime = Output.prototype.audibleContextTime.bind(audio);
+      const changeState = (state: AudioContextState) => {
+        audioOutput.state = state;
+        audio.context.onstatechange?.(new Event("statechange"));
+      };
+      const time = vi.spyOn(performance, "now").mockReturnValue(1_000);
+      await player.play();
+      create.mock.lastCall![2]({
+        type: "clock",
+        generation: worker.generation,
+        contextTime: 1,
+        mediaTime: 0.08,
+        advancing: true,
+        rate: 1,
+      });
+      const generation = worker.generation;
+      changeState("interrupted");
+      time.mockReturnValue(22_000);
+      if (ticks) await settle();
+      changeState("running");
+      document.dispatchEvent(new Event("visibilitychange"));
+      await settle();
+      expect(onFailure).not.toHaveBeenCalled();
+      expect(player.paused).toBe(false);
+      expect(player.currentTime).toBeCloseTo(0.08);
+      expect(worker.generation).toBe(generation);
+      // A later worklet stall still fails over.
+      time.mockReturnValue(43_000);
+      await settle();
+      expect(onFailure).toHaveBeenCalledWith(
+        expect.objectContaining({ classification: "browser_engine_audio_output_failed" }),
+      );
+      player.destroy();
+    },
+  );
+
   it("fails over immediately if the worklet crashes before playback starts", async () => {
     const { player, worker, onFailure } = start();
     await open(worker, true);

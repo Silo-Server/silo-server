@@ -655,6 +655,13 @@ export class EnginePlayer {
         this.audio = null;
         return;
       }
+      // The page can miss every presentation tick during an OS interruption.
+      // Give the worklet time to report again once the context resumes.
+      this.audio.context.onstatechange = () => {
+        if (this.audioClockAt === null || this.audio?.context.state !== "running") return;
+        this.audioClockAt = performance.now();
+        this.waitingSince = null;
+      };
       this.audio.setVolume(this.volumeValue, this.mutedValue);
       this.audio.setRate(this.rateValue);
       const port = this.audio.connect();
@@ -904,6 +911,7 @@ export class EnginePlayer {
     if (this.failed) return;
     const clock = this.clock;
     if (!clock) return;
+    if (this.audioClockAt !== null && this.audio?.context.state === "interrupted") return;
     if (this.waitingValue && !this.pausedValue && !this.seekingValue) {
       this.waitingSince ??= performance.now();
       if (performance.now() - this.waitingSince > STALL_TIMEOUT_MS) {
