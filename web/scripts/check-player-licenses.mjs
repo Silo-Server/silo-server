@@ -11,6 +11,8 @@ try {
   const files = new Map((await archive.getEntries()).map((entry) => [entry.filename, entry]));
   const required = [
     "README.txt",
+    "hls.js/LICENSE",
+    "web/wasm/licenses/Apache-2.0.txt",
     "mediabunny/LICENSE",
     "mediabunny/src/isobmff/isobmff-demuxer.ts",
     "web/wasm/licenses/LGPL-2.1.txt",

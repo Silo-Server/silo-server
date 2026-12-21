@@ -69,7 +69,11 @@ async function playerMaterials(root: string) {
     lines.push(`${sha256(read(`${wasm}/${name}.wasm`))}  ${name}.wasm`);
   }
   lines.push(read(`${bunny}/LICENSE`).toString());
+  const hlsNotice = read("node_modules/hls.js/LICENSE");
+  files.set("hls.js/LICENSE", hlsNotice);
+  lines.push("hls.js (https://github.com/video-dev/hls.js)", hlsNotice.toString());
   for (const name of [
+    "Apache-2.0",
     "LGPL-2.1",
     "ffmpeg-bsd",
     "emscripten",

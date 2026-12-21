@@ -23,12 +23,14 @@ type videoFactsV3 struct {
 	dv8BaseRange                                       string
 	audioOK, originalAudioOK, noAudioTrack             bool
 	originalHEVCBlocker                                string
+	softwarePreservesSource                            bool
 	audioClaims                                        AudioClaimsV3
 	stripProgressive, stripHLS                         bool
 	stripDeferred                                      bool
 	clientDV81, clientHDR10, serverDV81                bool
 	base                                               PlanV3
-	// mustAdapt means no route that copies the video can work.
+	// mustAdapt rules out packaged video copies. The web player's original
+	// can use a software decoder with its own resolution limit.
 	mustAdapt, remuxActive, transcodeStage, subtitleForced bool
 	// sourceFailsOnClient means a strict web decoder would fail this
 	// copy-unsafe source both as is and copied, so neither is offered.
@@ -106,7 +108,16 @@ func (p *candidatePlannerV3) videoFacts() *PlannerResultV3 {
 	rangeOK, videoClaims := outputRangeEligibleV3(source, request)
 	f.rangeOK = rangeOK
 	defaultAudio := audioSelectionUsesContainerDefaultV3(file, in.AudioTrackIndex)
-	f.originalHEVCBlocker = p.webHEVCOriginalBlocker(defaultAudio)
+	var softwareHeight int
+	f.originalHEVCBlocker, softwareHeight = p.webHEVCOriginalSupport(defaultAudio)
+	// max_resolution comes from native decoders. Only the original can use
+	// software HEVC above that ceiling. Check Auto's budget at the higher
+	// resolution without increasing the size of fallback HLS encodes.
+	if softwareHeight > 0 && f.quality.RequiresTranscode && !f.quality.ExplicitRung && !p.capRequiresEncode {
+		software := request
+		software.Capabilities.MaxResolution = heightLabel(softwareHeight)
+		f.softwarePreservesSource = ResolveQualityPolicyV3(software, source).PreservesSource
+	}
 	f.clientManagedRange = f.originalHEVCBlocker == "" && clientManagesOriginalDynamicRangeV3(source, request)
 	f.dv8BaseOK, f.dv8BaseRange = clientDV8BaseLayerFallbackV3(source, request)
 	audioOK, passthrough, audioClaims := audioEligibilityV3(source, request)
@@ -142,10 +153,10 @@ func (p *candidatePlannerV3) videoFacts() *PlannerResultV3 {
 // the software decoder's limits the media element must play the file alone.
 // Its container and audio lists are the native progressive probes. Neither
 // an MSE claim nor an HDR-only sample entry proves native original support.
-func (p *candidatePlannerV3) webHEVCOriginalBlocker(defaultAudio bool) string {
+func (p *candidatePlannerV3) webHEVCOriginalSupport(defaultAudio bool) (blocker string, softwareHeight int) {
 	source, request := p.source, p.input.Request
 	if source.VideoCodec != transcodeCodecHEVC || !webPlaybackV3(request) {
-		return ""
+		return "", 0
 	}
 	deliveries := request.ClientPlaybackContext.Deliveries
 	claims := deliveries[DeliveryClassOriginalHTTPV3].ValidatedClaims
@@ -156,7 +167,7 @@ func (p *candidatePlannerV3) webHEVCOriginalBlocker(defaultAudio bool) string {
 	case containsFoldV3(claims, "software_hevc_2160p30_v1"):
 		width, height = 3840, 2160
 	default:
-		return ""
+		return "", 0
 	}
 	// A legacy resolution label can supply estimated dimensions in source.
 	// The software decoder needs the scan's actual width and height.
@@ -164,27 +175,27 @@ func (p *candidatePlannerV3) webHEVCOriginalBlocker(defaultAudio bool) string {
 	softwareVideo := len(tracks) > 0 && tracks[0].Width > 0 && tracks[0].Height > 0 && softwareHEVCFitsV3(source, width, height)
 	nativeOnlyAudio := source.AudioCodec != "" && containsFoldV3(claims, "native_only_audio_"+source.AudioCodec+"_v1")
 	if softwareVideo && !nativeOnlyAudio {
-		return ""
+		return "", height
 	}
 	native := deliveries[DeliveryClassProgressiveV3]
 	switch {
 	case !containsFoldV3(claims, "native_hevc_original_v1") || !containsFoldV3(native.VideoCodecs, source.VideoCodec):
 		if softwareVideo {
-			return AdaptationAudioCodecUnsupported
+			return AdaptationAudioCodecUnsupported, 0
 		}
-		return AdaptationVideoCodecUnsupported
+		return AdaptationVideoCodecUnsupported, 0
 	case source.DynamicRange != DynamicRangeSDRV3:
 		// Native HDR evidence applies to a packaged stream. A presenter
 		// claim cannot raise the software decoder's limit.
-		return AdaptationDynamicRangeUnsupported
+		return AdaptationDynamicRangeUnsupported, 0
 	case !native.Enabled || !native.SupportedOnDevice || !containsFoldV3(native.Containers, source.Container):
-		return AdaptationContainerUnsupported
+		return AdaptationContainerUnsupported, 0
 	case !defaultAudio:
-		return AdaptationAudioTrackSelection
+		return AdaptationAudioTrackSelection, 0
 	case source.AudioCodec != "" && !containsFoldV3(native.AudioDecodeCodecs, source.AudioCodec):
-		return AdaptationAudioCodecUnsupported
+		return AdaptationAudioCodecUnsupported, 0
 	default:
-		return ""
+		return "", 0
 	}
 }
 
@@ -288,13 +299,17 @@ func (p *candidatePlannerV3) routeFacts(evidenceInsufficient bool) {
 	// the lower version cannot be encoded either, its reduction is dropped
 	// like any other version's.
 	lowerVersionServes := is4KSourceV3(in.EffectiveFile, source) && lowerVersionServesQualitiesV3(in)
-	if in.ServerBitrateCapKbps == 0 && f.quality.RequiresTranscode && !f.quality.ExplicitRung && !f.quality.SourceExceedsCap && anySubtitle && f.videoOK &&
+	if !f.softwarePreservesSource && in.ServerBitrateCapKbps == 0 && f.quality.RequiresTranscode && !f.quality.ExplicitRung && !f.quality.SourceExceedsCap && anySubtitle && f.videoOK &&
 		f.anyCopyRange() && !encodeCanRunV3(in, source) && !lowerVersionServes {
 		warnings := append(f.quality.Warnings, DegradationWarningV3{Code: "quality_reduction_unavailable", Message: "Reduced-quality transcoding is unavailable for this source; it is delivered at original quality."})
 		f.quality = originalQualityResultV3(source)
 		f.quality.Warnings = warnings
 	}
-	f.base.DegradationWarnings = append(f.base.DegradationWarnings, f.quality.Warnings...)
+	// A reduction that applies only to a fallback must not be reported
+	// while playing the original. Attach it when entering the encode route.
+	if !f.softwarePreservesSource {
+		f.base.DegradationWarnings = append(f.base.DegradationWarnings, f.quality.Warnings...)
+	}
 	f.mustAdapt = f.quality.RequiresTranscode || !f.videoOK || !f.anyCopyRange() || !anySubtitle
 	// A remux maps only the base layer, so Profile 7 is never copied as is.
 	remuxRangeOK := f.rangeOK && source.DVProfile != 7 || f.serverDV81
@@ -407,7 +422,8 @@ func (p *candidatePlannerV3) videoCandidates() []candidateV3 {
 	}
 	sidecar := []candidateSubtitleV3{candidateSidecarV3}
 	hls := []candidateSubtitleV3{candidateOnDemandRenditionsV3, candidatePipelineRenditionV3, candidateSidecarV3}
-	if !f.mustAdapt && !f.sourceFailsOnClient && f.quality.PreservesSource && f.videoOK && f.audioOK && f.originalAudioOK && f.originalSubtitleOK && f.originalHEVCBlocker == "" &&
+	originalQuality := f.softwarePreservesSource || !f.mustAdapt && f.quality.PreservesSource
+	if originalQuality && !f.sourceFailsOnClient && f.videoOK && f.audioOK && f.originalAudioOK && f.originalSubtitleOK && f.originalHEVCBlocker == "" &&
 		containsFoldV3(request.Capabilities.Containers, source.Container) && deliveryAvailableV3(request, DeliveryClassOriginalHTTPV3) {
 		original := func(video candidateVideoV3, ok bool) {
 			add(candidateV3{route: candidateOriginalV3, video: video}, ok, sidecar...)
@@ -446,6 +462,9 @@ func (p *candidatePlannerV3) videoCandidates() []candidateV3 {
 
 // enterVideoRoute holds the refusals that end planning between routes.
 func (p *candidatePlannerV3) enterVideoRoute(route candidateRouteV3) *PlannerResultV3 {
+	if route == candidateTranscodeV3 && p.video.softwarePreservesSource {
+		p.video.base.DegradationWarnings = append(p.video.base.DegradationWarnings, p.video.quality.Warnings...)
+	}
 	if route == candidateRemuxV3 {
 		p.resolveDeferredDVStrip()
 	}

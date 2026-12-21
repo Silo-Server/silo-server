@@ -9,8 +9,10 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
+	"testing/synctest"
 
 	"github.com/andybalholm/brotli"
 	"github.com/klauspost/compress/zstd"
@@ -306,6 +308,47 @@ func checkNegotiated(t *testing.T, serve serveFunc, tc negotiationCase, accept s
 			t.Fatalf("%q, Range %t: HEAD status %d with %d body bytes", accept, ranged, head.Code, head.Body.Len())
 		}
 	}
+}
+
+type gatedFrontendFS struct {
+	fstest.MapFS
+	reads   atomic.Int32
+	release chan struct{}
+}
+
+func (f *gatedFrontendFS) ReadFile(name string) ([]byte, error) {
+	f.reads.Add(1)
+	<-f.release
+	return f.MapFS.ReadFile(name)
+}
+
+func TestFrontendSharesStaticFileMetadata(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const name = "licenses/player-source.zip"
+		data := []byte("synthetic source archive")
+		files := &gatedFrontendFS{
+			MapFS:   fstest.MapFS{name: {Data: data}},
+			release: make(chan struct{}),
+		}
+		prev := WebDistFS
+		WebDistFS = files
+		defer func() { WebDistFS = prev }()
+		h := &frontendHandler{}
+		results := make(chan *staticFile, 2)
+		for range 2 {
+			go func() { results <- h.staticFile("/" + name) }()
+		}
+		// Hold the first read until both callers are waiting for metadata.
+		synctest.Wait()
+		close(files.release)
+		first, second := <-results, <-results
+		if got := files.reads.Load(); got != 1 {
+			t.Fatalf("read the same embedded file %d times, want 1", got)
+		}
+		if first == nil || first != second || first.etag != contentETag(data) {
+			t.Fatal("expected a shared validator for the source archive")
+		}
+	})
 }
 
 func TestFrontendAssetFailureLog(t *testing.T) {
