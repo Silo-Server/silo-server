@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
-import { detectHLSSupport, type WebCapabilityProbe } from "../client-context-v3";
+import {
+  detectHLSSupport,
+  testMediaSourceType,
+  type WebCapabilityProbe,
+} from "../client-context-v3";
 import { isFirefoxUserAgent } from "../utils/browser";
 
 /** Maps our codec names to the MIME declarations browsers expose for them. */
@@ -325,14 +329,6 @@ export function resetCodecDetectionForTests(): void {
   maxDecodeResolutionAnswer = null;
 }
 
-function testMediaSourceType(mime: string): boolean {
-  try {
-    return typeof MediaSource !== "undefined" && MediaSource.isTypeSupported(mime);
-  } catch {
-    return false;
-  }
-}
-
 function testMediaType(mime: string): boolean {
   if (typeof document === "undefined") return false;
   try {
@@ -469,6 +465,7 @@ export function probeWebCapabilities(): WebCapabilityProbe {
     hdrDetails,
     hls: hlsSupport.supported,
     nativeHLS: hlsSupport.native,
+    mseHLS: hlsSupport.mse,
   };
 }
 

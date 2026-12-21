@@ -28,7 +28,7 @@ import {
 } from "./protocol-v3";
 import { onMeteredConnection, readMeasuredBandwidthKbps } from "./bandwidth-probe";
 import { detectFormFactor } from "./form-factor";
-import { isSafariBrowserV3 } from "./utils/hlsEngine";
+import { isSafariBrowserV3, selectHLSEngineV3 } from "./utils/hlsEngine";
 import { isChromiumUserAgent } from "./utils/browser";
 import type { EngineCapabilities } from "./engine/capabilities";
 
@@ -55,31 +55,50 @@ const WEB_SUBTITLE_CAPABILITIES: DeliverySubtitleCapabilitiesV3 = {
 export interface HLSSupportProbe {
   supported: boolean;
   native: boolean;
+  mse: boolean;
 }
 
-/** Detects whether HLS is available and whether the media element handles it natively. */
+export function testMediaSourceType(mime: string): boolean {
+  try {
+    // Use the same MediaSource implementation that hls.js will attach.
+    const browser = globalThis as typeof globalThis & {
+      ManagedMediaSource?: typeof MediaSource;
+      WebKitMediaSource?: typeof MediaSource;
+      WebKitSourceBuffer?: typeof SourceBuffer;
+    };
+    const buffer = browser.SourceBuffer ?? browser.WebKitSourceBuffer;
+    if (
+      buffer &&
+      (typeof buffer.prototype?.appendBuffer !== "function" ||
+        typeof buffer.prototype?.remove !== "function")
+    )
+      return false;
+    const source = browser.ManagedMediaSource ?? browser.MediaSource ?? browser.WebKitMediaSource;
+    return source?.isTypeSupported(mime) ?? false;
+  } catch {
+    return false;
+  }
+}
+
 export function detectHLSSupport(): HLSSupportProbe {
+  let native = false;
   if (typeof document !== "undefined") {
     try {
-      const video = document.createElement("video");
-      if (video.canPlayType("application/vnd.apple.mpegurl") !== "") {
-        return { supported: true, native: true };
-      }
+      native = document.createElement("video").canPlayType("application/vnd.apple.mpegurl") !== "";
     } catch {
-      // Fall through to the hls.js/MSE probe.
+      // The browser may still support hls.js.
     }
   }
-  if (typeof MediaSource === "undefined") return { supported: false, native: false };
-  try {
-    // hls.js muxes into fMP4/TS; the baseline it requires is an MSE that can
-    // take an mp4 segment at all.
-    return {
-      supported: MediaSource.isTypeSupported('video/mp4; codecs="avc1.42E01E"'),
-      native: false,
-    };
-  } catch {
-    return { supported: false, native: false };
-  }
+  // Match hls.js 1.7's startup probe without loading the player chunk.
+  // An empty list of tested codecs alone does not rule out MediaSource.
+  const mse = [
+    "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+    "video/mp4;codecs=av01.0.01M.08",
+    "video/mp4;codecs=vp09.00.50.08",
+    "audio/mp4;codecs=mp4a.40.2",
+    "audio/mp4;codecs=fLaC",
+  ].some(testMediaSourceType);
+  return { supported: native || mse, native, mse };
 }
 
 export interface WebCapabilityProbe {
@@ -111,6 +130,8 @@ export interface WebCapabilityProbe {
   hls: boolean;
   /** Whether HLS is handled by the browser's native media element. */
   nativeHLS: boolean;
+  /** Whether hls.js can use MediaSource when native HLS is also available. */
+  mseHLS?: boolean;
 }
 
 function union(...lists: readonly (readonly string[])[]): string[] {
@@ -253,12 +274,17 @@ export function buildDeliveriesV3(
   delete nonProgressiveHDRDetails.hdr10_max_frame_rate;
   delete nonProgressiveHDRDetails.hdr10_max_bitrate_kbps;
   const nativeHLSPreferred = probe.nativeHLS && isSafariBrowserV3(userAgent);
+  const useNativeHLS =
+    selectHLSEngineV3(undefined, probe.nativeHLS, probe.mseHLS ?? true, nativeHLSPreferred) ===
+    "native";
+  // Falling back to native HLS doesn't prove HDR support there. Keep
+  // non-Safari HDR evidence on the progressive route.
   const progressiveHDRDetails = nativeHLSPreferred ? nonProgressiveHDRDetails : probe.hdrDetails;
   const hlsHDRDetails = nativeHLSPreferred ? probe.hdrDetails : nonProgressiveHDRDetails;
-  const hlsVideoCodecs = nativeHLSPreferred
+  const hlsVideoCodecs = useNativeHLS
     ? probe.progressiveCodecsVideo
     : (probe.mseCodecsVideo ?? probe.codecsVideo);
-  const hlsAudioCodecs = nativeHLSPreferred
+  const hlsAudioCodecs = useNativeHLS
     ? probe.progressiveCodecsAudio
     : (probe.mseCodecsAudio ?? probe.codecsAudio);
   const original: Partial<DeliveryCapabilityV3> = { hdr_details: nonProgressiveHDRDetails };
@@ -288,10 +314,10 @@ export function buildDeliveriesV3(
         containers: ["hls"],
         video_codecs: hlsVideoCodecs,
         audio_decode_codecs: hlsAudioCodecs,
-        features: nativeHLSPreferred ? ["native_hls_playback_v1"] : [],
+        features: useNativeHLS ? ["native_hls_playback_v1"] : [],
         hdr_details: hlsHDRDetails,
       },
-      nativeHLSPreferred ? probe.h264High10 : probe.mseH264High10,
+      useNativeHLS ? probe.h264High10 : probe.mseH264High10,
     ),
   };
 }
