@@ -43,6 +43,14 @@ const (
 func init() {
 	bimg.VipsCacheSetMax(0)
 	bimg.VipsCacheSetMaxMem(0)
+
+	// libvips 8.15–8.17 can read past the final row in the Highway
+	// vertical reducer. 8.18 handles the tail one element at a time
+	// (libvips/libvips#4726). Set this once before any concurrent resizes.
+	major, minor, enabled := vipsVectorState()
+	if enabled && major == 8 && minor >= 15 && minor < 18 {
+		bimg.VipsVectorSetEnabled(false)
+	}
 }
 
 // outputProfile is libvips' built-in sRGB profile, the color space of every

@@ -84,6 +84,35 @@ func (f *fakeWatch) SetWatchedState(_ context.Context, userID int, profileID, co
 	return handlers.WatchedStateView{ContentID: contentID, Type: "movie", AffectedCount: 1, Played: played}, nil
 }
 
+func (f *fakeWatch) ApplyWatchedBatch(_ context.Context, userID int, profileID string, watchedIDs, unwatchedIDs []string, _ catalogpkg.AccessFilter) error {
+	if f.err != nil {
+		return f.err
+	}
+	for _, id := range watchedIDs {
+		if id == "ebook:dune" {
+			return &handlers.APIError{Status: http.StatusUnprocessableEntity, Code: "invalid_watch_target", Message: "Ebooks are not supported in batch watched updates; update them individually."}
+		}
+		if id != "movie:heat-1995" && id != "series:heat" {
+			return &handlers.APIError{Status: http.StatusNotFound, Code: "not_found", Message: "Item not found"}
+		}
+	}
+	for _, id := range unwatchedIDs {
+		if id == "ebook:dune" {
+			return &handlers.APIError{Status: http.StatusUnprocessableEntity, Code: "invalid_watch_target", Message: "Ebooks are not supported in batch watched updates; update them individually."}
+		}
+		if id != "movie:heat-1995" && id != "series:heat" {
+			return &handlers.APIError{Status: http.StatusNotFound, Code: "not_found", Message: "Item not found"}
+		}
+	}
+	for _, id := range watchedIDs {
+		f.marks = append(f.marks, fakeMark{userID: userID, profileID: profileID, contentID: id, played: true, recordRewatch: true})
+	}
+	for _, id := range unwatchedIDs {
+		f.marks = append(f.marks, fakeMark{userID: userID, profileID: profileID, contentID: id, played: false})
+	}
+	return nil
+}
+
 func (f *fakeWatch) ClearResumePosition(_ context.Context, userID int, profileID, contentID string, _ catalogpkg.AccessFilter) error {
 	if f.err != nil {
 		return f.err

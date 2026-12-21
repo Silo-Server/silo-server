@@ -82,6 +82,8 @@ type hwProbeResult struct {
 	// A successful command can establish a fixed hardware limit. Retry
 	// command failures, but keep this verdict until the device or binary changes.
 	hardwareLimit bool
+	// Only an OpenCL subtitle probe carries state for later image failures.
+	qsvImages *qsvSubtitleImages
 }
 
 type hwProbeCacheEntry struct {
@@ -1055,7 +1057,22 @@ func ffmpegSupportsBackendContext(ctx context.Context, backend, ffmpegPath, devi
 	return cachedHardwareProbeContext(ctx, backend, ffmpegPath, device, probe)
 }
 
+// Check the result of the feature probe on this device. A new
+// generation or executable makes the previous result irrelevant.
+func cachedHardwareLimit(backend, ffmpegPath, device string) bool {
+	ffmpegPath = normalizeFFmpegPath(ffmpegPath)
+	hwProbeCache.Lock()
+	defer hwProbeCache.Unlock()
+	key := hwProbeCacheKey(hwProbeCache.generation, ffmpegPath, backend, device)
+	return hwProbeCache.entries[key].result.hardwareLimit
+}
+
 func cachedHardwareProbeContext(ctx context.Context, backend, ffmpegPath, device string, probe hwBackendProbe) (bool, string) {
+	result := hardwareProbeVerdict(ctx, backend, ffmpegPath, device, probe)
+	return result.available, result.reason
+}
+
+func hardwareProbeVerdict(ctx context.Context, backend, ffmpegPath, device string, probe hwBackendProbe) hwProbeResult {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -1073,7 +1090,7 @@ func cachedHardwareProbeContext(ctx context.Context, backend, ffmpegPath, device
 	cacheKey := hwProbeCacheKey(hwProbeCache.generation, ffmpegPath, backend, device)
 	if entry, ok := hwProbeCache.entries[cacheKey]; ok && hwProbeCacheEntryCurrent(entry, now()) {
 		hwProbeCache.Unlock()
-		return entry.result.available, entry.result.reason
+		return entry.result
 	}
 	hwProbeCache.Unlock()
 
@@ -1127,17 +1144,17 @@ func cachedHardwareProbeContext(ctx context.Context, backend, ffmpegPath, device
 			<-resultCh
 			hwProbesInFlight.Add(-1)
 		}()
-		return false, ctx.Err().Error()
+		return hwProbeResult{reason: ctx.Err().Error()}
 	case shared := <-resultCh:
 		hwProbesInFlight.Add(-1)
 		if shared.Err != nil {
-			return false, shared.Err.Error()
+			return hwProbeResult{reason: shared.Err.Error()}
 		}
 		result, ok := shared.Val.(hwProbeResult)
 		if !ok {
-			return false, "invalid shared hardware probe result"
+			return hwProbeResult{reason: "invalid shared hardware probe result"}
 		}
-		return result.available, result.reason
+		return result
 	}
 }
 
@@ -1353,6 +1370,12 @@ func videoToolboxProbeCacheKey(execPath string) string {
 	return strconv.FormatUint(hwProbeGeneration(), 10) + "\x00" + execPath + "\x00" + ffmpegIdentityKey(execPath)
 }
 
+// A remux and an MPEG-4 Part 2 transcode never use a GPU. Keep initial
+// selection and retry planning from probing hardware for either recipe.
+func skipsVideoHardware(opts TranscodeOpts) bool {
+	return strings.EqualFold(opts.TargetCodecVideo, codecCopyV3) || IsMPEG4Part2VideoCodec(opts.SourceVideoCodec)
+}
+
 // StartupRetryHWAccel returns the acceleration for the single retry after a
 // transcode dies before producing its first segment. VideoToolbox has no
 // alternate render device to move to, and neither has QSV or VAAPI on a host
@@ -1363,7 +1386,7 @@ func videoToolboxProbeCacheKey(execPath string) string {
 // as a complete software recipe instead. Every other accel keeps its
 // configured value and moves render devices via AvoidHWDevice.
 func StartupRetryHWAccel(opts TranscodeOpts) string {
-	if opts.ToneMapMode == tonemap.ModeHardware {
+	if opts.ToneMapMode == tonemap.ModeHardware || skipsVideoHardware(opts) {
 		return opts.HWAccel
 	}
 	switch ResolveHWAccelWithFFmpeg(opts.HWAccel, opts.FFmpegPath, opts.HWDevice) {
