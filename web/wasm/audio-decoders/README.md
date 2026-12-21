@@ -9,11 +9,12 @@ compiled to WebAssembly for the web player's browser decode engine
   mask and timestamp.
 - `build.sh` builds FFmpeg at a pinned release with only those decoders and
   links the bridge, using the `emscripten/emsdk` Docker image. It writes
-  `web/src/player/engine/wasm/silo-audio-decoders.{mjs,wasm}` and the FFmpeg
-  commit to `silo-audio-decoders.ffmpeg-revision`.
+  `web/src/player/engine/wasm/silo-audio-decoders.{mjs,wasm}` from the FFmpeg
+  release identified by `silo-audio-decoders.ffmpeg-revision`. The [rebuild
+  instructions](../README.txt) cover modified libraries and local Emscripten.
 
 The outputs are committed, so `pnpm build` never needs Emscripten. Rebuild only
-when changing the FFmpeg tag, the decoder set, or `bridge.c`, then run the
+when changing the bundled source release, the decoder set, or `bridge.c`, then run the
 decoder tests:
 
 ```sh

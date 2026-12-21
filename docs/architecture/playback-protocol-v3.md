@@ -819,7 +819,9 @@ ID 1, 2 or 4.
 The narrower `client_managed_dynamic_range_hevc_1080p30_v1` and
 `client_managed_dynamic_range_hevc_2160p30_v1` claims cover ten-bit HEVC
 Main or Main 10 originals up to 1920×1080 or 3840×2160 respectively at
-30 fps. The presenter cannot raise the decoder's limit, even if the
+30 fps. A 4K decoder advertises both managed range claims so a server
+that recognizes only the 1080p claim can still deliver smaller originals.
+The presenter cannot raise the decoder's limit, even if the
 media element can play larger HEVC files.
 
 The planner prefers a remux preserving native Dolby Vision over a web
@@ -912,6 +914,17 @@ Each `deliveries` entry describes one class:
 The delivery feature `explicit_codec_lists_v1` makes an empty video or audio
 codec list authoritative. Without it, empty lists keep the legacy fallback
 to device-wide support. This matters when only MSE accepts a codec.
+
+The web player lists the H.264 bit depths available across its decoders
+in `video_decode`. On a delivery with `h264_8bit_only_v1`, it accepts only
+8-bit H.264 copies. An 8-bit H.264 transcode remains eligible even when the
+source is High 10. Servers advertise support for this restriction under the
+same feature name. When only the native player accepts High 10, the web
+client adds `native_only_h264_high10_v1` to the original's validated claims.
+That original must use a native container, native audio and the default
+audio track. With older servers the web player retains a native High 10
+claim. Otherwise it limits all paths to 8 bits when any active H.264
+delivery requires it. Older servers cannot express both limits at once.
 
 Both booleans must be true for the class to be eligible; they are separate
 because "the user turned HLS off" and "this device has no HLS player" call for

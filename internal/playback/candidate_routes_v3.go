@@ -47,6 +47,13 @@ func (p *candidatePlannerV3) originalCandidate(c candidateV3) *PlannerResultV3 {
 	if !deliverySupportsPlanV3(request, DeliveryClassOriginalHTTPV3, plan) {
 		return nil
 	}
+	// A High 10 media element cannot borrow the engine's MKV demuxer,
+	// audio decoders or track selector. Use the native playback probes.
+	if p.source.VideoCodec == transcodeCodecH264 && p.source.BitDepth == 10 && webPlaybackV3(request) &&
+		containsFoldV3(request.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3].ValidatedClaims, "native_only_h264_high10_v1") &&
+		(!audioSelectionUsesContainerDefaultV3(p.file, p.input.AudioTrackIndex) || !deliverySupportsPlanV3(request, DeliveryClassProgressiveV3, plan)) {
+		return nil
+	}
 	sub := f.subtitle
 	return &PlannerResultV3{Plan: &plan, PlayMethod: PlayDirect, SubtitleTrackIndex: sub.SelectedIndex, SubtitleTransportTrackIndex: sub.TransportIndex, SubtitleCodec: sub.Codec, DownloadedSubtitleID: sub.DownloadedSubtitleID}
 }
