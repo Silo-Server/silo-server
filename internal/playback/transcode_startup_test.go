@@ -557,7 +557,7 @@ func TestStartReadyTranscodeDecodesOnCPUWhenQSVOrVAAPICannotDecode(t *testing.T)
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			resetDeviceLoad(t)
-			fakeDeviceStat(t, qsvPairDevA)
+			fakeOpenableDevices(t, qsvPairDevA)
 			logDir := t.TempDir()
 			opts := TranscodeOpts{
 				InputPath: "/nonexistent/input.mkv", OutputDir: t.TempDir(), SessionID: "decode-reject",
