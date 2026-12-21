@@ -544,8 +544,9 @@ func TestSiloSubtitlesProbeChecksExactListingAndSmoke(t *testing.T) {
 	ffmpeg := filepath.Join(dir, "ffmpeg")
 	script := "#!/bin/sh\n" +
 		"case \"$*\" in\n" +
-		"  *-filters*) printf ' .S. silo_subtitles_cuda V->V\\n .S. silo_subtitles_vt V->V\\n .S. scale_vt V->V\\n' ;;\n" +
+		"  *-filters*) printf ' .S. silo_subtitles_cuda V->V\\n .S. silo_subtitles_opencl V->V\\n .S. silo_subtitles_vt V->V\\n .S. scale_vt V->V\\n' ;;\n" +
 		"  *silo_subtitles_cuda*) exit 0 ;;\n" +
+		"  *-abort_on\\ partial_hls*silo_subtitles_opencl*) exit 0 ;;\n" +
 		"  *silo_subtitles_vt*) exit 0 ;;\n" +
 		"  *) exit 1 ;;\n" +
 		"esac\n"
@@ -557,6 +558,18 @@ func TestSiloSubtitlesProbeChecksExactListingAndSmoke(t *testing.T) {
 	}
 	if !supportsSiloSubtitlesVT(t.Context(), ffmpeg) {
 		t.Fatal("supportsSiloSubtitlesVT() = false, want true")
+	}
+
+	const device = "/dev/dri/renderD130"
+	if !supportsSiloSubtitlesOpenCL(t.Context(), ffmpeg, device) {
+		t.Fatal("the working OpenCL compositor was unavailable")
+	}
+	// The first reservation is this request. A second request cannot
+	// reuse this cached success while a peer owns the same GPU.
+	t.Cleanup(countHWDeviceWorkload(device))
+	t.Cleanup(countHWDeviceWorkload(device))
+	if supportsSiloSubtitlesOpenCL(t.Context(), ffmpeg, device) {
+		t.Fatal("selected concurrent OpenCL subtitle transfers")
 	}
 
 	jellyfin := filepath.Join(dir, "jellyfin-ffmpeg")
@@ -620,4 +633,59 @@ func TestSiloFFmpegFusedDolbyVisionGraphs(t *testing.T) {
 		strings.Contains(qsvDVSubArgs, "scale_opencl=") {
 		t.Fatalf("unexpected QSV DV subtitle silo_tonemap_opencl args: %s", qsvDVSubArgs)
 	}
+}
+
+// A device can reject the writable surface only at the requested output size.
+// Retry that generation with the same GPU tone map and encoder but CPU text.
+func TestQSVOpenCLSubtitleRetry(t *testing.T) {
+	opts := TranscodeOpts{
+		InputPath: "/video.mkv", OutputDir: t.TempDir(), HWAccel: transcodeHWQSV, HWDevice: "/dev/dri/renderD130",
+		SourceVideoCodec: transcodeCodecHEVC, SourceVideoProfile: "Main 10", SourceVideoBitDepth: 10,
+		SourceVideoWidth: 3840, SourceVideoHeight: 2160, SourceVideoProgressive: true,
+		TargetCodecVideo: transcodeCodecHEVC, TargetResolution: "2160p", TargetBitrateKbps: 20000,
+		ToneMapMode: tonemap.ModeHardware, ToneMapSourceKind: tonemap.SourcePQ, ToneMapFilter: tonemap.HardwareFilterSiloOpenCL,
+		SubtitleBurnIn: true, SubtitleCodec: "ass", gpuTextSubtitleState: gpuTextSubtitleEnabled,
+	}
+	graph := func(o TranscodeOpts) string { return strings.Join(buildFFmpegArgs(o), " ") }
+	assertTokens(t, graph(opts), []string{"-abort_on partial_hls", "silo_subtitles_opencl=", "hwmap@silo_subtitle_output=derive_device=vaapi:mode=read+write:reverse=1"}, []string{"hwdownload"})
+	// The input map also runs without subtitles. Only the compositor and
+	// its writable return map can be fixed by changing subtitle rendering.
+	for diagnostic, want := range map[string]bool{
+		"[Parsed_hwmap_2 @ 0x1] Failed to map frame":             false,
+		"[hwmap@silo_subtitle_output @ 0x1] Failed to map frame": true,
+	} {
+		if got := errors.Is(classifyGenerationFailure(errors.New("exit"), opts, diagnostic), ErrGPUCompositeFailed); got != want {
+			t.Errorf("compositor failure for %q = %t, want %t", diagnostic, got, want)
+		}
+	}
+	diagnostic := "[Parsed_silo_subtitles_opencl_4 @ 0x1] Cannot composite OpenCL subtitles\n" + ffmpegFilterSetupFailure
+	session := &TranscodeSession{opts: opts, waitErr: errors.New("exit"), stderr: newBoundedTailBuffer(stderrTailMaxBytes)}
+	_, _ = session.stderr.Write([]byte(diagnostic))
+	if !session.gpuCompositeFailedLocked() || session.gpuDecodeFailedFilterSetupLocked() {
+		t.Error("a late cue failure would also disable hardware decoding")
+	}
+	err := classifyGenerationFailure(session.waitErr, opts, diagnostic)
+	configured := opts
+	configured.HWDevice = "/dev/dri/renderD129," + opts.HWDevice
+	retry := session.DecodeRetryPipeline(configured, err)
+	if retry.Current().HWDevice != opts.HWDevice {
+		t.Error("the CPU subtitle retry left the device that decoded the input")
+	}
+	node, rebuilt := opts, opts
+	node.ExecutionMode = "transcode_node"
+	rebuilt.Reconstructed = true
+	if qsvGPUTextSubtitleActive(node) || qsvGPUTextSubtitleActive(rebuilt) {
+		t.Error("a start without local exit monitoring used GPU text")
+	}
+	if !retry.Enabled() || retry.RetryOnCPUComposite(err) {
+		t.Fatal("expected exactly one CPU subtitle retry")
+	}
+	assertTokens(t, graph(retry.Current()),
+		[]string{"silo_tonemap_opencl=", "hwdownload,format=nv12,subtitles=", "hevc_qsv"},
+		[]string{"silo_subtitles_opencl=", "-abort_on partial_hls"})
+	downscale := opts
+	downscale.TargetResolution = "720p"
+	assertTokens(t, graph(downscale), []string{"hwdownload,format=nv12,subtitles="}, []string{"silo_subtitles_opencl="})
+	opts.ToneMapSourceKind = tonemap.SourceSDRBT709
+	assertTokens(t, graph(opts), []string{"hwdownload,format=nv12,subtitles="}, []string{"silo_subtitles_opencl="})
 }

@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"strings"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
 
 // TranscodeStartFunc launches one FFmpeg attempt. StartTranscode is the
@@ -341,15 +343,14 @@ func classifyFFmpegFailure(err error, stderr string) error {
 var ErrGPUCompositeFailed = errors.New("GPU subtitle composite failed")
 
 // gpuCompositeFailure reports whether a generation that ran with opts
-// composited subtitles on the GPU (overlay_cuda, silo_subtitles_cuda, or
-// silo_subtitles_vt) and its stderr shows a GPU subtitle setup or frame
+// composited subtitles on hardware surfaces and its stderr shows a setup or frame
 // processing failure. The one-frame probe cannot prove every source's graph or
 // subtitle track, so this is how a real failure falls back to CPU compositing.
 //
 // Silo runs FFmpeg at -loglevel error, so every error emitted by a GPU text
 // subtitle filter carries its parsed filter context ("Parsed_<filter>_"), its
 // filter name prefix ("[<filter> @"), or its quoted filter name ("'<filter>'").
-// Matching that directly catches both graph-setup and per-frame Metal/CUDA
+// Matching that directly catches both graph setup and per-frame GPU
 // failures without misattributing shared Metal errors from silo_tonemap_vt.
 func gpuCompositeFailure(opts TranscodeOpts, stderr string) bool {
 	if nvencGPUOverlayActive(opts) {
@@ -358,6 +359,10 @@ func gpuCompositeFailure(opts TranscodeOpts, stderr string) bool {
 	}
 	if !gpuTextSubtitleActive(opts) {
 		return false
+	}
+	if qsvGPUTextSubtitleActive(opts) {
+		return stderrMentionsFilter(stderr, siloSubtitlesOpenCLFilterName) ||
+			stderrMentionsFilter(stderr, tonemap.IntelOpenCLSubtitleMap)
 	}
 	activeFilter := siloSubtitlesCUDAFilterName
 	if vtGPUTextSubtitleActive(opts) {
@@ -486,12 +491,19 @@ func NewSoftwareDecodeRetryPipeline(failed TranscodeOpts, cause error) *AutoTran
 	return newResolvedAutoTranscodePipeline(retry, newAutoTranscodePipelineCache())
 }
 
-// DecodeRetryPipeline preserves the configured devices for the next attempt
-// while accounting for the decoder and device the process actually used.
+// DecodeRetryPipeline accounts for the decoder and device the process
+// actually used. Keep an HDR subtitle retry on the GPU which already
+// decoded the source. A subsequent device retry still has the full list.
 func (s *TranscodeSession) DecodeRetryPipeline(configured TranscodeOpts, cause error) *AutoTranscodePipeline {
 	pipeline := NewSoftwareDecodeRetryPipeline(configured, cause)
-	if pipeline.Enabled() && !pipeline.selectDistinctRetry(s.Opts()) {
-		pipeline.enabled = false
+	if pipeline.Enabled() {
+		failed := s.Opts()
+		if !pipeline.selectDistinctRetry(failed) {
+			pipeline.enabled = false
+		} else if failed.ToneMapMode == tonemap.ModeHardware && errors.Is(cause, ErrGPUCompositeFailed) {
+			pipeline.base.HWDevice = failed.HWDevice
+			pipeline.base.AvoidHWDevice = ""
+		}
 	}
 	return pipeline
 }

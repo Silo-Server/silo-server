@@ -626,3 +626,38 @@ func useLocalToneMapFFmpeg(t *testing.T, handler *PlaybackHandler, source Playba
 	}
 	writeMatchingToneMapFFprobe(t, handler.FFmpegPath, source.Version.VideoTracks[0])
 }
+
+// Hardware-only playback can still draw subtitles on the CPU.
+func TestEnsureTranscodeSessionRetriesSubtitlesBeforeDroppingQSV(t *testing.T) {
+	h, _, _, _, source := newManifestToneMapFailoverHandler(t, "https://node.example", true)
+	h.HWAccel = tonemap.BackendQSV
+	h.cfg = &config.Config{}
+	h.cfg.Playback.HWDevice = filepath.Join(t.TempDir(), "gpu")
+	settings := h.SettingsRepo.(stubSettingsReader).values
+	settings[config.PlaybackTranscodeSoftwareToneMapSettingKey] = "false"
+	settings[config.Allow4KTranscodeSettingKey] = "true"
+	source.Version.VideoTracks[0].Width, source.Version.VideoTracks[0].Height = 3840, 2160
+	source.TargetVideoCodec, source.TargetResolution, source.TargetBitrateKbps = "hevc", "2160p", 20_000
+	source.SubtitleBurnIn, source.SubtitleCodec, source.SubtitleTrackIndex = true, "ass", 0
+	hardware := testPQHardwareToneMap
+	hardware.Filter = tonemap.HardwareFilterSiloOpenCL
+	useLocalToneMapFFmpeg(t, h, source, `case " $* " in
+  *" -filters "*) echo ' ... silo_subtitles_opencl V->V'; exit 0;;
+  *" -f lavfi "*) exit 0;;
+  *"silo_subtitles_opencl="*)
+    touch "$(dirname "$0")/rejected"
+    echo '[Parsed_silo_subtitles_opencl_4 @ 0x1] Cannot composite OpenCL subtitles' >&2
+    exit 1;;
+  *" -f hls "*) case "$*" in *silo_tonemap_opencl=*"hwdownload,format=nv12,subtitles="*) ;; *) exit 1;; esac;;
+  *) exit 0;;
+esac
+`, hardware)
+	live, err := h.ensureTranscodeSession(t.Context(), "play-1", "upstream-1", source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.tm.CloseTranscodeSessionIf("upstream-1", live, "")
+	if _, err := os.Stat(filepath.Join(filepath.Dir(h.FFmpegPath), "rejected")); err != nil || live.Opts().ToneMapMode != tonemap.ModeHardware {
+		t.Fatalf("expected hardware HDR retry after subtitle failure, got %s (first attempt: %v)", live.Opts().ToneMapMode, err)
+	}
+}

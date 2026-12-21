@@ -4754,12 +4754,14 @@ func (h *PlaybackHandler) softwareToneMapRetryOptsV3(ctx context.Context, opts p
 }
 
 type localTransportStartupFailureV3 struct {
-	decodeRetry   *playback.AutoTranscodePipeline
-	deadline      time.Time
-	cause         error
-	failedToStart bool
-	wasRunning    bool
-	failedDevice  string
+	// A second GPU must not re-enable a compositor which just failed.
+	cpuSubtitleRetry *playback.TranscodeOpts
+	decodeRetry      *playback.AutoTranscodePipeline
+	deadline         time.Time
+	cause            error
+	failedToStart    bool
+	wasRunning       bool
+	failedDevice     string
 }
 
 // startReadyLocalPlaybackTransportV3 returns only after the first manifest is
@@ -4784,7 +4786,7 @@ func (h *PlaybackHandler) startReadyLocalPlaybackTransportV3(ctx context.Context
 		return nil, &localTransportStartupFailureV3{cause: err, failedToStart: true}
 	}
 	manifestDeadline := spawnFinishedAt.Add(playback.ManifestStartupTimeout)
-	if _, err := ts.WaitForManifestContext(ctx, time.Until(manifestDeadline)); err != nil {
+	if _, err := ts.WaitForGenerationManifestContext(ctx, time.Until(manifestDeadline)); err != nil {
 		slog.InfoContext(ctx, "playback transport startup timing",
 			logComponentKey, playbackLogValueV3,
 			requestIDLogKeyV3, chimw.GetReqID(ctx),
@@ -4804,7 +4806,24 @@ func (h *PlaybackHandler) startReadyLocalPlaybackTransportV3(ctx context.Context
 			failedDevice: ts.Opts().HWDevice,
 		}
 		_ = ts.Close()
-		return nil, failure
+		// Retry only the failed subtitle stage before replacing the HDR
+		// executor. This applies on the original device and on a second GPU.
+		if failure.wasRunning || ctx.Err() != nil || opts.ToneMapMode != tonemap.ModeHardware ||
+			!errors.Is(err, playback.ErrGPUCompositeFailed) {
+			return nil, failure
+		}
+		retry := failure.decodeRetry
+		deadline, ok := retry.ResumeHardwareStage(manifestDeadline, failure.failedDevice)
+		if !ok {
+			return nil, failure
+		}
+		ready, failed := h.startReadyAutoLocalPlaybackTransportV3(ctx, retry, deadline)
+		if failed != nil {
+			next := retry.Current()
+			next.HWDevice = opts.HWDevice
+			failed.cpuSubtitleRetry = &next
+		}
+		return ready, failed
 	}
 	slog.InfoContext(ctx, "playback transport startup timing",
 		logComponentKey, playbackLogValueV3,
@@ -4977,7 +4996,7 @@ func (h *PlaybackHandler) prepareLocalTransportV3(r *http.Request, session *play
 				unlock()
 				return preparedTransportV3{}, manifestStartupTransportErrorV3(startupFailure.wasRunning, startupFailure.cause)
 			}
-		} else if startupFailure.wasRunning {
+		} else if startupFailure.wasRunning || (startupFailure.cpuSubtitleRetry != nil && !playback.ParseHWDeviceSet(opts.HWDevice).Multi()) {
 			unlock()
 			return preparedTransportV3{}, transportErr
 		} else if decodeRetry := startupFailure.decodeRetry; decodeRetry.Enabled() {
@@ -5007,6 +5026,9 @@ func (h *PlaybackHandler) prepareLocalTransportV3(r *http.Request, session *play
 			// another configured render device so a transient device failure does not
 			// become an immediate client-visible transport error.
 			retryOpts := opts
+			if startupFailure.cpuSubtitleRetry != nil {
+				retryOpts = *startupFailure.cpuSubtitleRetry
+			}
 			retryOpts.AvoidHWDevice = startupFailure.failedDevice
 			retryOpts.HWAccel = playback.StartupRetryHWAccel(opts)
 			slog.WarnContext(r.Context(), "local transcode crashed during startup; retrying once",

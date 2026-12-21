@@ -1549,8 +1549,45 @@ const (
 	siloSubtitlesCUDAProbeBackend = "nvenc_silo_subtitles_cuda"
 	siloSubtitlesVTProbeBackend   = "videotoolbox_silo_subtitles_vt"
 	siloSubtitlesCUDAFilterName   = "silo_subtitles_cuda"
+	siloSubtitlesOpenCLFilterName = "silo_subtitles_opencl"
 	siloSubtitlesVTFilterName     = "silo_subtitles_vt"
 )
+
+// Test the read/write mapping with a visible cue. The normal tone map
+// probe only writes the surface and cannot verify subtitle transfers.
+func supportsSiloSubtitlesOpenCL(ctx context.Context, bin, device string) bool {
+	// Simultaneous OpenCL subtitle transfers compete on Arc. The
+	// allocator already counts this start, so one reservation is ours.
+	if device == "" || hwDeviceActiveCount(device) > 1 || !ffmpegHasCachedFilter(ctx, bin, siloSubtitlesOpenCLFilterName) {
+		return false
+	}
+	available, _ := cachedHardwareProbeContext(ctx, siloSubtitlesOpenCLFilterName, bin, device,
+		hwBackendProbe{commandCount: 1, run: probeSiloSubtitlesOpenCL})
+	return available && hwDeviceActiveCount(device) <= 1
+}
+
+func probeSiloSubtitlesOpenCL(ctx context.Context, bin, device string, timeout time.Duration) hwProbeResult {
+	path, cleanup, err := writeSiloSubtitleProbeFixture()
+	if err != nil {
+		return hwProbeResult{reason: err.Error()}
+	}
+	defer cleanup()
+	sub := namedTextSubtitleFilter(siloSubtitlesOpenCLFilterName, TranscodeOpts{InputPath: path})
+	args := []string{ffmpegFlagHideBanner, ffmpegFlagNoStdin, ffmpegFlagLogLevel, ffmpegLogLevelError}
+	// A failure on a later cue must leave the unfinished HLS segment
+	// unpublished. Older binaries reject the flag and keep CPU subtitles.
+	args = append(args, "-abort_on", "partial_hls")
+	args = append(args, tonemap.QSVInitDeviceArgs(device)...)
+	args = append(args, "-init_hw_device", "opencl=ocl@va", "-filter_hw_device", "va",
+		"-f", ffmpegInputFormatLavfiV3, "-i", "color=s=256x128:d=0.04",
+		videoFilterOption, "format=p010le,hwupload,"+qsvOpenCLSubtitleGraph(tonemap.SourcePQ, 128, sub),
+		"-an", ffmpegVideoFramesArg, "1", "-f", ffmpegNullMuxer, "-")
+	output, err := runFFmpegProbe(ctx, timeout, bin, args...)
+	if err != nil {
+		return hwProbeResult{reason: FormatFFmpegProbeFailure(err, output)}
+	}
+	return hwProbeResult{available: true}
+}
 
 // supportsSiloSubtitlesCUDA reports whether the configured FFmpeg binary and
 // CUDA device can burn in text subtitles directly on GPU surfaces via

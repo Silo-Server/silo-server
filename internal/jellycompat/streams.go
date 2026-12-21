@@ -3510,8 +3510,15 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 	unlock()
 
 	if opts.ToneMapMode != "" {
-		if _, readyErr := transcodeSession.WaitForManifest(time.Until(manifestDeadline)); readyErr != nil {
-			fallbackEligible := downgradeCompatLocalToneMap(&opts, toneMapProbe.Capabilities, autoVideoToolboxBitrate)
+		for {
+			_, readyErr := transcodeSession.WaitForGenerationManifest(time.Until(manifestDeadline))
+			if readyErr == nil {
+				break
+			}
+			var compositeRetry *playback.AutoTranscodePipeline
+			if opts.ToneMapMode == tonemap.ModeHardware && !transcodeSession.IsRunning() && errors.Is(readyErr, playback.ErrGPUCompositeFailed) {
+				compositeRetry = transcodeSession.DecodeRetryPipeline(opts, readyErr)
+			}
 			replaceUnlock := h.tm.LockSessionLifecycle(upstreamSessionID)
 			if live := h.tm.GetTranscodeSession(upstreamSessionID); live != transcodeSession {
 				replaceUnlock()
@@ -3526,12 +3533,23 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 				}
 				return nil, readyErr
 			}
-			h.tm.CloseTranscodeSessionIf(upstreamSessionID, transcodeSession, "")
-			if !fallbackEligible {
+			if !h.tm.CloseTranscodeSessionIf(upstreamSessionID, transcodeSession, "") {
+				replaceUnlock()
+				return nil, playback.ErrSessionSuperseded
+			}
+			// Reaping the old process can exhaust the original GPU budget.
+			// Only changing the tone mapping executor starts a new wait.
+			_, retryText := compositeRetry.ResumeHardwareStage(manifestDeadline, "")
+			if retryText {
+				opts = compositeRetry.Current()
+			} else if !downgradeCompatLocalToneMap(&opts, toneMapProbe.Capabilities, autoVideoToolboxBitrate) {
 				replaceUnlock()
 				return nil, readyErr
 			}
 			transcodeSession, err = playback.StartTranscode(ctx, opts)
+			if err != nil && retryText && downgradeCompatLocalToneMap(&opts, toneMapProbe.Capabilities, autoVideoToolboxBitrate) {
+				transcodeSession, err = playback.StartTranscode(ctx, opts)
+			}
 			if err != nil {
 				replaceUnlock()
 				return nil, err
@@ -3541,12 +3559,8 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 				return nil, context.Canceled
 			}
 			replaceUnlock()
-			fallbackManifestDeadline := time.Now().Add(compatManifestStartupTimeout)
-			if _, fallbackErr := transcodeSession.WaitForManifest(time.Until(fallbackManifestDeadline)); fallbackErr != nil {
-				cleanupUnlock := h.tm.LockSessionLifecycle(upstreamSessionID)
-				h.tm.CloseTranscodeSessionIf(upstreamSessionID, transcodeSession, "")
-				cleanupUnlock()
-				return nil, fallbackErr
+			if opts.ToneMapMode == tonemap.ModeSoftware {
+				manifestDeadline = time.Now().Add(compatManifestStartupTimeout)
 			}
 		}
 	} else if autoPipeline.Enabled() || playback.HardwareDecodeRetryEligible(opts) {
