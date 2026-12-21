@@ -74,6 +74,9 @@ func (opts *TranscodeOpts) resolveVulkanQueue(ctx context.Context, bin string) {
 // confirmed the queue. Both launches use the same hardware deadline. A
 // failed retry may still leave the native caller a software tone map.
 func (startup TranscodeStartup) waitVulkan(ctx context.Context, session *TranscodeSession, attempt TranscodeOpts, deadline time.Time) (*TranscodeSession, error) {
+	if deadline.IsZero() {
+		deadline = time.Now().Add(startup.timeout())
+	}
 	ctx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	for {

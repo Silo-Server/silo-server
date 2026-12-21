@@ -186,8 +186,8 @@ func runTranscodeStartup(ctx context.Context, pipeline *AutoTranscodePipeline, s
 		attemptCtx = context.WithoutCancel(ctx)
 	}
 	attempt := pipeline.Current()
-	attempt.vulkanQueue = !reconstruct && !pipeline.Enabled() && attempt.VulkanQueueCandidate()
 	stageDeadline := startup.StageDeadline
+	attempt.vulkanQueue = !reconstruct && !pipeline.Enabled() && attempt.VulkanQueueCandidate()
 	legacyRetryUsed := false
 	for {
 		session, err := startup.start(attemptCtx, attempt)
@@ -197,11 +197,11 @@ func runTranscodeStartup(ctx context.Context, pipeline *AutoTranscodePipeline, s
 			return nil, err
 		}
 
-		if stageDeadline.IsZero() {
-			stageDeadline = time.Now().Add(startup.timeout())
-		}
 		if attempt.vulkanQueue && session.Opts().vulkanQueue {
 			return startup.waitVulkan(ctx, session, attempt, stageDeadline)
+		}
+		if stageDeadline.IsZero() {
+			stageDeadline = time.Now().Add(startup.timeout())
 		}
 		_, err = session.WaitForGenerationManifestContext(attemptCtx, max(0, time.Until(stageDeadline)))
 		if err == nil {
