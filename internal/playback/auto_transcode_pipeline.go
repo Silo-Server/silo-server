@@ -160,7 +160,7 @@ func checkHigh10Source(ctx context.Context, opts *TranscodeOpts) bool {
 	if _, unavailable := high10NVDECStatus(opts.FFmpegPath, opts.HWDevice); unavailable {
 		return false
 	}
-	if opts.sdrCaps.siloScaleCUDA == sdrCapNo || !siloScaleCUDASupported(ctx, opts.FFmpegPath) || !ffmpegHasCachedFilter(ctx, opts.FFmpegPath, "transpose_cuda") {
+	if opts.sdrCaps.siloScaleCUDA == sdrCapNo || !supportsHigh10CUDAFilters(ctx, opts.FFmpegPath) {
 		return false
 	}
 	probeCtx, cancel := context.WithTimeout(ctx, hwProbeCommandTimeout)

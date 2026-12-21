@@ -32,7 +32,8 @@ type fakeFFmpegProbe struct {
 	h264VAAPI           bool
 	scaleCUDA           bool
 	high10NVDEC         bool
-	high10MissingOption bool
+	high10Unsupported   bool
+	high10MissingOption string
 	uploadCUDA          bool
 	overlayCUDA         bool
 	videotoolbox        bool
@@ -550,6 +551,12 @@ func writeFakeFFmpegScript(t *testing.T, path, logPath string, probe fakeFFmpegP
 		script += "    echo ' V..... hevc_videotoolbox VideoToolbox hevc encoder'\n"
 	}
 	script += "    exit 0 ;;\n"
+	switch probe.high10MissingOption {
+	case "-silo_autorotate_cuda":
+		script += "  *'-silo_autorotate_cuda'*) echo \"Unrecognized option 'silo_autorotate_cuda'\" >&2; exit 8 ;;\n"
+	case "-abort_on partial_hls":
+		script += "  *'-abort_on partial_hls'*) echo \"Failed to set value 'partial_hls' for option 'abort_on': Invalid argument\" >&2; exit 1 ;;\n"
+	}
 	script += "  *-filters*)\n"
 	if probe.high10NVDEC {
 		script += "    echo ' ... transpose_cuda V->V transpose'\n    echo ' ... silo_scale_cuda V->V scale'\n"
@@ -561,8 +568,8 @@ func writeFakeFFmpegScript(t *testing.T, path, logPath string, probe fakeFFmpegP
 		script += "    echo ' ... hwupload V->V upload hardware frames'\n"
 	}
 	script += "    exit 0 ;;\n"
-	if probe.high10MissingOption {
-		script += "  *'data:video/h264'*) echo \"Unrecognized option 'silo_autorotate_cuda'\" >&2; exit 1 ;;\n"
+	if probe.high10Unsupported {
+		script += "  *'data:video/h264'*) echo 'Hardware is lacking required capabilities' >&2; exit 1 ;;\n"
 	} else if probe.high10NVDEC {
 		script += "  *'-silo_autorotate_cuda'*'data:video/h264'*) echo '#dimensions 0: 72x128'; echo '0, 0, 0, 1, 13824, 0x7aa2e446'; echo 'frame=1'; echo 'progress=end'; exit 0 ;;\n"
 	}

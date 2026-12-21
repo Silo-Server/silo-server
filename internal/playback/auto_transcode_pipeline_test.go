@@ -140,7 +140,7 @@ func assertAutoTranscodePath(t *testing.T, opts TranscodeOpts, wantHWAccel strin
 	}
 }
 
-func autoHigh10Fixture(t *testing.T, missingOption bool) (TranscodeOpts, fakeFFmpegBinary, func(int, string, string)) {
+func autoHigh10Fixture(t *testing.T, unsupportedDecoder bool) (TranscodeOpts, fakeFFmpegBinary, func(int, string, string)) {
 	t.Helper()
 	env := setupHWAccelTest(t)
 	for _, path := range []string{defaultNVIDIAControlDevice, filepath.Join(env.devDir, "nvidia0")} {
@@ -151,7 +151,7 @@ func autoHigh10Fixture(t *testing.T, missingOption bool) (TranscodeOpts, fakeFFm
 	withSDRCapabilitySeams(t, func() { siloScaleCUDASupported = supportsSiloScaleCUDA })
 	config := successfulNVENCProbe()
 	config.high10NVDEC = true
-	config.high10MissingOption = missingOption
+	config.high10Unsupported = unsupportedDecoder
 	f := writeFakeFFmpeg(t, config)
 	opts := nvencSDRBaseOpts()
 	opts.FFmpegPath = f.path
@@ -178,6 +178,47 @@ echo '{"streams":[{"codec_name":"h264","width":1920,"height":1080,"profile":"Hig
 	}
 	writeSource(1920, "", "")
 	return opts, f, writeSource
+}
+
+func TestAutoHigh10MissingOptionsSkipProvisionalLaunch(t *testing.T) {
+	for _, option := range []string{"-silo_autorotate_cuda", "-abort_on partial_hls"} {
+		t.Run(option, func(t *testing.T) {
+			opts, f, _ := autoHigh10Fixture(t, false)
+			probe := successfulNVENCProbe()
+			probe.high10NVDEC = true
+			probe.high10MissingOption = option
+			writeFakeFFmpegScript(t, f.path, f.logPath, probe)
+
+			// Both filters exist on older binaries. A missing switch
+			// disqualifies the binary on every device, even after the
+			// retry window for transient probe failures.
+			now := time.Now()
+			hwProbeNow = func() time.Time { return now }
+			start := func(_ context.Context, current TranscodeOpts) (*TranscodeSession, error) {
+				assertAutoTranscodePath(t, current, transcodeHWNVENC, true)
+				dir := t.TempDir()
+				session := fakeStartupSession(t, current, dir, true, false)
+				return session, os.WriteFile(filepath.Join(dir, "seg_00000.ts"), []byte("media"), 0o600)
+			}
+			for _, device := range []string{"0", "1"} {
+				opts.HWDevice = device
+				p := NewCatalogAutoTranscodePipeline(t.Context(), opts)
+				session, err := StartReadyTranscode(t.Context(), p, TranscodeStartup{Start: start})
+				if err != nil {
+					t.Fatal(err)
+				}
+				_ = session.Close()
+				now = now.Add(hwProbeNegativeTTL + time.Second)
+			}
+			if _, err := os.Stat(opts.InputPath + ".probes"); !os.IsNotExist(err) {
+				t.Fatal("read a source for an unsupported binary")
+			}
+			log := fakeFFmpegLog(t, f)
+			if strings.Count(log, option) != 1 || strings.Contains(log, "data:video/h264") {
+				t.Fatalf("wanted a single option check and no decoder probes, got %s", log)
+			}
+		})
+	}
 }
 
 func TestAutoHigh10SkipsSourceOnCachedFailure(t *testing.T) {
@@ -274,7 +315,7 @@ func TestAutoHigh10ChecksRotationBeforeServing(t *testing.T) {
 		{"only a header", "72x128", "", false, true},
 		{"wrong pixels", "72x128", "13824, 0x00000000", false, true},
 		{"short frame", "72x128", "1, 0x7aa2e446", false, true},
-		{"wrong rotation", "228x128", "13824, 0x7aa2e446", false, true},
+		{"wrong rotation", "228x128", "43776, 0xea62285b", false, true},
 		{"replaced during launch", "72x128", "13824, 0x7aa2e446", true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -283,14 +324,15 @@ func TestAutoHigh10ChecksRotationBeforeServing(t *testing.T) {
 			if err := os.Rename(f.path, f.path+".probe"); err != nil {
 				t.Fatal(err)
 			}
-			if tc.name == "wrong pixels" {
-				// Model a device that gives the same corrupt frame when
-				// checked independently. A second start must stay mixed.
+			deviceFailure := tc.name == "wrong pixels" || tc.name == "wrong rotation"
+			if deviceFailure {
+				// The standalone check confirms the same frame, independently
+				// of the media file.
 				probe, err := os.ReadFile(f.path + ".probe")
 				if err != nil {
 					t.Fatal(err)
 				}
-				corrupt := strings.ReplaceAll(string(probe), "0x7aa2e446", "0x00000000")
+				corrupt := strings.NewReplacer("72x128", tc.proof, "13824, 0x7aa2e446", tc.packet).Replace(string(probe))
 				if err := os.WriteFile(f.path+".probe", []byte(corrupt), 0755); err != nil {
 					t.Fatal(err)
 				}
@@ -327,8 +369,13 @@ esac
 			}
 			t.Cleanup(func() { _ = session.Close() })
 			assertAutoTranscodePath(t, session.Opts(), transcodeHWNVENC, tc.mixed)
-			if tc.name == "wrong pixels" {
+			if deviceFailure {
+				later := time.Now().Add(hwProbeNegativeTTL + time.Second)
+				hwProbeNow = func() time.Time { return later }
 				assertAutoTranscodePath(t, NewCatalogAutoTranscodePipeline(t.Context(), opts).Current(), transcodeHWNVENC, true)
+				if strings.Count(fakeFFmpegLog(t, f), "data:video/h264") != 1 {
+					t.Fatal("repeated a decoder check after a confirmed bad frame")
+				}
 			}
 			if !tc.mixed {
 				assertAutoTranscodePath(t, NewCatalogAutoTranscodePipeline(t.Context(), opts).Current(), transcodeHWNVENC, false)
