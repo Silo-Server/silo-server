@@ -87,17 +87,30 @@ func electWriters(ctx context.Context, tx pgx.Tx, userID int, profileID string, 
             SELECT id::uuid, role FROM unnest($3::text[], $4::text[]) AS outputs(id,role)
         ), members AS (
             SELECT h.playback_attempt_id,h.viewing_id,h.role,
-                   active.role AS wanted,a.stopped_at,a.expires_at
+                   active.role AS wanted,a.stopped_at,
+                   a.stopped_at IS NULL AND a.expires_at>NOW() AS live
             FROM playback_remote_history h
             LEFT JOIN playback_v3_attempts a USING (user_id,profile_id,playback_attempt_id)
             LEFT JOIN active ON active.id=a.session_id
             WHERE h.user_id=$1 AND h.profile_id=$2 AND h.role NOT IN ('retired','yielded')
+        ), survivors AS (
+            -- A failed stop can leave a player running after the writer
+            -- stopped. If the writer's reply was lost, the roster still
+            -- calls every survivor a follower, even on later heartbeats.
+            SELECT viewing_id,
+                   bool_or(wanted IN ('writer','yield') AND live) AS has_writer
+            FROM members
+            GROUP BY viewing_id
+            HAVING bool_or((role='finishing' AND stopped_at IS NOT NULL) OR (role='writer' AND wanted='follower'))
+               AND NOT bool_or(wanted='finishing')
+               AND bool_or(wanted IS NOT NULL AND live)
         ), candidates AS (
             SELECT m.*,
                 CASE
-                    WHEN m.role IN ('waiting','follower') AND
-                         (m.stopped_at IS NOT NULL OR m.expires_at<=NOW()) THEN 'retired'
-                    WHEN m.role='finishing' AND m.stopped_at IS NOT NULL THEN m.role
+                    WHEN m.role IN ('waiting','follower') AND NOT m.live THEN 'retired'
+                    WHEN m.role='finishing' AND m.stopped_at IS NOT NULL THEN
+                        CASE WHEN s.viewing_id IS NULL THEN m.role ELSE 'retired' END
+                    WHEN m.wanted='follower' AND m.live AND NOT s.has_writer THEN 'writer'
                     -- While Stop Everywhere drains, roster leadership may
                     -- rotate. The original leader still owns the last sample.
                     WHEN m.role='follower' AND m.wanted='finishing' THEN m.role
@@ -108,7 +121,7 @@ func electWriters(ctx context.Context, tx pgx.Tx, userID int, profileID string, 
                     WHEN m.role='follower' THEN 'waiting'
                     ELSE m.role
                 END AS proposed
-            FROM members m
+            FROM members m LEFT JOIN survivors s USING (viewing_id)
         ), writers AS (
             SELECT DISTINCT ON (viewing_id) viewing_id,playback_attempt_id
             FROM candidates
@@ -124,7 +137,7 @@ func electWriters(ctx context.Context, tx pgx.Tx, userID int, profileID string, 
                 CASE
                     WHEN m.proposed NOT IN ('writer','yield','finishing')
                          OR w.playback_attempt_id=m.playback_attempt_id THEN m.proposed
-                    WHEN m.wanted IS NULL AND m.stopped_at IS NULL AND m.expires_at>now() THEN 'waiting'
+                    WHEN m.wanted IS NULL AND m.live THEN 'waiting'
                     WHEN m.wanted IS NULL THEN 'retired'
                     ELSE 'follower'
                 END AS role

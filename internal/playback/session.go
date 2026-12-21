@@ -157,7 +157,7 @@ type Session struct {
 	LastPlaybackAt             time.Time // when the play last made progress; see TouchPlayback and TouchPosition
 	PlanCommittedAt            time.Time // when the current plan reached the client; see StartupSessionGrace
 	activeTransportCount       int
-	replacementPlayMethod      PlayMethod
+	replacement                *replacementReservation
 	streamRevision             uint64
 	// confirmedPauseSequence fences progress already accepted when a realtime
 	// pause state was confirmed; replaying it must not undo that confirmation.
@@ -292,7 +292,7 @@ type SessionReplacementRollback struct {
 	previousPositionSequence     int64
 	previousWatch                WatchTime
 	restoreProgress              bool
-	previousReplacementMethod    PlayMethod
+	replacement                  *replacementReservation
 	previousPlanCommittedAt      time.Time
 }
 
@@ -881,7 +881,7 @@ func (m *SessionManager) RegisterReconstructedWithLimits(ctx context.Context, s 
 		if err := transcodingDisabledError(s.PlayMethod == PlayTranscode, s.TranscodeAudio, limits); err != nil {
 			return nil, err
 		}
-		if err := admit(ctx, *s, limits); err != nil {
+		if _, err := admit(ctx, *s, limits); err != nil {
 			return nil, err
 		}
 	}
@@ -1067,7 +1067,7 @@ func (m *SessionManager) CheckReplacementAllowed(ctx context.Context, sessionID 
 				m.mu.Unlock()
 				return ErrTooManyTranscodes
 			}
-			stillCurrent.replacementPlayMethod = method
+			stillCurrent.replacement = &replacementReservation{method: method}
 			m.mu.Unlock()
 			if err := m.admitShared(ctx, sessionID, method, limits); err != nil {
 				m.CancelReplacementReservation(sessionID)
@@ -1090,7 +1090,7 @@ func (m *SessionManager) CheckReplacementAllowed(ctx context.Context, sessionID 
 		stillCurrent, stillExists := m.sessions[sessionID]
 		countsStable := stillExists && stillCurrent.PlayMethod == currentMethod && otherStreams == m.activeCountExcludingLocked(userID, sessionID) && otherTranscodes == m.transcodeCountExcludingLocked(userID, sessionID)
 		if countsStable {
-			stillCurrent.replacementPlayMethod = method
+			stillCurrent.replacement = &replacementReservation{method: method}
 			m.mu.Unlock()
 			if err := m.admitShared(ctx, sessionID, method, limits); err != nil {
 				m.CancelReplacementReservation(sessionID)
@@ -1107,9 +1107,13 @@ func (m *SessionManager) CheckReplacementAllowed(ctx context.Context, sessionID 
 // after a replacement fails before UpdateStreamState commits its new method.
 func (m *SessionManager) CancelReplacementReservation(sessionID string) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	var reservation *replacementReservation
 	if session := m.sessions[sessionID]; session != nil {
-		session.replacementPlayMethod = ""
+		reservation, session.replacement = session.replacement, nil
+	}
+	m.mu.Unlock()
+	if reservation != nil && reservation.undo != nil {
+		reservation.undo()
 	}
 }
 
@@ -1437,7 +1441,7 @@ func applySessionStreamStateLocked(s *Session, state SessionStreamState) {
 		// Only the replacement commit consumes the v3 capacity reservation;
 		// unrelated legacy stream updates arriving mid-replan must not release
 		// the slot and let a concurrent admission race past the transcode cap.
-		s.replacementPlayMethod = ""
+		s.replacement = nil
 	}
 }
 
@@ -1586,7 +1590,7 @@ func (m *SessionManager) applyReplacementLocked(
 		sessionID:                    sessionID,
 		previousEffectiveMediaFileID: s.MediaFileID,
 		previousStreamState:          snapshotSessionStreamStateLocked(s),
-		previousReplacementMethod:    s.replacementPlayMethod,
+		replacement:                  s.replacement,
 		previousPlanCommittedAt:      s.PlanCommittedAt,
 	}
 	if replacement.PositionSeconds != nil {
@@ -1625,13 +1629,13 @@ func (m *SessionManager) applyReplacementLocked(
 // newer session mutation has superseded it.
 func (m *SessionManager) RollbackReplacement(sessionID string, rollback SessionReplacementRollback) error {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-
 	s, ok := m.sessions[sessionID]
 	if !ok {
+		m.mu.Unlock()
 		return ErrSessionNotFound
 	}
 	if rollback.sessionID != sessionID || rollback.appliedRevision == 0 || s.streamRevision != rollback.appliedRevision {
+		m.mu.Unlock()
 		return ErrSessionReplacementSuperseded
 	}
 	s.MediaFileID = rollback.previousEffectiveMediaFileID
@@ -1645,10 +1649,15 @@ func (m *SessionManager) RollbackReplacement(sessionID string, rollback SessionR
 		s.positionSequence = rollback.previousPositionSequence
 		s.Watch = rollback.previousWatch
 	}
-	s.replacementPlayMethod = rollback.previousReplacementMethod
 	s.PlanCommittedAt = rollback.previousPlanCommittedAt
 	s.streamRevision++
 	m.touchSessionLocked(s)
+	m.mu.Unlock()
+	// ApplyReplacement consumed the reservation. When durable publication
+	// fails the handler cancels the transport before rolling the session back.
+	if reservation := rollback.replacement; reservation != nil && reservation.undo != nil {
+		reservation.undo()
+	}
 	return nil
 }
 
@@ -2324,7 +2333,7 @@ func (m *SessionManager) transcodeCountExcludingLocked(userID int, excludeSessio
 		if excludeSessionID != "" && s.ID == excludeSessionID {
 			continue
 		}
-		if s.UserID == userID && (s.PlayMethod == PlayTranscode || s.replacementPlayMethod == PlayTranscode) && m.countsTowardLimitsLocked(s, now, noPausedSlotCap) {
+		if s.UserID == userID && (s.PlayMethod == PlayTranscode || s.replacement != nil && s.replacement.method == PlayTranscode) && m.countsTowardLimitsLocked(s, now, noPausedSlotCap) {
 			count++
 		}
 	}

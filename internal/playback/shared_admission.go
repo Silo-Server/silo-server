@@ -3,8 +3,14 @@ package playback
 import "context"
 
 // SharedAdmission holds capacity on the other API nodes between accepting
-// a local session and publishing its durable playback lifecycle.
-type SharedAdmission func(context.Context, Session, SessionLimits) error
+// a local session and publishing its durable playback lifecycle. Its optional
+// rollback restores the previous method if a replacement cannot commit.
+type SharedAdmission func(context.Context, Session, SessionLimits) (rollback func(PlayMethod), err error)
+
+type replacementReservation struct {
+	method PlayMethod
+	undo   func()
+}
 
 func (m *SessionManager) SetSharedAdmission(admit SharedAdmission, release func(context.Context, *Session)) {
 	m.mu.Lock()
@@ -27,6 +33,16 @@ func (m *SessionManager) admitShared(ctx context.Context, id string, method Play
 	}
 	snapshot := *session
 	m.mu.RUnlock()
+	original := snapshot.PlayMethod
 	snapshot.PlayMethod = method
-	return admit(ctx, snapshot, limits)
+	rollback, err := admit(ctx, snapshot, limits)
+	if err != nil || rollback == nil || snapshot.replacement == nil || original == method {
+		return err
+	}
+	m.mu.Lock()
+	if m.sessions[id] == session && session.replacement == snapshot.replacement {
+		session.replacement.undo = func() { rollback(original) }
+	}
+	m.mu.Unlock()
+	return nil
 }

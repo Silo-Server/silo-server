@@ -36,7 +36,8 @@ func used(ctx context.Context, tx pgx.Tx, user int, excludeSession, excludeSlot 
 	var streams, encoders int
 	err := tx.QueryRow(ctx, `
 	WITH occupied AS (
-	  SELECT coalesce(c.session_id,c.source_session_id,c.slot_id) id,c.transcode encoder,true stream
+	  SELECT coalesce(c.session_id,c.source_session_id,c.slot_id) id,c.transcode encoder,
+	     l.session_id IS NULL OR coalesce(l.activity_at,l.started_at)>now()-$8::interval AS stream
 	  FROM playback_remote_capacity c
 	  LEFT JOIN playback_v3_attempts a ON a.session_id=c.session_id
 	  LEFT JOIN playback_session_lifecycle l ON l.session_id=c.session_id
@@ -44,7 +45,10 @@ func used(ctx context.Context, tx pgx.Tx, user int, excludeSession, excludeSlot 
 	  AND a.stopped_at IS NULL AND l.state IS DISTINCT FROM 'stopped'
 	  UNION ALL
 	  SELECT l.session_id,coalesce(a.frozen_recipe->>'play_method',l.start_facts->>'play_method')='transcode',
-	     CASE WHEN l.state='paused' THEN greatest(l.activity_at,l.updated_at,a.updated_at)>now()-$4::interval ELSE true END
+	     -- Heartbeats keep the encoder alive. Only progress keeps the
+	     -- stream slot after NoProgressSlotGrace, even when paused.
+	     coalesce(l.activity_at,l.started_at)>now()-$8::interval
+	     AND (l.state<>'paused' OR greatest(l.activity_at,l.updated_at,a.updated_at)>now()-$4::interval)
 	  FROM playback_session_lifecycle l LEFT JOIN playback_v3_attempts a ON a.session_id=l.session_id
 	  WHERE l.user_id=$1 AND l.state<>'stopped' AND a.stopped_at IS NULL
 	  AND (l.started_at>now()-$5::interval
@@ -63,13 +67,15 @@ func used(ctx context.Context, tx pgx.Tx, user int, excludeSession, excludeSlot 
 	  WHERE id IS DISTINCT FROM NULLIF($2,'')::uuid GROUP BY id
 	)
 	SELECT count(*) FILTER(WHERE stream),count(*) FILTER(WHERE encoder) FROM slots`,
-		user, excludeSession, excludeSlot, playback.PausedStreamSlotGrace, playback.StartupSessionGrace, playback.DefaultActiveSessionGrace, playback.DefaultPausedSessionGrace).Scan(&streams, &encoders)
+		user, excludeSession, excludeSlot, playback.PausedStreamSlotGrace, playback.StartupSessionGrace,
+		playback.DefaultActiveSessionGrace, playback.DefaultPausedSessionGrace, playback.NoProgressSlotGrace).Scan(&streams, &encoders)
 	return streams, encoders, err
 }
 
-func (s *Service) admit(ctx context.Context, session playback.Session, limits playback.SessionLimits) error {
+func (s *Service) admit(ctx context.Context, session playback.Session, limits playback.SessionLimits) (func(playback.PlayMethod), error) {
 	intent, _ := ctx.Value(attemptKey{}).(launch)
-	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+	var version string
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		if err := lockAccount(ctx, tx, session.UserID); err != nil {
 			return err
 		}
@@ -105,11 +111,26 @@ func (s *Service) admit(ctx context.Context, session playback.Session, limits pl
 		if limits.MaxStreams <= 0 && limits.MaxTranscodes <= 0 {
 			return nil
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO playback_remote_capacity(user_id,profile_id,slot_id,session_id,transcode,expires_at)
+		return tx.QueryRow(ctx, `INSERT INTO playback_remote_capacity(user_id,profile_id,slot_id,session_id,transcode,expires_at)
 			VALUES($1,$2,$3,$3,$4,now()+$5::interval)
-			ON CONFLICT(session_id) DO UPDATE SET transcode=excluded.transcode,expires_at=excluded.expires_at`, session.UserID, session.ProfileID, session.ID, transcode, playback.StartupSessionGrace)
-		return err
+			ON CONFLICT(session_id) DO UPDATE SET transcode=excluded.transcode,expires_at=excluded.expires_at
+			RETURNING xmin::text`, session.UserID, session.ProfileID, session.ID, transcode, playback.StartupSessionGrace).Scan(&version)
 	})
+	if err != nil || version == "" {
+		return nil, err
+	}
+	// Only undo our transaction's row version. The original stream still
+	// owns its slot, and a later admission on another node may already have
+	// changed that same session's method again.
+	id := session.ID
+	return func(original playback.PlayMethod) {
+		rollbackCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if _, err := s.db.Exec(rollbackCtx, `UPDATE playback_remote_capacity SET transcode=$3
+			WHERE session_id=$1 AND xmin::text=$2`, id, version, original == playback.PlayTranscode); err != nil {
+			slog.WarnContext(rollbackCtx, "Failed to restore playback capacity after replan", "error", err)
+		}
+	}, nil
 }
 
 func (s *Service) release(ctx context.Context, session *playback.Session) {

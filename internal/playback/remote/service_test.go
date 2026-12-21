@@ -293,6 +293,36 @@ func TestAbandonedLifecycleDoesNotHoldCapacityDB(t *testing.T) {
 	must(api.sessions.StopSession(play.ID))
 }
 
+func TestStalledPlaybackFreesOnlyStreamAcrossReplicasDB(t *testing.T) {
+	ctx := t.Context()
+	pool, user, file, _, _, must := transferFixture(t)
+	api := New(pool, playback.NewSessionManager(1, 1))
+	for _, state := range []string{"paused", "playing"} {
+		id := uuid.NewString()
+		_, err := pool.Exec(ctx, `INSERT INTO playback_session_lifecycle
+		 (session_id,frontend,state,seq,user_id,profile_id,media_file_id,requested_media_file_id,started_at,activity_at,updated_at,start_facts)
+		 VALUES($1,'native',$2,1,$3,'viewer',$4,$4,now()-interval '1 hour',now()-$5::interval,now(),'{"play_method":"transcode"}')`,
+			id, state, user, file, playback.NoProgressSlotGrace+time.Minute)
+		must(err)
+		start := func(method playback.PlayMethod) (*playback.Session, error) {
+			return api.sessions.StartSessionWithFilesContext(ctx, user, "viewer", file, file, method, false)
+		}
+		if _, err := start(playback.PlayTranscode); !errors.Is(err, playback.ErrTooManyTranscodes) {
+			t.Fatalf("%s stalled encoder should keep only its transcode slot: %v", state, err)
+		}
+		play, err := start(playback.PlayDirect)
+		must(err)
+		must(api.sessions.StopSession(play.ID))
+		_, err = pool.Exec(ctx, `UPDATE playback_session_lifecycle SET activity_at=now() WHERE session_id=$1`, id)
+		must(err)
+		if _, err := start(playback.PlayDirect); !errors.Is(err, playback.ErrTooManyStreams) {
+			t.Fatalf("%s recent progress should reclaim its stream slot: %v", state, err)
+		}
+		_, err = pool.Exec(ctx, `DELETE FROM playback_session_lifecycle WHERE session_id=$1`, id)
+		must(err)
+	}
+}
+
 func TestReconstructionRespectsOtherReplicaReservationDB(t *testing.T) {
 	ctx := t.Context()
 	pool, user, file, _, _, must := transferFixture(t)

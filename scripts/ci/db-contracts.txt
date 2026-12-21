@@ -1704,6 +1704,20 @@
 ./internal/api/handlers TestForgetDeviceKeepsConnectionsUntilLastRegistrationDB
 ./internal/api/handlers TestConcurrentLastRegistrationDeletesDropConnectionsDB
 ./internal/api/handlers TestSQLiteRegistrationRemovalDropsConnectionsDB
+
+# Remote playback across replicas, including interrupted moves and changes of writer.
+./internal/playback/remote TestRemoteTransferAcrossReplicasDB
+./internal/playback/remote TestCapacityBeforeLifecycleDB
+./internal/playback/remote TestFailedReservationCanRestoreBeforeAttemptCommitDB
+./internal/playback/remote TestAbandonedLifecycleDoesNotHoldCapacityDB
+./internal/playback/remote TestStalledPlaybackFreesOnlyStreamAcrossReplicasDB
+./internal/playback/remote TestReconstructionRespectsOtherReplicaReservationDB
+./internal/playback/remote TestRejectedReconstructionReturnsProvisionalClaimDB
+./internal/playback/remote TestReplacementCapacityRollbackDB
+./internal/playback/remote TestStopEverywhereHistoryDB
+./internal/playback/planstore TestRemoteHistoryOwnershipDB
+./internal/playback/planstore TestRemoteCheckpointUsesWinningStopDB
+
 # Explore all on a row the catalog cannot express as a query pages the row's
 # own fetch past its item limit, on Home and on its library page.
 ./internal/api/handlers TestCatalogRowBackedSectionBrowseDB
