@@ -13,34 +13,28 @@ import (
 	"github.com/Silo-Server/silo-server/internal/playback/keyframes"
 )
 
-// The cache key includes ctime. This second fingerprint uses only the
-// stable parts of the key and the bytes read while planning the cuts.
+// The cache key includes the device, inode and ctime. Those can change under
+// an unchanged file: chown, setfattr and backups touch the ctime, and a
+// remount, SMB or FUSE can renumber it. This second fingerprint keeps only the
+// size, the modification time and the bytes read while planning the cuts.
 // Never accept it alone as proof that the rest of a file is unchanged.
 func copySourceIdentity(idx keyframes.Index) string {
 	file := idx.File
-	if file.Revision == "" || file.Stamp.ID == 0 || len(idx.Sample) == 0 {
+	if file.Revision == "" || len(idx.Sample) == 0 {
 		return ""
 	}
-	return copyRevision(fmt.Sprintf("%x:%x:%x:%x:%x", file.Stamp.Device, file.Stamp.ID, file.ModTime.UnixNano(), file.Size, idx.Sample))
+	return copyRevision(fmt.Sprintf("%x:%x:%x", file.ModTime.UnixNano(), file.Size, idx.Sample))
 }
 
 type copyObservation struct {
-	revision, attributes string
+	revision string
 	// file is the cache key from a successful recheck after a metadata change.
 	file keyframes.Version
 }
 
-func copyAttributes(file keyframes.Version) string {
-	if file.Stamp.ID == 0 || file.Revision == "" {
-		return ""
-	}
-	st := file.Stamp
-	return copyRevision(fmt.Sprintf("%x:%x:%x:%x", st.Links, st.Mode, st.UID, st.GID))
-}
-
-func trackCopySource(revision, attrs string) *atomic.Pointer[copyObservation] {
+func trackCopySource(revision string) *atomic.Pointer[copyObservation] {
 	p := new(atomic.Pointer[copyObservation])
-	p.Store(&copyObservation{revision: revision, attributes: attrs})
+	p.Store(&copyObservation{revision: revision})
 	return p
 }
 
@@ -81,9 +75,9 @@ func recheckCopyIndex(ctx context.Context, path string) (keyframes.Index, error)
 	}
 }
 
-// chmod and hard links change ctime. Keep using the full revision for
-// cache lookups. Before accepting a new revision for an active playlist,
-// read the index and the input start again and compare every cut.
+// Keep using the full revision for cache lookups. Before accepting a new
+// revision for an active playlist, read the index and the input start again
+// and compare every cut.
 func (p *copySegmentPlan) checkSource(ctx context.Context, path string) error {
 	_, err := p.checkedFile(ctx, path)
 	return err
@@ -92,7 +86,12 @@ func (p *copySegmentPlan) checkSource(ctx context.Context, path string) error {
 // Return the exact version checked by this run. A concurrent restart can
 // verify a newer revision before this run needs to reject a bad index.
 func (p *copySegmentPlan) checkedFile(ctx context.Context, path string) (keyframes.Version, error) {
-	if p.sourceIdentity == "" || p.observed == nil || fspath.IsRelayed(path) {
+	if fspath.IsRelayed(path) {
+		// A relay serves one granted size and modification time and has no
+		// local revision to compare.
+		return p.file, nil
+	}
+	if p.sourceIdentity == "" || p.observed == nil {
 		return p.file, checkCopySource(ctx, path, p.sourceRevision)
 	}
 	previous := p.observed.Load()
@@ -112,10 +111,8 @@ func (p *copySegmentPlan) checkedFile(ctx context.Context, path string) (keyfram
 	if err != nil {
 		return keyframes.Version{}, fmt.Errorf("%w: recheck copy index: %w", ErrKeyframePlanUnavailable, err)
 	}
-	now := &copyObservation{revision: copyRevision(idx.File.Revision), attributes: copyAttributes(idx.File), file: idx.File}
-	// A changed ctime alone can mean an in-place write that restored the
-	// mtime. Only allow a visible metadata change on this same file.
-	if previous.attributes == "" || now.attributes == previous.attributes || copySourceIdentity(idx) != p.sourceIdentity {
+	now := &copyObservation{revision: copyRevision(idx.File.Revision), file: idx.File}
+	if copySourceIdentity(idx) != p.sourceIdentity {
 		return keyframes.Version{}, changed
 	}
 	if !slices.Equal(idx.Keyframes, p.keyframes) {

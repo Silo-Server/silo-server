@@ -4477,7 +4477,7 @@ func (s *TranscodeSession) buildPlaybackManifest(segPrefix, rawQuery string) ([]
 func (s *TranscodeSession) buildVideoPlaylist(segPrefix, rawQuery string) ([]byte, error) {
 	opts := s.Opts()
 	if s.copyPlan != nil {
-		if s.copyGroups != nil && s.copyGroups.failed() {
+		if s.copyGroups != nil && s.copyGroups.refused() {
 			return nil, ErrTranscodeFailed
 		}
 		return s.copyPlan.manifest(opts, segPrefix, rawQuery), nil

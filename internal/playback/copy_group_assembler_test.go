@@ -150,8 +150,9 @@ func writeCopyGroup(t *testing.T, dir, prefix string, n int, at float64) {
 	}
 }
 
-// An incomplete plan must not advertise missing segments after exit. Only a
-// final FFmpeg playlist that confirms an early end discredits the Cues.
+// A plan without output, or one FFmpeg's own ending disproves, must not be
+// advertised after exit. A copy that failed partway keeps its playlist, so a
+// damaged file still plays up to the damage.
 func TestCopyGroupAssemblerRequiresTheEndOfThePlan(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -214,15 +215,20 @@ func TestCopyGroupAssemblerRequiresTheEndOfThePlan(t *testing.T) {
 				case <-s.done:
 					t.Fatal("process completed before reading its last group")
 				}
-				_, err := s.GetManifest()
 				close(paused.resume)
-				if err == nil {
-					t.Error("startup succeeded after FFmpeg failed")
-				}
 			}
 			<-s.done
 			if err := s.WaitError(); err == nil || errors.Is(err, errGroupsMismatchPlan) != tc.reject || rejected() != tc.reject {
 				t.Fatalf("exit error %v, rejected %v, want rejection %v", err, rejected(), tc.reject)
+			}
+			if tc.last >= 0 && !tc.reject {
+				if _, err := s.GetManifest(); err != nil {
+					t.Errorf("damaged file no longer starts: %v", err)
+				}
+				if _, err := s.BuildPlaybackManifest("segment/", ""); err != nil {
+					t.Errorf("damaged file lost its playlist: %v", err)
+				}
+				return
 			}
 			if _, err := s.BuildPlaybackManifest("segment/", ""); !errors.Is(err, ErrTranscodeFailed) {
 				t.Fatalf("incomplete playlist still available: %v", err)

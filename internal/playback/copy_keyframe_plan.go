@@ -319,7 +319,7 @@ func planFromKeyframeIndex(ctx context.Context, opts TranscodeOpts) (*copySegmen
 	return &copySegmentPlan{
 		durations: durations, keyframes: idx.Keyframes, firstKey: firstKey, inputStart: inputStart,
 		file: idx.File, sourceRevision: revision, sourceIdentity: copySourceIdentity(idx),
-		observed: trackCopySource(revision, copyAttributes(idx.File)), ffmpegPath: opts.FFmpegPath,
+		observed: trackCopySource(revision), ffmpegPath: opts.FFmpegPath,
 		resume: resume, mpegts: !copyVideoUsesFMP4(opts),
 	}, nil
 }
@@ -339,10 +339,9 @@ type copyPlanRecord struct {
 	Resume     bool     `json:"resume,omitempty"`
 	// Container is the segments' packaging: copyPlanContainerMPEGTS, or
 	// empty for fMP4, which every record before MPEG-TS plans used.
-	Container        string `json:"container,omitempty"`
-	SourceRevision   string `json:"source_revision,omitempty"`
-	SourceIdentity   string `json:"source_identity,omitempty"`
-	SourceAttributes string `json:"source_attributes,omitempty"`
+	Container      string `json:"container,omitempty"`
+	SourceRevision string `json:"source_revision,omitempty"`
+	SourceIdentity string `json:"source_identity,omitempty"`
 }
 
 // copyPlanContainerMPEGTS is copyPlanRecord.Container for MPEG-TS segments.
@@ -571,7 +570,7 @@ func writeCopyPlanRecord(path string, plan *copySegmentPlan) error {
 		rec.SourceIdentity = plan.sourceIdentity
 		if plan.observed != nil {
 			st := plan.observed.Load()
-			rec.SourceRevision, rec.SourceAttributes = st.revision, st.attributes
+			rec.SourceRevision = st.revision
 		}
 		rec.Durations, rec.Keyframes, rec.FirstKey = plan.durations, plan.keyframes, plan.firstKey
 		rec.InputStart, rec.Timeline, rec.Resume = &plan.inputStart, plan.timeline, plan.resume
@@ -618,7 +617,7 @@ func (r copyPlanRecord) plan() *copySegmentPlan {
 	return &copySegmentPlan{
 		durations: r.Durations, keyframes: r.Keyframes, firstKey: r.FirstKey,
 		inputStart: *r.InputStart, sourceRevision: r.SourceRevision, sourceIdentity: r.SourceIdentity,
-		observed: trackCopySource(r.SourceRevision, r.SourceAttributes),
+		observed: trackCopySource(r.SourceRevision),
 		timeline: r.Timeline, resume: r.Resume, mpegts: r.Container == copyPlanContainerMPEGTS,
 	}
 }
@@ -837,8 +836,8 @@ func (s *TranscodeSession) plannedManifestWhenReady() ([]byte, error) {
 
 	// A playable prefix cannot vouch for a plan the assembler has since
 	// rejected. Wait for the monitor to report the failure.
-	start, head, broken, _ := s.copyGroups.progress()
-	if !broken && head >= min(start+startupSegmentRequirement(opts)-1, len(s.copyPlan.durations)-1) &&
+	start, head, _, _ := s.copyGroups.progress()
+	if !s.copyGroups.refused() && head >= min(start+startupSegmentRequirement(opts)-1, len(s.copyPlan.durations)-1) &&
 		s.copyGroups.firstSegmentReady() == nil && s.copyGroups.segmentFileReady(start) {
 		return s.copyPlan.manifest(opts, "", ""), nil
 	}

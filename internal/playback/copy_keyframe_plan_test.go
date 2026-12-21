@@ -838,3 +838,60 @@ func planOrNil(t *testing.T, opts TranscodeOpts) *copySegmentPlan {
 	}
 	return plan
 }
+
+// A remount, SMB or FUSE can renumber an unchanged file, and chown or a backup
+// touches only its ctime. A seek must survive all of them, and must still
+// refuse other bytes under the same size and modification time.
+func TestPlannedRestartFollowsTheSourceBytes(t *testing.T) {
+	stamp := time.Unix(1770000000, 0)
+	path := filepath.Join(t.TempDir(), "movie.mkv")
+	replace := func(data string) {
+		t.Helper()
+		next := path + ".next"
+		if err := os.WriteFile(next, []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(next, stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(next, path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	replace("original")
+	if copyTestVersion(t, path).Revision == "" {
+		t.Skip("this filesystem has no file revision")
+	}
+	stubKeyframeIndex(t, keyframes.Index{Keyframes: []float64{0, 2, 4, 6}}, nil)
+	loadKeyframeIndex = func(_ context.Context, path string) (keyframes.Index, error) {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return keyframes.Index{}, err
+		}
+		return keyframes.Index{Keyframes: []float64{0, 2, 4, 6}, VideoEnd: 8, File: copyTestVersion(t, path), Sample: data}, nil
+	}
+	opts := plannedOpts()
+	opts.InputPath = path
+	plan := planOrNil(t, opts)
+	if plan == nil {
+		t.Fatal("no plan")
+	}
+	before := copyTestVersion(t, path).Revision
+	if err := os.Chtimes(path, stamp, stamp); err != nil {
+		t.Fatal(err)
+	}
+	if copyTestVersion(t, path).Revision == before {
+		t.Log("the filesystem did not advance ctime")
+	}
+	if err := plan.checkSource(t.Context(), path); err != nil {
+		t.Errorf("ctime alone ended the session: %v", err)
+	}
+	replace("original")
+	if err := plan.checkSource(t.Context(), path); err != nil {
+		t.Errorf("a new inode ended the session: %v", err)
+	}
+	replace("replaced")
+	if err := plan.checkSource(t.Context(), path); !errors.Is(err, ErrKeyframePlanChanged) {
+		t.Errorf("accepted other bytes: %v", err)
+	}
+}

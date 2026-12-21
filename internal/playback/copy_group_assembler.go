@@ -144,6 +144,9 @@ type copyGroupRun struct {
 	// A group read can fail outside mu. Manifest waiters check this
 	// before FFmpeg has reported its exit.
 	broken atomic.Bool
+	// disproven records that the run broke because the plan is wrong for
+	// this file, so not even its finished segments vouch for the playlist.
+	disproven atomic.Bool
 	// pruned holds the segments the pruner removed during this run. The
 	// pruner never visits a number behind its cursor again in this
 	// generation, so a segment rebuilt there would stay for good.
@@ -560,10 +563,17 @@ func plannedSegmentTooLarge(file keyframes.Version) bool {
 	return ok
 }
 
+func (run *copyGroupRun) markBroken(err error) {
+	if errors.Is(err, errGroupsMismatchPlan) || errors.Is(err, ErrKeyframePlanChanged) {
+		run.disproven.Store(true)
+	}
+	run.broken.Store(true)
+}
+
 // breakRun stops a run's assembly at a group it can't place, and keeps later
 // playbacks of the file off a plan when the error says to (rejectPlannedFile).
 func (a *copyGroupAssembler) breakRun(run *copyGroupRun, group string, err error) error {
-	run.broken.Store(true)
+	run.markBroken(err)
 	slog.Warn("keyframe playlist: can't place an FFmpeg keyframe group; this run stops assembling",
 		"component", "playback", "group", group, "error", err)
 	rejectPlannedFile(run.file, err)
@@ -786,7 +796,7 @@ func (a *copyGroupAssembler) assembleLocked(run *copyGroupRun, cached map[string
 		}
 		if err != nil {
 			slog.Warn("keyframe playlist: assemble segment", "component", "playback", "segment", n, "error", err)
-			run.broken.Store(true)
+			run.markBroken(err)
 			rejectPlannedFile(run.file, err)
 			return fmt.Errorf("assemble segment %d: %w", n, err)
 		}
@@ -904,6 +914,20 @@ func (a *copyGroupAssembler) failed() bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.processFailed.Load() || (a.run != nil && a.run.broken.Load())
+}
+
+// refused reports whether the planned playlist must be withheld: the plan is
+// wrong for the file, or the copy failed with nothing to play. A damaged file
+// or a storage error partway leaves segments the player can still reach, and a
+// request for a missing one restarts FFmpeg.
+func (a *copyGroupAssembler) refused() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.run != nil && a.run.disproven.Load() {
+		return true
+	}
+	failed := a.processFailed.Load() || (a.run != nil && a.run.broken.Load())
+	return failed && !slices.Contains(a.assembled, true)
 }
 
 // firstSegmentReady is only a wakeup. A restart can replace the run before
