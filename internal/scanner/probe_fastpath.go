@@ -69,9 +69,9 @@ func readProbeContainer(ctx context.Context, path, format string) (mediaprobe.Co
 	}, true)
 }
 
-// A supported MP4 can use FFprobe just for its tail when the native reader
-// cannot verify it within its byte budget. errContainerProbe requests the
-// full FFprobe fallback, optionally carrying a native tail verdict.
+// A supported MP4 can use FFprobe for a PQ frame or a tail that exceeds
+// the native reader's byte budget. errContainerProbe requests the full
+// FFprobe fallback, optionally carrying a native tail verdict.
 func tryContainerProbeWithTail(ctx context.Context, ffprobePath, path string, limits probeLimits, readFrameSideData bool) (*ProbeData, preverifiedTail, error) {
 	format := containerProbeFormat(path)
 	if format == "" || ctx.Err() != nil {
@@ -92,7 +92,7 @@ func tryContainerProbeWithTail(ctx context.Context, ffprobePath, path string, li
 		return nil, preverifiedTail{}, errContainerProbe
 	}
 	p := result.Probe
-	if p == nil {
+	if p == nil || !durationIsReasonable(p.Duration) {
 		return nil, tail, errContainerProbe
 	}
 	primary := false
@@ -102,12 +102,22 @@ func tryContainerProbeWithTail(ctx context.Context, ffprobePath, path string, li
 			continue
 		}
 		if !primary && readFrameSideData && mediaprobe.NeedsFrameSideData(*s) {
-			return nil, tail, errContainerProbe
+			// Keep the stream probe for Dolby Vision and other layouts.
+			// Matroska stream and frame color tags can disagree.
+			if format != mediaprobe.MP4Format || s.CodecName != "hevc" || len(s.SideDataList) != 0 {
+				return nil, tail, errContainerProbe
+			}
+			if err := applyPrimaryVideoFrameSideData(ctx, ffprobePath, path, p.Streams); err != nil {
+				return nil, preverifiedTail{}, err
+			}
+			if !tail.sameFile(ctx, path) {
+				return nil, preverifiedTail{}, errContainerProbe
+			}
 		}
 		primary = true
 		s.Refs = refs
 	}
-	if !primary || !durationIsReasonable(p.Duration) {
+	if !primary {
 		return nil, tail, errContainerProbe
 	}
 	bps := float64(info.Size()) * 8 * 1e6 / math.Round(p.Duration*1e6)
