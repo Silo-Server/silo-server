@@ -31,6 +31,7 @@ const notInstalled = "The request plugin is not installed or is turned off."
 type Plugins interface {
 	RequestSystems(ctx context.Context) ([]plugins.RequestSystem, error)
 	RequestSystemClient(ctx context.Context, pluginID, capabilityID string) (*pluginhost.RequestSystemClient, error)
+	SendSettings(ctx context.Context, installationID int) (bool, error)
 }
 
 // Declare records the permissions a plugin's description says exist. It grants
@@ -54,6 +55,11 @@ type Manager struct {
 	pool    *pgxpool.Pool
 	plugins Plugins
 	declare Declare
+
+	// The installation Changed last gave its settings on this server, and when
+	// those were saved.
+	sentTo int
+	sent   time.Time
 }
 
 // NewManager builds the manager.
@@ -253,17 +259,34 @@ func (m *Manager) now(ctx context.Context) (time.Time, error) {
 }
 
 // Changed reports whether the active plugin or its settings changed since it
-// last said what it offers.
+// last said what it offers. A plugin running on this server first gets the
+// settings that were saved on another one. Only the runner calls it.
 func (m *Manager) Changed(ctx context.Context) (bool, error) {
+	var installation int
+	var saved *time.Time
 	var changed bool
 	err := m.pool.QueryRow(ctx, `
-		SELECT EXISTS (
-			SELECT 1 FROM request_system_settings s
-			JOIN plugin_installations i ON i.plugin_id = s.plugin_id AND i.enabled
-			WHERE s.id AND (i.updated_at > s.described_at OR EXISTS (
-				SELECT 1 FROM plugin_runtime_configs c WHERE c.plugin_installation_id = i.id AND c.updated_at > s.described_at)))`).Scan(&changed)
+		SELECT i.id, max(c.updated_at), coalesce(greatest(i.updated_at, max(c.updated_at)) > s.described_at, false)
+		FROM request_system_settings s
+		JOIN plugin_installations i ON i.plugin_id = s.plugin_id AND i.enabled
+		LEFT JOIN plugin_runtime_configs c ON c.plugin_installation_id = i.id
+		WHERE s.id
+		GROUP BY i.id, s.id ORDER BY i.id LIMIT 1`).Scan(&installation, &saved, &changed)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
 	if err != nil {
 		return false, fmt.Errorf("looking for changed plugin settings: %w", err)
+	}
+	if saved == nil || (installation == m.sentTo && saved.Equal(m.sent)) {
+		return changed, nil
+	}
+	sent, err := m.plugins.SendSettings(ctx, installation)
+	if err != nil {
+		return false, fmt.Errorf("%w: %w", ErrUnavailable, err)
+	}
+	if sent {
+		m.sentTo, m.sent = installation, *saved
 	}
 	return changed, nil
 }

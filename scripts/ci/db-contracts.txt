@@ -2694,6 +2694,7 @@
 ./internal/pluginhost TestRequestSystemAcrossServersDB
 ./internal/requestsystem/portal TestChoosingARequestSystemDB
 ./internal/requestsystem/portal TestChangedPluginSettingsAreNoticedDB
+./internal/requestsystem/portal TestSettingsOfAnotherServerReachThePluginDB
 ./internal/requestsystem/portal TestAccountsDB
 ./internal/requestsystem/permissions TestScopesOverrideDB
 ./internal/requestsystem/permissions TestProfileOnlyNarrowsDB

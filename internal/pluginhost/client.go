@@ -7,6 +7,8 @@ import (
 	"sync"
 	"time"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
@@ -369,6 +371,17 @@ func (c *Client) markUnhealthy() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.unhealthy = true
+}
+
+// Configure gives the running plugin its settings again.
+func (c *Client) Configure(ctx context.Context, config []*pluginv1.ConfigEntry) error {
+	callCtx, cancel := ensureDeadline(ctx, DefaultControlTimeout)
+	defer cancel()
+	_, err := c.rpc.Runtime().Configure(callCtx, &pluginv1.ConfigureRequest{Config: config})
+	if status.Code(err) == codes.Unimplemented {
+		return nil // the same plugin starts without settings, too
+	}
+	return err
 }
 
 func (c *Client) requireCapability(capabilityType, capabilityID string) error {

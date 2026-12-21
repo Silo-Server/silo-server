@@ -29,6 +29,7 @@ import (
 
 type pluginClient interface {
 	Manifest() *pluginv1.PluginManifest
+	Configure(ctx context.Context, config []*pluginv1.ConfigEntry) error
 	MetadataProvider(capabilityID string) (*pluginhost.MetadataProviderClient, error)
 	ImageResolver(capabilityID string) (*pluginhost.ImageResolverClient, error)
 	MarkerProvider(capabilityID string) (*pluginhost.MarkerProviderClient, error)

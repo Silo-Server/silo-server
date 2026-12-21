@@ -91,3 +91,28 @@ func (s *Service) RequestSystemClient(ctx context.Context, pluginID, capabilityI
 	}
 	return nil, ErrRequestSystemUnavailable
 }
+
+// SendSettings gives the plugin process on this server the saved settings
+// again. A plugin that saves its own settings changes them in the process that
+// saved them, and an administrator's page reaches one server. It reports false
+// when the plugin is not running here: it reads them when it starts.
+func (s *Service) SendSettings(ctx context.Context, installationID int) (bool, error) {
+	if !s.host.Running(installationID) {
+		return false, nil
+	}
+	config, err := s.globalConfigEntries(ctx, installationID)
+	if err != nil {
+		return false, err
+	}
+	client, err := s.host.Client(installationID)
+	if errors.Is(err, pluginhost.ErrClientNotFound) {
+		return false, nil // it stopped meanwhile
+	}
+	if err != nil {
+		return false, err
+	}
+	if err := client.Configure(ctx, config); err != nil {
+		return false, fmt.Errorf("give plugin installation %d its settings: %w", installationID, err)
+	}
+	return true, nil
+}

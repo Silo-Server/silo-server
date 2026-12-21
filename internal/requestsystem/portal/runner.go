@@ -184,6 +184,7 @@ func (r *Runner) notice(ctx context.Context) {
 	}
 	changed, err := r.systems.Changed(ctx)
 	if err != nil {
+		r.askAgain = time.Now().Add(describeRetry)
 		r.report(ctx, "looking for changed settings", err)
 	} else if changed {
 		r.describe(ctx)

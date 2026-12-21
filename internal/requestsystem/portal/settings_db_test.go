@@ -32,6 +32,9 @@ type shop struct {
 	err      error
 	asked    func() // runs while the plugin is asked
 	declared []string
+	running  bool // on this server
+	settings int  // times it got its settings here
+	setErr   error
 }
 
 func (s *shop) Describe(context.Context, *pluginv1.DescribeRequestSystemRequest, ...grpc.CallOption) (*pluginv1.DescribeRequestSystemResponse, error) {
@@ -54,6 +57,17 @@ func (s *shop) RequestSystemClient(_ context.Context, pluginID, capabilityID str
 		return nil, plugins.ErrRequestSystemUnavailable
 	}
 	return pluginhost.NewRequestSystemClient(s, capabilityID), nil
+}
+
+func (s *shop) SendSettings(_ context.Context, installation int) (bool, error) {
+	if installation != s.install {
+		return false, plugins.ErrInstallationNotFound
+	}
+	if !s.running || s.setErr != nil {
+		return false, s.setErr
+	}
+	s.settings++
+	return true, nil
 }
 
 func (s *shop) exec(query string, args ...any) {
@@ -202,6 +216,42 @@ func TestChangedPluginSettingsAreNoticedDB(t *testing.T) {
 	want("it was updated", true)
 	s.exec(`UPDATE plugin_installations SET enabled = false WHERE id = $1`, s.install)
 	want("it is turned off", false)
+}
+
+// The plugin on this server gets settings another server saved, once, and
+// before it is asked what it offers.
+func TestSettingsOfAnotherServerReachThePluginDB(t *testing.T) {
+	s, m := newShop(t)
+	ctx := t.Context()
+	look := func(when string, sent int) {
+		t.Helper()
+		if _, err := m.Changed(ctx); err != nil || s.settings != sent {
+			t.Fatalf("%s: the plugin got its settings %d times, %v; want %d", when, s.settings, err, sent)
+		}
+	}
+	save := func() {
+		s.exec(`INSERT INTO plugin_runtime_configs (plugin_installation_id, config_key, config_value) VALUES ($1, 'server', '{}')
+			ON CONFLICT (plugin_installation_id, config_key) DO UPDATE SET updated_at = clock_timestamp()`, s.install)
+	}
+	s.running = true
+	save()
+	look("another system is active", 0)
+	if _, err := m.Update(ctx, &s.owner, false, -1); err != nil {
+		t.Fatal(err)
+	}
+	s.running = false
+	look("it is not running here", 0)
+	s.running = true
+	look("it runs", 1)
+	look("nothing changed", 1)
+	save()
+	s.setErr = errors.New("it did not answer")
+	if _, err := m.Changed(ctx); !errors.Is(err, portal.ErrUnavailable) {
+		t.Fatalf("a plugin that did not take its settings: %v", err)
+	}
+	s.setErr = nil
+	look("it answers again", 2)
+	look("nothing changed since", 2)
 }
 
 // People are named as the household knows them, and only existing ones are.
