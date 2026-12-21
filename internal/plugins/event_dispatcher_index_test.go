@@ -11,6 +11,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/events"
+	"github.com/Silo-Server/silo-server/internal/pluginhost"
 )
 
 // countingDispatchStore is a taskInstallationStore that counts every read the
@@ -262,6 +263,50 @@ func TestDispatcherDeliversOncePerInstallation(t *testing.T) {
 	}
 	if got := recorder.take(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("deliveries = %+v, want %+v", got, want)
+	}
+}
+
+// dispatchingPublisher hands each published envelope straight to a dispatcher
+// and waits for its deliveries.
+type dispatchingPublisher struct{ dispatcher *EventDispatcher }
+
+func (p dispatchingPublisher) Publish(ctx context.Context, env events.Envelope) error {
+	p.dispatcher.dispatchEnvelope(ctx, env)
+	return nil
+}
+
+// TestPublishEventToInstallationReachesOnlyItsTarget publishes the way a
+// plugin does. Installations 1 and 2 subscribe and share a plugin ID, so
+// filtering by plugin cannot tell them apart; 3 exists but doesn't subscribe.
+func TestPublishEventToInstallationReachesOnlyItsTarget(t *testing.T) {
+	ctx := context.Background()
+	const event = "plugin.silo.sender.greet"
+	store := &countingDispatchStore{}
+	store.install(&Installation{ID: 1, PluginID: "silo.peer", Enabled: true}, eventConsumer(1, "events", event))
+	store.install(&Installation{ID: 2, PluginID: "silo.peer", Enabled: true}, eventConsumer(2, "events", event))
+	store.install(&Installation{ID: 3, PluginID: "silo.deaf", Enabled: true}, eventConsumer(3, "events", "scan.completed"))
+	recorder := &deliveryRecorder{}
+	d := NewEventDispatcher(newFakeBus(), nil, store, recorder, newMemoryDeliveryStore(), 4)
+	host := pluginhost.NewRuntimeHostServer(dispatchingPublisher{d}, nil, "silo.sender")
+
+	for _, tc := range []struct {
+		name   string
+		target int64
+		want   []delivery
+	}{
+		{"subscriber", 2, []delivery{{installationID: 2, capabilityID: "events", eventName: event}}},
+		{"not subscribed", 3, nil},
+		{"not installed", 99, nil},
+	} {
+		if _, err := host.PublishEventToInstallation(ctx, &pluginv1.PublishEventToInstallationRequest{
+			TargetInstallationId: tc.target,
+			EventName:            "greet",
+		}); err != nil {
+			t.Fatalf("%s: PublishEventToInstallation: %v", tc.name, err)
+		}
+		if got := recorder.take(); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: deliveries = %+v, want %+v", tc.name, got, tc.want)
+		}
 	}
 }
 

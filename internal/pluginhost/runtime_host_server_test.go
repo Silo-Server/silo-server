@@ -2,6 +2,7 @@ package pluginhost_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"google.golang.org/protobuf/types/known/structpb"
@@ -139,5 +140,43 @@ func TestRuntimeHostServer_PublishEventTo_RejectsEmptyTarget(t *testing.T) {
 	}
 	if len(hub.calls) != 0 {
 		t.Errorf("hub.calls = %d, want 0", len(hub.calls))
+	}
+}
+
+func TestRuntimeHostServer_PublishEventToInstallation_RejectsMissingTarget(t *testing.T) {
+	for _, target := range []int64{0, -1} {
+		hub := &fakeHub{}
+		srv := pluginhost.NewRuntimeHostServer(hub, &fakeLibLister{}, "silo.example")
+
+		_, err := srv.PublishEventToInstallation(context.Background(), &pluginv1.PublishEventToInstallationRequest{
+			TargetInstallationId: target,
+			EventName:            "approved",
+		})
+		if err == nil || !strings.Contains(err.Error(), "target_installation_id is required") {
+			t.Errorf("target %d: err = %v, want target_installation_id is required", target, err)
+		}
+		if len(hub.calls) != 0 {
+			t.Errorf("target %d: hub.calls = %d, want 0", target, len(hub.calls))
+		}
+	}
+}
+
+// A plugin must not get a second allowance by switching to targeted publishes.
+func TestRuntimeHostServer_PublishEventToInstallation_SharesRateLimit(t *testing.T) {
+	hub := &fakeHub{}
+	srv := pluginhost.NewRuntimeHostServerWithRate(hub, &fakeLibLister{}, "silo.example", 1)
+
+	if _, err := srv.PublishEvent(context.Background(), &pluginv1.PublishEventRequest{EventName: "approved"}); err != nil {
+		t.Fatalf("PublishEvent: %v", err)
+	}
+	_, err := srv.PublishEventToInstallation(context.Background(), &pluginv1.PublishEventToInstallationRequest{
+		TargetInstallationId: 7,
+		EventName:            "approved",
+	})
+	if err == nil || !strings.Contains(err.Error(), "rate limit exceeded") {
+		t.Fatalf("err = %v, want rate limit exceeded", err)
+	}
+	if len(hub.calls) != 1 {
+		t.Errorf("hub.calls = %d, want 1", len(hub.calls))
 	}
 }
