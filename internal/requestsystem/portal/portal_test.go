@@ -11,6 +11,7 @@ import (
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 
+	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
 	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
 	"github.com/Silo-Server/silo-server/internal/requestsystem"
 	"github.com/Silo-Server/silo-server/internal/requestsystem/portal"
@@ -64,7 +65,8 @@ func (d *desk) CheckTitleRequest(_ context.Context, _ mediarequests.Viewer, medi
 	if d.refuse != nil {
 		return nil, d.refuse
 	}
-	return &mediarequests.RequestTitle{MediaType: media, Name: "Silo's name", Year: 2026, ExternalIDs: map[string]string{"tmdb": "1"}}, nil
+	return &mediarequests.RequestTitle{MediaType: media, Name: "Silo's name", Year: 2026, ExternalIDs: map[string]string{"tmdb": "1"},
+		Seasons: []tmdb.SeasonSummary{{Number: 0, Name: "Specials"}, {Number: 1, Name: "Season 1", EpisodeCount: 8, AirDate: "2026-01-02"}}}, nil
 }
 func (d *desk) Grants(_ context.Context, _ requestsystem.Owner, person requestsystem.Person) (map[string][]*pluginv1.RequestGrant, error) {
 	var out []*pluginv1.RequestGrant
@@ -370,6 +372,9 @@ func TestCreateIsCheckedFirst(t *testing.T) {
 	sent := d.acted[0]
 	if sent.GetTitle().GetName() != "Silo's name" || sent.GetViewer().GetAccountId() != "1" || sent.GetViewer().GetProfileId() != "one" {
 		t.Fatalf("sent %v", sent)
+	}
+	if seasons := sent.GetTitleSeasons(); len(seasons) != 2 || seasons[1].GetNumber() != 1 || seasons[1].GetEpisodeCount() != 8 || seasons[1].GetAirDate() != "2026-01-02" {
+		t.Fatalf("the plugin can offer the seasons %v", seasons)
 	}
 	if sent.GetViewer().GetEmail() != "" {
 		t.Error("an email address was shared without permission")

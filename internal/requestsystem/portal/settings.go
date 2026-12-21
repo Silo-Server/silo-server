@@ -176,8 +176,11 @@ func (m *Manager) Available(ctx context.Context) ([]Available, error) {
 func (m *Manager) Update(ctx context.Context, active *requestsystem.Owner, shareEmail bool, expected int64) (*Settings, error) {
 	var plugin, capability *string
 	description := &pluginv1.DescribeRequestSystemResponse{}
+	asked, err := m.now(ctx)
+	if err != nil {
+		return nil, err
+	}
 	if active != nil {
-		var err error
 		if description, err = m.describe(ctx, *active); err != nil {
 			return nil, err
 		}
@@ -188,10 +191,10 @@ func (m *Manager) Update(ctx context.Context, active *requestsystem.Owner, share
 	}
 	out, err := scanSettings(m.pool.QueryRow(ctx, `
 		UPDATE request_system_settings SET plugin_id = $1, capability_id = $2, share_requester_email = $3,
-			media_types = $4, ready = $5, problem = $6, described_at = now(), revision = revision + 1, updated_at = now()
+			media_types = $4, ready = $5, problem = $6, described_at = $8, revision = revision + 1, updated_at = now()
 		WHERE id AND ($7::bigint = -1 OR revision = $7)
 		RETURNING `+settingsColumns,
-		plugin, capability, shareEmail, mediaTypes(description), description.GetReady(), description.GetProblem(), expected))
+		plugin, capability, shareEmail, mediaTypes(description), description.GetReady(), description.GetProblem(), expected, asked))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrStaleSettings
 	}
@@ -217,6 +220,10 @@ func (m *Manager) Refresh(ctx context.Context) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, refreshTimeout)
 	defer cancel()
+	asked, err := m.now(ctx)
+	if err != nil {
+		return err
+	}
 	description, err := m.describe(ctx, *settings.Active)
 	if err != nil {
 		return err
@@ -227,10 +234,36 @@ func (m *Manager) Refresh(ctx context.Context) error {
 	// The administrator may have chosen another system meanwhile. The
 	// revision is theirs, so a description does not change it.
 	if _, err := m.pool.Exec(ctx, `
-		UPDATE request_system_settings SET media_types = $3, ready = $4, problem = $5, described_at = now()
+		UPDATE request_system_settings SET media_types = $3, ready = $4, problem = $5, described_at = $6
 		WHERE id AND plugin_id = $1 AND capability_id = $2`,
-		settings.Active.PluginID, settings.Active.CapabilityID, mediaTypes(description), description.GetReady(), description.GetProblem()); err != nil {
+		settings.Active.PluginID, settings.Active.CapabilityID, mediaTypes(description), description.GetReady(), description.GetProblem(), asked); err != nil {
 		return fmt.Errorf("saving the request system's description: %w", err)
 	}
 	return nil
+}
+
+// now is the database's time. A description counts from when the plugin was
+// asked, so a change of its settings meanwhile is still noticed.
+func (m *Manager) now(ctx context.Context) (time.Time, error) {
+	var at time.Time
+	if err := m.pool.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&at); err != nil {
+		return at, fmt.Errorf("reading the time: %w", err)
+	}
+	return at, nil
+}
+
+// Changed reports whether the active plugin or its settings changed since it
+// last said what it offers.
+func (m *Manager) Changed(ctx context.Context) (bool, error) {
+	var changed bool
+	err := m.pool.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM request_system_settings s
+			JOIN plugin_installations i ON i.plugin_id = s.plugin_id AND i.enabled
+			WHERE s.id AND (i.updated_at > s.described_at OR EXISTS (
+				SELECT 1 FROM plugin_runtime_configs c WHERE c.plugin_installation_id = i.id AND c.updated_at > s.described_at)))`).Scan(&changed)
+	if err != nil {
+		return false, fmt.Errorf("looking for changed plugin settings: %w", err)
+	}
+	return changed, nil
 }

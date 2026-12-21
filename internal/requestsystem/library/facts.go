@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -53,9 +54,12 @@ func NewFacts(pool *pgxpool.Pool, scopes Scopes) *Facts {
 // answer covers only what that profile may see; for someone who does not
 // exist that is nothing.
 //
-// It runs at most seven queries whatever the number of titles, beside
+// Without a person it also says of which titles the plugin, owner, knows a copy
+// that is missing and that the Watcher has not told it is gone.
+//
+// It runs at most eight queries whatever the number of titles, beside
 // resolving the person's access.
-func (f *Facts) GetLibraryFacts(ctx context.Context, req *pluginv1.GetLibraryFactsRequest) (*pluginv1.GetLibraryFactsResponse, error) {
+func (f *Facts) GetLibraryFacts(ctx context.Context, owner requestsystem.Owner, req *pluginv1.GetLibraryFactsRequest) (*pluginv1.GetLibraryFactsResponse, error) {
 	titles := req.GetTitles()
 	if len(titles) > contract.MaxFactTitles {
 		return nil, requestsystem.ErrTooMany
@@ -83,8 +87,18 @@ func (f *Facts) GetLibraryFacts(ctx context.Context, req *pluginv1.GetLibraryFac
 	}
 	err := pgx.BeginTxFunc(ctx, f.pool, snapshot, func(tx pgx.Tx) error {
 		holdings, err := read(ctx, tx, titles, viewer)
+		if err != nil {
+			return err
+		}
 		for i := range holdings {
 			response.Titles[i] = holdings[i].facts()
+		}
+		if viewer != nil {
+			return nil
+		}
+		unsettled, err := settling(ctx, tx, owner, titles, holdings)
+		for i := range unsettled {
+			response.Titles[i].Settling = unsettled[i]
 		}
 		return err
 	})
@@ -92,6 +106,65 @@ func (f *Facts) GetLibraryFacts(ctx context.Context, req *pluginv1.GetLibraryFac
 		return nil, err
 	}
 	return response, nil
+}
+
+// settling reports the titles of which the plugin was told a copy that is
+// neither there nor replaced. The Watcher takes a copy out of what it told in
+// the transaction that records the loss, so the plugin reads a removal as
+// settled from its event on.
+func settling(ctx context.Context, tx pgx.Tx, owner requestsystem.Owner, titles []*pluginv1.RequestTitle, holdings []*holding) ([]bool, error) {
+	asked := map[string][]int{} // title key to the titles with it
+	for i, title := range titles {
+		for _, key := range requestsystem.TitleKeys(title) {
+			asked[key] = append(asked[key], i)
+		}
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT DISTINCT r.title_keys, l.reported, l.arrived
+		FROM request_system_records r
+		JOIN request_system_library l ON l.plugin_id = r.plugin_id AND l.capability_id = r.capability_id
+			AND l.title = md5(array_to_string(r.title_keys, E'\n'))
+		WHERE r.plugin_id = $1 AND r.capability_id = $2 AND r.title_keys && $3`,
+		owner.PluginID, owner.CapabilityID, slices.Collect(maps.Keys(asked)))
+	if err != nil {
+		return nil, fmt.Errorf("reading what a request plugin knows: %w", err)
+	}
+	type row struct {
+		Keys, Reported []string
+		Arrived        []byte
+	}
+	known, err := pgx.CollectRows(rows, pgx.RowToStructByPos[row])
+	if err != nil {
+		return nil, fmt.Errorf("reading what a request plugin knows: %w", err)
+	}
+	out := make([]bool, len(titles))
+	for _, r := range known {
+		reported, err := parseCopies(r.Reported)
+		if err != nil {
+			return nil, err
+		}
+		arrived, err := parseTimes(r.Arrived)
+		if err != nil {
+			return nil, err
+		}
+		for _, key := range r.Keys {
+			for _, i := range asked[key] {
+				out[i] = out[i] || lacks(holdings[i].copies, reported, arrived)
+			}
+		}
+	}
+	return out, nil
+}
+
+// lacks reports whether a copy the plugin was told of is neither present nor
+// replaced.
+func lacks(present, reported copies, arrived map[copyOf]time.Time) bool {
+	for old := range reported {
+		if !present[old] && !replaced(old, present, arrived) {
+			return true
+		}
+	}
+	return false
 }
 
 // FindFor returns the catalog item a viewer opens for a title, "" when none
@@ -159,6 +232,7 @@ type holding struct {
 	// files are a movie's, or a series' that no episode is known for yet.
 	files    []*pluginv1.LibraryFileFacts
 	episodes map[place]*episode
+	copies   copies // the same files as the Watcher counts them
 }
 
 func (h *holding) facts() *pluginv1.LibraryTitleFacts {
@@ -240,6 +314,7 @@ func read(ctx context.Context, tx pgx.Tx, titles []*pluginv1.RequestTitle, viewe
 	for _, file := range found {
 		facts := &pluginv1.LibraryFileFacts{Height: file.height, AudioLanguages: file.languages}
 		for _, h := range owners[file.item] {
+			h.copies[file.copyOf()] = true
 			if file.episode == nil {
 				h.files = append(h.files, facts)
 				continue
@@ -269,7 +344,7 @@ func resolve(ctx context.Context, db querier, titles []*pluginv1.RequestTitle) (
 	out := make([]*holding, len(titles))
 	var aliases []catalog.ProviderAlias
 	for i, title := range titles {
-		out[i] = &holding{mediaType: title.GetMediaType()}
+		out[i] = &holding{mediaType: title.GetMediaType(), copies: copies{}}
 		if out[i].mediaType != mediaMovie && out[i].mediaType != mediaSeries {
 			continue
 		}

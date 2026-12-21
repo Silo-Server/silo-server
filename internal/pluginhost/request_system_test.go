@@ -48,7 +48,7 @@ func TestRequestSystemServerFollowsTheManifest(t *testing.T) {
 
 type failingServices struct{ err error }
 
-func (f failingServices) GetLibraryFacts(context.Context, *pluginv1.GetLibraryFactsRequest) (*pluginv1.GetLibraryFactsResponse, error) {
+func (f failingServices) GetLibraryFacts(context.Context, requestsystem.Owner, *pluginv1.GetLibraryFactsRequest) (*pluginv1.GetLibraryFactsResponse, error) {
 	return nil, f.err
 }
 

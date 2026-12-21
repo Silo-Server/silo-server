@@ -2692,6 +2692,9 @@
 ./internal/requestsystem TestRetryCreatesOnlyForItsRequesterDB
 ./internal/requestsystem TestTitleArrivesBeforeApprovalDB
 ./internal/pluginhost TestRequestSystemAcrossServersDB
+./internal/requestsystem/portal TestChoosingARequestSystemDB
+./internal/requestsystem/portal TestChangedPluginSettingsAreNoticedDB
+./internal/requestsystem/portal TestAccountsDB
 ./internal/requestsystem/permissions TestScopesOverrideDB
 ./internal/requestsystem/permissions TestProfileOnlyNarrowsDB
 ./internal/requestsystem/permissions TestRequestFollowsExistingSettingsDB
@@ -2713,6 +2716,7 @@
 ./internal/requestsystem/library TestSweepsTellOnceDB
 ./internal/requestsystem/library TestFactsReportWhatIsThereDB
 ./internal/requestsystem/library TestFactsForAPersonDB
+./internal/requestsystem/library TestFactsSettleDB
 ./internal/requestsystem/library TestFactsQueriesDB
 ./internal/requestsystem/library TestCompleteDB
 ./internal/requestsystem/notices TestNoticeOncePerKeyDB

@@ -21,7 +21,7 @@ func (w *world) ask(who requestsystem.Person, titles ...*pluginv1.RequestTitle) 
 	if who != (requestsystem.Person{}) {
 		req.AccountId, req.ProfileId = strconv.Itoa(who.AccountID), who.ProfileID
 	}
-	response, err := w.facts.GetLibraryFacts(w.t.Context(), req)
+	response, err := w.facts.GetLibraryFacts(w.t.Context(), w.owner, req)
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -143,10 +143,59 @@ func TestFactsForAPersonDB(t *testing.T) {
 	}
 	for _, half := range []*pluginv1.GetLibraryFactsRequest{{AccountId: strconv.Itoa(w.who.AccountID)}, {ProfileId: w.who.ProfileID}} {
 		half.Titles = []*pluginv1.RequestTitle{title}
-		if _, err := w.facts.GetLibraryFacts(t.Context(), half); !errors.Is(err, ErrHalfPerson) {
+		if _, err := w.facts.GetLibraryFacts(t.Context(), w.owner, half); !errors.Is(err, ErrHalfPerson) {
 			t.Errorf("half a person: %v, want ErrHalfPerson", err)
 		}
 	}
+}
+
+// A copy that is missing is settling from the moment it is gone until the
+// plugin hears of the loss, unless it was only replaced.
+func TestFactsSettleDB(t *testing.T) {
+	w := newWorld(t)
+	title := newTitle(mediaMovie)
+	library := w.library("movies")
+	item := w.item(library, title)
+	hd := w.file(library, item, "1080p")
+	want := func(when string, settling bool) {
+		t.Helper()
+		if got := w.ask(requestsystem.Person{}, title).GetTitles()[0].GetSettling(); got != settling {
+			t.Fatalf("%s: settling = %v", when, got)
+		}
+	}
+	w.gone(hd)
+	want("nobody requested it", false)
+	w.back(hd)
+	w.request(title, "done")
+	w.news("the first sweep", title)
+	want("it is there", false)
+
+	w.gone(hd)
+	want("it just went, and no sweep saw it", true)
+	if w.ask(w.who, title).GetTitles()[0].GetSettling() {
+		t.Fatal("an answer for one person tells what the server had")
+	}
+	// The plugin may know the title by fewer IDs, or by more.
+	more := &pluginv1.RequestTitle{MediaType: title.GetMediaType(), ExternalIds: map[string]string{"tmdb": title.GetExternalIds()["tmdb"], "imdb": "tt1"}}
+	if !w.ask(requestsystem.Person{}, newTitle(mediaMovie), more).GetTitles()[1].GetSettling() {
+		t.Fatal("a title asked for with another ID does not settle")
+	}
+	w.quiet("within the grace")
+	want("a sweep saw it", true)
+	uhd := w.file(library, item, "2160p")
+	w.news("a better copy", title)
+	want("it was replaced", false)
+
+	w.pass(2 * Grace)
+	w.enable(library, false)
+	w.quiet("its library is off")
+	want("its library is off", true)
+	w.enable(library, true)
+	w.gone(uhd)
+	w.quiet("just deleted")
+	w.pass(Grace)
+	w.news("after the grace", title)
+	want("the plugin was told", false)
 }
 
 // 50 titles take as many queries as one.
@@ -164,7 +213,7 @@ func TestFactsQueriesDB(t *testing.T) {
 		w.ask(requestsystem.Person{}, titles...)
 		return w.queries.Load() - before
 	}
-	if one, all := count(titles[0]), count(titles...); all != one || all > 9 { // seven, BEGIN and COMMIT
+	if one, all := count(titles[0]), count(titles...); all != one || all > 10 { // eight, BEGIN and COMMIT
 		t.Fatalf("one title took %d queries and 50 took %d", one, all)
 	}
 }

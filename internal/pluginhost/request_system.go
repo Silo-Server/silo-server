@@ -28,7 +28,7 @@ type RequestRecordStore interface {
 
 // RequestLibrary answers GetLibraryFacts. *library.Facts implements it.
 type RequestLibrary interface {
-	GetLibraryFacts(ctx context.Context, req *pluginv1.GetLibraryFactsRequest) (*pluginv1.GetLibraryFactsResponse, error)
+	GetLibraryFacts(ctx context.Context, owner requestsystem.Owner, req *pluginv1.GetLibraryFactsRequest) (*pluginv1.GetLibraryFactsResponse, error)
 }
 
 // RequestNotifier answers NotifyRequest. *notices.Notifier implements it.
@@ -129,7 +129,7 @@ func (s *RequestSystemHostServer) GetLibraryFacts(ctx context.Context, req *plug
 	if (req.GetAccountId() == "") != (req.GetProfileId() == "") {
 		return nil, status.Error(codes.InvalidArgument, "account_id and profile_id go together")
 	}
-	facts, err := s.library.GetLibraryFacts(ctx, req)
+	facts, err := s.library.GetLibraryFacts(ctx, s.owner, req)
 	if err != nil {
 		return nil, s.failure("GetLibraryFacts", err)
 	}

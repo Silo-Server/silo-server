@@ -182,7 +182,7 @@ func (s *Store) getRecords(ctx context.Context, db querier, owner Owner, ids []s
 // FindRecords returns the owner's records for a title or a unique key with
 // their private data, newest first and at most MaxFound.
 func (s *Store) FindRecords(ctx context.Context, owner Owner, req *pluginv1.FindRequestRecordsRequest) ([]*pluginv1.RequestRecord, error) {
-	column, keys := "r.title_keys", titleKeys(req.GetTitle())
+	column, keys := "r.title_keys", TitleKeys(req.GetTitle())
 	if key := req.GetUniqueKey(); key != "" {
 		column, keys = "r.unique_keys", []string{key}
 	}
@@ -241,7 +241,7 @@ func (s *Store) TitleRecords(ctx context.Context, owner Owner, titles []*pluginv
 	var indexes []int32
 	var keys []string
 	for i, title := range titles {
-		for _, key := range titleKeys(title) {
+		for _, key := range TitleKeys(title) {
 			indexes, keys = append(indexes, int32(i)), append(keys, key)
 		}
 	}

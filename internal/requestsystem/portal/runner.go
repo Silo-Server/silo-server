@@ -11,10 +11,13 @@ import (
 
 const (
 	// tick is how often each server looks for work. A look with nothing to do
-	// is two indexed queries.
+	// is three indexed queries.
 	tick = 5 * time.Second
 	// describeEvery is how often the active plugin is asked what it offers.
+	// A change of its settings makes it be asked on the next look.
 	describeEvery = 5 * time.Minute
+	// describeRetry spaces those looks for a plugin that does not answer.
+	describeRetry = time.Minute
 	// handleTimeout bounds one call that hands the plugin work.
 	handleTimeout = 2 * time.Minute
 	// maxRounds bounds one pass over due requests, so that library events and
@@ -49,6 +52,7 @@ type Runner struct {
 	systems interface {
 		Systems
 		Refresh(ctx context.Context) error
+		Changed(ctx context.Context) (bool, error)
 	}
 	due        Due
 	events     Events
@@ -60,6 +64,8 @@ type Runner struct {
 	backoff time.Duration
 	resume  time.Time
 	failing bool // already logged
+
+	askAgain time.Time // no look for changed settings before this
 }
 
 // NewRunner builds the runner.
@@ -88,6 +94,7 @@ func (r *Runner) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-look.C:
+			r.notice(ctx)
 			r.work(ctx)
 		case <-r.wake:
 			r.work(ctx)
@@ -164,7 +171,22 @@ func (r *Runner) sweep(ctx context.Context) {
 
 func (r *Runner) describe(ctx context.Context) {
 	if err := r.systems.Refresh(ctx); err != nil {
+		r.askAgain = time.Now().Add(describeRetry)
 		r.report(ctx, "asking the request system what it offers", err)
+	}
+}
+
+// notice asks again soon after an administrator changed the plugin's settings,
+// updated it or turned it back on. They are waiting for it to be ready.
+func (r *Runner) notice(ctx context.Context) {
+	if time.Now().Before(r.askAgain) {
+		return
+	}
+	changed, err := r.systems.Changed(ctx)
+	if err != nil {
+		r.report(ctx, "looking for changed settings", err)
+	} else if changed {
+		r.describe(ctx)
 	}
 }
 

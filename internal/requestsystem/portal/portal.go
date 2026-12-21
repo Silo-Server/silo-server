@@ -533,7 +533,10 @@ func (s *Service) Act(ctx context.Context, viewer Viewer, action Action) (*plugi
 	var grants held
 	mediaType := action.MediaType
 	if action.Kind == kindCreate {
-		req.Title, source.PosterPath, grants, err = s.titleToRequest(ctx, system, viewer, action)
+		var title *mediarequests.RequestTitle
+		if title, grants, err = s.titleToRequest(ctx, system, viewer, action); err == nil {
+			req.Title, req.TitleSeasons, source.PosterPath = titleOf(title), seasonsOf(title), title.PosterPath
+		}
 	} else {
 		mediaType, grants, err = s.recordToChange(ctx, system, viewer, action)
 		req.RecordId, req.RecordRevision = action.RecordID, action.RecordRevision
@@ -573,24 +576,38 @@ func (s *Service) Act(ctx context.Context, viewer Viewer, action Action) (*plugi
 
 // titleToRequest checks that the viewer may ask for the title of a create, and
 // returns it as Silo knows it.
-func (s *Service) titleToRequest(ctx context.Context, system *System, viewer Viewer, action Action) (*pluginv1.RequestTitle, string, held, error) {
+func (s *Service) titleToRequest(ctx context.Context, system *System, viewer Viewer, action Action) (*mediarequests.RequestTitle, held, error) {
 	if !slices.Contains(system.MediaTypes, action.MediaType) {
-		return nil, "", nil, ErrUnsupported
+		return nil, nil, ErrUnsupported
 	}
 	title, err := s.access.CheckTitleRequest(ctx, viewer.Viewer, mediarequests.MediaType(action.MediaType), action.TMDBID)
 	if err != nil {
-		return nil, "", nil, err
+		return nil, nil, err
 	}
 	grants, err := s.grants(ctx, system, viewer)
 	if err != nil {
-		return nil, "", nil, err
+		return nil, nil, err
 	}
 	if !grants.has(action.MediaType, requestsystem.PermissionRequest) {
-		return nil, "", nil, ErrForbidden
+		return nil, nil, ErrForbidden
 	}
+	return title, grants, nil
+}
+
+func titleOf(title *mediarequests.RequestTitle) *pluginv1.RequestTitle {
 	return &pluginv1.RequestTitle{
 		MediaType: string(title.MediaType), Name: title.Name, Year: int32(title.Year), ExternalIds: title.ExternalIDs, //nolint:gosec // a year
-	}, title.PosterPath, grants, nil
+	}
+}
+
+func seasonsOf(title *mediarequests.RequestTitle) []*pluginv1.RequestTitleSeason {
+	out := make([]*pluginv1.RequestTitleSeason, len(title.Seasons))
+	for i, season := range title.Seasons {
+		out[i] = &pluginv1.RequestTitleSeason{
+			Number: int32(season.Number), Name: season.Name, EpisodeCount: int32(season.EpisodeCount), AirDate: season.AirDate, //nolint:gosec // small counts
+		}
+	}
+	return out
 }
 
 // errNotOffered means the record no longer offers the action, or never did.

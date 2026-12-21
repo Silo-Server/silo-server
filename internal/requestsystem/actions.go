@@ -201,7 +201,7 @@ func newAction(req *pluginv1.RequestActionRequest) (*action, error) {
 		recordID: req.GetRecordId(), recordRevision: req.GetRecordRevision(),
 	}
 	if out.kind == kindCreate {
-		out.recordID, out.recordRevision, out.titleKeys = "", 0, titleKeys(req.GetTitle())
+		out.recordID, out.recordRevision, out.titleKeys = "", 0, TitleKeys(req.GetTitle())
 		if len(out.titleKeys) == 0 {
 			return nil, errors.New("a create names a title with an external ID")
 		}

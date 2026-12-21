@@ -60,12 +60,12 @@ func (a *Assembly) HostServices() pluginhost.RequestServices {
 }
 
 // GetLibraryFacts implements pluginhost.RequestLibrary.
-func (a *Assembly) GetLibraryFacts(ctx context.Context, req *pluginv1.GetLibraryFactsRequest) (*pluginv1.GetLibraryFactsResponse, error) {
+func (a *Assembly) GetLibraryFacts(ctx context.Context, owner requestsystem.Owner, req *pluginv1.GetLibraryFactsRequest) (*pluginv1.GetLibraryFactsResponse, error) {
 	facts := a.facts.Load()
 	if facts == nil {
 		return nil, errStarting
 	}
-	return facts.GetLibraryFacts(ctx, req)
+	return facts.GetLibraryFacts(ctx, owner, req)
 }
 
 // NotifyRequest implements pluginhost.RequestNotifier.

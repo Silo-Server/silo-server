@@ -97,7 +97,7 @@ func (c *commit) create(ctx context.Context, index int, write *pluginv1.RequestR
 	if reason := checkTitle(write); reason != "" {
 		return nil, &InvalidWriteError{index, reason}
 	}
-	keys := titleKeys(write.GetTitle())
+	keys := TitleKeys(write.GetTitle())
 	// Silo checked this title against the person's rating limit. Another one
 	// was never checked.
 	if !sameTitle(c.action.titleKeys, keys) {

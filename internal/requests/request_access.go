@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+
+	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
 )
 
 // RequestTitle is a title Silo has checked and named itself.
@@ -14,6 +16,8 @@ type RequestTitle struct {
 	Year        int
 	PosterPath  string
 	ExternalIDs map[string]string
+	// Seasons are a series' seasons as TMDB lists them, the specials included.
+	Seasons []tmdb.SeasonSummary
 }
 
 // CheckTitleRequest reports whether the viewer may ask for this title at all,
@@ -39,7 +43,7 @@ func (s *Service) CheckTitleRequest(ctx context.Context, viewer Viewer, mediaTyp
 	s.enrichExternalIDs(ctx, &input)
 	out := &RequestTitle{
 		MediaType: input.MediaType, Name: strings.TrimSpace(detail.Title), Year: detail.Year, PosterPath: tmdbImagePathOrEmpty(detail.PosterPath),
-		ExternalIDs: map[string]string{"tmdb": strconv.Itoa(input.TMDBID)},
+		ExternalIDs: map[string]string{"tmdb": strconv.Itoa(input.TMDBID)}, Seasons: detail.Seasons,
 	}
 	if input.IMDbID != "" {
 		out.ExternalIDs["imdb"] = input.IMDbID

@@ -285,7 +285,12 @@ func (c *Client) RequestSystem(capabilityID string) (*RequestSystemClient, error
 	if err := c.requireCapability(RequestSystemCapability, capabilityID); err != nil {
 		return nil, err
 	}
-	return &RequestSystemClient{client: c.rpc.RequestSystem(), capabilityID: capabilityID, timeout: DefaultControlTimeout}, nil
+	return NewRequestSystemClient(c.rpc.RequestSystem(), capabilityID), nil
+}
+
+// NewRequestSystemClient calls one capability through client.
+func NewRequestSystemClient(client pluginv1.RequestSystemClient, capabilityID string) *RequestSystemClient {
+	return &RequestSystemClient{client: client, capabilityID: capabilityID, timeout: DefaultControlTimeout}
 }
 
 func (c *Client) AuthProvider(capabilityID string) (*AuthProviderClient, error) {

@@ -41,9 +41,9 @@ func validKey(s string) bool {
 	return s != "" && len(s) <= maxKeyBytes && s == strings.TrimSpace(s) && !strings.ContainsRune(s, 0)
 }
 
-// titleKeys returns the lookup keys of a title, sorted, one per external ID.
+// TitleKeys returns the lookup keys of a title, sorted, one per external ID.
 // A title it cannot use has none.
-func titleKeys(title *pluginv1.RequestTitle) []string {
+func TitleKeys(title *pluginv1.RequestTitle) []string {
 	mediaType := title.GetMediaType()
 	if mediaType != "movie" && mediaType != "series" {
 		return nil
@@ -124,7 +124,7 @@ func checkFields(record *pluginv1.RequestRecord) string {
 func checkTitle(record *pluginv1.RequestRecord) string {
 	title := record.GetTitle()
 	switch {
-	case len(titleKeys(title)) == 0:
+	case len(TitleKeys(title)) == 0:
 		return `title needs media_type "movie" or "series" and an external ID`
 	case strings.ContainsRune(title.GetName(), 0):
 		return "text must not contain NUL"
