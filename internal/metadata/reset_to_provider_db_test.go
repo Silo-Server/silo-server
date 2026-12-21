@@ -51,6 +51,8 @@ func TestResetToProvider_SeasonAndEpisodeRows(t *testing.T) {
 		{name: "episode neither language lists", target: RefreshTargetEpisode, lentText: true, answers: map[string]string{"sv": "season", "en": "nothing"}, providerTitle: "Episode 1"},
 		{name: "outage in the only language that may list the episode", target: RefreshTargetEpisode, lentText: true, answers: map[string]string{"sv": "season", "en": "outage"}, wantErr: true},
 		{name: "outage in the only language with text for the episode", target: RefreshTargetEpisode, lentText: true, answers: map[string]string{"sv": "numbered", "en": "outage"}, wantErr: true},
+		// The answer that allowed the reset is the one written.
+		{name: "outage after the only answer with the episode", target: RefreshTargetEpisode, lentText: true, answers: map[string]string{"sv": "season", "en": "once"}, providerTitle: "Provider episode"},
 		{name: "outage in the series' language", target: RefreshTargetEpisode, lentText: true, answers: map[string]string{"sv": "outage"}, wantErr: true},
 		// The Swedish answer reset the episode, so the outage only leaves the
 		// English localization as it was.
@@ -94,7 +96,7 @@ func TestResetToProvider_SeasonAndEpisodeRows(t *testing.T) {
 				exec(`UPDATE media_folders SET metadata_language = 'sv' WHERE id = $1`, swedish)
 				exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2), ($1, $3)`, seriesID, folderID, swedish)
 				folderID = 0
-				chainProvider = unevenProvider{provider, tc.answers}
+				chainProvider = &unevenProvider{targetRefreshProvider: provider, answers: tc.answers}
 			}
 			f.service.staticProviders = []Provider{chainProvider}
 			season, episode := f.read(t, seriesID)
@@ -136,13 +138,16 @@ func TestResetToProvider_SeasonAndEpisodeRows(t *testing.T) {
 }
 
 // unevenProvider answers differently by language: "nothing", "season" for a
-// season without its episodes, "numbered" for episodes without text, "outage", or everything when answers has no entry.
+// season without its episodes, "numbered" for episodes without text, "outage",
+// "once" for an outage after the first episodes, or everything when answers has
+// no entry.
 type unevenProvider struct {
 	*targetRefreshProvider
 	answers map[string]string
+	asked   bool
 }
 
-func (p unevenProvider) GetSeasons(ctx context.Context, req SeasonsRequest) ([]SeasonResult, error) {
+func (p *unevenProvider) GetSeasons(ctx context.Context, req SeasonsRequest) ([]SeasonResult, error) {
 	switch p.answers[req.Language] {
 	case "nothing":
 		return nil, nil
@@ -152,12 +157,17 @@ func (p unevenProvider) GetSeasons(ctx context.Context, req SeasonsRequest) ([]S
 	return p.targetRefreshProvider.GetSeasons(ctx, req)
 }
 
-func (p unevenProvider) GetEpisodes(ctx context.Context, req EpisodesRequest) ([]EpisodeResult, error) {
+func (p *unevenProvider) GetEpisodes(ctx context.Context, req EpisodesRequest) ([]EpisodeResult, error) {
 	switch p.answers[req.Language] {
 	case "nothing", "season":
 		return nil, nil
 	case "numbered":
 		return []EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 1, Title: "Avsnitt 1"}}, nil
+	case "once":
+		if p.asked {
+			return nil, errors.New("tvdb: HTTP 503: service unavailable")
+		}
+		p.asked = true
 	case "outage":
 		return nil, errors.New("tvdb: HTTP 503: service unavailable")
 	}

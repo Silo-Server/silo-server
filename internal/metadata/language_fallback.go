@@ -343,7 +343,7 @@ func (s *MetadataService) fetchFallbackText(
 		overviewMissing = overviewMissing && !isFieldLocked(locked, FieldOverview)
 		if len(seasonGaps) > 0 || len(episodeGaps) > 0 {
 			fetched.childrenOf = existing.ContentID
-			fetched.storedSeasons, fetched.storedEpisodes = s.storedChildren(ctx, existing.ContentID, seasonGaps, episodeGaps)
+			fetched.storedSeasons, fetched.storedEpisodes = s.storedChildren(ctx, existing.ContentID, seasonGaps, episodeGaps, req.Language)
 		}
 	}
 	itemGap := fetched.policy.fetches(titleMissing, item.Title, storedTitle, existing != nil) ||
@@ -387,19 +387,28 @@ func fallbackFetchContext(ctx context.Context) (context.Context, context.CancelF
 }
 
 // storedChildren loads the stored rows of the seasons and episodes with gaps.
-// A load failure returns what loaded: an unknown stored row counts as absent.
-func (s *MetadataService) storedChildren(ctx context.Context, seriesID string, seasons []SeasonResult, episodes []EpisodeResult) (map[int]SeasonResult, map[episodeResultKey]EpisodeResult) {
+// A load failure returns what loaded: an unknown stored row counts as absent. So
+// does a row in another language that takes the text found in requested, since
+// that empties its own (yieldBaseText).
+func (s *MetadataService) storedChildren(ctx context.Context, seriesID string, seasons []SeasonResult, episodes []EpisodeResult, requested string) (map[int]SeasonResult, map[episodeResultKey]EpisodeResult) {
 	storedSeasons := make(map[int]SeasonResult)
 	storedEpisodes := make(map[episodeResultKey]EpisodeResult)
 	if s.seasonRepo != nil && len(seasons) > 0 {
 		numbers := make([]int32, 0, len(seasons))
-		for _, season := range seasons {
+		answered := make(map[int]bool, len(seasons))
+		for i := range seasons {
+			season := seasons[i]
+			answered[season.SeasonNumber] = (seasonBaseText(&season).hasTitle() && !textMissing(season.Title, season.TitleLanguage, requested)) ||
+				!textMissing(season.Overview, season.OverviewLanguage, requested)
 			if catalog.FitsPostgresInteger(season.SeasonNumber) {
 				numbers = append(numbers, int32(season.SeasonNumber)) //nolint:gosec // FitsPostgresInteger bounds it.
 			}
 		}
 		if rows, err := s.seasonRepo.ListBySeriesAndNumbers(ctx, seriesID, numbers); err == nil {
 			for _, row := range rows {
+				if answered[row.SeasonNumber] && inOtherLanguage(row.DefaultMetadataLanguage, requested) {
+					continue
+				}
 				storedSeasons[row.SeasonNumber] = seasonResultFromModel(row)
 			}
 		}
@@ -407,7 +416,10 @@ func (s *MetadataService) storedChildren(ctx context.Context, seriesID string, s
 	if s.episodeRepo != nil && len(episodes) > 0 {
 		seasonNumbers := make([]int32, 0, len(episodes))
 		episodeNumbers := make([]int32, 0, len(episodes))
+		answered := make(map[episodeResultKey]bool, len(episodes))
 		for _, episode := range episodes {
+			answered[episodeResultKey{seasonNumber: episode.SeasonNumber, episodeNumber: episode.EpisodeNumber}] = !episodeTitleMissing(episode, requested) ||
+				!textMissing(episode.Overview, episode.OverviewLanguage, requested)
 			if catalog.FitsPostgresInteger(episode.SeasonNumber) && catalog.FitsPostgresInteger(episode.EpisodeNumber) {
 				seasonNumbers = append(seasonNumbers, int32(episode.SeasonNumber))    //nolint:gosec // FitsPostgresInteger bounds it.
 				episodeNumbers = append(episodeNumbers, int32(episode.EpisodeNumber)) //nolint:gosec // FitsPostgresInteger bounds it.
@@ -415,7 +427,11 @@ func (s *MetadataService) storedChildren(ctx context.Context, seriesID string, s
 		}
 		if rows, err := s.episodeRepo.ListBySeriesAndNumbers(ctx, seriesID, seasonNumbers, episodeNumbers); err == nil {
 			for _, row := range rows {
-				storedEpisodes[episodeResultKey{seasonNumber: row.SeasonNumber, episodeNumber: row.EpisodeNumber}] = episodeResultFromModel(row)
+				key := episodeResultKey{seasonNumber: row.SeasonNumber, episodeNumber: row.EpisodeNumber}
+				if answered[key] && inOtherLanguage(row.DefaultMetadataLanguage, requested) {
+					continue
+				}
+				storedEpisodes[key] = episodeResultFromModel(row)
 			}
 		}
 	}
@@ -591,7 +607,7 @@ func (s *MetadataService) fillTargetChildText(
 		language: fallback, policy: fallbackPolicyFor(mode),
 		fillEmpty: mergeMode == MergeFillEmpty, childrenOf: series.ContentID,
 	}
-	fetched.storedSeasons, fetched.storedEpisodes = s.storedChildren(ctx, series.ContentID, seasonGaps, episodeGaps)
+	fetched.storedSeasons, fetched.storedEpisodes = s.storedChildren(ctx, series.ContentID, seasonGaps, episodeGaps, language)
 	if reset != nil {
 		if reset.episode {
 			delete(fetched.storedEpisodes, episodeResultKey{seasonNumber: seasonNumber, episodeNumber: episodeNumber})

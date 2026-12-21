@@ -2,7 +2,10 @@ package metadata
 
 import (
 	"context"
+	"errors"
 	"testing"
+
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 // A series canonically in English, whose provider lists season 2 and its
@@ -163,5 +166,90 @@ func TestBaseTextChangingLanguageKeepsTheOldText(t *testing.T) {
 				t.Errorf("%s row = %+v, want %q, %q", tc.oldLanguage, old, tc.old, tc.oldAbout)
 			}
 		})
+	}
+}
+
+// failingLocalizationRepo refuses writes while down.
+type failingLocalizationRepo struct {
+	*fakeEpisodeLocalizationRepo
+	down bool
+}
+
+func (r *failingLocalizationRepo) Upsert(ctx context.Context, loc *models.EpisodeLocalization) error {
+	if r.down {
+		return errors.New("connection refused")
+	}
+	return r.fakeEpisodeLocalizationRepo.Upsert(ctx, loc)
+}
+
+// Until the old text is saved, the row keeps it and its language, so the next
+// refresh can try again.
+func TestBaseTextWaitsForTheOldTextToBeSaved(t *testing.T) {
+	const seriesID = "series-base-unsaved"
+	service, itemRepo, _, episodeRepo := newSeasonEpisodeServiceForTest(seriesID)
+	localizations := &failingLocalizationRepo{fakeEpisodeLocalizationRepo: newFakeEpisodeLocalizationRepo()}
+	service.episodeLocalizationRepo = localizations
+	persist := func(language, title, overview string) *models.Episode {
+		t.Helper()
+		if _, err := service.persistSeasonsAndEpisodes(t.Context(), itemRepo.items[seriesID], nil, language, language,
+			[]SeasonResult{{SeasonNumber: 1, Title: "Harbor"}},
+			[]EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 3, Title: title, Overview: overview}}, MergeReplaceUnlocked); err != nil {
+			t.Fatal(err)
+		}
+		return episodeRepo.episodes[episodeKey(seriesID, 1, 3)]
+	}
+
+	persist("en", "The Storm", "The harbor closes.")
+	localizations.down = true
+	if episode := persist("fr", "La tempête", ""); episode.Title != "The Storm" || episode.Overview != "The harbor closes." || episode.DefaultMetadataLanguage != "en" {
+		t.Errorf("unsaved row = %q, %q in %q, want the English text in en", episode.Title, episode.Overview, episode.DefaultMetadataLanguage)
+	}
+	localizations.down = false
+	if episode := persist("fr", "La tempête", ""); episode.Title != "La tempête" || episode.Overview != "" || episode.DefaultMetadataLanguage != "fr" {
+		t.Errorf("saved row = %q, %q in %q, want the French text in fr", episode.Title, episode.Overview, episode.DefaultMetadataLanguage)
+	}
+}
+
+// episodesByLanguage is a provider whose episode text differs by language.
+type episodesByLanguage struct {
+	*targetRefreshProvider
+	episodes map[string]EpisodeResult
+}
+
+func (p episodesByLanguage) GetEpisodes(_ context.Context, req EpisodesRequest) ([]EpisodeResult, error) {
+	return []EpisodeResult{p.episodes[req.Language]}, nil
+}
+
+// The fallback language fills what the series' own language leaves out when it
+// takes over a row, also on a scheduled refresh, which doesn't look for text a
+// row already has.
+func TestFallbackLanguageFillsRowThatChangesLanguage(t *testing.T) {
+	provider := episodesByLanguage{&targetRefreshProvider{seasons: []SeasonResult{{SeasonNumber: 5, Title: "Harbor", Overview: "A season."}}}, map[string]EpisodeResult{
+		"fr": {SeasonNumber: 5, EpisodeNumber: 3, Title: "La tempête"},
+		"en": {SeasonNumber: 5, EpisodeNumber: 3, Title: "The Storm", Overview: "The harbor closes."},
+	}}
+	h, seriesID, _, _ := seedTargetRefreshHarness(provider.targetRefreshProvider)
+	h.service.staticProviders = []Provider{provider}
+	h.service.episodeLocalizationRepo = newFakeEpisodeLocalizationRepo()
+	h.service.SetFallbackLanguage("en")
+	h.itemRepo.items[seriesID].DefaultMetadataLanguage = "fr"
+	stored, err := h.service.episodeRepo.GetBySeriesAndNumber(t.Context(), seriesID, 5, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored.Title, stored.Overview, stored.DefaultMetadataLanguage = "The Storm", "The harbor closes.", "en"
+	if err := h.service.episodeRepo.Upsert(t.Context(), stored); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := h.service.RefreshScheduledTarget(t.Context(), RefreshTargetEpisode, stored.ContentID); err != nil {
+		t.Fatal(err)
+	}
+	got, err := h.service.episodeRepo.GetBySeriesAndNumber(t.Context(), seriesID, 5, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Title != "La tempête" || got.Overview != "The harbor closes." || got.DefaultMetadataLanguage != "fr" {
+		t.Errorf("episode = %q, %q in %q, want the French title and the fallback overview in fr", got.Title, got.Overview, got.DefaultMetadataLanguage)
 	}
 }

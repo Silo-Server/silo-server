@@ -53,6 +53,12 @@ func ownsBaseText(storedLanguage, language string) bool {
 	return storedLanguage != "" && strings.EqualFold(storedLanguage, language)
 }
 
+// inOtherLanguage reports whether a stored row's text is in another language
+// than language.
+func inOtherLanguage(storedLanguage, language string) bool {
+	return storedLanguage != "" && !strings.EqualFold(storedLanguage, language)
+}
+
 // replaceableArtworkSource reports whether a pass that owns the row's text, but
 // is not the canonical one, may replace the image stored from sourcePath: only a
 // provider's, or none. The canonical pass decides about local and uploaded art.
@@ -125,42 +131,34 @@ func keepsLentArtwork(canonicalLanguage, baseLanguage, storedPath, storedSource,
 // language, so text that is only standing in gives way under a fill-empty merge
 // too. It returns the language the merged text is in. keep saves stored text the
 // provider has no answer for to the stored language's localization row, and
-// reports whether it did.
+// reports whether that worked. Until it does, the row stays as it is.
 func yieldBaseText(stored, provider childBaseText, storedLanguage, language string, keep func(title, overview string) bool) string {
-	if storedLanguage == "" || strings.EqualFold(storedLanguage, language) {
+	if !inOtherLanguage(storedLanguage, language) {
 		if provider.hasTitle() && !stored.hasTitle() {
 			*stored.title = ""
 		}
 		return language
 	}
-	if stored.hasText() && !provider.hasText() {
-		// The provider has nothing in language yet: the lent text stays.
-		*provider.title = ""
-		return storedLanguage
+	if stored.hasText() {
+		// The provider may have nothing in language yet, or only a part.
+		unanswered := (stored.hasTitle() && !provider.hasTitle()) ||
+			(strings.TrimSpace(*stored.overview) != "" && strings.TrimSpace(*provider.overview) == "")
+		if !provider.hasText() || (unanswered && !keep(*stored.title, *stored.overview)) {
+			*provider.title, *provider.overview = "", ""
+			return storedLanguage
+		}
 	}
 	// The row holds one language, so later text finds nothing foreign to keep.
-	keepTitle := stored.hasTitle() && !provider.hasTitle()
-	keepOverview := strings.TrimSpace(*stored.overview) != "" && strings.TrimSpace(*provider.overview) == ""
-	if (keepTitle || keepOverview) && !keep(*stored.title, *stored.overview) {
-		if keepTitle {
-			*provider.title = ""
-		} else {
-			*stored.title = ""
-		}
-		if !keepOverview {
-			*stored.overview = ""
-		}
-		return language
-	}
 	*stored.title, *stored.overview = "", ""
 	return language
 }
 
 // keepSeasonText stores a season's text in language in its localization row,
-// for a base row that is changing language. It reports whether it did.
+// for a base row that is changing language. It reports whether that
+// worked.
 func (s *MetadataService) keepSeasonText(ctx context.Context, contentID, language, title, overview string) bool {
 	if s.seasonLocalizationRepo == nil {
-		return false
+		return true
 	}
 	loc, err := s.seasonLocalizationRepo.Get(ctx, contentID, language)
 	if err == nil {
@@ -177,7 +175,7 @@ func (s *MetadataService) keepSeasonText(ctx context.Context, contentID, languag
 // keepEpisodeText is keepSeasonText for an episode.
 func (s *MetadataService) keepEpisodeText(ctx context.Context, contentID, language, title, overview string) bool {
 	if s.episodeLocalizationRepo == nil {
-		return false
+		return true
 	}
 	loc, err := s.episodeLocalizationRepo.Get(ctx, contentID, language)
 	if err == nil {

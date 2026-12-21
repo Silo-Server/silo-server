@@ -5519,6 +5519,17 @@ func (s *MetadataService) refreshEpisodeTarget(ctx context.Context, episodeID st
 	return episode.SeriesID, s.refreshSeriesChildTarget(ctx, episode.SeriesID, episode.SeasonNumber, episode.EpisodeNumber, folderID, mode, episodeReset)
 }
 
+// targetAnswer is what the providers sent in one language for the season or
+// episode a refresh is for.
+type targetAnswer struct {
+	providerIDs     map[string]string
+	seasons         []SeasonResult
+	seasonsComplete bool
+	episodes        []EpisodeResult
+	structures      *providerStructures
+	searched        localArtworkLevel
+}
+
 func (s *MetadataService) refreshSeriesChildTarget(
 	ctx context.Context,
 	seriesID string,
@@ -5627,6 +5638,25 @@ func (s *MetadataService) refreshSeriesChildTarget(
 			return 1
 		})
 	}
+	fetchTarget := func(language string, strict bool) (*targetAnswer, error) {
+		var answer targetAnswer
+		var err error
+		if answer.providerIDs, err = s.resolveSeriesRefreshProviderIDs(ctx, series, folderID, language, skipLocal, strict); err != nil {
+			return nil, err
+		}
+		var seasonSearched, episodeSearched localArtworkLevel
+		if answer.seasons, seasonSearched, answer.seasonsComplete, err = s.fetchTargetSeasonResults(ctx, answer.providerIDs, folderID, language, seasonNumber, childCtx, skipLocal, strict); err != nil {
+			return nil, err
+		}
+		if answer.episodes, answer.structures, episodeSearched, err = s.fetchTargetEpisodeResults(ctx, answer.providerIDs, folderID, language, seasonNumber, episodeNumber, childCtx, skipLocal, strict); err != nil {
+			return nil, err
+		}
+		answer.searched = seasonSearched | episodeSearched
+		return &answer, nil
+	}
+	// ownAnswer is the answer in the language of the reset row's text, when an
+	// earlier pass had to ask for it.
+	var ownAnswer *targetAnswer
 	resetApplied := false
 	for i, language := range languages {
 		canonicalLanguage := strings.TrimSpace(series.DefaultMetadataLanguage)
@@ -5646,18 +5676,13 @@ func (s *MetadataService) refreshSeriesChildTarget(
 		ownText := reset != nil && ownsBaseText(reset.language, language)
 		resets := reset != nil && !resetApplied && (canonical || ownText || !resetLanguageListed)
 
-		providerIDs, err := s.resolveSeriesRefreshProviderIDs(ctx, series, folderID, language, skipLocal, resets)
-		if err != nil {
-			return err
+		answer := ownAnswer
+		if answer == nil || !ownText {
+			if answer, err = fetchTarget(language, resets); err != nil {
+				return err
+			}
 		}
-		seasons, seasonSearched, seasonsComplete, err := s.fetchTargetSeasonResults(ctx, providerIDs, folderID, language, seasonNumber, childCtx, skipLocal, resets)
-		if err != nil {
-			return err
-		}
-		episodes, episodeStructures, episodeSearched, err := s.fetchTargetEpisodeResults(ctx, providerIDs, folderID, language, seasonNumber, episodeNumber, childCtx, skipLocal, resets)
-		if err != nil {
-			return err
-		}
+		providerIDs, seasons, episodes := answer.providerIDs, answer.seasons, answer.episodes
 		if len(seasons) == 0 && len(episodes) == 0 {
 			continue
 		}
@@ -5673,10 +5698,7 @@ func (s *MetadataService) refreshSeriesChildTarget(
 			slices.ContainsFunc(languages[i+1:], func(l string) bool { return ownsBaseText(reset.language, l) }) {
 			// The pass in the row's own language brings its text back, so that
 			// language has to answer before the row is emptied.
-			if _, _, _, err := s.fetchTargetSeasonResults(ctx, providerIDs, folderID, reset.language, seasonNumber, childCtx, skipLocal, true); err != nil {
-				return err
-			}
-			if _, _, _, err := s.fetchTargetEpisodeResults(ctx, providerIDs, folderID, reset.language, seasonNumber, episodeNumber, childCtx, skipLocal, true); err != nil {
+			if ownAnswer, err = fetchTarget(reset.language, true); err != nil {
 				return err
 			}
 		}
@@ -5688,12 +5710,12 @@ func (s *MetadataService) refreshSeriesChildTarget(
 		}
 		// A scoped refresh sees part of the series, so it never clears the
 		// seasons it was not asked about, even for Identify.
-		persistCtx := withSeasonBackdropAuthority(ctx, min(seasonBackdropAuthorityFor(mode, seasonsComplete), seasonBackdropsAnswered))
+		persistCtx := withSeasonBackdropAuthority(ctx, min(seasonBackdropAuthorityFor(mode, answer.seasonsComplete), seasonBackdropsAnswered))
 		if s.localArtworkUsable() {
-			persistCtx = withLocalArtworkSearched(persistCtx, seasonSearched|episodeSearched)
+			persistCtx = withLocalArtworkSearched(persistCtx, answer.searched)
 		}
 		if scoped.ok && !canonical {
-			persistCtx = withEpisodeStructure(persistCtx, scoped.localizationStructure(episodeStructures))
+			persistCtx = withEpisodeStructure(persistCtx, scoped.localizationStructure(answer.structures))
 		}
 		_, written, persistErr := s.persistSeasonAndEpisodeRows(persistCtx, series, providerIDs, canonicalLanguage, language, seasons, episodes, mergeMode)
 		if !written {
@@ -5712,7 +5734,7 @@ func (s *MetadataService) refreshSeriesChildTarget(
 			return persistErr
 		}
 		if canonical {
-			if err := s.listScoped(ctx, seriesID, scoped, episodeStructures); err != nil {
+			if err := s.listScoped(ctx, seriesID, scoped, answer.structures); err != nil {
 				slog.WarnContext(ctx, "metadata: marking default-order episode listing failed", "component", "metadata",
 					"series_id", seriesID, "season", seasonNumber, "error", err)
 			}
