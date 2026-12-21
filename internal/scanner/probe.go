@@ -181,14 +181,23 @@ func probeMediaFile(ctx context.Context, ffprobePath string, filePath string, li
 		ffprobePath = "ffprobe"
 	}
 	var preverified preverifiedTail
-	if !forceAudioDetails && canReadContainer(ffprobePath, filePath, limits) {
+	canUseIndex := !forceAudioDetails && canReadContainer(ffprobePath, filePath, limits)
+	if canUseIndex && !limits.unsettledTailFails {
 		probe, tail, err := tryContainerProbeWithTail(ctx, ffprobePath, filePath, limits, readFrameSideData)
 		if !errors.Is(err, errContainerProbe) {
 			return probe, err
 		}
 		preverified = tail
+	} else if canUseIndex && containerProbeFormat(filePath) == mediaprobe.MP4Format {
+		// Keep the opening file identity for a possible delayed video read.
+		// This is not a tail verdict. Marked files still need a packet check.
+		preverified.info, _ = probeFileInfo(ctx, filePath)
+		preverified.format = mediaprobe.MP4Format
 	}
-	if preverified.info != nil && !preverified.sameFile(ctx, filePath) {
+	if !limits.unsettledTailFails && preverified.info != nil && !preverified.sameFile(ctx, filePath) {
+		if preverified.format == mediaprobe.MP4Format {
+			return nil, errMP4Changed
+		}
 		preverified = preverifiedTail{}
 	}
 	raw, err := probeStreamMetadata(ctx, ffprobePath, filePath, limits, preverified)
@@ -206,12 +215,23 @@ func probeMediaFile(ctx context.Context, ffprobePath string, filePath string, li
 	if err := checkMediaReachesEnd(ctx, ffprobePath, filePath, raw, limits, preverified); err != nil {
 		return nil, err
 	}
+	// Joint packet reads check identity when consuming the packet. A
+	// canceled independent tail must still leave ordinary metadata usable.
+	indexedMP4 := preverified.info != nil && preverified.format == mediaprobe.MP4Format && preverified.seek == 0
+	if indexedMP4 && raw.Format.FormatName == mediaprobe.MP4Format && (preverified.whole || limits.unsettledTailFails) {
+		if err := recoverDelayedMP4Video(ctx, ffprobePath, filePath, raw, preverified); err != nil {
+			return nil, err
+		}
+	}
 	if readFrameSideData {
 		if err := applyPrimaryVideoFrameSideData(ctx, ffprobePath, filePath, raw.Streams, raw.Frames); err != nil {
 			return nil, err
 		}
 	}
 
+	if indexedMP4 && !preverified.sameFile(ctx, filePath) {
+		return nil, errMP4Changed
+	}
 	probe := convertProbeDataForKind(raw, forceAudioDetails)
 	applyMatroskaSubtitleTracks(ctx, filePath, probe)
 	if probe.Duration == 0 {
@@ -1242,8 +1262,8 @@ func applyPrimaryVideoFrameSideData(ctx context.Context, ffprobePath, filePath s
 		// keep the separate first-packet probe and its longer retries.
 		var frame firstVideoFrame
 		var err error
-		if len(opening) == 1 && opening[0].MediaType == "video" && opening[0].Index != nil &&
-			*opening[0].Index == streams[i].Index && streams[i].CodecName == "hevc" {
+		if len(opening) == 1 && opening[0].MediaType == codecTypeVideo && opening[0].Index != nil &&
+			*opening[0].Index == streams[i].Index && (streams[i].CodecName == "hevc" || streams[i].CodecName == "h264") {
 			frame = firstVideoFrame{ColorRange: opening[0].ColorRange, SideData: opening[0].SideDataList}
 		} else {
 			frame, err = probeFirstVideoFrame(ctx, ffprobePath, filePath, strconv.Itoa(streams[i].Index))

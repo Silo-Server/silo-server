@@ -69,8 +69,11 @@ const truncationReadMaxOutput = 4 << 20
 // nothing: ffprobe failed or timed out, or printed no packet list.
 var errTailUnsettled = errors.New("the end of the file could not be read")
 
-// codecTypeAudio is ffprobe's codec_type of an audio stream.
-const codecTypeAudio = "audio"
+// FFprobe reports these media streams in codec_type.
+const (
+	codecTypeAudio = "audio"
+	codecTypeVideo = "video"
+)
 
 type tailInterval struct {
 	seek, until float64
@@ -156,7 +159,8 @@ func checkMediaReachesEnd(ctx context.Context, ffprobePath, filePath string, raw
 	// Only use a combined read for the same interval as the opening
 	// metadata requires. A timestamp on audio or video proves it reaches
 	// that point. Leave all other cases to the usual independent checks.
-	if preverified.seek > 0 && preverified.format == raw.Format.FormatName && probeMicros(preverified.seek) == probeMicros(seek) {
+	if preverified.seek > 0 && preverified.format == raw.Format.FormatName &&
+		probeMicros(preverified.seek) == probeMicros(seek) && preverified.sameFile(ctx, filePath) {
 		for _, packet := range raw.Packets {
 			pts, err := strconv.ParseFloat(packet.PTS, 64)
 			if err == nil && media[packet.StreamIndex] && !strings.Contains(packet.Flags, "C") &&

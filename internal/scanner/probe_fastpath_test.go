@@ -86,17 +86,33 @@ func TestProbeContainerParity(t *testing.T) {
 		runProbeFixtureFFmpeg(t, ffmpeg, "-i", path, "-c", "copy", "-tag:v", "hvc1", "-movflags", "+faststart", mp4)
 		assertContainerProbeParity(t, ffprobe, mp4, true)
 	})
-	t.Run("HEVC EAC3 MKV parity and MP4 fallback", func(t *testing.T) {
+	t.Run("HEVC EAC3 Matroska and MP4", func(t *testing.T) {
 		requireProbeEncoder(t, ffmpeg, "libx265")
 		path := filepath.Join(dir, "eac3.mkv")
 		encodeProbeFixture(t, ffmpeg, path, "libx265", "eac3", []string{"-x265-params", "pools=1:bframes=0:log-level=error", "-b:a", "192k"})
 		assertContainerProbeParity(t, ffprobe, path, true)
 		mp4 := filepath.Join(dir, "eac3.mp4")
 		runProbeFixtureFFmpeg(t, ffmpeg, "-i", path, "-c", "copy", "-tag:v", "hvc1", "-movflags", "+faststart", mp4)
+		assertContainerProbeParity(t, ffprobe, mp4, true)
+
+		// A dependent substream in dec3 needs FFprobe even when the
+		// first syncframe looks like an ordinary independent stream.
+		data, err := os.ReadFile(mp4)
+		if err != nil {
+			t.Fatal(err)
+		}
+		at := bytes.Index(data, []byte("dec3"))
+		if at < 0 || at+9 > len(data) {
+			t.Fatal("missing EAC3 configuration")
+		}
+		data[at+8] |= 2 // num_dep_sub = 1
+		if err := os.WriteFile(mp4, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
 		assertContainerProbeParity(t, ffprobe, mp4, false)
 		assertProbeProcesses(t, ffprobe, mp4, 1)
 		if got := tryContainerProbe(t.Context(), ffprobe, mp4, true); got != nil {
-			t.Fatal("the container probe returned metadata for an unhandled MP4 EAC3 codec")
+			t.Fatal("the container probe returned metadata for an MP4 declaring a dependent EAC3 substream")
 		}
 		assertContainerTail(t, mp4, true)
 	})
@@ -115,7 +131,7 @@ func TestLargeMP4UsesFFprobeOnlyForTheTail(t *testing.T) {
 func TestLargeMP4KeepsOpeningMetadataAndChecksTail(t *testing.T) {
 	ffmpeg, ffprobe := containerProbeTools(t)
 	path := filepath.Join(t.TempDir(), "eac3.mp4")
-	// EAC3 needs FFprobe even when the MP4 sample tables give a usable seek.
+	// Large EAC3 tracks need FFprobe even when the MP4 index gives a usable seek.
 	// Subtracting five seconds from 5.28 leaves 0.28000000000000025
 	// in a float. A packet at 0.280000 must still settle the check.
 	requireProbeEncoder(t, ffmpeg, "eac3")
@@ -148,6 +164,90 @@ func TestMP4WithVideoStartingInsideTheTail(t *testing.T) {
 	assertContainerProbeParity(t, ffprobe, path, false)
 }
 
+func TestMP4WithLateVideoKeepsPlaybackMetadata(t *testing.T) {
+	ffmpeg, ffprobe := containerProbeTools(t)
+	for _, tc := range []struct{ audio, sar, aspect string }{
+		{"aac", "1", "16:9"},
+		{"eac3", "1", "16:9"},
+		{"aac", "4/3", "64:27"},
+	} {
+		t.Run(tc.audio+" "+tc.aspect, func(t *testing.T) {
+			requireProbeEncoder(t, ffmpeg, tc.audio)
+			path := filepath.Join(t.TempDir(), "delayed.mp4")
+			// Audio spans the whole file. FFprobe can stop analyzing it
+			// before the first picture and leave the bit depth unknown.
+			runProbeFixtureFFmpeg(t, ffmpeg,
+				"-itsoffset", "7", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24:duration=3",
+				"-f", "lavfi", "-i", "sine=sample_rate=48000:duration=10",
+				"-c:v", "libx264", "-threads:v", "1", "-preset", "ultrafast", "-fps_mode", "passthrough",
+				"-vf", "setsar="+tc.sar, "-c:a", tc.audio, "-movflags", "+faststart", path)
+			for _, limits := range []probeLimits{defaultProbeLimits, markedProbeLimits(defaultProbeLimits)} {
+				got, err := probeMediaFile(t.Context(), ffprobe, path, limits, false, false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(got.VideoTracks) != 1 || got.VideoTracks[0].BitDepth != 8 || got.VideoTracks[0].PixelFormat != "yuv420p" ||
+					got.VideoTracks[0].AspectRatio != tc.aspect {
+					t.Errorf("marked=%t: repaired video lacks playback metadata: %+v", limits.unsettledTailFails, got.VideoTracks)
+				}
+			}
+		})
+	}
+}
+
+func TestMP4LateVideoSelectsTheRightTrack(t *testing.T) {
+	ffmpeg, ffprobe := containerProbeTools(t)
+	path := filepath.Join(t.TempDir(), "angles.mp4")
+	// The second angle starts first. It cannot establish that the
+	// primary track decodes, even when both angles have valid headers.
+	runProbeFixtureFFmpeg(t, ffmpeg,
+		"-itsoffset", "7", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24:duration=3",
+		"-f", "lavfi", "-i", "color=size=160x90:rate=24:duration=10",
+		"-f", "lavfi", "-i", "sine=sample_rate=48000:duration=10",
+		"-map", "2:a", "-map", "0:v", "-map", "1:v", "-c:v", "libx264", "-threads:v", "1",
+		"-preset", "ultrafast", "-fps_mode", "passthrough", "-c:a", "aac", "-movflags", "+faststart", path)
+	check := func(wantDepth int) {
+		t.Helper()
+		for _, limits := range []probeLimits{defaultProbeLimits, markedProbeLimits(defaultProbeLimits)} {
+			got, err := probeFileWithin(t.Context(), ffprobe, path, limits)
+			if err != nil {
+				t.Fatal(err)
+			}
+			v := got.VideoTracks
+			if len(v) != 2 || v[0].Width != 320 || v[0].BitDepth != wantDepth || v[1].Width != 160 || v[1].BitDepth != 8 {
+				t.Errorf("marked=%t: want depths [%d, 8] in track order, got %+v", limits.unsettledTailFails, wantDepth, v)
+			}
+		}
+	}
+	check(8)
+
+	// Invalidate the first NAL length without changing any sample sizes.
+	pos := firstMP4VideoOffset(t, ffprobe, path)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clear(data[pos : pos+4])
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	check(0)
+}
+
+func firstMP4VideoOffset(t *testing.T, ffprobe, path string) int64 {
+	t.Helper()
+	out, err := exec.CommandContext(t.Context(), ffprobe, "-v", "error", "-select_streams", "v:0",
+		"-show_entries", "packet=pos", "-of", "csv=p=0", "-read_intervals", "%+#1", path).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pos, err := strconv.ParseInt(strings.TrimSpace(string(out)), 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pos
+}
+
 func TestMP4PartialFirstPictureCannotClearDamage(t *testing.T) {
 	ffmpeg, ffprobe := containerProbeTools(t)
 	path := filepath.Join(t.TempDir(), "fragment.mp4")
@@ -163,15 +263,7 @@ func TestMP4PartialFirstPictureCannotClearDamage(t *testing.T) {
 	if _, err := probeMarkedFileStreamsOnly(t.Context(), ffprobe, path); err != nil {
 		t.Fatalf("complete file: %v", err)
 	}
-	out, err := exec.CommandContext(t.Context(), ffprobe, "-v", "error", "-select_streams", "v:0",
-		"-show_entries", "packet=pos", "-of", "csv=p=0", "-read_intervals", "%+#1", path).Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	pos, err := strconv.ParseInt(strings.TrimSpace(string(out)), 10, 64)
-	if err != nil {
-		t.Fatal(err)
-	}
+	pos := firstMP4VideoOffset(t, ffprobe, path)
 	if err := os.Truncate(path, pos+4); err != nil {
 		t.Fatal(err)
 	}
@@ -387,21 +479,29 @@ func TestProbeContainerPQKeepsFrameProbe(t *testing.T) {
 	assertContainerProbeParity(t, ffprobe, ebu, false)
 }
 
-func TestProbeContainerPQOnlyInMP4Tags(t *testing.T) {
+func TestProbeContainerHEVCColorOnlyInMP4Tags(t *testing.T) {
 	ffmpeg, ffprobe := containerProbeTools(t)
 	requireProbeEncoder(t, ffmpeg, "libx265")
 	dir := t.TempDir()
-	source, tagged := filepath.Join(dir, "source.mp4"), filepath.Join(dir, "tagged.mp4")
+	source := filepath.Join(dir, "source.mp4")
 	runProbeFixtureFFmpeg(t, ffmpeg, "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24",
 		"-t", "2", "-c:v", "libx265", "-preset", "ultrafast", "-g", "24", "-pix_fmt", "yuv420p10le",
 		"-x265-params", "pools=1:frame-threads=1:bframes=0:log-level=error", source)
-	runProbeFixtureFFmpeg(t, ffmpeg, "-i", source, "-c", "copy", "-color_trc", "smpte2084",
-		"-color_primaries", "bt2020", "-colorspace", "bt2020nc", "-color_range", "tv", "-movflags", "+write_colr", tagged)
-	// FFprobe 6.1 and 8.1 disagree about whether this file is HDR.
-	// Keep the configured FFprobe authoritative when only colr says PQ.
-	assertContainerProbeParity(t, ffprobe, tagged, false)
-	if got := tryContainerProbe(t.Context(), ffprobe, tagged, true); got != nil {
-		t.Fatal("used MP4 color tags without a matching HEVC transfer")
+	// FFprobe versions disagree when only the container declares colors.
+	for _, tag := range []struct{ transfer, primaries, matrix string }{
+		{"smpte2084", "bt2020", "bt2020nc"},
+		{"arib-std-b67", "bt2020", "bt2020nc"},
+		{"bt709", "bt709", "bt709"},
+	} {
+		t.Run(tag.transfer, func(t *testing.T) {
+			tagged := filepath.Join(dir, tag.transfer+".mp4")
+			runProbeFixtureFFmpeg(t, ffmpeg, "-i", source, "-c", "copy", "-color_trc", tag.transfer,
+				"-color_primaries", tag.primaries, "-colorspace", tag.matrix, "-color_range", "tv", "-movflags", "+write_colr", tagged)
+			assertContainerProbeParity(t, ffprobe, tagged, false)
+			if tryContainerProbe(t.Context(), ffprobe, tagged, true) != nil {
+				t.Fatal("used MP4 color tags without matching HEVC color information")
+			}
+		})
 	}
 }
 
@@ -520,6 +620,7 @@ func TestPreverifiedTailRequiresSameFileRevision(t *testing.T) {
 	raw := &ffprobeOutput{
 		Format:  ffprobeFormat{FormatName: "mov,mp4,m4a,3gp,3g2,mj2", Duration: "20"},
 		Streams: []ffprobeStream{{CodecType: "audio"}},
+		Packets: []tailPacket{{StreamIndex: 0, PTS: "15.5"}},
 	}
 	write := func(t *testing.T, path, content string) {
 		t.Helper()
@@ -565,6 +666,14 @@ func TestPreverifiedTailRequiresSameFileRevision(t *testing.T) {
 			}
 			if !errors.Is(err, want) {
 				t.Fatalf("tail check after %s = %v, want %v", change, err, want)
+			}
+			tail.whole, tail.seek = false, 15
+			if change == "earlier seek" {
+				tail.seek = 16
+			}
+			err = checkMediaReachesEnd(t.Context(), ffprobe, path, raw, defaultProbeLimits, tail)
+			if !errors.Is(err, want) {
+				t.Fatalf("packet check after %s = %v, want %v", change, err, want)
 			}
 		})
 	}

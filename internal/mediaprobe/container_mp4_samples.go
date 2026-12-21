@@ -132,6 +132,14 @@ func (m mp4SampleTables) readSamples(ctx context.Context, t *mp4ProbeTrack, stor
 	if !ok {
 		return false
 	}
+	// Keep at most 32 KiB of offsets per EAC3 track. A six-block
+	// syncframe spans 1536 samples. An edit must leave the first one
+	// visible so the opening frame matches FFprobe's decoder input.
+	if storage.size() <= maxTailReadBytes && t.kind == streamAudio && string(t.entry[:4]) == mp4EAC3 &&
+		walk.sampleSize >= 128 && walk.sampleSize <= 4096 && t.sampleCount <= 4096 && edit.skip < 1536 &&
+		len(stts) == 8 && be.Uint32(stts[4:]) == 1536 {
+		t.eac3Offsets = make([]int64, t.sampleCount)
+	}
 	walk.edit = edit
 	*samplesLeft -= t.sampleCount
 	if !walk.readChunks(ctx, chunks, stsc, m.offsetWidth, storage) || !walk.finish() {
@@ -236,6 +244,9 @@ func (w *mp4Samples) sample(offset, storageEnd int64) (int64, bool) {
 	span := byteSpan{start: offset, end: offset + n}
 	if w.seen == 0 {
 		t.first = span
+	}
+	if t.eac3Offsets != nil {
+		t.eac3Offsets[w.seen] = offset
 	}
 	delta, pts := w.timeRuns.next(), w.clock
 	if delta == 0 && (t.kind != streamSubtitle || w.seen != t.sampleCount-1) {

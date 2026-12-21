@@ -17,6 +17,7 @@ import (
 	"golang.org/x/sync/singleflight"
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
+	"github.com/Silo-Server/silo-server/internal/mediacontainer"
 	"github.com/Silo-Server/silo-server/internal/mediaprobe"
 	"github.com/Silo-Server/silo-server/internal/processmetrics"
 )
@@ -39,7 +40,7 @@ func containerProbeFormat(filePath string) string {
 func canReadContainer(ffprobePath, path string, limits probeLimits) bool {
 	base := filepath.Base(ffprobePath)
 	return (base == "ffprobe" || base == "ffprobe.exe") && !fspath.IsRelayed(path) &&
-		!limits.unsettledTailFails && len(limits.inputOptions) == 0 && limits.probe == defaultProbeLimits.probe
+		len(limits.inputOptions) == 0 && limits.probe == defaultProbeLimits.probe
 }
 
 type preverifiedTail struct {
@@ -52,14 +53,20 @@ type preverifiedTail struct {
 	readPQ bool
 }
 
-func (t preverifiedTail) sameFile(ctx context.Context, path string) bool {
-	if t.info == nil {
-		return false
-	}
+func probeFileInfo(ctx context.Context, path string) (os.FileInfo, error) {
 	statCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	info, err := containerRevisionOpens.StatOpenContext(statCtx, path)
-	return err == nil && info.Size() == t.info.Size() && info.ModTime().Equal(t.info.ModTime()) && fspath.SameFile(info, t.info)
+	return containerRevisionOpens.StatOpenContext(statCtx, path)
+}
+
+func (t preverifiedTail) matches(info os.FileInfo) bool {
+	return t.info != nil && info != nil && info.Size() == t.info.Size() &&
+		info.ModTime().Equal(t.info.ModTime()) && fspath.SameFile(info, t.info)
+}
+
+func (t preverifiedTail) sameFile(ctx context.Context, path string) bool {
+	info, err := probeFileInfo(ctx, path)
+	return err == nil && t.matches(info)
 }
 
 func readProbeContainer(ctx context.Context, path, format string) (mediaprobe.ContainerProbeResult, os.FileInfo, error) {
@@ -115,13 +122,31 @@ func tryContainerProbeWithTail(ctx context.Context, ffprobePath, path string, li
 		if !mediaprobe.IsPrimaryVideoStream(*s) {
 			continue
 		}
+		var opening []openingFrame
+		if !primary && format == mediaprobe.MP4Format && tail.whole && parseFloat(s.StartTime)-p.Start >= 5 {
+			// The index proves the sample exists but it may not decode.
+			// Keep the native facts for the other tracks on success.
+			deep, err := probeDelayedPicture(ctx, ffprobePath, path, s.Index)
+			if err != nil {
+				return nil, preverifiedTail{}, err
+			}
+			if !tail.sameFile(ctx, path) || deep != nil && !sameVideoTrack(*s, deep.Streams[0]) {
+				return nil, preverifiedTail{}, errMP4Changed
+			}
+			if deep == nil {
+				// Keep the opening identity across the fallback, but require
+				// FFprobe to check the end independently.
+				return nil, preverifiedTail{info: info, format: format}, errContainerProbe
+			}
+			opening = deep.Frames
+		}
 		if !primary && readFrameSideData && mediaprobe.NeedsFrameSideData(*s) {
 			// Keep the stream probe for Dolby Vision and other layouts.
 			// Matroska stream and frame color tags can disagree.
-			if format != mediaprobe.MP4Format || s.CodecName != "hevc" || len(s.SideDataList) != 0 {
+			if format != mediaprobe.MP4Format || s.CodecName != "hevc" && len(opening) == 0 || len(s.SideDataList) != 0 {
 				return nil, tail, errContainerProbe
 			}
-			if err := applyPrimaryVideoFrameSideData(ctx, ffprobePath, path, p.Streams, nil); err != nil {
+			if err := applyPrimaryVideoFrameSideData(ctx, ffprobePath, path, p.Streams, opening); err != nil {
 				return nil, preverifiedTail{}, err
 			}
 			if !tail.sameFile(ctx, path) {
@@ -165,6 +190,128 @@ func tryContainerProbeWithTail(ctx context.Context, ffprobePath, path string, li
 		}
 	}
 	return probe, tail, nil
+}
+
+// FFprobe can finish its first five seconds on audio alone. Recover
+// missing video facts only after checking the tail with the original
+// timestamps. A marked file still needs its independent packet check.
+func recoverDelayedMP4Video(ctx context.Context, ffprobePath, path string, raw *ffprobeOutput, tail preverifiedTail) error {
+	// Select a track by its index. The earliest picture in a movie
+	// with multiple angles may belong to a different stream.
+	const maxAngles = 4
+	var delayed []int
+	start, duration := parseFloat(raw.Format.StartTime), parseFloat(raw.Format.Duration)
+	for i, s := range raw.Streams {
+		if !mediaprobe.IsPrimaryVideoStream(s) || s.PixFmt != "" {
+			continue
+		}
+		delay := parseFloat(s.StartTime) - start
+		if delay >= 5 && delay < duration && mediaprobe.NormalizeVideoTrack(s).BitDepth == 0 {
+			delayed = append(delayed, i)
+			if len(delayed) == maxAngles {
+				break
+			}
+		}
+	}
+	if len(delayed) == 0 {
+		return nil
+	}
+	if !tail.whole {
+		whole, err := tail.verifyMarkedMP4(ctx, ffprobePath, path)
+		if err != nil || !whole {
+			return err
+		}
+	}
+	// Bound all optional picture reads together. The verified MP4
+	// media fits within the container reader's 16 MiB limit.
+	ctx, cancel := context.WithTimeout(ctx, frameSideDataProbeTimeout)
+	defer cancel()
+	for _, i := range delayed {
+		s := &raw.Streams[i]
+		deep, err := probeDelayedPicture(ctx, ffprobePath, path, s.Index)
+		if err != nil {
+			return err
+		}
+		if deep == nil {
+			continue
+		}
+		v := deep.Streams[0]
+		if deep.Format.FormatName != raw.Format.FormatName || deep.Format.Size != raw.Format.Size ||
+			deep.Format.StartTime != raw.Format.StartTime || deep.Format.Duration != raw.Format.Duration ||
+			strconv.FormatInt(tail.info.Size(), 10) != raw.Format.Size || !sameVideoTrack(*s, v) {
+			return errMP4Changed
+		}
+		// Preserve FFprobe's original track identities, labels and side data.
+		s.PixFmt, s.BitsPerRawSample = v.PixFmt, v.BitsPerRawSample
+		s.Profile, s.Level, s.FieldOrder = v.Profile, v.Level, v.FieldOrder
+		s.ColorRange, s.ColorSpace = v.ColorRange, v.ColorSpace
+		s.ColorPrimaries, s.ColorTransfer = v.ColorPrimaries, v.ColorTransfer
+		if raw.Frames == nil {
+			raw.Frames = deep.Frames
+		}
+	}
+	return nil
+}
+
+// Marked files bypass the native reader at startup. Before extending
+// analysis, require a complete media read on the same revision.
+func (t preverifiedTail) verifyMarkedMP4(ctx context.Context, ffprobePath, path string) (bool, error) {
+	if _, ok := readFFprobeRevision(ctx, ffprobePath); !ok {
+		return false, nil
+	}
+	result, info, err := readProbeContainer(ctx, path, mediaprobe.MP4Format)
+	if err != nil {
+		return false, err
+	}
+	if !t.matches(info) {
+		return false, errMP4Changed
+	}
+	return result.Whole, nil
+}
+
+func sameVideoTrack(s, v ffprobeStream) bool {
+	id := canonicalContainerTrackID(string(s.ID))
+	return id != "" && id == canonicalContainerTrackID(string(v.ID)) && mediaprobe.IsPrimaryVideoStream(v) &&
+		v.Index == s.Index && v.CodecName == s.CodecName && v.StartTime == s.StartTime && v.Width == s.Width && v.Height == s.Height
+}
+
+var errMP4Changed = errors.New("MP4 changed during video analysis")
+
+// A longer analysis can infer a pixel format from damaged packets. Require
+// one clean decoded picture before trusting the additional stream fields.
+func probeDelayedPicture(ctx context.Context, ffprobePath, path string, index int) (*ffprobeOutput, error) {
+	runCtx, cancel := context.WithTimeout(ctx, frameSideDataProbeTimeout)
+	defer cancel()
+	cmd := fspath.CommandContext(runCtx, ffprobePath,
+		"-v", "error", "-read_intervals", "%+#1", "-select_streams", strconv.Itoa(index),
+		"-analyzeduration", "120000000", "-probesize", "16777216", "-err_detect", "explode",
+		"-protocol_whitelist", "file", "-format_whitelist", mediacontainer.FormatWhitelist(),
+		"-print_format", "json", "-show_entries",
+		"format=format_name,size,start_time,duration:stream=index,id,codec_type,codec_name,width,height,start_time,"+
+			"pix_fmt,bits_per_raw_sample,profile,level,field_order,color_range,color_space,color_primaries,color_transfer:"+
+			"frame=media_type,stream_index,color_range:frame_side_data=side_data_type", path)
+	cmd.WaitDelay = defaultProbeLimits.waitDelay
+	out := cappedBuffer{limit: truncationReadMaxOutput}
+	diagnostics := cappedBuffer{limit: truncationReadMaxOutput}
+	cmd.Stdout, cmd.Stderr = &out, &diagnostics
+	err := cmd.Run()
+	processmetrics.Record(processmetrics.Probe, cmd.ProcessState, err, runCtx.Err())
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if accessErr := probeStderrAccessFailure(diagnostics.buf.Bytes()); accessErr != nil {
+		return nil, accessErr
+	}
+	if err != nil || diagnostics.buf.Len() > 0 {
+		// An optional read cannot turn a successful opening into a rejection.
+		return nil, nil
+	}
+	var deep ffprobeOutput
+	if json.Unmarshal(out.buf.Bytes(), &deep) != nil || len(deep.Streams) != 1 || len(deep.Frames) != 1 ||
+		deep.Frames[0].MediaType != codecTypeVideo || deep.Frames[0].Index == nil || *deep.Frames[0].Index != index {
+		return nil, nil
+	}
+	return &deep, nil
 }
 
 func probeSeconds(value float64) string { return strconv.FormatFloat(value, 'f', 6, 64) }
