@@ -142,9 +142,13 @@ describe("EnginePlayer", () => {
     vi.restoreAllMocks();
   });
 
-  function start(onFailure = vi.fn(), muted = false) {
+  function start(
+    onFailure = vi.fn(),
+    muted = false,
+    video: Partial<EngineSourceSpec["video"]> = {},
+  ) {
     const player = new EnginePlayer({
-      source: { ...source },
+      source: { ...source, video: { ...source.video, ...video } },
       surface: document.createElement("div"),
       element,
       volume: 1,
@@ -498,6 +502,36 @@ describe("EnginePlayer", () => {
     player.destroy();
   });
 
+  it("fails the route when software decoding cannot keep up with fast playback", async () => {
+    audioOutput.resumes = true;
+    audioOutput.state = "suspended";
+    audioOutput.contextTime = 0;
+    const { player, worker, onFailure } = start(vi.fn(), false, { softwareHEVC: true });
+    await open(worker, true);
+    worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(0) });
+    worker.emit({ type: "audio-buffered", generation: worker.generation });
+    await settle();
+    await player.play();
+    (player as unknown as { onWorklet(message: unknown): void }).onWorklet({
+      type: "clock",
+      generation: worker.generation,
+      contextTime: 0,
+      mediaTime: 0,
+      advancing: true,
+    });
+    audioOutput.contextTime = 2;
+    await vi.advanceTimersByTimeAsync(100);
+    expect(onFailure).not.toHaveBeenCalled();
+    audioOutput.contextTime = 4;
+    await vi.advanceTimersByTimeAsync(100);
+    // A read failure would reconnect to the decoder that is too slow.
+    expect(onFailure).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ classification: "browser_engine_video_decode_failed" }),
+    );
+    audioOutput.contextTime = 0;
+    player.destroy();
+  });
+
   it("stops the clock on pause once the audio has drained, even after decoding ended", async () => {
     audioOutput.resumes = true;
     audioOutput.state = "suspended";
@@ -677,59 +711,63 @@ describe("EnginePlayer", () => {
     player.destroy();
   });
 
-  it.each([true, false])(
-    "gives interrupted audio a fresh deadline on resume (presentation ticks during interruption: %s)",
-    async (ticks) => {
-      audioOutput.state = "running";
-      const { player, worker, onFailure } = start();
-      await open(worker, true);
-      feed(worker, 0.2);
+  it.each<[string, AudioContextState[], boolean]>([
+    ["an interruption with presentation ticks", ["interrupted", "running"], true],
+    ["an interruption without ticks", ["interrupted", "running"], false],
+    ["an interruption that leaves audio suspended", ["interrupted", "suspended"], true],
+    ["sleep that changes no audio state", [], false],
+  ])("gives audio a fresh deadline after %s", async (_name, [held, resumed], ticks) => {
+    audioOutput.state = "running";
+    const { player, worker, onFailure } = start();
+    await open(worker, true);
+    feed(worker, 0.2);
+    await settle();
+    const create = vi.mocked(EngineAudioOutput.create);
+    const audio: EngineAudioOutput = await create.mock.results.at(-1)!.value;
+    const { EngineAudioOutput: Output } =
+      await vi.importActual<typeof import("./audioOutput")>("./audioOutput");
+    // The last output timestamp remains unchanged while the OS holds audio.
+    Object.assign(audio.context, {
+      currentTime: 1.01,
+      outputLatency: 0.01,
+      getOutputTimestamp: () => ({ contextTime: 1, performanceTime: 1000 }),
+    });
+    audio.audibleContextTime = Output.prototype.audibleContextTime.bind(audio);
+    const changeState = (state: AudioContextState) => {
+      audioOutput.state = state;
+      audio.context.onstatechange?.(new Event("statechange"));
+    };
+    const time = vi.spyOn(performance, "now").mockReturnValue(1_000);
+    await player.play();
+    create.mock.lastCall![2]({
+      type: "clock",
+      generation: worker.generation,
+      contextTime: 1,
+      mediaTime: 0.08,
+      advancing: true,
+      rate: 1,
+    });
+    const generation = worker.generation;
+    if (held) changeState(held);
+    time.mockReturnValue(22_000);
+    if (ticks) await settle();
+    if (resumed) changeState(resumed);
+    document.dispatchEvent(new Event("visibilitychange"));
+    await settle();
+    expect(onFailure).not.toHaveBeenCalled();
+    expect(player.paused).toBe(false);
+    expect(player.currentTime).toBeCloseTo(0.08);
+    expect(worker.generation).toBe(generation);
+    // A later worklet stall still fails over.
+    for (const now of [29_000, 36_000, 43_000]) {
+      time.mockReturnValue(now);
       await settle();
-      const create = vi.mocked(EngineAudioOutput.create);
-      const audio: EngineAudioOutput = await create.mock.results.at(-1)!.value;
-      const { EngineAudioOutput: Output } =
-        await vi.importActual<typeof import("./audioOutput")>("./audioOutput");
-      // The last output timestamp remains unchanged while the OS holds audio.
-      Object.assign(audio.context, {
-        currentTime: 1.01,
-        outputLatency: 0.01,
-        getOutputTimestamp: () => ({ contextTime: 1, performanceTime: 1000 }),
-      });
-      audio.audibleContextTime = Output.prototype.audibleContextTime.bind(audio);
-      const changeState = (state: AudioContextState) => {
-        audioOutput.state = state;
-        audio.context.onstatechange?.(new Event("statechange"));
-      };
-      const time = vi.spyOn(performance, "now").mockReturnValue(1_000);
-      await player.play();
-      create.mock.lastCall![2]({
-        type: "clock",
-        generation: worker.generation,
-        contextTime: 1,
-        mediaTime: 0.08,
-        advancing: true,
-        rate: 1,
-      });
-      const generation = worker.generation;
-      changeState("interrupted");
-      time.mockReturnValue(22_000);
-      if (ticks) await settle();
-      changeState("running");
-      document.dispatchEvent(new Event("visibilitychange"));
-      await settle();
-      expect(onFailure).not.toHaveBeenCalled();
-      expect(player.paused).toBe(false);
-      expect(player.currentTime).toBeCloseTo(0.08);
-      expect(worker.generation).toBe(generation);
-      // A later worklet stall still fails over.
-      time.mockReturnValue(43_000);
-      await settle();
-      expect(onFailure).toHaveBeenCalledWith(
-        expect.objectContaining({ classification: "browser_engine_audio_output_failed" }),
-      );
-      player.destroy();
-    },
-  );
+    }
+    expect(onFailure).toHaveBeenCalledWith(
+      expect.objectContaining({ classification: "browser_engine_audio_output_failed" }),
+    );
+    player.destroy();
+  });
 
   it("fails over immediately if the worklet crashes before playback starts", async () => {
     const { player, worker, onFailure } = start();

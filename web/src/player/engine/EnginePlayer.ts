@@ -36,6 +36,8 @@ const READINESS_TIMEOUT_MS = 20_000;
 const STALL_TIMEOUT_MS = 20_000;
 /** How long a stalled worker has to answer before its decoder counts as hung. */
 const WORKER_REPLY_TIMEOUT_MS = 2_000;
+/** A presentation step this late means the page itself was asleep or frozen. */
+const PAGE_SUSPENDED_MS = 10_000;
 /** While the tab is hidden, due frames are still released at this cadence. */
 const HIDDEN_TICK_MS = 100;
 // Paused with its picture up, the engine has nothing to present, so the loop
@@ -44,6 +46,8 @@ const HIDDEN_TICK_MS = 100;
 const IDLE_TICK_MS = 250;
 /** Video further behind the clock than this on return to the tab is re-synced. */
 const RESYNC_LAG_SECONDS = 2;
+/** Software-decoded video this far behind live audio means the decoder is too slow for the speed. */
+const SOFTWARE_LAG_SECONDS = 3;
 /** Without audio, a frame this overdue means the decoder is starved. */
 const VIDEO_STALL_SECONDS = 0.25;
 /** Video decoder errors one session restarts decoding after before failing over. */
@@ -203,6 +207,7 @@ export class EnginePlayer {
   private stall: { message: string; timer: ReturnType<typeof setTimeout> } | null = null;
   /** When the current wait for data began, while playing; null otherwise. */
   private waitingSince: number | null = null;
+  private lastAdvance = 0;
   private lastTimeupdate = 0;
   private lastProgress = 0;
   private callbacks = new Map<number, VideoFrameRequestCallback>();
@@ -704,13 +709,9 @@ export class EnginePlayer {
         this.audio = null;
         return;
       }
-      // The page can miss every presentation tick during an OS interruption.
-      // Give the worklet time to report again once the context resumes.
-      this.audio.context.onstatechange = () => {
-        if (this.audioClockAt === null || this.audio?.context.state !== "running") return;
-        this.audioClockAt = performance.now();
-        this.waitingSince = null;
-      };
+      // An OS interruption holds the audio without stopping the page. Give
+      // the worklet time to report again in whatever state follows it.
+      this.audio.context.onstatechange = () => this.restartStallTimers();
       this.audio.setVolume(this.volumeValue, this.mutedValue);
       this.audio.setRate(this.rateValue);
       const port = this.audio.connect();
@@ -1015,11 +1016,20 @@ export class EnginePlayer {
     this.hiddenTimer = null;
   }
 
+  /** Time the page or the audio spent suspended says nothing about the stream. */
+  private restartStallTimers(): void {
+    this.waitingSince = null;
+    if (this.audioClockAt !== null) this.audioClockAt = performance.now();
+  }
+
   /** One presentation step; `draw` is false while the tab is hidden. */
   private advance(draw: boolean): void {
     if (this.failed) return;
     const clock = this.clock;
     if (!clock) return;
+    const steppedAt = performance.now();
+    if (steppedAt - this.lastAdvance > PAGE_SUSPENDED_MS) this.restartStallTimers();
+    this.lastAdvance = steppedAt;
     if (this.audioClockAt !== null && this.audio?.context.state === "interrupted") return;
     if (this.waitingValue && !this.pausedValue && !this.seekingValue) {
       this.waitingSince ??= performance.now();
@@ -1068,16 +1078,20 @@ export class EnginePlayer {
           now > this.shown.timestamp + Math.max(this.shown.duration, 0.04) + VIDEO_STALL_SECONDS;
         clock.setRunning(!overdue);
         this.setWaiting(overdue);
-      } else if (
-        this.shown &&
-        this.queue.length === 0 &&
-        !this.videoEnded &&
-        now - this.shownUntil() > STALL_TIMEOUT_MS / 1000
-      ) {
+      } else if (this.shown && this.queue.length === 0 && !this.videoEnded) {
         // Live audio keeps the clock going when video stops arriving, so the
         // stall shows as a picture that has fallen this far behind it.
-        this.failStalled("The browser engine stopped receiving video.");
-        return;
+        const behind = now - this.shownUntil();
+        // The worker checks its speed against normal playback only. A hidden
+        // tab falls behind for other reasons and seeks when it returns.
+        if (draw && this.source.video.softwareHEVC && behind > SOFTWARE_LAG_SECONDS) {
+          this.fail(ENGINE_VIDEO_DECODE_FAILED, "The software decoder fell behind playback.");
+          return;
+        }
+        if (behind > STALL_TIMEOUT_MS / 1000) {
+          this.failStalled("The browser engine stopped receiving video.");
+          return;
+        }
       }
     }
 
