@@ -71,14 +71,14 @@ func replaceableArtworkSource(sourcePath string) bool {
 type childBaseText struct {
 	title, overview *string
 	standIn         func(title string) bool
-	// originalOnly is SeasonResult.originalOnly.
-	originalOnly bool
+	// originalLanguage is SeasonResult.originalLanguage.
+	originalLanguage string
 }
 
 func seasonBaseText(season *SeasonResult) childBaseText {
 	return childBaseText{&season.Title, &season.Overview, func(title string) bool {
 		return titleutil.IsNumberedSeasonTitle(title, season.SeasonNumber)
-	}, season.originalOnly}
+	}, season.originalLanguage}
 }
 
 // storedSeasonBaseText is seasonBaseText for a stored season, whose "Specials"
@@ -95,7 +95,7 @@ func storedSeasonBaseText(season *SeasonResult) childBaseText {
 func episodeBaseText(episode *EpisodeResult) childBaseText {
 	return childBaseText{&episode.Title, &episode.Overview, func(title string) bool {
 		return realStoredText(title, episode.EpisodeNumber) == ""
-	}, episode.originalOnly}
+	}, episode.originalLanguage}
 }
 
 func (t childBaseText) hasTitle() bool {
@@ -141,11 +141,18 @@ func yieldBaseText(stored, provider childBaseText, storedLanguage, language stri
 		}
 		return language
 	}
+	if original := baseMetadataLanguage(provider.originalLanguage); original != "" && original == baseMetadataLanguage(storedLanguage) {
+		// The row's own language has news while language has nothing yet.
+		if stored.hasTitle() && !provider.hasTitle() {
+			*provider.title = ""
+		}
+		return storedLanguage
+	}
 	if stored.hasText() {
 		// The provider may have nothing in language yet, or only a part.
 		unanswered := (stored.hasTitle() && !provider.hasTitle()) ||
 			(strings.TrimSpace(*stored.overview) != "" && strings.TrimSpace(*provider.overview) == "")
-		if !provider.hasText() || provider.originalOnly || (unanswered && !keep(*stored.title, *stored.overview)) {
+		if !provider.hasText() || provider.originalLanguage != "" || (unanswered && !keep(*stored.title, *stored.overview)) {
 			*provider.title, *provider.overview = "", ""
 			return storedLanguage
 		}
@@ -155,20 +162,33 @@ func yieldBaseText(stored, provider childBaseText, storedLanguage, language stri
 	return language
 }
 
-// markOriginalOnly marks the seasons and episodes that have no text in requested
-// or in the fallback language, only in the show's original one. With the
-// fallback off the original language is wanted, so nothing is marked.
-func (s *MetadataService) markOriginalOnly(seasons []SeasonResult, episodes []EpisodeResult, requested string) {
+// markOriginalText sets originalLanguage on the seasons and episodes that have
+// no text in requested or in the fallback language, only in the show's original
+// one. With the fallback off the original language is wanted, so none is set.
+func (s *MetadataService) markOriginalText(seasons []SeasonResult, episodes []EpisodeResult, requested string) {
 	fallback := s.FallbackLanguage()
 	if fallback == "" {
 		return
 	}
 	for i := range seasons {
-		seasons[i].originalOnly = !seasonAnswered(seasons[i], requested) && !seasonAnswered(seasons[i], fallback)
+		if season := &seasons[i]; !seasonAnswered(*season, requested) && !seasonAnswered(*season, fallback) {
+			season.originalLanguage = originalTextLanguage(season.Title, season.TitleLanguage, season.OverviewLanguage, requested)
+		}
 	}
 	for i := range episodes {
-		episodes[i].originalOnly = !episodeAnswered(episodes[i], requested) && !episodeAnswered(episodes[i], fallback)
+		if episode := &episodes[i]; !episodeAnswered(*episode, requested) && !episodeAnswered(*episode, fallback) {
+			episode.originalLanguage = originalTextLanguage(episode.Title, episode.TitleLanguage, episode.OverviewLanguage, requested)
+		}
 	}
+}
+
+// originalTextLanguage is the title's language, or the overview's when the
+// title is empty or only a stand-in, which providers don't mark.
+func originalTextLanguage(title, titleLanguage, overviewLanguage, requested string) string {
+	if isForeignText(title, titleLanguage, requested) {
+		return titleLanguage
+	}
+	return overviewLanguage
 }
 
 // keepSeasonText stores a season's text in language in its localization row,

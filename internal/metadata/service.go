@@ -3457,7 +3457,7 @@ func (s *MetadataService) mergeAndPersist(
 		req.fallback.applyToItem(accumulator, req.Language, existingItem, keepStoredTitle)
 		req.fallback.applyToChildren(seasons, episodes, req.Language, contentID)
 		if keepsText {
-			s.markOriginalOnly(seasons, episodes, req.Language)
+			s.markOriginalText(seasons, episodes, req.Language)
 		}
 	case fallbackLanguage != "":
 		// Text a provider marked as another language is no translation: the
@@ -5694,9 +5694,9 @@ func (s *MetadataService) refreshSeriesChildTarget(
 			if err := s.fillTargetChildText(ctx, series, providerIDs, folderID, language, seasonNumber, episodeNumber, childCtx, seasons, episodes, mode, mergeMode, reset); err != nil {
 				return err
 			}
-			if !resets {
-				s.markOriginalOnly(seasons, episodes, language)
-			}
+			// A reset has emptied its target by the merge, so this only
+			// protects the other rows of the answer.
+			s.markOriginalText(seasons, episodes, language)
 		} else if s.FallbackLanguage() != "" {
 			// Text a provider marked as another language is no translation.
 			dropForeignChildText(seasons, episodes, language)

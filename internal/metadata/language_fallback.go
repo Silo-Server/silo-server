@@ -256,9 +256,10 @@ func seasonAnswered(season SeasonResult, requested string) bool {
 		!textMissing(season.Overview, season.OverviewLanguage, requested)
 }
 
-// episodeAnswered is seasonAnswered for an episode.
+// episodeAnswered is seasonAnswered for an episode, whose title from the
+// library's own files stands even when it is only a number.
 func episodeAnswered(episode EpisodeResult, requested string) bool {
-	return (episodeBaseText(&episode).hasTitle() && !textMissing(episode.Title, episode.TitleLanguage, requested)) ||
+	return ((episode.titleLocal || episodeBaseText(&episode).hasTitle()) && !textMissing(episode.Title, episode.TitleLanguage, requested)) ||
 		!textMissing(episode.Overview, episode.OverviewLanguage, requested)
 }
 

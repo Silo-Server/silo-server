@@ -385,3 +385,84 @@ func TestNumberedSeasonNameLeavesFallbackName(t *testing.T) {
 		t.Errorf("season = %+v, %v, want Harbor kept", season, err)
 	}
 }
+
+// The series' language is now English, for which the provider only has the
+// original Japanese.
+func TestOriginalLanguageTextAndTheRowItMeets(t *testing.T) {
+	type row struct{ title, overview, language string }
+	overview := EpisodeResult{Title: "嵐", TitleLanguage: "ja", Overview: "港が閉まる。", OverviewLanguage: "ja"}
+	numbered := EpisodeResult{Title: "Episode 3", Overview: "港が閉まる。", OverviewLanguage: "ja"}
+	for _, tc := range []struct {
+		name    string
+		target  string
+		fetched EpisodeResult
+		stored  row
+		want    row
+	}{
+		{"a season reset leaves its episodes' text", RefreshTargetSeason, overview, row{"La tempête", "Le port ferme.", "fr"}, row{"La tempête", "Le port ferme.", "fr"}},
+		{"an episode reset takes what there is", RefreshTargetEpisode, overview, row{"La tempête", "Le port ferme.", "fr"}, row{"嵐", "港が閉まる。", "en"}},
+		{"a Japanese row follows its own language", "", overview, row{"あらし", "", "ja"}, row{"嵐", "港が閉まる。", "ja"}},
+		{"a Japanese row keeps its title over a number", "", numbered, row{"嵐", "", "ja"}, row{"嵐", "港が閉まる。", "ja"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.fetched.SeasonNumber, tc.fetched.EpisodeNumber = 5, 3
+			provider := &languageTextProvider{slug: "tvdb", types: []string{"series"},
+				seasons:  map[string][]SeasonResult{"en": {{SeasonNumber: 5, Title: "Harbor", Overview: "A season."}}},
+				episodes: map[string][]EpisodeResult{"en": {tc.fetched}, "fr": {tc.fetched}},
+			}
+			h, seriesID, seasonID, episodeID := childResetHarness(t, provider)
+			h.service.SetFallbackLanguage("en")
+			h.itemRepo.items[seriesID].DefaultMetadataLanguage = "en"
+			episode, err := h.service.episodeRepo.GetBySeriesAndNumber(t.Context(), seriesID, 5, 3)
+			if err != nil {
+				t.Fatal(err)
+			}
+			episode.Title, episode.Overview, episode.DefaultMetadataLanguage, episode.LockedFields = tc.stored.title, tc.stored.overview, tc.stored.language, nil
+			if err := h.service.episodeRepo.Upsert(t.Context(), episode); err != nil {
+				t.Fatal(err)
+			}
+			switch tc.target {
+			case RefreshTargetSeason:
+				err = h.service.ResetTargetForLibrary(t.Context(), tc.target, seasonID, 0)
+			case RefreshTargetEpisode:
+				err = h.service.ResetTargetForLibrary(t.Context(), tc.target, episodeID, 0)
+			default:
+				err = h.service.RefreshTargetForLibrary(t.Context(), RefreshTargetEpisode, episodeID, 0)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if episode, err = h.service.episodeRepo.GetBySeriesAndNumber(t.Context(), seriesID, 5, 3); err != nil {
+				t.Fatal(err)
+			}
+			if got := (row{episode.Title, episode.Overview, episode.DefaultMetadataLanguage}); got != tc.want {
+				t.Errorf("episode = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+// A title from the library's own files stands even when it is only a number.
+func TestLocalNumberedTitleStandsOverFallbackTitle(t *testing.T) {
+	fallback := &languageTextProvider{slug: "tvdb", types: []string{"series"},
+		episodes: map[string][]EpisodeResult{"en": {{SeasonNumber: 5, EpisodeNumber: 3, Title: "The Storm", Overview: "The harbor closes."}}},
+	}
+	h, seriesID, _, episodeID := childResetHarness(t, fallback)
+	h.service.staticProviders = []Provider{&localEpisodeStubProvider{episodes: []EpisodeResult{{SeasonNumber: 5, EpisodeNumber: 3, Title: "Épisode 3"}}}, fallback}
+	h.service.SetFallbackLanguage("en")
+	h.itemRepo.items[seriesID].DefaultMetadataLanguage = "fr"
+	episode, err := h.service.episodeRepo.GetBySeriesAndNumber(t.Context(), seriesID, 5, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	episode.Title, episode.Overview, episode.DefaultMetadataLanguage, episode.LockedFields = "Old title", "Old overview.", "en", nil
+	if err := h.service.episodeRepo.Upsert(t.Context(), episode); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.service.RefreshTargetForLibrary(t.Context(), RefreshTargetEpisode, episodeID, 0); err != nil {
+		t.Fatal(err)
+	}
+	if episode, err = h.service.episodeRepo.GetBySeriesAndNumber(t.Context(), seriesID, 5, 3); err != nil || episode.Title != "Épisode 3" || episode.Overview != "The harbor closes." {
+		t.Errorf("episode = %+v, %v, want the file's title with the English overview", episode, err)
+	}
+}
