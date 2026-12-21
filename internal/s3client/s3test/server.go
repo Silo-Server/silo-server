@@ -37,9 +37,6 @@ type Server struct {
 	// maxPart is the largest multipart part received.
 	maxPart int64
 	parts   int
-	// partDelay holds each part upload before it is answered, as a distant
-	// endpoint's request latency does.
-	partDelay time.Duration
 	// partsInFlight and maxPartsInFlight count part uploads being served at
 	// once (see MaxPartsInFlight).
 	partsInFlight    int
@@ -144,13 +141,6 @@ func (s *Server) Parts() (count int, largest int64) {
 	return s.parts, s.maxPart
 }
 
-// DelayParts holds every multipart part upload for d before answering it.
-func (s *Server) DelayParts(d time.Duration) {
-	s.mu.Lock()
-	s.partDelay = d
-	s.mu.Unlock()
-}
-
 // HoldParts holds every multipart part upload until n part uploads are in
 // flight at once, or for at most timeout. An uploader that sends parts in
 // parallel reaches n however slowly its requests arrive; one that sends them
@@ -247,7 +237,6 @@ func (s *Server) multipart(w http.ResponseWriter, r *http.Request, bucketName, k
 		s.mu.Lock()
 		s.partsInFlight++
 		s.maxPartsInFlight = max(s.maxPartsInFlight, s.partsInFlight)
-		delay := s.partDelay
 		hold, holdTimeout, peers := s.holdFor, s.holdTimeout, s.peersArrived
 		if hold > 0 && s.partsInFlight >= hold {
 			select {
@@ -257,7 +246,6 @@ func (s *Server) multipart(w http.ResponseWriter, r *http.Request, bucketName, k
 			}
 		}
 		s.mu.Unlock()
-		time.Sleep(delay)
 		if hold > 0 {
 			select {
 			case <-peers:

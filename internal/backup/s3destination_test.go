@@ -389,17 +389,22 @@ func TestBucketUploadsSendPartsInParallel(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/sized=%v", name, sized), func(t *testing.T) {
 				srv := s3test.New(t, testBucket)
 				dest := open(srv)
+				// Each part waits for a second one, so a parallel upload shows
+				// two in flight however slow the runner is. A sequential one
+				// waits out the timeout on every part, which is why the
+				// unsized cases take about 2 s each.
 				if sized {
-					// Each part waits for a second one, so a parallel upload
-					// shows two in flight however slow the runner is.
 					srv.HoldParts(2, 5*time.Second)
 					dest = dest.(partSizer).withPartSize(defaultPartSize)
 				} else {
-					// A sequential upload never has two in flight; the delay
-					// gives a parallel one the chance to.
-					srv.DelayParts(50 * time.Millisecond)
+					srv.HoldParts(2, 250*time.Millisecond)
 				}
-				data := bytes.Repeat([]byte{7}, 6*defaultPartSize)
+				// Each part holds its own byte, so parts stored out of order
+				// don't match.
+				data := make([]byte, 0, 6*defaultPartSize)
+				for i := range 6 {
+					data = append(data, bytes.Repeat([]byte{byte(i + 1)}, defaultPartSize)...)
+				}
 				// A backup's body is a stream (target.put), which the uploader
 				// cannot seek or size.
 				if err := dest.Put(t.Context(), "backups/b/dump", io.MultiReader(bytes.NewReader(data))); err != nil {
