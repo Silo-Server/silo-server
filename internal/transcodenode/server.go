@@ -27,6 +27,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/buildinfo"
 	"github.com/Silo-Server/silo-server/internal/chapterthumbs"
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/ctxerr"
 	"github.com/Silo-Server/silo-server/internal/downloadprepare"
 	"github.com/Silo-Server/silo-server/internal/downloadstorage"
 	"github.com/Silo-Server/silo-server/internal/fspath"
@@ -3247,9 +3248,9 @@ func (s *Server) handleManifest(w http.ResponseWriter, r *http.Request) {
 	var manifest []byte
 	var err error
 	if r.URL.Query().Get(playback.SourceTimelineQueryParam) == "1" {
-		manifest, err = session.BuildSourceAlignedPlaybackManifest("segment/", r.URL.RawQuery)
+		manifest, err = session.BuildSourceAlignedPlaybackManifestContext(r.Context(), "segment/", r.URL.RawQuery)
 	} else {
-		manifest, err = session.BuildPlaybackManifest("segment/", r.URL.RawQuery)
+		manifest, err = session.BuildPlaybackManifestContext(r.Context(), "segment/", r.URL.RawQuery)
 	}
 	if errors.Is(err, playback.ErrManifestQueryTooLong) {
 		http.Error(w, "playlist request query too long", http.StatusBadRequest)
@@ -3260,7 +3261,7 @@ func (s *Server) handleManifest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		slog.ErrorContext(r.Context(), "get manifest", "component", "transcodenode", "error", err, "session", sessionID, "playback_session_id", session.Opts().LogSessionID())
+		slog.Log(r.Context(), ctxerr.LogLevel(r.Context(), err, slog.LevelError), "get manifest", "component", "transcodenode", "error", err, "session", sessionID, "playback_session_id", session.Opts().LogSessionID())
 		http.Error(w, "manifest not ready", http.StatusServiceUnavailable)
 		return
 	}
