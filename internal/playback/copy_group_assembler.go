@@ -497,7 +497,7 @@ func (a *copyGroupAssembler) checkEnd() error {
 var errGroupsMismatchPlan = errors.New("FFmpeg's keyframe groups don't match the keyframe playlist")
 
 // maxPlannedSegmentBytes bounds a segment even when assembly can stream
-// the media. A shifted run may still need all its groups in memory.
+// the media. Unusual box layouts can still require a whole group in memory.
 const maxPlannedSegmentBytes = 256 << 20
 
 // errPlannedSegmentTooLarge marks a group, or a segment's groups, larger than

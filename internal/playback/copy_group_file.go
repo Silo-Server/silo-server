@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io"
 	"iter"
-	"math"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -106,16 +105,17 @@ func (g copyGroupFile) copyMedia(w io.Writer, offset int64) error {
 
 func (run *copyGroupRun) streamFMP4() bool {
 	_, ok := run.reader.(*fmp4GroupReader)
-	return ok && math.Abs(run.shift) <= fmp4ShiftTolerance
+	return ok
 }
 
-// A seek can set the run's shift after the first groups were read. In
-// that case, reload their media before adjusting the decode times.
+// The run's shift is known only after its first groups have anchored
+// the timeline. Apply it here so the cached headers remain unmodified.
 func (run *copyGroupRun) joinGroups(w io.Writer, files []copyGroupFile, cached map[string][]byte) error {
 	if _, ts := run.reader.(mpegtsGroupReader); ts {
 		return joinMPEGTSPackets(w, run.tsPackets(files, cached), run.shift)
 	}
-	stream := run.streamFMP4()
+	reader, stream := run.reader.(*fmp4GroupReader)
+	out := fmp4GroupWriter{reader: reader, shift: run.shift}
 	var groups [][]byte
 	if !stream {
 		groups = make([][]byte, len(files))
@@ -127,7 +127,7 @@ func (run *copyGroupRun) joinGroups(w io.Writer, files []copyGroupFile, cached m
 		default:
 		}
 		data, ok := cached[g.path]
-		if !ok || (!stream && int64(len(data)) != g.info.Size()) {
+		if !ok {
 			var err error
 			data, err = g.read(stream)
 			if err != nil {
@@ -138,10 +138,14 @@ func (run *copyGroupRun) joinGroups(w io.Writer, files []copyGroupFile, cached m
 			groups[i] = data
 			continue
 		}
-		if err := writeFMP4Group(w, data, i == 0); err != nil {
+		if err := out.write(w, data, i == 0); err != nil {
 			return err
 		}
 		if int64(len(data)) == g.info.Size() {
+			continue
+		}
+		if out.dropMedia {
+			out.dropMedia = false
 			continue
 		}
 		if err := g.copyMedia(w, int64(len(data))); err != nil {
