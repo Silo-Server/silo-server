@@ -60,7 +60,7 @@ func parseQuiet(quietCSV string) []string {
 
 type bypassQuietKey struct{}
 
-// BypassQuiet preserves a diagnostic that has no other reporting path.
+// BypassQuiet preserves a diagnostic that has no reliable fallback.
 // The inner handler still applies its level and redaction rules.
 func BypassQuiet(ctx context.Context) context.Context {
 	return context.WithValue(ctx, bypassQuietKey{}, true)

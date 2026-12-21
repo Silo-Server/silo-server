@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/auditmutation"
+	"github.com/Silo-Server/silo-server/internal/logfilter"
 	"github.com/Silo-Server/silo-server/internal/logstream"
 )
 
@@ -54,7 +55,8 @@ func (c *Consumer) Run(ctx context.Context, ch <-chan LogEntry) {
 					"entries", f.Entries, "attempt", f.Attempt, "retry_in", f.RetryIn, "error", f.Err)
 				return
 			}
-			slog.ErrorContext(ctx, "activity log batch insert failed; entries dropped", "component", "activitylog",
+			// The operational log may be unavailable in the same database outage.
+			slog.ErrorContext(logfilter.BypassQuiet(ctx), "activity log batch insert failed; entries dropped", "component", "activitylog",
 				"entries", f.Entries, "attempt", f.Attempt, "error", f.Err)
 		},
 	}.Run(ctx, ch)
