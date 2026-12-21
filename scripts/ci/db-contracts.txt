@@ -667,6 +667,11 @@
 ./internal/watchsync TestUpsertHistoryExportsDB
 ./internal/watchsync TestUpsertHistoryExportsWaitsForSettlingWriterDB
 
+# User-initiated favorite and watchlist removals durably mark watch_provider_list_items
+# in the same PostgreSQL write without inferring removal from absence across catalog
+# reattribution or clobbering concurrent re-adds.
+./internal/watchsync TestMissedLocalListRemovalDB
+
 # A sync flow saves only its own bookkeeping: tokens refreshed meanwhile stay,
 # its cursors merge with the stored ones, only a deferral that has ended is
 # cleared, and a connection disconnected meanwhile is not restored.

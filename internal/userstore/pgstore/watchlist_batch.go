@@ -80,12 +80,28 @@ func (s *PostgresUserStore) updateWatchlistBatchOnce(
 	var added []string
 	if len(addIDs) > 0 {
 		rows, err := tx.Query(ctx, `
-			INSERT INTO user_watchlist (user_id, profile_id, media_item_id, added_at, promotion_source)
-			SELECT $1, $2, id, $4, NULL
-			FROM unnest($3::text[]) AS id
-			ORDER BY id
-			ON CONFLICT (user_id, profile_id, media_item_id) DO NOTHING
-			RETURNING media_item_id`,
+			WITH inserted AS (
+				INSERT INTO user_watchlist (user_id, profile_id, media_item_id, added_at, promotion_source)
+				SELECT $1, $2, id, $4, NULL
+				FROM unnest($3::text[]) AS id
+				ORDER BY id
+				ON CONFLICT (user_id, profile_id, media_item_id) DO NOTHING
+				RETURNING media_item_id
+			),
+			synced AS (
+				UPDATE watch_provider_list_items w
+				SET local_present = true,
+					last_seen_local_at = GREATEST(COALESCE(w.last_seen_local_at, $4), $4),
+					last_error = '',
+					updated_at = now()
+				FROM watch_provider_connections c, inserted i
+				WHERE w.connection_id = c.id
+				  AND c.user_id = $1
+				  AND c.profile_id = $2
+				  AND w.list_kind = 'watchlist'
+				  AND w.media_item_id = i.media_item_id
+			)
+			SELECT media_item_id FROM inserted`,
 			s.userID, profileID, addIDs, addedAt,
 		)
 		if err != nil {
@@ -109,6 +125,18 @@ func (s *PostgresUserStore) updateWatchlistBatchOnce(
 			), forgotten AS (
 				DELETE FROM watchlist_title_promotions p USING removed r
 				WHERE p.user_id = $1 AND p.profile_id = $2 AND p.media_item_id = r.media_item_id
+			), synced AS (
+				UPDATE watch_provider_list_items w
+				SET local_present = false,
+					last_removed_local_at = now(),
+					last_error = '',
+					updated_at = now()
+				FROM watch_provider_connections c, removed r
+				WHERE w.connection_id = c.id
+				  AND c.user_id = $1
+				  AND c.profile_id = $2
+				  AND w.list_kind = 'watchlist'
+				  AND w.media_item_id = r.media_item_id
 			)
 			SELECT media_item_id FROM removed`,
 			s.userID, profileID, removeIDs,

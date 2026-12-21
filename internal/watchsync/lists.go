@@ -47,9 +47,10 @@ type listBinding struct {
 
 	// Local list operations against the per-user store.
 	// localAdd reports whether the item was new to the local list.
-	localAdd    func(ctx context.Context, store userstore.UserStore, profileID, mediaItemID string, at time.Time) (bool, error)
-	localRemove func(ctx context.Context, store userstore.UserStore, profileID, mediaItemID string) error
-	localList   func(ctx context.Context, store userstore.UserStore, profileID string, limit, offset int) ([]listRow, error)
+	localAdd     func(ctx context.Context, store userstore.UserStore, profileID, mediaItemID string, at time.Time) (bool, error)
+	localRemove  func(ctx context.Context, store userstore.UserStore, profileID, mediaItemID string) error
+	localList    func(ctx context.Context, store userstore.UserStore, profileID string, limit, offset int) ([]listRow, error)
+	localPresent func(ctx context.Context, store userstore.UserStore, profileID string, mediaItemIDs []string) (map[string]bool, error)
 
 	setLastSync     func(update *ConnectionSyncUpdate, at time.Time)
 	setImportCounts func(run *SyncRun, found, imported int)
@@ -121,6 +122,9 @@ func (s *Service) favoritesBinding() listBinding {
 			}
 			return rows, nil
 		},
+		localPresent: func(ctx context.Context, store userstore.UserStore, profileID string, mediaItemIDs []string) (map[string]bool, error) {
+			return store.ListFavoritesByMediaItems(ctx, profileID, mediaItemIDs)
+		},
 		setLastSync: func(update *ConnectionSyncUpdate, at time.Time) { update.LastFavoritesSyncAt = &at },
 		setImportCounts: func(run *SyncRun, found, imported int) {
 			run.InboundFavoritesFound, run.InboundFavoritesImported = found, imported
@@ -189,6 +193,9 @@ func (s *Service) watchlistBinding() listBinding {
 				rows = append(rows, listRow{MediaItemID: entry.MediaItemID, AddedAt: entry.AddedAt})
 			}
 			return rows, nil
+		},
+		localPresent: func(ctx context.Context, store userstore.UserStore, profileID string, mediaItemIDs []string) (map[string]bool, error) {
+			return store.ListWatchlistByMediaItems(ctx, profileID, mediaItemIDs)
 		},
 		setLastSync: func(update *ConnectionSyncUpdate, at time.Time) { update.LastWatchlistSyncAt = &at },
 		setImportCounts: func(run *SyncRun, found, imported int) {
@@ -863,8 +870,15 @@ func (s *Service) processLocalListEvent(ctx context.Context, event LocalListEven
 				s.recordLocalWatchEventError(ctx, conn, err)
 			}
 		case ListChangeRemoved:
+			items, err := s.stillAbsentLocally(ctx, conn, b, event.Items)
+			if err != nil {
+				return err
+			}
+			if len(items) == 0 {
+				continue
+			}
 			now := s.now()
-			for _, item := range event.Items {
+			for _, item := range items {
 				if err := s.repo.MarkListItemLocalRemoved(ctx, conn.ID, b.kind, item.MediaItemID, now); err != nil {
 					return err
 				}
@@ -872,7 +886,7 @@ func (s *Service) processLocalListEvent(ctx context.Context, event LocalListEven
 			if !b.removalsEnabled(conn) || !b.capRemove(provider.Capabilities()) {
 				continue
 			}
-			toRemove, err := s.listItemsReleasedLocally(ctx, conn, b, event.Items)
+			toRemove, err := s.listItemsReleasedLocally(ctx, conn, b, items)
 			if err != nil {
 				return err
 			}
@@ -898,6 +912,41 @@ func (s *Service) processLocalListEvent(ctx context.Context, event LocalListEven
 		}
 	}
 	return nil
+}
+
+// stillAbsentLocally drops any library item that was re-added to the profile's
+// local list before a delayed background removal event ran, so a stale event
+// neither marks the shadow row removed nor sends a provider removal.
+func (s *Service) stillAbsentLocally(ctx context.Context, conn Connection, b listBinding, items []LocalFavorite) ([]LocalFavorite, error) {
+	if s.storeProvider == nil || b.localPresent == nil || len(items) == 0 {
+		return items, nil
+	}
+	ids := make([]string, 0, len(items))
+	for _, item := range items {
+		if _, isTitle := watchlistTitleFromListItemID(item.MediaItemID); isTitle {
+			continue
+		}
+		ids = append(ids, item.MediaItemID)
+	}
+	if len(ids) == 0 {
+		return items, nil
+	}
+	store, err := s.storeProvider.ForUser(ctx, conn.UserID)
+	if err != nil {
+		return nil, fmt.Errorf("open user store: %w", err)
+	}
+	present, err := b.localPresent(ctx, store, conn.ProfileID, ids)
+	if err != nil {
+		return nil, err
+	}
+	absent := make([]LocalFavorite, 0, len(items))
+	for _, item := range items {
+		if present[item.MediaItemID] {
+			continue
+		}
+		absent = append(absent, item)
+	}
+	return absent, nil
 }
 
 // listItemsReleasedLocally drops the removed items whose provider key another

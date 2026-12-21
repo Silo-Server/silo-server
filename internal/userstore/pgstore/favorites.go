@@ -18,27 +18,65 @@ func (s *PostgresUserStore) AddFavorite(ctx context.Context, profileID, mediaIte
 }
 
 func (s *PostgresUserStore) AddFavoriteAt(ctx context.Context, profileID, mediaItemID string, addedAt time.Time) (bool, error) {
-	tag, err := s.pool.Exec(ctx,
-		`INSERT INTO user_favorites (user_id, profile_id, media_item_id, added_at)
-		 VALUES ($1, $2, $3, $4)
-		 ON CONFLICT DO NOTHING`,
-		s.userID, profileID, mediaItemID, addedAt.UTC(),
-	)
+	at := addedAt.UTC()
+	var added bool
+	err := s.pool.QueryRow(ctx, `
+		WITH inserted AS (
+			INSERT INTO user_favorites (user_id, profile_id, media_item_id, added_at)
+			VALUES ($1, $2, $3, $4)
+			ON CONFLICT DO NOTHING
+			RETURNING media_item_id
+		),
+		synced AS (
+			UPDATE watch_provider_list_items w
+			SET local_present = true,
+				last_seen_local_at = GREATEST(COALESCE(w.last_seen_local_at, $4), $4),
+				last_error = '',
+				updated_at = now()
+			FROM watch_provider_connections c, inserted i
+			WHERE w.connection_id = c.id
+			  AND c.user_id = $1
+			  AND c.profile_id = $2
+			  AND w.list_kind = 'favorites'
+			  AND w.media_item_id = i.media_item_id
+		)
+		SELECT EXISTS(SELECT 1 FROM inserted)`,
+		s.userID, profileID, mediaItemID, at,
+	).Scan(&added)
 	if err != nil {
 		return false, err
 	}
-	return tag.RowsAffected() > 0, nil
+	return added, nil
 }
 
 func (s *PostgresUserStore) RemoveFavorite(ctx context.Context, profileID, mediaItemID string) (bool, error) {
-	tag, err := s.pool.Exec(ctx,
-		`DELETE FROM user_favorites WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3`,
+	var removed bool
+	err := s.pool.QueryRow(ctx, `
+		WITH deleted AS (
+			DELETE FROM user_favorites
+			WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3
+			RETURNING media_item_id
+		),
+		synced AS (
+			UPDATE watch_provider_list_items w
+			SET local_present = false,
+				last_removed_local_at = now(),
+				last_error = '',
+				updated_at = now()
+			FROM watch_provider_connections c, deleted d
+			WHERE w.connection_id = c.id
+			  AND c.user_id = $1
+			  AND c.profile_id = $2
+			  AND w.list_kind = 'favorites'
+			  AND w.media_item_id = d.media_item_id
+		)
+		SELECT EXISTS(SELECT 1 FROM deleted)`,
 		s.userID, profileID, mediaItemID,
-	)
+	).Scan(&removed)
 	if err != nil {
 		return false, err
 	}
-	return tag.RowsAffected() > 0, nil
+	return removed, nil
 }
 
 func (s *PostgresUserStore) ListFavorites(ctx context.Context, profileID string, limit, offset int) ([]userstore.Favorite, error) {
@@ -203,34 +241,93 @@ func (s *PostgresUserStore) AddToWatchlistAt(ctx context.Context, profileID, med
 }
 
 func (s *PostgresUserStore) AddPromotedWatchlistEntry(ctx context.Context, profileID, mediaItemID string, addedAt time.Time, source string) (bool, error) {
-	tag, err := s.db.Exec(ctx,
-		`INSERT INTO user_watchlist (user_id, profile_id, media_item_id, added_at, promotion_source)
-		 VALUES ($1, $2, $3, $4, NULLIF($5, ''))
-		 ON CONFLICT DO NOTHING`,
-		s.userID, profileID, mediaItemID, addedAt.UTC(), source,
-	)
+	at := addedAt.UTC()
+	var added bool
+	err := s.db.QueryRow(ctx, `
+		WITH inserted AS (
+			INSERT INTO user_watchlist (user_id, profile_id, media_item_id, added_at, promotion_source)
+			VALUES ($1, $2, $3, $4, NULLIF($5, ''))
+			ON CONFLICT DO NOTHING
+			RETURNING media_item_id
+		),
+		synced AS (
+			UPDATE watch_provider_list_items w
+			SET local_present = true,
+				last_seen_local_at = GREATEST(COALESCE(w.last_seen_local_at, $4), $4),
+				last_error = '',
+				updated_at = now()
+			FROM watch_provider_connections c, inserted i
+			WHERE w.connection_id = c.id
+			  AND c.user_id = $1
+			  AND c.profile_id = $2
+			  AND w.list_kind = 'watchlist'
+			  AND w.media_item_id = i.media_item_id
+		)
+		SELECT EXISTS(SELECT 1 FROM inserted)`,
+		s.userID, profileID, mediaItemID, at, source,
+	).Scan(&added)
 	if err != nil {
 		return false, err
 	}
-	return tag.RowsAffected() > 0, nil
+	return added, nil
 }
 
 func (s *PostgresUserStore) RemoveObservedWatchlistEntry(ctx context.Context, profileID, mediaItemID, version string) (bool, error) {
-	tag, err := s.pool.Exec(ctx, `DELETE FROM user_watchlist
-        WHERE user_id=$1 AND profile_id=$2 AND media_item_id=$3
-          AND COALESCE(promotion_source, xmin::text)=$4`, s.userID, profileID, mediaItemID, version)
-	return tag.RowsAffected() > 0, err
+	var removed bool
+	err := s.pool.QueryRow(ctx, `
+		WITH deleted AS (
+			DELETE FROM user_watchlist
+			WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3
+			  AND COALESCE(promotion_source, xmin::text) = $4
+			RETURNING media_item_id
+		),
+		synced AS (
+			UPDATE watch_provider_list_items w
+			SET local_present = false,
+				last_removed_local_at = now(),
+				last_error = '',
+				updated_at = now()
+			FROM watch_provider_connections c, deleted d
+			WHERE w.connection_id = c.id
+			  AND c.user_id = $1
+			  AND c.profile_id = $2
+			  AND w.list_kind = 'watchlist'
+			  AND w.media_item_id = d.media_item_id
+		)
+		SELECT EXISTS(SELECT 1 FROM deleted)`,
+		s.userID, profileID, mediaItemID, version,
+	).Scan(&removed)
+	return removed, err
 }
 
 func (s *PostgresUserStore) RemoveFromWatchlist(ctx context.Context, profileID, mediaItemID string) (bool, error) {
-	tag, err := s.pool.Exec(ctx,
-		`DELETE FROM user_watchlist WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3`,
+	var removed bool
+	err := s.pool.QueryRow(ctx, `
+		WITH deleted AS (
+			DELETE FROM user_watchlist
+			WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3
+			RETURNING media_item_id
+		),
+		synced AS (
+			UPDATE watch_provider_list_items w
+			SET local_present = false,
+				last_removed_local_at = now(),
+				last_error = '',
+				updated_at = now()
+			FROM watch_provider_connections c, deleted d
+			WHERE w.connection_id = c.id
+			  AND c.user_id = $1
+			  AND c.profile_id = $2
+			  AND w.list_kind = 'watchlist'
+			  AND w.media_item_id = d.media_item_id
+		)
+		SELECT EXISTS(SELECT 1 FROM deleted)`,
 		s.userID, profileID, mediaItemID,
-	)
+	).Scan(&removed)
 	if err != nil {
 		return false, err
 	}
-	return tag.RowsAffected() > 0, nil
+	return removed, nil
 }
 
 func (s *PostgresUserStore) ListWatchlist(ctx context.Context, profileID string, limit, offset int) ([]userstore.WatchlistEntry, error) {

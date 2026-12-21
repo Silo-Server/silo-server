@@ -1815,11 +1815,33 @@ func (r *PostgresRepository) MarkListItemRemoteRemoved(ctx context.Context, conn
 }
 
 func (r *PostgresRepository) MarkListItemLocalRemoved(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, removedAt time.Time) error {
-	return r.updateListItemState(ctx, connectionID, kind, mediaItemID, `
-		local_present = false,
-		last_removed_local_at = $4,
-		last_error = ''
-	`, removedAt)
+	localTable := "user_favorites"
+	if kind == ListKindWatchlist {
+		localTable = "user_watchlist"
+	}
+	_, err := r.pool.Exec(ctx, `
+		UPDATE watch_provider_list_items w
+		SET local_present = false,
+			last_removed_local_at = $4,
+			last_error = '',
+			updated_at = now()
+		WHERE w.connection_id = $1::uuid
+		  AND w.list_kind = $2
+		  AND w.media_item_id = $3
+		  AND NOT EXISTS (
+			SELECT 1
+			FROM watch_provider_connections c
+			JOIN `+localTable+` l
+			  ON l.user_id = c.user_id
+			 AND l.profile_id = c.profile_id
+			WHERE c.id = w.connection_id
+			  AND l.media_item_id = w.media_item_id
+		  )
+	`, connectionID, string(kind), mediaItemID, removedAt)
+	if err != nil {
+		return fmt.Errorf("mark list item local removed: %w", err)
+	}
+	return nil
 }
 
 func (r *PostgresRepository) MarkListItemError(ctx context.Context, connectionID string, kind ListKind, mediaItemID, lastError string) error {
