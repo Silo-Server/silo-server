@@ -17,11 +17,8 @@ import type { MediaRequest, RequestState } from "@/api/types";
 import { pluginTitleState, type PluginTitleState } from "@/lib/requestSystem";
 import { loadRequestSystemTitle } from "@/lib/requestTitleLoader";
 import { requestKeys } from "./keys";
-import {
-  REQUEST_DOWNLOAD_REFETCH_INTERVAL,
-  REQUESTS_STALE_TIME,
-  useMyMediaRequests,
-} from "./useRequests";
+import { REQUEST_DOWNLOAD_REFETCH_INTERVAL, REQUESTS_STALE_TIME } from "./requestTiming";
+import { useMyMediaRequests } from "./useRequests";
 
 // Reads for requests run by a plugin. While the built-in system runs, only the
 // status is read, and none of the other queries here start.

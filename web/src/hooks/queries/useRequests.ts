@@ -43,12 +43,12 @@ import type {
 import { tmdbPageCount } from "@/lib/mediaRequests";
 import { useUnavailableEpisodesAvailable } from "./catalogRead";
 import { adminKeys, requestKeys, watchlistKeys } from "./keys";
+import { REQUEST_DOWNLOAD_REFETCH_INTERVAL, REQUESTS_STALE_TIME } from "./requestTiming";
 
-export const REQUESTS_STALE_TIME = 30_000;
+export { REQUEST_DOWNLOAD_REFETCH_INTERVAL, REQUESTS_STALE_TIME };
+
 const DISCOVER_BRAND_STALE_TIME = 24 * 60 * 60 * 1000;
 const BROWSE_STALE_TIME = 60 * 1000;
-/** How often a request surface is read again while something on it downloads. */
-export const REQUEST_DOWNLOAD_REFETCH_INTERVAL = 30_000;
 
 /**
  * Polls while a loaded request, or one of its servers, reports download
