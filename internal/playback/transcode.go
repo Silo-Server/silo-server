@@ -1901,11 +1901,6 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 			args = append(args, "-hwaccel_device", hwDevice)
 		}
 		if opts.ToneMapMode == "" {
-			if !opts.preparedFileEncode &&
-				(!opts.SubtitleBurnIn || opts.SubtitleTrackIndex < 0) &&
-				NormalizeTranscodePreset(opts.TranscodePreset) == TranscodePresetSpeed {
-				args = append(args, "-hwaccel_flags", "+unsafe_output")
-			}
 			args = append(args, "-threads", "1")
 		}
 	case transcodeHWVideoToolbox:

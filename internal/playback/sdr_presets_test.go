@@ -94,12 +94,12 @@ func TestSDRPresetsNVENCH264(t *testing.T) {
 		speed.TranscodePreset = TranscodePresetSpeed
 		assertTokens(t, strings.Join(buildFFmpegArgs(speed), " "),
 			[]string{
-				"-hwaccel_flags +unsafe_output -threads 1",
+				"-threads 1",
 				"-c:v h264_nvenc -rc:v vbr -profile:v high -preset p1 -cq:v 25 -b:v 0 -maxrate 2000k -bufsize 4000k",
 				"-vf silo_scale_cuda=w=1280:h=720:algo=lanczos:format=nv12 -noautoscale",
 				"-force_key_frames expr:gte(t,n_forced*2) -forced-idr 1 -g 60 -keyint_min 48 -no-scenecut 1",
 			},
-			[]string{"bwdif", "-spatial-aq", ",scale_cuda=w=1280"},
+			[]string{"+unsafe_output", "bwdif", "-spatial-aq", ",scale_cuda=w=1280"},
 		)
 
 		balanced := base
