@@ -43,12 +43,12 @@ func TestNewSeasonAndEpisodeBaseTextLanguage(t *testing.T) {
 			base{"Le retour", "La grande tempête", "Le port rouvre.", "fr", "tvdb://fr.jpg"}},
 		{"canonical text later replaces lent text", []string{"fr"}, "", []pass{french, english}, inEnglish},
 		{"a canonical stand-in keeps lent text", []string{"fr"}, "", []pass{french, numbered},
-			base{"Deuxième saison", "La tempête", "Le port ferme.", "fr", "tvdb://en.jpg"}},
+			inFrench},
 		{"canonical text arriving in parts leaves no other language", []string{"fr"}, "", []pass{french, titleOnly},
 			base{"The Return", "The Storm", "", "en", "tvdb://en.jpg"}},
 		{"canonical text arriving in parts is completed", []string{"fr"}, "", []pass{french, titleOnly, english}, inEnglish},
 		{"an unannounced canonical title keeps lent text", []string{"fr"}, "", []pass{french, unannounced},
-			base{"Deuxième saison", "La tempête", "Le port ferme.", "fr", "tvdb://en.jpg"}},
+			inFrench},
 		{"a canonical stand-in replaces another language's", []string{"fr"}, "", []pass{frenchNumbers, numbered},
 			base{"Season 2", "Episode 3", "", "en", "tvdb://en.jpg"}},
 		{"a stand-in is lent text once no library is canonical", []string{"fr"}, "", []pass{numbered, french}, inFrench},
@@ -95,5 +95,45 @@ func TestNewSeasonAndEpisodeBaseTextLanguage(t *testing.T) {
 			assertBase("season", season.Title, season.Overview, season.DefaultMetadataLanguage, season.PosterPath, tc.want.seasonTitle)
 			assertBase("episode", episode.Title, episode.Overview, episode.DefaultMetadataLanguage, episode.StillPath, tc.want.episodeTitle)
 		})
+	}
+}
+
+// "Specials" is what providers call season 0 in English, so it replaces the
+// French name although it is also Silo's own stand-in.
+func TestCanonicalSpecialsReplaceLentName(t *testing.T) {
+	const seriesID = "series-base-specials"
+	service, itemRepo, seasonRepo, _ := newSeasonEpisodeServiceForTest(seriesID)
+	libraries := newFakeLibraryRepo()
+	libraries.setMetadataLanguages(seriesID, []string{"fr"}, nil)
+	service.libraryRepo = libraries
+	service.seasonLocalizationRepo = newFakeSeasonLocalizationRepo()
+
+	for _, pass := range [][2]string{{"fr", "Épisodes spéciaux"}, {"en", "Specials"}} {
+		if _, err := service.persistSeasonsAndEpisodes(t.Context(), itemRepo.items[seriesID], nil, "en", pass[0],
+			[]SeasonResult{{SeasonNumber: 0, Title: pass[1]}}, nil, MergeFillEmpty); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if season := seasonRepo.seasons[seasonKey(seriesID, 0)]; season.Title != "Specials" || season.DefaultMetadataLanguage != "en" {
+		t.Errorf("season 0 = %q in %q, want Specials in en", season.Title, season.DefaultMetadataLanguage)
+	}
+}
+
+// A series whose own language changes has no other copy of its old text, so an
+// answer without an overview must not empty the stored one.
+func TestNewCanonicalLanguageKeepsUnansweredText(t *testing.T) {
+	const seriesID = "series-base-adopted"
+	service, itemRepo, _, episodeRepo := newSeasonEpisodeServiceForTest(seriesID)
+	service.episodeLocalizationRepo = newFakeEpisodeLocalizationRepo()
+
+	for _, pass := range []struct{ language, title, overview string }{{"en", "The Storm", "The harbor closes."}, {"fr", "La tempête", ""}} {
+		if _, err := service.persistSeasonsAndEpisodes(t.Context(), itemRepo.items[seriesID], nil, pass.language, pass.language,
+			[]SeasonResult{{SeasonNumber: 1, Title: "Harbor"}},
+			[]EpisodeResult{{SeasonNumber: 1, EpisodeNumber: 3, Title: pass.title, Overview: pass.overview}}, MergeReplaceUnlocked); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if episode := episodeRepo.episodes[episodeKey(seriesID, 1, 3)]; episode.Title != "La tempête" || episode.Overview != "The harbor closes." {
+		t.Errorf("episode = %q, %q, want the French title and the kept overview", episode.Title, episode.Overview)
 	}
 }

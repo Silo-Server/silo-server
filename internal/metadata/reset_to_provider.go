@@ -3,6 +3,7 @@ package metadata
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -11,7 +12,9 @@ import (
 // ResetTargetForLibrary is Reset to Provider for an item, season or episode: a
 // manual refresh through the library's provider chain that also clears the
 // target's locks and every value its providers lack. When a provider fails to
-// answer, the reset fails and the target keeps its values and locks.
+// answer, the reset fails and the target keeps its values and locks. Other
+// languages' localization rows are refreshed after it, and a failure there
+// doesn't undo it.
 func (s *MetadataService) ResetTargetForLibrary(ctx context.Context, targetType, contentID string, folderID int) error {
 	return s.refreshTarget(ctx, targetType, contentID, folderID, ModeManualRefresh, true, true)
 }
@@ -35,6 +38,16 @@ func (r *childReset) apply(ctx context.Context, s *MetadataService, keepText boo
 		return s.episodeRepo.ResetEdits(ctx, r.contentID, keepText)
 	}
 	return s.seasonRepo.ResetEdits(ctx, r.contentID, keepText)
+}
+
+// listedIn reports whether the providers' answer lists the reset row.
+func (r *childReset) listedIn(seasonNumber, episodeNumber int, seasons []SeasonResult, episodes []EpisodeResult) bool {
+	if r.episode {
+		return slices.ContainsFunc(episodes, func(e EpisodeResult) bool {
+			return e.SeasonNumber == seasonNumber && e.EpisodeNumber == episodeNumber
+		})
+	}
+	return slices.ContainsFunc(seasons, func(s SeasonResult) bool { return s.SeasonNumber == seasonNumber })
 }
 
 // resetProviderFailure is the error that fails a Reset to Provider, or the

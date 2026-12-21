@@ -32,8 +32,7 @@ func TestResetToProvider_SeasonAndEpisodeRows(t *testing.T) {
 		unlisted      bool
 		otherLanguage bool
 		lentText      bool
-		allLanguages  bool
-		downLanguage  string
+		answers       map[string]string
 		wantErr       bool
 		providerTitle string
 	}{
@@ -46,11 +45,15 @@ func TestResetToProvider_SeasonAndEpisodeRows(t *testing.T) {
 		{name: "episode in another language", target: RefreshTargetEpisode, otherLanguage: true},
 		// The episode's own text is in the library's language, not the series'.
 		{name: "episode with text in the library's language", target: RefreshTargetEpisode, lentText: true, providerTitle: "Provider episode"},
-		// The refresh fetches both languages, and the series' own has nothing.
-		{name: "episode only its own language lists", target: RefreshTargetEpisode, lentText: true, allLanguages: true, providerTitle: "Provider episode"},
-		// The answer in the series' own language resets it; a failure in the
-		// other one comes too late to fail the reset.
-		{name: "episode whose own language is down", target: RefreshTargetEpisode, lentText: true, allLanguages: true, downLanguage: "en", providerTitle: "Provider episode"},
+		// A reset without a library asks in Swedish, the series' own language,
+		// and in English, the episode's.
+		{name: "episode only its own language lists", target: RefreshTargetEpisode, lentText: true, answers: map[string]string{"sv": "nothing"}, providerTitle: "Provider episode"},
+		{name: "episode neither language lists", target: RefreshTargetEpisode, lentText: true, answers: map[string]string{"sv": "season", "en": "nothing"}, providerTitle: "Episode 1"},
+		{name: "outage in the only language that may list the episode", target: RefreshTargetEpisode, lentText: true, answers: map[string]string{"sv": "season", "en": "outage"}, wantErr: true},
+		{name: "outage in the series' language", target: RefreshTargetEpisode, lentText: true, answers: map[string]string{"sv": "outage"}, wantErr: true},
+		// The Swedish answer reset the episode, so the outage only leaves the
+		// English localization as it was.
+		{name: "outage in the other language", target: RefreshTargetEpisode, lentText: true, answers: map[string]string{"en": "outage"}, providerTitle: "Provider episode"},
 		{name: "provider outage", target: RefreshTargetEpisode, episodesErr: errors.New("tvdb: HTTP 503: service unavailable"), wantErr: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -74,24 +77,23 @@ func TestResetToProvider_SeasonAndEpisodeRows(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			// A German series refreshed through an English library is a write
+			// A Swedish series refreshed through an English library is a write
 			// in another language.
 			folderID := 0
 			if tc.otherLanguage || tc.lentText {
 				folderID = insertTestFolder(t, pool, "series")
-				exec(`UPDATE media_items SET default_metadata_language = 'de' WHERE content_id = $1`, seriesID)
+				exec(`UPDATE media_items SET default_metadata_language = 'sv' WHERE content_id = $1`, seriesID)
 				if tc.otherLanguage {
-					exec(`UPDATE episodes SET default_metadata_language = 'de' WHERE series_id = $1`, seriesID)
+					exec(`UPDATE episodes SET default_metadata_language = 'sv' WHERE series_id = $1`, seriesID)
 				}
 			}
 			var chainProvider Provider = provider
-			if tc.allLanguages {
-				exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, seriesID, folderID)
+			if tc.answers != nil {
+				swedish := insertTestFolder(t, pool, "series")
+				exec(`UPDATE media_folders SET metadata_language = 'sv' WHERE id = $1`, swedish)
+				exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2), ($1, $3)`, seriesID, folderID, swedish)
 				folderID = 0
-				chainProvider = lackingLanguage{provider, "de", nil}
-				if tc.downLanguage != "" {
-					chainProvider = lackingLanguage{provider, tc.downLanguage, errors.New("tvdb: HTTP 503: service unavailable")}
-				}
+				chainProvider = unevenProvider{provider, tc.answers}
 			}
 			f.service.staticProviders = []Provider{chainProvider}
 			season, episode := f.read(t, seriesID)
@@ -132,24 +134,29 @@ func TestResetToProvider_SeasonAndEpisodeRows(t *testing.T) {
 	}
 }
 
-// lackingLanguage is a provider that lists no seasons or episodes in language,
-// or fails with err when asked for them.
-type lackingLanguage struct {
+// unevenProvider answers differently by language: "nothing", "season" for a
+// season without its episodes, "outage", or everything when answers has no entry.
+type unevenProvider struct {
 	*targetRefreshProvider
-	language string
-	err      error
+	answers map[string]string
 }
 
-func (p lackingLanguage) GetSeasons(ctx context.Context, req SeasonsRequest) ([]SeasonResult, error) {
-	if req.Language == p.language {
-		return nil, p.err
+func (p unevenProvider) GetSeasons(ctx context.Context, req SeasonsRequest) ([]SeasonResult, error) {
+	switch p.answers[req.Language] {
+	case "nothing":
+		return nil, nil
+	case "outage":
+		return nil, errors.New("tvdb: HTTP 503: service unavailable")
 	}
 	return p.targetRefreshProvider.GetSeasons(ctx, req)
 }
 
-func (p lackingLanguage) GetEpisodes(ctx context.Context, req EpisodesRequest) ([]EpisodeResult, error) {
-	if req.Language == p.language {
-		return nil, p.err
+func (p unevenProvider) GetEpisodes(ctx context.Context, req EpisodesRequest) ([]EpisodeResult, error) {
+	switch p.answers[req.Language] {
+	case "nothing", "season":
+		return nil, nil
+	case "outage":
+		return nil, errors.New("tvdb: HTTP 503: service unavailable")
 	}
 	return p.targetRefreshProvider.GetEpisodes(ctx, req)
 }

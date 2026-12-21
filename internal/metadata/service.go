@@ -5627,8 +5627,8 @@ func (s *MetadataService) refreshSeriesChildTarget(
 			return 1
 		})
 	}
-	resetApplied := false
-	for _, language := range languages {
+	resetApplied, resetDeferred := false, false
+	for i, language := range languages {
 		canonicalLanguage := strings.TrimSpace(series.DefaultMetadataLanguage)
 		if canonicalLanguage == "" {
 			canonicalLanguage = strings.TrimSpace(language)
@@ -5638,8 +5638,9 @@ func (s *MetadataService) refreshSeriesChildTarget(
 		}
 		canonical := strings.EqualFold(language, canonicalLanguage)
 		// Only the pass that empties the target is held to the reset's
-		// every-provider-answered rule: the first one with an answer in the
-		// series' own language or the one the row's text is in. Any later write,
+		// every-provider-answered rule: the one in the series' own language, or
+		// the one the row's text is in when the first doesn't list the target,
+		// so an outage there can't leave it empty. Any later write,
 		// like an ordinary refresh's, keeps a stored value a provider sends
 		// empty, so a lookup that fails there can't empty anything and fails as
 		// softly, even after the reset committed.
@@ -5668,6 +5669,10 @@ func (s *MetadataService) refreshSeriesChildTarget(
 		} else if s.FallbackLanguage() != "" {
 			// Text a provider marked as another language is no translation.
 			dropForeignChildText(seasons, episodes, language)
+		}
+		if resets && canonical && !ownText && !reset.listedIn(seasonNumber, episodeNumber, seasons, episodes) &&
+			slices.ContainsFunc(languages[i+1:], func(l string) bool { return ownsBaseText(reset.language, l) }) {
+			resets, resetDeferred = false, true
 		}
 		if resets {
 			if err := reset.apply(ctx, s, !canonical && !ownText); err != nil {
@@ -5706,6 +5711,13 @@ func (s *MetadataService) refreshSeriesChildTarget(
 					"series_id", seriesID, "season", seasonNumber, "error", err)
 			}
 		}
+	}
+	if resetDeferred && !resetApplied {
+		// The row's own language answered with nothing at all.
+		if err := reset.apply(ctx, s, false); err != nil {
+			return err
+		}
+		resetApplied = true
 	}
 	if !updated {
 		return ErrMetadataNotFound
@@ -7107,11 +7119,14 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		writesBase := isCanonicalWrite
 		mergedSeason := seasonResultFromModel(existingSeason)
 		if existingSeason != nil && !isCanonicalWrite {
-			writesBase = ownsBaseText(existingSeason.DefaultMetadataLanguage, language) ||
-				(fillsStandIn(seasonBaseText(&mergedSeason), seasonBaseText(&providerSeason), existingSeason.LockedFields) && lendsBase())
+			writesBase = writesBaseText(storedSeasonBaseText(&mergedSeason), seasonBaseText(&providerSeason),
+				existingSeason.DefaultMetadataLanguage, language, existingSeason.LockedFields, lendsBase)
 		}
 		if existingSeason != nil && writesBase {
-			baseLanguage = yieldBaseText(seasonBaseText(&mergedSeason), seasonBaseText(&providerSeason), existingSeason.DefaultMetadataLanguage, language)
+			baseLanguage = yieldBaseText(storedSeasonBaseText(&mergedSeason), seasonBaseText(&providerSeason), existingSeason.DefaultMetadataLanguage, language,
+				func() (string, string) {
+					return s.localizedSeasonText(ctx, existingSeason.ContentID, existingSeason.DefaultMetadataLanguage)
+				})
 			MergeSeasonResult(&providerSeason, &mergedSeason, mergeMode)
 			// preserveCachedArtwork sees the raw provider path so a local
 			// file:// source still routes into *_source_path here.
@@ -7208,7 +7223,8 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				dbSeason.Overview = existingSeason.Overview
 				dbSeason.DefaultMetadataLanguage = existingSeason.DefaultMetadataLanguage
 			}
-			if !writesBase || (!isCanonicalWrite && !replaceableArtworkSource(existingSeason.PosterSourcePath)) {
+			if !writesBase || (!isCanonicalWrite && !replaceableArtworkSource(existingSeason.PosterSourcePath)) ||
+				(isCanonicalWrite && keepsLentArtwork(language, baseLanguage, existingSeason.PosterPath, existingSeason.PosterSourcePath, dbSeason.PosterSourcePath)) {
 				dbSeason.PosterPath = existingSeason.PosterPath
 				dbSeason.PosterSourcePath = existingSeason.PosterSourcePath
 				dbSeason.PosterThumbhash = existingSeason.PosterThumbhash
@@ -7702,11 +7718,14 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			writesBase := isCanonicalWrite
 			mergedEpisode := episodeResultFromModel(existingEpisode)
 			if existingEpisode != nil && !isCanonicalWrite {
-				writesBase = ownsBaseText(existingEpisode.DefaultMetadataLanguage, language) ||
-					(fillsStandIn(episodeBaseText(&mergedEpisode), episodeBaseText(&providerEpisode), existingEpisode.LockedFields) && lendsBase())
+				writesBase = writesBaseText(episodeBaseText(&mergedEpisode), episodeBaseText(&providerEpisode),
+					existingEpisode.DefaultMetadataLanguage, language, existingEpisode.LockedFields, lendsBase)
 			}
 			if existingEpisode != nil && writesBase {
-				baseLanguage = yieldBaseText(episodeBaseText(&mergedEpisode), episodeBaseText(&providerEpisode), existingEpisode.DefaultMetadataLanguage, language)
+				baseLanguage = yieldBaseText(episodeBaseText(&mergedEpisode), episodeBaseText(&providerEpisode), existingEpisode.DefaultMetadataLanguage, language,
+					func() (string, string) {
+						return s.localizedEpisodeText(ctx, existingEpisode.ContentID, existingEpisode.DefaultMetadataLanguage)
+					})
 				MergeEpisodeResult(&providerEpisode, &mergedEpisode, mergeMode)
 				// preserveCachedArtwork sees the raw provider path so a local
 				// file:// source still routes into *_source_path here.
@@ -7766,7 +7785,8 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 					dbEp.Overview = existingEpisode.Overview
 					dbEp.DefaultMetadataLanguage = existingEpisode.DefaultMetadataLanguage
 				}
-				if !writesBase || (!isCanonicalWrite && !replaceableArtworkSource(existingEpisode.StillSourcePath)) {
+				if !writesBase || (!isCanonicalWrite && !replaceableArtworkSource(existingEpisode.StillSourcePath)) ||
+					(isCanonicalWrite && keepsLentArtwork(language, baseLanguage, existingEpisode.StillPath, existingEpisode.StillSourcePath, dbEp.StillSourcePath)) {
 					dbEp.StillPath = existingEpisode.StillPath
 					dbEp.StillSourcePath = existingEpisode.StillSourcePath
 					dbEp.StillThumbhash = existingEpisode.StillThumbhash
