@@ -674,8 +674,8 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 			InputPath: "/media/movie.mkv", OutputDir: "/tmp/out", SessionID: "session-start", TargetCodecVideo: "h264", TargetCodecAudio: "aac",
 			SegmentDuration: 2, HWAccel: HWAccelNone, FastStart: true, TargetResolution: "1080p", TargetBitrateKbps: 6000,
 		},
-		want:   []string{"-c:v libx264 -preset faster -crf 22", "-level 4.1 -x264-params open-gop=0:mbtree=1:rc-lookahead=15:trellis=1:aq-mode=2:aq-strength=0.8:deblock=-1,-1 -maxrate 6000k"},
-		forbid: []string{"sliced-threads=1", "rc-lookahead=0"},
+		want:   []string{"-c:v libx264 -preset faster -crf 22", "-x264-params open-gop=0:mbtree=1:rc-lookahead=15:trellis=1:aq-mode=2:aq-strength=0.8:deblock=-1,-1 -maxrate 6000k"},
+		forbid: []string{"sliced-threads=1", "rc-lookahead=0", "-level "},
 	},
 	{
 		name: "software H.264 seek restart keeps balanced x264 tuning",
@@ -683,7 +683,7 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 			InputPath: "/media/movie.mkv", OutputDir: "/tmp/out", SessionID: "session-seek", TargetCodecVideo: "h264", TargetCodecAudio: "aac",
 			SegmentDuration: 2, HWAccel: HWAccelNone, SeekSeconds: 300, StartSegmentNumber: 150, TargetResolution: "1080p", TargetBitrateKbps: 6000,
 		},
-		want:   []string{"-c:v libx264 -preset faster -crf 22", "-level 4.1 -x264-params open-gop=0:mbtree=1:rc-lookahead=15:trellis=1:aq-mode=2:aq-strength=0.8:deblock=-1,-1 -maxrate 6000k"},
+		want:   []string{"-c:v libx264 -preset faster -crf 22", "-x264-params open-gop=0:mbtree=1:rc-lookahead=15:trellis=1:aq-mode=2:aq-strength=0.8:deblock=-1,-1 -maxrate 6000k"},
 		forbid: []string{"-preset veryfast"},
 	},
 	{

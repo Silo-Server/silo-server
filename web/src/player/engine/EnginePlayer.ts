@@ -34,6 +34,8 @@ const READINESS_TIMEOUT_MS = 20_000;
  * as a read failure, which reconnects instead of waiting forever.
  */
 const STALL_TIMEOUT_MS = 20_000;
+/** A presentation step this late means the page itself was asleep or frozen. */
+const PAGE_SUSPENDED_MS = 10_000;
 /** While the tab is hidden, due frames are still released at this cadence. */
 const HIDDEN_TICK_MS = 100;
 // Paused with its picture up, the engine has nothing to present, so the loop
@@ -93,6 +95,11 @@ class EngineTimeRanges implements TimeRanges {
   }
 }
 
+export interface BrowserEngineOutput {
+  dynamicRange: "sdr" | "hdr";
+  audioChannels: number | null;
+}
+
 export interface EnginePlayerOptions {
   source: EngineSourceSpec;
   /** Box the engine draws into; each session owns everything inside it. */
@@ -104,6 +111,8 @@ export interface EnginePlayerOptions {
   /** The speed playback starts at, as a media element's defaultPlaybackRate. */
   playbackRate?: number;
   onFailure: (failure: FailureV3) => void;
+  /** Renderer target and PCM layout once the first picture was drawn. */
+  onOutput?: (output: BrowserEngineOutput) => void;
   /**
    * A read from the file received data: `request` has `bytes` in all, its
    * first at `first` and its latest at `last`, on the page's
@@ -138,6 +147,8 @@ export class EnginePlayer {
   private readonly layers: HTMLElement;
   private readonly element: HTMLVideoElement;
   private readonly onFailure: (failure: FailureV3) => void;
+  private readonly onOutput: EnginePlayerOptions["onOutput"];
+  private outputRange: "sdr" | "hdr" = "sdr";
   private readonly onMediaData: EnginePlayerOptions["onMediaData"];
   private worker: Worker | null = null;
   private audio: EngineAudioOutput | null = null;
@@ -148,6 +159,9 @@ export class EnginePlayer {
   private generation = 0;
   private queue: QueuedPicture[] = [];
   private shown: QueuedPicture | null = null;
+  /** The front picture is queued for GPU validation or device replacement. */
+  private awaitingDraw = false;
+  private redrawAfterValidation = false;
   private presentedFrames = 0;
   private decoderRestarts = 0;
   private recovering = false;
@@ -176,6 +190,10 @@ export class EnginePlayer {
    * until a user gesture, as a media element may autoplay muted.
    */
   private silent = false;
+  /** The play attempt waiting for AudioContext.resume(), cancelled by a pause. */
+  private resuming: symbol | null = null;
+  /** When the worklet last advanced, or started, while it owns the clock. */
+  private audioClockAt: number | null = null;
 
   private frameRequest = 0;
   private hiddenTimer: ReturnType<typeof setInterval> | null = null;
@@ -183,6 +201,7 @@ export class EnginePlayer {
   private readinessTimer: ReturnType<typeof setTimeout> | null = null;
   /** When the current wait for data began, while playing; null otherwise. */
   private waitingSince: number | null = null;
+  private lastAdvance = 0;
   private lastTimeupdate = 0;
   private lastProgress = 0;
   private callbacks = new Map<number, VideoFrameRequestCallback>();
@@ -207,6 +226,7 @@ export class EnginePlayer {
     options.surface.replaceChildren(this.layers);
     this.element = options.element;
     this.onFailure = options.onFailure;
+    this.onOutput = options.onOutput;
     this.onMediaData = options.onMediaData;
     this.volumeValue = options.volume;
     this.mutedValue = options.muted;
@@ -340,24 +360,20 @@ export class EnginePlayer {
     // Like a media element, refuse before changing state when the page has
     // never had a user gesture: no play/pause events for a blocked attempt.
     // Muted playback is allowed and runs without audio until it can start.
-    if (this.audio && this.audio.context.state !== "running" && !hasUserActivation()) {
-      if (!this.mutedValue) throw autoplayRefused();
-      this.silent = true;
+    if (
+      this.audio &&
+      this.audio.context.state !== "running" &&
+      !this.mutedValue &&
+      !hasUserActivation()
+    ) {
+      throw autoplayRefused();
     }
     if (this.endedValue) this.seek(0);
     if (!this.pausedValue) return;
     this.pausedValue = false;
     this.wake();
     this.dispatch("play");
-    if (this.audio && !this.silent && !(await this.audio.resume())) {
-      if (!this.mutedValue) {
-        if (!this.pausedValue) this.settlePaused();
-        throw autoplayRefused();
-      }
-      this.silent = true;
-    }
-    if (this.pausedValue || this.disposed) return;
-    if (!this.seekingValue && this.ready >= 4) this.startFlow();
+    if (!(await this.startFlow())) throw autoplayRefused();
   }
 
   pause(): void {
@@ -368,6 +384,8 @@ export class EnginePlayer {
 
   private settlePaused(): void {
     this.pausedValue = true;
+    this.resuming = null;
+    this.audioClockAt = null;
     this.audio?.setPlaying(false);
     this.clock?.setRunning(false);
     this.waitingValue = false;
@@ -560,6 +578,7 @@ export class EnginePlayer {
           return;
         }
         this.queue.push(picture);
+        if (!this.shown && this.queue.length === 1) this.applyDecodedCrop(picture);
         // A hidden tab presents on a slow timer, and each picture held for it
         // keeps the decoder waiting for a credit. Releasing due pictures as
         // they arrive keeps video up with fast playback.
@@ -610,15 +629,25 @@ export class EnginePlayer {
     this.dispatch("loadedmetadata");
     this.dispatch("resize");
 
-    const transfer = this.source.video.transfer;
+    const transfer = info.video.transfer ?? this.source.video.transfer;
+    this.outputRange = transfer === "sdr" ? "sdr" : (this.source.video.output ?? "sdr");
     try {
       const renderer =
         transfer === "sdr"
           ? Canvas2DRenderer.in(this.layers)
-          : await HDRPresenter.create(this.layers, transfer, info.video.color, {
-              onFailure: (reason) => this.fail(ENGINE_PAGE_FAILURES.presentation, reason),
-              onRestored: () => this.relayout(),
-            });
+          : await HDRPresenter.create(
+              this.layers,
+              transfer,
+              info.video.color,
+              {
+                onFailure: (reason) => this.fail(ENGINE_PAGE_FAILURES.presentation, reason),
+                onRestored: () => {
+                  this.awaitingDraw = false;
+                  this.relayout();
+                },
+              },
+              this.outputRange,
+            );
       if (this.stopped) {
         renderer.destroy();
         return;
@@ -639,6 +668,7 @@ export class EnginePlayer {
           info.audio.sampleRate,
           info.audio.channels,
           (m) => this.onWorklet(m),
+          () => this.fail(ENGINE_PAGE_FAILURES.audioOutput, "The browser audio processor stopped."),
         );
       } catch (error) {
         this.fail(
@@ -652,6 +682,9 @@ export class EnginePlayer {
         this.audio = null;
         return;
       }
+      // An OS interruption holds the audio without stopping the page. Give
+      // the worklet time to report again in whatever state follows it.
+      this.audio.context.onstatechange = () => this.restartStallTimers();
       this.audio.setVolume(this.volumeValue, this.mutedValue);
       this.audio.setRate(this.rateValue);
       const port = this.audio.connect();
@@ -679,7 +712,10 @@ export class EnginePlayer {
     switch (message.type) {
       case "clock":
         this.clock.onAnchor(message);
-        if (message.advancing) this.setWaiting(false);
+        if (message.advancing && this.audioClockAt !== null) {
+          this.audioClockAt = performance.now();
+          this.setWaiting(false);
+        }
         return;
       case "underrun":
         this.clock.onAnchor({
@@ -691,6 +727,7 @@ export class EnginePlayer {
         return;
       case "drained":
         this.audioDrained = true;
+        this.audioClockAt = null;
         // Whatever video is left (still decoding, or decoded and queued) plays
         // on wall time, which pause and seek can stop.
         this.clock.detachAudio(!this.pausedValue && !this.seekingValue);
@@ -755,14 +792,20 @@ export class EnginePlayer {
     this.seekTarget = position;
     for (const picture of this.queue) this.release(picture);
     this.queue = [];
+    const restorePicture = this.awaitingDraw && this.shown;
+    this.awaitingDraw = false;
     this.videoEnded = false;
     this.audioEnded = false;
     this.audioDrained = false;
+    this.audioClockAt = null;
     this.audioBuffered = false;
     this.clock?.reset(position);
     this.audio?.setPlaying(false);
     this.audio?.setGeneration(this.generation, position);
     this.post({ type: "start", generation: this.generation, position });
+    // The cancelled draw may have covered the previous picture. The new
+    // seek may finish without another picture if only audio remains.
+    if (restorePicture) this.relayout();
   }
 
   private release(picture: QueuedPicture): void {
@@ -777,13 +820,49 @@ export class EnginePlayer {
     }
   }
 
-  private present(picture: QueuedPicture): void {
+  private present(picture: QueuedPicture): boolean {
+    this.redrawAfterValidation = false;
     const size = this.pictureSize(picture);
     try {
-      this.renderer?.draw(picture, size, this.viewport());
+      // Only the first picture of a run gates readiness. Later WebGPU
+      // submissions stay pipelined and report failures through the renderer.
+      const first = this.shown?.generation !== picture.generation;
+      const result = this.renderer!.draw(
+        picture,
+        size,
+        this.viewport(),
+        first ? (error) => this.validated(picture, size, error) : undefined,
+      );
+      if (result === false || result === "validating") {
+        // A seek or teardown can release this picture normally. A device
+        // replacement retries it when the presenter signals restoration.
+        this.queue.unshift(picture);
+        this.awaitingDraw = true;
+        return false;
+      }
     } catch (error) {
+      this.release(picture);
       this.fail(ENGINE_PAGE_FAILURES.presentation, `Drawing a frame failed: ${String(error)}`);
+      return false;
     }
+    this.presented(picture, size);
+    return true;
+  }
+
+  private validated(picture: QueuedPicture, size: PictureSize, error: string | null): void {
+    if (this.stopped || this.queue[0] !== picture) return;
+    if (error !== null) {
+      this.fail(ENGINE_PAGE_FAILURES.presentation, `Drawing a frame failed: ${error}`);
+      return;
+    }
+    this.awaitingDraw = false;
+    this.queue.shift();
+    this.presented(picture, size);
+    if (this.redrawAfterValidation) this.relayout();
+    if (!this.stopped) this.settleReadiness();
+  }
+
+  private presented(picture: QueuedPicture, size: PictureSize): void {
     if (this.shown) this.release(this.shown);
     this.shown = picture;
     this.presentedFrames += 1;
@@ -843,6 +922,25 @@ export class EnginePlayer {
     this.relayout();
   };
 
+  /** Some containers include coding padding in the display box. Keep any
+   * deliberate aspect ratio and apply the track rotation to the visible pixels. */
+  private applyDecodedCrop(picture: QueuedPicture): void {
+    const video = this.info!.video;
+    const rect = picture.kind === "frame" ? picture.frame.visibleRect : picture.planes;
+    const { width, height } = this.source.video;
+    if (!rect || rect.width !== width || rect.height !== height) return;
+    if (width === video.codedWidth && height === video.codedHeight) return;
+    const sideways = video.rotation % 180 !== 0;
+    if (
+      video.displayWidth !== (sideways ? video.codedHeight : video.codedWidth) ||
+      video.displayHeight !== (sideways ? video.codedWidth : video.codedHeight)
+    )
+      return;
+    video.displayWidth = sideways ? height : width;
+    video.displayHeight = sideways ? width : height;
+    this.dispatch("resize");
+  }
+
   private pictureSize(picture: QueuedPicture): PictureSize {
     const video = this.info?.video;
     if (video && video.displayWidth > 0) {
@@ -872,7 +970,7 @@ export class EnginePlayer {
       this.pausedValue &&
       !this.seekingValue &&
       this.shown !== null &&
-      this.shown.generation === this.generation
+      (this.shown.generation === this.generation || (this.videoEnded && this.queue.length === 0))
     );
   }
 
@@ -891,11 +989,21 @@ export class EnginePlayer {
     this.hiddenTimer = null;
   }
 
+  /** Time the page or the audio spent suspended says nothing about the stream. */
+  private restartStallTimers(): void {
+    this.waitingSince = null;
+    if (this.audioClockAt !== null) this.audioClockAt = performance.now();
+  }
+
   /** One presentation step; `draw` is false while the tab is hidden. */
   private advance(draw: boolean): void {
     if (this.failed) return;
     const clock = this.clock;
     if (!clock) return;
+    const steppedAt = performance.now();
+    if (steppedAt - this.lastAdvance > PAGE_SUSPENDED_MS) this.restartStallTimers();
+    this.lastAdvance = steppedAt;
+    if (this.audioClockAt !== null && this.audio?.context.state === "interrupted") return;
     if (this.waitingValue && !this.pausedValue && !this.seekingValue) {
       this.waitingSince ??= performance.now();
       if (performance.now() - this.waitingSince > STALL_TIMEOUT_MS) {
@@ -904,11 +1012,18 @@ export class EnginePlayer {
       }
     } else {
       this.waitingSince = null;
+      // A failed or suspended worklet may send neither a clock nor an
+      // underrun. The media clock itself cannot time out that failure.
+      if (this.audioClockAt !== null && performance.now() - this.audioClockAt > STALL_TIMEOUT_MS) {
+        this.fail(ENGINE_PAGE_FAILURES.audioOutput, "The browser audio clock stopped.");
+        return;
+      }
     }
+    if (this.awaitingDraw) return;
     const firstOfGeneration = !this.shown || this.shown.generation !== this.generation;
     if (firstOfGeneration) {
       const first = this.queue.shift();
-      if (first) this.present(first);
+      if (first && !this.present(first)) return;
     } else if (!this.pausedValue && !this.seekingValue) {
       const now = clock.now();
       let due: QueuedPicture | null = null;
@@ -920,8 +1035,9 @@ export class EnginePlayer {
         due = this.queue.shift()!;
       }
       if (due) {
-        if (draw) this.present(due);
-        else {
+        if (draw) {
+          if (!this.present(due)) return;
+        } else {
           if (this.shown) this.release(this.shown);
           this.shown = due;
         }
@@ -989,6 +1105,10 @@ export class EnginePlayer {
       this.ready = 2;
       if (!this.loadedData) {
         this.loadedData = true;
+        this.onOutput?.({
+          dynamicRange: this.outputRange,
+          audioChannels: this.audio?.channels ?? null,
+        });
         this.dispatch("loadeddata");
       }
     }
@@ -998,6 +1118,9 @@ export class EnginePlayer {
     if (!audioReady) return;
     this.ready = 4;
     this.clearReadinessDeadline();
+    // canplay can synchronously call play(). Only resume here when the
+    // viewer was already playing and no play() is waiting on audio.
+    const resume = !this.pausedValue && !this.resuming;
     if (this.seekingValue) {
       this.seekingValue = false;
       this.dispatch("timeupdate");
@@ -1005,7 +1128,7 @@ export class EnginePlayer {
     }
     this.dispatch("canplay");
     this.dispatch("canplaythrough");
-    if (!this.pausedValue) this.startFlow();
+    if (resume) void this.startFlow();
   }
 
   /**
@@ -1024,29 +1147,43 @@ export class EnginePlayer {
     return "The browser engine had no audio to play in time.";
   }
 
-  private startFlow(): void {
-    // play() already resumed the context when it could; a context created
-    // after that call (playback requested before the file opened) starts
-    // here, and settles paused if the browser refuses it, or plays silently
-    // if muted.
+  /** Try to resume audio during the play gesture, even before readiness.
+   * False means the browser refused unmuted playback. */
+  private async startFlow(): Promise<boolean> {
+    if (this.pausedValue || this.stopped) return true;
     const audio = this.audio;
-    if (audio && audio.context.state !== "running" && !this.silent) {
-      if (this.mutedValue && !hasUserActivation()) {
+    if (audio && audio.context.state !== "running" && !(this.silent && this.mutedValue)) {
+      const attempt = Symbol();
+      this.resuming = attempt;
+      const running = hasUserActivation() && (await audio.resume());
+      if (this.stopped || this.resuming !== attempt) return true;
+      this.resuming = null;
+      if (!running) {
+        if (!this.mutedValue) {
+          this.settlePaused();
+          return false;
+        }
         this.silent = true;
-      } else {
-        void audio.resume().then((running) => {
-          if (running || this.pausedValue || this.stopped) return;
-          if (this.mutedValue) this.playSilently();
-          else this.settlePaused();
-        });
       }
     }
+    if (this.silent && !this.mutedValue) {
+      // The previous unmute was refused. Restart the held audio at the
+      // position reached on wall time, as on a successful unmute.
+      this.silent = false;
+      this.seek(this.currentTime);
+      return true;
+    }
+    if (this.seekingValue || this.ready < 4) return true;
     if (this.silent) this.playSilently();
-    else this.audio?.setPlaying(true);
+    else if (audio && !this.audioDrained) {
+      this.audioClockAt = performance.now();
+      audio.setPlaying(true);
+    }
     this.clock?.setRunning(true);
     this.waitingValue = false;
     this.updatePresence();
     this.dispatch("playing");
+    return true;
   }
 
   /**
@@ -1130,6 +1267,10 @@ export class EnginePlayer {
 
   private relayout(): void {
     this.readFit();
+    if (this.awaitingDraw) {
+      this.redrawAfterValidation = true;
+      return;
+    }
     if (this.shown && this.renderer && !this.stopped) {
       // While paused no later frame would repaint, so a failure here counts.
       try {
