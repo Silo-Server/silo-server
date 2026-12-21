@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
 
 // Multi-GPU balancing: playback.hw_device accepts a comma-separated list of
@@ -365,9 +367,14 @@ func verifiedHWDevices(resolvedHWAccel string, present []string) []string {
 	return eligible
 }
 
-// hwDeviceActiveCount reports the active workload count for one device.
+// hwDeviceActiveCount includes jobs using other names for the same render
+// node. Resolve the paths outside the allocator lock.
 func hwDeviceActiveCount(device string) int {
-	hwDeviceLoad.mu.Lock()
-	defer hwDeviceLoad.mu.Unlock()
-	return hwDeviceLoad.counts[device]
+	total := 0
+	for path, count := range HWDeviceLoadSnapshot() {
+		if path == device || tonemap.SameDRMDevice(device, path) {
+			total += count
+		}
+	}
+	return total
 }

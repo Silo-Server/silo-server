@@ -681,6 +681,8 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		return nil, encoderErr
 	}
 	opts = resolveBitmapSubtitleFit(opts)
+	// A previous launch may have held a different GPU or fewer reservations.
+	opts.sdrCaps.qsvSubtitleScale = sdrCapUnset
 	// SDR bitmap composition can select CPU decode. Resolve it before
 	// probing a hardware deinterlacer that those frames cannot use.
 	if opts, encoderErr = resolveSDRCapabilitiesContext(ctx, opts); encoderErr != nil {
@@ -1832,6 +1834,12 @@ func appendHWAccelArgs(args []string, opts TranscodeOpts) []string {
 		args = append(args, "-filter_hw_device", "va")
 		if !opts.SoftwareVideoDecode {
 			args = append(args, "-hwaccel", "vaapi", "-hwaccel_output_format", "vaapi")
+			// Each extra host decode thread retains a 4K surface. Leave
+			// room for concurrent OpenCL subtitle jobs on the A310.
+			if opts.sdrCaps.qsvOneThread && opts.sdrCaps.qsvSubtitleScale == sdrCapYes &&
+				!opts.gpuSubtitleScaleFailed && opts.ToneMapMode == "" {
+				args = append(args, "-threads:v:0", "1")
+			}
 		}
 		args = append(args, "-noautorotate")
 	case "vaapi":
@@ -6206,7 +6214,7 @@ func (s *TranscodeSession) restart(
 	// viewer may have joined or left since the previous generation.
 	if opts.HWAccel == transcodeHWQSV {
 		opts.sdrCaps.qsvDecodeAhead = sdrCapFlag(qsvDecodeAhead(opts, effectiveTargetVideoCodec(opts)))
-		opts.sdrCaps.qsvSubtitleScale = qsvSubtitleScaleCapability(context.WithoutCancel(ctx), ResolveFFmpegPath(opts.FFmpegPath), opts)
+		opts.sdrCaps.qsvSubtitleScale, opts.sdrCaps.qsvOneThread = qsvSubtitleScaleCapability(context.WithoutCancel(ctx), ResolveFFmpegPath(opts.FFmpegPath), opts)
 	}
 	args := buildFFmpegArgs(opts)
 	bin := opts.FFmpegPath

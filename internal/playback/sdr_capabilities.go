@@ -36,6 +36,7 @@ type sdrCapabilityState struct {
 	siloScale          uint8
 	siloScaleCUDA      uint8
 	qsvSubtitleScale   uint8
+	qsvOneThread       bool
 	siloScaleVT        uint8
 	vtVBR              uint8
 	qsvVME             uint8
@@ -87,6 +88,7 @@ var (
 	vtVBRSupported                = supportsVideoToolboxVBR
 	qsvSupportsVME                = probeQSVSupportsVME
 	isAMDDRMDevice                = tonemap.IsAMDDRMDevice
+	isArcA310                     = tonemap.IsArcA310
 	intelLowPowerSupported        = probeIntelLowPower
 	qsvNativeDecoderSupported     = supportsQSVNativeDecoder
 	qsvVPPCapabilities            = probeQSVVPPCapabilities
@@ -225,7 +227,7 @@ func needIntelLowPowerProbe(opts TranscodeOpts, codec string) bool {
 
 func resolveQSVSDRCapabilities(ctx context.Context, opts TranscodeOpts, bin, codec string) (TranscodeOpts, error) {
 	if opts.sdrCaps.qsvSubtitleScale == sdrCapUnset {
-		opts.sdrCaps.qsvSubtitleScale = qsvSubtitleScaleCapability(ctx, bin, opts)
+		opts.sdrCaps.qsvSubtitleScale, opts.sdrCaps.qsvOneThread = qsvSubtitleScaleCapability(ctx, bin, opts)
 		if err := ctx.Err(); err != nil {
 			return opts, err
 		}
@@ -469,17 +471,25 @@ func supportsSiloScaleCUDA(ctx context.Context, bin string) bool {
 	return ffmpegHasCachedFilter(ctx, bin, siloScaleCUDAFilterName)
 }
 
-// Opening OpenCL pays off for large reductions. Concurrent queues on Arc
-// consume more CPU time than the original software scaler. This generation
-// has already reserved its device, so one reservation is its own.
-func qsvSubtitleScaleCapability(ctx context.Context, bin string, opts TranscodeOpts) uint8 {
+// Scaling before download keeps concurrent caption jobs from transferring
+// full 4K pictures on the Arc A310. Integrated GPUs can stall under that load.
+func arcSubtitleScale(opts TranscodeOpts, device string, height int) bool {
+	return opts.SourceFrameRate > 0 && opts.SourceFrameRate <= 30 &&
+		opts.SourceVideoWidth == 3840 && opts.SourceVideoHeight == 2160 && height == 720 &&
+		normalizeCodecV3(opts.SourceVideoCodec) == transcodeCodecH264 && effectiveTargetVideoCodec(opts) == transcodeCodecH264 &&
+		isArcA310(device)
+}
+
+func qsvSubtitleScaleCapability(ctx context.Context, bin string, opts TranscodeOpts) (scale uint8, singleThread bool) {
 	_, height, ok := sdrTextDownscaleSize(opts)
 	if !ok || opts.SourceVideoHeight < 2*height {
-		return sdrCapNo
+		return sdrCapNo, false
 	}
 	device := PickRenderDevice(opts.HWDevice)
-	if device == "" || hwDeviceActiveCount(device) > 1 || !ffmpegHasCachedFilter(ctx, bin, siloScaleOpenCLFilterName) {
-		return sdrCapNo
+	active := hwDeviceActiveCount(device) // Includes this launch.
+	arc := active <= 4 && arcSubtitleScale(opts, device, height)
+	if device == "" || (active > 1 && !arc) || !ffmpegHasCachedFilter(ctx, bin, siloScaleOpenCLFilterName) {
+		return sdrCapNo, false
 	}
 	// Check the transfer and download on this driver, not just the listing.
 	format := tonemap.SurfaceDownloadPixelFormat(opts.SourceVideoBitDepth)
@@ -500,7 +510,7 @@ func qsvSubtitleScaleCapability(ctx context.Context, bin string, opts TranscodeO
 		},
 	}
 	available, _ := cachedHardwareProbeContext(ctx, "qsv:subtitle_scale:"+format, bin, device, probe)
-	return sdrCapFlag(available)
+	return sdrCapFlag(available), available && arc
 }
 
 func supportsSiloScaleVT(ctx context.Context, bin string) bool {

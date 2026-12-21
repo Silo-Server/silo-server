@@ -18,6 +18,39 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+func TestArcA310RequiresTheSelectedDeviceRevision(t *testing.T) {
+	number, ok := charDeviceNumber(os.DevNull)
+	if !ok {
+		t.Skip("no character device number on this platform")
+	}
+	previous := sysfsRoot
+	t.Cleanup(func() { sysfsRoot = previous })
+	sysfsRoot = t.TempDir()
+	dir := filepath.Join(sysfsRoot, "dev", "char", number, "device")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name, value string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(value+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("vendor", intelPCIVendorID)
+	write("device", "0x56A6")
+	if IsArcA310(os.DevNull) {
+		t.Fatal("missing revision admitted a shared workload")
+	}
+	write("revision", "0x05")
+	if !IsArcA310(os.DevNull) || IsArcA310(os.DevNull+","+os.DevNull) {
+		t.Fatal("only the concrete render device can qualify")
+	}
+	write("device", "0x4680")
+	if IsArcA310(os.DevNull) {
+		t.Fatal("enabled an integrated GPU")
+	}
+}
+
 // TestProbeToneMapsAMDVAAPIHDROnVulkan covers the filter choice for a VAAPI
 // device list of AMD GPUs: libplacebo when its smokes pass, tonemap_vaapi when
 // they fail (a host without a Vulkan driver), and no libplacebo smoke at all
