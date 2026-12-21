@@ -241,10 +241,10 @@ func insertSettings(ctx context.Context, tx pgx.Tx, scopeID int64, pluginID stri
 // stopped declaring can stay.
 func checkSettings(catalog *Catalog, scope Scope, before, settings []Setting) error {
 	problems := map[string]string{}
-	seen := map[key]bool{}
+	seen := map[Key]bool{}
 	for i, one := range settings {
 		refuse := func(field, why string) { problems[fmt.Sprintf("settings[%d].%s", i, field)] = why }
-		k := key{permission: one.Permission, mediaType: one.MediaType}
+		k := Key{Permission: one.Permission, MediaType: one.MediaType}
 		known := func(have []Setting) bool {
 			return slices.ContainsFunc(have, func(s Setting) bool { return s.Permission == one.Permission && s.MediaType == one.MediaType })
 		}

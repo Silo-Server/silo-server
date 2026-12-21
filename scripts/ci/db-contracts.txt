@@ -2705,6 +2705,7 @@
 ./internal/requestsystem/permissions TestEffectiveMatchesCommitDB
 ./internal/requestsystem/permissions TestDeclarationsGrantNothingDB
 ./internal/requestsystem/permissions TestReplaceSettingsDB
+./internal/backup TestRestoredRequestPermissionsDB
 ./internal/requestsystem/events TestDeliverUntilAcknowledgedDB
 ./internal/requestsystem/events TestOneServerDeliversDB
 ./internal/requestsystem/events TestPluginDownForDaysDB

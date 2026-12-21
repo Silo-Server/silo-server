@@ -6,6 +6,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/requests"
+	"github.com/Silo-Server/silo-server/internal/requestsystem/permissions"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -80,7 +81,7 @@ func TestAuthorityComparisonCoversEveryField(t *testing.T) {
 	}
 
 	// The account's own fields, each compared by widerThan.
-	accountFields := map[string]bool{"rank": true, "enabled": true, "breakGlass": true, "policy": true, "requests": true, "libraries": true, "profiles": true}
+	accountFields := map[string]bool{"rank": true, "enabled": true, "breakGlass": true, "policy": true, "requests": true, "requestPermissions": true, "libraries": true, "profiles": true}
 	for _, f := range reflect.VisibleFields(reflect.TypeFor[accountAuthority]()) {
 		if !accountFields[f.Name] {
 			t.Errorf("accountAuthority field %s is not compared: add it to widerThan and here", f.Name)
@@ -125,6 +126,8 @@ func TestProfileComparisonCoversEveryField(t *testing.T) {
 	compared["directTitles"] = true
 	compared["collectionTitles"] = true
 	compared["evaluatedSmartTitles"] = true
+	// Kept beside the profile (request_permission_settings).
+	compared["requestPermissions"] = true
 	compared["smartEvalFailed"] = true
 	for _, f := range reflect.VisibleFields(reflect.TypeFor[profileLimits]()) {
 		if !compared[f.Name] {
@@ -134,7 +137,8 @@ func TestProfileComparisonCoversEveryField(t *testing.T) {
 	// Each protection, lifted, widens the account.
 	quality, age := "1080p", 12
 	strict := profileLimits{pin: true, child: true, ceiling: "PG", advisoryAge: &age, requireAdvisoryAge: true, requestsBlocked: true,
-		excludedTags: []string{"gore"}, restricted: true, libraries: []int{1}, quality: quality}
+		excludedTags: []string{"gore"}, restricted: true, libraries: []int{1}, quality: quality,
+		requestPermissions: permissions.Narrowing{{Permission: "request.4k", MediaType: "movie"}: {Level: permissions.LevelOff}}}
 	profileWidenings := map[string]func(*profileLimits){
 		"pin":                          func(p *profileLimits) { p.pin = false },
 		"primary":                      func(p *profileLimits) { p.primary = true },
@@ -143,6 +147,7 @@ func TestProfileComparisonCoversEveryField(t *testing.T) {
 		"advisoryAge":                  func(p *profileLimits) { p.advisoryAge = nil },
 		"requireAdvisoryAge":           func(p *profileLimits) { p.requireAdvisoryAge = false },
 		"requestsBlocked":              func(p *profileLimits) { p.requestsBlocked = false },
+		"requestPermissions":           func(p *profileLimits) { p.requestPermissions = nil },
 		"excludedTags":                 func(p *profileLimits) { p.excludedTags = nil },
 		"restricted":                   func(p *profileLimits) { p.restricted = false },
 		"libraries":                    func(p *profileLimits) { p.libraries = []int{1, 2} },

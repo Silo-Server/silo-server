@@ -56,9 +56,9 @@ func (s Setting) limit() *requestsystem.Limit {
 	return &requestsystem.Limit{Requests: *s.MaxRequests, Days: *s.WindowDays}
 }
 
-// key names a permission for one media type. The plugin is empty for a
+// Key names a permission for one media type. The plugin is empty for a
 // shared permission.
-type key struct{ plugin, permission, mediaType string }
+type Key struct{ Plugin, Permission, MediaType string }
 
 type scopeKind string
 
@@ -77,7 +77,7 @@ type layers struct{ server, group, account Setting }
 // narrows.
 type Policy struct {
 	admin  bool
-	layers map[key]layers
+	layers map[Key]layers
 }
 
 // allowance is one permission after its layers. A nil limit is none.
@@ -91,10 +91,10 @@ type allowance struct {
 // profile, as everywhere in Silo, so another profile of the account gets what
 // the settings say. No limit caps an administrator's account, as with the
 // built-in request limit.
-func (p Policy) allowance(k key, primary bool) allowance {
+func (p Policy) allowance(k Key, primary bool) allowance {
 	set := p.layers[k]
 	if p.admin && primary {
-		if k.permission != requestsystem.PermissionApprove && set.account.Level.set() {
+		if k.Permission != requestsystem.PermissionApprove && set.account.Level.set() {
 			return allowance{level: set.account.Level}
 		}
 		return allowance{level: LevelAllowed}
@@ -108,7 +108,7 @@ func (p Policy) allowance(k key, primary bool) allowance {
 			out.limit = layer.limit()
 		}
 	}
-	if k.permission == requestsystem.PermissionApprove && (!primary || out.level != LevelAllowed) {
+	if k.Permission == requestsystem.PermissionApprove && (!primary || out.level != LevelAllowed) {
 		// Any profile of the household could otherwise approve its own
 		// requests.
 		out.level = LevelOff
@@ -124,7 +124,7 @@ func (p Policy) WiderThan(live Policy) bool {
 	if p.admin && !live.admin {
 		return true
 	}
-	wider := func(k key) bool {
+	wider := func(k Key) bool {
 		for _, primary := range []bool{true, false} {
 			mine, theirs := p.allowance(k, primary), live.allowance(k, primary)
 			if mine.level.rank() > theirs.level.rank() || mine.level.rank() > 0 && looserLimit(mine.limit, theirs.limit) {
@@ -158,7 +158,7 @@ func looserLimit(a, b *requestsystem.Limit) bool {
 }
 
 // Narrowing is what a household set for one of its profiles.
-type Narrowing map[key]Setting
+type Narrowing map[Key]Setting
 
 // LooserThan reports whether n lifts or loosens a restriction in live.
 func (n Narrowing) LooserThan(live Narrowing) bool {
@@ -188,10 +188,10 @@ type row struct {
 // divide sorts an account's rows into its policy and each profile's
 // narrowing. Group rows count only for an account its group applies to.
 func divide(rows []row, admin, grouped bool) (Policy, map[string]Narrowing) {
-	policy := Policy{admin: admin, layers: map[key]layers{}}
+	policy := Policy{admin: admin, layers: map[Key]layers{}}
 	profiles := map[string]Narrowing{}
 	for _, r := range rows {
-		k := key{r.PluginID, r.Permission, r.MediaType}
+		k := Key{r.PluginID, r.Permission, r.MediaType}
 		setting := Setting{r.Permission, r.MediaType, r.Level, r.LimitMode, r.MaxRequests, r.WindowDays}
 		set := policy.layers[k]
 		switch r.Scope {
