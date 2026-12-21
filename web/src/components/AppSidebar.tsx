@@ -36,6 +36,7 @@ import { useNotificationCapability } from "@/hooks/queries/notificationWebhooks"
 import { usePluginSettingsList } from "@/hooks/queries/pluginSettings";
 import { useCriticalContentLoaded } from "@/lib/startupPriority";
 import { useMyMediaRequests, useRequestFeatureStatus } from "@/hooks/queries/useRequests";
+import { useRequestSystemStatus } from "@/hooks/queries/useRequestSystem";
 import { canReportIssues } from "@/api/v2/issues";
 import { useIssueStatus } from "@/hooks/queries/issues";
 import { useSidebarPins, useToggleSidebarPin } from "@/hooks/queries/sidebarPins";
@@ -285,8 +286,15 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
     { limit: 1 },
     { enabled: requestsEnabled && profileRequestsBlocked, pollDownloads: false },
   );
+  // A blocked profile can still be the one who approves requests.
+  const requestSystem = useRequestSystemStatus({
+    enabled: requestsEnabled && profileRequestsBlocked,
+  });
   const showRequestsNav =
-    requestsEnabled && (!profileRequestsBlocked || (ownRequests.data?.length ?? 0) > 0);
+    requestsEnabled &&
+    (!profileRequestsBlocked ||
+      (ownRequests.data?.length ?? 0) > 0 ||
+      (requestSystem.data?.approves.length ?? 0) > 0);
   const showIssuesNav = canReportIssues(useIssueStatus().data);
   // Optimistic while loading (the setting defaults to on, so hiding until the
   // capability resolves would flash); hidden when the admin kill switch is off
