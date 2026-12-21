@@ -631,7 +631,17 @@ func (r *SessionRepository) RevokeAsAdmin(ctx context.Context, actorID, userID i
 		return 0, err
 	}
 	auditmutation.CommitMutation(ctx, audit)
-	return int(tag.RowsAffected()), nil
+	revoked := int(tag.RowsAffected())
+	// One session ended this way also ends what is still tied to it, as
+	// signing it out would (EndSessionsTiedTo).
+	if sessionID != nil {
+		tied, err := r.EndSessionsTiedTo(ctx, userID, *sessionID)
+		if err != nil {
+			return revoked, err
+		}
+		revoked += len(tied)
+	}
+	return revoked, nil
 }
 
 // auditFieldRevokedLoginSessions counts the login sessions one sign-out

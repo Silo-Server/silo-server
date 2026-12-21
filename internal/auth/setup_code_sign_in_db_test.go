@@ -764,3 +764,112 @@ func checkSetupCodeLimitsCarryOver(t *testing.T, env *keyEnv, letIn []*Claims, o
 		t.Errorf("a TV another session approved, issuing a credential: %v", err)
 	}
 }
+
+// setupPhoneWithTV signs a phone in with a setup code and has it approve a
+// TV and start a playback handoff, then dates the TV's and the handoff's
+// sessions age ago, as if the phone had approved them then.
+func setupPhoneWithTV(t *testing.T, env *keyEnv, name string, age time.Duration) (issuing, phone, tv *Claims, handoff string) {
+	t.Helper()
+	ctx := t.Context()
+	issuing = env.loginSession(t, env.user, models.SessionOpenedProvider, &env.identityID)
+	pair, err := env.signInWithCode(t, env.issueSetupCode(t, issuing).Code)
+	if err != nil {
+		t.Fatalf("sign in: %v", err)
+	}
+	phone = &Claims{UserID: env.user.ID, Role: env.user.Role, SessionID: pair.SessionID, TokenType: TokenTypeAccess}
+	devices := NewDeviceLoginService(env.pool, NewUserRepository(env.pool), env.jwt, env.svc.sessions, nil, nil)
+	started, err := devices.Start(ctx, DeviceLoginStartInput{DeviceName: "setuptie-" + name + "-" + env.suffix, DevicePlatform: "tvos"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = env.pool.Exec(context.WithoutCancel(ctx), `DELETE FROM device_login_requests WHERE device_name LIKE 'setuptie-%'`)
+	})
+	if err := devices.Approve(WithClaims(ctx, phone), DeviceLoginLookupInput{UserCode: started.UserCode}, env.user.ID); err != nil {
+		t.Fatalf("approve the TV: %v", err)
+	}
+	poll, err := devices.Poll(ctx, started.DeviceCode, "")
+	if err != nil || poll.TokenPair == nil {
+		t.Fatalf("collect the TV: %+v, %v", poll, err)
+	}
+	tv = &Claims{UserID: env.user.ID, Role: env.user.Role, SessionID: poll.TokenPair.SessionID, TokenType: TokenTypeAccess}
+	handoffs, handoffStart, profileID := revocationDevice(t, env.recheckEnv, DeviceLoginPurposeRemote)
+	if err := approveRevocationDevice(WithClaims(ctx, phone), handoffs, handoffStart, env.user.ID, profileID); err != nil {
+		t.Fatalf("approve the handoff: %v", err)
+	}
+	handoffPoll, err := handoffs.Poll(ctx, handoffStart.DeviceCode, "")
+	if err != nil || handoffPoll.TokenPair == nil {
+		t.Fatalf("collect the handoff: %+v, %v", handoffPoll, err)
+	}
+	handoff = handoffPoll.TokenPair.SessionID
+	if _, err := env.pool.Exec(ctx, `UPDATE auth_sessions SET created_at = NOW() - make_interval(secs => $3), expires_at = NOW() + interval '30 days'
+		WHERE id IN ($1, $2)`, tv.SessionID, handoff, age.Seconds()); err != nil {
+		t.Fatal(err)
+	}
+	return issuing, phone, tv, handoff
+}
+
+// requireLive fails unless each session is as live as want says.
+func requireLive(t *testing.T, env *keyEnv, want bool, what string, ids ...string) {
+	t.Helper()
+	for _, id := range ids {
+		if live, err := env.svc.LoginSessionActive(t.Context(), id); err != nil || live != want {
+			t.Errorf("%s: session %s live = %v, %v; want %v", what, id, live, err, want)
+		}
+	}
+}
+
+// A TV stays tied to the phone that approved it for 24 hours: ending the
+// phone's session (from Signed-in sessions here, or by signing it out) within
+// that time signs the TV out too. After 24 hours the TV stands on its own:
+// ending the phone leaves it signed in, and it is ended by name like any
+// device, which leaves the phone alone. A playback handoff the phone started
+// ends with it at any age.
+func TestSetupCodeTVStaysTiedForADayDB(t *testing.T) {
+	env := newSetupCodeEnv(t, "setuptie")
+	ctx := t.Context()
+
+	t.Run("phone ended at 23h", func(t *testing.T) {
+		issuing, phone, tv, handoff := setupPhoneWithTV(t, env, "23h", 23*time.Hour)
+		if err := env.svc.RevokeSessionChecked(ctx, issuing.SessionID, phone.SessionID, env.user.ID, nil); err != nil {
+			t.Fatalf("end the phone: %v", err)
+		}
+		ended, err := env.svc.EndSessionsTiedTo(ctx, env.user.ID, phone.SessionID)
+		if err != nil || len(ended) != 2 || !slices.Contains(ended, tv.SessionID) || !slices.Contains(ended, handoff) {
+			t.Errorf("tied sessions ended = %v, %v; want the TV and the handoff", ended, err)
+		}
+		requireLive(t, env, false, "after the phone ended at 23h", phone.SessionID, tv.SessionID, handoff)
+	})
+
+	t.Run("phone ended at 25h", func(t *testing.T) {
+		_, phone, tv, handoff := setupPhoneWithTV(t, env, "25h", 25*time.Hour)
+		if err := env.svc.Logout(ctx, phone.SessionID); err != nil {
+			t.Fatalf("sign the phone out: %v", err)
+		}
+		ended, err := env.svc.EndSessionsTiedTo(ctx, env.user.ID, phone.SessionID)
+		if err != nil || len(ended) != 1 || ended[0] != handoff {
+			t.Errorf("tied sessions ended = %v, %v; want only the handoff", ended, err)
+		}
+		requireLive(t, env, true, "the TV after the phone ended at 25h", tv.SessionID)
+		requireLive(t, env, false, "the phone and its handoff", phone.SessionID, handoff)
+	})
+
+	t.Run("TV removed on its own after 24h", func(t *testing.T) {
+		issuing, phone, tv, _ := setupPhoneWithTV(t, env, "own", 25*time.Hour)
+		if err := env.svc.RevokeSessionChecked(ctx, issuing.SessionID, tv.SessionID, env.user.ID, nil); err != nil {
+			t.Fatalf("end the TV: %v", err)
+		}
+		if ended, err := env.svc.EndSessionsTiedTo(ctx, env.user.ID, tv.SessionID); err != nil || len(ended) != 0 {
+			t.Errorf("tied to the TV = %v, %v; want nothing", ended, err)
+		}
+		requireLive(t, env, false, "the TV removed by name", tv.SessionID)
+		requireLive(t, env, true, "the phone after its TV was removed", phone.SessionID)
+	})
+
+	t.Run("another session's TV isn't tied", func(t *testing.T) {
+		password := env.loginSession(t, env.user, models.SessionOpenedProvider, &env.identityID)
+		if ended, err := env.svc.EndSessionsTiedTo(ctx, env.user.ID, password.SessionID); err != nil || len(ended) != 0 {
+			t.Errorf("tied to a provider session = %v, %v; want nothing", ended, err)
+		}
+	})
+}

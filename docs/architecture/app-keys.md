@@ -1243,18 +1243,26 @@ sign-in code (`approveDeviceLogin`) and hand playback to a TV
 (`approveDeviceHandoff`) for its own account. The request records the
 approving login session (`device_login_requests.approved_by_session_id`), and
 the session the TV collects keeps it (`auth_sessions.approved_by_session_id`).
-"Not you? Remove it" follows that record: in one transaction under the account
-lock, which a TV collecting its approval also takes, it ends the phone's
-session, every session the phone let in and every session those let in, and
-denies any approval among them that no device has collected yet. The ended
-sessions are announced, so their streams stop. A session the phone let in,
+A device stays tied to the session that approved it for 24 hours
+(`sessionTieWindow`), and a playback handoff for as long as it lasts. Ending
+the phone's session in that time ends what is still tied to it, and on from
+those, and denies any approval among them that no device has collected yet,
+under the account lock, which a TV collecting its approval also takes. "Not
+you? Remove it" does it in the undo's own transaction. Ending the phone from
+Signed-in sessions, by the admin's single-session revoke or by signing it out
+does it right after, in a second transaction that takes the account lock
+before the session rows, as the approval paths do
+(`SessionRepository.EndSessionsTiedTo`). Only a session a setup code opened
+or let in ties what it approved; every other session's approvals stand on
+their own. After 24 hours the TV stands on its own and is ended by name. The
+ended sessions are announced, so their streams stop. A session the phone let in,
 directly or through another, keeps the phone's limits
 (`SessionOrigin.FromSetupCode`, read by following `approved_by_session_id`
 up the chain): it may approve a device sign-in, which is traced the same way,
 and nothing else that would outlive Remove, such as linking a provider or
 creating an API key. Remove is offered while the code's row is kept, an hour
-after the redeem; after that the person ends the phone and each TV from
-Signed-in sessions, one at a time. The audit row names the phone's
+after the redeem; after that, ending the phone from Signed-in sessions has
+the same effect on what is still tied to it. The audit row names the phone's
 session (`ended_login_session_id`) and the others
 (`ended_approved_session_ids`). Browsing, playback, profiles and settings work
 as in any session. `getAppKeySessionAccess` answers `sign_in_again` for it

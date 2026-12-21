@@ -544,6 +544,7 @@
 ./internal/auth TestSignInWithSetupCodeKeepsProviderBindingDB
 ./internal/auth TestSetupCodeSessionIsLimitedDB
 ./internal/auth TestSetupCodeSessionApprovalsAreUndoneDB
+./internal/auth TestSetupCodeTVStaysTiedForADayDB
 ./internal/auth TestSetupCodeSignInTrustAndRefreshDB
 ./internal/auth TestSetupCodeSignInConcurrentDB
 ./internal/auth TestSetupCodeSignInFollowsTheProviderDB
@@ -552,6 +553,7 @@
 ./internal/auth TestSetupCodeSignInRefusesJoinCodeDB
 ./internal/auth TestSetupCodeSignInAuditDB
 ./internal/api/handlers TestUndoSetupCodeAnnouncesEndedSessionDB
+./internal/api/handlers TestSetupCodePhoneSignOutEndsItsTVDB
 ./migrations TestSetupCodeSessionSignInMigrationPostgres
 ./internal/auth TestPreviewAppCodeProviderOutageDB
 ./internal/auth TestAppCodeStatusRetentionDB

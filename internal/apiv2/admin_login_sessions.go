@@ -114,6 +114,7 @@ func registerAdminLoginSessions(reg *Registry) {
 	})
 	one := adminLoginSessionOperation(http.MethodDelete, root+"/{session_id}", "deleteAdminUserLoginSession", "Revoke one login session owned by this user; other sessions and the password are unchanged.")
 	one.DefaultStatus = http.StatusNoContent
+	one.Description = setupTieDescription[1:]
 	Register(reg, one, func(ctx context.Context, in *AdminLoginSessionDeleteInput) (*struct{}, error) {
 		svc, p := reg.adminLoginSessions()
 		if p != nil {

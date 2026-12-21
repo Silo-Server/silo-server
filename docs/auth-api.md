@@ -589,13 +589,17 @@ A session a setup code opened (`opened_via` `setup_code`, `signInWithAppCode`) m
 that would outlive "Not you? Remove it". It may approve a TV's sign-in code and hand playback
 to a TV for its own account (`approveDeviceLogin`, `approveDeviceHandoff`), so the first TV
 can be set up from the phone: the request and the session the TV collects record the
-approving session (`approved_by_session_id`), and "Not you? Remove it" (`undoAppCodeSetup`)
-ends the phone's session, every session it let in this way and on from those, and denies an
-approval no device has collected yet. A session it let in keeps its limits: it may approve a
+approving session (`approved_by_session_id`). A device stays tied to the phone that approved
+it for 24 hours, and a playback handoff for as long as it lasts: ending the phone's session
+in that time, by "Not you? Remove it" (`undoAppCodeSetup`), from Signed-in sessions
+(`deleteSession`, the admin's `deleteAdminUserLoginSession`) or by signing it
+out (`logout`), also ends every session still tied to it, on from those, and denies an
+approval none of them has collected yet. After 24 hours the TV stands on its own: ending the
+phone leaves it signed in, and it is ended by name like any device. A session it let in keeps its limits: it may approve a
 device sign-in, which is traced the same way, and nothing else on the list below (its
 refusals are 403 `permission_denied`). Remove is offered while the panel's code is kept, an
-hour after it was used; after that, or from Signed-in sessions, each session is ended on its
-own (`deleteSession` ends only the session it names). Every other operation that would outlive it is refused
+hour after it was used; after that the phone is ended from Signed-in sessions, with the same
+effect on what is tied to it. Every other operation that would outlive it is refused
 with its own problem, 403 `setup_code_session_not_allowed`, never `permission_denied`, so an
 app can tell the person to sign the app in with a password or the sign-in provider, or to use
 another device:

@@ -1265,6 +1265,18 @@ func (s *Service) Logout(ctx context.Context, sessionID string) error {
 	return s.sessions.Revoke(ctx, sessionID)
 }
 
+// EndSessionsTiedTo ends what is still tied to sessionID, a session of
+// userID that was just ended (SessionRepository.EndSessionsTiedTo): for a
+// session a setup code opened or let in, the devices it approved within the
+// last day and the playback handoffs it started. It withdraws their
+// direct-connection entries and answers them, so the caller can announce
+// each.
+func (s *Service) EndSessionsTiedTo(ctx context.Context, userID int, sessionID string) ([]string, error) {
+	ended, err := s.sessions.EndSessionsTiedTo(ctx, userID, sessionID)
+	withdrawEndedSessions(ctx, s.withdrawer, userID, ended)
+	return ended, err
+}
+
 // StartImpersonation creates a new target-user session with admin provenance.
 // Account locks serialize creation with revocation and authority changes; the
 // originating login session must still be live when the new session is inserted.

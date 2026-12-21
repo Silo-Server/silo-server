@@ -296,7 +296,23 @@ func (h *AuthHandler) Logout(ctx context.Context, claims *auth.Claims) error {
 		return apiError(http.StatusInternalServerError, "internal_error", "An unexpected error occurred")
 	}
 	h.sessionEnded(ctx, claims.UserID, claims.SessionID)
+	h.endTiedSessions(ctx, claims.UserID, claims.SessionID)
 	return nil
+}
+
+// endTiedSessions ends and announces what is still tied to a session that
+// was just ended: for a phone a setup code signed in, the TVs it approved
+// within the last day and the handoffs it started (auth.Service.EndSessionsTiedTo).
+// The session itself is already over, so a failure here is logged, not
+// answered.
+func (h *AuthHandler) endTiedSessions(ctx context.Context, userID int, sessionID string) {
+	ended, err := h.service.EndSessionsTiedTo(ctx, userID, sessionID)
+	for _, id := range ended {
+		h.sessionEnded(ctx, userID, id)
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "ending the sessions tied to an ended session failed", "component", "auth", "user_id", userID, "error", err)
+	}
 }
 
 // SetDirectRevoker wires the direct-connection enrollments that sign-out ends.

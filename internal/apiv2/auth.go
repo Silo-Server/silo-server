@@ -169,6 +169,7 @@ func registerAuth(reg *Registry) {
 	}, reg.signInWithNetworkIdentity)
 	logout := humaOp(http.MethodPost, Prefix+"/auth/logout", "logout", "auth",
 		"Revoke the caller's login session.")
+	logout.Description = setupTieDescription[1:]
 	// An API key passes the gate but owns no login session: 403 (v1: 401,
 	// because its logout only accepts a JWT).
 	logout.Errors = []int{http.StatusForbidden}

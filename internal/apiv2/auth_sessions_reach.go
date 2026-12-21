@@ -19,6 +19,9 @@ const (
 		"It still gets every live session of the account, but another session's item carries only its id and current: device_name and ip_address are empty, " +
 		"device_id and device_platform are absent, last_seen_at is null, and created_at and expires_at repeat the caller's own. " +
 		"For such a caller the page is ordered by id, not newest first, and a cursor from the other kind of caller is invalid_cursor."
+	// setupTieDescription says what ending a session a setup code opened also
+	// ends (auth.SessionRepository.EndSessionsTiedTo).
+	setupTieDescription           = " Ending a session a setup code opened (signInWithAppCode), or one it let in, also ends every session still tied to it: a TV it approved in the last 24 hours and a playback handoff it started, and on from those, and denies their uncollected approvals. Older TVs stand on their own."
 	sessionReachDeleteDescription = "A session limited to itself (opened by device sign-in, by another app the person allowed or by demo sign-in; see listSessions) may revoke only itself: " +
 		"another session of the account is 403 permission_denied, and a session of another account or an unknown id is 404 as for every caller."
 )

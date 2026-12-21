@@ -204,6 +204,7 @@ func (h *AuthHandler) RevokeSessionChecked(ctx context.Context, sessionID string
 		return apiError(http.StatusInternalServerError, "internal_error", "An unexpected error occurred")
 	}
 	h.sessionEnded(ctx, userID, sessionID)
+	h.endTiedSessions(ctx, userID, sessionID)
 	return nil
 }
 
