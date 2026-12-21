@@ -32,6 +32,7 @@ import {
   REPORT_ERROR_SENTENCES,
   SECTION_TITLES,
   displayLabel,
+  reportExplanation,
   reportHeadline,
 } from "./restoreModel";
 
@@ -73,10 +74,8 @@ function ReportRow({ item }: { item: RestoreReportItem }) {
   const t = useT();
   const outcome = OUTCOME[item.outcome];
   const details = [
-    item.outcome === "left_out" && item.reason ? t(REASON_SENTENCES[item.reason]) : null,
     item.error ?? null,
-    item.message ?? null,
-    ...item.notes,
+    ...reportExplanation(item),
     item.missing_blobs.length > 0
       ? t("web.admin.backups.restore.run.filesMissing", {
           count: item.missing_blobs.length,

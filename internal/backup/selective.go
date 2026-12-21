@@ -44,6 +44,8 @@ const (
 	// here: this server's environment sets it, or sets another setting of
 	// the outside-service connection it belongs to (outboundBundles).
 	SettingManagedByEnvironment = "managed_by_environment"
+	// SettingRestored is a setting a restore wrote, in its report.
+	SettingRestored = "restored"
 )
 
 // Reasons an item cannot be chosen, is restored only in part, or was left
@@ -632,4 +634,14 @@ type ReportItem struct {
 	MissingBlobs    []string `json:"missing_blobs,omitempty"`
 	// Account is a users item's outcome per profile.
 	Account *ReportAccount `json:"account,omitempty"`
+	// Settings is what the restore did with each setting of a settings page
+	// that differed, so a client can say it in its own language.
+	Settings []ReportSetting `json:"settings,omitempty"`
+}
+
+// ReportSetting is one setting of a restored settings page: SettingRestored,
+// SettingCleared, or the status it was left out with.
+type ReportSetting struct {
+	Key    string `json:"key"`
+	Status string `json:"status"`
 }

@@ -10,6 +10,8 @@ import type {
   RestoreProfile,
   RestoreReason,
   RestoreReport,
+  RestoreReportItem,
+  RestoreReportSetting,
   RestoreSectionId,
   RestoreSelection,
   RestoreSet,
@@ -674,6 +676,88 @@ function libraryAccessDropped(count: number): string {
   return counted("web.admin.backups.restore.caveat.librariesDropped", count);
 }
 
+/** A setting's status in a preview or in a report. */
+type SettingStatus = RestoreSetting["status"] | RestoreReportSetting["status"];
+
+/**
+ * What a restore leaves out or clears on a settings page, by setting status, in the order
+ * shown; null for a status that needs no note. Typed over the contract's statuses, like
+ * {@link REASON_SENTENCES}.
+ */
+const SETTING_NOTES: Record<SettingStatus, MessageKey | null> = {
+  needs_another_key: "web.admin.backups.restore.caveat.otherKeySettings",
+  cleared: "web.admin.backups.restore.caveat.credentialsCleared",
+  unverified_backup: "web.admin.backups.restore.caveat.unverifiedSettings",
+  kept_stricter: "web.admin.backups.restore.caveat.stricterSettings",
+  managed_by_environment: "web.admin.backups.restore.caveat.environmentSettings",
+  on_this_server: null,
+  differs: null,
+  restored: null,
+};
+
+type SettingWithStatus = { key: string; status: SettingStatus };
+
+/** One sentence for each reason a page's settings are left out or cleared, with its count. */
+function settingNotes(settings: readonly SettingWithStatus[]) {
+  return (Object.keys(SETTING_NOTES) as SettingStatus[]).flatMap((status) => {
+    const key = SETTING_NOTES[status];
+    const count = settings.filter((setting) => setting.status === status).length;
+    return key && count > 0 ? [{ status, text: counted(key, count) }] : [];
+  });
+}
+
+/** Whether this build has words for every status, so the server's own text isn't needed. */
+function knowsStatuses(settings: readonly SettingWithStatus[]): boolean {
+  return settings.every((setting) => Object.hasOwn(SETTING_NOTES, setting.status));
+}
+
+/**
+ * What a preview row says about an item, one sentence per line. A settings page's comes from
+ * its settings, in the interface language; the server's text stands in for a status this build
+ * doesn't know.
+ */
+export function itemExplanation(item: RestoreItem): string[] {
+  const settings = item.settings ?? [];
+  const notes = knowsStatuses(settings) ? settingNotes(settings) : [];
+  if (notes.length > 0) return notes.map((note) => note.text);
+  if (item.message) return [item.message];
+  return item.reason ? [t(REASON_SENTENCES[item.reason])] : [];
+}
+
+/** What the report says happened to an item, one sentence per line, besides its error. */
+export function reportExplanation(item: RestoreReportItem): string[] {
+  const settings = item.settings ?? [];
+  if (settings.length === 0 || !knowsStatuses(settings)) {
+    // An older report, or a status this build doesn't know: the server's own text.
+    return [
+      item.outcome === "left_out" && item.reason ? t(REASON_SENTENCES[item.reason]) : "",
+      item.message ?? "",
+      ...item.notes,
+    ].filter(Boolean);
+  }
+  const keysOf = (status: SettingStatus) =>
+    settings.filter((setting) => setting.status === status).map((setting) => setting.key);
+  const restored = keysOf("restored");
+  const lines =
+    restored.length > 0
+      ? [t("web.admin.backups.restore.run.restoredKeys", { keys: restored.join(", ") })]
+      : [];
+  for (const { status, text } of settingNotes(settings)) {
+    // The report has no settings table, so it names what was cleared.
+    lines.push(
+      status === "cleared"
+        ? t("web.admin.backups.restore.run.clearedKeys", { keys: keysOf(status).join(", ") })
+        : text,
+    );
+  }
+  return lines;
+}
+
+/** Whether a settings page's settings are kept back for more than one reason. */
+export function hasMixedReasons(item: RestoreItem): boolean {
+  return settingNotes(item.settings ?? []).length > 1;
+}
+
 /** What a chosen item leaves out or needs afterwards, for review's "Left out" list. */
 export function restoreCaveats(set: RestoreSet, selection: SelectionKeys): Caveat[] {
   const caveats: Caveat[] = [];
@@ -697,32 +781,7 @@ export function restoreCaveats(set: RestoreSet, selection: SelectionKeys): Cavea
         counted("web.admin.backups.restore.caveat.filesMissing", item.missing_blobs.length),
       );
     }
-    const settings = item.settings ?? [];
-    const countStatus = (status: RestoreSetting["status"]) =>
-      settings.filter((setting) => setting.status === status).length;
-    const otherKey = countStatus("needs_another_key");
-    if (otherKey > 0) {
-      add("key", counted("web.admin.backups.restore.caveat.otherKeySettings", otherKey));
-    }
-    const cleared = countStatus("cleared");
-    if (cleared > 0) {
-      add("cleared", t("web.admin.backups.restore.caveat.credentialsCleared"));
-    }
-    const unverified = countStatus("unverified_backup");
-    if (unverified > 0) {
-      add("unverified", counted("web.admin.backups.restore.caveat.unverifiedSettings", unverified));
-    }
-    const stricter = countStatus("kept_stricter");
-    if (stricter > 0) {
-      add("stricter", counted("web.admin.backups.restore.caveat.stricterSettings", stricter));
-    }
-    const environment = countStatus("managed_by_environment");
-    if (environment > 0) {
-      add(
-        "environment",
-        counted("web.admin.backups.restore.caveat.environmentSettings", environment),
-      );
-    }
+    for (const { status, text } of settingNotes(item.settings ?? [])) add(status, text);
     const unknown = item.collection?.unknown_items ?? 0;
     if (unknown > 0) {
       add("unknown", counted("web.admin.backups.restore.caveat.unknownItems", unknown));

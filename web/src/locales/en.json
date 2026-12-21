@@ -19051,6 +19051,20 @@
       "value": "Choose again"
     }
   ],
+  "web.admin.backups.restore.run.clearedKeys": [
+    {
+      "type": 0,
+      "value": "A service's address changed and the backup has no credentials for it, so these were cleared or turned off until they're entered again: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
   "web.admin.backups.restore.run.dataLine": [
     {
       "type": 1,
@@ -19261,6 +19275,20 @@
     {
       "type": 0,
       "value": "Applies after a restart: "
+    },
+    {
+      "type": 1,
+      "value": "keys"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.backups.restore.run.restoredKeys": [
+    {
+      "type": 0,
+      "value": "Restored: "
     },
     {
       "type": 1,

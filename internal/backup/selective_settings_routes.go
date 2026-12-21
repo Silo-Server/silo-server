@@ -71,12 +71,15 @@ func (p settingPlan) writes() bool {
 type settingCounts struct {
 	differs, cleared, needsKey, stricter, unverified, environment int
 	clearedKeys                                                   []string
+	settings                                                      []ReportSetting
 }
 
 func (c *settingCounts) add(p settingPlan) {
-	switch p.preview.Status {
+	status := p.preview.Status
+	switch status {
 	case ItemDiffers:
 		c.differs++
+		status = SettingRestored
 	case SettingCleared:
 		c.cleared++
 		c.clearedKeys = append(c.clearedKeys, p.preview.Key)
@@ -88,18 +91,53 @@ func (c *settingCounts) add(p settingPlan) {
 		c.unverified++
 	case SettingManagedByEnvironment:
 		c.environment++
+	default:
+		return // the same here, or only compared under the lock
 	}
+	c.settings = append(c.settings, ReportSetting{Key: p.preview.Key, Status: status})
+}
+
+// reported lists by key what a restore of the page did with each setting
+// that differed.
+func (c *settingCounts) reported() []ReportSetting {
+	slices.SortFunc(c.settings, func(a, b ReportSetting) int { return strings.Compare(a.Key, b.Key) })
+	return c.settings
+}
+
+// keptBack says why a page that writes nothing keeps back the settings that
+// differ: the reason code, the first that applies in this order, and the
+// sentence to show, which names every reason when several apply. Both are ""
+// when nothing differs.
+func (c *settingCounts) keptBack() (reason, message string) {
+	reasons := 0
+	for _, r := range []struct {
+		count        int
+		reason, text string
+	}{
+		{c.needsKey, ReasonNeedsAnotherKey, "The settings that differ were encrypted with another SECRET_KEY."},
+		{c.stricter, ReasonKeptStricter, "Every setting that differs would widen access, so this server keeps its stricter current values."},
+		{c.unverified, ReasonUnverifiedBackup, msgUnverifiedServices},
+		{c.environment, ReasonManagedByEnvironment, "This server's environment sets the settings that differ, or part of their connection, so this server keeps its current values."},
+	} {
+		if r.count == 0 {
+			continue
+		}
+		if reasons++; reasons == 1 {
+			reason, message = r.reason, r.text
+		}
+	}
+	if reasons > 1 {
+		message = strings.Join(c.notes(), " ")
+	}
+	return reason, message
 }
 
 // writes counts the settings a restore of the page writes.
 func (c *settingCounts) writes() int { return c.differs + c.cleared }
 
-// notes says what a restore of the page leaves out or clears, when it
-// writes something.
+// notes says what a restore of the page leaves out or clears, one sentence
+// for each reason.
 func (c *settingCounts) notes() []string {
-	if c.writes() == 0 {
-		return nil
-	}
 	var notes []string
 	if c.needsKey > 0 {
 		notes = append(notes, fmt.Sprintf("%d encrypted settings on this page were encrypted with another SECRET_KEY and are left out.", c.needsKey))
