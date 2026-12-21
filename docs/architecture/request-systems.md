@@ -38,9 +38,13 @@ malice.
 
 ## An action
 
+Sending an action again with the same `submission_id` gives its first result,
+for a day, before anything else is checked. Otherwise:
+
 1. The portal checks that requests are on, that the account and profile may use
-   them, and that the title is within the profile's rating limit. It names the
-   title itself; a client sends only a TMDB ID.
+   them, that the title is within the profile's rating limit, and that the
+   built-in system has no open request for it. It names the title itself; a
+   client sends only a TMDB ID.
 2. It resolves the person's permissions. An action or a choice whose permission
    they lack is refused or left out of the form. Submitted values are held
    against the form the plugin shows that person.
@@ -49,8 +53,8 @@ malice.
 4. The plugin commits its records with the token. In one transaction Silo
    counts limits, checks permissions and approval again, and holds the unique
    keys of open requests.
-5. The first result is kept for a day by the client's `submission_id`. The call
-   runs to its end when the client goes away.
+5. The result is kept by the client's `submission_id`. The call runs to its end
+   when the client goes away.
 
 A record that uses a permission needing approval starts as pending. Only an
 approve action by someone who may approve, on the version they were looking at,
@@ -116,6 +120,13 @@ it uses now needs approval.
 
 Badges and lists come from the stored records. With the plugin down, everything
 stays readable and new requests fail with an answer that says so.
+
+## Several servers
+
+Each server runs its own copy of the plugin. An administrator's settings are
+saved once, and every server hands them to its copy when they change. The
+plugin says in `Describe` whether it is set up, so a copy is described again
+after it has them.
 
 ## Outside orders
 

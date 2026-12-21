@@ -2533,6 +2533,24 @@ row's first page before it is saved, fetching a list row's list live, and
 discover row can filter on in a region. They work while requests are turned off.
 The `discover_layout` field of `getAdminRequestCapabilities` reports them.
 
+A [request system](request-systems.md) run by a plugin has its own v2-only
+operations under `/request-system`; they draw what the plugin sends, so a new
+plugin needs no new client. `GET /request-system/status` says whether one is
+active, which media types it takes, whether the viewer may request, what they
+may approve, and how many requests wait for them. `POST /request-system/titles`
+answers up to 100 titles at once with their requests and whether each can be
+requested. `GET /request-system/requests` lists the viewer's own requests or,
+with `view=queue`, those they may decide on, and
+`GET /request-system/requests/{id}` reads one.
+`POST /request-system/actions` performs an action. With `preview` it only
+returns the form. A client otherwise sends a new `submission_id` for each
+attempt and repeats it when a reply is lost: the server answers a repeat with
+the first result. An unknown field type in a form is skipped when optional, and
+sends the person to the web when required. While no plugin is active the status
+says so, and the other operations answer 409 `capability_disabled`.
+`GET`/`PUT /admin/request-system` chooses which system runs requests, with
+`If-Match`.
+
 The permissions of a [request system](request-systems.md#permissions) are
 v2-only, under `/admin/request-permissions/{plugin_id}/{capability_id}`. The
 read returns what the plugin declares, `PUT .../suggestions` accepts its
