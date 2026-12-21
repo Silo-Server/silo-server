@@ -57,6 +57,61 @@ approve action by someone who may approve, on the version they were looking at,
 lets it start. The database refuses an unapproved record that is working, done
 or removed, whoever writes it.
 
+## Permissions
+
+A plugin declares its permissions in `Describe`: a key, a name and the media
+types each one covers. Silo stores who has them and enforces them in every
+commit. A plugin can suggest levels and never grants one.
+
+An administrator sets a level (off, needs approval, allowed) and optionally a
+limit over a number of days, separately for movies and series. The access
+group overrides the server, and the account overrides its group. Settings that
+inherit defer to the next one up. A permission nobody set is off.
+
+A household's main profile can narrow the permissions of its own profiles, with
+the same authority it needs to block one from requests. That never widens
+anything: the stricter level holds, and a profile's limit counts beside the
+account's.
+
+To let someone request 1080p only, leave `request.4k` off for them. A record
+that uses it is then refused, whichever action or form it came from.
+
+Some keys belong to Silo:
+
+| Key | Who has it |
+| --- | --- |
+| `request` | Whoever may request: the [request settings and limits](media-requests.md#who-can-request) decide, for a plugin as for the built-in system. Automatic approval means allowed, otherwise each request needs approval. Its limit counts movies and series together. |
+| `request.approve` | Always exists, off or allowed. |
+| `request.4k` | Exists while the plugin declares it, with Silo's wording. Its settings belong to no plugin, so they stay when another plugin takes over. |
+
+`request.approve` reaches an account's main profile only, or any profile of the
+household could approve its own requests. A second adult who shares an account
+therefore can't approve; they need an account of their own.
+
+A server administrator, through the main profile, may approve and has every
+declared permission, unless a setting on that account says otherwise. Approving
+can't be taken from them. No account limit caps an administrator.
+
+An account or profile blocked from requests holds nothing, and neither does
+anyone while requests are off. An administrator can still approve in both
+cases. A disabled account never can.
+
+Permissions are read again in each commit, so a change also reaches requests
+that are waiting. Approving a request fails when its requester has lost a
+permission it uses. One that was allowed goes back to pending when a permission
+it uses now needs approval.
+
+### When the plugin changes
+
+- A new permission is off. At first setup an administrator can accept the
+  plugin's suggestions as server settings, once. Later suggestions are shown
+  and never applied.
+- A permission or media type the plugin stops declaring can't be used. Its
+  settings stay and apply again when it comes back.
+- A renamed permission keeps its settings, which go by key.
+- Settings name the plugin, never the installation, so they survive an
+  uninstall.
+
 ## Reads never wait for the plugin
 
 Badges and lists come from the stored records. With the plugin down, everything

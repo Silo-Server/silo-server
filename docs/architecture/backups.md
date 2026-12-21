@@ -1415,7 +1415,9 @@ device-scoped settings, watch-provider and history-import credentials,
 external sign-in links (OAuth, plugin identities, Discord), email delivery
 addresses (they must be verified here), webhooks, downloads, logs, derived
 state (aggregates, recommendation caches, collages, series interest),
-onboarding tours, and beta Books data. **`TestUserTablesCoveredDB` fails for any table with a
+request limits and [request system permissions](request-systems.md#permissions)
+(a profile the restore creates can use whatever its account can, until the
+household narrows it again), onboarding tours, and beta Books data. **`TestUserTablesCoveredDB` fails for any table with a
 `user_id` or `profile_id` column that no data type or account field set
 claims and `excludedUserTables` does not list with a reason**, so a new
 per-user table must be classified. No user-scoped value the backup carries
@@ -2321,12 +2323,16 @@ neither list.
   both sides have, a
   protection or restriction lifted or loosened (its PIN, becoming the
   primary profile, child profile, rating or advisory-age ceiling, block
-  from requests, an excluded custom tag, library restriction,
-  playback-quality ceiling), or a
+  from requests, request permissions its household narrowed, an excluded
+  custom tag, library restriction, playback-quality ceiling), or a
   looser request policy
   (requests at all, without limit, more titles or over a shorter window,
   or with automatic approval, as `requests.LayeredPolicy` resolves it from
-  the server's, the access group's, and the account's limits). The PIN
+  the server's, the access group's, and the account's limits), or wider
+  [request system permissions](request-systems.md#permissions) (4K,
+  approving, or any other, at a higher level or with a looser limit, for
+  any plugin, installed or not). A backup without those tables has no such
+  settings: everything is off, nothing is narrowed. The PIN
   itself rolls back with the account, as passwords do; a live credential
   never attaches to the weaker protection. Changing an account's role
   deletes its keys for the same reason.
@@ -2336,7 +2342,7 @@ neither list.
   would create gets a wider effective policy under the restored data than
   live: its role and libraries applied to its access group, or the default
   group when it names none, as account creation resolves them, and the
-  request policy that group gives a new account. A sign-in
+  request policy and request permissions that group gives a new account. A sign-in
   provider that creates accounts on first sign-in (`auto_provision`) is
   compared the same way, for the user it would create in the default group;
   where that is wider it is carried with account creation off, so people

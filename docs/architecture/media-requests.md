@@ -751,6 +751,10 @@ the stored row only, so it answers while requests are turned off. See
 
 ## Who can request
 
+These rules hold for the built-in request system and for a plugin that replaces
+it. A plugin can add permissions, such as 4K, on top; see
+[request system permissions](request-systems.md#permissions).
+
 Whether an account may request, whether its requests need approval, and how
 many it may make resolve in layers: the account's own settings, then its
 access group's (`request_group_limits`), then the server-wide request

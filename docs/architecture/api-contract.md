@@ -2533,6 +2533,21 @@ row's first page before it is saved, fetching a list row's list live, and
 discover row can filter on in a region. They work while requests are turned off.
 The `discover_layout` field of `getAdminRequestCapabilities` reports them.
 
+The permissions of a [request system](request-systems.md#permissions) are
+v2-only, under `/admin/request-permissions/{plugin_id}/{capability_id}`. The
+read returns what the plugin declares, `PUT .../suggestions` accepts its
+suggestions once (a second time is a conflict), and `GET`/`PUT .../settings/server`,
+`/settings/groups/{group_id}`, `/settings/users/{user_id}` and
+`/settings/users/{user_id}/profiles/{profile_id}` read and replace one scope.
+A replacement holds the complete list for that scope: a setting left out is
+removed, including one of a permission the plugin no longer declares, which the
+read therefore returns. Settings of other plugins stay. All writes require
+`If-Match`; a scope with nothing saved reads as revision zero.
+`GET /admin/request-permissions/capabilities` reports whether they are
+available. A household's main profile narrows its own profiles through
+`GET`/`PUT /profiles/{id}/request-permissions/{plugin_id}/{capability_id}`,
+which needs the acting profile and, when it has one, its verified PIN.
+
 Settings, account limits and integrations require `If-Match` for replacement and
 integration deletion. A shared PostgreSQL sequence assigns a new revision on every
 insert or update, including legacy and background writers, and distinguishes a
