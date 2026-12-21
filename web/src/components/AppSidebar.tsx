@@ -4,6 +4,7 @@ import { Link, useLocation, useParams } from "react-router";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
 import {
   getProfileMenuSide,
+  getSidebarContentSide,
   groupAppNavLinks,
   isSidebarExpanded,
   isSidebarRailCollapsed,
@@ -11,6 +12,7 @@ import {
   UNCATEGORIZED_APP_GROUP,
   type AppNavLink,
 } from "@/components/AppSidebar.logic";
+import AdminActivityIndicator from "@/components/AdminActivityIndicator";
 import { SiloBrand } from "@/components/SiloBrand";
 import { findLibraryType } from "@/components/admin/libraries/libraryTypes";
 import { useAuth } from "@/hooks/useAuth";
@@ -43,6 +45,7 @@ import { menuItemPinRef, usePinLabel } from "@/hooks/queries/pinLabels";
 import { useViewTransitionNavigate } from "@/hooks/useViewTransition";
 import { SEARCH_SHORTCUT_LABEL } from "@/lib/keyboardShortcut";
 import { pluginRouteHref } from "@/lib/pluginRouteHref";
+import { cn } from "@/lib/utils";
 import {
   buildLibraryCollectionCatalogHref,
   buildPersonalCatalogHref,
@@ -203,6 +206,11 @@ function SidebarSectionHeader({
 interface AppSidebarProps {
   onNavigate?: () => void;
   collapsed?: boolean;
+  /**
+   * Put the admin's server activity button on the Admin row. Only the desktop
+   * sidebar sets it; the phone header has its own.
+   */
+  showActivity?: boolean;
   /** Set when this sidebar just replaced the settings sidebar; see useSidebarSwap. */
   swap?: SidebarSwap | null;
 }
@@ -244,7 +252,12 @@ interface ResolvedPrimaryMenuLink {
   dir?: "auto";
 }
 
-export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppSidebarProps) {
+export default function AppSidebar({
+  onNavigate,
+  collapsed = false,
+  swap,
+  showActivity = false,
+}: AppSidebarProps) {
   const t = useT();
   const pinLabelIdBase = useId();
   const dir = Direction.useDirection();
@@ -452,6 +465,10 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
   // Hover-to-expand when collapsed (150ms enter delay prevents accidental expansion)
   const [hovered, setHovered] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [activityOpen, setActivityOpen] = useState(false);
+  // Read through `activityShown` so a button that goes away while its panel
+  // is open can't hold the sidebar expanded.
+  const activityShown = showActivity && activityOpen;
   const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const handleMouseEnter = useCallback(() => {
     if (!collapsed) return;
@@ -460,16 +477,28 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
   const handleMouseLeave = useCallback(() => {
     if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
     hoverTimerRef.current = null;
-    if (profileMenuOpen) return;
+    if (profileMenuOpen || activityShown) return;
     setHovered(false);
-  }, [profileMenuOpen]);
+  }, [profileMenuOpen, activityShown]);
+  // Like the profile menu: opening the panel from the rail expands the
+  // sidebar under it, and closing it lets the rail collapse again.
+  const handleActivityOpenChange = useCallback(
+    (open: boolean) => {
+      if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+      setActivityOpen(open);
+      if (!open && !collapsed) return;
+      setHovered(open);
+    },
+    [collapsed],
+  );
   useEffect(() => {
     return () => {
       if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
     };
   }, []);
 
-  const sidebarExpanded = isSidebarExpanded(collapsed, hovered, profileMenuOpen);
+  const sidebarExpanded = isSidebarExpanded(collapsed, hovered, profileMenuOpen || activityShown);
   const showLabels = sidebarExpanded;
   const railCollapsed = isSidebarRailCollapsed(collapsed, sidebarExpanded);
   // While the rail is hover-expanded over a title's page, leaving that page
@@ -1139,16 +1168,41 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
         {/* Footer */}
         <div className="sidebar-footer border-sidebar-border/70 space-y-2 border-t px-3 py-3">
           {showAdminNav && (
-            <Link
-              to="/admin"
-              onClick={onNavigate}
-              {...adminIntent}
-              className={navLinkClass("/admin")}
-              aria-current={isActive("/admin") ? "page" : undefined}
-            >
-              <Shield className="h-[18px] w-[18px] shrink-0" />
-              <SidebarLabel show={showLabels}>{t("web.shell.sidebar.admin")}</SidebarLabel>
-            </Link>
+            <div className="relative">
+              <Link
+                to="/admin"
+                onClick={onNavigate}
+                {...adminIntent}
+                // Keeps a long translated label clear of the activity button.
+                className={cn(navLinkClass("/admin"), showActivity && "pe-12")}
+                aria-current={isActive("/admin") ? "page" : undefined}
+              >
+                <Shield className="h-[18px] w-[18px] shrink-0" />
+                <SidebarLabel show={showLabels}>{t("web.shell.sidebar.admin")}</SidebarLabel>
+              </Link>
+              {/* A sibling of the link, not inside it: a button can't nest in
+                  an anchor. Expanded, the button ends the row, 18px inside the
+                  sidebar's edge, so the panel's offset puts it 8px past that
+                  edge. On the rail only the count shows, on the shield's
+                  corner; opening it expands the sidebar. */}
+              {showActivity && (
+                <div
+                  className={
+                    railCollapsed
+                      ? "absolute start-[25px] top-px"
+                      : "absolute end-1.5 top-1/2 -translate-y-1/2"
+                  }
+                >
+                  <AdminActivityIndicator
+                    compact={railCollapsed}
+                    side={getSidebarContentSide(dir)}
+                    align="end"
+                    sideOffset={26}
+                    onOpenChange={handleActivityOpenChange}
+                  />
+                </div>
+              )}
+            </div>
           )}
 
           {/* User profile dropdown */}
