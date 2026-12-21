@@ -390,6 +390,11 @@ or sustained overload after warmup requests a new
 route. A server conversion can preserve 2160p if the quality setting, server
 policy and available encoders allow it.
 
+A decode call that never returns holds the worker, so the worker cannot report
+it. When playback or a seek has waited 20 seconds, the page asks the worker to
+answer. A worker that answers was waiting on a read, which reconnects. One that
+does not answer within 2 seconds fails the route.
+
 Rebuild both LGPL FFmpeg modules with `web/wasm/hevc-decoder/build.sh`.
 
 ### WebGPU assistance for threaded HEVC

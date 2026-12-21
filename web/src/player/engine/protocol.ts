@@ -84,6 +84,8 @@ export type PageToWorkerMessage =
     }
   | { type: "frame-released"; generation: number }
   | { type: "planes-released"; buffer: ArrayBuffer }
+  /** Asks for a `pong`, which a worker held by a synchronous decoder call cannot send. */
+  | { type: "ping" }
   | { type: "close" };
 
 export type WorkerToPageMessage =
@@ -98,6 +100,7 @@ export type WorkerToPageMessage =
    * while the AudioContext is suspended for lack of a user gesture.
    */
   | { type: "audio-buffered"; generation: number }
+  | { type: "pong" }
   /** A read from the source failed and will be retried, or has given up. */
   | { type: "read-failed" }
   /**

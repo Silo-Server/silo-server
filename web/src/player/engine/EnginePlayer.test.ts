@@ -40,6 +40,8 @@ import type { EngineSourceSpec } from "./source";
 class FakeWorker {
   static last: FakeWorker | null = null;
   readonly posted: PageToWorkerMessage[] = [];
+  /** False while a synchronous decoder call holds the worker. */
+  answers = true;
   onmessage: ((event: MessageEvent<WorkerToPageMessage>) => void) | null = null;
   onerror: ((event: ErrorEvent) => void) | null = null;
   constructor() {
@@ -47,6 +49,7 @@ class FakeWorker {
   }
   postMessage(message: PageToWorkerMessage) {
     this.posted.push(message);
+    if (message.type === "ping" && this.answers) this.emit({ type: "pong" });
   }
   terminate() {}
   emit(message: WorkerToPageMessage) {
@@ -417,6 +420,27 @@ describe("EnginePlayer", () => {
     expect(worker.posted.some((m) => m.type === "close")).toBe(true);
     player.destroy();
   });
+
+  it.each(["playback", "a seek"])(
+    "fails the route when a decoder call never returns during %s",
+    async (during) => {
+      const onFailure = vi.fn();
+      const { player, worker } = start(onFailure);
+      await open(worker);
+      worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(0) });
+      worker.emit({ type: "frame", generation: worker.generation, frame: fakeFrame(0.04) });
+      await settle();
+      await player.play();
+      worker.answers = false;
+      if (during === "a seek") player.seek(5);
+      await vi.advanceTimersByTimeAsync(25_000);
+      // A read failure would reconnect to the decoder that hung.
+      expect(onFailure).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ classification: "browser_engine_worker_failed" }),
+      );
+      player.destroy();
+    },
+  );
 
   it("still notices a video stall after the audio track has ended", async () => {
     audioOutput.resumes = true;
