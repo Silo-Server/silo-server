@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/logfilter"
 	"github.com/Silo-Server/silo-server/internal/logstream"
 	"github.com/Silo-Server/silo-server/internal/logthrottle"
 )
@@ -67,7 +68,9 @@ func Ship(ctx context.Context, ch <-chan Entry, size int, interval, stopTimeout 
 					"entries", f.Entries, "attempt", f.Attempt, "retry_in", f.RetryIn, "error", f.Err)
 				return
 			}
-			slog.ErrorContext(ctx, "opslog batch insert failed; entries dropped", "component", "opslog",
+			// This diagnostic cannot go back through the failed queue. Keep it
+			// visible even when the operator has muted retry warnings.
+			slog.ErrorContext(logfilter.BypassQuiet(ctx), "opslog batch insert failed; entries dropped", "component", "opslog",
 				"entries", f.Entries, "attempt", f.Attempt, "error", f.Err)
 		},
 	}.Run(withoutCapture(ctx), ch)

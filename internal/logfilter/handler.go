@@ -58,6 +58,14 @@ func parseQuiet(quietCSV string) []string {
 	return prefixes
 }
 
+type bypassQuietKey struct{}
+
+// BypassQuiet preserves a diagnostic that has no other reporting path.
+// The inner handler still applies its level and redaction rules.
+func BypassQuiet(ctx context.Context) context.Context {
+	return context.WithValue(ctx, bypassQuietKey{}, true)
+}
+
 func (h *Handler) Enabled(ctx context.Context, level slog.Level) bool {
 	return h.inner.Enabled(ctx, level)
 }
@@ -67,6 +75,9 @@ func (h *Handler) Handle(ctx context.Context, r slog.Record) error {
 	for _, prefix := range *h.prefixes.Load() {
 		rest, ok := strings.CutPrefix(msg, prefix)
 		if ok && (strings.HasSuffix(prefix, ":") || rest == "" || rest[0] == ':' || rest[0] == ' ') {
+			if ctx != nil && ctx.Value(bypassQuietKey{}) != nil {
+				break
+			}
 			return nil
 		}
 	}
