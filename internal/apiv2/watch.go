@@ -271,7 +271,7 @@ type WatchedInput struct {
 type PatchWatchedInput struct {
 	Body struct {
 		Watched   []ID `json:"watched,omitempty" maxItems:"100" doc:"Movies, episodes, audiobooks, seasons or series to mark watched; seasons and series expand to their episodes (up to 5,000 expanded leaves total across watched and unwatched). Ebooks are rejected."`
-		Unwatched []ID `json:"unwatched,omitempty" maxItems:"100" doc:"Movies, episodes, audiobooks, seasons or series to mark unwatched; seasons and series clear their episodes (up to 5,000 expanded leaves total across watched and unwatched). Ebooks are rejected."`
+		Unwatched []ID `json:"unwatched,omitempty" maxItems:"100" doc:"Movies, episodes, audiobooks, seasons or series to mark unwatched; seasons and series may cover up to 10,000 distinct episodes, including those without files. The combined limit is 5,000 items after expansion across watched and unwatched. Ebooks are rejected."`
 	}
 }
 
@@ -305,7 +305,7 @@ func registerWatch(reg *Registry) {
 	})
 
 	patch := humaOp(http.MethodPatch, Prefix+"/watched", "patchWatched", "watch",
-		"Atomically mark up to 100 movies, episodes, audiobooks, seasons or series watched and/or unwatched for the acting profile in one transaction. Seasons and series expand to at most 5,000 leaf items combined. Overlapping targets (including after expansion) and ebooks are rejected with 422 before any write.")
+		"Atomically mark up to 100 movies, episodes, audiobooks, seasons or series watched and/or unwatched for the acting profile in one transaction. Seasons and series in unwatched may cover at most 10,000 distinct episodes, including those without files. Both lists together may target at most 5,000 items after expansion. Exceeding either limit, overlapping targets and ebooks are rejected with 422 before any write.")
 	patch.DefaultStatus = http.StatusNoContent
 	Register(reg, Operation{Operation: patch, Class: ClassProfileScoped, ServiceBacked: true, RetrySafety: RetrySafetyNonRetryable, Origins: grantedProfileState}, reg.patchWatched)
 }

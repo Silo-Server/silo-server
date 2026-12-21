@@ -1243,29 +1243,26 @@ func (r *EpisodeRepository) ListAvailableByParentsLimited(ctx context.Context, s
 	return episodes, false, nil
 }
 
-// EpisodeAvailabilityPage classifies each episode in the same statement
-// that selects its ID. Paging by ID, independent of file availability, keeps
-// a concurrent file link from moving an episode past the cursor.
-func (r *EpisodeRepository) EpisodeAvailabilityPage(ctx context.Context, seriesIDs, seasonIDs []string, after string, pool *pgxpool.Pool, tx pgx.Tx) (withFile, fileless []string, next string, err error) {
-	// The profile store may use the catalog pool, another database or SQLite.
-	var db rowQuerier = r.pool
-	if tx != nil && pool == r.pool {
-		db = tx
-	}
-	rows, err := db.Query(ctx, `SELECT content_id, `+episodeAvailabilityPredicate+`
+// PartitionIDsByParentsLimited classifies the union of the requested
+// parents in a single snapshot. The extra row detects overflow even if
+// none of the episodes have files or watch history.
+func (r *EpisodeRepository) PartitionIDsByParentsLimited(ctx context.Context, seriesIDs, seasonIDs []string, limit int) (withFile, fileless []string, truncated bool, err error) {
+	rows, err := r.pool.Query(ctx, `SELECT content_id, `+episodeAvailabilityPredicate+`
 		FROM episodes
-		WHERE (series_id = ANY($1::text[]) OR season_id = ANY($2::text[]))
-		  AND content_id > $3
-		ORDER BY content_id LIMIT $4`, seriesIDs, seasonIDs, after, MaxEpisodePageSize)
+		WHERE series_id = ANY($1::text[]) OR season_id = ANY($2::text[])
+		LIMIT $3`, seriesIDs, seasonIDs, limit+1)
 	if err != nil {
-		return nil, nil, "", fmt.Errorf("listing episode availability: %w", err)
+		return nil, nil, false, fmt.Errorf("listing episode candidates: %w", err)
 	}
 	defer rows.Close()
-	var id string
 	for rows.Next() {
+		if len(withFile)+len(fileless) >= limit {
+			return nil, nil, true, nil
+		}
+		var id string
 		var available bool
 		if err := rows.Scan(&id, &available); err != nil {
-			return nil, nil, "", fmt.Errorf("scanning episode availability: %w", err)
+			return nil, nil, false, fmt.Errorf("scanning episode availability: %w", err)
 		}
 		if available {
 			withFile = append(withFile, id)
@@ -1273,10 +1270,7 @@ func (r *EpisodeRepository) EpisodeAvailabilityPage(ctx context.Context, seriesI
 			fileless = append(fileless, id)
 		}
 	}
-	if len(withFile)+len(fileless) == MaxEpisodePageSize {
-		next = id
-	}
-	return withFile, fileless, next, rows.Err()
+	return withFile, fileless, false, rows.Err()
 }
 
 func (r *EpisodeRepository) partitionIDs(ctx context.Context, parentColumn, parentID string) (withFile, fileless []string, err error) {

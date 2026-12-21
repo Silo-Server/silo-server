@@ -3,9 +3,6 @@ package userstore
 import (
 	"context"
 	"time"
-
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // WatchedItemReader exposes the two reads that decide whether an episode
@@ -15,22 +12,13 @@ type WatchedItemReader interface {
 	ListProgressByMediaItems(context.Context, string, []string) (map[string]WatchProgress, error)
 }
 
-// UnwatchReader reads profile state under the batch's write lock. When
-// the catalog shares Pool, it must use Tx to avoid borrowing a second
-// connection while the first is held. SQLite leaves both fields nil.
-type UnwatchReader struct {
-	WatchedItemReader
-	Pool *pgxpool.Pool
-	Tx   pgx.Tx
-}
-
 // ResolveUnwatched runs before either side of the edit writes. A retry
 // resolves from scratch against that attempt's view of history and progress.
-type ResolveUnwatched func(UnwatchReader) ([]string, error)
+type ResolveUnwatched func(WatchedItemReader) ([]string, error)
 
-// UnwatchIDs is the fixed set for a batch without series or seasons.
+// UnwatchIDs returns a fixed set when no profile lookup is needed.
 func UnwatchIDs(ids ...string) ResolveUnwatched {
-	return func(UnwatchReader) ([]string, error) { return ids, nil }
+	return func(WatchedItemReader) ([]string, error) { return ids, nil }
 }
 
 // WatchedBatchResult identifies the changes to publish after commit.

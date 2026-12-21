@@ -73,7 +73,7 @@ func (s *PostgresUserStore) applyWatchedBatchOnce(
 
 	var result userstore.WatchedBatchResult
 	if resolve != nil {
-		ids, err := resolve(userstore.UnwatchReader{WatchedItemReader: watchedBatchReader{db: tx, userID: s.userID}, Pool: s.pool, Tx: tx})
+		ids, err := resolve(watchedBatchReader{db: tx, userID: s.userID})
 		if err != nil {
 			return userstore.WatchedBatchResult{}, err
 		}

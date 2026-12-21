@@ -21,6 +21,9 @@ const (
 	// MaxWatchedBatchExpandedLeaves caps total expanded leaf items across
 	// watched and unwatched (including historical unwatched episodes).
 	MaxWatchedBatchExpandedLeaves = 5000
+	// Bound profile reads separately from writes. Episodes without files
+	// may need a history check even when there is nothing to clear.
+	maxUnwatchEpisodeCandidates = 10_000
 )
 
 type watchedBatchEventTarget struct {
@@ -404,16 +407,46 @@ func (h *ItemsHandler) prepareUnwatchedBatch(
 	if len(seriesIDs) == 0 && len(seasonIDs) == 0 {
 		return userstore.UnwatchIDs(collector.leaves...), nil
 	}
+	if h.episodeRepo == nil {
+		return nil, apiError(http.StatusNotFound, "not_found", "Item not found")
+	}
 
-	// A competing mark can make a fileless episode eligible while this
-	// request waits. Read each page under the profile lock and start every
-	// transaction attempt with only the direct targets.
-	return func(reader userstore.UnwatchReader) ([]string, error) {
+	// Read the catalog before taking the profile lock. A series and one
+	// of its seasons may name the same episodes, which count only once.
+	available, fileless, truncated, err := h.episodeRepo.PartitionIDsByParentsLimited(ctx, seriesIDs, seasonIDs, maxUnwatchEpisodeCandidates)
+	if err != nil {
+		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to expand unwatched targets")
+	}
+	if truncated {
+		return nil, apiError(http.StatusUnprocessableEntity, "invalid_watch_target",
+			"The series and seasons to clear contain more than 10,000 episodes. Split the request into smaller groups.")
+	}
+	for _, id := range available {
+		if err := collector.add(id); err != nil {
+			return nil, err
+		}
+	}
+	if len(fileless) == 0 {
+		return userstore.UnwatchIDs(collector.leaves...), nil
+	}
+
+	// A competing mark can make a fileless episode eligible while we wait.
+	// Recheck profile state under the write lock on every transaction attempt.
+	return func(reader userstore.WatchedItemReader) ([]string, error) {
+		ids, err := watchstate.WatchedItemIDs(ctx, reader, profileID, fileless)
+		if err != nil {
+			return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to expand unwatched targets")
+		}
+		if len(ids) == 0 {
+			return collector.leaves, nil
+		}
 		attempt := collector
 		attempt.seen = maps.Clone(collector.seen)
 		attempt.leaves = slices.Clone(collector.leaves)
-		if err := h.collectParentUnwatchedLeaves(ctx, reader, profileID, seriesIDs, seasonIDs, &attempt); err != nil {
-			return nil, err
+		for _, id := range ids {
+			if err := attempt.add(id); err != nil {
+				return nil, err
+			}
 		}
 		return attempt.leaves, nil
 	}, nil
@@ -445,40 +478,4 @@ func (h *ItemsHandler) collectDirectUnwatchedLeaf(
 		}
 	}
 	return nil
-}
-
-func (h *ItemsHandler) collectParentUnwatchedLeaves(
-	ctx context.Context,
-	reader userstore.UnwatchReader,
-	profileID string,
-	seriesIDs, seasonIDs []string,
-	collector *unwatchedLeafCollector,
-) error {
-	if h.episodeRepo == nil {
-		return apiError(http.StatusNotFound, "not_found", "Item not found")
-	}
-	for after := ""; ; {
-		withFile, fileless, next, err := h.episodeRepo.EpisodeAvailabilityPage(ctx, seriesIDs, seasonIDs, after, reader.Pool, reader.Tx)
-		if err != nil {
-			return apiError(http.StatusInternalServerError, "internal_error", "Failed to expand unwatched targets")
-		}
-		for _, id := range withFile {
-			if err := collector.add(id); err != nil {
-				return err
-			}
-		}
-		watched, err := watchstate.WatchedItemIDs(ctx, reader, profileID, fileless)
-		if err != nil {
-			return apiError(http.StatusInternalServerError, "internal_error", "Failed to expand unwatched targets")
-		}
-		for _, id := range watched {
-			if err := collector.add(id); err != nil {
-				return err
-			}
-		}
-		if next == "" {
-			return nil
-		}
-		after = next
-	}
 }

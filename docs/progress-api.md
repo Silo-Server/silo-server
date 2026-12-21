@@ -153,16 +153,20 @@ watched and/or unwatched for the acting profile in a single transaction and
 answers `204 No Content`. Request bodies supply `watched` and/or `unwatched`
 arrays of catalog IDs (combined count 1..100, unique, non-overlapping).
 
-When clearing a season or series, the server includes episodes with files and
-episodes without files that still have visible history or progress. It checks
-that history and progress under the profile write lock before changing any
-titles. The server reads availability in bounded pages and accepts at most
-5,000 distinct expanded items across both sets combined. An episode named
+The seasons and series in `unwatched` may cover up to 10,000 distinct episodes,
+including episodes without files. A series and a season of that series count
+their shared episodes once. The server checks this limit before locking the
+profile. For larger requests, split the series or send individual seasons.
+
+A clear includes episodes with files and episodes without files that still
+have visible history or progress. The server checks that history and progress
+under the profile write lock before changing any titles. The two lists together
+may target at most 5,000 distinct items after expansion. An episode named
 directly and through its parent on the same side counts once. Direct movie, episode, and
 audiobook targets in `watched` preserve rewatch recording semantics, whereas
 episodes expanded from a season or series leave active rewatch positions alone.
 Any unknown or inaccessible target fails atomically with `404`; ebooks,
-exceeding the 5,000-leaf cap, or any overlap between expanded `watched` and
+exceeding either limit, or any overlap between expanded `watched` and
 `unwatched` leaves fails atomically with `422` before any write occurs. The
 operation is `non_retryable` and is admitted by the `watch:write` API key scope.
 

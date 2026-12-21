@@ -34,7 +34,7 @@ func (s *SQLiteUserStore) ApplyWatchedBatch(
 	var result userstore.WatchedBatchResult
 	err := s.withPlaybackWrite(ctx, func(tx preferenceSettingsExecutor, at time.Time) error {
 		if resolve != nil {
-			ids, err := resolve(userstore.UnwatchReader{WatchedItemReader: watchedBatchReader{db: tx}})
+			ids, err := resolve(watchedBatchReader{db: tx})
 			if err != nil {
 				return err
 			}
