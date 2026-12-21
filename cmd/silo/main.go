@@ -3000,9 +3000,20 @@ func main() {
 					return
 				}
 			}
-			if err := watchProviderService.SweepOpenScrobbles(ctx); err != nil {
-				slog.WarnContext(ctx, "failed to sweep open watch provider scrobbles", "component", "app", "error", err)
+			sweep := func() {
+				if err := watchProviderService.SweepOpenScrobbles(ctx); err != nil {
+					slog.WarnContext(ctx, "failed to sweep open watch provider scrobbles", "component", "app", "error", err)
+				}
 			}
+			sweep()
+			// Plays this restart cut off have not ended yet.
+			go func() {
+				select {
+				case <-time.After(watchsync.OpenScrobbleResweepDelay):
+					sweep()
+				case <-ctx.Done():
+				}
+			}()
 		})
 	}
 	// Auto-remove fully-watched movies from the watchlist (standalone behavior,

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -94,4 +95,66 @@ func TestAdminStatsLeaveOutFilesAndItemsHeldByRemovalGraceDB(t *testing.T) {
 			t.Errorf("%s grew by %d, want %d", c.name, delta, c.want)
 		}
 	}
+}
+
+// A provider that keeps the pause of an ended play never gets a stop, so its
+// session stays open for good. The dashboard's scrobbling count must fall when
+// the play ends, not grow with every unfinished one.
+func TestAdminStatsCountLiveScrobblesDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	ctx := t.Context()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect test database: %v", err)
+	}
+	t.Cleanup(pool.Close)
+	profileID, provider := uuid.NewString(), "stats-"+uuid.NewString()
+	var userID int
+	if err := pool.QueryRow(ctx, `INSERT INTO users(username,role) VALUES($1,'user') RETURNING id`, provider).Scan(&userID); err != nil {
+		t.Fatalf("seed user: %v", err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id=$1`, userID) })
+	if _, err := pool.Exec(ctx, `INSERT INTO user_profiles(user_id,id,name) VALUES($1,$2,'Stats')`, userID, profileID); err != nil {
+		t.Fatalf("seed profile: %v", err)
+	}
+	var connectionID string
+	if err := pool.QueryRow(ctx, `INSERT INTO watch_provider_connections(provider,user_id,profile_id) VALUES($1,$2,$3) RETURNING id::text`,
+		provider, userID, profileID).Scan(&connectionID); err != nil {
+		t.Fatalf("seed connection: %v", err)
+	}
+	// The end is recent: the lifecycle sweep of another test prunes old ones.
+	for _, play := range []struct{ action, state string }{
+		{"start", "playing"}, {"pause", "paused"}, {"pause", "stopped"}, {"pause", ""},
+	} {
+		id := uuid.NewString()
+		if _, err := pool.Exec(ctx, `INSERT INTO watch_provider_scrobble_sessions(playback_session_id,connection_id,media_item_id,last_action)
+			VALUES($1,$2::uuid,'movie-1',$3)`, id, connectionID, play.action); err != nil {
+			t.Fatalf("seed scrobble: %v", err)
+		}
+		if play.state == "" {
+			continue // its lifecycle row was pruned
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO playback_session_lifecycle
+			(session_id,frontend,state,end_reason,seq,user_id,profile_id,media_file_id,requested_media_file_id,started_at)
+			VALUES($1::uuid,'native',$2,CASE WHEN $2='stopped' THEN 'expired' END,nextval('playback_session_lifecycle_seq'),$3,$4,1,1,now())`,
+			id, play.state, userID, profileID); err != nil {
+			t.Fatalf("seed lifecycle: %v", err)
+		}
+	}
+	activity, err := queryWatchProviderActivity(ctx, pool)
+	if err != nil {
+		t.Fatalf("query activity: %v", err)
+	}
+	for _, stats := range activity {
+		if stats.Provider == provider {
+			if stats.OpenScrobbles != 2 || stats.Scrobbles24h != 4 {
+				t.Fatalf("open scrobbles = %d, scrobbles in 24h = %d; want 2 and 4", stats.OpenScrobbles, stats.Scrobbles24h)
+			}
+			return
+		}
+	}
+	t.Fatalf("no activity for the seeded provider in %+v", activity)
 }

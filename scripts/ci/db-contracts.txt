@@ -91,6 +91,7 @@
 ./cmd/silo TestABSAccountManagerAppliesAccountRulesDB
 ./cmd/silo TestABSAdminUserCreateIsAuditedDB
 ./internal/api/handlers TestAdminStatsLeaveOutFilesAndItemsHeldByRemovalGraceDB
+./internal/api/handlers TestAdminStatsCountLiveScrobblesDB
 ./internal/sections TestRuleRowsReadTheViewersWatchStatePostgres
 ./internal/sections TestSmartCollectionRowWithDisplayFilterReadsTheViewersWatchStatePostgres
 ./internal/scanner TestFileRepositoryPreservesFirstSeenScanProvenance
@@ -1379,6 +1380,14 @@
 
 # A late pause or resume cannot erase a Stop claim or its delivery receipt.
 ./internal/watchsync TestScrobbleStopClaimDB
+
+# The scrobble sweep takes only plays that have ended, holds a play back while
+# a newer one of its title is live, keeps the play's date across failed
+# attempts, and runs on one server at a time.
+./internal/watchsync TestListEndedScrobblesDB
+./internal/watchsync TestScrobbleSweepKeepsThePlaysDateDB
+./internal/watchsync TestScrobbleSweepWaitsForANewerPlayDB
+./internal/watchsync TestScrobbleSweepRunsOnOneServerDB
 
 # Plugin event deliveries: a claim takes at most its limit, never shares a row,
 # and only the latest claim records the outcome.

@@ -1053,7 +1053,8 @@ var mediaItemMergeSteps = []mediaItemMergeStep{
 			    last_seen_at = GREATEST(stale_media_ids.last_seen_at, EXCLUDED.last_seen_at)`},
 	{"delete source stale media ids", `DELETE FROM stale_media_ids WHERE content_id = $1`},
 	{"move watch provider history exports", `UPDATE watch_provider_history_exports SET media_item_id = $2, updated_at = NOW() WHERE media_item_id = $1`},
-	{"move watch provider scrobble sessions", `UPDATE watch_provider_scrobble_sessions SET media_item_id = $2, updated_at = NOW() WHERE media_item_id = $1`},
+	// updated_at stays: it dates the play, and it is a delivery's lease token.
+	{"move watch provider scrobble sessions", `UPDATE watch_provider_scrobble_sessions SET media_item_id = $2 WHERE media_item_id = $1`},
 	{"merge watch provider list items by provider key", `
 			UPDATE watch_provider_list_items dest
 			SET remote_present = dest.remote_present OR src.remote_present,

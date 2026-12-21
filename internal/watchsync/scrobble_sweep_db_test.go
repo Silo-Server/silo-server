@@ -1,0 +1,250 @@
+package watchsync
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/Silo-Server/silo-server/internal/userdb"
+)
+
+// sweepDBFixture is a connection to a provider no other test uses: the sweep
+// covers the whole shared database.
+type sweepDBFixture struct {
+	repo *PostgresRepository
+	conn Connection
+}
+
+func newSweepDBFixture(t *testing.T) sweepDBFixture {
+	t.Helper()
+	repo, base, _ := newSyncStateTestConnection(t)
+	conn, err := repo.UpsertConnection(t.Context(), Connection{
+		Provider: "sweep-" + uuid.NewString(), UserID: base.UserID, ProfileID: base.ProfileID,
+		ProviderAccountID: "account", AccessToken: testAccessToken, ScrobbleEnabled: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sweepDBFixture{repo: repo, conn: conn}
+}
+
+func (f sweepDBFixture) exec(t *testing.T, query string, args ...any) {
+	t.Helper()
+	if _, err := f.repo.pool.Exec(t.Context(), query, args...); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// addPlay stores a two-hour play whose scrobble session was last written as it
+// ended. An empty state leaves it without a lifecycle row. The row of a live
+// play is current, so no other test's lifecycle sweep ends it.
+func (f sweepDBFixture) addPlay(t *testing.T, item, action, state string, endedAgo time.Duration) string {
+	t.Helper()
+	id := uuid.NewString()
+	f.exec(t, `INSERT INTO watch_provider_scrobble_sessions
+		(playback_session_id,connection_id,media_item_id,last_action,last_progress,duration_seconds,started_at,updated_at)
+		VALUES ($1,$2,$3,$4,1000,7200,now()-$5::interval-interval '2 hours',now()-$5::interval)`,
+		id, f.conn.ID, item, action, endedAgo)
+	if state != "" {
+		f.exec(t, `INSERT INTO playback_session_lifecycle
+			(session_id,frontend,state,end_reason,seq,user_id,profile_id,media_file_id,requested_media_file_id,started_at,activity_at,updated_at)
+			VALUES ($1::uuid,'native',$2,CASE WHEN $2='stopped' THEN 'expired' END,nextval('playback_session_lifecycle_seq'),
+			        $3,$4,1,1,now()-$5::interval-interval '2 hours',now(),CASE WHEN $2='stopped' THEN now()-$5::interval ELSE now() END)`,
+			id, state, f.conn.UserID, f.conn.ProfileID, endedAgo)
+	}
+	return id
+}
+
+type sweepMirror struct {
+	keyedScrobblerStub
+	onStop func(ScrobbleEvent) error
+}
+
+func (sweepMirror) stopsEndedSessions() {}
+func (sweepMirror) AuthMethod() string  { return AuthMethodAPIKey }
+
+func (p sweepMirror) Stop(_ context.Context, _ ServerConfig, _ Connection, event ScrobbleEvent) error {
+	return p.onStop(event)
+}
+
+func (f sweepDBFixture) mirror(onStop func(ScrobbleEvent) error) sweepMirror {
+	return sweepMirror{keyedScrobblerStub{key: f.conn.Provider}, onStop}
+}
+
+// The sweep runs at every server start. For a provider that keeps the pause it
+// takes only plays that ended lately: an older one would be replayed as if it
+// had just stopped. No provider may hear the end of a play another server
+// still streams, and a session that cannot be sent now is left as it is.
+func TestListEndedScrobblesDB(t *testing.T) {
+	ctx := t.Context()
+	f := newSweepDBFixture(t)
+	const recent = 20 * time.Minute
+	fromBeforeLifecycles := f.addPlay(t, "from-before-lifecycles", "pause", "", 30*24*time.Hour)
+	endedYesterday := f.addPlay(t, "ended-yesterday", "pause", "stopped", 20*time.Hour)
+	firstWatch := f.addPlay(t, "watched-again", "start", "stopped", 2*recent)
+	f.addPlay(t, "started-again", "start", "stopped", 2*recent)
+	f.addPlay(t, "started-again", "start", "playing", 0)
+	f.addPlay(t, "still-playing", "start", "playing", recent)
+	f.addPlay(t, "start-not-recorded", "start", "", recent)
+	f.addPlay(t, "just-ended", "start", "stopped", time.Second)
+	f.addPlay(t, "stop-confirming", "stop_confirming", "stopped", recent)
+	secondWatch := f.addPlay(t, "watched-again", "start", "stopped", recent)
+	undeliveredStop := f.addPlay(t, "undelivered-stop", "stop", "stopped", recent-time.Minute)
+	f.exec(t, `UPDATE watch_provider_scrobble_sessions SET updated_at=updated_at-interval '1 hour' WHERE playback_session_id=$1`, secondWatch)
+
+	list := func(keepers, mirrors []string) []string {
+		t.Helper()
+		sessions, err := f.repo.listEndedScrobbles(ctx, keepers, mirrors)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []string
+		for _, session := range sessions {
+			ids = append(ids, session.PlaybackSessionID)
+			if want := session.PlaybackSessionID == firstWatch; session.Superseded != want {
+				t.Errorf("%s: superseded = %v, want %v", session.MediaItemID, session.Superseded, want)
+			}
+			// The lifecycle row holds the end, not the last scrobble event.
+			if ago := time.Since(session.EndedAt); session.PlaybackSessionID == secondWatch && (ago < recent-2*time.Minute || ago > recent+2*time.Minute) {
+				t.Errorf("%s ended %s ago, want about %s", session.MediaItemID, ago, recent)
+			}
+		}
+		return ids
+	}
+	own, none := []string{f.conn.Provider}, []string{}
+	if got, want := list(own, none), []string{secondWatch, undeliveredStop}; !slices.Equal(got, want) {
+		t.Errorf("provider that keeps the pause: listed %v, want %v", got, want)
+	}
+	if got, want := list(none, own), []string{fromBeforeLifecycles, endedYesterday, firstWatch, secondWatch, undeliveredStop}; !slices.Equal(got, want) {
+		t.Errorf("provider that mirrors sessions: listed %v, want %v", got, want)
+	}
+	if got := list(none, none); len(got) != 0 {
+		t.Errorf("unregistered provider: listed %v", got)
+	}
+	for _, off := range []string{"scrobble_enabled=false", "scrobble_enabled=true,rate_limited_until=now()+interval '1 hour'"} {
+		f.exec(t, `UPDATE watch_provider_connections SET `+off+` WHERE id=$1`, f.conn.ID)
+		if got := list(none, own); len(got) != 0 {
+			t.Errorf("connection with %s: listed %v", off, got)
+		}
+	}
+}
+
+// A stop that could not be delivered goes out at a later server start, after
+// the row that recorded the play's end is gone. It must still carry the day of
+// the play, and an import of the provider's copy must recognize it.
+func TestScrobbleSweepKeepsThePlaysDateDB(t *testing.T) {
+	ctx := t.Context()
+	f := newSweepDBFixture(t)
+	id := f.addPlay(t, testMovieMediaID, "stop", "stopped", 20*time.Hour)
+	// Only the lifecycle row knows the end; the session was last written
+	// three hours earlier.
+	f.exec(t, `UPDATE watch_provider_scrobble_sessions SET updated_at=updated_at-interval '3 hours',completed=true,history_id='history-1'
+		WHERE playback_session_id=$1`, id)
+	var ended time.Time
+	if err := f.repo.pool.QueryRow(ctx, `SELECT updated_at FROM playback_session_lifecycle WHERE session_id=$1::uuid`, id).Scan(&ended); err != nil {
+		t.Fatal(err)
+	}
+	var sent []time.Time
+	failure := errors.New("plugin is down")
+	service := NewService(f.repo, registryWith(t, f.mirror(func(event ScrobbleEvent) error {
+		sent = append(sent, event.OccurredAt)
+		return failure
+	})))
+	if err := service.SweepOpenScrobbles(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// Ten hours pass and the lifecycle row is pruned.
+	f.exec(t, `DELETE FROM playback_session_lifecycle WHERE session_id=$1::uuid`, id)
+	f.exec(t, `UPDATE watch_provider_scrobble_sessions SET updated_at=updated_at-interval '10 hours',started_at=started_at-interval '10 hours'
+		WHERE playback_session_id=$1`, id)
+	failure = nil
+	for range 2 { // the second finds it delivered
+		if err := service.SweepOpenScrobbles(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(sent) != 2 || !sent[0].Equal(ended) || !sent[1].Equal(ended.Add(-10*time.Hour)) {
+		t.Fatalf("stops dated %v, want %v and then ten hours earlier", sent, ended)
+	}
+	stops, err := f.repo.ListScrobbleStops(ctx, f.conn.ID, []string{testMovieMediaID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, filedAt := range []time.Time{sent[1], time.Now()} {
+		if !playNear(stops[testMovieMediaID], filedAt, importedWatchSamePlayWindow) {
+			t.Errorf("the provider's copy filed at %v matches none of %v", filedAt, stops)
+		}
+	}
+}
+
+// A provider that keys by title would end its current session, or go back to
+// an old position, on the stop of an earlier play. That stop waits for the
+// newer play and then carries the position the viewer reached. It is still
+// sent, for a provider that keys by session.
+func TestScrobbleSweepWaitsForANewerPlayDB(t *testing.T) {
+	ctx := t.Context()
+	f := newSweepDBFixture(t)
+	old := f.addPlay(t, testMovieMediaID, "stop", "stopped", 5*time.Hour)
+	newer := f.addPlay(t, testMovieMediaID, "start", "playing", time.Hour)
+	store := userdb.NewSQLiteUserStore(openUserDB(t))
+	if err := store.SetProgressAt(ctx, f.conn.ProfileID, testMovieMediaID, 4000, 7200, false, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	var sent []ScrobbleEvent
+	service := NewService(f.repo, registryWith(t, f.mirror(func(event ScrobbleEvent) error {
+		sent = append(sent, event)
+		return nil
+	}))).WithUserStoreProvider(staticStoreProvider{store: store})
+	if err := service.SweepOpenScrobbles(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(sent) != 0 {
+		t.Fatalf("sent %+v while a newer play of the title was live", sent)
+	}
+	f.exec(t, `UPDATE playback_session_lifecycle SET state='stopped',end_reason='stopped',updated_at=now()-interval '10 minutes'
+		WHERE session_id=$1::uuid`, newer)
+	f.exec(t, `UPDATE watch_provider_scrobble_sessions SET last_action='stop',stop_sent_at=updated_at WHERE playback_session_id=$1`, newer)
+	if err := service.SweepOpenScrobbles(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(sent) != 1 || sent[0].PlaybackSessionID != old || sent[0].PositionSeconds != 4000 {
+		t.Fatalf("sent %+v, want one stop of the old play at the saved position", sent)
+	}
+}
+
+// Servers start together after a deploy, and an undelivered stop stays open
+// while it is being sent, so a second sweep must wait for the first.
+func TestScrobbleSweepRunsOnOneServerDB(t *testing.T) {
+	ctx := t.Context()
+	f := newSweepDBFixture(t)
+	f.addPlay(t, testMovieMediaID, "stop", "stopped", 20*time.Minute)
+	resent := 0
+	// A repository of its own shares only the database, as another server does.
+	second := NewService(NewPostgresRepository(f.repo.pool, f.repo.cipher), registryWith(t, f.mirror(func(ScrobbleEvent) error {
+		resent++
+		return nil
+	})))
+	sent := 0
+	first := NewService(f.repo, registryWith(t, f.mirror(func(ScrobbleEvent) error {
+		sent++
+		waiting, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+		defer cancel()
+		if err := second.SweepOpenScrobbles(waiting); err == nil {
+			t.Error("a second server swept while the first was sending")
+		}
+		return nil
+	})))
+	if err := first.SweepOpenScrobbles(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := second.SweepOpenScrobbles(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if sent != 1 || resent != 0 {
+		t.Fatalf("first server sent %d stops and the second %d, want 1 and 0", sent, resent)
+	}
+}

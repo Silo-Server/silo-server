@@ -1896,7 +1896,7 @@ Each entry:
 | `sync_runs_24h`, `sync_errors_24h` | int | Sync runs started in the last 24h, and how many of those failed. |
 | `imported_watched_24h`, `imported_progress_24h`, `exported_watched_24h` | int | Rows moved by those runs. |
 | `pending_exports`, `failed_exports` | int | Queued history exports by status, all-time. |
-| `open_scrobbles` | int | Scrobble sessions started but not yet stopped. |
+| `open_scrobbles` | int | Scrobble sessions whose play is still going on, playing or paused. |
 | `scrobbles_24h` | int | Scrobble sessions touched in the last 24h. |
 
 ```json
