@@ -1086,7 +1086,7 @@ func (r *FileRepository) SetChapterThumbnailFailure(
 // left untouched. Only rows with no successful probe are marked, so a probe
 // that succeeded concurrently, or valid metadata from an earlier probe, is never
 // overridden, and a row already marked is not rewritten. The next successful
-// probe clears the mark through Upsert.
+// probe clears the mark through Upsert or SaveProbeRepair.
 //
 // probedSize and probedMtime describe the bytes ffprobe rejected, and the row
 // is marked only while it still carries them. A scan that replaced the file
