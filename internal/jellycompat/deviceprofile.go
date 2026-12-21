@@ -479,14 +479,17 @@ func (p DeviceProfile) supportsVideoTranscodingOutput(version catalog.FileVersio
 	return false
 }
 
+// h264LevelAllowance is the lowest level (4.1) an encode is assumed to signal.
+const h264LevelAllowance = 41
+
 // h264EncodeLevelCeiling estimates the level an encode needs. A missing or
 // implausible frame rate counts as 30 fps (playback.H264LevelFor), and an
 // unknown rate leaves only the frame limits. Refusing either would take the
-// transcode away from a file whose probe lacks the fact. An unknown frame
-// size gives no ceiling.
+// transcode away from a file whose probe lacks the fact, so an unknown frame
+// size keeps the 4.1 allowance too. Zero means no level holds the encode.
 func h264EncodeLevelCeiling(source, output models.VideoTrack, kbps int) int {
 	if output.Width <= 0 || output.Height <= 0 {
-		return 0
+		return h264LevelAllowance
 	}
 	fps := playback.PlausibleFrameRate(parseCompatFrameRate(output.FrameRate))
 	// Silo FFmpeg through silo7 rounds to a whole pixel, then up to even.
@@ -499,8 +502,8 @@ func h264EncodeLevelCeiling(source, output models.VideoTrack, kbps int) int {
 	// PlaybackInfo runs before the worker chooses an encoder. Keep the
 	// existing 4.1 allowance because a backend can signal a higher level
 	// than the frame needs. For example, QSV can choose 3.2 for 720p24.
-	if level > 0 && level < 41 {
-		return 41
+	if level > 0 && level < h264LevelAllowance {
+		return h264LevelAllowance
 	}
 	return level
 }
