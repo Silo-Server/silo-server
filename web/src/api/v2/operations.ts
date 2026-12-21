@@ -314,6 +314,17 @@ export const v2Operations = {
   "GET /api/v2/admin/request-groups/{group_id}/limit": "getAdminRequestGroupLimit",
   "GET /api/v2/admin/request-integrations": "listRequestIntegrations",
   "GET /api/v2/admin/request-integrations/{id}": "getRequestIntegration",
+  "GET /api/v2/admin/request-permissions/capabilities": "getAdminRequestPermissionCapabilities",
+  "GET /api/v2/admin/request-permissions/{plugin_id}/{capability_id}":
+    "getAdminRequestPermissionCatalog",
+  "GET /api/v2/admin/request-permissions/{plugin_id}/{capability_id}/settings/groups/{group_id}":
+    "getAdminRequestPermissionGroupSettings",
+  "GET /api/v2/admin/request-permissions/{plugin_id}/{capability_id}/settings/server":
+    "getAdminRequestPermissionServerSettings",
+  "GET /api/v2/admin/request-permissions/{plugin_id}/{capability_id}/settings/users/{user_id}":
+    "getAdminRequestPermissionAccountSettings",
+  "GET /api/v2/admin/request-permissions/{plugin_id}/{capability_id}/settings/users/{user_id}/profiles/{profile_id}":
+    "getAdminRequestPermissionProfileSettings",
   "GET /api/v2/admin/request-routes": "listRequestRoutes",
   "GET /api/v2/admin/request-routes/titles": "searchRequestRouteTitles",
   "GET /api/v2/admin/request-routes/{id}": "getRequestRoute",
@@ -639,6 +650,8 @@ export const v2Operations = {
   "GET /api/v2/profiles/{id}/allowed-collections": "listAllowedCollections",
   "GET /api/v2/profiles/{id}/allowed-server-collections": "listAllowedServerCollections",
   "GET /api/v2/profiles/{id}/allowed-titles": "listAllowedTitles",
+  "GET /api/v2/profiles/{id}/request-permissions/{plugin_id}/{capability_id}":
+    "getProfileRequestPermissions",
   "GET /api/v2/progress": "listProgress",
   "GET /api/v2/progress/capabilities": "getProgressCapabilities",
   "GET /api/v2/ratings": "listRatings",
@@ -1179,6 +1192,16 @@ export const v2Operations = {
   "PUT /api/v2/admin/request-discover/layout": "updateRequestDiscoverLayout",
   "PUT /api/v2/admin/request-groups/{group_id}/limit": "updateAdminRequestGroupLimit",
   "PUT /api/v2/admin/request-integrations/{id}": "updateRequestIntegration",
+  "PUT /api/v2/admin/request-permissions/{plugin_id}/{capability_id}/settings/groups/{group_id}":
+    "updateAdminRequestPermissionGroupSettings",
+  "PUT /api/v2/admin/request-permissions/{plugin_id}/{capability_id}/settings/server":
+    "updateAdminRequestPermissionServerSettings",
+  "PUT /api/v2/admin/request-permissions/{plugin_id}/{capability_id}/settings/users/{user_id}":
+    "updateAdminRequestPermissionAccountSettings",
+  "PUT /api/v2/admin/request-permissions/{plugin_id}/{capability_id}/settings/users/{user_id}/profiles/{profile_id}":
+    "updateAdminRequestPermissionProfileSettings",
+  "PUT /api/v2/admin/request-permissions/{plugin_id}/{capability_id}/suggestions":
+    "acceptAdminRequestPermissionSuggestions",
   "PUT /api/v2/admin/request-routes/{id}": "updateRequestRoute",
   "PUT /api/v2/admin/request-routing": "updateRequestRouting",
   "PUT /api/v2/admin/request-settings": "updateAdminRequestSettings",
@@ -1255,6 +1278,8 @@ export const v2Operations = {
   "PUT /api/v2/profiles/{id}/allowed-server-collections/{collection_id}": "allowServerCollection",
   "PUT /api/v2/profiles/{id}/allowed-titles/{item_id}": "allowTitle",
   "PUT /api/v2/profiles/{id}/avatar": "uploadProfileAvatar",
+  "PUT /api/v2/profiles/{id}/request-permissions/{plugin_id}/{capability_id}":
+    "updateProfileRequestPermissions",
   "PUT /api/v2/ratings/{item_id}": "setRating",
   "PUT /api/v2/requests/follows/{media_type}/{tmdb_id}": "followRequestMedia",
   "PUT /api/v2/settings/device/subtitle-appearance": "updateSubtitleAppearanceDeviceOverride",

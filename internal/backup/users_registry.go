@@ -172,6 +172,7 @@ var excludedUserTables = map[string]string{
 	"media_issue_reports":              "reported issues belong to the server's queue, not the profile",
 	"media_issue_tracker_shares":       "issue reporting's daily limit on this server",
 	"request_user_limits":              "request limits are administered per server",
+	"request_permission_scopes":        "request permissions name this server's request system; the administrator and the household manager set them again",
 	"admin_dashboard_layouts":          excludedDashboard,
 	"admin_dashboard_layout_revisions": excludedDashboard,
 	"abs_bookmarks":                    excludedBooks,

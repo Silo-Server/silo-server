@@ -1,0 +1,324 @@
+package permissions
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
+
+	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/requests"
+	"github.com/Silo-Server/silo-server/internal/requestsystem"
+)
+
+const (
+	mediaMovie  = string(requests.MediaTypeMovie)
+	mediaSeries = string(requests.MediaTypeSeries)
+
+	// maxWindowDays keeps a window inside what PostgreSQL can subtract from
+	// now. The built-in limits accept any number of days.
+	maxWindowDays = 36500
+)
+
+var mediaTypes = []string{mediaMovie, mediaSeries}
+
+// Store keeps the permission settings and answers what a person may do. It
+// is the requestsystem.GrantResolver of a server.
+type Store struct {
+	pool *pgxpool.Pool
+}
+
+var _ requestsystem.GrantResolver = (*Store)(nil)
+
+func NewStore(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }
+
+// querier is a pool or a transaction.
+type querier interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// person is everything that decides what one profile may do.
+type person struct {
+	primary  bool
+	admin    bool
+	blocked  bool
+	request  requests.EffectivePolicy
+	policy   Policy
+	narrowed Narrowing
+	declared []Declared
+}
+
+// holding is one permission a person holds, with its limits as they were set.
+type holding struct {
+	level   Level
+	account *requestsystem.Limit
+	profile *requestsystem.Limit
+	// everyType counts movies and series together against the account limit,
+	// as the built-in request limit does.
+	everyType bool
+}
+
+const settingColumns = `'plugin_id', st.plugin_id, 'permission', st.permission, 'media_type', st.media_type,
+	'level', st.level, 'limit_mode', st.limit_mode, 'max_requests', st.max_requests, 'window_days', st.window_days,
+	'profile_id', coalesce(sc.profile_id, ''),
+	'scope', CASE WHEN sc.group_id IS NOT NULL THEN 'group' WHEN sc.profile_id IS NOT NULL THEN 'profile'
+		WHEN sc.user_id IS NOT NULL THEN 'account' ELSE 'server' END`
+
+// readPerson reads a person in one statement, so settings that change at the
+// same time are seen before or after the change and never half of it. It
+// returns nil for a person who does not exist.
+func readPerson(ctx context.Context, db querier, owner requestsystem.Owner, who requestsystem.Person) (*person, error) {
+	user := models.User{ID: who.AccountID}
+	var out person
+	var groupAllows *bool
+	var blocked bool
+	var settings requests.Settings
+	var own, group struct {
+		limit, approval *string
+		max, days       *int
+	}
+	var declared, stored []byte
+	err := db.QueryRow(ctx, `
+		SELECT u.role, u.requests_allowed, u.access_group_id, g.requests_allowed, p.is_primary, p.requests_blocked,
+			coalesce(s.requests_enabled, false), coalesce(s.global_max_requests, 5), coalesce(s.global_window_days, 7),
+			coalesce(s.global_auto_approval_enabled, false),
+			ul.limit_mode, ul.max_requests, ul.window_days, ul.approval_mode,
+			gl.limit_mode, gl.max_requests, gl.window_days, gl.approval_mode,
+			coalesce((SELECT sy.permissions FROM request_permission_systems sy
+				WHERE sy.plugin_id = $3 AND sy.capability_id = $4), '[]'),
+			coalesce((SELECT jsonb_agg(jsonb_build_object(`+settingColumns+`))
+				FROM request_permission_scopes sc JOIN request_permission_settings st ON st.scope_id = sc.id
+				WHERE st.plugin_id IN ('', $3)
+				  AND (sc.user_id = u.id AND (sc.profile_id IS NULL OR sc.profile_id = p.id)
+				    OR sc.user_id IS NULL AND (sc.group_id IS NULL OR sc.group_id = u.access_group_id))), '[]')
+		FROM users u
+		JOIN user_profiles p ON p.user_id = u.id
+		LEFT JOIN access_groups g ON g.id = u.access_group_id
+		LEFT JOIN request_settings s ON s.id
+		LEFT JOIN request_user_limits ul ON ul.user_id = u.id
+		LEFT JOIN request_group_limits gl ON gl.group_id = u.access_group_id
+		WHERE u.id = $1 AND p.id = $2`, who.AccountID, who.ProfileID, owner.PluginID, owner.CapabilityID).
+		Scan(&user.Role, &user.RequestsAllowed, &user.AccessGroupID, &groupAllows, &out.primary, &blocked,
+			&settings.RequestsEnabled, &settings.GlobalMaxRequests, &settings.GlobalWindowDays, &settings.GlobalAutoApprovalEnabled,
+			&own.limit, &own.max, &own.days, &own.approval, &group.limit, &group.max, &group.days, &group.approval,
+			&declared, &stored)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading request permissions: %w", err)
+	}
+
+	out.admin = user.Role == models.RoleAdmin
+	grouped := access.GroupApplies(&user) && groupAllows != nil
+	var groupPolicy *access.GroupPolicy
+	if grouped {
+		groupPolicy = &access.GroupPolicy{RequestsAllowed: *groupAllows}
+	}
+	var ownLimit *requests.UserLimit
+	if own.limit != nil {
+		ownLimit = &requests.UserLimit{LimitMode: requests.LimitMode(*own.limit), MaxRequests: own.max, WindowDays: own.days,
+			ApprovalMode: requests.ApprovalMode(*own.approval)}
+	}
+	var groupLimit *requests.GroupLimit
+	if grouped && group.limit != nil {
+		groupLimit = &requests.GroupLimit{LimitMode: requests.LimitMode(*group.limit), MaxRequests: group.max, WindowDays: group.days,
+			ApprovalMode: requests.ApprovalMode(*group.approval)}
+	}
+	allowed := access.ApplyGroupPolicy(&user, groupPolicy).RequestsAllowed
+	out.request = requests.LayeredPolicy(settings, allowed, groupLimit, ownLimit, out.admin)
+	out.blocked = blocked || out.request.Blocked || !out.request.RequestsEnabled
+
+	var rows []row
+	if err := json.Unmarshal(stored, &rows); err != nil {
+		return nil, fmt.Errorf("reading request permission settings: %w", err)
+	}
+	if err := json.Unmarshal(declared, &out.declared); err != nil {
+		return nil, fmt.Errorf("reading declared request permissions: %w", err)
+	}
+	policy, profiles := divide(rows, out.admin, grouped)
+	out.policy, out.narrowed = policy, profiles[who.ProfileID]
+	return &out, nil
+}
+
+// holdings returns what the person holds for one media type.
+func (p *person) holdings(pluginID, mediaType string) map[string]holding {
+	held := map[string]holding{}
+	approve := p.policy.allowance(key{"", requestsystem.PermissionApprove, mediaType}, p.primary)
+	// Administrators look after everyone's requests, also while their own
+	// account may not request or requests are off.
+	if approve.level == LevelAllowed && (!p.blocked || p.admin) {
+		held[requestsystem.PermissionApprove] = holding{level: LevelAllowed}
+	}
+	if p.blocked {
+		return held
+	}
+	request := holding{level: LevelApproval, everyType: true}
+	if p.request.AutoApprove {
+		request.level = LevelAllowed
+	}
+	if !p.request.Unlimited {
+		request.account = &requestsystem.Limit{Requests: p.request.MaxRequests, Days: min(p.request.WindowDays, maxWindowDays)}
+	}
+	held[requestsystem.PermissionRequest] = request
+	for _, declared := range p.declared {
+		if !slices.Contains(declared.MediaTypes, mediaType) {
+			continue
+		}
+		k := key{pluginOf(pluginID, declared.Key), declared.Key, mediaType}
+		base, own := p.policy.allowance(k, p.primary), p.narrowed[k]
+		out := holding{level: base.level, account: base.limit}
+		if own.Level.set() && own.Level.rank() < out.level.rank() {
+			out.level = own.Level
+		}
+		if !p.admin || !p.primary {
+			out.profile = own.limit()
+		}
+		if out.level.rank() > 0 {
+			held[declared.Key] = out
+		}
+	}
+	return held
+}
+
+// ResolveGrants implements requestsystem.GrantResolver.
+func (s *Store) ResolveGrants(ctx context.Context, tx pgx.Tx, owner requestsystem.Owner, who requestsystem.Person, mediaType string) (map[string]requestsystem.Grant, error) {
+	p, err := readPerson(ctx, tx, owner, who)
+	if err != nil || p == nil {
+		return nil, err
+	}
+	grants := map[string]requestsystem.Grant{}
+	for permission, held := range p.holdings(owner.PluginID, mediaType) {
+		grant := requestsystem.Grant{Level: protoLevel(held.level), AccountLimit: held.account, ProfileLimit: held.profile}
+		if held.everyType && held.account != nil {
+			// A commit counts one media type. What the other one used comes
+			// off here, under the account lock the commit already holds.
+			other, err := countUsed(ctx, tx, owner, who.AccountID, "", permission, mediaType, false, held.account.Days)
+			if err != nil {
+				return nil, err
+			}
+			grant.AccountLimit = &requestsystem.Limit{Requests: max(0, held.account.Requests-other), Days: held.account.Days}
+		}
+		grants[permission] = grant
+	}
+	return grants, nil
+}
+
+// countUsed counts what the account, or one profile of it, used of a
+// permission in the window: for mediaType, or for every other type. It has to
+// count as requestsystem.Store.Commit does.
+func countUsed(ctx context.Context, db querier, owner requestsystem.Owner, account int, profile, permission, mediaType string, same bool, days int) (int, error) {
+	var used int
+	if err := db.QueryRow(ctx, `
+		SELECT count(*) FROM request_system_usage
+		WHERE user_id = $1 AND plugin_id = $2 AND capability_id = $3 AND permission = $4 AND (media_type = $5) = $6
+		  AND used_at > now() - make_interval(days => $7) AND ($8 = '' OR profile_id = $8)`,
+		account, owner.PluginID, owner.CapabilityID, permission, mediaType, same, days, profile).Scan(&used); err != nil {
+		return 0, fmt.Errorf("counting requests: %w", err)
+	}
+	return used, nil
+}
+
+// Usage is a limit and what is left of it.
+type Usage struct {
+	requestsystem.Limit
+	Remaining int
+}
+
+// Held is one permission a person holds now for one media type.
+type Held struct {
+	Permission string
+	MediaType  string
+	Level      Level
+	// AccountLimit is shared by every profile of the account, ProfileLimit is
+	// the profile's own. Both apply; nil is no limit.
+	AccountLimit *Usage
+	ProfileLimit *Usage
+}
+
+// Effective returns what a person holds, movies first and then series, with
+// what is left of each limit. It is what a commit made now would enforce. A
+// person who does not exist holds nothing.
+func (s *Store) Effective(ctx context.Context, owner requestsystem.Owner, who requestsystem.Person) ([]Held, error) {
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return nil, fmt.Errorf("reading request permissions: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	p, err := readPerson(ctx, tx, owner, who)
+	if err != nil || p == nil {
+		return nil, err
+	}
+	order := []string{requestsystem.PermissionRequest, requestsystem.PermissionApprove}
+	for _, declared := range p.declared {
+		order = append(order, declared.Key)
+	}
+	var out []Held
+	for _, mediaType := range mediaTypes {
+		holdings := p.holdings(owner.PluginID, mediaType)
+		for _, permission := range order {
+			held, ok := holdings[permission]
+			if !ok {
+				continue
+			}
+			usage := func(limit *requestsystem.Limit, profile string) (*Usage, error) {
+				if limit == nil {
+					return nil, nil
+				}
+				used, err := countUsed(ctx, tx, owner, who.AccountID, profile, permission, mediaType, true, limit.Days)
+				if err == nil && held.everyType {
+					var other int
+					other, err = countUsed(ctx, tx, owner, who.AccountID, profile, permission, mediaType, false, limit.Days)
+					used += other
+				}
+				return &Usage{Limit: *limit, Remaining: max(0, limit.Requests-used)}, err
+			}
+			one := Held{Permission: permission, MediaType: mediaType, Level: held.level}
+			if one.AccountLimit, err = usage(held.account, ""); err != nil {
+				return nil, err
+			}
+			if one.ProfileLimit, err = usage(held.profile, who.ProfileID); err != nil {
+				return nil, err
+			}
+			out = append(out, one)
+		}
+	}
+	return out, nil
+}
+
+// ViewerGrants renders what Effective returned for one media type as a
+// plugin gets it in RequestViewer.grants.
+func ViewerGrants(held []Held, mediaType string) []*pluginv1.RequestGrant {
+	var out []*pluginv1.RequestGrant
+	for _, one := range held {
+		if one.MediaType != mediaType {
+			continue
+		}
+		grant := &pluginv1.RequestGrant{Key: one.Permission, Level: protoLevel(one.Level)}
+		for _, usage := range []*Usage{one.AccountLimit, one.ProfileLimit} {
+			if usage != nil && (grant.Remaining == nil || int32(usage.Remaining) < *grant.Remaining) { //nolint:gosec // at most a stored integer
+				grant.Remaining = new(int32(usage.Remaining)) //nolint:gosec // as above
+			}
+		}
+		out = append(out, grant)
+	}
+	return out
+}
+
+func protoLevel(level Level) pluginv1.RequestPermissionLevel {
+	switch level {
+	case LevelAllowed:
+		return pluginv1.RequestPermissionLevel_REQUEST_PERMISSION_LEVEL_ALLOWED
+	case LevelApproval:
+		return pluginv1.RequestPermissionLevel_REQUEST_PERMISSION_LEVEL_APPROVAL
+	}
+	return pluginv1.RequestPermissionLevel_REQUEST_PERMISSION_LEVEL_OFF
+}

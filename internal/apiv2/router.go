@@ -478,6 +478,7 @@ type Dependencies struct {
 	// (*requests.Service).
 	AdminSubtitleInspection AdminSubtitleInspectionService
 	AdminRequests           handlers.RequestService
+	RequestPermissions      RequestPermissionService
 	Requests                MediaRequestService
 	RequestLifecycle        RequestLifecycleService
 	WatchProviders          WatchProviderService
