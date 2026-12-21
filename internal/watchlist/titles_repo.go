@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/idgen"
 )
@@ -637,20 +638,26 @@ const profileHasEntriesSQL = `SELECT EXISTS (SELECT 1 FROM user_watchlist_titles
 
 // profileEntriesMatching returns the profile's entries whose title holds any
 // of the given provider IDs, with all of those titles' aliases.
-func (r *titlesRepo) profileEntriesMatching(ctx context.Context, userID int, profileID, mediaType string, providers, providerIDs []string) (map[int64]string, []titleAlias, error) {
+func (r *titlesRepo) profileEntriesMatching(ctx context.Context, userID int, profileID string, items []catalog.ProviderAlias) (map[int64]string, []titleAlias, error) {
+	mediaTypes := make([]string, len(items))
+	providers := make([]string, len(items))
+	providerIDs := make([]string, len(items))
+	for i, a := range items {
+		mediaTypes[i], providers[i], providerIDs[i] = a.MediaType, a.Provider, a.ProviderID
+	}
 	rows, err := r.pool.Query(ctx, `
 		WITH matched AS (
 			SELECT DISTINCT e.title_id, e.xmin::text AS version
-			FROM unnest($4::text[], $5::text[]) AS v(provider, provider_id)
+			FROM unnest($3::text[], $4::text[], $5::text[]) AS v(media_type, provider, provider_id)
 			JOIN watchlist_title_aliases a
-			  ON a.media_type = $3 AND a.provider = v.provider AND a.provider_id = v.provider_id
+			  ON a.media_type = v.media_type AND a.provider = v.provider AND a.provider_id = v.provider_id
 			JOIN user_watchlist_titles e
 			  ON e.title_id = a.title_id AND e.user_id = $1 AND e.profile_id = $2
 		)
 		SELECT m.title_id, m.version, a.media_type, a.provider, a.provider_id
 		FROM matched m
 		JOIN watchlist_title_aliases a ON a.title_id = m.title_id`,
-		userID, profileID, mediaType, providers, providerIDs)
+		userID, profileID, mediaTypes, providers, providerIDs)
 	if err != nil {
 		return nil, nil, fmt.Errorf("matching watchlist title entries: %w", err)
 	}

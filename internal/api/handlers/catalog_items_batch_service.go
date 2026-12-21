@@ -153,11 +153,15 @@ func (h *CatalogResourceHandler) resolveBatchCardState(ctx context.Context, v It
 	}
 	mediaItems := make([]*models.MediaItem, 0, len(details))
 	var parents []catalog.PlayableTargetInput
+	var watchlistIDs []string
 	for _, d := range details {
 		if d == nil {
 			continue
 		}
 		mediaItems = append(mediaItems, &models.MediaItem{ContentID: d.ContentID, Type: d.Type})
+		if store != nil && h.promotesWatchlist(v, d) {
+			watchlistIDs = append(watchlistIDs, d.ContentID)
+		}
 		if d.Type == itemTypeSeries || d.Type == itemTypeSeason {
 			parents = append(parents, catalog.PlayableTargetInput{
 				ContentID: d.ContentID, Type: d.Type, SeriesID: d.SeriesID, SeasonNumber: d.SeasonNumber,
@@ -177,6 +181,11 @@ func (h *CatalogResourceHandler) resolveBatchCardState(ctx context.Context, v It
 			d.PlayContentID = target.ContentID
 			d.PlaySeasonNumber = target.SeasonNumber
 		}
+	}
+	if len(watchlistIDs) > 0 {
+		access := v.Access
+		access.UserID, access.ProfileID = userID, v.ProfileID
+		h.watchlistPromoter.PromoteWatchlistItems(ctx, access, watchlistIDs)
 	}
 	return resolveItemUserStatesWithOptions(ctx, store, v.ProfileID, h.items.episodeRepo, mediaItems, itemUserStateOptions{
 		UserID:             userID,

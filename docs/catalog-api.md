@@ -1641,6 +1641,9 @@ Provenance does not depend on the viewer's spoiler preferences.
 unique catalog item cards in request order, supporting movies, series, seasons,
 episodes, audiobooks, ebooks, and manga. A `library_id` selects the presentation
 for titles in that library. Other accessible titles use their default presentation.
+Before reading `in_watchlist`, the server moves a pending watchlist title to
+the library watchlist if it matches exactly one visible movie or series and
+that item is in the batch. The entry keeps its original date.
 Series and season cards include `play_content_id` when the viewer can play an
 episode. The server uses the viewer's progress, library access and playback
 quality limit to select it. If the playback lookup fails, the server omits
