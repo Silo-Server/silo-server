@@ -29,8 +29,9 @@ import { cn } from "@/lib/utils";
 import { SettingFieldStatus } from "@/pages/admin-settings/SettingField";
 
 import { RowDisclosure } from "./Disclosure";
+import { itemExplanation } from "./restoreExplanation";
 import { itemState, type ItemState } from "./restoreGroups";
-import { displayLabel, itemExplanation, nameDir, toggleKeys } from "./restoreModel";
+import { displayLabel, nameDir, toggleKeys } from "./restoreModel";
 
 /** Toggles item keys; stable for the page's life so memoized rows don't re-render. */
 export type ToggleKeys = (keys: string[], checked: boolean) => void;

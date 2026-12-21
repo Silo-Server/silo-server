@@ -97,8 +97,8 @@ func (c *settingCounts) add(p settingPlan) {
 	c.settings = append(c.settings, ReportSetting{Key: p.preview.Key, Status: status})
 }
 
-// reported lists by key what a restore of the page did with each setting
-// that differed.
+// reported lists by key each setting a restore of the page restored, cleared
+// or left out.
 func (c *settingCounts) reported() []ReportSetting {
 	slices.SortFunc(c.settings, func(a, b ReportSetting) int { return strings.Compare(a.Key, b.Key) })
 	return c.settings

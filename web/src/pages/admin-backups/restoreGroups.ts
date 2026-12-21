@@ -7,7 +7,8 @@ import type {
 import { t, type MessageKey } from "@/i18n";
 import { rowKindLabel } from "@/lib/homeRows/catalog";
 
-import { differingSettings, hasMixedReasons, itemKey, type SelectionKeys } from "./restoreModel";
+import { hasMixedReasons } from "./restoreExplanation";
+import { differingSettings, itemKey, type SelectionKeys } from "./restoreModel";
 
 /**
  * Where an item stands against this server: the same here, different, not

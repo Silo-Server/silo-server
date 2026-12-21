@@ -27,12 +27,12 @@ import { FieldGroup } from "@/pages/admin-settings/FieldGroup";
 import { SettingFieldStatus } from "@/pages/admin-settings/SettingField";
 
 import { backupDateTime } from "./backupPresentation";
+import { reportExplanation } from "./restoreExplanation";
 import {
   REASON_SENTENCES,
   REPORT_ERROR_SENTENCES,
   SECTION_TITLES,
   displayLabel,
-  reportExplanation,
   reportHeadline,
 } from "./restoreModel";
 

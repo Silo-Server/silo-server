@@ -3,6 +3,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { RestoreItem, RestoreJob, RestoreReportItem } from "@/api/v2/adminBackupRestore";
+import { ENGLISH_APP_LOCALE, setAppLocale } from "@/lib/appLocale";
 
 import { groupSectionItems } from "./restoreGroups";
 import { ItemRow } from "./RestoreRows";
@@ -140,6 +141,27 @@ describe("a settings page in the report", () => {
     screen.getByText("Restored: email.smtp_host, email.smtp_port.");
     screen.getByText(/were cleared or turned off .*: email\.enabled, email\.smtp_password\.$/);
     screen.getByText(ONE_STRICTER);
+  });
+
+  it("separates setting keys in a language whose lists have no separator", () => {
+    setAppLocale({ ...ENGLISH_APP_LOCALE, language: "zh-Hans" });
+    try {
+      showReport({
+        settings: [
+          { key: "email.smtp_host", status: "restored" },
+          { key: "email.smtp_port", status: "restored" },
+        ],
+      });
+      screen.getByText(/email\.smtp_host, email\.smtp_port/);
+    } finally {
+      setAppLocale(ENGLISH_APP_LOCALE);
+    }
+  });
+
+  it("gives the reason alone for a page that changed during the restore", () => {
+    showReport({ outcome: "left_out", reason: "changed_since_preview", notes: [] });
+    screen.getByText(/^This server changed after the preview/);
+    expect(screen.queryByText(SERVER_TEXT)).toBeNull();
   });
 
   it("keeps the server's text of an older report, which has no setting outcomes", () => {

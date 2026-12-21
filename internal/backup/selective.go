@@ -635,13 +635,13 @@ type ReportItem struct {
 	MissingBlobs    []string `json:"missing_blobs,omitempty"`
 	// Account is a users item's outcome per profile.
 	Account *ReportAccount `json:"account,omitempty"`
-	// Settings is what the restore did with each setting of a settings page
-	// that differed, so a client can say it in its own language.
+	// Settings is what the restore did with each setting of a settings page it
+	// restored, cleared or left out, so a client can say it in its own language.
 	Settings []ReportSetting `json:"settings,omitempty"`
 }
 
-// ReportSetting is one setting that differed on a settings page a restore
-// ran: SettingRestored, SettingCleared, or the status it was left out with.
+// ReportSetting is one setting of a settings page a restore ran:
+// SettingRestored, SettingCleared, or the status it was left out with.
 type ReportSetting struct {
 	Key    string `json:"key"`
 	Status string `json:"status"`

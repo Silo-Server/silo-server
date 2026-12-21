@@ -448,11 +448,12 @@ kept with the job when it completes, fails, is canceled, or is interrupted:
 - `items`: `{section, id, kind, label, outcome, reason, message, error,
   restart_required, restart_keys, notes, missing_blobs, account, settings}` for
   each item that ran. `settings` (settings pages) lists `{key, status}` for each
-  setting that differed, by key: `restored`, `cleared`, or the preview status it
-  was left out with (`needs_another_key`, `kept_stricter`, `unverified_backup`,
-  `managed_by_environment`). A client can word the outcome from it in its own
-  language; `message` and `notes` say the same in English. It is absent when
-  nothing differed, when the item failed or was left out because it changed
+  setting restored, cleared or left out, by key: `restored`, `cleared`, or the
+  preview status it was left out with (`needs_another_key`, `kept_stricter`,
+  `unverified_backup`, `managed_by_environment`). A setting known to be unchanged
+  is not listed. A client can word the outcome from it in its own language;
+  `message` and `notes` summarize it in English. It is absent when there are
+  none, when the item failed or was left out because it changed
   during the restore, and in reports from before the field existed.
   `account` (users items) has `local_id`, `created`,
   `unmatched` (titles of items not in this catalog, left out), `hidden`

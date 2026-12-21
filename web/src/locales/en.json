@@ -19054,7 +19054,7 @@
   "web.admin.backups.restore.run.clearedKeys": [
     {
       "type": 0,
-      "value": "A service's address changed and the backup has no credentials for it, so these were cleared or turned off until they're entered again: "
+      "value": "A service's address changed and the backup has no credentials this server can use for it, so these were cleared or turned off until they're entered again: "
     },
     {
       "type": 1,

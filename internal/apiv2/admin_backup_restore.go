@@ -230,7 +230,7 @@ type AdminBackupRestoreReportItem struct {
 	// Account is a users item's outcome per profile.
 	Account *AdminBackupRestoreReportAccount `json:"account,omitempty"`
 	// Settings is a settings page's outcome per setting.
-	Settings []AdminBackupRestoreReportSetting `json:"settings,omitempty" doc:"A settings page's settings that differed, by key, with what the restore did with each; message and notes say the same in English. Absent when nothing differed, when the item failed or was left out as changed_since_preview, and in reports written before the field existed"`
+	Settings []AdminBackupRestoreReportSetting `json:"settings,omitempty" doc:"The settings a settings page restored, cleared or left out, by key, with what the restore did with each; message and notes summarize them in English. A setting known to be unchanged is not listed. Absent when there are none, when the item failed or was left out as changed_since_preview, and in reports written before the field existed"`
 }
 
 // AdminBackupRestoreReportSetting is what a restore did with one setting.

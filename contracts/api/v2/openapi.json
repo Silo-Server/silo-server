@@ -5475,7 +5475,7 @@
             "type": "string"
           },
           "settings": {
-            "description": "A settings page's settings that differed, by key, with what the restore did with each; message and notes say the same in English. Absent when nothing differed, when the item failed or was left out as changed_since_preview, and in reports written before the field existed",
+            "description": "The settings a settings page restored, cleared or left out, by key, with what the restore did with each; message and notes summarize them in English. A setting known to be unchanged is not listed. Absent when there are none, when the item failed or was left out as changed_since_preview, and in reports written before the field existed",
             "items": {
               "$ref": "#/components/schemas/AdminBackupRestoreReportSetting"
             },
