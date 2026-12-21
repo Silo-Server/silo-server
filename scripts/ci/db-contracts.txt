@@ -1054,6 +1054,7 @@
 ./internal/catalog/reattribute TestMoveStartRefusalsDB
 ./internal/metadata TestRenameContentIDKeepsUnmarkOnLeftoverCutoffDB
 ./internal/requests TestEditorIntegrationsDatabase
+./internal/requests TestImportedRouterSettingsDatabase
 ./internal/requests TestVersionPolicyDatabase
 ./internal/requests TestDeleteServerWithLiveTargetsDatabase
 ./internal/requests TestDeleteServerWithLiveOrdersDatabase
