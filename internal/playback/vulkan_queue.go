@@ -79,12 +79,12 @@ func (startup TranscodeStartup) waitVulkan(ctx context.Context, session *Transco
 	if deadline.IsZero() {
 		deadline = time.Now().Add(startup.timeout())
 	}
-	ctx, cancel := context.WithDeadline(ctx, deadline)
+	stage, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	for {
-		err := session.waitVulkanMedia(ctx, deadline)
+		err := session.waitVulkanMedia(stage, deadline)
 		if err == nil {
-			err = ctx.Err()
+			err = stage.Err()
 		}
 		if err == nil && !time.Now().Before(deadline) {
 			err = context.DeadlineExceeded
@@ -100,13 +100,19 @@ func (startup TranscodeStartup) waitVulkan(ctx context.Context, session *Transco
 			failure.Err, failure.RetryUnsafe = closeErr, true
 			return nil, failure
 		}
-		failure.RetryUnsafe = ctx.Err() != nil || !time.Now().Before(deadline)
+		// Spending the hardware deadline rules out another hardware start.
+		// The caller can still fall back to a software tone map, as it does
+		// for the ordinary renderer.
+		failure.RetryUnsafe = ctx.Err() != nil
+		if !time.Now().Before(deadline) {
+			failure.HardwareRetryUsed = true
+		}
 		if failure.RetryUnsafe || failure.WasRunning || failure.HardwareRetryUsed {
 			return nil, failure
 		}
 		attempt.HWDevice = failure.FailedDevice
 		attempt.vulkanQueue, attempt.vulkanQueueRetry = false, true
-		session, err = startup.start(ctx, attempt)
+		session, err = startup.start(stage, attempt)
 		if err != nil {
 			// Spawn failures retain their own retry classification.
 			return nil, err

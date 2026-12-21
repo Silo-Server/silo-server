@@ -4948,7 +4948,7 @@ func (h *PlaybackHandler) prepareLocalTransportV3(r *http.Request, session *play
 		return preparedTransportV3{}, manifestStartupTransportErrorV3(startupFailure.wasRunning, startupFailure.cause)
 	}
 	if startupFailure != nil && startupFailure.failedToStart {
-		if opts.VulkanQueueCandidate() && (r.Context().Err() != nil || errors.Is(startupFailure.cause, context.DeadlineExceeded)) {
+		if opts.VulkanQueueCandidate() && r.Context().Err() != nil {
 			unlock()
 			return preparedTransportV3{}, toneMapExecutionTransportErrorV3(startupFailure.cause, "Failed to start the playback transport.")
 		}

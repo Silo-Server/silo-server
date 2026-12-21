@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -1124,6 +1125,28 @@ func TestVulkanQueueStartupCleanup(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A queue that never produces a segment spends the hardware deadline. The
+// caller must still be free to start the software tone map.
+func TestVulkanQueueTimeoutLeavesTheSoftwareFallback(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		opts := vulkanQueueStartupOpts(t)
+		launches := 0
+		start := func(_ context.Context, o TranscodeOpts) (*TranscodeSession, error) {
+			launches++
+			o.vulkanQueue, o.HWDevice = true, "gpu-1"
+			session := fakeStartupSession(t, o, opts.OutputDir, false, true)
+			session.done = make(chan struct{})
+			session.cancel = sync.OnceFunc(func() { close(session.done) })
+			return session, nil
+		}
+		_, err := StartReadyTranscode(t.Context(), NewAutoTranscodePipeline(t.Context(), opts), TranscodeStartup{Start: start, Timeout: time.Second})
+		failure, ok := errors.AsType[*TranscodeStartupError](err)
+		if !ok || failure.RetryUnsafe || !failure.HardwareRetryUsed || launches != 1 {
+			t.Fatalf("after %d launches: %+v (%v), want one launch and a safe software retry", launches, failure, err)
+		}
+	})
 }
 
 func TestVulkanQueuePreservesDeviceFailover(t *testing.T) {
