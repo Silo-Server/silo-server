@@ -486,8 +486,9 @@ func (h *SectionHandler) loadProfileSectionOverrides(ctx context.Context, userID
 // loadResolvedHomeSections resolves the acting profile's Home rows as every
 // Home read shows them: with the injected Next Up row, each row's library
 // scope, and without rows the viewer cannot see or that have no library left.
-// It also answers the viewer's libraries and access, before any row's scope.
-func (h *SectionHandler) loadResolvedHomeSections(ctx context.Context) ([]sections.ResolvedSection, []int, catalog.AccessFilter, string, error) {
+// It also answers the viewer's libraries and access, before any row's scope. A
+// non-nil nextUpTime receives how long adding the Next Up row took.
+func (h *SectionHandler) loadResolvedHomeSections(ctx context.Context, nextUpTime *time.Duration) ([]sections.ResolvedSection, []int, catalog.AccessFilter, string, error) {
 	profileID := apimw.GetProfileID(ctx)
 	userID := apimw.GetUserID(ctx)
 
@@ -544,9 +545,13 @@ func (h *SectionHandler) loadResolvedHomeSections(ctx context.Context) ([]sectio
 	}
 
 	resolved = filterResolvedSectionsByAccess(resolved, accessFilter)
+	nextUpStart := time.Now()
 	resolved = h.maybeInjectNextUp(ctx, resolved, userID, func() json.RawMessage {
 		return sections.ContinueWatchingChoiceConfig(adminSections, overrides)
 	})
+	if nextUpTime != nil {
+		*nextUpTime = time.Since(nextUpStart)
+	}
 	resolved, err = h.scopeHomeRows(ctx, resolved, h.homeExcludedLibraries(ctx, userID, profileID), accessFilter)
 	if err != nil {
 		slog.ErrorContext(ctx, "resolving home row libraries", "component", "api", "error", err)
@@ -1080,8 +1085,8 @@ func (h *SectionHandler) resetProfileOverrides(ctx context.Context, q SectionOve
 }
 
 // ResolveProfileSectionSettings merges the admin sections of one page with
-// the profile's overrides and drops the sections the viewer's access filter
-// hides (settingsRowsByAccess): the settings view a profile customizes from. v1 GET
+// the profile's overrides, less the rows settingsRowsByAccess leaves out: the
+// settings view a profile customizes from. v1 GET
 // /profile/sections/settings and v2 getProfileSectionSettings both call it;
 // a failure is an *APIError carrying the v1 status, code and message.
 func (h *SectionHandler) ResolveProfileSectionSettings(ctx context.Context, userID int, profileID, scope string, libraryID *int, filter catalog.AccessFilter) ([]sections.ResolvedSection, error) {

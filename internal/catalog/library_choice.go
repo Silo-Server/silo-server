@@ -19,8 +19,8 @@ const (
 	LibraryChoiceOnly   = "only"
 )
 
-// MaxLibraryChoiceIDs bounds the libraries one choice names.
-const MaxLibraryChoiceIDs = 512
+// maxLibraryChoiceIDs bounds the libraries one choice names.
+const maxLibraryChoiceIDs = 512
 
 // LibraryChoice is which libraries a Home row of titles shows: every library,
 // every one but LibraryIDs, or only LibraryIDs. A config that holds one has
@@ -66,8 +66,8 @@ func ParseLibraryChoice(config json.RawMessage) (*LibraryChoice, error) {
 	default:
 		return nil, errors.New("library_choice.mode must be all, except, or only")
 	}
-	if len(choice.LibraryIDs) > MaxLibraryChoiceIDs {
-		return nil, fmt.Errorf("library_choice.library_ids must name at most %d libraries", MaxLibraryChoiceIDs)
+	if len(choice.LibraryIDs) > maxLibraryChoiceIDs {
+		return nil, fmt.Errorf("library_choice.library_ids must name at most %d libraries", maxLibraryChoiceIDs)
 	}
 	seen := make(map[int]struct{}, len(choice.LibraryIDs))
 	for _, id := range choice.LibraryIDs {

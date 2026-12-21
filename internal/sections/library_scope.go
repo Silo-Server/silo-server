@@ -113,20 +113,19 @@ func ContinueWatchingChoiceConfig(admin []*PageSection, overrides []ProfileSecti
 	return nil
 }
 
-// ScopeHomeRows sets the LibraryScope of each Home row of titles that shows
-// fewer libraries than the viewer can open: those, less the libraries the
-// profile leaves out of Home, less the ones the row leaves out, within the
-// ones the row includes. It drops a row left with no library that can hold its
-// titles (rowItemTypes). Rows of collections, and rows with nothing left out,
-// stay as they are.
+// ScopeHomeRows applies the profile's Libraries on Home and each row's library
+// choice to Home's rows of titles. It sets a row's LibraryScope to the
+// libraries the viewer can open that neither leaves out, and drops a row left
+// with none that can hold its titles (rowItemTypes). Rows of collections, and
+// rows with nothing left out, stay as they are; the fetcher applies a row's
+// older include keys.
 //
 // The scope is a list of libraries to show, so a title stays while any copy
 // the viewer can open is in one of them. AccessFilter.DisabledLibraryIDs would
 // instead hide a title for having any copy in a library left out.
 //
-// allLibraries answers the type of every library there is, by id. It is called
-// at most once, and only with something left out: for an unrestricted viewer,
-// or for a row limited to a media type.
+// allLibraries answers every library's type by id. It is called at most once,
+// and only when a row needs it.
 func ScopeHomeRows(rows []ResolvedSection, homeExcluded []int, viewer catalog.AccessFilter, allLibraries func() (map[int]string, error)) ([]ResolvedSection, error) {
 	var accessible []int
 	loaded := false

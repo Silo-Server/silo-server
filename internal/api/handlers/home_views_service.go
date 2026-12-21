@@ -35,7 +35,8 @@ func (h *SectionHandler) HomeSections(ctx context.Context, viewer SectionViewer)
 // off-season seasonal row and one that hiding watched titles emptied.
 func (h *SectionHandler) homeSections(ctx context.Context, viewer SectionViewer, keepEmptyRows bool) (SectionsView, error) {
 	start := time.Now()
-	resolved, libraryIDs, accessFilter, profileID, err := h.loadResolvedHomeSections(ctx)
+	var nextUpTime time.Duration
+	resolved, libraryIDs, accessFilter, profileID, err := h.loadResolvedHomeSections(ctx, &nextUpTime)
 	if err != nil {
 		return SectionsView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to load sections")
 	}
@@ -82,10 +83,11 @@ func (h *SectionHandler) homeSections(ctx context.Context, viewer SectionViewer,
 	}
 	// build_response_ms keeps its meaning (everything after fetch_all) so old
 	// and new lines compare; filter_ms and the per-lookup fields split it.
-	var fields [9 + sectionLookupCount]slog.Attr
+	var fields [10 + sectionLookupCount]slog.Attr
 	attrs := append(fields[:0],
 		slog.Int64("total_ms", elapsed.Milliseconds()),
-		slog.Int64("resolve_ms", resolvedAt.Sub(start).Milliseconds()),
+		slog.Int64("resolve_ms", (resolvedAt.Sub(start)-nextUpTime).Milliseconds()),
+		slog.Int64("next_up_ms", nextUpTime.Milliseconds()),
 		slog.Int64("fetch_all_ms", fetchedAt.Sub(resolvedAt).Milliseconds()),
 		slog.Int64("build_response_ms", time.Since(fetchedAt).Milliseconds()),
 		slog.Int64("filter_ms", filteredAt.Sub(fetchedAt).Milliseconds()),
@@ -109,7 +111,7 @@ func (h *SectionHandler) HomeSectionItems(ctx context.Context, sectionID string,
 // whose items cannot be fetched answers with no items, as the frozen v1
 // endpoint always has.
 func (h *SectionHandler) homeSectionItems(ctx context.Context, sectionID string, viewer SectionViewer, emptyOnFetchError bool) (SectionView, error) {
-	resolved, libraryIDs, accessFilter, profileID, err := h.loadResolvedHomeSections(ctx)
+	resolved, libraryIDs, accessFilter, profileID, err := h.loadResolvedHomeSections(ctx, nil)
 	if err != nil {
 		return SectionView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to load sections")
 	}
@@ -229,7 +231,7 @@ func (h *SectionHandler) HomeLayoutWithItems(ctx context.Context, viewer Section
 }
 
 func (h *SectionHandler) homeLayoutWithItems(ctx context.Context, viewer SectionViewer, includeItems int, budget time.Duration) (HomeLayoutView, error) {
-	resolved, libraryIDs, accessFilter, profileID, err := h.loadResolvedHomeSections(ctx)
+	resolved, libraryIDs, accessFilter, profileID, err := h.loadResolvedHomeSections(ctx, nil)
 	if err != nil {
 		return HomeLayoutView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to load sections")
 	}

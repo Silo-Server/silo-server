@@ -97,7 +97,7 @@ func sectionBrowseProgress(sectionType sections.SectionType, shown, more section
 func (h *SectionHandler) findCatalogSectionRow(ctx context.Context, req catalog.CatalogRequest) (catalogSectionRow, error) {
 	switch req.Scope {
 	case adminSectionScopeHome:
-		rows, libraryIDs, filter, profileID, err := h.loadResolvedHomeSections(ctx)
+		rows, libraryIDs, filter, profileID, err := h.loadResolvedHomeSections(ctx, nil)
 		if err != nil {
 			return catalogSectionRow{}, err
 		}

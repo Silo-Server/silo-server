@@ -203,9 +203,9 @@ type ResolvedSection struct {
 	// viewer's libraries to it. Nil leaves the row to the viewer's access and
 	// the config's own include filter.
 	LibraryScope []int `json:"-"`
-	// viewerAccess is the viewer's own access while FetchOne reads the row
-	// narrowed to LibraryScope, else nil. Whether the viewer may see a
-	// collection is decided by it.
+	// viewerAccess is the viewer's own access, set by FetchOne when it narrows
+	// the row to LibraryScope. It decides whether the viewer may see a
+	// collection.
 	viewerAccess *catalog.AccessFilter
 
 	// DisableTVEventGrouping keeps compatibility callers that require a flat
@@ -283,13 +283,8 @@ func ParseConfigFilters(config json.RawMessage) SectionConfigFilters {
 		// media_items type; MediaScope carries it.
 		f.FilterType = ""
 	}
-	if choice, _ := catalog.ParseLibraryChoice(config); choice != nil {
-		// A library choice replaces the older include keys, also when it
-		// includes every library.
-		f.FilterLibraryID, f.FilterLibraryIDs = nil, scope.LibraryIDs
-	} else if len(f.LibraryIDs()) == 0 {
-		f.FilterLibraryIDs = scope.LibraryIDs
-	}
+	// The scope already settles which of the config's library keys applies.
+	f.FilterLibraryID, f.FilterLibraryIDs = nil, scope.LibraryIDs
 	return f
 }
 

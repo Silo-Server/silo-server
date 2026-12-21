@@ -35,7 +35,7 @@ func ParseSectionConfigScope(config json.RawMessage) SectionConfigScope {
 		LibraryIDs: normalizeCatalogSectionLibraryIDs(flat.FilterLibraryID, flat.FilterLibraryIDs),
 	}
 	if len(scope.LibraryIDs) == 0 {
-		if def, err := ParseSectionQueryDefinition(config); err == nil {
+		if def, err := parseSectionQueryDefinition(config); err == nil {
 			scope.MediaScope = def.MediaScope
 			scope.LibraryIDs = append([]int(nil), def.LibraryIDs...)
 		}

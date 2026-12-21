@@ -335,7 +335,8 @@ func validateSectionPreview(req AdminSectionPreviewRequest, profileRow bool) err
 // fetchSectionPreview fetches a validated preview row for the viewer userID
 // and profileID under filter. profileRow fetches it as a row the profile
 // built, so a row of collections shows the profile's personal collections.
-// homeExcluded are the libraries that profile leaves out of Home.
+// homeExcluded are the libraries that profile leaves out of Home; nil for the
+// admin preview, which shows the row for every profile.
 // hideWatched applies Home's hide-watched filter for that profile: a wider
 // candidate window, then the titles it has played left out
 // (filterWatchedHomeSectionItems).
