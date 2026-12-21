@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/imagesize"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -73,7 +74,7 @@ func TestDetailServiceGetItemCardsByIDsDB(t *testing.T) {
 	if err := seasons.Upsert(ctx, &models.Season{ContentID: seasonID, SeriesID: seriesID, SeasonNumber: 1, Title: "Season 1", PosterPath: "p/s1.jpg", DefaultMetadataLanguage: "en"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := episodes.Upsert(ctx, &models.Episode{ContentID: epID, SeriesID: seriesID, SeasonID: seasonID, SeasonNumber: 1, EpisodeNumber: 1, Title: "Pilot", StillPath: "s/e1.jpg", DefaultMetadataLanguage: "en"}); err != nil {
+	if err := episodes.Upsert(ctx, &models.Episode{ContentID: epID, SeriesID: seriesID, SeasonID: seasonID, SeasonNumber: 1, EpisodeNumber: 1, Title: "Pilot", StillPath: "s/e1/original.jpg", DefaultMetadataLanguage: "en"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -94,7 +95,11 @@ func TestDetailServiceGetItemCardsByIDsDB(t *testing.T) {
 	resolver := &countingCardImageResolver{}
 	svc.SetImageResolver(resolver)
 
-	cards, err := svc.GetCatalogBatchCardsByIDs(ctx, []string{movieID, seriesID, seasonID, epID, untitledID, hiddenMovieID}, AccessFilter{AllowedLibraryIDs: []int{visLib}, PresentationLanguage: "fr"})
+	cards, err := svc.GetCatalogBatchCardsByIDs(ctx, []string{movieID, seriesID, seasonID, epID, untitledID, hiddenMovieID}, AccessFilter{
+		AllowedLibraryIDs:    []int{visLib},
+		PresentationLanguage: "fr",
+		ImageWidths:          imagesize.Widths{Poster: 1100, Still: 250},
+	})
 	if err != nil {
 		t.Fatalf("GetItemCardsByIDs: %v", err)
 	}
@@ -111,6 +116,9 @@ func TestDetailServiceGetItemCardsByIDsDB(t *testing.T) {
 	}
 	if cards[epID].Type != "episode" || cards[epID].SeriesID != seriesID {
 		t.Fatalf("episode card = %+v", cards[epID])
+	}
+	if got := cards[epID].PosterURL; !strings.HasSuffix(got, "s/e1/w1280.jpg") {
+		t.Errorf("episode poster for 1100px = %q, want the 1280px still", got)
 	}
 	if cards[seasonID].Title != "Saison 1" || !strings.HasSuffix(cards[seasonID].PosterURL, "p/s1-fr.jpg") || cards[epID].Title != "Pilote" || cards[epID].Overview != "Résumé" {
 		t.Errorf("localized season/episode = %q %q %q %q", cards[seasonID].Title, cards[seasonID].PosterURL, cards[epID].Title, cards[epID].Overview)

@@ -259,11 +259,13 @@ func (s *DetailService) presignBatchCardArtwork(
 		}
 	}
 
+	// Episode cards expose the still as poster_url.
+	posterSize := string(filter.ImageSizeFor(imagesize.SlotPoster))
 	return batchCardResolvedArtwork{
-		posters:   s.PresignImageURLs(ctx, posters, artworkkey.ImagePoster, string(filter.ImageSizeFor(imagesize.SlotPoster))),
+		posters:   s.PresignImageURLs(ctx, posters, artworkkey.ImagePoster, posterSize),
 		backdrops: s.PresignImageURLs(ctx, backdrops, artworkkey.ImageBackdrop, string(filter.ImageSizeFor(imagesize.SlotBackdrop))),
 		logos:     s.PresignImageURLs(ctx, logos, artworkkey.ImageLogo, string(filter.ImageSizeFor(imagesize.SlotLogo))),
-		stills:    s.PresignImageURLs(ctx, stills, artworkkey.ImageStill, string(filter.ImageSizeFor(imagesize.SlotStill))),
+		stills:    s.PresignImageURLs(ctx, stills, artworkkey.ImageStill, posterSize),
 	}
 }
 
