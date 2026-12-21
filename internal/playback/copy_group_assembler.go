@@ -138,6 +138,9 @@ type copyGroupRun struct {
 	// Reject an oversized segment before waiting for its last keyframe.
 	segmentBytes   map[int]int64
 	lastProducedAt time.Time
+	// Only the watcher reads groups. After a counter mismatch, count
+	// before writing every remaining MPEG-TS segment in this run.
+	countTS bool
 	// A group read can fail outside mu. Manifest waiters check this
 	// before FFmpeg has reported its exit.
 	broken atomic.Bool

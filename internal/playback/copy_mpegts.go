@@ -81,14 +81,29 @@ func packetBlocks(groups ...[]byte) iter.Seq2[[]byte, error] {
 	}
 }
 
+const mpegtsNullPID = 0x1fff
+
+type mpegtsPadding [mpegtsNullPID]byte
+
+func (p *mpegtsPadding) paddedSize(size int) int {
+	for _, n := range p {
+		size += int(n) * mpegtsPacketSize
+	}
+	return size
+}
+
+type mpegtsHint struct {
+	last, actual mpegtsPadding
+}
+
+var errMPEGTSCounters = errors.New("MPEG-TS continuity counters differed from packet counts")
+
 // A seek can assemble either neighbor first, even on another node. Start
 // each PID at zero and end it at 15, so the four-bit counter continues at
 // every join without reading or rewriting a neighbor (RFC 8216 §3).
 // Only packets with payload advance the counter.
 func joinMPEGTSPackets(w io.Writer, groups iter.Seq2[[]byte, error], shift float64) error {
-	ticks := int64(math.Round(shift * 90_000))
-	const nullPID = 0x1fff
-	var extra, next [nullPID]byte
+	var extra mpegtsPadding
 	size := 0
 	for group, err := range groups {
 		if err != nil {
@@ -96,7 +111,7 @@ func joinMPEGTSPackets(w io.Writer, groups iter.Seq2[[]byte, error], shift float
 		}
 		size += len(group)
 		err = mpegtsPackets(group, func(pkt mpegtsPacket) (bool, error) {
-			if pkt.pid != nullPID && pkt.payload != nil {
+			if pkt.pid != mpegtsNullPID && pkt.payload != nil {
 				extra[pkt.pid] = (extra[pkt.pid] - 1) & 15
 			}
 			return false, nil
@@ -105,8 +120,14 @@ func joinMPEGTSPackets(w io.Writer, groups iter.Seq2[[]byte, error], shift float
 			return err
 		}
 	}
-	for _, n := range &extra {
-		size += int(n) * mpegtsPacketSize
+	return writeMPEGTSPackets(w, groups, shift, size, extra, nil)
+}
+
+func writeMPEGTSPackets(w io.Writer, groups iter.Seq2[[]byte, error], shift float64, size int, extra mpegtsPadding, hint *mpegtsHint) error {
+	ticks := int64(math.Round(shift * 90_000))
+	var next mpegtsPadding
+	if hint == nil {
+		size = extra.paddedSize(size)
 	}
 	if size > maxPlannedSegmentBytes {
 		return errPlannedSegmentTooLarge
@@ -134,8 +155,14 @@ func joinMPEGTSPackets(w io.Writer, groups iter.Seq2[[]byte, error], shift float
 		if err != nil {
 			return err
 		}
+		if len(group)%mpegtsPacketSize != 0 {
+			return errMPEGTS
+		}
 		for len(group) != 0 {
-			if len(out) >= chunkSize {
+			// A bad guess could exceed the available space even when the
+			// corrected segment fits. Hold bytes beyond the input size
+			// until the counters agree. Only sampled PIDs can add padding.
+			if len(out) >= chunkSize && (hint == nil || written+len(out) <= size) {
 				if err := flush(); err != nil {
 					return err
 				}
@@ -148,7 +175,7 @@ func joinMPEGTSPackets(w io.Writer, groups iter.Seq2[[]byte, error], shift float
 				return err
 			}
 			pid := pkt.pid
-			if pid == nullPID {
+			if pid == mpegtsNullPID {
 				out = append(out, p...)
 				continue
 			}
@@ -157,6 +184,14 @@ func joinMPEGTSPackets(w io.Writer, groups iter.Seq2[[]byte, error], shift float
 			if pkt.payload == nil {
 				out[start+3] = p[3]&0xf0 | (next[pid]-1)&15
 				continue
+			}
+			if hint != nil {
+				hint.actual[pid] = (hint.actual[pid] - 1) & 15
+				if end := hint.last[pid]; end != 0 {
+					// A continuous PID advances once per payload packet.
+					extra[pid] = (p[3] - end) & 15
+					hint.last[pid] = 0
+				}
 			}
 			if n := extra[pid]; n != 0 {
 				out = stretchMPEGTSPacket(out, p, pkt, int(n))
@@ -169,6 +204,15 @@ func joinMPEGTSPackets(w io.Writer, groups iter.Seq2[[]byte, error], shift float
 				next[pid] = (next[pid] + 1) & 15
 			}
 		}
+	}
+	if hint != nil {
+		// Every PID must have emitted a multiple of 16 payload packets.
+		// Each was padded at most once, by at most 15, so this verifies
+		// the count even if the input had missing or discontinuous PIDs.
+		if next != (mpegtsPadding{}) {
+			return errMPEGTSCounters
+		}
+		size = hint.actual.paddedSize(size)
 	}
 	if written+len(out) != size {
 		return fmt.Errorf("%w: no packet can carry the continuity padding", errMPEGTS)

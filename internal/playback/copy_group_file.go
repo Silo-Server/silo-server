@@ -112,7 +112,7 @@ func (run *copyGroupRun) streamFMP4() bool {
 // the timeline. Apply it here so the cached headers remain unmodified.
 func (run *copyGroupRun) joinGroups(w io.Writer, files []copyGroupFile, cached map[string][]byte) error {
 	if _, ts := run.reader.(mpegtsGroupReader); ts {
-		return joinMPEGTSPackets(w, run.tsPackets(files, cached), run.shift)
+		return run.joinTSFiles(w, files, cached)
 	}
 	reader, stream := run.reader.(*fmp4GroupReader)
 	out := fmp4GroupWriter{reader: reader, shift: run.shift}
@@ -158,8 +158,83 @@ func (run *copyGroupRun) joinGroups(w io.Writer, files []copyGroupFile, cached m
 	return run.reader.join(w, groups, run.shift)
 }
 
-// Continuity padding needs the packet counts before writing. Reopen one
-// group at a time for each pass and reuse the same buffer for both.
+// A regular, unpublished segment can be rewritten if the muxer's counters
+// do not predict the padding. Count first for other writers and when even
+// the worst case padding could take the segment past its size limit.
+func (run *copyGroupRun) joinTSFiles(w io.Writer, files []copyGroupFile, cached map[string][]byte) error {
+	groups := run.tsPackets(files, cached)
+	f, ok := w.(*os.File)
+	if !ok || run.countTS || len(files) == 0 {
+		return joinMPEGTSPackets(w, groups, run.shift)
+	}
+	final := files[len(files)-1]
+	var size int64
+	for _, g := range files {
+		size += g.info.Size()
+	}
+	const maxPadding = mpegtsNullPID * 15 * mpegtsPacketSize
+	if size > maxPlannedSegmentBytes-maxPadding || final.info.Size() < 512*mpegtsPacketSize {
+		return joinMPEGTSPackets(w, groups, run.shift)
+	}
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() != 0 {
+		return joinMPEGTSPackets(w, groups, run.shift)
+	}
+	select {
+	case <-run.canceled:
+		return context.Canceled
+	default:
+	}
+	var hint mpegtsHint
+	if err := final.lastCounters(&hint.last); err != nil {
+		return err
+	}
+	err = writeMPEGTSPackets(f, groups, run.shift, int(size), mpegtsPadding{}, &hint)
+	if !errors.Is(err, errMPEGTSCounters) {
+		return err
+	}
+	// The first pass already counted all packets. Overwrite the private
+	// file with exact padding. The first pass wrote at most the raw size.
+	run.countTS = true
+	if _, err = f.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	return writeMPEGTSPackets(f, groups, run.shift, int(size), hint.actual, nil)
+}
+
+// FFmpeg normally emits the last tables at the start of the final group,
+// and the last audio and video near its end. Store counter + 1 so zero
+// means we have no estimate for this PID.
+func (g copyGroupFile) lastCounters(last *mpegtsPadding) error {
+	f, err := g.open()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = f.Close() }()
+	const tail = 128 * mpegtsPacketSize
+	buf := make([]byte, tail)
+	for _, off := range []int64{0, g.info.Size() - tail} {
+		b := buf
+		if off == 0 {
+			b = b[:tsGroupPrefix]
+		}
+		if _, err := f.ReadAt(b, off); err != nil {
+			return err
+		}
+		for len(b) > 0 {
+			pkt, err := parseMPEGTSPacket(b[:mpegtsPacketSize])
+			if err != nil {
+				return err
+			}
+			if pkt.pid != mpegtsNullPID && pkt.payload != nil {
+				last[pkt.pid] = (b[3] & 15) + 1
+			}
+			b = b[mpegtsPacketSize:]
+		}
+	}
+	return g.check(f.Stat())
+}
+
 func (run *copyGroupRun) tsPackets(files []copyGroupFile, cached map[string][]byte) iter.Seq2[[]byte, error] {
 	var buf []byte
 	return func(yield func([]byte, error) bool) {
