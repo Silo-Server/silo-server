@@ -561,6 +561,7 @@ func (r *room) apply(op *operation, cmd RemoteCommand, who string, resp Response
 			return ErrConflict
 		}
 		r.detach(d)
+		d.Was = nil // Asked to leave. Playing the title again is a new choice.
 		if op.Request.Action == actionNext {
 			r.launch(op, commandRestore, who, now)
 			return nil

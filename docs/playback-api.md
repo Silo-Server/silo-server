@@ -180,6 +180,11 @@ group. The others get a command with `operation_action` `next`:
 While screens are on different episodes, do not correct drift. Starting an
 unrelated title leaves the group.
 
+A screen stays in its group when a quality change plays another version of
+the same title. Compare `file_id` before correcting drift, because versions
+can have different timelines. A screen whose player restarts on the same
+title within 20 seconds returns as a follower.
+
 ## Bandwidth probe
 
 `GET /api/v2/playback/bandwidth-probe?size=N` (feature `bandwidth_probe_v1`)

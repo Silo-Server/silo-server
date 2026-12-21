@@ -213,25 +213,27 @@ func TestGroupFollowsAnEpisodeChangeDB(t *testing.T) {
 	together(2, den)
 }
 
-func TestGroupSettlesOnOneEpisodeDB(t *testing.T) {
-	begin := func(t *testing.T) (*seriesFixture, *screen, *screen) {
-		f := newSeriesFixture(t, 3)
-		lead, bed := f.screen("Office"), f.screen("Bedroom")
-		lead.play(0, uuid.NewString(), 100)
-		f.add(lead, bed)
-		return f, lead, bed
-	}
-	settled := func(f *seriesFixture, episode int, screens ...*screen) {
-		f.t.Helper()
-		for _, s := range screens {
-			s.report(1)
-			if self := s.self(); self.GroupID == "" || self.ContentID != f.episodes[episode] || len(s.snap.Commands) != 0 {
-				f.t.Fatalf("%s is not with the group: %+v", s.name, self)
-			}
+func groupOfTwo(t *testing.T) (*seriesFixture, *screen, *screen) {
+	f := newSeriesFixture(t, 3)
+	lead, bed := f.screen("Office"), f.screen("Bedroom")
+	lead.play(0, uuid.NewString(), 100)
+	f.add(lead, bed)
+	return f, lead, bed
+}
+
+func (f *seriesFixture) settled(episode int, screens ...*screen) {
+	f.t.Helper()
+	for _, s := range screens {
+		s.report(1)
+		if self := s.self(); self.GroupID == "" || self.ContentID != f.episodes[episode] || len(s.snap.Commands) != 0 {
+			f.t.Fatalf("%s is not with the group: %+v", s.name, self)
 		}
 	}
+}
+
+func TestGroupSettlesOnOneEpisodeDB(t *testing.T) {
 	t.Run("next pressed twice", func(t *testing.T) {
-		f, lead, bed := begin(t)
+		f, lead, bed := groupOfTwo(t)
 		lead.stop()
 		lead.play(1, uuid.NewString(), 0)
 		bed.obey(commandYield)
@@ -242,10 +244,10 @@ func TestGroupSettlesOnOneEpisodeDB(t *testing.T) {
 		if second.ID == first.ID || second.OperationID != first.OperationID || second.ContentID != f.episodes[2] {
 			t.Fatalf("kept opening the skipped episode: %+v then %+v", first, second)
 		}
-		settled(f, 2, lead, bed)
+		f.settled(2, lead, bed)
 	})
 	t.Run("shuffle picks two episodes", func(t *testing.T) {
-		f, lead, bed := begin(t)
+		f, lead, bed := groupOfTwo(t)
 		for _, s := range []*screen{lead, bed} {
 			s.stop()
 			s.report(0)
@@ -254,10 +256,10 @@ func TestGroupSettlesOnOneEpisodeDB(t *testing.T) {
 		bed.play(2, uuid.NewString(), 0)
 		bed.obey(commandYield)
 		bed.obey(commandRestore)
-		settled(f, 1, lead, bed)
+		f.settled(1, lead, bed)
 	})
 	t.Run("autoplay keeps its own stream", func(t *testing.T) {
-		f, lead, bed := begin(t)
+		f, lead, bed := groupOfTwo(t)
 		f.api = New(f.pool, playback.NewSessionManager(2, 0))
 		lead.stop()
 		lead.play(1, uuid.NewString(), 0)
@@ -271,7 +273,7 @@ func TestGroupSettlesOnOneEpisodeDB(t *testing.T) {
 		}
 	})
 	t.Run("viewer leaves for another title", func(t *testing.T) {
-		f, lead, bed := begin(t)
+		f, lead, bed := groupOfTwo(t)
 		other := newSeriesFixture(t, 1)
 		f.episodes, f.files = append(f.episodes, other.episodes[0]), append(f.files, other.files[0])
 		lead.stop()
@@ -279,6 +281,48 @@ func TestGroupSettlesOnOneEpisodeDB(t *testing.T) {
 		bed.report(100)
 		if len(bed.snap.Commands) != 0 || bed.self().GroupID != "" || lead.self().GroupID != "" {
 			t.Fatalf("an unrelated title took the group along: %+v", bed.snap)
+		}
+	})
+}
+
+func TestGroupSurvivesAPlayerChangeDB(t *testing.T) {
+	t.Run("quality change plays another version", func(t *testing.T) {
+		f, lead, bed := groupOfTwo(t)
+		var other int
+		if err := f.pool.QueryRow(t.Context(), `INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,duration)
+			SELECT content_id,episode_id,media_folder_id,file_path||'.720p',duration FROM media_files WHERE id=$1 RETURNING id`, f.files[0]).Scan(&other); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.pool.Exec(t.Context(), `UPDATE playback_v3_attempts SET effective_media_file_id=$2 WHERE session_id=$1`, lead.session, other); err != nil {
+			t.Fatal(err)
+		}
+		lead.report(105)
+		f.settled(0, lead, bed)
+		if !lead.self().Leader || lead.self().FileID != strconv.Itoa(other) {
+			t.Fatalf("leader after its quality changed: %+v", lead.self())
+		}
+		// The other screen reaches the next episode in the first version.
+		for _, s := range []*screen{lead, bed} {
+			s.stop()
+			s.report(0)
+		}
+		f.files[1], other = other, f.files[1]
+		if _, err := f.pool.Exec(t.Context(), `UPDATE media_files SET episode_id=$2 WHERE id=$1`, f.files[1], f.episodes[1]); err != nil {
+			t.Fatal(err)
+		}
+		lead.play(1, uuid.NewString(), 0)
+		f.files[1] = other
+		bed.play(1, uuid.NewString(), 0)
+		f.settled(1, lead, bed)
+	})
+	t.Run("player restarts on the same episode", func(t *testing.T) {
+		f, lead, bed := groupOfTwo(t)
+		lead.stop()
+		lead.report(0)
+		lead.play(0, uuid.NewString(), 5)
+		f.settled(0, lead, bed)
+		if lead.self().Leader || !bed.self().Leader {
+			t.Fatal("a restarted player would pull the others to its position")
 		}
 	})
 }

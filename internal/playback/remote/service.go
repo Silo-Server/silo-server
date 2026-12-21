@@ -457,9 +457,11 @@ func (r *room) report(ctx context.Context, tx pgx.Tx, a Actor, d *device, req Sy
 	p.SubtitleTrackID = req.SubtitleTrackID
 	p.SubtitlesOff = req.SubtitlesOff
 	previous := d.at(now)
-	replaced := previous.SessionID != p.SessionID || previous.FileID != p.FileID
-	if replaced {
-		if d.SessionID != "" {
+	replaced := previous.SessionID != p.SessionID
+	if replaced || previous.FileID != p.FileID {
+		// A quality change can play another version of the same title under
+		// the same session. The screen is still where its group left it.
+		if d.SessionID != "" && (replaced || previous.ContentID != p.ContentID) {
 			r.leave(d, now)
 		}
 		if d.Duration, err = duration(ctx, tx, p.FileID); err != nil {
@@ -474,18 +476,8 @@ func (r *room) report(ctx context.Context, tx pgx.Tx, a Actor, d *device, req Sy
 	}
 	d.RemotePlayback = p
 	d.SampleMS = now
-	if was := d.Was; replaced && was != nil {
-		d.Was = nil
-		if was.Until <= now {
-			return nil
-		}
-		same, err := sameSeries(ctx, tx, was.ContentID, p.ContentID)
-		if err != nil {
-			return err
-		}
-		if same {
-			r.follow(d, *was, now)
-		}
+	if replaced {
+		return r.resume(ctx, tx, d, now)
 	}
 	return nil
 }

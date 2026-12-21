@@ -32,6 +32,25 @@ func (r *room) leave(d *device, now int64) {
 	r.detach(d)
 }
 
+// resume puts a screen that starts another session back in the group it
+// played in until just now, unless it moved on to something unrelated.
+func (r *room) resume(ctx context.Context, tx pgx.Tx, d *device, now int64) error {
+	was := d.Was
+	d.Was = nil
+	if was == nil || was.Until <= now {
+		return nil
+	}
+	if was.ContentID == d.ContentID {
+		r.rejoin(d, *was, now)
+		return nil
+	}
+	same, err := sameSeries(ctx, tx, was.ContentID, d.ContentID)
+	if err == nil && same {
+		r.follow(d, *was, now)
+	}
+	return err
+}
+
 // follow brings the rest of the group along to the episode d now plays.
 func (r *room) follow(d *device, was membership, now int64) {
 	op := r.advancing(was.GroupID)
@@ -72,10 +91,10 @@ func (r *room) follow(d *device, was membership, now int64) {
 			r.issue(op, commandRestore, id, now)
 		case peer.SessionID == "":
 			// It is loading an episode too, or its viewer left.
-		case peer.ContentID == d.ContentID && peer.FileID == d.FileID:
-			r.regroup(op, d, peer)
+		case peer.ContentID == d.ContentID:
+			r.regroup(op.Group, d, peer)
 		default:
-			r.regroup(op, d, peer)
+			r.regroup(op.Group, d, peer)
 			r.release(id, op, now)
 			if !busy {
 				r.issue(op, commandYield, id, now)
@@ -86,9 +105,9 @@ func (r *room) follow(d *device, was membership, now int64) {
 
 // arrive joins a screen that reached the next episode after the leader.
 func (r *room) arrive(op *operation, lead, d *device, now int64) {
-	if lead.ContentID != d.ContentID || lead.FileID != d.FileID {
+	if lead.ContentID != d.ContentID {
 		// Shuffle can pick a different episode on each screen.
-		r.regroup(op, lead, d)
+		r.regroup(op.Group, lead, d)
 		r.issue(op, commandYield, d.ID, now)
 		return
 	}
@@ -108,14 +127,32 @@ func (r *room) advancing(group string) *operation {
 	return nil
 }
 
-func (r *room) regroup(op *operation, lead, d *device) {
+func (r *room) regroup(group string, lead, d *device) {
 	for _, other := range r.Devices {
-		if other.GroupID == op.Group {
+		if other.GroupID == group {
 			other.Leader = false
 		}
 	}
-	lead.GroupID, lead.Leader = op.Group, true
-	d.GroupID = op.Group
+	lead.GroupID, lead.Leader = group, true
+	d.GroupID = group
+}
+
+// rejoin returns a screen whose player restarted on the same title. It
+// follows the others, so its own position cannot move them.
+func (r *room) rejoin(d *device, was membership, now int64) {
+	var lead *device
+	for _, peer := range r.Devices {
+		if peer == d || peer.Until <= now || peer.SessionID == "" || peer.ContentID != d.ContentID {
+			continue
+		}
+		member := peer.GroupID == was.GroupID || peer.Was != nil && peer.Was.GroupID == was.GroupID && peer.Was.Until > now
+		if member && (lead == nil || peer.Leader || !lead.Leader && peer.ID < lead.ID) {
+			lead = peer
+		}
+	}
+	if lead != nil {
+		r.regroup(was.GroupID, lead, d)
+	}
 }
 
 // release drops a shared control the screen has not answered. It addressed
