@@ -650,6 +650,62 @@ func TestRewriteManifestPaths_RejectsInvalidManifest(t *testing.T) {
 	}
 }
 
+func TestSegmentProgressRefreshesReplacedPlaylistAndTail(t *testing.T) {
+	dir := t.TempDir()
+	opts := TranscodeOpts{TargetCodecVideo: "copy"}
+	session := &TranscodeSession{outputDir: dir, opts: opts}
+	path := filepath.Join(dir, "stream.m3u8")
+	stamp := time.Unix(1000, 0)
+	publish := func(data string) {
+		t.Helper()
+		writePrunerTestFile(t, path+".tmp", []byte(data), stamp)
+		if err := os.Rename(path+".tmp", path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(want int) {
+		t.Helper()
+		if got := session.SegmentProgress(time.Now()); !got.HasManifest || got.ProducedHead != want || !got.ManifestModTime.Equal(stamp) {
+			t.Fatalf("segment progress = %+v, want head %d", got, want)
+		}
+	}
+	const last = 1023
+	for n := last - 1; n <= last+1; n++ {
+		writePrunerTestFile(t, filepath.Join(dir, segmentFilename(n, opts)), []byte("x"), stamp)
+	}
+	manifest := copyPrunerManifest(opts, 0, last)
+	publish(manifest)
+	// Repeated checks should allocate by playlist, not by line.
+	if allocations := testing.AllocsPerRun(3, func() { check(last) }); allocations > 64 {
+		t.Fatalf("checking %d segments allocated %.0f objects", last+1, allocations)
+	}
+	if err := os.Truncate(filepath.Join(dir, segmentFilename(last, opts)), 0); err != nil {
+		t.Fatal(err)
+	}
+	check(last - 1)
+	// Keep the length and timestamp while changing both the head and
+	// an earlier duration used by copy recovery.
+	changed := strings.Replace(manifest, "#EXTINF:2.0,", "#EXTINF:3.0,", 1)
+	changed = strings.Replace(changed, segmentFilename(last, opts), segmentFilename(last+1, opts), 1)
+	publish(changed)
+	check(last + 1)
+	if got, ok, err := session.SegmentStartTime(1); err != nil || !ok || got != 3 {
+		t.Fatalf("segment 1 starts at %g, found=%v, err=%v", got, ok, err)
+	}
+	publish(strings.Replace(changed, "#EXTINF:3.0,", "#EXTINF:x.0,", 1))
+	check(-1)
+	if _, _, err := session.SegmentStartTime(1); err == nil {
+		t.Fatal("accepted corrupt replacement")
+	}
+}
+
+func TestSubtitlePlaylistRangeIgnoresCommentPaths(t *testing.T) {
+	manifest := []byte(copyFragmentTimelineManifest + "# omitted /seg_00088.m4s\n")
+	if first, head, ok := playlistSegmentRange(manifest); !ok || first != 9 || head != 11 {
+		t.Fatalf("range = %d..%d, found = %v", first, head, ok)
+	}
+}
+
 func TestTranscodeSession_SegmentStartTimeUsesManifestTimeline(t *testing.T) {
 	tempDir := t.TempDir()
 	writeManifestFixture(t, tempDir, copyFragmentTimelineManifest)
