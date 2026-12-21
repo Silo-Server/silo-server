@@ -4784,7 +4784,7 @@ func (h *PlaybackHandler) startReadyLocalPlaybackTransportV3(ctx context.Context
 		return nil, &localTransportStartupFailureV3{cause: err, failedToStart: true}
 	}
 	manifestDeadline := spawnFinishedAt.Add(playback.ManifestStartupTimeout)
-	if _, err := ts.WaitForManifestContext(ctx, time.Until(manifestDeadline)); err != nil {
+	if _, err := ts.WaitForGenerationManifestContext(ctx, time.Until(manifestDeadline)); err != nil {
 		slog.InfoContext(ctx, "playback transport startup timing",
 			logComponentKey, playbackLogValueV3,
 			requestIDLogKeyV3, chimw.GetReqID(ctx),

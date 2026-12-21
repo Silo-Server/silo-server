@@ -79,7 +79,7 @@ func newAutoTranscodePipeline(ctx context.Context, opts TranscodeOpts, cache *au
 	pipeline := &AutoTranscodePipeline{base: opts, cache: cache}
 	if !strings.EqualFold(strings.TrimSpace(opts.HWAccel), hwAccelAuto) ||
 		opts.ToneMapMode != "" ||
-		strings.EqualFold(opts.TargetCodecVideo, "copy") {
+		skipsVideoHardware(opts) {
 		return pipeline
 	}
 	// Resolve with the mixed-NVENC permission so a source that already needs

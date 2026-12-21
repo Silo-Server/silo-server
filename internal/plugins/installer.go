@@ -774,9 +774,7 @@ func (i *Installer) loadManifestFromBinary(ctx context.Context, binaryData []byt
 	execCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
-	cmd := exec.CommandContext(execCtx, tmpBinary, "manifest")
-	cmd.Env = pluginhost.ProcessEnv()
-	manifestOut, err := cmd.Output()
+	manifestOut, err := pluginhost.ManifestOutput(execCtx, tmpBinary)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, nil, fmt.Errorf("execute plugin manifest command: %w", ctx.Err())

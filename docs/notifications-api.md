@@ -18,6 +18,7 @@ shape.
 | `GET /{id}` | One delivery; another profile's delivery is 404 |
 | `GET /unread-count` | `{ "count": 0 }` |
 | `POST /{id}/read` | 204; already read succeeds, unknown delivery is 404 |
+| `POST /read` | `{ "marked": 0 }`; body `{ "ids": [...] }` (1..100 unique IDs), atomically marks unread deliveries read and returns 404 if any ID is missing or foreign |
 | `POST /read-all` | 204; body requires `{ "through": "<read_cutoff>" }` |
 | `GET /preferences` | Profile ID, `enabled`, and `notify_next_up` |
 | `PUT /preferences` | Updated preferences; omitted fields retain their values |
