@@ -6842,6 +6842,9 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 	seriesID := series.ContentID
 	seasonIDs := make(map[int]string, len(seasons))
 	isCanonicalWrite := strings.EqualFold(canonicalLanguage, language)
+	lendsBase := sync.OnceValue(func() bool {
+		return !isCanonicalWrite && s.lendsBaseText(ctx, seriesID, canonicalLanguage, language)
+	})
 	// Seasons and episodes that two libraries share take their art from the
 	// selector, read under the series' lock, which this write holds until the
 	// children and their observations are stored. The lock comes before the
@@ -7084,8 +7087,12 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		}
 		providerSeason := season
 		providerSeason.PosterPath, providerSeason.PosterSourcePath = splitProviderImagePath(season.PosterPath)
-		if existingSeason != nil && isCanonicalWrite {
+		fetchedSeason := providerSeason
+		baseLanguage := canonicalLanguage
+		writesBase := isCanonicalWrite || (existingSeason != nil && ownsBaseText(existingSeason.DefaultMetadataLanguage, language))
+		if existingSeason != nil && writesBase {
 			mergedSeason := seasonResultFromModel(existingSeason)
+			baseLanguage = yieldSeasonText(&mergedSeason, &providerSeason, existingSeason.DefaultMetadataLanguage, language)
 			MergeSeasonResult(&providerSeason, &mergedSeason, mergeMode)
 			// preserveCachedArtwork sees the raw provider path so a local
 			// file:// source still routes into *_source_path here.
@@ -7151,7 +7158,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			SeriesID:                seriesID,
 			SeasonNumber:            providerSeason.SeasonNumber,
 			Title:                   providerSeason.Title,
-			DefaultMetadataLanguage: canonicalLanguage,
+			DefaultMetadataLanguage: baseLanguage,
 			Overview:                providerSeason.Overview,
 			PosterPath:              providerSeason.PosterPath,
 			PosterSourcePath:        providerSeason.PosterSourcePath,
@@ -7177,13 +7184,15 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				dbSeason.PosterSourcePath = existingSeason.PosterSourcePath
 				dbSeason.PosterThumbhash = existingSeason.PosterThumbhash
 			}
-			if !isCanonicalWrite {
+			if !writesBase {
 				dbSeason.Title = existingSeason.Title
 				dbSeason.Overview = existingSeason.Overview
+				dbSeason.DefaultMetadataLanguage = existingSeason.DefaultMetadataLanguage
+			}
+			if !writesBase || (!isCanonicalWrite && !providerArtwork(existingSeason.PosterSourcePath)) {
 				dbSeason.PosterPath = existingSeason.PosterPath
 				dbSeason.PosterSourcePath = existingSeason.PosterSourcePath
 				dbSeason.PosterThumbhash = existingSeason.PosterThumbhash
-				dbSeason.DefaultMetadataLanguage = existingSeason.DefaultMetadataLanguage
 			}
 		} else {
 			sid, genErr := deriveSeasonContentID(seriesID, providerSeason.SeasonNumber)
@@ -7193,6 +7202,11 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				return preparedSeasonWrite{}, false
 			}
 			dbSeason.ContentID = sid
+			if lendsBase() {
+				dbSeason.DefaultMetadataLanguage = language
+			} else if !isCanonicalWrite {
+				clearSeasonBase(dbSeason)
+			}
 		}
 		if providerSeason.AirDate != "" {
 			if t, parseErr := time.Parse("2006-01-02", providerSeason.AirDate); parseErr == nil {
@@ -7203,6 +7217,10 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		// persist a blank title and then be skipped by fallback synthesis.
 		if dbSeason.Title == "" {
 			dbSeason.Title = fallbackSeasonTitle(dbSeason.SeasonNumber)
+		}
+		if !isCanonicalWrite && writesBase {
+			// The localization row takes the fetched values, not the base row's.
+			providerSeason = fetchedSeason
 		}
 		return preparedSeasonWrite{model: dbSeason, provider: providerSeason, created: existingSeason == nil, artworkOnly: season.artworkOnly}, true
 	}
@@ -7659,8 +7677,12 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			}
 			providerEpisode := ep
 			providerEpisode.StillPath, providerEpisode.StillSourcePath = splitProviderImagePath(ep.StillPath)
-			if existingEpisode != nil && isCanonicalWrite {
+			fetchedEpisode := providerEpisode
+			baseLanguage := canonicalLanguage
+			writesBase := isCanonicalWrite || (existingEpisode != nil && ownsBaseText(existingEpisode.DefaultMetadataLanguage, language))
+			if existingEpisode != nil && writesBase {
 				mergedEpisode := episodeResultFromModel(existingEpisode)
+				baseLanguage = yieldEpisodeText(&mergedEpisode, &providerEpisode, existingEpisode.DefaultMetadataLanguage, language)
 				MergeEpisodeResult(&providerEpisode, &mergedEpisode, mergeMode)
 				// preserveCachedArtwork sees the raw provider path so a local
 				// file:// source still routes into *_source_path here.
@@ -7697,7 +7719,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				SeasonNumber:            providerEpisode.SeasonNumber,
 				EpisodeNumber:           providerEpisode.EpisodeNumber,
 				Title:                   providerEpisode.Title,
-				DefaultMetadataLanguage: canonicalLanguage,
+				DefaultMetadataLanguage: baseLanguage,
 				Overview:                providerEpisode.Overview,
 				Runtime:                 providerEpisode.Runtime,
 				ImdbID:                  providerEpisode.ProviderIDs["imdb"],
@@ -7715,10 +7737,12 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 					dbEp.StillSourcePath = existingEpisode.StillSourcePath
 					dbEp.StillThumbhash = existingEpisode.StillThumbhash
 				}
-				if !isCanonicalWrite {
+				if !writesBase {
 					dbEp.Title = existingEpisode.Title
 					dbEp.Overview = existingEpisode.Overview
 					dbEp.DefaultMetadataLanguage = existingEpisode.DefaultMetadataLanguage
+				}
+				if !writesBase || (!isCanonicalWrite && !providerArtwork(existingEpisode.StillSourcePath)) {
 					dbEp.StillPath = existingEpisode.StillPath
 					dbEp.StillSourcePath = existingEpisode.StillSourcePath
 					dbEp.StillThumbhash = existingEpisode.StillThumbhash
@@ -7732,6 +7756,11 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 					return preparedEpisodeWrite{}, false
 				}
 				dbEp.ContentID = eid
+				if lendsBase() {
+					dbEp.DefaultMetadataLanguage = language
+				} else if !isCanonicalWrite {
+					clearEpisodeBase(dbEp)
+				}
 			}
 			if providerEpisode.AirDate != "" {
 				if t, parseErr := time.Parse("2006-01-02", providerEpisode.AirDate); parseErr == nil {
@@ -7748,6 +7777,9 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			}
 			if dbEp.Title == "" {
 				dbEp.Title = fallbackEpisodeTitle(dbEp.EpisodeNumber)
+			}
+			if !isCanonicalWrite && writesBase {
+				providerEpisode = fetchedEpisode
 			}
 			return preparedEpisodeWrite{model: dbEp, provider: providerEpisode, created: existingEpisode == nil, artworkOnly: ep.artworkOnly}, true
 		}

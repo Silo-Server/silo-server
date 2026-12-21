@@ -1,0 +1,88 @@
+package metadata
+
+import (
+	"context"
+	"testing"
+)
+
+// A series canonically in English, whose provider lists season 2 and its
+// episode 3 in French before, or instead of, English.
+func TestNewSeasonAndEpisodeBaseTextLanguage(t *testing.T) {
+	const seriesID = "series-base-text"
+
+	type pass struct {
+		language, seasonTitle, episodeTitle, overview string
+		mode                                          MergeMode
+	}
+	type base struct{ seasonTitle, episodeTitle, overview, language, poster string }
+
+	french := pass{language: "fr", seasonTitle: "Deuxième saison", episodeTitle: "La tempête", overview: "Le port ferme."}
+	english := pass{language: "en", seasonTitle: "The Return", episodeTitle: "The Storm", overview: "The harbor closes."}
+	numbered := pass{language: "en", seasonTitle: "Season 2", episodeTitle: "Episode 3", mode: MergeReplaceUnlocked}
+	frenchLater := pass{language: "fr", seasonTitle: "Le retour", episodeTitle: "La grande tempête", overview: "Le port rouvre.", mode: MergeReplaceUnlocked}
+
+	placeholder := base{seasonTitle: "Season 2", episodeTitle: "Episode 3", language: "en"}
+	inFrench := base{"Deuxième saison", "La tempête", "Le port ferme.", "fr", "tvdb://fr.jpg"}
+	inEnglish := base{"The Return", "The Storm", "The harbor closes.", "en", "tvdb://en.jpg"}
+
+	for _, tc := range []struct {
+		name      string
+		libraries []string
+		fallback  string
+		passes    []pass
+		want      base
+	}{
+		{"canonical first", []string{"en", "fr"}, "", []pass{english, french}, inEnglish},
+		{"other language first leaves a stand-in", []string{"en", "fr"}, "", []pass{french}, placeholder},
+		{"canonical text later replaces the stand-in", []string{"en", "fr"}, "", []pass{french, english}, inEnglish},
+		{"no library in the canonical language", []string{"fr"}, "", []pass{french}, inFrench},
+		{"lent text follows its own language", []string{"fr"}, "", []pass{french, frenchLater},
+			base{"Le retour", "La grande tempête", "Le port rouvre.", "fr", "tvdb://fr.jpg"}},
+		{"canonical text later replaces lent text", []string{"fr"}, "", []pass{french, english}, inEnglish},
+		{"a canonical stand-in keeps lent text", []string{"fr"}, "", []pass{french, numbered},
+			base{"Deuxième saison", "La tempête", "Le port ferme.", "fr", "tvdb://en.jpg"}},
+		{"the fallback language lends its text", []string{"en", "fr"}, "fr", []pass{french}, inFrench},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			service, itemRepo, seasonRepo, episodeRepo := newSeasonEpisodeServiceForTest(seriesID)
+			libraries := newFakeLibraryRepo()
+			libraries.setMetadataLanguages(seriesID, tc.libraries, nil)
+			service.libraryRepo = libraries
+			service.SetFallbackLanguage(tc.fallback)
+			seasonLocalizations, episodeLocalizations := newFakeSeasonLocalizationRepo(), newFakeEpisodeLocalizationRepo()
+			service.seasonLocalizationRepo, service.episodeLocalizationRepo = seasonLocalizations, episodeLocalizations
+
+			for _, p := range tc.passes {
+				if _, err := service.persistSeasonsAndEpisodes(context.Background(), itemRepo.items[seriesID], nil, "en", p.language,
+					[]SeasonResult{{SeasonNumber: 2, Title: p.seasonTitle, Overview: p.overview, PosterPath: "tvdb://" + p.language + ".jpg"}},
+					[]EpisodeResult{{SeasonNumber: 2, EpisodeNumber: 3, Title: p.episodeTitle, Overview: p.overview, StillPath: "tvdb://" + p.language + ".jpg"}},
+					p.mode); err != nil {
+					t.Fatalf("%s pass: %v", p.language, err)
+				}
+				if p.language != "fr" {
+					continue
+				}
+				season := seasonRepo.seasons[seasonKey(seriesID, 2)]
+				episode := episodeRepo.episodes[episodeKey(seriesID, 2, 3)]
+				seasonLoc, _ := seasonLocalizations.Get(t.Context(), season.ContentID, "fr")
+				episodeLoc, _ := episodeLocalizations.Get(t.Context(), episode.ContentID, "fr")
+				if seasonLoc == nil || seasonLoc.Title != p.seasonTitle || seasonLoc.Overview != p.overview ||
+					episodeLoc == nil || episodeLoc.Title != p.episodeTitle || episodeLoc.Overview != p.overview {
+					t.Fatalf("French rows = %+v, %+v, want the fetched text", seasonLoc, episodeLoc)
+				}
+			}
+
+			assertBase := func(kind, title, overview, language, artwork, wantTitle string) {
+				t.Helper()
+				if title != wantTitle || overview != tc.want.overview || language != tc.want.language || artwork != tc.want.poster {
+					t.Errorf("%s base row = %q, %q in %q with %q; want %q, %q in %q with %q",
+						kind, title, overview, language, artwork, wantTitle, tc.want.overview, tc.want.language, tc.want.poster)
+				}
+			}
+			season := seasonRepo.seasons[seasonKey(seriesID, 2)]
+			episode := episodeRepo.episodes[episodeKey(seriesID, 2, 3)]
+			assertBase("season", season.Title, season.Overview, season.DefaultMetadataLanguage, season.PosterPath, tc.want.seasonTitle)
+			assertBase("episode", episode.Title, episode.Overview, episode.DefaultMetadataLanguage, episode.StillPath, tc.want.episodeTitle)
+		})
+	}
+}
