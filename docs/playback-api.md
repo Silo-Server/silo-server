@@ -69,7 +69,8 @@ A server with Remote enabled advertises `remote_devices_v1`,
 response for eligible viewers. Check for these features before polling. The
 existing local Remote protocol still controls a single TV independently.
 The server feature defaults to off. Set `SILO_REMOTE_PLAYBACK=1` on every
-API node together after applying the migrations. Mixing admission policies
+API node together after applying the migrations. The feature requires the
+shared playback store and stream revocation markers. Mixing admission policies
 across nodes can admit competing starts.
 
 The directory belongs to one signed in account and one verified profile.

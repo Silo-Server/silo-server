@@ -313,3 +313,22 @@ func TestReconstructionRespectsOtherReplicaReservationDB(t *testing.T) {
 		t.Fatalf("reconstruction consumed another screen's slot: %v", err)
 	}
 }
+
+func TestRejectedReconstructionReturnsProvisionalClaimDB(t *testing.T) {
+	ctx := t.Context()
+	pool, user, file, _, _, must := transferFixture(t)
+	manager := playback.NewSessionManager(1, 1)
+	// Match the interval between a local start and its first shared claim.
+	local, err := manager.StartSessionWithFilesContext(ctx, user, "viewer", file, file, playback.PlayDirect, false)
+	must(err)
+	New(pool, manager)
+	other := *local
+	other.ID = uuid.NewString()
+	if _, err := manager.RegisterReconstructedWithLimits(ctx, &other); !errors.Is(err, playback.ErrTooManyStreams) {
+		t.Fatalf("reconstruction bypassed the active player: %v", err)
+	}
+	must(manager.StopSession(local.ID))
+	next, err := manager.StartSessionWithFilesContext(ctx, user, "viewer", file, file, playback.PlayDirect, false)
+	must(err)
+	must(manager.StopSession(next.ID))
+}

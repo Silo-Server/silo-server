@@ -58,6 +58,9 @@ func TestRemoteHistoryOwnershipDB(t *testing.T) {
 	// A live follower missed its roster lease. Its next report is solo,
 	// even though it shares the viewing with the original writer.
 	sync([]remotehistory.Output{lead})
+	if role(first).Checkpoint {
+		t.Error("missing follower prevented the final history entry")
+	}
 	follower.Writer = true
 	sync([]remotehistory.Output{follower, lead})
 	if !role(first).Writer || role(second).Writer {
@@ -67,6 +70,12 @@ func TestRemoteHistoryOwnershipDB(t *testing.T) {
 	if role(first).Writer || !role(second).Writer || role(second).Accepts(stale.AcceptedAt) {
 		t.Error("leader change did not fence old samples")
 	}
+	// Either player may be the only one that returns from a partition.
+	sync([]remotehistory.Output{lead})
+	if !role(first).Writer || role(second).Writer {
+		t.Error("returning leader was permanently retired")
+	}
+	sync([]remotehistory.Output{follower})
 	follower.Yielding = true
 	sync([]remotehistory.Output{follower})
 	if !role(second).Checkpoint {

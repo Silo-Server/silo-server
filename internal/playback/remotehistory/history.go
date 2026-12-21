@@ -103,6 +103,9 @@ func electWriters(ctx context.Context, tx pgx.Tx, userID int, profileID string, 
                     WHEN m.role='follower' AND m.wanted='finishing' THEN m.role
                     WHEN m.wanted IS NOT NULL THEN m.wanted
                     WHEN m.role='yield' THEN 'yielded'
+                    -- Unreported players may rejoin, but cannot keep the
+                    -- active writer from finalizing a viewing on its own.
+                    WHEN m.role='follower' THEN 'waiting'
                     ELSE m.role
                 END AS proposed
             FROM members m
@@ -121,6 +124,7 @@ func electWriters(ctx context.Context, tx pgx.Tx, userID int, profileID string, 
                 CASE
                     WHEN m.proposed NOT IN ('writer','yield','finishing')
                          OR w.playback_attempt_id=m.playback_attempt_id THEN m.proposed
+                    WHEN m.wanted IS NULL AND m.stopped_at IS NULL AND m.expires_at>now() THEN 'waiting'
                     WHEN m.wanted IS NULL THEN 'retired'
                     ELSE 'follower'
                 END AS role

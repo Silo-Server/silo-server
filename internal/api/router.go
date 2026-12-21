@@ -1629,6 +1629,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 
 	// Build playback handler if session manager is available.
 	var playbackHandler *handlers.PlaybackHandler
+	var remotePlayback apiv2.RemotePlaybackService
 	var adminPlaybackControlHandler *handlers.AdminPlaybackControlHandler
 	var playbackCommandDispatcher *playback.CommandDispatcher
 	var streamHandler *handlers.StreamHandler
@@ -1678,6 +1679,10 @@ func newChiRouter(deps Dependencies) chi.Router {
 		// replica. Nil-safe: without Redis a stopped session serves from a valid
 		// token until the token expires, as before.
 		playbackHandler.StreamDeny = deps.streamDeny()
+		if deps.DB != nil && playbackHandler.InstallationID != "" && playbackHandler.StreamDeny != nil && os.Getenv("SILO_REMOTE_PLAYBACK") == "1" {
+			playbackHandler.RemoteHistoryEnabled = true
+			remotePlayback = remote.New(deps.DB, deps.SessionMgr)
+		}
 		// Maintenance also bounds the in-memory fallback store: without it a
 		// DB-less deployment accumulates attempts and replans forever.
 		playbackHandler.StartV3Maintenance(deps.AppContext)
@@ -3132,10 +3137,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 	}
 	if playbackHandler != nil {
 		v2deps.Playback = playbackHandler
-		if deps.DB != nil && playbackHandler.PlanStoreV3 != nil && os.Getenv("SILO_REMOTE_PLAYBACK") == "1" {
-			playbackHandler.RemoteHistoryEnabled = true
-			v2deps.PlaybackRemote = remote.New(deps.DB, deps.SessionMgr)
-		}
+		v2deps.PlaybackRemote = remotePlayback
 		if sessionRepo != nil && userRepo != nil {
 			v2deps.PlaybackControlSocket = handlers.NewPlaybackControlSocketV2(playbackHandler, deps.RedisClient, sessionRepo, userRepo, viewerResolver, actingAdmin)
 		}

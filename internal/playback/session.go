@@ -872,7 +872,7 @@ func (m *SessionManager) RegisterReconstructedWithLimits(ctx context.Context, s 
 	// Check a missing replica copy against the same account reservations
 	// as a new start. Rebuilding the same session keeps its original slot.
 	m.mu.RLock()
-	existing, admit := m.sessions[s.ID], m.sharedAdmission
+	existing, admit, release := m.sessions[s.ID], m.sharedAdmission, m.sharedRelease
 	m.mu.RUnlock()
 	if existing != nil {
 		return existing, nil
@@ -887,26 +887,21 @@ func (m *SessionManager) RegisterReconstructedWithLimits(ctx context.Context, s 
 	}
 
 	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	if existing, ok := m.sessions[s.ID]; ok {
+	if existing := m.sessions[s.ID]; existing != nil {
+		m.mu.Unlock()
 		return existing, nil
 	}
-
-	// The session being reconstructed is not yet in the map, so the live counts
-	// reflect the user's *other* sessions; admitting one more must stay within cap.
-	if err := transcodingDisabledError(s.PlayMethod == PlayTranscode, s.TranscodeAudio, limits); err != nil {
+	// A start on this replica can take the local slot while we wait for
+	// the account lock. Return any provisional claim outside the mutex.
+	if err := m.inlineAdmissionErrorLocked(s.UserID, s.PlayMethod, s.TranscodeAudio, limits); err != nil {
+		m.mu.Unlock()
+		if admit != nil && release != nil {
+			release(ctx, s)
+		}
 		return nil, err
 	}
-	if limits.MaxStreams > 0 && m.activeCountLocked(s.UserID) >= limits.MaxStreams {
-		return nil, ErrTooManyStreams
-	}
-	if s.PlayMethod == PlayTranscode && limits.MaxTranscodes > 0 &&
-		m.transcodeCountLocked(s.UserID) >= limits.MaxTranscodes {
-		return nil, ErrTooManyTranscodes
-	}
-
 	m.registerRebuiltLocked(s)
+	m.mu.Unlock()
 	return s, nil
 }
 
