@@ -2312,9 +2312,8 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 	// session's output dir while we replace it.
 	unlock := s.lockSessionLifecycle(req.SessionID)
 
-	// Start the replacement before touching an existing session. If no
-	// existing session is present, verify that any same-ID or continuation
-	// exemption is still backed by a held job before spawning FFmpeg.
+	// Verify that any same-ID or continuation exemption is still backed by a
+	// held job before spawning FFmpeg when no existing session is present.
 	s.mu.Lock()
 	_, hasExisting := s.sessions[req.SessionID]
 	s.mu.Unlock()
@@ -2411,8 +2410,16 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 	if old, ok := s.sessions[req.SessionID]; ok {
 		// Count the replacement before retiring the old session so activeJobs
 		// never momentarily dips below the cap while the old session closes.
+		// Keep the replacement's playback identity visible across old teardown
+		// so concurrent continuations and same-ID starts for this playback
+		// session still see the held job while old shuts down. There is no
+		// early return before registerSessionLocked below.
 		s.countJob(admission.slot, sessionJobKind(session))
 		s.forgetSessionLocked(req.SessionID)
+		if s.identities == nil {
+			s.identities = make(map[string]sessionIdentity)
+		}
+		s.identities[req.SessionID] = identityOfStart(req)
 		s.mu.Unlock()
 		_ = s.closeSessionOffGPU(old)
 		staleDir := outputDir + ".stale-" + strconv.FormatInt(time.Now().UnixNano(), 10)

@@ -765,3 +765,200 @@ func TestDifferentIDContinuationTakesSlotWhenOldSessionStopsAndCapHasRoom(t *tes
 	}
 	assertAtCapacity(t, start("session-y", "playback-y", "grant-y"))
 }
+
+type blockingExitSink struct {
+	matchDir string
+	once     sync.Once
+	entered  chan struct{}
+	release  chan struct{}
+}
+
+func (s *blockingExitSink) WriteLine(context.Context, string, playback.FFmpegLogAttrs, string) {}
+
+func (s *blockingExitSink) WriteEvent(_ context.Context, _ string, attrs playback.FFmpegLogAttrs, message string) {
+	if filepath.Base(attrs.OutputDir) == s.matchDir && strings.HasPrefix(message, "ffmpeg process exit") {
+		s.once.Do(func() { close(s.entered) })
+		<-s.release
+	}
+}
+
+func newTeardownBlockingServer(t *testing.T) (*Server, *blockingExitSink, func()) {
+	t.Helper()
+	s := newLoopingFFmpegServer(t)
+	s.SetJobCap(1)
+	sink := &blockingExitSink{
+		matchDir: "session-x",
+		entered:  make(chan struct{}),
+		release:  make(chan struct{}),
+	}
+	var releaseOnce sync.Once
+	releaseTeardown := func() { releaseOnce.Do(func() { close(sink.release) }) }
+	s.ffmpegSink = sink
+	t.Cleanup(func() {
+		releaseTeardown()
+		_ = s.Shutdown(context.Background())
+	})
+	return s, sink, releaseTeardown
+}
+
+// While a same-ID replacement is shutting down the old FFmpeg process at the
+// job cap, its playback identity stays visible so an already-granted
+// different-ID continuation is not falsely refused with 503 at_capacity.
+func TestReplacementTeardownPreservesIdentityForDifferentIDContinuation(t *testing.T) {
+	s, sink, releaseTeardown := newTeardownBlockingServer(t)
+
+	mediaFile := filepath.Join(t.TempDir(), "movie.mkv")
+	if err := os.WriteFile(mediaFile, []byte("video"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(mediaFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	enteredOpen := make(chan struct{})
+	releaseOpen := make(chan struct{})
+	var releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(releaseOpen) }) }
+	t.Cleanup(release)
+	opener := nodesource.NewOpener(func(_ context.Context, grant string) (*nodesource.OpenResponse, error) {
+		if grant == "grant-replan" {
+			close(enteredOpen)
+			<-releaseOpen
+		}
+		return &nodesource.OpenResponse{
+			Grant:           grant,
+			Path:            mediaFile,
+			Size:            info.Size(),
+			ModTimeUnixNano: info.ModTime().UnixNano(),
+			ETag:            "etag-movie",
+		}, nil
+	}, slog.New(slog.DiscardHandler))
+	t.Cleanup(func() { _ = opener.Close() })
+	s.SetSourceOpener(opener)
+
+	start := func(sessionID, playbackSessionID, grant string) *httptest.ResponseRecorder {
+		return postStartRequest(t, s, TranscodeStartRequest{
+			SessionID:         sessionID,
+			PlaybackSessionID: playbackSessionID,
+			InputPath:         mediaFile,
+			SourceGrant:       grant,
+			TargetCodecVideo:  "h264",
+			TargetCodecAudio:  "aac",
+			SegmentDuration:   2,
+		})
+	}
+
+	if rr := start("session-x", "playback-x", "grant-x"); rr.Code != http.StatusAccepted {
+		t.Fatalf("initial start: %d %s", rr.Code, rr.Body.String())
+	}
+
+	replanDone := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		replanDone <- start("session-x-replan", "playback-x", "grant-replan")
+	}()
+	<-enteredOpen
+
+	replaceDone := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		replaceDone <- start("session-x", "playback-x", "grant-replace")
+	}()
+	<-sink.entered
+
+	// Release the already-granted continuation while old session-x is blocked
+	// in closeSessionOffGPU after forgetSessionLocked.
+	release()
+	replanRR := <-replanDone
+	releaseTeardown()
+	replaceRR := <-replaceDone
+
+	if replanRR.Code != http.StatusAccepted {
+		t.Fatalf("different-id continuation during old teardown: %d %s (want 202)", replanRR.Code, replanRR.Body.String())
+	}
+	if replaceRR.Code != http.StatusAccepted {
+		t.Fatalf("same-id replacement: %d %s (want 202)", replaceRR.Code, replaceRR.Body.String())
+	}
+	if !s.hostsSession("session-x") || !s.hostsSession("session-x-replan") {
+		t.Fatalf("sessions missing after teardown: session-x=%v session-x-replan=%v",
+			s.hostsSession("session-x"), s.hostsSession("session-x-replan"))
+	}
+	if got := s.activeJobs.Load(); got != 2 || s.admitted != 0 || len(s.continuing) != 0 {
+		t.Fatalf("active jobs = %d, admitted = %d, continuing = %v; want 2, 0, empty", got, s.admitted, s.continuing)
+	}
+}
+
+// While a same-ID replacement is shutting down the old FFmpeg process at the
+// job cap, its playback identity stays visible so a second same-ID start is
+// admitted and completes sequentially instead of returning 503 at_capacity.
+func TestReplacementTeardownPreservesIdentityForSecondSameIDStart(t *testing.T) {
+	s, sink, releaseTeardown := newTeardownBlockingServer(t)
+
+	start := func(sessionID, playbackSessionID string) *httptest.ResponseRecorder {
+		return postStartRequest(t, s, TranscodeStartRequest{
+			SessionID:         sessionID,
+			PlaybackSessionID: playbackSessionID,
+			InputPath:         "/media/movie.mkv",
+			TargetCodecVideo:  "h264",
+			TargetCodecAudio:  "aac",
+			SegmentDuration:   2,
+		})
+	}
+
+	if rr := start("session-x", "playback-x"); rr.Code != http.StatusAccepted {
+		t.Fatalf("initial start: %d %s", rr.Code, rr.Body.String())
+	}
+
+	firstReplaceDone := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		firstReplaceDone <- start("session-x", "playback-x")
+	}()
+	<-sink.entered
+
+	secondReplaceDone := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		secondReplaceDone <- start("session-x", "playback-x")
+	}()
+
+	// Wait until the second same-ID start has either been admitted (holding
+	// the continuation allowance while waiting on the lifecycle lock) or
+	// failed early with 503.
+	admitted := false
+	deadline := time.Now().Add(5 * time.Second)
+	for !admitted {
+		select {
+		case rr := <-secondReplaceDone:
+			releaseTeardown()
+			<-firstReplaceDone
+			t.Fatalf("second same-id start during old teardown returned early: %d %s (want 202)", rr.Code, rr.Body.String())
+		default:
+		}
+		s.admission.Lock()
+		admitted = s.continuing["playback-x"] > 0
+		s.admission.Unlock()
+		if admitted {
+			break
+		}
+		if time.Now().After(deadline) {
+			releaseTeardown()
+			<-firstReplaceDone
+			t.Fatal("timed out waiting for second same-id start to enter admission")
+		}
+		time.Sleep(5 * time.Millisecond) //nolint:forbidigo // waits for second same-id start to pass admitStart during teardown
+	}
+
+	releaseTeardown()
+	firstRR := <-firstReplaceDone
+	secondRR := <-secondReplaceDone
+	if firstRR.Code != http.StatusAccepted {
+		t.Fatalf("first same-id replacement: %d %s (want 202)", firstRR.Code, firstRR.Body.String())
+	}
+	if secondRR.Code != http.StatusAccepted {
+		t.Fatalf("second same-id replacement during old teardown: %d %s (want 202)", secondRR.Code, secondRR.Body.String())
+	}
+	if !s.hostsSession("session-x") {
+		t.Fatal("session-x not hosted after sequential replacements")
+	}
+	if got := s.activeJobs.Load(); got != 1 || s.admitted != 0 || len(s.continuing) != 0 {
+		t.Fatalf("active jobs = %d, admitted = %d, continuing = %v; want 1, 0, empty", got, s.admitted, s.continuing)
+	}
+}
