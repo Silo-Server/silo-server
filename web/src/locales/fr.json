@@ -4351,7 +4351,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Lire l’épisode suivant"
+      "value": "Lire la suite"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -167885,6 +167885,160 @@
     {
       "type": 0,
       "value": "Sessions connectées"
+    }
+  ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "Afficher un code de configuration"
+    }
+  ],
+  "web.settings.setupDevice.adminSignIn": [
+    {
+      "type": 0,
+      "value": "Les codes de configuration ne permettent pas de connecter un compte administrateur. Connectez-vous plutôt à l’app Silo sur votre téléphone ou votre tablette."
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "Configurer un autre appareil"
+    }
+  ],
+  "web.settings.setupDevice.checkAgain": [
+    {
+      "type": 0,
+      "value": "Déjà scanné ? Vérifier à nouveau"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "Scannez ce code avec l’app Silo sur votre téléphone ou votre tablette. Ne le scannez qu’avec votre propre appareil."
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "Scannez ce code avec votre téléphone ou votre tablette"
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "Affichez un code, puis scannez-le avec l’app Silo sur votre téléphone ou votre tablette. Il vous connecte à votre compte, sans mot de passe."
+    }
+  ],
+  "web.settings.setupDevice.keyReplaced": [
+    {
+      "type": 0,
+      "value": "La clé de votre compte a changé après la connexion de cet appareil. Retirez ci-dessous les appareils que vous ne reconnaissez pas, et demandez à l’administrateur de votre serveur de réinitialiser la clé de votre compte."
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "Pas vous ? Le retirer"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de le retirer. Réessayez."
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " a été retiré et déconnecté."
+    }
+  ],
+  "web.settings.setupDevice.removedLeftover": [
+    {
+      "type": 0,
+      "value": "Tout ce que "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " a configuré pendant sa connexion, comme d’autres appareils ou des clés API, n’a pas été retiré. Vérifiez "
+    },
+    {
+      "type": 8,
+      "value": "devices",
+      "children": [
+        {
+          "type": 0,
+          "value": "Vos appareils"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " et "
+    },
+    {
+      "type": 8,
+      "value": "sessions",
+      "children": [
+        {
+          "type": 0,
+          "value": "Sessions connectées"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "Configurer un téléphone ou une tablette"
+    }
+  ],
+  "web.settings.setupDevice.undoUnavailable": [
+    {
+      "type": 0,
+      "value": "Cette configuration ne peut plus être annulée ici. Retirez l’appareil de la liste de vos appareils ci-dessous. Si vous ne le reconnaissez pas, vérifiez vos autres appareils et demandez à l’administrateur de votre serveur de vérifier la clé de votre compte."
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "Votre téléphone ou votre tablette"
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 0,
+      "value": "Utilisé par "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " est configuré"
     }
   ],
   "web.settings.sidebar.backToApp": [

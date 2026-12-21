@@ -4318,7 +4318,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Spela nästa avsnitt"
+      "value": "Spela upp nästa"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -155487,6 +155487,168 @@
     {
       "type": 0,
       "value": "Inloggade sessioner"
+    }
+  ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "Visa en konfigurationskod"
+    }
+  ],
+  "web.settings.setupDevice.adminSignIn": [
+    {
+      "type": 0,
+      "value": "Det går inte att logga in på ett administratörskonto med en konfigurationskod. Logga in i Silo-appen på din telefon eller surfplatta i stället."
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "Konfigurera en enhet till"
+    }
+  ],
+  "web.settings.setupDevice.checkAgain": [
+    {
+      "type": 0,
+      "value": "Har du redan skannat den? Kontrollera igen"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "Skanna koden med Silo-appen på din telefon eller surfplatta. Skanna den bara med din egen enhet."
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "Skanna den här med din telefon eller surfplatta"
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "Visa en kod och skanna den sedan med Silo-appen på din telefon eller surfplatta. Den loggar in som dig, utan lösenord."
+    }
+  ],
+  "web.settings.setupDevice.keyReplaced": [
+    {
+      "type": 0,
+      "value": "Din kontonyckel ändrades efter att enheten loggade in. Ta bort alla enheter nedan som du inte känner igen och be administratören för din server att återställa din kontonyckel."
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "Inte du? Ta bort den"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att ta bort den. Försök igen."
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 0,
+      "value": "Enheten "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " har tagits bort och loggats ut."
+    }
+  ],
+  "web.settings.setupDevice.removedLeftover": [
+    {
+      "type": 0,
+      "value": "Det som enheten "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " konfigurerade medan den var inloggad, till exempel andra enheter eller API-nycklar, har inte tagits bort. Kontrollera "
+    },
+    {
+      "type": 8,
+      "value": "devices",
+      "children": [
+        {
+          "type": 0,
+          "value": "Dina enheter"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " och "
+    },
+    {
+      "type": 8,
+      "value": "sessions",
+      "children": [
+        {
+          "type": 0,
+          "value": "Inloggade sessioner"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "Konfigurera en telefon eller surfplatta"
+    }
+  ],
+  "web.settings.setupDevice.undoUnavailable": [
+    {
+      "type": 0,
+      "value": "Den här konfigurationen kan inte längre ångras här. Ta bort enheten från din enhetslista nedan. Om du inte känner igen den, kontrollera dina andra enheter och be administratören för din server att kontrollera din kontonyckel."
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "Din telefon eller surfplatta"
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 0,
+      "value": "Användes av "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 0,
+      "value": "Enheten "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " har konfigurerats"
     }
   ],
   "web.settings.sidebar.backToApp": [

@@ -4351,7 +4351,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Pokreni sljedeću epizodu"
+      "value": "Reproduciraj sljedeće"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -168684,6 +168684,168 @@
     {
       "type": 0,
       "value": "Prijavljene sesije"
+    }
+  ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "Prikaži kôd za postavljanje"
+    }
+  ],
+  "web.settings.setupDevice.adminSignIn": [
+    {
+      "type": 0,
+      "value": "Kodovi za postavljanje ne mogu prijaviti račun administratora. Umjesto toga prijavite se u aplikaciju Silo na svojem telefonu ili tabletu."
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "Postavi drugi uređaj"
+    }
+  ],
+  "web.settings.setupDevice.checkAgain": [
+    {
+      "type": 0,
+      "value": "Već skenirano? Provjeri ponovno"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "Skenirajte ovaj kôd aplikacijom Silo na svojem telefonu ili tabletu. Skenirajte ga samo vlastitim uređajem."
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "Skenirajte ovo telefonom ili tabletom"
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "Prikažite kôd, a zatim ga skenirajte aplikacijom Silo na svojem telefonu ili tabletu. Prijavit će vas bez lozinke."
+    }
+  ],
+  "web.settings.setupDevice.keyReplaced": [
+    {
+      "type": 0,
+      "value": "Ključ vašeg računa promijenio se nakon što se taj uređaj prijavio. U nastavku uklonite sve uređaje koje ne prepoznajete i zamolite administratora poslužitelja da resetira ključ vašeg računa."
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "Niste to vi? Ukloni uređaj"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "Uklanjanje nije uspjelo. Pokušajte ponovno."
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 0,
+      "value": "Uređaj "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " uklonjen je i odjavljen."
+    }
+  ],
+  "web.settings.setupDevice.removedLeftover": [
+    {
+      "type": 0,
+      "value": "Sve što je uređaj "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " postavio dok je bio prijavljen, poput drugih uređaja ili API ključeva, nije uklonjeno. Provjerite "
+    },
+    {
+      "type": 8,
+      "value": "devices",
+      "children": [
+        {
+          "type": 0,
+          "value": "Vaši uređaji"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " i "
+    },
+    {
+      "type": 8,
+      "value": "sessions",
+      "children": [
+        {
+          "type": 0,
+          "value": "Prijavljene sesije"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "Postavljanje telefona ili tableta"
+    }
+  ],
+  "web.settings.setupDevice.undoUnavailable": [
+    {
+      "type": 0,
+      "value": "Ovo postavljanje više se ne može poništiti ovdje. Uklonite uređaj s popisa uređaja u nastavku. Ako ga ne prepoznajete, provjerite svoje ostale uređaje i zamolite administratora poslužitelja da provjeri ključ vašeg računa."
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "Vaš telefon ili tablet"
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 0,
+      "value": "Kôd je iskoristio uređaj "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 0,
+      "value": "Uređaj "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " je postavljen"
     }
   ],
   "web.settings.sidebar.backToApp": [

@@ -4384,7 +4384,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Glej naslednjo epizodo"
+      "value": "Predvajaj naslednje"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -181575,6 +181575,168 @@
     {
       "type": 0,
       "value": "Prijavljene seje"
+    }
+  ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "Prikaži nastavitveno kodo"
+    }
+  ],
+  "web.settings.setupDevice.adminSignIn": [
+    {
+      "type": 0,
+      "value": "Z nastavitvenimi kodami ni mogoče prijaviti skrbniškega računa. Namesto tega se prijavite v aplikacijo Silo na telefonu ali tabličnem računalniku."
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "Nastavi drugo napravo"
+    }
+  ],
+  "web.settings.setupDevice.checkAgain": [
+    {
+      "type": 0,
+      "value": "Ste jo že skenirali? Preveri znova"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "To kodo skenirajte z aplikacijo Silo na telefonu ali tabličnem računalniku. Skenirajte jo samo s svojo napravo."
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "To kodo skenirajte s svojim telefonom ali tabličnim računalnikom"
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "Prikažite kodo in jo nato skenirajte z aplikacijo Silo na telefonu ali tabličnem računalniku. Koda vas prijavi brez gesla."
+    }
+  ],
+  "web.settings.setupDevice.keyReplaced": [
+    {
+      "type": 0,
+      "value": "Ključ vašega računa se je spremenil, potem ko se je ta naprava prijavila. Spodaj odstranite vse naprave, ki jih ne prepoznate, in prosite skrbnika vašega strežnika, naj ponastavi ključ vašega računa."
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "To niste vi? Odstrani napravo"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "Naprave ni bilo mogoče odstraniti. Poskusite znova."
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 0,
+      "value": "Naprava "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " je bila odstranjena in odjavljena."
+    }
+  ],
+  "web.settings.setupDevice.removedLeftover": [
+    {
+      "type": 0,
+      "value": "Kar je naprava "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " nastavila, medtem ko je bila prijavljena, na primer druge naprave ali ključi API, ni bilo odstranjeno. Preverite "
+    },
+    {
+      "type": 8,
+      "value": "devices",
+      "children": [
+        {
+          "type": 0,
+          "value": "Vaše naprave"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " in "
+    },
+    {
+      "type": 8,
+      "value": "sessions",
+      "children": [
+        {
+          "type": 0,
+          "value": "Prijavljene seje"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "Nastavitev telefona ali tabličnega računalnika"
+    }
+  ],
+  "web.settings.setupDevice.undoUnavailable": [
+    {
+      "type": 0,
+      "value": "Te nastavitve tukaj ni več mogoče razveljaviti. Napravo odstranite s seznama naprav spodaj. Če je ne prepoznate, preverite svoje druge naprave in prosite skrbnika vašega strežnika, naj preveri ključ vašega računa."
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "Vaš telefon ali tablični računalnik"
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 0,
+      "value": "Kodo je uporabila naprava "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 0,
+      "value": "Naprava "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " je nastavljena"
     }
   ],
   "web.settings.sidebar.backToApp": [

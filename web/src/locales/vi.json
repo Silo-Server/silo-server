@@ -4318,7 +4318,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Phát tập tiếp theo"
+      "value": "Phát mục tiếp theo"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -155993,6 +155993,164 @@
     {
       "type": 0,
       "value": "Phiên đăng nhập"
+    }
+  ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "Hiển thị mã thiết lập"
+    }
+  ],
+  "web.settings.setupDevice.adminSignIn": [
+    {
+      "type": 0,
+      "value": "Mã thiết lập không thể đăng nhập tài khoản quản trị viên. Thay vào đó, đăng nhập vào ứng dụng Silo trên điện thoại hoặc máy tính bảng của bạn."
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "Thiết lập thiết bị khác"
+    }
+  ],
+  "web.settings.setupDevice.checkAgain": [
+    {
+      "type": 0,
+      "value": "Đã quét mã? Kiểm tra lại"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "Quét mã này bằng ứng dụng Silo trên điện thoại hoặc máy tính bảng của bạn. Chỉ quét mã bằng thiết bị của chính bạn."
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "Quét mã này bằng điện thoại hoặc máy tính bảng của bạn"
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "Hiển thị mã, rồi quét mã bằng ứng dụng Silo trên điện thoại hoặc máy tính bảng của bạn. Thiết bị sẽ đăng nhập bằng tài khoản của bạn, không cần mật khẩu."
+    }
+  ],
+  "web.settings.setupDevice.keyReplaced": [
+    {
+      "type": 0,
+      "value": "Khóa tài khoản của bạn đã thay đổi sau khi thiết bị đó đăng nhập. Gỡ mọi thiết bị bạn không nhận ra ở bên dưới và yêu cầu quản trị viên máy chủ đặt lại khóa tài khoản của bạn."
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "Không phải bạn? Gỡ thiết bị"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "Không thể gỡ thiết bị. Vui lòng thử lại."
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 0,
+      "value": "Đã gỡ và đăng xuất "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.removedLeftover": [
+    {
+      "type": 0,
+      "value": "Mọi thứ "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " đã thiết lập trong khi đăng nhập, chẳng hạn như thiết bị khác hoặc khóa API, vẫn chưa được gỡ. Kiểm tra "
+    },
+    {
+      "type": 8,
+      "value": "devices",
+      "children": [
+        {
+          "type": 0,
+          "value": "Thiết bị của bạn"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " và "
+    },
+    {
+      "type": 8,
+      "value": "sessions",
+      "children": [
+        {
+          "type": 0,
+          "value": "Phiên đã đăng nhập"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "Thiết lập điện thoại hoặc máy tính bảng"
+    }
+  ],
+  "web.settings.setupDevice.undoUnavailable": [
+    {
+      "type": 0,
+      "value": "Không thể hoàn tác thiết lập này tại đây nữa. Gỡ thiết bị khỏi danh sách thiết bị bên dưới. Nếu bạn không nhận ra thiết bị này, hãy kiểm tra các thiết bị khác của bạn và yêu cầu quản trị viên máy chủ kiểm tra khóa tài khoản của bạn."
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "Điện thoại hoặc máy tính bảng của bạn"
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 0,
+      "value": "Đã được "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " sử dụng."
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 0,
+      "value": "Đã thiết lập "
+    },
+    {
+      "type": 1,
+      "value": "device"
     }
   ],
   "web.settings.sidebar.backToApp": [

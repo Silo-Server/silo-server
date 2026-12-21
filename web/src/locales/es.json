@@ -168336,6 +168336,164 @@
       "value": "Sesiones iniciadas"
     }
   ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "Mostrar un código de configuración"
+    }
+  ],
+  "web.settings.setupDevice.adminSignIn": [
+    {
+      "type": 0,
+      "value": "Los códigos de configuración no pueden iniciar sesión en la cuenta de un administrador. Inicia sesión en la app Silo desde tu teléfono o tableta."
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "Configurar otro dispositivo"
+    }
+  ],
+  "web.settings.setupDevice.checkAgain": [
+    {
+      "type": 0,
+      "value": "¿Ya lo escaneaste? Volver a comprobar"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "Escanea este código con la app Silo en tu teléfono o tableta. Escanéalo solo con tu propio dispositivo."
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "Escanea esto con tu teléfono o tableta"
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "Muestra un código y escanéalo con la app Silo en tu teléfono o tableta. El dispositivo inicia sesión como tú, sin contraseña."
+    }
+  ],
+  "web.settings.setupDevice.keyReplaced": [
+    {
+      "type": 0,
+      "value": "La clave de tu cuenta cambió después del inicio de sesión de ese dispositivo. Quita a continuación los dispositivos que no reconozcas y pide al administrador de tu servidor que restablezca la clave de tu cuenta."
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "¿No eres tú? Quitarlo"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo quitar. Vuelve a intentarlo."
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 0,
+      "value": "Se quitó "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " y se cerró su sesión."
+    }
+  ],
+  "web.settings.setupDevice.removedLeftover": [
+    {
+      "type": 0,
+      "value": "Lo que "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " configuró mientras tenía la sesión iniciada, como otros dispositivos o claves de API, no se quitó. Revisa "
+    },
+    {
+      "type": 8,
+      "value": "devices",
+      "children": [
+        {
+          "type": 0,
+          "value": "Tus dispositivos"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " y "
+    },
+    {
+      "type": 8,
+      "value": "sessions",
+      "children": [
+        {
+          "type": 0,
+          "value": "Sesiones iniciadas"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "Configurar un teléfono o tableta"
+    }
+  ],
+  "web.settings.setupDevice.undoUnavailable": [
+    {
+      "type": 0,
+      "value": "Esta configuración ya no se puede deshacer aquí. Quita el dispositivo de tu lista de dispositivos a continuación. Si no lo reconoces, revisa tus otros dispositivos y pide al administrador de tu servidor que revise la clave de tu cuenta."
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "Tu teléfono o tableta"
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 0,
+      "value": "Lo usó "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " ya está configurado"
+    }
+  ],
   "web.settings.sidebar.backToApp": [
     {
       "type": 0,

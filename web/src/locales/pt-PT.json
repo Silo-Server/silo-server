@@ -4351,7 +4351,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Ver próximo episódio"
+      "value": "Reproduzir o seguinte"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -168657,6 +168657,168 @@
     {
       "type": 0,
       "value": "Sessões iniciadas"
+    }
+  ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "Mostrar um código de configuração"
+    }
+  ],
+  "web.settings.setupDevice.adminSignIn": [
+    {
+      "type": 0,
+      "value": "Os códigos de configuração não permitem iniciar sessão na conta de um administrador. Em vez disso, inicie sessão na app Silo no seu telemóvel ou tablet."
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "Configurar outro dispositivo"
+    }
+  ],
+  "web.settings.setupDevice.checkAgain": [
+    {
+      "type": 0,
+      "value": "Já leu o código? Verificar novamente"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "Leia este código com a app Silo no seu telemóvel ou tablet. Leia-o apenas com o seu próprio dispositivo."
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "Leia este código com o seu telemóvel ou tablet"
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "Mostre um código e, depois, leia-o com a app Silo no seu telemóvel ou tablet. A app inicia sessão como si, sem palavra-passe."
+    }
+  ],
+  "web.settings.setupDevice.keyReplaced": [
+    {
+      "type": 0,
+      "value": "A chave da sua conta foi alterada depois de esse dispositivo iniciar sessão. Remova abaixo os dispositivos que não reconhecer e peça ao administrador do seu servidor que reponha a chave da sua conta."
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "Não é seu? Remover"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível remover o dispositivo. Tente novamente."
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 0,
+      "value": "O dispositivo "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " foi removido e a respetiva sessão foi terminada."
+    }
+  ],
+  "web.settings.setupDevice.removedLeftover": [
+    {
+      "type": 0,
+      "value": "Tudo o que o dispositivo "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " configurou enquanto tinha sessão iniciada, como outros dispositivos ou chaves de API, não foi removido. Verifique "
+    },
+    {
+      "type": 8,
+      "value": "devices",
+      "children": [
+        {
+          "type": 0,
+          "value": "Os seus dispositivos"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " e "
+    },
+    {
+      "type": 8,
+      "value": "sessions",
+      "children": [
+        {
+          "type": 0,
+          "value": "Sessões iniciadas"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "Configurar um telemóvel ou tablet"
+    }
+  ],
+  "web.settings.setupDevice.undoUnavailable": [
+    {
+      "type": 0,
+      "value": "Já não é possível anular esta configuração aqui. Remova o dispositivo da sua lista de dispositivos abaixo. Se não o reconhecer, verifique os seus outros dispositivos e peça ao administrador do seu servidor que verifique a chave da sua conta."
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "O seu telemóvel ou tablet"
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 0,
+      "value": "Utilizado pelo dispositivo "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 0,
+      "value": "O dispositivo "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " está configurado"
     }
   ],
   "web.settings.sidebar.backToApp": [

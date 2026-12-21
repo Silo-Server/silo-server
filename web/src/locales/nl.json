@@ -154725,6 +154725,160 @@
       "value": "Ingelogde sessies"
     }
   ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "Instelcode tonen"
+    }
+  ],
+  "web.settings.setupDevice.adminSignIn": [
+    {
+      "type": 0,
+      "value": "Met een instelcode kun je niet inloggen op het account van een beheerder. Log in plaats daarvan zelf in via de Silo-app op je telefoon of tablet."
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "Nog een apparaat instellen"
+    }
+  ],
+  "web.settings.setupDevice.checkAgain": [
+    {
+      "type": 0,
+      "value": "Al gescand? Opnieuw controleren"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "Scan deze code met de Silo-app op je telefoon of tablet. Scan hem alleen met je eigen apparaat."
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "Scan dit met je telefoon of tablet"
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "Toon een code en scan die met de Silo-app op je telefoon of tablet. De app logt dan in met jouw account, zonder wachtwoord."
+    }
+  ],
+  "web.settings.setupDevice.keyReplaced": [
+    {
+      "type": 0,
+      "value": "Je accountsleutel is gewijzigd nadat dat apparaat was ingelogd. Verwijder hieronder alle apparaten die je niet herkent en vraag de beheerder van je server om je accountsleutel opnieuw in te stellen."
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "Niet jij? Verwijderen"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "Verwijderen is mislukt. Probeer het opnieuw."
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " is verwijderd en uitgelogd."
+    }
+  ],
+  "web.settings.setupDevice.removedLeftover": [
+    {
+      "type": 0,
+      "value": "Wat "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " heeft ingesteld terwijl het was ingelogd, zoals andere apparaten of API-sleutels, is niet verwijderd. Controleer "
+    },
+    {
+      "type": 8,
+      "value": "devices",
+      "children": [
+        {
+          "type": 0,
+          "value": "Je apparaten"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " en "
+    },
+    {
+      "type": 8,
+      "value": "sessions",
+      "children": [
+        {
+          "type": 0,
+          "value": "Ingelogde sessies"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "Telefoon of tablet instellen"
+    }
+  ],
+  "web.settings.setupDevice.undoUnavailable": [
+    {
+      "type": 0,
+      "value": "Het instellen van dit apparaat kan hier niet meer ongedaan worden gemaakt. Verwijder het apparaat hieronder uit je lijst met apparaten. Herken je het niet, controleer dan je andere apparaten en vraag de beheerder van je server om je accountsleutel te controleren."
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "Je telefoon of tablet"
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 0,
+      "value": "Gebruikt door "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " is ingesteld"
+    }
+  ],
   "web.settings.sidebar.backToApp": [
     {
       "type": 0,

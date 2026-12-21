@@ -4285,7 +4285,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Main episod seterusnya"
+      "value": "Main seterusnya"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -142744,6 +142744,160 @@
     {
       "type": 0,
       "value": "Sesi log masuk"
+    }
+  ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "Tunjukkan kod persediaan"
+    }
+  ],
+  "web.settings.setupDevice.adminSignIn": [
+    {
+      "type": 0,
+      "value": "Kod persediaan tidak dapat digunakan untuk log masuk ke akaun pentadbir. Sebaliknya, log masuk ke apl Silo pada telefon atau tablet anda."
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "Sediakan peranti lain"
+    }
+  ],
+  "web.settings.setupDevice.checkAgain": [
+    {
+      "type": 0,
+      "value": "Sudah mengimbasnya? Semak lagi"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "Imbas kod ini dengan apl Silo pada telefon atau tablet anda. Imbas kod ini dengan peranti anda sendiri sahaja."
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "Imbas kod ini dengan telefon atau tablet anda"
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "Tunjukkan kod, kemudian imbas kod itu dengan apl Silo pada telefon atau tablet anda. Apl akan log masuk sebagai anda, tanpa kata laluan."
+    }
+  ],
+  "web.settings.setupDevice.keyReplaced": [
+    {
+      "type": 0,
+      "value": "Kunci akaun anda berubah selepas peranti itu log masuk. Alih keluar mana-mana peranti yang tidak anda kenali di bawah, dan minta pentadbir pelayan anda menetapkan semula kunci akaun anda."
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "Bukan anda? Alih keluar"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat mengalih keluar peranti. Sila cuba lagi."
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " telah dialih keluar dan dilog keluar."
+    }
+  ],
+  "web.settings.setupDevice.removedLeftover": [
+    {
+      "type": 0,
+      "value": "Apa-apa yang disediakan oleh "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " semasa log masuk, seperti peranti lain atau kunci API, tidak dialih keluar. Semak "
+    },
+    {
+      "type": 8,
+      "value": "devices",
+      "children": [
+        {
+          "type": 0,
+          "value": "Peranti anda"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " dan "
+    },
+    {
+      "type": 8,
+      "value": "sessions",
+      "children": [
+        {
+          "type": 0,
+          "value": "Sesi log masuk"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "Sediakan telefon atau tablet"
+    }
+  ],
+  "web.settings.setupDevice.undoUnavailable": [
+    {
+      "type": 0,
+      "value": "Persediaan ini tidak lagi boleh dibuat asal di sini. Alih keluar peranti itu daripada senarai peranti anda di bawah. Jika anda tidak mengenali peranti itu, semak peranti anda yang lain dan minta pentadbir pelayan anda menyemak kunci akaun anda."
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "Telefon atau tablet anda"
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 0,
+      "value": "Digunakan oleh "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " sudah disediakan"
     }
   ],
   "web.settings.sidebar.backToApp": [

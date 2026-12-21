@@ -4367,7 +4367,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Atskaņot nākamo epizodi"
+      "value": "Atskaņot nākamo"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -170803,6 +170803,168 @@
     {
       "type": 0,
       "value": "Pierakstīšanās sesijas"
+    }
+  ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "Rādīt iestatīšanas kodu"
+    }
+  ],
+  "web.settings.setupDevice.adminSignIn": [
+    {
+      "type": 0,
+      "value": "Ar iestatīšanas kodiem nevar pierakstīties administratora kontā. Tā vietā pierakstieties Silo lietotnē savā tālrunī vai planšetdatorā."
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "Iestatīt citu ierīci"
+    }
+  ],
+  "web.settings.setupDevice.checkAgain": [
+    {
+      "type": 0,
+      "value": "Jau noskenējāt? Pārbaudīt vēlreiz"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "Noskenējiet šo kodu ar Silo lietotni savā tālrunī vai planšetdatorā. Skenējiet to tikai ar savu ierīci."
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "Noskenējiet šo kodu ar savu tālruni vai planšetdatoru"
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "Parādiet kodu un pēc tam noskenējiet to ar Silo lietotni savā tālrunī vai planšetdatorā. Lietotne tiks pierakstīta jūsu kontā bez paroles."
+    }
+  ],
+  "web.settings.setupDevice.keyReplaced": [
+    {
+      "type": 0,
+      "value": "Jūsu konta atslēga tika mainīta pēc tam, kad šī ierīce pierakstījās. Tālāk noņemiet visas ierīces, kuras neatpazīstat, un lūdziet sava servera administratoram atiestatīt jūsu konta atslēgu."
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "Tas nebijāt jūs? Noņemt ierīci"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās noņemt. Mēģiniet vēlreiz."
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 0,
+      "value": "Ierīce „"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "” tika noņemta un izrakstīta."
+    }
+  ],
+  "web.settings.setupDevice.removedLeftover": [
+    {
+      "type": 0,
+      "value": "Viss, ko ierīce „"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "” iestatīja, kamēr bija pierakstīta (piemēram, citas ierīces vai API atslēgas), netika noņemts. Pārbaudiet sadaļas „"
+    },
+    {
+      "type": 8,
+      "value": "devices",
+      "children": [
+        {
+          "type": 0,
+          "value": "Jūsu ierīces"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "” un „"
+    },
+    {
+      "type": 8,
+      "value": "sessions",
+      "children": [
+        {
+          "type": 0,
+          "value": "Pierakstīšanās sesijas"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "”."
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "Tālruņa vai planšetdatora iestatīšana"
+    }
+  ],
+  "web.settings.setupDevice.undoUnavailable": [
+    {
+      "type": 0,
+      "value": "Šo iestatīšanu šeit vairs nevar atsaukt. Noņemiet ierīci no ierīču saraksta tālāk. Ja to neatpazīstat, pārbaudiet savas citas ierīces un lūdziet sava servera administratoram pārbaudīt jūsu konta atslēgu."
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "Jūsu tālrunis vai planšetdators"
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 0,
+      "value": "Kodu izmantoja ierīce „"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "”."
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 0,
+      "value": "Ierīce „"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "” ir iestatīta"
     }
   ],
   "web.settings.sidebar.backToApp": [

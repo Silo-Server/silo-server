@@ -4293,7 +4293,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "次のエピソードを再生"
+      "value": "次を再生"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -142314,6 +142314,152 @@
     {
       "type": 0,
       "value": "サインイン中のセッション"
+    }
+  ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "セットアップコードを表示"
+    }
+  ],
+  "web.settings.setupDevice.adminSignIn": [
+    {
+      "type": 0,
+      "value": "セットアップコードでは管理者のアカウントにサインインできません。代わりに、スマートフォンまたはタブレットのSiloアプリでサインインしてください。"
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "別のデバイスをセットアップ"
+    }
+  ],
+  "web.settings.setupDevice.checkAgain": [
+    {
+      "type": 0,
+      "value": "スキャン済みの場合は再確認"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "スマートフォンまたはタブレットのSiloアプリでこのコードをスキャンしてください。ご自身のデバイスでのみスキャンしてください。"
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "スマートフォンまたはタブレットでスキャンしてください"
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "コードを表示し、スマートフォンまたはタブレットのSiloアプリでスキャンしてください。パスワードなしで、このアカウントとしてサインインします。"
+    }
+  ],
+  "web.settings.setupDevice.keyReplaced": [
+    {
+      "type": 0,
+      "value": "そのデバイスのサインイン後に、アカウントキーが変更されました。下の一覧から心当たりのないデバイスを削除し、サーバーの管理者にアカウントキーのリセットを依頼してください。"
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "心当たりがない場合は削除"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "削除できませんでした。もう一度お試しください。"
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "を削除し、サインアウトしました。"
+    }
+  ],
+  "web.settings.setupDevice.removedLeftover": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "がサインイン中に設定したもの（他のデバイスやAPIキーなど）は削除されていません。"
+    },
+    {
+      "type": 8,
+      "value": "devices",
+      "children": [
+        {
+          "type": 0,
+          "value": "マイデバイス"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "と"
+    },
+    {
+      "type": 8,
+      "value": "sessions",
+      "children": [
+        {
+          "type": 0,
+          "value": "サインイン中のセッション"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "を確認してください。"
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "スマートフォンまたはタブレットをセットアップ"
+    }
+  ],
+  "web.settings.setupDevice.undoUnavailable": [
+    {
+      "type": 0,
+      "value": "このセットアップはここでは取り消せなくなりました。下のデバイス一覧からデバイスを削除してください。心当たりがない場合は、他のデバイスを確認し、サーバーの管理者にアカウントキーの確認を依頼してください。"
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "お使いのスマートフォンまたはタブレット"
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "が使用しました。"
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "のセットアップが完了しました"
     }
   ],
   "web.settings.sidebar.backToApp": [

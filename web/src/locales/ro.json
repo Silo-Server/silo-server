@@ -4351,7 +4351,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "Redați episodul următor"
+      "value": "Redați următorul titlu"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -168821,6 +168821,168 @@
     {
       "type": 0,
       "value": "Sesiuni conectate"
+    }
+  ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "Afișați un cod de configurare"
+    }
+  ],
+  "web.settings.setupDevice.adminSignIn": [
+    {
+      "type": 0,
+      "value": "Codurile de configurare nu pot conecta contul unui administrator. Conectați-vă în schimb în aplicația Silo de pe telefon sau tabletă."
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "Configurați alt dispozitiv"
+    }
+  ],
+  "web.settings.setupDevice.checkAgain": [
+    {
+      "type": 0,
+      "value": "L-ați scanat deja? Verificați din nou"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "Scanați acest cod cu aplicația Silo de pe telefonul sau tableta dvs. Scanați-l doar cu propriul dispozitiv."
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "Scanați acest cod cu telefonul sau tableta dvs."
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "Afișați un cod, apoi scanați-l cu aplicația Silo de pe telefonul sau tableta dvs. Dispozitivul se conectează în numele dvs., fără parolă."
+    }
+  ],
+  "web.settings.setupDevice.keyReplaced": [
+    {
+      "type": 0,
+      "value": "Cheia contului dvs. s-a schimbat după ce dispozitivul respectiv s-a conectat. Eliminați mai jos orice dispozitiv pe care nu îl recunoașteți și solicitați administratorului serverului dvs. să reseteze cheia contului."
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "Nu ați fost dvs.? Eliminați-l"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut elimina. Încercați din nou."
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 0,
+      "value": "Dispozitivul "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " a fost eliminat și deconectat."
+    }
+  ],
+  "web.settings.setupDevice.removedLeftover": [
+    {
+      "type": 0,
+      "value": "Tot ce a configurat dispozitivul "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " cât timp a fost conectat, cum ar fi alte dispozitive sau chei API, nu a fost eliminat. Verificați "
+    },
+    {
+      "type": 8,
+      "value": "devices",
+      "children": [
+        {
+          "type": 0,
+          "value": "Dispozitivele dvs."
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " și "
+    },
+    {
+      "type": 8,
+      "value": "sessions",
+      "children": [
+        {
+          "type": 0,
+          "value": "Sesiuni conectate"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "Configurarea unui telefon sau a unei tablete"
+    }
+  ],
+  "web.settings.setupDevice.undoUnavailable": [
+    {
+      "type": 0,
+      "value": "Această configurare nu mai poate fi anulată de aici. Eliminați dispozitivul din lista de dispozitive de mai jos. Dacă nu îl recunoașteți, verificați celelalte dispozitive și solicitați administratorului serverului dvs. să verifice cheia contului."
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "Telefonul sau tableta dvs."
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 0,
+      "value": "Folosit de dispozitivul "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 0,
+      "value": "Dispozitivul "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " este configurat"
     }
   ],
   "web.settings.sidebar.backToApp": [

@@ -4342,7 +4342,7 @@
   "upNext.playNow": [
     {
       "type": 0,
-      "value": "הפעלת הפרק הבא"
+      "value": "הפעלת הפריט הבא"
     }
   ],
   "upNext.shuffleContinueFailed": [
@@ -166789,6 +166789,168 @@
     {
       "type": 0,
       "value": "סשנים מחוברים"
+    }
+  ],
+  "web.settings.setupDevice.action": [
+    {
+      "type": 0,
+      "value": "הצגת קוד הגדרה"
+    }
+  ],
+  "web.settings.setupDevice.adminSignIn": [
+    {
+      "type": 0,
+      "value": "אי אפשר להתחבר לחשבון של מנהל באמצעות קוד הגדרה. במקום זאת, יש להתחבר באפליקציית Silo בטלפון או בטאבלט שלך."
+    }
+  ],
+  "web.settings.setupDevice.another": [
+    {
+      "type": 0,
+      "value": "הגדרת מכשיר נוסף"
+    }
+  ],
+  "web.settings.setupDevice.checkAgain": [
+    {
+      "type": 0,
+      "value": "כבר סרקת אותו? בדיקה חוזרת"
+    }
+  ],
+  "web.settings.setupDevice.codeInstructions": [
+    {
+      "type": 0,
+      "value": "יש לסרוק את הקוד הזה באפליקציית Silo בטלפון או בטאבלט שלך. יש לסרוק אותו רק במכשיר שלך."
+    }
+  ],
+  "web.settings.setupDevice.codeTitle": [
+    {
+      "type": 0,
+      "value": "יש לסרוק את הקוד בטלפון או בטאבלט שלך"
+    }
+  ],
+  "web.settings.setupDevice.description": [
+    {
+      "type": 0,
+      "value": "יש להציג קוד ואז לסרוק אותו באפליקציית Silo בטלפון או בטאבלט שלך. ההתחברות תתבצע לחשבון שלך, בלי סיסמה."
+    }
+  ],
+  "web.settings.setupDevice.keyReplaced": [
+    {
+      "type": 0,
+      "value": "מפתח החשבון שלך השתנה אחרי שהמכשיר הזה התחבר. יש להסיר למטה כל מכשיר שלא מוכר לך, ולבקש ממנהל השרת שלך לאפס את מפתח החשבון שלך."
+    }
+  ],
+  "web.settings.setupDevice.notYou": [
+    {
+      "type": 0,
+      "value": "זה לא המכשיר שלך? הסרה"
+    }
+  ],
+  "web.settings.setupDevice.removeFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה להסיר את המכשיר. אפשר לנסות שוב."
+    }
+  ],
+  "web.settings.setupDevice.removed": [
+    {
+      "type": 0,
+      "value": "המכשיר "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " הוסר ונותק מהחשבון."
+    }
+  ],
+  "web.settings.setupDevice.removedLeftover": [
+    {
+      "type": 0,
+      "value": "כל מה שהמכשיר "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " הגדיר בזמן שהיה מחובר, כמו מכשירים אחרים או מפתחות API, לא הוסר. יש לבדוק את "
+    },
+    {
+      "type": 8,
+      "value": "devices",
+      "children": [
+        {
+          "type": 0,
+          "value": "המכשירים שלך"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " ואת "
+    },
+    {
+      "type": 8,
+      "value": "sessions",
+      "children": [
+        {
+          "type": 0,
+          "value": "הסשנים המחוברים"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.title": [
+    {
+      "type": 0,
+      "value": "הגדרת טלפון או טאבלט"
+    }
+  ],
+  "web.settings.setupDevice.undoUnavailable": [
+    {
+      "type": 0,
+      "value": "כבר אי אפשר לבטל את ההגדרה הזו כאן. יש להסיר את המכשיר מרשימת המכשירים שלך למטה. אם הוא לא מוכר לך, יש לבדוק את המכשירים האחרים שלך ולבקש ממנהל השרת שלך לבדוק את מפתח החשבון שלך."
+    }
+  ],
+  "web.settings.setupDevice.unknownDevice": [
+    {
+      "type": 0,
+      "value": "הטלפון או הטאבלט שלך"
+    }
+  ],
+  "web.settings.setupDevice.usedBy": [
+    {
+      "type": 0,
+      "value": "נעשה שימוש בקוד במכשיר "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.settings.setupDevice.usedTitle": [
+    {
+      "type": 0,
+      "value": "המכשיר "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " הוגדר"
     }
   ],
   "web.settings.sidebar.backToApp": [
