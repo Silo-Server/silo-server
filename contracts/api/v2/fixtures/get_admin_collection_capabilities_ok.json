@@ -1,5 +1,5 @@
 {
-  "revision": "f546a01d7936a53eaf9f8e9cfcee85544726b7ce593dbc711ad6a44fa5084e70",
+  "revision": "6f7ff0b9428afc0e90b17f12bd09887284f942d188523fccb3729eb1adecd909",
   "state": "available",
   "allowed": true,
   "groups": true,
@@ -11,6 +11,9 @@
   ],
   "artwork": true,
   "item_reorder": true,
+  "items_batch": false,
+  "max_items_per_replace": 0,
+  "max_items_per_patch": 0,
   "template_summaries": true,
   "mdblist_search": true,
   "mdblist_account_lists": false,

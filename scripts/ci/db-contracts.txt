@@ -2660,6 +2660,29 @@
 # Open media responses end when the login session behind them is revoked or expires.
 ./internal/auth TestLiveSessionsDB
 
+# Native /api/v2 batch and bulk endpoints: atomic updates, concurrency locking,
+# authorization, library scoping, and watcher/notification side effects.
+./internal/api/handlers TestAdminCollectionBatchServiceValidationAndSyncDB
+./internal/api/handlers TestPatchFavoritesDB
+./internal/api/handlers TestPatchUnmatchedItemsIgnoredDB
+./internal/api/handlers TestPatchNotInterestedDB
+./internal/api/handlers TestApplyWatchedBatchDB
+./internal/catalog TestLookupAdminCatalogItemsDB
+./internal/catalog TestPatchCustomTagsBatchDB
+./internal/catalog TestDetailServiceGetItemCardsByIDsDB
+./internal/catalog TestLibraryCollectionManualBatchOpsDB
+./internal/catalog TestRatingsRepoPatchBatchDB
+./internal/notifications TestDeliveryRepositoryMarkReadBatchDB
+./internal/notifications TestInterestTrackingStoreUpdateWatchlistBatchForgetsPromotionsDB
+./internal/notifications TestWatchlistArrivalAfterSQLiteBatchRemovalDB
+./internal/notifications TestWatchlistArrivalRetriesOnlyUnreadableProfileDB
+./internal/userstore/pgstore TestTitleAllowancesPatchBatchDB
+./internal/userstore/pgstore TestPostgresCollectionPatchDB
+./internal/userstore/pgstore TestPostgresUpdateFavoritesBatchAtomicAndConcurrent
+./internal/userstore/pgstore TestPostgresUpdateNotInterestedBatchAtomicAndConcurrent
+./internal/userstore/pgstore TestPostgresApplyWatchedBatchAtomicAndConcurrent
+./internal/userstore/pgstore TestPostgresUpdateWatchlistBatchAtomicAndConcurrent
+
 # Custom card overlays: CRUD/ETag isolation, diff-only explicit item sync,
 # external ID resolution, live collection badges, and viewer access scoping.
 ./internal/overlays TestCustomOverlayCRUDAndItemsSyncDB
