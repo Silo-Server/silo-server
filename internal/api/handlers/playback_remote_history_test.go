@@ -192,3 +192,22 @@ func TestRemoteLastScreenHistoryDB(t *testing.T) {
 		}
 	}
 }
+
+func TestRemoteShortStopEndsProviderSession(t *testing.T) {
+	for _, pos := range []float64{0, 1} {
+		f := newPlaybackServiceFixture(t)
+		provider := &recordingPlaybackWatchScrobbler{}
+		f.handler.WatchScrobbler = provider
+		f.handler.StoreProvider = testUserStoreProvider{store: newPlaybackTestStore(t)}
+		f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{ID: 100, ContentID: "movie", Duration: 3600}}
+		f.handler.RemoteHistoryEnabled = true
+		root, stopID := uuid.NewString(), uuid.NewString()
+		f.handler.PlanStoreV3 = remoteHistoryPlans{f.handler.PlanStoreV3.(*playback.MemoryPlanStoreV3), remotehistory.Policy{
+			ViewingID: root, Writer: true, StopID: stopID,
+		}}
+		stop, err := f.handler.StopPlaybackV2(f.ctx, f.caller, f.session.ID, PlaybackStopCommand{StopID: stopID, Sequence: 1, Position: &pos})
+		if err != nil || stop.HistoryID != "" || len(provider.stops) != 1 || provider.stops[0].PlaybackSessionID != root {
+			t.Errorf("at %v seconds got history %q, %d provider stops, err %v", pos, stop.HistoryID, len(provider.stops), err)
+		}
+	}
+}

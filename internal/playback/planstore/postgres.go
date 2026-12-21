@@ -673,7 +673,7 @@ func (s *Postgres) StopAttempt(ctx context.Context, sessionID, stopID string, fi
 	err = s.db.QueryRow(ctx, `
 		SELECT stop_receipt FROM playback_v3_attempts
 		WHERE session_id = $1::uuid AND stopped_at IS NOT NULL
-		  AND (expires_at > NOW() OR (stop_id = $2::uuid AND `+pendingRemoteStopSQL+`))`,
+		  AND (expires_at > NOW() OR (stop_id = $2::uuid AND `+replayableRemoteStopSQL+`))`,
 		sessionID, stopID).Scan(&receiptJSON)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return playback.StopReceiptV3{}, false, playback.ErrSessionNotFound
@@ -807,8 +807,8 @@ func (s *Postgres) ClaimStopFinalization(ctx context.Context, sessionID string, 
 		UPDATE playback_v3_attempts
 		SET stop_receipt = jsonb_set(stop_receipt, '{finalizing_until}', to_jsonb($2::timestamptz), true),
 		    updated_at = NOW()
-		WHERE session_id = $1::uuid AND (expires_at > NOW() OR `+pendingRemoteStopSQL+`) AND stopped_at IS NOT NULL
-		  AND COALESCE((stop_receipt->>'finalized')::boolean, false) = false
+		WHERE session_id = $1::uuid AND (expires_at > NOW() OR `+replayableRemoteStopSQL+`) AND stopped_at IS NOT NULL
+		  AND NOT `+remoteStopFinalizedSQL+`
 		  AND COALESCE((stop_receipt->>'finalizing_until')::timestamptz, 'epoch'::timestamptz) < NOW()`,
 		sessionID, leaseUntil)
 	if err != nil {
@@ -819,7 +819,7 @@ func (s *Postgres) ClaimStopFinalization(ctx context.Context, sessionID string, 
 	}
 	var exists bool
 	if err := s.db.QueryRow(ctx, `SELECT true FROM playback_v3_attempts
-		WHERE session_id = $1::uuid AND (expires_at > NOW() OR `+pendingRemoteStopSQL+`) AND stopped_at IS NOT NULL`, sessionID).Scan(&exists); err != nil {
+		WHERE session_id = $1::uuid AND (expires_at > NOW() OR `+replayableRemoteStopSQL+`) AND stopped_at IS NOT NULL`, sessionID).Scan(&exists); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return false, playback.ErrSessionNotFound
 		}

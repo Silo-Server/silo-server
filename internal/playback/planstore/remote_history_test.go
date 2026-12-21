@@ -231,8 +231,18 @@ func TestRemoteHistorySurvivesStopCleanupDB(t *testing.T) {
 		t.Fatalf("expired attempt reused during finalization: %v", err)
 	}
 	receipt.Finalized = true
+	receipt.HistoryID = uuid.NewString()
 	if err := plans.RecordStopReceipt(ctx, session, receipt); err != nil {
 		t.Fatal(err)
+	}
+	if won, err := plans.ClaimStopFinalization(ctx, session, time.Now().Add(time.Minute)); err != nil || won {
+		t.Errorf("late claim after finalization: won=%t err=%v", won, err)
+	}
+	if replay, first, err := plans.StopAttempt(ctx, session, receipt.StopID, nil); err != nil || first || !replay.Finalized || replay.HistoryID != receipt.HistoryID {
+		t.Errorf("waiter missed the committed history: %+v, %v", replay, err)
+	}
+	if _, _, err := plans.StopAttempt(ctx, session, uuid.NewString(), nil); !errors.Is(err, playback.ErrSessionNotFound) {
+		t.Errorf("replayed an unrelated stop after expiry: %v", err)
 	}
 	sweep()
 	var exists bool

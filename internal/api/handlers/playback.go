@@ -1344,9 +1344,10 @@ func (h *PlaybackHandler) scrobbleEventForStoppedSession(
 	if err != nil || (!owner.Writer && !owner.LastFollower) || owner.Checkpoint {
 		return watchsync.ScrobbleEvent{}, false
 	}
-	// The other screen may have stopped since this player's checkpoint.
-	// Only the caller that actually committed the shared history sends it.
-	if owner.ViewingID != "" && (stopResult.HistoryID == "" || stopResult.AlreadyRecorded) {
+	// A stop below the resume threshold has no history row but still
+	// ends the provider session. Require a durable stop so tearing down
+	// a transport for recovery cannot close the viewing.
+	if owner.ViewingID != "" && (owner.StopID == "" || stopResult.AlreadyRecorded) {
 		return watchsync.ScrobbleEvent{}, false
 	}
 	mediaItemID := stopResult.MediaItemID

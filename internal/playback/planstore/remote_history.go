@@ -10,18 +10,22 @@ import (
 	"github.com/Silo-Server/silo-server/internal/playback/remotehistory"
 )
 
-// The attempt links a Remote output to its viewing. Keep that link while
-// the winning stop claims its writers (one finalization window), then for
-// the duration of its lease. Playback itself still expires on schedule.
-const pendingRemoteStopSQL = `(
+// A waiter may read the winning receipt after expiry until cleanup deletes
+// the attempt. Only an unfinished stop in its claim or finalization window
+// delays cleanup. Neither case extends the playback itself.
+const remoteStopFinalizedSQL = "COALESCE((stop_receipt->>'finalized')::boolean, FALSE)"
+
+const replayableRemoteStopSQL = `(
 	stopped_at IS NOT NULL
-	AND NOT COALESCE((stop_receipt->>'finalized')::boolean, FALSE)
-	AND GREATEST(stopped_at + interval '30 seconds', (stop_receipt->>'finalizing_until')::timestamptz) > NOW()
+	AND (` + remoteStopFinalizedSQL + ` OR
+	     GREATEST(stopped_at + interval '30 seconds', (stop_receipt->>'finalizing_until')::timestamptz) > NOW())
 	AND EXISTS (SELECT FROM playback_remote_history h
 	            WHERE h.user_id = playback_v3_attempts.user_id
 	              AND h.profile_id = playback_v3_attempts.profile_id
 	              AND h.playback_attempt_id = playback_v3_attempts.playback_attempt_id)
 )`
+
+const pendingRemoteStopSQL = "(" + replayableRemoteStopSQL + " AND NOT " + remoteStopFinalizedSQL + ")"
 
 // RemoteHistory checks durable attempts because two stops can arrive without
 // a roster update between them. A confirmed follower may close the viewing
