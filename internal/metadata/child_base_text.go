@@ -11,10 +11,9 @@ import (
 )
 
 // A season's or episode's base row holds text in the series' canonical
-// language, and default_metadata_language names the language the text is
-// really in. A provider can list a season or episode in another language
-// first, or only there. The pass that finds it then creates the row, and
-// either
+// language, and default_metadata_language names the language the text is in. A
+// provider can list a season or episode in another language first, or only
+// there. The pass that finds it then creates the row, and either
 //
 //   - leaves a numbered stand-in title for the canonical pass to fill, when a
 //     library holding the series fetches the canonical language, or
@@ -22,7 +21,8 @@ import (
 //     does or when it is the fallback language.
 //
 // Canonical text replaces both when a refresh brings it, whatever the
-// refresh's merge mode.
+// refresh's merge mode. The row is canonical from then on; a field the provider
+// left empty keeps its lent text until a refresh brings that too.
 
 // lendsBaseText reports whether a pass in language, which is not the series'
 // canonical one, gives the seasons and episodes it creates its own text and
@@ -50,9 +50,10 @@ func ownsBaseText(storedLanguage, language string) bool {
 	return storedLanguage != "" && strings.EqualFold(storedLanguage, language)
 }
 
-// providerArtwork reports whether a stored image came from a provider, or there
-// is none. Only a canonical pass decides about local and uploaded art.
-func providerArtwork(sourcePath string) bool {
+// replaceableArtworkSource reports whether a pass that owns the row's text, but
+// is not the canonical one, may replace the image stored from sourcePath: only a
+// provider's, or none. The canonical pass decides about local and uploaded art.
+func replaceableArtworkSource(sourcePath string) bool {
 	return sourcePath == "" || isRemoteImageSourcePath(sourcePath)
 }
 

@@ -35,7 +35,6 @@ func TestNewSeasonAndEpisodeBaseTextLanguage(t *testing.T) {
 		{"canonical first", []string{"en", "fr"}, "", []pass{english, french}, inEnglish},
 		{"other language first leaves a stand-in", []string{"en", "fr"}, "", []pass{french}, placeholder},
 		{"canonical text later replaces the stand-in", []string{"en", "fr"}, "", []pass{french, english}, inEnglish},
-		{"no library in the canonical language", []string{"fr"}, "", []pass{french}, inFrench},
 		{"lent text follows its own language", []string{"fr"}, "", []pass{french, frenchLater},
 			base{"Le retour", "La grande tempête", "Le port rouvre.", "fr", "tvdb://fr.jpg"}},
 		{"canonical text later replaces lent text", []string{"fr"}, "", []pass{french, english}, inEnglish},

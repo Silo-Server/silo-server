@@ -6847,7 +6847,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 	seasonIDs := make(map[int]string, len(seasons))
 	isCanonicalWrite := strings.EqualFold(canonicalLanguage, language)
 	lendsBase := sync.OnceValue(func() bool {
-		return !isCanonicalWrite && s.lendsBaseText(ctx, seriesID, canonicalLanguage, language)
+		return s.lendsBaseText(ctx, seriesID, canonicalLanguage, language)
 	})
 	// Seasons and episodes that two libraries share take their art from the
 	// selector, read under the series' lock, which this write holds until the
@@ -6997,7 +6997,8 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 	// provider result and wrote, for the records a match stores.
 	var createdChildren seriesChildWrites
 	type preparedEpisodeWrite struct {
-		model    *models.Episode
+		model *models.Episode
+		// provider is the fetched episode, for the localization row's text.
 		provider EpisodeResult
 		// created is true when no stored row was at the episode's numbers.
 		created bool
@@ -7172,7 +7173,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		switch {
 		case backdropAuthority == seasonBackdropsKept:
 		case mergeMode == MergeFillEmpty:
-			// A fill-empty pass only fills an empty backdrop, as it does text;
+			// A fill-empty pass only fills an empty backdrop;
 			// the repository checks it is still empty when it writes.
 			if season.BackdropPath != "" && (existingSeason == nil || existingSeason.BackdropPath == "") {
 				setProviderSeasonBackdrop(dbSeason, existingSeason, season.BackdropPath, backdropLocked, s.autoCacheImages.Load())
@@ -7193,7 +7194,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				dbSeason.Overview = existingSeason.Overview
 				dbSeason.DefaultMetadataLanguage = existingSeason.DefaultMetadataLanguage
 			}
-			if !writesBase || (!isCanonicalWrite && !providerArtwork(existingSeason.PosterSourcePath)) {
+			if !writesBase || (!isCanonicalWrite && !replaceableArtworkSource(existingSeason.PosterSourcePath)) {
 				dbSeason.PosterPath = existingSeason.PosterPath
 				dbSeason.PosterSourcePath = existingSeason.PosterSourcePath
 				dbSeason.PosterThumbhash = existingSeason.PosterThumbhash
@@ -7206,9 +7207,11 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				return preparedSeasonWrite{}, false
 			}
 			dbSeason.ContentID = sid
-			if lendsBase() {
+			switch {
+			case isCanonicalWrite:
+			case lendsBase():
 				dbSeason.DefaultMetadataLanguage = language
-			} else if !isCanonicalWrite {
+			default:
 				clearSeasonBase(dbSeason)
 			}
 		}
@@ -7681,7 +7684,6 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			}
 			providerEpisode := ep
 			providerEpisode.StillPath, providerEpisode.StillSourcePath = splitProviderImagePath(ep.StillPath)
-			fetchedEpisode := providerEpisode
 			baseLanguage := canonicalLanguage
 			writesBase := isCanonicalWrite || (existingEpisode != nil && ownsBaseText(existingEpisode.DefaultMetadataLanguage, language))
 			if existingEpisode != nil && writesBase {
@@ -7746,7 +7748,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 					dbEp.Overview = existingEpisode.Overview
 					dbEp.DefaultMetadataLanguage = existingEpisode.DefaultMetadataLanguage
 				}
-				if !writesBase || (!isCanonicalWrite && !providerArtwork(existingEpisode.StillSourcePath)) {
+				if !writesBase || (!isCanonicalWrite && !replaceableArtworkSource(existingEpisode.StillSourcePath)) {
 					dbEp.StillPath = existingEpisode.StillPath
 					dbEp.StillSourcePath = existingEpisode.StillSourcePath
 					dbEp.StillThumbhash = existingEpisode.StillThumbhash
@@ -7760,9 +7762,11 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 					return preparedEpisodeWrite{}, false
 				}
 				dbEp.ContentID = eid
-				if lendsBase() {
+				switch {
+				case isCanonicalWrite:
+				case lendsBase():
 					dbEp.DefaultMetadataLanguage = language
-				} else if !isCanonicalWrite {
+				default:
 					clearEpisodeBase(dbEp)
 				}
 			}
@@ -7782,10 +7786,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			if dbEp.Title == "" {
 				dbEp.Title = fallbackEpisodeTitle(dbEp.EpisodeNumber)
 			}
-			if !isCanonicalWrite && writesBase {
-				providerEpisode = fetchedEpisode
-			}
-			return preparedEpisodeWrite{model: dbEp, provider: providerEpisode, created: existingEpisode == nil, artworkOnly: ep.artworkOnly}, true
+			return preparedEpisodeWrite{model: dbEp, provider: ep, created: existingEpisode == nil, artworkOnly: ep.artworkOnly}, true
 		}
 
 		finishEpisodeSequential := func(write preparedEpisodeWrite) {

@@ -22,7 +22,7 @@ import (
 // in the fallback language, and only text neither language has stays in the
 // original language.
 //
-// Only base-row (canonical) writes are filled. A localization row left empty
+// Only canonical writes are filled. A localization row left empty
 // falls back to the base row when read, and AI translation keeps treating it
 // as missing, so foreign text is dropped from localization writes instead.
 
@@ -196,8 +196,8 @@ type fallbackSources struct {
 type fallbackText struct {
 	language string
 	policy   fallbackPolicy
-	// fillEmpty is set when the write merges fill-empty: any stored text,
-	// even a stand-in, stays, so a gap with stored text is not worth a fetch.
+	// fillEmpty is set when the write merges fill-empty: a gap with stored
+	// text, even a stand-in, is not worth a fetch.
 	fillEmpty bool
 	// item is nil when the item had no gap to fill.
 	item     *MetadataResult
@@ -244,7 +244,7 @@ func childGaps(seasons []SeasonResult, episodes []EpisodeResult, requested strin
 }
 
 // blockingStoredText is the stored text that keeps a fetch from being worth
-// it: any text under a fill-empty merge, which never replaces it, and real
+// it: any text under a fill-empty merge, which mostly keeps it, and real
 // text otherwise, which a stand-in from the provider would only overwrite.
 func (f *fallbackText) blockingStoredText(text string, number int) string {
 	if f.fillEmpty {
@@ -722,7 +722,7 @@ func fillChildText(text, language *string, missing bool, fallback, stored, fallb
 }
 
 // dropForeignChildText empties season and episode text a provider marked as
-// another language, for a write to localization rows while the fallback is
+// another language, for a write that is not canonical while the fallback is
 // on: that text is no translation, and an empty row falls back to the base
 // row when read. With the fallback off the original language is wanted, so
 // the rows keep it as before.
