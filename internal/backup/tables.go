@@ -127,4 +127,5 @@ var serverStateTables = strings.Fields(`
 	webhook_sync_event_logs webhook_sync_item_state
 	backup_restore_followups backup_restored_accounts backup_restored_profiles
 	media_issue_tracker_shares request_system_actions
+	request_system_turns request_system_library request_system_events request_system_notices
 `)

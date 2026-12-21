@@ -1,0 +1,392 @@
+package library
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
+	contract "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/requestsystem"
+
+	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/requestsystem"
+)
+
+const (
+	mediaMovie  = "movie"
+	mediaSeries = "series"
+)
+
+// ErrInvalidFactsRequest reports a call the plugin should not have made.
+var ErrInvalidFactsRequest = errors.New("invalid library facts request")
+
+// Scopes resolves what a profile may see. *access.Resolver implements it.
+type Scopes interface {
+	Resolve(ctx context.Context, input access.ResolveInput) (access.Scope, error)
+}
+
+// Facts answers GetLibraryFacts.
+type Facts struct {
+	pool   *pgxpool.Pool
+	scopes Scopes
+}
+
+// NewFacts creates the reader. scopes should be the resolver catalog requests
+// use, so a plugin never learns of a title its viewer could not open.
+func NewFacts(pool *pgxpool.Pool, scopes Scopes) *Facts {
+	return &Facts{pool: pool, scopes: scopes}
+}
+
+// GetLibraryFacts reports, for each title in order, the files present in
+// enabled libraries. A title is found by any of its external IDs, and every
+// catalog item that is this title counts. With an account and profile the
+// answer covers only what that profile may see; for someone who does not
+// exist that is nothing.
+//
+// It runs at most seven queries whatever the number of titles, beside
+// resolving the person's access.
+func (f *Facts) GetLibraryFacts(ctx context.Context, req *pluginv1.GetLibraryFactsRequest) (*pluginv1.GetLibraryFactsResponse, error) {
+	titles := req.GetTitles()
+	if len(titles) > contract.MaxFactTitles {
+		return nil, fmt.Errorf("%w: at most %d titles", ErrInvalidFactsRequest, contract.MaxFactTitles)
+	}
+	if (req.GetAccountId() == "") != (req.GetProfileId() == "") {
+		return nil, fmt.Errorf("%w: account_id and profile_id go together", ErrInvalidFactsRequest)
+	}
+	response := &pluginv1.GetLibraryFactsResponse{Titles: make([]*pluginv1.LibraryTitleFacts, len(titles))}
+	for i := range titles {
+		response.Titles[i] = &pluginv1.LibraryTitleFacts{}
+	}
+	var viewer *access.Scope
+	if req.GetAccountId() != "" {
+		account, err := strconv.Atoi(req.GetAccountId())
+		if err != nil || account <= 0 {
+			return response, nil
+		}
+		// Before the transaction: the resolver reads through the pool.
+		viewer, err = resolveScope(ctx, f.pool, f.scopes, requestsystem.Person{AccountID: account, ProfileID: req.GetProfileId()})
+		if err != nil {
+			return nil, err
+		}
+		if viewer == nil {
+			return response, nil
+		}
+	}
+	// One snapshot, so an item merged between two queries is not lost.
+	err := pgx.BeginTxFunc(ctx, f.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		holdings, err := read(ctx, tx, titles, viewer)
+		for i := range holdings {
+			response.Titles[i] = holdings[i].facts()
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return response, nil
+}
+
+// resolveScope returns what a profile may see now, or nil for a person who
+// does not exist. A scope it could not work out in full is an error, never a
+// wider answer.
+func resolveScope(ctx context.Context, db querier, scopes Scopes, person requestsystem.Person) (*access.Scope, error) {
+	// The resolver answers a missing account with a plain error.
+	var exists bool
+	if err := db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM user_profiles WHERE user_id = $1 AND id = $2)`,
+		person.AccountID, person.ProfileID).Scan(&exists); err != nil {
+		return nil, fmt.Errorf("reading a requester: %w", err)
+	}
+	if !exists {
+		return nil, nil
+	}
+	scope, err := scopes.Resolve(ctx, access.ResolveInput{UserID: person.AccountID, ProfileID: person.ProfileID, SkipPINVerification: true})
+	switch {
+	case errors.Is(err, access.ErrProfileNotFound), errors.Is(err, access.ErrProfileUnverified):
+		return nil, nil
+	case err != nil:
+		return nil, fmt.Errorf("resolving a requester's access: %w", err)
+	case scope.PreferencesDegraded:
+		// It lacks the libraries the profile hid.
+		return nil, errors.New("resolving a requester's access: viewer preferences are unavailable")
+	}
+	return &scope, nil
+}
+
+// querier is the pool or a transaction.
+type querier interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// episode is an episode of a title, from every catalog item that is the title.
+type episode struct {
+	airDate string
+	files   []*pluginv1.LibraryFileFacts
+}
+
+type place struct{ season, episode int32 }
+
+// holding is what the library has of one title.
+type holding struct {
+	mediaType string
+	items     []string // the catalog items it was found as, sorted
+	// files are a movie's, or a series' that no episode is known for yet.
+	files    []*pluginv1.LibraryFileFacts
+	episodes map[place]*episode
+}
+
+func (h *holding) facts() *pluginv1.LibraryTitleFacts {
+	out := &pluginv1.LibraryTitleFacts{Present: len(h.files) > 0}
+	if h.mediaType == mediaMovie {
+		out.Files = h.files
+		return out
+	}
+	// A series nothing of which is visible says nothing about its seasons.
+	for _, e := range h.episodes {
+		out.Present = out.Present || len(e.files) > 0
+	}
+	if !out.Present {
+		return out
+	}
+	for _, at := range slices.SortedFunc(maps.Keys(h.episodes), func(a, b place) int {
+		return cmp.Or(cmp.Compare(a.season, b.season), cmp.Compare(a.episode, b.episode))
+	}) {
+		if len(out.Seasons) == 0 || out.Seasons[len(out.Seasons)-1].Number != at.season {
+			out.Seasons = append(out.Seasons, &pluginv1.LibrarySeasonFacts{Number: at.season})
+		}
+		season := out.Seasons[len(out.Seasons)-1]
+		season.Episodes = append(season.Episodes, &pluginv1.LibraryEpisodeFacts{
+			Number: at.episode, AirDate: h.episodes[at].airDate, Files: h.episodes[at].files,
+		})
+	}
+	return out
+}
+
+// read returns what the library holds of each title for a viewer, or for the
+// whole server without one.
+func read(ctx context.Context, tx pgx.Tx, titles []*pluginv1.RequestTitle, viewer *access.Scope) ([]*holding, error) {
+	out, err := resolve(ctx, tx, titles)
+	if err != nil {
+		return nil, err
+	}
+	filter := catalog.AccessFilter{}
+	if viewer != nil {
+		visible, err := catalog.FilterAccessibleContentIDsInTransaction(ctx, tx, itemsOf(out, ""),
+			viewer.AllowedLibraryIDs, viewer.DisabledLibraryIDs, viewer.MaturityLimits)
+		if err != nil {
+			return nil, fmt.Errorf("checking a requester's access: %w", err)
+		}
+		for _, h := range out {
+			h.items = slices.DeleteFunc(h.items, func(id string) bool { return !visible[id] })
+		}
+		filter = catalog.AccessFilter{
+			AllowedLibraryIDs: viewer.AllowedLibraryIDs, DisabledLibraryIDs: viewer.DisabledLibraryIDs,
+			MaxPlaybackQuality: viewer.MaxPlaybackQuality,
+		}
+	}
+
+	// Every episode the provider lists, with or without a file. An unlisted
+	// one is there only for its file.
+	rows, err := tx.Query(ctx, `
+		SELECT series_id, season_number, episode_number, COALESCE(air_date::text, '')
+		FROM episodes WHERE series_id = ANY($1) AND NOT unlisted`, itemsOf(out, mediaSeries))
+	if err != nil {
+		return nil, fmt.Errorf("reading requested episodes: %w", err)
+	}
+	owners := ownersOf(out)
+	var item, airDate string
+	var at place
+	if _, err := pgx.ForEachRow(rows, []any{&item, &at.season, &at.episode, &airDate}, func() error {
+		for _, h := range owners[item] {
+			e := h.at(at)
+			e.airDate = cmp.Or(e.airDate, airDate)
+		}
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("reading requested episodes: %w", err)
+	}
+	found, err := files(ctx, tx, itemsOf(out, ""), itemsOf(out, mediaSeries), enabledLibraries, filter)
+	if err != nil {
+		return nil, err
+	}
+	for _, file := range found {
+		facts := &pluginv1.LibraryFileFacts{Height: file.height, AudioLanguages: file.languages}
+		for _, h := range owners[file.item] {
+			if file.episode == nil {
+				h.files = append(h.files, facts)
+				continue
+			}
+			e := h.at(*file.episode)
+			e.airDate = cmp.Or(e.airDate, file.airDate)
+			e.files = append(e.files, facts)
+		}
+	}
+	return out, nil
+}
+
+func (h *holding) at(at place) *episode {
+	if h.episodes[at] == nil {
+		if h.episodes == nil {
+			h.episodes = map[place]*episode{}
+		}
+		h.episodes[at] = &episode{}
+	}
+	return h.episodes[at]
+}
+
+// resolve finds the catalog items of each title by any of its external IDs,
+// in enabled libraries, under the identity rules the built-in request system
+// uses: an item whose own IDs name another title is not a match.
+func resolve(ctx context.Context, db querier, titles []*pluginv1.RequestTitle) ([]*holding, error) {
+	out := make([]*holding, len(titles))
+	var aliases []catalog.ProviderAlias
+	for i, title := range titles {
+		out[i] = &holding{mediaType: title.GetMediaType()}
+		if out[i].mediaType != mediaMovie && out[i].mediaType != mediaSeries {
+			continue
+		}
+		for provider, id := range title.GetExternalIds() {
+			aliases = append(aliases, catalog.ProviderAlias{Key: int64(i), MediaType: title.GetMediaType(), Provider: provider, ProviderID: id})
+		}
+	}
+	items, err := catalog.ResolveProviderAliasesOn(ctx, db, aliases)
+	if err != nil {
+		return nil, fmt.Errorf("finding requested titles: %w", err)
+	}
+	for i, ids := range items {
+		out[i].items = slices.Compact(slices.Sorted(slices.Values(ids)))
+	}
+	return out, nil
+}
+
+// itemsOf returns the catalog items of these titles, of one media type or all.
+func itemsOf(holdings []*holding, mediaType string) []string {
+	ids := []string{}
+	for _, h := range holdings {
+		if mediaType == "" || h.mediaType == mediaType {
+			ids = append(ids, h.items...)
+		}
+	}
+	slices.Sort(ids)
+	return slices.Compact(ids)
+}
+
+func ownersOf(holdings []*holding) map[string][]*holding {
+	owners := make(map[string][]*holding, len(holdings))
+	for _, h := range holdings {
+		for _, id := range h.items {
+			owners[id] = append(owners[id], h)
+		}
+	}
+	return owners
+}
+
+// file is one present file and what it is a copy of.
+type file struct {
+	item      string // movie or series
+	episode   *place // nil for a movie, and for a file of no known episode
+	airDate   string
+	height    int32
+	languages []string
+}
+
+const (
+	enabledLibraries  = "mf.media_folder_id = ANY(ARRAY(SELECT id FROM media_folders WHERE enabled))"
+	disabledLibraries = "mf.media_folder_id = ANY(ARRAY(SELECT id FROM media_folders WHERE NOT enabled))"
+)
+
+// files returns the present files of catalog items. series names those among
+// items that are series. An episode has the files linked to it and the
+// multi-episode files that span it.
+func files(ctx context.Context, db querier, items, series []string, libraries string, filter catalog.AccessFilter) ([]file, error) {
+	if len(items) == 0 {
+		return nil, nil
+	}
+	conditions, args := catalog.MediaFileAccessSQL("mf", filter, []any{items})
+	where := strings.Join(append(conditions, "mf.missing_since IS NULL", libraries), " AND ")
+	out, _, err := collectFiles(ctx, db, `
+		SELECT mf.content_id, NULL::int, NULL::int, '', COALESCE(mf.resolution, ''), COALESCE(mf.audio_language_codes, '{}'), false
+		FROM media_files mf
+		WHERE mf.content_id = ANY($1) AND mf.episode_id IS NULL AND mf.extra_id IS NULL AND `+where, args)
+	if err != nil || len(series) == 0 {
+		return out, err
+	}
+
+	args[0] = series
+	linked, spanning, err := collectFiles(ctx, db, `
+		SELECT e.series_id, e.season_number, e.episode_number, COALESCE(e.air_date::text, ''),
+			COALESCE(mf.resolution, ''), COALESCE(mf.audio_language_codes, '{}'), COALESCE(mf.multi_episode_end > mf.multi_episode_start, false)
+		FROM episodes e JOIN media_files mf ON mf.episode_id = e.content_id
+		WHERE e.series_id = ANY($1) AND `+where, args)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, linked...)
+	if len(spanning) == 0 {
+		return out, nil
+	}
+	// Few series have such files, and finding what they span is dear, so only
+	// those are asked about. This is the rule playback and badges use.
+	var candidates []string
+	if err := db.QueryRow(ctx, `SELECT COALESCE(array_agg(content_id), '{}') FROM episodes WHERE series_id = ANY($1)`, spanning).Scan(&candidates); err != nil {
+		return nil, fmt.Errorf("reading episodes of multi-episode files: %w", err)
+	}
+	args[0] = candidates
+	spanned, _, err := collectFiles(ctx, db, `
+		SELECT e.series_id, e.season_number, e.episode_number, COALESCE(e.air_date::text, ''),
+			COALESCE(mf.resolution, ''), COALESCE(mf.audio_language_codes, '{}'), false
+		FROM (`+catalog.ServedEpisodeFilesSQL+`) served(episode_id, file_id)
+		JOIN episodes e ON e.content_id = served.episode_id
+		JOIN media_files mf ON mf.id = served.file_id AND mf.episode_id <> e.content_id
+		WHERE `+where, args)
+	return append(out, spanned...), err
+}
+
+// collectFiles reads one files query, and which series have files that span
+// episodes.
+func collectFiles(ctx context.Context, db querier, query string, args []any) (out []file, spanning []string, err error) {
+	rows, err := db.Query(ctx, query, args...)
+	if err != nil {
+		return nil, nil, fmt.Errorf("reading requested files: %w", err)
+	}
+	var next file
+	var season, number *int32
+	var resolution string
+	var spans bool
+	_, err = pgx.ForEachRow(rows, []any{&next.item, &season, &number, &next.airDate, &resolution, &next.languages, &spans}, func() error {
+		found := next
+		if season != nil && number != nil {
+			found.episode = &place{*season, *number}
+		}
+		found.height = heightOf(resolution)
+		found.languages = slices.Compact(slices.Sorted(slices.Values(next.languages)))
+		out = append(out, found)
+		if spans && !slices.Contains(spanning, found.item) {
+			spanning = append(spanning, found.item)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, nil, fmt.Errorf("reading requested files: %w", err)
+	}
+	return out, spanning, nil
+}
+
+// heightOf turns the scanner's resolution label into lines. The label, not
+// the frame's own height: a widescreen 4K film has 1600 lines and is 2160p.
+func heightOf(resolution string) int32 {
+	n, err := strconv.ParseInt(strings.TrimSuffix(strings.ToLower(strings.TrimSpace(resolution)), "p"), 10, 32)
+	if err != nil || n < 0 {
+		return 0
+	}
+	return int32(n)
+}

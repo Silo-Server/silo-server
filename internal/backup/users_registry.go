@@ -167,6 +167,8 @@ var excludedUserTables = map[string]string{
 	"request_system_records":           excludedRequests,
 	"request_system_usage":             excludedRequests,
 	"request_system_actions":           excludedRequests,
+	"request_system_events":            excludedRequests,
+	"request_system_notices":           excludedRequests,
 	"media_issue_reports":              "reported issues belong to the server's queue, not the profile",
 	"media_issue_tracker_shares":       "issue reporting's daily limit on this server",
 	"request_user_limits":              "request limits are administered per server",
