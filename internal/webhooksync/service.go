@@ -341,10 +341,11 @@ func (s *Service) ProcessWebhookBounded(ctx context.Context, secret string, r *h
 	// A new playback lets the next completion count as another watch. Its item
 	// state is keyed by the external IDs, so it needs no metadata or match.
 	if event.Action == ActionPlaybackStarted {
-		state, err := s.repo.GetItemState(ctx, conn.ID, event.UserID, event.ExternalItemID)
+		state, unlock, err := s.repo.LockItemState(ctx, conn.ID, event.UserID, event.ExternalItemID)
 		if err != nil {
 			return s.failWebhook(ctx, conn.ID, result, err, "Failed to load existing item state")
 		}
+		defer unlock()
 		if state != nil && state.LastCompleted {
 			state.LastCompleted = false
 			if err := s.repo.UpsertItemState(ctx, *state); err != nil {
@@ -371,10 +372,11 @@ func (s *Service) ProcessWebhookBounded(ctx context.Context, secret string, r *h
 
 	switch event.Action {
 	case ActionMarkUnplayed:
-		state, err := s.repo.GetItemState(ctx, conn.ID, event.UserID, event.ExternalItemID)
+		state, unlock, err := s.repo.LockItemState(ctx, conn.ID, event.UserID, event.ExternalItemID)
 		if err != nil {
 			return s.failWebhook(ctx, conn.ID, result, err, "Failed to load existing item state")
 		}
+		defer unlock()
 		if state != nil && !event.OccurredAt.After(state.LastEventAt) {
 			result.Outcome = OutcomeSkipped
 			result.Summary = "Skipped stale mark-unplayed event"
@@ -436,10 +438,11 @@ func (s *Service) ProcessWebhookBounded(ctx context.Context, secret string, r *h
 		return result, nil
 	}
 
-	state, err := s.repo.GetItemState(ctx, conn.ID, event.UserID, event.ExternalItemID)
+	state, unlock, err := s.repo.LockItemState(ctx, conn.ID, event.UserID, event.ExternalItemID)
 	if err != nil {
 		return s.failWebhook(ctx, conn.ID, result, err, "Failed to load existing item state")
 	}
+	defer unlock()
 	applied := ItemState{
 		ConnectionID:       conn.ID,
 		ExternalUserID:     event.UserID,
