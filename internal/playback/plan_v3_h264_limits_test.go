@@ -121,3 +121,18 @@ func TestH264TranscodeIgnoresImplausibleFrameRate(t *testing.T) {
 		}
 	}
 }
+
+// The same stored rate must not cost a download its size, or leave a decoder
+// that lists levels without one.
+func TestDownloadClassIgnoresImplausibleFrameRate(t *testing.T) {
+	source := SourceDescriptorV3{Width: 1920, Height: 1080, BitrateKbps: 30000, VideoCodec: "hevc"}
+	decoder := downloadDecoder{maxLevel: 41}
+	want, fits := downloadLadderClass(source, decoder, 10000, "h264", 0)
+	if !fits || want != 1080 {
+		t.Fatalf("unknown rate gives class %d (fits %v), want 1080", want, fits)
+	}
+	source.FrameRate = 90000
+	if got, fits := downloadLadderClass(source, decoder, 10000, "h264", 0); !fits || got != want {
+		t.Errorf("90000 fps gives class %d (fits %v), want %d", got, fits, want)
+	}
+}
