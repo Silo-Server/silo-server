@@ -3,6 +3,7 @@
  * reusing the buffers the page hands back.
  */
 import type { EnginePlaneFrame } from "./protocol";
+import type { SoftwareHEVCFrame } from "./softwareHEVC";
 
 /** Buffers the page returned after drawing, for the next copies. */
 export const planePool: ArrayBuffer[] = [];
@@ -14,6 +15,13 @@ export function planeBuffer(size: number): ArrayBuffer {
   const index = planePool.findIndex((buffer) => buffer.byteLength >= size);
   if (index >= 0) return planePool.splice(index, 1)[0]!;
   return new ArrayBuffer(size);
+}
+
+/** Drops a decoded picture nobody will show, keeping its buffer for the next
+ * one. The pool needs no more buffers than the page can hold pictures. */
+export function discardSoftwareFrame(picture: SoftwareHEVCFrame): void {
+  if (picture.kind === "frame") picture.frame.close();
+  else if (planePool.length < 6) planePool.push(picture.planes.buffer);
 }
 
 /**
