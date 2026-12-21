@@ -51,6 +51,11 @@ type Repository interface {
 	MarkListItemRemoteRemoved(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, removedAt time.Time) error
 	MarkListItemLocalRemoved(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, removedAt time.Time) error
 	MarkListItemError(ctx context.Context, connectionID string, kind ListKind, mediaItemID, lastError string) error
+	// SettleUnsendableListItemExport takes a pending export the run can't send
+	// out of the pending set: as a local removal when the item is off the
+	// local list, otherwise with reason as its error, which the next run's
+	// UpsertListItemStates clears once the item can be sent.
+	SettleUnsendableListItemExport(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, at time.Time, reason string) error
 	// SetListItemProviderKey changes only a row's provider key, so it can't
 	// undo a presence change written after the caller read the row.
 	SetListItemProviderKey(ctx context.Context, connectionID string, kind ListKind, mediaItemID, key string) error
@@ -1815,10 +1820,6 @@ func (r *PostgresRepository) MarkListItemRemoteRemoved(ctx context.Context, conn
 }
 
 func (r *PostgresRepository) MarkListItemLocalRemoved(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, removedAt time.Time) error {
-	localTable := "user_favorites"
-	if kind == ListKindWatchlist {
-		localTable = "user_watchlist"
-	}
 	_, err := r.pool.Exec(ctx, `
 		UPDATE watch_provider_list_items w
 		SET local_present = false,
@@ -1831,7 +1832,7 @@ func (r *PostgresRepository) MarkListItemLocalRemoved(ctx context.Context, conne
 		  AND NOT EXISTS (
 			SELECT 1
 			FROM watch_provider_connections c
-			JOIN `+localTable+` l
+			JOIN `+localListTable(kind)+` l
 			  ON l.user_id = c.user_id
 			 AND l.profile_id = c.profile_id
 			WHERE c.id = w.connection_id
@@ -1854,6 +1855,47 @@ func (r *PostgresRepository) MarkListItemError(ctx context.Context, connectionID
 		return fmt.Errorf("mark list item error: %w", err)
 	}
 	return nil
+}
+
+// SettleUnsendableListItemExport changes the row only while it is still
+// pending, so it can't undo a removal or an export recorded meanwhile.
+func (r *PostgresRepository) SettleUnsendableListItemExport(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, at time.Time, reason string) error {
+	_, err := r.pool.Exec(ctx, `
+		UPDATE watch_provider_list_items w
+		SET local_present = l.present,
+			last_removed_local_at = CASE WHEN l.present THEN w.last_removed_local_at ELSE $4 END,
+			last_error = CASE WHEN l.present THEN $5 ELSE '' END,
+			updated_at = now()
+		FROM (
+			SELECT EXISTS (
+				SELECT 1
+				FROM watch_provider_connections c
+				JOIN `+localListTable(kind)+` l
+				  ON l.user_id = c.user_id
+				 AND l.profile_id = c.profile_id
+				WHERE c.id = $1::uuid
+				  AND l.media_item_id = $3
+			) AS present
+		) l
+		WHERE w.connection_id = $1::uuid
+		  AND w.list_kind = $2
+		  AND w.media_item_id = $3
+		  AND w.local_present = true
+		  AND w.remote_present = false
+		  AND w.last_error = ''
+	`, connectionID, string(kind), mediaItemID, at, reason)
+	if err != nil {
+		return fmt.Errorf("settle unsendable list item export: %w", err)
+	}
+	return nil
+}
+
+// localListTable is the table that holds the profile's local list of kind.
+func localListTable(kind ListKind) string {
+	if kind == ListKindWatchlist {
+		return "user_watchlist"
+	}
+	return "user_favorites"
 }
 
 func (r *PostgresRepository) SetListItemProviderKey(ctx context.Context, connectionID string, kind ListKind, mediaItemID, key string) error {

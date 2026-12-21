@@ -2,8 +2,10 @@ package watchsync
 
 import (
 	"context"
+	"errors"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -534,5 +536,351 @@ func testOneWayImportRemovalsOffDB(t *testing.T) {
 	}
 	if len(providerRemoved) != 0 {
 		t.Fatalf("provider removals = %v, want none when removal sync is off", providerRemoved)
+	}
+}
+
+// listAccountStub is a provider account whose favorites and watchlist hold
+// listed, so consecutive syncs see what earlier ones changed. Both lists share
+// the set; a test enables one of them on its connections.
+type listAccountStub struct {
+	key    string
+	listed map[string]time.Time // TMDB ID to when it was listed
+	// beforeExport runs ahead of each export and can fail it.
+	beforeExport func([]LocalFavorite) error
+	removed      []string
+}
+
+func (p *listAccountStub) Key() string         { return p.key }
+func (p *listAccountStub) DisplayName() string { return p.key }
+func (p *listAccountStub) AuthMethod() string  { return AuthMethodAPIKey }
+func (p *listAccountStub) Capabilities() Capabilities {
+	return Capabilities{
+		ImportFavorites: true, ExportFavorites: true, RemoveFavorites: true,
+		ImportWatchlist: true, ExportWatchlist: true, RemoveWatchlist: true,
+	}
+}
+
+func (p *listAccountStub) FetchFavorites(context.Context, ServerConfig, Connection) ([]RemoteFavorite, error) {
+	rows := make([]RemoteFavorite, 0, len(p.listed))
+	for id, at := range p.listed {
+		rows = append(rows, RemoteFavorite{ProviderItemKey: "tmdb:" + id, Kind: historyimport.KindMovie, TMDBID: id, FavoritedAt: at})
+	}
+	return rows, nil
+}
+
+func (p *listAccountStub) ExportFavorites(_ context.Context, _ ServerConfig, _ Connection, items []LocalFavorite) (ExportResult, error) {
+	if p.beforeExport != nil {
+		if err := p.beforeExport(items); err != nil {
+			return ExportResult{}, err
+		}
+	}
+	var result ExportResult
+	for _, item := range items {
+		p.listed[item.TMDBID] = item.FavoritedAt
+		result.Sent = append(result.Sent, item.MediaItemID)
+	}
+	return result, nil
+}
+
+func (p *listAccountStub) RemoveFavorites(_ context.Context, _ ServerConfig, _ Connection, items []LocalFavorite) (ExportResult, error) {
+	var result ExportResult
+	for _, item := range items {
+		delete(p.listed, strings.TrimPrefix(item.ProviderItemKey, "tmdb:"))
+		p.removed = append(p.removed, item.MediaItemID)
+		result.Sent = append(result.Sent, item.MediaItemID)
+	}
+	return result, nil
+}
+
+func (p *listAccountStub) FetchWatchlist(ctx context.Context, cfg ServerConfig, conn Connection) ([]RemoteFavorite, error) {
+	return p.FetchFavorites(ctx, cfg, conn)
+}
+
+func (p *listAccountStub) ExportWatchlist(ctx context.Context, cfg ServerConfig, conn Connection, items []LocalFavorite) (ExportResult, error) {
+	return p.ExportFavorites(ctx, cfg, conn, items)
+}
+
+func (p *listAccountStub) RemoveWatchlist(ctx context.Context, cfg ServerConfig, conn Connection, items []LocalFavorite) (ExportResult, error) {
+	return p.RemoveFavorites(ctx, cfg, conn, items)
+}
+
+// listConnection has every flow of one list enabled, and no other list.
+func listConnection(provider string, kind ListKind) Connection {
+	if kind == ListKindWatchlist {
+		return Connection{Provider: provider, ImportWatchlistEnabled: true, ExportWatchlistEnabled: true, SyncWatchlistRemovalsEnabled: true}
+	}
+	return Connection{Provider: provider, ImportFavoritesEnabled: true, ExportFavoritesEnabled: true, SyncFavoriteRemovalsEnabled: true}
+}
+
+func (h *pgListRemovalHarness) setTMDBID(t *testing.T, id, tmdbID string) {
+	t.Helper()
+	if _, err := h.pool.Exec(t.Context(), "UPDATE media_items SET tmdb_id = NULLIF($2, '') WHERE content_id = $1", id, tmdbID); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (h *pgListRemovalHarness) addLocal(t *testing.T, kind ListKind, id string, at time.Time) {
+	t.Helper()
+	add := h.store.AddFavoriteAt
+	if kind == ListKindWatchlist {
+		add = h.store.AddToWatchlistAt
+	}
+	if _, err := add(t.Context(), h.profileID, id, at); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (h *pgListRemovalHarness) removeLocal(t *testing.T, kind ListKind, id string) {
+	t.Helper()
+	remove := h.store.RemoveFavorite
+	if kind == ListKindWatchlist {
+		remove = h.store.RemoveFromWatchlist
+	}
+	if removed, err := remove(t.Context(), h.profileID, id); err != nil || !removed {
+		t.Fatalf("remove %s from %s = (%v, %v), want (true, nil)", id, kind, removed, err)
+	}
+}
+
+func (h *pgListRemovalHarness) isLocal(t *testing.T, kind ListKind, id string) bool {
+	t.Helper()
+	present := h.store.IsFavorite
+	if kind == ListKindWatchlist {
+		present = h.store.InWatchlist
+	}
+	ok, err := present(t.Context(), h.profileID, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ok
+}
+
+// syncWithin fails the test when a sync does not end on its own.
+func syncWithin(t *testing.T, svc *Service, conn Connection) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	err := svc.SyncConnection(ctx, conn, "scheduled")
+	if ctx.Err() != nil {
+		t.Fatalf("sync of %s did not end: %v", conn.Provider, err)
+	}
+	if err != nil {
+		t.Fatalf("sync of %s: %v", conn.Provider, err)
+	}
+}
+
+// A pending export the run can't send leaves the pending set, so the sync
+// ends, and goes out on a later sync once it can be sent.
+func TestUnsendableListExportEndsAndRecoversDB(t *testing.T) {
+	t.Run("favorite without provider IDs", func(t *testing.T) { testExportWithoutProviderIDsDB(t, ListKindFavorites) })
+	t.Run("watchlist item without provider IDs", func(t *testing.T) { testExportWithoutProviderIDsDB(t, ListKindWatchlist) })
+	t.Run("deleted catalog item", testExportOfDeletedCatalogItemDB)
+	t.Run("item added during the run whose own export fails", testExportOfItemAddedDuringRunDB)
+	t.Run("item off the local list is a local removal", testExportOfItemOffLocalListDB)
+}
+
+// exportOnlySync connects an account that lists nothing, with import off: what
+// an import adds or removes is not under test.
+func exportOnlySync(t *testing.T, kind ListKind) (*pgListRemovalHarness, *Service, Connection, *listAccountStub) {
+	t.Helper()
+	h := newPGListRemovalHarness(t)
+	account := &listAccountStub{key: "plugin:4:list", listed: map[string]time.Time{}}
+	conn := listConnection(account.key, kind)
+	conn.ImportFavoritesEnabled, conn.ImportWatchlistEnabled = false, false
+	conn = h.newConnection(t, conn)
+	svc := NewService(h.repo, registryWith(t, account)).
+		WithMatcher(byKeyMatcher{}).
+		WithUserStoreProvider(staticStoreProvider{store: h.store})
+	return h, svc, conn, account
+}
+
+// seedPendingExport gives the item a row the provider lacks.
+func (h *pgListRemovalHarness) seedPendingExport(t *testing.T, conn Connection, kind ListKind, id string) {
+	t.Helper()
+	at := time.Now().UTC().Add(-time.Hour)
+	h.seedShadow(t, conn.ID, kind, id, "tmdb:601", at)
+	if err := h.repo.MarkListItemRemoteRemoved(t.Context(), conn.ID, kind, id, at); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (h *pgListRemovalHarness) wantHeldOut(t *testing.T, conn Connection, kind ListKind, id string) {
+	t.Helper()
+	if st := h.shadowState(t, conn.ID, kind, id); !st.LocalPresent || st.RemotePresent || st.LastError == "" {
+		t.Fatalf("shadow = %+v, want local_present=true remote_present=false with an error", st)
+	}
+}
+
+func (h *pgListRemovalHarness) wantExported(t *testing.T, conn Connection, kind ListKind, id string) {
+	t.Helper()
+	if st := h.shadowState(t, conn.ID, kind, id); !st.LocalPresent || !st.RemotePresent || st.LastError != "" {
+		t.Fatalf("shadow = %+v, want local_present=true remote_present=true without an error", st)
+	}
+}
+
+func testExportWithoutProviderIDsDB(t *testing.T, kind ListKind) {
+	h, svc, conn, _ := exportOnlySync(t, kind)
+	id := "movie:noids-" + uuid.NewString()
+	h.seedMovie(t, id, "No IDs")
+	h.addLocal(t, kind, id, time.Now().UTC())
+	h.seedPendingExport(t, conn, kind, id)
+
+	syncWithin(t, svc, conn)
+	h.wantHeldOut(t, conn, kind, id)
+
+	h.setTMDBID(t, id, "601")
+	syncWithin(t, svc, conn)
+	h.wantExported(t, conn, kind, id)
+}
+
+func testExportOfDeletedCatalogItemDB(t *testing.T) {
+	h, svc, conn, _ := exportOnlySync(t, ListKindFavorites)
+	id := "movie:gone-" + uuid.NewString()
+	h.seedMovie(t, id, "Gone")
+	h.addLocal(t, ListKindFavorites, id, time.Now().UTC())
+	h.seedPendingExport(t, conn, ListKindFavorites, id)
+	if _, err := h.pool.Exec(t.Context(), "DELETE FROM media_items WHERE content_id = $1", id); err != nil {
+		t.Fatal(err)
+	}
+	if !h.isLocal(t, ListKindFavorites, id) {
+		t.Fatal("the favorite left with its catalog item; the case needs it to stay")
+	}
+
+	syncWithin(t, svc, conn)
+	h.wantHeldOut(t, conn, ListKindFavorites, id)
+
+	h.seedMovie(t, id, "Back")
+	h.setTMDBID(t, id, "601")
+	syncWithin(t, svc, conn)
+	h.wantExported(t, conn, ListKindFavorites, id)
+}
+
+func testExportOfItemAddedDuringRunDB(t *testing.T) {
+	h, svc, conn, account := exportOnlySync(t, ListKindFavorites)
+	first, second := "movie:first-"+uuid.NewString(), "movie:second-"+uuid.NewString()
+	for id, tmdbID := range map[string]string{first: "611", second: "612"} {
+		h.seedMovie(t, id, id)
+		h.setTMDBID(t, id, tmdbID)
+	}
+	h.addLocal(t, ListKindFavorites, first, time.Now().UTC())
+	added := false
+	account.beforeExport = func(items []LocalFavorite) error {
+		if items[0].MediaItemID == second {
+			return errors.New("provider unavailable")
+		}
+		if added {
+			return nil
+		}
+		added = true
+		h.addLocal(t, ListKindFavorites, second, time.Now().UTC())
+		return svc.processLocalListEvent(t.Context(), LocalListEvent{
+			List: ListKindFavorites, Change: ListChangeAdded, UserID: h.userID, ProfileID: h.profileID,
+			Items: []LocalFavorite{{MediaItemID: second, Kind: historyimport.KindMovie, TMDBID: "612"}},
+		})
+	}
+
+	syncWithin(t, svc, conn)
+	h.wantExported(t, conn, ListKindFavorites, first)
+	h.wantHeldOut(t, conn, ListKindFavorites, second)
+
+	account.beforeExport = nil
+	syncWithin(t, svc, conn)
+	h.wantExported(t, conn, ListKindFavorites, second)
+}
+
+func testExportOfItemOffLocalListDB(t *testing.T) {
+	h, svc, conn, _ := exportOnlySync(t, ListKindFavorites)
+	id := "movie:off-" + uuid.NewString()
+	h.seedMovie(t, id, "Off")
+	h.seedPendingExport(t, conn, ListKindFavorites, id)
+
+	syncWithin(t, svc, conn)
+	// A row left local_present would hold back the removal of another item
+	// that shares its provider key.
+	if st := h.shadowState(t, conn.ID, ListKindFavorites, id); st.LocalPresent || st.LastError != "" {
+		t.Fatalf("shadow = %+v, want local_present=false without an error", st)
+	}
+}
+
+// An item that leaves one provider's list leaves the local list, but that is
+// not a removal made in Silo: another provider that still lists it keeps it.
+// A removal made in Silo reaches every provider whose removals sync.
+func TestImportedListRemovalStaysOnItsConnectionDB(t *testing.T) {
+	for _, kind := range []ListKind{ListKindFavorites, ListKindWatchlist} {
+		t.Run(string(kind), func(t *testing.T) {
+			h := newPGListRemovalHarness(t)
+			id := "movie:two-" + uuid.NewString()
+			h.seedMovie(t, id, "Two Providers")
+			h.setTMDBID(t, id, "701")
+			at := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
+			h.addLocal(t, kind, id, at)
+
+			reg := NewRegistry()
+			accounts := make([]*listAccountStub, 0, 3)
+			conns := make([]Connection, 0, 3)
+			for _, key := range []string{"plugin:1:source", "plugin:2:other", "plugin:3:keeps"} {
+				account := &listAccountStub{key: key, listed: map[string]time.Time{"701": at}}
+				if err := reg.Register(account); err != nil {
+					t.Fatal(err)
+				}
+				conn := listConnection(key, kind)
+				if key == "plugin:3:keeps" {
+					// Exports only, with removals off.
+					conn = Connection{Provider: key, ExportFavoritesEnabled: conn.ExportFavoritesEnabled, ExportWatchlistEnabled: conn.ExportWatchlistEnabled}
+				}
+				conn = h.newConnection(t, conn)
+				h.seedShadow(t, conn.ID, kind, id, "tmdb:701", at)
+				accounts, conns = append(accounts, account), append(conns, conn)
+			}
+			source, other, keeps := accounts[0], accounts[1], accounts[2]
+			svc := NewService(h.repo, reg).
+				WithMatcher(byKeyMatcher{byTMDB: map[string]string{"701": id}}).
+				WithUserStoreProvider(staticStoreProvider{store: h.store})
+
+			delete(source.listed, "701")
+			syncWithin(t, svc, conns[0])
+			if h.isLocal(t, kind, id) {
+				t.Fatal("item is still on the local list after the source provider dropped it")
+			}
+			if st := h.shadowState(t, conns[0].ID, kind, id); st.LocalPresent || st.RemotePresent {
+				t.Fatalf("source shadow = %+v, want local_present=false remote_present=false", st)
+			}
+			for _, conn := range conns[1:] {
+				if st := h.shadowState(t, conn.ID, kind, id); !st.LocalPresent || !st.RemotePresent {
+					t.Fatalf("%s shadow = %+v, want it unchanged by the source's import", conn.Provider, st)
+				}
+			}
+
+			for pass := range 3 {
+				for _, conn := range []Connection{conns[1], conns[2], conns[0]} {
+					syncWithin(t, svc, conn)
+				}
+				for _, account := range accounts {
+					if len(account.removed) != 0 {
+						t.Fatalf("pass %d: %s removals = %v, want none", pass, account.key, account.removed)
+					}
+				}
+				if !h.isLocal(t, kind, id) {
+					t.Fatalf("pass %d: item is off the local list while %s lists it", pass, other.key)
+				}
+			}
+
+			h.removeLocal(t, kind, id)
+			for range 2 {
+				for _, conn := range conns {
+					syncWithin(t, svc, conn)
+				}
+			}
+			for _, account := range []*listAccountStub{source, other} {
+				if !slices.Equal(account.removed, []string{id}) {
+					t.Errorf("%s removals = %v, want [%s]", account.key, account.removed, id)
+				}
+			}
+			if len(keeps.removed) != 0 {
+				t.Errorf("%s removals = %v, want none with removals off", keeps.key, keeps.removed)
+			}
+			if h.isLocal(t, kind, id) {
+				t.Error("item removed in Silo is back on the local list")
+			}
+		})
 	}
 }

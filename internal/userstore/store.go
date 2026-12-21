@@ -228,6 +228,13 @@ type UserStore interface {
 	AddPromotedWatchlistEntry(ctx context.Context, profileID, mediaItemID string, addedAt time.Time, source string) (bool, error)
 	RemoveObservedWatchlistEntry(ctx context.Context, profileID, mediaItemID, version string) (bool, error)
 	RemoveFromWatchlist(ctx context.Context, profileID, mediaItemID string) (bool, error)
+	// RemoveSyncedFavorite and RemoveSyncedWatchlistEntry apply a removal a
+	// watch provider connection reported. The profile's other connections did
+	// not see the item leave, so only that connection records the removal;
+	// RemoveFavorite and RemoveFromWatchlist record the profile's own removal
+	// for every connection, which sends it to each provider.
+	RemoveSyncedFavorite(ctx context.Context, profileID, mediaItemID, connectionID string) (bool, error)
+	RemoveSyncedWatchlistEntry(ctx context.Context, profileID, mediaItemID, connectionID string) (bool, error)
 	// ReplaceWatchlistOrder mirrors a provider's watchlist order: the given ids
 	// get sort_index 0..N-1 in order; all other rows reset to added_at ordering.
 	ReplaceWatchlistOrder(ctx context.Context, profileID string, orderedMediaItemIDs []string) error

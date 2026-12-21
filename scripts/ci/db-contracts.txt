@@ -672,6 +672,14 @@
 # reattribution or clobbering concurrent re-adds.
 ./internal/watchsync TestMissedLocalListRemovalDB
 
+# A list export the run can't send leaves the pending set, so a sync ends
+# instead of reading the row forever, and a later sync still sends it.
+./internal/watchsync TestUnsendableListExportEndsAndRecoversDB
+
+# A removal imported from one provider is recorded on that connection alone
+# and never reaches another provider; one made in Silo reaches each of them.
+./internal/watchsync TestImportedListRemovalStaysOnItsConnectionDB
+
 # A sync flow saves only its own bookkeeping: tokens refreshed meanwhile stay,
 # its cursors merge with the stored ones, only a deferral that has ended is
 # cleared, and a connection disconnected meanwhile is not restored.
@@ -1321,6 +1329,7 @@
 ./internal/api/handlers TestApplyWatchedBatchDB
 ./internal/catalog TestLibraryCollectionManualBatchOpsDB
 ./internal/notifications TestDeliveryRepositoryMarkReadBatchDB
+./internal/notifications TestInterestTrackingStoreSyncedRemovalForgetsPromotionDB
 ./internal/userstore/pgstore TestPostgresApplyWatchedBatchAtomicAndConcurrent
 
 # Custom card overlays: CRUD/ETag isolation, diff-only explicit item sync,

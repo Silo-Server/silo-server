@@ -460,6 +460,12 @@ func (s *SQLiteUserStore) RemoveFavorite(_ context.Context, profileID, mediaItem
 	return RemoveFavorite(s.db, profileID, mediaItemID)
 }
 
+// RemoveSyncedFavorite removes the favorite. This database holds no watch
+// provider sync state, so there is no connection to record the removal on.
+func (s *SQLiteUserStore) RemoveSyncedFavorite(_ context.Context, profileID, mediaItemID, _ string) (bool, error) {
+	return RemoveFavorite(s.db, profileID, mediaItemID)
+}
+
 func (s *SQLiteUserStore) ListFavorites(_ context.Context, profileID string, limit, offset int) ([]userstore.Favorite, error) {
 	return ListFavorites(s.db, profileID, limit, offset)
 }
@@ -506,6 +512,11 @@ func (s *SQLiteUserStore) RemoveObservedWatchlistEntry(ctx context.Context, prof
 }
 
 func (s *SQLiteUserStore) RemoveFromWatchlist(_ context.Context, profileID, mediaItemID string) (bool, error) {
+	return RemoveFromWatchlist(s.db, profileID, mediaItemID)
+}
+
+// RemoveSyncedWatchlistEntry removes the entry; see RemoveSyncedFavorite.
+func (s *SQLiteUserStore) RemoveSyncedWatchlistEntry(_ context.Context, profileID, mediaItemID, _ string) (bool, error) {
 	return RemoveFromWatchlist(s.db, profileID, mediaItemID)
 }
 

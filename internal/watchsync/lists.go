@@ -47,8 +47,10 @@ type listBinding struct {
 
 	// Local list operations against the per-user store.
 	// localAdd reports whether the item was new to the local list.
+	// localRemove applies a removal conn's provider reported, which must not
+	// reach the profile's other providers as a removal made in Silo.
 	localAdd     func(ctx context.Context, store userstore.UserStore, profileID, mediaItemID string, at time.Time) (bool, error)
-	localRemove  func(ctx context.Context, store userstore.UserStore, profileID, mediaItemID string) error
+	localRemove  func(ctx context.Context, store userstore.UserStore, conn Connection, mediaItemID string) error
 	localList    func(ctx context.Context, store userstore.UserStore, profileID string, limit, offset int) ([]listRow, error)
 	localPresent func(ctx context.Context, store userstore.UserStore, profileID string, mediaItemIDs []string) (map[string]bool, error)
 
@@ -107,8 +109,8 @@ func (s *Service) favoritesBinding() listBinding {
 		localAdd: func(ctx context.Context, store userstore.UserStore, profileID, mediaItemID string, at time.Time) (bool, error) {
 			return store.AddFavoriteAt(ctx, profileID, mediaItemID, at)
 		},
-		localRemove: func(ctx context.Context, store userstore.UserStore, profileID, mediaItemID string) error {
-			_, err := store.RemoveFavorite(ctx, profileID, mediaItemID)
+		localRemove: func(ctx context.Context, store userstore.UserStore, conn Connection, mediaItemID string) error {
+			_, err := store.RemoveSyncedFavorite(ctx, conn.ProfileID, mediaItemID, conn.ID)
 			return err
 		},
 		localList: func(ctx context.Context, store userstore.UserStore, profileID string, limit, offset int) ([]listRow, error) {
@@ -179,8 +181,8 @@ func (s *Service) watchlistBinding() listBinding {
 		localAdd: func(ctx context.Context, store userstore.UserStore, profileID, mediaItemID string, at time.Time) (bool, error) {
 			return store.AddToWatchlistAt(ctx, profileID, mediaItemID, at)
 		},
-		localRemove: func(ctx context.Context, store userstore.UserStore, profileID, mediaItemID string) error {
-			_, err := store.RemoveFromWatchlist(ctx, profileID, mediaItemID)
+		localRemove: func(ctx context.Context, store userstore.UserStore, conn Connection, mediaItemID string) error {
+			_, err := store.RemoveSyncedWatchlistEntry(ctx, conn.ProfileID, mediaItemID, conn.ID)
 			return err
 		},
 		localList: func(ctx context.Context, store userstore.UserStore, profileID string, limit, offset int) ([]listRow, error) {
@@ -637,7 +639,12 @@ func (s *Service) exportList(ctx context.Context, conn Connection, cfg ServerCon
 		for _, state := range pending {
 			item, ok := byMedia[state.MediaItemID]
 			if !ok {
-				if err := s.repo.MarkListItemLocalRemoved(ctx, conn.ID, b.kind, state.MediaItemID, s.now()); err != nil {
+				// The item left the local list, has nothing to send the
+				// provider (no provider IDs, or no catalog item), or joined the
+				// list after this run read it. Either way the row must leave
+				// the pending set, or this loop would read it again forever.
+				reason := string(b.kind) + " item could not be exported"
+				if err := s.repo.SettleUnsendableListItemExport(ctx, conn.ID, b.kind, state.MediaItemID, s.now(), reason); err != nil {
 					return result, err
 				}
 				continue

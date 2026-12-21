@@ -660,6 +660,29 @@ func (r *serviceFakeRepo) MarkListItemLocalRemoved(_ context.Context, connection
 	return nil
 }
 
+func (r *serviceFakeRepo) MarkListItemError(_ context.Context, connectionID string, kind ListKind, mediaItemID, lastError string) error {
+	r.markListItem(connectionID, kind, mediaItemID, func(s *ListItemState) {
+		s.LastError = lastError
+	})
+	return nil
+}
+
+// SettleUnsendableListItemExport takes the off-list branch: the fake has no
+// local list to look the item up on.
+func (r *serviceFakeRepo) SettleUnsendableListItemExport(ctx context.Context, connectionID string, kind ListKind, mediaItemID string, at time.Time, _ string) error {
+	return r.MarkListItemLocalRemoved(ctx, connectionID, kind, mediaItemID, at)
+}
+
+func (r *serviceFakeRepo) ListRatingEventConnections(_ context.Context, userID int, profileID string) ([]Connection, error) {
+	var conns []Connection
+	for _, conn := range r.connections {
+		if conn.UserID == userID && conn.ProfileID == profileID && conn.ExportRatingsEnabled {
+			conns = append(conns, cloneConnectionForTest(conn))
+		}
+	}
+	return conns, nil
+}
+
 func (r *serviceFakeRepo) ListRatingSyncStates(_ context.Context, connectionID, providerAccountID string, mediaItemIDs []string) ([]RatingSyncState, error) {
 	var states []RatingSyncState
 	for _, state := range r.ratingStates {

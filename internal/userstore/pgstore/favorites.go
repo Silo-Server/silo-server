@@ -50,6 +50,16 @@ func (s *PostgresUserStore) AddFavoriteAt(ctx context.Context, profileID, mediaI
 }
 
 func (s *PostgresUserStore) RemoveFavorite(ctx context.Context, profileID, mediaItemID string) (bool, error) {
+	return s.removeFavorite(ctx, profileID, mediaItemID, nil)
+}
+
+func (s *PostgresUserStore) RemoveSyncedFavorite(ctx context.Context, profileID, mediaItemID, connectionID string) (bool, error) {
+	return s.removeFavorite(ctx, profileID, mediaItemID, &connectionID)
+}
+
+// removeFavorite deletes the item and records the removal on the profile's watch
+// provider connections: all of them, or only connectionID when it is set.
+func (s *PostgresUserStore) removeFavorite(ctx context.Context, profileID, mediaItemID string, connectionID *string) (bool, error) {
 	var removed bool
 	err := s.pool.QueryRow(ctx, `
 		WITH deleted AS (
@@ -67,11 +77,12 @@ func (s *PostgresUserStore) RemoveFavorite(ctx context.Context, profileID, media
 			WHERE w.connection_id = c.id
 			  AND c.user_id = $1
 			  AND c.profile_id = $2
+			  AND ($4::uuid IS NULL OR c.id = $4::uuid)
 			  AND w.list_kind = 'favorites'
 			  AND w.media_item_id = d.media_item_id
 		)
 		SELECT EXISTS(SELECT 1 FROM deleted)`,
-		s.userID, profileID, mediaItemID,
+		s.userID, profileID, mediaItemID, connectionID,
 	).Scan(&removed)
 	if err != nil {
 		return false, err
@@ -301,6 +312,16 @@ func (s *PostgresUserStore) RemoveObservedWatchlistEntry(ctx context.Context, pr
 }
 
 func (s *PostgresUserStore) RemoveFromWatchlist(ctx context.Context, profileID, mediaItemID string) (bool, error) {
+	return s.removeFromWatchlist(ctx, profileID, mediaItemID, nil)
+}
+
+func (s *PostgresUserStore) RemoveSyncedWatchlistEntry(ctx context.Context, profileID, mediaItemID, connectionID string) (bool, error) {
+	return s.removeFromWatchlist(ctx, profileID, mediaItemID, &connectionID)
+}
+
+// removeFromWatchlist deletes the item and records the removal on the profile's
+// watch provider connections: all of them, or only connectionID when it is set.
+func (s *PostgresUserStore) removeFromWatchlist(ctx context.Context, profileID, mediaItemID string, connectionID *string) (bool, error) {
 	var removed bool
 	err := s.pool.QueryRow(ctx, `
 		WITH deleted AS (
@@ -318,11 +339,12 @@ func (s *PostgresUserStore) RemoveFromWatchlist(ctx context.Context, profileID, 
 			WHERE w.connection_id = c.id
 			  AND c.user_id = $1
 			  AND c.profile_id = $2
+			  AND ($4::uuid IS NULL OR c.id = $4::uuid)
 			  AND w.list_kind = 'watchlist'
 			  AND w.media_item_id = d.media_item_id
 		)
 		SELECT EXISTS(SELECT 1 FROM deleted)`,
-		s.userID, profileID, mediaItemID,
+		s.userID, profileID, mediaItemID, connectionID,
 	).Scan(&removed)
 	if err != nil {
 		return false, err

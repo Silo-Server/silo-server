@@ -412,7 +412,7 @@ func (s *Service) listTitlesSince(ctx context.Context, conn Connection, b listBi
 func (s *Service) removeLocalListItem(ctx context.Context, store userstore.UserStore, conn Connection, b listBinding, state ListItemState) error {
 	title, ok := watchlistTitleFromListItemID(state.MediaItemID)
 	if !ok {
-		return b.localRemove(ctx, store, conn.ProfileID, state.MediaItemID)
+		return b.localRemove(ctx, store, conn, state.MediaItemID)
 	}
 	titles := s.watchlistTitles(b)
 	if titles == nil {
@@ -436,7 +436,7 @@ func (s *Service) removePromotedListTitle(ctx context.Context, store userstore.U
 	if err != nil || len(promoted) != 1 {
 		return false, err
 	}
-	return true, b.localRemove(ctx, store, conn.ProfileID, promoted[0])
+	return true, b.localRemove(ctx, store, conn, promoted[0])
 }
 
 // heldTitleIDs returns every ID ("tmdb:550", "imdb:tt0137523") the titles
