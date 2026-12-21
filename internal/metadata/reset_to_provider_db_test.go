@@ -32,6 +32,7 @@ func TestResetToProvider_SeasonAndEpisodeRows(t *testing.T) {
 		unlisted      bool
 		otherLanguage bool
 		lentText      bool
+		allLanguages  bool
 		wantErr       bool
 		providerTitle string
 	}{
@@ -39,11 +40,13 @@ func TestResetToProvider_SeasonAndEpisodeRows(t *testing.T) {
 		{name: "season", target: RefreshTargetSeason, providerTitle: "Provider season"},
 		// The provider answered and has no such episode, so nothing of it stays.
 		{name: "episode the provider doesn't list", target: RefreshTargetEpisode, unlisted: true, providerTitle: "Episode 1"},
-		// A refresh in another language than the series' own leaves the base
-		// row's text alone, so the reset keeps it too.
+		// A refresh in a language that is neither the series' own nor the
+		// episode's leaves the base row's text alone, so the reset keeps it too.
 		{name: "episode in another language", target: RefreshTargetEpisode, otherLanguage: true},
 		// The episode's own text is in the library's language, not the series'.
 		{name: "episode with text in the library's language", target: RefreshTargetEpisode, lentText: true, providerTitle: "Provider episode"},
+		// The refresh fetches both languages, and the series' own has nothing.
+		{name: "episode only its own language lists", target: RefreshTargetEpisode, lentText: true, allLanguages: true, providerTitle: "Provider episode"},
 		{name: "provider outage", target: RefreshTargetEpisode, episodesErr: errors.New("tvdb: HTTP 503: service unavailable"), wantErr: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -75,11 +78,15 @@ func TestResetToProvider_SeasonAndEpisodeRows(t *testing.T) {
 					}
 				}
 			}
-			expiresAt := time.Now().Add(time.Hour)
-			f.service.chainCache = map[string]chainCacheEntry{}
-			for _, kind := range []string{"series", "season", "episode"} {
-				f.service.chainCache[strconv.Itoa(folderID)+":"+kind] = chainCacheEntry{providers: []Provider{provider}, expiresAt: expiresAt}
+			var chainProvider Provider = provider
+			if tc.allLanguages {
+				if _, err := pool.Exec(t.Context(), `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, seriesID, folderID); err != nil {
+					t.Fatal(err)
+				}
+				folderID = 0
+				chainProvider = unlistedInLanguage{provider, "de"}
 			}
+			f.service.staticProviders = []Provider{chainProvider}
 			season, episode := f.read(t, seriesID)
 			targetID := episode.ContentID
 			if tc.target == RefreshTargetSeason {
@@ -116,6 +123,26 @@ func TestResetToProvider_SeasonAndEpisodeRows(t *testing.T) {
 			}
 		})
 	}
+}
+
+// unlistedInLanguage is a provider with no seasons or episodes in language.
+type unlistedInLanguage struct {
+	*targetRefreshProvider
+	language string
+}
+
+func (p unlistedInLanguage) GetSeasons(ctx context.Context, req SeasonsRequest) ([]SeasonResult, error) {
+	if req.Language == p.language {
+		return nil, nil
+	}
+	return p.targetRefreshProvider.GetSeasons(ctx, req)
+}
+
+func (p unlistedInLanguage) GetEpisodes(ctx context.Context, req EpisodesRequest) ([]EpisodeResult, error) {
+	if req.Language == p.language {
+		return nil, nil
+	}
+	return p.targetRefreshProvider.GetEpisodes(ctx, req)
 }
 
 // childRow is a season's or episode's lockable fields and locks.

@@ -5626,12 +5626,15 @@ func (s *MetadataService) refreshSeriesChildTarget(
 		}
 		canonical := strings.EqualFold(language, canonicalLanguage)
 		// Only the pass that empties the target, or one that writes its base
-		// text, is held to the reset's every-provider-answered rule. Another
-		// language's write keeps the base text and, like any refresh, keeps a
+		// text, is held to the reset's every-provider-answered rule: one in the
+		// series' own language or the one the row's text is in. A write in any
+		// other language keeps the base text and, like any refresh, keeps a
 		// stored value a provider sends empty, so a lookup that fails there
 		// can't empty anything and fails as softly as an ordinary refresh's,
 		// even after the reset committed.
-		strict := reset != nil && (canonical || (!resetApplied && !resetLanguageListed))
+		ownText := reset != nil && ownsBaseText(reset.language, language)
+		strict := reset != nil && (canonical || ownText || (!resetApplied && !resetLanguageListed))
+		resets := strict && !resetApplied
 
 		providerIDs, err := s.resolveSeriesRefreshProviderIDs(ctx, series, folderID, language, skipLocal, strict)
 		if err != nil {
@@ -5656,8 +5659,8 @@ func (s *MetadataService) refreshSeriesChildTarget(
 			// Text a provider marked as another language is no translation.
 			dropForeignChildText(seasons, episodes, language)
 		}
-		if reset != nil && !resetApplied && (canonical || !resetLanguageListed) {
-			if err := reset.apply(ctx, s, !canonical && !ownsBaseText(reset.language, language)); err != nil {
+		if resets {
+			if err := reset.apply(ctx, s, !canonical && !ownText); err != nil {
 				return err
 			}
 			resetApplied = true
@@ -5697,8 +5700,9 @@ func (s *MetadataService) refreshSeriesChildTarget(
 	if !updated {
 		return ErrMetadataNotFound
 	}
-	// The providers listed nothing in the series' own language but did in
-	// another, whose write leaves the base row alone: the target was not reset.
+	// The providers listed nothing in the series' own language or the row's, but
+	// did in another, whose write leaves the base row alone: the target was not
+	// reset.
 	if reset != nil && !resetApplied {
 		return fmt.Errorf("metadata: reset to provider: the providers have no %s data for this series", seriesLanguage)
 	}

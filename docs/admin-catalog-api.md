@@ -548,8 +548,9 @@ episode stores the same text fields and IDs, plus `sort_title`,
 metadata provider writes a season's or episode's original title or tagline, an
 episode's sort title, or a season's IDs, so a refresh keeps them without a lock.
 A refresh does write an episode's IDs. Reset to Provider empties them, except
-that a reset in another language than the series' own keeps the sort title,
-original title and tagline, as it keeps the title and overview.
+that a reset in a language that is neither the series' own nor the one the
+row's text is in keeps the sort title, original title and tagline, as it keeps
+the title and overview.
 
 `locked_fields` holds the `MetadataField` numbers a refresh, library scan or
 seed import must keep. Artwork locks one image at a time: `14` the poster,
