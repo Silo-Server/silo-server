@@ -146,16 +146,23 @@ func TestPlanPlaybackV3WebSoftwareHEVCFallsBackAt4K(t *testing.T) {
 		Settings: PlannerSettingsV3{TranscodeEnabled: true, Allow4KTranscode: true}, Registry: testTransformationRegistryV3(),
 	}
 	for _, tc := range []struct {
-		width    int
-		fps      string
-		audio    string
-		original bool
+		width        int
+		fps, audio   string
+		nativeHeight int
+		quality      string
+		original     bool
 	}{
-		{3840, "30", "aac", true},
-		{3840, "30", "vorbis", false},
-		{3840, "60", "aac", false},
-		{0, "24", "aac", false}, // A resolution label does not prove coded dimensions.
+		{3840, "30", "aac", 2160, "auto", true},
+		{3840, "30", "aac", 1080, "auto", true}, // The threaded decoder can exceed the native ceiling.
+		{3840, "30", "aac", 1080, "1080p", false},
+		{3840, "30", "vorbis", 1080, "auto", false},
+		{3840, "60", "aac", 1080, "auto", false},
+		{3840, "30", "vorbis", 2160, "auto", false},
+		{3840, "60", "aac", 2160, "auto", false},
+		{0, "24", "aac", 2160, "auto", false}, // A resolution label does not prove coded dimensions.
 	} {
+		input.Request.Capabilities.MaxResolution = heightLabel(tc.nativeHeight)
+		input.Request.QualityPreference = tc.quality
 		file.AudioTracks[0].Codec, file.CodecAudio = tc.audio, tc.audio
 		file.VideoTracks[0].Width, file.VideoTracks[0].FrameRate = tc.width, tc.fps
 		plans, _ := replanChainV3(t, input)
@@ -165,8 +172,24 @@ func TestPlanPlaybackV3WebSoftwareHEVCFallsBackAt4K(t *testing.T) {
 			t.Fatalf("%+v: missing eligible software original", tc)
 		}
 		if len(plans) != 1 || plans[0].Delivery != DeliveryTranscodeHLSV3 || plans[0].EffectiveRecipe.VideoCodec != "h264" ||
-			plans[0].EffectiveRecipe.Height == nil || *plans[0].EffectiveRecipe.Height != 2160 {
-			t.Errorf("%+v: expected only a 2160p H.264 fallback, got %d candidate(s)", tc, len(plans))
+			plans[0].EffectiveRecipe.Height == nil || *plans[0].EffectiveRecipe.Height != tc.nativeHeight {
+			t.Errorf("%+v: expected only an H.264 fallback within the native limit, got %d candidate(s)", tc, len(plans))
 		}
+	}
+
+	// A compact original can fit a bandwidth cap even when a 1080p encode
+	// would exceed it. Only the fallback should step down the ladder.
+	file.AudioTracks[0].Codec, file.CodecAudio = "aac", "aac"
+	file.VideoTracks[0].Width, file.VideoTracks[0].FrameRate = 3840, "24"
+	file.VideoTracks[0].Bitrate, file.Bitrate = 4000, 4200
+	input.Request.QualityPreference = QualityAutoV3
+	input.Request.Capabilities.MaxResolution = "1080p"
+	input.Request.BandwidthCapKbps = new(5000)
+	plans, _ := replanChainV3(t, input)
+	if len(plans) != 2 || plans[0].Delivery != DeliveryOriginalHTTPV3 ||
+		hasDegradationWarningV3(plans[0].DegradationWarnings, "bandwidth_cap_applied") ||
+		plans[1].Delivery != DeliveryTranscodeHLSV3 || plans[1].EffectiveRecipe.Height == nil ||
+		*plans[1].EffectiveRecipe.Height != 720 || !hasDegradationWarningV3(plans[1].DegradationWarnings, "bandwidth_cap_applied") {
+		t.Fatal("expected the 4K original without a warning, then a capped 720p fallback")
 	}
 }

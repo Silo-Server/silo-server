@@ -28,6 +28,14 @@ explain how to substitute a modified FFmpeg library. The archive includes
 build scripts, modified Mediabunny sources, and the license texts and
 notices for the linked libraries and Emscripten runtime.
 
+## hls.js
+
+The browser player uses [hls.js](https://github.com/video-dev/hls.js) to play
+HLS with MediaSource. The player notice includes the installed package's
+copyright and attribution notices and the full Apache License 2.0. The web
+capability probe checks the same browser features and codec combinations as
+the installed hls.js version before choosing a delivery.
+
 ## FFmpeg audio decoders (WebAssembly)
 
 `web/src/player/engine/wasm/silo-audio-decoders.wasm` and its JavaScript glue

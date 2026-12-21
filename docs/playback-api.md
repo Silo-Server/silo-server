@@ -38,7 +38,9 @@ presentation claims on original files. With `h264_8bit_only_v1`, a web
 delivery can exclude High 10 copies while another plays them.
 With `bounded_software_hevc_v1`, the
 server also checks that a single player can handle the HEVC dimensions,
-frame rate, container and selected audio. The start and replan requests keep
+frame rate, container and selected audio. Auto can use a software decoder's
+higher resolution limit for that original file while keeping the browser's
+native limit for fallback streams. The start and replan requests keep
 their existing shape. See [delivery capabilities](architecture/playback-protocol-v3.md#4-deliveries).
 
 With `connection_speed_v1` the

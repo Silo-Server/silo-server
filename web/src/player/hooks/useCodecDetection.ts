@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
-import { detectHLSSupport, type WebCapabilityProbe } from "../client-context-v3";
+import {
+  detectHLSSupport,
+  testMediaSourceType,
+  type WebCapabilityProbe,
+} from "../client-context-v3";
 import { isFirefoxUserAgent } from "../utils/browser";
 
 /** Maps our codec names to the MIME declarations browsers expose for them. */
@@ -171,8 +175,8 @@ async function decodesInRealTime(
  *
  * Auto quality treats `max_resolution` as a device limit and transcodes
  * anything taller, so it describes the decoder, never the screen: the browser
- * scales a 1080p picture into a 720p window itself. Web evidence is `declared`
- * with flat codec lists, so this is the only size bound the web sends.
+ * scales a 1080p picture into a 720p window itself. The software HEVC
+ * decoder reports its own limits separately for eligible originals.
  *
  * One value bounds every codec, so the 4K queries cover H.264, HEVC, VP9 and
  * AV1 in parallel, and a browser that decodes any of them in real time
@@ -325,14 +329,6 @@ export function resetCodecDetectionForTests(): void {
   maxDecodeResolutionAnswer = null;
 }
 
-function testMediaSourceType(mime: string): boolean {
-  try {
-    return typeof MediaSource !== "undefined" && MediaSource.isTypeSupported(mime);
-  } catch {
-    return false;
-  }
-}
-
 function testMediaType(mime: string): boolean {
   if (typeof document === "undefined") return false;
   try {
@@ -469,6 +465,7 @@ export function probeWebCapabilities(): WebCapabilityProbe {
     hdrDetails,
     hls: hlsSupport.supported,
     nativeHLS: hlsSupport.native,
+    mseHLS: hlsSupport.mse,
   };
 }
 

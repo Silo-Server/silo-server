@@ -861,6 +861,12 @@ or Main 10 with 8 or 10 bits, scanned dimensions up to 1920×1080 or
 browser also reports the limits in `video_decode` when it has no native
 HEVC route. HDR playback still requires separate presentation evidence.
 
+The web client measures `max_resolution` with native decoder probes. In
+Auto, a matching software HEVC claim can allow a larger `original_http`
+source. The planner still checks the original against the bandwidth budget
+and caps. The native ceiling continues to apply to remuxes and HLS fallback
+encodes. An explicit quality selection keeps its normal limits.
+
 For each audio codec the media element can play but the worker cannot
 decode, the browser includes `native_only_audio_<codec>_v1` on the same
 delivery. This rules out combining the worker's HEVC decoder with an

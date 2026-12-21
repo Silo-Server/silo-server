@@ -27,6 +27,30 @@ it("does not send an MSE-only E-AC-3 track to the media element by itself", () =
   expect(deliveries.original_http?.audio_decode_codecs).not.toContain("eac3");
 });
 
+it("sends native HLS codecs outside Safari when hls.js cannot run", () => {
+  vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockImplementation((type) =>
+    /mpegurl|avc1\.64|mp4a/.test(type) || type === "audio/mpeg" ? "probably" : "",
+  );
+  vi.stubGlobal("MediaSource", undefined);
+  const hls = buildDeliveriesV3(probeWebCapabilities(), "CriOS/158 Mobile Safari/604.1").hls;
+  expect(hls?.video_codecs).toEqual(["h264"]);
+  expect(hls?.audio_decode_codecs).toEqual(["aac"]);
+  expect(hls?.features).toContain("native_hls_playback_v1");
+  expect(hls?.features).toContain("h264_8bit_only_v1");
+});
+
+it("keeps a native-only audio codec out of HLS when hls.js can use ManagedMediaSource", () => {
+  vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockImplementation((type) =>
+    /mpegurl|mp4a/.test(type) ? "probably" : "",
+  );
+  vi.stubGlobal("MediaSource", undefined);
+  vi.stubGlobal("ManagedMediaSource", { isTypeSupported: (type: string) => type.includes("avc1") });
+  const hls = buildDeliveriesV3(probeWebCapabilities(), "CriOS/158 Mobile Safari/604.1").hls;
+  expect(hls?.video_codecs).toEqual(["h264"]);
+  expect(hls?.audio_decode_codecs).toEqual([]);
+  expect(hls?.features).not.toContain("native_hls_playback_v1");
+});
+
 it("admits High 10 from WebCodecs without granting it to the media element or MSE", () => {
   vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockImplementation((type) =>
     type.includes("avc1.64") ? "probably" : "",
