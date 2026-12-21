@@ -2688,3 +2688,4 @@
 ./internal/requestsystem TestListsAndTitlesDB
 ./internal/requestsystem TestCommitTakesThePersonFromTheTokenAloneDB
 ./internal/requestsystem TestWithdrawingKeepsTheSlotDB
+./internal/pluginhost TestRequestSystemAcrossServersDB

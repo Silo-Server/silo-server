@@ -95,6 +95,13 @@ type IssueTrackerClient struct {
 	timeout      time.Duration
 }
 
+// RequestSystemClient calls a request_system.v1 capability.
+type RequestSystemClient struct {
+	client       pluginv1.RequestSystemClient
+	capabilityID string
+	timeout      time.Duration
+}
+
 type AuthProviderClient struct {
 	client  pluginv1.AuthProviderClient
 	checks  pluginv1.AuthProviderChecksClient
@@ -272,6 +279,13 @@ func (c *Client) IssueTracker(capabilityID string) (*IssueTrackerClient, error) 
 	}
 	return &IssueTrackerClient{client: c.rpc.IssueTracker(), messages: c.rpc.IssueTrackerMessages(), capabilityID: capabilityID,
 		timeout: DefaultIssueTrackerTimeout}, nil
+}
+
+func (c *Client) RequestSystem(capabilityID string) (*RequestSystemClient, error) {
+	if err := c.requireCapability(RequestSystemCapability, capabilityID); err != nil {
+		return nil, err
+	}
+	return &RequestSystemClient{client: c.rpc.RequestSystem(), capabilityID: capabilityID, timeout: DefaultControlTimeout}, nil
 }
 
 func (c *Client) AuthProvider(capabilityID string) (*AuthProviderClient, error) {
@@ -524,6 +538,28 @@ func (c *IssueTrackerClient) CreateIssue(ctx context.Context, req *pluginv1.Crea
 	callCtx, cancel := ensureDeadline(ctx, c.timeout)
 	defer cancel()
 	return c.client.CreateIssue(callCtx, req)
+}
+
+// Describe reports what the plugin offers.
+func (c *RequestSystemClient) Describe(ctx context.Context) (*pluginv1.DescribeRequestSystemResponse, error) {
+	callCtx, cancel := ensureDeadline(ctx, c.timeout)
+	defer cancel()
+	return c.client.Describe(callCtx, &pluginv1.DescribeRequestSystemRequest{CapabilityId: c.capabilityID})
+}
+
+// Act performs one action. The caller sets the deadline.
+func (c *RequestSystemClient) Act(ctx context.Context, req *pluginv1.RequestActionRequest) (*pluginv1.RequestActionResponse, error) {
+	req.CapabilityId = c.capabilityID
+	callCtx, cancel := ensureDeadline(ctx, c.timeout)
+	defer cancel()
+	return c.client.Act(callCtx, req)
+}
+
+// Handle delivers events. The caller sets the deadline.
+func (c *RequestSystemClient) Handle(ctx context.Context, events []*pluginv1.RequestEvent) (*pluginv1.HandleRequestEventsResponse, error) {
+	callCtx, cancel := ensureDeadline(ctx, c.timeout)
+	defer cancel()
+	return c.client.Handle(callCtx, &pluginv1.HandleRequestEventsRequest{CapabilityId: c.capabilityID, Events: events})
 }
 
 // FindIssue looks up the issue filed for a Silo issue, filing nothing.
