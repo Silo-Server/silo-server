@@ -2690,6 +2690,7 @@
 ./internal/requestsystem TestWithdrawingKeepsTheSlotDB
 ./internal/requestsystem TestRecordsRememberTheAppDB
 ./internal/requestsystem TestRetryCreatesOnlyForItsRequesterDB
+./internal/requestsystem TestTitleArrivesBeforeApprovalDB
 ./internal/pluginhost TestRequestSystemAcrossServersDB
 ./internal/requestsystem/permissions TestScopesOverrideDB
 ./internal/requestsystem/permissions TestProfileOnlyNarrowsDB

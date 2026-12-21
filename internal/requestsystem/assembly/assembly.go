@@ -49,7 +49,9 @@ type Assembly struct {
 // exists.
 func New(pool *pgxpool.Pool, cipher *secret.Cipher) *Assembly {
 	held := permissions.NewStore(pool)
-	return &Assembly{pool: pool, records: requestsystem.NewStore(pool, cipher, held), permissions: held, outbox: events.NewOutbox(pool)}
+	records := requestsystem.NewStore(pool, cipher, held)
+	records.UseLibrary(library.Complete)
+	return &Assembly{pool: pool, records: records, permissions: held, outbox: events.NewOutbox(pool)}
 }
 
 // HostServices is what request plugins may call.

@@ -141,6 +141,9 @@ func (c *commit) update(ctx context.Context, index int, old *stored, write *plug
 	if err := c.start(ctx, out, added); err != nil {
 		return nil, err
 	}
+	if err := c.arrived(ctx, next); err != nil {
+		return nil, err
+	}
 	unapproved := next.Approval == approvalPending || next.Approval == approvalDeclined
 	if unapproved && delivered(next.Phase) || next.Approval == approvalDeclined && next.Phase != phaseEnded {
 		return nil, &problem{index: index, code: problemApproval, recordID: old.Id}
@@ -156,6 +159,25 @@ func (c *commit) update(ctx context.Context, index int, old *stored, write *plug
 		next.decided = next.Revision
 	}
 	return out, nil
+}
+
+// arrived lifts the approval from a request that is done because the title got
+// into the library another way: there is nothing left to approve. Silo looks
+// itself, and a request that is done never works again, so a plugin gets
+// nothing ordered by it. A request that uses another permission may want a
+// version the library does not have, which this cannot tell.
+func (c *commit) arrived(ctx context.Context, next *stored) error {
+	if next.Phase != phaseDone || next.Approval != approvalPending || len(next.Permissions) > 1 || c.store.inLibrary == nil {
+		return nil
+	}
+	has, err := c.store.inLibrary(ctx, c.tx, next.GetTitle(), next.GetSeasons())
+	if err != nil {
+		return fmt.Errorf("looking for a requested title in the library: %w", err)
+	}
+	if has {
+		next.Approval, next.approved = approvalNotNeeded, []string{}
+	}
+	return nil
 }
 
 // decide applies what only a person can: approving, declining, and opening an

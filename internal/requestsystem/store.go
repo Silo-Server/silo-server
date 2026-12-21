@@ -38,10 +38,19 @@ type Person struct {
 // Store keeps request records in PostgreSQL. Its methods are safe to call
 // from several servers at once.
 type Store struct {
-	pool   *pgxpool.Pool
-	cipher *secret.Cipher
-	grants GrantResolver
+	pool      *pgxpool.Pool
+	cipher    *secret.Cipher
+	grants    GrantResolver
+	inLibrary InLibrary
 }
+
+// InLibrary reports, in the transaction it is given, whether the library has
+// the title, or these seasons of it.
+type InLibrary func(ctx context.Context, tx pgx.Tx, title *pluginv1.RequestTitle, seasons []int32) (bool, error)
+
+// UseLibrary lets a request nobody approved yet be done once the library has
+// what it asked for. Call it before the store is used.
+func (s *Store) UseLibrary(has InLibrary) { s.inLibrary = has }
 
 // NewStore creates the store. The cipher is required: a plugin's private data
 // is never written in plaintext.

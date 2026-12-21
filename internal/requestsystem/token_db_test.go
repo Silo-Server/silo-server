@@ -1,9 +1,11 @@
 package requestsystem_test
 
 import (
+	"context"
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 
@@ -102,4 +104,23 @@ func TestWithdrawingKeepsTheSlotDB(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A title can arrive while its request waits for approval. Then there is
+// nothing left to approve, and still nothing the plugin may order.
+func TestTitleArrivesBeforeApprovalDB(t *testing.T) {
+	w := newWorld(t)
+	has := false
+	w.store.UseLibrary(func(context.Context, pgx.Tx, *pluginv1.RequestTitle, []int32) (bool, error) { return has, nil })
+	who := w.person(grants{"request": {Level: needsApproval}, uhd: {Level: allowed}})
+	record, better := w.new(who, request(waiting)), w.new(who, about(request(waiting, uhd), movie("2")))
+	w.refuse(unapproved, "", updating(with(record, done)))
+	has = true
+	w.refuse(unapproved, "", updating(with(record, working)))
+	w.refuse(unapproved, "", updating(with(better, done))) // it may be the 1080p copy
+	record = w.must("", updating(with(record, done)))
+	if record.GetApproval() != pluginv1.RequestApproval_REQUEST_APPROVAL_NOT_NEEDED {
+		t.Fatalf("approval = %v, want not needed", record.GetApproval())
+	}
+	w.invalid("", updating(with(record, working)))
 }
