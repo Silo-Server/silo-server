@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -118,6 +119,8 @@ func (c vectorCase) expectRefusal(err error, known map[Code]bool) {
 // reads. A refreshed file that adds a field fails here, as a new case type
 // does, rather than passing with the field unchecked.
 var caseFields = map[string][]string{
+	"passkey-approval": {"type", "name", "valid", "reason", "error", "server_id", "account_id", "purpose", "person_key_id", "device_key",
+		"challenge", "reply_key", "record_id", "credential_id", "prf", "seed", "key", "tag", "input", "sig"},
 	"signed-message": {"type", "name", "valid", "reason", "error", "purpose", "now", "server_id", "signer_private_key",
 		"signer_public_key", "device_private_key", "device_public_key", "payload_json", "payload", "signing_input", "sig",
 		"device_sig", "envelope", "body", "verify_key", "grant_signer_private_key", "grant_signer_public_key"},
@@ -174,6 +177,33 @@ var signedMessageCodes = map[Code]bool{
 	CodePayloadMalformed: true, CodePurposeMismatch: true, CodeDeviceSignatureInvalid: true, CodeFieldInvalid: true,
 	CodeServerMismatch: true, CodeExpired: true, CodeNotYetValid: true, CodeLifetimeTooLong: true,
 	CodeOriginNotGranted: true, CodeGrantInvalid: true, CodeGrantExpired: true,
+}
+
+// These shared vectors exercise both supported purposes and a signature
+// whose purpose changed. The private PRF inputs remain client-side.
+func TestPasskeyApprovalVectors(t *testing.T) {
+	runVectorCases(t, "passkey-approval.json", map[string]func(vectorCase){"passkey-approval": func(c vectorCase) {
+		reply, err := mlkem.NewEncapsulationKey768(c.bytes("reply_key"))
+		if err != nil {
+			c.t.Fatal(err)
+		}
+		p := Payload{ServerID: c.str("server_id"), Purpose: Purpose(c.str("purpose")), Challenge: c.bytes("challenge"), ReplyKey: reply}
+		if err := p.parsePasskeyApproval(json.RawMessage(`{"tag":"` + c.str("tag") + `","sig":"` + c.str("sig") + `"}`)); err != nil {
+			c.t.Fatal(err)
+		}
+		userID, err := strconv.Atoi(c.str("account_id"))
+		if err != nil {
+			c.t.Fatal(err)
+		}
+		key, err := p.ApprovalSigner(userID, c.str("person_key_id"), c.key("device_key"))
+		if c.valid() {
+			if err != nil || key != c.key("key") {
+				c.t.Fatalf("approval signer mismatch: %v", err)
+			}
+		} else if CodeOf(err) != CodeFieldInvalid {
+			c.t.Fatalf("expected an invalid approval, got %v", err)
+		}
+	}}, nil)
 }
 
 func TestSignedMessageVectors(t *testing.T) {

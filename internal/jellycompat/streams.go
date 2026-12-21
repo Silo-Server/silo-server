@@ -924,9 +924,17 @@ func (h *PlaybackHandler) HandleMasterManifest(w http.ResponseWriter, r *http.Re
 	localRoutingWorkload := noderouting.Workload("")
 	routingPolicy := h.playbackRoutingPolicy()
 	var lastPreparationErr error
+	var stoppedNode string
 	for attempts := 0; attempts < 32; attempts++ {
 		decision, routeErr := h.resolveCompatHLSRouteWithPolicy(r.Context(), upstreamSession, file, *source, requiredToneMapMode, excludedNodes, excludedShapes, routingPolicy)
 		if routeErr != nil {
+			// A sibling can publish a worker during discovery, even after
+			// this reader had to abandon a different node.
+			if requestErr := r.Context().Err(); requestErr != nil && errors.Is(routeErr, requestErr) {
+				h.forgetStoppedCompatWorker(r.Context(), playSession, *source, stoppedNode)
+				writeCompatTranscodeError(w, playback.ErrManifestNotReady)
+				return
+			}
 			h.teardownPlaySession(context.WithoutCancel(r.Context()), playSession, nil, nil)
 			writeCompatTranscodeError(w, routeErr)
 			return
@@ -1044,6 +1052,13 @@ func (h *PlaybackHandler) HandleMasterManifest(w http.ResponseWriter, r *http.Re
 
 		manifest, relayErr := h.fetchRemoteCompatManifest(r.Context(), remoteNodeURL, playSession.UpstreamSessionID)
 		if relayErr != nil {
+			// The node already runs the published transcode. A reader leaving
+			// during the playlist fetch must not stop it for the next reader.
+			if requestErr := r.Context().Err(); requestErr != nil && errors.Is(relayErr, requestErr) {
+				writeCompatTranscodeError(w, playback.ErrManifestNotReady)
+				return
+			}
+			stoppedNode = remoteNodeURL
 			lastPreparationErr = relayErr
 			h.tm.StopRemoteTranscodeAfterFailure(playSession.UpstreamSessionID, remoteNodeURL, relayErr)
 			h.releaseCompatSessionReservation(playSession.UpstreamSessionID)
@@ -1093,6 +1108,29 @@ func (h *PlaybackHandler) HandleMasterManifest(w http.ResponseWriter, r *http.Re
 	}
 
 	writeCompatMasterManifest(w, r, manifest, playSession, *source, h.compatSegmentDuration())
+}
+
+// A failed relay has already stopped its worker. If the next route
+// lookup is canceled, prevent a retry from adopting that worker without
+// dropping the play or a replacement that another reader published.
+func (h *PlaybackHandler) forgetStoppedCompatWorker(ctx context.Context, play *PlaybackSession, source PlaybackMediaSource, node string) {
+	if node == "" {
+		return
+	}
+	err := h.playbackStore.Update(play.ID, func(current *PlaybackSession) error {
+		if current.Terminal || current.UpstreamSessionID != play.UpstreamSessionID ||
+			!compatRecipeMatchesSource(current.Recipe, source) || current.Recipe.SessionID != play.UpstreamSessionID ||
+			!sameCompatNode(current.Recipe.TranscodeNodeURL, node) {
+			return errUpstreamReplaced
+		}
+		current.TranscodeStarted = false
+		current.Recipe = nil
+		current.RoutingAssignment = nil
+		return nil
+	})
+	if err != nil && !errors.Is(err, errUpstreamReplaced) && !errors.Is(err, ErrSessionNotFound) {
+		slog.WarnContext(ctx, "clear stopped transcode worker", "component", "jellycompat", "error", logredact.SanitizeText(err.Error()))
+	}
 }
 
 func writeCompatTranscodeError(w http.ResponseWriter, err error) {
@@ -3264,7 +3302,15 @@ func (h *PlaybackHandler) ensureTranscodeManifestWithToneMapMode(
 	}
 
 	// Registration lets Stop and concurrent readers find a process that
-	// startup may still replace. Let readers retry until its recipe is saved.
+	// startup may still replace. Wait for the one that wins: a player whose
+	// first request timed out gives up after a few quick refusals.
+	if h.waitForCompatLocalStart(ctx, playSession.UpstreamSessionID) {
+		transcodeSession = h.tm.GetTranscodeSession(playSession.UpstreamSessionID)
+		if transcodeSession == nil || !compatTranscodeSessionUsesToneMapMode(transcodeSession, requiredToneMapMode) ||
+			!compatLiveTranscodeMatchesAudioSource(transcodeSession, source) {
+			return nil, playback.ErrManifestNotReady
+		}
+	}
 	if _, starting := h.compatLocalStarts.Load(playSession.UpstreamSessionID); starting {
 		return nil, playback.ErrManifestNotReady
 	}
@@ -3274,7 +3320,7 @@ func (h *PlaybackHandler) ensureTranscodeManifestWithToneMapMode(
 	// longer encoded media also uses the bounded real playlist.
 	var manifest []byte
 	if !shouldGenerateCompatFullManifest(source, h.compatSegmentDuration()) {
-		manifest, err = transcodeSession.BuildSourceAlignedPlaybackManifest("", "")
+		manifest, err = transcodeSession.BuildSourceAlignedPlaybackManifestContext(ctx, "", "")
 	}
 
 	// A stop or a fallback can retire the session during adoption or the
@@ -3283,6 +3329,11 @@ func (h *PlaybackHandler) ensureTranscodeManifestWithToneMapMode(
 		return nil, playback.ErrManifestNotReady
 	}
 	if err != nil {
+		// A departing reader leaves the shared transcode and its recipe
+		// available for another request. Still answer 503 if the client can read it.
+		if requestErr := ctx.Err(); requestErr != nil && errors.Is(err, requestErr) {
+			return nil, fmt.Errorf("%w: %w", playback.ErrManifestNotReady, err)
+		}
 		h.teardownPlaySession(ctx, playSession, nil, nil)
 		return nil, err
 	}
@@ -3290,6 +3341,28 @@ func (h *PlaybackHandler) ensureTranscodeManifestWithToneMapMode(
 }
 
 var compatManifestStartupTimeout = playback.ManifestStartupTimeout
+
+// waitForCompatLocalStart waits for another request's local start to finish,
+// for as long as that start may take or until ctx ends. It reports whether
+// there was one to wait for.
+func (h *PlaybackHandler) waitForCompatLocalStart(ctx context.Context, upstreamSessionID string) bool {
+	value, starting := h.compatLocalStarts.Load(upstreamSessionID)
+	if !starting {
+		return false
+	}
+	done, ok := value.(chan struct{})
+	if !ok {
+		return false
+	}
+	timeout := time.NewTimer(time.Duration(playback.MaxAutoTranscodeStartupStages) * compatManifestStartupTimeout)
+	defer timeout.Stop()
+	select {
+	case <-done:
+	case <-ctx.Done():
+	case <-timeout.C:
+	}
+	return true
+}
 
 // errCompatUpstreamSessionGone means a rebuilt or newly started transcode was
 // closed because the play's native session went away while it was starting.
@@ -3516,8 +3589,12 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 	}
 	// Mark the start before registration. Keep the same marker across
 	// retries and leave a superseding start's marker alone.
-	h.compatLocalStarts.Store(upstreamSessionID, transcodeSession)
-	defer h.compatLocalStarts.CompareAndDelete(upstreamSessionID, transcodeSession)
+	started := make(chan struct{})
+	h.compatLocalStarts.Store(upstreamSessionID, started)
+	defer func() {
+		h.compatLocalStarts.CompareAndDelete(upstreamSessionID, started)
+		close(started)
+	}()
 	if !h.tm.RegisterTranscodeSession(upstreamSessionID, transcodeSession) {
 		unlock()
 		return nil, context.Canceled
@@ -3525,8 +3602,15 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 	unlock()
 
 	if opts.ToneMapMode != "" {
-		if _, readyErr := transcodeSession.WaitForManifest(time.Until(manifestDeadline)); readyErr != nil {
-			fallbackEligible := downgradeCompatLocalToneMap(&opts, toneMapProbe.Capabilities, autoVideoToolboxBitrate)
+		for {
+			_, readyErr := transcodeSession.WaitForGenerationManifest(time.Until(manifestDeadline))
+			if readyErr == nil {
+				break
+			}
+			var compositeRetry *playback.AutoTranscodePipeline
+			if opts.ToneMapMode == tonemap.ModeHardware && !transcodeSession.IsRunning() && errors.Is(readyErr, playback.ErrGPUCompositeFailed) {
+				compositeRetry = transcodeSession.DecodeRetryPipeline(opts, readyErr)
+			}
 			replaceUnlock := h.tm.LockSessionLifecycle(upstreamSessionID)
 			if live := h.tm.GetTranscodeSession(upstreamSessionID); live != transcodeSession {
 				replaceUnlock()
@@ -3541,12 +3625,23 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 				}
 				return nil, readyErr
 			}
-			h.tm.CloseTranscodeSessionIf(upstreamSessionID, transcodeSession, "")
-			if !fallbackEligible {
+			if !h.tm.CloseTranscodeSessionIf(upstreamSessionID, transcodeSession, "") {
+				replaceUnlock()
+				return nil, playback.ErrSessionSuperseded
+			}
+			// Reaping the old process can exhaust the original GPU budget.
+			// Only changing the tone mapping executor starts a new wait.
+			_, retryText := compositeRetry.ResumeHardwareStage(manifestDeadline, "")
+			if retryText {
+				opts = compositeRetry.Current()
+			} else if !downgradeCompatLocalToneMap(&opts, toneMapProbe.Capabilities, autoVideoToolboxBitrate) {
 				replaceUnlock()
 				return nil, readyErr
 			}
 			transcodeSession, err = playback.StartTranscode(ctx, opts)
+			if err != nil && retryText && downgradeCompatLocalToneMap(&opts, toneMapProbe.Capabilities, autoVideoToolboxBitrate) {
+				transcodeSession, err = playback.StartTranscode(ctx, opts)
+			}
 			if err != nil {
 				replaceUnlock()
 				return nil, err
@@ -3556,12 +3651,8 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 				return nil, context.Canceled
 			}
 			replaceUnlock()
-			fallbackManifestDeadline := time.Now().Add(compatManifestStartupTimeout)
-			if _, fallbackErr := transcodeSession.WaitForManifest(time.Until(fallbackManifestDeadline)); fallbackErr != nil {
-				cleanupUnlock := h.tm.LockSessionLifecycle(upstreamSessionID)
-				h.tm.CloseTranscodeSessionIf(upstreamSessionID, transcodeSession, "")
-				cleanupUnlock()
-				return nil, fallbackErr
+			if opts.ToneMapMode == tonemap.ModeSoftware {
+				manifestDeadline = time.Now().Add(compatManifestStartupTimeout)
 			}
 		}
 	} else if autoPipeline.Enabled() || playback.HardwareDecodeRetryEligible(opts) {

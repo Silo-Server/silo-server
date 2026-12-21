@@ -19,6 +19,9 @@ type refusingTitleAllowances struct {
 func (f refusingTitleAllowances) SetTitleAllowance(context.Context, handlers.AllowanceActor, string, string, bool) error {
 	return f.err
 }
+func (f refusingTitleAllowances) PatchTitleAllowances(context.Context, handlers.AllowanceActor, string, []string, []string) error {
+	return f.err
+}
 
 func (f refusingTitleAllowances) SetServerCollectionAllowance(context.Context, handlers.AllowanceActor, string, string, bool) error {
 	return f.err
