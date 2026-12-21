@@ -2686,3 +2686,5 @@
 ./internal/requestsystem TestDeletedPeopleTakeTheirRecordsDB
 ./internal/requestsystem TestRecordsBelongToThePluginDB
 ./internal/requestsystem TestListsAndTitlesDB
+./internal/requestsystem TestCommitTakesThePersonFromTheTokenAloneDB
+./internal/requestsystem TestWithdrawingKeepsTheSlotDB

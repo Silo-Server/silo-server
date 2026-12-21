@@ -95,6 +95,9 @@ CREATE TABLE request_system_usage (
     profile_id text,
     media_type text NOT NULL,
     used_at timestamptz NOT NULL DEFAULT now(),
+    -- The requester withdrew it. Ending the request no longer returns the
+    -- slot, or requesting and withdrawing could repeat without limit.
+    withdrawn boolean NOT NULL DEFAULT false,
     PRIMARY KEY (record_id, permission),
     CONSTRAINT request_system_usage_profile_fkey FOREIGN KEY (user_id, profile_id)
         REFERENCES user_profiles (user_id, id) ON DELETE SET NULL (profile_id)
@@ -102,15 +105,17 @@ CREATE TABLE request_system_usage (
 CREATE INDEX request_system_usage_person_idx
     ON request_system_usage (user_id, plugin_id, capability_id, media_type, permission, used_at);
 
--- Actions people took, by the idempotency key the plugin is given: who is
--- acting, and the first result, which a repeated key gets again until
--- expires_at.
+-- Actions people took, by the person and their idempotency key: the first
+-- result, which a repeated key gets again until expires_at. Who is acting
+-- comes from the token alone, which only the plugin call being answered has.
 CREATE TABLE request_system_actions (
     plugin_id text NOT NULL,
     capability_id text NOT NULL,
     idempotency_key text NOT NULL,
     user_id integer NOT NULL,
     profile_id text NOT NULL,
+    -- SHA-256 of the token of the call being answered; NULL once it ended.
+    token_hash bytea,
     kind text NOT NULL,
     record_id text NOT NULL,
     -- The revision the person was looking at.
@@ -124,10 +129,11 @@ CREATE TABLE request_system_actions (
     -- A serialized RequestActionResponse; NULL until there is an answer.
     response bytea,
     expires_at timestamptz NOT NULL,
-    PRIMARY KEY (plugin_id, capability_id, idempotency_key),
+    PRIMARY KEY (plugin_id, capability_id, user_id, profile_id, idempotency_key),
     CONSTRAINT request_system_actions_profile_fkey FOREIGN KEY (user_id, profile_id)
         REFERENCES user_profiles (user_id, id) ON DELETE CASCADE
 );
+CREATE UNIQUE INDEX request_system_actions_token_idx ON request_system_actions (token_hash) WHERE token_hash IS NOT NULL;
 CREATE INDEX request_system_actions_expires_idx ON request_system_actions (expires_at);
 CREATE INDEX request_system_actions_person_idx ON request_system_actions (user_id, profile_id);
 

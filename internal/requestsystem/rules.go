@@ -30,6 +30,7 @@ const (
 	kindCreate  = pluginv1.RequestActionKind_REQUEST_ACTION_KIND_CREATE
 	kindApprove = pluginv1.RequestActionKind_REQUEST_ACTION_KIND_APPROVE
 	kindDecline = pluginv1.RequestActionKind_REQUEST_ACTION_KIND_DECLINE
+	kindCancel  = pluginv1.RequestActionKind_REQUEST_ACTION_KIND_CANCEL
 	kindRetry   = pluginv1.RequestActionKind_REQUEST_ACTION_KIND_RETRY
 	kindOther   = pluginv1.RequestActionKind_REQUEST_ACTION_KIND_OTHER
 
@@ -74,7 +75,7 @@ func delivered(phase pluginv1.RequestPhase) bool {
 // create applies the rules to a new record of the person acting.
 func (c *commit) create(ctx context.Context, index int, write *pluginv1.RequestRecord) (*effect, error) {
 	if c.action == nil {
-		return nil, &InvalidWriteError{index, "a create needs the idempotency key of the action it answers"}
+		return nil, &InvalidWriteError{index, "a create needs the act token of the action it answers"}
 	}
 	// It would belong to the approver, who asked for nothing.
 	if kind := c.action.kind; kind != kindCreate && kind != kindRetry && kind != kindOther {

@@ -177,7 +177,7 @@ func TestApprovalCannotBeBypassedDB(t *testing.T) {
 	}
 	w.closed(requestsystem.ErrActionClosed, answered, updating(with(record, working)))
 	late := w.act(approver, approve, record)
-	w.exec(`UPDATE request_system_actions SET lease_until = now() WHERE idempotency_key = $1`, late)
+	w.exec(`UPDATE request_system_actions SET lease_until = now() WHERE plugin_id = $1 AND token_hash IS NOT NULL`, w.owner.PluginID)
 	w.closed(requestsystem.ErrActionClosed, late, updating(with(record, working)))
 	w.closed(requestsystem.ErrActionClosed, "never-started", updating(with(record, working)))
 
@@ -463,11 +463,12 @@ func TestConcurrentWritersDoNotDeadlockDB(t *testing.T) {
 				who := people[rand.IntN(len(people))]
 				next := unique(request(waiting), "k"+strconv.Itoa(rand.IntN(12)))
 				key := who.ProfileID + "-" + strconv.Itoa(worker) + "-" + strconv.Itoa(n)
-				if _, err := store.StartAction(t.Context(), w.owner, action(who, create, next, key), lease); err != nil {
+				start, err := store.StartAction(t.Context(), w.owner, action(who, create, next, key), lease)
+				if err != nil {
 					t.Errorf("start: %v", err)
 					return
 				}
-				if _, err := store.Commit(t.Context(), w.owner, &pluginv1.CommitRequestRecordsRequest{IdempotencyKey: key, Writes: []*pluginv1.RequestRecordWrite{creating(next)}}); err != nil {
+				if _, err := store.Commit(t.Context(), w.owner, &pluginv1.CommitRequestRecordsRequest{ActToken: start.Token, Writes: []*pluginv1.RequestRecordWrite{creating(next)}}); err != nil {
 					t.Errorf("create: %v", err)
 				}
 				if len(writes) > 0 {

@@ -103,15 +103,15 @@ func checkWrites(writes []*pluginv1.RequestRecordWrite) ([]string, error) {
 }
 
 func (c *commit) run(ctx context.Context, req *pluginv1.CommitRequestRecordsRequest, ids []string, digest []byte) (*pluginv1.CommitRequestRecordsResponse, error) {
-	people, err := c.people(ctx, req.GetIdempotencyKey(), ids)
+	people, err := c.people(ctx, req.GetActToken(), ids)
 	if err != nil {
 		return nil, err
 	}
 	if err := c.lockPeople(ctx, people); err != nil {
 		return nil, err
 	}
-	if key := req.GetIdempotencyKey(); key != "" {
-		if c.action, err = lockAction(ctx, c.tx, c.owner, key); err != nil {
+	if token := req.GetActToken(); token != "" {
+		if c.action, err = lockCall(ctx, c.tx, c.owner, token); err != nil {
 			return nil, err
 		}
 		if c.action.committedIDs != nil {
@@ -158,10 +158,7 @@ func (c *commit) run(ctx context.Context, req *pluginv1.CommitRequestRecordsRequ
 		written[i] = response.Records[i].GetId()
 	}
 	if c.action != nil {
-		if _, err := c.tx.Exec(ctx, `
-			UPDATE request_system_actions SET commit_digest = $4, committed_ids = $5
-			WHERE plugin_id = $1 AND capability_id = $2 AND idempotency_key = $3`,
-			c.owner.PluginID, c.owner.CapabilityID, req.GetIdempotencyKey(), digest, written); err != nil {
+		if err := c.action.update(ctx, c.tx, c.owner, `commit_digest = $6, committed_ids = $7`, digest, written); err != nil {
 			return nil, fmt.Errorf("recording the committed action: %w", err)
 		}
 	}
@@ -170,14 +167,14 @@ func (c *commit) run(ctx context.Context, req *pluginv1.CommitRequestRecordsRequ
 
 // people returns, unlocked, who acts and whom the records belong to. Neither
 // ever changes, so what is read here holds once their locks are taken.
-func (c *commit) people(ctx context.Context, key string, ids []string) (map[Person]bool, error) {
+func (c *commit) people(ctx context.Context, token string, ids []string) (map[Person]bool, error) {
 	rows, err := c.tx.Query(ctx, `
 		SELECT user_id, profile_id FROM request_system_actions
-		WHERE plugin_id = $1 AND capability_id = $2 AND idempotency_key = $3
+		WHERE plugin_id = $1 AND capability_id = $2 AND token_hash = $3
 		UNION
 		SELECT user_id, profile_id FROM request_system_records
 		WHERE plugin_id = $1 AND capability_id = $2 AND id = ANY($4)`,
-		c.owner.PluginID, c.owner.CapabilityID, key, ids)
+		c.owner.PluginID, c.owner.CapabilityID, tokenHash(token), ids)
 	if err != nil {
 		return nil, fmt.Errorf("reading the accounts of a commit: %w", err)
 	}
@@ -280,8 +277,13 @@ func (c *commit) apply(ctx context.Context, changes []*effect) error {
 			rekeyed = append(rekeyed, old.Id)
 		}
 	}
+	if withdrawn := c.withdrawn(changes); withdrawn != "" {
+		if _, err := c.tx.Exec(ctx, `UPDATE request_system_usage SET withdrawn = true WHERE record_id = $1`, withdrawn); err != nil {
+			return fmt.Errorf("keeping a withdrawn request's limits: %w", err)
+		}
+	}
 	if len(released) > 0 {
-		if _, err := c.tx.Exec(ctx, `DELETE FROM request_system_usage WHERE record_id = ANY($1)`, released); err != nil {
+		if _, err := c.tx.Exec(ctx, `DELETE FROM request_system_usage WHERE record_id = ANY($1) AND NOT withdrawn`, released); err != nil {
 			return fmt.Errorf("returning request limits: %w", err)
 		}
 	}
@@ -333,6 +335,22 @@ func (c *commit) apply(ctx context.Context, changes []*effect) error {
 	return nil
 }
 
+// withdrawn returns the record the requester is giving up with this action, ""
+// for none. A plugin may end it at once or later, after calling an outside
+// service, so the first commit of a cancel already counts.
+func (c *commit) withdrawn(changes []*effect) string {
+	for _, change := range changes {
+		if c.action == nil || change.old == nil || c.action.recordID != change.old.Id || c.action.person.AccountID != change.old.person.AccountID {
+			continue
+		}
+		over := change.next == nil || change.next.Phase == phaseEnded
+		if c.action.kind == kindCancel || over && c.action.kind != kindDecline {
+			return change.old.Id
+		}
+	}
+	return ""
+}
+
 // heldKeys are the unique keys in force for a record: none once it is over.
 func (r *stored) heldKeys() []string {
 	if r == nil || !isOpen(r.Phase) {
@@ -377,7 +395,7 @@ func (c *commit) charge(ctx context.Context, change *effect) error {
 		if _, err := c.tx.Exec(ctx, `
 			INSERT INTO request_system_usage (record_id, permission, plugin_id, capability_id, user_id, profile_id, media_type)
 			VALUES ($1, $2, $3, $4, $5, $6, $7)
-			ON CONFLICT (record_id, permission) DO UPDATE SET used_at = now()`,
+			ON CONFLICT (record_id, permission) DO UPDATE SET used_at = now(), withdrawn = false`,
 			record.Id, permission, c.owner.PluginID, c.owner.CapabilityID, record.person.AccountID, record.person.ProfileID,
 			record.GetTitle().GetMediaType()); err != nil {
 			return fmt.Errorf("counting a request: %w", err)

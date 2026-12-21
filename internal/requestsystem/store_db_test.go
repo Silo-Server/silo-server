@@ -56,8 +56,9 @@ func TestRepeatedKeyAfterACrashDB(t *testing.T) {
 		return start
 	}
 
-	if got := start(act); got.Status != requestsystem.ActionRun {
-		t.Fatalf("first call = %+v, want run", got)
+	slow := start(act)
+	if slow.Status != requestsystem.ActionRun {
+		t.Fatalf("first call = %+v, want run", slow)
 	}
 	if got := start(act); got.Status != requestsystem.ActionRunning {
 		t.Fatalf("repeated call while the first is answered = %+v, want running", got)
@@ -65,19 +66,23 @@ func TestRepeatedKeyAfterACrashDB(t *testing.T) {
 	// Died before the commit: once its time is up, another server may.
 	expire := `UPDATE request_system_actions SET lease_until = now() WHERE idempotency_key = $1`
 	w.exec(expire, key)
-	if got := start(act); got.Status != requestsystem.ActionRun {
-		t.Fatalf("call after the first server died = %+v, want run", got)
+	rerun := start(act)
+	if rerun.Status != requestsystem.ActionRun {
+		t.Fatalf("call after the first server died = %+v, want run", rerun)
 	}
+	token := rerun.Token
+	// The first server's plugin was only slow: its call is over.
+	w.closed(requestsystem.ErrActionClosed, slow.Token, creating(request(waiting)))
 
 	record := request(waiting)
 	record.Data = []byte("intent")
-	first := w.must(key, creating(record))
+	first := w.must(token, creating(record))
 	// The reply was lost and the plugin sends the same commit again.
-	if again := w.must(key, creating(record)); !proto.Equal(first, again) {
+	if again := w.must(token, creating(record)); !proto.Equal(first, again) {
 		t.Fatalf("repeated commit = %v, want the first result %v", again, first)
 	}
 	// Both servers' plugins got as far as a commit; they differ in detail.
-	w.closed(requestsystem.ErrActionCommitted, key, creating(request(attention)))
+	w.closed(requestsystem.ErrActionCommitted, token, creating(request(attention)))
 
 	// Died after the commit.
 	want := finished("", first.GetId())
@@ -92,14 +97,12 @@ func TestRepeatedKeyAfterACrashDB(t *testing.T) {
 		t.Fatalf("%d records for one action", n)
 	}
 
-	// Same key, another person or another title.
-	stranger := w.person(basic())
-	for _, req := range []*pluginv1.RequestActionRequest{
-		action(stranger, create, request(waiting), key), action(who, create, about(request(waiting), movie("2")), key),
-	} {
-		if _, err := other.StartAction(t.Context(), w.owner, req, lease); !errors.Is(err, requestsystem.ErrKeyReused) {
-			t.Fatalf("key used for another action = %v, want ErrKeyReused", err)
-		}
+	if _, err := other.StartAction(t.Context(), w.owner, action(who, create, about(request(waiting), movie("2")), key), lease); !errors.Is(err, requestsystem.ErrKeyReused) {
+		t.Fatalf("key used for another title = %v, want ErrKeyReused", err)
+	}
+	// Someone else's key is their own, and tells them nothing about this one.
+	if got := start(action(w.person(basic()), create, request(waiting), key)); got.Status != requestsystem.ActionRun {
+		t.Fatalf("another person's use of the key = %+v, want run", got)
 	}
 	// The result is kept for a while, not for good.
 	w.exec(`UPDATE request_system_actions SET expires_at = now() WHERE idempotency_key = $1`, key)
@@ -120,9 +123,17 @@ func TestFinishActionKeepsTheFirstResultDB(t *testing.T) {
 		}
 	}
 	answered := w.act(who, create, request(waiting))
-	finish(answered, nil, nil)
 	finish(answered, refusal(), refusal())
-	finish(answered, finished("late"), refusal())
+	over := func(token string) {
+		t.Helper()
+		if _, err := w.store.FinishAction(t.Context(), w.owner, token, finished("late")); !errors.Is(err, requestsystem.ErrActionClosed) {
+			t.Fatalf("a second answer = %v, want ErrActionClosed", err)
+		}
+	}
+	over(answered)
+	failed := w.act(who, create, request(waiting))
+	finish(failed, nil, nil)
+	over(failed)
 
 	for _, first := range []*pluginv1.RequestActionResponse{nil, refusal(), finished("Requested.")} {
 		key := w.act(who, create, request(waiting))
@@ -132,7 +143,7 @@ func TestFinishActionKeepsTheFirstResultDB(t *testing.T) {
 			want = first
 		}
 		finish(key, first, want)
-		finish(key, finished("late"), want)
+		over(key)
 	}
 }
 
@@ -143,7 +154,6 @@ func TestConcurrentKeyRunsOnceDB(t *testing.T) {
 	act := action(who, create, request(waiting), uuid.NewString())
 	var all sync.WaitGroup
 	runs := make([]requestsystem.ActionStatus, 8)
-	responses := make([]*pluginv1.CommitRequestRecordsResponse, len(runs))
 	for i := range runs {
 		_, store := w.server()
 		all.Go(func() {
@@ -152,10 +162,17 @@ func TestConcurrentKeyRunsOnceDB(t *testing.T) {
 				t.Errorf("start: %v", err)
 			}
 			runs[i] = start.Status
-			// However many get this far, the key commits once.
-			responses[i], err = store.Commit(t.Context(), w.owner, &pluginv1.CommitRequestRecordsRequest{
-				IdempotencyKey: act.GetIdempotencyKey(), Writes: []*pluginv1.RequestRecordWrite{creating(request(waiting))},
+			// The key and an empty token are not what the call was given.
+			token := start.Token
+			if start.Status != requestsystem.ActionRun {
+				token = act.GetIdempotencyKey()
+			}
+			_, err = store.Commit(t.Context(), w.owner, &pluginv1.CommitRequestRecordsRequest{
+				ActToken: token, Writes: []*pluginv1.RequestRecordWrite{creating(request(waiting))},
 			})
+			if start.Status != requestsystem.ActionRun && errors.Is(err, requestsystem.ErrActionClosed) {
+				return
+			}
 			if err != nil {
 				t.Errorf("commit: %v", err)
 			}
@@ -164,11 +181,6 @@ func TestConcurrentKeyRunsOnceDB(t *testing.T) {
 	all.Wait()
 	if n := len(slices.DeleteFunc(slices.Clone(runs), func(s requestsystem.ActionStatus) bool { return s != requestsystem.ActionRun })); n != 1 {
 		t.Errorf("%d servers run one action: %v", n, runs)
-	}
-	for _, response := range responses {
-		if !proto.Equal(response, responses[0]) {
-			t.Errorf("commits of one key answer %v and %v", response, responses[0])
-		}
 	}
 	if n := w.count(`SELECT count(*) FROM request_system_records WHERE plugin_id = $1`, w.owner.PluginID); n != 1 {
 		t.Fatalf("%d records for one action", n)
@@ -311,7 +323,7 @@ func TestRecordsBelongToThePluginDB(t *testing.T) {
 	record.Actions = []*pluginv1.RequestAction{{Id: "cancel", Kind: cancel, Label: "Cancel"}}
 	mine := w.plugin(w.owner)
 	written, err := mine.CommitRequestRecords(t.Context(), &pluginv1.CommitRequestRecordsRequest{
-		IdempotencyKey: w.act(who, create, record), Writes: []*pluginv1.RequestRecordWrite{creating(record)},
+		ActToken: w.act(who, create, record), Writes: []*pluginv1.RequestRecordWrite{creating(record)},
 	})
 	if err != nil || written.GetProblem() != nil {
 		t.Fatalf("commit = %v, %v", written, err)
@@ -351,7 +363,7 @@ func TestRecordsBelongToThePluginDB(t *testing.T) {
 		}
 		// With the key of an action another plugin is answering.
 		_, err := theirs.CommitRequestRecords(t.Context(), &pluginv1.CommitRequestRecordsRequest{
-			IdempotencyKey: w.act(who, create, request(waiting)), Writes: []*pluginv1.RequestRecordWrite{creating(request(waiting))},
+			ActToken: w.act(who, create, request(waiting)), Writes: []*pluginv1.RequestRecordWrite{creating(request(waiting))},
 		})
 		if status.Code(err) != grpccodes.FailedPrecondition {
 			t.Fatalf("%v answered another plugin's action: %v", owner, err)

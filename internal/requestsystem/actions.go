@@ -2,6 +2,7 @@ package requestsystem
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -21,10 +22,10 @@ import (
 const ActionLifetime = 24 * time.Hour
 
 var (
-	// ErrActionClosed reports a commit for a key that names no action of the
-	// plugin still being answered: there is none, it has its answer, its
-	// time ran out, or the person who took it is gone.
-	ErrActionClosed = errors.New("the idempotency key names no action being answered")
+	// ErrActionClosed reports a token that belongs to no action of the plugin
+	// still being answered: there is none, it has its answer, its time ran
+	// out, or the person who took it is gone.
+	ErrActionClosed = errors.New("the act token belongs to no action being answered")
 	// ErrActionCommitted reports a second, different commit for one action.
 	ErrActionCommitted = errors.New("the action already has its commit")
 	// ErrKeyReused reports an idempotency key used for a different action.
@@ -37,6 +38,7 @@ var (
 
 // action is a person's action as Silo recorded it before calling the plugin.
 type action struct {
+	key            string
 	person         Person
 	kind           pluginv1.RequestActionKind
 	recordID       string
@@ -52,19 +54,31 @@ type action struct {
 
 const actionKindPrefix = "REQUEST_ACTION_KIND_"
 
-// lockAction locks and returns the owner's action with this key, or
+const actionColumns = `idempotency_key, user_id, profile_id, kind, record_id, record_revision, title_keys, fingerprint,
+	lease_until > clock_timestamp(), expires_at <= clock_timestamp(), commit_digest, committed_ids, response`
+
+// tokenHash is what Silo keeps of an act token. An empty token has none.
+func tokenHash(token string) []byte {
+	if token == "" {
+		return nil
+	}
+	sum := sha256.Sum256([]byte(token))
+	return sum[:]
+}
+
+// lockCall locks and returns the owner's action this act token belongs to, or
 // ErrActionClosed.
-func lockAction(ctx context.Context, tx pgx.Tx, owner Owner, key string) (*action, error) {
+func lockCall(ctx context.Context, tx pgx.Tx, owner Owner, token string) (*action, error) {
+	return lockAction(ctx, tx, `plugin_id = $1 AND capability_id = $2 AND token_hash = $3`, owner.PluginID, owner.CapabilityID, tokenHash(token))
+}
+
+func lockAction(ctx context.Context, tx pgx.Tx, where string, args ...any) (*action, error) {
 	var out action
 	var kind string
 	// The clock, not the transaction's start: the row may have been waited for.
 	err := tx.QueryRow(ctx, `
-		SELECT user_id, profile_id, kind, record_id, record_revision, title_keys, fingerprint,
-			lease_until > clock_timestamp(), expires_at <= clock_timestamp(), commit_digest, committed_ids, response
-		FROM request_system_actions
-		WHERE plugin_id = $1 AND capability_id = $2 AND idempotency_key = $3
-		FOR UPDATE`, owner.PluginID, owner.CapabilityID, key).
-		Scan(&out.person.AccountID, &out.person.ProfileID, &kind, &out.recordID, &out.recordRevision, &out.titleKeys, &out.fingerprint,
+		SELECT `+actionColumns+` FROM request_system_actions WHERE `+where+` FOR UPDATE`, args...).
+		Scan(&out.key, &out.person.AccountID, &out.person.ProfileID, &kind, &out.recordID, &out.recordRevision, &out.titleKeys, &out.fingerprint,
 			&out.leased, &out.expired, &out.commitDigest, &out.committedIDs, &out.response)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrActionClosed
@@ -110,6 +124,10 @@ const (
 type ActionStart struct {
 	Status   ActionStatus
 	Response *pluginv1.RequestActionResponse
+	// Token goes to the plugin as act_token, for ActionRun only. It is how the
+	// plugin's commit is tied to this person and action; nothing they or the
+	// plugin choose is.
+	Token string
 }
 
 // StartAction records an action before the plugin is called with it. The
@@ -119,8 +137,7 @@ type ActionStart struct {
 // is the deadline of the Act call plus some slack. An action whose lease ran
 // out without a commit runs again.
 //
-// Two people can send the same key. The caller makes the key it passes here,
-// and to the plugin, unique to the person.
+// A key belongs to the person who sent it: two people can use the same one.
 func (s *Store) StartAction(ctx context.Context, owner Owner, req *pluginv1.RequestActionRequest, lease time.Duration) (ActionStart, error) {
 	next, err := newAction(req)
 	if err != nil {
@@ -132,9 +149,9 @@ func (s *Store) StartAction(ctx context.Context, owner Owner, req *pluginv1.Requ
 	if _, err := s.pool.Exec(ctx, `
 		DELETE FROM request_system_actions a USING (
 			SELECT ctid FROM request_system_actions WHERE expires_at <= now()
-			ORDER BY (plugin_id = $1 AND capability_id = $2 AND idempotency_key = $3) DESC, expires_at
+			ORDER BY (plugin_id = $1 AND capability_id = $2 AND user_id = $3 AND profile_id = $4 AND idempotency_key = $5) DESC, expires_at
 			LIMIT 100 FOR UPDATE SKIP LOCKED
-		) old WHERE a.ctid = old.ctid`, owner.PluginID, owner.CapabilityID, key); err != nil {
+		) old WHERE a.ctid = old.ctid`, owner.PluginID, owner.CapabilityID, next.person.AccountID, next.person.ProfileID, key); err != nil {
 		return ActionStart{}, fmt.Errorf("removing expired request actions: %w", err)
 	}
 
@@ -182,6 +199,7 @@ func newAction(req *pluginv1.RequestActionRequest) (*action, error) {
 	// Everything that makes this action a different one. The viewer's name,
 	// grants and locale may change between two tries of the same one.
 	same := proto.CloneOf(req)
+	same.ActToken = ""
 	same.Viewer = &pluginv1.RequestViewer{AccountId: req.GetViewer().GetAccountId(), ProfileId: req.GetViewer().GetProfileId()}
 	canonical, err := proto.MarshalOptions{Deterministic: true}.Marshal(same)
 	if err != nil {
@@ -207,16 +225,17 @@ func startAction(ctx context.Context, tx pgx.Tx, owner Owner, key string, next *
 			next.recordRevision = current
 		}
 	}
+	token := rand.Text()
 	tag, err := tx.Exec(ctx, `
 		INSERT INTO request_system_actions (plugin_id, capability_id, idempotency_key, user_id, profile_id, kind, record_id,
-			record_revision, title_keys, fingerprint, lease_until, expires_at)
+			record_revision, title_keys, fingerprint, lease_until, expires_at, token_hash)
 		SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
-			clock_timestamp() + make_interval(secs => $11), clock_timestamp() + make_interval(secs => $12)
+			clock_timestamp() + make_interval(secs => $11), clock_timestamp() + make_interval(secs => $12), $13
 		WHERE $9::text[] IS NOT NULL
-		ON CONFLICT (plugin_id, capability_id, idempotency_key) DO NOTHING`,
+		ON CONFLICT (plugin_id, capability_id, user_id, profile_id, idempotency_key) DO NOTHING`,
 		owner.PluginID, owner.CapabilityID, key, next.person.AccountID, next.person.ProfileID,
 		strings.ToLower(strings.TrimPrefix(next.kind.String(), actionKindPrefix)), next.recordID, next.recordRevision,
-		next.titleKeys, next.fingerprint, lease.Seconds(), ActionLifetime.Seconds())
+		next.titleKeys, next.fingerprint, lease.Seconds(), ActionLifetime.Seconds(), tokenHash(token))
 	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23503" {
 		return ActionStart{}, ErrPersonNotFound
 	}
@@ -224,12 +243,13 @@ func startAction(ctx context.Context, tx pgx.Tx, owner Owner, key string, next *
 		return ActionStart{}, fmt.Errorf("recording a request action: %w", err)
 	}
 	if tag.RowsAffected() == 1 {
-		return ActionStart{Status: ActionRun}, nil
+		return ActionStart{Status: ActionRun, Token: token}, nil
 	}
 
 	// The key was used before, or the record does not exist. An action whose
 	// record was deleted since still has its result.
-	first, err := lockAction(ctx, tx, owner, key)
+	first, err := lockAction(ctx, tx, `plugin_id = $1 AND capability_id = $2 AND user_id = $3 AND profile_id = $4 AND idempotency_key = $5`,
+		owner.PluginID, owner.CapabilityID, next.person.AccountID, next.person.ProfileID, key)
 	if errors.Is(err, ErrActionClosed) {
 		return ActionStart{}, ErrRecordNotFound
 	}
@@ -249,46 +269,51 @@ func startAction(ctx context.Context, tx pgx.Tx, owner Owner, key string, next *
 	if first.leased || first.expired { // expired: another call is removing it
 		return ActionStart{Status: ActionRunning}, nil
 	}
-	if _, err := tx.Exec(ctx, `
-		UPDATE request_system_actions SET lease_until = clock_timestamp() + make_interval(secs => $4)
-		WHERE plugin_id = $1 AND capability_id = $2 AND idempotency_key = $3`,
-		owner.PluginID, owner.CapabilityID, key, lease.Seconds()); err != nil {
+	// A new token: the call that had the old one ran out of time.
+	if err := first.update(ctx, tx, owner, `lease_until = clock_timestamp() + make_interval(secs => $6), token_hash = $7`,
+		lease.Seconds(), tokenHash(token)); err != nil {
 		return ActionStart{}, fmt.Errorf("starting a request action again: %w", err)
 	}
-	return ActionStart{Status: ActionRun}, nil
+	return ActionStart{Status: ActionRun, Token: token}, nil
 }
 
-// FinishAction ends an action with the plugin's response and returns the one
-// to give the person: the first response this key got. Pass nil when the
+// update changes the action's row, which the caller has locked. set numbers
+// its arguments from $6.
+func (a *action) update(ctx context.Context, tx pgx.Tx, owner Owner, set string, args ...any) error {
+	_, err := tx.Exec(ctx, `UPDATE request_system_actions SET `+set+`
+		WHERE plugin_id = $1 AND capability_id = $2 AND user_id = $3 AND profile_id = $4 AND idempotency_key = $5`,
+		append([]any{owner.PluginID, owner.CapabilityID, a.person.AccountID, a.person.ProfileID, a.key}, args...)...)
+	return err
+}
+
+// FinishAction ends the call this token was made for with the plugin's response
+// and returns the one to give the person: the first response their key got. The
+// token stops working. Pass nil when the
 // plugin failed to answer. A commit counts as a success whatever the plugin
 // said afterwards, or failed to say; without one, nil leaves the action to be
 // tried again.
-func (s *Store) FinishAction(ctx context.Context, owner Owner, key string, response *pluginv1.RequestActionResponse) (*pluginv1.RequestActionResponse, error) {
+func (s *Store) FinishAction(ctx context.Context, owner Owner, token string, response *pluginv1.RequestActionResponse) (*pluginv1.RequestActionResponse, error) {
 	tx, err := s.pool.BeginTx(ctx, readCommitted)
 	if err != nil {
 		return nil, fmt.Errorf("finishing a request action: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	first, err := lockAction(ctx, tx, owner, key)
+	first, err := lockCall(ctx, tx, owner, token)
 	if err != nil {
 		return nil, err
 	}
-	if first.response != nil || first.committedIDs != nil && response.GetDone() == nil {
+	if first.committedIDs != nil && response.GetDone() == nil {
 		if response, err = first.answer(); err != nil {
 			return nil, err
 		}
 	}
-	if first.response != nil || response.GetResult() == nil {
-		return response, nil
+	var encoded []byte // NULL leaves the action to be tried again
+	if response.GetResult() != nil {
+		if encoded, err = proto.Marshal(response); err != nil {
+			return nil, fmt.Errorf("encoding a request action's answer: %w", err)
+		}
 	}
-	encoded, err := proto.Marshal(response)
-	if err != nil {
-		return nil, fmt.Errorf("encoding a request action's answer: %w", err)
-	}
-	if _, err := tx.Exec(ctx, `
-		UPDATE request_system_actions SET response = $4
-		WHERE plugin_id = $1 AND capability_id = $2 AND idempotency_key = $3`,
-		owner.PluginID, owner.CapabilityID, key, encoded); err != nil {
+	if err := first.update(ctx, tx, owner, `response = $6, token_hash = NULL, lease_until = clock_timestamp()`, encoded); err != nil {
 		return nil, fmt.Errorf("finishing a request action: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {

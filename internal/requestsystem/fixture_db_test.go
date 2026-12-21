@@ -180,7 +180,7 @@ func request(phase pluginv1.RequestPhase, permissions ...string) *pluginv1.Reque
 }
 
 // act starts an action the way the server does before it calls the plugin and
-// returns its key.
+// returns the token it would pass on.
 func (w *world) act(who requestsystem.Person, kind pluginv1.RequestActionKind, about *pluginv1.RequestRecord) string {
 	w.t.Helper()
 	key := uuid.NewString()
@@ -188,7 +188,7 @@ func (w *world) act(who requestsystem.Person, kind pluginv1.RequestActionKind, a
 	if err != nil || start.Status != requestsystem.ActionRun {
 		w.t.Fatalf("StartAction = %+v, %v; want run", start, err)
 	}
-	return key
+	return start.Token
 }
 
 func action(who requestsystem.Person, kind pluginv1.RequestActionKind, about *pluginv1.RequestRecord, key string) *pluginv1.RequestActionRequest {
@@ -228,14 +228,14 @@ func with(record *pluginv1.RequestRecord, phase pluginv1.RequestPhase, permissio
 	return out
 }
 
-func (w *world) commit(key string, writes ...*pluginv1.RequestRecordWrite) (*pluginv1.CommitRequestRecordsResponse, error) {
-	return w.store.Commit(w.t.Context(), w.owner, &pluginv1.CommitRequestRecordsRequest{IdempotencyKey: key, Writes: writes})
+func (w *world) commit(token string, writes ...*pluginv1.RequestRecordWrite) (*pluginv1.CommitRequestRecordsResponse, error) {
+	return w.store.Commit(w.t.Context(), w.owner, &pluginv1.CommitRequestRecordsRequest{ActToken: token, Writes: writes})
 }
 
 // must commits and returns the one record written.
-func (w *world) must(key string, write *pluginv1.RequestRecordWrite) *pluginv1.RequestRecord {
+func (w *world) must(token string, write *pluginv1.RequestRecordWrite) *pluginv1.RequestRecord {
 	w.t.Helper()
-	response, err := w.commit(key, write)
+	response, err := w.commit(token, write)
 	if err != nil || response.GetProblem() != nil {
 		w.t.Fatalf("commit = %v, %v; want it written", response, err)
 	}
@@ -243,9 +243,9 @@ func (w *world) must(key string, write *pluginv1.RequestRecordWrite) *pluginv1.R
 }
 
 // refuse commits and expects this problem, and nothing written.
-func (w *world) refuse(want pluginv1.RequestCommitProblemCode, key string, writes ...*pluginv1.RequestRecordWrite) *pluginv1.RequestCommitProblem {
+func (w *world) refuse(want pluginv1.RequestCommitProblemCode, token string, writes ...*pluginv1.RequestRecordWrite) *pluginv1.RequestCommitProblem {
 	w.t.Helper()
-	response, err := w.commit(key, writes...)
+	response, err := w.commit(token, writes...)
 	if err != nil || response.GetProblem().GetCode() != want || len(response.GetRecords()) != 0 {
 		w.t.Fatalf("commit = %v, %v; want %s", response, err, want)
 	}
@@ -253,17 +253,17 @@ func (w *world) refuse(want pluginv1.RequestCommitProblemCode, key string, write
 }
 
 // invalid commits and expects the plugin's fault to be named.
-func (w *world) invalid(key string, writes ...*pluginv1.RequestRecordWrite) {
+func (w *world) invalid(token string, writes ...*pluginv1.RequestRecordWrite) {
 	w.t.Helper()
-	response, err := w.commit(key, writes...)
+	response, err := w.commit(token, writes...)
 	if _, ok := errors.AsType[*requestsystem.InvalidWriteError](err); !ok {
 		w.t.Fatalf("commit = %v, %v; want an invalid write", response, err)
 	}
 }
 
-func (w *world) closed(want error, key string, writes ...*pluginv1.RequestRecordWrite) {
+func (w *world) closed(want error, token string, writes ...*pluginv1.RequestRecordWrite) {
 	w.t.Helper()
-	if response, err := w.commit(key, writes...); !errors.Is(err, want) {
+	if response, err := w.commit(token, writes...); !errors.Is(err, want) {
 		w.t.Fatalf("commit = %v, %v; want %v", response, err, want)
 	}
 }
@@ -350,10 +350,10 @@ func (w *world) race(first, second func(*requestsystem.Store) pluginv1.RequestCo
 
 // create returns a commit of one new record for race.
 func (w *world) create(who requestsystem.Person, record *pluginv1.RequestRecord) func(*requestsystem.Store) pluginv1.RequestCommitProblemCode {
-	key := w.act(who, create, record)
+	token := w.act(who, create, record)
 	return func(store *requestsystem.Store) pluginv1.RequestCommitProblemCode {
 		response, err := store.Commit(w.t.Context(), w.owner, &pluginv1.CommitRequestRecordsRequest{
-			IdempotencyKey: key, Writes: []*pluginv1.RequestRecordWrite{creating(record)},
+			ActToken: token, Writes: []*pluginv1.RequestRecordWrite{creating(record)},
 		})
 		if err != nil {
 			w.t.Errorf("commit: %v", err)

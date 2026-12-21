@@ -1,0 +1,92 @@
+package requestsystem_test
+
+import (
+	"testing"
+
+	"github.com/google/uuid"
+
+	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
+
+	"github.com/Silo-Server/silo-server/internal/requestsystem"
+)
+
+// Only the call being answered says who is acting. Nothing a person or a
+// plugin can choose or keep does.
+func TestCommitTakesThePersonFromTheTokenAloneDB(t *testing.T) {
+	w := newWorld(t)
+	who := w.person(grants{"request": {Level: needsApproval}})
+	approver := w.person(grants{"request.approve": {Level: allowed}})
+	record := w.new(who, request(waiting))
+
+	key := uuid.NewString()
+	start, err := w.store.StartAction(t.Context(), w.owner, action(approver, approve, record, key), lease)
+	if err != nil {
+		t.Fatal(err)
+	}
+	approves := updating(with(record, working))
+	w.closed(requestsystem.ErrActionClosed, key, approves)
+	w.refuse(unapproved, "", approves)
+
+	// The token of one plugin's call is nothing to another plugin, not even
+	// for a record it may write.
+	mine := w.owner
+	w.owner = requestsystem.Owner{PluginID: "test." + uuid.NewString(), CapabilityID: mine.CapabilityID}
+	theirs := w.new(who, request(waiting))
+	w.closed(requestsystem.ErrActionClosed, start.Token, updating(with(theirs, working)))
+	w.owner = mine
+
+	if n := w.count(`SELECT count(*) FROM request_system_actions a WHERE a::text LIKE '%' || $1 || '%'`, start.Token); n != 0 {
+		t.Fatal("the token is stored in the clear")
+	}
+	if approved := w.must(start.Token, approves); approved.GetApproval() != granted {
+		t.Fatalf("approval = %v, want granted", approved.GetApproval())
+	}
+	if _, err := w.store.FinishAction(t.Context(), w.owner, start.Token, finished("Approved.")); err != nil {
+		t.Fatal(err)
+	}
+	w.closed(requestsystem.ErrActionClosed, start.Token, approves)
+}
+
+// Withdrawing a request keeps its slot, or requesting and withdrawing could
+// repeat without limit. Anything else that ends one gives the slot back.
+func TestWithdrawingKeepsTheSlotDB(t *testing.T) {
+	w := newWorld(t)
+	other := w.person(grants{"request": {Level: allowed}, "request.approve": {Level: allowed}})
+	for name, tc := range map[string]struct {
+		end  func(who requestsystem.Person, record *pluginv1.RequestRecord)
+		kept bool
+	}{
+		"withdrawn": {func(who requestsystem.Person, record *pluginv1.RequestRecord) {
+			w.must(w.act(who, cancel, record), updating(with(record, ended)))
+		}, true},
+		"withdrawn, ended later": {func(who requestsystem.Person, record *pluginv1.RequestRecord) {
+			record = w.must(w.act(who, cancel, record), updating(with(record, attention)))
+			w.must("", updating(with(record, ended)))
+		}, true},
+		"withdrawn and deleted": {func(who requestsystem.Person, record *pluginv1.RequestRecord) {
+			w.must(w.act(who, cancel, record), deleting(record))
+		}, true},
+		"declined": {func(_ requestsystem.Person, record *pluginv1.RequestRecord) {
+			w.must(w.act(other, decline, record), updating(with(record, ended)))
+		}, false},
+		"canceled by someone else": {func(_ requestsystem.Person, record *pluginv1.RequestRecord) {
+			w.must(w.act(other, cancel, record), updating(with(record, ended)))
+		}, false},
+		"failed": {func(_ requestsystem.Person, record *pluginv1.RequestRecord) {
+			w.must("", updating(with(record, ended)))
+		}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			who := w.person(grants{"request": {Level: allowed, AccountLimit: &requestsystem.Limit{Requests: 1, Days: 7}}})
+			tc.end(who, w.new(who, request(waiting)))
+			next := about(request(waiting), movie("2"))
+			response, err := w.commit(w.act(who, create, next), creating(next))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if refused := response.GetProblem().GetCode() == limited; refused != tc.kept {
+				t.Fatalf("next request refused = %v (%v), want %v", refused, response.GetProblem(), tc.kept)
+			}
+		})
+	}
+}
