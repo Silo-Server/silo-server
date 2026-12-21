@@ -11,8 +11,8 @@ import (
 const maxMP4ProbeSamples = 2_000_000
 
 type mp4SampleTables struct {
-	stsd, stts, ctts, stsz, stsc, offsets, stss []byte
-	offsetWidth                                 int
+	stsd, stts, ctts, stsz, stsc, offsets, stss, sdtp []byte
+	offsetWidth                                       int
 }
 
 func readMP4SampleTables(data []byte) (mp4SampleTables, bool) {
@@ -32,6 +32,8 @@ func readMP4SampleTables(data []byte) (mp4SampleTables, bool) {
 			target = &t.stsc
 		case "stss":
 			target = &t.stss
+		case "sdtp":
+			target = &t.sdtp
 		case "stco", "co64":
 			target = &t.offsets
 			t.offsetWidth = 4
@@ -121,12 +123,9 @@ func (m mp4SampleTables) readSamples(ctx context.Context, t *mp4ProbeTrack, stor
 		}
 		t.hasCompositionTimes = true
 	}
-	gap := uint32(1) // With no sync table every sample is a sync sample.
-	if m.stss != nil {
-		gap = mp4SyncGap(ctx, m.stss, t.sampleCount)
-		if gap == 0 {
-			return false
-		}
+	gap := m.syncGap(ctx, t)
+	if gap == 0 {
+		return false
 	}
 	edit, ok := readMP4Edit(edits, t.timescale, movieScale)
 	if !ok {
@@ -312,11 +311,38 @@ func (w *mp4Samples) finish() bool {
 	return t.end > t.start
 }
 
-// mp4SyncGap validates the sync table and returns the largest gap
+// FFmpeg marks each sync sample independent and some dependent
+// pictures disposable. Neither flag changes the presentation timeline.
+// Only accept this layout when it agrees with the validated sync table.
+func validMP4Dependencies(ctx context.Context, sync, dependencies []byte) bool {
+	for i, flags := range dependencies {
+		if i%1024 == 0 && ctx.Err() != nil {
+			return false
+		}
+		if len(sync) > 0 && int(be.Uint32(sync)) == i+1 {
+			if flags != 0x20 {
+				return false
+			}
+			sync = sync[4:]
+		} else if flags != 0x10 && flags != 0x18 {
+			return false
+		}
+	}
+	return len(sync) == 0
+}
+
+// syncGap validates the sync table and returns the largest gap
 // in samples, including the final group. Zero means an invalid table.
-func mp4SyncGap(ctx context.Context, raw []byte, sampleCount uint32) uint32 {
-	data, ok := mp4Table(raw, 4)
+func (m mp4SampleTables) syncGap(ctx context.Context, t *mp4ProbeTrack) uint32 {
+	if m.stss == nil && m.sdtp == nil {
+		return 1 // With no sync table every sample is a sync sample.
+	}
+	sampleCount := t.sampleCount
+	data, ok := mp4Table(m.stss, 4)
 	if !ok || len(data) == 0 || int64(len(data)/4) > int64(sampleCount) || be.Uint32(data) != 1 {
+		return 0
+	}
+	if m.sdtp != nil && (t.kind != streamVideo || int(sampleCount) != len(m.sdtp) || !validMP4Dependencies(ctx, data, m.sdtp)) {
 		return 0
 	}
 	var previous, gap uint32

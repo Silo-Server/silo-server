@@ -507,7 +507,7 @@ func TestProbeContainerPQKeepsFrameProbe(t *testing.T) {
 	requireProbeEncoder(t, ffmpeg, "libx265")
 	path := filepath.Join(t.TempDir(), "pq.mp4")
 	encodeProbeFixture(t, ffmpeg, path, "libx265", "aac", []string{
-		"-t", "8", "-x265-params", "pools=1:bframes=0:log-level=error:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc", "-pix_fmt", "yuv420p10le",
+		"-t", "8", "-x265-params", "pools=1:bframes=3:log-level=error:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc", "-pix_fmt", "yuv420p10le",
 		"-color_trc", "smpte2084", "-color_primaries", "bt2020", "-colorspace", "bt2020nc",
 	})
 	if streamOnly := tryContainerProbe(t.Context(), ffprobe, path, false); streamOnly == nil ||
