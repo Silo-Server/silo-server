@@ -49,7 +49,7 @@ import {
 import { RangeReader } from "./rangeReader";
 import { openReaderSource } from "./readerSource";
 import { redactStreamUrls, type EngineSourceSpec } from "./source";
-import { copyPlanes, planePool, RAW_PLANE_FORMATS } from "./planeCopy";
+import { copyPlanes, discardSoftwareFrame, planePool, RAW_PLANE_FORMATS } from "./planeCopy";
 import type { SoftwareHEVCConfig, SoftwareHEVCFrame } from "./softwareHEVC";
 import { videoStarts, type VideoStart } from "./videoStart";
 
@@ -131,6 +131,7 @@ let generation = -1;
 let framesInFlight = 0;
 let audioPostedSeconds = 0;
 let audioConsumedSeconds = 0;
+let playbackRate = 1;
 const waker = new Waker();
 let closeWebCodecsVideo: (() => void) | null = null;
 let closeSoftwareVideo: (() => void) | null = null;
@@ -405,11 +406,6 @@ function videoData(packet: EncodedPacket): Uint8Array {
     : packet.data;
 }
 
-function discardSoftwareFrame(picture: SoftwareHEVCFrame): void {
-  if (picture.kind === "frame") picture.frame.close();
-  else if (planePool.length < MAX_FRAMES_IN_FLIGHT) planePool.push(picture.planes.buffer);
-}
-
 /** One software decoder per seek. Only this route downloads the HEVC module. */
 async function decodeSoftwareVideo(
   run: number,
@@ -453,6 +449,7 @@ async function decodeSoftwareVideo(
   };
 
   const deliver = async (pictures: SoftwareHEVCFrame[], elapsed: number) => {
+    budget.playbackRate = playbackRate;
     let index = 0;
     try {
       // Count the batch once. Reordered pictures share the same decode time.
@@ -752,6 +749,9 @@ scope.onmessage = (event: MessageEvent<PageToWorkerMessage>) => {
     case "start":
       // The first start follows the open; a later one is a seek.
       start(message.generation, message.position, startsSeen++ > 0);
+      return;
+    case "rate":
+      playbackRate = message.rate;
       return;
     case "frame-released":
       if (message.generation === generation && framesInFlight > 0) {

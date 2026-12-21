@@ -29,6 +29,7 @@ let modulePromise: Promise<SiloHEVCModule> | undefined;
 /** Time spent submitting, decoding and copying. Reads and frame-credit
  * waits are outside the sample. A new seek starts a fresh measurement. */
 export class HEVCDecodeBudget {
+  playbackRate = 1;
   private lastPTS = -Infinity;
   private windowStart = 0;
   private count = 0;
@@ -56,7 +57,10 @@ export class HEVCDecodeBudget {
     if (this.count === 12) {
       // Ignore the initial timing sample while the decoder fills its reorder buffer.
       const seconds = pts - this.windowStart;
-      this.slowWindows = this.warmed && this.decodeMs > seconds * 1000 ? this.slowWindows + 1 : 0;
+      this.slowWindows =
+        this.warmed && this.decodeMs * this.playbackRate > seconds * 1000
+          ? this.slowWindows + 1
+          : 0;
       this.warmed = true;
       // Measure in presentation order. Allow 2 ms for Matroska rounding.
       if (

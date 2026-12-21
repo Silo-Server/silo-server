@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, expect, it, vi } from "vitest";
-import { openSoftwareHEVC, type SoftwareHEVCConfig } from "./softwareHEVC";
+import { HEVCDecodeBudget, openSoftwareHEVC, type SoftwareHEVCConfig } from "./softwareHEVC";
 
 // Four synthetic 64x64 full-range Main10 pictures from libx265. The two B
 // pictures arrive out of order, and the final pictures need an explicit drain.
@@ -21,6 +21,19 @@ const packets = [
 ].map((value) => Buffer.from(value, "base64"));
 
 afterEach(() => vi.unstubAllGlobals());
+
+it("measures decoding against the playback speed", () => {
+  // 25 fps pictures that take 25 ms each: enough for 1.5x, not for 2x.
+  const decode = (budget: HEVCDecodeBudget) => {
+    for (let i = 0; i < 60; i++) budget.record(25, i / 25);
+  };
+  const budget = new HEVCDecodeBudget();
+  budget.playbackRate = 1.5;
+  expect(() => decode(budget)).not.toThrow();
+  const fast = new HEVCDecodeBudget();
+  fast.playbackRate = 2;
+  expect(() => decode(fast)).toThrow(/budget/);
+});
 
 it("drains reordered HEVC pictures with their timestamps, sample precision and range", async () => {
   const decoder = await openSoftwareHEVC(config);
