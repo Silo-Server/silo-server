@@ -88,6 +88,7 @@ var restoredDataTables = strings.Fields(`
 	user_watch_history user_watch_progress user_watchlist user_watchlist_titles
 	watch_party_host_options watch_together_dismissals watch_together_history
 	watchlist_title_aliases watchlist_titles
+	request_system_records request_system_keys request_system_usage
 	plugin_auth_group_mappings plugin_auth_group_rules`)
 
 // serverStateTables describe the running server rather than its data.
@@ -125,5 +126,5 @@ var serverStateTables = strings.Fields(`
 	watch_together_room_creation_receipts watch_together_suggestion_receipts watchlist_title_promotions
 	webhook_sync_event_logs webhook_sync_item_state
 	backup_restore_followups backup_restored_accounts backup_restored_profiles
-	media_issue_tracker_shares
+	media_issue_tracker_shares request_system_actions
 `)
