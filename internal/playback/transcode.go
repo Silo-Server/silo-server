@@ -4294,6 +4294,8 @@ func (s *TranscodeSession) GetManifest() ([]byte, error) {
 	return s.getManifest(false)
 }
 
+var errFinalPlaylistPending = fmt.Errorf("%w: waiting for the final encoder status", ErrManifestNotReady)
+
 // getManifest implements GetManifest. With currentGeneration set, the
 // stream.m3u8 an earlier generation left in a reused output directory is
 // treated as absent: it says nothing about whether this process can produce
@@ -4314,22 +4316,23 @@ func (s *TranscodeSession) getManifest(currentGeneration bool) ([]byte, error) {
 	data, err := readManifestFile(manifestPath, inherited)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			if !s.running {
-				if s.restarting != nil {
-					return nil, ErrManifestNotReady
-				}
-				if s.waitErr != nil {
-					retained := s.stderr.String()
-					if stderr := truncateStderr(retained); stderr != "" {
-						return nil, classifyGenerationFailure(fmt.Errorf("%w: %w (stderr: %s)", ErrTranscodeFailed, s.waitErr, stderr), s.opts, retained)
-					}
-					return nil, fmt.Errorf("%w: %w", ErrTranscodeFailed, s.waitErr)
-				}
-				return nil, ErrTranscodeFailed
-			}
-			return nil, ErrManifestNotReady
+			return nil, s.startupMediaErrorLocked()
 		}
 		return nil, fmt.Errorf("read manifest: %w", err)
+	}
+
+	// An encoder can exit cleanly after writing audio but no pictures.
+	// Accept a short final segment only if this generation produced media.
+	if currentGeneration && s.opts.FastStart && !s.opts.AudioOnly && !audiobookHLS(s.opts) && !strings.EqualFold(s.opts.TargetCodecVideo, "copy") {
+		// FFmpeg can flush a final playlist before reporting a failure.
+		// With partial_hls it can instead leave the last complete cut.
+		// A failed generation cannot establish readiness in either case.
+		if s.running && bytes.HasSuffix(bytes.TrimSpace(data), []byte("\n#EXT-X-ENDLIST")) {
+			return nil, errFinalPlaylistPending
+		}
+		if s.waitErr != nil || !positiveFirstDuration(data) || (!s.running && !startupFilesReady(data, s.outputDir, 1)) {
+			return nil, s.startupMediaErrorLocked()
+		}
 	}
 
 	requiredSegments := startupSegmentRequirement(s.opts)
@@ -4350,6 +4353,41 @@ func (s *TranscodeSession) getManifest(currentGeneration bool) ([]byte, error) {
 	}
 
 	return data, nil
+}
+
+// startupMediaErrorLocked preserves the exit diagnostics used to choose
+// the next decoder or compositor. The caller holds s.mu.
+func (s *TranscodeSession) startupMediaErrorLocked() error {
+	if s.running || s.restarting != nil {
+		return ErrManifestNotReady
+	}
+	if s.waitErr == nil {
+		return ErrTranscodeFailed
+	}
+	if s.stderr != nil {
+		retained := s.stderr.String()
+		if stderr := truncateStderr(retained); stderr != "" {
+			return classifyGenerationFailure(fmt.Errorf("%w: %w (stderr: %s)", ErrTranscodeFailed, s.waitErr, stderr), s.opts, retained)
+		}
+	}
+	return fmt.Errorf("%w: %w", ErrTranscodeFailed, s.waitErr)
+}
+
+// A single frame can have a positive duration even when TARGETDURATION
+// rounds to zero. Read just the first entry of a potentially long playlist.
+func positiveFirstDuration(data []byte) bool {
+	for line := range bytes.SplitSeq(data, []byte("\n")) {
+		line = bytes.TrimSpace(line)
+		if value, found := bytes.CutPrefix(line, []byte("#EXTINF:")); found {
+			duration, _, _ := bytes.Cut(value, []byte(","))
+			seconds, err := strconv.ParseFloat(string(bytes.TrimSpace(duration)), 64)
+			return err == nil && seconds > 0 && !math.IsInf(seconds, 1)
+		}
+		if len(line) != 0 && line[0] != '#' {
+			break
+		}
+	}
+	return false
 }
 
 // statManifest returns the output directory's current stream.m3u8, or nil.
@@ -4448,6 +4486,11 @@ func (s *TranscodeSession) waitForManifest(ctx context.Context, timeout time.Dur
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		case <-deadline:
+			// A clean exit may land between the final poll and the
+			// deadline. Recheck once without waiting on exit logging.
+			if errors.Is(err, errFinalPlaylistPending) && ctx.Err() == nil && !s.IsRunning() {
+				return s.getManifest(true)
+			}
 			return nil, s.manifestTimeoutError(timeout)
 		case <-time.After(outputPollInterval):
 		}
@@ -4904,7 +4947,7 @@ func startupFilesReady(manifest []byte, outputDir string, requiredSegments int) 
 
 	for _, name := range files {
 		info, err := os.Stat(filepath.Join(outputDir, name))
-		if err != nil || info.Size() <= 0 {
+		if err != nil || !info.Mode().IsRegular() || info.Size() <= 0 {
 			return false
 		}
 	}
