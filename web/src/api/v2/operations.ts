@@ -1224,6 +1224,7 @@ export const v2Operations = {
   "PUT /api/v2/admin/users/{id}/settings/values/batch": "updateAdminUserSettingValues",
   "PUT /api/v2/admin/users/{id}/settings/values/{key}": "setAdminUserSettingValue",
   "PUT /api/v2/audio-prefs/{series_id}": "updateAudioPreference",
+  "PUT /api/v2/auth/keys/passkey-approval": "putPasskeyApproval",
   "PUT /api/v2/auth/keys/person": "replacePersonKey",
   "PUT /api/v2/collections/groups/order": "reorderCollectionGroups",
   "PUT /api/v2/collections/order": "reorderCollections",
