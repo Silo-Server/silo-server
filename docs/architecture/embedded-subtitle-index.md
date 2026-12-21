@@ -98,8 +98,10 @@ it is when a read is still stalled once the time is up, wherever its block lies,
 or when a cluster without block positions in its cues holds both that set and a
 damaged block. A stalled read finishes in the background and keeps its
 packet-read slot. A window cut from the cached `.sup` starts at the same
-kind of set, within 10 minutes and 16 MiB. A window FFmpeg demuxes from the
-source starts where it was asked to, with no lead-in.
+kind of set, within 10 minutes and 16 MiB. Finding it reads the file once up
+to the window, as FFmpeg's seek does, and is given up after 3 seconds or when
+the request ends. A window FFmpeg demuxes from the source starts where it was
+asked to, with no lead-in.
 
 ## Use
 

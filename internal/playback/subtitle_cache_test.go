@@ -1,6 +1,7 @@
 package playback
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -700,6 +702,59 @@ func TestServeSUPExtractWindowedStartsAtDecoderReset(t *testing.T) {
 					got.SeekSeconds, got.DurationSeconds, tc.wantPosition, tc.wantDuration)
 			}
 		})
+	}
+}
+
+type countingReader struct {
+	io.Reader
+	reads int
+}
+
+func (r *countingReader) Read(p []byte) (int, error) {
+	r.reads++
+	return r.Reader.Read(p)
+}
+
+// Every window cut from the cached track looks for its decoder reset, so a
+// seek late in a long track must not cost a read per segment before it.
+func TestReadSupDecoderResetLateInLongTrack(t *testing.T) {
+	var cues []float64
+	for at := 1.0; at <= 9000; at++ {
+		cues = append(cues, at)
+	}
+	track := testSupStream(cues, 0)
+	f := &countingReader{Reader: bytes.NewReader(track)}
+	reset, ok := readSupDecoderReset(t.Context(), f, 8990.5)
+	if !ok || reset != 8990 {
+		t.Fatalf("reset = %g, %v, want 8990, true", reset, ok)
+	}
+	if limit := len(track)/supScanBufferBytes + 2; f.reads > limit {
+		t.Fatalf("read a %d-byte track in %d reads, want at most %d", len(track), f.reads, limit)
+	}
+}
+
+// A cached track its storage doesn't answer for costs the window its lead-in,
+// not the window itself. A pipe nobody writes to holds up the open.
+func TestWindowFromDecoderResetGivesUpOnStalledStorage(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "stalled.sup")
+	if err := syscall.Mkfifo(path, 0o600); err != nil {
+		t.Skip("cannot create a named pipe:", err)
+	}
+	t.Cleanup(func() {
+		if f, err := os.OpenFile(path, os.O_RDWR, 0); err == nil {
+			_ = f.Close()
+		}
+	})
+	want := StreamExtractOpts{InputPath: path, SeekSeconds: 1090, DurationSeconds: 600}
+	got := make(chan StreamExtractOpts, 1)
+	go func() { got <- windowFromDecoderReset(context.Background(), want, 10*time.Millisecond) }()
+	select {
+	case opts := <-got:
+		if opts.SeekSeconds != want.SeekSeconds || opts.DurationSeconds != want.DurationSeconds {
+			t.Fatalf("window = %g for %g, want %g for %g", opts.SeekSeconds, opts.DurationSeconds, want.SeekSeconds, want.DurationSeconds)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the window waited for a stalled read")
 	}
 }
 

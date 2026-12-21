@@ -12,9 +12,10 @@ const (
 	// MaxPGSLeadIn is how far before a window's first packet its PGS lead-in
 	// may start; a window cut from a cached .sup counts from its position.
 	MaxPGSLeadIn = maxLookback
-	// pgsLeadInWait bounds how long a window waits for its lead-in, so that
-	// slow storage costs it the lead-in, not the window itself.
-	pgsLeadInWait = 3 * time.Second
+	// PGSLeadInWait bounds how long a window waits for its lead-in, from the
+	// source or a cached .sup, so that slow storage costs it the lead-in, not
+	// the window itself.
+	PGSLeadInWait = 3 * time.Second
 
 	pgsCodecID          = "S_HDMV/PGS"
 	pgsSegmentHeader    = 3 // type and size
@@ -59,9 +60,9 @@ func needsPGSLeadIn(window []Packet) bool {
 // pgsLeadInTime is how long a window waits for its lead-in.
 func pgsLeadInTime(ctx context.Context) time.Duration {
 	if deadline, ok := ctx.Deadline(); ok {
-		return min(pgsLeadInWait, time.Until(deadline)/2)
+		return min(PGSLeadInWait, time.Until(deadline)/2)
 	}
-	return pgsLeadInWait
+	return PGSLeadInWait
 }
 
 // pgsLeadIn returns the packets from the last one a decoder can start from

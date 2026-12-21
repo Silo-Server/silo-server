@@ -85,7 +85,7 @@ func TestReadPacketsPGSWindowStartsAtADecoderReset(t *testing.T) {
 	}
 }
 
-// A lead-in read stalled past pgsLeadInWait must not hold up the window that
+// A lead-in read stalled past PGSLeadInWait must not hold up the window that
 // was already read, and keeps the packet-read slot until it ends.
 func TestPGSLeadInDoesNotHoldUpTheWindow(t *testing.T) {
 	f := pgsFixture([]pgsSet{{at: 100, state: 0x80, objects: 1}, {at: 200, objects: 1}})
@@ -96,7 +96,7 @@ func TestPGSLeadInDoesNotHoldUpTheWindow(t *testing.T) {
 		t.Fatal("fixture has no PGS track")
 	}
 	synctest.Test(t, func(t *testing.T) {
-		const delay = 4 * pgsLeadInWait
+		const delay = 4 * PGSLeadInWait
 		key := packetReadKey{source: cacheKey{path: "/media/pgs.mkv"}, number: 1}
 		read := func(early func(*Result, error, time.Duration)) (*Result, error) {
 			r := newFileReader(t.Context(), &slowReaderAt{r: bytes.NewReader(data), delay: delay}, DefaultConcurrency)
