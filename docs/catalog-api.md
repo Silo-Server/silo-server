@@ -141,7 +141,9 @@ With `library_choice` present, the server ignores the config's older include key
 A profile override of an admin row whose `config` holds only `library_choice` keeps following the
 administrator's other settings of that row. Any other override config replaces the admin config
 whole, as before. `getProfileSectionSettings` returns the merged config, which may still carry the
-ignored include keys, and `listProfileSectionOverrides` the saved one.
+ignored include keys, and `listProfileSectionOverrides` the saved one. It also keeps a row that the
+profile itself limited to libraries it can no longer open, so the profile can change it. A row the
+administrator limited to such libraries stays out.
 
 The separate Next Up row follows the choice of the page's first Continue Watching row, also while the
 profile hides or removes that row, so a client keeps `library_choice` on the hidden or removed

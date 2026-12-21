@@ -222,8 +222,7 @@ func (h *SectionHandler) localizePreviewItems(ctx context.Context, items []*mode
 }
 
 // SectionVisibleUnder reports whether a page row reaches a viewer whose
-// access filter is filter: the rule getProfileSectionSettings and the Home
-// feed drop rows by.
+// access filter is filter: the rule the Home feed drops rows by.
 func SectionVisibleUnder(section sections.ResolvedSection, filter catalog.AccessFilter) bool {
 	return sectionAllowedByAccess(section, filter)
 }

@@ -600,8 +600,8 @@ never shows a collection the profile cannot see.
 
 Each row of `GET /sections/settings` carries `visible_to_profile`
 (`profile_section_visibility`): whether the
-profile actually sees it, by the rule its own `getProfileSectionSettings` filters
-with. The read still lists every row so an editor can send a complete `listed_ids`.
+profile actually sees it, by the rule its own Home filters with. The read still lists every row so
+an editor can send a complete `listed_ids`.
 
 | Route below `/api/v2/admin/users/{id}/profiles/{profile_id}` | Response |
 | --- | --- |

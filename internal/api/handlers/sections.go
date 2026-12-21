@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"reflect"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -1080,7 +1081,7 @@ func (h *SectionHandler) resetProfileOverrides(ctx context.Context, q SectionOve
 
 // ResolveProfileSectionSettings merges the admin sections of one page with
 // the profile's overrides and drops the sections the viewer's access filter
-// hides: the settings view a profile customizes from. v1 GET
+// hides (settingsRowsByAccess): the settings view a profile customizes from. v1 GET
 // /profile/sections/settings and v2 getProfileSectionSettings both call it;
 // a failure is an *APIError carrying the v1 status, code and message.
 func (h *SectionHandler) ResolveProfileSectionSettings(ctx context.Context, userID int, profileID, scope string, libraryID *int, filter catalog.AccessFilter) ([]sections.ResolvedSection, error) {
@@ -1117,7 +1118,35 @@ func (h *SectionHandler) resolveProfileSectionSettings(ctx context.Context, user
 	}
 
 	resolved := sections.ResolveForSettings(adminSections, overrides)
-	return filterResolvedSectionsByAccess(resolved, filter), nil
+	return settingsRowsByAccess(resolved, adminSections, filter), nil
+}
+
+// settingsRowsByAccess is filterResolvedSectionsByAccess for the page a profile
+// customizes. It also keeps a row that only the profile's own library choice
+// puts out of its reach, so the profile can change that choice; such a row is
+// not on the page, so it is never the hero. A row the administrator limited to
+// libraries the viewer cannot open stays out, and its title with it.
+func settingsRowsByAccess(resolved []sections.ResolvedSection, admin []*sections.PageSection, filter catalog.AccessFilter) []sections.ResolvedSection {
+	visible := filterResolvedSectionsByAccess(slices.Clone(resolved), filter)
+	if len(visible) == len(resolved) {
+		return visible
+	}
+	reachable := make(map[string]bool, len(admin))
+	for _, section := range allowedPageSections(admin, filter) {
+		reachable[section.ID] = true
+	}
+	out := make([]sections.ResolvedSection, 0, len(resolved))
+	for _, section := range resolved {
+		switch {
+		case len(visible) > 0 && visible[0].ID == section.ID:
+			out = append(out, visible[0])
+			visible = visible[1:]
+		case section.IsCustom || reachable[section.ID]:
+			section.Featured = false
+			out = append(out, section)
+		}
+	}
+	return out
 }
 
 func filterResolvedSectionsByAccess(resolved []sections.ResolvedSection, filter catalog.AccessFilter) []sections.ResolvedSection {

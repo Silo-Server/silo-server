@@ -63,7 +63,7 @@ type AdminProfileSectionPreviewInput struct {
 // The member is the admin read's own, so the profile's schema stays as it is.
 type AdminProfileSectionSetting struct {
 	ProfileSectionSetting
-	VisibleToProfile bool `json:"visible_to_profile" doc:"Whether the profile sees this row under its library access, the libraries it hid from its own browsing included: false for a row that filters to libraries the profile cannot open, and for every row of a library page the profile cannot open. getProfileSectionSettings leaves such rows out; this read lists them so listed_ids stays complete." example:"true"`
+	VisibleToProfile bool `json:"visible_to_profile" doc:"Whether the profile sees this row under its library access, the libraries it hid from its own browsing included: false for a row that filters to libraries the profile cannot open, and for every row of a library page the profile cannot open. getProfileSectionSettings lists such a row only when the profile chose its libraries itself; this read lists them all so listed_ids stays complete." example:"true"`
 }
 
 // AdminProfileSectionSettingCollection is the getAdminUserProfileSectionSettings envelope.
@@ -130,7 +130,7 @@ func registerAdminProfileSections(reg *Registry) {
 
 	Register(reg, adminProfileSectionsOperation(http.MethodGet, "/settings", "getAdminUserProfileSectionSettings",
 		"Get a page's sections as a profile's layout orders them.",
-		"One page's sections with the profile's overrides applied, the rows getProfileSectionSettings answers. Unlike that read, no library-access filter applies: every section the layout orders is listed, and visible_to_profile says whether the profile sees each one, by the rule getProfileSectionSettings filters with. 404 not_found when the profile does not belong to the account."),
+		"One page's sections with the profile's overrides applied, the rows getProfileSectionSettings answers. Unlike that read, no library-access filter applies: every section the layout orders is listed, and visible_to_profile says whether the profile sees each one, by the rule Home filters with. 404 not_found when the profile does not belong to the account."),
 		func(ctx context.Context, in *AdminProfileSectionsInput) (*AdminProfileSectionSettingCollectionOutput, error) {
 			page, p := reg.adminProfileSectionsPage(ctx, in.ID, in.ProfileID, in.SectionOverridesScopeInput, adminProfileSectionsScope, false)
 			if p != nil {

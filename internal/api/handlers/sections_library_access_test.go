@@ -41,8 +41,7 @@ func TestProfileSectionSettingsRejectInaccessibleLibrary(t *testing.T) {
 // TestScopedSaveKeepsRowsOutsideTheEditorsRead walks the sequence that lost
 // overrides: the editor reads settings while an admin row is off and while two
 // rows are in a library the viewer cannot see, then saves. A save that lists
-// what the read returned must keep the saved override of every row the read
-// left out. It catches a save that replaces the whole page, and a write-time
+// some of those rows must keep the saved override of every row it leaves out. It catches a save that replaces the whole page, and a write-time
 // check of the admin row's enabled flag (the row is back on at save time).
 func TestScopedSaveKeepsRowsOutsideTheEditorsRead(t *testing.T) {
 	const profileID = "p-1"
@@ -80,11 +79,12 @@ func TestScopedSaveKeepsRowsOutsideTheEditorsRead(t *testing.T) {
 	for _, row := range read {
 		listed = append(listed, row.ID)
 	}
-	if !slices.Equal(listed, []string{"adm-b"}) {
-		t.Fatalf("settings read lists %v, want only adm-b (A is off; C and D are in a library the viewer cannot see)", listed)
+	if !slices.Equal(listed, []string{"adm-b", "ov-d"}) {
+		t.Fatalf("settings read lists %v, want adm-b and the profile's own D (A is off; the administrator put C in a library the viewer cannot see)", listed)
 	}
+	listed = listed[:1]
 
-	// A is back on before the save; the save lists what the read returned.
+	// A is back on before the save, which lists only B.
 	rowA.Enabled = true
 	q := SectionOverridesQuery{UserID: 1, ProfileID: profileID, Scope: "home"}
 	if err := h.SaveProfileOverrides(t.Context(), q, listed, []SectionOverrideWrite{{SectionID: "adm-b", Hidden: true}}); err != nil {
@@ -140,5 +140,47 @@ func TestAccessFilterKeepsAHeroTheViewerSees(t *testing.T) {
 	}
 	if !slices.Equal(heroes, []string{"shared"}) {
 		t.Fatalf("featured rows the viewer sees = %v, want [shared]", heroes)
+	}
+}
+
+// A row out of the viewer's reach by the profile's own library choice stays in
+// Settings, where the choice can be changed, without taking the hero banner
+// from a row Home shows. A row the administrator limited to such a library
+// stays out: its title can name the library.
+func TestProfileSettingsKeepRowsTheProfileLimitedItself(t *testing.T) {
+	const profileID = "p-1"
+	admin := func(id, config string) *sections.PageSection {
+		return &sections.PageSection{ID: id, Scope: "home", SectionType: sections.SectionRecentlyAdded, Title: id, Enabled: true, Config: json.RawMessage(config)}
+	}
+	open, chosen, private, both := admin("open", `{}`), admin("chosen", `{}`), admin("private", `{"filter_library_ids":[9]}`), admin("private-chosen", `{"filter_library_ids":[9]}`)
+	open.Position, open.Featured = 1, true
+	store := newAccountProfileStore(t, "limited", profileID)
+	h := &SectionHandler{sectionLister: &stubSectionScopeLister{all: []*sections.PageSection{chosen, open, private, both}}, StoreProvider: accountStores{1: store}}
+	const onlyNine = `{"library_choice":{"mode":"only","library_ids":[9]}}`
+	yes, two, three := true, 2, 3
+	if err := store.SaveSectionOverrides(t.Context(), profileID, "home", "", nil, []userstore.SectionOverride{
+		{ID: "o-chosen", SectionID: "chosen", Featured: &yes, Config: onlyNine},
+		{ID: "o-both", SectionID: "private-chosen", Config: onlyNine},
+		{ID: "own", Position: &two, IsUserAdded: true, UserSectionType: string(sections.SectionRecentlyAdded), UserTitle: "Own", UserConfig: onlyNine},
+		{ID: "own-older", Position: &three, IsUserAdded: true, UserSectionType: string(sections.SectionRecentlyAdded), UserTitle: "Older", UserConfig: `{"filter_library_ids":[9]}`},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := h.ResolveProfileSectionSettings(t.Context(), 1, profileID, "home", nil, catalog.AccessFilter{AllowedLibraryIDs: []int{1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got, heroes []string
+	for _, row := range rows {
+		got = append(got, row.ID)
+		if row.Featured {
+			heroes = append(heroes, row.ID)
+		}
+	}
+	if want := []string{"chosen", "open", "own", "own-older"}; !slices.Equal(got, want) {
+		t.Errorf("settings rows = %v, want %v", got, want)
+	}
+	if !slices.Equal(heroes, []string{"open"}) {
+		t.Errorf("hero rows = %v, want the one Home shows", heroes)
 	}
 }
