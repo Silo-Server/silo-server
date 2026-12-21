@@ -289,13 +289,19 @@ func (l *PlaybackSessionsLoader) load(ctx context.Context, query PlaybackSession
 	case query.Lifecycle && query.SessionID != "":
 		// One session: filter both branches before the fallback renders its
 		// record, so neither scans other sessions.
-		args = append(args, query.SessionID, lifecycleIDParam(query.SessionID))
-		source = fmt.Sprintf("(SELECT * FROM playback_sessions_sync WHERE session_id = $%d UNION ALL %s AND lc.session_id = $%d::uuid)",
-			len(args)-1, lifecycleOnlySessions, len(args))
+		args = append(args, query.SessionID)
+		source = "(SELECT * FROM playback_sessions_sync WHERE session_id = $1 UNION ALL " + lifecycleOnlySessions + " AND lc.session_id = $2::uuid)"
 	case query.Lifecycle:
 		source = "(SELECT * FROM playback_sessions_sync UNION ALL " + lifecycleOnlySessions + ")"
 	}
 	projection := liveSessionProjection(query.Lifecycle)
+	if query.Lifecycle && query.SessionID != "" {
+		// The first parameter holds the detached row or the sync table's text
+		// ID. Constrain the outer join by UUID as well so a single event can
+		// use the lifecycle primary key without scanning retained stops.
+		args = append(args, lifecycleIDParam(query.SessionID))
+		projection.join += " AND lc.session_id = $2::uuid"
+	}
 	sql := `
 		SELECT ` + totalColumn + `,
 			s.session_id,
